@@ -844,9 +844,9 @@ Separe uses [Semantic Versioning](https://semver.org/). Before 1.0, minor versio
 9. **Publish to npm.** This is a maintainer's step, done by hand with the maintainer's npm account; agents never run `npm publish`. Publish the tarballs from step 5, in dependency order, so each package's dependencies exist when it appears:
 
    ```bash
-   npm publish dist/separe-0.2.0.tgz
-   npm publish dist/separe-server-0.2.0.tgz          # scoped and public (publishConfig.access in packages/server/package.json)
-   npm publish dist/create-separe-0.2.0.tgz
+   npm publish ./dist/separe-0.2.0.tgz
+   npm publish ./dist/separe-server-0.2.0.tgz          # scoped and public (publishConfig.access in packages/server/package.json)
+   npm publish ./dist/create-separe-0.2.0.tgz
    ```
 
    The user docs are written as if the packages were on npm, `https://separe.dev/install.sh` were live and the repository were public. Until the first publish (TES-304), try the packages from the tarballs of step 5:
