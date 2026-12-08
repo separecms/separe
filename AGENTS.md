@@ -116,7 +116,7 @@ The repositories, packages, plugins and agent surfaces around this one, and wher
 - **Before 1.0:** `0.<minor>.0` for features, `0.<minor>.<patch>` for fixes only. APIs and the schema format can change in any release; the changelog lists each change under Changed or Removed. The database rules always hold: migrations are append-only and keep data (hard rule 6).
 - **Docs describe the current behaviour only:** no "previously", "no longer", "was renamed" or "(added in 0.x)" markers.
 - **Releases are cut by the maintainers** with `scripts/release.mjs` after the gates pass on the exact commit ([CONTRIBUTING § Release process](CONTRIBUTING.md#release-process)). Never bump the version, tag or publish in a pull request.
-- **Verification runs locally.** Do not add or enable GitHub Actions workflows unless a maintainer asks.
+- **Verification runs locally.** The only GitHub Actions workflow is `publish-npm.yml`, which a maintainer starts to publish a release's npm packages. Do not add or enable another unless a maintainer asks.
 
 ## Multi-agent workstreams
 

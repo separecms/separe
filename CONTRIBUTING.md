@@ -288,7 +288,7 @@ A full `next build` needs a seeded server, so it is not in every gate.
 
 ### Continuous integration
 
-The repository has no GitHub Actions workflows: `scripts/gates.sh --e2e` is the gate and runs locally. Do not add a workflow unless a maintainer asks.
+Verification does not run on GitHub: `scripts/gates.sh --e2e` is the gate and runs locally. The repository has one GitHub Actions workflow, `.github/workflows/publish-npm.yml`, which publishes the npm packages of a release ([Release process](#release-process)). Do not add another unless a maintainer asks.
 
 ## Studio
 
@@ -760,7 +760,7 @@ Signed-CLA: I have read the Separe Individual Contributor License Agreement 1.0 
 ```
 
 - It covers that pull request and all your later contributions. You do not repeat it.
-- **A pull request from someone who has not agreed is not merged.** The maintainer checks for the line before merging; there is no bot (GitHub Actions are off).
+- **A pull request from someone who has not agreed is not merged.** The maintainer checks for the line before merging; there is no bot.
 - If you contribute for a company, the company signs. Ask through `https://separe.dev/contact`.
 - A new version of the agreement needs a new line, for contributions made after it.
 
@@ -828,7 +828,7 @@ Separe uses [Semantic Versioning](https://semver.org/). Before 1.0, minor versio
    gh release upload v0.2.0 dist/separe-0.2.0.tgz dist/separe-server-0.2.0.tgz dist/create-separe-0.2.0.tgz
    ```
 
-   Add `--prerelease` for tags with a suffix (`v0.3.0-rc.1`). There are no GitHub Actions workflows, so no Docker image is pushed to GHCR.
+   Add `--prerelease` for tags with a suffix (`v0.3.0-rc.1`). No workflow builds a Docker image, so none is pushed to GHCR.
 
 7. **Mirror the client skills** to [`separecms/separe-skills`](https://github.com/separecms/separe-skills), the repository behind `npx skills add separecms/separe-skills` and skills.sh. The main repository is the single source of truth: never edit the mirror by hand.
 
@@ -841,15 +841,22 @@ Separe uses [Semantic Versioning](https://semver.org/). Before 1.0, minor versio
 
 8. **Sync the website** (maintainers). The website at `https://separe.dev` takes its docs, its changelog, the version it shows and `install.sh` with its `.sha256` from the release tag. Its repository has the command; the live site changes with its next deploy.
 
-9. **Publish to npm.** This is a maintainer's step, done by hand with the maintainer's npm account; agents never run `npm publish`. Publish the tarballs from step 5, in dependency order, so each package's dependencies exist when it appears:
+9. **Publish to npm.** A maintainer starts the workflow `.github/workflows/publish-npm.yml` for the pushed tag:
 
    ```bash
-   npm publish ./dist/separe-0.2.0.tgz
-   npm publish ./dist/separe-server-0.2.0.tgz          # scoped and public (publishConfig.access in packages/server/package.json)
-   npm publish ./dist/create-separe-0.2.0.tgz
+   gh workflow run publish-npm.yml -f tag=v0.2.0
+   gh run watch                                        # follow it to the end
    ```
 
-   The user docs are written as if the packages were on npm, `https://separe.dev/install.sh` were live and the repository were public. Until the first publish (TES-304), try the packages from the tarballs of step 5:
+   - It builds the three packages from the tag and publishes them in dependency order: `separe`, `@separecms/server`, `create-separe`.
+   - It uses npm trusted publishing: GitHub proves the workflow's identity to npm, so the repository holds no npm token and nobody types a one-time code. Each package on npmjs.com names this repository and `publish-npm.yml` as its trusted publisher (the package's Settings, once per package).
+   - A version that is already on npm is skipped, so a run that stopped halfway can be started again. `-f dry_run=true` builds and checks without publishing.
+   - npm reviews a new version before it shows it; a large package can stay "Validating" for a while.
+   - Agents never run `npm publish` themselves.
+
+   By hand, when the workflow cannot run: `npm publish ./dist/separe-0.2.0.tgz`, then `./dist/separe-server-0.2.0.tgz`, then `./dist/create-separe-0.2.0.tgz`, with the maintainer's npm account. Keep the `./`: npm reads a bare `dist/…` as a GitHub shorthand.
+
+   To try packages that are not on npm yet, use the tarballs of step 5:
 
    ```bash
    node packages/create-separe/index.mjs ../my-cms                  # a new server, like npm create separe

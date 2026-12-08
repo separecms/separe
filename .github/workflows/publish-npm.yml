@@ -1,0 +1,96 @@
+# Publishes the three npm packages of a release: separe, @separecms/server and create-separe.
+#
+# The only workflow of this repository. A maintainer starts it by hand after the release is tagged and pushed
+# (CONTRIBUTING.md, "Release process"):
+#
+#   gh workflow run publish-npm.yml -f tag=v0.143.0
+#
+# It builds the packages from the tag and publishes them with npm trusted publishing: GitHub proves the workflow's
+# identity to npm (OIDC), so there is no npm token in this repository and no one-time code. Each package on npm names
+# this repository and this file as its trusted publisher. Tests and the other gates run locally, not here.
+name: Publish to npm
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The release tag to publish, for example v0.143.0'
+        required: true
+        type: string
+      dry_run:
+        description: 'Build and check only; publish nothing'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write   # npm trusted publishing and provenance
+
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing needs npm 11.5.1 or newer.
+      - name: Update npm
+        run: npm install -g npm@latest
+
+      - name: The tag matches the version in package.json
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v$version" != "$TAG" ]; then
+            echo "The tag $TAG does not match package.json ($version)." >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm --prefix admin ci
+
+      - name: Build the Studio
+        run: npm --prefix admin run build
+
+      - name: Pack the three packages
+        run: node scripts/pack.mjs
+
+      # In dependency order, so each package's dependencies exist when it appears. A version that is already on npm is
+      # skipped, so a run that stopped halfway can be started again.
+      - name: Publish
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          publish() {
+            name="$1"; file="$2"
+            if npm view "$name@$VERSION" version >/dev/null 2>&1; then
+              echo "$name@$VERSION is already on npm: skipped."
+              return 0
+            fi
+            if [ "$DRY_RUN" = "true" ]; then
+              npm publish "./dist/$file" --dry-run
+            else
+              npm publish "./dist/$file"
+            fi
+          }
+          publish separe "separe-$VERSION.tgz"
+          publish @separecms/server "separe-server-$VERSION.tgz"
+          publish create-separe "create-separe-$VERSION.tgz"
