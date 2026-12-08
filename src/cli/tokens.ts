@@ -1,0 +1,184 @@
+// 0.17: `separe tokens create` (was `separe token`): an API token of a project with the MCP connect command, or with
+// --personal a personal agent token of a user (WS-G, TES-206: per-project dataset scopes). Runs on the CMS host against
+// the data directory (SEPARE_DATA_DIR).
+import { parseArgs } from '../../sdk/cli/args.ts'
+import type { App } from '../server/context.ts'
+import type { Permission } from '../store/types.ts'
+import { PERMISSIONS } from '../store/types.ts'
+import { agents } from '../agent/index.ts'
+import type { CredentialScope, PartInput } from '../agent/credentials.ts'
+import { CliError, printError } from '../../sdk/cli/tty.ts'
+import { str, list, numberFlag } from '../../sdk/cli/args.ts'
+import { organizationsOf, projectsForUser } from '../organizations/access.ts' // 0.18 (WS-O1)
+import { INSTANCE_TOKEN_DEFAULT_DAYS, INSTANCE_TOKEN_MAX_DAYS, instanceTokenStatus, parseInstanceTokenInput } from '../identity/instance-tokens.ts' // TES-475
+
+export const TOKENS_SUBCOMMANDS = ['create', 'list', 'revoke']
+
+const HELP = `API tokens
+
+  separe tokens create --project <id> [--label <text>] [--role viewer|contributor|editor|developer|admin | --permissions content:read,content:write] [--datasets a,b]
+      an API token of the project; prints the secret once and the MCP connect command
+  separe tokens create --personal --email <user> [--organizations o1,o2] [--label <text>] [--projects p1,p2] [--datasets a,b]
+                        [--datasets <projectId>=a,b] [--permissions …] [--expires-days 90|never]
+      a personal agent token of a user (MCP only): every organization of the user, or the ones named; datasets per project
+  separe tokens create --instance --scope read|ops [--expires-days 90] [--label <text>] [--description <text>]
+                        [--organizations o1,o2] [--read-types '*,lead' | post,author | all] [--allow-ips 10.0.0.0/8,203.0.113.7] [--rate-limit 600]
+      an instance token (tsi_…): read = the content of every project in reach, ops = health, metrics, database, backups,
+      updates (no content). The expiry is required: 1 to 365 days (default 90). --read-types: the types it reads (default *:
+      every type without private content; name a private type such as lead to read it; all = private content too)
+  separe tokens list --instance [--json]
+      the instance tokens with their status (never the secrets)
+  separe tokens revoke --instance <id>
+      revoke an instance token at once`
+
+/** C15: `--read-types` of an instance token: names and "*" (every other type without private content), or `all` (read: null). */
+function readTypesFlag(v: string | undefined): { types?: { read: string[] | null } } {
+  if (v === undefined) return {}
+  if (v.trim() === 'all') return { types: { read: null } }
+  return { types: { read: list(v) ?? [] } }
+}
+
+export async function tokensCli(argv: string[]): Promise<number> {
+  let parsed
+  try {
+    parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
+      project: { type: 'string' }, label: { type: 'string' }, role: { type: 'string' }, permissions: { type: 'string' }, datasets: { type: 'string', multiple: true },
+      personal: { type: 'boolean' }, email: { type: 'string' }, projects: { type: 'string' }, 'expires-days': { type: 'string' }, help: { type: 'boolean', short: 'h' },
+      // TES-475: instance tokens
+      instance: { type: 'boolean' }, scope: { type: 'string' }, description: { type: 'string' }, organizations: { type: 'string' }, 'read-types': { type: 'string' },
+      'allow-ips': { type: 'string' }, 'rate-limit': { type: 'string' }, json: { type: 'boolean' },
+    } })
+  } catch (e) { printError(e); console.error(`\n${HELP}`); return 1 }
+  const { values: v, positionals } = parsed
+  if (v.help || !positionals[0]) { console.log(HELP); return v.help ? 0 : 1 }
+  if (!TOKENS_SUBCOMMANDS.includes(positionals[0])) { console.error(`Unknown command: separe tokens ${positionals[0]}\n\n${HELP}`); return 1 }
+  if (positionals[0] !== 'create' && !v.instance) { console.error(`separe tokens ${positionals[0]} is for instance tokens: add --instance\n\n${HELP}`); return 1 }
+  try {
+    const { App: AppClass } = await import('../server/context.ts')
+    const { loadConfig } = await import('../config.ts')
+    const app = new AppClass(loadConfig())
+    const datasetArgs = v.datasets ?? []
+    if (v.instance) return instanceTokensCli(app, positionals[0], positionals[1], v) // TES-475
+    if (v.personal) {
+      const { token, secret, mcp } = createPersonalToken(app, { email: str(v.email), label: str(v.label), projects: str(v.projects), datasets: datasetArgs, permissions: str(v.permissions), expiresDays: str(v['expires-days']), organizations: str(v.organizations) })
+      const scope = token.projectDatasets ? Object.entries(token.projectDatasets).map(([p, d]) => `${p}: ${d.join(', ')}`).join('; ') + (token.datasets ? `; other projects: ${token.datasets.join(', ')}` : '') : token.datasets?.join(', ') ?? 'all'
+      const reach = token.scope === 'instance' ? 'instance scope (every project)' : token.scope === 'all' ? 'all of the user\'s organizations, now and later'
+        : token.organizations.map((o) => `${o.organizationId}${o.projects ? ` (${o.projects.join(', ')})` : ' (all projects)'}`).join('; ')
+      console.log(`Personal agent token (shown once): ${secret}\nReaches: ${reach}\nDatasets: ${scope}\nExpires: ${token.expiresAt ?? 'never'}\n\nConnect Claude Code:\n  ${mcp.claudeCode}\n`)
+      return 0
+    }
+    const pid = str(v.project)
+    if (!pid || !app.admin.project(pid)) throw new CliError(pid ? `Unknown project ${pid}` : 'Pass --project <id>', { code: 'bad_request', hint: 'separe tokens create --project <id> [--label] [--permissions content:read,content:write] [--datasets production]' })
+    // TES-673: the checks, the activity entry and the admin-token notice of POST /v1/projects/:pid/tokens
+    // (src/auth/project-tokens.ts): a role or a permission list, existing datasets, no admin limited to datasets. Without
+    // --role and --permissions the command keeps its own default: the draft-only agent token it prints the connect command for.
+    const { checkProjectToken, assertAdminProjectWide, announceProjectToken } = await import('../auth/project-tokens.ts')
+    const { role, perms, datasets } = checkProjectToken(app, pid, { role: str(v.role), permissions: list(v.permissions) ?? (v.role === undefined ? ['content:read', 'content:write', 'assets:write'] : undefined), datasets: list(datasetArgs) })
+    assertAdminProjectWide(perms, datasets)
+    const label = (str(v.label) ?? 'CLI token').slice(0, 200)
+    const { token, secret } = app.admin.createToken({ projectId: pid, label, permissions: perms, ...(role ? { role } : {}), datasets, createdBy: null })
+    const mcp = app.mcpSnippet(secret)
+    const noticed = announceProjectToken(app, { projectId: pid, token: app.admin.tokens(pid).find((t) => t.id === token.id) ?? token, actor: { kind: 'system', id: 'cli', label: 'separe CLI' }, by: null })
+    await Promise.race([noticed, new Promise<void>((r) => setTimeout(r, 10_000).unref())]) // the owners and admins hear about an admin token: at most 10 s, the process ends right after
+    console.log(`Token (shown once): ${secret}\nPermissions: ${perms.join(', ')}${datasets ? `\nDatasets: ${datasets.join(', ')}` : ''}\n\nConnect Claude Code:\n  ${mcp.claudeCode}\n`)
+    return 0
+  } catch (e) { printError(e); return 1 }
+}
+
+/**
+ * `--datasets production,staging` limits every project; `--datasets <projectId>=production,staging` (repeatable)
+ * limits one project. Returns the two stored forms.
+ */
+export function parseDatasetArgs(values: string[]): { datasets: string[] | null; projectDatasets: Record<string, string[]> | null } {
+  let datasets: string[] | null = null
+  const perProject: Record<string, string[]> = {}
+  for (const v of values) {
+    const eq = v.indexOf('=')
+    if (eq > 0) perProject[v.slice(0, eq).trim()] = list(v.slice(eq + 1)) ?? []
+    else datasets = list(v) ?? null
+  }
+  return { datasets, projectDatasets: Object.keys(perProject).length ? perProject : null }
+}
+
+/** WS-G (TES-206): a personal agent token, the same as Account → Connections. */
+export function createPersonalToken(app: App, opts: { email?: string; label?: string; projects?: string; datasets: string[]; permissions?: string; expiresDays?: string; organizations?: string }) {
+  if (!opts.email) throw new CliError('Pass --email <user>', { code: 'bad_request', hint: 'separe tokens create --personal --email <user> [--organizations <id>[,<id>]] [--label] [--projects p1,p2] [--datasets production] [--datasets <projectId>=production,staging] [--permissions …] [--expires-days 90]' })
+  const user = app.admin.userByEmail(opts.email)
+  if (!user || user.status !== 'active') throw new CliError(`No active user ${opts.email}`, { code: 'not_found' })
+  // TES-446: one token reaches every organization of the user (instance admins: the instance scope), or the ones named
+  // with --organizations, or the organizations of the projects named with --projects.
+  const orgs = organizationsOf(app, { kind: 'user', user })
+  const organizationIds = list(opts.organizations) ?? null
+  for (const oid of organizationIds ?? []) if (!orgs.some((o) => o.organization.id === oid)) throw new CliError(`${opts.email} is not in organization ${oid}`, { code: 'organization_not_found', hint: `Organizations: ${orgs.map((o) => o.organization.id).join(', ') || 'none'}` })
+  const mine = new Set(projectsForUser(app, user).map((p) => p.id))
+  const projects = list(opts.projects) ?? null
+  for (const pid of projects ?? []) if (!mine.has(pid)) throw new CliError(`${opts.email} is not a member of project ${pid}`, { code: 'bad_flag' })
+  const parts: PartInput[] = (organizationIds ?? []).map((oid) => ({ organizationId: oid, projects: null, permissions: null }))
+  for (const pid of projects ?? []) {
+    const oid = app.admin.project(pid)!.organizationId
+    const part = parts.find((p) => p.organizationId === oid)
+    if (!part) parts.push({ organizationId: oid, projects: [pid], permissions: null })
+    else if (part.projects) part.projects.push(pid)
+    else part.projects = [pid]
+  }
+  const scope: CredentialScope = parts.length ? 'organizations' : user.isInstanceAdmin ? 'instance' : 'all'
+  const permissions = (list(opts.permissions) ?? null) as Permission[] | null
+  for (const p of permissions ?? []) if (!PERMISSIONS.includes(p)) throw new CliError(`Unknown permission ${p}`, { code: 'bad_flag', hint: `One of: ${PERMISSIONS.join(', ')}` })
+  const { datasets, projectDatasets } = parseDatasetArgs(opts.datasets)
+  for (const [pid, names] of Object.entries(projectDatasets ?? {})) {
+    if (!mine.has(pid)) throw new CliError(`${opts.email} is not a member of project ${pid}`, { code: 'bad_flag' })
+    const known = new Set(app.admin.datasets(pid).map((d) => d.name))
+    const unknown = names.filter((n) => !known.has(n))
+    if (!names.length || unknown.length) throw new CliError(`Project ${pid}: unknown or missing datasets ${unknown.join(', ')}`, { code: 'bad_flag', hint: `Datasets: ${[...known].join(', ')}` })
+  }
+  const days = opts.expiresDays === 'never' ? null : numberFlag(opts.expiresDays, '--expires-days', { min: 1, max: 3650 }) ?? 90
+  const { token, secret } = agents(app).credentials.createPersonal({
+    userId: user.id, kind: 'pat', label: opts.label ?? 'CLI agent token', permissions: permissions ? [...new Set<Permission>(['content:read', ...permissions])] : null,
+    datasets, projectDatasets, expiresAt: days === null ? null : new Date(Date.now() + days * 864e5).toISOString(), scope, organizations: parts,
+  })
+  app.activity.record({ action: 'agent_token.created', actor: { kind: 'system', id: 'cli', label: 'separe CLI' }, target: { type: 'agent_token', id: token.id }, details: { label: token.label, user: user.email, scope, organizations: parts, datasets, projectDatasets } })
+  return { token, secret, mcp: app.mcpSnippet(secret) }
+}
+
+/**
+ * TES-475: `separe tokens create|list|revoke --instance`, the same as Server admin › Security › Tokens. Runs on the server as the
+ * system (recorded in the activity log as the separe CLI).
+ */
+function instanceTokensCli(app: App, cmd: string, id: string | undefined, v: Record<string, string | boolean | string[] | undefined>): number {
+  const store = app.identity.instanceTokens
+  const actor = { kind: 'system' as const, id: 'cli', label: 'separe CLI' }
+  if (cmd === 'list') {
+    const tokens = store.list().map((t) => ({ ...t, status: instanceTokenStatus(t) }))
+    if (v.json) { console.log(JSON.stringify({ tokens }, null, 2)); return 0 }
+    if (!tokens.length) { console.log('No instance tokens. Create one: separe tokens create --instance --scope read|ops --expires-days 90'); return 0 }
+    for (const t of tokens) console.log(`${t.id}  ${t.prefix}…  ${t.scope.padEnd(4)}  ${t.status.padEnd(7)}  expires ${t.expiresAt.slice(0, 10)}  last used ${t.lastUsedAt?.slice(0, 16) ?? 'never'}  ${t.label}`)
+    return 0
+  }
+  if (cmd === 'revoke') {
+    if (!id) throw new CliError('Pass the token id', { code: 'bad_request', hint: 'separe tokens list --instance shows the ids (itk_…)' })
+    const t = store.get(id)
+    if (!t) throw new CliError(`No instance token ${id}`, { code: 'not_found', hint: 'separe tokens list --instance shows the ids' })
+    if (store.revoke(t.id, null)) app.activity.record({ action: 'instance_token.revoked', actor, target: { type: 'instance_token', id: t.id, label: t.label }, details: { label: t.label, scope: t.scope, prefix: t.prefix } })
+    console.log(`Revoked ${t.id} (${t.label})`)
+    return 0
+  }
+  const days = numberFlag(str(v['expires-days'] as string | undefined), '--expires-days', { min: 1, max: INSTANCE_TOKEN_MAX_DAYS }) ?? INSTANCE_TOKEN_DEFAULT_DAYS
+  const rate = numberFlag(str(v['rate-limit'] as string | undefined), '--rate-limit', { min: 1, max: 100_000 })
+  let input
+  try {
+    input = parseInstanceTokenInput({
+      scope: v.scope, expiresInDays: days, label: str(v.label as string | undefined), description: str(v.description as string | undefined),
+      organizations: list(v.organizations as string | undefined) ?? null, ...readTypesFlag(str(v['read-types'] as string | undefined)),
+      allowedIps: list(v['allow-ips'] as string | undefined) ?? null, rateLimit: rate ?? null,
+    }, (oid) => !!app.identity.orgs.get(oid))
+  } catch (e) {
+    const err = e as { code?: string; message: string; hint?: string }
+    throw new CliError(err.message, { code: err.code ?? 'bad_flag', hint: err.hint ?? 'separe tokens create --instance --scope read|ops --expires-days 90' })
+  }
+  const { token, secret } = store.create({ ...input, createdBy: null })
+  app.activity.record({ action: 'instance_token.created', actor, target: { type: 'instance_token', id: token.id, label: token.label },
+    details: { label: token.label, scope: token.scope, prefix: token.prefix, expiresAt: token.expiresAt, organizations: token.organizations, types: token.types, allowedIps: token.allowedIps, rateLimit: token.rateLimit } })
+  console.log(`Instance token (shown once): ${secret}\nId: ${token.id}\nScope: ${token.scope}\nExpires: ${token.expiresAt}\nOrganizations: ${token.organizations?.join(', ') ?? 'all'}` +
+    `\nReads: ${token.types.read ? token.types.read.join(', ') : 'every type, private content included'}${token.allowedIps ? `\nAllowed addresses: ${token.allowedIps.join(', ')}` : ''}\n\nConnect Claude Code:\n  ${app.mcpSnippet(secret).claudeCode}\n`)
+  return 0
+}

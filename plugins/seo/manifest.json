@@ -1,0 +1,744 @@
+{
+  "manifestVersion": 1,
+  "name": "seo",
+  "title": "SEO",
+  "description": "Meta fields, site defaults for titles and sharing, Yoast-style content analysis, search and social previews, sitemap and robots.txt settings, JSON-LD and SEO audits for agents.",
+  "version": "3.27.2",
+  "author": {
+    "name": "Jan Horecny",
+    "url": "https://github.com/separecms/separe"
+  },
+  "license": "AGPL-3.0-only",
+  "keywords": [
+    "seo",
+    "meta",
+    "sitemap",
+    "robots.txt",
+    "open-graph",
+    "json-ld",
+    "yoast",
+    "readability",
+    "nextjs"
+  ],
+  "icon": "./icon.svg",
+  "category": "seo",
+  "builtin": true,
+  "defaultEnabled": true,
+  "calls": [
+    "geo",
+    "og"
+  ],
+  "compatibility": {
+    "separe": ">=0.80.0 <1.0.0",
+    "pluginApi": 2,
+    "node": ">=24"
+  },
+  "extensionPoints": [
+    "options",
+    "schemaTypes",
+    "validators",
+    "typeOptions",
+    "sitemap",
+    "routes",
+    "mcpTools",
+    "setup",
+    "studio.fieldTypes",
+    "studio.fieldComponents",
+    "studio.documentViews",
+    "studio.tools",
+    "studio.stylesheets",
+    "skills",
+    "dashboardWidgets",
+    "studio.dashboardWidgets"
+  ],
+  "provides": {
+    "schemaTypes": [
+      "seo",
+      "seoJsonLd",
+      "seoSite",
+      "seoSiteType",
+      "seoSitePage"
+    ],
+    "validators": [
+      "seo.metaTitle",
+      "seo.metaDescription",
+      "seo.canonical",
+      "seo.jsonLd",
+      "seo.titleTemplate",
+      "seo.shareImage",
+      "seo.logo",
+      "seo.pageRoute",
+      "seo.xHandle",
+      "seo.score"
+    ],
+    "routes": [
+      "GET /plugins/seo/:pid/meta",
+      "GET /plugins/seo/:pid/site",
+      "GET /plugins/seo/:pid/robots",
+      "GET /plugins/seo/:pid/robots.txt",
+      "GET /plugins/seo/:pid/news-sitemap.xml",
+      "GET /plugins/seo/:pid/news-sitemap",
+      "GET /plugins/seo/:pid/analyze",
+      "GET /plugins/seo/:pid/context",
+      "GET /plugins/seo/:pid/keyphrases",
+      "GET /plugins/seo/:pid/audit",
+      "GET /plugins/seo/:pid/sitemap/check",
+      "GET /plugins/seo/:pid/settings/check",
+      "GET /plugins/seo/:pid/types"
+    ],
+    "mcpTools": [
+      "seo_audit",
+      "seo_meta",
+      "seo_sitemap_check",
+      "seo_settings_check",
+      "seo_configure"
+    ],
+    "studio": {
+      "documentViews": [
+        "seo"
+      ],
+      "tools": [
+        "seo"
+      ],
+      "fieldTypes": [
+        "seo"
+      ],
+      "fieldComponents": [
+        "seoAppliesTo",
+        "seoSitemap"
+      ],
+      "dashboardWidgets": [
+        "score"
+      ]
+    },
+    "next": "./next.js",
+    "skills": [
+      "seo"
+    ],
+    "dashboardWidgets": [
+      "seo.score"
+    ]
+  },
+  "about": {
+    "summary": "Checks each page's search title, meta description and text while people write, scores it out of 100, and builds the sitemap.xml and robots.txt your website serves.",
+    "results": [
+      "The SEO tab and score in the editor",
+      "Google and social previews of each page",
+      "sitemap.xml and robots.txt on your website",
+      "SEO in the sidebar: the site audit, with Search insights, AI visibility and Share images as tabs",
+      "Meta tags on your website (Next.js helpers)"
+    ],
+    "project": "which document types get SEO, the limits of the analysis (the defaults follow Google's current limits), the sitemap and robots.txt rules, and verification codes from Google Search Console or Bing.",
+    "guide": "guides/seo"
+  },
+  "settings": [
+    {
+      "id": "content",
+      "title": "Content types",
+      "scope": "project",
+      "description": "Which document types get SEO: the SEO tab and score, the SEO field, the site audit and the sitemap.",
+      "icon": "FileText",
+      "sections": [
+        {
+          "fields": [
+            "appliesTo"
+          ]
+        },
+        {
+          "title": "Where the SEO data lives",
+          "description": "Only for schemas that name things differently. Most projects leave both empty.",
+          "fields": [
+            "seoField",
+            "settingsType"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "analysis",
+      "title": "Analysis",
+      "scope": "project",
+      "description": "The limits of the SEO analysis and score in this project. The defaults follow Google's current limits.",
+      "icon": "Gauge",
+      "sections": [
+        {
+          "title": "Search result length",
+          "description": "How long titles and descriptions may be before Google cuts them off. The SEO tab measures every page against these.",
+          "fields": [
+            "titleWidthPx",
+            "descriptionMin",
+            "descriptionMax"
+          ]
+        },
+        {
+          "title": "Content checks",
+          "description": "What the analysis looks at in the text of a page.",
+          "fields": [
+            "minWords",
+            "readability",
+            "keyphrase",
+            "externalNofollow"
+          ]
+        },
+        {
+          "title": "Score",
+          "fields": [
+            "scoreThreshold"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "crawling",
+      "title": "Sitemap and robots.txt",
+      "scope": "project",
+      "description": "What the sitemap lists and what robots.txt allows, for every site or one site.",
+      "icon": "Globe",
+      "fields": [
+        "sitemap",
+        "robots"
+      ]
+    },
+    {
+      "id": "structured",
+      "title": "Structured data",
+      "scope": "project",
+      "description": "The Google News sitemap and the markup of paywalled articles. Which schema.org types a page emits is set on the page (SEO › Structured data).",
+      "icon": "Code",
+      "sections": [
+        {
+          "title": "Google News",
+          "description": "A news sitemap lists the articles of the last two days for Google News. Leave the types empty if the site is not a news publisher.",
+          "fields": [
+            "news"
+          ]
+        },
+        {
+          "title": "Paywalled content",
+          "description": "For articles whose isAccessibleForFree field is off: the class your website wraps the paywalled part in.",
+          "fields": [
+            "paywallSelector"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "verification",
+      "title": "Site verification",
+      "scope": "project",
+      "description": "Codes from Google Search Console, Bing Webmaster Tools and others. Your website prints them as meta tags so these services can confirm you own the domain.",
+      "icon": "Check",
+      "fields": [
+        "verification"
+      ]
+    }
+  ],
+  "options": [
+    {
+      "name": "settingsType",
+      "type": "object",
+      "title": "Site settings type",
+      "description": "Where the site defaults live. Empty: the singleton type with a field of type seoSite (set this when two have one).",
+      "fields": [
+        {
+          "name": "type",
+          "type": "string",
+          "title": "Document type",
+          "description": "A singleton (one per site with \"perSite\"), e.g. siteSettings"
+        },
+        {
+          "name": "field",
+          "type": "string",
+          "title": "Field",
+          "description": "Its seoSite field. Empty: the first field of type seoSite"
+        }
+      ],
+      "options": {
+        "advanced": true,
+        "docsAnchor": "site-defaults-and-the-homepage"
+      }
+    },
+    {
+      "name": "appliesTo",
+      "type": "object",
+      "title": "Document types",
+      "description": "Which document types get SEO: the SEO analysis tab and score, the SEO field, the site audit and the sitemap. By default, public types with a URL. Private types never do, and a type's options.seo in the schema wins.",
+      "options": {
+        "component": "seoAppliesTo",
+        "docsAnchor": "which-types-get-seo"
+      },
+      "fields": [
+        {
+          "name": "on",
+          "type": "array",
+          "title": "Turned on",
+          "description": "Types without a URL that get SEO anyway.",
+          "of": [
+            {
+              "type": "string"
+            }
+          ],
+          "options": {
+            "layout": "tags"
+          }
+        },
+        {
+          "name": "off",
+          "type": "array",
+          "title": "Turned off",
+          "description": "Types with a URL that get no SEO (a thank-you page type).",
+          "of": [
+            {
+              "type": "string"
+            }
+          ],
+          "options": {
+            "layout": "tags"
+          }
+        }
+      ]
+    },
+    {
+      "name": "seoField",
+      "type": "string",
+      "title": "Name of the SEO field",
+      "description": "The field of type \"seo\" on your document types. Change it only when your schema names it differently.",
+      "initialValue": "seo",
+      "options": {
+        "advanced": true,
+        "example": "seo",
+        "docsAnchor": "the-seo-field"
+      }
+    },
+    {
+      "name": "titleWidthPx",
+      "type": "number",
+      "title": "Longest search title",
+      "description": "How wide an SEO title may be before search results cut it off with \"…\". Measured in pixels, because a W takes more room than an i.",
+      "initialValue": 580,
+      "validation": {
+        "min": 300,
+        "max": 1000,
+        "integer": true
+      },
+      "options": {
+        "unit": "px",
+        "slider": true,
+        "step": 10,
+        "recommended": "580 px (about 55 characters)",
+        "docsAnchor": "content-analysis",
+        "details": "Google shows about 580 px of a title on a desktop result, which is 50 to 60 characters. A title that is cut off loses its end, often the brand or the point of the page. Lower the limit if your titles end with a long brand name; raising it rarely helps.",
+        "effect": "A title wider than {value} gets \"search results cut it after {value}\" in the SEO tab."
+      }
+    },
+    {
+      "name": "descriptionMin",
+      "type": "number",
+      "title": "Shortest meta description",
+      "description": "Descriptions shorter than this get a hint to say more.",
+      "initialValue": 120,
+      "validation": {
+        "min": 0,
+        "max": 400,
+        "integer": true
+      },
+      "options": {
+        "unit": "characters",
+        "slider": true,
+        "step": 5,
+        "recommended": "120 characters",
+        "docsAnchor": "content-analysis",
+        "details": "The meta description is the grey text under the title in search results. When it is short, search engines often replace it with text they pick from the page, which you do not control.",
+        "effect": "A description under {value} gets \"The meta description is short\" in the SEO tab."
+      }
+    },
+    {
+      "name": "descriptionMax",
+      "type": "number",
+      "title": "Longest meta description",
+      "description": "Longer descriptions are cut off in search results.",
+      "initialValue": 156,
+      "validation": {
+        "min": 50,
+        "max": 400,
+        "integer": true
+      },
+      "options": {
+        "unit": "characters",
+        "slider": true,
+        "step": 2,
+        "recommended": "156 characters",
+        "docsAnchor": "content-analysis",
+        "details": "Google shows about 155 to 160 characters on a desktop result and fewer on phones. Keep the important words at the start, so a cut does not hide them.",
+        "effect": "A description over {value} gets \"The meta description is long; it will be cut\"."
+      }
+    },
+    {
+      "name": "minWords",
+      "type": "number",
+      "title": "Minimum words on a page",
+      "description": "Pages with less text get a hint to add detail.",
+      "initialValue": 300,
+      "validation": {
+        "min": 0,
+        "max": 5000,
+        "integer": true
+      },
+      "options": {
+        "unit": "words",
+        "slider": true,
+        "step": 50,
+        "recommended": "300 words",
+        "docsAnchor": "content-analysis",
+        "details": "Thin pages rarely rank, because they answer few questions. 300 words suits articles and service pages. Lower it for sites made of short pages, such as a portfolio or product tiles, so editors are not nagged for no reason.",
+        "effect": "A page with fewer than {value} gets \"aim for at least {value}\" (red under two thirds of it)."
+      }
+    },
+    {
+      "name": "readability",
+      "type": "string",
+      "title": "Readability checks",
+      "description": "Checks of headings, sentence and paragraph length. They count towards the readability score, not the SEO score.",
+      "initialValue": "auto",
+      "options": {
+        "list": [
+          {
+            "value": "auto",
+            "title": "On",
+            "description": "Headings, paragraphs and sentences in every language, plus English-only checks for English text."
+          },
+          {
+            "value": "off",
+            "title": "Off",
+            "description": "No readability checks and no readability score."
+          }
+        ],
+        "layout": "radio"
+      }
+    },
+    {
+      "name": "keyphrase",
+      "type": "boolean",
+      "title": "Focus keyphrase checks",
+      "description": "Editors can set the search phrase a page should be found for; the analysis checks the title, description, URL and text for it.",
+      "initialValue": true,
+      "options": {
+        "details": "Useful when editors write with search in mind. Turn it off for sites where nobody sets a keyphrase, so the checks do not lower every score."
+      }
+    },
+    {
+      "name": "externalNofollow",
+      "type": "boolean",
+      "title": "Outbound links must be nofollow",
+      "description": "Warn when a link to another website is not marked rel=\"nofollow\". For sites with paid or user-submitted links; most sites leave it off.",
+      "initialValue": false,
+      "options": {
+        "advanced": true
+      }
+    },
+    {
+      "name": "scoreThreshold",
+      "type": "number",
+      "title": "Warn below this score",
+      "description": "Pages whose SEO score is lower get a warning when they are saved and in the site audit. 0 turns the warning off.",
+      "initialValue": 50,
+      "validation": {
+        "min": 0,
+        "max": 100,
+        "integer": true
+      },
+      "options": {
+        "unit": "of 100",
+        "slider": true,
+        "step": 5,
+        "recommended": "50",
+        "docsAnchor": "content-analysis",
+        "effect": "A page scoring under {value} gets \"SEO score … (below {value})\" when it is saved."
+      }
+    },
+    {
+      "name": "sitemap",
+      "type": "object",
+      "title": "Sitemap",
+      "description": "Applies to /p/:pid/v1/routes/:dataset/sitemap.xml and its JSON form. It lists the pages of the types SEO applies to (Applies to). In a project with several sites, a site can change any of it: its values win key by key, and per-type rules merge by type.",
+      "perSite": true,
+      "fields": [
+        {
+          "name": "types",
+          "type": "array",
+          "title": "Per-type rules",
+          "of": [
+            {
+              "type": "object",
+              "name": "sitemapTypeRule",
+              "fields": [
+                {
+                  "name": "type",
+                  "type": "string",
+                  "title": "Type"
+                },
+                {
+                  "name": "exclude",
+                  "type": "boolean",
+                  "title": "Leave out"
+                },
+                {
+                  "name": "priority",
+                  "type": "number",
+                  "title": "Priority (0–1)",
+                  "validation": {
+                    "min": 0,
+                    "max": 1
+                  }
+                },
+                {
+                  "name": "changefreq",
+                  "type": "string",
+                  "title": "Change frequency",
+                  "options": {
+                    "list": [
+                      "always",
+                      "hourly",
+                      "daily",
+                      "weekly",
+                      "monthly",
+                      "yearly",
+                      "never"
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "description": "Priority, change frequency, or leave a type's pages out of the sitemap while it keeps SEO. A type's options.seo.sitemap in the schema wins."
+        },
+        {
+          "name": "images",
+          "type": "boolean",
+          "title": "Image sitemap entries",
+          "description": "List the images of each page (<image:image>). Default on."
+        },
+        {
+          "name": "pageSize",
+          "type": "number",
+          "title": "URLs per sitemap file",
+          "description": "Above this, sitemap.xml becomes a sitemap index. Default 10000, at most 50000.",
+          "validation": {
+            "min": 100,
+            "max": 50000,
+            "integer": true
+          }
+        },
+        {
+          "name": "servedFrom",
+          "type": "string",
+          "title": "Served from",
+          "description": "Who serves sitemap.xml. The website (default): at <site URL>/sitemap.xml, and the sitemap index points there. Separe: its own route (sitemaps.org cross-submit), and robots.txt lists that URL. The URLs in the sitemap are the website's either way.",
+          "options": {
+            "list": [
+              {
+                "title": "The website",
+                "value": "website"
+              },
+              {
+                "title": "Separe (cross-submit)",
+                "value": "separe"
+              }
+            ]
+          }
+        }
+      ],
+      "options": {
+        "component": "seoSitemap",
+        "docsAnchor": "sitemap"
+      }
+    },
+    {
+      "name": "robots",
+      "type": "object",
+      "title": "robots.txt",
+      "fields": [
+        {
+          "name": "disallow",
+          "type": "array",
+          "title": "Disallowed paths",
+          "description": "e.g. /search, /api/",
+          "of": [
+            {
+              "type": "string"
+            }
+          ],
+          "options": {
+            "layout": "tags"
+          }
+        },
+        {
+          "name": "rules",
+          "type": "array",
+          "title": "Extra rules",
+          "of": [
+            {
+              "type": "object",
+              "name": "robotsRule",
+              "fields": [
+                {
+                  "name": "userAgent",
+                  "type": "string",
+                  "title": "User agent"
+                },
+                {
+                  "name": "allow",
+                  "type": "array",
+                  "title": "Allow",
+                  "of": [
+                    {
+                      "type": "string"
+                    }
+                  ],
+                  "options": {
+                    "layout": "tags"
+                  }
+                },
+                {
+                  "name": "disallow",
+                  "type": "array",
+                  "title": "Disallow",
+                  "of": [
+                    {
+                      "type": "string"
+                    }
+                  ],
+                  "options": {
+                    "layout": "tags"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "blockAll",
+          "type": "boolean",
+          "title": "Block all crawlers",
+          "description": "For staging sites: Disallow: / and no sitemap."
+        },
+        {
+          "name": "sitemapUrls",
+          "type": "array",
+          "title": "Sitemap URLs",
+          "description": "Empty: <site URL>/sitemap.xml for each site.",
+          "of": [
+            {
+              "type": "url"
+            }
+          ]
+        }
+      ],
+      "perSite": true,
+      "options": {
+        "docsAnchor": "robotstxt"
+      }
+    },
+    {
+      "name": "news",
+      "type": "object",
+      "title": "Google News sitemap",
+      "description": "Served at <site URL>/news-sitemap.xml (or Separe's /plugins/seo/<project>/news-sitemap.xml) and listed in robots.txt: the published pages of these types from the last two days, at most 1,000. In a project with several sites, a site can set its own.",
+      "perSite": true,
+      "fields": [
+        {
+          "name": "types",
+          "type": "array",
+          "title": "News types",
+          "description": "The document types whose pages are news articles, e.g. post. Empty: no news sitemap.",
+          "of": [
+            {
+              "type": "string"
+            }
+          ],
+          "options": {
+            "layout": "tags"
+          }
+        },
+        {
+          "name": "publicationName",
+          "type": "string",
+          "title": "Publication name",
+          "description": "Exactly as Google News shows it. Empty: the site name in the site settings, per language."
+        }
+      ],
+      "options": {
+        "docsAnchor": "google-news-sitemap"
+      }
+    },
+    {
+      "name": "paywallSelector",
+      "type": "string",
+      "title": "Paywalled section class",
+      "description": "A CSS class selector such as .paywall (several: separated by commas). Pages whose isAccessibleForFree field is off mark that section as paywalled for Google. Empty: only isAccessibleForFree is marked.",
+      "options": {
+        "example": ".paywall",
+        "docsAnchor": "paywalled-content"
+      }
+    },
+    {
+      "name": "verification",
+      "type": "object",
+      "title": "Site verification",
+      "description": "Codes from Google Search Console, Bing Webmaster Tools and others, rendered as meta tags by seo.siteMetadata(). Admin-only: whoever sets them can claim the domain.",
+      "perSite": true,
+      "fields": [
+        {
+          "name": "google",
+          "type": "string",
+          "title": "Google (google-site-verification)"
+        },
+        {
+          "name": "bing",
+          "type": "string",
+          "title": "Bing (msvalidate.01)"
+        },
+        {
+          "name": "yandex",
+          "type": "string",
+          "title": "Yandex (yandex-verification)"
+        },
+        {
+          "name": "pinterest",
+          "type": "string",
+          "title": "Pinterest (p:domain_verify)"
+        },
+        {
+          "name": "facebook",
+          "type": "string",
+          "title": "Facebook (facebook-domain-verification)"
+        }
+      ],
+      "options": {
+        "docsAnchor": "verification-codes"
+      }
+    }
+  ],
+  "tools": {
+    "seo_audit": {
+      "title": "Audit a page or the site",
+      "description": "Yoast-style analysis of one document (titles, descriptions, keyphrase, links, headings, readability) with ready-made fixes, or every page with a URL scored and its issues grouped, worst first."
+    },
+    "seo_meta": {
+      "title": "Page metadata",
+      "description": "The title, description, canonical URL and share tags a website renders for a page, and where each one comes from."
+    },
+    "seo_sitemap_check": {
+      "title": "Check the sitemap",
+      "description": "Preview the sitemap and see which pages are left out and why."
+    },
+    "seo_settings_check": {
+      "title": "Check SEO settings",
+      "description": "The site defaults and plugin settings in effect, which document types get SEO and why, and the problems in them."
+    },
+    "seo_configure": {
+      "title": "Switch SEO per type",
+      "description": "Which document types get SEO: on, off or the default. Admin only; dry runs show the result."
+    }
+  }
+}

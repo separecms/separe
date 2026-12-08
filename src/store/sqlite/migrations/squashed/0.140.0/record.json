@@ -1,0 +1,184 @@
+{
+  "version": "0.140.0",
+  "squashedAt": "2026-12-08",
+  "squashed": [
+    "000_baseline.sql",
+    "001_org_roles.sql",
+    "002_mention_notifications.sql",
+    "003_ai_agents.sql",
+    "004_comment_attachments.sql",
+    "005_file_orphans.sql",
+    "006_discussions.sql",
+    "007_notes.sql",
+    "008_ai_safety_context.sql",
+    "010_ai_memory.sql",
+    "011_ai_feedback.sql",
+    "012_ai_evals.sql",
+    "013_mention_excerpts.sql",
+    "015_hook_signatures.sql",
+    "016_presence.sql",
+    "017_presence_selection.sql",
+    "018_collaboration_settings.sql",
+    "019_comments_option.sql",
+    "020_fixed_dashboards.sql",
+    "021_record_layout.sql",
+    "022_submissions_names.sql",
+    "025_backup_schedule_macros.sql",
+    "028_token_usage_stamps.sql",
+    "029_session_activity_stamps.sql",
+    "030_sign_in_devices.sql",
+    "031_step_up_remember.sql",
+    "032_mirror_foreign_writes.sql",
+    "033_client_details.sql",
+    "034_activity_on_behalf.sql",
+    "035_approvals_outside_projects.sql",
+    "036_toolset_names.sql",
+    "037_change_trigger_name.sql",
+    "038_user_name_parts.sql",
+    "041_ai_delegation.sql",
+    "042_ai_agent_templates.sql"
+  ],
+  "steps": [
+    {
+      "name": "000_baseline.sql",
+      "schema": "sha256:d5c29e894b50076187570354b8e640e9e543af92c56285c399db168cdd7abdcd"
+    },
+    {
+      "name": "001_org_roles.sql",
+      "schema": "sha256:54be4626977774833ed3400f99237f1f3e6cb9a6dd7ce74faf7df9cd315e056a"
+    },
+    {
+      "name": "002_mention_notifications.sql",
+      "schema": "sha256:3be3a824da4bf3f79265993ed2da5fe0ccf6bd7919a4bb790c362d320a311540"
+    },
+    {
+      "name": "003_ai_agents.sql",
+      "schema": "sha256:42599c2073508e2c988f797c839d1163e05d4a2f547b5f302ca2252447085fcf"
+    },
+    {
+      "name": "004_comment_attachments.sql",
+      "schema": "sha256:02efaf1da97aae19761928af43bf3d7275625f0be26ab3d66f6e69ce4a66ead0"
+    },
+    {
+      "name": "005_file_orphans.sql",
+      "schema": "sha256:579faf227c516912ff5192d67b34e0e8ceb2a97558fa61b23ca7d4ced8e8ce9f"
+    },
+    {
+      "name": "006_discussions.sql",
+      "schema": "sha256:976819cc354852c6c06d31c73df698945ea610520552a4a8ae508e3ec302a9d9"
+    },
+    {
+      "name": "007_notes.sql",
+      "schema": "sha256:2b76401f7898cc8ec589f18dbc3891cf14b746061f6aa79a8f51c021bc55dbba"
+    },
+    {
+      "name": "008_ai_safety_context.sql",
+      "schema": "sha256:876887b1bc3504ac9022606ea287a3f0929715db1921c60569d6c2fdb784230f"
+    },
+    {
+      "name": "010_ai_memory.sql",
+      "schema": "sha256:15d84b9d57efef0908c145f4eb661deaa0f92a3fe4f18341dc4e3b3238ad902b"
+    },
+    {
+      "name": "011_ai_feedback.sql",
+      "schema": "sha256:24f292134ac034933f908988d2a253beb7ae199815feedb6f214a66d120ba3dc"
+    },
+    {
+      "name": "012_ai_evals.sql",
+      "schema": "sha256:e62e18ef13ff463b644b3be52e94f1b04528715887f175a245ce99adc4f2ce62"
+    },
+    {
+      "name": "013_mention_excerpts.sql",
+      "schema": "sha256:a2763eb5b11cffba018a1415ff4cee44237fbf826c887a9d9bb7b020ad23e9b3"
+    },
+    {
+      "name": "015_hook_signatures.sql",
+      "schema": "sha256:961e0762fc60c0154f0d3a993029345fe8ce59aefeb602c14ec388efe3e2ca78"
+    },
+    {
+      "name": "016_presence.sql",
+      "schema": "sha256:95bb03381973eac0c3404b35d484b18947cbaee6a26a79ec822ab623e953c423"
+    },
+    {
+      "name": "017_presence_selection.sql",
+      "schema": "sha256:437bccb23fb7e808c3e17a9a31f31f0c5cb98b233198c8b1777e88c65b04ee8a"
+    },
+    {
+      "name": "018_collaboration_settings.sql",
+      "schema": "sha256:437bccb23fb7e808c3e17a9a31f31f0c5cb98b233198c8b1777e88c65b04ee8a"
+    },
+    {
+      "name": "019_comments_option.sql",
+      "schema": "sha256:437bccb23fb7e808c3e17a9a31f31f0c5cb98b233198c8b1777e88c65b04ee8a"
+    },
+    {
+      "name": "020_fixed_dashboards.sql",
+      "schema": "sha256:244c4983ab7cfa91bd30c7ace3f00ae7d40cc1b9b6833ea498d870b243dc317b"
+    },
+    {
+      "name": "021_record_layout.sql",
+      "schema": "sha256:244c4983ab7cfa91bd30c7ace3f00ae7d40cc1b9b6833ea498d870b243dc317b"
+    },
+    {
+      "name": "022_submissions_names.sql",
+      "schema": "sha256:244c4983ab7cfa91bd30c7ace3f00ae7d40cc1b9b6833ea498d870b243dc317b"
+    },
+    {
+      "name": "025_backup_schedule_macros.sql",
+      "schema": "sha256:244c4983ab7cfa91bd30c7ace3f00ae7d40cc1b9b6833ea498d870b243dc317b"
+    },
+    {
+      "name": "028_token_usage_stamps.sql",
+      "schema": "sha256:244c4983ab7cfa91bd30c7ace3f00ae7d40cc1b9b6833ea498d870b243dc317b"
+    },
+    {
+      "name": "029_session_activity_stamps.sql",
+      "schema": "sha256:244c4983ab7cfa91bd30c7ace3f00ae7d40cc1b9b6833ea498d870b243dc317b"
+    },
+    {
+      "name": "030_sign_in_devices.sql",
+      "schema": "sha256:c5fbff4247485184b48ab2341126b3674313e450cdfe83a7d0e22f486798cc4e"
+    },
+    {
+      "name": "031_step_up_remember.sql",
+      "schema": "sha256:0f9c088dee389ae34f4481b7af1bd34d81dfaa5798f7ef7333c3f2f2c4fbb589"
+    },
+    {
+      "name": "032_mirror_foreign_writes.sql",
+      "schema": "sha256:0f9c088dee389ae34f4481b7af1bd34d81dfaa5798f7ef7333c3f2f2c4fbb589"
+    },
+    {
+      "name": "033_client_details.sql",
+      "schema": "sha256:017d915804936dc754f6ce5c846dd261e24168dd158332c2863bd5e21d1cff78"
+    },
+    {
+      "name": "034_activity_on_behalf.sql",
+      "schema": "sha256:717795c22c05fe1bc2bf7451e9585300a7b0f658ab88ac1a731c54f217693c7a"
+    },
+    {
+      "name": "035_approvals_outside_projects.sql",
+      "schema": "sha256:27c23fe6d3391e04041ed6222ec72b4cf171a19d4ded6ff7b4afe153d3876884"
+    },
+    {
+      "name": "036_toolset_names.sql",
+      "schema": "sha256:27c23fe6d3391e04041ed6222ec72b4cf171a19d4ded6ff7b4afe153d3876884"
+    },
+    {
+      "name": "037_change_trigger_name.sql",
+      "schema": "sha256:27c23fe6d3391e04041ed6222ec72b4cf171a19d4ded6ff7b4afe153d3876884"
+    },
+    {
+      "name": "038_user_name_parts.sql",
+      "schema": "sha256:9be07410e66410aed73669a5a9e5b806abe4df2136a0b154f141f0bac1b06382"
+    },
+    {
+      "name": "041_ai_delegation.sql",
+      "schema": "sha256:82f46cb0c573820ed6f78e2777a04a29a80f00f2a3e9306e0c22e2aaab6d29c2"
+    },
+    {
+      "name": "042_ai_agent_templates.sql",
+      "schema": "sha256:a7d0f7d72cb220af0818e61673f92b08074db58ed9b1b7c7bc03e1d36ac6f2d2"
+    }
+  ],
+  "schema": "sha256:a7d0f7d72cb220af0818e61673f92b08074db58ed9b1b7c7bc03e1d36ac6f2d2"
+}

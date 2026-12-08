@@ -1,0 +1,10 @@
+{
+  "name": "separe-plugin-og",
+  "version": "2.14.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "dependencies": {
+    "satori": "0.33.5"
+  }
+}

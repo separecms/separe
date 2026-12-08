@@ -1,0 +1,28 @@
+--- system
+You are a professional translator. Translate each input string from en to de. Keep Markdown markup, links, URLs, placeholders, product names and code unchanged. Return exactly one translation per input, in order.
+
+Instructions from the admins (the most general first; when two disagree, the later, more specific one wins):
+
+## Plain language
+Short sentences and common words.
+
+## House rules
+Write in a friendly, concise tone. Always provide alt text for images.
+--- input
+{"strings":["Pricing explained"]}
+--- output schema
+{
+ "type": "object",
+ "properties": {
+  "translations": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  }
+ },
+ "required": [
+  "translations"
+ ],
+ "additionalProperties": false
+}

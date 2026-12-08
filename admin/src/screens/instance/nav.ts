@@ -1,0 +1,188 @@
+// 0.37 (TES-376): one registry for the Server admin area. The sidebar (AdminNav.tsx), the navigation sheet on phones, the page
+// itself (AdminPage.tsx) and both ⌘K palettes read it, so a destination added here is reachable by mouse, keyboard and
+// search at once. Groups → items (/instance/<item>) → optional sub-items (/instance/<item>/<sub>).
+//
+// Adding a sub-item is one entry: `subs: [{ id: 'providers', label: 'Providers', hint: '…' }]` on the item. The route
+// /instance/:section/* already serves it; the item's panel reads the segment with useAdminSub() and renders that page.
+// The first sub-item is the item's default page (/instance/<item> shows it). Panels that use the rest of the path for
+// their own pages (users/<id>, plugins/<name>, analytics/<tab>) declare no sub-items.
+//
+// TES-624 (single-organization mode): while the server has one organization, its sections (General, Projects, Members,
+// …) are a group of their own, Organization, at /instance/organization/<section> (AdminOrganization.tsx). They come from
+// ORG_SECTIONS (lib/organizations.ts), not from this registry, and go away when a second organization exists.
+import { useMemo } from 'react'
+import { useLocation } from 'react-router'
+import { Blocks, Bot, Hand, BrickWallShield, Building2, ChartNoAxesCombined, CircleArrowUp, Database, DatabaseBackup, Fingerprint, Globe, HardDrive, HeartPulse, History, KeyRound, LogIn, Mail, MapPin, TimerReset, UsersRound, type LucideIcon } from 'lucide-react'
+import { useAuth } from '@/lib/auth'
+import { useInstanceModules } from '@/lib/modules'
+import { adminOrgPath, orgAccess, useOrganizations, useSingleOrganization, visibleOrgSections, type OrgSectionId } from '@/lib/organizations'
+import type { ModuleName } from '@/lib/types'
+
+export type AdminSection = 'users' | 'organizations' | 'activity' | 'health' | 'database' | 'storage' | 'analytics' | 'site' | 'updates' | 'modules' | 'plugins' | 'firewall' | 'sign-in' | 'sessions' | 'tokens' | 'approvals' | 'client-details' | 'email' | 'geocode' | 'ai' | 'backups'
+
+/** A nested page of an item: /instance/<item>/<id>. */
+export interface AdminNavSub {
+  id: string
+  label: string
+  /** One line for the palette. */
+  hint?: string
+  /** Extra words the palette matches. */
+  keywords?: string
+  /** Optional module the page belongs to: hidden while it is off. */
+  module?: ModuleName
+  /** A wider page than its item's (charts, call tables). */
+  wide?: boolean
+}
+
+/** TES-624: an organization section in Server admin. */
+export type AdminOrgItemId = `organization-${OrgSectionId}`
+
+export interface AdminNavItem {
+  id: AdminSection | AdminOrgItemId
+  label: string
+  icon: LucideIcon
+  /** One line for the palette and tooltips. */
+  hint: string
+  keywords?: string
+  /** Needs a server with organizations. */
+  organizations?: boolean
+  /** Optional module: hidden while it is off; opened by its URL, the page says the module is off. */
+  module?: ModuleName
+  /** A wider page (charts, request tables). */
+  wide?: boolean
+  /** Other first segments of /instance/<segment> that belong to this item (it is the current one there). */
+  also?: string[]
+  subs?: AdminNavSub[]
+  /** TES-624: an organization section: its page (instead of /instance/<id>) and its section id. */
+  to?: string
+  orgSection?: OrgSectionId
+}
+
+export interface AdminNavGroup { id: string; label: string; items: AdminNavItem[] }
+
+export const ADMIN_NAV: AdminNavGroup[] = [
+  { id: 'people', label: 'People', items: [
+    { id: 'users', label: 'Users', icon: UsersRound, hint: 'Everyone with an account on this server', keywords: 'people accounts invite' },
+    { id: 'organizations', label: 'Organizations', icon: Building2, hint: 'Organizations, their quotas and suspension', keywords: 'org team company', organizations: true }, // 0.18 (WS-O2)
+  ] },
+  { id: 'monitoring', label: 'Monitoring', items: [
+    { id: 'activity', label: 'Activity', icon: History, hint: 'Everything that happened on this server', keywords: 'audit log events', wide: true }, // 0.34 (TES-365)
+    { id: 'health', label: 'Health', icon: HeartPulse, hint: 'Configuration, storage, email, disk and backup checks', keywords: 'status diagnostics doctor' },
+    // 2026-11-16: database statistics. TES-460: maintenance. TES-642: sizes by table on the overview, no table browser.
+    { id: 'database', label: 'Database', icon: Database, hint: 'Engine, files, sizes by area and by table, and maintenance', keywords: 'sqlite postgres tables size storage rows indexes vacuum optimize', subs: [
+      { id: 'overview', label: 'Overview', hint: 'Engine and version, sizes by area and by table, files, health facts and quick links', keywords: 'size engine version files wal migrations integrity tables rows indexes' },
+      // TES-460 (0.79)
+      { id: 'maintenance', label: 'Maintenance', hint: 'Optimize, integrity check, vacuum and rebuild indexes, one action at a time', keywords: 'vacuum optimize analyze integrity check reindex amcheck' },
+    ] },
+    { id: 'storage', label: 'Storage', icon: HardDrive, hint: 'Stored files by project and source: the media library, comment attachments, form uploads, private files', keywords: 'files disk s3 bucket quota usage attachments uploads orphans' }, // TES-587
+    { id: 'analytics', label: 'Analytics', icon: ChartNoAxesCombined, hint: 'API traffic of every project on this server', keywords: 'traffic requests usage', module: 'analytics', wide: true },
+  ] },
+  { id: 'platform', label: 'Platform', items: [
+    { id: 'site', label: 'Site address', icon: Globe, hint: 'The address of this server: its domain and certificate', keywords: 'domain url https certificate dns ip' }, // TES-396
+    { id: 'updates', label: 'Updates', icon: CircleArrowUp, hint: 'New Separe releases and how to upgrade', keywords: 'upgrade version release' }, // TES-355
+    // TES-517 (A4): one page for modules and plugins; a plugin's page (plugins/<name>) and its settings
+    // (plugin-settings/<name>) belong to it.
+    { id: 'modules', label: 'Modules & plugins', icon: Blocks, hint: 'Turn parts of Separe on or off (AI, forms, automations, analytics…), and install, switch and configure plugins', keywords: 'features ai forms submissions automations analytics firewall translation extensions install plugin settings configure', also: ['plugins', 'plugin-settings'] },
+  ] },
+  { id: 'security', label: 'Security', items: [
+    { id: 'firewall', label: 'Firewall', icon: BrickWallShield, hint: 'Rules for every request this server receives', keywords: 'block rate limit crawlers bots', module: 'firewall' },
+    { id: 'sign-in', label: 'Sign-in methods', icon: LogIn, hint: 'How people sign in: email and password, and sign-in links by email (magic link)', keywords: 'login password magic link passwordless email link authentication providers' }, // TES-537
+    { id: 'sessions', label: 'Sessions', icon: TimerReset, hint: 'How long people stay signed in: idle timeout, Remember me, maximum', keywords: 'timeout logout sign out remember me idle inactivity' }, // TES-429
+    { id: 'tokens', label: 'Tokens', icon: KeyRound, hint: 'Instance tokens: service credentials that read every project or the server\'s operations', keywords: 'instance token tsi service credential api key monitoring read ops' }, // TES-475
+    { id: 'approvals', label: 'Approvals', icon: Hand, hint: 'Agent calls on the whole server that wait for an instance admin', keywords: 'approve agent request held call ask before admin changes mcp policy' }, // TES-694
+    { id: 'client-details', label: 'Client details', icon: Fingerprint, hint: 'Browser, system, device, country and a shortened or hashed IP of submissions, activity, sessions and token use', keywords: 'privacy gdpr ip address country geoip device browser user agent screen retention', module: 'client_details' }, // TES-700
+  ] },
+  { id: 'services', label: 'Services', items: [
+    { id: 'email', label: 'Email', icon: Mail, hint: 'How the server sends email, and whether organizations may use their own transport', keywords: 'smtp transport mail organizations' },
+    { id: 'geocode', label: 'Address search', icon: MapPin, hint: 'The geocoder map fields use to find coordinates for an address', keywords: 'map geocode geocoder nominatim openstreetmap address location geopoint' }, // TES-655
+    { id: 'ai', label: 'AI', icon: Bot, hint: 'The language models this server uses and who may use them', keywords: 'llm model provider assistant', module: 'ai', subs: [ // 0.21 (WS-W); 0.37 (TES-374): sub-pages
+      { id: 'providers', label: 'Providers', hint: 'Connections, keys, the main model and its fallbacks', keywords: 'llm key anthropic openai openrouter fallback' },
+      { id: 'projects', label: 'Projects', hint: 'AI on or off per project, its own models, budget per day, week or month, and log retention', keywords: 'budget enable models governance' },
+      { id: 'instructions', label: 'Instructions', hint: 'Instructions every project on this server follows: tone, legal lines, binding policy', keywords: 'instructions policy lock rules prompt house rules guidance' }, // TES-551 (W-G2)
+      // TES-626 (TES-651): usage, the AI log and the assistant's conversations as one report with a project filter.
+      { id: 'activity', label: 'Activity', hint: 'Tokens and cost over time, every AI call with its prompt and response, and the assistant conversations of every project', keywords: 'usage cost spend tokens charts log calls audit prompt response conversations assistant chat transcript', wide: true },
+    ] },
+    // TES-430: server backups and the hub for every project's backups.
+    { id: 'backups', label: 'Backups', icon: DatabaseBackup, hint: 'Backups of the whole server and of every project', keywords: 'backup restore archive snapshot disaster recovery', subs: [
+      { id: 'server', label: 'Server', hint: 'Back up now, the archives, verify, download and how to restore', keywords: 'archive download verify restore' },
+      { id: 'projects', label: 'Projects', hint: 'Every project\'s backups at a glance; turn them off per project', keywords: 'snapshots schedules organizations', wide: true },
+      { id: 'history', label: 'History', hint: 'Every backup on the server, with errors', keywords: 'timeline log failures', wide: true },
+      { id: 'space', label: 'Space', hint: 'Sizes per target and project, the backup disk and the next prune', keywords: 'usage disk size storage', wide: true },
+      { id: 'settings', label: 'Settings', hint: 'Schedule, retention, media, compression, encryption and targets', keywords: 'schedule retention encryption passphrase s3 rclone targets compression' },
+    ] },
+  ] },
+]
+
+/** Every item, in sidebar order. */
+export const ADMIN_ITEMS: AdminNavItem[] = ADMIN_NAV.flatMap((g) => g.items)
+/** Is /instance/<segment> this item's page (its own id, or a segment it also owns)? */
+export const adminItemOwns = (i: AdminNavItem, segment: string | undefined) => !!segment && !i.orgSection && (i.id === segment || !!i.also?.includes(segment))
+/** TES-624: is /instance/organization/<section> this organization item's page? */
+export const adminOrgItemOpen = (i: AdminNavItem, section: string | undefined, sub: string | undefined) => !!i.orgSection && section === 'organization' && sub === i.orgSection
+
+/** TES-624: the Organization group of Server admin, while the server has one organization (the superadmin sees every section). */
+export function organizationGroup(name: string): AdminNavGroup {
+  return { id: 'organization', label: 'Organization', items: visibleOrgSections(orgAccess(null, true)).map((s) => ({
+    id: `organization-${s.id}` as AdminOrgItemId, label: s.label, icon: s.icon, hint: `${s.hint} (${name})`, keywords: `organization ${name} ${s.id}`, to: adminOrgPath(s.id), orgSection: s.id,
+    wide: s.id === 'activity',
+  })) }
+}
+export const findAdminItem = (id: string | undefined) => ADMIN_ITEMS.find((i) => adminItemOwns(i, id))
+
+/** /instance/<item>[/<sub>] */
+export const adminHref = (item: string, sub?: string) => `/instance/${item}${sub ? `/${sub}` : ''}`
+
+/** What decides whether an item shows: organizations and modules. */
+export interface AdminNavEnv { organizations: boolean; moduleOn: (m: ModuleName) => boolean }
+
+export const adminItemShown = (env: AdminNavEnv, i: AdminNavItem) =>
+  !(i.organizations && !env.organizations) && (!i.module || env.moduleOn(i.module))
+
+/** The groups and items this server shows (empty groups dropped), each item with the sub-items it shows. */
+export function visibleAdminNav(env: AdminNavEnv): AdminNavGroup[] {
+  return ADMIN_NAV
+    .map((g) => ({ ...g, items: g.items.filter((i) => adminItemShown(env, i)).map((i) => (i.subs ? { ...i, subs: i.subs.filter((s) => !s.module || env.moduleOn(s.module)) } : i)) }))
+    .filter((g) => g.items.length > 0)
+}
+
+/**
+ * The Admin navigation for this person: nothing unless they are an instance admin. `loading` while the modules or the
+ * organizations are still unknown (a module page opened by its URL waits for them instead of redirecting).
+ */
+export function useAdminNav(enabled = true) {
+  const { me } = useAuth()
+  const admin = enabled && !!me?.user.isInstanceAdmin
+  const modules = useInstanceModules(admin)
+  const orgs = useOrganizations()
+  const single = useSingleOrganization() // TES-624
+  const list = modules.data?.modules
+  const one = admin && single.single ? single.org : undefined
+  const groups = useMemo(() => {
+    if (!admin) return []
+    const base = visibleAdminNav({ organizations: orgs.supported, moduleOn: (m) => !!list?.find((x) => x.name === m)?.enabled })
+    if (!one) return base
+    // TES-624: the organization's sections right after People.
+    const at = base.findIndex((g) => g.id === 'people') + 1
+    return [...base.slice(0, at), organizationGroup(one.name), ...base.slice(at)]
+  }, [admin, orgs.supported, list, one?.id, one?.name])
+  const items = useMemo(() => groups.flatMap((g) => g.items), [groups])
+  return { admin, groups, items, modulesReady: !!modules.data, modulesLoading: modules.isLoading, orgsLoading: orgs.isLoading, organization: one }
+}
+
+/** One place to go, for the ⌘K palettes: every item and every sub-item (Server admin › AI › Providers). */
+export interface AdminDestination { key: string; label: string; trail: string; icon: LucideIcon; hint?: string; keywords: string; to: string }
+
+export const adminDestinations = (items: AdminNavItem[]): AdminDestination[] => items.flatMap((i) => [
+  { key: i.id, label: i.label, trail: i.orgSection ? 'Server admin › Organization' : 'Server admin', icon: i.icon, hint: i.hint, keywords: `admin instance server ${i.id} ${i.keywords ?? ''}`, to: i.to ?? adminHref(i.id) },
+  ...(i.subs ?? []).map((s) => ({ key: `${i.id}/${s.id}`, label: s.label, trail: `Server admin › ${i.label}`, icon: i.icon, hint: s.hint,
+    keywords: `admin instance ${i.id} ${i.label} ${s.id} ${s.keywords ?? ''}`, to: adminHref(i.id, s.id) })),
+])
+
+/** The Admin section and sub-page of the current URL (/instance/<section>/<sub>/…). */
+export function useAdminLocation(): { section: string | undefined; sub: string | undefined } {
+  const [, root, section, sub] = useLocation().pathname.split('/')
+  return root === 'instance' ? { section: section || undefined, sub: sub || undefined } : { section: undefined, sub: undefined }
+}
+
+/** The sub-page segment of the current Admin URL, for an item's panel (undefined: the item's default page). */
+export const useAdminSub = () => useAdminLocation().sub

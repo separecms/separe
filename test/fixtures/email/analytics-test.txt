@@ -1,0 +1,14 @@
+subject: Test analytics alert · Demo site
+tag: analytics.alert
+to: a@example.com
+
+Test alert
+
+This is a test notification for the analytics alerts of Demo site (p1).
+
+Real alerts look like this one and link to the alert settings.
+
+Open the alert settings: https://cms.example.com/admin/p/p1/production/analytics/alerts
+
+--
+You receive this because the analytics alerts of Demo site name your address. An admin changes the addresses in Analytics › Settings › Alerts.

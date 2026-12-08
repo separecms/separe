@@ -1,0 +1,299 @@
+// 0.37 (A1, TES-373): the AI assistant side panel, desktop and 375 px. The LLM is the server's environment model,
+// pointed at a tiny OpenAI-compatible streaming mock in the test process, so this spec starts its own throwaway server
+// (the seeded server's Server admin › AI must stay untouched for instance-ai.spec.ts). Flow: open a document, open the panel
+// from the editor header, ask; the mock reads the document (a tool step), proposes a new title (a proposal card with a
+// diff), answers with a citation; Apply to draft updates the open form; the conversation list shows it with its totals,
+// and the admin audit screens (Server admin › AI › Activity, Settings › AI › Activity: conversations) show its transcript.
+// TES-551 (W-G2): the steps (collapsed) open on the run's durable steps (GET …/ai/runs/:id: three model calls and two
+// tool calls); the proposal is applied in "another tab" (the API) first, so Apply in the panel gets 409 proposal_decided
+// and shows the stored outcome instead of an error.
+// 2026-11-24 (assistant tools): a change other than a document edit (here create_release) waits as a card; Run makes it
+// once with the person's access, Cancel never; the card shows the outcome (desktop and 375 px, keyboard for Cancel).
+import { spawn, type ChildProcess } from 'node:child_process'
+import { createServer, type Server } from 'node:http'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { AddressInfo } from 'node:net'
+import { request, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { test, expect, uid, ASSISTANT_OPEN } from '../support/fixtures.ts'
+import { ROOT, TMP } from '../support/paths.ts'
+
+let mock: Server
+let server: ChildProcess | null = null
+let url = ''
+let PID = ''
+let auth: { cookie: string; csrf: string } = { cookie: '', csrf: '' }
+const DOC = 'welcome-post'
+const requests: any[] = []
+
+/** The mock model: read the open document, propose a title, then answer with a citation. "Create a release called X": a
+ *  create_release call (held for the person's click), then an answer. */
+function mockReply(body: any): unknown[] {
+  const tools = body.messages.filter((m: any) => m.role === 'tool').length
+  const chunk = (delta: unknown, finish: string | null = null) => ({ model: 'e2e-chat-1', choices: [{ index: 0, delta, finish_reason: finish }] })
+  const usage = { choices: [], usage: { prompt_tokens: 1200, completion_tokens: 40, cost: 0.0004 } }
+  const lastUser = body.messages.map((m: any) => m.role).lastIndexOf('user')
+  // After Run or Cancel the Studio continues the conversation with a message from Separe: answer with the outcome.
+  if (String(body.messages[lastUser]?.content ?? '').startsWith('[Separe] The person')) return [chunk({ content: 'All set: I went on after your click.' }, 'stop'), usage]
+  const release = /Create a release called (\w[\w ]*)/.exec(String(body.messages[lastUser]?.content ?? ''))
+  if (release) {
+    if (!body.messages.slice(lastUser).some((m: any) => m.role === 'tool')) {
+      return [chunk({ tool_calls: [{ index: 0, id: `call_release_${release[1].length}`, type: 'function', function: { name: 'create_release', arguments: JSON.stringify({ title: release[1] }) } }] }, 'tool_calls'), usage]
+    }
+    return [chunk({ content: `The release ${release[1]} waits for your click on Run.` }, 'stop'), usage]
+  }
+  if (tools === 0) return [chunk({ role: 'assistant', content: 'Let me read the document. ' }), chunk({ tool_calls: [{ index: 0, id: 'call_read', type: 'function', function: { name: 'get_documents', arguments: `{"ids":["${DOC}"]}` } }] }, 'tool_calls'), usage]
+  if (tools === 1) return [chunk({ tool_calls: [{ index: 0, id: 'call_propose', type: 'function', function: { name: 'propose_edit', arguments: JSON.stringify({ documentId: DOC, set: { title: 'Welcome to the assistant era' }, summary: 'A clearer, more specific title' }) } }] }, 'tool_calls'), usage]
+  return [chunk({ content: 'I proposed a clearer title for ' }), chunk({ content: `[Welcome](doc:production/${DOC}). Apply it to the draft when you like it.` }, 'stop'), usage]
+}
+
+test.beforeAll(async () => {
+  mock = createServer((req, res) => {
+    let raw = ''
+    req.on('data', (c) => { raw += c })
+    req.on('end', () => {
+      const body = raw ? JSON.parse(raw) : {}
+      requests.push(body)
+      res.setHeader('content-type', 'text/event-stream')
+      res.end(mockReply(body).map((d) => `data: ${JSON.stringify(d)}\n\n`).join('') + 'data: [DONE]\n\n')
+    })
+  })
+  await new Promise<void>((r) => mock.listen(0, '127.0.0.1', () => r()))
+  const llm = `http://127.0.0.1:${(mock.address() as AddressInfo).port}/v1`
+  const name = uid('assistant-')
+  const out = join(TMP, `${name}.json`)
+  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'scripts/serve-seeded.ts', '--no-seed', '--data-dir', join(TMP, `data-${name}`), '--out', out], {
+    cwd: ROOT, stdio: 'ignore',
+    env: { ...process.env, SEPARE_UPDATE_CHECK: '0' },
+  })
+  const until = Date.now() + 60_000
+  while (!existsSync(out)) {
+    if (Date.now() > until || server.exitCode !== null) throw new Error('e2e: the assistant server did not start')
+    await new Promise((r) => setTimeout(r, 200))
+  }
+  const info = JSON.parse(readFileSync(out, 'utf8'))
+  url = info.url
+  const ctx = await request.newContext({ baseURL: url })
+  const setup = await ctx.post('/v1/auth/setup', { data: { setupToken: info.setupToken, email: 'owner@assistant.test', password: 'owner-password-1', projectName: 'Assistant' } })
+  expect(setup.status(), await setup.text()).toBe(201)
+  const sj = await setup.json()
+  PID = sj.project.id
+  auth = { cookie: (setup.headers()['set-cookie'] ?? '').split(';')[0], csrf: sj.csrfToken }
+  const api = await request.newContext({ baseURL: url, extraHTTPHeaders: { cookie: auth.cookie, 'x-csrf-token': auth.csrf } })
+  const ok = async (r: Promise<import('@playwright/test').APIResponse>) => { const x = await r; expect(x.ok(), await x.text()).toBe(true); return x }
+  // TES-517: the LLM is a setting of Server admin › AI (no environment variables): the mock, as a custom endpoint.
+  await ok(api.patch('/v1/instance/ai', { data: { providers: [{ id: 'main', kind: 'openai-compatible', baseUrl: llm }], models: [{ provider: 'main', model: 'e2e-chat-1' }], secrets: { main: { apiKey: 'sk-e2e-assistant-0123456789' } } } }))
+  await ok(api.put(`/v1/projects/${PID}/schema/owner`, { data: { owner: 'live' } }))
+  await ok(api.put(`/v1/projects/${PID}/schema`, { data: { types: [{ name: 'post', type: 'document', title: 'Post', fields: [{ name: 'title', type: 'string', title: 'Title' }, { name: 'excerpt', type: 'text', title: 'Excerpt' }] }] } }))
+  await ok(api.patch(`/v1/projects/${PID}/ai`, { data: { enabled: true } }))
+  // TES-551: the assistant is an agent; its persona an instruction of that agent.
+  await ok(api.put(`/v1/projects/${PID}/ai/agents/assistant`, { data: { enabled: true, name: 'Ada' } }))
+  await ok(api.post(`/v1/projects/${PID}/ai/instructions`, { data: { level: 'agent', agent: 'assistant', slug: 'persona', title: 'Persona', body: 'You are Ada, a precise editor.' } }))
+  await ok(api.post(`/p/${PID}/v1/data/actions/production`, { data: { actions: [
+    { actionType: 'sanity.action.document.create', publishedId: DOC, attributes: { _type: 'post', title: 'Welcome', excerpt: 'Hello' } },
+    { actionType: 'sanity.action.document.publish', publishedId: DOC },
+  ] } }))
+  await api.dispose()
+  await ctx.dispose()
+})
+test.afterAll(async () => {
+  if (server && server.exitCode === null) server.kill('SIGTERM')
+  await new Promise<void>((r) => mock.close(() => r()))
+})
+
+async function signedIn(browser: Browser, viewport: { width: number; height: number }, isMobile: boolean): Promise<{ context: BrowserContext; page: Page }> {
+  const [name, value] = auth.cookie.split('=')
+  const context = await browser.newContext({ baseURL: url, viewport, isMobile, hasTouch: isMobile })
+  await context.addCookies([{ name, value, url }])
+  return { context, page: await context.newPage() }
+}
+const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+const draftTitle = async (api: APIRequestContext) => (await (await api.get(`/p/${PID}/v1/data/doc/production/drafts.${DOC}`)).json()).documents?.[0]?.title
+
+test('assistant: ask, see the tool step and the proposal, apply it to the draft; conversations with totals', async ({ browser }, info) => {
+  const mobile = info.project.name === 'mobile'
+  const { context, page } = await signedIn(browser, mobile ? { width: 375, height: 812 } : { width: 1440, height: 900 }, mobile)
+  try {
+    await page.goto(`/admin/p/${PID}/production/content/post/${DOC}`)
+    await expect(page.getByTestId('editor-footer')).toBeVisible()
+    // Open from the editor header.
+    await page.locator(ASSISTANT_OPEN).click()
+    const panel = page.getByTestId('assistant-panel')
+    await expect(panel).toBeVisible()
+    await expect(panel.getByRole('heading', { name: 'Ada' })).toBeVisible()
+    await expect(panel.getByTestId('assistant-empty')).toBeVisible()
+    await expect(panel.getByTestId('assistant-context-chip')).toContainText('Welcome')
+    if (mobile) await noOverflow(page)
+
+    await panel.getByTestId('assistant-input').fill('Can you improve the title?')
+    await panel.getByTestId('assistant-input').press('Enter')
+    await expect(panel.getByTestId('assistant-user-message')).toHaveText('Can you improve the title?')
+    const answer = panel.getByTestId('assistant-answer').last()
+    await expect(answer).toContainText('I proposed a clearer title for')
+    // The citation is a link to the document; the tool steps are collapsible.
+    await expect(answer.getByTestId('assistant-citation')).toHaveText('Welcome')
+    // The run's summary shows collapsed (it comes with the done event), before any request for the steps.
+    await expect(answer.getByTestId('assistant-steps')).toContainText('3 model calls · 2 tools')
+    await expect(answer.getByTestId('assistant-run')).toHaveCount(0)
+    await answer.getByTestId('assistant-steps').click()
+    const run = answer.getByTestId('assistant-run')
+    await expect(run).toHaveAttribute('data-status', 'succeeded')
+    await expect(run.locator('[data-testid="assistant-step"][data-kind="tool"]')).toHaveCount(2)
+    await expect(run.locator('[data-testid="assistant-step"][data-kind="tool"]').first()).toContainText('Read documents')
+    await expect(run.locator('[data-testid="assistant-step"][data-kind="model"]')).toHaveCount(3)
+    await expect(answer.getByTestId('assistant-steps')).toContainText('3 model calls · 2 tools')
+    // The proposal: a diff, nothing written yet.
+    const card = answer.getByTestId('assistant-proposal')
+    await expect(card).toContainText('Welcome to the assistant era')
+    await expect(card).toHaveAttribute('data-status', 'pending')
+    const api = await request.newContext({ baseURL: url, extraHTTPHeaders: { cookie: auth.cookie, 'x-csrf-token': auth.csrf } })
+    expect(await draftTitle(api)).toBeUndefined()
+    // The request carried the open document as context, wrapped as data: in the person's message, not the system
+    // prompt (TES-551: another open document does not change the cached prefix).
+    const sent = requests.at(-1).messages as { role: string; content: string }[]
+    expect(sent.filter((m) => m.role === 'user').map((m) => m.content).join('\n')).toContain(`<separe_data source="document:${DOC}">`)
+    expect(sent[0].content).not.toContain(`<separe_data source="document:${DOC}">`)
+    await expect(panel.getByTestId('assistant-totals')).toContainText('tokens')
+    if (mobile) await noOverflow(page)
+
+    // Applied elsewhere first (another tab): Apply here answers 409 and the card shows the stored outcome.
+    const conv = (await (await api.get(`/p/${PID}/v1/ai/assistant/conversations`)).json()).conversations[0]
+    const msgs = (await (await api.get(`/p/${PID}/v1/ai/assistant/conversations/${conv.id}`)).json()).messages as { proposals: { id: string; status: string }[] }[]
+    const pending = msgs.flatMap((m) => m.proposals).find((x) => x.status === 'pending')!
+    expect((await api.post(`/p/${PID}/v1/ai/assistant/production/proposals/${pending.id}/apply`, { data: { conversationId: conv.id } })).ok()).toBe(true)
+    await card.getByTestId('proposal-apply').click()
+    await expect(card).toHaveAttribute('data-status', 'applied')
+    await expect(page.getByText('Already applied to the draft')).toBeVisible()
+    await expect(card.getByText('Applied to the draft')).toBeVisible()
+    expect(await draftTitle(api)).toBe('Welcome to the assistant era')
+    await api.dispose()
+
+    // Conversations: listed with their totals; Esc minimizes the panel to a floating button and the open form shows the new title.
+    await panel.getByTestId('assistant-history').click()
+    await expect(panel.getByTestId('assistant-conversations')).toContainText('Can you improve the title?')
+    await page.keyboard.press('Escape')
+    await expect(panel).toBeHidden()
+    const pill = page.getByTestId('assistant-minimized')
+    await expect(pill).toBeVisible()
+    await expect(page.locator('[data-editor-form] input').first()).toHaveValue('Welcome to the assistant era')
+    if (mobile) await noOverflow(page)
+
+    // 2026-11-24: a persistent chat. The floating button brings the same conversation back; the panel can be made wider;
+    // a reload keeps it open with that conversation; Close hides the floating button too.
+    await pill.getByRole('button', { name: /^Open / }).click()
+    await expect(panel).toBeVisible()
+    await panel.getByTestId('assistant-history').click() // back to the chat view
+    await expect(panel.getByTestId('assistant-user-message').first()).toContainText('Can you improve the title?')
+    if (!mobile) {
+      await panel.getByTestId('assistant-maximize').click()
+      await expect(panel).toHaveAttribute('data-maximized', 'true')
+    }
+    await page.reload()
+    await expect(page.getByTestId('assistant-panel')).toBeVisible()
+    await expect(page.getByTestId('assistant-user-message').first()).toContainText('Can you improve the title?')
+    if (!mobile) await expect(page.getByTestId('assistant-panel')).toHaveAttribute('data-maximized', 'true')
+    await page.getByTestId('assistant-close').click()
+    await expect(page.getByTestId('assistant-panel')).toBeHidden()
+    await expect(pill).toHaveCount(0)
+
+    // The audit screens (S1) list the conversation: Server admin › AI › Activity (every project) and the project's
+    // Settings › AI › Activity, showing conversations (TES-626); the transcript shows the applied proposal.
+    for (const path of ['/admin/instance/ai/activity?show=conversations', `/admin/p/${PID}/production/settings/ai/activity?show=conversations`]) {
+      await page.goto(path)
+      const row = page.getByTestId('ai-conversation-row').filter({ hasText: 'Can you improve the title?' })
+      await expect(row).toBeVisible()
+      await row.click()
+      // 2026-11-16: the conversation opens on its own page (…/ai/activity/<id>), not a sheet.
+      await expect(page).toHaveURL(/\/ai\/activity\/conv_[^/?]+\?show=conversations$/)
+      const sheet = page.getByTestId('ai-conversation-page')
+      await expect(sheet.getByTestId('ai-transcript-proposal')).toHaveAttribute('data-status', 'applied')
+      await expect(sheet.getByTestId('ai-transcript-step')).toHaveCount(2)
+      await expect(sheet.getByTestId('ai-conversation-facts')).toContainText('Tokens')
+      if (mobile) await noOverflow(page)
+    }
+  } finally {
+    await context.close()
+  }
+})
+
+test('assistant: a change waits as a card; Run makes it once, Cancel never', async ({ browser }, info) => {
+  const mobile = info.project.name === 'mobile'
+  const { context, page } = await signedIn(browser, mobile ? { width: 375, height: 812 } : { width: 1440, height: 900 }, mobile)
+  const api = await request.newContext({ baseURL: url, extraHTTPHeaders: { cookie: auth.cookie, 'x-csrf-token': auth.csrf } })
+  const titles = async () => ((await (await api.get(`/p/${PID}/v1/releases/production`)).json()).releases as { title: string }[]).map((r) => r.title)
+  const name = mobile ? 'Mobile launch' : 'Desktop launch'
+  try {
+    await page.goto(`/admin/p/${PID}/production/content/post/${DOC}`)
+    await expect(page.getByTestId('editor-footer')).toBeVisible()
+    await page.locator(ASSISTANT_OPEN).click()
+    const panel = page.getByTestId('assistant-panel')
+    await expect(panel).toBeVisible()
+    await panel.getByTestId('assistant-input').fill(`Create a release called ${name}`)
+    await panel.getByTestId('assistant-input').press('Enter')
+    const answer = panel.getByTestId('assistant-answer').last()
+    await expect(answer).toContainText('waits for your click on Run')
+    const card = panel.getByTestId('assistant-call').first() // not inside answer.last(): the continuation adds an answer
+    await expect(card).toHaveAttribute('data-status', 'pending')
+    await expect(card).toContainText('Create release')
+    await expect(card.getByTestId('call-args')).toContainText(name)
+    await expect(card.getByTestId('call-expires')).toContainText('Run by')
+    expect(await titles()).not.toContain(name)
+    if (mobile) await noOverflow(page)
+
+    await card.getByTestId('call-run').click()
+    await expect(card).toHaveAttribute('data-status', 'ran')
+    await expect(card.getByTestId('call-outcome')).toContainText('Ran')
+    await expect(card.getByTestId('call-run')).toHaveCount(0)
+    expect((await titles()).filter((t) => t === name)).toHaveLength(1)
+    // The assistant goes on by itself with the outcome; no message of the person is added.
+    await expect(panel.getByTestId('assistant-answer').last()).toContainText('All set: I went on after your click.')
+    await expect(panel.getByTestId('assistant-user-message')).toHaveCount(1)
+
+    // Cancel, with the keyboard: the card closes and nothing is created.
+    await panel.getByTestId('assistant-input').fill(`Create a release called ${name} two`)
+    await panel.getByTestId('assistant-input').press('Enter')
+    const second = panel.getByTestId('assistant-call').nth(1)
+    await expect(second).toHaveAttribute('data-status', 'pending')
+    await second.getByTestId('call-cancel').focus()
+    await page.keyboard.press('Enter')
+    await expect(second).toHaveAttribute('data-status', 'cancelled')
+    await expect(second.getByTestId('call-outcome')).toContainText('Cancelled: it did not run')
+    await expect(panel.getByTestId('assistant-answer')).toHaveCount(3) // no continuation after Cancel
+    await expect(panel.getByTestId('assistant-user-message')).toHaveCount(2)
+    expect(await titles()).not.toContain(`${name} two`)
+    if (mobile) await noOverflow(page)
+  } finally {
+    await api.dispose()
+    await context.close()
+  }
+})
+
+// 0.54: AI is a module. This throwaway server's instance setting is this worker's own, so the test switches the module
+// for the instance: off, the assistant, the ✨ menu and Server admin › AI are gone (AI routes answer 404 module_disabled);
+// on again, the assistant is back.
+test('the AI module off hides the assistant and Server admin › AI; on again restores them', async ({ browser }, info) => {
+  const mobile = info.project.name === 'mobile'
+  const { context, page } = await signedIn(browser, mobile ? { width: 375, height: 812 } : { width: 1440, height: 900 }, mobile)
+  const api = await request.newContext({ baseURL: url, extraHTTPHeaders: { cookie: auth.cookie, 'x-csrf-token': auth.csrf } })
+  const before = (await (await api.get('/v1/instance/modules')).json()).modules as { name: string; enabled: boolean }[]
+  const put = async (enabled: string[]) => { const r = await api.patch('/v1/instance/modules', { data: { modules: Object.fromEntries(before.filter((m) => m.name !== 'magic_link').map((m) => [m.name, enabled.includes(m.name)])) } }); /* TES-687: the magic link is switched with the sign-in methods */ expect(r.status(), await r.text()).toBe(200) }
+  try {
+    await page.goto(`/admin/p/${PID}/production/content/post/${DOC}`)
+    await expect(page.locator(ASSISTANT_OPEN)).toBeVisible()
+    await put(before.filter((m) => m.enabled && m.name !== 'ai').map((m) => m.name))
+    expect((await api.get(`/p/${PID}/v1/ai/assistant/status?dataset=production`)).status()).toBe(404)
+    await page.reload()
+    await expect(page.getByTestId('editor-footer')).toBeVisible()
+    await expect(page.locator(ASSISTANT_OPEN)).toHaveCount(0)
+    await expect(page.getByTestId('editor-ai-menu')).toHaveCount(0)
+    await page.goto('/admin/instance/ai')
+    await expect(page.getByTestId('module-off')).toHaveAttribute('data-module', 'ai')
+    if (mobile) await noOverflow(page)
+  } finally {
+    await put(before.filter((m) => m.enabled).map((m) => m.name))
+    await page.goto(`/admin/p/${PID}/production/content/post/${DOC}`)
+    await expect(page.locator(ASSISTANT_OPEN)).toBeVisible()
+    await api.dispose()
+    await context.close()
+  }
+})

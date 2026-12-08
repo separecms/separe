@@ -1,0 +1,15 @@
+subject: Reminder on a note · Demo site
+tag: notes.reminder
+to: a@example.com
+
+Reminder: Launch checklist
+
+A reminder on the note “Launch checklist” in Demo site is due: Walk through it
+
+Open the note to read it.
+
+Open the note: https://cms.example.com/admin/p/p1/production/notes/note-1
+
+--
+You receive this because you subscribe to this note in Demo site. To stop, click Unfollow on the note.
+Turn off note reminder emails: https://cms.example.com/admin/account/notifications

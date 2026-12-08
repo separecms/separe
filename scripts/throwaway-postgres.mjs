@@ -1,0 +1,62 @@
+#!/usr/bin/env node
+// A throwaway Postgres in Docker for tests: started on a free loopback port with a random password, removed afterwards.
+// Used by `npm run test:pg` (scripts/run-tests.mjs) and `scripts/gates.sh --postgres`.
+//
+//   node scripts/throwaway-postgres.mjs start      # prints "<container name> <postgres url>" when it accepts connections
+//   node scripts/throwaway-postgres.mjs stop <container name>
+//
+// The server trades durability for speed (fsync off): never keep data in it. SEPARE_TEST_PG_IMAGE picks another image
+// (default postgres:17), for example postgres:14 to check the oldest supported version; SEPARE_TEST_PG_INITDB_ARGS
+// replaces the initdb arguments (default --lc-collate=C).
+import { spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+
+const IMAGE = process.env.SEPARE_TEST_PG_IMAGE || 'postgres:17'
+
+const docker = (args, opts = {}) => spawnSync('docker', args, { encoding: 'utf8', ...opts })
+
+/** Start the container and wait until the database answers. Returns { name, url }. Throws with a hint when Docker is missing. */
+export function startPostgres({ label = 'test' } = {}) {
+  if (docker(['version', '--format', '{{.Server.Version}}']).status !== 0) {
+    throw new Error('Docker is not running. Start Docker, or point SEPARE_TEST_PG_URL at a scratch Postgres database (docs/self-hosting/storage.md#testing)')
+  }
+  const name = `separe-${label}-pg-${process.pid}-${randomBytes(3).toString('hex')}`
+  const password = randomBytes(12).toString('hex')
+  const run = docker(['run', '-d', '--rm', '--name', name, '--label', 'separe.throwaway=1', '-e', 'POSTGRES_USER=separe', '-e', `POSTGRES_PASSWORD=${password}`, '-e', 'POSTGRES_DB=separe',
+    // The collation the storage guide recommends (byte order, as on SQLite; docs/self-hosting/storage.md#collation).
+    // SEPARE_TEST_PG_INITDB_ARGS='' tests the image's default (en_US.utf8) instead.
+    '-e', `POSTGRES_INITDB_ARGS=${process.env.SEPARE_TEST_PG_INITDB_ARGS ?? '--lc-collate=C'}`,
+    '-p', '127.0.0.1::5432', '--shm-size=256m', IMAGE,
+    // Speed over durability, and room for a connection per open test database (each App holds one).
+    '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off', '-c', 'max_connections=500'])
+  if (run.status !== 0) throw new Error(`docker run ${IMAGE} failed: ${run.stderr.trim()}`)
+  try {
+    const port = docker(['port', name, '5432/tcp']).stdout.trim().split('\n')[0]?.split(':').pop()
+    if (!port) throw new Error('the container published no port')
+    // The image starts Postgres twice (once to initialize): wait for the real one, which listens on TCP.
+    const until = Date.now() + 60_000
+    for (;;) {
+      if (docker(['exec', name, 'pg_isready', '-h', '127.0.0.1', '-U', 'separe', '-d', 'separe']).status === 0) break
+      if (Date.now() > until) throw new Error('Postgres did not accept connections within 60 s')
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250)
+    }
+    return { name, url: `postgres://separe:${password}@127.0.0.1:${port}/separe` }
+  } catch (e) {
+    stopPostgres(name)
+    throw e
+  }
+}
+
+export function stopPostgres(name) {
+  if (!/^separe-[a-z0-9-]+-pg-/.test(name)) throw new Error(`"${name}" is not a container this script started`)
+  docker(['rm', '-f', '-v', name])
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const [cmd, arg] = process.argv.slice(2)
+  try {
+    if (cmd === 'start') { const { name, url } = startPostgres({ label: arg || 'test' }); console.log(`${name} ${url}`) }
+    else if (cmd === 'stop' && arg) stopPostgres(arg)
+    else { console.error('Usage: node scripts/throwaway-postgres.mjs start [label] | stop <container name>'); process.exit(2) }
+  } catch (e) { console.error(`throwaway-postgres: ${e.message}`); process.exit(1) }
+}

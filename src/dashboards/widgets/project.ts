@@ -1,0 +1,273 @@
+// TES-518, TES-640, TES-661: the built-in widgets of the project dashboard, in the order it shows them, with their data
+// providers. The Studio draws each one with the component of the same id (admin/src/components/dashboard/registry.tsx);
+// `data` returns what that card shows, so an agent reads the same through get_widget_data. Providers call the HTTP
+// route the card would call, as the viewer (ctx.call, GET only), or read through ContentService with the viewer's
+// access, so the route's own checks apply and a widget never shows more than the viewer could read directly.
+//
+// Marketing widgets that need a plugin (SEO score, search insights, AI visibility) are the plugins' own widgets.
+import { getLocaleConfig } from '../../content/i18n.ts'
+import { documentTitle } from '../../schema/title.ts'
+import { formSummaries } from '../../forms/submissions.ts'
+import type { DashboardWidgetDef, WidgetContext } from '../types.ts'
+import { MAX_QUICK_LINKS, QUICK_LINK_LIMITS, quickLinksOf, quickLinksProblem } from '../settings.ts'
+import { SepareError } from '../../lib/errors.ts'
+import { ViewService } from '../../views/service.ts'
+import type { DocumentView, ViewRows } from '../../views/types.ts'
+import { enc, limitOf, pctx, period, pid, projectCan, rows, settingsOf, typesSetting } from './shared.ts'
+
+interface RecentRow { _id: string; _type: string; _updatedAt: string; [k: string]: unknown }
+
+/** The document types of the project the viewer can read, narrowed to `settings.types` when it names some. */
+function readableTypes(ctx: WidgetContext, s: Record<string, unknown>) {
+  const c = pctx(ctx)
+  const schema = ctx.app.schemas.get(c.project.id).expanded
+  const wanted = Array.isArray(s.types) && s.types.length ? new Set(s.types as string[]) : null
+  return schema.types.filter((t) => t.type === 'document' && ctx.app.content.canReadType(c, t.name) && (!wanted || wanted.has(t.name)))
+}
+
+/** The onboarding answer (the checklist and, for admins, the project's health), once per request. */
+const onboarding = (ctx: WidgetContext) => ctx.memo('project-onboarding', () => ctx.call<Record<string, unknown>>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/onboarding` }))
+/** The analytics overview of a period without the Studio's own requests. */
+const analyticsOverview = (ctx: WidgetContext, range: string) =>
+  ctx.call<Record<string, any>>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/analytics/overview`, query: { range, 'not.source': 'studio' } })
+
+const TASKS_PAGE = 500
+
+// TES-725: the generic data widgets read a saved view of the dataset the dashboard shows, as the viewer.
+const views = (ctx: WidgetContext) => ctx.memo('views', () => new ViewService(ctx.app))
+/** `x-options: "views"`: the Studio offers the dataset's shared saved views. */
+const viewSetting = { type: 'string', minLength: 1, maxLength: 64, title: 'Saved view', description: 'A shared saved view of this dataset (Content › a type › its view tabs)', 'x-options': 'views' }
+/** The saved view a View or Query widget names, as the admin saving the dashboard sees it: shared, of a type they read. */
+function viewProblem(ctx: WidgetContext, id: unknown): string | null {
+  if (typeof id !== 'string' || !id) return 'settings.view names no saved view'
+  try {
+    const v = views(ctx).get(pctx(ctx), id)
+    if (v.personal) return `the view "${id}" is a personal view; a dashboard shows shared views (save it as a shared view first)`
+    return null
+  } catch (e) {
+    if (e instanceof SepareError && e.status === 404) return `there is no saved view "${id.slice(0, 64)}" in the dataset ${ctx.dataset?.name ?? ''} (list them with GET /v1/views/documents?scope=project:<project>)`.replace(' )', ')')
+    throw e
+  }
+}
+const viewOf = (v: DocumentView) => ({ id: v.id, name: v.name, type: v.type, kind: v.kind })
+const rowOf = (r: ViewRows['rows'][number], columns: string[]) => ({
+  id: r._id.replace(/^drafts\./, ''), title: r.title, ...(r.status ? { status: r.status } : {}),
+  ...(columns.length ? { values: Object.fromEntries(columns.map((c) => [c, r.values?.[c] ?? null])) } : {}),
+})
+/** Field types a table cell shows as short text; a table widget leaves out the view's other columns (objects, arrays, references). */
+const PLAIN_COLUMN = new Set(['string', 'text', 'number', 'boolean', 'date', 'datetime', 'slug', 'url', 'email'])
+/** The view's first four columns a Query table can show as text (fields of the view's type of a plain type, or `_` system fields). */
+function tableColumns(ctx: WidgetContext, v: DocumentView): string[] {
+  const t = ctx.app.schemas.get(pctx(ctx).project.id).expanded.types.find((x) => x.name === v.type)
+  const fields = new Map(((t as { fields?: { name: string; type: string }[] } | undefined)?.fields ?? []).map((f) => [f.name, f.type]))
+  return v.columns.filter((c) => c.startsWith('_') || PLAIN_COLUMN.has(fields.get(c) ?? '')).slice(0, 4)
+}
+/** The view as a plain list (any layout): its filters and sort, the rows in order and how many match. */
+const asList = (v: DocumentView) => ({ name: v.name, kind: 'table' as const, columns: v.columns, sort: v.sort, filter: v.filter })
+const QUERY_DISPLAYS = ['number', 'list', 'table', 'chart'] as const
+export const PROJECT_WIDGETS: DashboardWidgetDef[] = [
+  {
+    id: 'getting-started', scope: 'project', title: 'Getting started', category: 'editorial', width: 12,
+    description: 'The project\'s setup checklist: the next step, what is done and what is left. It hides itself when everything is done or the person hid it.',
+    data: (ctx) => onboarding(ctx),
+  },
+  {
+    id: 'publish-blockers', scope: 'project', title: 'Documents that cannot be published', category: 'editorial', width: 12,
+    description: 'Documents with a required field left empty or a value that no longer fits the schema. Shows only when there are some.',
+    visible: projectCan('content:read'),
+    data: async (ctx) => {
+      const r = await ctx.call<{ documents?: unknown[] }>({ method: 'GET', path: `/p/${pid(ctx)}/v1/data/issues/${enc(ctx.dataset!.name)}` })
+      const documents = r.documents ?? []
+      return { dataset: ctx.dataset!.name, total: documents.length, documents: documents.slice(0, 6) }
+    },
+  },
+  {
+    id: 'recently-edited', scope: 'project', title: 'Recently edited', category: 'editorial', width: 6,
+    description: 'The newest edits, one row per document (a draft over its published version counts once), with its status.',
+    settings: settingsOf({ types: typesSetting, limit: rows(8) }),
+    visible: projectCan('content:read'),
+    data: (ctx, s) => {
+      const c = pctx(ctx)
+      const types = readableTypes(ctx, s)
+      const limit = limitOf(s, 8)
+      if (!types.length) return { dataset: c.ds.name, types: [], documents: [] }
+      const found = (ctx.app.content.query(c, `*[_type in $types] | order(_updatedAt desc)[0...${limit * 2}]`, { types: types.map((t) => t.name) }, 'raw').result ?? []) as RecentRow[]
+      const locale = getLocaleConfig(c.project.settings).defaultLocale
+      const groups = new Map<string, { id: string; type: string; typeTitle: string; title: string; updatedAt: string; draft: boolean; published: boolean }>()
+      for (const d of found) {
+        const draft = d._id.startsWith('drafts.')
+        const id = draft ? d._id.slice(7) : d._id
+        const t = types.find((x) => x.name === d._type)
+        const g = groups.get(id) ?? { id, type: d._type, typeTitle: t?.title ?? d._type, title: '', updatedAt: d._updatedAt, draft: false, published: false }
+        const title = documentTitle(t, d as never, locale)
+        if (draft) { g.draft = true; if (title) g.title = title } else { g.published = true; if (!g.title) g.title = title }
+        if (d._updatedAt > g.updatedAt) g.updatedAt = d._updatedAt
+        groups.set(id, g)
+      }
+      const documents = [...groups.values()].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, limit)
+        .map(({ draft, published, ...d }) => ({ ...d, title: d.title || d.id, status: draft && published ? 'changed' : draft ? 'draft' : 'published' }))
+      return { dataset: c.ds.name, types: types.map((t) => t.name), documents }
+    },
+  },
+  {
+    // TES-725: Quick links became a generic Links widget: each placed one keeps its own list (settings.links).
+    id: 'quick-links', scope: 'project', title: 'Quick links', category: 'editorial', width: 6, repeatable: true,
+    description: 'Links to screens of this project (content/post, media, calendar), other Studio pages or web addresses. Each placed Quick links widget has its own list (settings.links); without one it shows Content and Media.',
+    settings: settingsOf({
+      links: {
+        type: 'array', maxItems: MAX_QUICK_LINKS, title: 'Links', description: 'A project screen (content/post), a Studio path (/organizations) or a web address (https://…)',
+        items: { type: 'object', additionalProperties: false, required: ['label', 'url'], properties: {
+          label: { type: 'string', minLength: 1, maxLength: QUICK_LINK_LIMITS.label, title: 'Label' },
+          url: { type: 'string', minLength: 1, maxLength: QUICK_LINK_LIMITS.url, title: 'Address' },
+        } },
+      },
+    }),
+    check: (_ctx, s) => quickLinksProblem(s.links),
+    data: (ctx, s) => ({ links: quickLinksOf(ctx.project!.settings, s.links) }),
+  },
+  {
+    id: 'tasks', scope: 'project', title: 'Tasks for you', category: 'editorial', width: 6,
+    description: 'Open tasks you may decide: agent drafts to review, agent calls and automation steps that wait for approval, failed schedules. Shows only when something waits for you.',
+    settings: settingsOf({ limit: rows(5, 3, 15) }),
+    visible: projectCan('content:read'),
+    data: async (ctx, s) => {
+      // The route builds every open task and pages after; 500 (the most a page holds, and what the Studio's badge counts)
+      // covers all of them unless more than 500 are open: then `waiting` is a lower bound (complete: false).
+      const r = await ctx.call<{ tasks?: Record<string, any>[]; open?: number }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/tasks`, query: { status: 'open', pageSize: TASKS_PAGE, sort: 'time', order: 'desc' } })
+      const waiting = (r.tasks ?? []).filter((t) => t.canDecide)
+      return {
+        open: r.open ?? 0, waiting: waiting.length, complete: (r.open ?? 0) <= TASKS_PAGE,
+        tasks: waiting.slice(0, limitOf(s, 5)).map((t) => ({ id: t.id, kind: t.kind, title: t.title, summary: t.summary, createdAt: t.createdAt, requestedBy: t.requestedBy?.label ?? null, document: t.document ?? null })),
+      }
+    },
+  },
+  {
+    id: 'submissions', scope: 'project', title: 'Submissions', category: 'editorial', width: 6,
+    description: 'Form submissions at a glance: how many are new and the forms with the most new ones.',
+    visible: (a) => a.can('content:read') && a.moduleOn('forms'),
+    data: (ctx) => {
+      const forms = formSummaries(ctx.app, pctx(ctx))
+      return { dataset: ctx.dataset!.name, unread: forms.reduce((n, f) => n + (f.unread ?? 0), 0), forms }
+    },
+  },
+  {
+    id: 'api', scope: 'project', title: 'API traffic', category: 'technical', width: 6,
+    description: 'Requests, error rate and p95 latency of the project\'s API (websites, apps and agents, not the Studio), with the change against the period before.',
+    settings: settingsOf({ period: period('7d') }),
+    visible: (a) => a.moduleOn('analytics') && a.can('analytics:read'),
+    data: async (ctx, s) => {
+      const r = await analyticsOverview(ctx, String(s.period ?? '7d'))
+      return { period: s.period ?? '7d', totals: r.totals ?? null, change: r.change ?? null }
+    },
+  },
+  {
+    id: 'activity', scope: 'project', title: 'Recent activity', category: 'technical', width: 6,
+    description: 'The project\'s newest events: changes by people, agents and automations.',
+    settings: settingsOf({ period: period('30d') }),
+    visible: projectCan('activity:read'),
+    data: async (ctx, s) => {
+      const r = await ctx.call<{ items?: unknown[]; total?: number }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/activity`, query: { range: String(s.period ?? '30d'), page: 1, pageSize: 5, sort: 'time', order: 'desc' } })
+      return { period: s.period ?? '30d', total: r.total ?? null, events: r.items ?? [] }
+    },
+  },
+  {
+    // TES-661: the project admins' view of what needs fixing and of the backups.
+    id: 'health', scope: 'project', title: 'Project health', category: 'technical', width: 6,
+    description: 'What needs fixing in the project: failing emails, webhooks or backups, or an archived project. Project admins only.',
+    visible: projectCan('admin'),
+    data: async (ctx) => (await onboarding(ctx)).health ?? { status: 'ok', issues: [] },
+  },
+  {
+    id: 'backups', scope: 'project', title: 'Backups', category: 'technical', width: 6,
+    description: 'The project\'s snapshots: the last one, the next scheduled run and schedules whose last run failed. Project admins only.',
+    visible: projectCan('admin'),
+    data: async (ctx) => {
+      const base = `/v1/projects/${pid(ctx)}`
+      const [policy, sch, snaps] = await Promise.all([
+        ctx.call<{ enabled: boolean; policy: unknown; hint: string | null }>({ method: 'GET', path: `${base}/backup/policy` }),
+        ctx.call<{ schedules?: Record<string, any>[] }>({ method: 'GET', path: `${base}/backup/schedules` }),
+        ctx.call<{ snapshots?: Record<string, any>[]; total?: number }>({ method: 'GET', path: `${base}/snapshots`, query: { pageSize: 1, sort: 'created', order: 'desc' } }),
+      ])
+      const schedules = (sch.schedules ?? []).map((x) => ({ id: x.id, name: x.name, cron: x.cron, enabled: !!x.enabled, lastRunAt: x.lastRunAt ?? null, lastStatus: x.lastStatus ?? null, lastError: x.lastError ?? null, nextRunAt: x.nextRunAt ?? null }))
+      const last = snaps.snapshots?.[0]
+      const next = schedules.filter((x) => x.enabled && x.nextRunAt).map((x) => x.nextRunAt as string).sort()[0] ?? null
+      return {
+        enabled: policy.enabled, policy: policy.policy ?? null, hint: policy.hint ?? null,
+        snapshots: snaps.total ?? (snaps.snapshots?.length ?? 0),
+        last: last ? { id: last.id, createdAt: last.createdAt, kind: last.kind, label: last.label ?? null, target: last.targetId ?? null, bytes: last.summary?.bytes ?? null } : null,
+        nextRunAt: policy.enabled ? next : null,
+        failing: schedules.filter((x) => x.enabled && x.lastStatus === 'error').length,
+        schedules,
+      }
+    },
+  },
+  {
+    id: 'webhook-deliveries', scope: 'project', title: 'Webhook deliveries', category: 'technical', width: 6,
+    description: 'The last webhook deliveries (deploy hooks are webhooks): what went out, what waits and what failed. Shows only when the project has webhooks.',
+    visible: projectCan('admin'),
+    data: async (ctx) => {
+      const r = await ctx.call<{ deliveries?: unknown[]; total?: number }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/hooks/deliveries`, query: { pageSize: 6, sort: 'time', order: 'desc' } })
+      return { total: r.total ?? 0, deliveries: r.deliveries ?? [] }
+    },
+  },
+  // TES-725: the generic widgets. They need settings first, so they are in the catalogue, not on the default dashboard.
+  {
+    id: 'view', scope: 'project', title: 'View', category: 'editorial', width: 12, repeatable: true, inDefault: false,
+    description: 'A shared saved view of a document type in its own layout (table, board, list, gallery, calendar, timeline, map or chart), read with the viewer\'s permissions. Its data: the view and its first rows.',
+    settings: { type: 'object', additionalProperties: false, required: ['view'], properties: { view: viewSetting } },
+    visible: projectCan('content:read'),
+    check: (ctx, s) => viewProblem(ctx, s.view),
+    data: (ctx, s) => {
+      const c = pctx(ctx)
+      const r = views(ctx).rows(c, String(s.view), { limit: 20 })
+      return { dataset: c.ds.name, view: viewOf(r.view), total: r.total, rows: r.rows.map((x) => rowOf(x, r.view.columns)), ...(r.chart ? { chart: r.chart } : {}), ...(r.groups ? { groups: r.groups } : {}) }
+    },
+  },
+  {
+    id: 'query', scope: 'project', title: 'Query', category: 'editorial', width: 6, repeatable: true, inDefault: false,
+    description: 'The documents of a shared saved view as a number (how many match), a list, a table of its columns or a chart grouped by a field. It runs the view\'s filters and sort with the viewer\'s permissions; nobody types a query into a dashboard.',
+    settings: {
+      type: 'object', additionalProperties: false, required: ['view'], properties: {
+        view: viewSetting,
+        display: { type: 'string', enum: [...QUERY_DISPLAYS], default: 'number', title: 'Show as', description: 'number: how many documents match; list: their titles; table: the view\'s first columns of text, numbers and dates; chart: a count per value of a field' },
+        // `x-when`: the Studio's form shows the property only for these values of another (its default counts).
+        limit: { ...rows(5, 3, 20), 'x-when': { display: ['list', 'table'] } },
+        by: { type: 'string', maxLength: 100, title: 'Chart by', description: 'Charts: the field to group by (left empty: the chart view\'s own field, or a board\'s group field)', 'x-options': 'chart-fields', 'x-when': { display: ['chart'] } },
+      },
+    },
+    visible: projectCan('content:read'),
+    check: (ctx, s) => {
+      const problem = viewProblem(ctx, s.view)
+      if (problem || s.display !== 'chart') return problem
+      const v = views(ctx).get(pctx(ctx), String(s.view))
+      const by = typeof s.by === 'string' && s.by ? s.by : v.chart?.by ?? v.groupBy
+      if (!by) return `a chart needs settings.by: the field to group the documents of "${v.name}" by`
+      try { views(ctx).check(pctx(ctx), { type: v.type, ...asList(v), kind: 'chart', chart: { by } }, v) } catch (e) { if (e instanceof SepareError) return `settings.by: ${e.message}`; throw e }
+      return null
+    },
+    data: (ctx, s) => {
+      const c = pctx(ctx)
+      const id = String(s.view)
+      const v = views(ctx).get(c, id)
+      const display = (QUERY_DISPLAYS as readonly unknown[]).includes(s.display) ? s.display as (typeof QUERY_DISPLAYS)[number] : 'number'
+      const base = { dataset: c.ds.name, view: viewOf(v), display }
+      if (display === 'chart') {
+        const by = typeof s.by === 'string' && s.by ? s.by : v.chart?.by ?? v.groupBy
+        if (!by) return { ...base, total: null, chart: null, hint: 'Set the widget\'s "Chart by" field, or pick a chart view' }
+        const r = views(ctx).rows(c, id, { limit: 1, view: { ...asList(v), kind: 'chart', chart: { by, ...(v.chart?.by === by && v.chart.sum ? { sum: v.chart.sum } : {}) } } })
+        return { ...base, total: r.chart?.total ?? r.total, chart: r.chart ?? null }
+      }
+      const limit = display === 'number' ? 1 : limitOf(s, 5)
+      const r = views(ctx).rows(c, id, { limit, view: asList(v) })
+      if (display === 'number') return { ...base, total: r.total }
+      const columns = display === 'table' ? tableColumns(ctx, v) : []
+      return { ...base, total: r.total, ...(display === 'table' ? { columns } : {}), rows: r.rows.map((x) => rowOf(x, columns)) }
+    },
+  },
+  {
+    id: 'text', scope: 'project', title: 'Text', category: 'editorial', width: 6, repeatable: true, inDefault: false,
+    description: 'A note for everyone who opens the dashboard: Markdown text (headings, lists, links, bold), such as the team\'s house rules or this week\'s focus.',
+    settings: { type: 'object', additionalProperties: false, required: ['text'], properties: { text: { type: 'string', minLength: 1, maxLength: 4000, title: 'Text', description: 'Markdown: # headings, - lists, **bold**, [links](https://…)', 'x-widget': 'markdown' } } },
+    data: (_ctx, s) => ({ text: String(s.text ?? '') }),
+  },
+]

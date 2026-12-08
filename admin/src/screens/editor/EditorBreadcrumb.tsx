@@ -1,0 +1,87 @@
+// TES-161, TES-350: the editor header's title block. The document title has a line of its own, so it gets the whole
+// width of the block; the trail (Content › … › parent) sits above it in small type and yields first: it sizes to its
+// own width (container queries, since the editor is one desk column among several), the earlier crumbs drop into the
+// "…" menu, and the parent (the document type in Presentation) stays and truncates. Every crumb has a tooltip.
+// `after` (plugin badges) sits at the end of the trail line, so the title keeps its whole line; without a trail it
+// follows the title.
+import { Fragment, type ComponentType, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { Breadcrumb, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { cn } from '@/lib/utils'
+
+export interface EditorCrumb { title: string; href: string; icon?: ComponentType<{ className?: string }> | null }
+
+// Visibility by trail width: below 20rem "… › parent", from 20rem "first › … › parent".
+const NARROW = '@xs:hidden', WIDE = 'hidden @xs:inline-flex'
+
+function CrumbLink({ c, className }: { c: EditorCrumb; className?: string }) {
+  const Icon = c.icon
+  return (
+    <BreadcrumbItem className={cn('min-w-0', className)}>
+      <Tooltip><TooltipTrigger asChild>
+        <BreadcrumbLink asChild><Link to={c.href} className="flex min-w-0 max-w-48 items-center gap-1">{Icon && <Icon className="size-3 shrink-0" />}<span className="truncate">{c.title}</span></Link></BreadcrumbLink>
+      </TooltipTrigger><TooltipContent>{c.title}</TooltipContent></Tooltip>
+    </BreadcrumbItem>
+  )
+}
+
+function CrumbMenu({ items, className }: { items: EditorCrumb[]; className?: string }) {
+  if (!items.length) return null
+  return (
+    <BreadcrumbItem className={cn('shrink-0', className)}>
+      <DropdownMenu>
+        <Tooltip><TooltipTrigger asChild>
+          <DropdownMenuTrigger className="flex items-center rounded-sm transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none" aria-label={`Show ${items.length} more level${items.length === 1 ? '' : 's'}`}>
+            <BreadcrumbEllipsis className="size-4" />
+          </DropdownMenuTrigger>
+        </TooltipTrigger><TooltipContent>{items.map((c) => c.title).join(' › ')}</TooltipContent></Tooltip>
+        <DropdownMenuContent align="start" className="max-w-72">
+          {items.map((c, i) => { const Icon = c.icon; return (
+            <DropdownMenuItem key={c.href} asChild>
+              <Link to={c.href} style={{ paddingLeft: `${0.5 + i * 0.75}rem` }}>{Icon && <Icon />}<span className="truncate">{c.title}</span></Link>
+            </DropdownMenuItem>
+          ) })}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </BreadcrumbItem>
+  )
+}
+
+/**
+ * `page` is the open document's title; without one (singletons) the last crumb is the title. 0.30: `after` (plugin
+ * badges) sits at the end of the trail line, right-aligned, so badges never take width from the title.
+ */
+export function EditorBreadcrumb({ crumbs, page, after, className }: { crumbs: EditorCrumb[]; page?: ReactNode; after?: ReactNode; className?: string }) {
+  const trail = page === undefined ? crumbs.slice(0, -1) : crumbs
+  const title = page === undefined ? crumbs.at(-1)?.title : page
+  const parent = trail.at(-1)
+  const before = trail.slice(0, -1)
+  const sep = (show?: string) => <BreadcrumbSeparator className={cn('shrink-0 [&>svg]:size-3', show)} />
+  return (
+    <div className={cn('flex min-w-0 flex-col justify-center', className)} data-testid="editor-title-block">
+      {parent && (
+        <div className="flex min-w-0 items-center gap-2">
+        <Breadcrumb className="@container min-w-0 flex-1">
+          <BreadcrumbList className="flex-nowrap gap-1 overflow-hidden text-xs leading-4 sm:gap-1.5">
+            {before.length > 0 && <Fragment>
+              <CrumbMenu items={before} className={NARROW} />{sep(NARROW)}
+              <CrumbLink c={before[0]} className={cn('shrink-[4]', WIDE)} />{sep(WIDE)}
+              {before.length > 1 && <><CrumbMenu items={before.slice(1)} className={WIDE} />{sep(WIDE)}</>}
+            </Fragment>}
+            <CrumbLink c={parent} className="shrink" />
+          </BreadcrumbList>
+        </Breadcrumb>
+        </div>
+      )}
+      <div className="flex min-w-0 items-center gap-1.5">
+        <Tooltip><TooltipTrigger asChild>
+          <span className="min-w-0 truncate text-sm leading-5 font-medium" data-testid="editor-title">{title}</span>
+        </TooltipTrigger><TooltipContent className="max-w-80">{title}</TooltipContent></Tooltip>
+        {/* Badges (Private, plugin badges) sit on the title's line, centred with it. */}
+        {after && <div className="flex shrink-0 items-center gap-1" data-testid="editor-badges">{after}</div>}
+      </div>
+    </div>
+  )
+}

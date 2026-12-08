@@ -1,0 +1,12 @@
+subject: New submission: Contact · Demo site
+tag: form.submitted
+to: sales@example.com
+
+New submission: Contact
+
+Details are hidden for this form. Open Submissions to read it.
+
+Open in Submissions: https://cms.example.com/admin/p/x/submissions/contact/abc
+
+--
+Received 2026-11-17T10:00:00.000Z by Demo site.

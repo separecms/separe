@@ -1,0 +1,215 @@
+// TES-457, TES-549: transcripts and AI tags in the Studio, desktop and 375 px. The server's LLM is a tiny
+// OpenAI-compatible mock in the test process (/chat/completions for the image tags, /audio/transcriptions for the
+// transcript), so this spec starts its own throwaway server with AI Assets loaded (the seeded server's Server admin › AI must
+// stay untouched). Flows: Transcribe on an audio field, edit a line, captions in the player, the draft and its WebVTT;
+// a private dataset refuses to send its media; an image's AI tab suggests tags, one is accepted, then all.
+import { spawn, type ChildProcess } from 'node:child_process'
+import { createServer, type Server } from 'node:http'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { AddressInfo } from 'node:net'
+import { request, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { test, expect, uid } from '../support/fixtures.ts'
+import { ROOT, TMP } from '../support/paths.ts'
+import { png } from '../support/png.ts'
+
+let mock: Server
+let server: ChildProcess | null = null
+let url = ''
+let PID = ''
+let auth = { cookie: '', csrf: '' }
+const calls: { path: string; body: string }[] = []
+/** SEPARE_E2E_SHOTS=<dir> saves screenshots of the new screens (reviews, docs). */
+const SHOTS = process.env.SEPARE_E2E_SHOTS ?? ''
+
+const TRANSCRIPT = { text: ' Welcome to the show. Today we talk about content. ', language: 'english', duration: 2,
+  segments: [{ id: 0, start: 0, end: 1, text: ' Welcome to the show.' }, { id: 1, start: 1, end: 2, text: ' Today we talk about content.' }] }
+
+/** A 2 s 8 kHz mono WAV; `salt` makes the bytes (and so the asset id) unique per test. */
+function wav(salt: string): Buffer {
+  const n = 16000, b = Buffer.alloc(44 + n * 2)
+  b.write('RIFF', 0, 'latin1'); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVE', 8, 'latin1')
+  b.write('fmt ', 12, 'latin1'); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22)
+  b.writeUInt32LE(8000, 24); b.writeUInt32LE(16000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34)
+  b.write('data', 36, 'latin1'); b.writeUInt32LE(n * 2, 40)
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 330 * i) / 8000) * 6000), 44 + i * 2)
+  for (let i = 0; i < salt.length; i++) b.writeInt16LE(salt.charCodeAt(i), 44 + i * 2)
+  return b
+}
+
+test.beforeAll(async () => {
+  mock = createServer((req, res) => {
+    const chunks: Buffer[] = []
+    req.on('data', (c) => chunks.push(c))
+    req.on('end', () => {
+      const body = Buffer.concat(chunks).toString('latin1')
+      calls.push({ path: req.url ?? '', body })
+      res.setHeader('content-type', 'application/json')
+      if (req.url?.endsWith('/audio/transcriptions')) { res.end(JSON.stringify(TRANSCRIPT)); return }
+      // /chat/completions: the image tags (structured output).
+      res.end(JSON.stringify({ model: 'e2e-vision-1', choices: [{ index: 0, message: { role: 'assistant', content: JSON.stringify({ tags: ['harbour', 'fishing boats', 'blue sky'] }) }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 900, completion_tokens: 12, cost: 0.0004 } }))
+    })
+  })
+  await new Promise<void>((r) => mock.listen(0, '127.0.0.1', () => r()))
+  const llm = `http://127.0.0.1:${(mock.address() as AddressInfo).port}/v1`
+  const name = uid('media-ai-')
+  const out = join(TMP, `${name}.json`)
+  server = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'scripts/serve-seeded.ts', '--no-seed', '--data-dir', join(TMP, `data-${name}`), '--out', out], {
+    cwd: ROOT, stdio: 'ignore',
+    env: { ...process.env, SEPARE_UPDATE_CHECK: '0', SEPARE_CONFIG: 'e2e/support/media-ai.config.mjs', SEPARE_AI_ASSETS_MOCK: '1', SEPARE_SECRET_KEY: Buffer.alloc(32, 9).toString('base64') },
+  })
+  const until = Date.now() + 60_000
+  while (!existsSync(out)) {
+    if (Date.now() > until || server.exitCode !== null) throw new Error('e2e: the media-ai server did not start')
+    await new Promise((r) => setTimeout(r, 200))
+  }
+  const info = JSON.parse(readFileSync(out, 'utf8'))
+  url = info.url
+  const ctx = await request.newContext({ baseURL: url })
+  const setup = await ctx.post('/v1/auth/setup', { data: { setupToken: info.setupToken, email: 'owner@media-ai.test', password: 'owner-password-1', projectName: 'Podcast' } })
+  expect(setup.status(), await setup.text()).toBe(201)
+  const sj = await setup.json()
+  PID = sj.project.id
+  auth = { cookie: (setup.headers()['set-cookie'] ?? '').split(';')[0], csrf: sj.csrfToken }
+  const api = await apiFor()
+  const ok = async (r: Promise<import('@playwright/test').APIResponse>) => { const x = await r; expect(x.ok(), await x.text()).toBe(true); return x }
+  // The server's LLM: the mock as a custom endpoint, with a Transcription model of its own (Use for › Transcription).
+  await ok(api.patch('/v1/instance/ai', { data: { providers: [{ id: 'main', kind: 'openai-compatible', baseUrl: llm }], models: [{ provider: 'main', model: 'e2e-vision-1' }], secrets: { main: { apiKey: 'sk-e2e-media-ai-0123456789' } } } }))
+  await ok(api.patch('/v1/instance/ai', { data: { purposes: { transcription: [{ provider: 'main', model: 'whisper-1' }] } } }))
+  await ok(api.patch(`/v1/projects/${PID}/ai`, { data: { enabled: true } }))
+  await ok(api.put('/v1/instance/plugins/ai-assets/settings/provider', { data: { values: { provider: 'mock' } } }))
+  await ok(api.patch(`/v1/projects/${PID}/plugins`, { data: { plugins: { 'ai-assets': true } } }))
+  await ok(api.post(`/v1/projects/${PID}/datasets`, { data: { name: 'vault', visibility: 'private' } }))
+  await ok(api.put(`/v1/projects/${PID}/schema/owner`, { data: { owner: 'live' } }))
+  await ok(api.put(`/v1/projects/${PID}/schema`, { data: { types: [{ name: 'episode', type: 'document', title: 'Episode', fields: [{ name: 'title', type: 'string', title: 'Title' }, { name: 'audio', type: 'audio', title: 'Audio' }] }] } }))
+  await api.dispose()
+  await ctx.dispose()
+})
+test.afterAll(async () => {
+  if (server && server.exitCode === null) server.kill('SIGTERM')
+  await new Promise<void>((r) => mock.close(() => r()))
+})
+
+const apiFor = () => request.newContext({ baseURL: url, extraHTTPHeaders: { cookie: auth.cookie, 'x-csrf-token': auth.csrf } })
+async function signedIn(browser: Browser, mobile: boolean): Promise<{ context: BrowserContext; page: Page }> {
+  const [name, value] = auth.cookie.split('=')
+  const context = await browser.newContext({ baseURL: url, viewport: mobile ? { width: 375, height: 812 } : { width: 1440, height: 900 }, isMobile: mobile, hasTouch: mobile })
+  await context.addCookies([{ name, value, url }])
+  return { context, page: await context.newPage() }
+}
+const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+const shot = async (page: Page, name: string) => { if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: join(SHOTS, name), fullPage: false }) } }
+
+async function episode(api: APIRequestContext, dataset: string, tag: string) {
+  const up = await api.post(`/p/${PID}/v1/assets/files/${dataset}?filename=${tag}.wav`, { data: wav(tag), headers: { 'content-type': 'audio/wav' } })
+  expect(up.ok(), await up.text()).toBe(true)
+  const asset = (await up.json()).document as { _id: string }
+  const id = `ep-${tag}`
+  const r = await api.post(`/p/${PID}/v1/data/actions/${dataset}`, { data: { actions: [{ actionType: 'sanity.action.document.create', publishedId: id, attributes: { _type: 'episode', title: `Episode ${tag}`, audio: { _type: 'audio', asset: { _type: 'reference', _ref: asset._id } } } }] } })
+  expect(r.ok(), await r.text()).toBe(true)
+  return id
+}
+
+test('transcripts: Transcribe on an audio field, edit a line, captions in the player; the draft and its WebVTT', async ({ browser }, info) => {
+  const mobile = info.project.name === 'mobile'
+  const api = await apiFor()
+  const { context, page } = await signedIn(browser, mobile)
+  try {
+    const tag = uid('t')
+    const id = await episode(api, 'production', tag)
+    await page.goto(`/admin/p/${PID}/production/content/episode/${id}`)
+    const panel = page.getByTestId('audio-transcript')
+    await panel.scrollIntoViewIfNeeded()
+    await expect(panel).toContainText('No transcript yet')
+    const before = calls.filter((c) => c.path.endsWith('/audio/transcriptions')).length
+    await panel.getByTestId('transcribe').click()
+    await expect(panel.getByTestId('transcript-line')).toHaveCount(2)
+    const sent = calls.filter((c) => c.path.endsWith('/audio/transcriptions'))
+    expect(sent.length).toBe(before + 1)
+    expect(sent.at(-1)!.body).toContain('name="model"\r\n\r\nwhisper-1')
+    await expect(panel.getByLabel('Line 1 text')).toHaveValue('Welcome to the show.')
+    await expect(panel.getByLabel('Language')).toHaveValue('en')
+    await panel.getByLabel('Line 2 text').fill('Today we talk about structured content.')
+    // The player shows the lines as captions (on by default).
+    const player = page.getByTestId('audio-player')
+    await expect(player.getByTestId('audio-captions-toggle')).toHaveAttribute('aria-pressed', 'true')
+    await expect(player.getByTestId('audio-caption')).toBeVisible()
+    if (mobile) await noOverflow(page)
+    await shot(page, `transcript-${mobile ? 'mobile' : 'desktop'}.png`)
+
+    // Saved with the draft: the edited line and the text built from the lines; the WebVTT route serves them.
+    await expect.poll(async () => (await (await api.get(`/p/${PID}/v1/data/doc/production/drafts.${id}`)).json()).documents?.[0]?.audio?.transcript?.segments?.[1]?.text, { timeout: 15_000 })
+      .toBe('Today we talk about structured content.')
+    const draft = (await (await api.get(`/p/${PID}/v1/data/doc/production/drafts.${id}`)).json()).documents[0]
+    expect(draft.audio.transcript.text).toBe('Welcome to the show. Today we talk about structured content.')
+    const vtt = await api.get(`/p/${PID}/v1/transcripts/production/${id}.vtt?field=audio&perspective=drafts`)
+    expect(vtt.status()).toBe(200)
+    expect(await vtt.text()).toContain('00:00:01.000 --> 00:00:02.000\nToday we talk about structured content.')
+  } finally { await context.close(); await api.dispose() }
+})
+
+test('transcripts: a private dataset does not send its media until Settings › AI allows it', async ({ browser }, info) => {
+  test.skip(info.project.name === 'mobile', 'the same panel; the 375 px layout is covered above')
+  const api = await apiFor()
+  const { context, page } = await signedIn(browser, false)
+  try {
+    const id = await episode(api, 'vault', uid('v'))
+    await page.goto(`/admin/p/${PID}/vault/content/episode/${id}`)
+    const panel = page.getByTestId('audio-transcript')
+    await panel.scrollIntoViewIfNeeded()
+    await expect(panel.getByTestId('transcribe-unavailable')).toContainText('Not sent from a private dataset')
+    await expect(panel.getByTestId('transcribe')).toBeDisabled()
+    // The project admin allows it in Settings › AI › Access.
+    await page.goto(`/admin/p/${PID}/vault/settings/ai`)
+    const sw = page.getByTestId('ai-private-media-switch')
+    await sw.scrollIntoViewIfNeeded()
+    await expect(sw).toHaveAttribute('aria-checked', 'false')
+    await sw.click()
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect.poll(async () => (await (await api.get(`/v1/projects/${PID}/ai`)).json()).settings.privateMedia).toBe(true)
+    await page.goto(`/admin/p/${PID}/vault/content/episode/${id}`)
+    await page.getByTestId('audio-transcript').getByTestId('transcribe').click()
+    await expect(page.getByTestId('audio-transcript').getByTestId('transcript-line')).toHaveCount(2)
+  } finally {
+    await api.patch(`/v1/projects/${PID}/ai`, { data: { privateMedia: false } })
+    await context.close(); await api.dispose()
+  }
+})
+
+test('AI tags: suggest on the image\'s AI tab, accept one, then all; the Tags tab of the AI assets page', async ({ browser }, info) => {
+  const mobile = info.project.name === 'mobile'
+  const api = await apiFor()
+  const { context, page } = await signedIn(browser, mobile)
+  try {
+    const up = await api.post(`/p/${PID}/v1/assets/images/production?filename=${uid('harbour-')}.png`, { data: png(96, 64), headers: { 'content-type': 'image/png' } })
+    expect(up.ok(), await up.text()).toBe(true)
+    const asset = (await up.json()).document as { _id: string }
+    const tags = async () => (await (await api.get(`/p/${PID}/v1/data/doc/production/${asset._id}`)).json()).documents[0].tags ?? []
+    await page.goto(`/admin/p/${PID}/production/media/${asset._id}`)
+    await page.getByRole('tab', { name: 'AI', exact: true }).click()
+    const section = page.getByTestId('ai-tags')
+    await expect(section).toContainText('No suggestions')
+    await section.getByTestId('ai-tags-suggest').click()
+    await expect(section.getByTestId('ai-tag-chip')).toHaveCount(3)
+    await expect(section).toContainText('People are never identified')
+    if (mobile) await noOverflow(page)
+    await shot(page, `tags-${mobile ? 'mobile' : 'desktop'}.png`)
+    expect(await tags()).toEqual([]) // a suggestion is not written
+    await section.getByRole('button', { name: 'Add tag harbour' }).click()
+    await expect.poll(tags).toEqual(['harbour'])
+    await expect(section.getByTestId('ai-tag-chip')).toHaveCount(2)
+    await section.getByTestId('ai-tags-accept-all').click()
+    await expect.poll(tags).toEqual(['harbour', 'fishing boats', 'blue sky'])
+    await expect(section).toContainText('No suggestions')
+    // The AI log has the tag call under plugin:ai-assets.
+    expect(JSON.stringify((await (await api.get(`/v1/projects/${PID}/ai/usage`)).json()).byFeature)).toContain('plugin:ai-assets')
+
+    // The review list: empty again, with how new uploads are handled.
+    await page.goto(`/admin/p/${PID}/production/plugins/ai-assets/studio`)
+    await page.getByRole('tab', { name: 'Tags', exact: true }).click()
+    await expect(page.getByTestId('ai-tags-review')).toContainText('No tag suggestions waiting')
+    await expect(page.getByTestId('ai-tags-review')).toContainText('New uploads are not tagged')
+    if (mobile) await noOverflow(page)
+  } finally { await context.close(); await api.dispose() }
+})

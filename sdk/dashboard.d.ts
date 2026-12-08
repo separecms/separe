@@ -1,0 +1,107 @@
+// separe/dashboard: the project dashboard in code (TES-725). See docs/guides/dashboards.md#define-the-dashboard-in-code.
+
+/** Grid columns a widget takes on a desktop: 3 (a quarter) to 12 (the whole row); 6 is half. */
+export type DashboardWidth = 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12
+export type DashboardPeriod = '24h' | '7d' | '30d' | '90d'
+export interface QuickLink {
+  label: string
+  /** A screen of the project (`content/post`, `media`, `calendar`), a Studio path (`/organizations`) or an http(s) address. */
+  url: string
+}
+
+/**
+ * The settings of the built-in project widgets (the server's catalogue: GET /v1/dashboards/project/<id>/catalog lists
+ * each one's `settingsSchema`). Settings left out take the widget's defaults.
+ */
+export interface ProjectWidgetSettings {
+  /** The setup checklist (only while steps are open). */
+  'getting-started': Record<string, never>
+  /** Documents that cannot be published (only while there are some). */
+  'publish-blockers': Record<string, never>
+  'recently-edited': { /** Only these document types (default: every type the viewer reads). */ types?: string[]; /** 3–20, default 8. */ limit?: number }
+  /** Each placed Quick links widget has its own list (at most 12); without one: Content and Media. */
+  'quick-links': { links?: QuickLink[] }
+  /** Tasks waiting for the viewer. */
+  tasks: { /** 3–15, default 5. */ limit?: number }
+  submissions: Record<string, never>
+  api: { period?: DashboardPeriod }
+  activity: { period?: DashboardPeriod }
+  /** Project admins see it. */
+  health: Record<string, never>
+  /** Project admins see it. */
+  backups: Record<string, never>
+  /** Project admins see it. */
+  'webhook-deliveries': Record<string, never>
+  /** A shared saved view in its own layout. */
+  view: { /** The id of a shared saved view of the dataset. */ view: string }
+  /** A shared saved view as a number, a list, a table or a chart. */
+  query: {
+    view: string
+    /** Default number. */
+    display?: 'number' | 'list' | 'table' | 'chart'
+    /** list and table: 3–20 rows, default 5. */
+    limit?: number
+    /** chart: the field to group by (default: the chart view's own). */
+    by?: string
+  }
+  /** A note in Markdown (at most 4000 characters). */
+  text: { text: string }
+}
+export type BuiltinWidgetId = keyof ProjectWidgetSettings
+/** A plugin's widget: `<plugin>.<name>` (e.g. `seo.score`), with the settings its plugin defines. */
+export type PluginWidgetId = `${string}.${string}`
+export type DashboardWidgetId = BuiltinWidgetId | PluginWidgetId
+export type WidgetSettings<W extends string> = W extends BuiltinWidgetId ? ProjectWidgetSettings[W] : Record<string, unknown>
+
+/** One placed widget. */
+export interface DashboardWidget<W extends DashboardWidgetId = DashboardWidgetId> {
+  /** Unique across the dashboard: 1–40 letters, digits or dashes. Default: the widget id (`-2`, `-3` for more of one kind). */
+  key?: string
+  widget: W
+  /** Default: the widget's own width (6 for a plugin's). */
+  width?: DashboardWidth
+  /** A heading of its own instead of the widget's title (at most 80 characters). */
+  title?: string
+  settings?: WidgetSettings<W>
+}
+/** Any placed widget, with its settings typed by its id. */
+export type DashboardWidgetItem = { [W in BuiltinWidgetId]: DashboardWidget<W> }[BuiltinWidgetId] | DashboardWidget<PluginWidgetId>
+
+export interface DashboardSection {
+  /** Default: made from the title (or s1, s2, …). */
+  key?: string
+  /** The section's heading (at most 80 characters); none for a section without one. */
+  title?: string
+  widgets: DashboardWidgetItem[]
+}
+
+/** What defineDashboard returns: the JSON the server stores, with every key and width filled in. */
+export interface Dashboard {
+  sections: { key: string; title?: string; widgets: { key: string; widget: string; width: number; title?: string; settings?: Record<string, unknown> }[] }[]
+}
+
+export class DashboardDefinitionError extends Error {
+  /** Where in the definition, e.g. `sections[1].widgets[0].width`. */
+  path?: string
+}
+
+export const GRID_COLUMNS: 12
+export const MIN_WIDTH: 3
+export const DASHBOARD_LIMITS: { readonly sections: 12; readonly widgets: 48; readonly sectionWidgets: 24; readonly title: 80 }
+/** The built-in project widgets and the width each takes when none is given. */
+export const PROJECT_WIDGETS: Readonly<Record<BuiltinWidgetId, number>>
+
+type WidgetOptions<W extends DashboardWidgetId> = Omit<DashboardWidget<W>, 'widget'>
+/** Settings without a default (View, Query, Text) make `settings` required. */
+type NeedsSettings<W extends DashboardWidgetId> = W extends BuiltinWidgetId ? ({} extends ProjectWidgetSettings[W] ? false : true) : false
+
+/** One placed widget: `widget('query', { width: 3, title: 'Posts', settings: { view: 'all-posts' } })`. */
+export function widget<W extends DashboardWidgetId>(id: W, ...options: NeedsSettings<W> extends true ? [WidgetOptions<W> & { settings: WidgetSettings<W> }] : [WidgetOptions<W>?]): DashboardWidget<W>
+/** A section: `section('Blog', [widget('recently-edited'), …])`; `null` for one without a heading. */
+export function section(title: string | null, widgets: DashboardWidgetItem[], options?: { key?: string }): DashboardSection
+
+/**
+ * The project dashboard for separe.config.ts (`dashboard: defineDashboard({ sections })`), deployed with
+ * `separe schema deploy`. Checks the shape, fills in widths and keys, and returns the JSON the server stores.
+ */
+export function defineDashboard(input: { sections: DashboardSection[] } | Dashboard): Dashboard

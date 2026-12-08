@@ -1,0 +1,110 @@
+// TES-625: the budget of the whole MCP tool surface (the core list has its own: CORE_LIST_BUDGET in
+// test/agent-surface.test.ts). Every built-in tool, with every module on, as `tools/list?toolsets=all` shows it to the
+// instance admin's personal agent token: the tool count and the characters of the list, in total and per toolset (the
+// one toolset each tool declares, as get_project_context offers it). The limits sit a little above today's numbers, so a new
+// tool or a longer description is a decision: raise the number here in the same change and say why in the commit.
+// Before adding a tool, check CONTRIBUTING § Agent tools: a tool must add something a route cannot.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { securityHarness } from './security-helpers.ts'
+import { catalogFor } from '../src/mcp/server.ts'
+import { resolveAccess } from '../src/auth/permissions.ts'
+import { MODULES, setInstanceModules } from '../src/modules.ts'
+
+/** The whole surface: [tools, characters of the tools/list JSON]. */
+const SURFACE: [number, number] = [293, 462_000] // 0.123: the same 287 tools as 0.122 plus the six that a taxonomy type (list_terms, upsert_terms, merge_terms) and a form type (the submission tools) add: RICH_TYPES has both since TES-713. TES-712 removes pure route wrappers next
+
+/** Per toolset (TES-713: the one toolset each tool declares; plugins by their name): [tools, characters]. A new toolset needs a row. */
+const TOOLSETS: Record<string, [number, number]> = {
+  'content': [42, 63200], // TES-713: documents beyond core, revisions, corrections, redirects and routes, embeds, previews, profiles, the calendar
+  'pages': [17, 29500], // TES-713: the page tree, views, templates, synced blocks and taxonomy terms (out of content, so every toolset fits the assistant and an agent)
+  'data': [11, 27200], // TES-713: imports, export, upserts, bulk actions, the trash and data integrity (out of content)
+  'releases': [8, 9100],
+  'media': [15, 27700],
+  'schema': [8, 12600],
+  'i18n': [12, 14100],
+  'collaboration': [27, 43500],
+  'forms': [7, 17900], // TES-713: create_form and update_form, and the submission tools of the form type
+  'automations': [12, 11400],
+  'email': [7, 8300],
+  'analytics': [10, 25300],
+  'ai': [28, 42900],
+  'admin': [32, 59800],
+  'instance': [26, 37800],
+  'organizations': [8, 9400],
+  'geo': [7, 11900], // the bundled plugins, by their name
+  'og': [5, 6600],
+  'seo': [5, 10100],
+  'seo-insights': [6, 5300],
+}
+
+const h = await securityHarness({}, { rich: true }) // 0.121 (DEAD-6): every bundled plugin and a page tree and Notion-style type
+test.after(() => h.cleanup())
+
+test('the whole tool surface and each toolset stay within their budget', async () => {
+  setInstanceModules(h.app, Object.fromEntries(MODULES.map((m) => [m, true])))
+  const pat = (await h.call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'budget' } })).json.secret as string
+  const listed = (await h.call('POST', '/mcp?toolsets=all', { token: pat, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } })).json.result.tools as { name: string }[]
+  const owner = h.app.admin.userByEmail('owner@sec.test')!
+  const toolsetOf = new Map<string, string>(catalogFor(h.app, h.app.project(h.pid), resolveAccess({ kind: 'user', user: owner }, h.pid, () => undefined)).map((t) => [t.name, t.toolset]))
+  const total = listed.reduce((n, t) => n + JSON.stringify(t).length, 0)
+  const raise = 'Raise the budget in test/tool-budget.test.ts only after checking CONTRIBUTING § Agent tools (a tool must add something a route cannot)'
+  assert.ok(listed.length <= SURFACE[0], `${listed.length} tools, budget ${SURFACE[0]}. ${raise}`)
+  assert.ok(total <= SURFACE[1], `${total} characters, budget ${SURFACE[1]}. ${raise}`)
+  const by: Record<string, [number, number]> = {}
+  for (const t of listed) {
+    const g = toolsetOf.get(t.name)
+    assert.ok(g, `${t.name} is in the catalog`)
+    const row = (by[g] ??= [0, 0])
+    row[0]++
+    row[1] += JSON.stringify(t).length
+  }
+  for (const [g, [n, chars]] of Object.entries(by)) {
+    const budget = TOOLSETS[g]
+    assert.ok(budget, `toolset ${g} (${n} tools, ${chars} characters) has no budget. Add a row to TOOLSETS`)
+    assert.ok(n <= budget[0], `toolset ${g}: ${n} tools, budget ${budget[0]}. ${raise}`)
+    assert.ok(chars <= budget[1], `toolset ${g}: ${chars} characters, budget ${budget[1]}. ${raise}`)
+  }
+})
+
+test('TES-638: list tools page with page and pageSize: no offset, and no limit next to page', async () => {
+  const pat = (await h.call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'paging' } })).json.secret as string
+  const listed = (await h.call('POST', '/mcp?toolsets=all', { token: pat, body: { jsonrpc: '2.0', id: 2, method: 'tools/list' } })).json.result.tools as { name: string; inputSchema: { properties?: Record<string, { type?: unknown }> } }[]
+  for (const t of listed) {
+    const props = t.inputSchema.properties ?? {}
+    assert.ok(!('offset' in props), `${t.name} takes offset: page with pagingProps (src/mcp/tools/_api.ts)`)
+    // A page number (query_view's page is a page document's id).
+    const paged = props.page?.type === 'integer'
+    assert.ok(!(paged && 'limit' in props), `${t.name} mixes limit with page`)
+  }
+})
+
+test('TES-715 (CON-2): one vocabulary of argument names (CONTRIBUTING § Agent tools: argument names and answers)', async () => {
+  const pat = (await h.call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'vocabulary' } })).json.secret as string
+  const listed = (await h.call('POST', '/mcp?toolsets=all', { token: pat, body: { jsonrpc: '2.0', id: 3, method: 'tools/list' } })).json.result.tools as { name: string; inputSchema: { properties?: Record<string, { type?: unknown }> } }[]
+  // A language is lang (several: langs, fromLang, toLang, toLangs).
+  const LANGUAGE = ['locale', 'locales', 'language', 'languages', 'sourceLocale', 'targetLocale', 'targetLocales']
+  // from and to are date ranges only.
+  const DATE_RANGES = new Set(['list_assets', 'list_other_files', 'list_deleted_documents', 'list_calendar', 'list_activity', 'get_analytics_overview', 'query_analytics',
+    'list_analytics_queries', 'list_analytics_requests', 'get_ai_usage', 'list_ai_calls', 'list_ai_runs', 'get_server_backups'])
+  // TES-715: limit is the size of one answer of a stream (next to cursor), or of an answer that has no next page; each
+  // tool of the second kind is listed with the reason.
+  const LIMITS: Record<string, string> = {
+    get_translation_work: 'a work queue: the next items to translate; each submit_translations takes one off it, so a page number would skip work',
+    get_firewall: 'a settings read with a snapshot of the newest events; the paged event log is list_analytics_requests with filters.firewall',
+    geocode_address: 'the geocoder answers its best matches (at most 10), with no further pages',
+    seo_insights_links: 'the best link suggestions (at most 20), ranked, with no further pages',
+    og_regenerate: 'a write: how many share images one call renders',
+  }
+  const extraLimits = []
+  for (const t of listed) {
+    const props = t.inputSchema.properties ?? {}
+    for (const k of LANGUAGE) if (k in props) assert.fail(`${t.name} takes ${k}: a language is lang (langs, fromLang, toLang, toLangs)`)
+    for (const k of ['from', 'to']) if (k in props && !DATE_RANGES.has(t.name)) assert.fail(`${t.name} takes ${k}: from and to are date ranges; otherwise source and target, fromLang and toLang, fromRevision and toRevision`)
+    // page is a page number; a page document is pageId, a settings page is section.
+    if ('page' in props) assert.equal(props.page.type, 'integer', `${t.name}: page is a page number; a page document is pageId, a settings page section`)
+    assert.ok(!('search' in props), `${t.name} takes search: search text is q`)
+    if ('limit' in props && !('cursor' in props) && !LIMITS[t.name]) extraLimits.push(t.name)
+  }
+  assert.deepEqual(extraLimits, [], 'lists page with page and pageSize (pageProps or pagingProps in src/mcp/tools/_api.ts); a tool that cannot page goes into LIMITS with the reason')
+})

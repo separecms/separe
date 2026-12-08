@@ -1,0 +1,15 @@
+subject: SEO reviewer waits for an approval · Demo site
+tag: agents.run
+to: a@example.com
+
+An agent waits for your approval
+
+The AI agent “SEO reviewer” in Demo site holds a call that needs a person. Approve or reject it in Tasks; the run goes on after the decision.
+
+If nobody decides within 7 days, the run goes on without the call.
+
+Open Tasks: https://cms.example.com/admin/p/p1/production/tasks
+
+--
+You receive this because you started this agent run in Demo site.
+Turn off agent run emails: https://cms.example.com/admin/account/notifications

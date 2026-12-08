@@ -1,0 +1,176 @@
+// 0.37 (A1, TES-373): Studio client for the AI assistant (side panel): status, conversations, proposals and one turn
+// streamed over SSE (fetch + ReadableStream, so the POST body and the CSRF header go along).
+import { useQuery } from '@tanstack/react-query'
+import { api, ApiError, getCsrf, studioHeaders } from './api'
+import { sseFrames } from './sse'
+import { create } from '@/components/app/store'
+import { useOptionalProject } from './project'
+
+export interface AssistantStatus {
+  available: boolean
+  name: string
+  model?: string
+  canPropose: boolean
+  canAudit: boolean
+  reason?: { code: string; message: string; hint?: string }
+  limits: { stepsPerTurn: number; messageChars: number; messagesPerMinute: number }
+}
+export interface Totals { inputTokens: number; outputTokens: number; cachedTokens: number; costUsd: number }
+/** One tool call of an answer. 2026-11-24: `title` is the tool's; a call that changes something waits for your click
+ *  (status "held", `held` is its card); a load_tools step records the toolsets loaded after it. */
+export interface Step { id: string; tool: string; title?: string; args: string; status: 'running' | 'ok' | 'error' | 'held'; summary?: string; held?: HeldCall; toolsets?: string[] }
+/** 2026-11-24: a tool call held until the person clicks Run or Cancel (server: src/ai/assistant/store.ts HeldCall). */
+export interface HeldCall {
+  approvalId: string; tool: string; title: string; reason: string
+  args: { name: string; value: string }[]
+  destructive: boolean
+  status: 'pending' | 'ran' | 'failed' | 'cancelled' | 'expired'
+  expiresAt: string
+  result?: string
+  error?: { code: string; message: string; hint?: string }
+  decidedAt?: string
+}
+export interface Change { path: string; label: string; before: unknown; after: unknown }
+export interface Proposal {
+  id: string; documentId: string; dataset: string; type: string; typeTitle?: string; title: string; created: boolean
+  changes: Change[]; summary: string; valid: boolean; errors: number; status: 'pending' | 'applied' | 'discarded' | 'expired'
+  /** 0.43 (TES-378): Apply works until then. */
+  expiresAt?: string
+  /** TES-456: a schema change (documentId "schema:<type>"): the card is `schema`. */
+  kind?: 'schema'
+  schema?: SchemaCard
+  /** TES-456: a schema change sent to Tasks for approval (the task id). */
+  sentToTasks?: string
+}
+/** TES-456: one change of a schema proposal (the schema diff, in plain words). */
+export interface SchemaCardChange { kind: string; path: string; label: string; text: string; breaking: boolean; destructive: boolean; before?: string | null; after?: string | null }
+export interface SchemaCardType {
+  name: string; title: string; created: boolean; changes: SchemaCardChange[]
+  renames: { from: string; to: string; label: string; documents: number | null }[]
+  impact: { documents: number; wouldFail: number; sample: string[] } | null
+  removedWithData: { path: string; label: string; documents: number }[]
+  /** The type as defineType code (a schema managed in code). */
+  code?: string
+}
+/** TES-456: the schema proposal card (server: src/ai/schema-change.ts). */
+export interface SchemaCard {
+  owner: 'code' | 'live'; baseVersion: number; types: SchemaCardType[]
+  alsoAffects: { name: string; title: string; documents: number; wouldFail: number; sample: string[] }[]
+  problems: { path: string; message: string; data?: true }[]
+  breaking: boolean; destructive: boolean; forceRequired: boolean
+  /** Null, with impactHidden, for people who could not apply the change: they see the diff and the check only. */
+  documents: number | null; impactHidden: boolean
+  warnings: { code: string; message: string }[]
+  apply: { can: boolean; reason: string | null; who: string }
+  command: string
+  /** Renames on a schema in code: the commands that move the values after the deploy. */
+  moveValues?: string[]
+}
+/** 0.43 (TES-378): the turn summarized (or dropped) the oldest turns of a long conversation. */
+export interface ContextNote { kind: 'summarized' | 'dropped' | 'cleared'; turns: number; throughSeq?: number; error?: string; /** TES-551 (M3): tool results cleared */ cleared?: number }
+export interface Citation { id: string; dataset: string; type: string; title: string; path: string; /** 0.37 (K1): ancestor titles, root first */ breadcrumb?: string[] }
+/** Where a citation opens. Images and files open on their Media page; conversations stored before 2026-11-24 kept a
+ *  content path for them, which the desk cannot show. */
+export const citationPath = (c: Citation) =>
+  c.type === 'separe.imageAsset' || c.type === 'separe.fileAsset' ? c.path.replace(/\/content\/separe\.(?:image|file)Asset\//, '/media/') : c.path
+export interface Conversation extends Totals {
+  id: string; projectId: string; dataset: string; title: string; documentId: string | null; messageCount: number; model: string | null
+  createdAt: string; updatedAt: string; user?: { id: string; email: string; name: string }
+  /** 0.43 (TES-378): the summary of the oldest turns (text only when one conversation is read). */
+  summary?: { throughSeq: number; at: string; text?: string } | null
+}
+export interface Message extends Totals {
+  id: string; seq: number; role: 'user' | 'assistant'; content: string; steps: Step[]; proposals: Proposal[]; citations: Citation[]
+  model: string | null; error: { code: string; message: string; hint?: string } | null; createdAt: string
+  context?: ContextNote | null
+  /** TES-551: the run of the assistant agent that answered (GET /v1/projects/:pid/ai/runs/:id has its steps). */
+  runId?: string | null
+  runSummary?: RunSummary | null
+}
+/** TES-551 (W-G2): a run in one line (counts only), with the done event and each stored answer. */
+export interface RunSummary { status: string; modelCalls: number; toolCalls: number; failed: number; ms: number | null }
+export type AssistantEvent =
+  | { type: 'conversation'; id: string; title: string; created: boolean }
+  | { type: 'text'; text: string }
+  | { type: 'tool'; id: string; name: string; title?: string; args: string; status: Step['status']; summary?: string }
+  | { type: 'call'; stepId: string; call: HeldCall }
+  | { type: 'proposal'; proposal: Proposal }
+  | { type: 'context'; context: ContextNote }
+  | { type: 'done'; messageId: string; runId?: string; runSummary?: RunSummary | null; usage: Totals; conversation: Totals & { messageCount: number }; citations: Citation[]; model: string | null; steps: number }
+  | { type: 'error'; code: string; message: string; hint?: string }
+
+/** The document the editor has open: the panel shows it as a context chip and reloads it after an applied proposal. */
+export interface DocContext { id: string; type: string; typeTitle: string; title: string; reload: () => Promise<void> | void; flush: () => Promise<boolean> }
+
+/** Panel state: open (minimized to a floating button or not), wide or not, the conversation shown, and a message to send
+ *  on open (⌘K "Ask …"). The host keeps it per person and project in this browser, so the chat survives navigation and
+ *  reloads. */
+export interface AssistantPanelState { open: boolean; minimized: boolean; maximized: boolean; conversationId: string | null; draft?: string }
+export const ASSISTANT_CLOSED: AssistantPanelState = { open: false, minimized: false, maximized: false, conversationId: null }
+export const assistantStore = create<AssistantPanelState>(ASSISTANT_CLOSED)
+export const assistantDocStore = create<DocContext | null>(null)
+export const openAssistant = (o: { draft?: string; conversationId?: string | null } = {}) =>
+  assistantStore.set((s) => ({ ...s, open: true, minimized: false, ...(o.draft !== undefined ? { draft: o.draft } : {}), ...(o.conversationId !== undefined ? { conversationId: o.conversationId } : {}) }))
+
+const base = (pid: string) => `/p/${encodeURIComponent(pid)}/v1/ai/assistant`
+export const assistantKeys = {
+  status: (pid: string, ds: string) => ['assistant-status', pid, ds] as const,
+  list: (pid: string) => ['assistant-conversations', pid] as const,
+  one: (pid: string, id: string) => ['assistant-conversation', pid, id] as const,
+}
+
+export function useAssistantStatus(pid: string, ds: string, enabled = true) {
+  const aiOn = useOptionalProject()?.moduleOn('ai') ?? true // 0.54: no assistant (and no request) while the AI module is off
+  const q = useQuery({ queryKey: assistantKeys.status(pid, ds), queryFn: () => api<AssistantStatus>(`${base(pid)}/status`, { query: { dataset: ds } }), staleTime: 60_000, retry: false, enabled: enabled && aiOn })
+  return aiOn ? q : { ...q, data: undefined } // a status cached before the module went off must not show the assistant
+}
+
+export const assistantApi = (pid: string) => ({
+  conversations: () => api<{ conversations: Conversation[]; total: number }>(`${base(pid)}/conversations`, { query: { pageSize: 100 } }),
+  conversation: (id: string) => api<{ conversation: Conversation; readOnly: boolean; messages: Message[] }>(`${base(pid)}/conversations/${encodeURIComponent(id)}`),
+  rename: (id: string, title: string) => api(`${base(pid)}/conversations/${encodeURIComponent(id)}`, { method: 'PATCH', body: { title } }),
+  remove: (id: string) => api(`${base(pid)}/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  /** TES-456: send a schema change you cannot apply to Tasks, for people with schema:write. */
+  request: (ds: string, conversationId: string, proposalId: string) =>
+    api<{ ok: boolean; status: Proposal['status']; taskId: string }>(`${base(pid)}/${encodeURIComponent(ds)}/proposals/${encodeURIComponent(proposalId)}/request`, { body: { conversationId } }),
+  /** 2026-11-24: run (once, with your access) or cancel a held call of your conversation. */
+  decideCall: (ds: string, conversationId: string, callId: string, decision: 'run' | 'cancel') =>
+    api<{ ok: boolean; status: 'ran' | 'failed' | 'cancelled'; call: HeldCall; error?: { code: string; message: string; hint?: string }; /** shown once, never stored */ secrets?: { path: string; value: string }[] }>(`${base(pid)}/${encodeURIComponent(ds)}/calls/${encodeURIComponent(callId)}/${decision}`, { body: { conversationId } }),
+  decide: (ds: string, conversationId: string, proposalId: string, decision: 'apply' | 'discard', o: { force?: boolean } = {}) =>
+    api<{ ok: boolean; status: Proposal['status']; documentId?: string; type?: string; kind?: 'schema'; types?: string[]; schemaVersion?: number }>(`${base(pid)}/${encodeURIComponent(ds)}/proposals/${encodeURIComponent(proposalId)}/${decision}`, { body: { conversationId, ...(o.force ? { force: true } : {}) } }),
+})
+
+/** Sends one message and calls `onEvent` for each streamed event. Resolves when the stream ends. */
+export async function streamTurn(pid: string, ds: string, body: { message: string; conversationId?: string | null; documentId?: string | null; /** 2026-11-24: continue after this decided call */ continueAfter?: string }, onEvent: (e: AssistantEvent) => void, signal?: AbortSignal): Promise<void> {
+  const path = `${base(pid)}/${encodeURIComponent(ds)}`
+  let res: Response
+  try {
+    res = await fetch(path, { method: 'POST', credentials: 'same-origin', signal,
+      headers: { ...studioHeaders(path, 'studio.assistant.message'), 'content-type': 'application/json', accept: 'text/event-stream', ...(getCsrf() ? { 'x-csrf-token': getCsrf() } : {}) },
+      body: JSON.stringify(body) })
+  } catch (e) {
+    if ((e as Error).name === 'AbortError') return
+    throw new ApiError(0, { code: 'network', message: 'Cannot reach the Separe server', hint: (e as Error).message })
+  }
+  if (!res.ok || !res.headers.get('content-type')?.includes('text/event-stream')) {
+    let data: any = null
+    try { data = await res.json() } catch { /* not JSON */ }
+    throw new ApiError(res.status, data?.error ?? { message: res.statusText })
+  }
+  try {
+    for await (const f of sseFrames(res.body!)) {
+      if (!f.event) continue
+      try { onEvent({ type: f.event, ...JSON.parse(f.data) } as AssistantEvent) } catch { /* a malformed frame is skipped */ }
+    }
+  } catch (e) {
+    if ((e as Error).name !== 'AbortError') throw e
+  }
+}
+
+/** "1.2k tokens · $0.0012" */
+export function totalsLabel(t: Pick<Totals, 'inputTokens' | 'outputTokens' | 'costUsd'>): string {
+  const n = t.inputTokens + t.outputTokens
+  const tokens = n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n)
+  const cost = t.costUsd > 0 ? ` · $${t.costUsd < 0.01 ? t.costUsd.toFixed(4) : t.costUsd.toFixed(2)}` : ''
+  return `${tokens} tokens${cost}`
+}

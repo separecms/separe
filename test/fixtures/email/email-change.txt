@@ -1,0 +1,14 @@
+subject: Confirm your new email address
+tag: email-change
+to: new@example.com
+
+Confirm your new email address
+
+You asked to change the email address of your Separe account from old@example.com to new@example.com.
+
+The link expires in 1 day.
+
+Confirm email address: https://cms.example.com/admin/confirm-email?t=abc
+
+--
+If you did not ask for this, ignore this email and nothing changes.

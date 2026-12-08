@@ -1,0 +1,34 @@
+{
+  "name": "create-separe",
+  "version": "0.142.1",
+  "description": "Set up a Separe CMS server: npm create separe (installs @separecms/server and runs its setup wizard).",
+  "keywords": [
+    "separe",
+    "cms",
+    "headless-cms",
+    "create",
+    "scaffold",
+    "self-hosted"
+  ],
+  "homepage": "https://github.com/separecms/separe#readme",
+  "bugs": {
+    "url": "https://github.com/separecms/separe/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/separecms/separe.git",
+    "directory": "packages/create-separe"
+  },
+  "license": "MIT",
+  "author": "Jan Horecny",
+  "type": "module",
+  "bin": {
+    "create-separe": "index.mjs"
+  },
+  "files": [
+    "index.mjs"
+  ],
+  "engines": {
+    "node": ">=24"
+  }
+}

@@ -1,0 +1,16 @@
+subject: Approval waiting: Publish review · Supercalifragilisticexpialidocious-International-Holdings-Group-Marketing-Website-2026
+tag: tasks.approval
+to: a@example.com
+
+An approval waits for you
+
+The automation “Publish review” in Supercalifragilisticexpialidocious-International-Holdings-Group-Marketing-Website-2026 waits for your decision: Publish “Spring sale” on the homepage
+
+Decide by 2026-11-24 (UTC). After that the automation goes on as it was set up to.
+
+Open Tasks: https://cms.example.com/admin/p/p1/production/tasks/task_1
+
+--
+You receive this because the approval step names you or your role in Supercalifragilisticexpialidocious-International-Holdings-Group-Marketing-Website-2026, or nobody else may decide it.
+Turn off approval emails: https://cms.example.com/admin/account/notifications
+Acme Ltd · 1 Main Street · Bratislava

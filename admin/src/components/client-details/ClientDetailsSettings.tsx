@@ -1,0 +1,141 @@
+// TES-700: the settings of the client details module at one level (Server admin › Client details, an organization's
+// settings, a project's Settings › Client details). One form for the three levels: the areas (forms, security), how the
+// IP address is kept (truncated or hashed, never in full; the instance's choice is the most the others may pick) and the
+// retention. Agents use get_settings / update_settings (section clientDetails, scope project, organization or instance).
+import { useEffect, useState, type FormEvent } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { api, describeError } from '@/lib/api'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { ErrorState } from '@/components/app/common'
+import { SettingRow } from '@/screens/settings/shared'
+
+export type ClientIpMode = 'truncated' | 'hashed'
+interface Settings { forms?: boolean; security?: boolean; ip?: ClientIpMode; retentionDays?: number }
+interface Effective { forms: boolean; security: boolean; ip: ClientIpMode; retentionDays: number }
+export interface ClientDetailsView {
+  level: 'instance' | 'organization' | 'project'
+  settings: Settings
+  effective: Effective
+  cap: { ip: ClientIpMode; retentionDays: number }
+  defaults: Effective
+  canManage: boolean
+  geoip: { database: boolean; trustedProxy: boolean }
+}
+
+const ABOVE = { instance: 'the default', organization: 'the server', project: 'the organization or the server' } as const
+const RANK: Record<ClientIpMode, number> = { hashed: 0, truncated: 1 }
+
+/** `path`: the level's route (/v1/instance/client-details, /v1/organizations/<id>/client-details, /v1/projects/<id>/client-details). */
+export function ClientDetailsSettings({ path }: { path: string }) {
+  const qc = useQueryClient()
+  const key = ['client-details', path]
+  const q = useQuery({ queryKey: key, queryFn: () => api<ClientDetailsView>(path) })
+  const v = q.data
+  const [forms, setForms] = useState(true)
+  const [security, setSecurity] = useState(true)
+  const [ip, setIp] = useState<ClientIpMode | 'inherit'>('inherit')
+  const [days, setDays] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const reset = (x: ClientDetailsView) => {
+    setForms(x.settings.forms ?? true); setSecurity(x.settings.security ?? true)
+    setIp(x.settings.ip ?? (x.level === 'instance' ? x.defaults.ip : 'inherit')); setDays(x.settings.retentionDays ? String(x.settings.retentionDays) : '')
+  }
+  useEffect(() => { if (v) reset(v) }, [v]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
+  if (!v) return <div className="space-y-3" aria-busy="true" aria-label="Loading the client details settings"><Skeleton className="h-40" /><Skeleton className="h-40" /></div>
+
+  const instance = v.level === 'instance'
+  const daysNum = days.trim() ? Number(days) : null
+  const maxDays = instance ? 3650 : v.cap.retentionDays
+  const daysBad = daysNum !== null && !(Number.isInteger(daysNum) && daysNum >= 1 && daysNum <= maxDays)
+  const next: Settings = {
+    forms, security,
+    ...(ip !== 'inherit' ? { ip } : {}),
+    ...(daysNum !== null ? { retentionDays: daysNum } : {}),
+  }
+  const change: Record<string, unknown> = {}
+  for (const k of ['forms', 'security', 'ip', 'retentionDays'] as const) {
+    const was = v.settings[k], now = next[k]
+    // An area switch at its default (on) is not stored: the level above decides.
+    const nowStored = (k === 'forms' || k === 'security') && now === true ? undefined : now
+    if (was !== nowStored) change[k] = nowStored ?? null
+  }
+  const changed = Object.keys(change).length > 0
+  const disabled = !v.canManage || busy
+
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true); setError(null)
+    try {
+      const r = await api<ClientDetailsView>(path, { method: 'PATCH', body: change })
+      qc.setQueryData(key, r)
+      toast.success('Client details settings saved')
+    } catch (err) { setError(err) } finally { setBusy(false) }
+  }
+
+  return (
+    <form onSubmit={save} className="space-y-6" data-testid="client-details-settings">
+      {!v.geoip.database && !v.geoip.trustedProxy && (
+        <Alert data-testid="client-details-no-country">
+          <AlertTitle>No country source</AlertTitle>
+          <AlertDescription>Countries are left out: the server has no country database (SEPARE_GEOIP_DB) and trusts no proxy's geo header. See Country database in the deployment guide.</AlertDescription>
+        </Alert>
+      )}
+      {/* TES-730: one form saved with one button, so rows as on Settings › General, not cards. */}
+      <div className="divide-y border-b">
+        <SettingRow label="What is recorded" description={`Browser, operating system, device type and country, parsed on the server. ${instance ? 'Off here is off for every organization and project.' : `An area ${ABOVE[v.level]} keeps off stays off here.`}`}>
+        <div className="space-y-4">
+          <AreaSwitch id="cd-forms" label="Form submissions" checked={forms} onChange={setForms} disabled={disabled}
+            hint="Each submission, with the IP address as chosen below and the screen size the website sends. Shown in Submissions." effective={v.effective.forms} />
+          <AreaSwitch id="cd-security" label="Security" checked={security} onChange={setSecurity} disabled={disabled}
+            hint="Device and country of every activity entry made in a request, the country of each session, and the client of the last use of project tokens, personal tokens and OAuth connections." effective={v.effective.security} />
+        </div>
+        </SettingRow>
+        <SettingRow label="IP address" description={instance ? 'The full address is never kept. Organizations and projects can choose hashed, never more than this.' : `The full address is never kept. This server allows ${v.cap.ip} at most.`}>
+        <RadioGroup value={ip} onValueChange={(x) => setIp(x as ClientIpMode | 'inherit')} className="space-y-3" aria-label="How the IP address is kept" disabled={disabled}>
+          {!instance && (
+            <label className="flex items-start gap-3 text-sm"><RadioGroupItem value="inherit" className="mt-0.5" />
+              <span><span className="font-medium">As {ABOVE[v.level]} says</span><span className="block text-xs text-muted-foreground">In effect now: {v.effective.ip}.</span></span></label>
+          )}
+          <label className="flex items-start gap-3 text-sm"><RadioGroupItem value="truncated" className="mt-0.5" disabled={!instance && RANK.truncated > RANK[v.cap.ip]} data-testid="cd-ip-truncated" />
+            <span><span className="font-medium">Truncated</span><span className="block text-xs text-muted-foreground">The last part dropped: 203.0.113.0 for IPv4, the first 48 bits for IPv6. Enough for the network, not the device.</span></span></label>
+          <label className="flex items-start gap-3 text-sm"><RadioGroupItem value="hashed" className="mt-0.5" data-testid="cd-ip-hashed" />
+            <span><span className="font-medium">Hashed</span><span className="block text-xs text-muted-foreground">A keyed hash: the same address gives the same value in this {v.level === 'project' ? 'project' : v.level === 'organization' ? 'organization' : 'scope'}, and it cannot be read back.</span></span></label>
+        </RadioGroup>
+        </SettingRow>
+        <SettingRow label="Retention" htmlFor="cd-days" description={`Client details are deleted after this many days; the records themselves stay. ${instance ? 'Organizations and projects can keep them shorter, never longer.' : `This server keeps them ${v.cap.retentionDays} days at most.`}`}>
+          <div className="max-w-xs space-y-1.5">
+          <Input id="cd-days" type="number" inputMode="numeric" min={1} max={maxDays} placeholder={`${instance ? v.defaults.retentionDays : v.effective.retentionDays} (${instance ? 'default' : 'in effect'})`}
+            value={days} onChange={(e) => setDays(e.target.value)} disabled={disabled} aria-invalid={daysBad || undefined} data-testid="cd-days" />
+          {daysBad && <p className="text-xs text-destructive">A whole number from 1 to {maxDays}.</p>}
+          </div>
+        </SettingRow>
+      </div>
+      {error ? <Alert variant="destructive"><AlertTitle>{describeError(error).title}</AlertTitle>{describeError(error).description && <AlertDescription>{describeError(error).description}</AlertDescription>}</Alert> : null}
+      <div className="flex justify-end">{v.canManage ? <Button type="submit" disabled={disabled || !changed || daysBad} data-testid="client-details-save">{busy && <Loader2 className="animate-spin" />}Save</Button> : <p className="text-xs text-muted-foreground">Only administrators change these settings.</p>}</div>
+      <p className="text-xs text-muted-foreground">Agents can read browser, system, device and country of what they may read, never the address.{v.geoip.database ? ' Countries come from the server\'s country database' + (v.geoip.trustedProxy ? ' or the proxy\'s geo header.' : '.') : v.geoip.trustedProxy ? ' Countries come from the proxy\'s geo header.' : ''}</p>
+    </form>
+  )
+}
+
+function AreaSwitch({ id, label, hint, checked, onChange, disabled, effective }: { id: string; label: string; hint: string; checked: boolean; onChange: (v: boolean) => void; disabled: boolean; effective: boolean }) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div className="min-w-0 space-y-0.5">
+        <Label htmlFor={id}>{label}</Label>
+        <p className="text-xs text-muted-foreground">{hint}{checked && !effective ? ' Off above this level.' : ''}</p>
+      </div>
+      <Switch id={id} checked={checked} onCheckedChange={onChange} disabled={disabled} data-testid={id} />
+    </div>
+  )
+}

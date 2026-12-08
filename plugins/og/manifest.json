@@ -1,0 +1,197 @@
+{
+  "manifestVersion": 1,
+  "name": "og",
+  "title": "Share images",
+  "description": "Generated share images (og:image) for documents: branded 1200 × 630 cards from templates, configured in code with the schema and in the Studio, used by the SEO plugin and the Next.js helpers when a page has no share image.",
+  "version": "2.14.0",
+  "author": {
+    "name": "Jan Horecny",
+    "url": "https://github.com/separecms/separe"
+  },
+  "license": "AGPL-3.0-only",
+  "keywords": [
+    "seo",
+    "open-graph",
+    "og-image",
+    "social",
+    "share-image",
+    "satori",
+    "nextjs"
+  ],
+  "icon": "./icon.svg",
+  "category": "seo",
+  "builtin": true,
+  "defaultEnabled": false,
+  "compatibility": {
+    "separe": ">=0.59.0 <1.0.0",
+    "pluginApi": 2,
+    "node": ">=24"
+  },
+  "extensionPoints": [
+    "options",
+    "typeOptions",
+    "routes",
+    "mcpTools",
+    "hooks",
+    "hooks.onPublish",
+    "skills",
+    "studio",
+    "studio.tools",
+    "studio.documentViews",
+    "studio.fieldComponents"
+  ],
+  "provides": {
+    "routes": [
+      "GET /plugins/og/:pid/card/:dataset/:file",
+      "GET /plugins/og/:pid/info",
+      "GET /plugins/og/:pid/preview",
+      "GET /plugins/og/:pid/templates",
+      "POST /plugins/og/:pid/regenerate",
+      "POST /plugins/og/:pid/fonts/google"
+    ],
+    "mcpTools": [
+      "og_templates",
+      "og_preview",
+      "og_regenerate",
+      "og_configure",
+      "og_install_font"
+    ],
+    "studio": {
+      "tools": [
+        "share-images"
+      ],
+      "documentViews": [
+        "share-image"
+      ],
+      "fieldComponents": [
+        "ogAppliesTo"
+      ]
+    },
+    "skills": [
+      "og"
+    ]
+  },
+  "permissions": {
+    "read": "content:read",
+    "regenerate": "content:publish",
+    "configure": "admin",
+    "fonts": "admin"
+  },
+  "network": {
+    "outbound": true,
+    "hosts": ["fonts.googleapis.com", "fonts.gstatic.com"],
+    "note": "Only when an admin installs a Google font for share cards: the server asks the Google Fonts CSS API for a family's TTF files and downloads them once into the media library. Only the family name is sent. Rendering never goes online.",
+    "purposes": {
+      "fonts.googleapis.com": "Google Fonts CSS API: which files a family has",
+      "fonts.gstatic.com": "Google Fonts files (TTF), downloaded once per family"
+    }
+  },
+  "about": {
+    "summary": "Every page with a URL gets its own share card: the 1200 × 630 picture people see when a link is shared on social networks and in chat apps. Separe draws it from a template with the page's title, its image and your brand, so nobody designs cards by hand.",
+    "results": ["Link previews on LinkedIn, Facebook, X, Slack and WhatsApp", "The page's og:image (through the SEO plugin)", "The Share image tab in the editor", "Share images, a tab of SEO in the sidebar (the look, with a preview of real pages)"],
+    "project": "which document types get cards, the template, and this website's brand: name, colours, fonts, logo and a fallback image. All of it is edited with a live preview of real pages in SEO › Share images.",
+    "guide": "guides/share-images"
+  },
+  "settings": [
+    {"id": "templates", "title": "Templates", "scope": "project", "description": "Which document types get a share card, and the layout each one uses. Edited in SEO › Share images, with a preview of real pages.", "icon": "Image", "tool": "share-images", "sections": [
+      {"title": "Which pages get a card", "description": "Public types with a URL get cards unless you turn them off. Private types never do.", "fields": ["appliesTo"]},
+      {"title": "Layout", "fields": ["template", "typeTemplates"]}
+    ]},
+    {"id": "brand", "title": "Brand", "scope": "project", "description": "The name, colours, fonts and images on this project's cards; with several websites, each can have its own. Edited in SEO › Share images, with a preview of real pages.", "icon": "Palette", "tool": "share-images",
+      "sections": [
+      {"title": "Name and logo", "fields": ["siteName", "logo"]},
+      {"title": "Colours", "description": "Leave a colour empty to use the default colour, shown in grey.", "fields": ["background", "text", "muted", "accent", "fallbackBackground"]},
+      {"title": "Fonts", "fields": ["headingFont", "bodyFont"]},
+      {"title": "When a page has no image", "fields": ["fallbackImage"]}
+    ]}
+  ],
+  "options": [
+    {
+      "name": "template",
+      "type": "string",
+      "title": "Default template",
+      "description": "The layout for every document type that has no template of its own (below, or in the schema).",
+      "initialValue": "standard",
+      "options": {
+        "component": "ogTemplate",
+        "layout": "cards",
+        "docsAnchor": "templates",
+        "suggestions": [
+          { "value": "standard", "title": "Standard", "description": "Text on the left, the page's image down the right edge. Fits most sites.", "preview": "previews/template-standard.jpg" },
+          { "value": "split", "title": "Split", "description": "The image on the left half, the text on a panel in your accent colour.", "preview": "previews/template-split.jpg" },
+          { "value": "banner", "title": "Banner", "description": "The image fills the card, the title in white on a dark fade. For photo-led sites.", "preview": "previews/template-banner.jpg" },
+          { "value": "minimal", "title": "Minimal", "description": "Type only: a large title and an accent rule. For sites without photos.", "preview": "previews/template-minimal.jpg" }
+        ]
+      }
+    },
+    {
+      "name": "typeTemplates",
+      "type": "array",
+      "title": "Template per document type",
+      "description": "Give one type another layout, for example Banner for blog posts and Minimal for docs pages. A template set in the schema (options.og.template) wins.",
+      "options": { "advanced": true, "component": "ogTypeTemplates" },
+      "of": [
+        {
+          "type": "object",
+          "name": "ogTypeTemplate",
+          "title": "Type and template",
+          "fields": [
+            { "name": "type", "type": "string", "title": "Document type" },
+            { "name": "template", "type": "string", "title": "Template" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "appliesTo",
+      "type": "object",
+      "title": "Document types",
+      "description": "Switch a type on to give its pages a share card and the Share image tab. A type the schema decides (options.og) shows Set in code.",
+      "options": { "component": "ogAppliesTo", "docsAnchor": "which-types-get-cards" },
+      "fields": [
+        { "name": "on", "type": "array", "title": "Turned on", "description": "Types without a URL that get cards anyway.", "of": [{ "type": "string" }], "options": { "layout": "tags" } },
+        { "name": "off", "type": "array", "title": "Turned off", "description": "Types with a URL that get no cards.", "of": [{ "type": "string" }], "options": { "layout": "tags" } }
+      ]
+    },
+    { "name": "siteName", "type": "string", "title": "Site name on the card", "description": "Shown next to the logo and in the image's alt text. Leave it empty to use the website's name (Settings › Websites).", "perSite": true, "options": { "example": "Acme Journal" } },
+    { "name": "background", "type": "color", "title": "Background", "description": "Behind the text. In Split it colours the text, in Banner the logo chip.", "perSite": true, "options": { "fallback": "#ffffff" } },
+    { "name": "text", "type": "color", "title": "Text", "description": "The title and the site name.", "perSite": true, "options": { "fallback": "#111827" } },
+    { "name": "muted", "type": "color", "title": "Secondary text", "description": "The subtitle and the site address.", "perSite": true, "options": { "fallback": "#4b5563" } },
+    { "name": "accent", "type": "color", "title": "Accent", "description": "The small label above the title and the short rule. In Split, the whole text panel.", "perSite": true, "options": { "fallback": "#2b3fd8" } },
+    { "name": "fallbackBackground", "type": "color", "title": "Image area without an image", "description": "Fills the image area of Split and Banner when a page has no image and there is no fallback image.", "perSite": true, "options": { "fallback": "#e5e7eb", "advanced": true } },
+    { "name": "headingFont", "type": "string", "title": "Heading font", "description": "The title and the site name, in bold.", "perSite": true, "options": { "widget": "font", "component": "ogFont", "allowOther": true, "fallback": "Inter", "docsAnchor": "fonts", "suggestions": [
+      { "value": "Inter", "title": "Inter", "description": "Neutral sans, very legible", "preview": "previews/font-inter.png" },
+      { "value": "Funnel Display", "title": "Funnel Display", "description": "Characterful display sans", "preview": "previews/font-funnel-display.png" },
+      { "value": "Source Serif 4", "title": "Source Serif 4", "description": "Editorial serif", "preview": "previews/font-source-serif-4.png" }
+    ] } },
+    { "name": "bodyFont", "type": "string", "title": "Body font", "description": "The label above the title, the subtitle and the site address.", "perSite": true, "options": { "widget": "font", "component": "ogFont", "allowOther": true, "fallback": "Inter", "docsAnchor": "fonts", "suggestions": [
+      { "value": "Inter", "title": "Inter", "description": "Neutral sans, very legible", "preview": "previews/font-inter.png" },
+      { "value": "Funnel Display", "title": "Funnel Display", "description": "Characterful display sans", "preview": "previews/font-funnel-display.png" },
+      { "value": "Source Serif 4", "title": "Source Serif 4", "description": "Editorial serif", "preview": "previews/font-source-serif-4.png" }
+    ] } },
+    { "name": "logo", "type": "image", "title": "Logo", "description": "Top left, next to the site name. A PNG or SVG with a transparent background works best.", "perSite": true },
+    { "name": "fallbackImage", "type": "image", "title": "Fallback image", "description": "Takes the place of the page's image when a page has none, for example a photo of your team or office.", "perSite": true }
+  ],
+  "tools": {
+    "og_templates": {
+      "title": "Templates and settings",
+      "description": "The templates, which types get cards and why (private types never), the expressions that fill them and the theme tokens the code locks."
+    },
+    "og_preview": {
+      "title": "Preview a card",
+      "description": "Render a document's card (draft or published), with templates or theme tokens to try."
+    },
+    "og_regenerate": {
+      "title": "Regenerate cards",
+      "description": "Drop cached cards and render them again."
+    },
+    "og_configure": {
+      "title": "Switch cards per type",
+      "description": "Which document types get cards: on, off or the default."
+    },
+    "og_install_font": {
+      "title": "Install a Google font",
+      "description": "Download a Google Fonts family into the media library so cards can use it as the heading or body font."
+    }
+  }
+}

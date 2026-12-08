@@ -1,0 +1,819 @@
+// HTTP API (internal/ARCHITECTURE.md §8). Instance API under /v1, project API under /p/:projectId/v<version>.
+import { blockedWhileArchived, projectArchived } from '../content/archive.ts' // WS-G (TES-209)
+import { bodyLimit } from './body-limit.ts' // WS-Y
+import { Hono, type Context } from 'hono'
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
+import type { App } from './context.ts'
+import { SepareError, unauthorized, forbidden, isSqliteBusy, databaseBusy, logBusy } from '../lib/errors.ts'
+import { holdsNul } from '../lib/names.ts' // TES-509
+import { writePause, maintenanceInProgress } from '../store/maintenance/pause.ts' // TES-460
+import { allowedWhilePaused } from './read-only.ts' // TES-460
+import { cookieMaxAge, sessionEndedError } from '../auth/sessions.ts' // TES-429
+import type { SessionRow } from '../store/sqlite/admin-store.ts'
+import { assertCan, instancePermissions, type Access, type Principal } from '../auth/permissions.ts'
+import type { Permission } from '../store/types.ts'
+import { randomSecret } from '../lib/ids.ts'
+import { hasPrivateDataset, signMediaUrlsIn } from '../media/private.ts' // TES-022
+import { env, mediaOnlyHosts, mediaUrlProblem, baseDomainProblem } from '../config.ts' // H (0.15): media host
+import { getPath as urlPath } from 'hono/utils/url'
+import { PROJECT_HOST_MEDIA, PROJECT_HOST_PATH, projectHostLabel } from '../setup/project-hosts.ts' // TES-417
+import { ASK_PATH, CHECK_PATH, askAnswer, checkTokenValid, hostOf, previousRedirect } from '../setup/site-address.ts' // TES-396
+import { registerSiteAddress } from './routes/site-address.ts' // TES-396
+import { registerReachProbe } from './routes/reach-probe.ts' // TES-399
+import { registerClientDetails } from './routes/client-details.ts' // TES-700
+import { safeEqual } from '../auth/crypto.ts'
+
+
+import { seeAsPrincipal, seeAsGuard } from '../identity/see-as.ts' // TES-493
+import { type Env, type Helpers, checkApiVersion } from './routes/shared.ts'
+import { UNSUBSCRIBE_PATH } from '../email/unsubscribe.ts' // TES-530
+import type { Ctx } from '../content/service.ts'
+import { registerAuth } from './routes/auth.ts'
+import { registerProjects } from './routes/projects.ts'
+import { registerData } from './routes/data.ts'
+import { registerLive } from './routes/live.ts' // TES-008
+import { fileFollow } from '../media/follow.ts' // TES-477
+import { registerDelivery } from './routes/delivery.ts'
+import { registerForms, FORM_INTAKE_PATH } from './routes/forms.ts'
+import { registerStructure } from './routes/structure.ts'
+import { registerIdentity } from './routes/identity.ts'
+import { requestHost, hostOfRequest, PLATFORM_CLIENT_HEADERS } from '../identity/request.ts' // TES-464: trusted proxies
+import { registerPlugins } from './routes/plugins.ts' // WS-A
+import { registerTaxonomy } from './routes/taxonomy.ts'
+import { registerTree } from './routes/tree.ts' // 0.37 (K1): page trees
+import { registerViews } from './routes/views.ts' // 0.54 (TES-448): saved database views
+import { registerTemplates } from './routes/templates.ts' // TES-482 (N1): page and database templates
+import { registerI18n } from './routes/i18n.ts'
+import { registerAgents } from './routes/agents.ts'
+import { registerRoutes } from './routes/routes.ts' // WS-K
+import { registerFeeds } from './routes/feeds.ts' // 0.99 (TES-557): the feeds module
+import { registerRedirects } from './routes/redirects.ts' // WS-K 0.5 (TES-248)
+import { registerDictionary } from './routes/dictionary.ts' // WS-K 0.5 (TES-247)
+import { agents } from '../agent/index.ts'
+import { nearRoutes, type RouteInfo } from '../mcp/api.ts' // TES-747: the near-miss routes of a 404
+import { declaresVersion, refusalCode, MCP_UNAUTHORIZED_HINT } from '../mcp/protocol.ts' // TES-747
+import { registerDataops } from './routes/dataops.ts' // WS-E
+import { registerDocs } from './routes/docs.ts'
+import { registerFields } from './routes/fields.ts' // WS-L
+import { registerAgentAccess } from './routes/agent-access.ts' // WS-O
+import { registerInternalHttp, internalPrincipal } from '../mcp/dispatch.ts' // WS-O
+import { registerCache, isMetricsToken } from './routes/cache.ts' // WS-M
+import { registerAutomationSecrets } from './routes/automation-secrets.ts' // TES-281 (WS-E)
+import { registerAutomationAlerts } from './routes/automation-alerts.ts' // TES-281 (0.10, WS-K)
+import { registerMedia } from './routes/media.ts' // WS-P
+import { registerSkills } from './routes/skills.ts' // TES-270
+import { installAnalytics } from '../analytics/index.ts' // WS-N
+import { noteError, phase } from '../analytics/collector.ts' // TES-357
+import { requestIdMiddleware } from './request-id.ts' // TES-357
+import { registerAnalytics } from './routes/analytics.ts' // WS-N
+import { registerActivity } from './routes/activity.ts' // 0.34 (TES-365)
+import { registerSavedViews } from './routes/saved-views.ts' // TES-517 (B8): one route set for saved views
+import { registerDashboards } from './routes/dashboards.ts' // TES-518: dashboards, layouts per person, widget data
+import { moduleForPath, moduleEnabled, moduleOff } from '../modules.ts' // 0.17 (WS-C)
+import { registerModules } from './routes/modules.ts' // 0.17 (WS-C)
+import { registerTypeLocks } from './routes/type-locks.ts' // TES-684
+import { registerSignIn } from './routes/sign-in.ts' // TES-537
+import { registerTasks } from './routes/tasks.ts' // 0.17 (WS-C)
+import { registerApprovals } from './routes/approvals.ts' // TES-694
+import { registerFirewall } from './routes/firewall.ts' // WS-W
+import { registerTranslation } from './routes/translation.ts' // WS-T
+import { registerReleases } from './routes/releases.ts' // TES-010
+import { registerHistory } from './routes/history.ts' // WS-R (TES-014)
+import { registerRetention } from './routes/retention.ts' // TES-517 (B14)
+import { registerTrash } from './routes/trash.ts' // 0.40 (TES-387)
+import { registerStorage } from './routes/storage.ts' // P (TES-013)
+import { registerDatabase } from './routes/database.ts' // Server admin › Database (read-only statistics)
+import { registerBackups } from './routes/backups.ts' // TES-430
+import { firewall } from '../firewall/index.ts' // WS-W
+import { registerPreview } from './routes/preview.ts' // TES-009
+import { registerAutomations } from './routes/automations.ts' // TES-281 (WS-M)
+import { registerEmail } from './routes/email.ts' // WS-N
+import { registerInstanceAi } from './routes/ai.ts' // 0.21 (WS-W): Server admin › AI
+import { registerAssistant } from './routes/assistant.ts' // 0.37 (A1, TES-373): the AI assistant
+import { registerProjectAi } from './routes/project-ai.ts' // 0.37 (TES-372)
+import { registerAiInstructions } from './routes/ai-instructions.ts' // TES-551: instructions, preview
+import { registerAiMemory } from './routes/ai-memory.ts' // TES-551 (M4): preferences, proposals
+import { registerAiEvals } from './routes/ai-evals.ts' // TES-551 (M5): feedback, evals, usage per agent, trace export
+import { registerAiAgents } from './routes/ai-agents.ts' // TES-551: agents, runs, approvals, revert, kill switches
+import { registerOnboarding } from './routes/onboarding.ts' // WS-O: instance doctor, getting started checklist
+import { registerFileMoves } from './routes/file-moves.ts' // TES-509: file moves that wait (files follow their documents)
+import { registerUpdates } from './routes/updates.ts' // TES-355: the update check
+import { registerOrganizations } from './routes/organizations.ts' // 0.18 (WS-O1)
+import { registerMembersBulk } from './routes/members-bulk.ts' // feat/org-roles
+import { registerMemberDetail } from './routes/members-detail.ts' // 2026-12-04: one member, the member export
+import { registerInstanceTokens } from './routes/instance-tokens.ts' // TES-475
+import { registerSeeAs } from './routes/see-as.ts' // TES-493
+import { registerProfiles } from './routes/profiles.ts' // TES-483
+import { registerCalendar } from './routes/calendar.ts' // TES-501
+import { registerComments } from './routes/comments.ts' // TES-521
+import { registerNotes } from './routes/notes.ts' // TES-586
+import { registerDiscussions } from './routes/discussions.ts' // TES-585
+import { registerFiles } from './routes/files.ts' // TES-587: Other files
+import { registerMentions } from './routes/mentions.ts' // TES-482 (N3)
+import { registerSearch } from './routes/search.ts' // TES-432
+import { registerTranscripts } from './routes/transcripts.ts' // TES-457
+import { orgTokenView, organizationSuspended, quotaExceeded } from '../organizations/access.ts' // 0.18 (WS-O1)
+import { countApiRequest, apiRequestsThisMonth } from '../organizations/usage.ts' // 0.18 (WS-O1)
+import { orphanedInstanceScope, ORPHANED_SCOPE_HINT } from '../agent/credentials.ts' // WS-O3 (O3-02)
+import { personalTokenFor } from '../mcp/credential.ts' // TES-344
+import { partDenial, partUnavailable, personalAgentAccessAllowed } from '../agent/reach.ts' // TES-446
+import { isEmptyPolicy } from '../mcp/policy.ts' // TES-344
+import { INSTANCE_TOKEN_PREFIX, instanceTokenStatus, instanceTokenView, ipAllowed, ipNotAllowed, recordInstanceTokenDenial } from '../identity/instance-tokens.ts' // TES-475
+import { clientIp, geoCountry } from '../identity/request.ts'
+import { noteTokenUse } from '../client-details/record.ts' // TES-700
+import { cookieName } from '../auth/cookie-name.ts' // TES-746: the port in the cookie name on loopback hosts
+import { boundaryAnswer } from '../auth/project-boundary.ts' // TES-743
+/** 0.18 (WS-O1): the project id of a project route (/v1/projects/:pid/… or /p/:pid/…). */
+const PROJECT_PATH = /^\/(?:v1\/projects|p)\/([^/]+)/
+/** TES-434: presence routes (not counted toward apiRequestsPerMonth). */
+const PRESENCE_PATH = /^\/p\/[^/]+\/[^/]+\/data\/presence\//
+
+/**
+ * TES-344: the principal of an OAuth access token for the HTTP API on a non-MCP route. One-project grants are their
+ * project token; grants over several projects become the user's view of the project in the path (none elsewhere).
+ * A grant with an agent policy is refused: approvals exist only on MCP, and the API must not bypass them.
+ */
+function apiGrantPrincipal(app: App, secret: string, path: string): Principal {
+  const p = agents(app).resolveMcpSecret(secret)
+  if (!p) return { kind: 'anonymous' }
+  const policy = p.kind === 'token' ? p.token.agentPolicy : p.kind === 'personal' ? p.credential.policy : null
+  if (!isEmptyPolicy(policy)) throw new SepareError(403, 'agent_policy_requires_mcp', 'This login has an agent policy (approvals), which only applies on MCP; the HTTP API refuses it', { hint: 'Remove the policy from the grant under Account › Connections, or use the MCP server for these changes' })
+  const m = PROJECT_PATH.exec(path)
+  const pid = m ? safeDecode(m[1]) : null
+  // TES-446: the project's organization may have turned off personal agent access, or revoked this connection there.
+  const oid = pid ? app.admin.project(pid)?.organizationId : undefined
+  if (p.kind !== 'personal') {
+    if (oid && p.kind === 'token' && p.token.projectId === pid && !personalAgentAccessAllowed(app, oid)) throw partUnavailable(app, oid, 'disabled', pid ?? undefined)
+    return p
+  }
+  if (orphanedInstanceScope(p.credential, p.user)) throw new SepareError(401, 'invalid_token', 'This login is no longer valid: its user is not an instance admin any more', { hint: ORPHANED_SCOPE_HINT })
+  const token = pid ? personalTokenFor(app, p.user, p.credential, pid) : null
+  if (!token && oid && pid && app.identity.userAccess(pid, p.user)) {
+    const why = partDenial(app, p.credential, oid)
+    if (why === 'revoked' || why === 'disabled') throw partUnavailable(app, oid, why, pid)
+  }
+  return token ? { kind: 'token', token: { ...token, credential: 'personal' } } : p
+}
+const safeDecode = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }
+
+/** Read-only POSTs (long GROQ queries and validation): a token with an agent policy may still send them. */
+const READ_POST_PATH = /^\/p\/[^/]+\/[^/]+\/data\/(query|validate)\//
+/**
+ * TES-528 (TES-465): a token that carries an agent policy (approvals) writes over MCP only, where the policy applies.
+ * On the HTTP API it may read (GET, HEAD, OPTIONS and the read-only query and validation POSTs); every other request
+ * is refused, so the API cannot be used to skip an approval. MCP's call_api runs in-process and never reaches this.
+ */
+export function policyWriteGuard(p: Principal, method: string, path: string): void {
+  // TES-450 (R3): an organization token on organization routes (create projects, members, tokens, modules) too.
+  // TES-551 (M3, security review): a token linked to a custom agent carries the agent's approvals and tool list, which
+  // apply on MCP only: it writes over MCP too, whatever its own policy says.
+  const linked = p.kind === 'token' && !!p.token.actsAsAgentId
+  if ((p.kind !== 'token' && p.kind !== 'organization') || (isEmptyPolicy(p.token.agentPolicy) && !linked)) return
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS' || path === '/mcp' || (method === 'POST' && READ_POST_PATH.test(path))) return
+  if (linked) {
+    throw new SepareError(403, 'agent_policy_requires_mcp', 'This token acts as an AI agent, whose approvals and tools apply only on MCP; the HTTP API refuses its writes', {
+      hint: 'Write over MCP, where the agent\'s ask-first list and tools apply, or remove the agent link from the token (PATCH /v1/projects/<project>/tokens/<token> { "agentId": null })' })
+  }
+  throw new SepareError(403, 'agent_policy_requires_mcp', 'This token has an agent policy (approvals), which only applies on MCP; the HTTP API refuses its writes', {
+    hint: 'Write over MCP, where the policy applies (call_api reaches the same routes), or remove the policy from the token in Settings › API › Tokens',
+  })
+}
+
+export function createHttpApp(app: App) {
+  // TES-417 (0.44): project hosts. With a base domain, `<projectId>.<base>/v1/…` (or /vYYYY-MM-DD/…) is routed as
+  // /p/<projectId>/v1/…, before routing: every middleware (access, CORS, rate limits, firewall, analytics, the request
+  // log, caching) sees the normal form in c.req.path. Unknown project ids and other paths keep their path and are refused
+  // by the project-host branch of the authentication middleware below. c.req.url keeps the address the client used.
+  const badBase = baseDomainProblem(app.config.baseDomain)
+  if (badBase) throw new SepareError(500, 'invalid_base_domain', `The base domain of project hosts: ${badBase}`, { hint: 'Set a domain such as api.example.com (with a wildcard DNS record *.api.example.com) in Server admin › Site address, or turn project hosts off: separe-server site-address base-domain off' })
+  // TES-464: the host is X-Forwarded-Host only from a trusted proxy (SEPARE_TRUSTED_PROXIES), else the Host header.
+  const peerOf = (env: unknown) => (env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress
+  const http = new Hono<Env>({
+    getPath: (req, opts?: { env?: unknown }) => {
+      const path = urlPath(req)
+      if (!app.config.baseDomain || !PROJECT_HOST_PATH.test(path)) return path
+      const label = projectHostLabel(app, hostOfRequest(req, peerOf(opts?.env), true))
+      return label && app.admin.project(label) ? `/p/${label}${path}` : path
+    },
+  })
+
+  // ---------------------------------------------------------------- errors & principal
+  http.onError(async (err, c) => {
+    // WS-D: 401s from the MCP endpoint point clients at OAuth discovery (MCP authorization spec, RFC 9728).
+    if (err instanceof SepareError && err.status === 401 && c.req.path === '/mcp') {
+      c.header('WWW-Authenticate', agents(app).oauth.challenge(err.code === 'invalid_token' ? { code: 'invalid_token', description: err.message } : undefined))
+      // TES-747: one shape for every 401 of a JSON-RPC call: the envelope of a missing token (routes/delivery.ts), with
+      // the reason in data.code and a hint, whether the token is missing, unknown, expired or no longer valid.
+      if (c.req.method === 'POST') {
+        noteError(c, { code: err.code, message: err.message, hint: err.hint })
+        const rpc = await c.req.json().catch(() => null) as { id?: unknown } | unknown[] | null
+        const id = Array.isArray(rpc) ? null : rpc?.id ?? null
+        const modern = !!rpc && !Array.isArray(rpc) && declaresVersion(rpc as never)
+        return c.json({ jsonrpc: '2.0', id, error: { code: refusalCode(modern, 'unauthorized'), message: err.message, data: { code: err.code, hint: err.hint ?? MCP_UNAUTHORIZED_HINT } } }, 401)
+      }
+    }
+    // TES-429: "sign in" answers to a request whose session cookie ended say why, so the Studio can explain it.
+    const ended = c.get('sessionEnded')
+    if (ended && err instanceof SepareError && err.status === 401 && err.code === 'unauthorized') {
+      err = sessionEndedError(ended, app.admin.sessionLimits())
+      deleteCookie(c, cookieName(c, 'separe_session'), { path: '/' })
+    }
+    if (err instanceof SepareError) {
+      // TES-743 (F3): a caller without access to the project learns no more than about an unknown one.
+      let ds: string | undefined
+      try { ds = c.req.param('dataset') } catch { ds = undefined }
+      err = boundaryAnswer(app, c.get('principal'), c.req.path, err, ds) ?? err
+    }
+    if (err instanceof SepareError) {
+      // TES-357: the request log keeps what the client was told (and, for 5xx, the server stack).
+      noteError(c, { code: err.code, message: err.message, hint: err.hint, details: err.details, stack: err.status >= 500 ? err.stack : undefined })
+      for (const [k, v] of Object.entries(err.headers ?? {})) c.header(k, v)
+      return c.json(err.toJSON(), err.status as any)
+    }
+    // TES-460: a write that found the SQLite file locked: 503 with Retry-After, never a 500.
+    if (isSqliteBusy(err)) {
+      const p = writePause(app)
+      if (p?.database !== 'main') logBusy(err, `${c.req.method} ${c.req.path}`)
+      const e = p?.database === 'main' ? maintenanceInProgress(p, { anonymous: (c.get('principal')?.kind ?? 'anonymous') === 'anonymous' }) : databaseBusy()
+      noteError(c, { code: e.code, message: e.message, hint: e.hint })
+      for (const [k, v] of Object.entries(e.headers ?? {})) c.header(k, v)
+      return c.json(e.toJSON(), e.status as any)
+    }
+    if (err instanceof SyntaxError) { noteError(c, { code: 'bad_request', message: `Invalid JSON: ${err.message}` }); return c.json({ error: { code: 'bad_request', message: `Invalid JSON: ${err.message}` } }, 400) }
+    // A path with a broken percent-escape (/admin/%E0%A4%A) or a body nested deeper than the stack allows is the client's
+    // error: 400 without an internal-error entry in the server log (anyone can send them, signed in or not).
+    const client = err instanceof URIError ? { message: 'The URL has an invalid percent-encoding', hint: 'Encode path segments with encodeURIComponent' }
+      : err instanceof RangeError && /call stack/i.test(err.message) ? { message: 'The request is nested too deeply', hint: 'Send flatter JSON: documents hold at most 64 levels of objects and arrays' } : null
+    if (client) {
+      if (err instanceof RangeError) console.warn(`[separe] stack overflow on ${c.req.method} ${c.req.path} (answered 400: input nested too deeply)`)
+      noteError(c, { code: 'bad_request', ...client })
+      return c.json({ error: { code: 'bad_request', ...client } }, 400)
+    }
+    // WS-S (TES-218): internal messages (paths, SQL, stack details) stay in the log; the client gets a reference.
+    const errorId = randomSecret(6)
+    console.error(`[separe] internal error ${errorId} on ${c.req.method} ${c.req.path}`, err)
+    // TES-357: the request log (admins only) keeps the real message and stack with the errorId the client can quote.
+    noteError(c, { code: 'internal_error', message: err instanceof Error ? err.message : String(err), hint: 'The server log has the details for this errorId', details: { errorId }, stack: err instanceof Error ? err.stack : undefined, errorId })
+    return c.json({ error: { code: 'internal_error', message: 'Internal server error', details: { errorId }, hint: 'The server log has the details for this errorId' } }, 500)
+  })
+  /**
+   * TES-747: a guessed API path (GET /v1/projects/<id>/query/production) names the routes with the same words, as
+   * call_api does for agents (nearRoutes), and the reference. Only for /v1/ and /p/ paths; the routes are documented.
+   */
+  const nearRouteHint = (method: string, path: string): string | undefined => {
+    if (!/^\/(v1|p)\//.test(path)) return undefined
+    const api = http.routes.filter((r) => r.method !== 'ALL' && /^\/(v1|p)\//.test(r.path)).map((r) => ({ method: r.method, path: r.path.replace(/\/$/, '') }))
+    // The routes as a person writes them: v1 for the version, and the project id of the guess when it named one.
+    const pid = /\/(?:projects|p)\/([\w-]+)/.exec(path)?.[1]
+    const near = nearRoutes(api as RouteInfo[], method, path).map((r) => r.replace('/:ver/', '/v1/').replace(/:pid\b|:projectId\b/, pid ?? ':projectId'))
+    return `${near.length ? `Did you mean ${near.slice(0, 3).join(' or ')}? ` : ''}The HTTP API reference lists every route: https://separe.dev/docs/reference/http-api`
+  }
+  http.notFound((c) => {
+    // TES-417: on a project host, name the path the client sent and where everything else lives.
+    const ph = c.get('projectHost')
+    const message = ph ? `No route for ${c.req.method} ${urlPath(c.req.raw)} on the project host of ${ph}` : `No route for ${c.req.method} ${c.req.path}`
+    const hint = ph ? `This host serves the project API: /v1/<route> here is /p/${ph}/v1/<route> on the site address. The Studio, MCP, sign-in and the instance API are at ${app.config.publicUrl}` : internalPrincipal(c.env) ? undefined : nearRouteHint(c.req.method, c.req.path) // call_api adds its own (describe_api)
+    noteError(c, { code: 'not_found', message, hint })
+    return c.json({ error: { code: 'not_found', message, ...(hint ? { hint } : {}) } }, 404)
+  })
+
+  // WS-S (TES-218): HSTS for one year when the public URL is https.
+  const hstsAge = 31536000
+  // TES-396: the site address can change at runtime (Server admin › Site address), so everything derived from it is computed per request.
+  const hstsFor = () => app.config.publicUrl.startsWith('https://') ? `max-age=${hstsAge}` : null
+
+  // ---------------------------------------------------------------- WS-S (TES-214): Host and Origin validation
+  const publicOrigin = () => new URL(app.config.publicUrl).origin
+  const extraHosts = env.list('SEPARE_ALLOWED_HOSTS').map((h) => h.toLowerCase())
+  const hostName = (host: string) => host.toLowerCase().replace(/:\d+$/, '').replace(/^\[|\]$/g, '')
+  // H (0.15): the media host (SEPARE_MEDIA_URL's host, plus SEPARE_MEDIA_HOSTS) serves only public asset URLs, like
+  // Sanity's cdn.sanity.io: no Studio, API, MCP or auth there, no credentials read and no cookies set.
+  const mediaProblem = mediaUrlProblem(app.config)
+  if (mediaProblem) throw new SepareError(500, 'media_url_invalid', mediaProblem, { hint: 'Set SEPARE_MEDIA_URL to the origin of the media host, e.g. https://cdn.example.com, or unset it to serve media from SEPARE_PUBLIC_URL' })
+  let mediaMemo = { publicUrl: '', hosts: [] as string[] }
+  const mediaHostsNow = () => {
+    if (mediaMemo.publicUrl !== app.config.publicUrl) mediaMemo = { publicUrl: app.config.publicUrl, hosts: mediaOnlyHosts(app.config) }
+    return mediaMemo.hosts
+  }
+  const isMediaHost = (host: string | undefined) => { const m = host ? mediaHostsNow() : []; return m.length > 0 && m.includes(hostName(host!)) }
+  /** Public asset paths: /images|files|thumbs/<projectId>/<dataset>/<file>. Signed private files (/files/private/…) are not media-host paths. */
+  const MEDIA_PATH = /^\/(images|files|thumbs)\/(?!private\/)[^/]+\/[^/]+\/[^/]+$/
+  /** Host names this instance answers to: loopback, SEPARE_PUBLIC_URL's host, SEPARE_ALLOWED_HOSTS, the media hosts and (TES-417) project hosts. */
+  const hostAllowed = (host: string | undefined) => {
+    if (!host) return false
+    const name = hostName(host)
+    return name === 'localhost' || name.endsWith('.localhost') || name === '127.0.0.1' || name === '::1'
+      || name === hostOf(app.config.publicUrl) || extraHosts.includes(name) || mediaHostsNow().includes(name) || projectHostLabel(app, name) !== null
+  }
+  /**
+   * Same origin as this request (any scheme: TLS may end at a proxy) or SEPARE_PUBLIC_URL's origin. On a project host
+   * (TES-417) only the host itself: the Studio's origin is a foreign origin there, subject to the project's CORS list.
+   */
+  const isSelfOrigin = (c: Context<Env>, origin: string | undefined): boolean => {
+    if (!origin) return true
+    if (origin === publicOrigin() && !c.get('projectHost')) return true
+    try { return new URL(origin).host.toLowerCase() === (requestHost(c) ?? '') } catch { return false }
+  }
+  // Public sign-in endpoints a foreign page must not drive (login CSRF, session swapping).
+  const AUTH_FORMS = /^\/v1\/auth\/(login|login\/2fa|handoff|setup|setup\/check|accept-invite|accept-invite\/check|reset-password|reset-password\/check|forgot-password|confirm-email|magic-link|magic-link\/verify)$/ // TES-537: sign-in links
+
+  // TES-357: X-Request-Id on every response (before analytics, which records the id).
+  http.use('*', requestIdMiddleware())
+  // TES-396 (0.42): infrastructure answered on any host, before analytics, the firewall and authentication.
+  //  - GET /internal/tls/ask?domain=: Caddy's on-demand TLS asks before it gets a certificate. Only direct requests from
+  //    loopback or a private network without proxy headers get an answer; everything else is a plain 404.
+  //  - GET /.well-known/separe-check/<token>: the reachability round-trip (the token while it is valid, else 404).
+  //  - The previous site address answers 301 (GET, HEAD) or 308 (other methods) to the new one during the grace period.
+  http.use('*', async (c, next) => {
+    const path = c.req.path
+    if (path === ASK_PATH) {
+      const peer = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress
+      const forwarded = ['x-forwarded-for', 'forwarded', 'x-forwarded-host', 'x-real-ip', ...PLATFORM_CLIENT_HEADERS].some((k) => c.req.header(k) !== undefined)
+      const ok = c.req.method === 'GET' ? askAnswer(app, c.req.query('domain'), { peer, forwarded }) : null
+      if (ok === null) return c.json({ error: { code: 'not_found', message: `No route for ${c.req.method} ${path}` } }, 404)
+      return c.text(ok ? 'ok' : 'not a host of this instance', ok ? 200 : 404, { 'cache-control': 'no-store' })
+    }
+    if (path.startsWith(CHECK_PATH) && (c.req.method === 'GET' || c.req.method === 'HEAD')) {
+      const token = path.slice(CHECK_PATH.length)
+      if (checkTokenValid(app, token)) return c.text(token, 200, { 'cache-control': 'no-store' })
+      return c.text('', 404, { 'cache-control': 'no-store' })
+    }
+    if (path !== '/healthz') {
+      const url = new URL(c.req.url)
+      const to = previousRedirect(app, requestHost(c) ?? undefined, `${url.pathname}${url.search}`)
+      if (to) return c.body(null, c.req.method === 'GET' || c.req.method === 'HEAD' ? 301 : 308, { location: to, 'cache-control': 'no-store' })
+    }
+    await next()
+  })
+  // TES-441: maintenance mode while a Studio restore runs (src/backups/studio-restore.ts). Still answered: /healthz (it
+  // reports the maintenance), the Studio's files, sign-in and the restore status, so the admin's Studio can follow it.
+  http.use('*', async (c, next) => {
+    const m = app.maintenance
+    if (!m) return next()
+    const path = c.req.path
+    if (path === '/healthz' || path === '/admin' || path.startsWith('/admin/') || path.startsWith('/v1/auth/') || path === '/v1/instance/backups/restore' || path.startsWith('/v1/instance/backups/restore/')) return next()
+    throw new SepareError(503, 'maintenance', m.message, { details: { reason: m.reason, since: m.since, restoreId: m.restoreId }, headers: { 'Retry-After': String(m.retryAfter), 'Cache-Control': 'no-store' },
+      hint: `Try again in ${m.retryAfter} seconds; GET /healthz says when the server is back` })
+  })
+  // TES-460: keep the server's busy_timeout in step with a write pause before anything (the session touch) writes.
+  http.use('*', (c, next) => { writePause(app); return next() })
+  // WS-N: analytics is the outermost middleware (N/W contract): it times every request, including rejected ones.
+  installAnalytics(app, http)
+  // WS-Y (Y-04): bounded request bodies (SEPARE_MAX_BODY_MB; uploads and streaming imports have their own limits).
+  http.use('*', bodyLimit(app.config))
+  // TES-477: a write that changed who may read documents answers once their files have followed (src/media/follow.ts).
+  // 0.63 review: only the jobs this request's own writes started; requests that changed nothing never wait.
+  http.use('*', (c, next) => (c.req.method === 'GET' || c.req.method === 'HEAD' ? next() : fileFollow(app).settle(next)))
+  // WS-W (TES-260): firewall, first pass. Requests without credentials are evaluated here, before authentication.
+  const fw = firewall(app)
+  http.use('*', fw.pre())
+
+  http.use('*', async (c, next) => {
+    const authStart = performance.now() // TES-357: the "auth" phase of the request log's timing
+    // SEPARE_ALLOWED_HOSTS: only the listed host names (and loopback, the public URL's host, media and project hosts)
+    // get in, so a DNS-rebound name (evil.example → 127.0.0.1) does not.
+    const host = requestHost(c) ?? undefined // TES-464
+    if (extraHosts.length && !hostAllowed(host)) {
+      throw new SepareError(403, 'host_not_allowed', `Host ${host ?? '(none)'} is not allowed`, { hint: 'Open the Studio on localhost, or list the host name in SEPARE_ALLOWED_HOSTS' })
+    }
+    if (isMediaHost(host)) {
+      // H (0.15): media host. Only GET/HEAD of public asset URLs; everything else is a 404 (nothing reveals the Studio or API).
+      const method = c.req.method
+      if (!(method === 'GET' || method === 'HEAD' || method === 'OPTIONS') || !MEDIA_PATH.test(c.req.path)) {
+        throw new SepareError(404, 'not_found', `No route for ${method} ${c.req.path} on the media host`, { hint: 'This host serves only /images/, /files/ and /thumbs/ asset URLs; the API, MCP and Studio are on the CMS address (SEPARE_PUBLIC_URL)' })
+      }
+      if (method === 'OPTIONS') return c.body(null, 204, { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-max-age': '86400' })
+      // Credentials are never read here: cookies and Authorization headers are ignored, every request is anonymous.
+      c.set('principal', { kind: 'anonymous' })
+      await next()
+      finish(c, 'media')
+      return
+    }
+    // TES-417 (0.44): a project host (<projectId>.<base>) serves the project API (rewritten to /p/<projectId>/v1/… by
+    // getPath above) and the public asset URLs of its own project, nothing else. Bearer tokens and anonymous access
+    // only: session cookies are never read or set here (like the media host).
+    const ph = projectHostLabel(app, host ?? hostOfRequest(c.req.raw, undefined, true))
+    if (ph !== null) {
+      const method = c.req.method
+      const raw = urlPath(c.req.raw)
+      if (!app.admin.project(ph)) throw new SepareError(404, 'not_found', `No project ${ph} on this server`, { hint: `Project hosts are <projectId>.${app.config.baseDomain}; check the project id (Studio: Settings › General), or use ${app.config.publicUrl}/p/<projectId>/v1` })
+      const media = PROJECT_HOST_MEDIA.exec(raw)
+      if (media && safeDecode(media[1]) === ph && (method === 'GET' || method === 'HEAD' || method === 'OPTIONS')) {
+        if (method === 'OPTIONS') return c.body(null, 204, { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, HEAD, OPTIONS', 'access-control-max-age': '86400' })
+        c.set('principal', { kind: 'anonymous' })
+        await next()
+        finish(c, 'media')
+        return
+      }
+      if (!PROJECT_HOST_PATH.test(raw) || !c.req.path.startsWith(`/p/${ph}/`)) {
+        throw new SepareError(404, 'not_found', `No route for ${method} ${raw} on the project host of ${ph}`, { hint: `This host serves only the project API (/v1/… and /vYYYY-MM-DD/…) and the project's public media. The Studio, MCP, sign-in and the instance API are at ${app.config.publicUrl}` })
+      }
+      c.set('projectHost', ph)
+    }
+    const origin = c.req.header('origin')
+    const foreign = origin !== undefined && !isSelfOrigin(c, origin)
+    if (foreign && c.req.method === 'POST' && AUTH_FORMS.test(c.req.path)) throw new SepareError(403, 'cross_origin', 'Sign-in requests must come from the Studio')
+    let principal: Principal = { kind: 'anonymous' }
+    const authz = c.req.header('authorization')
+    // WS-O: in-process dispatch from an MCP management tool carries its principal in the env (never from the network).
+    const internal = internalPrincipal(c.env)
+    if (internal) {
+      seeAsGuard(app, internal, c.req.method, c.req.path, clientIp(c)) // TES-493: the limits of the mode hold for in-process dispatch too
+      c.set('principal', internal)
+      c.set('internal', true)
+      return next()
+    }
+    if (authz?.startsWith('Bearer ') && c.req.path === '/v1/instance/metrics' && isMetricsToken(authz)) {
+      // WS-M: the metrics scrape token is not an API token; the route checks it again.
+    } else if (authz?.startsWith('Bearer ')) {
+      const secret = authz.slice(7).trim()
+      const token = app.admin.tokenBySecret(secret)
+      if (token) principal = { kind: 'token', token }
+      else if (secret.startsWith(INSTANCE_TOKEN_PREFIX)) principal = instanceTokenPrincipal(c, secret) // TES-475
+      else if (secret.startsWith('tsg_')) {
+        // 0.18 (WS-O1): organization tokens work on the HTTP API and on /mcp. On a project route they act as a token of
+        // that project (admin or developer), but only when the project belongs to their organization.
+        const ot = app.identity.orgs.tokenBySecret(secret)
+        if (ot) {
+          principal = { kind: 'organization', token: ot }
+          const pm = PROJECT_PATH.exec(c.req.path)
+          const pid = pm ? safeDecode(pm[1]) : null
+          if (pid && app.identity.orgs.ofProject(pid) === ot.organizationId) principal = { kind: 'token', token: orgTokenView(ot, pid) }
+        }
+      }
+      // TES-344: OAuth access tokens issued for the HTTP API (separe login) work on project routes too: as the grant's
+      // project token, or (grants over several projects) as the user's per-project view, like on /mcp.
+      else if (c.req.path !== '/mcp' && secret.startsWith('tso_') && agents(app).oauth.accessTokenResource(secret) === agents(app).oauth.apiResource) {
+        principal = apiGrantPrincipal(app, secret, c.req.path)
+      }
+      // WS-D/WS-O: OAuth access tokens (tso_…) and personal agent tokens (tsu_…) are only valid on the MCP endpoint.
+      else if (c.req.path === '/mcp') {
+        principal = agents(app).resolveMcpSecret(secret) ?? principal
+        // WS-O3 (O3-02): an instance-scope credential of a user who is no longer an instance admin is refused outright.
+        if (principal.kind === 'personal' && orphanedInstanceScope(principal.credential, principal.user)) throw new SepareError(401, 'invalid_token', 'This agent credential is no longer valid: its user is not an instance admin any more', { hint: ORPHANED_SCOPE_HINT })
+      }
+      if (principal.kind === 'anonymous') throw new SepareError(401, 'invalid_token', 'Unknown or expired API token', { hint: 'The token is mistyped, expired or revoked. Settings › API › Tokens lists the project tokens and makes new ones (or separe-server tokens create --project <id>); MCP clients can connect with OAuth instead' })
+    } else {
+      // TES-214: the session cookie only counts for requests from the Studio's own origin.
+      // Other origins, even ones in the CORS list with "allow credentials", are anonymous: they use bearer tokens.
+      // TES-417: never on a project host (token and anonymous access only).
+      const cookie = foreign || ph !== null ? undefined : getCookie(c, cookieName(c, 'separe_session'))
+      // TES-429: background requests (the Studio sends X-Separe-Passive: 1 while its user is idle) and live streams
+      // do not count as activity, so an open but unattended tab still reaches the idle timeout. /v1/auth/session decides
+      // itself: GET never counts, POST always does.
+      const passive = c.req.header('x-separe-passive') === '1' || c.req.path === '/v1/auth/session' ||
+        (c.req.method === 'GET' && (c.req.header('accept') ?? '').includes('text/event-stream'))
+      const s = cookie ? app.admin.session(cookie, { touch: !passive }) : undefined
+      if (s) {
+        c.set('session', s.session)
+        // TES-493: a session that sees Separe as another user acts as that user (with the limits of the mode) on every
+        // route. Past the time limit this throws see_as_expired once and the session is the admin again.
+        principal = seeAsPrincipal(app, s, clientIp(c)) ?? { kind: 'user', user: s.user, csrf: s.csrf }
+        if (s.touched && s.session.remember) setSessionCookie(c, cookie!, s.session) // a remembered cookie slides with the session
+      }
+      else if (cookie) {
+        // TES-429: an ended session: the request goes on anonymously (public reads work, a sign-in replaces the
+        // cookie); a 401 names the reason and drops the cookie (onError: session_expired / session_revoked).
+        c.set('sessionEnded', app.admin.sessionEnd(cookie))
+      }
+      // Cookie-authenticated writes must carry the CSRF token from /v1/auth/me.
+      if (principal.kind === 'user' && !['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) && !c.req.path.startsWith('/v1/auth/login') && !c.req.path.startsWith('/v1/auth/setup') && !c.req.path.startsWith('/oauth/') && !/^\/p\/[^/]+\/[^/]+\/data\/(query|validate)\//.test(c.req.path) && !FORM_INTAKE_PATH.test(c.req.path) /* WS-I: forms ignore cookies */ && !c.req.path.startsWith(UNSUBSCRIBE_PATH) /* TES-530: the signed link is the authority */) {
+        // (read-only POSTs for long queries/validation are exempt)
+        if (!safeEqual(c.req.header('x-csrf-token'), principal.csrf)) throw new SepareError(403, 'csrf', 'Missing or invalid X-CSRF-Token header')
+      }
+    }
+    seeAsGuard(app, principal, c.req.method, c.req.path, clientIp(c)) // TES-493: read-only unless allowed; the account and credentials never
+    policyWriteGuard(principal, c.req.method, c.req.path) // TES-528: approvals exist only on MCP
+    c.set('principal', principal)
+    // TES-700: the client of a token's use (the client details module); never for in-process dispatch (returned above).
+    if (principal.kind === 'token' || principal.kind === 'personal') noteTokenUse(app, principal, { ip: clientIp(c), userAgent: c.req.header('user-agent') ?? null, country: geoCountry(c) })
+    phase(c, 'auth', authStart)
+    await next()
+    finish(c, ph !== null ? 'project' : null)
+  })
+  /**
+   * TES-475: an instance token (tsi_…). Expired and revoked tokens get 401 invalid_token, a request from outside the
+   * token's IP allowlist 403 ip_not_allowed; both are recorded in the activity log (instance_token.denied, at most once a
+   * minute per token and reason). On a project route a `read` token in reach acts as that project's read token; anything
+   * else keeps the instance principal, which Identity.access gives no project permission (src/identity/service.ts).
+   */
+  function instanceTokenPrincipal(c: Context<Env>, secret: string): Principal {
+    const t = app.identity.instanceTokens.bySecret(secret)
+    if (!t) return { kind: 'anonymous' } // 401 invalid_token below
+    const status = instanceTokenStatus(t)
+    const ip = clientIp(c)
+    if (status !== 'active') {
+      recordInstanceTokenDenial(app, t, status, c.req.path, ip)
+      throw new SepareError(401, 'invalid_token', status === 'expired' ? 'This instance token has expired' : 'This instance token was revoked', {
+        hint: 'An instance admin creates a new one under Server admin › Security › Tokens (or `separe-server tokens create --instance`)' })
+    }
+    if (!ipAllowed(t, ip)) { recordInstanceTokenDenial(app, t, 'ip_not_allowed', c.req.path, ip); throw ipNotAllowed() }
+    app.identity.instanceTokens.touch(t, app.activity.maskIp(ip)) // TES-528: stored as the activity log's IP setting says
+    const pm = PROJECT_PATH.exec(c.req.path)
+    const pid = pm ? safeDecode(pm[1]) : null
+    const view = pid && app.admin.project(pid) ? instanceTokenView(t, pid, app.identity.orgs.ofProject(pid) ?? null) : null
+    return view ? { kind: 'token', token: view } : { kind: 'instance', token: t }
+  }
+
+  /**
+   * WS-S (TES-218): baseline security headers on every response (routes may set stricter ones).
+   * TES-256: write into the finished response's headers directly. c.header() after the handler returned rebuilds the
+   * whole Response (and makes @hono/node-server leave its fast path) on every call, which cost about a third of the
+   * CPU of a cached query. Responses with immutable headers (e.g. a proxied fetch) fall back to c.header().
+   * H (0.15): media-host responses never carry cookies and may be read cross-origin (public, immutable assets).
+   * TES-417: project-host responses never carry cookies either.
+   */
+  function finish(c: Context<Env>, kind: 'media' | 'project' | null) {
+    const media = kind === 'media'
+    const headers = c.res.headers
+    const set = (k: string, v: string) => {
+      if (headers.has(k)) return
+      try { headers.set(k, v) } catch { c.header(k, v) }
+    }
+    set('X-Content-Type-Options', 'nosniff')
+    set('Referrer-Policy', 'strict-origin-when-cross-origin')
+    if (!media && !/^\/(images|files)\//.test(c.req.path)) set('X-Frame-Options', 'DENY') // assets may be framed by websites
+    const hsts = hstsFor()
+    if (hsts) set('Strict-Transport-Security', hsts)
+    if (media) set('Access-Control-Allow-Origin', '*')
+    if (kind !== null && headers.has('set-cookie')) {
+      try { headers.delete('set-cookie') } catch { c.res = new Response(c.res.body, { status: c.res.status, headers: [...c.res.headers].filter(([k]) => k.toLowerCase() !== 'set-cookie') }) }
+    }
+  }
+
+  // WS-W: firewall, second pass for requests with a session or token (principal known; instance admins exempt).
+  http.use('*', fw.post())
+
+  // TES-022: asset URLs of private datasets in JSON responses (queries, documents, the media library, MCP results) are
+  // signed for the caller when it can read the dataset. Anonymous callers and projects without a private dataset skip
+  // this before the body is read. The ETag gets the expiry, so a client never revalidates into expired URLs.
+  http.use('*', async (c, next) => {
+    await next()
+    const principal = c.get('principal')
+    if (!principal || principal.kind === 'anonymous' || c.res.status >= 300) return
+    if (!(c.res.headers.get('content-type') ?? '').startsWith('application/json')) return
+    const pm = PROJECT_PATH.exec(c.req.path)
+    if (pm ? !hasPrivateDataset(app, safeDecode(pm[1])) : c.req.path !== '/mcp') return
+    const text = await c.res.clone().text()
+    const signed = signMediaUrlsIn(app, principal, text)
+    if (!signed) return
+    const headers = new Headers(c.res.headers)
+    headers.delete('content-length')
+    const etag = headers.get('etag')
+    if (etag) headers.set('etag', etag.replace(/"$/, `.s${signed.exp}"`))
+    const status = c.res.status
+    c.res = undefined // Hono's setter would copy the old headers (Content-Length, ETag) over the new ones
+    c.res = new Response(signed.text, { status, headers })
+  })
+
+  // 0.17 (WS-C): routes of optional modules that are off answer 404 module_disabled (src/modules.ts).
+  http.use('*', async (c, next) => {
+    const m = moduleForPath(c.req.path)
+    if (m && !moduleEnabled(app, m.module, m.projectId) && !m.also?.some((x) => moduleEnabled(app, x, m.projectId))) throw moduleOff(app, m.module, m.projectId)
+    await next()
+  })
+
+  // 0.18 (WS-O1): API requests to project routes count toward the organization's monthly usage; past the
+  // apiRequestsPerMonth quota they get 429 quota_exceeded (instance admins are never locked out).
+  http.use('*', async (c, next) => {
+    const pm = c.get('internal') ? null : PROJECT_PATH.exec(c.req.path)
+    const oid = pm ? app.identity.orgs.ofProject(safeDecode(pm[1])) : null
+    if (oid) {
+      const limit = app.identity.orgs.get(oid)?.quotas.apiRequestsPerMonth
+      const p = c.get('principal')
+      // WS-O3 (O3-04): people signed in (not agents) are not locked out either: public traffic over the quota must not
+      // stop the organization from working in the Studio. Their requests still count.
+      if (limit !== undefined && limit !== null && !(p.kind === 'user' && (p.user.isInstanceAdmin || !p.agent))) {
+        const used = apiRequestsThisMonth(app, oid)
+        if (used >= limit) throw quotaExceeded('apiRequestsPerMonth', limit, used, 429)
+      }
+    }
+    await next()
+    // WS-O3 (O3-04): only requests the project served count. Refused ones (401, 403, 404, 429) are not the
+    // organization's usage: otherwise anyone, another organization included, could use up its monthly quota and lock
+    // its website out with 429s by sending requests that are turned away.
+    // TES-434: presence (heartbeats, carets, the lists' re-reads) is the Studio's housekeeping, not API usage: a person
+    // typing must not use up the quota the website's delivery API lives on.
+    if (oid && ![401, 403, 404, 429].includes(c.res.status) && !PRESENCE_PATH.test(c.req.path)) countApiRequest(app, oid)
+  })
+
+  // WS-G (TES-209): archived projects are read-only. Reads and delivery keep working; writes get 409 project_archived.
+  // 0.18 (WS-O1): the projects of a suspended organization are read-only too (423 organization_suspended).
+  const archiveGuard = async (c: Context<Env>, next: () => Promise<void>) => {
+    const pid = c.req.param('pid')
+    if (pid && blockedWhileArchived(c.req.method, c.req.path)) {
+      if (app.admin.isArchived(pid)) throw projectArchived(pid)
+      const suspended = app.admin.suspendedOrganization(pid)
+      // WS-O3 (O3-16): anonymous callers (form posts, hooks) learn that the project is read-only, not the organization's name or id.
+      if (suspended) throw c.get('principal').kind === 'anonymous' ? new SepareError(423, 'organization_suspended', 'This project is read-only for now', { hint: 'Try again later' }) : organizationSuspended(suspended)
+    }
+    await next()
+  }
+  http.use('/v1/projects/:pid', archiveGuard)
+  http.use('/v1/projects/:pid/*', archiveGuard)
+  http.use('/p/:pid/*', archiveGuard)
+
+  const userOf = (c: Context<Env>) => {
+    const p = c.get('principal')
+    if (p.kind !== 'user') throw unauthorized()
+    return p.user
+  }
+  const access = (c: Context<Env>, pid: string): Access => {
+    app.project(pid)
+    return app.identity.access(c.get('principal'), pid)
+  }
+  const need = (a: Access, perm: Permission, dataset?: string) => {
+    if (a.principal.kind === 'anonymous') throw unauthorized()
+    assertCan(a, perm, dataset)
+  }
+  const pctx = (c: Context<Env>, dsName?: string): Ctx => {
+    checkApiVersion(c.req.param('ver'))
+    const project = app.project(c.req.param('pid')!)
+    const ds = app.dataset(project, dsName ?? c.req.param('dataset'))
+    return { project, ds, access: app.identity.access(c.get('principal'), project.id) }
+  }
+  const body = async <T = any>(c: Context<Env>, opts: { nullable?: boolean } = {}): Promise<T> => {
+    const text = await c.req.text()
+    if (!text) return {} as T
+    const v = JSON.parse(text)
+    // TES-509: U+0000 is refused in names, ids, emails and labels (every request body of the management API under
+    // /v1, and every object key). Postgres cannot store the character: a lookup with it finds nothing, the write that
+    // followed stored the value without it, and so missed a duplicate (a second user or invitation with the same
+    // email). Content (/p/:project/…) keeps it inside documents: they are stored as JSON, where it is an escape.
+    if (text.includes('\\u0000') && holdsNul(v, c.req.path.startsWith('/p/'))) {
+      throw new SepareError(400, 'invalid_text', 'The request contains the character U+0000, which names, ids, emails and labels cannot hold', { hint: 'Remove the character U+0000 (a NUL, %00) from the value and send the request again' })
+    }
+    if (v === null && opts.nullable) return v
+    // Routes read fields of the body (`b.mutations`): a JSON `null`, number or string is a client error, not a TypeError (500).
+    if (v === null || typeof v !== 'object') throw new SepareError(400, 'bad_request', 'The request body must be a JSON object', { hint: 'Send a JSON object such as {"query": "*[0]"}; the route\'s reference page lists its fields' })
+    return v
+  }
+  const bool = (v: string | undefined) => v === 'true' || v === '1'
+
+  // ---------------------------------------------------------------- CORS for the delivery API
+  http.use('/p/:pid/*', async (c, next) => {
+    const origin = c.req.header('origin')
+    const pid = c.req.param('pid')
+    // WS-I: public form intake applies its own per-form origin allow-list (src/server/routes/forms.ts).
+    if (origin && app.admin.project(pid) && !FORM_INTAKE_PATH.test(c.req.path)) {
+      if (!isSelfOrigin(c, origin)) {
+        const rules = app.admin.cors(pid)
+        const rule = rules.find((r) => r.origin === origin) ?? rules.find((r) => r.origin === '*')
+        if (!rule) {
+          if (c.req.method === 'OPTIONS') return c.body(null, 403)
+          throw new SepareError(403, 'cors', `Origin ${origin} is not allowed`, { hint: 'Add it under Settings › API › CORS origins' })
+        }
+        if (rule.origin === '*' && c.req.header('authorization')) throw new SepareError(403, 'cors', 'Wildcard origins only allow anonymous reads')
+        const allow: Record<string, string> = { 'Access-Control-Allow-Origin': rule.origin === '*' ? '*' : origin }
+        if (rule.allowCredentials) allow['Access-Control-Allow-Credentials'] = 'true'
+        for (const [k, v] of Object.entries(allow)) c.header(k, v)
+        c.header('Vary', 'Origin')
+        if (c.req.method === 'OPTIONS') {
+          c.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS')
+          c.header('Access-Control-Allow-Headers', 'Authorization, Content-Type, Last-Event-ID, X-Separe-Tag, X-Separe-Client') // TES-008: live resume; TES-361: request tags and clients
+          c.header('Access-Control-Max-Age', '600')
+          return c.body(null, 204)
+        }
+        await next()
+        // TES-334: a route that returns its own Response (the live SSE stream, proxied files) does not get the headers
+        // set above (Hono keeps them for responses it builds itself), and browsers then block it whatever the CORS
+        // list says. Write them into the final response, and keep Origin in its Vary.
+        corsOnResponse(c, allow)
+        return
+      }
+    }
+    await next()
+  })
+  // TES-460: heavy maintenance of the main SQLite file (full vacuum, rebuild indexes) holds its write lock: changes are
+  // refused at once with 503 maintenance_in_progress, reads go on (src/store/maintenance/pause.ts). Here, after CORS,
+  // analytics and authentication, so a refused cross-origin request is readable and logged. Routes declared with
+  // allowWhilePaused (src/server/read-only.ts: reads that take a body, MCP, the maintenance route, Stay signed in) pass.
+  http.use('*', async (c, next) => {
+    const m = c.req.method
+    if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return next()
+    const p = writePause(app)
+    if (p?.database !== 'main' || allowedWhilePaused(http, m, c.req.path)) return next()
+    const anonymous = (c.get('principal')?.kind ?? 'anonymous') === 'anonymous'
+    const e = maintenanceInProgress(p, { anonymous })
+    if (c.req.path === '/oauth/token') { // RFC 6749 § 5.2 error shape
+      for (const [k, v] of Object.entries(e.headers ?? {})) c.header(k, v)
+      return c.json({ error: 'temporarily_unavailable', error_description: e.message }, 503)
+    }
+    throw e
+  })
+  function corsOnResponse(c: Context<Env>, allow: Record<string, string>) {
+    const headers = c.res.headers
+    const set = (k: string, v: string) => { try { headers.set(k, v) } catch { c.header(k, v) } }
+    for (const [k, v] of Object.entries(allow)) if (headers.get(k) !== v) set(k, v)
+    const vary = headers.get('vary')
+    if (!vary) set('Vary', 'Origin')
+    else if (!vary.split(',').some((v) => v.trim().toLowerCase() === 'origin' || v.trim() === '*')) set('Vary', `${vary}, Origin`)
+  }
+
+  /** TES-429: Remember me: a persistent cookie until the session's deadline; otherwise a browser-session cookie. */
+  function setSessionCookie(c: Context<Env>, value: string, session: SessionRow) {
+    const maxAge = cookieMaxAge(session, app.admin.sessionLimits())
+    setCookie(c, cookieName(c, 'separe_session'), value, { httpOnly: true, sameSite: 'Lax', path: '/', secure: app.config.publicUrl.startsWith('https'), ...(maxAge !== undefined ? { maxAge } : {}) })
+  }
+  /** TES-475: read-only instance operations (health, metrics, database statistics, backup status, updates): the instance admin or an `ops` instance token. */
+  const instanceOps = (c: Context<Env>): Principal => {
+    const p = c.get('principal')
+    if (instancePermissions(p).has('instance:ops')) return p
+    // As instanceAdmin: anonymous callers get 401, every valid credential that is not enough 403 (TES-749).
+    if (p.kind === 'anonymous') throw unauthorized()
+    throw forbidden('instance:admin')
+  }
+  const instanceAdmin = (c: Context<Env>) => {
+    // TES-475, TES-749: a valid credential that is not a person (an instance, organization, project or personal token) is
+    // authenticated, but not the instance admin: 403. Only anonymous callers get 401.
+    const k = c.get('principal').kind
+    if (k !== 'user' && k !== 'anonymous') throw forbidden('instance:admin')
+    const u = userOf(c)
+    if (!u.isInstanceAdmin) throw forbidden('instance:admin')
+    // WS-O3: an instance admin's credential scoped to one organization is not the superadmin (defence in depth: such
+    // principals only arrive through internal dispatch).
+    const p = c.get('principal')
+    if (p.kind === 'user' && (p.organizationScope || p.organizationProjects)) throw forbidden('instance:admin') // TES-717: nor one limited to some projects
+    return u
+  }
+  const h: Helpers = { userOf, access, need, pctx, body, bool, instanceAdmin, instanceOps, setSessionCookie, isSelfOrigin }
+  registerIdentity(http, app, h) // WS-B: first, so its request context + audit middleware wrap the other routes
+  registerAgents(http, app, h) // WS-D: before the other routes, so its per-token rate limiter runs before every route
+  registerAuth(http, app, h)
+  registerSignIn(http, app, h) // TES-537: sign-in methods and the magic link
+  registerDocs(http, app, h) // built-in documentation for the Studio's Help page
+  registerSkills(http, app, h) // TES-270: agent skills (public)
+  registerProjects(http, app, h)
+  registerData(http, app, h)
+  registerLive(http, app, h) // TES-008: live content (SSE)
+  registerMedia(http, app, h) // WS-P: media library (after data: uploads and DELETE stay there)
+  registerForms(http, app, h) // WS-I (before delivery: /files/private/* must win over /files/:pid/:dataset/:file)
+  registerStructure(http, app, h)
+  registerPlugins(http, app, h) // WS-A: before delivery (its /admin/* SPA fallback would shadow /admin/plugins/*)
+  registerDataops(http, app, h) // WS-E: export/import, snapshots, backups, deploy
+  registerDelivery(http, app, h)
+  registerTaxonomy(http, app, h)
+  registerTree(http, app, h) // 0.37 (K1)
+  registerViews(http, app, h) // 0.54 (TES-448)
+  registerTemplates(http, app, h) // TES-482 (N1)
+  registerI18n(http, app, h)
+  registerRoutes(http, app, h) // WS-K
+  registerFeeds(http, app, h) // 0.99 (TES-557)
+  registerRedirects(http, app, h) // WS-K 0.5: redirect manager
+  registerDictionary(http, app, h) // WS-K 0.5: UI dictionary
+  registerFields(http, app, h) // WS-L
+  registerAgentAccess(http, app, h) // WS-O: personal agent tokens, agent policies, approval requests
+  registerInternalHttp(app, http) // WS-O: MCP management tools dispatch to these routes in-process
+  registerCache(http, app, h) // WS-M: metrics, cache status and invalidation
+  registerAnalytics(http, app, h) // WS-N: analytics API (project and instance)
+  registerActivity(http, app, h) // 0.34 (TES-365): the activity log (project, organization, instance)
+  registerClientDetails(http, app, h) // TES-700: the client details module's settings (instance, organization, project)
+  registerSavedViews(http, app, h) // TES-517 (B8): saved views of every kind (documents, calendar, activity and analytics filters)
+  registerDashboards(http, app, h) // TES-518: the instance, organization and project dashboards
+  registerFirewall(http, app, h) // WS-W: firewall settings, test console, events, bans, website snapshot
+  registerTranslation(http, app, h) // WS-T: glossary, providers, bulk jobs, review
+  registerReleases(http, app, h) // TES-010: releases, release versions, scheduled publishing
+  registerHistory(http, app, h) // WS-R (TES-014): revision retention
+  registerRetention(http, app, h) // TES-517 (B14): every log's retention in one list
+  registerTrash(http, app, h) // 0.40 (TES-387): the Trash (deleted documents and media)
+  registerStorage(http, app, h) // P (TES-013): database and media backends (instance admins)
+  registerDatabase(http, app, h) // Server admin › Database: read-only statistics (sizes by area and table) and maintenance (instance admins)
+  registerBackups(http, app, h) // TES-430: server backups (instance admins)
+  registerPreview(http, app, h) // TES-009: preview origins, document preview targets, draft-mode tokens
+  registerAutomations(http, app, h) // TES-281 (WS-M): automations API and incoming hooks
+  registerAutomationSecrets(http, app, h) // TES-281: automation secrets (write-only values)
+  registerAutomationAlerts(http, app, h) // TES-281 (0.10, WS-K): automation failure alerts
+  registerEmail(http, app, h) // WS-N: email settings, log, test, suppressions, delivery events
+  registerInstanceAi(http, app, h) // 0.21 (WS-W): the server's LLM
+  registerAssistant(http, app, h) // 0.37 (A1, TES-373): the AI assistant and its conversations
+  registerProjectAi(http, app, h) // 0.37 (TES-372): AI governance per project and the AI log
+  registerAiInstructions(http, app, h) // TES-551: instructions at every level, the prompt preview
+  registerAiAgents(http, app, h) // TES-551: agents (custom agents with the agents module), runs, approvals, revert, kill switches
+  registerAiMemory(http, app, h) // TES-551 (M4): your AI preferences, proposed instructions and their review
+  registerAiEvals(http, app, h) // TES-551 (M5): feedback on answers, eval cases and runs, usage per agent, the OTLP trace export
+  registerModules(http, app, h) // 0.17 (WS-C): optional modules (instance switch)
+  registerTypeLocks(http, app, h) // TES-684: type locks (module type_locks)
+  registerTasks(http, app, h) // 0.17 (WS-C): the Tasks queue (agent drafts, tool calls, automation approvals)
+  registerApprovals(http, app, h) // TES-694: agent calls held outside projects (the instance's and each organization's approvals)
+  registerOnboarding(http, app, h) // WS-O: GET /v1/instance/doctor, project onboarding checklist
+  registerFileMoves(http, app, h) // TES-509: GET /v1/instance/file-moves, POST /v1/instance/file-moves/retry
+  registerUpdates(http, app, h) // TES-355: GET /v1/instance/updates
+  registerSiteAddress(http, app, h) // TES-396: the site address and the first-run wizard's progress
+  registerReachProbe(http, app) // TES-399: the reachability probe for other servers (module reach_probe)
+  registerOrganizations(http, app, h) // 0.18 (WS-O1): organizations, members, tokens, quotas, usage, transfer
+  registerMembersBulk(http, app, h) // feat/org-roles: organization roles, bulk role changes (bulk invitations: the invitation routes)
+  registerMemberDetail(http, app, h) // 2026-12-04: GET …/members/export and GET …/members/:uid
+  registerInstanceTokens(http, app, h) // TES-475: instance tokens (Server admin › Security › Tokens)
+  registerSeeAs(http, app, h) // TES-493: See as another user
+  registerProfiles(http, app, h) // TES-483: user profiles (the profiles module)
+  registerCalendar(http, app, h) // TES-501: the publishing calendar (the calendar module)
+  registerComments(http, app, h) // TES-521: comments (the comments module)
+  registerNotes(http, app, h) // TES-586: project notes (the notes module)
+  registerDiscussions(http, app, h) // TES-585: project discussions (the discussions module)
+  registerFiles(http, app, h) // TES-587: Other files (files:manage), the orphans report, storage by source
+  registerMentions(http, app, h) // TES-482 (N3): who may be mentioned in page text
+  registerSearch(http, app, h) // TES-432: full-text search and the search index
+  registerTranscripts(http, app, h) // TES-457: transcribe audio and video, transcripts as WebVTT
+
+  return http
+}

@@ -1,0 +1,75 @@
+{
+ "_note": "TES-392: live answers of public brand posts (November 2026), trimmed. Built from real requests; see test/social-embeds.test.ts.",
+ "answers": {
+  "https://publish.x.com/oembed?omit_script=false&url=https%3A%2F%2Fx.com%2FInterior%2Fstatus%2F463440424141459456": {
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"url\":\"https:\\/\\/x.com\\/Interior\\/status\\/463440424141459456\",\"author_name\":\"U.S. Department of the Interior\",\"author_url\":\"https:\\/\\/x.com\\/Interior\",\"html\":\"\\u003Cblockquote class=\\\"twitter-tweet\\\"\\u003E\\u003Cp lang=\\\"en\\\" dir=\\\"ltr\\\"\\u003ESunsets don&#39;t get much better than this one over \\u003Ca href=\\\"https:\\/\\/x.com\\/GrandTetonNPS?ref_src=twsrc%5Etfw\\\"\\u003E@GrandTetonNPS\\u003C\\/a\\u003E. \\u003Ca href=\\\"https:\\/\\/x.com\\/hashtag\\/nature?src=hash&amp;ref_src=twsrc%5Etfw\\\"\\u003E#nature\\u003C\\/a\\u003E \\u003Ca href=\\\"https:\\/\\/x.com\\/hashtag\\/sunset?src=hash&amp;ref_src=twsrc%5Etfw\\\"\\u003E#sunset\\u003C\\/a\\u003E \\u003Ca href=\\\"http:\\/\\/t.co\\/YuKy2rcjyU\\\"\\u003Epic.twitter.com\\/YuKy2rcjyU\\u003C\\/a\\u003E\\u003C\\/p\\u003E&mdash; U.S. Department of the Interior (@Interior) \\u003Ca href=\\\"https:\\/\\/x.com\\/Interior\\/status\\/463440424141459456?ref_src=twsrc%5Etfw\\\"\\u003EMay 5, 2014\\u003C\\/a\\u003E\\u003C\\/blockquote\\u003E\\n\\u003Cscript async src=\\\"https:\\/\\/platform.x.com\\/widgets.js\\\" charset=\\\"utf-8\\\"\\u003E\\u003C\\/script\\u003E\\n\\n\",\"width\":550,\"height\":null,\"type\":\"rich\",\"cache_age\":\"3153600000\",\"provider_name\":\"X\",\"provider_url\":\"https:\\/\\/x.com\",\"version\":\"1.0\"}"
+  },
+  "https://embed.bsky.app/oembed?format=json&url=https%3A%2F%2Fbsky.app%2Fprofile%2Fbsky.app%2Fpost%2F3n22yg6lg2k2f": {
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"type\":\"rich\",\"version\":\"1.0\",\"author_name\":\"Bluesky (@bsky.app)\",\"author_url\":\"https://bsky.app/profile/bsky.app\",\"provider_name\":\"Bluesky Social\",\"provider_url\":\"https://bsky.app\",\"cache_age\":86400,\"width\":600,\"height\":null,\"html\":\"\\u003cblockquote class=\\\"bluesky-embed\\\" data-bluesky-uri=\\\"at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3n22yg6lg2k2f\\\" data-bluesky-cid=\\\"bafyreibu7nij5fidh2dx7ljpypstqetii3q7333it52w3l3uekrpbuj5rq\\\"\\u003e\\u003cp lang=\\\"en\\\"\\u003eRolling out now: a new notifications screen.\\n\\nFilter by type (replies, follows, post alerts) or see only people you follow. Similar notifications are now grouped, so there’s less noise and the important ones stand out.\\n\\nWant more control? Head to Settings \\u0026gt; Notifications.\\u003c/p\\u003e\\u0026mdash; \\u003ca href=\\\"https://bsky.app/profile/did:plc:z72i7hdynmk6r22z27h6tvur?ref_src=embed\\\"\\u003eBluesky (@bsky.app)\\u003c/a\\u003e \\u003ca href=\\\"https://bsky.app/profile/did:plc:z72i7hdynmk6r22z27h6tvur/post/3n22yg6lg2k2f?ref_src=embed\\\"\\u003e2026-11-11T22:19:56.200Z\\u003c/a\\u003e\\u003c/blockquote\\u003e\\u003cscript async src=\\\"https://embed.bsky.app/static/embed.js\\\" charset=\\\"utf-8\\\"\\u003e\\u003c/script\\u003e\"}\n"
+  },
+  "https://mastodon.social/api/v1/statuses/117466985005297414": {
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"id\": \"117466985005297414\", \"created_at\": \"2026-10-19T09:59:05.999Z\", \"spoiler_text\": \"\", \"url\": \"https://mastodon.social/@Mastodon/117466985005297414\", \"content\": \"<p>We didn’t want to require you to have a GitHub profile to report issues or suggest ideas, so starting now you can do it on our new community forum. </p><p>You can also vote for other people’s ideas to keep things manageable. It’s the main place we’ll be looking for feedback!</p><p><a href=\\\"https://community.joinmastodon.org/\\\" target=\\\"_blank\\\" rel=\\\"nofollow noopener\\\" translate=\\\"no\\\"><span class=\\\"invisible\\\">https://</span><span class=\\\"\\\">community.joinmastodon.org/</span><span class=\\\"invisible\\\"></span></a></p>\", \"account\": {\"username\": \"Mastodon\", \"acct\": \"Mastodon\", \"display_name\": \"Mastodon\", \"url\": \"https://mastodon.social/@Mastodon\"}, \"media_attachments\": [], \"card\": null}"
+  },
+  "https://www.tiktok.com/oembed?url=https%3A%2F%2Fwww.tiktok.com%2F%40tiktok%2Fvideo%2F7585780733428403486": {
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"version\":\"1.0\",\"type\":\"video\",\"width\":\"325\",\"height\":\"578\",\"html\":\"<iframe height=\\\"578\\\" width=\\\"325\\\" src=\\\"https://www.tiktok.com/player/v1/7585780733428403486?embed_from=oembed&music_info=1&description=1&autoplay=1&muted=1\\\" frameborder=\\\"0\\\" allow=\\\"accelerometer; autoplay; clipboard-write; encrypted-media; fullscreen; gyroscope; picture-in-picture; web-share\\\" allowfullscreen loading=\\\"lazy\\\"></iframe>\",\"provider_url\":\"https://www.tiktok.com\",\"provider_name\":\"TikTok\",\"embed_product_id\":\"7585780733428403486\",\"embed_type\":\"video\"}"
+  },
+  "https://www.reddit.com/oembed?url=https%3A%2F%2Fwww.reddit.com%2Fr%2Freddit%2Fcomments%2F1l9q6d1%2Fyour_comments_upgraded_share_more_track_stats%2F": {
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"author_name\":\"redditproductteam\",\"html\":\"\\u003cblockquote class=\\\"reddit-embed-bq\\\" style=\\\"height:316px\\\" \\u003e\\n\\u003ca href=\\\"https://www.reddit.com/r/reddit/comments/1l9q6d1/your_comments_upgraded_share_more_track_stats/\\\"\\u003eYour Comments, Upgraded: Share More, Track Stats, Save Drafts\\u003c/a\\u003e\\u003cbr\\u003e by\\n\\u003ca href=\\\"https://www.reddit.com/user/redditproductteam/\\\"\\u003eu/redditproductteam\\u003c/a\\u003e in\\n\\u003ca href=\\\"https://www.reddit.com/r/reddit/\\\"\\u003ereddit\\u003c/a\\u003e\\n\\u003c/blockquote\\u003e\\n\\u003cscript async src=\\\"https://embed.reddit.com/widgets.js\\\" charset=\\\"UTF-8\\\"\\u003e\\u003c/script\\u003e\",\"provider_name\":\"reddit\",\"provider_url\":\"https://www.reddit.com\",\"title\":\"Your Comments, Upgraded: Share More, Track Stats, Save Drafts\",\"type\":\"rich\",\"height\":316}"
+  },
+  "https://www.pinterest.com/oembed.json?url=https%3A%2F%2Fwww.pinterest.com%2Fpin%2F424605071146337183%2F": {
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"version\":\"1.0\",\"type\":\"rich\",\"provider_name\":\"Pinterest\",\"provider_url\":\"https://www.pinterest.com\",\"width\":450,\"height\":775,\"title\":\"Lacey Watch Locket Keychain\",\"author_name\":\"Pinterest\",\"author_url\":\"https://www.pinterest.com/pinterest/\",\"html\":\"<iframe src=\\\"https://assets.pinterest.com/ext/embed.html?id=424605071146337183&src=oembed\\\" height=\\\"775\\\" width=\\\"450\\\" frameborder=\\\"0\\\" scrolling=\\\"no\\\" ></iframe>\",\"thumbnail_url\":\"https://i.pinimg.com/236x/65/9c/2b/659c2b1bbcf235d3468c151fab489aee.jpg\",\"thumbnail_width\":236,\"thumbnail_height\":354}"
+  },
+  "https://graph.facebook.com/v27.0/instagram_oembed?omitscript=true&url=https%3A%2F%2Fwww.instagram.com%2Fp%2FDdrWSu-G1iQ%2F": {
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"version\": \"1.0\", \"provider_name\": \"Instagram\", \"provider_url\": \"https://www.instagram.com/\", \"type\": \"rich\", \"width\": 658, \"html\": \"<blockquote class=\\\"instagram-media\\\" data-instgrm-captioned data-instgrm-permalink=\\\"https://www.instagram.com/p/DdrWSu-G1iQ/?utm_source=ig_embed&amp;utm_campaign=loading\\\" data-instgrm-version=\\\"14\\\"><div> <a href=\\\"https://www.instagram.com/p/DdrWSu-G1iQ/?utm_source=ig_embed&amp;utm_campaign=loading\\\" target=\\\"_blank\\\"> <div> <div> </div></div><div> <div>View this post on Instagram</div></div><div><div> </div><div> </div><div> </div></div> <div> </div></a></div></blockquote>\"}"
+  },
+  "https://graph.facebook.com/v27.0/oembed_post?omitscript=true&url=https%3A%2F%2Fwww.facebook.com%2Ffacebook%2Fposts%2F10153231379946729": {
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"provider_url\":\"https:\\/\\/www.facebook.com\",\"provider_name\":\"Facebook\",\"html\":\"\\u003Cdiv class=\\\"fb-post\\\" data-href=\\\"https:\\/\\/www.facebook.com\\/facebook\\/posts\\/10153231379946729\\\" data-width=\\\"552\\\">\\u003C\\/div>\",\"type\":\"rich\",\"version\":\"1.0\",\"width\":552}"
+  },
+  "https://graph.facebook.com/v27.0/oembed_video?omitscript=true&url=https%3A%2F%2Fwww.facebook.com%2Ffacebook%2Fvideos%2F10153231379946729%2F": {
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"provider_url\":\"https:\\/\\/www.facebook.com\",\"provider_name\":\"Facebook\",\"html\":\"\\u003Cdiv class=\\\"fb-video\\\" data-href=\\\"https:\\/\\/www.facebook.com\\/facebook\\/videos\\/10153231379946729\\/\\\">\\u003Cblockquote cite=\\\"https:\\/\\/www.facebook.com\\/facebook\\/videos\\/10153231379946729\\/\\\" class=\\\"fb-xfbml-parse-ignore\\\">\\u003Ca href=\\\"https:\\/\\/www.facebook.com\\/facebook\\/videos\\/10153231379946729\\/\\\">How to Share With Just Friends\\u003C\\/a>\\u003Cp>How to share with just friends.\\u003C\\/p>Posted by \\u003Ca href=\\\"https:\\/\\/www.facebook.com\\/facebook\\\">Facebook\\u003C\\/a> on Friday, December 5, 2014\\u003C\\/blockquote>\\u003C\\/div>\",\"type\":\"video\",\"version\":\"1.0\",\"width\":500}"
+  },
+  "https://graph.threads.com/v1.0/oembed?url=https%3A%2F%2Fwww.threads.com%2F%40meta%2Fpost%2FDDzbnVKx57R": {
+   "status": 200,
+   "contentType": "application/json",
+   "body": "{\"type\": \"rich\", \"version\": \"1.0\", \"html\": \"<blockquote class=\\\"text-post-media\\\" data-text-post-permalink=\\\"https://www.threads.com/t/DDzbnVKx57R?utm_source=th_embed&amp;utm_campaign=threads_api\\\" data-text-post-version=\\\"0\\\" id=\\\"ig-tp-DDzbnVKx57R\\\" data-theme=\\\"light\\\"> <a href=\\\"https://www.threads.com/t/DDzbnVKx57R?utm_source=th_embed&amp;utm_campaign=threads_api\\\" target=\\\"_blank\\\"> <div>\\n<div> View on Threads</div>\\n</div></a>\\n</blockquote>\\n<script async src=\\\"https://www.threads.com/embed.js\\\"></script>\", \"provider_name\": \"Threads\", \"provider_url\": \"https://www.threads.com/\", \"width\": 658}"
+  },
+  "https://www.linkedin.com/posts/linkedin_%E7%8E%B0%E4%BB%A3%E6%8B%9B%E8%81%98%E4%BA%BA%E5%91%98%E6%8C%87%E5%8D%97%E4%B9%8B%E8%BF%9B%E9%98%B6%E7%AF%87-activity-5911146866497589248-gNtj": {
+   "status": 200,
+   "contentType": "text/html",
+   "body": "<!DOCTYPE html><html><head><meta name=\"twitter:description\" content=\"88% of professionals in China will consider a career change when approached. Download the Talent Sourcing Guide for Modern Recruiters to learn how to recruit smarter.\nhttp://lnkd.in/djQ6zmk | 220 comments on LinkedIn\"><meta property=\"og:description\" content=\"88% of professionals in China will consider a career change when approached. Download the Talent Sourcing Guide for Modern Recruiters to learn how to recruit smarter.\nhttp://lnkd.in/djQ6zmk | 220 comments on LinkedIn\"><meta property=\"og:title\" content=\"现代招聘人员指南之进阶篇 | LinkedIn | 220 comments\"><meta name=\"twitter:title\" content=\"现代招聘人员指南之进阶篇 | LinkedIn | 220 comments\"><meta name=\"twitter:card\" content=\"summary_large_image\"><meta property=\"og:type\" content=\"article\"><meta property=\"og:url\" content=\"https://www.linkedin.com/posts/linkedin_%E7%8E%B0%E4%BB%A3%E6%8B%9B%E8%81%98%E4%BA%BA%E5%91%98%E6%8C%87%E5%8D%97%E4%B9%8B%E8%BF%9B%E9%98%B6%E7%AF%87-activity-5911146866497589248-gNtj\"><meta property=\"og:site_name\" content=\"LinkedIn\"><meta property=\"og:locale\" content=\"en_US\"><meta property=\"og:image\" content=\"https://media.licdn.com/dms/image/v2/C4D18AQGHBy4tRhR9wQ/companyUpdate-article-image-shrink_627_1200/companyUpdate-article-image-shrink_627_1200/0/1661496753446?e=2147483647&amp;v=beta&amp;t=kpDacjil6N-ghOMj4rTAv11aokkKDKpPpcFM9VIuuBY\"><meta name=\"twitter:image\" content=\"https://media.licdn.com/dms/image/v2/C4D18AQGHBy4tRhR9wQ/companyUpdate-article-image-shrink_627_1200/companyUpdate-article-image-shrink_627_1200/0/1661496753446?e=2147483647&amp;v=beta&amp;t=kpDacjil6N-ghOMj4rTAv11aokkKDKpPpcFM9VIuuBY\"><meta name=\"twitter:site\" content=\"@linkedin\"><meta property=\"twitter:url\" content=\"https://www.linkedin.com/posts/linkedin_%E7%8E%B0%E4%BB%A3%E6%8B%9B%E8%81%98%E4%BA%BA%E5%91%98%E6%8C%87%E5%8D%97%E4%B9%8B%E8%BF%9B%E9%98%B6%E7%AF%87-activity-5911146866497589248-gNtj\"><script type=\"application/ld+json\">{\"@context\": \"http://schema.org\", \"@type\": \"SocialMediaPosting\", \"@id\": \"https://www.linkedin.com/posts/linkedin_%E7%8E%B0%E4%BB%A3%E6%8B%9B%E8%81%98%E4%BA%BA%E5%91%98%E6%8C%87%E5%8D%97%E4%B9%8B%E8%BF%9B%E9%98%B6%E7%AF%87-activity-5911146866497589248-gNtj\", \"datePublished\": \"2014-08-29T15:47:16.806Z\", \"headline\": \"88% of professionals in China will consider a career change when approached.\", \"commentCount\": 220, \"text\": \"现代招聘人员指南之进阶篇\", \"image\": {\"url\": \"https://media.licdn.com/dms/image/v2/C4D18AQGHBy4tRhR9wQ/companyUpdate-article-image-shrink_627_1200/companyUpdate-article-image-shrink_627_1200/0/1661496753446?e=2147483647&v=beta&t=kpDacjil6N-ghOMj4rTAv11aokkKDKpPpcFM9VIuuBY\", \"@type\": \"ImageObject\"}, \"articleBody\": \"88% of professionals in China will consider a career change when approached. Download the Talent Sourcing Guide for Modern Recruiters to learn how to recruit smarter.\\nhttp://lnkd.in/djQ6zmk\", \"author\": {\"name\": \"LinkedIn\", \"image\": {\"url\": \"https://media.licdn.com/dms/image/v2/C560BAQHaVYd13rRz3A/company-logo_100_100/company-logo_100_100/0/1638831590218/linkedin_logo?e=2147483647&v=beta&t=_PvUQac1LcQjfzQ33gtxFqjvIxBbtsM9ZqIxLs5QcFI\", \"@type\": \"ImageObject\"}, \"url\": \"https://www.linkedin.com/company/linkedin\", \"@type\": \"Organization\"}}</script></head><body></body></html>"
+  },
+  "https://graph.facebook.com/v27.0/instagram_oembed?omitscript=true&url=https%3A%2F%2Fwww.instagram.com%2Fp%2FZZZZZZZZZZZ%2F": {
+   "status": 400,
+   "contentType": "application/json",
+   "body": "{\"error\": {\"message\": \"The requested resource does not exist\", \"type\": \"OAuthException\", \"code\": 24, \"error_subcode\": 2207045, \"is_transient\": false, \"error_user_title\": \"Media Not Found\", \"error_user_msg\": \"The requested media could not be embedded either because it does not exist or you don't have permission to embed it.\"}}"
+  },
+  "https://www.pinterest.com/oembed.json?url=https%3A%2F%2Fwww.pinterest.com%2Fpin%2F1%2F": {
+   "status": 400,
+   "contentType": "application/json",
+   "body": "{\"error\":\"Url was not found: https://www.pinterest.com/pin/1/\"}"
+  },
+  "https://www.reddit.com/oembed?url=https%3A%2F%2Fwww.reddit.com%2Fr%2Freddit%2Fcomments%2Fzzzzzzz%2Fx%2F": {
+   "status": 404,
+   "contentType": "text/plain",
+   "body": "not found\n"
+  }
+ }
+}

@@ -1,0 +1,625 @@
+{
+  "manifestVersion": 1,
+  "name": "ai-assets",
+  "title": "AI Assets",
+  "description": "Generate images from a prompt, write alt text in every project locale, suggest focal points and tag images with what they show, from the Studio and for agents over MCP.",
+  "version": "2.7.1",
+  "author": {
+    "name": "Jan Horecny",
+    "url": "https://github.com/separecms/separe"
+  },
+  "license": "AGPL-3.0-only",
+  "keywords": [
+    "ai",
+    "images",
+    "image-generation",
+    "alt-text",
+    "accessibility",
+    "hotspot",
+    "tags",
+    "media"
+  ],
+  "icon": "./icon.svg",
+  "category": "ai",
+  "builtin": false,
+  "defaultEnabled": false,
+  "compatibility": {
+    "separe": ">=0.83.0 <1.0.0",
+    "pluginApi": 2,
+    "node": ">=24"
+  },
+  "extensionPoints": [
+    "options",
+    "routes",
+    "mcpTools",
+    "hooks.onAssetUpload",
+    "jobs",
+    "studio.assetSources",
+    "studio.mediaActions",
+    "studio.assetPanels",
+    "studio.tools",
+    "studio.stylesheets",
+    "skills"
+  ],
+  "provides": {
+    "routes": [
+      "GET /plugins/ai-assets/:pid/status",
+      "GET /plugins/ai-assets/:pid/missing-alt",
+      "POST /plugins/ai-assets/:pid/generate",
+      "POST /plugins/ai-assets/:pid/save",
+      "POST /plugins/ai-assets/:pid/edit",
+      "POST /plugins/ai-assets/:pid/describe",
+      "POST /plugins/ai-assets/:pid/describe/missing",
+      "POST /plugins/ai-assets/:pid/hotspot",
+      "GET /plugins/ai-assets/:pid/tags",
+      "POST /plugins/ai-assets/:pid/tags",
+      "POST /plugins/ai-assets/:pid/tags/accept",
+      "POST /plugins/ai-assets/:pid/tags/dismiss"
+    ],
+    "mcpTools": [
+      "ai_assets_status",
+      "ai_assets_generate_image",
+      "ai_assets_edit_image",
+      "ai_assets_describe_image",
+      "ai_assets_suggest_tags",
+      "ai_assets_suggest_hotspot"
+    ],
+    "mcpToolset": "ai-assets",
+    "studio": {
+      "assetSources": [
+        "generate"
+      ],
+      "mediaActions": [
+        "generate",
+        "alt-text",
+        "focal-points",
+        "tags"
+      ],
+      "assetPanels": [
+        "ai"
+      ],
+      "tools": [
+        "studio"
+      ]
+    },
+    "skills": [
+      "ai-assets"
+    ]
+  },
+  "about": {
+    "summary": "Generates and edits images with an AI image provider, writes alt text in every language, finds focal points and tags images with what they show, right where editors pick images.",
+    "results": [
+      "Generate in image fields and in Media",
+      "Alt text and focal points in Media",
+      "Edit with AI in Media, saved as the image's next version",
+      "Tag suggestions in Media, also for every new upload (opt-in)",
+      "AI assets in the menu; usage and costs in Settings › AI › Activity",
+      "MCP tools for agents"
+    ],
+    "instance": "the image provider, its API key and model, and what an image costs. No project changes them.",
+    "project": "the daily limit, the style and credit line of its images, whether alt text is written in every language, and AI tags for new images.",
+    "guide": "extending/ai-assets"
+  },
+  "settings": [
+    {"id": "provider", "title": "Provider", "scope": "instance", "description": "The image provider and its key. Every project generates with them; projects choose the style, the credit line and their daily limit.", "icon": "Server", "sections": [
+      {"title": "Provider", "description": "Who generates images. Alt text and focal points come from the server's LLM (Server admin › AI).", "fields": ["provider"]},
+      {"title": "OpenAI", "fields": ["openaiApiKey", "openaiModel", "openaiBaseUrl", "quality"]},
+      {"title": "Google Gemini", "fields": ["geminiApiKey", "geminiModel"]},
+      {"title": "Stability AI", "fields": ["stabilityApiKey", "stabilityModel"]},
+      {"title": "Replicate", "fields": ["replicateApiToken", "replicateModel"]}
+    ]},
+    {"id": "cost", "title": "Cost and size", "scope": "instance", "description": "What an image costs (for the AI usage view and budgets) and the largest result the server accepts.", "icon": "Gauge", "fields": ["costPerImageUsd", "maxDownloadMb"]},
+    {"id": "images", "title": "Images", "scope": "project", "description": "Style, alt text and credit of the images this project generates.", "icon": "Image", "fields": ["defaultStyle", "perLocaleAltText", "storePrompt", "creditLine", "tags"]},
+    {"id": "tags", "title": "Tags", "scope": "project", "description": "AI tags for images: what the server's LLM sees in them, in the project's default language. People are never identified.", "icon": "Tag", "fields": ["uploadTags", "maxTags", "maxAutoTagsPerDay"]},
+    {"id": "limits", "title": "Limits", "scope": "project", "description": "How many images this project may generate.", "icon": "Gauge", "fields": ["maxImagesPerDay", "maxCandidates"]}
+  ],
+  "options": [
+    {
+      "name": "provider",
+      "type": "string",
+      "title": "Image provider",
+      "description": "Who generates the images. The plugin stays off until the provider has an API key. Mock: only with NODE_ENV=test or SEPARE_AI_ASSETS_MOCK=1",
+      "options": {
+        "list": [
+          {
+            "title": "OpenAI Images",
+            "value": "openai"
+          },
+          {
+            "title": "Google Gemini (Nano Banana)",
+            "value": "gemini"
+          },
+          {
+            "title": "Stability AI",
+            "value": "stability"
+          },
+          {
+            "title": "Replicate",
+            "value": "replicate"
+          },
+          {
+            "title": "Mock (tests and demos)",
+            "value": "mock"
+          }
+        ],
+        "docsAnchor": "providers"
+      }
+    },
+    {
+      "name": "openaiApiKey",
+      "type": "string",
+      "title": "OpenAI API key",
+      "options": {
+        "secret": true
+      }
+    },
+    {
+      "name": "openaiModel",
+      "type": "string",
+      "title": "OpenAI image model",
+      "description": "gpt-image-2, gpt-image-1.5 or gpt-image-1-mini (gpt-image-1 was shut down on 2026-10-23)",
+      "initialValue": "gpt-image-2",
+      "options": {
+        "advanced": true
+      }
+    },
+    {
+      "name": "openaiBaseUrl",
+      "type": "url",
+      "title": "OpenAI-compatible base URL",
+      "description": "Leave empty for api.openai.com. A gateway with the same /images and /responses endpoints also works.",
+      "options": {
+        "advanced": true,
+        "example": "https://gateway.example.com/v1"
+      }
+    },
+    {
+      "name": "quality",
+      "type": "string",
+      "title": "OpenAI quality",
+      "initialValue": "medium",
+      "options": {
+        "list": [
+          {
+            "title": "Low",
+            "value": "low"
+          },
+          {
+            "title": "Medium",
+            "value": "medium"
+          },
+          {
+            "title": "High",
+            "value": "high"
+          }
+        ],
+        "layout": "radio"
+      }
+    },
+    {
+      "name": "geminiApiKey",
+      "type": "string",
+      "title": "Gemini API key",
+      "options": {
+        "secret": true
+      }
+    },
+    {
+      "name": "geminiModel",
+      "type": "string",
+      "title": "Gemini image model",
+      "initialValue": "gemini-nano-banana-2.1",
+      "options": {
+        "advanced": true
+      }
+    },
+    {
+      "name": "stabilityApiKey",
+      "type": "string",
+      "title": "Stability AI API key",
+      "options": {
+        "secret": true
+      }
+    },
+    {
+      "name": "stabilityModel",
+      "type": "string",
+      "title": "Stability model",
+      "initialValue": "core",
+      "options": {
+        "list": [
+          {
+            "title": "Stable Image Core (3 credits)",
+            "value": "core"
+          },
+          {
+            "title": "Stable Image Ultra (8 credits)",
+            "value": "ultra"
+          },
+          {
+            "title": "SD 3.5 Large (6.5 credits)",
+            "value": "sd3.5-large"
+          },
+          {
+            "title": "SD 3.5 Large Turbo (4 credits)",
+            "value": "sd3.5-large-turbo"
+          },
+          {
+            "title": "SD 3.5 Medium (3.5 credits)",
+            "value": "sd3.5-medium"
+          }
+        ]
+      }
+    },
+    {
+      "name": "replicateApiToken",
+      "type": "string",
+      "title": "Replicate API token",
+      "options": {
+        "secret": true
+      }
+    },
+    {
+      "name": "replicateModel",
+      "type": "string",
+      "title": "Replicate model",
+      "description": "owner/name of a text-to-image model that takes prompt, aspect_ratio and num_outputs",
+      "initialValue": "black-forest-labs/flux-schnell",
+      "options": {
+        "advanced": true
+      }
+    },
+    {
+      "name": "maxImagesPerDay",
+      "type": "number",
+      "title": "Images per day",
+      "description": "Per project and UTC day; generations and edits count. 0 means no limit.",
+      "initialValue": 50,
+      "validation": {
+        "min": 0,
+        "max": 100000,
+        "integer": true
+      },
+      "options": {
+        "unit": "images",
+        "recommended": "50"
+      }
+    },
+    {
+      "name": "maxCandidates",
+      "type": "number",
+      "title": "Images per request",
+      "description": "How many candidates one generation returns to choose from. More candidates cost more.",
+      "initialValue": 4,
+      "validation": {
+        "min": 1,
+        "max": 4,
+        "integer": true
+      },
+      "options": {
+        "unit": "images",
+        "slider": true
+      }
+    },
+    {
+      "name": "costPerImageUsd",
+      "type": "number",
+      "title": "Cost per image (USD)",
+      "description": "Overrides the built-in price table in the audit log and usage (needed for Gemini and Replicate, which publish no fixed price)",
+      "validation": {
+        "min": 0,
+        "max": 100
+      },
+      "options": {
+        "unit": "USD",
+        "advanced": true
+      }
+    },
+    {
+      "name": "defaultStyle",
+      "type": "string",
+      "title": "Default style",
+      "initialValue": "none",
+      "options": {
+        "list": [
+          {
+            "title": "No style",
+            "value": "none"
+          },
+          {
+            "title": "Photo",
+            "value": "photographic"
+          },
+          {
+            "title": "Cinematic",
+            "value": "cinematic"
+          },
+          {
+            "title": "Digital art",
+            "value": "digital-art"
+          },
+          {
+            "title": "Illustration",
+            "value": "illustration"
+          },
+          {
+            "title": "3D render",
+            "value": "3d-render"
+          },
+          {
+            "title": "Anime",
+            "value": "anime"
+          },
+          {
+            "title": "Watercolour",
+            "value": "watercolor"
+          },
+          {
+            "title": "Line art",
+            "value": "line-art"
+          },
+          {
+            "title": "Isometric",
+            "value": "isometric"
+          },
+          {
+            "title": "Pixel art",
+            "value": "pixel-art"
+          }
+        ]
+      }
+    },
+    {
+      "name": "perLocaleAltText",
+      "type": "boolean",
+      "title": "Alt text in every locale",
+      "initialValue": true,
+      "description": "Write altTextI18n for the project's other locales too"
+    },
+    {
+      "name": "storePrompt",
+      "type": "boolean",
+      "title": "Store the prompt on the asset",
+      "description": "source.prompt on the asset; readable by everyone who can read the dataset",
+      "initialValue": true,
+      "options": {
+        "advanced": true
+      }
+    },
+    {
+      "name": "creditLine",
+      "type": "string",
+      "title": "Credit line",
+      "description": "{model} and {provider} are replaced",
+      "initialValue": "AI-generated ({model})",
+      "options": {
+        "example": "AI-generated ({model})"
+      }
+    },
+    {
+      "name": "tags",
+      "type": "array",
+      "of": [
+        {
+          "type": "string"
+        }
+      ],
+      "title": "Tags for generated images",
+      "initialValue": [
+        "ai-generated"
+      ],
+      "options": {
+        "layout": "tags"
+      }
+    },
+    {
+      "name": "uploadTags",
+      "type": "string",
+      "title": "Tags for new images",
+      "description": "Off, or tag every new image upload in the background with the server's LLM: as suggestions an editor accepts, or applied at once. Each image is one AI call within the project's AI budget.",
+      "initialValue": "off",
+      "options": {
+        "list": [
+          {
+            "title": "Off",
+            "value": "off"
+          },
+          {
+            "title": "Suggest (an editor accepts them)",
+            "value": "suggest"
+          },
+          {
+            "title": "Apply at once",
+            "value": "apply"
+          }
+        ],
+        "layout": "radio"
+      }
+    },
+    {
+      "name": "maxTags",
+      "type": "number",
+      "title": "Tags per image",
+      "description": "At most this many tags per suggestion",
+      "initialValue": 8,
+      "validation": {
+        "min": 1,
+        "max": 15,
+        "integer": true
+      },
+      "options": {
+        "unit": "tags",
+        "slider": true
+      }
+    },
+    {
+      "name": "maxAutoTagsPerDay",
+      "type": "number",
+      "title": "New images tagged per day",
+      "description": "Per project and UTC day, for Tags for new images. More uploads wait for the next day. 0 means no limit.",
+      "initialValue": 200,
+      "validation": {
+        "min": 0,
+        "max": 100000,
+        "integer": true
+      },
+      "options": {
+        "unit": "images",
+        "recommended": "200"
+      }
+    },
+    {
+      "name": "maxDownloadMb",
+      "type": "number",
+      "title": "Largest result (MB)",
+      "initialValue": 20,
+      "validation": {
+        "min": 1,
+        "max": 50
+      },
+      "options": {
+        "unit": "MB",
+        "advanced": true
+      }
+    }
+  ],
+  "firstParty": true,
+  "entry": "./index.js",
+  "studio": "./studio/index.js",
+  "permissions": {
+    "read": "content:read",
+    "write": "assets:write",
+    "saveAsVersion": "content:publish",
+    "edit": "ai:use"
+  },
+  "network": {
+    "outbound": true,
+    "hosts": [
+      "api.openai.com",
+      "generativelanguage.googleapis.com",
+      "api.stability.ai",
+      "api.replicate.com",
+      "replicate.delivery",
+      "*.replicate.delivery"
+    ],
+    "optionHosts": [
+      "openaiBaseUrl"
+    ],
+    "note": "Hosts come from the provider adapters only; an OpenAI-compatible base URL set by an admin (openaiBaseUrl) adds that host. Every request goes through ctx.fetch: the core outbound guard, pinned to these hosts.",
+    "purposes": {
+      "api.openai.com": "OpenAI: image generation, and vision for alt text and focal points",
+      "generativelanguage.googleapis.com": "Google Gemini: image generation and vision",
+      "api.stability.ai": "Stability AI: image generation and edits",
+      "api.replicate.com": "Replicate: image generation",
+      "replicate.delivery": "Replicate: downloads of generated images",
+      "*.replicate.delivery": "Replicate: downloads of generated images",
+      "openaiBaseUrl": "An OpenAI-compatible gateway, when an admin sets one"
+    }
+  },
+  "tools": {
+    "ai_assets_status": {
+      "title": "Check the image provider",
+      "description": "Which provider and model are set up, what they can do, and today's usage against the daily limit."
+    },
+    "ai_assets_generate_image": {
+      "title": "Generate images",
+      "description": "Create images from a prompt and save them to the media library."
+    },
+    "ai_assets_edit_image": {
+      "title": "Edit an image",
+      "description": "Make a variation, remove the background or extend the canvas of an existing image."
+    },
+    "ai_assets_describe_image": {
+      "title": "Write alt text",
+      "description": "Describe an image in every project language and store the alt text."
+    },
+    "ai_assets_suggest_tags": {
+      "title": "Suggest image tags",
+      "description": "Name what an image shows in a few tags, as a suggestion or applied at once."
+    },
+    "ai_assets_suggest_hotspot": {
+      "title": "Suggest a focal point",
+      "description": "Find the subject of an image so crops keep it in view."
+    }
+  },
+  "instanceOnlyOptions": [
+    "provider",
+    "openaiApiKey",
+    "openaiModel",
+    "openaiBaseUrl",
+    "quality",
+    "geminiApiKey",
+    "geminiModel",
+    "stabilityApiKey",
+    "stabilityModel",
+    "replicateApiToken",
+    "replicateModel",
+    "costPerImageUsd",
+    "maxDownloadMb"
+  ],
+  "llm": "optional",
+  "test": {
+    "route": "GET /plugins/ai-assets/:pid/status",
+    "title": "Check the provider",
+    "description": "Shows whether the image provider has an API key, which model a project uses and whether the server's LLM can describe and tag images."
+  },
+  "x-providers": [
+    {
+      "id": "openai",
+      "title": "OpenAI Images",
+      "secret": "openaiApiKey",
+      "generate": true,
+      "edit": [
+        "variation"
+      ],
+      "negativePrompt": false,
+      "docs": "https://developers.openai.com/api/reference/resources/images"
+    },
+    {
+      "id": "gemini",
+      "title": "Google Gemini (Nano Banana)",
+      "secret": "geminiApiKey",
+      "generate": true,
+      "edit": [
+        "variation"
+      ],
+      "negativePrompt": false,
+      "docs": "https://ai.google.dev/gemini-api/docs/image-generation"
+    },
+    {
+      "id": "stability",
+      "title": "Stability AI",
+      "secret": "stabilityApiKey",
+      "generate": true,
+      "edit": [
+        "variation",
+        "remove-background",
+        "extend"
+      ],
+      "negativePrompt": true,
+      "docs": "https://docs.stability.ai/api-reference"
+    },
+    {
+      "id": "replicate",
+      "title": "Replicate",
+      "secret": "replicateApiToken",
+      "generate": true,
+      "edit": [],
+      "negativePrompt": false,
+      "docs": "https://replicate.com/docs/reference/http"
+    },
+    {
+      "id": "mock",
+      "title": "Mock (tests and demos)",
+      "secret": null,
+      "generate": true,
+      "edit": [
+        "variation",
+        "remove-background",
+        "extend"
+      ],
+      "negativePrompt": true,
+      "availability": "NODE_ENV=test or SEPARE_AI_ASSETS_MOCK=1 only"
+    }
+  ]
+}

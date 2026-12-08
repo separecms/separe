@@ -1,0 +1,64 @@
+{
+  "name": "@separecms/server",
+  "version": "0.142.1",
+  "description": "Separe server: the agentic-first, self-hosted headless CMS (API, Studio, MCP server, migrations, first-party plugins). Run it with npx separe-server, npm create separe or the Docker image.",
+  "keywords": [
+    "separe",
+    "cms",
+    "headless-cms",
+    "self-hosted",
+    "sanity-alternative",
+    "groq",
+    "mcp",
+    "ai-agents",
+    "studio",
+    "server"
+  ],
+  "homepage": "https://github.com/separecms/separe#readme",
+  "bugs": {
+    "url": "https://github.com/separecms/separe/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/separecms/separe.git",
+    "directory": "packages/server"
+  },
+  "license": "AGPL-3.0-only",
+  "author": "Jan Horecny",
+  "type": "module",
+  "exports": {
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "separe-server": "src/cli.js"
+  },
+  "files": [
+    "src/",
+    "sdk/cli/",
+    "sdk/LICENSE",
+    "plugins/",
+    "docs/",
+    "skills/",
+    "brand/",
+    "admin/dist/",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "AGENTS.md",
+    "LICENSING.md",
+    "TRADEMARKS.md",
+    "CLA.md"
+  ],
+  "dependencies": {
+    "@hono/node-server": "^2.1.6",
+    "hono": "^4.13.16",
+    "separe": "0.142.1",
+    "sharp": "^0.35.5"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

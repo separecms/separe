@@ -1,0 +1,14 @@
+subject: Confirm it's you on Separe
+tag: step-up
+to: a@example.com
+
+Confirm it's you
+
+You asked to confirm a change on cms.example.com: restore a server backup.
+
+The link works once, for 10 minutes, and only in the browser and session where you asked for it. Afterwards you have five minutes to make the change.
+
+Confirm it's me: https://cms.example.com/admin/step-up#ticket=abc
+
+--
+If you did not ask for this, ignore this email and check your sessions in Account › Sessions.

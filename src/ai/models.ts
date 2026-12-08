@@ -1,0 +1,127 @@
+// 0.22 (TES-336): the model list of an LLM provider, for the model picker in Server admin › AI, the provider check (a free
+// call that proves the key works) and the vision and price detection of OpenRouter models. Plain fetch, no SDK.
+//
+//   anthropic          GET {base}/v1/models (x-api-key)             ids and names; every Claude model accepts images
+//   openai             GET {base}/models (Bearer)                   ids only: vision and prices are set by hand
+//   openrouter         GET {base}/key (Bearer) + GET {base}/models  ids, names, image input, prices per token, context
+//   openai-compatible  GET {base}/models (Bearer, extra headers)    ids only (Ollama, LM Studio, vLLM, gateways)
+import { createHash } from 'node:crypto'
+import { SepareError } from '../lib/errors.ts'
+
+type FetchLike = (input: string | URL, init?: RequestInit) => Promise<Response>
+
+export interface ListedModel {
+  id: string
+  name: string | null
+  /** true / false when the provider says so, null when it does not. */
+  vision: boolean | null
+  /** USD per million tokens, when the provider publishes it. */
+  priceInput: number | null
+  priceOutput: number | null
+  contextLength: number | null
+  /** Does the model take JSON schema output (response_format)? null when unknown. */
+  structuredOutputs: boolean | null
+}
+export interface ModelList { models: ListedModel[]; keyChecked: boolean; ms: number }
+
+/** What a listing needs: the kind, the endpoint, the key and the headers (values in clear, never logged). */
+export interface ListTarget { kind: string; baseUrl: string; apiKey?: string; headers?: Record<string, string> }
+
+const ANTHROPIC_MODELS_VERSION = '2023-06-01'
+const CACHE_MS = 10 * 60_000
+const cache = new Map<string, { at: number; list: ModelList }>()
+
+const fail = (status: number, message: string, response: unknown, hint: string) =>
+  new SepareError(422, 'llm_models_unavailable', message, { details: { status, response }, hint })
+
+async function getJson(f: FetchLike, url: string, headers: Record<string, string>, timeoutMs: number): Promise<{ status: number; json: any; text: string }> {
+  let res: Response
+  try { res = await f(url, { headers, signal: AbortSignal.timeout(timeoutMs) }) } catch (e) {
+    if ((e as SepareError).code) throw e
+    throw fail(0, `${new URL(url).host} is not reachable: ${(e as Error).message}`, null, 'Check the base URL and that this server can reach it')
+  }
+  const text = await res.text()
+  let json: any = null
+  try { json = JSON.parse(text) } catch { /* not JSON */ }
+  return { status: res.status, json, text }
+}
+
+const perMillion = (v: unknown): number | null => {
+  const n = typeof v === 'string' ? Number(v) : typeof v === 'number' ? v : NaN
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 1e6 * 1e6) / 1e6 : null
+}
+
+function rejected(kind: string, status: number, json: any, text: string): SepareError {
+  const detail = json?.error?.message ?? json?.message ?? text.slice(0, 300)
+  if (status === 401 || status === 403) return fail(status, 'The provider rejected the API key', detail, 'Check the API key (and, for a gateway, the extra headers it expects)')
+  if (status === 404) return fail(status, `This endpoint offers no model list (HTTP 404)`, detail, kind === 'openai-compatible' ? 'Type the model id by hand; Test connection still checks it. Base URLs of OpenAI-compatible endpoints usually end in /v1' : 'Check the base URL')
+  return fail(status, `The provider answered HTTP ${status} to the model list`, detail, 'Check the base URL and the key, then try again')
+}
+
+/**
+ * TES-551 (M3): the context window a provider's model list gave for this model id (OpenRouter publishes
+ * context_length), from the lists this process fetched; null when no list named it. The context budget of the
+ * assistant and agent runs reads it first (src/ai/runtime/context.ts).
+ */
+export function listedContextLength(model: string): number | null {
+  for (const { list } of cache.values()) {
+    const m = list.models.find((x) => x.id === model)
+    if (m?.contextLength && m.contextLength > 0) return m.contextLength
+  }
+  return null
+}
+
+/** The provider's models (cached for ten minutes per endpoint and key). Throws `422 llm_models_unavailable`. */
+export async function listModels(t: ListTarget, o: { fetch?: FetchLike; timeoutMs?: number; fresh?: boolean } = {}): Promise<ModelList> {
+  const f = o.fetch ?? fetch
+  const timeoutMs = o.timeoutMs ?? 10_000
+  const base = t.baseUrl.replace(/\/$/, '')
+  const key = createHash('sha256').update(JSON.stringify([t.kind, base, t.apiKey ?? '', t.headers ?? {}])).digest('hex')
+  const hit = cache.get(key)
+  if (!o.fresh && hit && Date.now() - hit.at < CACHE_MS) return hit.list
+  const started = Date.now()
+  let models: ListedModel[] = []
+  let keyChecked = false
+  const bare = (id: string, name: string | null = null): ListedModel => ({ id, name, vision: null, priceInput: null, priceOutput: null, contextLength: null, structuredOutputs: null })
+
+  if (t.kind === 'anthropic') {
+    const r = await getJson(f, `${base}/v1/models?limit=1000`, { 'x-api-key': t.apiKey ?? '', 'anthropic-version': ANTHROPIC_MODELS_VERSION }, timeoutMs)
+    if (r.status !== 200) throw rejected(t.kind, r.status, r.json, r.text)
+    keyChecked = true
+    models = (Array.isArray(r.json?.data) ? r.json.data : []).filter((m: any) => typeof m?.id === 'string')
+      .map((m: any) => ({ ...bare(m.id, typeof m.display_name === 'string' ? m.display_name : null), vision: true, structuredOutputs: true }))
+  } else {
+    const headers: Record<string, string> = { accept: 'application/json', ...(t.headers ?? {}) }
+    if (t.apiKey) headers.authorization = `Bearer ${t.apiKey}`
+    if (t.kind === 'openrouter' && t.apiKey) {
+      // The model list is public on OpenRouter; /key proves the key works (it costs nothing).
+      const k = await getJson(f, `${base}/key`, headers, timeoutMs)
+      if (k.status !== 200) throw rejected(t.kind, k.status, k.json, k.text)
+      keyChecked = true
+    }
+    const r = await getJson(f, `${base}/models`, headers, timeoutMs)
+    if (r.status !== 200) throw rejected(t.kind, r.status, r.json, r.text)
+    if (t.kind !== 'openrouter') keyChecked = !!t.apiKey
+    const data = Array.isArray(r.json?.data) ? r.json.data : Array.isArray(r.json?.models) ? r.json.models : []
+    models = data.filter((m: any) => typeof m?.id === 'string').map((m: any): ListedModel => {
+      if (t.kind !== 'openrouter') return bare(m.id, typeof m.name === 'string' ? m.name : null)
+      const inputs: unknown = m.architecture?.input_modalities
+      const params: unknown = m.supported_parameters
+      return {
+        id: m.id, name: typeof m.name === 'string' ? m.name : null,
+        vision: Array.isArray(inputs) ? inputs.includes('image') : null,
+        priceInput: perMillion(m.pricing?.prompt), priceOutput: perMillion(m.pricing?.completion),
+        contextLength: Number.isFinite(m.context_length) ? Number(m.context_length) : null,
+        structuredOutputs: Array.isArray(params) ? params.includes('structured_outputs') || params.includes('response_format') : null,
+      }
+    })
+  }
+  models.sort((a, b) => a.id.localeCompare(b.id))
+  const list = { models, keyChecked, ms: Date.now() - started }
+  cache.set(key, { at: Date.now(), list })
+  if (cache.size > 50) cache.delete(cache.keys().next().value!)
+  return list
+}
+
+/** Tests: forget cached lists. */
+export function clearModelCache() { cache.clear() }

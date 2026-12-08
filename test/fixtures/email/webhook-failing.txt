@@ -1,0 +1,19 @@
+subject: Webhook failing for a day · Supercalifragilisticexpialidocious-International-Holdings-Group-Marketing-Website-2026
+tag: webhooks.failing
+to: a@example.com
+
+“Vercel deploy <script>alert(1)</script>” keeps failing
+
+The webhook “Vercel deploy <script>alert(1)</script>” of Supercalifragilisticexpialidocious-International-Holdings-Group-Marketing-Website-2026 (dataset production) has failed since 2026-11-19 07:12 UTC: 14 attempts in a row, the last one answered HTTP 502.
+
+Deliveries are retried for a while, then given up. The delivery log shows each attempt and its answer.
+
+Nothing more is sent about it until a delivery works again.
+
+Open the deliveries: https://cms.example.com/admin/p/p1/production/settings/api/webhooks?hook=whk_1
+
+--
+You receive this because you administer Supercalifragilisticexpialidocious-International-Holdings-Group-Marketing-Website-2026.
+Turn off webhook emails: https://cms.example.com/v1/email/unsubscribe/x.y
+Notification settings: https://cms.example.com/admin/account/notifications
+Acme Ltd · 1 Main Street · Bratislava

@@ -1,0 +1,69 @@
+name: Bug report
+description: Something does not work as the documentation says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for the report. Search the open issues first, and report a security problem privately ([SECURITY.md](https://github.com/separecms/separe/blob/main/SECURITY.md)).
+        Remove tokens, passwords and personal data from everything you paste.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got. Include the exact error text and its `code` and `hint` when there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest set of steps. A schema, a GROQ query, a request or an MCP tool call helps most.
+      placeholder: |
+        1. Seed the demo with `npm run seed`
+        2. Open …
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Separe version
+      description: From Server admin › Health, `separe-server --version` or `/healthz`.
+      placeholder: 0.137.1
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Studio
+        - HTTP API or GROQ
+        - MCP server or agents
+        - SDK or Next.js helpers
+        - CLI
+        - Install, upgrade or backups
+        - Plugin
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: database
+    attributes:
+      label: Database
+      options: [SQLite, Postgres, Not sure]
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: How the server runs (install script, Docker, npm), the operating system, Node.js version, and the browser for a Studio problem.
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `separe-server doctor`
+      description: Optional. It shows the configuration without secrets.
+      render: text

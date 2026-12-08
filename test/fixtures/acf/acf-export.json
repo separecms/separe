@@ -1,0 +1,104 @@
+[
+  {
+    "key": "group_6540a1b2c3d4e",
+    "title": "Event details",
+    "fields": [
+      { "key": "field_6540a1b2c3d50", "label": "Details", "name": "", "type": "tab", "placement": "top" },
+      { "key": "field_6540a1b2c3d51", "label": "Subtitle", "name": "subtitle", "type": "text", "instructions": "Shown under the title", "required": 0, "wrapper": { "width": "50", "class": "", "id": "" }, "default_value": "", "maxlength": 120, "placeholder": "A night of jazz", "prepend": "", "append": "" },
+      { "key": "field_6540a1b2c3d52", "label": "Event date", "name": "event_date", "type": "date_picker", "required": 1, "wrapper": { "width": "25" }, "display_format": "d/m/Y", "return_format": "d/m/Y", "first_day": 1 },
+      { "key": "field_6540a1b2c3d53", "label": "Doors open", "name": "doors_open", "type": "time_picker", "wrapper": { "width": "25" }, "display_format": "g:i a", "return_format": "H:i" },
+      { "key": "field_6540a1b2c3d54", "label": "Ticket price", "name": "ticket_price", "type": "number", "min": 0, "max": 500, "step": "0.5", "prepend": "€", "append": "" },
+      { "key": "field_6540a1b2c3d55", "label": "Capacity used", "name": "capacity", "type": "range", "min": 0, "max": 100, "step": 5, "append": "%", "default_value": 0 },
+      { "key": "field_6540a1b2c3d56", "label": "Category", "name": "category", "type": "select", "choices": { "concert": "Concert", "talk": "Talk", "workshop": "Workshop" }, "default_value": "concert", "allow_null": 0, "multiple": 0, "ui": 1, "return_format": "value" },
+      { "key": "field_6540a1b2c3d57", "label": "Audience", "name": "audience", "type": "checkbox", "choices": { "kids": "Kids", "adults": "Adults", "seniors": "Seniors" }, "layout": "horizontal", "allow_custom": 0 },
+      { "key": "field_6540a1b2c3d58", "label": "Sold out", "name": "sold_out", "type": "true_false", "message": "Mark when no tickets are left", "default_value": 0, "ui": 1, "ui_on_text": "Sold out", "ui_off_text": "Available" },
+      { "key": "field_6540a1b2c3d59", "label": "Waiting list URL", "name": "waiting_list", "type": "url", "conditional_logic": [[{ "field": "field_6540a1b2c3d58", "operator": "==", "value": "1" }]] },
+      { "key": "field_6540a1b2c3d5a", "label": "Venue", "name": "", "type": "tab" },
+      { "key": "field_6540a1b2c3d5b", "label": "Location", "name": "location", "type": "google_map", "center_lat": "48.1486", "center_lng": "17.1077", "zoom": 14, "height": 400 },
+      { "key": "field_6540a1b2c3d5c", "label": "Venue photos", "name": "venue_photos", "type": "gallery", "return_format": "array", "min": 1, "max": 12, "mime_types": "jpg, png, webp", "insert": "append" },
+      { "key": "field_6540a1b2c3d5d", "label": "Speakers", "name": "speakers", "type": "repeater", "collapsed": "field_6540a1b2c3d5e", "min": 0, "max": 8, "layout": "table", "button_label": "Add speaker", "sub_fields": [
+        { "key": "field_6540a1b2c3d5e", "label": "Name", "name": "name", "type": "text", "required": 1 },
+        { "key": "field_6540a1b2c3d5f", "label": "Role", "name": "role", "type": "radio", "choices": { "host": "Host", "guest": "Guest" }, "other_choice": 1 },
+        { "key": "field_6540a1b2c3d60", "label": "Photo", "name": "photo", "type": "image", "return_format": "id", "mime_types": "jpg,png", "min_width": 400, "max_size": 2 },
+        { "key": "field_6540a1b2c3d61", "label": "Bio link", "name": "bio_link", "type": "link", "return_format": "array" }
+      ] },
+      { "key": "field_6540a1b2c3d62", "label": "Related events", "name": "related_events", "type": "relationship", "post_type": ["event"], "filters": ["search", "post_type"], "min": "", "max": 3, "return_format": "id" },
+      { "key": "field_6540a1b2c3d63", "label": "Organizer", "name": "organizer", "type": "user", "role": ["editor", "administrator"], "allow_null": 1, "multiple": 0 },
+      { "key": "field_6540a1b2c3d64", "label": "Topics", "name": "topics", "type": "taxonomy", "taxonomy": "event_topic", "field_type": "checkbox", "add_term": 1, "save_terms": 1, "load_terms": 0, "return_format": "id" },
+      { "key": "field_6540a1b2c3d65", "label": "Trailer", "name": "trailer", "type": "oembed", "width": "", "height": "" },
+      { "key": "field_6540a1b2c3d66", "label": "Accent colour", "name": "accent", "type": "color_picker", "default_value": "#ff5500", "enable_opacity": 0 },
+      { "key": "field_6540a1b2c3d67", "label": "Icon", "name": "icon", "type": "icon_picker", "tabs": ["dashicons"] }
+    ],
+    "location": [[{ "param": "post_type", "operator": "==", "value": "event" }]],
+    "menu_order": 0, "position": "normal", "style": "default", "label_placement": "top", "instruction_placement": "label", "hide_on_screen": "", "active": true, "description": "Event page fields", "show_in_rest": 0
+  },
+  {
+    "key": "group_6540b0000aaaa",
+    "title": "Page builder",
+    "fields": [
+      { "key": "field_6540b0000aab1", "label": "Sections", "name": "sections", "type": "flexible_content", "button_label": "Add section", "min": "", "max": "", "layouts": {
+        "layout_6540b0000aac1": { "key": "layout_6540b0000aac1", "name": "hero", "label": "Hero", "display": "block", "min": "", "max": "1", "sub_fields": [
+          { "key": "field_6540b0000aad1", "label": "Heading", "name": "heading", "type": "text", "required": 1 },
+          { "key": "field_6540b0000aad2", "label": "Background", "name": "background", "type": "image", "return_format": "url" },
+          { "key": "field_6540b0000aad3", "label": "Call to action", "name": "cta", "type": "link" }
+        ] },
+        "layout_6540b0000aac2": { "key": "layout_6540b0000aac2", "name": "text_block", "label": "Text", "display": "block", "sub_fields": [
+          { "key": "field_6540b0000aad4", "label": "Body", "name": "body", "type": "wysiwyg", "tabs": "all", "toolbar": "full", "media_upload": 1 }
+        ] },
+        "layout_6540b0000aac3": { "key": "layout_6540b0000aac3", "name": "faq", "label": "FAQ", "display": "block", "sub_fields": [
+          { "key": "field_6540b0000aad5", "label": "Questions", "name": "items", "type": "repeater", "layout": "block", "sub_fields": [
+            { "key": "field_6540b0000aad6", "label": "Question", "name": "question", "type": "text" },
+            { "key": "field_6540b0000aad7", "label": "Answer", "name": "answer", "type": "textarea", "rows": 3 }
+          ] }
+        ] }
+      } },
+      { "key": "field_6540b0000aab2", "label": "SEO", "name": "seo", "type": "clone", "clone": ["group_6540c0000bbbb"], "display": "seamless", "layout": "block", "prefix_label": 0, "prefix_name": 1 }
+    ],
+    "location": [[{ "param": "post_type", "operator": "==", "value": "page" }], [{ "param": "page_template", "operator": "==", "value": "templates/landing.php" }]],
+    "menu_order": 1, "active": true
+  },
+  {
+    "key": "group_6540c0000bbbb",
+    "title": "SEO fields",
+    "fields": [
+      { "key": "field_6540c0000bbc1", "label": "Meta title", "name": "title", "type": "text", "maxlength": 60 },
+      { "key": "field_6540c0000bbc2", "label": "Meta description", "name": "description", "type": "textarea", "maxlength": 160, "rows": 2 },
+      { "key": "field_6540c0000bbc3", "label": "No index", "name": "noindex", "type": "true_false", "ui": 1 }
+    ],
+    "location": [[{ "param": "post_type", "operator": "!=", "value": "post" }]],
+    "active": false
+  },
+  {
+    "key": "group_6540d0000cccc",
+    "title": "Site options",
+    "fields": [
+      { "key": "field_6540d0000ccd0", "label": "Contact", "name": "", "type": "accordion", "open": 1, "multi_expand": 0, "endpoint": 0 },
+      { "key": "field_6540d0000ccd1", "label": "Email", "name": "contact_email", "type": "email", "required": 1 },
+      { "key": "field_6540d0000ccd2", "label": "Phone", "name": "phone", "type": "text" },
+      { "key": "field_6540d0000ccd3", "label": "Address", "name": "address", "type": "group", "layout": "row", "sub_fields": [
+        { "key": "field_6540d0000ccd4", "label": "Street", "name": "street", "type": "text" },
+        { "key": "field_6540d0000ccd5", "label": "City", "name": "city", "type": "text" }
+      ] },
+      { "key": "field_6540d0000ccd6", "label": "Social", "name": "", "type": "accordion", "open": 0 },
+      { "key": "field_6540d0000ccd7", "label": "Social links", "name": "social_links", "type": "repeater", "layout": "row", "sub_fields": [
+        { "key": "field_6540d0000ccd8", "label": "Network", "name": "network", "type": "button_group", "choices": { "x": "X", "instagram": "Instagram", "linkedin": "LinkedIn" } },
+        { "key": "field_6540d0000ccd9", "label": "Profile", "name": "url", "type": "url" }
+      ] },
+      { "key": "field_6540d0000ccda", "label": "Maintenance note", "name": "note", "type": "message", "message": "Changes here affect <strong>every page</strong>." },
+      { "key": "field_6540d0000ccdb", "label": "Featured page", "name": "featured_page", "type": "post_object", "post_type": ["page"], "multiple": 0, "return_format": "object" },
+      { "key": "field_6540d0000ccdc", "label": "Brochure", "name": "brochure", "type": "file", "mime_types": "pdf" },
+      { "key": "field_6540d0000ccdd", "label": "Opening", "name": "opening", "type": "date_time_picker", "display_format": "d/m/Y g:i a" },
+      { "key": "field_6540d0000ccde", "label": "Admin password", "name": "admin_password", "type": "password" }
+    ],
+    "location": [[{ "param": "options_page", "operator": "==", "value": "site-settings" }]],
+    "active": true
+  },
+  {
+    "key": "group_6540e0000dddd",
+    "title": "Topic extras",
+    "fields": [
+      { "key": "field_6540e0000dde1", "label": "Colour", "name": "colour", "type": "color_picker" }
+    ],
+    "location": [[{ "param": "taxonomy", "operator": "==", "value": "event_topic" }]]
+  }
+]

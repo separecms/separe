@@ -1,0 +1,78 @@
+// 2026-11-24 (assistant tools): a tool call of the assistant that changes something (publishing, a comment, a note, a
+// setting, …) and waits for the person: the tool, why it waits and its arguments, with Run and Cancel. Run makes exactly
+// this call once, with the person's access; nothing happens before the click. Content edits are proposals instead
+// (ProposalCard).
+import { AlertCircle, Check, Clock, Copy, Loader2, Play, ShieldAlert, Wrench, X } from 'lucide-react'
+import type { HeldCall } from '@/lib/assistant'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import { copy, SecretOnce } from '@/components/app/common'
+import { DATE_LOCALE } from '@/lib/time'
+
+/** Why a call waits, in plain words (the server's floor reasons, src/ai/autonomy.ts). */
+const REASON: Record<string, string> = {
+  write: 'Changes something in this project', policy: 'Needs your approval', delete: 'Deletes data', admin: 'An admin change', people: 'Changes members or roles',
+  tokens: 'Changes API tokens', agents: 'Changes AI agents', snapshots: 'Backups and restores', copy: 'Copies data to another server', organization: 'Changes the organization',
+  instance: 'Changes the server', ai: 'Changes AI settings or instructions', egress_after_untrusted: 'Publishes or sends data out after reading outside input', exposes_private: 'Makes a private file public',
+  egress: 'Reaches outside Separe: fetches an address or sends data out',
+}
+
+export function CallCard({ call: c, busy, secrets, onRun, onCancel }: { call: HeldCall; busy: 'run' | 'cancel' | null; secrets?: { path: string; value: string }[]; onRun: () => void; onCancel: () => void }) {
+  const Icon = c.destructive ? ShieldAlert : Wrench
+  const pending = c.status === 'pending'
+  return (
+    <section className={cn('rounded-lg border bg-card p-3 shadow-xs', pending && c.destructive && 'border-destructive/40')} aria-label={`${pending ? 'Waiting for your click' : 'Call'}: ${c.title}`}
+      data-testid="assistant-call" data-status={c.status} data-tool={c.tool}>
+      <header className="flex min-w-0 items-start gap-2">
+        <Icon className={cn('mt-0.5 size-4 shrink-0', c.destructive ? 'text-destructive' : 'text-muted-foreground')} aria-hidden />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <span className="text-sm font-medium break-words">{c.title}</span>
+            <Badge variant="outline" className="max-w-full shrink truncate font-mono text-[10px]">{c.tool}</Badge>
+          </div>
+          <p className="mt-0.5 text-xs text-muted-foreground">{REASON[c.reason] ?? 'Needs your approval'}</p>
+        </div>
+      </header>
+      {c.args.length > 0 && (
+        <dl className="mt-2 grid gap-1.5 rounded-md bg-muted/50 p-2 text-xs" data-testid="call-args">
+          {c.args.map((a) => (
+            <div key={a.name} className="min-w-0">
+              <dt className="text-[11px] font-medium text-muted-foreground">{a.name}</dt>
+              <dd className="max-h-24 overflow-y-auto font-mono text-[11px] whitespace-pre-wrap [overflow-wrap:anywhere]">{a.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {pending ? (
+        <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+          <span className="mr-auto flex items-center gap-1 text-[11px] text-muted-foreground" data-testid="call-expires"><Clock className="size-3" aria-hidden />Run by {new Date(c.expiresAt).toLocaleTimeString(DATE_LOCALE, { timeStyle: 'short' })}</span>
+          <Button size="sm" variant="ghost" onClick={onCancel} disabled={!!busy} data-testid="call-cancel">{busy === 'cancel' ? <Loader2 className="animate-spin" /> : <X />}Cancel</Button>
+          <Button size="sm" variant={c.destructive ? 'destructive' : 'default'} onClick={onRun} disabled={!!busy} data-testid="call-run">{busy === 'run' ? <Loader2 className="animate-spin" /> : <Play />}Run</Button>
+        </div>
+      ) : (
+        <div className="mt-2 text-xs" role="status" data-testid="call-outcome">
+          {c.status === 'ran' && <p className="flex items-start gap-1.5 text-emerald-700 dark:text-emerald-300"><Check className="mt-0.5 size-3.5 shrink-0" /><span className="min-w-0 [overflow-wrap:anywhere]">Ran{c.result ? `: ${c.result}` : ''}</span></p>}
+          {c.status === 'ran' && !!secrets?.length && (
+            <SecretOnce compact className="mt-2" testId="call-secrets" title="Shown once: copy it now" description="The assistant did not see it, and it is not kept in the conversation.">
+              {secrets.map((x) => (
+                <div key={x.path} className="flex min-w-0 items-center gap-1.5">
+                  <span className="shrink-0 text-[11px] text-muted-foreground">{x.path}</span>
+                  <code className="min-w-0 flex-1 truncate rounded bg-muted px-1 py-0.5 font-mono text-[11px]" title={x.value}>{x.value}</code>
+                  <Button size="icon-xs" variant="ghost" aria-label={`Copy ${x.path}`} onClick={() => void copy(x.value, 'Copied')}><Copy /></Button>
+                </div>
+              ))}
+            </SecretOnce>
+          )}
+          {c.status === 'failed' && (
+            <div className="text-destructive">
+              <p className="flex items-start gap-1.5"><AlertCircle className="mt-0.5 size-3.5 shrink-0" /><span className="min-w-0 [overflow-wrap:anywhere]">Failed: {c.error?.message ?? c.result ?? 'the call failed'}</span></p>
+              {c.error?.hint && <p className="mt-0.5 pl-5 text-muted-foreground [overflow-wrap:anywhere]">{c.error.hint}</p>}
+            </div>
+          )}
+          {(c.status === 'cancelled' || c.status === 'expired') && <p className="flex items-center gap-1.5 text-muted-foreground"><X className="size-3.5" />{c.status === 'cancelled' ? 'Cancelled: it did not run' : 'Expired: it did not run'}</p>}
+        </div>
+      )}
+    </section>
+  )
+}

@@ -1,0 +1,106 @@
+// Forms and submissions (0.15: one website form = one type, read in Submissions, not the desk): a public submission lands
+// in Submissions; status changes from the Submissions screen and from the editor's submission bar; Content lists them under Form submissions (0.54).
+import { test, expect, uid, groq, seeded, PID, studio } from '../support/fixtures.ts'
+import type { APIRequestContext } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+
+async function submit(request: APIRequestContext, name: string, token?: string) {
+  const res = await request.post(`${seeded.url}/p/${PID}/v1/forms/production/contact`, {
+    data: { _formTitle: 'Get in touch', name, email: `${name.replace(/\W+/g, '.').toLowerCase()}@example.com`, message: `Hello from ${name}`, consent: true },
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  })
+  expect(res.status(), await res.text()).toBe(201)
+  const body = await res.json()
+  expect(body.warnings, 'a form of its own: no deprecation warning').toBeUndefined()
+  return body.id as string
+}
+
+const statusOf = (api: APIRequestContext, id: string) => groq(api, `*[_id == $id][0]._submission.status`, 'raw', { id })
+
+test('public form submission appears in Submissions; change its status there', async ({ page, api, playwright }) => {
+  const name = uid('Visitor ')
+  const anon = await playwright.request.newContext() // no session, no token: the public endpoint
+  const id = await submit(anon, name)
+  await anon.dispose()
+
+  await page.goto(studio('/submissions/contact'))
+  await page.getByRole('textbox', { name: 'Search submissions' }).fill(name)
+  const row = page.getByRole('link', { name: new RegExp(`^${name}`) })
+  await expect(row).toContainText('New')
+  await row.click()
+  await expect(page).toHaveURL(new RegExp(`/submissions/contact/${id}`))
+  await expect(page.getByText(`Hello from ${name}`).first()).toBeVisible()
+
+  await page.getByRole('radiogroup', { name: 'Submission status' }).getByRole('radio', { name: 'In progress' }).click()
+  await expect.poll(() => statusOf(api, id)).toBe('in_progress')
+  await expect(page.getByRole('link', { name: new RegExp(`^${name}`) })).toContainText('In progress')
+})
+
+test('submissions are read in the Submissions screen and listed under Form submissions; resolve a server submission from the editor', async ({ page, api, playwright }) => {
+  const name = uid('Lead ')
+  const server = await playwright.request.newContext() // the website's server action: write-only token, no session
+  const id = await submit(server, name, seeded.tokens!.forms)
+  await server.dispose()
+
+  await page.goto(studio('/content'))
+  await expect(page.getByRole('link', { name: 'Content collections' }).first()).toBeVisible()
+  // 0.54 (owner): the first pane groups the forms under Form submissions, not one item per form.
+  await expect(page.getByRole('main').getByRole('link', { name: /Form submissions/ }).first()).toBeVisible()
+  await expect(page.getByRole('main').getByRole('link', { name: /^(Contact requests|Newsletter signups|Quote requests)\b/ })).toHaveCount(0)
+
+  // The editor (opened from the document URL) still has the submission bar.
+  await page.goto(studio(`/content/contact/${id}`))
+  await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(name)
+  await page.getByRole('radiogroup', { name: 'Submission status' }).getByRole('radio', { name: 'Resolved' }).click()
+  await expect.poll(() => statusOf(api, id)).toBe('resolved')
+})
+
+// 0.54: the open submission's actions sit next to its name: export it alone (CSV or JSON) and open it in the editor,
+// where it has a place in Content under Form submissions.
+test('submissions: export one submission and open it in the editor under Form submissions', async ({ page }) => {
+  await page.goto(studio('/submissions/contact'))
+  await page.locator('a[href*="/submissions/contact/"]:not([href*="/submissions/contact/settings"])').first().click()
+  const id = decodeURIComponent(new URL(page.url()).pathname.split('/').pop()!)
+  await page.getByRole('button', { name: 'Export this submission' }).click()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'JSON' }).click()])
+  expect(download.suggestedFilename()).toBe(`contact-${id}.json`)
+  const rows = JSON.parse(readFileSync(await download.path(), 'utf8'))
+  expect(rows.map((d: { _id: string }) => d._id)).toEqual([id])
+  await page.getByRole('link', { name: 'Open in editor' }).click()
+  await expect(page).toHaveURL(new RegExp(`/content/.*${id}`))
+  await expect(page.getByTestId('editor-footer')).toBeVisible()
+  // The editor's breadcrumb follows its place in Content: Content › (Form submissions, folded when narrow) › Contact requests.
+  await expect(page.getByTestId('editor-title-block')).toContainText('Contact requests')
+})
+
+// TES-486: Submissions as a work queue: assign to yourself, a follow-up date, an internal note, "Assigned to me".
+test('submissions: assign a submission to me, set a follow-up and add a note; it shows under Assigned to me', async ({ page, api, playwright }) => {
+  const name = uid('Queue ')
+  const anon = await playwright.request.newContext()
+  const id = await submit(anon, name)
+  await anon.dispose()
+  const meta = () => groq(api, `*[_id == $id][0]._submission{assignee, followUp, "notes": notes[].text}`, 'raw', { id })
+
+  await page.goto(studio(`/submissions/contact/${id}`))
+  await expect(page.getByText(`Hello from ${name}`).first()).toBeVisible()
+  await page.getByTestId('assignee-picker').click()
+  await page.getByTestId('assignee-option').filter({ hasText: '(you)' }).click()
+  await expect.poll(async () => (await meta())?.assignee).toBeTruthy()
+  await page.getByTestId('follow-up-input').fill('2026-01-15')
+  await expect.poll(async () => (await meta())?.followUp).toBe('2026-01-15')
+  await page.getByTestId('submission-note-input').fill('Called back, sends the specs tomorrow')
+  await page.getByTestId('submission-note-add').click()
+  await expect(page.getByTestId('submission-note')).toContainText('Called back, sends the specs tomorrow')
+  await expect.poll(async () => (await meta())?.notes).toEqual(['Called back, sends the specs tomorrow'])
+
+  // The list: "Assigned to me" and "Follow-up due" both find it.
+  await page.goto(studio('/submissions/contact?assignee=me'))
+  await page.getByRole('textbox', { name: 'Search submissions' }).fill(name)
+  await expect(page.getByRole('link', { name: new RegExp(`^${name}`) })).toBeVisible()
+  await page.getByTestId('submissions-queue').click()
+  await page.getByRole('option', { name: 'Unassigned' }).click()
+  await expect(page.getByRole('link', { name: new RegExp(`^${name}`) })).toHaveCount(0)
+  await page.getByTestId('submissions-queue').click()
+  await page.getByRole('option', { name: 'Follow-up due' }).click()
+  await expect(page.getByRole('link', { name: new RegExp(`^${name}`) })).toBeVisible()
+})

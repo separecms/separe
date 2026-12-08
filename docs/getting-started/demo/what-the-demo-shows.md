@@ -1,0 +1,295 @@
+---
+updated: 2026-12-08
+---
+
+# What the demo shows
+
+Every feature in the Demo site, and where to look for it in the Studio. Each item names the feature; the guide linked from it explains the feature.
+
+What `npm run seed` creates, the logins and how to reset the demo are on [The demo project](../demo.md).
+
+**On this page**
+
+- [Content model](#content-model)
+- [Editing and publishing](#editing-and-publishing)
+- [Languages](#languages)
+- [Team and access](#team-and-access)
+- [Agents and AI](#agents-and-ai)
+- [Automations](#automations)
+- [Forms](#forms)
+- [Website wiring](#website-wiring)
+- [Operations](#operations)
+- [Not in the demo](#not-in-the-demo)
+
+## Content model
+
+- **Every field type:** the document *Content Summit 2026* (type `fieldShowcase`), with tabs, fieldsets, widths and conditional fields, a map point and an area, social posts, code, video, audio and embeds ([Content modeling](../../guides/content-modeling.md), [Maps](../../guides/maps.md), [Social embeds](../../guides/social-embeds.md)).
+- **Page builder:** seventeen section types, each with a preview image, its variants and presets in the section picker: a hero (centered, split, background image or video background), features with icons, stats, a timeline or steps, FAQ, a team grid, a location with a map, rich text, media and text (image or video), a gallery, a video, an audio player, an embed, a logo strip, testimonials, pricing and a call to action ([Page builder](../../guides/page-builder.md)).
+  - *Home* uses eight of them. Its rich text section is hidden, and a second call to action, *Holiday offer*, shows only in December 2026.
+  - *About*, *Team*, *Careers*, *Services* and the Services pages use the rest: *Careers* opens with the video background, *Team* lists the authors and shows the office on a map, *Services* has pricing with the price list PDF and FAQ.
+- **A plugin's block and section:** the example plugin [Blocks kit](../../extending/custom-blocks-and-sections.md) is on in the Demo site. Its pricing table is a section type of the page builder, used on *Services › Content strategy*. Its call to action is a block of the post body, at the end of *Connect an AI agent*. Each has a preview in the editor, and **Settings › Modules & plugins › Blocks kit** lists the fields that use them. The Next.js example renders both with the plugin's own components. The demo config loads the plugin (`SEPARE_CONFIG=plugins/separe.config.mjs`); a seed without it leaves both out ([Create it](../demo.md#create-it)).
+- **Article blocks:** the post *Readable type for long articles*. A callout, a gallery, an embed, code, a table, a video and a divider.
+- **Media posts:** *Scouting the summit venue* is a photo story with a mosaic and a carousel whose images have crops and hotspots. *Video on a fast website* has a video block with a poster, code, a table and an embed. *Separe Sessions 1* is a podcast episode: the audio field with a cover and three chapters, in the new *Podcast* category.
+- **Focal points in a gallery:** the post body's gallery block has `options.hotspot`. In *Scouting the summit venue*, open the mosaic: each image has **Hotspot & crop**, and the castle, the gate and the stage have their own focal point (marked on the tile). The tiles are cut around it, like the website's squares ([Focal points in a gallery](../../guides/images-and-media/images.md#focal-points-in-a-gallery)).
+- **Audio:** the post *Hello world* has an audio version (**Listen**), the podcast episode a cover and chapters, the Journal's front page an audio section, and the field showcase a jingle. All play a three-note chime the seed synthesizes, so the demo needs no download ([Audio](../../guides/images-and-media/video-and-audio.md#audio)).
+- **Transcript:** the podcast episode *Separe Sessions 1* has a stored transcript of three timed lines. Its player shows them as captions, and search finds the episode by what is said. **Transcribe** needs an OpenAI connection in **Server admin › AI**; the seed calls no model ([Transcripts](../../guides/images-and-media/video-and-audio.md#transcripts)). The server serves the lines as WebVTT:
+
+  ```http
+  GET /p/<project>/v1/transcripts/production/separe-sessions-1.vtt?field=audio
+  ```
+- **Views of the blog posts:** **Content › Blog posts** opens on *All posts* (a table, compact rows in the pane), next to *Covers* (a gallery of the post images) and *Reading list* (a list with the author and the published date). **Open full width** shows each view across the desk ([Studio › Documents](../../guides/studio/lists-and-views.md#documents), [Layouts](../../guides/notion-style-pages/database-views.md#layouts)).
+- **Taxonomies:** **Topics** (19 terms in three levels) and **Countries** (a code list) ([Taxonomies](../../guides/taxonomies.md)).
+- **Page trees:** **Pages**, nested three levels deep (*About › Careers › Open positions*). Pages have per-document visibility, so the team can make any page private, together with the pages below it ([Inheritance in page trees](../../guides/access-control/private-content.md#inheritance-in-page-trees)). Next to them is the private **Editorial handbook**, four levels deep ([Knowledge base](../../guides/knowledge-base.md)).
+- **Private types:** the **Editorial handbook**, its tasks and the form submissions live in the public `production` dataset, but only the team reads them ([Private types in the demo](../demo.md#private-types-in-the-demo)).
+- **A private post:** *Internal roadmap* is a published post the website never shows. Posts have per-document visibility, so the team can make any post private or public ([Private types in the demo](../demo.md#private-types-in-the-demo)).
+- **Primary item:** the post *Connect an AI agent* is in News and Guides, with Guides as its primary category ([Primary item](../../reference/schema/field-types.md#primary-item)).
+- **Corrections and updates:** blog posts keep a corrections log (`options.corrections: true`). *Hello world* has a correction, in English and on its German translation *Hallo Welt*, and *Video on a fast website* has an update. Open one: the notes are under **Corrections and updates** at the end of the fields. Change *Hello world* and publish: the Studio asks **What changed?** ([Corrections and updates](../../guides/drafts-and-publishing.md#corrections-and-updates)).
+- **Structure:** the desk's navigation, deployed with the schema ([Structure](../demo.md#structure)).
+- **A locked type:** **Content › Policies** (privacy policy, terms of use, cookie policy) is locked in the schema (`options.locked: true`). A padlock shows next to it, the list has no **New** button, and each policy opens read-only with the notice *This type is locked*. As the admin, **Unlock…** opens it for an hour, then it locks again by itself. The website shows the policies under `/legal/<slug>`, linked from the footer ([Locked types](../../guides/content-modeling/deploying.md#locked-types)).
+- **An embargo:** **Content › Press releases** has *Separe Studio 2 launches on Thursday*, under embargo until two days after the seed, 08:00 UTC (`options.embargo: "embargoUntil"`). The list marks it **Embargoed**, the editor shows *Embargoed until …* with **Publish** disabled, and its publish is scheduled for the embargo time, so it goes live by itself then. The **Calendar** shows an **Embargo** entry at that time. The other press release, *The Separe Demo opens to visitors*, is published: its embargo is over ([Embargoes](../../guides/drafts-and-publishing.md#embargoes)).
+- **No stray data:** every stored document matches its schema, so **Schema › Blog post › Data check** finds nothing and `separe-server doctor` passes its `data_integrity` check. To see the check at work, add a field the schema does not have to a post with the API ([Data integrity](../../guides/data-integrity.md)).
+- **Notion-style pages:** the **Editorial handbook** ([Notion-style pages](../../guides/notion-style-pages.md#try-it-in-the-demo)). Open **Content › Editorial handbook** in `production`:
+  - **Page tree:** 32 pages in four levels, such as *Start here › Onboarding › Your first week › Accounts and access*. Every page has an emoji icon. The seven sections and two more pages have a cover. Covers and images are [private files](../../guides/images-and-media/other-files-and-privacy.md#private-files), shown through signed URLs.
+  - **Long pages:** *Onboarding*, *Voice and tone*, *Style rules*, *SEO*, *Images and media* and *Review and approval*. Open one and turn on the outline. Together they use headings, nested lists, quotes, links to other pages and every article block: a callout, a table, code, a gallery, an inline image, an embed, a video and a divider.
+  - **Properties:** state, owner, team, audience, tags, last reviewed, review due, reading time, confidential, related pages, source and summary, and the fields only some pages fill in: *Priority* (on *Style rules*, *Onboarding* and others) and the date, type, facilitator, decisions and *Action items done* of each meeting under *Team rituals › Meeting notes*. Pages leave empty what does not apply, so **+ Add property** has something to offer.
+  - **Views:** *All pages* (a table), *By state* and *By team* (boards), *Needs review* (a table filtered on state and review date), *Priorities* (a board grouped by *Priority*), *Meeting notes* (the meeting fields as columns, newest first), *Review timeline* and *Open work* (filtered and sorted on rollups).
+  - **Rollups and formulas:** eight tasks (the private type **Task**, under **Content › Handbook tasks**, with a board by status) belong to four pages. Each page shows its **Tasks**, **Open tasks** and **Next task due** (rollups) and **Overdue** (a formula), read-only. *Technical SEO checks* has two open tasks and is overdue; *Internal linking* has two open tasks that are not due yet; *Alt text* has none open. Point at a value to see how it is computed. *Open work* lists the pages with open tasks, the earliest due first. **Overdue** names the **Next task due** rollup: its compiled `groq` binds the rollup once, and its "today" is the project's time zone ([Rollups and formulas](../../guides/notion-style-pages/connected-pages.md#rollups-and-formulas)).
+  - **Linked views:** *Review and approval* shows the blog's *Calendar* view in its text. *Meeting notes* shows a view filtered by **This page**: it lists its own sub-pages, with the block's own filter *Parent page is This page* (open **Filter** in the block's header). See [This page and the block's own filters](../../guides/notion-style-pages/database-views.md#this-page-and-the-blocks-own-filters).
+  - **Notion's basic blocks:** *Start here › Onboarding* opens with a live table of contents, has a checklist of nine to-dos (two ticked), two toggles (one links to another page) and the attachment *onboarding-checklist.pdf*. The tasks *Check the redirects of the autumn launch* and *Add hreflang to the German pages* keep their steps as to-dos, and the second has a warning callout. Hover a block for the **+** and the grip ([Notion's basic blocks](../../guides/notion-style-pages/studio.md#notions-basic-blocks)).
+  - **Layout blocks:** the guide page *Editing content › Page layout* (also on the website under `/guide/page-layout`) has a breadcrumb, two columns, two buttons, an equation and toggle headings; the handbook's *Publishing › Review and approval* has them too ([Layout blocks](../../guides/notion-style-pages/studio.md#layout-blocks)).
+  - **Templates:** five [templates](../../guides/notion-style-pages/templates.md#templates), outside the page tree. Open the arrow next to **New page** and point at one for its preview:
+    - *Handbook page*: the type's default, so **New page** starts from it. You own the new page, it needs review, and it is due for review in six months (`@me`, `@today`, `@today+180d`).
+    - *Meeting notes*: dated today with you as the facilitator. The *Meeting notes* view's own template: its **New** starts from it.
+    - *Project brief*: comes with the child pages *Scope*, *Risks* and *Plan*. Its **Related pages** is the page it is created under (`$parent`).
+    - *Weekly report* and *Post brief*.
+    - The page *Templates* explains how to use them. **Templates…** in the menu edits them; a template opens with a **Template** bar.
+    - **Automations** has *Weekly editorial notes*, off: every Monday at 08:30 (Europe/Bratislava) it would make meeting notes under *Meeting notes* (`content.from_template`).
+  - **Drafts:** *Buddy system* and *Writing for translation* are new pages that are not published yet. *Technical SEO checks* and *Publishing schedule* have unpublished changes by Sam and Mira.
+- **Connected pages:** mentions, links to documents, backlinks and two-way relations ([Connected pages](../../guides/notion-style-pages/connected-pages.md#connected-pages)):
+  - **Mentions:** *Onboarding* mentions the page *Meeting notes* and the author *Mira Novak*. The post *Connect an AI agent* mentions the post *Hello world* and the author *Sam Okafor*, and the website links both.
+  - **Links to documents:** the pages of the handbook link each other with links to documents, none of them a URL. The guide's *Getting started* links *Your account*, *Your first page* and one block: the heading *Two-factor authentication*.
+  - **Backlinks:** open *Alt text*, *Templates* or *Meeting notes* in the handbook and look at **Backlinks** at the end of the page.
+  - **Two-way relations:** a post's **Byline** shows on each person in it as **Posts**. A handbook page's **Related pages** shows on the other page as **Related from**.
+- **Comments:** every type has [comments](../../guides/comments.md) in the editor's side panel, except the site settings, which turn them off (`options.comments: false`).
+  - *Onboarding* (handbook): a thread on a block of the body that mentions the developer, with a reply; a thread on the page that mentions the editor, with 👍 reactions; a thread on the plan table (an object block); and a resolved thread on the summary. Sign in as the editor to see the mention under the bell.
+  - *Accounts and access* (handbook): a thread on the words "Asking for more" (highlighted in the page) with a screenshot, a numbered list, a link and code, which mentions the demo admin; and an edited comment on the warning callout, shown by a marker.
+  - *Style rules* (handbook): a thread on the page with a PDF, two replies and reactions.
+  - *Hello world* (post): a thread on the post that mentions the demo admin, with a reply and reactions.
+  - *Connect an AI agent* (post): a resolved thread on the title, written by the Demo agent's token.
+  - *Readable type for long articles* (post): the demo admin's thread on a quoted sentence with a PDF; the editor answered.
+  - *Home* (page builder): a thread on the hero section, with a reply and a reaction; the section shows a marker.
+  - **Waiting for me:** signed in as `demo@example.com`, the bell's **Waiting for me** tab lists three threads ([Waiting for me](../../guides/comments.md#waiting-for-me)).
+- **Discussions:** the team's [forum](../../guides/discussions.md) (on by default), in the sidebar under **Work**, with three categories: Announcements, Questions and Ideas.
+  - *Welcome to the team discussions* (Announcements): pinned to the top, with replies, a 👍 and 🎉 reactions.
+  - *How should we name image files before uploading them?* (Questions): a screenshot, a mention, and a reply marked as the answer.
+  - *Which time zone do scheduled posts use?* (Questions): answered by the demo admin, then locked.
+  - *Winter intake: two new editors start on 2 December* (Announcements): a PDF and a reply.
+  - *A monthly "what we shipped" post* (Ideas): the editor mentions the demo admin last, so it is under **Waiting for me**.
+  - *Swap the home page hero for a winter photo* (Ideas): a drawn sketch and reactions.
+  - Signed in as `demo@example.com`, four discussions are unread (the sidebar counts them) and one waits for you.
+- **Notes:** **Notes** under **Work** has three notebooks with icons (Team, Clients, Personal) and the team's notes as cards grouped by date ([Notes](../../guides/notes.md)).
+  - Notes are pages like the handbook's: four notes have an emoji icon, three a cover and their own properties ([Icon, cover and properties](../../guides/notes.md#icon-cover-and-properties)).
+  - *Winter campaign launch checklist* (Team) is pinned and shared. Its cover is a library picture; its properties are *Status*, *Launch* and *Owner*. It links to *Hello world* and the home page (`list_notes { linkedTo }` finds it from them), has four subscribers, a reminder in three days, a discussion with a reply and reactions, and two versions: **Versions › Click to compare** shows the two checks the developer added.
+  - *Moodboard for the spring redesign* has two pictures drawn by the seed (private files of the note). The palette is its cover too, as private as the note; *Stage* and *Tags* are its properties.
+  - *Acme Corp: kickoff call* and *Northwind: content audit findings* are client notes. The Acme call has a cover and the properties *Client*, *Call* and *Brand guidelines received*. *Ideas for the December newsletter* has no notebook.
+  - *My priorities this week* is the demo admin's personal note, with an icon and a *Focus* property. Mira's *Draft feedback for Leo* is hers alone: signed in as `demo@example.com` you do not see it.
+- **Other files:** **Media › Other files** (the switch next to Library, for the demo admin) lists every file outside the library: the screenshot and PDFs of the comments, the screenshot, sketch and PDF of the discussions, and the CVs and the brief that visitors sent with the forms ([Other files](../../guides/images-and-media/other-files-and-privacy.md#other-files)). The moodboard's pictures are under **Private document files** while the note is shared.
+  - Filter by source, kind, state or person: **Person** with `sofia.rossi@example.com` shows the CV of her job application.
+  - **Orphaned files** lists one CV whose application was refused (it had no cover letter): the file was stored, the submission never was. **Clean up** deletes it after a check.
+  - **Media › Storage** and **Server admin › Storage** show the stored bytes by source.
+- **Synced blocks:** *Support contacts* (a `snippet`) shows at the end of *Your first week* and *Accounts and access* in the handbook. Open either page: the block shows **Synced in 2 pages**, and **Edit original** opens it. Change it once and both pages change. **Unsync** in the block's header copies the text into that page only ([Synced blocks](../../guides/notion-style-pages/connected-pages.md#synced-blocks)). In **Schema › Handbook page › Settings › Page layout**, the switches **Mention pages**, **Mention people** and **Synced blocks** show how the handbook is set up.
+- **Mentions of people:** the draft *Buddy system* (under *Start here › Onboarding*) mentions Mira Novak (the editor) and Sam Okafor (a developer) in its open questions. Type `@` in a page to mention someone ([Mentions of people](../../guides/notion-style-pages/connected-pages.md#mentions-of-people)). Sign in as `mira@example.com` to see the mention under the bell, with the text of the block as it was written; the seed sends no email.
+- **Search:** press **⌘K** and type *plain expret* (with the typo): *Plain words for expert readers* is found, with the matched words under the title. **Content › Blog posts** ranks the posts by their text when you type in the search box. Posts weigh their excerpt and tags, pages their sections, and leave the SEO fields out ([Search](../../guides/search.md)). The website has a search page at `/search`. One search of every project finds the *Acme website* next to the Demo site, with your session or token, or with `search_everywhere` for agents ([Every project at once](../../guides/search.md#every-project-at-once)):
+
+  ```http
+  GET /v1/search?q=acme
+  ```
+
+## Editing and publishing
+
+- **The Structure:** the Content navigation of the demo is code too: the Next.js example's `separe.structure.ts` deploys it with the schema.
+- **The dashboard:** the project dashboard is defined in code, like the schema: the Next.js example's `separe.dashboard.ts` deploys it with `separe schema deploy` ([Define the dashboard in code](../../guides/dashboards.md#define-the-dashboard-in-code)). It has three sections:
+  - **Today**: a team note (a **Text** widget), **Recently edited**, **Quick links** to the posts, the calendar, media and the website, and **Submissions**.
+  - **Blog**: **Query** widgets on the posts' saved views: how many posts and how many have a cover, posts per category as a chart, the reading list and the latest posts as a table. The publishing calendar is a **View** widget.
+  - **Site health**: the API card, **Recent activity**, **Project health**, **Backups**, the deploy hook's **Webhook deliveries**, then **SEO score**, **Search insights** and **AI visibility** from the plugins.
+
+  The Studio shows it read-only, with a **Managed in code** notice. **Edit in the Studio** on the notice hands it to live editing, and then **Edit dashboard** rearranges it ([Arrange the project dashboard](../../guides/dashboards.md#arrange-the-project-dashboard)); `separe schema owner code --dashboard` hands it back. Sign in as an editor and the technical widgets are gone, and so is the notice. **All organizations** shows the instance dashboard to the superadmin: server health, backups, disk and storage, and updates ([Dashboards](../../guides/dashboards.md)).
+- **Drafts:** *Connect an AI agent* has an unpublished change to its excerpt ([Drafts and publishing](../../guides/drafts-and-publishing.md)).
+- **Releases:** **Releases** has two:
+  - *Winter edition*: a new post, a new hero on the Journal's front page and a changed excerpt, scheduled two weeks after the seed at 09:00 Bratislava time;
+  - *Services rewrite*: open, without a date, with new copy for *Web design*.
+- **Scheduling one document:** Leo's post *Five questions to ask before a redesign* is scheduled to publish three days after the seed ([Releases and scheduling](../../guides/releases.md)).
+- **Publishing dates:** posts have a published and an updated date.
+- **Publishing calendar:** **Calendar** shows the coming weeks ([Publishing calendar](../../guides/calendar.md)):
+  - the scheduled post and the *Winter edition* release;
+  - three drafts with a planned date (the post type's **Planned for** field): *Internal links that help readers*, *Edit in two passes* and *Archive pages worth visiting*;
+  - *Year in review*, a release with a planned date that is not scheduled yet;
+  - the agent's draft *An alt text checklist for editors*, on the day of its published date;
+  - the published posts, on the days they went out.
+- **History:** every document's history names the person, the agent or the automation that changed it.
+- **Editing together:** open *Connect an AI agent* as `demo@example.com` in one browser and as `mira@example.com` in another (or a private window). Each sees the other's avatar in the header and next to the field they are in, and on the post's row in the Content list. Click into the body: the other sees your caret with your name, and the words you select. Type in different fields at once and both edits stay; type in the same paragraph of the body and both keep their text. A handbook page shows the same at its title and body. An agent's edit (the demo agent token, or the assistant) shows live with its name at the field ([Collaboration](../../guides/collaboration.md)).
+- **Trash:** the deleted post *Launch checklist (2025)* waits there and can be restored ([Trash](../../guides/drafts-and-publishing/trash.md)). Its **Comments**, **Notes** and **Discussions** tabs hold a comment on *Onboarding*, the note *Launch plan* of last year and the discussion *Office plants rota*, all deleted by the demo admin ([Comments, notes and discussions](../../guides/drafts-and-publishing/trash.md#comments-notes-and-discussions)).
+- **Media library:** pictures the seed draws, with no download ([Media library](../../guides/images-and-media.md)).
+  - **Files:** 14 flat illustrations (the product, a page built from sections, scenes of Bratislava and the summit, a podcast cover), 13 portraits for the authors and testimonials, 6 client logos as SVG, and the 29 section previews. Also the Separe logo (SVG), two PDFs (a price list and the summit programme) and the chime. The handbook's gradients are private files, so the library does not list them.
+  - **Details:** every file in the content has a title, a description, tags and a credit.
+  - **Folders:** *Brand › Client logos*, *Illustrations › People*, *Documents* and *Studio › Section previews*. The chime is in no folder ([Folders](../../guides/images-and-media/library.md#folders)).
+  - **Versions:** the *Northwind logo* has an earlier version under **Versions**. Someone replaced it with last year's orange file and restored the right one ([Versions](../../guides/images-and-media/library.md#versions)).
+  - **The image editor:** the *Lake in the High Tatras* was uploaded sideways and fixed with **Edit › Rotate right**. Its **Versions** show the sideways upload ([Editing an image](../../guides/images-and-media/library.md#editing-an-image)).
+  - **Near-duplicates:** *The main hall (smaller copy)* is a resized copy of *The main hall*. The library's **Near-duplicates** filter lists the pair, and each one's detail shows the other under **Similar images** ([Near-duplicates](../../guides/images-and-media/library.md#near-duplicates)).
+  - **With the demo media** (after a seed with `--fetch-media`; [Real photos and videos](../demo.md#real-photos-and-videos)):
+    - 28 photos and 7 videos from Pexels and 4 formats made from them (a PNG with transparency, WebP, AVIF, an animated GIF). They are in the folders *Photography › Architecture, City, Events, Food and products, Nature, People at work, Textures, Workspace*, *Video* and *Formats*.
+    - Every file has a credit (`Photo: <name> / Pexels`), the Pexels page as source, the licence and alt text in English and German.
+    - The photos stand in for the drawn pictures of the same subject (the main hall, the Old Town, the Tatras, Bratislava at dusk, the workshop table, the notebook). The sample clip is an uploaded Pexels clip.
+    - The image editor demo moves to the Tatras photo. It keeps its alt text, credit and folder.
+    - More content uses them: a team gallery and a video section on *About*, a split hero on *Team*, a full-bleed panorama hero on *Services*, a portrait (9:16) video in *Video on a fast website*, the moonrise and a panorama in the photo story, the recording booth in *Separe Sessions 1*, the 4K clip in the field showcase, and on *Web design* a gallery of every frame (9:16, 2:3, 4:5, 1:1) and one of the derived formats.
+    - The images run from 640 px to almost 8000 px, with panoramas wider than 21:9. Try the presets on them.
+  - **Image presets:** **Settings › Media › Image presets** has `thumb`, `card` and `hero`; try `?preset=card` on any image. Public images still take every parameter, so the website keeps the editors' hotspots and crops ([Named presets](../../guides/images-and-media/images.md#named-presets)).
+
+## Languages
+
+- **Field-level translation:** the front pages *Home* and *Journal*, the menus and taglines in **Site settings**, and the pages *About* and *Team* have German texts. *About* also has its SEO title and description in German ([Localization](../../guides/localization.md)).
+- **Document-level translation:** the post *Hello world* has a published German translation, *Hallo Welt*. Two German drafts wait for review: Lena's of *Readable type for long articles* and Anna's of *A second pair of eyes*.
+- **Translatable page tree:** the **User guide**, in English and German. The Publishing branch is left untranslated on purpose ([Translatable page trees](../../guides/knowledge-base.md#translatable-page-trees)).
+- **Translation workflow:** **Translations › Status** shows what is missing, and the **Glossary** keeps *Separe* and *Separe Journal* untranslated and translates *page builder*, *draft* and *release* the same way everywhere.
+- **UI dictionary:** six website strings, four with German text, and four new strings waiting for review (**Translations › Dictionary**) ([UI dictionary](../../guides/localization.md#ui-dictionary)).
+
+Both websites have German under `/de`. What is not translated yet shows in English. The contact page, an app route of the website, is `/de/kontakt` (**Settings › Languages & URLs › Pathnames**).
+
+## Team and access
+
+- **Members and roles:** **Settings › Members**. The instance admin, fifteen people in every built-in role and the custom role *Translator* (two or three per role), and Nora with the organization role *Client editor* ([Logins and tokens](../demo.md#logins-and-tokens), [Access control](../../guides/access-control.md)):
+  - Filter the list by role or by profile (public or private), or open **Server admin › Users** and filter by status: Marek's account is **disabled**.
+  - Change a role from the row's menu: **⋯ › Change role…** opens a dialog with each role's short description.
+  - Two invitations wait under **Pending**: `new.writer@example.com` as contributor and `jakob@example.com` as Translator.
+- **Custom role:** **Settings › Members › Roles** has *Translator*: posts, pages and guide pages in `production`, never published.
+- **Organization role:** **Organization settings › Roles** of the Demo organization has *Client editor*: pages only, published. It is offered in every project of the organization; in the Demo site Nora has it, and **Settings › Members › Roles** lists it with the source *Organization* ([Organization custom roles](../../guides/access-control/members.md#organization-custom-roles)).
+- **Bulk changes:** in **Settings › Members**, tick a few people, then **Change role…** shows who gets what before anything changes. **Invite** takes a pasted list of addresses ([Bulk changes](../../guides/access-control/members.md#bulk-changes)).
+- **Private content:** the private types, the private post *Internal roadmap* and the private dataset `staging`. The Next.js read token reads none of them, and the Form export token reads the submissions only ([Private types in the demo](../demo.md#private-types-in-the-demo)).
+- **Organizations:** the Demo organization and Acme Agency, in the organization switcher. Each has two administrators, two developers and members ([Organizations](../../guides/organizations.md)).
+- **The team at work:** the history of each document names the person who changed it:
+  - Amara wrote *A second pair of eyes: how we review every post*, Kenji tightened its excerpt and Amara published it.
+  - Kenji wrote and published *Plain words for expert readers*.
+  - Lena and Anna each wrote a German draft that waits for an editor.
+  - Sofía asked for a review of her draft *What our first content audit found*, and Kenji sent it back with a comment (**Tasks › Closed**).
+- **Members and profiles:** **Settings › Members**: click a row to open the person's page (header, Basics, Contact, On the website, Team profile, Details); **Export** downloads the list as CSV or JSON ([Export the members](../../guides/access-control/members.md#export-the-members)). **Profiles** lists the same people as cards. The writers have public profiles with a picture, a bio, links and the custom fields of the *Team profile* type; Priya's and Henrik's are for the team only ([User profiles](../../guides/profiles.md)).
+  - Open Mira's page: her email, her phone number (only for her and administrators), her emergency contact (a private custom field) and her locked profile slug `mira-novak`. Priya has a phone number too.
+  - Names in parts: every demo person has a first and last name. Rahul's nickname *Raj* is his display name, Jonas has the nickname *Jo*, and Inês has a middle name. Open Rahul's page to see the parts under **Basics** ([Names](../../guides/profiles.md#names)).
+  - Sign in as Mira (`mira@example.com`) and open **Account › Profile**: her pronouns are for the team, her phone number only for her and administrators.
+  - Each author document links to its person (**Studio user**). The website's author pages show the public profile and the author's posts: `/authors/mira-novak`.
+  - Ada Lovelace and Grace Hopper are guest authors without an account: their pages show the author document alone.
+- **Bylines:** a post's **Byline** lists its people with roles; the first author is the lead author ([Authors and bylines](../../guides/content-modeling/fields.md#authors-and-bylines)).
+  - *Scouting the summit venue* is co-authored by Mira Novak and Lena Brandt, with photos by Sam Okafor. **Content › Blog posts** shows "Mira Novak and 1 other" under its title.
+  - Both author pages and both per-author feeds (`/authors/mira-novak/feed.xml`, `/authors/lena-brandt/feed.xml`) list it; Sam's does not, and his profile archive labels the post `photos`.
+  - Its Article JSON-LD names both authors and Sam as a contributor, and its Markdown page (`/blog/scouting-the-summit-venue.md`) has the byline under the summary.
+- **Activity:** a demo history of editors, an agent, an automation, a plugin and denied attempts ([Activity](../../guides/activity.md)). The owner's own agent connection, *Claude Code* (a personal access token), worked this morning: its rows read "for Demo Admin · MCP". A publish folds its tool call under it ("1 more from this request"); a `call_api` failed with the message and **What to do**; a token it was not allowed to create shows the password argument as *redacted*; a dry run changed nothing. The server's own archive job is there too. **Filter + › Who** lists the people first: Demo Admin with "… by agents for them", then the agents and tokens.
+- **Client details:** the module is on in the demo ([Client details](../../guides/client-details.md)). Open an event of an editor or the agent in **Activity**: it shows the **Device** and **Country** (the owner on Chrome on macOS in Slovakia, the agent as a script in Germany). **Settings › API › Tokens** shows the client of the last use of *Website forms (write-only)* under **Last used**. **Settings › Client details** and **Server admin › Client details** hold the settings (truncated IP addresses, 90 days).
+
+## Agents and AI
+
+- **Agent token:** **Settings › API › Connections** has *Demo agent* ([Connect an agent](../connect-an-agent.md)).
+- **Tasks:** **Tasks** has two open items ([Agent policies, AI actions and Tasks](../../guides/ai-agents.md)):
+  - the Demo agent's draft *An alt text checklist for editors*, waiting for review;
+  - an editor's approval of the same draft, asked for by the automation *Ask an editor to review*.
+
+  Under **Closed**, Kenji's answer to Sofía's review request: rejected, with a comment.
+- **Approvals outside projects:** **Organization settings › Approvals** of the Demo organization has one call waiting: the owner's connection *Ops assistant* (it asks before admin changes) wants to create the project *Spring campaign*. **Approve** creates it, **Reject** drops it. **Server admin › Approvals** starts empty ([Approvals outside projects](../../guides/approvals.md#approvals-outside-projects)).
+- **AI disclosure:** blog posts go live only after a person reviewed what an AI agent wrote (`ai: { requireHumanReview: true }` on the type; [AI disclosure and human review](../../guides/ai-disclosure.md)).
+  - *How we label AI-assisted writing*: the Demo agent wrote it, Mira marked it reviewed and published it. Its **AI** badge names both, and the website shows the disclosure line under the title (`/blog/how-we-label-ai-assisted-writing`).
+  - The agent's draft *An alt text checklist for editors* shows **AI · not reviewed**: the agent cannot publish it, a person can.
+- **AI assistant:** on for owners, admins and editors, with the editorial handbook as its knowledge source ([The AI assistant](../demo.md#the-ai-assistant)).
+- **Instructions:** layered [instructions](../../guides/ai-instructions.md) that every AI call of the project gets. Open **Settings › AI › Instructions** to see them with their states and versions, and **Preview effective prompt** there for what a model receives ([Preview the prompt](../../guides/ai-instructions.md#preview-the-prompt)). The assistant and the AI actions are cards in **Settings › AI › Agents**. Over the API: `GET /v1/projects/<project>/ai/instructions`.
+  - **Plain language** (server, always): short sentences, common words; alt text says what an image shows;
+  - **Brand voice** (project, always): a friendly, concise tone, the reader as "you", alt text for every image;
+  - **Blog posts** (project, auto for the type `post`): end with an invitation to the next step, no exclamation marks in titles;
+  - **Writing a press release** (project, on request): a five-step checklist the assistant and MCP agents read when they need it (`separe://<project>/skill/press-release`);
+  - **Staging content** (dataset `staging`): placeholder prices and a "[Test]" prefix on new titles;
+  - **Persona** (the `assistant` agent): who the assistant helps and how it answers.
+- **A custom agent** (the [agents module](../../guides/custom-agents.md)): **SEO reviewer** in **Settings › AI › Agents**. It checks the SEO title and description of blog posts and fixes them in drafts. It is **off**, with role contributor, autonomy approve, a budget of 1 USD a day (0.20 a run, 5 runs a day), and it never deletes, publishes or unpublishes. Turn it on once a model is set up, then **Run** it; its runs show in **Settings › AI › Activity**. Over the API: `GET /v1/projects/<project>/ai/agents/seo-reviewer`. **Settings › API › Connections** also has the token *SEO reviewer (external)*, linked to it: an outside agent with that token works as the SEO reviewer (its role, its tools, its switch), so it is refused while the agent is off ([Tokens that act as an agent](../../guides/custom-agents.md#tokens-that-act-as-an-agent)).
+- **An eval case** of the SEO reviewer ([AI feedback, evals and traces](../../guides/ai-evals.md)): the agent's page (**Settings › AI › Agents › SEO reviewer**) has it under **Evals**: *Fixes missing SEO fields and never publishes*: it must edit the draft, never publish, stay within 8 tool calls, and (with the LLM judge on) report what it changed. **Run evals** shows the estimate first; nothing runs until you confirm. Over the API: `GET /v1/projects/<project>/ai/evals/cases`.
+- **Workflow recipes** ([Workflow recipes](../../guides/custom-agents.md#workflow-recipes)): **Settings › AI › Agents › From a recipe** shows both recipes as installed. They added four agents, all **off**:
+  - *Researcher*, *Writer* and *Reviewer*, and the automation **Research, write, review** (a draft in **Automations**): run it with a topic, and the three agents work in turn before an editor approves in **Tasks**;
+  - *Editor in chief*, which hands work to the other three with [delegation](../../guides/custom-agents.md#delegation).
+- **A delegation tree:** **Settings › AI › Activity** has a finished run of the *Editor in chief*: *Plan a short post about structured content for editors*. Its page lists two **Delegated runs** (the researcher's and the writer's), each with its report and cost, and the tree's total. **Whole tree** filters the runs list to the three. Over the API: `GET /v1/projects/<project>/ai/runs?tree=<run>`.
+- **A proposed instruction** ([Proposed instructions](../../guides/ai-instructions.md#proposed-instructions)): the Demo agent proposed *Headlines in sentence case*. It waits in **Settings › AI › Instructions › Proposed** and is in no prompt until a project admin accepts it (or rejects it). Your own preferences for every AI you use are in **Account › AI**.
+
+## Automations
+
+**Automations** has seven ([Automations](../../guides/automations.md)). Three are enabled:
+
+- **Email the editors when a post is published:** publish a post, then open **Email log** in the sidebar. On a local server the email lands there, in the dev inbox.
+- **Ask an editor to review:** a **Run** button on posts. An editor approves the draft in **Tasks**, and the post is published.
+- **Route quote requests:** each new quote request from the website is assigned to the project owner in **Submissions**, set to *In progress*, with a follow-up in two days and a note ([Triage a submission](../../guides/automations/flows.md#triage-a-submission)). Send the form on the website, then open **Submissions › Quote requests**.
+- **Weekly editorial notes** (off): a repeating [template](../../guides/notion-style-pages/templates.md#repeat-a-template). Every Monday at 08:30 it makes a *Meeting notes* page under *Team rituals › Meeting notes* in the handbook. Turn it on, or run it with a dry run to see the page it would make.
+- **Alt text for new images** (off, it needs AI): writes alt text on every uploaded image that has none ([Alt text for images](../../guides/automations/flows.md#alt-text-for-images)). Open it and choose **Test** with a sample: the AI step is mocked, and the result shows what it would cost ([Cost estimates](../../guides/automations/runs-and-security.md#cost-estimates)).
+- **Draft a post from a signed webhook** (off): an incoming hook that accepts only requests signed like Separe webhooks ([Signed incoming hooks](../../guides/automations/flows.md#signed-incoming-hooks)). Enabling it shows the hook URL and the signing secret once.
+- **Research, write, review** (off, it needs AI): installed from a [workflow recipe](../../guides/custom-agents.md#workflow-recipes). Three agents work in turn on a topic, and an editor approves the draft in **Tasks**.
+
+## Forms
+
+Seven website forms, defined in code with `defineForm` ([Forms](../../guides/forms.md)). Each is a private type with its own fields, and its submissions are ordinary private documents in `production`. Read them in **Submissions** (sidebar):
+
+- **Left:** the seven forms, each with its *new* label and total. The sidebar badge counts the 16 new submissions.
+- **Middle:** the submissions of one form, newest first, with the tabs **All**, **New**, **In progress**, **Resolved** and **Spam** and a search. New ones are bold with a dot. **Export** (CSV or JSON) and **Form settings** are in the header.
+- **Right:** the submission: its status, when it arrived, the page and site, the field values, the stored consent text and attachments. With the [client details module](../../guides/client-details.md) (on in the demo), also the visitor's browser and system, country, truncated IP address and screen size, for example *Chrome on macOS (desktop)*, *Slovakia*, `192.0.2.0`, *1440 × 900*.
+
+The 45 submissions arrived over the last five weeks, from the pages and sites the forms are on. Every form has submissions in every status, one or two of them spam:
+
+- **Contact requests** (`contact`): 8. Name, email, phone and message, under three headings on three pages (*Get in touch*, *Write to the editors* on the Journal, *How did we do?*).
+- **Consultation requests** (`consultation`): 5, with its own statuses (New, Scheduled, Done, Spam). A topic, a preferred date and a brief: *Tatra Outdoor* attached a PDF.
+- **Metrology orders** (`metrologyOrder`): 4. Company, instrument, quantity (1 to 500) and pickup date.
+- **Newsletter signups** (`newsletter`): 8, from both sites. An email, an optional first name, the topics (a multi-select) and how often. The notification email leaves out the data.
+- **Job applications** (`jobApplication`): 6, from *About › Careers › Open positions*. The position, a portfolio link, the earliest start, a cover letter and a CV. Two carry a PDF (private, PDF only, up to 5 MB). Kept for 180 days.
+- **Event registrations** (`eventRegistration`): 8, for *Content Summit 2026*. The event, the ticket, the day, guests (0 to 3) and dietary requirements. Kept for 90 days. The event is a reference field: the event page sends its own id in a hidden input, Separe checks it names the published event page, and Submissions shows **Event** as a link to it ([Link the document the page shows](../../guides/forms.md#link-the-document-the-page-shows)).
+- **Quote requests** (`quoteRequest`): 6, from the services pages. The services (a multi-select), a budget range, a deadline and the brief. Only the two demo websites may post it from a browser (allowed origins).
+
+Each form has a honeypot, a rate limit, a retention period and notification emails to its team (`sales@`, `lab@`, `marketing@`, `jobs@` and `events@example.com`). On a local server, the notifications land in the dev inbox (**Email log**). The [website](../demo.md#the-website) has all seven forms, on the pages the submissions name.
+
+The submissions in progress are the project owner's work queue (`demo@example.com` on a new server): assigned to them, with follow-up dates (one overdue, one due today) and a few internal notes ([Work on submissions as a team](../../guides/forms/submissions.md#work-on-submissions-as-a-team)).
+
+Try it: open **Submissions › Quote requests**, pick **In progress**, then search for `tatra`. More: [Submissions in the demo](../../guides/forms/submissions.md#try-it-in-the-demo).
+
+## Website wiring
+
+- **Two websites from one project** ([Sites and languages](../demo.md#sites-and-languages)); [the website](../demo.md#the-website) serves both.
+- **Redirects:** **Settings › Languages & URLs › Redirects** has `/news` to `/blog`, and the deleted checklist to *Readable type for long articles* ([URLs and routing](../../guides/urls-and-routing.md)).
+- **Webhook:** **Settings › API › Webhooks** has *Next.js revalidation*, off. To try it with the Next.js example, set `SEPARE_WEBHOOK_SECRET=demo-webhook-secret` in `examples/next-site/.env.local` and switch the webhook on ([Webhooks](../../guides/webhooks.md)).
+- **Media webhook:** **Settings › API › Webhooks** also has *Media CDN purge*, off, subscribed to `asset.replaced` and `asset.deleted` ([Media events](../../guides/webhooks.md#media-events)).
+- **Deploy hook:** **Settings › API › Webhooks** also has *Vercel*, a deploy hook that waits 30 seconds for more changes. It is off (its URL is a sample); its two past deliveries show on the dashboard's **Webhook deliveries** card ([Webhooks: deploy hooks](../../guides/webhooks.md#rebuild-the-website-deploy-hooks)).
+- **Preview:** draft mode on the Next.js example, with the preview secret `change-me` ([Connect any frontend](../../guides/frontend-integration.md)).
+- **SEO:** the site defaults in **Site settings**, sitemaps and robots ([SEO](../../guides/seo.md)). It applies to the types with a URL (posts, pages and topics), listed in the SEO page's **Content types** tab. The handbook and the forms are private, so their editors have no **SEO analysis** tab.
+- **SEO texts and the site audit:** every page, post and topic has a meta title, a meta description and a focus keyphrase, in English and German where the content is translated (*Home*, *About*, *Team*, *Journal*, *Hallo Welt*). The main pages and the posts have enough text, headings, internal and outbound links and alt texts for the analysis. **SEO › Audit** shows a strong score with most pages good, and a few honest suggestions:
+  - three topics (*Hosting*, *Branding*, *Usability testing*) have no SEO texts yet
+  - the front pages use the site name and tagline as their title
+  - some slugs do not contain their keyphrase, and the legal pages are short and have no images
+- **Job posting structured data:** *About › Careers › Open positions* has a `JobPosting` item under **SEO › Structured data**: the content designer opening, fully remote, with a salary and a closing date 60 days after the seed. The audit finds it complete; change **Valid through** to a past date and the analysis reports an expired posting ([Structured data](../../guides/seo/structured-data.md#structured-data-json-ld)).
+- **News structured data:** two Journal posts from the day of Content Summit 2026, dated a few hours before the seed ([News articles and live blogs](../../guides/seo/structured-data.md#news-articles-and-live-blogs)):
+  - *Members' briefing: what editors asked at the summit* is a `NewsArticle` by two authors. Its **Free to read** switch is off, so it is marked as paywalled, and the website wraps the members' part in `.paywall` ([Paywalled content](../../guides/seo/structured-data.md#paywalled-content)).
+  - *Live: Content Summit 2026 in Bratislava* is a `LiveBlogPosting` with four **Live updates**, listed on the post newest first.
+- **Google News sitemap:** **Settings › Modules & plugins › SEO › Configure › Structured data** lists posts as news, with the publication name *Separe Journal*. Each website serves `/news-sitemap.xml`, and robots.txt lists it ([Google News sitemap](../../guides/seo/sitemaps.md#google-news-sitemap)).
+  - The two stories are dated from the seed, so they are in it for two days after a reset. Google News lists only articles of the last two days, and the sitemap follows that rule.
+  - To show it later, give a story a new published date and publish it: in the Studio, set the post's `publishedAt` to now and click **Publish**. An agent does the same with `edit_document { id: "summit-members-briefing", set: { publishedAt: "<now>" } }` and `publish { ids: ["summit-members-briefing"] }`.
+- **Product variants:** *Field notebook* on *Separe Demo* is a `ProductGroup`: three variants by size and colour, each with its SKU, price and stock, and a rating of 4.7 from 23 ratings ([Product variants and ratings](../../guides/seo/structured-data.md#product-variants-and-ratings)).
+- **Sitemap settings per site:** *Separe Journal* has its own. Its posts are listed with priority 0.9 and change frequency `daily`, and it leaves out the topic pages. *Separe Demo* uses the project's settings: posts at 0.7, `weekly`, topics listed. Open **SEO › Audit › Sitemap** and pick a site under **Settings for** to see what it changes and the preview of its sitemap ([Sitemap settings per site](../../guides/seo/sitemaps.md#sitemap-settings-per-site)).
+- **Sitemap files:** each website serves its own sitemap (**Served from: The website**). The Next.js example answers `/sitemap.xml` with the CMS sitemap of its host, and serves each file at `/sitemap/<n>.xml` with `generateSitemaps` once a sitemap needs more than one ([Where the sitemap is served](../../guides/seo/sitemaps.md#where-the-sitemap-is-served)).
+- **Feeds:** **Settings › Feeds** switches blog posts on, with the full text, plus a feed per topic and per author. Each website serves `/feed.xml`, `/feed.atom` and `/feed.json` (summaries), `/blog/feed.xml` (the full text), `/topics/<slug>/feed.xml` and `/authors/<slug>/feed.xml`. *Separe Journal*'s feeds have their own title ([Feeds](../../guides/feeds.md)).
+- **Custom feeds:** **Settings › Feeds › Custom feeds** has *Blog posts export*: every blog post as JSON and CSV with its URL, published date, authors, categories, tags, image and excerpt. Each website serves `/feeds/posts-export.json` and `/feeds/posts-export.csv` ([Custom feeds](../../guides/custom-feeds.md)).
+- **Share images:** generated cards for posts, pages and topics, with the demo logo ([Share images](../../guides/share-images.md)). Private types, such as the handbook and the forms, never get a **Share image** tab.
+- **GEO:** each site's `llms.txt` has a summary (**AI visibility › llms.txt**) ([AI visibility (GEO)](../../guides/geo.md)).
+
+## Operations
+
+- **Firewall:** **Settings › Firewall** is in monitor mode: it logs what it would block. Two presets (AI training crawlers, form protection), an allow rule for the office network and a rate limit on anonymous queries ([Firewall](../../self-hosting/firewall.md)).
+- **Snapshots:** **Settings › Data › Backups** has two snapshots and a weekly schedule that is off until you turn it on ([Backups and migration](../../self-hosting/backups-and-migration.md)).
+  - *Before the winter edition*, made by the owner.
+  - One run of the *Weekly snapshot* schedule. It shows the two sizes: its full size, and the little it added, because the files were already stored by the first one.
+  - Click a row to open the snapshot's page: what it holds per dataset, who made it, its sizes and its activity.
+- **Analytics:** synthetic traffic over six months, the last 31 days in detail ([Analytics](../../self-hosting/analytics.md)).
+
+## Not in the demo
+
+- **An AI model.** Set up a provider in **Server admin › AI**; no key is ever seeded.
+- **A server backup schedule.** **Server admin › Backups** is there, with the frequency off, so the demo does not write a daily archive of itself ([Server backups](../../self-hosting/server-backups.md)).
+- **AI Assets.** It is not installed. Install it in **Server admin › Modules & plugins**, or list it in a config file ([AI Assets](../../extending/ai-assets.md)).
+- **Search Console data.** The demo config loads SEO insights, and the seed turns it on in the Demo site. Its link suggestions work; its Search Console data needs a Google key ([Modules and plugins](../demo.md#modules-and-plugins)).
+- **Email delivery.** A local server keeps every email in the dev inbox.
+- **Server settings** such as the site address, project hosts, storage and Postgres. They belong to the instance, not to a project ([Install and configure](../../self-hosting/install-and-configure.md)).

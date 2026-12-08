@@ -1,0 +1,435 @@
+---
+updated: 2026-12-08
+---
+
+# Share images
+
+Give every page a branded share image (`og:image`): a 1200 × 630 card with the page's title, its image and your logo, generated from a template.
+
+The built-in **Share images** plugin (`og`) renders the cards. You configure it in two places:
+
+- **In code**, next to your document types and deployed with the schema: which types get cards, the template, and the fields that fill it.
+- **In the Studio**, for what editors may change: colours, fonts, logo, fallback image and the template per type.
+
+Code wins where both set a value, and the Studio shows those values as locked. The [SEO plugin](seo.md) and its Next.js helpers use the card when a page has no share image of its own.
+
+Every key, binding, route, tool and error is in the [Share images reference](../reference/share-images.md).
+
+**On this page**
+
+- [Turn it on](#turn-it-on)
+- [Which types get cards](#which-types-get-cards)
+- [Which image a page shares](#which-image-a-page-shares)
+- [Templates](#templates)
+- [Cards in code](#cards-in-code)
+- [Your own template](#your-own-template)
+- [Cards in the Studio](#cards-in-the-studio)
+- [Settings](#settings)
+- [On the website](#on-the-website)
+- [Agents](#agents)
+- [Caching and updates](#caching-and-updates)
+- [Install the renderer](#install-the-renderer)
+- [Limits](#limits)
+- [Troubleshooting](#troubleshooting)
+
+## Turn it on
+
+The plugin is built in and **off in every project** until a project admin turns it on.
+
+1. Open **Settings › Modules & plugins** and switch **Share images** on. Or over the API, with an admin token:
+
+   ```bash
+   curl -X PATCH "$SEPARE_URL/v1/projects/$PROJECT/plugins" \
+     -H "Authorization: Bearer $ADMIN_TOKEN" \
+     -H 'Content-Type: application/json' \
+     -d '{ "plugins": { "og": true } }'
+   ```
+
+2. Open **SEO** in the project sidebar (**Insights** section) and choose the **Share images** tab. The page shows a preview of a real document's card.
+3. Upload the **Logo**, pick the **Accent** colour and choose **Save changes**.
+
+With nothing else set, every public document type with a URL (a permalink in **Settings › Languages & URLs**) gets cards from the `standard` template. The title, the description and the featured image fill it.
+
+The demo project (`npm run seed`) has it on. Posts and pages use a template defined in its schema.
+
+## Which types get cards
+
+One list says which document types get a generated card and the **Share image** tab in the editor. It is decided in this order:
+
+1. **Private types never get cards.** That covers the editorial handbook, every form's submissions and any type with `visibility: 'private'`. Nothing turns it on ([private types](access-control/private-content.md#private-types)). A type with `perDocumentVisibility` gets cards for its public documents; a [private document](access-control/private-content.md#private-documents) has no card URL (404).
+2. **Code**: `options.og` on the type. `false` turns cards off; `true` or an object turns them on ([Cards in code](#cards-in-code)). The Studio shows it as **Set in code**.
+3. **The Studio's list**: the `appliesTo` option, switched under **Types and templates** on the Share images page. It groups the types like **Content** ([the SEO guide](seo.md#change-the-list-in-the-studio) has the details). It holds only the types that differ from the default.
+4. **The default**: on for types with a URL. Off for the rest, such as the site settings singleton.
+
+A type that is off has no **Share image** tab. Its card URL answers `404 og_no_card`, and the info route says `covered: false` with the `reason`. Its pages share their own image or the site's. A private type gets no preview either (`422 og_private_type`).
+
+The [SEO plugin](seo.md#which-types-get-seo) keeps its own list with the same rules, because a type can need search metadata without a generated card.
+
+## Which image a page shares
+
+The SEO plugin picks the share image in this order:
+
+1. the document's own `seo.ogImage` (an editor chose it);
+2. **the generated card**, when the type gets cards;
+3. the featured image, then other images, the type's image and the site's image ([The share image](seo.md#the-share-image)).
+
+The card wins over the featured image because it contains it. To use a document's own image when it has one, and the card only when it has none, set `prefer: 'image'` on the type ([Cards in code](#cards-in-code)).
+
+## Templates
+
+A template is the layout of the card. Four ship with Separe:
+
+- **Standard** (`standard`, the default): text on the left, the page's image down the right edge. Fits most sites.
+- **Split** (`split`): the image on the left half, the text on a panel in your accent colour.
+- **Banner** (`banner`): the image fills the card, with the title in white on a dark fade. For photo-led sites.
+- **Minimal** (`minimal`): type only, a large title and an accent rule. For sites without photos.
+
+Pick one on the Share images page:
+
+- **Types and templates** sets this project's **Default template**, and a template per document type. For example, Banner for blog posts and Minimal for docs pages.
+- **Templates** lists the built-in templates and those your schema defines. **Preview** tries one on the current document without saving.
+
+Which template a page gets, first match wins:
+
+1. the type's `options.og.template` in the schema ([Cards in code](#cards-in-code)), shown as **Set in code**;
+2. the template for its type in the project's settings;
+3. the project's default template;
+4. the server's default template.
+
+A template of your own is written in code: [Your own template](#your-own-template).
+
+## Cards in code
+
+Configure cards on a document type with `options.og` and deploy with the schema:
+
+```ts
+// separe.config.ts (or your schema file)
+import { defineType } from 'separe/schema'
+
+export const post = defineType({
+  name: 'post',
+  type: 'document',
+  featuredImage: 'mainImage',
+  options: {
+    og: {
+      // standard, split, banner, minimal, or your own
+      template: 'split',
+      // GROQ-lite, evaluated on the document
+      eyebrow: 'categories[0]->title',
+      subtitle: 'coalesce(excerpt, seo.metaDescription)',
+      // fixed for this type
+      theme: { accent: '#2b3fd8', headingFont: 'Funnel Display' },
+    },
+  },
+  fields: [/* … */],
+})
+```
+
+```bash
+npx separe schema deploy
+```
+
+The keys, all optional:
+
+- **`template`**: a built-in template name, or your own [`defineOgTemplate()`](#your-own-template).
+- **`title`, `subtitle`, `eyebrow`, `image`, `alt`**: GROQ-lite expressions. Left out, they follow conventions: the preview title, the meta description or excerpt, the type's title, the featured image, and "title – site name" ([the defaults in full](../reference/share-images.md#type-options)).
+- **`theme`**: colours, fonts and images fixed for this type. Editors cannot change them.
+- **`prefer`**: `'card'` (default) or `'image'` ([Which image a page shares](#which-image-a-page-shares)).
+
+Turn cards off for a type with `og: false`, and on with the defaults with `og: true`. A private type cannot take `options.og` other than `false`.
+
+The server checks `options.og` when you deploy. A mistake fails with `422 invalid_schema` and a path, for example `types[0].options.og.eyebrow: Invalid expression: …`.
+
+## Your own template
+
+A template is data: a tree of elements with bindings. Write it with JSX or with `h()` from `separe/og`:
+
+```tsx
+/** @jsxImportSource separe/og */
+import { defineOgTemplate, fit } from 'separe/og'
+
+export const article = defineOgTemplate({
+  name: 'article',
+  title: 'Article',
+  theme: { accent: '#2b3fd8' }, // fixed: editors cannot change the accent
+  root: (
+    <div
+      style={{
+        display: 'flex', width: 1200, height: 630,
+        backgroundColor: '{{theme.background}}', fontFamily: '{{theme.bodyFont}}',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex', flexDirection: 'column', justifyContent: 'center',
+          width: 640, padding: 64,
+        }}
+      >
+        <div $if="eyebrow" style={{ color: '{{theme.accent}}', fontSize: 22, fontWeight: 700 }}>
+          {'{{eyebrow}}'}
+        </div>
+        <div
+          style={{
+            display: 'block', width: '100%', lineClamp: 3,
+            fontFamily: '{{theme.headingFont}}', fontWeight: 700,
+            fontSize: fit('title', [[0, 64], [40, 52], [80, 42]]),
+          }}
+        >
+          {'{{title}}'}
+        </div>
+      </div>
+      <img
+        $if="image" src="{{image}}" width={560} height={630}
+        style={{ width: 560, height: 630, objectFit: 'cover' }}
+      />
+    </div>
+  ),
+})
+```
+
+Then name it on a type:
+
+```ts
+options: { og: { template: article } }
+```
+
+How it works:
+
+- **Elements** are `div`, `span`, `p` and `img`.
+- **Bindings** in any string: `{{title}}`, `{{subtitle}}`, `{{eyebrow}}`, `{{date}}`, `{{site.name}}`, `{{site.host}}`, `{{type.title}}`, and the theme tokens such as `{{theme.accent}}`.
+- **`$if` and `$unless`** render an element only when a value is set, or only when it is empty.
+- **`fit(value, steps)`** picks a font size by the value's length.
+- **Images** come only from bindings: `{{image}}` (the document's, or the fallback image) and `{{logo}}`. A template cannot load a URL.
+- **Private files are never drawn.** A card is public, so a private image (`private-image-…`, such as a form upload or a file of a private document) is left out. The card is then drawn as for a document without an image. A private logo or fallback image is left out the same way.
+- **Layout** is Satori's: flexbox and a subset of CSS ([Satori's CSS support](https://github.com/vercel/satori#css)). A `div` with several children needs `display: flex`, which is added for you.
+
+Components run on your machine when the template is defined, so the deployed schema holds plain data. The server never runs template code. `defineOgTemplate()` checks the template at once and throws with every problem and its path.
+
+## Cards in the Studio
+
+Open **SEO › Share images** in the project sidebar. Every setting of the look is on this page, next to a preview of a real page.
+
+- **How share images work** at the top says which pages get a card, when websites use it, and what wins. **Hide** folds it away, and **How it works** brings it back.
+- **The preview** shows a real document's card with your unsaved changes. Pick another document or try another template without saving.
+- **The save bar** at the bottom: **Save changes** makes your changes live, and **Discard** drops them.
+- **The ↺ button** next to a value puts the default back. For one site, it puts back the value for all sites.
+
+The settings, by section:
+
+- **Brand**
+  - **Site name**: next to the logo, and part of the alt text. Empty: the website's name (**Settings › Websites**), else the project name.
+  - **Logo**: top left, next to the site name. A PNG or SVG with a transparent background works best.
+- **Colours** (any CSS colour)
+  - **Background**: behind the text. In Split it colours the text; in Banner, the logo chip.
+  - **Text**: the title and the site name.
+  - **Secondary text**: the subtitle and the site address.
+  - **Accent**: the eyebrow above the title and the short rule. In Split, the whole text panel.
+- **Fonts**
+  - **Heading font**: the title and the site name, in bold.
+  - **Body font**: the eyebrow (bold), the subtitle and the site address.
+- **When a document has no image**
+  - **Fallback image**: takes the image's place.
+  - **Fallback background**: fills the image area of Split and Banner when there is no image at all.
+- **Types and templates**
+  - **Default template**: for every type without a template of its own.
+  - **Each type**, grouped like **Content**. Each group says how many of its types get cards and can collapse. Groups of private types only, such as **Form submissions**, start collapsed with the lock.
+  - **Each row**: the type's title and name, whether it gets cards and why, and its template. Private types show the lock and stay off.
+- **Templates**: the built-in ones and those your schema defines.
+
+With several sites, pick a site at the top to set values for it alone. Empty values use the settings for all sites.
+
+Values the code sets show **Set in code** and are read-only here. The note under the setting says which template or type sets it. Change them in the schema and deploy.
+
+In the editor, the **Share image** tab shows the card of the open document with its unpublished changes, its template, and where each value comes from.
+
+### Fonts
+
+Three fonts ship with Separe: **Inter**, **Funnel Display** and **Source Serif 4** (SIL Open Font License; Latin and Latin Extended).
+
+Use any family from [Google Fonts](https://fonts.google.com):
+
+1. Click **Google font** next to the heading or body font.
+2. Pick a suggested family, or type any family name as Google writes it (`Playfair Display`).
+3. Click **Download and use**, then **Save changes**.
+
+What happens:
+
+- The server downloads the regular (400) and bold (700) TTF files once, from `fonts.googleapis.com` and `fonts.gstatic.com`. Only the family name is sent.
+- The files go to the media library. Cards render from them without contacting Google again.
+- A family without a bold weight uses its regular weight for bold text (the message says so).
+- Google Fonts are under the SIL Open Font License or the Apache License 2.0, so they are fine for share images.
+- A family is installed per dataset. Install it again in each dataset that renders cards.
+
+Without outbound network access, download the TTF files from fonts.google.com yourself and **Upload** them. An uploaded TTF, OTF or WOFF file (not WOFF2) serves both weights.
+
+## Settings
+
+The plugin's options are two settings pages. The Share images page edits both; **Settings › Modules & plugins › Share images › Configure** lists them and links there.
+
+- **Templates** (`templates`): which document types get cards, the project's default template and a template per type.
+- **Brand** (`brand`): the site name, the logo, the colours, the fonts and the fallback image. With several websites, each can have its own.
+
+Agents change them with `update_plugin_settings` ([Agents](#agents)).
+
+The plugin has no server-wide settings. To give every project of a server the same starting look, set it in the plugin's entry of the server's `separe.config.*` and restart:
+
+```js
+// separe.config.mjs (server)
+export default {
+  plugins: [
+    {
+      use: 'builtin:og',
+      options: { template: 'split', accent: '#2b3fd8', headingFont: 'Funnel Display' },
+    },
+  ],
+}
+```
+
+A project that leaves a value alone uses that one. Logos and fallback images live in each project's media library, so each project sets its own.
+
+## On the website
+
+With Next.js and `separe/next/seo`, there is nothing to do. `generateMetadata` gets the card in `openGraph.images`, with `width`, `height`, `type` and `alt`, and Next renders the tags:
+
+```html
+<meta property="og:image" content="https://cms.example.com/plugins/og/a1b2c3d4/card/production/hello-world.jpg?v=4f1c2a9e0b7d3e65">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:alt" content="Hello world – Acme">
+```
+
+Other frameworks read the same values from the SEO plugin's meta route, or ask the plugin directly.
+
+The request:
+
+```bash
+curl "$SEPARE_URL/plugins/og/$PROJECT/info?id=hello-world"
+```
+
+The response:
+
+```json
+{
+  "id": "hello-world",
+  "type": "post",
+  "covered": true,
+  "reason": "on_in_code",
+  "prefer": "card",
+  "template": "demo-brand",
+  "url": "https://cms.example.com/plugins/og/a1b2c3d4/card/production/hello-world.jpg?v=4f1c2a9e0b7d3e65",
+  "width": 1200,
+  "height": 630,
+  "mimeType": "image/jpeg",
+  "alt": "Hello world – Acme",
+  "v": "4f1c2a9e0b7d3e65"
+}
+```
+
+The `v` value is a hash of the template, the theme and the card's data. A changed card gets a new URL, so social networks fetch it again.
+
+## Agents
+
+Load the tools with `…/mcp?toolsets=core,og`:
+
+- **`og_templates`**: the renderer state, the templates, each type with whether it gets cards and why, the expressions that fill it, and the tokens the code locks.
+- **`og_preview`**: render a document's card (draft or published), optionally with another template, theme or `siteName`, without saving; `includeImage` returns the image.
+- **`og_regenerate`**: drop cached cards and render them again (`dryRun` first).
+- **`og_configure`**: which types get cards (admin, `dryRun` first). `types` switches types on or off; `null` puts one back to its default:
+
+  ```json
+  { "types": { "tag": false, "author": true }, "dryRun": true }
+  ```
+
+  A private type is refused with `og_private_type`, a type the schema decides with `og_type_locked`.
+- **`og_install_font`**: download a Google font for the cards (admin). Add `use: "heading"`, `"body"` or `"both"` to save it as that font at once:
+
+  ```json
+  { "family": "Playfair Display", "use": "heading" }
+  ```
+
+Templates and the brand are the settings pages `templates` and `brand`, changed with `update_plugin_settings`. Send it with `dryRun: true` first, then with `confirm: true` instead. This gives blog posts the Banner template:
+
+```json
+{
+  "name": "update_plugin_settings",
+  "arguments": {
+    "plugin": "og",
+    "section": "templates",
+    "values": { "typeTemplates": [{ "type": "post", "template": "banner" }] },
+    "dryRun": true
+  }
+}
+```
+
+To try a template before you switch, render a page's card with it. Nothing is saved:
+
+```json
+{
+  "name": "og_preview",
+  "arguments": { "id": "hello-world", "template": "minimal", "includeImage": true }
+}
+```
+
+The plugin's agent skill `og` walks through the tools.
+
+## Caching and updates
+
+- A card renders on its first request and is kept on disk under `<data dir>/cache/plugins/og/<project>/`.
+- Publishing a document renders its new card in the background.
+- A change to the document, the template or the settings changes the hash, so the next request renders the new card. Old files are dropped oldest first, beyond 2,000 per project.
+- After replacing an image or font file in place, run **Render all again** on the Share images page, or `og_regenerate`.
+- With the current `?v=`, the card is served with `Cache-Control: public, max-age=31536000, immutable`, so a CDN keeps it.
+- A card drawn while one of its images could not be read is served with `Cache-Control: no-store` and `X-Separe-Og: incomplete`. It is not kept on disk. After a minute the next request draws it again.
+- At most two cards render at once. Under heavy load a request can get `503 og_busy`; a card that rendered once comes from the cache.
+
+Cards of **private datasets** are not public: their URLs answer `401`, like the rest of the website API.
+
+## Install the renderer
+
+Cards are drawn with [Satori](https://github.com/vercel/satori) and encoded as JPEG with sharp. Satori is a dependency of the plugin, not of the server, and loads only when a card renders.
+
+- **Docker image**: included.
+- **npm install of `@separecms/server`**: add it next to the server:
+
+  ```bash
+  npm install satori@0.33.5
+  ```
+
+- **A Separe checkout** (`scripts/gates.sh` does it for you):
+
+  ```bash
+  npm --prefix plugins/og install
+  ```
+
+Without it, card routes answer `503 og_renderer_missing`, and the Share images page shows the command.
+
+## Limits
+
+- Cards are for documents. Archives, app routes and language roots keep the site's share image.
+- The bundled fonts cover Latin scripts. For other scripts, install a Google font that covers them (for example `Noto Sans JP`) or upload one.
+- The layout supports flexbox and a subset of CSS: no grid, no `calc()`, no external images or fonts.
+- An image's hotspot is not used inside the card yet.
+
+## Troubleshooting
+
+**A shared link shows no card.** Check the page with `seo_meta { id, explain: true }`. When `sources.ogImage` is not `Share images › …`, run `og_templates` and look at the type's `reason`:
+
+- `no_url`: the type has no permalink;
+- `off_in_code`: `options.og: false` in the schema;
+- `turned_off`: the Studio's list switches it off;
+- `private_type`: private types never get cards.
+
+A page of such a type also has no **Share image** tab. **Types and templates** on the Share images page says why for each type.
+
+**A shared link still shows the old card.** Social networks keep the card they fetched. The card's URL changes when the card changes, so ask the network to read the page again: Facebook's Sharing Debugger or LinkedIn's Post Inspector.
+
+**The template of one type cannot be changed.** Its schema sets it (`options.og.template`), so it shows **Set in code**. Change it in the schema and deploy.
+
+**The renderer is missing.** See [Install the renderer](#install-the-renderer).
+
+**A Google font does not download.** `og_font_unreachable` means the server cannot reach `fonts.googleapis.com` or `fonts.gstatic.com`; upload the TTF files instead. `og_font_unknown` means the name is misspelled: copy it from fonts.google.com, capitals included.
+
+**The card uses Inter instead of my font.** The font is not installed in this dataset. The Share images page lists it under **Problems in the settings**.
+
+**A template fails with `og_render_failed`.** It uses CSS that Satori does not support. Preview it with `og_preview` and simplify the style named in the message.

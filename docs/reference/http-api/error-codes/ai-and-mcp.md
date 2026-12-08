@@ -1,0 +1,180 @@
+---
+updated: 2026-12-08
+---
+
+# Error codes: agents, AI and MCP
+
+The error codes of agents, AI actions, MCP and OAuth for MCP clients.
+
+Every code, with the page it is on, is listed on [Error codes](../error-codes.md). Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../../http-api.md) page.
+
+## Agents, AI actions and MCP
+
+AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action` tool) and the MCP server. See [AI agents](../../../guides/ai-agents.md).
+
+| Status | Code | When it happens · what to do |
+|---|---|---|
+| 403 | `ai_disabled` | The project has AI off (only instance admins use AI there; automation steps never run). |
+| 403 | `ai_forbidden` | The caller has no `ai:use` in the project: the member's role is not in the project's AI `roles`, or the token was not given `ai:use`. |
+| 402 | `ai_budget_exceeded` | The project's spend in the budget's current period reached its limit. |
+| 403 | `ai_private_media` | An AI feature that sends a file (alt text, AI focal points, image edits, AI tags, transcripts). |
+| 400 | `invalid_ai_settings` | `PATCH /v1/projects/:pid/ai`: an unknown field or an invalid value (`details.field`). |
+| 502 | `agent_provider_auth` | The LLM provider rejected the API key. Check the key in Server admin › AI. |
+| 503 | `agent_provider_rate_limited` | The provider answered `429`. Retry shortly, or add a fallback model in [Server admin › AI](../../../guides/ai/models.md#models-and-fallbacks) so another model answers meanwhile. |
+| 422 | `invalid_llm_settings` | `PATCH /v1/instance/ai`: a field is invalid or missing (`details.field`; an incomplete setting also lists `details.missing`), or the stored key cannot be decrypted. |
+| 422 | `llm_test_failed` | `PATCH /v1/instance/ai` with `verify: true` (a model failed; nothing was saved) or `POST /v1/instance/ai/test` (the main model failed). |
+| 422 | `llm_models_unavailable` | `POST /v1/instance/ai/models` (MCP `list_ai_models`). |
+| 422 | `llm_vision_unavailable` | A request with images (alt text, `ctx.llm.vision`, the `altText` action) while no model in Server admin › AI accepts images. |
+| 409 | `llm_not_configured` | The server has no LLM: AI actions, AI translation, automation steps, plugins' `ctx.llm`, `POST /v1/instance/ai/test` (MCP `test_ai`). |
+| 502 | `agent_provider_unreachable` | The provider could not be reached (DNS, network, timeout). Check the base URL in Server admin › AI and outbound access. |
+| 502 | `agent_provider_error` | The provider answered with another HTTP error (`details` has its body). Retry; check the provider's status page. |
+| 422 | `agent_refused` | The model declined the request. Rephrase the instruction, or edit the content yourself. |
+| 502 | `agent_output_truncated` | The output hit the model's token limit. Ask for fewer fields or shorter text at once. |
+| 422, 502 | `agent_output_invalid` | The model returned no JSON, no usable values (`502`), or values that fail validation (`422`, `details` lists the issues). Run the action again, or narrow `paths`. |
+| 422 | `nothing_to_generate` | `generate` found no empty fields an agent can write. Pass `paths` to regenerate specific fields, or use `transform`. |
+| 422 | `no_target_field` | `summarize` or `seo` on a type without a summary or SEO field. Pass `paths` with the fields to write. |
+| 422 | `unsupported_field` | A path names a field type agent actions cannot write (references, images, files…). |
+| 422 | `unsupported_path` | A path into an array item (`items[0].title`). Target the array field itself or a top-level or object field. |
+| 422 | `ai_excluded` | The field or the document type has `options.aiAssist.exclude: true` (Sanity's convention): AI never writes it and the model never sees it. |
+| 422 | `not_an_image`, `no_image` | `altText` on a field that is not an image, or an image field that has no image yet. |
+| 404 | `proposal_not_found` | Applying a suggestion that is someone else's or unknown. Run the action again. |
+| 400 | `ai_action_placeholder_invalid` | A saved action has an unknown or malformed placeholder, or `{{instruction:<slug>}}` names no instruction that reaches the `action` surface. |
+| 403 | `ai_action_placeholder_denied` | A placeholder of a saved action reads an excluded field or a document the caller cannot read. Use another action, or ask an admin. |
+| 400 | `ai_action_input_required` | The saved action has `{{input}}` and the run sent no `input`. |
+| 422 | `ai_action_unknown_field` | The saved action's path or a placeholder names no field of the type; the hint lists the fields. |
+| 422 | `ai_action_unsupported_field` | A saved action cannot write that field (a reference, a file), or the target does not fit (`arrayItem` on a field that is not an array of objects). |
+| 422 | `ai_action_wrong_type` | Running a saved action on a document of another type. |
+| 409 | `ai_action_limit` | The dataset holds 200 saved actions already. Delete ones nobody uses. |
+| 400 | `invalid_ai_instruction` | An instruction field is invalid (`details.field`): the title, slug, body length, activation, `appliesTo`, a lock below organization, an `auto` instruction without a condition, an `on_request` one without a description, or a project route asked for another level. |
+| 404 | `ai_instruction_not_found` | No instruction with that id in this scope, or no instruction with that slug applies (`list_ai_instructions { slug }`, the assistant's `read_instruction`). |
+| 404 | `ai_instruction_version_not_found` | The instruction has no such version (at most 100 are kept). |
+| 409 | `ai_instruction_slug_taken` | The scope has an instruction with that slug. Change that one, or pick another slug. |
+| 409 | `ai_instruction_locked` | `replaces` names a locked instance or organization instruction, or a new instruction takes the slug of one. Add your own instruction next to it with another slug, or ask its admin to unlock it. |
+| 409 | `ai_instruction_limit` | The scope holds 100 instructions already. Delete or merge some. |
+| 422 | `ai_instructions_too_large` | The save would put a prompt over 24,000 characters of always-on instructions. |
+| 422 | `no_organization` | An instruction tool with `level: "organization"` in a project that belongs to no organization. Use `level: "project"`. |
+| 400 | `invalid_ai_agent` | `PUT …/ai/agents/:id` with an unknown field, or a name or description that is not valid (`details.field`). |
+| 422, 400 | `unknown_toolset` | A custom agent's `tools.toolsets` (`POST`/`PUT …/ai/agents`, MCP `upsert_ai_agent`, `422`) or the MCP URL's `?toolsets=` (`400`, in a JSON-RPC error `-32602` whose `data` carries the fields) names something that is not a toolset: a policy group, a module or a typo. `details.unknown` and `details.valid` list the names; the hint names the closest one ([Toolsets](../../mcp-tools.md#toolsets)). |
+| 404, 403 | `ai_agent_not_found` | No agent with that id or slug in the project. The built-in ones are `assistant` and `actions`. `403` for a token whose linked agent is gone. |
+| 403 | `ai_agent_disabled` | The project's `actions` agent is turned off: AI actions, saved AI actions, bulk `runAction` and the `ai.saved_action` step refuse before any model call. |
+| 422 | `ai_agent_setting_unavailable` | A change to a built-in agent's tools, autonomy, models, budget or limits. They change `name`, `description` and `enabled`; custom agents come with the agents module. |
+| 404 | `ai_run_not_found` | No run with that id that you may read (your own, or any as a project admin). |
+| 403 | `ai_agents_paused` | A kill switch pauses every agent run of the server, the organization or the project (`details.level`). Runs end; no run starts. |
+| 403 | `ai_agent_exceeds_owner` | A custom agent's role or scope would reach more than your own access (`details.beyond`). |
+| 403 | `ai_agent_exceeds_starter` | The agent can do more than whoever starts the run (`details.beyond`), at the start or later (the run then fails). |
+| 403 | `ai_agent_exceeds_parent` | `delegate_to_agent`: the other agent can do more than the agent that delegates (`details.beyond`), at the start or later (the delegated run then fails). |
+| 422 | `ai_delegation_limit` | `delegate_to_agent`: a delegation limit stops it (`details.limit`: `depth`, `children` or `tree`; `details.max`). |
+| 404 | `ai_agent_template_not_found` | No agent template with that id or slug in the organization (or the copy's template was deleted). |
+| 400 | `invalid_ai_agent_template` | A template field is invalid or set per project (`scope`, `models`, `enabled`; `details.field`). |
+| 409 | `ai_agent_template_slug_taken` | The organization has a template with that slug. |
+| 409 | `ai_agent_template_limit` | The organization keeps at most 50 agent templates. |
+| 404 | `ai_recipe_not_found` | No workflow recipe with that id (`GET …/ai/recipes` lists them). |
+| 409 | `ai_agent_not_from_template` | Update from template on an agent made in the project. |
+| 422 | `ai_delegation_cycle` | `delegate_to_agent`: the agent is itself or already works above this run (`details.chain`). |
+| 409 | `ai_agent_slug_taken` | The project has an agent with that slug. |
+| 409 | `ai_agent_builtin` | Deleting a built-in agent. Turn it off instead. |
+| 409 | `ai_agent_credential_missing` | The agent's credential is gone (a database restore). Save the agent again. |
+| 422 | `ai_agent_not_runnable` | A background run of a built-in agent. Runs are for custom agents. |
+| 422 | `ai_autonomy_not_allowed` | Autonomy `auto` for an agent whose role cannot publish. |
+| 403 | `ai_floor` | Inside an agent run, a delete no person approved. The run holds such calls in Tasks. |
+| 429 | `ai_run_limit` | A start past the agent's `limits.runsPerDay` (`details.limit: "runs_per_day"`). |
+| 409 | `ai_run_finished` | Cancelling a run that already ended. |
+| 409 | `ai_run_conflict` | Reverting a run that is still active. Cancel it first. |
+| 502 | `ai_run_failed` | The `ai.agent` automation step: its run failed, was cancelled or ran out of time (`details.runId`, `details.error`). |
+| 409 | `agent_credential` | Changing or deleting an AI agent's credential as a token. Change or delete the agent. |
+| 422 | `run_as_agent_credential` | An automation's `runAs.credential` is an AI agent's credential. Run the agent with an `ai.agent` step. Automations saved with one are paused at start. |
+| 403 | `ai_assistant_disabled` | The AI assistant is off for the project (the `assistant` agent's `enabled`). |
+| 422 | `llm_chat_unavailable` | None of the project's models supports chat with tool calling (the assistant needs one). |
+| 422 | `schema_change_invalid` | The assistant's or an agent's `propose_schema_change` describes a change that does not fit the schema (an unknown type or field, a field that exists, a kind that is not offered). |
+| 409 | `schema_proposal_stale` | Applying a schema proposal after a type it touches changed (`details: { types, baseVersion, version }`). Nothing is written. Ask the assistant again for the change on the current schema. |
+| 409 | `call_continued` | Continuing an assistant conversation after a call it already continued after (`continueAfter`). Send a message to go on. |
+| 409 | `call_decided` | Running or cancelling an assistant call that already ran or was cancelled (also from another tab). Nothing to do; ask the assistant again for another change. |
+| 410 | `call_expired` | Running an assistant call older than 30 minutes. It did not run; ask the assistant to make the call again. |
+| 404 | `call_not_found` | A held call that is not part of this conversation (another conversation, dataset or person). Ask the assistant again. |
+| 409 | `approval_mismatch` | The stored arguments of a held call differ from the ones it was held with. It was not run; ask the assistant again. |
+| 409 | `proposal_decided` | Applying or discarding a proposal that was already applied or discarded (also from another tab). AI action proposals too. Nothing to do. |
+| 410 | `proposal_expired` | A proposal older than 30 minutes (on its stored time; a restart does not expire it). AI action proposals too. Ask again for the change. |
+| 499 | `client_closed` | The request was cancelled while the model was answering (the panel's Stop button, a closed tab). The partial answer is kept. |
+| 400 | `approval_unavailable` | A call the agent policy holds, outside projects, that nobody could ever decide. |
+| – | `credential_gone` | An approved call could not run because the agent credential was deleted or its user lost access; the approval is marked failed. Reconnect the agent. |
+| – | `unknown_tool` | An approved call names a tool that no longer exists (a plugin was disabled, a provider removed); the approval is marked failed. |
+| 400 | `invalid_path` | `call_api` with a path that is not absolute, has a query string or `#`, `..`, `//` or encoded slashes. Pass query parameters in `query`. |
+| 403 | `path_not_allowed` | `call_api`: a path outside the routes the credential reaches (its projects, their organizations, and the instance for an instance admin's agent credential). For backup targets, see [General](general.md#general-content-and-delivery). |
+| 403 | `project_not_allowed` | A tool call (or the path of a `call_api` call) names a project the credential cannot act in. Call `list_projects`. |
+| 400 | `project_required` | A multi-project credential called a project tool without `project`. `details.projects` lists them. Also `call_api` without `project` on a path of a project. |
+| 400 | `stream_not_supported` | `call_api` on a live stream (Server-Sent Events: `…/data/live/…`, `…/activity/live`, `…/analytics/live`, AI run events, the assistant). It answers at once; `details.route` names the route and the hint what to read instead. |
+| 400 | `invalid_arguments` | An MCP tool call with a top-level argument the tool does not have (a typo, or an argument it no longer takes). |
+| 400 | `dry_run_unsupported` | `dryRun` on an MCP tool without a `dryRun` argument, or on a `call_api` route, settings section or release action that has no dry run. |
+| 400 | `unknown_section` | `get_settings` or `update_settings` with a section that does not exist or whose module is off. The hint lists the sections. |
+| 400 | `replace_unsupported` | `update_settings` with `mode: "replace"` on a section that only merges. Use `mode: "merge"`. |
+| 400 | `read_only_section` | `update_settings` on a section that is read-only there (the firewall: change it with `update_firewall`). |
+| 403 | `human_required` | `decide_task`: approving or rejecting a tool call. Only a person signed in to the Studio decides those; the agent that asked may `cancel`. Other routes: [General](general.md#general-content-and-delivery). |
+| 409 | `task_closed` | `decide_task` on a request or automation step that is already decided, cancelled or expired. `list_tasks` with `status: "closed"` shows the outcome. |
+
+- **`not_an_image`, `no_image`**: Upload the image first. `not_an_image` is `400` from the image editor and the near-duplicate search on an asset that is not an image.
+- **`ai_instruction_not_found`**: Inherited instructions are changed at their own level.
+- **`ai_instructions_too_large`**: `details.surfaces` lists the prompts (project, dataset, agent, surface, characters). Shorten it, narrow it with `appliesTo`, or make it `on_request`.
+- **`ai_agent_disabled`**: A project admin turns it on: `PUT /v1/projects/:pid/ai/agents/actions` with `{ "enabled": true }` (MCP `upsert_ai_agent`).
+- **`ai_run_limit`**: A run past `limits.maxRunMinutes` ends `timed_out` with this code as its error (`details.limit: "minutes"`); the tool call limit and the write limit end the agent's tool calls instead.
+- **`approval_unavailable`**: The organization has no active administrator and the server no active instance admin (or, for a server call, no active instance admin). `details.scope`, `details.organizationId`. Make someone an administrator, or connect without "Ask me before admin changes" ([Approvals outside projects](../../../guides/approvals.md#approvals-outside-projects)).
+- **`invalid_arguments`**: `details` is `{ tool, unknown, known }`; the hint lists the tool's arguments. Nothing runs.
+- **`dry_run_unsupported`**: Nothing runs. `describe_api { filter }` marks the routes that support it.
+- **`ai_private_media`**: The file is in a private dataset and the project does not allow AI to send its files (`settings.ai.privateMedia`, Settings › AI › Access). `422`: a private file (form upload), which is never sent.
+- **`invalid_ai_instruction`**: Also an entry of `ai.instructions` in settings as code.
+- **`schema_change_invalid`**: `details: { change, op }` names the operation; the hint lists what exists. The model gets it as the tool's result.
+
+- **`path_not_allowed`**: `call_api` with a path outside the project's routes (`/v1/projects/<project>/…`, `/p/<project>/<version>/…`, its saved views, dashboards and plugin routes) and its organization's routes (`/v1/organizations/<organization>/…`). Other projects and other organizations are not reachable, and project tokens cannot reach organization routes. The instance routes (`/v1/instance/…`) are reachable only for an instance admin's personal agent token or connection with `admin` and no limit to some projects or an organization; anyone else gets this code, before any approval.
+- **`stream_not_supported`**: `call_api` returns one response, so it refuses the live streams at once. `describe_api` marks them `stream: true, callable: false`. Read the same data with the tool or route the hint names (`wait_for_changes`, `list_activity`, `get_analytics_overview`, `list_ai_runs`).
+- **`ai_disabled`**: An instance admin turns it on: `PATCH /v1/projects/:pid/ai { "enabled": true }` (MCP `update_settings`, section `ai`). See [Server AI: Projects](../../../guides/ai/projects.md#projects).
+- **`ai_forbidden`**: `details.roles` lists the allowed roles. A project admin adds the role, or gives the token `ai:use`.
+- **`ai_budget_exceeded`**: `details` has `period` (`day`, `week` or `month`), `spentUsd`, `limitUsd`, `periodStart` and `resetsAt` (UTC). Logged with status `budget`.
+  - The hint says when AI resumes, and how an instance admin raises the limit. `0` is unlimited:
+
+    ```http
+    PATCH /v1/projects/<project>/ai
+    Content-Type: application/json
+
+    { "budget": { "limitUsd": <USD>, "period": "…" } }
+    ```
+- **`invalid_ai_settings`**: `details.field` names the field, for example `roles[1]`, `knowledge.sources[0].dataset` or `models[0]`. The `hint` lists what is allowed. `assistant` and `contexts` are refused with a hint to the assistant agent and to instructions.
+- **`invalid_llm_settings`**: The `hint` names the accepted values. See [Server AI](../../../guides/ai/operations.md#troubleshooting).
+- **`llm_test_failed`**: `details.code` is the first failure's provider error, and `details.response` its answer. `details.results` holds every model's result. The `hint` names the fix: key, base URL, model id or JSON schema support.
+- **`llm_models_unavailable`**: The provider refused the key, could not be reached or has no model list (`details.status`, e.g. `404` for many gateways: type the model id instead).
+- **`llm_vision_unavailable`**: Set **Accepts images** on a model that can see them, or add one as a fallback.
+- **`llm_not_configured`**: Or none of the models the project picked is in Server admin › AI any more. Choose a provider in [Server admin › AI](../../../guides/ai.md), or set the project's `models` again.
+- **`unsupported_field`**: Use text-like fields, numbers, booleans, dates, slugs, Portable Text, string arrays and objects of those.
+- **`ai_excluded`**: Remove the option, or pick another field.
+- **`ai_agents_paused`**: Whoever paused it resumes it: `PUT /v1/projects/<project>/ai/agents/pause { "paused": false }` (or the organization's or the instance's route; MCP `set_ai_agents_paused`).
+- **`ai_agent_exceeds_starter`**: Ask someone with that access to start the run, or narrow the agent (a lower role, fewer datasets or types).
+- **`ai_agent_exceeds_parent`**, **`ai_delegation_limit`**, **`ai_delegation_cycle`**: the agent's model reads them as the result of `delegate_to_agent` and does the task itself or reports what is left. A project admin narrows the other agent, or changes `limits.maxDelegations` (0 to 3) ([Delegation](../../../guides/custom-agents.md#delegation)).
+- **`ai_budget_exceeded`** of a run: `details.scope` is `project`, `agent` (its period budget cannot cover the run's reservation; `details.spentUsd`, `reservedUsd`, `runUsd`) or `run` (the run spent its own budget).
+- **`ai_assistant_disabled`**: A project admin turns it on: `PUT /v1/projects/:pid/ai/agents/assistant { "enabled": true }` (MCP `upsert_ai_agent { agent: "assistant", enabled: true }`). Instance admins are exempt.
+- **`llm_chat_unavailable`**: Add an Anthropic, OpenAI, OpenRouter or OpenAI-compatible model in Server admin › AI.
+- **`human_required`**: Tell the user to decide it under **Tasks**.
+
+## OAuth error codes
+
+The OAuth endpoints (`/oauth/register`, `/oauth/authorize`, `/oauth/token`, `/oauth/revoke`) answer in the OAuth format ([RFC 6749](https://www.rfc-editor.org/rfc/rfc6749#section-5.2)):
+
+```json
+{ "error": "<code>", "error_description": "…" }
+```
+
+- `/oauth/authorize` redirects back to the client with `error` when it can.
+- The consent API (`/v1/oauth/requests/…`) uses the Separe envelope, with the same codes.
+- MCP clients handle these themselves. You see them when a client is misconfigured.
+
+| Status | Code | When it happens · what to do |
+|---|---|---|
+| 400, 404 | `invalid_request` | Malformed body, `state` over 2048 characters, or no PKCE (`code_challenge` with `code_challenge_method=S256` is required). `404` for a consent request that expired or does not exist. |
+| 400 | `invalid_client_metadata` | Registration with an unsupported `token_endpoint_auth_method`, `grant_types` without `authorization_code`, or `response_types` other than `["code"]`. |
+| 400 | `invalid_redirect_uri` | Registration without 1 to 10 redirect URIs, or a URI with a fragment, plain http to a non-loopback host, or a scheme other than https, loopback http or a reverse-domain private-use scheme (`com.example.app:`). |
+| 401 | `invalid_client` | Unknown `client_id` or failed client authentication. Register the client again. |
+| 400 | `invalid_grant` | An authorization code or refresh token that is unknown, used, expired or revoked, a `redirect_uri` that differs from the authorization request, a failed PKCE check, or a grant whose approving user lost access. Start the authorization again. |
+| 400 | `invalid_scope` | An unknown scope, approving a permission the client did not request, or `admin` for the HTTP API resource. Supported scopes are the project permissions. |
+| 400 | `invalid_target` | `resource` is neither this server's MCP endpoint (`<SEPARE_PUBLIC_URL>/mcp`) nor its HTTP API (`<SEPARE_PUBLIC_URL>/v1`), or differs from the authorization request. |
+| 400 | `unsupported_grant_type` | `grant_type` other than `authorization_code` or `refresh_token`. |
+| 403 | `access_denied` | Registration is disabled (`SEPARE_OAUTH_DCR=0`), the person denied consent, or the approver lacks the project or permission. |
+| 403 | `agent_policy_requires_mcp` | An HTTP API call with a login (`separe login`) whose grant has an agent policy, or a write with an API token (project or organization) that carries an agent policy: approvals exist only on MCP. |
+
+- **`agent_policy_requires_mcp`**: Make the change over MCP, where the policy applies (`call_api` reaches the same routes). Or remove the policy: from the grant under **Account › Connections**, from a token under **Settings › API › Tokens**. Tokens with a policy can still read over HTTP (`GET` and the query and validation `POST`s).

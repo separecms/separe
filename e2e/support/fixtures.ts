@@ -1,0 +1,184 @@
+// Shared fixtures: the seeded server, a signed-in Studio page and an admin API client.
+import { test as base, expect, request, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { AUTH_FILE, SERVERS_FILE, TMP, type ServerInfo } from './paths.ts'
+
+export const servers = JSON.parse(readFileSync(SERVERS_FILE, 'utf8')) as { seeded: ServerInfo; empty: ServerInfo; empty2: ServerInfo; /** TES-537 */ signin: ServerInfo; /** TES-537: only with SEPARE_TEST_MAILPIT=1 */ mailpit?: ServerInfo }
+export const seeded = servers.seeded
+export const PID = seeded.projectId!
+
+/** Unique suffix for names created by a test, so specs never collide (also across --repeat-each). */
+export const uid = (prefix = '') => `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+
+/** The button that opens the assistant from an open document: the editor header's on a desktop, the top bar's on a phone
+ *  (TES-730: the editor header leaves the room to the document title there). */
+export const ASSISTANT_OPEN = '[data-testid="assistant-open"]:visible, [data-testid="assistant-open-phone"]:visible'
+
+/** Session-authenticated API client (cookie + CSRF header) for the demo admin. */
+export async function adminApi(baseURL = seeded.url, state: string = AUTH_FILE): Promise<APIRequestContext> {
+  const probe = await request.newContext({ baseURL, storageState: state })
+  const me = await (await probe.get('/v1/auth/me')).json()
+  await probe.dispose()
+  return request.newContext({ baseURL, storageState: state, extraHTTPHeaders: { 'x-csrf-token': me.csrfToken } })
+}
+
+/**
+ * TES-385: map fields load their style from OpenFreeMap by default. Every page gets this plain style instead (a
+ * background layer, no tiles), so no spec depends on the network; fields-map.spec.ts replaces it to test failures.
+ */
+export const MAP_STUB_STYLE = { version: 8, name: 'e2e', sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#dde6ec' } }] }
+export const MAP_STYLE_HOST = 'https://tiles.openfreemap.org/**'
+
+export const test = base.extend<{ api: APIRequestContext }>({
+  baseURL: seeded.url,
+  storageState: AUTH_FILE,
+  page: async ({ page }, use) => {
+    await page.route(MAP_STYLE_HOST, (route) => route.fulfill({ json: MAP_STUB_STYLE }))
+    await use(page)
+  },
+  api: async ({}, use) => {
+    const api = await adminApi()
+    await use(api)
+    await api.dispose()
+  },
+})
+export { expect }
+
+/** Studio URL for the demo project. */
+export const studio = (path = '') => `/admin/p/${PID}/production${path}`
+
+/**
+ * 0.37 (TES-376): the Server admin navigation. The sidebar from 1024 px up; below that the navigation sheet, opened here (close
+ * it with Escape when the test goes on). Links are `admin-nav-<section>` and carry aria-current on the open section.
+ */
+export async function adminNav(page: Page): Promise<Locator> {
+  await expect(page.getByTestId('admin-page')).toBeVisible()
+  const sidebar = page.getByTestId('admin-sidebar')
+  if (await sidebar.isVisible()) return sidebar.getByRole('navigation', { name: 'Server admin' })
+  await page.getByRole('button', { name: 'Open navigation' }).click()
+  return page.getByRole('dialog').getByRole('navigation', { name: 'Server admin' })
+}
+
+/** Phone width: the editor header keeps one row, and release, validation, history and links are in the document menu. */
+export const isPhoneWidth = (page: Page) => (page.viewportSize()?.width ?? 1440) < 640
+
+/**
+ * TES-517: a control of the editor header. On a phone it is an item of the document menu (the footer's menu button);
+ * from 640 px up it is a button of the header.
+ */
+export async function editorControl(page: Page, which: 'release' | 'validation' | 'history' | 'links') {
+  if (isPhoneWidth(page)) {
+    await page.getByTestId('publish-menu').click()
+    await page.getByTestId(`menu-${which}`).click()
+    return
+  }
+  const bar = page.getByTestId('editor-toolbar')
+  if (which === 'release') await bar.getByTestId('release-picker').click()
+  else if (which === 'validation') await bar.getByRole('button', { name: /^Validation: / }).click()
+  else if (which === 'history') await bar.getByTestId('open-history').click()
+  else await bar.getByTestId('referenced-by').click()
+}
+
+/** TES-517: Inspect (JSON, How to get) opens from the editor's document menu; `view` picks its tab. */
+export async function openInspect(page: Page, view: 'json' | 'access' = 'json') {
+  await page.getByTestId('publish-menu').click()
+  await page.getByTestId('inspect-item').click()
+  await expect(page.getByTestId('inspect-bar')).toBeVisible()
+  if (view === 'access') await page.getByTestId('view-tab-access').click()
+}
+
+/** Opens a document in the desk via its legacy /content/<type>/<id> URL (the desk redirects to the structure path). */
+export async function openDoc(page: Page, type: string, id: string) {
+  await page.goto(studio(`/content/${type}/${encodeURIComponent(id)}`))
+  await expect(page.getByTestId('editor-footer')).toBeVisible()
+}
+
+/** Runs a GROQ-lite query as the admin (perspective `raw` sees drafts). */
+export async function groq(api: APIRequestContext, query: string, perspective: 'published' | 'raw' | 'drafts' = 'published', params: Record<string, unknown> = {}) {
+  const qs = new URLSearchParams({ query, perspective })
+  for (const [k, v] of Object.entries(params)) qs.set(`$${k}`, JSON.stringify(v))
+  const res = await api.get(`/p/${PID}/v1/data/query/production?${qs}`)
+  if (!res.ok()) throw new Error(`query failed: ${res.status()} ${await res.text()}`)
+  return (await res.json()).result
+}
+
+/**
+ * 0.121: put one document type back to its default in a plugin's Applies to list (seo: the "content" settings page,
+ * og: "templates"), through the settings pages, the one write path for plugin options.
+ */
+export async function resetAppliesTo(api: APIRequestContext, plugin: 'seo' | 'og', type: string) {
+  const path = `/v1/projects/${PID}/plugins/${plugin}/settings/${plugin === 'seo' ? 'content' : 'templates'}`
+  const cur = (await (await api.get(path)).json()).values?.appliesTo ?? {}
+  const drop = (l: unknown) => (Array.isArray(l) ? l.filter((t) => t !== type) : [])
+  return api.put(path, { data: { values: { appliesTo: { on: drop(cur.on), off: drop(cur.off) } } } })
+}
+
+/** Creates (and optionally publishes) a document through the actions API; returns its id. */
+export async function createDoc(api: APIRequestContext, type: string, attributes: Record<string, unknown>, opts: { id?: string; publish?: boolean } = {}) {
+  const id = opts.id ?? uid(`e2e-${type}-`)
+  const actions: unknown[] = [{ actionType: 'sanity.action.document.create', publishedId: id, attributes: { _type: type, ...attributes } }]
+  if (opts.publish) actions.push({ actionType: 'sanity.action.document.publish', publishedId: id })
+  const res = await api.post(`/p/${PID}/v1/data/actions/production`, { data: { actions } })
+  if (!res.ok()) throw new Error(`create ${type} failed: ${res.status()} ${await res.text()}`)
+  return id
+}
+
+/**
+ * 0.37 (TES-374): tests that change or depend on the server's LLM (Server admin › AI) run one at a time across workers: a lock
+ * directory in e2e/.tmp, taken with mkdir (atomic) and released in a finally block. A lock older than two minutes (a
+ * crashed worker) is taken over.
+ */
+export async function withInstanceLlm<T>(fn: () => Promise<T>): Promise<T> {
+  return withLock('instance-llm', 'the Server admin › AI lock', fn)
+}
+
+/** TES-483: tests that change the demo admin's own profile run one at a time across workers (desktop and phone run the same test). */
+export async function withAdminProfile<T>(fn: () => Promise<T>): Promise<T> {
+  return withLock('admin-profile', 'the demo admin\'s profile lock', fn)
+}
+
+/** TES-518: tests that arrange the demo admin's dashboards run one at a time across workers (desktop and phone run the same test). */
+export async function withDashboardLayout<T>(fn: () => Promise<T>): Promise<T> {
+  return withLock('dashboard-layout', 'the demo admin\'s dashboard lock', fn)
+}
+
+async function withLock<T>(name: string, what: string, fn: () => Promise<T>): Promise<T> {
+  const dir = join(TMP, `${name}-${seeded.port}.lock`)
+  const until = Date.now() + 90_000
+  for (;;) {
+    try { mkdirSync(dir); break } catch {
+      try { if (Date.now() - statSync(dir).mtimeMs > 120_000) { rmSync(dir, { recursive: true, force: true }); continue } } catch { continue }
+      if (Date.now() > until) throw new Error(`Another test holds ${what} for too long`)
+      await new Promise((r) => setTimeout(r, 250))
+    }
+  }
+  try { return await fn() } finally { rmSync(dir, { recursive: true, force: true }) }
+}
+
+/**
+ * Keyboard reorder with a dnd-kit drag handle: Space, the arrow keys, Space. Each step waits for its condition instead of
+ * a fixed delay (which raced under load):
+ *  - the pick-up: the handle is aria-pressed (the drag is active), and one timer turn of the page later the keyboard
+ *    sensor listens (it adds its keydown listener in a setTimeout(0) when the drag starts; timers run in order);
+ *  - each move: dnd-kit's live region of this drag names another droppable area (a page can have several regions, and
+ *    one may still hold an earlier drag's text), and the move's transform transition has ended (a drop key during it is
+ *    ignored).
+ */
+export async function keyboardReorder(page: Page, handle: Locator, keys: ('ArrowUp' | 'ArrowDown')[]) {
+  const regions = page.locator('[id^="DndLiveRegion"]')
+  const announced = () => regions.evaluateAll((els) => els.map((e) => e.textContent ?? ''))
+  const settled = () => page.evaluate(() => !document.getAnimations().some((a) => a instanceof CSSTransition && a.transitionProperty === 'transform' && a.playState === 'running'))
+  await handle.focus()
+  await page.keyboard.press('Space')
+  await expect(handle).toHaveAttribute('aria-pressed', 'true')
+  await page.evaluate(() => new Promise((r) => setTimeout(r, 0)))
+  for (const key of keys) {
+    const before = await announced()
+    await page.keyboard.press(key)
+    const moved = (t: string) => { const m = /item (\S+) was moved over droppable area (\S+?)\.?$/.exec(t.trim()); return !!m && m[1] !== m[2] }
+    await expect.poll(async () => (await announced()).some((t, i) => t !== before[i] && moved(t))).toBe(true)
+    await expect.poll(settled).toBe(true)
+  }
+  await page.keyboard.press('Space') // the drop: the caller checks the new order (a handle's name may hold its position)
+}

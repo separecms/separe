@@ -1,0 +1,14 @@
+subject: Approval waiting: Create an organization · Server admin
+tag: tasks.approval.agent
+to: a@example.com
+
+An agent waits for your approval
+
+Laptop & "agent" asked to run “Create an organization” in this server. Its connection asks a person before changes like this, so nothing has happened yet.
+
+Decide by 2026-12-10 10:00 UTC. After that the request expires and the agent has to ask again.
+
+Open Approvals: https://cms.example.com/admin/instance/approvals
+
+--
+You receive this because you administer this server.

@@ -1,0 +1,14 @@
+subject: Server backup failed · cms.example.com
+tag: backups.failed
+to: a@example.com
+
+The server backup failed
+
+The last backup of https://cms.example.com did not finish: ENOSPC: no space left on device
+
+Nothing more is sent until a backup succeeds again. The backup history shows the error and what to do.
+
+Open the backup history: https://cms.example.com/admin/backups
+
+--
+You receive this because you are an instance admin and failure emails are on in Server admin › Backups › Settings › Alerts.

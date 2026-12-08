@@ -1,0 +1,12 @@
+subject: Your Separe email address is changing
+tag: email-change-notice
+to: old@example.com
+
+Email change requested
+
+Someone signed in to your Separe account asked to change its email address to new@example.com. The change only happens once the new address is confirmed.
+
+If this was not you, change your password now and review your active sessions.
+
+--
+This notice was sent to the current address of the account.

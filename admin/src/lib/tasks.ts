@@ -1,0 +1,53 @@
+// 0.17 (WS-C): the Tasks queue (GET/POST /v1/projects/:pid/tasks…): agent drafts to review, agent tool calls waiting
+// for approval, automation approval steps and (TES-528) failed single-document schedules. Ids: review:<dataset>:<documentId>,
+// call:<id>, step:<id>, schedule:<id>. TES-551 (M2): held calls of AI agent runs (ai_call, aicall:<id>) and their
+// proposals (ai_proposal, aiprop:<id>), the agents module.
+import { useQuery } from '@tanstack/react-query'
+import { api, ApiError } from './api'
+
+export type TaskKind = 'draft_review' | 'tool_call' | 'automation_step' | 'schedule_failed' | 'ai_call' | 'ai_proposal'
+export type TaskStatus = 'open' | 'approved' | 'rejected' | 'failed' | 'cancelled' | 'expired'
+export interface Task {
+  id: string
+  kind: TaskKind
+  status: TaskStatus
+  title: string
+  summary: string
+  createdAt: string
+  requestedBy: { kind: string; id: string | null; label: string } | null
+  document?: { id: string; type: string; dataset: string; title: string }
+  canDecide: boolean
+  details: Record<string, unknown>
+}
+export interface TaskList { tasks: Task[]; open: number }
+export interface TaskQuery { status?: 'open' | 'closed' | 'all'; kind?: TaskKind[]; dataset?: string; documentId?: string; mine?: boolean; limit?: number }
+// 0.121: the Studio's lists show each task's whole record (the approval preview, a proposal's view): full=1.
+export type Decision = 'approve' | 'reject' | 'cancel'
+interface DecideResult { id: string; ok: boolean; task?: Task; error?: { status?: number; code?: string; message: string; hint?: string; details?: unknown } }
+
+const enc = encodeURIComponent
+export function tasksApi(pid: string) {
+  const base = `/v1/projects/${enc(pid)}/tasks`
+  return {
+    list: (q: TaskQuery = {}) => api<TaskList>(base, { query: { status: q.status, kind: q.kind?.join(','), dataset: q.dataset, documentId: q.documentId, mine: q.mine ? 1 : undefined, pageSize: q.limit, full: 1 } }),
+    get: (id: string) => api<{ task: Task }>(`${base}/${enc(id)}`).then((r) => r.task),
+    decideMany: (ids: string[], decision: Decision, extra: { comment?: string; input?: unknown } = {}) =>
+      api<{ results: DecideResult[] }>(`${base}/decide`, { method: 'POST', body: { ids, decision, ...extra } }),
+    /** One task through the same route (TES-517: there is one decide route); a refused decision throws like a failed request. */
+    decide: (id: string, decision: Decision, extra: { comment?: string; input?: unknown } = {}) =>
+      api<{ results: DecideResult[] }>(`${base}/decide`, { method: 'POST', body: { ids: [id], decision, ...extra } }).then((r) => {
+        const one = r.results[0]
+        if (!one?.ok || !one.task) throw new ApiError(one?.error?.status ?? 400, one?.error ?? { message: 'The task could not be decided' })
+        return one.task
+      }),
+  }
+}
+
+export const taskKeys = { all: (pid: string) => ['tasks', pid] as const, count: (pid: string) => ['tasks', pid, 'count'] as const }
+
+/** The Tasks badge: open tasks the caller may decide, every 60 s and on focus. */
+export const useOpenTaskCount = (pid: string, enabled = true) =>
+  useQuery({
+    queryKey: taskKeys.count(pid), enabled, refetchInterval: 60_000, refetchOnWindowFocus: true, retry: false,
+    queryFn: () => tasksApi(pid).list({ status: 'open', limit: 500 }).then((r) => r.tasks.filter((t) => t.canDecide).length).catch(() => 0),
+  })

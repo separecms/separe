@@ -1,0 +1,39 @@
+{
+  "manifestVersion": 1,
+  "name": "automation-step-example",
+  "title": "Automation steps (example)",
+  "description": "Example plugin that adds two automation steps: Slugify text, and Post to a chat webhook (Slack-compatible).",
+  "version": "1.3.0",
+  "author": "Jan Horecny",
+  "license": "MIT",
+  "icon": "./icon.svg",
+  "builtin": false,
+  "compatibility": {
+    "separe": ">=0.59.0 <1.0.0",
+    "pluginApi": 2,
+    "node": ">=24"
+  },
+  "category": "automation",
+  "keywords": [
+    "automations",
+    "slug",
+    "chat",
+    "webhook",
+    "example"
+  ],
+  "extensionPoints": [
+    "options",
+    "automationSteps"
+  ],
+  "about": {
+    "summary": "An example plugin for developers: it adds two automation steps, Slugify text and Post to a chat webhook, that any automation can use. It shows how a plugin extends Automations.",
+    "results": [
+      "Two extra steps in Automations › Add step",
+      "The defaults those steps start with"
+    ],
+    "project": "the defaults of the two steps in this project. A step in an automation can still set its own."
+  },
+  "settings": [
+    {"id": "steps", "title": "Steps", "scope": "project", "description": "Defaults of the slugify and chat-post steps in this project; a step in an automation can still set its own.", "icon": "Zap", "fields": ["maxLength", "username"]}
+  ]
+}

@@ -1,0 +1,69 @@
+# Tokens and other agents
+
+API tokens for websites and agents, agent policies (which tools wait for a person), approvals and the MCP connection. The token tools are in the toolset `admin`. Guides: [AI agents](../../../docs/guides/ai-agents.md#agent-policies), [Connect an agent](../../../docs/getting-started/connect-an-agent.md), [Permissions: API tokens](../../../docs/reference/permissions.md#api-tokens).
+
+## Who am I
+
+`whoami` shows the identity behind your own connection: the user or token, how it authenticated (`oauth`, `personal_token`, `project_token`, `organization_token`, `instance_token`, `local`) and with which client, the organization it is limited to, and per project your role, permissions and datasets, plus your policy. Call it first when a tool answers `forbidden`, a project is missing, or the user asks which account is connected, and report the name, email and auth method so the user can check the identity. `seeAs` lists the user's Studio sessions that are [seeing Separe as another user](people-and-roles.md#see-as-another-user-people-only) right now.
+
+## Pick the role
+
+| Role | For |
+|---|---|
+| `viewer` | Read: a website, a preview, a read-only agent |
+| `contributor` | Drafts and assets, never publishes: the usual agent token |
+| `editor` | Also publishes |
+| `developer` | Also the schema and the optional modules; no members or tokens |
+| `admin` | Everything; only with a policy that asks before sensitive groups |
+
+A custom `permissions` list instead of a role is for special tokens only, for example `["content:create"]` with `types: { write: ["contact"] }` for a form intake token. For a read-only agent use the `viewer` role, not a policy. Recipes per agent kind: [Permission recipes](../../../docs/guides/ai-agents.md#permission-recipes); token shapes: [Recommended token shapes](../../../docs/reference/permissions.md#recommended-token-shapes).
+
+## Create, change, revoke
+
+1. `create_token` with `label`, `role`, optional `datasets`, `types: { read, write }` (the type scope; `read` defaults to `["*"]`, every type without private content; name the [private types](../../../docs/guides/access-control/private-content.md#private-types) it may read, such as form submissions or an internal handbook, and types whose [private documents](../../../docs/guides/access-control/private-content.md#private-documents) it may read; none by default, never for a website's token), `rateLimit` and `policy`. A token never exceeds your own rights, and it keeps your own approvals. A token with `admin` (role `admin`) is for people: `403 human_required`. Ask a person to create it under Settings › API, or use a narrower role.
+2. The secret is returned **once**: hand it to the user for the place it belongs (an env var such as `SEPARE_READ_TOKEN`, a CI secret). Never put it into documents, settings, commits or logs, and never repeat it later.
+3. `update_token` changes the limits, types, policy and linked agent (`agentId`) of **another** token (never the one you use). A token linked to a custom agent acts as it: the agent's role, tools (also through `call_tool`), approvals and kill switches apply, and its `call_api` writes only routes in the policy groups of the agent's toolsets (`403 route_not_in_toolsets` names the toolset to add) ([Tokens that act as an agent](../../../docs/guides/custom-agents.md#tokens-that-act-as-an-agent)).
+4. `revoke_token` with `confirm: true` cuts a token off at once. Confirm which one with the user (label, role, origin).
+
+## Agent policies
+
+A policy only lists the tools that wait for a person: `{ "requireApproval": ["content.publish"] }`, or `["writes"]` for every change, or `["writes:admin"]` for the changes of one group while its reads run. `call_api` `GET /v1/projects/<project>/agent/tools` returns the group names and the presets (Ask before publishing, Ask before admin changes, Ask before every change). A `call_api` call counts in the group of the route it calls. A token with a policy writes over MCP only: its HTTP API writes get `403 agent_policy_requires_mcp` (reads still work).
+
+"Why can this token not publish?": `list_tokens` shows each token's `role` and `origin` (the person or agent credential that created it; `null` = unknown); `list_tokens` with `id` shows one token: the role, the origin and which tools wait for approval.
+
+## Approvals
+
+`approval_required` (or `status: "approval_required"`) means the call was queued for a person (Studio: Tasks › Requests). It did not run. Do not retry and do not look for another route to the same result. Follow it with `list_tasks` (`kind: ["tool_call"]`); withdraw your own request with `decide_task` and `decision: "cancel"`. Approving requests is for people. Guide: [Approvals](../../../docs/guides/ai-agents.md#approvals).
+
+A held call outside projects (`create_project`, organization members and settings, `create_organization`, server users, modules, firewall, backups) answers with `approval.scope` `organization` or `instance` and an `approval.url`. It waits in **Organization settings › Approvals** (the organization's administrators decide) or **Server admin › Approvals** (instance admins), and they get an email. Tell the user where (`message` names the page). Follow it with `list_approvals { id }` (the result is there once approved; `failed` has `result.error`); withdraw it with `decide_approval { id, decision: "cancel" }`. `approve` and `reject` answer `403 human_required`. `400 approval_unavailable` means nobody could decide it (no active administrator and no instance admin): tell the user, do not retry. `400 organization_required`: pass `organizationId`. Guide: [Approvals outside projects](../../../docs/guides/approvals.md#approvals-outside-projects).
+
+## People-only credentials
+
+Personal agent tokens, organization tokens, OAuth consent and owner grants are created by people, not agents:
+
+- **Personal agent tokens** act as a person across their projects, in all their organizations or the chosen ones (`--organizations <id>,<id>`); datasets can differ per project. On the CMS host: `npx separe-server tokens create --personal --email <user>` with `--datasets <projectId>=staging`. Most people connect with OAuth instead (`npx separe mcp configure`); tokens are for clients without OAuth.
+- **Organization tokens**: a person creates them in the organization's settings; for an agent that creates and runs projects for a whole organization ([organizations](organizations.md)).
+- **OAuth** (the main path for people): `npx separe mcp configure`, claude.ai, Claude Desktop and clients with MCP OAuth connect with only the MCP URL, and the user approves on the consent screen: all their projects in every organization, or chosen organizations and projects; read and drafts preselected. One connection per server. The user manages it under Account › Connections; organization administrators see it under Organization settings › Tokens & connections.
+- **Project tokens** are for robots: CI, builds, servers and shared bots that must not depend on a person.
+
+## Instance tokens
+
+An [instance token](../../../docs/guides/access-control/tokens.md#instance-tokens) (`tsi_…`) is a service credential for the whole server, without a person. Only the instance admin manages them, and only a person creates them: Server admin › Security › Tokens, or `separe-server tokens create --instance` on the server. With an instance-scope agent credential you may `list_tokens` and `revoke_token` with `scope: "instance"`; `create_token` with `scope: "instance"` answers `403 human_required`.
+
+- **Scope `read`**: reads the content of every project in reach, drafts included; private content only of the types named in `types.read`. For a search indexer or a report across every site.
+- **Scope `ops`**: health checks, metrics, analytics summaries, database statistics (no rows), backup status and updates; no content. For monitoring.
+- `expiresInDays` is required (1 to 365). Narrow it with `organizations` and `allowedIps`. Neither scope ever writes.
+- When the user needs one, tell them the scope and expiry to pick and where to create it; prefer a project token (one project) or an organization token (one organization) when that is enough.
+- Revoked and expired tokens are deleted 90 days later. `lastUsedIp` is stored as the activity IP setting says (truncated by default).
+- On the server: `npx separe-server tokens create --instance --scope ops --expires-days 90`; `tokens list --instance`; `tokens revoke --instance <id>`.
+- An `ops` connection loads its tools with `?toolsets=core,instance`.
+
+## Connecting another agent
+
+- Claude Code with a token: `claude mcp add --transport http separe <url>/mcp --header "Authorization: Bearer <secret>"`. With OAuth, leave out the header and authenticate in the client.
+- In a repository, the `separe` CLI writes the MCP entry for the user's coding agents, with OAuth and without touching other servers: `npx separe mcp configure --scope project --dry-run`, then without `--dry-run`. With `--scope project` the URL gets the repository's project as the default (`?project=<projectId>` from `separe.config.*`, or `--project <id>`): project tools then act there without a `project` argument. `npx separe login` stores the user's own credential for the CLI.
+- A connection that reaches several projects without a default needs `project` on every project tool (`project_required` otherwise). Never change a project the user did not ask about.
+- Add `?toolsets=core,<toolset>` to the URL when the agent needs more tools listed ([Toolsets](../../../docs/reference/mcp-tools.md#toolsets)).
+- On the CMS host, `npx separe-server tokens create --project <id>` creates a draft-only agent token and prints the connect command.
+
+Rate limits and type scopes: [AI agents: rate limits](../../../docs/guides/ai-agents.md#rate-limits-and-type-scopes). Agent activity: `list_activity { filters: { via: "mcp" } }` lists agents' calls (one event per write call, with the tool and the documents), `filters: { action: "agent.*" }` AI actions and review decisions.

@@ -1,0 +1,17 @@
+node_modules
+data/
+*.log
+.DS_Store
+admin/dist/
+admin/node_modules
+.tmp/
+.env
+data.bak*/
+.bench/
+
+# npm packages built by scripts/pack.mjs
+/dist/
+
+# The maintainers' private notes: a separate private repository checked out here (separecms/separe-internal)
+/internal/
+CLAUDE.local.md

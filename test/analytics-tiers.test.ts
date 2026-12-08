@@ -1,0 +1,234 @@
+// TES-508: the day and month rows of the hourly rollups. Reports over long ranges read whole UTC months and days from
+// them and only the edge hours from the hourly tables; the results must be the ones the hourly rows give.
+//  - tierSpans covers exactly the hours of a range, with whole units before the watermark only;
+//  - the dense histogram accumulator gives the strings decode() and encode() give;
+//  - parity on random data: a store that rolled up and one that never did answer every rollup read identically, for
+//    presets, calendar ranges in time zones with DST and half-hour offsets, random ranges with partial first and last
+//    buckets, during a backfill, after late writes into rolled hours, and across the retention cut.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { AnalyticsStore, CUBE_DIMS, newBatch, SEP, tierSpans, type Batch, type Filter, type Range } from '../src/analytics/store.ts'
+import { accAdd, accEncode, decode, encode, histAcc } from '../src/analytics/hist.ts'
+import { parseRange } from '../src/analytics/filters.ts'
+
+const HOUR = 3600, DAY = 86400
+
+test('tierSpans: every hour of the range exactly once, whole days and months before the watermark only', () => {
+  let seed = 7
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648)
+  const base = Date.UTC(2025, 9, 1) / 1000
+  for (let i = 0; i < 400; i++) {
+    const from = base + Math.floor(rnd() * 420 * DAY) - (i % 3 === 0 ? 0 : Math.floor(rnd() * HOUR))
+    const to = from + Math.floor(rnd() * (i % 4 === 0 ? 3 * DAY : 400 * DAY)) + 1
+    const until = i % 5 === 0 ? null : Math.floor((from + rnd() * (to - from + 40 * DAY) - 20 * DAY) / HOUR) * HOUR
+    const spans = tierSpans(from, to, until)
+    // the hours the hourly predicate (bucket >= from AND bucket < to) reads
+    const want: number[] = []
+    for (let h = Math.ceil(from / HOUR) * HOUR; h < to; h += HOUR) want.push(h)
+    const got: number[] = []
+    for (const s of spans) {
+      if (s.tier !== 'hour') {
+        assert.ok(until !== null && s.to <= until, 'whole units end before the watermark')
+        if (s.tier === 'day') assert.ok(s.from % DAY === 0 && s.to % DAY === 0)
+        else { const a = new Date(s.from * 1000), b = new Date(s.to * 1000); assert.ok(a.getUTCDate() === 1 && a.getUTCHours() === 0 && b.getUTCDate() === 1 && b.getUTCHours() === 0) }
+      }
+      for (let h = Math.ceil(s.from / HOUR) * HOUR; h < s.to; h += HOUR) got.push(h)
+    }
+    assert.deepEqual(got, want, `${from}..${to} until ${until}: ${JSON.stringify(spans)}`)
+  }
+  // A year before a current watermark: months in the middle, days and hours at the edges.
+  const now = Date.UTC(2026, 10, 22, 9, 41, 7) / 1000
+  assert.deepEqual(tierSpans(now - 365 * DAY, now, Math.floor(now / HOUR) * HOUR).map((s) => s.tier), ['hour', 'day', 'month', 'day', 'hour'])
+  assert.deepEqual(tierSpans(now - 2 * HOUR, now, Math.floor(now / HOUR) * HOUR), [{ tier: 'hour', from: now - 2 * HOUR, to: now }])
+})
+
+test('the dense histogram accumulator: the same strings as decode and encode, also for odd input', () => {
+  const slow = (xs: unknown[]) => { const h = new Map(); for (const x of xs) decode(x as string, h); return encode(h) }
+  const fast = (xs: unknown[]) => { const a = histAcc(); for (const x of xs) accAdd(a, x); return accEncode(a) }
+  const cases: unknown[][] = [[], [''], [null], ['3:1'], ['0:2,5:7,64:1', '5:3,10:1'], ['12:1000000000000', '12:1'], ['3:0,4:2'],
+    ['3:1', '99:2'], ['3:1,', '4:1'], ['a:1', '3:1'], ['3:1', '1.5:2'], ['3:-1', '3:4'], [':1', '2:2'], ['2:2', '2'], ['007:3', '7:1']]
+  for (const c of cases) assert.equal(fast(c), slow(c), JSON.stringify(c))
+  let seed = 3
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648)
+  for (let i = 0; i < 200; i++) {
+    const xs = Array.from({ length: 1 + Math.floor(rnd() * 6) }, () => { const h = new Map<number, number>(); for (let j = 0; j < 1 + rnd() * 8; j++) h.set(Math.floor(rnd() * 65), 1 + Math.floor(rnd() * 500)); return encode(h) })
+    assert.equal(fast(xs), slow(xs))
+  }
+})
+
+// ------------------------------------------------------------------------------------------------ parity on random data
+const NOW = Date.UTC(2026, 10, 22, 9, 41, 7, 123) // a Sunday morning, mid-hour
+function rng(seed: number) { return () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) }
+const pick = <T>(r: () => number, xs: readonly T[]) => xs[Math.floor(r() * xs.length)]
+const histOf = (r: () => number) => { const h = new Map<number, number>(); for (let j = 0; j < 1 + r() * 5; j++) h.set(Math.floor(r() * 60), 1 + Math.floor(r() * 40)); return h }
+
+/** Random rows in every tiered family for the given hours (epoch seconds), several keys per hour. */
+function batchFor(r: () => number, hours: number[]): Batch {
+  const b = newBatch()
+  for (const bucket of hours) {
+    for (let i = 0; i < 1 + Math.floor(r() * 4); i++) {
+      const project = pick(r, ['p1', 'p2', 'p3', '']), dataset = pick(r, ['production', 'staging', '']), grp = pick(r, ['query', 'documents', 'mcp']), principal = pick(r, ['anonymous', 'token', 'user'])
+      const n = 1 + Math.floor(r() * 50), ms = r() * 40, s4 = Math.floor(r() * n * 0.2), s5 = Math.floor(r() * n * 0.05)
+      const add = <T>(m: Map<string, T>, k: (string | number)[], v: T, merge: (a: T, b: T) => void) => { const key = k.join(SEP); const have = m.get(key); if (have) merge(have, v); else m.set(key, v) }
+      const sum = (a: any, x: any) => { for (const f of Object.keys(x)) { if (f === 'hist') for (const [hb, hn] of x.hist) a.hist.set(hb, (a.hist.get(hb) ?? 0) + hn); else if (f === 'msMax') a.msMax = Math.max(a.msMax, x.msMax); else if (typeof x[f] === 'number') a[f] += x[f] } }
+      add(b.hour, [project, bucket, dataset, grp, principal], { n, s2: n - s4 - s5, s3: 0, s4, s5, msSum: ms * n, msMax: ms * 3, bytes: n * 100, hit: Math.floor(n / 3), miss: Math.floor(n / 4), nm: 1, fwBlock: s4 ? 1 : 0, fwLimit: 0, fwLog: 0, hist: histOf(r) }, sum)
+      const method = pick(r, ['GET', 'POST']), route = pick(r, ['/p/:pid/v1/data/query/:dataset', '/v1/projects/:pid', '/mcp'])
+      add(b.route, [project, bucket, dataset, method, route, route === '/mcp' ? 'mcp' : 'query'], { n, s4, s5, msSum: ms * n, msMax: ms * 2, bytes: n * 50, hit: 1, miss: 1, hist: histOf(r) }, sum)
+      add(b.query, [project, bucket, dataset, pick(r, ['fpa', 'fpb', 'fpc'])], { n, msSum: ms * n, msMax: ms * 2, bytes: n * 10, hit: 1, miss: 2, bypass: 0, errors: s4, hist: histOf(r) }, sum)
+      const cube: (string | number)[] = [project, bucket, dataset, grp, principal, pick(r, ['website', 'studio', 'mcp']), pick(r, ['', 'https://a.test', 'https://b.test']), pick(r, ['', 'separe-js', 'curl']),
+        pick(r, ['', 'website.home', 'studio.list']), method, route, pick(r, [200, 304, 404, 500]), pick(r, ['', 'hit', 'miss']), pick(r, ['', 'block']), pick(r, ['', 'query']), pick(r, ['', 'token:t1', 'user:u1']), pick(r, ['', 'post', 'page,post'])]
+      assert.equal(cube.length, 2 + CUBE_DIMS.length)
+      add(b.dimHour!, cube, { n, msSum: ms * n, msMax: ms * 2, bytes: n * 10, hist: histOf(r) }, sum)
+      add(b.mcp, [project, bucket, pick(r, ['query', 'get_document']), 'agent:a1', pick(r, ['ok', 'error'])], { credKind: 'agent', label: null, n, msSum: ms }, (a, x) => { a.n += x.n; a.msSum += x.msSum })
+      add(b.firewall, [project, bucket, 'cms', pick(r, ['block', 'rate_limit']), 'r1'], n, () => {})
+    }
+  }
+  return b
+}
+
+/** Hours with data: random ones over 14 months, every hour of the DST days, month and day boundaries. */
+function dataHours(r: () => number): number[] {
+  const end = Math.floor(NOW / 1000 / HOUR) * HOUR, start = end - 425 * DAY
+  const hours = new Set<number>()
+  for (let h = start; h <= end; h += HOUR) if (r() < 0.03) hours.add(h)
+  for (const d of [Date.UTC(2026, 2, 29), Date.UTC(2026, 9, 25), Date.UTC(2025, 9, 26), Date.UTC(2026, 3, 5), Date.UTC(2026, 9, 4)]) for (let i = -3; i < 27; i++) hours.add(d / 1000 + i * HOUR)
+  for (let m = 0; m < 16; m++) { const t = Date.UTC(2025, 8 + m, 1) / 1000; for (const o of [-2, -1, 0, 1]) hours.add(t + o * HOUR) }
+  for (let i = 0; i < 6; i++) hours.add(end - i * HOUR)
+  return [...hours].filter((h) => h <= end).sort((a, b) => a - b)
+}
+
+/** The ranges compared: presets, calendar ranges in several zones, random custom ranges and boundary cases. */
+function ranges(r: () => number): Range[] {
+  const out: Range[] = []
+  for (const range of ['6h', '24h', '7d', '30d', '90d', '1y']) out.push(parseRange({ range }, NOW))
+  // The day after a DST change (Europe, North America, Lord Howe's half hour), a first of the month, now.
+  const nows = [NOW, Date.UTC(2026, 2, 30, 12), Date.UTC(2026, 10, 2, 3, 30), Date.UTC(2026, 3, 6, 18), Date.UTC(2026, 9, 1, 0, 0, 0, 1)]
+  const zones = ['UTC', 'Europe/Bratislava', 'Asia/Kolkata', 'America/St_Johns', 'Australia/Lord_Howe', 'America/Los_Angeles']
+  for (const [i, tz] of zones.entries()) {
+    for (const [j, now] of nows.entries()) {
+      if ((i + j) % 2) continue
+      for (const range of ['yesterday', 'thisMonth', 'lastMonth', '1y']) out.push(parseRange({ range, tz, compare: 'previous' }, now))
+    }
+  }
+  const lo = NOW - 430 * DAY * 1000
+  for (let i = 0; i < 24; i++) {
+    const from = lo + Math.floor(r() * 430 * DAY * 1000)
+    out.push({ from, to: Math.min(from + 1 + Math.floor(r() * (i % 3 ? 120 : 400) * DAY * 1000), from + 400 * DAY * 1000) })
+  }
+  const m = Date.UTC(2026, 4, 1), d = Date.UTC(2026, 6, 14)
+  out.push({ from: m, to: Date.UTC(2026, 7, 1) }, { from: m - 1, to: Date.UTC(2026, 7, 1) + 1 }, { from: m + 1, to: Date.UTC(2026, 7, 1) - 1 }, { from: d, to: d + DAY * 1000 }, { from: d + 1800_000, to: d + 3 * DAY * 1000 - 1800_000 },
+    { from: NOW - 400 * DAY * 1000, to: NOW }, { from: NOW - 800 * DAY * 1000, to: NOW - 400 * DAY * 1000 })
+  return out
+}
+
+const FILTERS: Filter[] = [
+  { project: null, scope: null }, { project: 'p1', scope: null }, { project: 'p2', scope: ['production'] },
+  { project: null, scope: null, dataset: 'staging', group: 'query', actorKind: 'token' },
+]
+const CUBE_FILTERS: Filter[] = [FILTERS[0], FILTERS[2], { project: null, scope: null, dims: { source: { in: ['website'], not: [] }, status: { in: ['error'], not: [] } } },
+  { project: 'p1', scope: null, dims: { tag: { in: ['website.*'], not: [] }, origin: { in: [], not: [''] } } }]
+
+/** Every tiered read (and the instance reads that changed plan) of one store, for one range. */
+function reads(s: AnalyticsStore, r: Range) {
+  const out: Record<string, unknown> = {}
+  for (const [i, f] of FILTERS.entries()) {
+    out[`totals ${i}`] = s.totals(f, r, 'rollup_hour')
+    for (const by of ['grp', 'principal', 'dataset', 'project'] as const) out[`breakdown ${by} ${i}`] = s.breakdown(f, r, 'rollup_hour', by)
+    out[`routes ${i}`] = s.routes(f, r, 'hour')
+    out[`queries ${i}`] = s.queries(f, r, {}, 'hour').map((q) => ({ ...q, firstSeen: null, lastSeen: null }))
+    out[`mcp ${i}`] = s.mcp(f, r, 3600)
+    out[`firewall ${i}`] = s.firewall(f, r)
+  }
+  for (const [i, f] of CUBE_FILTERS.entries()) {
+    out[`cube totals ${i}`] = s.cubeTotals(f, r, 'dim_hour')
+    for (const by of [['source'], ['types'], ['project', 'route'], ['origin', 'status']] as const) out[`cube ${by.join(',')} ${i}`] = s.cubeGroup(f, r, 'dim_hour', [...by] as any).map((x) => ({ key: x.key, metrics: x.metrics, hist: encode(x.hist), raw: x.raw }))
+    out[`cube top ${i}`] = s.cubeGroup(f, r, 'dim_hour', ['client'], { limit: 2 }).map((x) => ({ key: x.key, metrics: x.metrics }))
+  }
+  return out
+}
+
+/** Equal, except for latency sums: a sum of sums of real numbers can differ in the last bit, then by one rounding unit (0.01 ms). */
+function same(a: unknown, b: unknown, path: string) {
+  if (typeof a === 'number' && typeof b === 'number' && /(avgMs|totalMs|ms_sum|msSum)$/.test(path)) { assert.ok(Math.abs(a - b) <= 0.0100001 + Math.abs(a) * 1e-12, `${path}: ${a} vs ${b}`); return }
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    assert.equal(Array.isArray(a), Array.isArray(b), path)
+    const ka = Object.keys(a), kb = Object.keys(b)
+    assert.deepEqual(ka, kb, path)
+    for (const k of ka) same((a as any)[k], (b as any)[k], `${path}.${k}`)
+    return
+  }
+  assert.deepEqual(a, b, path)
+}
+
+test('parity: day and month rows give the results of the hourly rows (backfill, late writes, retention cut)', () => {
+  const r = rng(508)
+  const tiered = new AnalyticsStore(':memory:'), hourly = new AnalyticsStore(':memory:')
+  const hours = dataHours(r)
+  for (let i = 0; i < hours.length; i += 400) { const b = batchFor(r, hours.slice(i, i + 400)); tiered.write(b); hourly.write(b) }
+  const rs = ranges(r)
+  const compare = (label: string, every = 1) => {
+    let n = 0
+    for (const [i, range] of rs.entries()) {
+      if (i % every) continue
+      const parts = (x: Range & { compare?: Range }) => [x, ...(x.compare ? [x.compare] : []), { from: x.from - (x.to - x.from), to: x.from }]
+      for (const x of parts(range)) { same(reads(tiered, x), reads(hourly, x), `${label} ${new Date(x.from).toISOString()}..${new Date(x.to).toISOString()}`); n++ }
+    }
+    return n
+  }
+  assert.equal(hourly.tiersUntil(), null)
+
+  // A backfill in progress: the watermark somewhere in the history.
+  assert.equal(tiered.rollUp(NOW, 24 * 100), false)
+  assert.ok(tiered.tiersUntil()! < NOW / 1000 - 200 * DAY)
+  compare('backfill', 4)
+  while (!tiered.rollUp(NOW)) { /* the rest of the history */ }
+  assert.equal(tiered.tiersUntil(), Math.floor(NOW / 1000 / HOUR) * HOUR)
+  const rows = (t: string) => Number((tiered.db.prepare(`SELECT count(*) n FROM ${t}`).get() as { n: number }).n)
+  assert.ok(rows('dim_month') > 0 && rows('dim_day') > rows('dim_month') && rows('rollup_month') > 0 && rows('query_day') > 0 && rows('route_month') > 0)
+  const compared = compare('rolled up')
+  assert.ok(compared > 120, `${compared} ranges`)
+
+  // Late writes: hours before the watermark (a late flush, a generated history) add themselves to the day and month rows.
+  const late = batchFor(r, [hours[3], hours[Math.floor(hours.length / 2)], Math.floor(NOW / 1000 / HOUR) * HOUR - HOUR, Math.floor(NOW / 1000 / HOUR) * HOUR - 410 * DAY])
+  tiered.write(late); hourly.write(late)
+  assert.equal(tiered.getMeta('tiers_late'), '1')
+  compare('late writes', 4)
+
+  // Retention: the hourly rows before the cut go, the day and month the cut falls in are rebuilt from what is left.
+  const cutOf = (now: number) => Math.ceil((now / 1000 - 400 * DAY) / HOUR) * HOUR
+  for (const [i, now] of [NOW + 20 * DAY * 1000, NOW + 20 * DAY * 1000 + 600_000, NOW + 21 * DAY * 1000 + 3 * HOUR * 1000].entries()) {
+    if (i === 1) {
+      // The same hour of the cut as the last run, but a write of hours just before the cut (in the day and the month
+      // the cut falls in) since: the next run must still rebuild them.
+      assert.equal(cutOf(now), cutOf(NOW + 20 * DAY * 1000))
+      const old = batchFor(r, [cutOf(now) - 5 * HOUR, cutOf(now) - 3 * DAY])
+      tiered.write(old); hourly.write(old)
+    }
+    const opts = { now, rawDays: () => 7, minuteDays: 30, hourDays: 400, minuteStatsHours: 48 }
+    tiered.compact(opts); hourly.compact(opts)
+    compare(`compacted at ${new Date(now).toISOString()}`, 4)
+  }
+  assert.equal(tiered.getMeta('tiers_late'), null)
+  const cut = Math.ceil((NOW / 1000 + 21 * DAY + 3 * HOUR - 400 * DAY) / HOUR) * HOUR
+  assert.equal(Number((tiered.db.prepare('SELECT count(*) n FROM rollup_day WHERE bucket < ?').get(Math.floor(cut / DAY) * DAY) as { n: number }).n), 0, 'days before the cut are gone')
+
+  // A project's data goes from every resolution.
+  tiered.purge('p1')
+  for (const t of ['rollup_day', 'rollup_month', 'dim_day', 'dim_month', 'route_month', 'query_day']) assert.equal(Number((tiered.db.prepare(`SELECT count(*) n FROM ${t} WHERE project = 'p1'`).get() as { n: number }).n), 0, t)
+  tiered.close(); hourly.close()
+})
+
+test('roll-up: a new file starts its watermark at the current hour, one call catches up, nothing to roll is cheap', () => {
+  const s = new AnalyticsStore(':memory:')
+  assert.equal(s.rollUp(NOW), true)
+  assert.equal(s.tiersUntil(), Math.floor(NOW / 1000 / HOUR) * HOUR)
+  // The next hour: the hour that ended is rolled up.
+  const hour = Math.floor(NOW / 1000 / HOUR) * HOUR
+  s.write(batchFor(rng(1), [hour]))
+  assert.equal(Number((s.db.prepare('SELECT count(*) n FROM rollup_day').get() as { n: number }).n), 0, 'the current hour is not rolled up yet')
+  assert.equal(s.rollUp(NOW + HOUR * 1000), true)
+  assert.ok(Number((s.db.prepare('SELECT count(*) n FROM rollup_day').get() as { n: number }).n) > 0)
+  assert.equal(s.tiersUntil(), hour + HOUR)
+  assert.equal(s.rollUp(NOW + HOUR * 1000), true, 'nothing left')
+  s.close()
+})

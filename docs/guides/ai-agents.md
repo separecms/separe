@@ -1,0 +1,544 @@
+---
+updated: 2026-12-08
+---
+
+# Agent policies, AI actions and Tasks
+
+Agents in Separe write **drafts**, and a person reviews and publishes them. This page covers what happens after an agent is connected: what it may do, which calls wait for a person, and where people decide them.
+
+To connect an agent first, read [Connect an agent](../getting-started/connect-an-agent.md). Roles and tokens are on [Access control](access-control.md). Every MCP tool is in the [MCP tools reference](../reference/mcp-tools.md).
+
+**On this page**
+
+- [Managing everything with agents](#managing-everything-with-agents)
+  - [One agent for all your projects](#one-agent-for-all-your-projects)
+  - [Let an agent create a project](#let-an-agent-create-a-project)
+  - [Agent policies](#agent-policies)
+  - [Permission recipes](#permission-recipes)
+  - [Approvals](#approvals)
+- [AI actions](#ai-actions)
+  - [LLM provider configuration](#llm-provider-configuration)
+- [Tasks](#tasks)
+- [Activity feed](#activity-feed)
+- [Rate limits and type scopes](#rate-limits-and-type-scopes)
+- [Security notes](#security-notes)
+- [Example prompts](#example-prompts)
+- [Configuration reference](#configuration-reference)
+
+## Managing everything with agents
+
+Agents can do over MCP what a person does in the Studio: create projects, define the schema, write and publish content, upload media, invite members, create roles and tokens, configure plugins, take and restore snapshots, and read the activity log.
+
+- **Settings** use two core tools: `get_settings` and `update_settings`. That covers the project, sites, languages and URLs, redirects, history, the activity log, translation, analytics and email.
+- **Toolsets** list more tools: every tool is in exactly one toolset (`content`, `pages`, `data`, `releases`, `media`, `schema`, `i18n`, `collaboration`, `forms`, `automations`, `email`, `analytics`, `ai`, `admin`, `instance`, `organizations`, or a plugin's name). Add them to the MCP URL, as in `?toolsets=core,releases`. A name that is not a toolset lists nothing; the server instructions and `get_project_context` say so ([Toolsets](../reference/mcp-tools.md#toolsets)).
+- **Tools outside the loaded toolsets** run through the core tool `call_tool { name, arguments }`. Clients such as Claude Code call only listed tools. With `call_tool` they reach every tool the credential may use, under the same permissions, policy and approvals. `describe: true` returns the tool's input schema without running it ([call_tool](../reference/mcp-tools/core-tools.md#call_tool)).
+- **Everything without a dedicated tool** goes through `call_api`, which runs one HTTP route as the agent. That covers members, invitations, roles, datasets, CORS, webhooks, plugins, backups and the activity log. `describe_api { filter }` lists the routes and `describe_api { route }` gives one route's request body.
+- **The Studio assistant and custom agents** get a limited `call_api`: it reads every route they may read, and writes only in the policy groups of their toolsets. Another write answers `403 route_not_in_toolsets` ([AI assistant](ai-assistant.md#the-http-api), [Custom agents](custom-agents.md)).
+
+The [MCP tools reference](../reference/mcp-tools.md#tools-by-toolset) lists every tool. The [coverage matrix](../reference/mcp-tools/policies.md#coverage-matrix) shows what stays human-only: approving requests, OAuth consent, personal tokens, owner and instance-admin grants, deleting projects and users, and your account.
+
+**Skills** give a connected agent the procedure for each area, with the dry runs and confirmations it must not skip. The server skills (`separe-content-ops`, `separe-admin`, `separe-i18n`, `separe-media` and `separe-automations`) are served over MCP, with nothing to install ([Connect an agent: the skills](../getting-started/connect-an-agent.md#the-skills)).
+
+Rules for these calls:
+
+- They need the matching permission. Most need `admin`.
+- The credential's agent policy decides which of them wait for a person. A `call_api` call counts in the group of its route.
+- Every write call is in the [activity log](activity.md#bulk-writes-and-mcp-calls) (**Activity**, **Via is MCP**).
+- Destructive calls need `confirm: true`. Run them with `dryRun: true` first.
+
+### One agent for all your projects
+
+Connect once per Separe server with your account:
+
+```bash
+npx separe mcp configure --url https://cms.example.com
+```
+
+On the consent screen choose **All my projects** (every organization, including projects and organizations you join later) or **Choose organizations and projects**. Read and drafts are preselected. Tick publishing or admin yourself.
+
+The agent starts with `list_projects` and `get_project_context`, and passes `project` to every project tool. In each project it gets your current role there, narrowed by the connection, so it never does more than you could.
+
+In a website repository, give the connection a default project instead: `--scope project` reads `projectId` from `separe.config.*` ([Connect an agent: a repository's default project](../getting-started/connect-an-agent.md#2-a-repositorys-default-project)).
+
+A client without OAuth uses a personal agent token with the same choices:
+
+1. Open **Account › Connections › New agent token** (`/admin/account/connections`).
+2. Choose **All my projects**, or organizations with all or some of their projects.
+3. Choose the permissions: **At most these** (read and drafts by default), or **Same as my role in each project**.
+4. Choose an expiry and an agent policy.
+5. An instance admin whose token reaches the whole server (all projects) confirms it is them first, and every instance admin gets an email notice. The same goes for an OAuth connection an instance admin gives every project.
+6. Copy the `tsu_…` secret (shown once), or the ready Claude Code command:
+
+   ```bash
+   claude mcp add --transport http separe https://cms.example.com/mcp \
+     --header "Authorization: Bearer tsu_..."
+   ```
+
+Over the API the same choice is `organizations`:
+
+```http
+POST /v1/auth/agent-tokens
+Content-Type: application/json
+
+{
+  "label": "Laptop",
+  "organizations": [
+    { "id": "org_agency" },
+    { "id": "org_client", "projects": ["k3f9a2b1"], "permissions": ["content:read"] }
+  ]
+}
+```
+
+- Leave `organizations` out (or send `"*"`) for every organization of yours, now and later. An instance admin's token without it has the instance scope.
+- Each part names an organization, optionally its `projects` and a `permissions` cap there.
+- A part with `projects` is limited to those projects. Its organization reads show those projects only, and organization-wide settings and changes answer `403 limited_to_projects`. An instance-wide connection with such a part does not act at the server.
+- A dataset or type scope holds above the project too: the organization's overview counts what the connection reads, and the organization's activity log leaves out the events of a project the connection is scoped in.
+- `projects: [ids]` alone is a shortcut: one part per organization of those projects.
+- The organization's administrators can revoke the token there, or turn off personal agent access ([Organizations: connections](organizations.md#connections)).
+
+Your connections act as you after a session ends, so Separe guards them with your account:
+
+- **An email for each new one.** Every new personal agent token and connected app sends you a security notice. One you did not make means someone used your account.
+- **Recovery ends them.** A password reset, **Sign out everywhere** and a password change (unless you untick it) revoke every token and connected app. Connect your agents again afterwards ([Security: Account recovery](../self-hosting/security.md#account-recovery)).
+
+#### Datasets per project
+
+Under **Datasets › Choose datasets per project**, tick the datasets the agent may use in each project. For example, `staging` in one site and `production` in another. A project with every dataset ticked is not limited, and neither are projects you join later.
+
+Over the API, `datasets` is a map of dataset names per project:
+
+```http
+POST /v1/auth/agent-tokens
+Content-Type: application/json
+
+{ "label": "Staging bot", "datasets": { "k3f9a2b1": ["staging"], "*": ["production"] } }
+```
+
+- `"*"` is the list for every project the map does not name.
+- `null` means every dataset.
+- The token stores the named projects as `projectDatasets` and the `"*"` list as `datasets`.
+- `PATCH` with `projectDatasets` changes only the per-project map.
+- `list_projects` and `get_project_context` show the datasets the agent may use in each project.
+
+From a terminal on the server:
+
+```bash
+npx separe-server tokens create --personal --email you@example.com \
+  --datasets k3f9a2b1=staging --datasets production
+```
+
+#### Resources and prompts in every project
+
+A credential that reaches several projects sees these resources of each project in `resources/list`:
+
+- `separe://<project>/schema`;
+- `separe://<project>/llms.txt`;
+- the recently edited documents, as `separe://<project>/doc/<id>`.
+
+The list is paginated: follow `nextCursor`. Prompts take an optional `project` argument. See [Resources and prompts](../reference/mcp-tools/connecting.md#resources-and-prompts).
+
+### Let an agent create a project
+
+Your account connection acts as you. When you are an administrator or developer of an [organization](organizations.md), or an instance admin, a connection with the `admin` permission also reaches `create_project` in that organization. Tick **admin** on the consent screen, or choose **Same as my role** on a token.
+
+- An organization token (`tsg_…`) does the same without a person.
+- An instance admin's connection to **All my projects** (the instance scope) also reaches the user tools.
+- The Studio's **New project** screen shows the same steps in its card **Let an agent create it** ([details](projects.md#let-an-agent-create-the-project)).
+
+A new project is a name, and optionally the name of its first dataset. It starts empty: there are no predefined website types. The agent decides the rest from the website itself, with the usual tools:
+
+1. **The project.** `create_project` with the name. Its result's `hint` lists the next steps.
+   - The project tools (`get_schema`, `upsert_type` and the rest) appear on the **next** `tools/list`. A client of protocol `2026-07-28` that listens for `toolsListChanged` is told ([Change notifications](../reference/mcp-tools/connecting.md#change-notifications)). In the handshake revisions the endpoint has no stream to the client and declares `listChanged: false`.
+   - Such a client keeps the list from when it connected and does not see them on its own. The agent calls `tools/list` again, or you reconnect the MCP server (in Claude Code: `/mcp`, then reconnect).
+2. **The content model**, for each kind of page or entry the website's templates render. A new project's schema is edited live (owner `live`).
+   - With the website's repository at hand, the agent writes `defineType` code in its `separe.config.ts` and runs `separe schema diff` and `separe schema deploy` ([Content modeling](content-modeling/deploying.md#deploying-the-schema)). The first deploy makes the schema managed in code; no `--takeover` is needed while nothing was modeled live.
+   - Without a repository, the agent calls `upsert_type` for each type. `get_schema { format: "field-types" }` lists the field types. `call_api` `PUT /v1/projects/<project>/schema` sets many types at once (`confirm: true`, dry run first).
+3. **The website's forms**, with the fields its form elements have: `defineForm` in the site's schema, or `create_form` on a live schema. Submissions stay private to the team.
+4. **The website.** `call_api` `POST …/cors` for its origin, `update_settings` (`project`, `settings.preview`) for the draft preview URL, and `create_token` for its read token.
+5. **Languages, datasets and the team.** `update_settings` (section `i18n`) for languages. `call_api` (`…/datasets`, `…/members`) for more datasets and the team.
+6. **What is left.** `get_project_context`: `setup` shows the progress and the next step; `setup: true` returns the whole checklist (website, team, email and backups).
+
+For example:
+
+```text
+Create a project "Bakery" with the languages English and Czech and a post
+and author schema. Upload this file as the hero image and write three posts.
+Invite anna@bakery.test as editor. Create a read-only token for the website
+and a revalidation webhook, then take a snapshot.
+```
+
+### Agent policies
+
+What an agent may do at all is its role (or permissions) and its datasets. The **agent policy** only says which tools **wait for a person's approval** before they run.
+
+Every agent credential can have one: a project token, OAuth connection, personal token or organization token. Edit it here:
+
+- **Project tokens and one-project OAuth connections:** **Settings › API › Connections › Agent permissions**.
+- **Your personal tokens and multi-project connections:** **Account › Connections**.
+- **Organization tokens:** **Organization settings › Tokens** ([organization tokens](organizations.md#require-approval-on-organization-tokens)). Their calls wait in the Tasks of the project they act in.
+
+A policy looks like this:
+
+```json
+{ "requireApproval": ["content.publish", "admin.members"] }
+```
+
+Each entry of `requireApproval` is one of:
+
+- **A tool name**, such as `delete_dataset`: that tool.
+- **A tool group**, such as `content.publish`: the group's tools. `admin` covers every `admin.*` group, and `plugins` both plugin groups.
+- **`writes`**: every tool that changes something (not annotated read-only).
+- **`*`**: every tool.
+
+Orientation tools (group `context`) and dry runs never wait. The group names are listed in [MCP tools: agent policies](../reference/mcp-tools/policies.md#agent-policies).
+
+`call_api` is judged by the group of the route it calls. With `["admin.members"]`, adding a member through `call_api` waits for a person too.
+
+#### Presets
+
+**Ask before publishing**
+
+```json
+{ "requireApproval": ["content.publish"] }
+```
+
+- Publishing, unpublishing and deleting documents wait for a person, whichever tool does it: `publish`, `run_document_actions`, `mutate` on published documents, a restore from the Trash, an import as published, or the same routes through `call_api`.
+- When the agent may publish, these wait too, because they change published documents: moves in a page tree (`move_page`, `sync_page_structure`), term writes (`upsert_terms`, and `move_page` on a term) and the embed refresh (`call_api` `POST /v1/projects/<project>/embeds/refresh`). An agent that cannot publish changes drafts only and does not wait for them.
+- `update_assets`, and `PATCH …/assets/:dataset/:id` through `call_api`, always wait. Asset metadata has no draft and is live at once. A policy that names `media` holds them too.
+- Plugin tools that may write wait when the agent may publish: their writes can reach published content. Plugin tools with a read permission never wait.
+
+**Ask before admin changes**
+
+```json
+{ "requireApproval": ["writes:admin", "writes:instance", "writes:organizations", "ops.copy", "restore_snapshot"] }
+```
+
+- Changes to members, tokens, datasets, the organization and the instance wait for a person. So do copies to another server and snapshot restores.
+- Reading these areas (`get_settings` with scope `instance`, `list_activity`) runs at once.
+
+**Ask before every change**
+
+```json
+{ "requireApproval": ["writes"] }
+```
+
+- Every tool that changes something waits, plugin tools that may write included. Reading needs no approval.
+
+An entry `writes:<group>` holds only the tools of that group that change something, for example `["writes:admin.members"]`. The group's read-only tools run without approval. A plain group name holds its reads too.
+
+In the Studio, the editor offers **Never ask** and the presets, a switch **Ask before every change**, and a switch per tool group. A group that a preset already covers shows why and is fixed until you choose another preset.
+
+A policy with any other field is refused (`400 bad_request`, "Unknown policy fields"). For a read-only agent, give it the `viewer` role instead.
+
+#### Tokens with a policy write over MCP only
+
+A token that carries an agent policy can read through the HTTP API, but it cannot write there. Approvals exist only on MCP, so the HTTP API would skip them.
+
+- **Allowed over HTTP:** `GET`, `HEAD`, `OPTIONS`, and the read-only `POST …/data/query/:dataset` and `POST …/data/validate/:dataset`.
+- **Refused over HTTP:** every other request, with `403 agent_policy_requires_mcp`. This covers project tokens and organization tokens.
+- **What to do:** write over MCP. `call_api` reaches the same routes, and the policy applies there. Or remove the policy from the token.
+
+The same holds for a token linked to a [custom agent](custom-agents.md), whatever its own policy: the agent's approvals and tools apply on MCP only.
+
+OAuth grants for the HTTP API (`separe login`) with a policy are refused on every route, reads included.
+
+#### Policies of tokens that agents create
+
+- Agents can set policies for other tokens with `create_token` and `update_token`.
+- The token always keeps the agent's own approvals. What waits for the agent also waits for the token it creates or edits.
+- A credential cannot change its own policy (`403 self_modification`).
+
+**Where a token comes from.** Every token records its `origin`: the person, or the agent credential (API token, personal token, OAuth app), that created it. It is `null` when unknown. **Settings › API › Tokens** shows the role and the creator of each token. Agents read a token's role, origin and approvals with `list_tokens { id }`, or over HTTP:
+
+```http
+GET /v1/projects/:pid/tokens/:id
+```
+
+### Retiring projects
+
+An agent with `admin` can archive a project it no longer needs, instead of deleting it:
+
+1. `set_project_archived` with `archived: true` and `dryRun: true` lists what changes.
+2. `set_project_archived` with `archived: true` and `confirm: true` archives it.
+
+Archived projects are read-only and hidden from project lists. `list_projects` with `archived: "include"` shows them. `set_project_archived` with `archived: false` brings one back. Details in [Access control](access-control.md#archiving-a-project).
+
+### Permission recipes
+
+- **Content writer**: a project token or OAuth, role `contributor`, optionally with `types: { write: ["post", "category"] }`. No policy: it cannot publish.
+- **Writer that publishes**: a project token, role `editor`, policy **Ask before publishing**.
+- **Read-only analyst**: a personal token for all projects, permissions `content:read` and `analytics:read`. No policy.
+- **Full admin with approvals**: a personal token or OAuth with `admin`, same as your role, policy **Ask before admin changes**.
+- **Publishing bot for one dataset**: a project token, role `editor`, datasets `staging`. No policy.
+- **Site builder in CI**: a project token, role `developer`. Optional policy `["schema"]` to check schema changes first.
+
+### Approvals
+
+A call to a tool the policy covers does not run. It waits for a person, and the agent gets `status: "approval_required"`. A project's calls wait in **Tasks › Requests**; calls that act on no project wait in **Organization settings › Approvals** or **Server admin › Approvals**.
+
+The request card, who decides, the email, dry runs and what the agent sees are on [Approvals](approvals.md).
+
+## AI actions
+
+AI actions run on the Separe server with your LLM provider.
+
+- The model's output is constrained to a JSON Schema built from the content model.
+- The output is **validated by the schema engine**, with one automatic retry that shows the model the validation errors.
+- It is written with the normal draft actions. Output **never** goes to published content.
+
+### Run an AI action
+
+**In the Studio:**
+
+- Every field has a ✨ button: **Generate**, **Improve writing**, **Shorten**, **Custom instruction**, **Translate to…** and **Generate alt text**.
+- The editor header has a document menu: **Fill empty fields**, **Write summary**, **SEO title & description** and **Translate document to…**.
+- The result opens as a diff. **Accept** (⌘↵) writes exactly what you saw to the draft. **Reject** drops it. **Regenerate** asks again.
+
+**Over MCP**, use `run_agent_action`.
+
+**Over HTTP**, with `SEPARE` (the server's address), `PROJECT` (the project id) and `TOKEN` set:
+
+```bash
+curl -X POST "$SEPARE/p/$PROJECT/v1/agent/action/production" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "action": "translate", "documentId": "hello-world", "from": "en", "to": ["de", "fr"] }'
+```
+
+### Actions
+
+- **`generate`** with `{type, instruction}`: writes a new draft.
+- **`generate`** with `{documentId, instruction?, paths?}`: writes the given fields, or all empty fields.
+- **`transform`** with `{documentId, paths, instruction}`: rewrites fields ("shorten", "more formal", …).
+- **`translate`** with `{documentId, to: ["de"], from?, paths?, protectedPhrases?}`: writes `field.<locale>` for localized fields. For types with `i18n: "document"`, it writes a linked translation draft (`_lang`, `_translationOf`).
+- **`summarize`** with `{documentId, paths?, maxLength?}`: writes `excerpt`, `summary` or `description`.
+- **`seo`** with `{documentId, paths?}`: writes `seo.metaTitle` and `seo.metaDescription`, or the paths given.
+- **`altText`** with `{documentId, path}`: writes the image field's `alt` sub-field, from the image itself.
+- **`altText`** with `{assetId}`: writes nothing and returns a suggestion.
+
+What actions can write:
+
+- Agents can write text-like fields, numbers, booleans, dates, slugs, Portable Text (as Markdown), string arrays, and objects made of those. References and assets are never generated.
+- Paths look like `title`, `seo.metaDescription` or `title.en`. Localized fields without a locale use `locale`, which defaults to the project's default locale.
+- Every action accepts `dryRun: true`. It returns the proposed patch and a before/after list without writing.
+
+### Who may use them
+
+- The project must have AI on. An instance admin turns it on per project.
+- The caller needs `ai:use`. Members whose role is in the project's AI roles have it (default owners and admins), tokens given `ai:use` have it, and instance admins have it everywhere.
+- Writes still need `content:write`.
+
+A project can also have its own models and a budget per day, week or month. Every call is in the project's AI log. See [Server AI: Projects](ai/projects.md#projects).
+
+### LLM provider configuration
+
+An instance admin sets the server's LLM in **Server admin › AI**, without a restart. There are no environment variables for it. Agents use `update_settings` with `scope: "instance"` and section `ai`. See [Server AI](ai.md). It sets:
+
+- the providers: Anthropic, OpenAI, OpenRouter, or any OpenAI-compatible endpoint such as a local Ollama or a gateway;
+- the main model;
+- fallbacks, tried in order when a provider fails;
+- which models accept images;
+- prices for cost reporting;
+- **Test connection** per model.
+
+What to know:
+
+- Without a saved setting, AI actions return `409 llm_not_configured`.
+- A model takes any model id of its provider, such as `claude-opus-5-5` for harder work or `claude-haiku-5-5` for cheaper runs.
+- A custom OpenAI-compatible endpoint works with vLLM, Ollama, LM Studio and others.
+
+The Anthropic provider calls the Messages API with structured outputs (`output_config.format`). It handles refusals (`422 agent_refused`), truncation and transient errors (retries with `retry-after`). Images for alt text are resized to at most 1024 px before they are sent.
+
+## Tasks
+
+**Tasks** is one queue for everything that waits for a person: drafts agents wrote, tool calls an agent policy holds, calls and proposals of custom agents' runs, approval steps of automations, and schedules that failed. It is in the sidebar while something waits for you. The sidebar entry counts the open tasks you may decide.
+
+### The tabs
+
+- **Agent drafts** (kind `draft_review`): a draft written by a token or OAuth connection, directly or through `run_agent_action`. Each shows the agent, when it changed, which fields differ from the published version, validation errors, and whether a person has edited it since.
+  - **Approve** publishes the draft (`content:publish`). Invalid drafts cannot be approved.
+  - **Reject** discards the draft (`content:write`). A never-published document disappears, and history keeps a copy.
+- **Requests** (kind `tool_call`): a tool call the agent's policy holds for approval, with its arguments ([Approvals](#approvals)).
+  - **Approve** runs the call as the agent. A person who may run the tool decides.
+  - **Reject** drops the call.
+- **Automations** (kind `automation_step`, when the automations module is on): an `approval` step of an automation run ([Automations: approvals](automations/flows.md#approvals-waiting-for-a-person)).
+  - **Approve**: the run continues with `approved`.
+  - **Reject**: the run continues with `rejected`.
+- **Failed schedules** (kind `schedule_failed`): a scheduled publish or unpublish of one document that could not run, for example because the draft no longer validates. It shows the error and who scheduled it. **Scheduled by me** lists your own: this is where you learn that your schedule failed. A [`schedule.failed` webhook](webhooks.md#events) fires too.
+  - **Cancel schedule** (reject) cancels it.
+  - To run it again, fix the document and move the schedule in the [calendar](calendar.md), or schedule it again from the document. The task closes when the schedule is pending again or cancelled.
+
+- **AI agents** (kinds `ai_call` and `ai_proposal`, with the [agents module](custom-agents.md)): a call of a custom agent's background run that waits for a person (`ai_call`: the fixed floor, such as a delete, or the agent's `requireApproval`), and a change an agent with autonomy `suggest` proposed (`ai_proposal`).
+  - **Approve** an `ai_call`: the run runs that one call, once, with exactly the arguments shown. **Reject**: the run goes on without it; your comment reaches the agent. You need every permission the call needs, in its dataset and for its type ([Who may approve](custom-agents.md#autonomy-and-approvals)).
+  - **Approve** an `ai_proposal`: it is applied to the draft. **Reject** discards it.
+  - A schema change (`details.view.kind` is `"schema"`) shows its diff and impact instead. **Approve** applies it like **Apply** in the [assistant](ai-assistant.md#what-apply-does): `schema:write` on every type, `admin` for a rename. When documents would no longer validate, approve with `input: { "force": true }` (the Studio's **Apply anyway**).
+
+### Who may decide
+
+- **Agent drafts:** `content:publish` on the dataset approves, `content:write` rejects. Publishing or discarding the draft anywhere else (editor, API, CLI) also closes the task.
+- **Requests:** only a person signed in to the Studio, with the permission the tool needs, in the dataset and the document type the call names. Agents and API tokens get `403 human_required`. The agent that asked may `cancel` its own request.
+
+Who sees a request:
+
+- People who read its dataset (the call's `dataset`, else the project's default dataset). Others do not get it in the list, and `404` for its id.
+- Its arguments, summary and result only for readers of the document type it names (private content included), or, when it names no type, for people whose role reads every type. Everyone else gets the tool name and `details.hidden: true`.
+- An agent sees only its own requests.
+- **Automation steps:** the step's assignees, owners and admins. An agent credential only when the step sets `allowAgents`. Otherwise it gets `403 approval_needs_person`.
+- **Failed schedules:** anyone with `content:publish` on the document's type cancels one. Everyone who reads the document sees it.
+
+A request or automation step is decided once. A second decision gets `409 task_closed`.
+
+### Tasks over HTTP, MCP, SDK and CLI
+
+Over HTTP ([Tasks routes](../reference/http-api/automations-and-webhooks.md#tasks)):
+
+```bash
+# Open agent drafts in production.
+curl "$SEPARE/v1/projects/$PROJECT/tasks?kind=draft_review&dataset=production" \
+  -H "Authorization: Bearer $TOKEN"
+
+# Approve one (publishes it).
+curl -X POST "$SEPARE/v1/projects/$PROJECT/tasks/decide" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "ids": ["review:production:hello-world"], "decision": "approve" }'
+
+# Reject several at once. Each result says whether it worked.
+curl -X POST "$SEPARE/v1/projects/$PROJECT/tasks/decide" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "ids": ["review:production:a1", "review:production:a2"], "decision": "reject" }'
+```
+
+- **MCP:** agents use `list_tasks` and `decide_task` ([MCP tools: approvals](../reference/mcp-tools/policies.md#approvals)).
+- **Scripts:** `fetch` on the same routes ([SDK: scripts](../reference/sdk/client.md#scripts-and-the-management-api)).
+- **CLI:** list and decide automation steps from a terminal:
+
+  ```bash
+  npx separe api GET tasks --query kind=automation_step --query mine=1
+  npx separe api POST tasks/decide --data '{"ids": ["step:<taskId>"], "decision": "approve"}'
+  ```
+
+### The task shape
+
+Task ids name their kind: `review:<dataset>:<documentId>`, `call:<approvalId>`, `step:<automationTaskId>`, `schedule:<id>`, and for custom agents `aicall:<id>` and `aiprop:<id>`.
+
+Every task has:
+
+- `id` and `kind`;
+- `status`: `open`, `approved`, `rejected`, `failed`, `cancelled` or `expired`;
+- `title`, `summary`, `createdAt` and `requestedBy`;
+- `document`, when it is about one;
+- `canDecide`;
+- `details`: the record of its kind.
+
+## Activity feed
+
+The Studio's **Activity** page (the sidebar's Insights section) is the activity feed.
+
+- Every write tool call of an agent is one event, with the agent's name, its MCP client and the tool.
+- The event expands to the documents it touched, with their changed fields.
+- Denied and failed attempts show their error code.
+
+To see only agents, filter it to **Via is MCP** or **Actor kind is Agents**. See [Studio: Activity](studio.md#activity) and the [Activity guide](activity.md). Drafts and requests that wait for a person are in [Tasks](#tasks).
+
+**History.** Revisions written by agents carry an agent tag (token, client, model) and show a badge in the document history.
+
+## Rate limits and type scopes
+
+Set a token's rate limit and [type scope](access-control/members.md#type-scopes) under **Settings › API › Connections › Agent permissions**, or with the API:
+
+```bash
+curl -X PATCH "$SEPARE/v1/projects/$PROJECT/tokens/<tokenId>" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "rateLimit": 60, "types": { "write": ["post", "category"] } }'
+```
+
+### Rate limits
+
+| Limit | Default |
+|---|---|
+| Project token | none, until you set one |
+| Organization or instance token | none, until you set one |
+| Agent token created in the Studio | 120 per minute |
+| OAuth connection | 120 per minute |
+| AI actions, per user or token | 30 per minute |
+| Client registrations (`POST /oauth/register`) | 20 per hour per IP |
+
+- A token's limit counts every HTTP and MCP request made with it. For an [organization token](organizations.md#rate-limits-on-organization-tokens) that is across every project it reaches.
+- Client registrations count an IPv6 network (/64) as one address.
+- Requests over the limit get `429 rate_limited` with `Retry-After`.
+- Limited responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset`.
+- A limit is a sliding window: 120/min means at most 120 requests in any 60 seconds. `Retry-After` is the time until the oldest counted request leaves the window. A refused request is not counted.
+- Limits are counted in memory per server process.
+- Each request in an MCP JSON-RPC batch counts as one request. A batch holds at most 50.
+
+### Type scopes
+
+A token's **type scope** (`types: { read, write }`) restricts which document types it reads and writes ([Type scopes](access-control/members.md#type-scopes)). The default reads every type without private content and writes every type its role allows.
+
+- `types.write` limits create, edit, publish and delete. Writes to other types return `403 type_not_allowed`.
+- `types.read` limits what it reads; a private type (form submissions, a handbook) is read only when named.
+- `create_document` only offers the writable types.
+- AI actions on other types are refused before the model is called.
+
+## Security notes
+
+- **Drafts first.** Give agents the `contributor` role (`content:write` without `content:publish`). Everything they write is a revisioned draft that a person approves in Tasks.
+- **OAuth tokens are narrow.**
+  - Access tokens (`tso_…`) expire after an hour and only work on `/mcp`. They are limited to the project, datasets and permissions approved on the consent screen, intersected with the approving user's current role.
+  - Refresh tokens (`tsr_…`) rotate on every use. Replaying an old one revokes the whole connection.
+  - Authorization codes live 60 seconds and work once. A replayed code revokes what it issued.
+  - Only SHA-256 hashes of tokens are stored.
+- **PKCE (S256) is required.**
+  - Redirect URIs must match exactly. Loopback IP literals may use any port, per RFC 8252.
+  - `state` is returned unchanged.
+  - The authorization response includes `iss` to prevent mix-up attacks.
+  - Errors for unknown clients or unregistered redirect URIs are shown as a page and never redirected.
+- **Read the consent screen.** Dynamically registered apps choose their own name. The consent screen warns about unverified apps and always shows where you will be sent back. Approve only connections you just started.
+- **Disconnect** apps under **Account › Connections** (all your connections) or **Settings › API › Connections › Connected apps** (one project). Deleting the backing token under API tokens does the same.
+- **Personal agent tokens** (`tsu_…`) only work on `/mcp` and act as you, never with more than your role in each project. They can expire, and they stop working when your account is disabled. Treat them like passwords.
+- **Agents cannot raise their own rights.**
+  - They cannot change their own policy or limits.
+  - Tokens they create stay inside their own permissions and scopes, and keep their approvals.
+  - Only people approve requests, create personal tokens or grant OAuth access.
+- **Prompt injection.** Document content is passed to the model as data, but text in your content can still influence a model. AI action output reaches drafts only and must pass validation. Review before you publish.
+- **Secrets.** The LLM key stays on the server, sealed with `SEPARE_SECRET_KEY`. It is set in [Server admin › AI](ai/operations.md#security). AI actions send the document's fields to the configured provider, and for alt text also the image.
+- **Deployment.**
+  - Set `SEPARE_PUBLIC_URL` to the public `https://` URL. It is the OAuth issuer and resource.
+  - Behind a proxy, list it in `SEPARE_TRUSTED_PROXIES` so per-IP limits use `X-Forwarded-For`.
+  - `SEPARE_OAUTH_DCR=0` turns off dynamic client registration.
+
+## Example prompts
+
+In Claude (claude.ai, Desktop or Code) with the Separe connector enabled:
+
+- "Look at the project context and tell me which documents have validation errors."
+- "Write a blog post about our spring release. Match the tone of the last three posts and leave it as a draft."
+- "Translate the post *hello-world* into German and French."
+- "Fill in the missing SEO titles and descriptions for every published post."
+- "Import these three images from the URLs and add alt text, then put them in the gallery of the *about* page."
+- "Which drafts are waiting for review, and what changed in each?"
+- "Add a `readingTime` number field to `post`, show me the impact first."
+
+Or start from a prompt template. In Claude Code they appear as slash commands, such as `/mcp__separe__write_blog_post` and `/mcp__separe__translate_document`. Other clients that support MCP prompts list them in their prompt or attachment menu.
+
+## Configuration reference
+
+The agent-related server settings:
+
+- `SEPARE_PUBLIC_URL`: the OAuth issuer and MCP resource;
+- `SEPARE_OAUTH_DCR`;
+- `SEPARE_TRUSTED_PROXIES`.
+
+The LLM is set in [Server admin › AI](#llm-provider-configuration). The default rate limits and the approval lifetime above are fixed.
+
+Defaults and details: [Configuration reference](../reference/configuration.md#environment-variables).
+
+The routes behind this page are in the HTTP API reference:
+
+- [OAuth for MCP clients](../reference/http-api/meta-and-mcp.md#oauth-for-mcp-clients);
+- [Agents and AI actions](../reference/http-api/ai.md#agents-and-ai-actions);
+- [Tasks](../reference/http-api/automations-and-webhooks.md#tasks);
+- the error codes for [agents and MCP](../reference/http-api/error-codes/ai-and-mcp.md#agents-ai-actions-and-mcp).

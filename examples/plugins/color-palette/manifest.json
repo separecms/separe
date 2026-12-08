@@ -1,0 +1,41 @@
+{
+  "manifestVersion": 1,
+  "name": "color-palette",
+  "title": "Color palette",
+  "description": "Pick colours from your brand palette instead of typing hex codes.",
+  "version": "1.4.0",
+  "author": "Jan Horecny",
+  "license": "MIT",
+  "icon": "./icon.svg",
+  "builtin": false,
+  "compatibility": {
+    "separe": ">=0.59.0 <1.0.0",
+    "pluginApi": 2,
+    "node": ">=24"
+  },
+  "category": "editing",
+  "keywords": [
+    "color",
+    "palette",
+    "brand",
+    "example"
+  ],
+  "extensionPoints": [
+    "options",
+    "validators",
+    "studio"
+  ],
+  "about": {
+    "summary": "Gives colour fields a set of brand swatches, so editors pick from your palette instead of typing hex codes, and warns when a colour is not in it.",
+    "results": [
+      "Swatches in colour fields that use the palette",
+      "A warning on colours outside the palette",
+      "The Preview tab here, with text contrast"
+    ],
+    "project": "this project's palette (the server's separe.config entry can give every project a default). A single field can still bring its own swatches in the schema."
+  },
+  "settings": [
+    {"id": "palette", "title": "Palette", "scope": "project", "description": "The swatches colour fields offer in this project. A field can still bring its own with options.palette.", "icon": "Palette", "fields": ["palette", "allowCustom"]},
+    {"id": "preview", "title": "Preview", "scope": "project", "description": "The palette as editors see it, with the contrast of text on each swatch.", "icon": "Eye", "component": "palette-preview"}
+  ]
+}

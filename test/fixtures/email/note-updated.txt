@@ -1,0 +1,18 @@
+subject: Jane Doe updated a note · Demo site
+tag: notes.updated
+to: a@example.com
+
+Jane Doe updated a note
+
+Jane Doe changed the note “Launch & "rollout" checklist” in Demo site (3 saves).
+
+“Check the images”
+
+Open the note to read it.
+
+Open the note: https://cms.example.com/admin/p/p1/production/notes/note-1
+
+--
+You receive this because you subscribe to this note in Demo site. To stop, click Unfollow on the note.
+Turn off note emails: https://cms.example.com/admin/account/notifications
+Acme Ltd · 1 Main Street · Bratislava

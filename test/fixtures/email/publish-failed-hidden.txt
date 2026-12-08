@@ -1,0 +1,15 @@
+subject: Scheduled unpublish failed: a document · Demo site
+tag: publishing.failed
+to: a@example.com
+
+A scheduled unpublish failed
+
+The scheduled unpublish of a document in Demo site did not run. The Studio shows why.
+
+Nothing was unpublished. Fix the problem, then schedule it again or unpublish it now.
+
+Open it in the Studio: https://cms.example.com/admin/p/p1/production/tasks?tab=schedules
+
+--
+You receive this because you scheduled it in Demo site.
+Turn off these emails: https://cms.example.com/admin/account/notifications

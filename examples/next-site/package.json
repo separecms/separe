@@ -1,0 +1,28 @@
+{
+  "name": "separe-next-example",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typegen": "separe typegen --queries 'lib/**/*.ts' --out lib/separe.types.ts",
+    "routes:pull": "separe routes pull --out separe.routing.json",
+    "schema:diff": "separe schema diff",
+    "schema:deploy": "separe schema deploy"
+  },
+  "dependencies": {
+    "@portabletext/react": "^4.0.0",
+    "next": "latest",
+    "react": "latest",
+    "react-dom": "latest",
+    "separe": "file:../../dist/separe",
+    "sugar-high": "2.6.4"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "latest",
+    "typescript": "^5.6.0"
+  }
+}

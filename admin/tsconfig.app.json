@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": false,
+    "noFallthroughCasesInSwitch": true,
+    "baseUrl": ".",
+    "paths": { "@/*": ["./src/*"], "@separecms/permalinks": ["../src/i18n/permalinks.ts"], "@separecms/fields": ["../src/schema/fields/shared/index.ts"], "@separecms/media-kinds": ["../src/media/kinds.ts"], "@separecms/automations": ["../src/automations/definition/types.ts"], "@separecms/groq-format": ["../src/query/format.ts"], "@separecms/embed": ["../sdk/embed.d.ts"], "@separecms/countries": ["../sdk/countries.d.ts"], "@separecms/schema-builder": ["../src/schema/builder.ts"], "@separecms/type-editor": ["../src/schema/type-editor.ts"], "@separecms/pt-diff": ["../src/content/pt-diff.ts"] }
+  },
+  "include": ["src"]
+}

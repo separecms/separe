@@ -1,0 +1,14 @@
+{
+  "image-abb71154ef8bf0f12716ef97c219b9504e1275ee": {
+    "originalFilename": "cover.png",
+    "title": "Cover image",
+    "altText": "A blue rectangle",
+    "description": "Fixture image",
+    "creditLine": "Separe tests",
+    "sha1hash": "abb71154ef8bf0f12716ef97c219b9504e1275ee"
+  },
+  "file-b45f1ca45448eecea3a443b9632eed878b67e427": {
+    "originalFilename": "brochure.pdf",
+    "title": "Brochure"
+  }
+}

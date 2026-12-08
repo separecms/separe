@@ -1,0 +1,182 @@
+# Separe with Docker Compose (TES-003). Guide: docs/self-hosting/deployment.md#docker
+# Needs Docker Engine 28+ and Docker Compose 2.24+.
+#
+#   cp .env.example .env              # then edit it (the one-command installer writes it for you: docs/self-hosting/install-script.md)
+#   docker compose up -d --build      # build from source and start on 127.0.0.1:4400
+#   docker compose logs separe        # the first-run setup token is printed here
+#   docker compose --profile tls up -d --build   # also start Caddy: HTTPS for the site address, certificates on demand
+#   docker compose --profile storage up -d   # also start Postgres and an S3-compatible server (set SEPARE_POSTGRES_PASSWORD,
+#                                            # SEPARE_S3_ROOT_PASSWORD, SEPARE_DATABASE_URL and SEPARE_S3_URL in .env first:
+#                                            # docs/self-hosting/storage.md#docker-compose-with-postgres-and-s3)
+#   docker compose --profile postgres up -d  # Postgres alone, media in the data volume (SEPARE_POSTGRES_PASSWORD and
+#                                            # SEPARE_DATABASE_URL in .env first)
+#   docker compose --profile mail up -d      # also start Mailpit (inbox on http://localhost:8025); in Server admin › Email choose
+#                                            # SMTP with host mailpit, port 1025, no TLS (docs/self-hosting/email.md)
+#
+# Use an image from your own registry instead of building: SEPARE_IMAGE=<registry>/separe:<version> docker compose up -d --no-build
+#
+# Every service drops all Linux capabilities and cannot gain new privileges; Separe and Caddy also run with a read-only
+# root filesystem. Third-party images are pinned to exact versions: update them deliberately (scripts/check-docker-context.mjs
+# refuses floating tags such as :latest or :2).
+name: separe
+
+x-logging: &logging
+  # Rotated container logs (docker compose logs still shows them). The first-run setup token is in the first lines.
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  separe:
+    image: ${SEPARE_IMAGE:-separe:local}
+    build: .
+    restart: unless-stopped
+    init: true
+    # The image starts as root and switches to node itself (TES-529); here it is node from the start, so it needs no
+    # capabilities at all. The separe-data volume takes node as its owner from the image.
+    user: "1000:1000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # The site address is a setting (Server admin › Site address, `separe site-address set`); SEPARE_PUBLIC_URL in .env, when
+      # set, wins and locks it.
+      # Separe's port is published on loopback only and reached otherwise only by Caddy on the Compose network (a
+      # private address), so Caddy's X-Forwarded-* headers are trusted; a request from anywhere else cannot set them.
+      # Set SEPARE_TRUSTED_PROXIES= (empty) in .env if you publish the port beyond loopback without a proxy.
+      SEPARE_TRUSTED_PROXIES: ${SEPARE_TRUSTED_PROXIES-private}
+      # Fixed inside the container, whatever .env says (a .env written for a source install may set other values).
+      SEPARE_HOST: 0.0.0.0
+      SEPARE_PORT: "4400"
+      SEPARE_DATA_DIR: /data
+      # Docker starts the container again when Separe exits (restart: unless-stopped), so a restore from the Studio can
+      # restart it to apply the backup (docs/self-hosting/server-backups.md#restore-from-the-studio).
+      SEPARE_SUPERVISED: docker
+    ports:
+      # Only on loopback: put a reverse proxy (the "tls" profile below, or your own) in front of it.
+      - "127.0.0.1:${SEPARE_HOST_PORT:-4400}:4400"
+    volumes:
+      - separe-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 20s
+    logging: *logging
+    # Resource limits (examples; size them for your host):
+    # mem_limit: 1g
+    # cpus: 2
+    # pids_limit: 512
+    depends_on:
+      # Only with --profile storage or postgres (required: false needs Docker Compose 2.20+).
+      postgres:
+        condition: service_healthy
+        required: false
+      s3:
+        condition: service_started
+        required: false
+
+  caddy:
+    # TLS in front of Separe: deploy/Caddyfile. Certificates (Let's Encrypt, ZeroSSL as fallback) come on demand for the
+    # names Separe approves and live in the caddy-data volume, so renewals survive restarts and upgrades. Never delete
+    # that volume: Let's Encrypt issues at most 5 certificates per name a week.
+    profiles: ["tls"]
+    image: caddy:2.11.9
+    restart: unless-stopped
+    depends_on:
+      separe:
+        condition: service_healthy
+    environment:
+      # The ACME account email (optional, recommended): Caddy's `email` global option, only when SEPARE_ACME_EMAIL is set.
+      ACME_EMAIL_OPTION: ${SEPARE_ACME_EMAIL:+email ${SEPARE_ACME_EMAIL}}
+      # Another ACME directory, e.g. Let's Encrypt staging for test installs (SEPARE_ACME_CA).
+      ACME_CA_OPTION: ${SEPARE_ACME_CA:+acme_ca ${SEPARE_ACME_CA}}
+      # The server's IPv4 address gets an IP certificate and answers clients without SNI (SEPARE_IP_CERTIFICATE=203.0.113.7);
+      # without it a placeholder site that never matches keeps the Caddyfile valid.
+      TLS_IP_SITES: ${SEPARE_IP_CERTIFICATE:-http://no-ip-certificate.invalid}
+      DEFAULT_SNI_OPTION: ${SEPARE_IP_CERTIFICATE:+default_sni ${SEPARE_IP_CERTIFICATE}}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    # Docker lets containers bind ports below 1024 without CAP_NET_BIND_SERVICE (net.ipv4.ip_unprivileged_port_start=0).
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    # mem_limit: 256m
+
+  # WS-N: a local mail catcher for development (docs/self-hosting/email.md#mailpit). Not for production.
+  mailpit:
+    profiles: ["mail"]
+    image: axllent/mailpit:v1.33.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  # P (TES-013): data in Postgres, media in S3-compatible storage. Not published on the host; Separe reaches them by name.
+  # 0.11: no fallback passwords. Without SEPARE_POSTGRES_PASSWORD and SEPARE_S3_ROOT_PASSWORD in .env both services
+  # refuse to start with a clear message (Postgres: "superuser password is not specified"; RustFS: "RUSTFS_SECRET_KEY
+  # must not be empty"). `${VAR:?}` cannot be used: Compose checks it for every profile, which would break plain
+  # `docker compose up`.
+  postgres:
+    profiles: ["storage", "postgres"]
+    image: postgres:17.11
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: separe
+      POSTGRES_PASSWORD: ${SEPARE_POSTGRES_PASSWORD:-}
+      POSTGRES_DB: separe
+      # Byte-order collation for a new database (docs/self-hosting/storage.md#collation): time ranges and sorts are
+      # several times faster than with the image's en_US.utf8, and the order is the one SQLite uses. It applies when the
+      # volume is first initialized; an existing database keeps its collation.
+      POSTGRES_INITDB_ARGS: "--lc-collate=C"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U separe -d separe"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # The entrypoint starts as root, fixes the data directory's owner and switches to the postgres user: it needs
+    # these capabilities and no others.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    shm_size: 128m
+    logging: *logging
+    # mem_limit: 1g
+
+  s3:
+    # Any S3-compatible server works (MinIO, Garage, SeaweedFS); RustFS is used because the minio/minio image
+    # could not be pulled from Docker Hub when this was written.
+    profiles: ["storage"]
+    image: rustfs/rustfs:1.0.5
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: separe
+      RUSTFS_SECRET_KEY: ${SEPARE_S3_ROOT_PASSWORD:-}
+    volumes:
+      - s3-data:/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    # mem_limit: 1g
+
+volumes:
+  separe-data:
+  postgres-data:
+  s3-data:
+  caddy-data:
+  caddy-config:

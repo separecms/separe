@@ -1,0 +1,82 @@
+---
+updated: 2026-12-08
+---
+
+# Error codes: taxonomies, the calendar, corrections, feeds and templates
+
+The error codes of taxonomies, the publishing calendar, corrections, feeds and templates.
+
+Every code, with the page it is on, is listed on [Error codes](../error-codes.md). Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../../http-api.md) page.
+
+**On this page**
+
+- [Taxonomy error codes](#taxonomy-error-codes)
+- [Publishing calendar error codes](#publishing-calendar-error-codes)
+- [Correction error codes](#correction-error-codes)
+- [Feed error codes](#feed-error-codes)
+- [Template error codes](#template-error-codes)
+
+## Taxonomy error codes
+
+| Status | Code | When it happens · what to do |
+|---|---|---|
+| 422 | `not_a_taxonomy` | A term operation on a type that is not a taxonomy. The hint lists the project's taxonomies. |
+| 422 | `not_a_tree` | A [page tree](../../../guides/knowledge-base.md#http-api) route on a type without the `tree` option. The hint lists the tree types. |
+| 422 | `tree_cycle` | Moving a page (or term: `term_cycle`) under itself or one of its own descendants. Pick a parent outside its subtree. |
+| 422 | `tree_parent_language` | Moving a page of a [translatable tree](../../../guides/knowledge-base.md#translatable-page-trees) under a page in another language. Pick a parent in the page's language, or translate the parent first. |
+| 422 | `not_hierarchical` | Giving a term a parent in a flat taxonomy. Set `hierarchical: true` on the taxonomy, or leave `parent` out. |
+| 422 | `merge_same_term` | Merging a term into itself. Pick a different target. |
+| 422 | `merge_type_mismatch` | Merging terms of two different taxonomies. Merge within one taxonomy. |
+| 422 | `merge_into_alias` | The target was itself merged into another term. Merge into that term (named in the hint). |
+
+## Publishing calendar error codes
+
+[Publishing calendar](../documents.md#publishing-calendar) lists the routes.
+
+- **`400 invalid_calendar_range`**: `from` or `to` is not a day, `to` is before `from`, the range is over 400 days, `within` is not a period, or both forms were sent.
+- **`404 calendar_entry_not_found`**: no such entry in the dataset, or the caller may not read its document. List the calendar again.
+- **`422 calendar_entry_fixed`**: the entry cannot move: published content, or a draft of a type without a planned date.
+- **`422 calendar_type_not_plannable`**: `plan` for a type without a planned date, a singleton, a form type or a taxonomy.
+- **`422 invalid_time`**: `to` or `date` is not a day, a local time or an instant.
+- **`403 calendar_feed_people_only`**: a token, an OAuth grant or an agent asked for a feed, or a session that sees Separe as another user tried to make or revoke one.
+- **`404 calendar_feed_not_found`**: `DELETE /v1/calendar/feeds/:id` for a feed that is not the caller's.
+- **`409 too_many_calendar_feeds`**: the person already has 10 feeds in the project. Revoke one.
+
+A move also answers with the codes of the write behind it: `publish_at_in_past`, `publish_at_required`, `scheduling_disabled`, `schedule_not_found`, `schedule_state`, `release_not_found`, `release_state`, `release_invalid`, `embargoed`, `type_not_allowed`, `project_archived` and `invalid_timezone`.
+
+## Correction error codes
+
+[Corrections and updates](../../../guides/drafts-and-publishing.md#corrections-and-updates) explains the log. The action `separe.action.document.correction` and the MCP tool `add_correction` answer:
+
+- **`422 corrections_not_enabled`**: the document's type keeps no corrections log. Turn it on with `options: { corrections: true }` on the type (`upsert_type`, or **Schema › *type* › Settings › Publishing** in the Studio).
+- **`400 invalid_correction`**: `kind` is not `correction`, `update` or `clarification`, `text` is empty or over 500 characters, or `date` is not an ISO date and time. `details.field` names it. A schedule's `correction` or a bulk publish's `params.correction` that is not `{ kind, text }`, or that goes with an unpublish or another bulk action, answers the same.
+
+The write behind it can also answer `document_type_locked`, `dataset_frozen` and `forbidden`, like any edit (and like a publish, with `publish`).
+
+## Feed error codes
+
+[Feeds](../sites-and-localization.md#feeds) lists the routes.
+
+- **`400 invalid_feed_settings`**: a feed setting has the wrong shape (an unknown key, a limit outside 1 to 100, an unknown format, type or site). `details.field` names it.
+- **`404 feed_not_found`**: no feed at that path or for that scope: the type has no feed, terms or authors are off, the format is off, or the language is not the site's. The hint lists what is on.
+- **`409 feed_locked`**: the schema turns the type's feed off (`options.feed: false`). Remove that from the type to switch it on.
+- **`409 feed_private_type`**: the type is private; feeds are public.
+- **`409 feed_no_urls`**: the type has no permalink, so its items would have no links. Give it one in **Settings › Languages & URLs**.
+
+## Template error codes
+
+[Templates](../datasets.md#templates) lists the routes.
+
+- **`422 templates_not_supported`**: the type cannot have templates: a singleton (per-site ones too), a form submission type, a taxonomy or a built-in type (media, notes, notebooks).
+- **`404 template_not_found`**: no such template, or one you may not read.
+- **`422 not_a_template`**: the id names a page, or a page inside a template (name the template's root page).
+- **`422 already_a_template`**: saving a template as a template. Duplicate it instead.
+- **`422 template_type_mismatch`**: the template is of another type than `type`, or than the type whose default is set.
+- **`422 template_parent`**: `parent` is a template, or a write puts a page under a template (or a template's page under a page).
+- **`422 tree_parent_type`**: the `parent` of a page tree's new page is of another type.
+- **`400 invalid_template`**: `_template` is not `true`, or a description is not text of at most 280 characters.
+- **`404 not_found`**: `parent` does not exist or you cannot read it.
+- **`409 document_exists`**: `id` is taken.
+- **`403 forbidden`**: no `content:write` on the dataset or the type.
+
+A write that tries to change `_template` succeeds with the warning `template_unchanged`. So does a [release version](../documents.md#releases) that sends `_template`: a version is a template exactly when its document is, and a version of a new document never is.

@@ -1,0 +1,75 @@
+# Dashboards: widgets, widget data and the project dashboard's definition
+
+The project dashboard, each organization dashboard and the instance dashboard (All organizations, the superadmin's) are built from widgets. Every dashboard is role-aware: a person sees only the widgets their permissions, modules and plugins allow. A project admin can arrange the project dashboard: sections, widgets with a width of a 12-column grid, their settings and headings. Organization and instance dashboards are fixed. Toolset `analytics`, policy group `dashboards` (reads) and `settings` (the definition). Guide: [Dashboards](../../../docs/guides/dashboards.md); tools: [MCP › Dashboards](../../../docs/reference/mcp-tools/instance.md#dashboards).
+
+## Read
+
+1. `get_dashboard { scope?, organizationId? }`: the widgets this credential sees, in order. Each has `key`, `section`, `width` (3–12), `itemTitle` (its own heading or null), `settings` (the values the card uses) and `settingsSchema` (what `get_widget_data` takes). `sections` groups them; `dashboard.custom` says whether it has a stored definition, and `dashboard.owner` whether code (`separe.config.ts`) or the Studio (`live`) arranges it.
+2. `get_widget_data { widget, settings?, dataset? }`: what a card shows, as data (recently edited documents, API traffic, activity, usage, a plugin's widget). Use it to answer "what is on my dashboard" or "what changed this week" without screenshots. Pass the placed widget's `settings` from `get_dashboard` to read that card, or other settings (`{ "period": "30d" }`) for another report.
+
+`scope` is `project` (the default while you have a project), `organization` (with `organizationId`, else the credential's organization) or `instance` (a personal agent token of the superadmin).
+
+## Which widget answers what
+
+Pick by the question:
+
+- **Project, editorial:** `recently-edited` (newest edits; `types`, `limit`), `quick-links` (returns its links), `tasks` (tasks the person may decide), `submissions` (new form submissions), `publish-blockers`, `getting-started`.
+- **Project, generic** (placed by a project admin, any number of times):
+  - `view { view }`: a shared saved view's rows in its layout.
+  - `query { view, display, limit, by }`: a saved view as a number (`total`), a list, a table, or a chart counted per value of a field.
+  - `text { text }`: a Markdown note.
+
+  `view` is the id of a shared saved view of the dataset. Nobody types a query, and personal views are refused.
+- **Project, technical:** `api` (requests, error rate, p95; `period` 24h, 7d, 30d, 90d), `activity` (`period`), `health` (what needs fixing: failing emails, webhooks or backups; project admins), `backups` (the last snapshot, the next run, failing schedules; project admins), `webhook-deliveries` (project admins).
+- **Project, marketing:** `seo.score`, `seo-insights.search`, `geo.ai-visibility` (each only where its plugin is on).
+- **Organization:** `projects`, `attention`, `usage`, `activity`, `server-setup` (the superadmin).
+- **Instance (the superadmin):** `server-setup`, `instance-health` (the doctor's quick checks, no content scan; `get_instance_status { part: "health" }` runs them all), `backups`, `storage` (free space of the data and backup disks, the database, the media the organizations hold), `updates` (the last daily check, never the network; `checked: false` until the first; nothing is installed).
+
+The data never holds more than the person could read directly; for details, follow up with the tool of that area (for example `get_instance_status`, `list_tasks`, or the analytics, seo, geo and seo-insights tools).
+
+## Arrange the project dashboard (project admins)
+
+Everyone in the project sees the dashboard, so change it only when the user asks.
+
+First check `dashboard.owner` in `get_dashboard`. While it is `code`, the site's repository defines the dashboard (`defineDashboard` in `separe.config.ts`, deployed with `separe schema deploy`), and every write below answers `409 dashboard_managed_in_code`:
+
+- Prefer changing the code: `call_api GET /v1/dashboards/project/<id>/definition/code` (needs `schema:write`) returns the definition as a `separe.dashboard.ts` module for the developer or their coding agent.
+- Hand it to live editing only when the user asks: `update_settings { section: "dashboard", value: { owner: "live" }, dryRun: true }`, then without `dryRun` (project admins; `PUT …/owner`). The definition stays. Tell the user that the next deploy from code stops with `dashboard_managed_live` until it runs with `--takeover`.
+
+1. Read the definition: `get_settings { section: "dashboard" }` (or `call_api GET /v1/dashboards/project/<id>/definition`). Without a stored one it is the default, to start from.
+2. See what can be placed: `call_api GET /v1/dashboards/project/<id>/catalog`. Each widget has its `width`, whether it is `repeatable`, and its `settingsSchema`.
+3. Send the whole definition with a dry run first: `update_settings { section: "dashboard", value: { sections: [...] }, dryRun: true }`, then without `dryRun`. That is `PUT …/definition`.
+4. Change one widget without resending the rest: `call_api PATCH /v1/dashboards/project/<id>/definition { "widgets": { "<key>": { "width": 6, "title": "Posts" } }, "dryRun": true }`. `null` for a title or settings removes it; `null` for the widget removes the widget. Keys come from step 1.
+5. Reset to the default: `update_settings { section: "dashboard", value: { sections: null } }` (`DELETE …/definition`).
+
+A definition looks like this:
+
+```json
+{ "sections": [
+  { "title": "Blog", "widgets": [
+    { "widget": "query", "width": 3, "title": "Posts", "settings": { "view": "all-posts" } },
+    { "widget": "text", "width": 9, "settings": { "text": "**This week:** the spring issue." } },
+    { "widget": "quick-links", "width": 6, "settings": { "links": [{ "label": "Posts", "url": "content/post" }] } }
+  ] }
+] }
+```
+
+The limits:
+
+- 1 to 12 sections, at most 24 widgets in a section and 48 in all.
+- `width` is 3 to 12.
+- Titles are at most 80 characters.
+- A widget that is not `repeatable` is placed once.
+- Keys you leave out are assigned (`s1`, `w1`).
+- A Quick links `url` is a project screen such as `content/post`, a Studio path such as `/organizations` or an `https://` address; at most 12 links.
+
+## Errors
+
+- `400 invalid_dashboard`: the definition's shape, a width or a title (`details.path`).
+- `400 unknown_dashboard_widget`: no such widget in this project (`details.path`, `details.widget`); read the catalogue.
+- `400 invalid_widget_settings`: settings outside the widget's `settingsSchema`, or a saved view that is missing, personal or not readable (`details.path`, `details.issues`).
+- `403 dashboard_widget_hidden`: the widget needs a permission, a module or a plugin the caller does not have here. Explain which; do not look for a workaround.
+- `403` on the definition: arranging the dashboard needs `admin` on the project.
+- `409 dashboard_managed_in_code`: the dashboard is deployed from code. Change the code (`call_api GET …/definition/code` returns it), or hand it to live editing with `value: { owner: "live" }` when the user asks.
+- `404 not_found` on an organization's or the instance's definition: those dashboards are fixed.
+- `403 forbidden`: the instance dashboard is the superadmin's.

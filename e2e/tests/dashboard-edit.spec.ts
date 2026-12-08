@@ -1,0 +1,198 @@
+// TES-725: a project admin arranges the project dashboard (Edit dashboard). On the demo's arranged dashboard: add a
+// section with a title, add a Text widget (its settings open at once and a missing text is refused) and a Query widget
+// on a saved view from the catalogue, move a widget with Move up and with the keyboard on its drag handle, set a width,
+// remove a widget, and save; the dashboard shows the new section and widgets, and the definition is stored. Cancel with
+// changes asks before it discards them; Reset to default returns to the built-in dashboard. Desktop and 375 px (one
+// column, Move up / Move down on every tile, no horizontal scroll). An editor sees no Edit dashboard and cannot write
+// the definition. Every test holds the dashboard lock and puts the demo's definition back.
+// TES-725 (0.135): the demo's dashboard is defined in code (owner "code"): the Studio shows it read-only with a notice
+// and the write routes answer 409 dashboard_managed_in_code; an admin's Edit in the Studio hands it to live editing
+// (a confirm with the dry run's note). The edit-mode tests hand it over through the API first and hand it back after.
+import { test, expect, studio, adminApi, keyboardReorder, withDashboardLayout, PID, seeded } from '../support/fixtures.ts'
+import type { APIRequestContext, Browser, Page } from '@playwright/test'
+
+const DASHBOARD = studio('/dashboard')
+const DEF = `/v1/dashboards/project/${PID}/definition`
+const OWNER = `/v1/dashboards/project/${PID}/owner`
+const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+const desktop = (page: Page) => (page.viewportSize()?.width ?? 1440) >= 1024
+const editor = (page: Page) => page.getByTestId('dashboard-editor')
+const tiles = (page: Page, section: string) => editor(page).locator(`[data-edit-section="${section}"] [data-edit-key]`)
+const tileKeys = (page: Page, section: string) => tiles(page, section).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.editKey!))
+
+/**
+ * Runs `fn` with the dashboard lock on a dashboard arranged live, and restores the demo's stored definition and its
+ * owner afterwards.
+ */
+async function keepingDefinition(fn: (api: APIRequestContext) => Promise<void>, o: { live?: boolean } = { live: true }) {
+  return withDashboardLayout(async () => {
+    const api = await adminApi()
+    const before = await (await api.get(DEF)).json()
+    if (o.live) expect((await api.put(OWNER, { data: { owner: 'live' } })).ok()).toBeTruthy()
+    try { await fn(api) } finally {
+      await api.put(OWNER, { data: { owner: 'live' } })
+      if (before.dashboard.custom) await api.put(DEF, { data: before.definition })
+      else await api.delete(DEF)
+      await api.put(OWNER, { data: { owner: before.dashboard.owner } })
+      await api.dispose()
+    }
+  })
+}
+
+test('defined in code: read-only with a notice; Edit in the Studio hands it to live editing after a confirm', async ({ page }) => keepingDefinition(async (api) => {
+  await page.goto(DASHBOARD)
+  const note = page.getByTestId('dashboard-owner')
+  await expect(note).toContainText('Managed in code')
+  await expect(note).toContainText('separe.config.ts')
+  await expect(page.getByTestId('dashboard-edit')).toHaveCount(0)
+  expect(await overflowX(page)).toBeLessThanOrEqual(0)
+  // The write routes refuse with the way to change it.
+  const refused = await api.put(DEF, { data: { sections: [{ widgets: [{ widget: 'tasks', width: 6 }] }] } })
+  expect(refused.status()).toBe(409)
+  expect((await refused.json()).error.code).toBe('dashboard_managed_in_code')
+  // Edit in the Studio: Cancel keeps it in code; confirming hands it over.
+  await note.getByTestId('dashboard-owner-live').click()
+  const dialog = page.getByRole('alertdialog')
+  await expect(dialog.getByRole('heading', { name: 'Arrange the dashboard in the Studio?' })).toBeVisible()
+  await expect(dialog).toContainText('--takeover')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(note).toBeVisible()
+  expect((await (await api.get(DEF)).json()).dashboard.owner).toBe('code')
+  await note.getByTestId('dashboard-owner-live').focus()
+  await page.keyboard.press('Enter')
+  await dialog.getByRole('button', { name: 'Edit in the Studio' }).click()
+  await expect(note).toHaveCount(0)
+  await expect(page.getByTestId('dashboard-edit')).toBeVisible()
+  expect((await (await api.get(DEF)).json()).dashboard.owner).toBe('live')
+}, { live: false }))
+
+test('edit mode: add a section, a Text and a Query widget, move, resize and remove widgets, save', async ({ page }) => keepingDefinition(async (api) => {
+  await page.goto(DASHBOARD)
+  await page.getByTestId('dashboard-edit').click()
+  await expect(editor(page)).toBeVisible()
+  await expect(editor(page).locator('[data-edit-section]')).toHaveCount(3)
+  expect(await tileKeys(page, 'blog')).toEqual(['posts', 'covers', 'by-category', 'reading', 'latest', 'calendar'])
+
+  // A new section with a title.
+  await page.getByTestId('dashboard-editor-add-section').click()
+  const title = editor(page).getByTestId('dashboard-editor-section-title').last()
+  await expect(title).toBeFocused()
+  await page.keyboard.type('From the e2e test')
+  const added = editor(page).locator('[data-edit-section]').last()
+  const sectionKey = (await added.getAttribute('data-edit-section'))!
+
+  // A Text widget: its settings open at once; the text is required.
+  await added.getByTestId('dashboard-editor-add').click()
+  const catalog = page.getByTestId('dashboard-catalog')
+  await expect(catalog.getByRole('heading', { name: 'Content' })).toBeVisible()
+  await expect(catalog.getByTestId('dashboard-catalog-recently-edited')).toBeDisabled() // placed already; not repeatable
+  await expect(catalog.getByTestId('dashboard-catalog-seo.score')).toContainText('Plugin')
+  await catalog.getByRole('textbox', { name: 'Search widgets' }).fill('note')
+  await catalog.getByTestId('dashboard-catalog-text').click()
+  const settings = page.getByTestId('dashboard-widget-settings')
+  await settings.getByTestId('dashboard-widget-settings-apply').click()
+  await expect(settings.getByTestId('widget-setting-error-text')).toBeVisible()
+  await settings.getByTestId('dashboard-widget-heading').fill('Release checklist')
+  await settings.getByRole('textbox', { name: /^Text/ }).fill('**Ship it** after the [docs](https://example.com) are done.')
+  await settings.getByTestId('dashboard-widget-settings-apply').click()
+  await expect(settings).toHaveCount(0)
+
+  // A Query widget on the demo's All posts view, as a number.
+  await added.getByTestId('dashboard-editor-add').click()
+  await catalog.getByTestId('dashboard-catalog-query').click()
+  await settings.getByRole('combobox', { name: /Saved view/ }).click()
+  await page.getByRole('option', { name: 'All posts' }).click()
+  await settings.getByTestId('dashboard-widget-heading').fill('All the posts')
+  await settings.getByTestId('dashboard-widget-settings-apply').click()
+  await expect(tiles(page, sectionKey)).toHaveCount(2)
+  const [textKey, queryKey] = await tileKeys(page, sectionKey)
+
+  // The text full width, so the two tiles are one above the other on a desktop too.
+  const textTile = editor(page).locator(`[data-edit-key="${textKey}"]`)
+  await textTile.getByTestId('dashboard-editor-width').click()
+  await page.getByRole('option', { name: 'Full width' }).click()
+  await expect(textTile).toHaveAttribute('data-width', '12')
+
+  // Move the Query widget up with its button (keyboard: Enter on the focused button), then back down by its drag handle.
+  const queryTile = editor(page).locator(`[data-edit-key="${queryKey}"]`)
+  await queryTile.getByTestId('dashboard-editor-up').focus()
+  await page.keyboard.press('Enter')
+  expect(await tileKeys(page, sectionKey)).toEqual([queryKey, textKey])
+  await keyboardReorder(page, queryTile.getByRole('button', { name: /^Drag All the posts/ }), ['ArrowDown'])
+  await expect.poll(() => tileKeys(page, sectionKey)).toEqual([textKey, queryKey])
+
+  // The Reading list removed.
+  await editor(page).locator('[data-edit-key="reading"]').getByTestId('dashboard-editor-tile-menu').click()
+  await page.getByRole('menuitem', { name: 'Remove' }).click()
+  await expect(editor(page).locator('[data-edit-key="reading"]')).toHaveCount(0)
+  expect(await overflowX(page)).toBeLessThanOrEqual(0)
+
+  // Save: the dashboard shows it, and the definition is stored.
+  await page.getByTestId('dashboard-editor-save').click()
+  await expect(editor(page)).toHaveCount(0)
+  const grid = page.getByTestId('dashboard-grid')
+  await expect(grid.getByRole('heading', { level: 2, name: 'From the e2e test' })).toBeVisible()
+  const text = grid.locator(`[data-key="${textKey}"]`)
+  await expect(text.getByRole('heading', { name: 'Release checklist' })).toBeVisible()
+  await expect(text.getByRole('link', { name: 'docs' })).toHaveAttribute('href', 'https://example.com')
+  await expect(text).toHaveAttribute('data-width', '12')
+  await expect(grid.locator(`[data-key="${queryKey}"]`).getByTestId('dashboard-query-number')).toHaveText(/^\d+/)
+  await expect(grid.locator('[data-key="reading"]')).toHaveCount(0)
+  if (desktop(page)) {
+    const t = (await text.boundingBox())!, g = (await grid.boundingBox())!
+    expect(Math.abs(t.width - g.width)).toBeLessThan(2)
+  }
+  expect(await overflowX(page)).toBeLessThanOrEqual(0)
+  const stored = await (await api.get(DEF)).json()
+  const section = stored.definition.sections.find((s: { key: string }) => s.key === sectionKey)
+  expect(section.title).toBe('From the e2e test')
+  expect(section.widgets.map((w: { widget: string; width: number }) => `${w.widget}:${w.width}`)).toEqual(['text:12', 'query:6'])
+}))
+
+test('edit mode: Cancel asks before it discards changes; Reset to default returns to the built-in dashboard', async ({ page }) => keepingDefinition(async () => {
+  await page.goto(DASHBOARD)
+  await page.getByTestId('dashboard-edit').click()
+  await editor(page).getByTestId('dashboard-editor-section-title').first().fill('Not saved')
+  await page.getByTestId('dashboard-editor-cancel').click()
+  const confirm = page.getByTestId('dashboard-editor-confirm')
+  await expect(confirm.getByRole('heading', { name: 'Discard your changes?' })).toBeVisible()
+  await confirm.getByRole('button', { name: 'Keep editing' }).click()
+  await expect(editor(page).getByTestId('dashboard-editor-section-title').first()).toHaveValue('Not saved')
+  await page.getByTestId('dashboard-editor-cancel').click()
+  await confirm.getByTestId('dashboard-editor-confirm-ok').click()
+  await expect(editor(page)).toHaveCount(0)
+  await expect(page.getByTestId('dashboard-grid').getByRole('heading', { level: 2, name: 'Today' })).toBeVisible()
+
+  await page.getByTestId('dashboard-edit').click()
+  await page.getByTestId('dashboard-editor-more').click()
+  await page.getByTestId('dashboard-editor-reset').click()
+  await expect(confirm.getByRole('heading', { name: 'Reset the dashboard to the default?' })).toBeVisible()
+  await confirm.getByTestId('dashboard-editor-confirm-ok').click()
+  await expect(editor(page)).toHaveCount(0)
+  const grid = page.getByTestId('dashboard-grid')
+  await expect(grid).not.toHaveAttribute('data-layout', 'sections')
+  await expect(grid.locator('[data-widget="recently-edited"]')).toBeVisible()
+  await expect(grid.locator('[data-widget="query"]')).toHaveCount(0)
+  expect(await overflowX(page)).toBeLessThanOrEqual(0)
+}))
+
+test('an editor sees no Edit dashboard and cannot write the definition', async ({ browser }) => {
+  const mira = await signIn(browser, 'mira@example.com')
+  try {
+    await mira.goto(DASHBOARD)
+    await expect(mira.getByTestId('dashboard-recent')).toBeVisible()
+    await expect(mira.getByTestId('dashboard-edit')).toHaveCount(0)
+    const { csrfToken } = await (await mira.request.get('/v1/auth/me')).json()
+    const r = await mira.request.put(DEF, { data: { sections: [{ widgets: [{ widget: 'text', width: 6, settings: { text: 'x' } }] }] }, headers: { 'x-csrf-token': csrfToken } })
+    expect(r.status()).toBe(403)
+    expect((await r.json()).error.code).not.toBe('csrf')
+  } finally { await mira.context().close() }
+})
+
+async function signIn(browser: Browser, email: string) {
+  const { viewport, isMobile, hasTouch, deviceScaleFactor } = test.info().project.use
+  const ctx = await browser.newContext({ baseURL: seeded.url, storageState: { cookies: [], origins: [] }, viewport, isMobile, hasTouch, deviceScaleFactor })
+  const r = await ctx.request.post('/v1/auth/login', { data: { email, password: 'demo' } })
+  expect(r.ok(), `sign in as ${email}`).toBeTruthy()
+  return ctx.newPage()
+}

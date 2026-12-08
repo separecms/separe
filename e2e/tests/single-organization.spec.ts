@@ -1,0 +1,135 @@
+// TES-624: single-organization mode, on the `signin` server (global-setup.ts: no seed, one organization). While the
+// server has one organization: no organization switcher, no Settings link in the top bar for the instance admin, no All
+// organizations, the organization's sections are the Organization group of Server admin (/instance/organization/<section>,
+// where Organization settings links lead), and Account opens on Profile without Overview. The superadmin lands on the
+// organization home, which then also has the instance dashboard (This server: health, backups, updates; on All
+// organizations while there are several). A second organization brings
+// the usual shape back; deleting it returns to one. Desktop only (it changes the server's organizations); the 375 px
+// check runs in a context of its own in the same test.
+import type { Page } from '@playwright/test'
+import { test, expect, servers, uid } from '../support/fixtures.ts'
+
+const S = servers.signin
+test.use({ baseURL: S.url, storageState: { cookies: [], origins: [] } })
+test.describe.configure({ mode: 'serial' })
+
+const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+
+async function signIn(page: Page) {
+  const r = await page.request.post('/v1/auth/login', { data: S.admin })
+  expect(r.ok(), await r.text()).toBe(true)
+  return { 'x-csrf-token': (await r.json()).csrfToken as string }
+}
+
+test('one organization: no switcher or All organizations; its sections in Server admin; Account opens on Profile', async ({ page, browser }) => {
+  await signIn(page)
+  const orgs = (await (await page.request.get('/v1/organizations')).json()).organizations as { id: string }[]
+  expect(orgs).toHaveLength(1)
+  const oid = orgs[0].id
+
+  await page.goto('/admin/projects')
+  await expect(page.getByTestId('org-nav-projects')).toBeVisible()
+  await expect(page.getByTestId('org-switcher')).toHaveCount(0)
+  await expect(page.getByTestId('org-nav-settings')).toHaveCount(0)
+  await expect(page.getByTestId('home-logo')).toHaveAttribute('href', '/admin/projects')
+  // The organization home, where the superadmin lands, has the instance dashboard below the organization's.
+  await expect(page).toHaveURL(new RegExp(`/admin/organizations/${oid}$`))
+  const server = page.getByTestId('instance-dashboard')
+  await expect(server.getByRole('heading', { name: 'This server' })).toBeVisible()
+  await expect(server.getByTestId('instance-health').getByRole('heading', { name: 'Server health' })).toBeVisible()
+  await expect(server.getByTestId('server-getting-started')).toHaveCount(0) // the organization dashboard has the server checklist once
+  // /organizations is not a page of its own.
+  await page.goto('/admin/organizations')
+  await expect(page).not.toHaveURL(/\/admin\/organizations\/?$/)
+
+  // Server admin: the Organization group, right after People.
+  await page.goto('/admin/instance/users')
+  const nav = page.getByTestId('admin-sidebar').getByRole('navigation', { name: 'Server admin' })
+  const group = nav.getByTestId('admin-nav-group-organization')
+  await expect(group).toBeVisible()
+  for (const s of ['general', 'projects', 'members', 'tokens', 'email']) await expect(nav.getByTestId(`admin-nav-organization-${s}`)).toBeVisible()
+  // TES-658: the 208 px sidebar keeps its width; a long label wraps to two lines and is never cut off with an ellipsis.
+  const tokens = nav.getByTestId('admin-nav-organization-tokens')
+  await expect(tokens).toHaveText('Tokens & connections')
+  expect(Math.round((await page.getByTestId('admin-sidebar').boundingBox())!.width)).toBe(208)
+  for (const link of await nav.getByRole('link').all()) {
+    const cut = await link.locator('span').first().evaluate((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)
+    expect(cut, `${await link.textContent()} is cut off`).toBe(false)
+  }
+  await nav.getByTestId('admin-nav-organization-members').click()
+  await expect(page).toHaveURL(/\/admin\/instance\/organization\/members$/)
+  await expect(page.getByRole('heading', { name: 'Members', level: 1 })).toBeVisible()
+  await expect(nav.getByTestId('admin-nav-organization-members')).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByTestId('org-settings-page')).toHaveAttribute('data-organization', oid)
+  // Links to Organization settings lead there, sub-pages included.
+  await page.goto(`/admin/organizations/${oid}/settings/tokens`)
+  await expect(page).toHaveURL(/\/admin\/instance\/organization\/tokens$/)
+  await expect(page.getByRole('heading', { name: 'Tokens & connections', level: 1 })).toBeVisible()
+  await page.goto(`/admin/organizations/${oid}/settings/activity/archive`)
+  await expect(page).toHaveURL(/\/admin\/instance\/organization\/activity\/archive$/)
+  // ⌘K reaches the sections too.
+  await page.keyboard.press('ControlOrMeta+K')
+  const palette = page.getByRole('dialog', { name: 'Command palette' })
+  await palette.getByRole('combobox').fill('Modules & plugins')
+  await expect(palette.getByRole('option', { name: /Modules & plugins/ }).first()).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // Account: Profile first, no Overview.
+  await page.goto('/admin/account')
+  await expect(page).toHaveURL(/\/admin\/account\/profile$/)
+  // The sections are in the sidebar (the navigation sheet below lg), grouped: You, Security, AI and agents.
+  const small = (page.viewportSize()?.width ?? 1440) < 1024
+  if (small) await page.getByRole('button', { name: 'Open navigation' }).click()
+  const account = (small ? page.getByRole('dialog') : page).getByRole('navigation', { name: 'Account' })
+  await expect(account.getByRole('link')).toHaveText([/Profile/, /Notifications/, /Security/, /Sessions/, /AI/, /Connections/])
+  await expect(page.getByTestId('account-section-overview')).toHaveCount(0)
+  if (small) await page.keyboard.press('Escape')
+
+  // 375 px: the Server admin pages of the organization fit.
+  const phone = await browser.newContext({ baseURL: S.url, viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, storageState: await page.context().storageState() })
+  const p = await phone.newPage()
+  for (const url of ['/admin/projects', '/admin/instance/organization/members', '/admin/instance/organization/tokens', '/admin/account/profile']) {
+    await p.goto(url)
+    await expect(p.locator('h1').first()).toBeVisible()
+    expect(await overflowX(p), url).toBeLessThanOrEqual(1)
+  }
+  await p.goto('/admin/instance/organization/general')
+  await p.getByRole('button', { name: 'Open navigation' }).click()
+  await expect(p.getByRole('dialog').getByTestId('admin-nav-organization-general')).toBeVisible()
+  await phone.close()
+})
+
+test('a second organization brings the switcher, All organizations and Organization settings back', async ({ page }) => {
+  const headers = await signIn(page)
+  const name = uid('Second org ')
+  const made = await page.request.post('/v1/organizations', { headers, data: { name, currentPassword: S.admin!.password } })
+  expect(made.status(), await made.text()).toBe(201)
+  const second = (await made.json()).organization.id as string
+  try {
+    await page.goto('/admin/instance/users')
+    const nav = page.getByTestId('admin-sidebar').getByRole('navigation', { name: 'Server admin' })
+    await expect(nav.getByTestId('admin-nav-users')).toBeVisible()
+    await expect(nav.getByTestId('admin-nav-group-organization')).toHaveCount(0)
+    await expect(page.getByTestId('org-switcher')).toBeVisible()
+    await page.goto('/admin/instance/organization/members')
+    await expect(page).toHaveURL(/\/admin\/instance\/organizations$/)
+    await page.goto('/admin/organizations')
+    await expect(page.getByRole('heading', { name: 'All organizations', level: 1 })).toBeVisible()
+    // The instance dashboard is on All organizations again, not on an organization's home.
+    await expect(page.getByTestId('instance-dashboard')).toBeVisible()
+    await page.goto(`/admin/organizations/${second}`)
+    await expect(page.getByTestId('org-home-title')).toBeVisible()
+    await expect(page.getByTestId('instance-dashboard')).toHaveCount(0)
+    await page.goto(`/admin/organizations/${second}/settings/general`)
+    await expect(page).toHaveURL(new RegExp(`/admin/organizations/${second}/settings/general$`))
+    await page.goto('/admin/account')
+    await expect(page).toHaveURL(/\/admin\/account$/)
+    if ((page.viewportSize()?.width ?? 1440) < 1024) await page.getByRole('button', { name: 'Open navigation' }).click()
+    await expect(page.getByTestId('account-section-overview').last()).toBeVisible()
+  } finally {
+    const del = await page.request.delete(`/v1/organizations/${second}`, { headers, data: { currentPassword: S.admin!.password } })
+    expect(del.ok(), await del.text()).toBe(true)
+  }
+  // One again.
+  expect((await (await page.request.get('/v1/auth/me')).json()).singleOrganization).toBe(true)
+})

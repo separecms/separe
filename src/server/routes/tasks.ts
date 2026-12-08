@@ -1,0 +1,52 @@
+// 0.17 (WS-C): the Tasks queue (src/agent/tasks.ts): agent drafts to review, agent tool calls that wait for approval,
+// and automation approval steps, in one list with one decide endpoint. MCP: list_tasks, decide_task. Guide:
+// docs/guides/ai-agents.md#tasks.
+import type { Context } from 'hono'
+import type { App } from '../context.ts'
+import { SepareError, badRequest, clientError } from '../../lib/errors.ts'
+import { isObj } from '../../lib/json.ts'
+import { TASK_KINDS, TASK_SORTS, TASK_VIEWS, decideTask, getTask, listTasks, type TaskDecisionInput, type TaskKind, type TaskView } from '../../agent/tasks.ts'
+import { readPaging } from '../../lib/paging.ts' // TES-364
+import { type Env, type Http, type Helpers } from './shared.ts'
+
+export function registerTasks(http: Http, app: App, h: Helpers) {
+  const acc = (c: Context<Env>) => {
+    const a = h.access(c, c.req.param('pid')!)
+    if (a.principal.kind === 'anonymous') throw new SepareError(401, 'unauthorized', 'Authentication required', { hint: 'Send a token (Authorization: Bearer …) or sign in: the Tasks queue is for members and agents of the project' })
+    h.need(a, 'content:read') // members and tokens of this project (write-only tokens have no tasks)
+    c.header('Cache-Control', 'private, no-store')
+    return a
+  }
+  const decision = (b: unknown): TaskDecisionInput => {
+    if (!isObj(b)) throw badRequest('Body: { "decision": "approve" | "reject" | "cancel", "comment"?: string, "input"?: { … } }')
+    if (!['approve', 'reject', 'cancel'].includes(b.decision as string)) throw badRequest('decision must be "approve", "reject" or "cancel"')
+    if (b.comment !== undefined && b.comment !== null && typeof b.comment !== 'string') throw badRequest('comment must be a string')
+    return { decision: b.decision as TaskDecisionInput['decision'], ...(typeof b.comment === 'string' ? { comment: b.comment } : {}), ...(b.input !== undefined ? { input: b.input } : {}) }
+  }
+
+  http.get('/v1/projects/:pid/tasks', (c) => {
+    const a = acc(c)
+    const q = c.req.query()
+    const status = (q.status || 'open') as TaskView
+    if (!TASK_VIEWS.includes(status)) throw badRequest(`status must be one of ${TASK_VIEWS.join(', ')}`)
+    const kind = q.kind ? q.kind.split(',').map((s) => s.trim()).filter(Boolean) as TaskKind[] : undefined
+    for (const k of kind ?? []) if (!TASK_KINDS.includes(k)) throw badRequest(`kind must be one of ${TASK_KINDS.join(', ')}`)
+    // TES-364: page / pageSize / sort (time, kind, status, title) / order.
+    const page = readPaging(q, { sorts: TASK_SORTS, defaultSort: 'time', defaultPageSize: 100 })
+    return c.json(listTasks(app, a, { status, kind, dataset: q.dataset || undefined, documentId: q.documentId || undefined, mine: h.bool(q.mine), full: h.bool(q.full), page }))
+  })
+  http.get('/v1/projects/:pid/tasks/:id', (c) => c.json({ task: getTask(app, acc(c), c.req.param('id')) }))
+  /** One or several tasks with one decision; each is processed on its own. { ids, decision, comment?, input? } → { results }. */
+  http.post('/v1/projects/:pid/tasks/decide', async (c) => {
+    const a = acc(c)
+    const b = await h.body(c)
+    const ids = isObj(b) && Array.isArray(b.ids) ? (b.ids as unknown[]).map(String) : []
+    if (!ids.length || ids.length > 100) throw badRequest('ids must list 1 to 100 task ids', undefined, 'Body: { "ids": ["step:…"], "decision": "approve" | "reject" | "cancel" }; GET …/tasks lists the ids')
+    const d = decision(b)
+    const results: { id: string; ok: boolean; task?: unknown; error?: unknown }[] = []
+    for (const id of ids) {
+      try { results.push({ id, ok: true, task: await decideTask(app, a, id, d) }) } catch (e) { results.push({ id, ok: false, error: { ...clientError(e, 'task decision'), status: e instanceof SepareError ? e.status : 500 } }) } // status: what the request for this one task would answer
+    }
+    return c.json({ results })
+  })
+}

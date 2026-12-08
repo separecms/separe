@@ -1,0 +1,257 @@
+---
+updated: 2026-12-08
+---
+
+# Studio: lists and views
+
+How the Studio lists documents and records: **Content** with its types, document lists and views, the panes, export and import, and the pager and tables every list shares.
+
+The tour of the other screens, and the list of these pages, is on [Studio](../studio.md).
+
+**On this page**
+
+- [Content](#content)
+- [Export and import documents](#export-and-import-documents)
+- [Paged lists](#paged-lists)
+- [Tables](#tables)
+
+## Content
+
+**Content** opens panes from left to right: a list of sections, then documents, then the editor.
+
+- Without a custom [Structure](../structure.md), the first pane lists the document types.
+- With one, it shows the folders, filtered lists and links you configured.
+- Items that point at a document type the schema no longer has are skipped. Admins see a warning row at the top that links to Settings › Structure ([Problems and stale items](../structure.md#problems-and-stale-items)).
+
+### Types
+
+**Types** lists the document types with counts. Singletons, and per-site singletons, open their one document directly.
+
+### Documents
+
+**Documents** lists the documents of a type. Create one with **New**.
+
+The list is the type's **saved views**, the same views as a [Notion-style database](../notion-style-pages/database-views.md#database-views). Every type has them:
+
+- **View tabs** sit above the list once the type has more than one view, one tab per view. A type without saved views has its default **Table** (and **Board**, when it has a field to group by). A type with one view is a plain list without tabs. Pick a tab to switch views. The open view is kept in the URL (`?view=`), so opening a document keeps it.
+- **Add view**, in the list's menu (**⋯** next to the search), adds a view: **Table**, **Board**, **List**, **Gallery**, **Calendar**, **Timeline**, **Map**, **Chart** or **Record**, for everyone or only for you. A layout the type has no field for is off, with the reason (a timeline needs a date field, a map a location field).
+- **View settings** (the sliders button at the end of the tabs, or next to **Filter** while there are no tabs) changes the open view: its layout, a board's group, a gallery's card image and size, a calendar's date, a timeline's start and end, a map's location, a chart's group and measure, and the properties it shows (a record view's fields).
+- **The tab menu** (**⋯** on the open tab) renames, duplicates, exports or deletes the view.
+- A changed view shows a bar with **Reset**, **Save for me** (a personal view) and **Save view** (for everyone; needs write access to the type).
+
+How each layout looks in the pane:
+
+- **Table** and **Board**: compact rows, title first. The pane is too narrow for columns. They show as a table or a board when the list is 640 px wide or more, such as on a tablet, where the list is the only pane.
+- **List**: compact rows with the title and the view's properties under it.
+- **Gallery**: cards with an image from the view's image field, the title and the properties. The card size is small, medium or large.
+- **Calendar**: the documents on the day of a date field. A compact month in the pane, with the chosen day's documents under it; the month or week grid when the list is wide. Drag a document to another day, or use **Move to…** on it.
+- **Timeline**: a bar per document from a start date to an end date, by week, month or quarter. Drag a bar or its ends to change the dates, or use the arrow keys on it.
+- **Map**: a pin per document at a location field, and the places as links under the map.
+- **Chart**: counts or sums per value of a field, as bars or a line, with the numbers in a table.
+- **Record**: a form of the view's fields that creates documents of the type, one at a time. It is not a website form.
+
+Moving dates saves the document's draft, like an edit in the editor. People who cannot edit the type see the dates without moving them, and a record view tells them they cannot create documents. More: [Notion-style pages › Layouts](../notion-style-pages/database-views.md#layouts).
+
+**Open full width** (the arrows in the list header, from 1024 px) shows the view itself across the desk: the table with every column, the board, the list, the gallery or the view's layout, with **Filter**, **Sort**, **Properties** and a search box. The header shows the database's cover and description, the same in every view of the type: **Add cover** and **Add description** change them in place ([The database header](../notion-style-pages/database-views.md#the-database-header)). The other panes fold to strips. Opening a document brings the list back to its pane, next to the editor. **Back to the list pane** (the arrows in the header) returns without opening one.
+
+The demo's blog posts have five views: **All posts** (a table), **Covers** (a gallery of the post images), **Reading list** (a list with the author and the published date), **Calendar** (the posts on their publish date) and **By category** (a chart). The handbook has a **Review timeline**, and the field showcase a map of its venues (**Venues**).
+
+Each row shows:
+
+- a preview built from the type's `preview.select` (title, subtitle, image). Without `preview.select.media`, the image is the type's [featured image](../content-modeling/fields.md#featured-image), else its first image field;
+- status pills: *Draft*, *Changed* or *Published*;
+- an issue badge for invalid documents;
+- a release badge for documents in an open release or with a pending schedule;
+- for translated types, language badges.
+
+**The toolbar** is one row: the search box, **Filter** and the list's **⋯** menu. The search box uses [search](../search.md): the list shows the type's documents that match, the best match first (unless the view has a sort of its own), with the matched words under each title. Typos are corrected, and the filters still apply. A view with a sort of its own sorts the best 5,000 matches; with more, the list says so. While the search index is being updated, the list says that some matches may be missing. **Filter** holds the sort, the language (translated types), the visibility (types with per-document visibility), the date and the view's property filters. The button shows how many filters are on, and each active filter is a chip under the toolbar with its own clear button. **Clear filters and sort** resets all of them.
+
+The sort and the property filters belong to the open view: changing them changes the view, and **Save view** keeps them. The search, the language, the visibility and the date are the list's own. They apply to every view and are not saved with one.
+
+Lists load **50 documents at a time** from the server, with the total next to the title. **Load more** at the end of the list loads the next 50. It also loads by itself when you scroll to it. A type with 20,000 documents opens as fast as one with 20.
+
+**Search** with `/`. The server searches every document of the list, not only the loaded ones. Each word must start a word of the preview title, a slug or the id: `hel wor` finds "Hello world".
+
+**Sort** (in **Filter**) with the type's `orderings`, by title, or by last update. You can also sort by creation (**Recently created**). Types with [publishing dates](../drafts-and-publishing.md#publishing-dates) can sort newest first by the published or updated date. The view's own sort is the default. **Custom (this view)** is a sort set in the full-width view's **Sort** menu. Sorting, filters and the site switcher run on the server too, so they apply to the whole list and its count.
+
+**Filter by a property** in **Filter › Properties**: **Add filter** adds a row (a field, an operator, a value), and **Add OR group** a group that holds when one of its rows does. They are the view's filters ([Me, today and OR groups](../notion-style-pages/database-views.md#me-today-and-or-groups)).
+
+**Filter by date** in **Filter**.
+
+1. Pick a date of the type: its published and updated dates (`options.dates`), **Created** or **Last edited**.
+2. Pick a range: **Today**, **Last 7 days**, **Last 30 days**, **This year** or a **Custom range**. A custom range has a from and a to day, both included. Either may be left open.
+
+Days follow your browser's time zone. The active filter shows as a chip under the toolbar, with a clear button. It is kept in the URL (`?date=publishedAt:7d`), so it survives a reload and can be shared. Opening a document keeps it. It combines with search and the language filter.
+
+**An empty list** says so when another dataset has documents of the type, and **Switch to <dataset>** opens the same screen there. Datasets you cannot read count as empty.
+
+#### Bulk actions
+
+Act on many documents at once from the selection bar.
+
+1. Open **⋯ → Select documents…**. The rows (or gallery cards) turn into checkboxes. In the full-width view, the table has a checkbox in each title cell and **select all** in the header; the list and gallery layouts have **Select** in the toolbar.
+2. Tick documents. `Shift`-click selects the range from the last one you ticked. **Select all** (or `⌘A` / `Ctrl+A` in the list) selects every loaded row.
+3. Open **Actions** in the bar at the bottom and pick one:
+   - **Publish** and **Unpublish**;
+   - **Add to release…**: an active release, or **New release…** with a title;
+   - **Set a field…**: a top-level text, number, yes/no, date, select or reference field, and its new value (or **Clear the field instead**). It changes the drafts;
+   - **Run AI action…**: a [saved AI action](../ai-instructions.md#saved-ai-actions) of the type. It needs the AI module and AI access, runs one document at a time and spends the AI budget;
+   - **Export JSON** ([Export and import documents](#export-and-import-documents));
+   - **Move to Trash…**.
+4. Read the check. Before anything changes, the dialog says how many documents will change and lists the skipped ones, grouped by reason, each linking to its document.
+   - **Publish** of documents that are already published, of a type with a corrections log: an optional **What changed?** block adds one note for readers to each of them, and says how many get it ([A note with a schedule or a bulk publish](../drafts-and-publishing.md#a-note-with-a-schedule-or-a-bulk-publish)).
+5. Click the action's button (for example **Publish 12 documents**). A progress bar follows the run. **Stop** stops it before the next batch.
+6. Read the summary: how many changed, and the skipped ones with their reasons.
+
+Reasons a document is skipped include:
+
+- it is already published, or not published;
+- your role may not change its type;
+- it is already in the release, or already has the value;
+- its type has no such field;
+- validation errors;
+- published documents reference it, or it is a page with sub-pages (unless they are selected too);
+- the AI instruction is for another type.
+
+Each document is written on its own, with your permissions, validation, history, webhooks and the activity log. One that fails does not stop the others. Agents do the same with the `run_bulk_action` MCP tool and `POST /p/<project>/v1/data/bulk/<dataset>` ([HTTP API](../../reference/http-api/documents.md#bulk-actions)).
+
+**Keyboard**: `↑` and `↓` move between rows (and gallery cards), `Enter` opens one, `→` moves to the open editor. While selecting, `Space` or a click ticks a row, `Shift`-click a range, `⌘A` / `Ctrl+A` all. `Escape` stops selecting.
+
+A list of several types (a [Structure](../structure.md) list with more than one type) and the per-site rows of a per-site singleton have no views: they show compact rows with the same toolbar.
+
+### Notion-style types
+
+A type with [`editor: { mode: "document" }`](../notion-style-pages.md#make-a-type-notion-style) opens as its **home** instead of a document list:
+
+- **A page sidebar**: the type's page tree, or its pages A–Z for a type without `tree`, with **New page**, a filter and a row menu (**Rename**, **Duplicate**, **Move to…**, **Delete…**). Rows show the page icons.
+- **The database**: the view's cover and description, tabs for the type's saved views, **Add view** (every layout), a search box, and **Layout**, the layout's own fields, **Filter**, **Sort**, **Group**, **Cards** and **Properties** for the open view. **Save view** stores the changes for everyone. It is the same database as a document list opened full width.
+- **Table cells edit in place**, and board cards move between columns by drag or from their menu. Both save the page's draft with ordinary edits.
+- **An open page** shows in the main area, next to the sidebar. Its trail shows the parent pages' icons.
+- **The Content pane collapses** to a strip while the type is open. **‹ Content** in the sidebar header brings it back. Leaving the type restores it.
+- **Resize the sidebar** by dragging its edge, or focus the edge and press `←` / `→`. Double-click resets it to 300 px.
+- **Hide the sidebar** with `⌘\` (`Ctrl+\`), the header buttons or the command palette. **Pages** brings it back. Width and hidden state are kept per type.
+- **Sub-pages** in a tree type's table shows the rows as the page tree. Save the view to keep it.
+
+Below 1024 px the sidebar opens as a sheet from the **Pages** button. The table and the board scroll sideways inside their frames.
+
+![The demo's Editorial handbook as a Notion-style home: the page sidebar and the All pages table view](../../images/studio-notion-database.png)
+
+The whole tour, task by task: [Pages and database views](../notion-style-pages/studio.md#pages-and-database-views).
+
+### Editor header
+
+The path shows in small type above the document title, for example *Content › … › Blog posts*. In Presentation it shows the document type instead.
+
+- The title has a line of its own.
+- The document's tools sit on the right. They move to a row of their own when the title would get too narrow.
+- On a phone the header is one row. Release, validation, history, "Referenced by" and Inspect are the **View** group of the document menu (the **⋯** button next to **Publish**), and open the same panels.
+- A document of a private type shows a **Private** badge with a crossed-out eye on the title's line, centred with the title. Badges from plugins sit there too.
+
+### How the Studio shows private types and datasets
+
+A crossed-out eye marks private content wherever the Studio names it. Private means: never returned to the website or public tokens. Only members and granted tokens read it. Details: [Private types and datasets](../access-control/private-content.md#private-types-and-datasets).
+
+Where the lock shows:
+
+- **Private types**: their items in the Content pane (a folder only when everything in it is private), the list, page sidebar and database headers, new-document menus and type pickers, the command palette's results and the Schema list.
+- **Documents of a private type**: a **Private** badge in the editor header.
+- **Private documents** of a type with per-document visibility: the **Private** badge in the editor header, the crossed-out eye on their row in document lists and in the command palette. These lists also have a **Visibility** filter (all, public or private). **Make private…** and **Make public…** are in the menu next to **Publish** ([Private documents](../access-control/private-content.md#private-documents)).
+- **Private datasets**: before the dataset name in the top bar, and in the dataset menu.
+
+Point at the mark, or focus it with `Tab`, to read what private means. The mark is the same everywhere: a small grey crossed-out eye, in light and dark mode. A padlock is something else: a [locked document type](../content-modeling/deploying.md#locked-types).
+
+### Panes
+
+The desk keeps the editor wide enough for its form, however deep the Structure is. Panes that do not fit collapse to slim strips with a vertical title.
+
+**Which panes collapse**
+
+- The editor aims for about 784 px: the form's width plus a scrollbar. A plugin panel docked next to the form adds 320 px.
+- The oldest panes collapse first.
+- The list next to the editor collapses last. It stays open while the editor keeps at least 600 px.
+- Without an open document, the panes collapse only when the placeholder on the right would get less than 320 px.
+- The desk never scrolls sideways. The editor is always fully visible.
+
+**Collapse and expand by hand**
+
+- **Collapse a pane** with the collapse button at the right end of its header.
+- **Expand a strip** by clicking it, or focus it and press `Enter`.
+- An expanded pane stays open. Older panes collapse around it, and the editor gives up room down to 480 px.
+- **Show the list next to the editor** with the button at the start of the editor header. It appears when that list is collapsed.
+- A pane you collapse stays collapsed, even when there is room, while it stays on the path. A reload keeps it in the same browser tab.
+
+**Resize**
+
+- Drag the edge of a list to resize it, or focus the edge and press `←` / `→`. Double-click the edge to reset it.
+- Widths are remembered per kind of pane (lists and document lists).
+- While a document is open, a pane that collapsed for lack of room stays collapsed when you narrow a list, so the room goes to the editor.
+
+**Very deep paths and narrow windows**
+
+- When even the strips do not fit, the oldest ones fold into one **more panes** strip. Click it to pick a pane.
+- Below 1024 px, the desk shows one pane at a time, with a back button in each header.
+- Width changes animate, except when your system asks for reduced motion.
+
+## Export and import documents
+
+Any document or media file can travel to another project, on this server or another one. The export is the same archive (`.tar.gz`) as a dataset export, with only the selected documents and the media they use. Details: [Move documents to another project](../../self-hosting/backups-and-migration.md#move-documents-to-another-project).
+
+### Export
+
+1. Open **Export…**. It is in four places:
+   - the editor's document menu (the **⋯** button next to **Publish**);
+   - a document list's selection bar (**⋯ → Select documents…**, then **Actions › Export JSON**);
+   - the media library's selection bar;
+   - the asset detail's **⋯** menu.
+2. Choose whether to include the documents they reference.
+3. Choose whether to export published versions only.
+4. Choose whether to include the files. It is on by default. Without them the archive is smaller, and it imports into a project that already has the same files.
+5. Click **Download archive**.
+
+The images and files the documents use come along, with their alt text, tags, credit and focal point.
+
+### Import
+
+1. Click **Import** (the archive icon) at the top of the Content pane. It is also in a document list's **⋯** menu, under **Import → From an export archive…** in the media library, and as **Import documents** in ⌘K.
+2. Drop or choose the `.tar.gz`. The dialog checks it and lists every item as *New*, *Update*, *Unchanged*, *Skip* or *Error*. It shows validation problems and references that point nowhere.
+3. Pick what happens with ids that exist here: keep them, overwrite them, or import copies with new ids.
+4. Pick whether documents arrive as drafts or published.
+5. Click **Import**. The summary links to the imported items.
+
+Of each document, the draft is imported when the archive has one. Files go through this project's media settings. A file that is already in the library is reused.
+
+## Paged lists
+
+Lists that can grow are paged on the server:
+
+- Server admin › Users and Organizations;
+- the activity table;
+- the email log;
+- members;
+- API tokens;
+- webhook deliveries;
+- automation runs;
+- releases;
+- form submissions in Submissions;
+- backup snapshots.
+
+How the pager works:
+
+- **Range and total**: under each list the pager shows the range and the total, such as "26–50 of 312 users".
+- **Pages**: first, previous, numbered, next and last pages. On phones it shows "2 / 13".
+- **Rows per page**: 25 to 500.
+- **Sort**: click a column header to sort by it. Click again to reverse.
+- **Address**: the page, the page size and the sort are in the address. A reload, the back button or a shared link opens the same page. Changing a filter, the search or the page size goes back to page 1.
+- **Keyboard**: in a table, ↑ ↓ (or j k) move between rows and Enter opens one.
+
+The same paging is in the [HTTP API](../../reference/http-api.md#paged-lists) and the MCP list tools.
+
+Smaller lists the server returns whole are paged in the browser with the same pager: the firewall's recent events and the email suppressions.
+
+## Tables
+
+Every list of records in the Studio is the same table, from Datasets and Members to Redirects, the Dictionary, the Media list view and the schema review.
+
+- **Narrow screens**: a table shows its key columns and moves the rest under the first one, or scrolls sideways inside its own box. The page never scrolls sideways.
+- **Selection**: where a list has bulk actions (the Trash, the Media list view), the first column has checkboxes. The box in the header selects or clears the rows of the page. Shift-click selects the range from the last row you clicked.
+- **Empty, loading and error**: an empty table says why and what to do next, the first load shows placeholder rows, and an error has **Try again**.

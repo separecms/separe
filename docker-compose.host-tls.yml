@@ -1,0 +1,41 @@
+# TES-397: Caddy on the host's network, so the server's IPv6 address gets its own IP certificate. Linux only (Docker
+# Engine): Docker Desktop on macOS and Windows runs containers in a VM, where the host's network is the VM's.
+# Guide: docs/self-hosting/deployment.md#ipv6-ip-certificates-host-networking
+#
+# Behind Docker's NAT (docker-compose.yml) Caddy sees the container's address, so a client that sends no name (SNI),
+# as browsers do for https://[<ipv6>]/, gets the IPv4 certificate (default_sni). On the host's network Caddy sees the
+# address the client connected to and serves each address its own certificate, without default_sni.
+#
+# Use it on top of docker-compose.yml, in .env (the install script writes this when the server has a public IPv6
+# address and no domain yet):
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.host-tls.yml
+#   SEPARE_IP_CERTIFICATE="203.0.113.7, [2001:db8::7]"      # both addresses, IPv6 in brackets
+#
+# Every docker compose command in the directory then includes it. Conflicts:
+#   - With COMPOSE_FILE set, Compose no longer reads docker-compose.override.yml by itself: add yours to the list
+#     (COMPOSE_FILE=docker-compose.yml:docker-compose.host-tls.yml:docker-compose.override.yml).
+#   - Caddy publishes no ports here (`ports: !reset []`): it listens on the host's ports 80 and 443 directly, so an
+#     override that publishes Caddy on other ports (the macOS 8080/8443 setup) does not apply. Anything else on the host
+#     that holds port 80 or 443 keeps Caddy from starting.
+#   - The host's firewall now applies to Caddy (Docker's published ports bypassed ufw): allow 80/tcp, 443/tcp and
+#     443/udp (the install script does it when ufw is on).
+#   - Without the overlay, SEPARE_IP_CERTIFICATE takes one IPv4 address (default_sni accepts one name).
+name: separe
+
+services:
+  caddy:
+    network_mode: host
+    ports: !reset []
+    # On the host's network the ports below 1024 need the capability (net.ipv4.ip_unprivileged_port_start applies);
+    # every other capability stays dropped (docker-compose.yml: cap_drop [ALL], no-new-privileges, read-only).
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      # Separe's port, published on the host's loopback by docker-compose.yml (the Compose name separe does not
+      # resolve on the host's network).
+      UPSTREAM: 127.0.0.1:${SEPARE_HOST_PORT:-4400}
+      # Every address in SEPARE_IP_CERTIFICATE is a site with its own certificate; no default name for clients without SNI.
+      TLS_IP_SITES: ${SEPARE_IP_CERTIFICATE:-http://no-ip-certificate.invalid}
+      DEFAULT_SNI_OPTION: ""
+      # Caddy's admin API on a socket inside the container, never on the host's localhost:2019.
+      ADMIN_OPTION: admin unix//tmp/caddy-admin.sock

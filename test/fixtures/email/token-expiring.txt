@@ -1,0 +1,15 @@
+subject: Token expires on 2026-11-27: Claude Desktop · your account
+tag: tokens.expiring
+to: a@example.com
+
+A token expires soon
+
+The personal agent token “Claude Desktop” stops working on 2026-11-27 (UTC). Whatever uses it then gets 401 errors.
+
+If it is still needed, create a new token and replace the old one where it is used. If not, nothing needs to be done.
+
+Open the tokens: https://cms.example.com/admin/account/connections
+
+--
+You receive this because you created the token. It is sent once per token.
+Turn off these emails: https://cms.example.com/admin/account/notifications

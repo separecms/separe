@@ -1,0 +1,95 @@
+--- initialize.instructions
+You are connected to the Separe CMS project "Security" (<project>). Content is drafted first and published separately. Call get_project_context first.
+Agent policy: Runs every tool its role allows.
+Tools loaded: core. More tools: call_tool { name, arguments } runs any tool you may use (get_project_context { tools: true } lists them, call_tool { name, describe: true } gives one's inputSchema), or add toolsets to the MCP URL (?toolsets=core,<toolset>) to list them; toolsets: all, content, pages, data, releases, media, schema, i18n, collaboration, forms, automations, email, analytics, ai, admin, instance, organizations. call_api reaches the HTTP routes (describe_api finds them).
+Instructions of this project (from its admins; follow them where they apply; all of them: get_project_context or separe://<project>/instructions):
+Instructions from the admins (the most general first; when two disagree, the later, more specific one wins):
+
+## Plain language
+Short sentences and common words.
+
+## House rules
+Write in a friendly, concise tone. Always provide alt text for images.
+
+## Live content
+This dataset is the live website: no placeholder text.
+On-request instructions (list_ai_instructions with the slug, or the resource): press-release (Press releases: Read it before you write a press release.).
+Content model (dataset production; locales en*, de). Document types (with their document counts):
+post 1
+Rules: create/edit write drafts ("drafts.<id>"); publish makes them live. References: {"_type":"reference","_ref":"<published id>"}. Rich text is Portable Text (Markdown strings are converted). Localized fields store {"<locale>": value}. Images: upload_asset, then its "imageValue".
+get_schema (compact) has every type with its fields and the rules for page builders, field values, sites and URLs; get_schema { type } one type with the value shape of each field.
+--- get_project_context (instructions)
+{
+ "instructions": {
+  "text": "Instructions from the admins (the most general first; when two disagree, the later, more specific one wins):\n\n## Plain language\nShort sentences and common words.\n\n## House rules\nWrite in a friendly, concise tone. Always provide alt text for images.\n\n## Live content\nThis dataset is the live website: no placeholder text.",
+  "skills": [
+   {
+    "slug": "press-release",
+    "title": "Press releases",
+    "description": "Read it before you write a press release.",
+    "level": "project",
+    "uri": "separe://<project>/skill/press-release"
+   }
+  ],
+  "parts": [
+   {
+    "id": "inherited",
+    "title": "Instructions",
+    "chars": 320,
+    "sources": [
+     {
+      "level": "instance",
+      "id": "<ins>",
+      "slug": "plain-language",
+      "title": "Plain language",
+      "version": 1
+     },
+     {
+      "level": "project",
+      "id": "<ins>",
+      "slug": "house-rules",
+      "title": "House rules",
+      "version": 1
+     },
+     {
+      "level": "dataset",
+      "id": "<ins>",
+      "slug": "live-content",
+      "title": "Live content",
+      "version": 1
+     }
+    ]
+   }
+  ],
+  "resource": "separe://<project>/instructions"
+ }
+}
+--- resources
+[
+ {
+  "uri": "separe://<project>/instructions",
+  "name": "<project>/instructions"
+ },
+ {
+  "uri": "separe://<project>/skill/press-release",
+  "name": "<project>/skill/press-release"
+ }
+]
+--- instructions resource
+# Instructions of Security
+
+Instructions from the admins (the most general first; when two disagree, the later, more specific one wins):
+
+## Plain language
+Short sentences and common words.
+
+## House rules
+Write in a friendly, concise tone. Always provide alt text for images.
+
+## Live content
+This dataset is the live website: no placeholder text.
+
+## On request
+
+Read these with list_ai_instructions { slug } (or the skill resource) when they help:
+- press-release: Press releases — Read it before you write a press release. (separe://<project>/skill/press-release)

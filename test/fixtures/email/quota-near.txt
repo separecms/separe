@@ -1,0 +1,15 @@
+subject: Storage quota at 92% · Acme
+tag: organizations.quota
+to: a@example.com
+
+Acme is near its storage quota
+
+Acme has used 9.2 GB of 10.0 GB (92%) of its storage quota.
+
+At the limit, new uploads are refused. Ask the server administrator for a higher quota, or use less.
+
+Open the organization usage: https://cms.example.com/admin/organizations/o1/settings/usage
+
+--
+You receive this because you administer Acme. It is sent once until the usage drops below 80%.
+Turn off these emails: https://cms.example.com/admin/account/notifications

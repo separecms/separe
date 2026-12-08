@@ -1,0 +1,16 @@
+subject: Analytics alert resolved: Error rate · Demo site
+tag: analytics.alert
+to: a@example.com
+
+“Error rate” resolved
+
+An analytics alert resolved in Demo site (p1).
+
+Rule: Error rate (errors)
+Measured: Error rate over the last 15 min: 1% (threshold 5%)
+Time: 2026-11-17T10:30:00.000Z
+
+Open the alert settings: https://cms.example.com/admin/p/p1/production/analytics/alerts
+
+--
+You receive this because the analytics alerts of Demo site name your address. An admin changes the addresses in Analytics › Settings › Alerts.

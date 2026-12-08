@@ -1,0 +1,51 @@
+{
+  "name": "separe-plugin-geo",
+  "version": "2.14.1",
+  "description": "AI visibility (GEO) for Separe: the website's llms.txt and Markdown pages, AI crawler robots rules (training vs search), FAQ / how-to / author JSON-LD, citation-readiness checks and AI crawler hits.",
+  "type": "module",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "author": "Jan Horecny",
+  "keywords": [
+    "geo",
+    "aeo",
+    "ai-seo",
+    "llms.txt",
+    "markdown",
+    "robots.txt",
+    "ai-crawlers",
+    "json-ld",
+    "faq",
+    "citations"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./next": {
+      "types": "./next.d.ts",
+      "default": "./next.js"
+    },
+    "./manifest.json": "./manifest.json"
+  },
+  "files": [
+    "index.js",
+    "manifest.json",
+    "next.js",
+    "next.d.ts",
+    "lib/",
+    "server/",
+    "studio/",
+    "skills/",
+    "README.md",
+    "CORE-NEEDS.md"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "peerDependencies": {
+    "separe": ">=0.31.0"
+  },
+  "separe": {
+    "manifest": "./manifest.json",
+    "builtin": true
+  }
+}

@@ -1,0 +1,46 @@
+/* SPDX-License-Identifier: MIT */
+/* blocks-kit on the website: a starting point for the bk-* classes of next.js. Override the variables, or replace the
+   file with your own styles. */
+.bk-cta, .bk-pricing {
+  --bk-brand: #2b3fd8;
+  --bk-on-brand: #ffffff;
+  --bk-surface: #ffffff;
+  --bk-muted: #f4f5fb;
+  --bk-border: #d9dcea;
+  --bk-text: #1f2433;
+  --bk-soft: #5b6174;
+  --bk-radius: 0.75rem;
+}
+
+.bk-cta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; margin: 2rem 0; padding: 1.75rem 2rem; border-radius: var(--bk-radius); }
+.bk-cta__body { flex: 1 1 18rem; min-width: 0; }
+.bk-cta__heading { margin: 0; font-size: 1.5rem; line-height: 1.25; }
+.bk-cta__text { margin: 0.5rem 0 0; opacity: 0.9; }
+.bk-cta__button, .bk-plan__button { display: inline-block; padding: 0.7rem 1.25rem; border-radius: calc(var(--bk-radius) - 0.25rem); font-weight: 600; text-decoration: none; }
+.bk-cta--brand { background: var(--bk-brand); color: var(--bk-on-brand); }
+.bk-cta--brand .bk-cta__button { background: var(--bk-on-brand); color: var(--bk-brand); }
+.bk-cta--subtle { background: var(--bk-muted); color: var(--bk-text); border: 1px solid var(--bk-border); }
+.bk-cta--subtle .bk-cta__button { background: var(--bk-brand); color: var(--bk-on-brand); }
+.bk-cta--dark { background: #111827; color: #f9fafb; }
+.bk-cta--dark .bk-cta__button { background: #f9fafb; color: #111827; }
+
+.bk-pricing { margin: 3rem 0; color: var(--bk-text); }
+.bk-pricing__header { max-width: 40rem; margin: 0 auto 2rem; text-align: center; }
+.bk-pricing__heading { margin: 0; font-size: 2rem; }
+.bk-pricing__intro { margin: 0.5rem 0 0; color: var(--bk-soft); }
+.bk-pricing__plans { display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none; }
+.bk-pricing--cards .bk-pricing__plans { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-items: stretch; }
+.bk-plan { display: flex; flex-direction: column; gap: 0.5rem; padding: 1.5rem; border: 1px solid var(--bk-border); border-radius: var(--bk-radius); background: var(--bk-surface); }
+.bk-plan--featured { border: 2px solid var(--bk-brand); }
+.bk-plan__name { margin: 0; font-size: 1rem; color: var(--bk-soft); }
+.bk-plan__price { margin: 0; font-size: 2rem; font-weight: 700; }
+.bk-plan__period { font-size: 0.875rem; font-weight: 400; color: var(--bk-soft); }
+.bk-plan__description { margin: 0; color: var(--bk-soft); }
+.bk-plan__features { margin: 0.5rem 0 0; padding-left: 1.1rem; }
+.bk-plan__button { margin-top: auto; text-align: center; background: var(--bk-muted); color: var(--bk-text); }
+.bk-plan--featured .bk-plan__button { background: var(--bk-brand); color: var(--bk-on-brand); }
+.bk-pricing--compact .bk-plan { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 1.5rem; }
+.bk-pricing--compact .bk-plan__name { flex: 1 1 10rem; color: var(--bk-text); font-weight: 600; }
+.bk-pricing--compact .bk-plan__price { font-size: 1.25rem; }
+.bk-pricing--compact .bk-plan__description, .bk-pricing--compact .bk-plan__features { flex-basis: 100%; }
+.bk-pricing--compact .bk-plan__button { margin-top: 0; }

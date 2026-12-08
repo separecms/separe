@@ -1,0 +1,18 @@
+subject: Disk almost full: 1.4 GB left · web-1
+tag: server.disk
+to: a@example.com
+
+A server disk is almost full
+
+The disk of the data directory on web-1 (https://cms.example.com) has 1.4 GB free of 40.0 GB (3.5%).
+
+When it is full, uploads, backups and saving content stop working. Free space or grow the volume. Server admin › Database shows what takes the space.
+
+Host: web-1
+Directory: /var/lib/separe/data
+
+Open Server admin › Database: https://cms.example.com/admin/instance/database
+
+--
+You receive this because you are an instance admin. It is sent once per host until the disk has room again.
+Turn off server alerts: https://cms.example.com/admin/account/notifications

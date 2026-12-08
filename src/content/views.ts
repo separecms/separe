@@ -1,0 +1,796 @@
+// Content service, reads: the views of a dataset (perspectives, release overlays), who may see what (read scopes,
+// private types and documents, `viewFor`), queries and the query result cache.
+import { noteDoc, noteRead, noteUntrusted, readTracker } from '../lib/read-tracker.ts' // TES-551 (M3)
+import { createHash } from 'node:crypto'
+import { runQuery, filterView, perspectiveViews, cacheTagsFor, prepareQuery, queryBudget, assertResultSize, maxResultBytes, QueryError, type DatasetView, type Doc } from '../query/index.ts'
+import { evaluate, evaluateIn } from '../query/evaluate.ts'
+import { sourceMapFor } from '../query/sourcemap.ts'
+import { QueryCache, etagOf, type QueryPayload } from '../cache/query-cache.ts' // TES-195
+import type { PerspectiveViews } from '../query/views.ts'
+import type { ContentStore, Dataset, Project, Perspective } from '../store/types.ts'
+import type { AdminStore } from '../store/sqlite/admin-store.ts'
+import type { SchemaService } from '../schema/service.ts'
+import { ASSET_TYPES, type SchemaIndex } from '../schema/builtins.ts'
+import { SepareError, documentNotFound, unauthorized } from '../lib/errors.ts'
+import { eachRef, stableStringify, type Obj } from '../lib/json.ts'
+import { scopeReads, limitsTypes, limitsReads, isSystemType, namedTypes, typesKey, isWriteOnly, type Access } from '../auth/permissions.ts'
+import { publicView, canReadPrivate, canReadTypeIn, privacyOf, isPrivateDoc, isPrivateAsset, hasDocumentVisibility, ownVisibility, visibilityOf, withoutTemplates, type Privacy } from './visibility.ts' // WS-I; TES-455; TES-477
+import { isTemplate } from './templates.ts' // TES-482 (N1)
+import { NOTE_TYPE, NOTE_TYPES, isNoteDoc, isNoteType } from '../notes/model.ts' // TES-586
+import { can } from '../auth/permissions.ts'
+import { privateRefs, revisionFiles } from '../notes/files.ts' // security review (notes-pages): files the notes' Trash and history hold
+import { inheritedFrom, versionInherited } from '../tree/visibility.ts' // TES-477
+import { isReleasePerspective, releaseStack, overlayView } from '../releases/perspective.ts' // TES-010
+import { baseOf, draftOf, isDraftId, type CachedQueryResult, type QueryCacheOpts, type Ctx, type DocumentVisibility, type QueryObservation, type ReleaseHooks, type RouteHooks } from './types.ts'
+
+/**
+ * TES-450: the refusals of reads that need a credential, each with how to get one. Shared by every delivery path
+ * (query, documents, profiles) so a website or an agent learns the same next step everywhere.
+ */
+export const readRefusal = {
+  drafts: () => unauthorized('drafts, raw and release perspectives need a token with content:read',
+    'Send Authorization: Bearer <token> with content:read (Settings › API › Tokens; a website keeps it on the server, e.g. SEPARE_READ_TOKEN), or read perspective=published'),
+  privateDataset: (name: string) => unauthorized(`Dataset "${name}" is private; send a token`,
+    `Send Authorization: Bearer <token> with content:read on "${name}" (Settings › API › Tokens), or read a public dataset without a token`),
+  writeOnly: () => new SepareError(403, 'write_only_token', 'This token can only create documents; it cannot read content', {
+    hint: 'A write-only token (form submissions) never reads. Read with a token that has content:read (Settings › API › Tokens)' }),
+}
+
+interface ViewCache { gen: number; views: Partial<Record<Perspective, DatasetView>>; persp?: PerspectiveViews; referrers?: Map<string, Set<string>>; scoped?: Map<string, DatasetView>; publicView?: { schema: unknown; view: DatasetView }
+  /** TES-482: the types that have templates in this generation, and the views without them (by perspective key). */
+  templateTypes?: Set<string>; noTemplates?: Map<string, DatasetView>
+  /** TES-010: release perspective views, keyed by perspective + release generation. */
+  releases?: Map<string, DatasetView> }
+
+export class ContentViews {
+  store: ContentStore
+  admin: AdminStore
+  schemas: SchemaService
+  #views = new Map<string, ViewCache>()
+  /** WS-K: route index hooks (src/i18n/routeIndex.ts): path conflicts, URL issues, slug uniqueness, separe::url. */
+  routes?: RouteHooks
+  /**
+   * TES-483: the profiles module (src/profiles/service.ts). `resolver` gives `->` on a user reference its public
+   * profile (undefined while the module is off for the project); `stamp` changes with every profile write and is
+   * part of the query cache key.
+   */
+  profiles?: { resolver(project: Project): ((userId: string) => Doc | null) | undefined; stamp(project: Project): string }
+  /** TES-195: in-process query result cache (bounded LRU, keyed by view; see src/cache/query-cache.ts). */
+  queryCache = new QueryCache()
+  /** WS-N: analytics observer for the read routes' queries (src/analytics/). Must not throw or do I/O. */
+  queryObserver?: (ctx: Ctx, e: QueryObservation) => void
+  /** TES-010: release versions for `release:` perspectives (set by the release service). */
+  releases?: ReleaseHooks
+  /**
+   * TES-586: the notes module (src/notes/access.ts). Notes and notebooks are in no view (GROQ never returns them) and
+   * a single note reads by its own rule: the module on, personal notes for their author only. Unset: nobody reads them.
+   */
+  notes?: { canRead(ctx: Ctx, doc: Doc): boolean; enabled?(projectId: string): boolean }
+  /** TES-477: the schema a dataset's inherited visibility was last checked against (see ContentCommits.ensureInherited). */
+  protected inheritedFor = new Map<string, SchemaIndex>()
+  /** When a repair that failed is tried again (by dataset id). */
+  protected inheritedRetry = new Map<string, number>()
+
+  constructor(store: ContentStore, admin: AdminStore, schemas: SchemaService) {
+    this.store = store
+    this.admin = admin
+    this.schemas = schemas
+  }
+
+  // ------------------------------------------------------------------ reads
+  #cache(ds: Dataset): ViewCache {
+    const gen = this.store.generation(ds)
+    let c = this.#views.get(ds.id)
+    if (!c || c.gen !== gen) this.#views.set(ds.id, (c = { gen, views: {} }))
+    return c
+  }
+
+  view(ds: Dataset, perspective: Perspective): DatasetView {
+    // TES-477: a schema change can turn inheritance on or off while the views are cached: loading the dataset repairs it.
+    if (this.inheritedFor.get(ds.id) !== this.schemas.get(ds.projectId)) this.store.load(ds)
+    if (isReleasePerspective(perspective)) return this.#releaseView(ds, perspective)
+    const c = this.#cache(ds)
+    const hit = c.views[perspective]
+    if (hit) return hit
+    // TES-192: lazy views over the store's live map (valid for this generation); per-type lists are built on demand.
+    c.persp ??= perspectiveViews(this.store.load(ds))
+    const v = c.persp[perspective]
+    c.views[perspective] = v
+    return v
+  }
+
+  /**
+   * TES-010: release versions over published (or over drafts over published). Cached per content generation and
+   * release generation; the top release of the stack wins.
+   */
+  #releaseView(ds: Dataset, perspective: `release:${string}`): DatasetView {
+    const c = this.#cache(ds)
+    const key = this.#perspectiveKey(ds, perspective)
+    c.releases ??= new Map()
+    const hit = c.releases.get(key)
+    if (hit) return hit
+    const { ids, drafts } = releaseStack(perspective)
+    if (!this.releases) throw new SepareError(404, 'release_not_found', `Release ${ids[0]} not found`)
+    const merged = new Map<string, Doc | null>()
+    for (const layer of this.releases.overrides(ds, ids)) for (const [id, d] of layer) if (!merged.has(id)) merged.set(id, d)
+    // TES-455: visibility belongs to the document, not to a version: a version shows the live document's `_visibility`.
+    // TES-477: and what the page inherits, in the tree as the release leaves it (releaseVersionDoc).
+    for (const [id, d] of merged) if (d) merged.set(id, this.releaseVersionDoc(ds, d, (b) => merged.get(b)))
+    const v = overlayView(this.view(ds, drafts ? 'drafts' : 'published'), merged)
+    if (c.releases.size > 32) c.releases.clear()
+    c.releases.set(key, v)
+    return v
+  }
+
+  /**
+   * A release version as readers are judged on it (TES-455, TES-477; 0.63 review). Its `_visibility` is the live
+   * document's (visibility belongs to the document, not to a version; a version of a new document keeps its own). What
+   * a page inherits is resolved here, never taken from the stored version: along the parent pages as the release
+   * leaves them (`peer`: base id → the release's version of that page), then the live tree. A version of a page that
+   * is private today stays private (like a draft that moves out of a private section). Without this a page that only
+   * exists in a release, under a private page, was readable in the release perspective without the grant.
+   */
+  releaseVersionDoc(ds: Dataset, version: Doc, peer?: (id: string) => Doc | null | undefined): Doc {
+    const p = privacyOf(this.schemas.get(ds.projectId))
+    const raw = this.store.load(ds)
+    const base = baseOf(version._id)
+    const lives = [raw.get(draftOf(base)), raw.get(base)].filter((x): x is Doc => !!x && x._type === version._type)
+    // TES-482 (N1): whether it is a template belongs to the document too: a version is one exactly when its live
+    // document is (a version of a new document never is), whatever the version says.
+    const tmpl = lives.some((l) => isTemplate(l))
+    let d = version
+    if (isTemplate(version) !== tmpl || ('_template' in version && !tmpl)) {
+      d = { ...version }
+      if (tmpl) d._template = true
+      else { delete d._template; delete d._templateDescription }
+    }
+    if (!p.perDocument.has(d._type)) return d
+    const next: Doc = { ...d }
+    if (lives.length) {
+      if (ownVisibility(lives[0])) next._visibility = ownVisibility(lives[0])
+      else delete next._visibility
+    }
+    delete next._inheritedVisibility
+    if (!p.inheriting.has(d._type) || ownVisibility(next)) return next
+    // An ancestor: its place in the tree from the release when the release has a version of it, its switch from the live page.
+    const at = (id: string): Doc | undefined => {
+      const live = raw.get(id) ?? raw.get(draftOf(id))
+      const v = peer?.(id)
+      if (!v) return live
+      if (!live || live._type !== v._type || ownVisibility(live) === ownVisibility(v)) return v
+      const copy: Doc = { ...v }
+      if (ownVisibility(live)) copy._visibility = ownVisibility(live)
+      else delete copy._visibility
+      return copy
+    }
+    let v = versionInherited(next, at)
+    if ((v ?? p.perDocument.get(d._type)) !== 'private' && lives.some((l) => isPrivateDoc(l, p))) v = 'private'
+    if (v) next._inheritedVisibility = v
+    return next
+  }
+
+  /** Cache key of a perspective: release perspectives also depend on the release generation. */
+  #perspectiveKey(ds: Dataset, perspective: Perspective): string {
+    return isReleasePerspective(perspective) ? `${perspective}@${this.releases?.generation(ds) ?? 0}` : perspective
+  }
+
+  /** TES-192 + TES-217: documents per type as this principal sees them (memoized per view). */
+  typeCountsFor(ctx: Ctx, perspective: Perspective): Record<string, number> {
+    const v = this.viewFor(ctx, perspective)
+    if (v === this.view(ctx.ds, perspective) && !isReleasePerspective(perspective)) return this.typeCounts(ctx.ds, perspective)
+    let c = scopedCounts.get(v)
+    if (!c) {
+      c = {}
+      for (const d of v.all()) c[d._type] = (c[d._type] ?? 0) + 1
+      scopedCounts.set(v, c)
+    }
+    return c
+  }
+
+  /** TES-192: documents per type in a perspective (memoized per generation; no view is built). */
+  typeCounts(ds: Dataset, perspective: Perspective): Record<string, number> {
+    if (isReleasePerspective(perspective)) {
+      const out: Record<string, number> = {}
+      for (const d of this.view(ds, perspective).all()) out[d._type] = (out[d._type] ?? 0) + 1
+      return out
+    }
+    const c = this.#cache(ds)
+    c.persp ??= perspectiveViews(this.store.load(ds))
+    return c.persp.counts(perspective)
+  }
+
+  // ------------------------------------------------------------------ C15: the read rule
+  // One rule for every reader (queries, documents by id, history, activity, the Trash, live, releases, exports, MCP):
+  //  1. Without content:read in the dataset (anonymous callers, write-only and other-dataset tokens): never private
+  //     content (WS-I), and drafts, raw and private datasets not at all (viewFor refuses them).
+  //  2. The type scope (src/auth/permissions.ts TypeScope): a type outside `read` is hidden; private content (a
+  //     document of a private type, a private document, a page under a private page, TES-455/TES-477) only when its
+  //     type is named. Published reads of public datasets stay public: a type scope hides only private content there.
+  //  3. Private assets follow the documents that use them: readable when one of those is.
+  /**
+   * C15: may the principal read this document? `perspective` matters for published reads of public datasets (there
+   * a type scope hides only private content); every other perspective reads like `raw`.
+   */
+  canRead(ctx: Ctx, doc: Doc | null | undefined, perspective: Perspective = 'raw'): boolean {
+    const ok = this.#canRead(ctx, doc, perspective)
+    // TES-551 (M3, security review): inside an AI tool call, a document of a fully private type the caller may read
+    // taints the run (src/lib/read-tracker.ts), whatever the tool's output looks like.
+    if (ok && doc) noteDoc(doc)
+    return ok
+  }
+  /**
+   * TES-483: `->` on a user reference resolves the person's public profile. TES-551 (M3, security review 2): a profile
+   * is what a person wrote about themselves (list_profiles is untrusted output): inside an AI tool call, resolving one
+   * taints the run.
+   */
+  #profileResolver(ctx: Ctx): ((userId: string) => Doc | null) | undefined {
+    const resolve = this.profiles?.resolver(ctx.project)
+    if (!resolve || !readTracker()) return resolve
+    return (userId) => { const p = resolve(userId); if (p) noteUntrusted('a user profile'); return p }
+  }
+  #canRead(ctx: Ctx, doc: Doc | null | undefined, perspective: Perspective = 'raw'): boolean {
+    if (!doc) return false
+    if (isNoteType(doc._type)) return !!this.notes?.canRead(ctx, doc) // TES-586: the notes rule, for every principal
+    const priv = privacyOf(this.schemas.get(ctx.project.id))
+    if (!canReadPrivate(ctx.access, ctx.ds.name)) return !isPrivateDoc(doc, priv)
+    // TES-482 (N1): templates are for the people and agents who create documents with them (content:write on the type),
+    // never for a read token. Beyond that a template reads like the page it is: a template of a private type, or one
+    // set private, needs the grant for the type's private content, as that page would.
+    if (isTemplate(doc)) return this.readsTemplates(ctx, doc._type) && this.canRead(ctx, { ...doc, _template: undefined }, perspective)
+    // TES-586: a file a note uses is readable by who may read one of the documents that use it, the notes by their own
+    // rule (a personal note's files by its author alone, admins included): before the fast path of unrestricted readers.
+    if (isPrivateAsset(doc)) {
+      const raw = this.store.load(ctx.ds)
+      const users = [...this.referrers(ctx.ds, doc._id).map((src) => raw.get(src)), ...this.#trashedNoteUsers(ctx.ds, doc._id)]
+      if (users.some((d) => isNoteDoc(d))) return users.some((d) => (isNoteDoc(d) ? this.canRead(ctx, d) : !!d && (this.readsEverything(ctx) || this.#inScope(ctx, d, priv))))
+    }
+    if (this.readsEverything(ctx)) return true
+    if (isPrivateAsset(doc)) return this.referrers(ctx.ds, doc._id).some((src) => this.#inScope(ctx, this.store.load(ctx.ds).get(src), priv))
+    if (perspective === 'published' && ctx.ds.visibility === 'public' && !isPrivateDoc(doc, priv)) return true
+    return this.#inScope(ctx, doc, priv)
+  }
+
+  /**
+   * C15: the type-level form of canRead: may the principal read documents of `type` at all (`content: 'any'`, the
+   * default: some of its documents), or its private content (`'private'`)? Without `ds`, content:read anywhere in the
+   * project counts (project-wide lists: the activity log, MCP orientation).
+   */
+  canReadType(ctx: Pick<Ctx, 'access' | 'project'> & { ds?: Dataset }, type: string, content: 'any' | 'private' = 'any'): boolean {
+    return canReadTypeIn(ctx.access, privacyOf(this.schemas.get(ctx.project.id)), type, ctx.ds?.name, content)
+  }
+
+  /**
+   * C15: does the principal read every document of the dataset (no type scope that hides anything in this schema)?
+   * The fast path of every reader: its views and query results are then shared with every unrestricted reader.
+   */
+  readsEverything(ctx: Pick<Ctx, 'access' | 'project'>): boolean {
+    if (limitsTypes(ctx.access)) return false
+    if (!limitsReads(ctx.access)) return true
+    for (const t of privacyOf(this.schemas.get(ctx.project.id)).any) if (!scopeReads(ctx.access, t, true)) return false
+    return true
+  }
+
+  /**
+   * C15: the types canReadType allows, for readers that filter by a list (SQL filters of the activity log and the
+   * Trash, exports): null when the scope reads every type (a read list with "*", or none). Includes named types the
+   * schema no longer has (their old activity and Trash rows).
+   */
+  readableTypes(ctx: Pick<Ctx, 'access' | 'project'> & { ds?: Dataset }): string[] | null {
+    if (!limitsTypes(ctx.access)) return null
+    const names = new Set([...this.schemas.get(ctx.project.id).documentTypes().map((t) => t.name), ...namedTypes(ctx.access)])
+    return [...names].filter((t) => !isSystemType(t) && this.canReadType(ctx, t)).sort()
+  }
+
+  /** True when reads in this perspective are filtered by type (a read list without "*"), not only by private content. */
+  isScoped(ctx: Ctx, perspective: Perspective): boolean {
+    return limitsTypes(ctx.access) && !(perspective === 'published' && ctx.ds.visibility === 'public')
+  }
+
+  /** The type scope applied to one document (rule 2 of canRead, without the published-public exception). */
+  #inScope(ctx: Ctx, doc: Doc | undefined, priv: Privacy): boolean {
+    if (!doc) return false
+    if (ASSET_TYPES.has(doc._type)) return true
+    return scopeReads(ctx.access, doc._type, isPrivateDoc(doc, priv))
+  }
+
+  /** TES-482 (N1): may the principal see templates (of `type`)? Only who may write content: never a read token. */
+  readsTemplates(ctx: Pick<Ctx, 'access' | 'ds'>, type?: string): boolean {
+    return canReadPrivate(ctx.access, ctx.ds.name) && can(ctx.access, 'content:write', ctx.ds.name, type)
+  }
+
+  /** TES-482 (N1): the document types that have at least one template in the dataset (one pass per content generation). */
+  templateTypes(ds: Dataset): Set<string> {
+    const c = this.#cache(ds)
+    if (!c.templateTypes) {
+      const out = new Set<string>()
+      for (const d of this.store.load(ds).values()) if (isTemplate(d)) out.add(d._type)
+      c.templateTypes = out
+    }
+    return c.templateTypes
+  }
+
+  /**
+   * The view a principal may read; every query path (`*`, `->`, references(), count(), sub-queries) goes through it.
+   * WS-I: principals without content:read get the published view minus private documents.
+   * C15: principals with a type scope get the perspective filtered by canRead (cached per scope + schema version).
+   * TES-482 (N1): templates are in no view unless the caller asks (`templates: true`, the templates routes and tools),
+   * and then only for principals who may write content (readsTemplates).
+   */
+  viewFor(ctx: Ctx, perspective: Perspective, opts: { templates?: boolean } = {}): DatasetView {
+    const v = this.#viewFor(ctx, perspective, opts)
+    // TES-551 (M3, security review): inside an AI tool call, the view reports the fully private types a query reads
+    // (by id, by type, or a scan of everything that holds one): the run is tainted from what it read.
+    return readTracker() ? trackedView(v) : v
+  }
+  #viewFor(ctx: Ctx, perspective: Perspective, opts: { templates?: boolean } = {}): DatasetView {
+    if (!canReadPrivate(ctx.access, ctx.ds.name)) {
+      if (isWriteOnly(ctx.access)) throw readRefusal.writeOnly()
+      if (perspective !== 'published') throw readRefusal.drafts()
+      if (ctx.ds.visibility !== 'public') throw readRefusal.privateDataset(ctx.ds.name)
+      return this.publicView(ctx.ds, ctx.project.id)
+    }
+    const templates = this.templateTypes(ctx.ds)
+    const withTemplates = !!opts.templates && templates.size > 0 && this.readsTemplates(ctx)
+    const notes = this.hasNotes(ctx.ds) // TES-586: notes and notebooks are in no view
+    if (this.readsEverything(ctx)) {
+      const base = this.view(ctx.ds, perspective)
+      if ((withTemplates || !templates.size) && !notes && !this.noteOnlyAssets(ctx.ds).size) return base
+      const c = this.#cache(ctx.ds)
+      const key = `${this.#perspectiveKey(ctx.ds, perspective)}${withTemplates ? '|templates' : ''}`
+      c.noTemplates ??= new Map()
+      let v = c.noTemplates.get(key)
+      if (!v) c.noTemplates.set(key, (v = !notes ? withoutTemplates(base, templates)
+        : filterView(base, (d) => !isNoteType(d._type) && (withTemplates || !isTemplate(d)), (t) => NOTE_TYPES.has(t) || (!withTemplates && templates.has(t)))))
+      // TES-586 (security review): files only notes use are readable by who may read one of those notes, also for
+      // callers who read everything else: a personal note's files are its author's alone. One view per kind of reader
+      // (the notes rule depends only on the person, see-as and whether notes are open to them).
+      const owned = this.noteOnlyAssets(ctx.ds)
+      if (!owned?.size) return v
+      const who = `${this.notesReaderKey(ctx)}`
+      c.scoped ??= new Map()
+      const okey = `${key}|note-files|${who}`
+      let w = c.scoped.get(okey)
+      if (!w) c.scoped.set(okey, (w = filterView(v, (d) => !owned.has(d._id) || this.canRead(ctx, d, perspective), (t) => ASSET_TYPES.has(t))))
+      return w
+    }
+    const c = this.#cache(ctx.ds)
+    const key = `${this.#perspectiveKey(ctx.ds, perspective)}|${typesKey(ctx.access)}|${this.schemas.get(ctx.project.id).version}${withTemplates ? '|templates' : ''}`
+    c.scoped ??= new Map()
+    const hit = c.scoped.get(key)
+    if (hit) return hit
+    // TES-192: filtered lazily per type
+    const v = filterView(this.view(ctx.ds, perspective), withTemplates ? (d) => !isNoteType(d._type) && this.canRead(ctx, d, perspective) : (d) => !isNoteType(d._type) && !isTemplate(d) && this.canRead(ctx, d, perspective))
+    c.scoped.set(key, v)
+    return v
+  }
+
+  /** WS-I: published documents of a dataset minus private types and private assets (cached per content generation + schema). */
+  publicView(ds: Dataset, projectId: string): DatasetView {
+    const c = this.#cache(ds)
+    const schema = this.schemas.get(projectId)
+    if (c.publicView?.schema !== schema) c.publicView = { schema, view: publicView(this.view(ds, 'published'), schema, this.templateTypes(ds)) }
+    return c.publicView.view
+  }
+
+  /** WS-I: documents by id as visible to this principal (`/data/doc`, SDK getDocuments). */
+  documentsFor(ctx: Ctx, ids: string[]): (Doc | null)[] {
+    if (canReadPrivate(ctx.access, ctx.ds.name)) return this.getDocuments(ctx, ids)
+    const v = this.viewFor(ctx, 'published')
+    return ids.map((id) => v.byId(id) ?? null)
+  }
+
+  /**
+   * TES-586: private files whose every live user is a note (personal or shared), by id; cached per generation. Their
+   * readers are the readers of those notes, whatever else the caller may read (viewFor, canRead).
+   */
+  noteOnlyAssets(ds: Dataset): Set<string> {
+    const c = this.#cache(ds) as ViewCache & { noteAssets?: Set<string> }
+    if (c.noteAssets) return c.noteAssets
+    const raw = this.store.load(ds)
+    const out = new Set<string>()
+    for (const t of NOTE_TYPES) for (const d of this.view(ds, 'raw').byType(t)) for (const r of collectRefs(d)) {
+      if (out.has(r.id) || !r.id.startsWith('private-')) continue
+      const a = raw.get(r.id)
+      if (!a || !isPrivateAsset(a)) continue
+      if (this.referrers(ds, r.id).every((src) => src === r.id || isNoteDoc(raw.get(src)))) out.add(r.id)
+    }
+    // Files held outside the live store by notes: the Trash (they stay their note's: a restore brings them back) and,
+    // security review (notes-pages), the history (a replaced cover, a removed picture: readers are the note's current
+    // readers; a note gone from the live store and the Trash leaves them to nobody). A Trash holder counts while every
+    // live user is a note; a history holder only while nothing live uses the file (its live users decide otherwise).
+    const trashed = new Map<string, Doc[]>()
+    for (const [id, holders] of this.#noteHeld(ds)) {
+      const a = raw.get(id)
+      if (!a || !isPrivateAsset(a)) continue
+      const live = this.referrers(ds, id).filter((src) => src !== id)
+      const notesOnly = live.every((src) => isNoteDoc(raw.get(src)))
+      const kept = holders.filter((x) => (x.kind === 'trash' ? notesOnly : !live.length)).map((x) => x.doc)
+      if (!kept.length) continue
+      out.add(id)
+      trashed.set(id, kept)
+    }
+    c.noteAssets = out
+    ;(c as { noteAssetsTrash?: Map<string, Doc[]> }).noteAssetsTrash = trashed
+    return out
+  }
+
+  /** Notes' files outside the live store, by dataset: recomputed only when a note or the notes' Trash changed. */
+  #noteHeldCache = new Map<string, { sig: string; held: Map<string, { kind: 'trash' | 'history'; doc: Doc }[]> }>()
+
+  /**
+   * The private files the notes' Trash and the notes' history reference (real references: src/notes/files.ts), with
+   * the note that holds each. The history query reads the revisions of the dataset's notes by id (indexed).
+   */
+  #noteHeld(ds: Dataset): Map<string, { kind: 'trash' | 'history'; doc: Doc }[]> {
+    const live = [...this.view(ds, 'raw').byType(NOTE_TYPE)]
+    let trashIds: string[] = []
+    try { trashIds = this.store.trashList(ds, { types: [NOTE_TYPE], limit: 10_000, offset: 0 } as never).rows.map((r) => r.id) } catch { /* a store without the Trash */ }
+    const sig = `${live.map((d) => `${d._id}:${String(d._rev ?? '')}`).join(',')}|${trashIds.join(',')}`
+    const hit = this.#noteHeldCache.get(ds.id)
+    if (hit && hit.sig === sig) return hit.held
+    const held = new Map<string, { kind: 'trash' | 'history'; doc: Doc }[]>()
+    const add = (id: string, h: { kind: 'trash' | 'history'; doc: Doc }) => {
+      const l = held.get(id) ?? []
+      if (!l.some((x) => x.kind === h.kind && x.doc._id === h.doc._id)) l.push(h)
+      held.set(id, l)
+    }
+    const docs = new Map<string, Doc>(live.map((d) => [d._id, d]))
+    for (const id of trashIds) {
+      const row = this.store.trashItem(ds, id) // the list has no document bodies
+      const d = (row?.published ?? row?.draft) as Doc | null
+      if (!d) continue
+      const doc = { ...d, _id: id }
+      docs.set(id, doc)
+      for (const f of privateRefs(d)) add(f, { kind: 'trash', doc })
+    }
+    try {
+      for (const [docId, files] of revisionFiles(this.admin.db, ds.id, [...docs.keys()])) {
+        const doc = docs.get(docId) ?? { _id: docId, _type: NOTE_TYPE } // gone: no author, nobody reads it
+        for (const f of files) add(f, { kind: 'history', doc })
+      }
+    } catch { /* a store without revisions */ }
+    this.#noteHeldCache.set(ds.id, { sig, held })
+    return held
+  }
+
+  /** After the notes' Trash or history changed outside a content write (a purge, an erase): forget what was known. */
+  forgetNoteFiles(ds: Dataset): void {
+    this.#noteHeldCache.delete(ds.id)
+    this.#views.delete(ds.id) // every view of the dataset is built again
+  }
+
+  /** TES-586: notes in the Trash or the history of notes that hold this private file (see noteOnlyAssets). */
+  #trashedNoteUsers(ds: Dataset, id: string): Doc[] {
+    if (!id.startsWith('private-')) return []
+    this.noteOnlyAssets(ds)
+    return ((this.#cache(ds) as { noteAssetsTrash?: Map<string, Doc[]> }).noteAssetsTrash?.get(id)) ?? []
+  }
+
+  /** TES-586: what the notes rule depends on for a caller (src/notes/access.ts): the person, see-as, and the access kind. */
+  notesReaderKey(ctx: Ctx): string {
+    const p = ctx.access.principal
+    const person = p.kind === 'user' || p.kind === 'personal' ? p.user.id : p.kind === 'token' ? (p.token.userId ?? `tok:${p.token.id}`) : p.kind
+    return `${person}|${p.kind === 'user' && p.seeAs ? 'seeas' : ''}|${can(ctx.access, 'content:write', ctx.ds.name) ? 'w' : 'r'}|${this.notes?.enabled?.(ctx.project.id) === false ? 'off' : 'on'}`
+  }
+
+  /** TES-586: does the dataset hold notes or notebooks (raw, this generation)? */
+  hasNotes(ds: Dataset): boolean {
+    const counts = this.typeCounts(ds, 'raw')
+    for (const t of NOTE_TYPES) if (counts[t]) return true
+    return false
+  }
+
+  /** 404 unless the document (any version, or its latest revision) is inside the principal's read scope. */
+  assertReadable(ctx: Ctx, id: string) {
+    const raw = this.store.load(ctx.ds)
+    const base = baseOf(id)
+    // TES-586: before every fast path: a note (live, or as last stored) reads by the notes rule alone.
+    {
+      const live = [raw.get(draftOf(base)), raw.get(base)].filter((d): d is Doc => !!d)
+      const last = live.length ? undefined : (() => { const r = this.store.history(ctx.ds, id, 5).find((x) => !x.deleted) ?? this.store.history(ctx.ds, id, 1)[0]; return r ? this.store.revision(ctx.ds, id, r.rev) : null })()
+      const versions = last ? [last] : live
+      if (versions.some((d) => isNoteDoc(d))) {
+        if (!versions.every((d) => this.canRead(ctx, d))) throw documentNotFound(base)
+        return
+      }
+    }
+    // TES-482 (N1): before the fast path: a template (live, or as last stored) is only for who may list templates.
+    if (canReadPrivate(ctx.access, ctx.ds.name) && !this.readsTemplates(ctx)) {
+      const live = [raw.get(draftOf(base)), raw.get(base)].filter((d): d is Doc => !!d)
+      const last = live.length ? undefined : (() => { const r = this.store.history(ctx.ds, id, 5).find((x) => !x.deleted) ?? this.store.history(ctx.ds, id, 1)[0]; return r ? this.store.revision(ctx.ds, id, r.rev) : null })()
+      if ([...live, last].some((d) => isTemplate(d))) throw documentNotFound(base)
+    }
+    if (this.readsEverything(ctx)) return
+    // TES-217: every existing version must be readable.
+    const versions = [raw.get(draftOf(base)), raw.get(base)].filter((d): d is Doc => !!d)
+    if (versions.some((d) => !this.canRead(ctx, d))) throw documentNotFound(base)
+    let doc: Doc | null | undefined = raw.get(id) ?? raw.get(draftOf(base)) ?? raw.get(base)
+    if (!doc) {
+      const last = this.store.history(ctx.ds, id, 5).find((r) => !r.deleted) ?? this.store.history(ctx.ds, id, 1)[0]
+      doc = last ? this.store.revision(ctx.ds, id, last.rev) : null
+    }
+    if (!doc || !this.canRead(ctx, doc)) throw documentNotFound(base)
+  }
+
+  /** Reverse reference index: target id → source ids (raw). */
+  referrers(ds: Dataset, targetId: string): string[] {
+    const c = this.#cache(ds)
+    if (!c.referrers) {
+      const idx = new Map<string, Set<string>>()
+      for (const d of this.store.load(ds).values()) {
+        for (const ref of collectRefs(d)) {
+          let s = idx.get(ref.id)
+          if (!s) idx.set(ref.id, (s = new Set()))
+          s.add(d._id)
+        }
+      }
+      c.referrers = idx
+    }
+    return [...(c.referrers.get(baseOf(targetId)) ?? [])]
+  }
+
+  /** `opts.maxLength`: a longer query text for the server's own queries (database views with computed columns). */
+  query(ctx: Ctx, query: string, params: Obj, perspective: Perspective, opts: { maxLength?: number } = {}) {
+    const t0 = performance.now()
+    let result: unknown
+    checkParams(params)
+    try {
+      result = runQuery(query, this.viewFor(ctx, perspective), params, { defaultLocale: ctx.project.settings.i18n.defaultLanguage, fallbacks: ctx.project.settings.i18n.fallbacks,
+        urlOf: this.routes?.urlOf(ctx.project, ctx.ds, perspective, ctx.access), identity: identityOf(ctx.access), userProfile: this.#profileResolver(ctx), maxLength: opts.maxLength, timeZone: ctx.project.settings.timeZone }) // WS-K: separe::url; TES-021: $identity
+    } catch (e) {
+      throw queryError(e, query)
+    }
+    const ms = Math.round((performance.now() - t0) * 100) / 100
+    return { query, result: result ?? null, ms, cacheTags: cacheTagsFor(ctx.project.id, query, result, params) }
+  }
+
+  /**
+   * TES-432: evaluate one GROQ-lite expression (a filter, or a projection written `@{…}`) on each document, with the
+   * caller's view as the dataset (`->`, `*` and sub-queries read what the caller may read), the project's locales,
+   * `separe::url` and `$identity`, as a query would. The evaluation budget covers all documents together.
+   */
+  evaluateEach(ctx: Ctx, perspective: Perspective, expr: string, params: Obj, docs: Doc[], budget?: { left: number; limit: number }, view?: DatasetView): unknown[] {
+    checkParams(params)
+    let prepared
+    try { prepared = prepareQuery(expr) } catch (e) { throw queryError(e, expr) }
+    const limit = queryBudget()
+    // TES-432: a caller that evaluates several times for one request (search's steps) passes one budget for all of them,
+    // and may narrow what the expression reads (search's `visibility: "public"`): references, `*[…]` and
+    // separe::url then reach only the documents of that view.
+    const data = view ?? this.viewFor(ctx, perspective)
+    const urls = this.routes?.urlOf(ctx.project, ctx.ds, perspective, ctx.access)
+    const refId = (ref: unknown): string | null => (typeof ref === 'string' ? ref : ref && typeof ref === 'object' ? String((ref as { _ref?: unknown; _id?: unknown })._ref ?? (ref as { _id?: unknown })._id ?? '') || null : null)
+    const urlOf = urls && view ? (ref: unknown, lang: unknown, site?: unknown) => { const id = refId(ref); return id && view.byId(id.replace(/^drafts\./, '')) ? urls(ref, lang, site) : null } : urls
+    const env = { data, params, now: new Date().toISOString(), timeZone: ctx.project.settings.timeZone, defaultLocale: ctx.project.settings.i18n.defaultLanguage, fallbacks: ctx.project.settings.i18n.fallbacks,
+      urlOf, budget: budget ?? (limit > 0 ? { left: limit, limit } : undefined), identity: identityOf(ctx.access), userProfile: this.#profileResolver(ctx) }
+    try {
+      const out = docs.map((d) => evaluateIn(prepared.ast, env, d) ?? null)
+      if (limit > 0) assertResultSize(out, maxResultBytes())
+      return out
+    } catch (e) { throw queryError(e, expr) }
+  }
+
+  /**
+   * TES-195: `query` for the read routes (HTTP query endpoint, MCP query tool), through the query result cache.
+   * Access is checked by viewFor() before any lookup. The key starts with the id of the view the principal reads
+   * (dataset + generation + perspective + read scope), then everything else the evaluation depends on: the read
+   * scope again (separe::url filters by it), schema version, locale and routing settings, query text and params.
+   * TES-601, `opts`: `beforeEvaluate` runs on a cache miss, just before the evaluation, and may throw to refuse it (the
+   * anonymous query budget); a hit never calls it. `anonymous`: the miss is stored in the cache's anonymous segment
+   * (src/cache/query-cache.ts).
+   */
+  queryCached(ctx: Ctx, query: string, params: Obj, perspective: Perspective, opts: QueryCacheOpts = {}): CachedQueryResult {
+    const observe = this.queryObserver
+    if (!observe) return this.#queryCached(ctx, query, params, perspective, opts)
+    const t0 = performance.now()
+    try {
+      const r = this.#queryCached(ctx, query, params, perspective, opts)
+      if (r.marks && r.status === 'HIT') r.marks.push(performance.now())
+      observe(ctx, { query, params, perspective, status: r.status, ms: r.ms, bytes: r.payload.resultJson.length, marks: r.marks })
+      return r
+    } catch (e) {
+      observe(ctx, { query, params, perspective, status: 'ERROR', ms: performance.now() - t0, bytes: 0, error: e instanceof SepareError ? e.code : 'internal_error',
+        failure: e instanceof SepareError ? { status: e.status, message: e.message, hint: e.hint } : { status: 500, message: 'Internal server error', hint: 'The server log has the details for this errorId' } })
+      throw e
+    }
+  }
+
+  /**
+   * WS-X (TES-009): the content source map of a query, cached next to its result (same key plus a suffix, same
+   * invalidation). `compute` returns the map; the cached value is its JSON. Uncached: computed on every call.
+   */
+  sourceMapCached(ctx: Ctx, query: string, params: Obj, perspective: Perspective, compute: () => unknown, anonymous = false): string {
+    const qc = this.queryCache
+    if (!qc.options.enabled || ctx.project.settings.cache?.query === false || readTracker()) return JSON.stringify(compute()) ?? 'null'
+    let prepared
+    try { prepared = prepareQuery(query) } catch (e) { throw queryError(e, query) }
+    const view = this.viewFor(ctx, perspective)
+    const gen = this.store.generation(ctx.ds)
+    const key = `${this.#cacheKey(ctx, view, query, params, prepared.usesIdentity)}\u0001sourcemap`
+    const hit = qc.get(key, ctx.project.id, ctx.ds.id, gen)
+    if (hit) return hit.resultJson
+    const t0 = performance.now()
+    const json = JSON.stringify(compute()) ?? 'null'
+    const ttl = Math.min(ctx.project.settings.cache?.ttl !== undefined ? ctx.project.settings.cache.ttl * 1000 : qc.options.ttlMs, qc.options.ttlMs, prepared.timeDependent ? qc.options.timeTtlMs : Infinity)
+    qc.set(key, ctx.project.id, ctx.ds.id, gen, { resultJson: json, tagsJson: '[]', cacheTags: [], etag: '', ms: Math.round((performance.now() - t0) * 100) / 100 }, ttl, anonymous)
+    return json
+  }
+
+  /**
+   * The result source map of a query as JSON, cached with the result; "null" when it exceeds the query budget (the
+   * query itself stands). `opts` as for queryCached: `beforeEvaluate` is called (and may throw) only when the map is computed.
+   */
+  sourceMapJson(ctx: Ctx, query: string, params: Obj, perspective: Perspective, opts: QueryCacheOpts = {}): string {
+    const { beforeEvaluate } = opts
+    const s = ctx.project.settings
+    return this.sourceMapCached(ctx, query, params, perspective, () => {
+      beforeEvaluate?.()
+      try {
+        return sourceMapFor(query, this.viewFor(ctx, perspective), params, { defaultLocale: s.i18n.defaultLanguage, fallbacks: s.i18n.fallbacks, timeZone: s.timeZone, urlOf: this.routes?.urlOf(ctx.project, ctx.ds, perspective, ctx.access) })
+      } catch { return null }
+    }, opts.anonymous)
+  }
+
+  #cacheKey(ctx: Ctx, view: DatasetView, query: string, params: Obj, usesIdentity: boolean): string {
+    const stamp = settingsStamp(ctx.project.settings)
+    // The type scope (C15); the view id already separates public / full / scoped.
+    const scope = typesKey(ctx.access)
+    // TES-483: public profiles read with `->` on user references change without a dataset write.
+    const profiles = this.profiles?.stamp(ctx.project) ?? ''
+    let key = `${viewId(view)}\u0001${scope}\u0001${this.schemas.get(ctx.project.id).version}\u0001${stamp}\u0001${profiles}\u0001${query}\u0001${stableStringify(params)}`
+    // TES-021: a query that reads $identity is cached per principal, so one reader never gets another's result.
+    if (usesIdentity) key += `\u0001${identityOf(ctx.access) ?? ''}`
+    return key
+  }
+
+  #queryCached(ctx: Ctx, query: string, params: Obj, perspective: Perspective, { beforeEvaluate, anonymous }: QueryCacheOpts = {}): CachedQueryResult {
+    const t0 = performance.now()
+    const view = this.viewFor(ctx, perspective)
+    const gen = this.store.generation(ctx.ds)
+    let prepared
+    try { prepared = prepareQuery(query) } catch (e) { throw queryError(e, query) }
+    const tParsed = performance.now() // TES-357
+    checkParams(params)
+    const qc = this.queryCache
+    // TES-551 (M3): an AI tool call evaluates (no cache hit), so the read tracker sees what the query reads.
+    const enabled = qc.options.enabled && ctx.project.settings.cache?.query !== false && !readTracker()
+    const elapsed = () => Math.round((performance.now() - t0) * 100) / 100
+    let key = ''
+    if (enabled) {
+      key = this.#cacheKey(ctx, view, query, params, prepared.usesIdentity)
+      const hit = qc.get(key, ctx.project.id, ctx.ds.id, gen)
+      if (hit) return { payload: hit, status: 'HIT', ms: elapsed(), marks: [t0, tParsed] }
+    }
+    beforeEvaluate?.()
+    let result: unknown
+    try {
+      // WS-S (TES-216): the evaluation budget and the result size limit apply to every miss.
+      const limit = queryBudget()
+      result = evaluate(prepared.ast, { data: view, params, now: new Date().toISOString(), timeZone: ctx.project.settings.timeZone, defaultLocale: ctx.project.settings.i18n.defaultLanguage, fallbacks: ctx.project.settings.i18n.fallbacks,
+        urlOf: this.routes?.urlOf(ctx.project, ctx.ds, perspective, ctx.access), budget: limit > 0 ? { left: limit, limit } : undefined, identity: identityOf(ctx.access), userProfile: this.#profileResolver(ctx) }) ?? null
+      if (limit > 0) assertResultSize(result, maxResultBytes())
+    } catch (e) { throw queryError(e, query) }
+    const ms = elapsed()
+    const tEvaluated = performance.now()
+    const cacheTags = cacheTagsFor(ctx.project.id, query, result, params)
+    const resultJson = JSON.stringify(result) ?? 'null'
+    const tagsJson = JSON.stringify(cacheTags)
+    // The schema version is part of the ETag (security audit 0.3: a visibility change alters anonymous results).
+    const payload: QueryPayload = { resultJson, tagsJson, cacheTags, etag: etagOf(`${this.schemas.get(ctx.project.id).version}\0${query}`, resultJson, tagsJson), ms }
+    if (enabled) {
+      const ttlCap = ctx.project.settings.cache?.ttl
+      const ttl = Math.min(ttlCap !== undefined ? ttlCap * 1000 : qc.options.ttlMs, qc.options.ttlMs, prepared.timeDependent ? qc.options.timeTtlMs : Infinity)
+      qc.set(key, ctx.project.id, ctx.ds.id, gen, payload, ttl, anonymous)
+    } else qc.bypass(ctx.project.id)
+    return { payload, status: enabled ? 'MISS' : 'BYPASS', ms, result, marks: [t0, tParsed, tEvaluated, performance.now()] }
+  }
+
+  /** Raw documents by id. Pass a Ctx to apply the principal's read scope (hidden documents come back as null). */
+  getDocuments(target: Dataset | Ctx, ids: string[]): (Doc | null)[] {
+    const ctx = 'ds' in target ? target : null
+    const raw = this.store.load(ctx ? ctx.ds : (target as Dataset))
+    return ids.map((id) => {
+      const d = raw.get(id) ?? null
+      return d && ctx && !this.canRead(ctx, d, isDraftId(id) ? 'raw' : 'published') ? null : d // C15: type scopes + WS-I private content
+    })
+  }
+
+  /**
+   * TES-477: a document's visibility as the API reports it: what is set on it, what applies, and where that comes from
+   * (`explicit`: its own switch; `inherited`: an ancestor page; `type`: the type's default). undefined for documents
+   * of types without per-document visibility. `get` looks ancestors up by base id (default: the caller's drafts view,
+   * so an ancestor the caller cannot read is not named).
+   */
+  visibilityInfo(ctx: Ctx, doc: Doc, get?: (id: string) => Doc | undefined): DocumentVisibility | undefined {
+    const t = this.schemas.get(ctx.project.id).get(doc._type)
+    if (!hasDocumentVisibility(t)) return undefined
+    const v = visibilityOf(doc, t)
+    let lookup = get
+    if (!lookup && v.visibilitySource === 'inherited') {
+      const view = this.viewFor(ctx, 'drafts')
+      lookup = (id) => view.byId(id) ?? undefined
+    }
+    return { id: baseOf(doc._id), visibility: ownVisibility(doc) ?? null, ...v, ...(v.visibilitySource === 'inherited' ? { inheritedFrom: inheritedFrom(doc, lookup!) } : {}) }
+  }
+
+  /** TES-477: forget that a project's datasets were checked, so the next read checks them again (tests: data written before 0.63). */
+  recheckInherited(projectId: string) { for (const ds of this.admin.datasets(projectId)) { this.inheritedFor.delete(ds.id); this.inheritedRetry.delete(ds.id) } }
+}
+
+/** TES-021: the value of `$identity`: the principal's id (user id, or token id), null for anonymous readers. */
+function identityOf(access: Access): string | null {
+  return access.principal.kind === 'anonymous' || access.author === 'anonymous' ? null : access.author
+}
+
+/** TES-011: each parameter is limited to 64 KB of JSON. */
+function checkParams(params: Obj) {
+  // TES-021: $identity is bound by the server; a client value would only be ignored, so refuse it.
+  if (Object.hasOwn(params, 'identity')) throw new SepareError(400, 'param_reserved', '$identity is set by the server to the id of the caller and cannot be passed as a parameter',
+    { hint: 'Remove "identity" from params (or rename your parameter). $identity is your user or token id, null without a token.' })
+  for (const [k, v] of Object.entries(params)) {
+    const n = JSON.stringify(v)?.length ?? 0
+    if (n > 65_536) throw new SepareError(400, 'param_too_large', `Parameter $${k} is ${n} bytes; the limit is 64 KB`, { hint: 'Pass ids or slugs instead of whole documents; split very long lists into several queries.' })
+  }
+}
+
+/**
+ * TES-470: the hint names the setting behind the limit that was hit. The depth limits are fixed (64 levels of
+ * nesting, 1,024 operators in a chain); no setting raises them, so the hint says how to write the query instead.
+ */
+const QUERY_LIMIT_HINTS: Record<string, string> = {
+  query_too_expensive: 'SEPARE_QUERY_BUDGET sets the limit (evaluation steps per query), SEPARE_QUERY_MAX_RESULT_MB the result size',
+  query_too_deep: 'The nesting limits are fixed (64 levels, 1,024 operators in one chain): split the query, or pass long lists as a parameter (_id in $ids) instead of chaining || terms',
+}
+
+/** Query errors: 400 query_parse_error with an example; budget and size overruns (WS-S codes) as 422. */
+export function queryError(e: unknown, query: string): unknown {
+  if (e instanceof QueryError && e.code) return new SepareError(422, e.code, e.message, { details: { query }, hint: QUERY_LIMIT_HINTS[e.code] ?? QUERY_LIMIT_HINTS.query_too_expensive })
+  if (!(e instanceof QueryError)) return e
+  // TES-747: the same code (a query that cannot run), with a hint for the case and details.reason.
+  const r = e.reason
+  const hint = r?.kind === 'missing_param'
+    ? `The query uses $${r.name}: pass it in params ({ "${r.name}": … }; the GET query route: &$${r.name}=<JSON value>, e.g. &$${r.name}="hello")`
+    : r?.kind === 'unknown_function'
+      ? `GROQ-lite has no function ${r.name}(): the functions are listed at https://separe.dev/docs/reference/groq-lite#functions (MCP: read_docs { path: "reference/groq-lite.md" })`
+      : 'GROQ-lite example: *[_type == "post" && slug.current == $slug][0]{title, author->{name}}'
+  return new SepareError(400, 'query_parse_error', e.message, { details: { query, pos: e.pos, ...(r ? { reason: r.kind, name: r.name } : {}) }, hint })
+}
+
+/**
+ * The locale and routing settings a query result depends on, as a short hash. Memoized per settings object: a settings
+ * change replaces the project's object (the admin store's cache), so every read of a cached query hashed the same
+ * settings again (about half of the time of a cache hit).
+ */
+const stamps = new WeakMap<object, string>()
+function settingsStamp(s: Project['settings']): string {
+  let stamp = stamps.get(s)
+  if (stamp === undefined) stamps.set(s, (stamp = createHash('sha1').update(JSON.stringify([s.i18n ?? null, s.sites ?? null])).digest('base64url')))
+  return stamp
+}
+
+// TES-195: stable ids for view objects (a view lives for one generation, so its id never comes back).
+const viewIds = new WeakMap<DatasetView, number>()
+const scopedCounts = new WeakMap<DatasetView, Record<string, number>>()
+let nextViewId = 0
+function viewId(v: DatasetView): number {
+  let id = viewIds.get(v)
+  if (id === undefined) viewIds.set(v, (id = ++nextViewId))
+  return id
+}
+
+/** Every {_ref} in a document (strong/weak), in document order; a target named twice is listed twice. */
+export function collectRefs(v: unknown, out: { id: string; weak: boolean }[] = []): { id: string; weak: boolean }[] {
+  eachRef(v, (r) => { out.push({ id: r._ref, weak: r._weak === true }) })
+  return out
+}
+
+/** TES-551 (M3): a view that reports fully private types it hands out to the active read tracker. */
+function trackedView(v: DatasetView): DatasetView {
+  const t = readTracker()
+  if (!t) return v
+  return {
+    all: () => { const all = v.all(); for (const d of all) { if (t.touched) break; noteDoc(d) } return all },
+    byType: (type) => { const docs = v.byType(type); if (docs.length) noteRead(type); for (const d of docs) { if (t.touched) break; noteDoc(d) } return docs },
+    byId: (id) => { const d = v.byId(id); noteDoc(d); return d },
+  }
+}

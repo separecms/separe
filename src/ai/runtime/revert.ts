@@ -1,0 +1,102 @@
+// TES-551 (M2): undo a background run (revert_ai_run, design §6.3). The run's writes were recorded as they committed
+// (./writes.ts: each document's state before the run's first write to it, and the revision of its last one). Revert
+// puts each document back to that state through the write pipeline, as the person who reverts (their permissions,
+// validation, history: a revert is a revision of its own and can be undone the same way):
+//
+//   - a document a person (or anyone else) changed after the run is a conflict and is left as it is;
+//   - a published document (the run published, unpublished or edited it) is reverted only with confirm: true;
+//   - files (asset documents) are not reverted: they are listed as skipped;
+//   - only documents the run wrote are touched, and only in datasets the person may write.
+//
+// dryRun: true returns the plan and changes nothing. Only the run's starter or a project admin reverts it.
+//
+// TES-551 (M6): a run that delegated covers the runs below it: their writes are reverted with its own (a document several
+// of them wrote goes back to its state before the first of those writes), and every one of them must have ended.
+import type { App } from '../../server/context.ts'
+import type { Access } from '../../auth/permissions.ts'
+import type { Mutation } from '../../content/service.ts'
+import type { AgentTag } from '../../store/types.ts'
+import { can, inDatasetScope, principalKey } from '../../auth/permissions.ts'
+import { SepareError } from '../../lib/errors.ts'
+import { ASSET_TYPES } from '../../schema/builtins.ts'
+import { requireModule } from '../../modules.ts'
+import { RunStore, type RunWrite } from './store.ts'
+import { runNotFound } from './runner.ts'
+
+export type RevertAction = 'restore' | 'delete' | 'conflict' | 'needs_confirm' | 'skipped'
+export interface RevertItem { dataset: string; documentId: string; type: string | null; action: RevertAction; reason?: string; /** TES-551 (M6): the run whose write it undoes last (a delegated run's, or the run's own). */ runId: string }
+
+const SYSTEM = ['_rev', '_createdAt', '_updatedAt']
+
+export function revertRun(app: App, access: Access, runId: string, o: { dryRun?: boolean; confirm?: boolean } = {}) {
+  requireModule(app, 'agents', access.projectId)
+  const runs = new RunStore(app.admin.db)
+  const run = runs.get(runId)
+  if (!run || run.projectId !== access.projectId || !run.background) throw runNotFound(runId, access.projectId)
+  // The run's starter or a project admin; to anyone else the run does not exist (as for reading it).
+  if (principalKey(access.principal) !== run.starter && !can(access, 'admin')) throw runNotFound(runId, access.projectId)
+  if (['queued', 'running', 'waiting'].includes(run.status)) {
+    throw new SepareError(409, 'ai_run_conflict', 'The run is still active', { details: { status: run.status }, hint: 'Cancel it first (POST …/ai/runs/<id>/cancel, MCP cancel_ai_run), then revert it' })
+  }
+  const tree = runs.subtree(run.id)
+  const busy = tree.find((r) => ['queued', 'running', 'waiting'].includes(r.status))
+  if (busy) {
+    throw new SepareError(409, 'ai_run_conflict', 'A run it delegated to is still active', { details: { status: busy.status, runId: busy.id },
+      hint: `Cancel that run first (POST …/ai/runs/${busy.id}/cancel, MCP cancel_ai_run { id: "${busy.id}" }), then revert this one` })
+  }
+  const items: RevertItem[] = []
+  const plan = new Map<string, Mutation[]>()
+  for (const w of mergedWrites(tree.map((r) => runs.writes(r.id)))) {
+    const ds = app.admin.dataset(run.projectId, w.dataset)
+    const item: RevertItem = { dataset: w.dataset, documentId: w.documentId, type: w.type, action: 'restore', runId: w.runId }
+    items.push(item)
+    if (!ds) { item.action = 'skipped'; item.reason = 'The dataset no longer exists'; continue }
+    if (!inDatasetScope(access, w.dataset) || !can(access, 'content:write', w.dataset)) { item.action = 'skipped'; item.reason = 'You cannot write in this dataset'; continue }
+    if ((w.type && ASSET_TYPES.has(w.type)) || (w.before && ASSET_TYPES.has(String(w.before._type)))) { item.action = 'skipped'; item.reason = 'Files are not reverted'; continue }
+    const current = app.store.load(ds).get(w.documentId) ?? null
+    if ((current?._rev ?? null) !== w.lastRev) { item.action = 'conflict'; item.reason = 'It changed after the run'; continue }
+    if (!w.documentId.startsWith('drafts.') && !o.confirm) { item.action = 'needs_confirm'; item.reason = 'It is a published document: pass confirm: true'; continue }
+    if (!w.before) { item.action = current ? 'delete' : 'skipped'; if (!current) { item.reason = 'Already gone'; continue } }
+    let m: Mutation
+    if (w.before) {
+      const doc = { ...w.before } as Record<string, unknown>
+      for (const k of SYSTEM) delete doc[k]
+      m = { createOrReplace: { ...doc, _id: w.documentId } } as Mutation
+    } else m = { delete: { id: w.documentId } } as Mutation
+    if (!plan.has(w.dataset)) plan.set(w.dataset, [])
+    plan.get(w.dataset)!.push(m)
+  }
+  const count = (a: RevertAction) => items.filter((i) => i.action === a).length
+  const summary = { restore: count('restore'), delete: count('delete'), conflict: count('conflict'), needsConfirm: count('needs_confirm'), skipped: count('skipped') }
+  const covered = tree.map((r) => r.id)
+  if (o.dryRun) return { runId: run.id, dryRun: true, documents: items, summary, runs: covered }
+  const project = app.project(run.projectId)
+  const tag: AgentTag | undefined = access.agent ? { ...access.agent, action: 'revert_ai_run', aiRunId: run.id } : undefined
+  const transactions: string[] = []
+  for (const [dataset, mutations] of plan) {
+    const ctx = { project, ds: app.dataset(project, dataset), access }
+    const r = app.content.mutate(ctx, mutations, { strict: false, ...(tag ? { agent: tag } : {}) })
+    if (r.transactionId) transactions.push(r.transactionId)
+  }
+  app.activity.record({ action: 'ai.run_reverted', category: 'agents', projectId: run.projectId, dataset: run.dataset, actor: access, target: { type: 'ai_run', id: run.id, label: 'AI run' },
+    summary: `Reverted an agent run (${summary.restore + summary.delete} document${summary.restore + summary.delete === 1 ? '' : 's'}${summary.conflict ? `, ${summary.conflict} changed since` : ''})`,
+    details: { runId: run.id, ...summary, transactions, ...(covered.length > 1 ? { runs: covered } : {}) } })
+  return { runId: run.id, dryRun: false, documents: items, summary, transactions, runs: covered }
+}
+
+/**
+ * The writes of several runs (a run and the runs below it) by document: the state before the first write of any of
+ * them, and the revision of the last one (a person's change after it is still a conflict).
+ */
+function mergedWrites(lists: RunWrite[][]): RunWrite[] {
+  const by = new Map<string, RunWrite>()
+  for (const w of lists.flat()) {
+    const k = `${w.dataset}\u0000${w.documentId}`
+    const cur = by.get(k)
+    if (!cur) { by.set(k, w); continue }
+    const first = w.createdAt < cur.createdAt ? w : cur
+    const last = w.updatedAt >= cur.updatedAt ? w : cur
+    by.set(k, { ...last, before: first.before, firstTx: first.firstTx, createdAt: first.createdAt, writes: cur.writes + w.writes })
+  }
+  return [...by.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.documentId.localeCompare(b.documentId))
+}

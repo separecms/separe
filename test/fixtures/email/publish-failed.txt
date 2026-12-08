@@ -1,0 +1,15 @@
+subject: Scheduled publish failed: “Spring sale” · Demo site
+tag: publishing.failed
+to: a@example.com
+
+A scheduled publish failed
+
+The scheduled publish of “Spring sale” in Demo site did not run: Field title is required
+
+Nothing was published. Fix the problem, then schedule it again or publish it now.
+
+Open it in the Studio: https://cms.example.com/admin/p/p1/production/tasks?tab=schedules
+
+--
+You receive this because you scheduled it in Demo site.
+Turn off these emails: https://cms.example.com/admin/account/notifications

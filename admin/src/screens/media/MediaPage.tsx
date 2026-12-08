@@ -1,0 +1,456 @@
+// Media library (WS-P): server-side filters and paging (state in the URL), grid and list views, multi-select with
+// shift-click and keyboard, bulk tag / download / delete, drag & drop upload, import from URL, and the asset detail
+// as a large dialog (?asset=<id>; the full page is /media/<id>). RR: ?view=storage shows the Storage overview.
+// TES-546: folders (?folder=<id>, ?folder=root for files in no folder, &sub=1 with the folders below): the tree in a
+// sidebar (a sheet below 1024 px), a breadcrumb, drag files onto a folder or use "Move to…", uploads go to the folder.
+// TES-701: the tree is a full-height pane next to the app navigation, built like the Content desk's root pane (the shared
+// SidePane and PaneHeader): "Media", New folder and Collapse on top, the tree below, the library to the right. The pane
+// stays in Other files and the Storage overview (no folder is highlighted there); a folder picked there opens the library.
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
+import { useSearchParams } from 'react-router'
+import { ChevronDown, Download, FileArchive, FolderInput, FolderOpen, FolderPlus, FolderTree as FolderTreeIcon, Image as ImageIcon, Link2, Loader2, Search, Tag, Trash2, Upload, UploadCloud, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { useProject } from '@/lib/project'
+import { useMediaQuery, useStoredState } from '@/lib/hooks'
+import { fullDate, DATE_LOCALE } from '@/lib/time'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { DataTable, type Column } from '@/components/app/data-table'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { EmptyState, ErrorState, PageHeader } from '@/components/app/common'
+import { Page } from '@/components/app/layout'
+import { PaneHeader, SidePane } from '@/components/structure/PaneFrame' // TES-701: the Content desk's pane
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Switch } from '@/components/ui/switch'
+import { FolderBreadcrumb, FolderTree, MoveToDialog, SubfolderTiles, isAssetDrag, startAssetDrag, useFolderActions, useFolderIndex } from '@/components/media/folders' // TES-546
+import { EMPTY_FILTERS, NO_FILTERS, ROOT_FOLDER, downloadZip, filtersFromParams, filtersToParams, mediaApi, useInvalidateMedia, useMediaList, type LibraryAsset, type MediaFilters } from '@/components/media/api'
+import { MediaToolbar, ViewToggle, type MediaView } from '@/components/media/MediaToolbar'
+import { StorageView } from '@/components/media/StorageView'
+import { AssetDetailDialog } from '@/components/media/AssetDetailDialog'
+import { DeleteAssetsDialog } from '@/components/media/dialogs'
+import { BulkCredits } from '@/components/media/BulkCredits' // TES-542
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { openItemsExport, openItemsImport } from '@/components/items/store' // TT
+import { AssetTile, AssetVisual, KIND_LABELS, animationFacts, animationLabel, assetFacts, assetName, checker, formatDuration, isAnimatedAsset, useUploader } from '@/components/media/shared'
+import { PluginMediaActions } from '@/components/plugins/MediaSlots' // 0.30
+import { toastError } from '@/lib/toast'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { OtherFilesView } from '@/components/media/other-files/OtherFiles' // TES-587
+import { formatBytes } from '@/lib/format'
+
+const GRID = 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'
+
+export function MediaPage() {
+  const p = useProject()
+  const [params, setParams] = useSearchParams()
+  // TES-587: Library / Other files (?files=other), for people with files:manage only.
+  const canOther = p.can('files:manage')
+  const other = canOther && params.get('files') === 'other'
+  const setOther = (on: boolean) => setParams((cur) => {
+    const n = new URLSearchParams(on ? '' : cur)
+    if (on) { n.set('files', 'other'); return n }
+    for (const k of [...n.keys()]) if (k.startsWith('of.') || k === 'file' || k === 'files') n.delete(k)
+    return n
+  })
+  const filters = useMemo(() => filtersFromParams(params), [params])
+  const setFilters = useCallback((patch: Partial<MediaFilters>) => setParams((cur) => filtersToParams({ ...filtersFromParams(cur), ...patch }, cur), { replace: true }), [setParams])
+  const [storedView, setStoredView] = useStoredState<'grid' | 'list'>('media.view', 'grid')
+  const viewParam = params.get('view')
+  const mode: MediaView = viewParam === 'list' || viewParam === 'grid' || viewParam === 'storage' ? viewParam : storedView
+  const view: 'grid' | 'list' = mode === 'storage' ? storedView : mode
+  // The Storage overview is a place you go to, not a way to browse: it lives in the URL only, never as the stored view.
+  const setView = (v: MediaView) => {
+    if (v !== 'storage') setStoredView(v)
+    setParams((cur) => { const n = new URLSearchParams(cur); if (v === storedView) n.delete('view'); else n.set('view', v); return n }, { replace: true })
+  }
+  /** RR: from the Storage overview to the library with only these filters. */
+  const showFiltered = (patch: Partial<MediaFilters>) => setParams((cur) => { const n = filtersToParams({ ...EMPTY_FILTERS, ...patch }, cur); n.delete('view'); return n })
+  const openId = params.get('asset')
+  const setOpenId = (id: string | null) => setParams((cur) => { const n = new URLSearchParams(cur); if (id) n.set('asset', id); else n.delete('asset'); return n }, { replace: !!id && !!params.get('asset') })
+
+  const list = useMediaList(filters, { enabled: mode !== 'storage' && !other })
+  const assets = useMemo(() => list.data?.pages.flatMap((pg) => pg.assets) ?? [], [list.data])
+  const first = list.data?.pages[0]
+  const total = first?.total
+  const canWrite = p.can('assets:write')
+
+  // ---------------------------------------------------------------- TES-546: folders
+  const folder = filters.folder
+  // TES-701: from Other files or the Storage overview (the pane is always there), a folder opens the library.
+  const setFolder = (f: string) => setParams((cur) => {
+    const base = new URLSearchParams(cur)
+    for (const k of [...base.keys()]) if (k.startsWith('of.') || k === 'file' || k === 'files' || (k === 'view' && base.get(k) === 'storage')) base.delete(k)
+    const n = filtersToParams({ ...filtersFromParams(base), folder: f }, base); n.delete('asset'); return n
+  })
+  const paneFolder = other || mode === 'storage' ? null : folder
+  const folderQuery = useFolderIndex(mode !== 'storage' && !other)
+  const folders = folderQuery.index
+  // A folder that is gone (deleted elsewhere, an old link) shows every file.
+  useEffect(() => { if (folderQuery.data && folder && folder !== ROOT_FOLDER && !folders.byId.has(folder)) setFolder('') }, [folderQuery.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  const uploadFolder = folder && folder !== ROOT_FOLDER ? folder : undefined
+  const { actions: folderActions, dialogs: folderDialogs } = useFolderActions({
+    onCreated: (f) => setFolder(f.id),
+    onDeleted: (f) => { if (folder === f.id || folders.chain(folder).some((x) => x.id === f.id)) setFolder(f.parent ?? '') },
+  })
+  const [folderSheet, setFolderSheet] = useState(false)
+  useEffect(() => setFolderSheet(false), [folder]) // the sheet closes once a folder is open (also a new one)
+  const wide = useMediaQuery('(min-width: 1024px)')
+  const [moveIds, setMoveIds] = useState<string[] | null>(null)
+
+  // ---------------------------------------------------------------- selection
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const anchor = useRef<number | null>(null)
+  useEffect(() => { setSelected((s) => (s.size ? new Set([...s].filter((id) => assets.some((a) => a._id === id))) : s)) }, [assets])
+  const toggle = (i: number, e: { shiftKey: boolean }) => {
+    setSelected((cur) => {
+      const next = new Set(cur)
+      if (e.shiftKey && anchor.current !== null) {
+        const [lo, hi] = [Math.min(anchor.current, i), Math.max(anchor.current, i)]
+        for (let k = lo; k <= hi; k++) next.add(assets[k]._id)
+      } else if (next.has(assets[i]._id)) next.delete(assets[i]._id)
+      else next.add(assets[i]._id)
+      return next
+    })
+    if (!e.shiftKey) anchor.current = i
+  }
+  const selecting = selected.size > 0
+  const onItemClick = (i: number, e: MouseEvent) => {
+    if (selecting || e.shiftKey || e.metaKey || e.ctrlKey) { e.preventDefault(); toggle(i, e) }
+    else setOpenId(assets[i]._id)
+  }
+  const selectedAssets = assets.filter((a) => selected.has(a._id))
+  /** TES-546: the files a drag carries: the selection when the dragged file is in it, else that file. */
+  const dragFrom = (i: number) => canWrite ? (e: DragEvent) => {
+    const a = assets[i]
+    const ids = selected.has(a._id) ? [...selected] : [a._id]
+    startAssetDrag(e, ids, ids.length === 1 ? (a.title || a.originalFilename || a._id) : `${ids.length} files`)
+  } : undefined
+
+  // ---------------------------------------------------------------- keyboard grid (roving focus)
+  const gridRef = useRef<HTMLDivElement>(null)
+  const [focusIdx, setFocusIdx] = useState(0)
+  const focusAt = (i: number) => {
+    const n = Math.max(0, Math.min(assets.length - 1, i))
+    setFocusIdx(n)
+    gridRef.current?.querySelector<HTMLElement>(`[data-index="${n}"]`)?.focus()
+    if (n >= assets.length - 6 && list.hasNextPage && !list.isFetchingNextPage) list.fetchNextPage()
+  }
+  const columns = () => {
+    const el = gridRef.current
+    if (!el || view === 'list') return 1
+    return getComputedStyle(el).gridTemplateColumns.split(' ').length
+  }
+  const onItemKey = (i: number, e: KeyboardEvent<HTMLElement>) => {
+    const cols = columns()
+    const move: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols }
+    if (e.key in move && (view === 'grid' || e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault()
+      const to = i + move[e.key]
+      if (e.shiftKey && to >= 0 && to < assets.length) { anchor.current ??= i; toggle(to, { shiftKey: true }) }
+      focusAt(to)
+    } else if (e.key === 'Home') { e.preventDefault(); focusAt(0) }
+    else if (e.key === 'End') { e.preventDefault(); focusAt(assets.length - 1) }
+    else if (e.key === ' ') { e.preventDefault(); toggle(i, e) }
+    else if (e.key === 'Enter' && !selecting) { e.preventDefault(); setOpenId(assets[i]._id) }
+    else if (e.key === 'a' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); setSelected(new Set(assets.map((a) => a._id))) }
+    else if (e.key === 'Escape' && selecting) { e.preventDefault(); setSelected(new Set()) }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && canWrite) { e.preventDefault(); if (!selecting) setSelected(new Set([assets[i]._id])); setDeleteOpen(true) }
+    else if (e.key === 'm' && !e.metaKey && !e.ctrlKey && !e.altKey && canWrite) { e.preventDefault(); setMoveIds(selecting ? [...selected] : [assets[i]._id]) } // TES-546: Move to…
+  }
+
+  // ---------------------------------------------------------------- infinite scroll
+  const sentinel = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = sentinel.current
+    if (!el || !list.hasNextPage) return
+    const io = new IntersectionObserver((es) => { if (es[0].isIntersecting && !list.isFetchingNextPage) list.fetchNextPage() }, { rootMargin: '600px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [list.hasNextPage, list.isFetchingNextPage, list.fetchNextPage, assets.length])
+
+  // ---------------------------------------------------------------- detail navigation
+  const openIdx = openId ? assets.findIndex((a) => a._id === openId) : -1
+  // Step from the asset currently in the URL (not this render's), so fast repeated key presses all count.
+  const step = (d: number) => setParams((cur) => {
+    const i = assets.findIndex((a) => a._id === cur.get('asset'))
+    const next = assets[i + d]
+    if (i < 0 || !next) return cur
+    const n = new URLSearchParams(cur); n.set('asset', next._id); return n
+  }, { replace: true })
+  const nav = openIdx < 0 ? undefined : {
+    prev: openIdx > 0 ? () => step(-1) : undefined,
+    next: openIdx < assets.length - 1 ? () => step(1)
+      : list.hasNextPage ? () => { list.fetchNextPage().then((r) => { const all = r.data?.pages.flatMap((pg) => pg.assets) ?? []; const n = all[openIdx + 1]; if (n) setOpenId(n._id) }) } : undefined,
+    position: total ? `${openIdx + 1} / ${total}` : undefined,
+  }
+
+  // ---------------------------------------------------------------- upload, drag & drop
+  const [drag, setDrag] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const dragDepth = useRef(0)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const { upload, pending } = useUploader(undefined, { folder: uploadFolder, onReview: (d) => setOpenId(d._id) }) // TES-548: Review opens the detail with its look-alikes
+  // TES-546: dragging a library file onto a folder is not an upload (an image drag also carries `Files`).
+  const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types?.includes('Files') && !isAssetDrag(e)
+  const onDragEnter = (e: DragEvent) => { if (!canWrite || other || !hasFiles(e)) return; e.preventDefault(); dragDepth.current++; setDrag(true) }
+  const onDragLeave = () => { dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDrag(false) }
+  const onDrop = (e: DragEvent) => { if (!canWrite || other || !hasFiles(e)) return; e.preventDefault(); dragDepth.current = 0; setDrag(false); upload(e.dataTransfer.files) }
+  const filtered = !!(filters.q || filters.kind.length || filters.mime.length || filters.tags.length || filters.uploader.length || filters.usage || filters.alt || filters.duplicates || filters.similarTo || filters.date)
+  const clearAll = () => setFilters({ q: '', ...NO_FILTERS })
+
+  return (
+    // TES-701: the folders pane and the library side by side (drop files anywhere on both). 0.16 WS-J: the library is the
+    // shared Page (it scrolls; `relative` anchors the bulk bar). The drop overlay is fixed, the dialogs are portals.
+    <div className="flex h-full min-w-0 overflow-hidden" data-testid="media-page" onDragEnter={onDragEnter} onDragOver={(e) => { if (canWrite && hasFiles(e)) e.preventDefault() }} onDragLeave={onDragLeave} onDrop={onDrop}>
+    {wide && (
+      <SidePane storageKey="separe.media.pane.collapsed" title="Media" icon={ImageIcon} label="Media folders" testId="media-pane">
+        <div className="flex h-full min-w-0 flex-col">
+          <PaneHeader title="Media">
+            {canWrite && (
+              <Tooltip><TooltipTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label="New folder" onClick={() => folderActions.create(paneFolder && paneFolder !== ROOT_FOLDER ? paneFolder : null)} data-testid="folder-new"><FolderPlus /></Button>
+              </TooltipTrigger><TooltipContent>{paneFolder && paneFolder !== ROOT_FOLDER ? 'New folder here' : 'New folder'}</TooltipContent></Tooltip>
+            )}
+          </PaneHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
+            <FolderTree heading={false} value={paneFolder} onSelect={setFolder} canWrite={canWrite} actions={folderActions} />
+          </div>
+        </div>
+      </SidePane>
+    )}
+    <Page outerClassName="relative min-w-0 flex-1" className="space-y-5">
+      <PageHeader title="Media" description={other ? <>Files outside the media library: comment attachments, form uploads and files of private documents. Only you and other people who manage files see them here.</> : <>Images, vectors, PDFs, documents, video and audio shared by every document in this dataset.{total !== undefined && <span className="tabular-nums"> {total.toLocaleString()} {filtered ? 'matching' : total === 1 ? 'file' : 'files'}{folder ? ' here' : ''}.</span>}</>}
+        actions={other ? undefined : <>
+          <PluginMediaActions placement="toolbar" />{/* 0.30: plugin buttons next to Import and Upload */}
+          {canWrite && <>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button variant="outline" data-testid="media-import-menu"><Link2 />Import<ChevronDown className="opacity-60" /></Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuItem onSelect={() => setImportOpen(true)}><Link2 />From a URL…</DropdownMenuItem>
+              <DropdownMenuItem onSelect={openItemsImport}><FileArchive />From an export archive…</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button onClick={() => fileInput.current?.click()} disabled={pending > 0}>{pending > 0 ? <Loader2 className="animate-spin" /> : <Upload />}{pending > 0 ? `Uploading ${pending}…` : uploadFolder ? 'Upload here' : 'Upload'}</Button>
+          <input ref={fileInput} type="file" multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = '' }} data-testid="media-upload-input" />
+          </>}
+        </>} />
+
+      {canOther && (
+        <ToggleGroup type="single" variant="outline" size="sm" value={other ? 'other' : 'library'} onValueChange={(v) => v && setOther(v === 'other')} aria-label="Which files" className="w-full sm:w-auto" data-testid="media-files-switch">
+          <ToggleGroupItem value="library" className="flex-1 px-3 sm:flex-none" data-testid="media-switch-library">Library</ToggleGroupItem>
+          <ToggleGroupItem value="other" className="flex-1 px-3 sm:flex-none" data-testid="media-switch-other">Other files</ToggleGroupItem>
+        </ToggleGroup>
+      )}
+      {other ? <OtherFilesView /> : mode === 'storage' ? <>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">Storage overview</h2>
+          <ViewToggle view="storage" onView={setView} />
+        </div>
+        <StorageView onShow={showFiltered} onOpen={(id) => setOpenId(id)} onUpload={canWrite ? () => fileInput.current?.click() : undefined} />
+      </> : <div className="min-w-0 space-y-5">
+      <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1">
+        {!wide && <Button size="sm" variant="outline" onClick={() => setFolderSheet(true)} data-testid="folders-sheet-open"><FolderTreeIcon />Folders</Button>}
+        <div className="min-w-40 flex-1"><FolderBreadcrumb value={folder} onSelect={setFolder} canWrite={canWrite} actions={folderActions} /></div>
+        {folder && folder !== ROOT_FOLDER && (folders.children.get(folder)?.length ?? 0) > 0 && (
+          <Label className="flex shrink-0 items-center gap-2 text-sm font-normal text-muted-foreground">
+            <Switch checked={filters.subfolders} onCheckedChange={(v) => setFilters({ subfolders: v })} data-testid="folder-subfolders" /><span className="sm:hidden">Subfolders</span><span className="hidden sm:inline">Include subfolders</span>
+          </Label>
+        )}
+      </div>
+      <MediaToolbar value={filters} facets={first?.facets} total={total} onChange={setFilters} view={view} onView={setView} />
+      <SubfolderTiles value={folder} onSelect={setFolder} canWrite={canWrite} />
+
+      {list.error ? <ErrorState error={list.error} onRetry={() => list.refetch()} />
+        : list.isLoading ? <LoadingGrid view={view} />
+        : assets.length === 0 ? (
+          filtered
+            ? <EmptyState icon={Search} title="No matching files" action={<Button variant="outline" size="sm" onClick={clearAll}>Clear filters</Button>}>Try another search, kind or date range.</EmptyState>
+            : folder ? <EmptyState icon={FolderOpen} title={folder === ROOT_FOLDER ? 'Every file is in a folder' : folders.children.get(folder)?.length ? 'No files directly in this folder' : 'This folder is empty'} variant="card" className="py-12"
+                action={canWrite && folder !== ROOT_FOLDER && <Button onClick={() => fileInput.current?.click()}><Upload />Upload here</Button>}>
+                {folder === ROOT_FOLDER ? 'Files you upload outside a folder show here.' : 'Drag files here from another folder, use “Move to…” on a selection, or upload new ones.'}</EmptyState>
+            : <EmptyState icon={UploadCloud} title="No files yet" variant="card" className="py-16"
+                action={canWrite && <Button onClick={() => fileInput.current?.click()}><Upload />Upload files</Button>}>Drag images, PDFs, documents, video or audio anywhere on this page, or use Upload.</EmptyState>
+        ) : (
+          <div ref={gridRef} role={view === 'grid' ? 'grid' : undefined} aria-label="Media files" aria-multiselectable="true" className={cn(view === 'grid' && GRID, list.isPlaceholderData && 'opacity-60 transition-opacity')}>
+            {view === 'grid'
+              ? assets.map((a, i) => (
+                  <AssetTile key={a._id} asset={a} dataIndex={i} onDragStart={dragFrom(i)} tabIndex={i === Math.min(focusIdx, assets.length - 1) ? 0 : -1} onKeyDown={(e) => onItemKey(i, e)}
+                    onClick={(e) => onItemClick(i, e)} checked={selected.has(a._id)} onCheck={(e) => { e.stopPropagation(); toggle(i, e) }} selecting={selecting} selected={a._id === openId}
+                    badge={a.usageCount === 0 ? undefined : <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-md bg-background/85 px-1.5 py-0.5 text-[10px] font-medium tabular-nums backdrop-blur-sm" title={`Used in ${a.usageCount} ${a.usageCount === 1 ? 'document' : 'documents'}`}><Link2 className="size-3" aria-hidden />{a.usageCount}<span className="sr-only">{a.usageCount === 1 ? ' document uses this file' : ' documents use this file'}</span></span>} />
+                ))
+              : <MediaTable assets={assets} selected={selected} focusIdx={focusIdx} onSelect={setSelected} onClick={onItemClick} onKey={onItemKey} onDragStart={dragFrom} />}
+          </div>
+        )}
+      <div ref={sentinel} aria-hidden />
+      {list.hasNextPage && (
+        <div className="flex justify-center pb-4">
+          <Button variant="outline" size="sm" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage}>
+            {list.isFetchingNextPage && <Loader2 className="animate-spin" />}Load more <span className="text-muted-foreground tabular-nums">({assets.length} of {total})</span>
+          </Button>
+        </div>
+      )}
+
+      </div>}
+
+      {selecting && mode !== 'storage' && !other && (
+        <BulkBar selected={selectedAssets} total={assets.length} canWrite={canWrite} onClear={() => setSelected(new Set())} onSelectAll={() => setSelected(new Set(assets.map((a) => a._id)))} onDelete={() => setDeleteOpen(true)} onMove={() => setMoveIds(selectedAssets.map((a) => a._id))} />
+      )}
+      {!wide && mode !== 'storage' && !other && (
+        <Sheet open={folderSheet} onOpenChange={setFolderSheet}>
+          <SheetContent side="left" className="w-[min(20rem,calc(100vw-3rem))] gap-0 overflow-y-auto p-3 pt-10" data-testid="folders-sheet">
+            <SheetHeader className="sr-only"><SheetTitle>Folders</SheetTitle><SheetDescription>The folders of the media library</SheetDescription></SheetHeader>
+            <FolderTree value={folder} onSelect={setFolder} canWrite={canWrite} actions={folderActions} onNavigated={() => setFolderSheet(false)} />
+          </SheetContent>
+        </Sheet>
+      )}
+      {folderDialogs}
+      <MoveToDialog open={!!moveIds} onOpenChange={(o) => { if (!o) setMoveIds(null) }} ids={moveIds ?? []} onMoved={() => setSelected(new Set())} />
+
+      {drag && (
+        <div className="pointer-events-none fixed inset-x-0 top-12 bottom-0 z-40 flex items-center justify-center bg-background/80 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-foreground/30 px-16 py-12 text-center">
+            <UploadCloud className="size-8 text-muted-foreground" />
+            <p className="font-medium">Drop files to upload</p>
+            <p className="text-sm text-muted-foreground">Images go to the image pipeline; PDFs, documents, video and audio are stored as files.</p>
+          </div>
+        </div>
+      )}
+
+      <AssetDetailDialog id={openId} open={!!openId} onOpenChange={(o) => { if (!o) setOpenId(null) }} nav={nav}
+        fullPageHref={openId ? `${p.to('media', openId)}${filtersToParams(filters, new URLSearchParams()).toString() ? `?${filtersToParams(filters, new URLSearchParams())}` : ''}` : undefined}
+        onGone={(newId) => setOpenId(newId ?? null)} />
+      <DeleteAssetsDialog assets={selectedAssets} open={deleteOpen && selectedAssets.length > 0} onOpenChange={setDeleteOpen} onDeleted={() => setSelected(new Set())} />
+      <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
+    </Page>
+    </div>
+  )
+}
+
+function LoadingGrid({ view }: { view: 'grid' | 'list' }) {
+  if (view === 'list') return <div className="space-y-2" aria-busy="true">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-12" />)}</div>
+  return (
+    <div className={GRID} aria-busy="true" aria-label="Loading files">
+      {Array.from({ length: 12 }, (_, i) => <div key={i} className="space-y-2 rounded-xl border p-1.5"><Skeleton className="aspect-square rounded-lg" /><Skeleton className="h-3.5 w-3/4" /><Skeleton className="h-3 w-1/2" /></div>)}
+    </div>
+  )
+}
+
+function MediaTable({ assets, selected, focusIdx, onSelect, onClick, onKey, onDragStart }: {
+  assets: LibraryAsset[]; selected: Set<string>; focusIdx: number
+  onSelect: (next: Set<string>) => void; onClick: (i: number, e: MouseEvent) => void; onKey: (i: number, e: KeyboardEvent<HTMLElement>) => void
+  /** TES-546: drag rows onto a folder. */
+  onDragStart: (i: number) => ((e: DragEvent) => void) | undefined
+}) {
+  // TES-468: the shared DataTable with its checkbox selection (Shift-click for a range). The name button is the roving
+  // tab stop of the page's own keyboard model (the same as the grid's: arrows, Shift+arrows, Space, Enter, ⌘A, Delete).
+  return (
+    <DataTable label="Media files" testId="media-list" rows={assets} rowKey={(a) => a._id} maxHeight={null} hidePager
+      selection={{ selected, onChange: onSelect, label: (a) => `Select ${assetName(a)}`, allLabel: 'Select all loaded files' }}
+      rowProps={(_, i) => ({ className: 'cursor-pointer', onClick: (e) => onClick(i, e), onMouseDown: (e) => { if (e.shiftKey) e.preventDefault() }, draggable: !!onDragStart(i), onDragStart: onDragStart(i) })}
+      columns={[
+        { id: 'name', header: 'Name', className: 'max-w-0', cell: (a, i) => (
+          <button type="button" data-index={i} tabIndex={i === focusIdx ? 0 : -1} onKeyDown={(e) => onKey(i, e)} onClick={(e) => { e.stopPropagation(); onClick(i, e) }}
+            className="flex w-full min-w-0 items-center gap-3 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+            <span className={cn('flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md border [&_svg]:size-4', checker)}><AssetVisual asset={a} size={80} iconClassName="[&>span]:hidden" /></span>
+            <span className="min-w-0"><span className="flex min-w-0 items-center gap-1.5"><span className="truncate font-medium">{assetName(a)}</span>{isAnimatedAsset(a) && <span className="shrink-0 rounded bg-muted px-1 py-px text-[10px] font-semibold tracking-wide text-muted-foreground uppercase" title={animationFacts(a)} data-testid="asset-animated-badge">{animationLabel(a)}</span>}</span><span className="block truncate text-xs text-muted-foreground @2xl:hidden">{KIND_LABELS[a.kind]} · {assetFacts(a)}</span>{a.title && a.originalFilename && <span className="hidden truncate text-xs text-muted-foreground @2xl:block">{a.originalFilename}</span>}</span>
+          </button>
+        ) },
+        { id: 'kind', header: 'Kind', width: '6rem', showFrom: '2xl', className: 'text-muted-foreground', cell: (a) => KIND_LABELS[a.kind] },
+        { id: 'size', header: 'Size', width: '6rem', align: 'right', className: 'text-muted-foreground tabular-nums', cell: (a) => formatBytes(a.size) },
+        { id: 'dimensions', header: 'Dimensions', width: '8rem', showFrom: '3xl', // TES-546: 3xl, the folder sidebar narrows the list
+          className: 'text-muted-foreground tabular-nums', cell: (a) => {
+          const m = a.metadata
+          return m?.pages ? `${m.pages} pages` : m?.duration ? formatDuration(m.duration) + (m.dimensions ? ` · ${m.dimensions.width}×${m.dimensions.height}` : '') : m?.dimensions ? `${m.dimensions.width} × ${m.dimensions.height}` : '—'
+        } },
+        { id: 'uploaded', header: 'Uploaded', width: '9rem', showFrom: 'lg', className: 'text-muted-foreground', cell: (a) => <span title={fullDate(a._createdAt)}>{new Date(a._createdAt).toLocaleDateString(DATE_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' })}</span> },
+        { id: 'used', header: <><span className="sr-only @lg:not-sr-only">Used by</span><span className="@lg:hidden" aria-hidden>Used</span></>, width: '5rem', align: 'right', className: 'tabular-nums',
+          cell: (a) => <span className={cn(!a.usageCount && 'text-muted-foreground')}>{a.usageCount || '—'}</span> },
+      ] satisfies Column<LibraryAsset>[]} />
+  )
+}
+
+function BulkBar({ selected, total, canWrite, onClear, onSelectAll, onDelete, onMove }: { selected: LibraryAsset[]; total: number; canWrite: boolean; onClear: () => void; onSelectAll: () => void; onDelete: () => void; onMove: () => void }) {
+  const p = useProject()
+  const invalidate = useInvalidateMedia()
+  const [tags, setTags] = useState('')
+  const [busy, setBusy] = useState<string | null>(null)
+  const ids = selected.map((a) => a._id)
+  const tag = async (action: 'tag' | 'untag') => {
+    const list = tags.split(',').map((t) => t.trim()).filter(Boolean)
+    if (!list.length) return
+    setBusy(action)
+    try {
+      await mediaApi(p.papi.base, p.ds).bulk({ action: 'update', ids, ...(action === 'tag' ? { addTags: list } : { removeTags: list }) })
+      toast.success(action === 'tag' ? `Tagged ${ids.length} file(s)` : `Removed tags from ${ids.length} file(s)`)
+      setTags(''); invalidate()
+    } catch (e) { toastError(e) } finally { setBusy(null) }
+  }
+  const download = async () => {
+    setBusy('zip')
+    try { await downloadZip(p.papi.base, p.ds, ids) } catch (e) { toastError(e) } finally { setBusy(null) }
+  }
+  const size = selected.reduce((n, a) => n + a.size, 0)
+  return (
+    <div className="pointer-events-none sticky bottom-4 z-30 flex justify-center px-4" role="region" aria-label="Selection">
+      <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1 rounded-xl border bg-popover p-1.5 shadow-lg" data-testid="bulk-bar">
+        <span className="px-2 text-sm font-medium tabular-nums">{selected.length} selected<span className="hidden font-normal text-muted-foreground sm:inline"> · {formatBytes(size)}</span></span>
+        {selected.length < total && <Button size="sm" variant="ghost" onClick={onSelectAll}>Select all {total}</Button>}
+        {canWrite && (
+          <Popover>
+            <PopoverTrigger asChild><Button size="sm" variant="ghost"><Tag />Tags</Button></PopoverTrigger>
+            <PopoverContent className="w-72 space-y-3" align="center">
+              <div className="space-y-2"><Label htmlFor="bulk-tags">Tags</Label><Input id="bulk-tags" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="press, 2026" onKeyDown={(e) => { if (e.key === 'Enter') tag('tag') }} /></div>
+              <div className="flex gap-2">
+                <Button size="sm" className="flex-1" onClick={() => tag('tag')} disabled={!tags.trim() || !!busy}>{busy === 'tag' && <Loader2 className="animate-spin" />}Add</Button>
+                <Button size="sm" variant="outline" className="flex-1" onClick={() => tag('untag')} disabled={!tags.trim() || !!busy}>{busy === 'untag' && <Loader2 className="animate-spin" />}Remove</Button>
+              </div>
+            </PopoverContent>
+          </Popover>
+        )}
+        {canWrite && <Button size="sm" variant="ghost" onClick={onMove} aria-label="Move to…" data-testid="bulk-move"><FolderInput /><span className="hidden sm:inline">Move to…</span></Button>}{/* TES-546 */}
+        {canWrite && <BulkCredits ids={ids} />}{/* TES-542 */}
+        <PluginMediaActions placement="selection" assets={selected} />{/* 0.30 */}
+        <Button size="sm" variant="ghost" onClick={download} disabled={!!busy}>{busy === 'zip' ? <Loader2 className="animate-spin" /> : <Download />}<span className="hidden sm:inline">Download</span></Button>
+        <Button size="sm" variant="ghost" onClick={() => openItemsExport(ids, { label: `${ids.length} file${ids.length === 1 ? '' : 's'}`, documents: false })} aria-label="Export" data-testid="bulk-export-archive"><FileArchive /><span className="hidden sm:inline">Export</span></Button>
+        {canWrite && <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={onDelete}><Trash2 /><span className="hidden sm:inline">Delete</span></Button>}
+        <Button size="icon-sm" variant="ghost" onClick={onClear} aria-label="Clear selection"><X /></Button>
+      </div>
+    </div>
+  )
+}
+
+function ImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const p = useProject()
+  const invalidate = useInvalidateMedia()
+  const [url, setUrl] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async () => {
+    setBusy(true)
+    try {
+      const r = await p.papi.importUrl(p.ds, url)
+      toast.success(`Imported ${r.document?.originalFilename ?? 'asset'}`)
+      invalidate()
+      setUrl(''); onOpenChange(false)
+    } catch (e) { toastError(e) } finally { setBusy(false) }
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <form onSubmit={(e) => { e.preventDefault(); submit() }} className="space-y-6">
+          <DialogHeader>
+            <DialogTitle>Import from URL</DialogTitle>
+            <DialogDescription>The server downloads the file (30 s timeout). Private and loopback addresses are refused.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2"><Label htmlFor="import-url">Public URL</Label><Input id="import-url" type="url" required autoFocus value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://example.com/photo.jpg" /></div>
+          <DialogFooter><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button><Button disabled={busy || !url}>{busy && <Loader2 className="animate-spin" />}Import</Button></DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

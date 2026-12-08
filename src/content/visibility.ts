@@ -1,0 +1,352 @@
+// WS-I: privacy rules shared by the query layer, webhooks, schema self-description and the CDN.
+// The single source of truth for "is this document private?" lives here, so every read path asks the same question.
+import type { Doc } from '../query/index.ts'
+import { filterView, type DatasetView } from '../query/index.ts'
+import { SchemaIndex, ASSET_TYPES } from '../schema/builtins.ts'
+import type { TypeDef } from '../schema/types.ts'
+import { inverseDecls } from '../schema/inverse.ts' // TES-482
+import { computedFields, computedReads } from '../schema/computed.ts' // TES-482 (N2)
+import { can, scopeReads, isSystemType, type Access } from '../auth/permissions.ts'
+import { DEFAULT_STATUSES, type FormStatus, type Visibility } from '../forms/types.ts'
+import { isTemplate } from './templates.ts' // TES-482 (N1)
+import { NOTE_TYPES } from '../notes/model.ts' // TES-586
+
+/**
+ * TES-455: the privacy of a schema's document types.
+ *  - `types`: every document is private (`visibility: 'private'` without `perDocumentVisibility`); the type itself is
+ *    not public (its name, fields and URLs never reach anonymous readers).
+ *  - `perDocument`: types whose documents choose (`perDocumentVisibility: true`), with the default of their documents.
+ *  - `any`: types that can hold private documents (both): grants, filters and fast paths use it.
+ */
+export interface Privacy { types: Set<string>; perDocument: Map<string, Visibility>; any: Set<string>
+  /** TES-477: page trees among `perDocument`: their pages inherit the visibility of the nearest ancestor that has its own. */
+  inheriting: Set<string> }
+
+const cache = new WeakMap<SchemaIndex, Privacy>()
+
+/** The privacy of a schema (memoized per schema version object). */
+export function privacyOf(schema: SchemaIndex): Privacy {
+  let p = cache.get(schema)
+  if (!p) {
+    const types = new Set<string>()
+    const perDocument = new Map<string, Visibility>()
+    const inheriting = new Set<string>()
+    for (const t of schema.def.types) {
+      if (t.type === 'document' && t.perDocumentVisibility === true) {
+        perDocument.set(t.name, t.visibility === 'private' ? 'private' : 'public')
+        if (inheritsVisibility(t)) inheriting.add(t.name)
+      } else if (t.visibility === 'private') types.add(t.name)
+    }
+    for (const t of NOTE_TYPES) types.add(t) // TES-586: notes and notebooks are private in every schema
+    p = { types, perDocument, any: new Set([...types, ...perDocument.keys()]), inheriting }
+    cache.set(schema, p)
+  }
+  return p
+}
+
+/** Names of the types that can hold private documents: private types and types with per-document visibility. */
+export function privateTypes(schema: SchemaIndex): Set<string> {
+  return privacyOf(schema).any
+}
+
+/** Names of the types whose every document is private; their names and fields are never public. */
+export function fullyPrivateTypes(schema: SchemaIndex): Set<string> {
+  return privacyOf(schema).types
+}
+
+/** Every document of this type is private (form types, a private handbook without per-document visibility). */
+export const isPrivateType = (t: TypeDef | undefined): boolean => t?.visibility === 'private' && t.perDocumentVisibility !== true
+
+/** TES-455: documents of this type choose their own visibility. */
+export const hasDocumentVisibility = (t: TypeDef | undefined): boolean => t?.type === 'document' && t.perDocumentVisibility === true
+
+/** TES-477: pages of this type inherit visibility down the page tree (a tree type with per-document visibility). */
+export const inheritsVisibility = (t: TypeDef | undefined): boolean => hasDocumentVisibility(t) && typeof t!.tree === 'object' && t!.tree !== null && !t!.taxonomy
+
+/** Private asset documents carry `private: true` (server-managed; clients cannot set it). */
+export const isPrivateAsset = (d: { _type: string; private?: unknown }): boolean => ASSET_TYPES.has(d._type) && d.private === true
+
+/** TES-455: a document's own `_visibility` when it is valid, else undefined (the type default applies). */
+export function ownVisibility(d: object): Visibility | undefined {
+  const v = (d as { _visibility?: unknown })._visibility
+  return v === 'public' || v === 'private' ? v : undefined
+}
+
+/**
+ * TES-477: the visibility a page inherits from the nearest ancestor that has its own, as the write pipeline stored it
+ * in the server-managed system field `_inheritedVisibility` (src/tree/visibility.ts keeps it current on every write
+ * that changes the tree or a visibility). Absent: no ancestor chose, the type default applies. Keeping the resolved
+ * value in the document is what lets every read path, and every before/after comparison, ask one pure question.
+ */
+export function inheritedVisibility(d: object): Visibility | undefined {
+  const v = (d as { _inheritedVisibility?: unknown })._inheritedVisibility
+  return v === 'public' || v === 'private' ? v : undefined
+}
+
+/** TES-477: where a document's visibility comes from: its own switch, an ancestor page, or the type's default. */
+export type VisibilitySource = 'explicit' | 'inherited' | 'type'
+
+/**
+ * True when the document must never reach a principal without `content:read` (or a token without the grant for its
+ * type): a document of a private type, a private document of a type with per-document visibility, a private asset.
+ * The one rule every read path asks (TES-455).
+ */
+export function isPrivateDoc(d: Doc | { _type: string; private?: unknown; _visibility?: unknown; _inheritedVisibility?: unknown; _template?: unknown }, p: Privacy): boolean {
+  if (p.types.has(d._type)) return true
+  if (isTemplate(d)) return true // TES-482 (N1): a template is always private, whatever its type and its own switch
+  const def = p.perDocument.get(d._type)
+  // TES-477: its own choice, else what it inherits down the page tree, else the type default.
+  if (def) return (ownVisibility(d) ?? (p.inheriting.has(d._type) ? inheritedVisibility(d) : undefined) ?? def) === 'private'
+  return isPrivateAsset(d)
+}
+
+/** TES-455: the effective visibility of a document of type `t` (the API and the Studio show it). */
+export function documentVisibility(d: object, t: TypeDef | undefined): Visibility {
+  return visibilityOf(d, t).effectiveVisibility
+}
+
+/** TES-477: the effective visibility of a document of type `t` and where it comes from. */
+export function visibilityOf(d: object, t: TypeDef | undefined): { effectiveVisibility: Visibility; visibilitySource: VisibilitySource } {
+  const def: Visibility = t?.visibility === 'private' ? 'private' : 'public'
+  if (!hasDocumentVisibility(t)) return { effectiveVisibility: def, visibilitySource: 'type' }
+  const own = ownVisibility(d)
+  if (own) return { effectiveVisibility: own, visibilitySource: 'explicit' }
+  const inherited = inheritsVisibility(t) ? inheritedVisibility(d) : undefined
+  return inherited ? { effectiveVisibility: inherited, visibilitySource: 'inherited' } : { effectiveVisibility: def, visibilitySource: 'type' }
+}
+
+/** May this principal see private documents of this dataset? (WS-B type-scoped roles may narrow further.) */
+export function canReadPrivate(a: Access, dataset: string): boolean {
+  // Permission-based only: resolveAccess() gives real anonymous principals an empty permission set, while
+  // server-internal contexts (WS-E systemAccess, migrations) carry admin permissions on a principal-less access.
+  return can(a, 'content:read', dataset)
+}
+
+/**
+ * C15: the type-level read rule (ContentService.canReadType is this with the project's schema): may the principal read
+ * documents of `type` at all (`'any'`), or its private content (`'private'`)? A private type has nothing else. Without
+ * `dataset`, content:read anywhere in the project counts.
+ */
+export function canReadTypeIn(a: Access, p: Privacy, type: string, dataset?: string, content: 'any' | 'private' = 'any'): boolean {
+  if (isSystemType(type)) return true
+  const privateOnly = content === 'private' || p.types.has(type)
+  if (!(dataset !== undefined ? canReadPrivate(a, dataset) : a.perms.has('content:read'))) return !privateOnly
+  return scopeReads(a, type, privateOnly)
+}
+
+/**
+ * The anonymous / public view: published documents minus everything private. Because the GROQ evaluator only
+ * reaches data through `DatasetView` (`*`, byType, byId → `->`, references(), count(), sub-queries), filtering
+ * here closes every query path at once: private documents and their ids simply do not exist for the caller.
+ */
+export function publicView(published: DatasetView, schema: SchemaIndex, templateTypes: ReadonlySet<string> = NONE): DatasetView {
+  const p = privacyOf(schema)
+  // TES-192: lazy; types that cannot hold private documents are shared with the published view without copying.
+  // TES-482: nor templates (`templateTypes`: the types that have one in this dataset, see ContentViews.templateTypes).
+  const view = filterView(published, (d) => !isPrivateDoc(d, p), (t) => p.any.has(t) || ASSET_TYPES.has(t) || templateTypes.has(t))
+  // TES-522: without linked views; TES-482 (N3): person mentions without the user id, in every type (by the value's shape).
+  return publicValues(view, linkedViewTypes(schema))
+}
+
+const NONE: ReadonlySet<string> = new Set()
+
+/**
+ * TES-482 (N1): `view` without templates. `types` are the types that have templates (others are shared as they are).
+ * Every caller's view is this by default (ContentViews.viewFor): templates are listed only where a caller asks for them.
+ */
+export function withoutTemplates(view: DatasetView, types: ReadonlySet<string>): DatasetView {
+  return types.size ? filterView(view, (d) => !isTemplate(d), (t) => types.has(t)) : view
+}
+
+/**
+ * TES-522 (0.77): linked views (`databaseView` blocks of rich text) are a Studio and agent concept. Websites do not
+ * render them, and a view id can name a type or a person's view: the public view of a document leaves them out.
+ * `linked`: the document types whose fields (at any depth, named object types included) take a `databaseView` member.
+ */
+export function linkedViewTypes(schema: SchemaIndex): Set<string> {
+  let out = linkedCache.get(schema)
+  if (out) return out
+  out = new Set()
+  const objects = new Map(schema.def.types.filter((t) => t.type === 'object').map((t) => [t.name, t]))
+  const has = (fields: unknown, seen: Set<string>): boolean => Array.isArray(fields) && fields.some((f) => {
+    if (!f || typeof f !== 'object') return false
+    const def = f as { type?: string; name?: string; fields?: unknown; of?: unknown[] }
+    if (def.type === 'databaseView' && !objects.has('databaseView')) return true
+    if (has(def.fields, seen) || has(def.of, seen)) return true
+    const named = def.type ? objects.get(def.type) : undefined
+    if (named && !seen.has(named.name)) { seen.add(named.name); return has(named.fields, seen) }
+    return false
+  })
+  for (const t of schema.def.types) if (t.type === 'document' && has(t.fields, new Set())) out.add(t.name)
+  linkedCache.set(schema, out)
+  return out
+}
+const linkedCache = new WeakMap<SchemaIndex, Set<string>>()
+
+/** A copy of a value without `databaseView` items in its arrays (the same object when it has none). */
+function dropLinkedViews(v: unknown): unknown {
+  if (Array.isArray(v)) {
+    let changed = false
+    const out: unknown[] = []
+    for (const x of v) {
+      if (x && typeof x === 'object' && (x as { _type?: unknown })._type === 'databaseView') { changed = true; continue }
+      const y = dropLinkedViews(x)
+      if (y !== x) changed = true
+      out.push(y)
+    }
+    return changed ? out : v
+  }
+  if (v && typeof v === 'object') {
+    let copy: Record<string, unknown> | null = null
+    for (const [k, x] of Object.entries(v)) {
+      const y = dropLinkedViews(x)
+      if (y !== x) (copy ??= { ...(v as Record<string, unknown>) })[k] = y
+    }
+    return copy ?? v
+  }
+  return v
+}
+
+/**
+ * TES-482 (N3): a copy of a value whose person mentions keep no user id: { _type: "mention", _key, user: null } (the
+ * same object when it has none). Decided by the shape of the stored value, whatever the schema says now (review: a
+ * forced schema change that stops a field taking people leaves the stored ids in place). Who works on a page is not
+ * public, and a user id is not either.
+ */
+function stripPersonIds(v: unknown, depth = 0): unknown {
+  if (depth > 32 || v === null || typeof v !== 'object') return v
+  if (Array.isArray(v)) {
+    let out: unknown[] | null = null
+    v.forEach((x, i) => { const y = stripPersonIds(x, depth + 1); if (y !== x) (out ??= [...v])[i] = y })
+    return out ?? v
+  }
+  const o = v as Record<string, unknown>
+  if (o._type === 'mention' && o._ref === undefined && 'user' in o) return o.user === null ? v : { _type: 'mention', ...(typeof o._key === 'string' ? { _key: o._key } : {}), user: null }
+  let copy: Record<string, unknown> | null = null
+  for (const [k, x] of Object.entries(o)) {
+    const y = stripPersonIds(x, depth + 1)
+    if (y !== x) (copy ??= { ...o })[k] = y
+  }
+  return copy ?? v
+}
+/** Stored documents keep their identity across content generations: each is stripped once. */
+const personFree = new WeakMap<Doc, Doc>()
+const withoutPersonIds = (d: Doc): Doc => {
+  let m = personFree.get(d)
+  if (!m) { m = stripPersonIds(d) as Doc; personFree.set(d, m) }
+  return m
+}
+
+/** The public values of `base`: every document without person ids, and the `linked` types without linked views. */
+function publicValues(base: DatasetView, linked: Set<string>): DatasetView {
+  const memo = new WeakMap<Doc, Doc>()
+  const map = (d: Doc): Doc => {
+    const x = withoutPersonIds(d)
+    if (!linked.has(d._type)) return x
+    let m = memo.get(x)
+    if (!m) { m = dropLinkedViews(x) as Doc; memo.set(x, m) }
+    return m
+  }
+  let all: Doc[] | undefined
+  const byType = new Map<string, Doc[]>()
+  return {
+    all: () => (all ??= base.all().map(map)),
+    byType: (t) => {
+      let l = byType.get(t)
+      if (!l) byType.set(t, (l = base.byType(t).map(map)))
+      return l
+    },
+    byId: (id) => { const d = base.byId(id); return d ? map(d) : undefined },
+  }
+}
+
+/**
+ * Schema as seen by anonymous readers (exposeSchema): private types and their field definitions are removed.
+ * TES-455: types with per-document visibility stay (they have public documents); their private documents do not.
+ */
+export function publicSchema(schema: SchemaIndex): SchemaIndex {
+  const priv = fullyPrivateTypes(schema)
+  if (!priv.size) return schema
+  // TES-482: the relations private types show on public ones (`inverse` on their reference fields), per target type.
+  const hidden = new Map<string, Set<string>>()
+  for (const d of inverseDecls({ types: schema.def.types.filter((t) => priv.has(t.name)) })) {
+    for (const target of d.targets) {
+      let names = hidden.get(target)
+      if (!names) hidden.set(target, (names = new Set()))
+      names.add(d.name)
+    }
+  }
+  // TES-482 (N2): what each computed field of a public type can read, from the full (expanded) schema.
+  const byName = new Map(schema.expanded.types.map((t) => [t.name, t]))
+  const reads = new Map(schema.expanded.types.filter((t) => !priv.has(t.name) && computedFields(t).length).map((t) => [t.name, computedReads(t, byName)]))
+  return new SchemaIndex({ types: schema.def.types.filter((t) => !priv.has(t.name)).map(stripPrivateRefs(priv, hidden, reads)) }, schema.version)
+}
+
+/**
+ * Remove reference targets that point at private types (the name of a private type is itself not public). TES-482:
+ * also the targets of mentions (`to` of the inline member) and of links to documents (`options.links.internal.to`),
+ * and what a relation from a private type leaves on its target: the computed inverse field (its `from`, `groq` and
+ * description name the private type) and its name in `editor.properties`.
+ */
+function stripPrivateRefs(priv: Set<string>, hidden: Map<string, Set<string>>, computedReads: Map<string, Map<string, Set<string> | null>>) {
+  const walk = (f: any): any => {
+    const out = { ...f }
+    if (Array.isArray(f.to)) out.to = f.to.filter((t: { type: string }) => !priv.has(t.type))
+    const links = f.options?.links
+    const internal = links && typeof links === 'object' ? links.internal : undefined
+    if (internal && typeof internal === 'object' && Array.isArray(internal.to) && internal.to.some((t: { type: string }) => priv.has(t?.type))) {
+      const to = internal.to.filter((t: { type: string }) => !priv.has(t?.type))
+      // No public target left: the field links no document a public reader could name.
+      const { internal: _internal, ...rest } = links
+      out.options = { ...f.options, links: to.length ? { ...links, internal: { ...internal, to } } : rest }
+    }
+    if (Array.isArray(f.fields)) out.fields = f.fields.map(walk)
+    if (Array.isArray(f.of)) out.of = f.of.map(walk)
+    return out
+  }
+  return (t: TypeDef): TypeDef => {
+    const names = hidden.get(t.name)
+    const gone = (f: any): boolean => f?.type === 'inverse' && ((typeof f.from?.type === 'string' && priv.has(f.from.type)) || !!names?.has(f.name))
+    // TES-482 (N2): a rollup or formula that can read a private type (its relation, a dereference in `where` or in the
+    // expression, an inverse relation or another computed field it names) names that type's fields and values, so it
+    // goes, and so does everything that names it. computedReads works on the full schema; unknown reads count as private.
+    const hiddenComputed = new Set([...(computedReads.get(t.name) ?? new Map()).entries()].filter(([, reads]) => !reads || [...reads].some((x) => priv.has(x))).map(([n]) => n))
+    const fields = t.fields.filter((f) => !gone(f) && !hiddenComputed.has(f.name)).map(walk)
+    const ed = t.editor as { properties?: unknown } | undefined
+    const out = new Set([...(names ?? []), ...hiddenComputed])
+    if (!out.size || !ed || typeof ed !== 'object' || !Array.isArray(ed.properties)) return { ...t, fields }
+    return { ...t, editor: { ...ed, properties: ed.properties.filter((p) => !out.has(p as string)) } as TypeDef['editor'], fields }
+  }
+}
+
+/** The public input contract of form-enabled types (no stored data, no system fields): safe to show with exposeSchema. */
+export function publicForms(schema: SchemaIndex, endpointBase: string) {
+  return schema.documentTypes().filter((t) => t.form?.enabled).map((t) => ({
+    type: t.name,
+    endpoint: `${endpointBase}/forms/<dataset>/${t.name}`,
+    requireToken: !!t.form!.requireToken,
+    fields: formFields(t).map((f) => ({ name: f.name, type: f.type, required: isRequired(f) })),
+    captcha: t.form!.captcha?.provider ?? null,
+    siteScoped: !!t.siteScoped,
+  })).filter((f) => !f.requireToken)
+}
+
+/** Allow-listed input fields of a form type. */
+export function formFields(t: TypeDef) {
+  const allow = t.form?.fields
+  return t.fields.filter((f) => (allow ? allow.includes(f.name) : f.readOnly !== true && f.hidden !== true))
+}
+
+export function formStatuses(t: TypeDef | undefined): FormStatus[] {
+  return t?.form?.statuses?.length ? t.form.statuses : DEFAULT_STATUSES
+}
+
+/** Minimal `_submission` for form-type documents created outside the forms endpoint (API, Studio, write-only tokens). */
+export function defaultSubmission(t: TypeDef, via: 'token' | 'api', receivedAt: string) {
+  return { status: formStatuses(t)[0].value, receivedAt, formTitle: null, page: null, origin: null, userAgent: null, ip: null, via }
+}
+
+const isRequired = (f: { validation?: unknown }) => {
+  const v = f.validation as any
+  return (v == null ? [] : Array.isArray(v) ? v : [v]).some((r: any) => r?.required === true && (r.level ?? 'error') === 'error')
+}

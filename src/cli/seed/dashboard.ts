@@ -1,0 +1,78 @@
+// TES-518, TES-640, TES-725: the Demo site's project dashboard (a stored definition, src/dashboards/definition.ts).
+// Three sections:
+//   Today       what waits (the setup checklist and the documents that cannot be published, while they matter), a
+//               note for the team (Text), the newest edits, the Quick links, tasks and submissions
+//   Blog        the posts' saved views (src/cli/seed/views.ts) as numbers, a chart and a list (Query), and the
+//               publishing calendar in its own layout (View)
+//   Site health the API, the activity, health, backups and webhook deliveries (each for whom its permissions allow),
+//               then the built-in plugins' widgets (SEO score, search insights, AI visibility) where they run
+// Every viewer sees only the widgets their role allows: an editor sees Today and Blog without the technical widgets.
+// TES-725 (0.135): the dashboard is defined in code, as the demo's schema and Structure are: examples/next-site's
+// separe.config.ts deploys the same definition (separe.dashboard.ts, test/demo-showcase.test.ts compares them), and
+// the seed deploys it the way `separe schema deploy` does, so the Studio shows it read-only (Managed in code).
+import type { App } from '../../server/context.ts'
+import type { Project } from '../../store/types.ts'
+import type { Access } from '../../auth/permissions.ts'
+import type { QuickLink } from '../../dashboards/settings.ts'
+import type { DashboardDefinition } from '../../dashboards/definition.ts'
+import { Dashboards, projectPlace } from '../../dashboards/service.ts'
+import { defineDashboard, section, widget } from '../../../sdk/dashboard.js'
+
+export const DEMO_QUICK_LINKS: QuickLink[] = [
+  { label: 'Blog posts', url: 'content/post' },
+  { label: 'Calendar', url: 'calendar' },
+  { label: 'Media', url: 'media' },
+  { label: 'The website', url: 'http://localhost:3000' },
+]
+
+export const DEMO_TEAM_NOTE = [
+  '**This week:** the spring issue. Posts go out on Tuesday and Thursday mornings.',
+  '',
+  '- Every post needs a cover image with alt text.',
+  '- Ask Mira before you change a published post.',
+  '- Check every post on [the website](http://localhost:3000) after it is published.',
+].join('\n')
+
+export const DEMO_DASHBOARD: DashboardDefinition = defineDashboard({
+  sections: [
+    section('Today', [
+      widget('getting-started', { key: 'setup', width: 12 }),
+      widget('publish-blockers', { key: 'blockers', width: 12 }),
+      widget('text', { key: 'note', width: 4, title: 'Team note', settings: { text: DEMO_TEAM_NOTE } }),
+      widget('recently-edited', { key: 'recent', width: 4, settings: { limit: 6 } }),
+      widget('quick-links', { key: 'links', width: 4, settings: { links: DEMO_QUICK_LINKS } }),
+      widget('tasks', { key: 'tasks', width: 6 }),
+      widget('submissions', { key: 'submissions', width: 6 }),
+    ], { key: 'today' }),
+    section('Blog', [
+      widget('query', { key: 'posts', width: 3, title: 'Posts', settings: { view: 'all-posts', display: 'number' } }),
+      widget('query', { key: 'covers', width: 3, title: 'Posts with a cover', settings: { view: 'post-covers', display: 'number' } }),
+      widget('query', { key: 'by-category', width: 6, title: 'Posts per category', settings: { view: 'posts-by-category', display: 'chart' } }),
+      widget('query', { key: 'reading', width: 6, title: 'Reading list', settings: { view: 'reading-list', display: 'list', limit: 5 } }),
+      widget('query', { key: 'latest', width: 6, title: 'Latest posts', settings: { view: 'all-posts', display: 'table', limit: 5 } }),
+      widget('view', { key: 'calendar', width: 12, title: 'Publishing calendar', settings: { view: 'post-calendar' } }),
+    ], { key: 'blog' }),
+    section('Site health', [
+      widget('api', { key: 'api', width: 6 }),
+      widget('activity', { key: 'activity', width: 6 }),
+      widget('health', { key: 'health', width: 6 }),
+      widget('backups', { key: 'backups', width: 6 }),
+      widget('webhook-deliveries', { key: 'deliveries', width: 6 }),
+      widget('seo.score', { key: 'seo', width: 6 }),
+      widget('seo-insights.search', { key: 'search', width: 6 }),
+      widget('geo.ai-visibility', { key: 'ai-visibility', width: 6 }),
+    ], { key: 'site' }),
+  ],
+})
+
+/**
+ * Deploy the demo's dashboard from code, as `separe schema deploy` does with examples/next-site's config (owner
+ * "code"). A plugin widget whose plugin this server does not load is left out (the deploy refuses unknown widgets).
+ */
+export function seedDemoDashboard(app: App, project: Project, access: Access) {
+  const svc = new Dashboards(app)
+  const known = new Set(svc.known('project').map((d) => d.id))
+  const def = { sections: DEMO_DASHBOARD.sections.map((s) => ({ ...s, widgets: s.widgets.filter((w) => known.has(w.widget)) })) }
+  const r = svc.deploy({ ...projectPlace(app, access), project }, def)
+  if (r.error) throw new Error(`The demo dashboard does not deploy: ${r.code}: ${r.error}${r.hint ? ` (${r.hint})` : ''}`)
+}

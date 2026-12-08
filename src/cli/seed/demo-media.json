@@ -1,0 +1,1153 @@
+{
+  "version": 1,
+  "source": "Pexels",
+  "license": "Pexels License",
+  "licenseUrl": "https://www.pexels.com/license/",
+  "items": [
+    {
+      "key": "team-desk",
+      "kind": "image",
+      "pexelsId": 7794037,
+      "photographer": "Yan Krukau",
+      "page": "https://www.pexels.com/photo/woman-using-a-laptop-at-the-meeting-7794037/",
+      "url": "https://images.pexels.com/photos/7794037/pexels-photo-7794037.jpeg?w=2400",
+      "sha256": "004d33e7e5ff7509358619390a7d50da6e5d0219c15592098e3fecedba369846",
+      "bytes": 334475,
+      "format": "jpeg",
+      "width": 2400,
+      "height": 1600,
+      "aspect": "3:2",
+      "filename": "team-meeting-shared-desk.jpg",
+      "title": "Team meeting at a shared desk",
+      "alt": "Overhead view of a busy meeting desk: a woman in a white shirt types on a laptop next to notebooks and sticky notes while colleagues gather around",
+      "altI18n": {
+        "de": "Ein voller Besprechungstisch von oben: Eine Frau in weißer Bluse tippt am Laptop, daneben Notizbücher und Haftnotizen, Kollegen stehen um den Tisch"
+      },
+      "description": "A hands-on working session from above. Stands in for the drawn workshop table (About, Careers, Consultation, the photo story) and opens the About gallery.",
+      "demonstrates": "A 3:2 landscape at 2400 px that replaces a drawn picture everywhere, with its hotspot on the laptop.",
+      "tags": [
+        "team",
+        "meeting",
+        "laptop",
+        "office"
+      ],
+      "folder": "Photography/People at work",
+      "replaces": "workshop",
+      "hotspot": {
+        "x": 0.5,
+        "y": 0.45,
+        "width": 0.7,
+        "height": 0.7
+      }
+    },
+    {
+      "key": "team-laughing",
+      "kind": "image",
+      "pexelsId": 4872045,
+      "photographer": "Gustavo Fring",
+      "page": "https://www.pexels.com/photo/group-gathering-around-laptop-during-business-meeting-4872045/",
+      "url": "https://images.pexels.com/photos/4872045/pexels-photo-4872045.jpeg?w=1920",
+      "sha256": "fab5c189880c4eb9638aed03ee631cdbd3d0259b941be2cf8b102daa7ba8d647",
+      "bytes": 240863,
+      "format": "jpeg",
+      "width": 1920,
+      "height": 1280,
+      "aspect": "3:2",
+      "filename": "team-laughing-around-laptop.jpg",
+      "title": "Team laughing around a laptop",
+      "alt": "Six smiling colleagues lean in around a laptop on a wooden table with coffee mugs and a small cactus",
+      "altI18n": {
+        "de": "Sechs lächelnde Kollegen beugen sich über einen Laptop auf einem Holztisch mit Kaffeetassen und einem kleinen Kaktus"
+      },
+      "description": "A relaxed team moment in a bright office, in the About gallery.",
+      "demonstrates": "A 1920 px landscape in a grid gallery, cropped to the grid's frame.",
+      "tags": [
+        "team",
+        "culture",
+        "laptop",
+        "collaboration"
+      ],
+      "folder": "Photography/People at work"
+    },
+    {
+      "key": "team-review",
+      "kind": "image",
+      "pexelsId": 7698825,
+      "photographer": "Yan Krukau",
+      "page": "https://www.pexels.com/photo/a-team-sitting-watching-on-the-laptop-7698825/",
+      "url": "https://images.pexels.com/photos/7698825/pexels-photo-7698825.jpeg?w=1920",
+      "sha256": "7b3e72cd2fc0ba9582ce4a7a24820ef8dbd9bf3e5ced9847c9c78c00ce23a1da",
+      "bytes": 217132,
+      "format": "jpeg",
+      "width": 1920,
+      "height": 1280,
+      "aspect": "3:2",
+      "filename": "team-reviewing-a-draft.jpg",
+      "title": "Reviewing a draft together",
+      "alt": "Four colleagues in office clothes study a laptop screen with focused faces at a white table",
+      "altI18n": {
+        "de": "Vier Kollegen in Bürokleidung schauen konzentriert auf einen Laptop an einem weißen Tisch"
+      },
+      "description": "An editorial review: the team reads a draft before it is published. In the About gallery.",
+      "demonstrates": "A landscape photo of people at work, for the gallery and the Similar images view.",
+      "tags": [
+        "team",
+        "review",
+        "editorial",
+        "laptop"
+      ],
+      "folder": "Photography/People at work"
+    },
+    {
+      "key": "team-portrait",
+      "kind": "image",
+      "pexelsId": 12899083,
+      "photographer": "Mizuno K",
+      "page": "https://www.pexels.com/photo/vertical-shot-of-women-and-man-at-a-desk-with-laptops-and-notebooks-12899083/",
+      "url": "https://images.pexels.com/photos/12899083/pexels-photo-12899083.jpeg?w=1600",
+      "sha256": "acdb2112dd25a1ea9105bfba2dd79c84afd55ef149bcaea6fa7f50da5a346cc2",
+      "bytes": 218633,
+      "format": "jpeg",
+      "width": 1600,
+      "height": 2400,
+      "aspect": "2:3",
+      "filename": "three-colleagues-long-desk.jpg",
+      "title": "Three colleagues at a long desk",
+      "alt": "Three colleagues talk across a long grey desk with two laptops in a bright, minimal office",
+      "altI18n": {
+        "de": "Drei Kollegen sprechen an einem langen grauen Schreibtisch mit zwei Laptops in einem hellen, schlichten Büro"
+      },
+      "description": "A portrait-format office photo: the Team page's split hero.",
+      "demonstrates": "A portrait photo in a landscape slot: the hotspot keeps the people in the crop.",
+      "tags": [
+        "team",
+        "office",
+        "meeting",
+        "portrait"
+      ],
+      "folder": "Photography/People at work",
+      "hotspot": {
+        "x": 0.5,
+        "y": 0.45,
+        "width": 0.9,
+        "height": 0.5
+      }
+    },
+    {
+      "key": "desk-blue-jacket",
+      "kind": "image",
+      "pexelsId": 9902809,
+      "photographer": "Ron Lach",
+      "page": "https://www.pexels.com/photo/rear-view-of-sitting-woman-in-work-space-9902809/",
+      "url": "https://images.pexels.com/photos/9902809/pexels-photo-9902809.jpeg?w=2000",
+      "sha256": "6e4ce0f4c6a5065c671d9adadf259e01ecb27734f3d741710dd66fa319711d58",
+      "bytes": 342527,
+      "format": "jpeg",
+      "width": 2000,
+      "height": 3000,
+      "aspect": "2:3",
+      "filename": "designer-at-a-white-desk.jpg",
+      "title": "A designer at a white desk",
+      "alt": "Seen from behind, a woman in a bright blue jacket sits at a white trestle desk facing a wall with drawings and a pegboard of supplies",
+      "altI18n": {
+        "de": "Von hinten gesehen: Eine Frau in leuchtend blauer Jacke sitzt an einem weißen Tisch vor einer Wand mit Zeichnungen und einer Lochwand voller Material"
+      },
+      "description": "A person at work, seen from behind. In the frames gallery on Web design.",
+      "demonstrates": "A 2:3 portrait original, scaled to 2000 px.",
+      "tags": [
+        "design",
+        "workspace",
+        "studio",
+        "portrait"
+      ],
+      "folder": "Photography/People at work"
+    },
+    {
+      "key": "summit-crowd",
+      "kind": "image",
+      "pexelsId": 31129059,
+      "photographer": "Kerim Isazade",
+      "page": "https://www.pexels.com/photo/back-view-of-speaker-on-stage-with-audience-lights-31129059/",
+      "url": "https://images.pexels.com/photos/31129059/pexels-photo-31129059.jpeg?w=2400",
+      "sha256": "d37e9e90c4f3eacc125146a5d84bbbb2257f2946a192069a2cf28fdf7996e4dc",
+      "bytes": 395134,
+      "format": "jpeg",
+      "width": 2400,
+      "height": 1804,
+      "aspect": "4:3",
+      "filename": "keynote-full-hall.jpg",
+      "title": "Keynote in front of a full hall",
+      "alt": "A speaker seen from behind on a dark stage faces a packed audience holding up glowing phone lights",
+      "altI18n": {
+        "de": "Ein Redner, von hinten gesehen, steht auf einer dunklen Bühne vor einem vollen Saal, in dem viele Handylichter leuchten"
+      },
+      "description": "The Content Summit's main hall: the event cover, the photo story's main image and its galleries. Stands in for the drawn main hall.",
+      "demonstrates": "A dark, high-contrast photo with crops and hotspots in several galleries.",
+      "tags": [
+        "event",
+        "conference",
+        "stage",
+        "audience"
+      ],
+      "folder": "Photography/Events",
+      "replaces": "hall",
+      "hotspot": {
+        "x": 0.5,
+        "y": 0.4,
+        "width": 0.6,
+        "height": 0.6
+      }
+    },
+    {
+      "key": "coffee-notebook",
+      "kind": "image",
+      "pexelsId": 29508772,
+      "photographer": "Nur Nur",
+      "page": "https://www.pexels.com/photo/coffee-notebook-and-pen-on-wooden-table-29508772/",
+      "url": "https://images.pexels.com/photos/29508772/pexels-photo-29508772.jpeg?w=1600",
+      "sha256": "1f9817fe0d4233e3bcc3e9bccd6a179a07689ff49fb1db82b5a85d5b840e96de",
+      "bytes": 467440,
+      "format": "jpeg",
+      "width": 1600,
+      "height": 2844,
+      "aspect": "9:16",
+      "filename": "coffee-and-blank-notebook.jpg",
+      "title": "Coffee and a blank notebook",
+      "alt": "Top-down view of a cup of black coffee, a spiral notebook and a brown pen on a chipboard table",
+      "altI18n": {
+        "de": "Von oben: eine Tasse schwarzer Kaffee, ein Spiralblock und ein brauner Stift auf einem Tisch aus Spanplatte"
+      },
+      "description": "A blank page and a coffee: the main image of Hello world (also in German) and the Journal's hero. Stands in for the drawn notebook.",
+      "demonstrates": "A 9:16 portrait as the main image of a post: each card crops it around the hotspot; alt text inherited in English and German.",
+      "tags": [
+        "writing",
+        "coffee",
+        "notebook",
+        "journal"
+      ],
+      "folder": "Photography/Workspace",
+      "replaces": "notebook",
+      "hotspot": {
+        "x": 0.5,
+        "y": 0.5,
+        "width": 0.8,
+        "height": 0.5
+      }
+    },
+    {
+      "key": "writing-by-hand",
+      "kind": "image",
+      "pexelsId": 3278757,
+      "photographer": "lil artsy",
+      "page": "https://www.pexels.com/photo/person-writing-on-notebook-while-holding-coffee-mug-3278757/",
+      "url": "https://images.pexels.com/photos/3278757/pexels-photo-3278757.jpeg?w=1280",
+      "sha256": "ebbd0d2655513d1da1f7bf6fc252419defb74e9c33149e1ce5863834e687638f",
+      "bytes": 135897,
+      "format": "jpeg",
+      "width": 1280,
+      "height": 1506,
+      "aspect": "6:7",
+      "filename": "writing-first-draft-by-hand.jpg",
+      "title": "Writing the first draft by hand",
+      "alt": "A person in a grey sweater writes in an open notebook with a silver pen while holding a cup of coffee",
+      "altI18n": {
+        "de": "Eine Person im grauen Pullover schreibt mit einem silbernen Stift in ein offenes Notizbuch und hält eine Tasse Kaffee"
+      },
+      "description": "Drafting by hand: the poster of the sample clip (Home, Careers, the video guide). Stands in for the drawn flower poster.",
+      "demonstrates": "A 1280 px video poster, sized by separe::videoPoster.",
+      "tags": [
+        "writing",
+        "draft",
+        "notebook",
+        "poster"
+      ],
+      "folder": "Photography/Workspace",
+      "replaces": "flower"
+    },
+    {
+      "key": "planning-flat-lay",
+      "kind": "image",
+      "pexelsId": 163187,
+      "photographer": "Pixabay",
+      "page": "https://www.pexels.com/photo/black-pen-on-white-writing-spring-notebook-between-white-ipad-and-white-ceramic-mug-with-latte-on-white-plate-163187/",
+      "url": "https://images.pexels.com/photos/163187/coffee-tablet-headphones-work-163187.jpeg?w=1920",
+      "sha256": "c7b7f773c0b4d0380fad46925050e6524bf5876f45e15f4a1eff9170da89420e",
+      "bytes": 352332,
+      "format": "jpeg",
+      "width": 1920,
+      "height": 1432,
+      "aspect": "4:3",
+      "filename": "planning-flat-lay.jpg",
+      "title": "Planning flat lay with tablet and latte",
+      "alt": "Flat lay on white boards: a latte, white earphones, a tablet, a lined notepad with a black pen and a weekly planner",
+      "altI18n": {
+        "de": "Flat Lay auf weißen Brettern: ein Latte, weiße Kopfhörer, ein Tablet, ein linierter Block mit schwarzem Stift und ein Wochenplaner"
+      },
+      "description": "Content planning on a white desk, in the About gallery.",
+      "demonstrates": "A bright, low-contrast photo next to dark ones in a gallery.",
+      "tags": [
+        "planning",
+        "workspace",
+        "coffee",
+        "flat lay"
+      ],
+      "folder": "Photography/Workspace"
+    },
+    {
+      "key": "wireframe",
+      "kind": "image",
+      "pexelsId": 196645,
+      "photographer": "picjumbo.com",
+      "page": "https://www.pexels.com/photo/white-printer-paper-196645/",
+      "url": "https://images.pexels.com/photos/196645/pexels-photo-196645.jpeg?w=640",
+      "sha256": "2362e57afe4eb8b8501f94a5bdbc1af5b6b2e433fec3d15974dc8559e9b9e888",
+      "bytes": 28717,
+      "format": "jpeg",
+      "width": 640,
+      "height": 427,
+      "aspect": "3:2",
+      "filename": "website-wireframe-sketch.jpg",
+      "title": "Website wireframe sketched on paper",
+      "alt": "Hand-drawn website wireframe on white paper with crossed-out image boxes, lines of text and a video play button",
+      "altI18n": {
+        "de": "Handgezeichnetes Website-Wireframe auf weißem Papier mit durchgestrichenen Bildfeldern, Textzeilen und einem Play-Button"
+      },
+      "description": "A paper wireframe, small on purpose. In the library for design posts (not used yet, so the Unused filter lists it).",
+      "demonstrates": "A small image (640 px): upscaling is refused, srcset stops at the original width.",
+      "tags": [
+        "design",
+        "wireframe",
+        "ux",
+        "small"
+      ],
+      "folder": "Photography/Workspace"
+    },
+    {
+      "key": "studio-microphone",
+      "kind": "image",
+      "pexelsId": 10854607,
+      "photographer": "Jessica Lewis 🦋 thepaintedsquare",
+      "page": "https://www.pexels.com/photo/gray-and-black-condenser-microphone-10854607/",
+      "url": "https://images.pexels.com/photos/10854607/pexels-photo-10854607.jpeg?w=2400",
+      "sha256": "476bb477f3d8d5f0c3dfd837f705f4e8b9d8d46eec3d92f464dde6b71d4f7996",
+      "bytes": 406539,
+      "format": "jpeg",
+      "width": 2400,
+      "height": 1600,
+      "aspect": "3:2",
+      "filename": "condenser-microphone-booth.jpg",
+      "title": "Condenser microphone in a recording booth",
+      "alt": "A silver condenser microphone in a shock mount with a round pop filter, in a dark booth lined with acoustic foam",
+      "altI18n": {
+        "de": "Ein silbernes Kondensatormikrofon in einer Spinne mit rundem Poppschutz, in einer dunklen Kabine mit Akustikschaumstoff"
+      },
+      "description": "The recording booth of Separe Sessions, in the podcast episode.",
+      "demonstrates": "A dark photo with a bright ring light at one edge: the blur placeholder and the dominant colour.",
+      "tags": [
+        "podcast",
+        "audio",
+        "microphone",
+        "studio"
+      ],
+      "folder": "Photography/Workspace"
+    },
+    {
+      "key": "prague",
+      "kind": "image",
+      "pexelsId": 11684287,
+      "photographer": "Jay Ngai",
+      "page": "https://www.pexels.com/photo/charles-bridge-in-prague-during-sunset-11684287/",
+      "url": "https://images.pexels.com/photos/11684287/pexels-photo-11684287.jpeg?w=1920&h=1080&fit=crop",
+      "sha256": "1ec2d102d711fcd6ac936434477d728ada110f7bda2842ecf65707c5a139bc91",
+      "bytes": 226347,
+      "format": "jpeg",
+      "width": 1920,
+      "height": 1080,
+      "aspect": "16:9",
+      "filename": "charles-bridge-prague-sunset.jpg",
+      "title": "Charles Bridge and Prague Castle at sunset",
+      "alt": "Charles Bridge crosses the Vltava under an orange sunset sky, with Prague Castle and St. Vitus Cathedral on the hill behind",
+      "altI18n": {
+        "de": "Die Karlsbrücke über der Moldau unter orangem Abendhimmel, dahinter auf dem Hügel die Prager Burg und der Veitsdom"
+      },
+      "description": "Prague, where the Czech edition of the summit is planned. In the field showcase's photos.",
+      "demonstrates": "A 16:9 frame, cropped by the Pexels CDN to 1920 × 1080.",
+      "tags": [
+        "prague",
+        "city",
+        "travel",
+        "sunset"
+      ],
+      "folder": "Photography/City"
+    },
+    {
+      "key": "bratislava",
+      "kind": "image",
+      "pexelsId": 37635146,
+      "photographer": "Renata Rafa",
+      "page": "https://www.pexels.com/photo/st-michael-s-gate-in-bratislava-old-town-37635146/",
+      "url": "https://images.pexels.com/photos/37635146/pexels-photo-37635146.jpeg?w=1600",
+      "sha256": "724ad9e395e4105c1f5799a3d8a6f722eba277b98fddc8f96d72e00237bfe797",
+      "bytes": 670814,
+      "format": "jpeg",
+      "width": 1600,
+      "height": 2844,
+      "aspect": "9:16",
+      "filename": "michaels-gate-bratislava.jpg",
+      "title": "Michael's Gate in Bratislava",
+      "alt": "Michael's Gate in Bratislava's old town: a white tower with a green copper roof above a narrow street of pastel houses",
+      "altI18n": {
+        "de": "Das Michaelertor in der Bratislavaer Altstadt: ein weißer Turm mit grünem Kupferdach über einer schmalen Gasse mit Pastellhäusern"
+      },
+      "description": "Bratislava's Old Town near the office and the venue: Team, Careers, the photo story and the field showcase. Stands in for the drawn Michael's Gate.",
+      "demonstrates": "A 9:16 portrait cropped to squares and landscapes by the editors' crops and the asset's hotspot.",
+      "tags": [
+        "bratislava",
+        "city",
+        "travel",
+        "slovakia"
+      ],
+      "folder": "Photography/City",
+      "replaces": "oldtown",
+      "hotspot": {
+        "x": 0.5,
+        "y": 0.3,
+        "width": 0.5,
+        "height": 0.5
+      }
+    },
+    {
+      "key": "danube-dusk",
+      "kind": "image",
+      "pexelsId": 14000243,
+      "photographer": "Milan Chudoba",
+      "page": "https://www.pexels.com/photo/bratislava-and-its-castle-over-danube-river-at-dusk-14000243/",
+      "url": "https://images.pexels.com/photos/14000243/pexels-photo-14000243.jpeg?w=3000",
+      "sha256": "f61c291adf7b56d9f70a4284ea7d9f1df625d2e5b8e939b907b0ade2cb38f2e1",
+      "bytes": 433524,
+      "format": "jpeg",
+      "width": 3000,
+      "height": 2000,
+      "aspect": "3:2",
+      "filename": "bratislava-castle-danube-dusk.jpg",
+      "title": "Bratislava Castle over the Danube at dusk",
+      "alt": "Bratislava Castle and St Martin's Cathedral above the Danube at dusk under a pink and violet sky, city lights reflected in the river",
+      "altI18n": {
+        "de": "Die Burg Bratislava und der Martinsdom über der Donau in der Abenddämmerung unter rosa-violettem Himmel, die Lichter der Stadt spiegeln sich im Fluss"
+      },
+      "description": "The venue city at dusk: the photo story and the field showcase. Stands in for the drawn Bratislava at dusk; the WebP is made from it.",
+      "demonstrates": "A 3:2 landscape at 3000 px, the source of the derived WebP.",
+      "tags": [
+        "bratislava",
+        "danube",
+        "dusk",
+        "city"
+      ],
+      "folder": "Photography/City",
+      "replaces": "city",
+      "hotspot": {
+        "x": 0.45,
+        "y": 0.4,
+        "width": 0.5,
+        "height": 0.5
+      }
+    },
+    {
+      "key": "panorama-city",
+      "kind": "image",
+      "pexelsId": 462326,
+      "photographer": "Pixabay",
+      "page": "https://www.pexels.com/photo/city-buildings-and-sky-462326/",
+      "url": "https://images.pexels.com/photos/462326/pexels-photo-462326.jpeg",
+      "sha256": "b75e05f355e221f480dfd616a262adbc1535bc2a87a9f1995db1daf5d237dcac",
+      "bytes": 1626082,
+      "format": "jpeg",
+      "width": 6488,
+      "height": 2234,
+      "aspect": "3:1",
+      "filename": "city-panorama-sunset.jpg",
+      "title": "City panorama at sunset",
+      "alt": "Wide sunset panorama over a city: dense low-rise blocks in front, a cluster of high-rises in the middle and the harbour on the horizon",
+      "altI18n": {
+        "de": "Weites Panorama einer Stadt bei Sonnenuntergang: niedrige Häuserblöcke vorn, eine Gruppe Hochhäuser in der Mitte und der Hafen am Horizont"
+      },
+      "description": "The full-bleed hero of the Services page.",
+      "demonstrates": "A panorama wider than 21:9 (6488 px original): the hero crops it, the hero preset makes it 16:9.",
+      "tags": [
+        "city",
+        "panorama",
+        "sunset",
+        "skyline"
+      ],
+      "folder": "Photography/City",
+      "hotspot": {
+        "x": 0.55,
+        "y": 0.5,
+        "width": 0.4,
+        "height": 0.6
+      }
+    },
+    {
+      "key": "tatras",
+      "kind": "image",
+      "pexelsId": 30829439,
+      "photographer": "György Lakatos",
+      "page": "https://www.pexels.com/photo/serene-mountain-lake-in-high-tatras-slovakia-30829439/",
+      "url": "https://images.pexels.com/photos/30829439/pexels-photo-30829439.jpeg?w=2400",
+      "sha256": "28e84cedb49be7ada298570b9c93c490683457f4051103bb5f75fa5132680950",
+      "bytes": 767082,
+      "format": "jpeg",
+      "width": 2400,
+      "height": 1800,
+      "aspect": "4:3",
+      "filename": "high-tatras-mountain-lake.jpg",
+      "title": "Mountain lake in the High Tatras",
+      "alt": "A still mountain lake in the High Tatras reflects rocky grey peaks under a blue sky with white clouds, with mossy boulders in front",
+      "altI18n": {
+        "de": "Ein stiller Bergsee in der Hohen Tatra spiegelt graue Felsgipfel unter blauem Himmel mit weißen Wolken, vorn bemooste Felsbrocken"
+      },
+      "description": "The speakers' trip after the summit: the photo story, Careers and the field showcase. Stands in for the drawn Tatras lake.",
+      "demonstrates": "A 4:3 landscape (a phone camera's frame).",
+      "tags": [
+        "tatras",
+        "mountains",
+        "nature",
+        "slovakia"
+      ],
+      "folder": "Photography/Nature",
+      "replaces": "mountains"
+    },
+    {
+      "key": "tatras-moonrise",
+      "kind": "image",
+      "pexelsId": 34631497,
+      "photographer": "Michal Petráš",
+      "page": "https://www.pexels.com/photo/majestic-moonrise-over-high-tatras-mountains-34631497/",
+      "url": "https://images.pexels.com/photos/34631497/pexels-photo-34631497.jpeg",
+      "sha256": "7b18f2c4031838873fbe40b2bbc19bff62b56292aeff7978bd3a34b12201ad2e",
+      "bytes": 3583334,
+      "format": "jpeg",
+      "width": 6048,
+      "height": 4032,
+      "aspect": "3:2",
+      "filename": "high-tatras-moonrise.jpg",
+      "title": "Moonrise over the High Tatras",
+      "alt": "A snow-dusted rocky peak of the High Tatras with the moon rising behind its summit, a clear blue sky and forested slopes below",
+      "altI18n": {
+        "de": "Ein leicht verschneiter Felsgipfel der Hohen Tatra, hinter dem der Mond aufgeht, klarer blauer Himmel und bewaldete Hänge darunter"
+      },
+      "description": "The last picture of the photo story's carousel.",
+      "demonstrates": "A very large original (6048 × 4032): resizing on request, srcset up to the full width.",
+      "tags": [
+        "tatras",
+        "mountains",
+        "moon",
+        "large"
+      ],
+      "folder": "Photography/Nature"
+    },
+    {
+      "key": "panorama-mountains",
+      "kind": "image",
+      "pexelsId": 530158,
+      "photographer": "eberhard grossgasteiger",
+      "page": "https://www.pexels.com/photo/aerial-view-of-mountain-covered-in-clouds-530158/",
+      "url": "https://images.pexels.com/photos/530158/pexels-photo-530158.jpeg?w=6000",
+      "sha256": "e88d399ddff5cd5d2404309ade167662a52bee1e1c00306e0322bccc07591756",
+      "bytes": 1676347,
+      "format": "jpeg",
+      "width": 6000,
+      "height": 1831,
+      "aspect": "10:3",
+      "filename": "mountain-range-panorama.jpg",
+      "title": "Mountain range above the clouds",
+      "alt": "Wide panorama of a rugged mountain range with low clouds filling the valleys under a dramatic cloudy sky",
+      "altI18n": {
+        "de": "Weites Panorama einer schroffen Bergkette, tiefe Wolken füllen die Täler unter einem dramatischen Himmel"
+      },
+      "description": "A panorama in the photo story; the animated GIF pans across it.",
+      "demonstrates": "A panorama of about 3.3:1 at 6000 px, the source of the derived GIF.",
+      "tags": [
+        "mountains",
+        "panorama",
+        "clouds",
+        "nature"
+      ],
+      "folder": "Photography/Nature"
+    },
+    {
+      "key": "waterfall-tall",
+      "kind": "image",
+      "pexelsId": 8626493,
+      "photographer": "Natalie Brown",
+      "page": "https://www.pexels.com/photo/a-beautiful-waterfalls-in-a-forest-8626493/",
+      "url": "https://images.pexels.com/photos/8626493/pexels-photo-8626493.jpeg?w=1440",
+      "sha256": "8a30c0dc8517e5c6285076b5534ddfd5614f1878d7f17bf2c8fcb51224ecc471",
+      "bytes": 1030077,
+      "format": "jpeg",
+      "width": 1440,
+      "height": 2560,
+      "aspect": "9:16",
+      "filename": "tall-forest-waterfall.jpg",
+      "title": "A tall waterfall in a forest",
+      "alt": "A tall, narrow waterfall drops from a rocky cliff covered in green plants into a misty pool, with stones and grass in front",
+      "altI18n": {
+        "de": "Ein hoher, schmaler Wasserfall stürzt von einer grün bewachsenen Felswand in ein dunstiges Becken, vorn Steine und Gras"
+      },
+      "description": "A story-format nature photo, in the frames gallery on Web design.",
+      "demonstrates": "A 9:16 portrait (a phone story's frame) at 1440 px.",
+      "tags": [
+        "nature",
+        "waterfall",
+        "forest",
+        "vertical"
+      ],
+      "folder": "Photography/Nature"
+    },
+    {
+      "key": "spiral-staircase",
+      "kind": "image",
+      "pexelsId": 13259293,
+      "photographer": "Sabbir Ahasan",
+      "page": "https://www.pexels.com/photo/black-and-white-spiral-staircase-13259293/",
+      "url": "https://images.pexels.com/photos/13259293/pexels-photo-13259293.jpeg",
+      "sha256": "708d94b8345df407ae5f538911a950cc02fc6efcefddc7c5736d72e4c6fef60a",
+      "bytes": 733128,
+      "format": "jpeg",
+      "width": 2248,
+      "height": 4000,
+      "aspect": "9:16",
+      "filename": "spiral-staircase-black-and-white.jpg",
+      "title": "Spiral staircase in black and white",
+      "alt": "Black-and-white view down a curving spiral staircase with metal handrails disappearing into a dark stairwell",
+      "altI18n": {
+        "de": "Schwarz-Weiß-Blick in ein Wendeltreppenhaus mit Metallgeländern, das sich in der Dunkelheit verliert"
+      },
+      "description": "Architecture in a tall frame, in the frames gallery on Web design.",
+      "demonstrates": "A 9:16 original (2248 × 4000) in greyscale.",
+      "tags": [
+        "architecture",
+        "stairs",
+        "black and white",
+        "vertical"
+      ],
+      "folder": "Photography/Architecture"
+    },
+    {
+      "key": "skyscraper",
+      "kind": "image",
+      "pexelsId": 33820677,
+      "photographer": "Jaqor Q.I.",
+      "page": "https://www.pexels.com/photo/dramatic-skyscraper-perspective-against-blue-sky-33820677/",
+      "url": "https://images.pexels.com/photos/33820677/pexels-photo-33820677.jpeg",
+      "sha256": "799478df214ce1b4ffc3c1781370f3037b007ece712e0dfb617c3694568c85d7",
+      "bytes": 4130424,
+      "format": "jpeg",
+      "width": 5304,
+      "height": 7952,
+      "aspect": "2:3",
+      "filename": "skyscrapers-looking-up.jpg",
+      "title": "Looking up between skyscrapers",
+      "alt": "Looking straight up between tall towers with brown and glass facades toward a blue sky with white clouds",
+      "altI18n": {
+        "de": "Blick senkrecht nach oben zwischen hohen Türmen mit braunen und gläsernen Fassaden in einen blauen Himmel mit weißen Wolken"
+      },
+      "description": "Architecture in a portrait frame, in the frames gallery on Web design.",
+      "demonstrates": "A 2:3 original of almost 8000 px: the largest file in the dataset.",
+      "tags": [
+        "architecture",
+        "skyscraper",
+        "sky",
+        "large"
+      ],
+      "folder": "Photography/Architecture"
+    },
+    {
+      "key": "facade-grid",
+      "kind": "image",
+      "pexelsId": 33719829,
+      "photographer": "Zulfugar Karimov",
+      "page": "https://www.pexels.com/photo/modern-highrise-building-facade-with-grid-pattern-33719829/",
+      "url": "https://images.pexels.com/photos/33719829/pexels-photo-33719829.jpeg?w=2400",
+      "sha256": "7e5fd8bb4cf2a098a7d79480992db49cc71c03d7b520aa4eab4b173c351fd587",
+      "bytes": 970383,
+      "format": "jpeg",
+      "width": 2400,
+      "height": 1600,
+      "aspect": "3:2",
+      "filename": "office-facade-grid.jpg",
+      "title": "Office facade with a white grid",
+      "alt": "Close view of a modern high-rise facade with a deep white grid of window frames over dark glass",
+      "altI18n": {
+        "de": "Nahaufnahme einer modernen Hochhausfassade mit einem tiefen weißen Raster aus Fensterrahmen vor dunklem Glas"
+      },
+      "description": "Office architecture; the AVIF is made from it.",
+      "demonstrates": "A fine regular pattern (moiré when it is scaled badly), the source of the derived AVIF.",
+      "tags": [
+        "architecture",
+        "facade",
+        "office",
+        "pattern"
+      ],
+      "folder": "Photography/Architecture"
+    },
+    {
+      "key": "library-hall",
+      "kind": "image",
+      "pexelsId": 1296000,
+      "photographer": "Ann Marie Kennon",
+      "page": "https://www.pexels.com/photo/low-angle-photography-of-library-1296000/",
+      "url": "https://images.pexels.com/photos/1296000/pexels-photo-1296000.jpeg",
+      "sha256": "ea3d3dc51faf32fe6aba77f94c4571a08204f712435bd1416ff5bc9496f3aae4",
+      "bytes": 978147,
+      "format": "jpeg",
+      "width": 2736,
+      "height": 1824,
+      "aspect": "3:2",
+      "filename": "library-hall-wooden-vault.jpg",
+      "title": "Library hall with a wooden vault",
+      "alt": "Low-angle view of a long library hall with a barrel-vaulted wooden ceiling and tall shelves of old books along columned galleries",
+      "altI18n": {
+        "de": "Blick von unten in einen langen Bibliothekssaal mit hölzernem Tonnengewölbe und hohen Regalen voller alter Bücher an Säulengalerien"
+      },
+      "description": "Books and shelves, for the user guide and the handbook (not used yet).",
+      "demonstrates": "A 3:2 original at 2736 px with warm tones.",
+      "tags": [
+        "library",
+        "books",
+        "knowledge",
+        "architecture"
+      ],
+      "folder": "Photography/Architecture"
+    },
+    {
+      "key": "food-bowl",
+      "kind": "image",
+      "pexelsId": 38000378,
+      "photographer": "fewmiracles .",
+      "page": "https://www.pexels.com/photo/healthy-vegetarian-bowl-with-pasta-and-salad-38000378/",
+      "url": "https://images.pexels.com/photos/38000378/pexels-photo-38000378.jpeg?w=1600&h=2000&fit=crop",
+      "sha256": "5b2beb35ea9ea1c233cf3d33849c956dbb4cc1058c2dbdfc78d983f0befd829b",
+      "bytes": 576909,
+      "format": "jpeg",
+      "width": 1600,
+      "height": 2000,
+      "aspect": "4:5",
+      "filename": "vegetarian-pasta-bowl.jpg",
+      "title": "Vegetarian pasta bowl",
+      "alt": "Top-down view of a white bowl of fusilli with greens, corn, avocado, chickpeas and walnuts, a fork resting on it, on a wooden table",
+      "altI18n": {
+        "de": "Von oben: eine weiße Schale mit Fusilli, Blattgrün, Mais, Avocado, Kichererbsen und Walnüssen, eine Gabel liegt darauf, auf einem Holztisch"
+      },
+      "description": "Team lunch, in the frames gallery on Web design.",
+      "demonstrates": "A 4:5 frame (a social post's portrait), cropped by the Pexels CDN to 1600 × 2000.",
+      "tags": [
+        "food",
+        "lunch",
+        "bowl",
+        "4:5"
+      ],
+      "folder": "Photography/Food and products"
+    },
+    {
+      "key": "ceramic-vase",
+      "kind": "image",
+      "pexelsId": 6944986,
+      "photographer": "Eva Bronzini",
+      "page": "https://www.pexels.com/photo/ceramic-vase-on-the-concrete-box-6944986/",
+      "url": "https://images.pexels.com/photos/6944986/pexels-photo-6944986.jpeg?w=1280&h=1600&fit=crop",
+      "sha256": "956835c5443de0cf2c6f51ec9978778a419689d6b68510c0d0159cac836e8bd8",
+      "bytes": 49204,
+      "format": "jpeg",
+      "width": 1280,
+      "height": 1600,
+      "aspect": "4:5",
+      "filename": "ceramic-vase-on-concrete.jpg",
+      "title": "Ceramic vase on a concrete block",
+      "alt": "A small white ribbed ceramic vase standing on a concrete block against a plain light grey wall",
+      "altI18n": {
+        "de": "Eine kleine weiße, gerippte Keramikvase auf einem Betonblock vor einer schlichten hellgrauen Wand"
+      },
+      "description": "A product shot for a shop page (not used yet).",
+      "demonstrates": "A 4:5 product photo at 1280 × 1600 with a light, even background.",
+      "tags": [
+        "product",
+        "ceramic",
+        "minimal",
+        "4:5"
+      ],
+      "folder": "Photography/Food and products"
+    },
+    {
+      "key": "headphones-white",
+      "kind": "image",
+      "pexelsId": 7772548,
+      "photographer": "Caleb Oquendo",
+      "page": "https://www.pexels.com/photo/black-headphones-on-white-surface-7772548/",
+      "url": "https://images.pexels.com/photos/7772548/pexels-photo-7772548.jpeg?w=2000",
+      "sha256": "b572381438b41a2d3ff91555a8943b082c291350ed3f237ba21fb0cde26d0e76",
+      "bytes": 180762,
+      "format": "jpeg",
+      "width": 2000,
+      "height": 3000,
+      "aspect": "2:3",
+      "filename": "black-headphones-on-white.jpg",
+      "title": "Black headphones on white",
+      "alt": "Black over-ear headphones seen from the front on a seamless white surface, with empty white space above",
+      "altI18n": {
+        "de": "Schwarze Over-Ear-Kopfhörer von vorn auf einer nahtlos weißen Fläche, darüber viel leerer weißer Raum"
+      },
+      "description": "A product on white; the PNG cut-out is made from it.",
+      "demonstrates": "A product on a seamless white background, the source of the derived PNG with transparency.",
+      "tags": [
+        "product",
+        "headphones",
+        "audio",
+        "white background"
+      ],
+      "folder": "Photography/Food and products"
+    },
+    {
+      "key": "texture-stone",
+      "kind": "image",
+      "pexelsId": 11255571,
+      "photographer": "Seamlesstextures",
+      "page": "https://www.pexels.com/photo/a-gray-rough-surface-in-square-format-11255571/",
+      "url": "https://images.pexels.com/photos/11255571/pexels-photo-11255571.jpeg?w=2048",
+      "sha256": "eb6c7830ece23fba2713728a9367a6b38f6e10cafc2b5f21da83698488d665ad",
+      "bytes": 1158173,
+      "format": "jpeg",
+      "width": 2048,
+      "height": 2048,
+      "aspect": "1:1",
+      "filename": "grey-stone-texture-square.jpg",
+      "title": "Grey stone texture",
+      "alt": "Full-frame grey rough stone surface with a mottled, granular texture and no other detail",
+      "altI18n": {
+        "de": "Bildfüllende graue, raue Steinoberfläche mit fleckiger, körniger Struktur ohne weitere Details"
+      },
+      "description": "A square texture for backgrounds, in the frames gallery on Web design.",
+      "demonstrates": "A true 1:1 original at 2048 px; fine grain that compresses badly.",
+      "tags": [
+        "texture",
+        "stone",
+        "background",
+        "square"
+      ],
+      "folder": "Photography/Textures"
+    },
+    {
+      "key": "texture-marble",
+      "kind": "image",
+      "pexelsId": 3847492,
+      "photographer": "ready made",
+      "page": "https://www.pexels.com/photo/white-and-black-marble-top-3847492/",
+      "url": "https://images.pexels.com/photos/3847492/pexels-photo-3847492.jpeg?w=2000&h=2000&fit=crop",
+      "sha256": "fdfe0e0d5b21929ade4052298770336598110344ad58e67d22e613450009143e",
+      "bytes": 403818,
+      "format": "jpeg",
+      "width": 2000,
+      "height": 2000,
+      "aspect": "1:1",
+      "filename": "white-marble-texture.jpg",
+      "title": "White marble texture",
+      "alt": "White marble surface with soft grey veins running diagonally across the whole frame",
+      "altI18n": {
+        "de": "Weiße Marmoroberfläche mit weichen grauen Adern, die diagonal durch das ganze Bild laufen"
+      },
+      "description": "A light square texture; the WebP of the formats gallery is made from the Danube photo, this one shows a square crop by the CDN.",
+      "demonstrates": "A square (1:1) cropped by the Pexels CDN from a 2:3 original.",
+      "tags": [
+        "texture",
+        "marble",
+        "background",
+        "square"
+      ],
+      "folder": "Photography/Textures"
+    },
+    {
+      "key": "video-writing",
+      "kind": "video",
+      "pexelsId": 4872863,
+      "photographer": "Tima Miroshnichenko",
+      "page": "https://www.pexels.com/video/faceless-man-writting-on-a-notepad-4872863/",
+      "url": "https://videos.pexels.com/video-files/4872863/4872863-hd_1920_1080_25fps.mp4",
+      "sha256": "c1fcd1e06b74088f9de1382eb8850a15f410a3291515eafa92546c4db41fb766",
+      "bytes": 4822876,
+      "format": "mp4",
+      "width": 1920,
+      "height": 1080,
+      "aspect": "16:9",
+      "duration": 7.6,
+      "filename": "writing-in-a-notebook.mp4",
+      "title": "Writing in a notebook",
+      "alt": "Hands writing in an open notebook on a wooden desk, next to a tablet, a closed laptop and a yellow highlighter, seen from above",
+      "description": "The demo's sample clip: the video beside text on Home, the Careers hero's video background, the article block in Readable type and the video guide.",
+      "demonstrates": "A 1080p landscape clip uploaded to the library, with a poster from the library.",
+      "tags": [
+        "video",
+        "writing",
+        "notebook",
+        "b-roll"
+      ],
+      "folder": "Video",
+      "replaces": "clip",
+      "poster": "writing-by-hand"
+    },
+    {
+      "key": "video-applause",
+      "kind": "video",
+      "pexelsId": 7648408,
+      "photographer": "RDNE Stock project",
+      "page": "https://www.pexels.com/video/people-clapping-in-a-meeting-7648408/",
+      "url": "https://videos.pexels.com/video-files/7648408/7648408-hd_1920_1080_30fps.mp4",
+      "sha256": "95614fe9e5685b7dc2c5738f9c55c7fcb2bde1ede3d2bab863a2e4fc4ea6f513",
+      "bytes": 6667813,
+      "format": "mp4",
+      "width": 1920,
+      "height": 1080,
+      "aspect": "16:9",
+      "duration": 10.767,
+      "filename": "audience-applause.mp4",
+      "title": "Audience applauding at a meeting",
+      "alt": "Close-up of hands clapping at a meeting, with other people blurred in the background",
+      "description": "The video section at the end of About.",
+      "demonstrates": "A file field with a video (the video section), served with range requests.",
+      "tags": [
+        "video",
+        "event",
+        "audience",
+        "applause"
+      ],
+      "folder": "Video"
+    },
+    {
+      "key": "video-4k",
+      "kind": "video",
+      "pexelsId": 3209859,
+      "photographer": "Pressmaster",
+      "page": "https://www.pexels.com/video/waterfalls-on-the-cliff-of-a-mountain-forest-3209859/",
+      "url": "https://videos.pexels.com/video-files/3209859/3209859-uhd_3840_2160_25fps.mp4",
+      "sha256": "c1df029c8f3c22978d932455d39112124d842908e0eab21d04853617f06d7975",
+      "bytes": 19027699,
+      "format": "mp4",
+      "width": 3840,
+      "height": 2160,
+      "aspect": "16:9",
+      "duration": 7.24,
+      "filename": "waterfall-mountain-forest-4k.mp4",
+      "title": "Waterfall on a forest cliff (4K)",
+      "alt": "A thin waterfall runs down a pale grey rock face in dense green forest on a mountainside",
+      "description": "The video field of the field showcase (Content Summit 2026).",
+      "demonstrates": "A short 4K (3840 × 2160) clip under 20 MB.",
+      "tags": [
+        "video",
+        "4k",
+        "nature",
+        "waterfall"
+      ],
+      "folder": "Video",
+      "poster": "tatras"
+    },
+    {
+      "key": "video-portrait",
+      "kind": "video",
+      "pexelsId": 13737097,
+      "photographer": "Mizuno K",
+      "page": "https://www.pexels.com/video/person-pouring-black-coffee-in-clear-glass-13737097/",
+      "url": "https://videos.pexels.com/video-files/13737097/13737097-hd_1080_1920_24fps.mp4",
+      "sha256": "5595fecf73005c5a7f45408e333cea6e8f59a8343aa5478f4bf524e672c7ff7f",
+      "bytes": 2497836,
+      "format": "mp4",
+      "width": 1080,
+      "height": 1920,
+      "aspect": "9:16",
+      "duration": 12.012,
+      "filename": "pouring-coffee-vertical.mp4",
+      "title": "Pouring coffee, vertical",
+      "alt": "A hand pours black coffee from a moka pot into a clear glass on a light wooden table against a beige wall",
+      "description": "The second video block of Video on a fast website: a portrait clip.",
+      "demonstrates": "A 9:16 portrait clip (1080 × 1920), as phones record them.",
+      "tags": [
+        "video",
+        "coffee",
+        "vertical",
+        "9:16"
+      ],
+      "folder": "Video",
+      "poster": "coffee-notebook"
+    },
+    {
+      "key": "video-city-night",
+      "kind": "video",
+      "pexelsId": 29708516,
+      "photographer": "drB drB",
+      "page": "https://www.pexels.com/video/vibrant-urban-night-traffic-aerial-view-29708516/",
+      "url": "https://videos.pexels.com/video-files/29708516/12774517_1080_1920_60fps.mp4",
+      "sha256": "417b39488aa109d694404a4d3f8f8074e3fffc9e6b09934027ee7e9a1095e2ec",
+      "bytes": 11711437,
+      "format": "mp4",
+      "width": 1080,
+      "height": 1920,
+      "aspect": "9:16",
+      "duration": 9.25,
+      "filename": "city-traffic-night-vertical.mp4",
+      "title": "City traffic at night, vertical",
+      "alt": "Vertical aerial view of a busy city avenue at night, with streams of car lights and lit office windows",
+      "description": "A vertical clip for stories and reels (not used yet).",
+      "demonstrates": "A 9:16 clip at 60 frames per second.",
+      "tags": [
+        "video",
+        "city",
+        "night",
+        "vertical"
+      ],
+      "folder": "Video"
+    },
+    {
+      "key": "video-espresso",
+      "kind": "video",
+      "pexelsId": 2853788,
+      "photographer": "K",
+      "page": "https://www.pexels.com/video/slow-motion-footage-of-freshly-brewed-coffee-dripping-into-a-cup-2853788/",
+      "url": "https://videos.pexels.com/video-files/2853788/2853788-uhd_2560_1440_24fps.mp4",
+      "sha256": "fb6e2c70970797a28403e806f7c52fbeb32b35e22eb23ee9b6da87c41237bde9",
+      "bytes": 8740256,
+      "format": "mp4",
+      "width": 2560,
+      "height": 1440,
+      "aspect": "16:9",
+      "duration": 11.967,
+      "filename": "espresso-pouring-slow-motion.mp4",
+      "title": "Espresso pouring in slow motion",
+      "alt": "Slow-motion espresso streams from a chrome machine into two white cups",
+      "description": "Slow-motion b-roll for social posts (not used yet).",
+      "demonstrates": "A 1440p clip (2560 × 1440).",
+      "tags": [
+        "video",
+        "coffee",
+        "slow motion",
+        "b-roll"
+      ],
+      "folder": "Video"
+    },
+    {
+      "key": "video-timelapse",
+      "kind": "video",
+      "pexelsId": 8064422,
+      "photographer": "Antoni Shkraba",
+      "page": "https://www.pexels.com/video/time-lapse-video-of-cars-on-the-road-8064422/",
+      "url": "https://videos.pexels.com/video-files/8064422/8064422-hd_1920_1080_30fps.mp4",
+      "sha256": "2c97395046d2e238a47f0357b875fd8617acec70c0b8a91dbe568d5a00409075",
+      "bytes": 5166309,
+      "format": "mp4",
+      "width": 1920,
+      "height": 1080,
+      "aspect": "16:9",
+      "duration": 8,
+      "filename": "city-timelapse-dusk.mp4",
+      "title": "City time-lapse at dusk",
+      "alt": "Time-lapse from a high viewpoint over a city at dusk: apartment blocks and a wide road with streams of car lights",
+      "description": "A time-lapse for a hero video background (not used yet).",
+      "demonstrates": "A 1080p landscape time-lapse.",
+      "tags": [
+        "video",
+        "city",
+        "time-lapse",
+        "dusk"
+      ],
+      "folder": "Video"
+    }
+  ],
+  "derived": [
+    {
+      "key": "cutout-png",
+      "from": "headphones-white",
+      "recipe": "cutout",
+      "format": "png",
+      "width": 1200,
+      "filename": "black-headphones-cutout.png",
+      "title": "Black headphones, cut out (PNG)",
+      "alt": "Black over-ear headphones seen from the front, cut out on a transparent background",
+      "altI18n": {
+        "de": "Schwarze Over-Ear-Kopfhörer von vorn, freigestellt auf transparentem Hintergrund"
+      },
+      "description": "The headphones without their white background, in the formats gallery on Web design.",
+      "demonstrates": "A PNG with transparency: the white background removed by the fetch, trimmed to the object.",
+      "tags": [
+        "png",
+        "transparency",
+        "product",
+        "cut-out"
+      ],
+      "folder": "Formats"
+    },
+    {
+      "key": "texture-webp",
+      "from": "danube-dusk",
+      "recipe": "convert",
+      "format": "webp",
+      "width": 2000,
+      "filename": "bratislava-castle-danube-dusk.webp",
+      "title": "Bratislava Castle at dusk (WebP)",
+      "alt": "Bratislava Castle and the cathedral above the Danube at dusk, the river reflecting the city lights, as a WebP file",
+      "altI18n": {
+        "de": "Die Burg Bratislava und der Dom über der Donau in der Dämmerung, der Fluss spiegelt die Lichter der Stadt, als WebP-Datei"
+      },
+      "description": "The Danube photo as a WebP original, in the formats gallery on Web design.",
+      "demonstrates": "A WebP upload (2000 px, quality 80).",
+      "tags": [
+        "webp",
+        "format",
+        "bratislava",
+        "dusk"
+      ],
+      "folder": "Formats"
+    },
+    {
+      "key": "architecture-avif",
+      "from": "facade-grid",
+      "recipe": "convert",
+      "format": "avif",
+      "width": 2000,
+      "filename": "office-facade-grid.avif",
+      "title": "Office facade with a white grid (AVIF)",
+      "alt": "A modern high-rise facade with a deep white grid of window frames over dark glass, as an AVIF file",
+      "altI18n": {
+        "de": "Eine moderne Hochhausfassade mit tiefem weißem Fensterraster vor dunklem Glas, als AVIF-Datei"
+      },
+      "description": "The facade photo as an AVIF original, in the formats gallery on Web design.",
+      "demonstrates": "An AVIF upload (2000 px, quality 50): its metadata, thumbnails and transforms.",
+      "tags": [
+        "avif",
+        "format",
+        "architecture",
+        "facade"
+      ],
+      "folder": "Formats"
+    },
+    {
+      "key": "pan-gif",
+      "from": "panorama-mountains",
+      "recipe": "animate",
+      "format": "gif",
+      "width": 480,
+      "height": 270,
+      "filename": "mountain-range-pan.gif",
+      "title": "Mountain range, a slow pan (animated GIF)",
+      "alt": "An animated pan across a mountain range above the clouds, from left to right in eight frames",
+      "altI18n": {
+        "de": "Ein animierter Schwenk über eine Bergkette über den Wolken, von links nach rechts in acht Bildern"
+      },
+      "description": "Eight frames panning across the mountain panorama, in the formats gallery on Web design.",
+      "demonstrates": "An animated GIF (480 × 270, eight frames): served as uploaded at every URL, so it stays animated; the media library badges it and the preview has Play/Pause.",
+      "tags": [
+        "gif",
+        "animation",
+        "format",
+        "mountains"
+      ],
+      "folder": "Formats"
+    }
+  ]
+}

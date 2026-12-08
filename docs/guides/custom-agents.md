@@ -1,0 +1,619 @@
+---
+updated: 2026-12-08
+---
+
+# Custom AI agents and background runs
+
+A **custom agent** is an AI worker of your project. It has a job (its instructions), a set of tools, a role, an autonomy level, a budget and limits. It works in the **background**: you give it a task, it calls tools on its own, and it reports when it is done. Calls that need a person wait in **Tasks**. A run can be cancelled and undone.
+
+Custom agents are part of the `agents` [module](../self-hosting/modules.md#ai-agents-agents), which is off by default. They need the [AI module](../self-hosting/modules.md#ai-ai-on-by-default) and a model in Server admin › AI. The Studio assistant and the ✨ AI actions are the built-in agents of the AI module and work without it ([AI assistant](ai-assistant.md), [Instructions and saved AI actions](ai-instructions.md)).
+
+**On this page**
+
+- [Before you start](#before-you-start)
+- [Create an agent](#create-an-agent)
+- [Fields](#fields)
+- [Start a run](#start-a-run)
+- [What an agent may do](#what-an-agent-may-do)
+- [The HTTP API for agents](#the-http-api-for-agents)
+- [Autonomy and approvals](#autonomy-and-approvals)
+- [Budgets and limits](#budgets-and-limits)
+- [Kill switches](#kill-switches)
+- [Runs page, cancel and revert](#runs-page-cancel-and-revert)
+- [Follow a run live](#follow-a-run-live)
+- [Long runs and long results](#long-runs-and-long-results)
+- [Test an agent: feedback and evals](#test-an-agent-feedback-and-evals)
+- [Delegation](#delegation)
+- [Organization templates](#organization-templates)
+- [Workflow recipes](#workflow-recipes)
+- [Automations and schedules](#automations-and-schedules)
+- [Notifications and webhooks](#notifications-and-webhooks)
+- [Agents over MCP](#agents-over-mcp)
+- [Tokens that act as an agent](#tokens-that-act-as-an-agent)
+- [Durability](#durability)
+- [Security model](#security-model)
+
+## Before you start
+
+1. An instance admin turns the module on: **Server admin › Modules & plugins › AI agents**, or:
+
+   ```http
+   PATCH /v1/instance/modules
+   Content-Type: application/json
+
+   { "agents": true }
+   ```
+
+2. AI is on for the project, with a budget (**Server admin › AI › Projects**).
+3. Your role may use AI (**Settings › AI › Access**). Starting a run needs `ai:use`.
+
+## Create an agent
+
+Project admins create agents. In the Studio: **Settings › AI › Agents › New agent**. Over HTTP:
+
+```http
+POST /v1/projects/<project>/ai/agents
+Content-Type: application/json
+
+{
+  "name": "SEO reviewer",
+  "slug": "seo-reviewer",
+  "role": "contributor",
+  "instructions": "Check the meta title (at most 60 characters) and the meta description (120 to 158) of each post. Fix what is missing in the draft.",
+  "tools": { "toolsets": ["core"] },
+  "budget": { "limitUsd": 2, "period": "day" },
+  "enabled": true
+}
+```
+
+- Add `?dryRun=true` to check it without saving.
+- A new agent starts **off**, with the role `contributor`, the `core` toolset, autonomy `approve`, a budget of 5 USD a day and the default limits, unless you send other values.
+- You become its **owner**. The agent never does more than you may do (`403 ai_agent_exceeds_owner`).
+
+To see what its runs send to the model, open **Preview prompt** on the agent's page (project admins). It shows the **Effective prompt** (Settings › AI › Instructions) for the agent: its instructions, the tools of its toolsets and the content model its role sees. Over MCP, call `preview_ai_prompt` with:
+
+```json
+{ "surface": "agent_run", "agent": "seo-reviewer" }
+```
+
+[Preview the prompt](ai-instructions.md#preview-the-prompt) describes the answer.
+
+## Fields
+
+- **`name`**, **`slug`**, **`description`**: how people and automations name it. The slug is 2 to 40 lowercase letters, digits and dashes, and cannot change. Without one, it is made from the name.
+- **`role`**: `viewer` (reads), `contributor` (writes drafts, uploads media) or `editor` (also publishes). An agent is never an admin.
+- **`instructions`**: its job, always in its prompt (at most 8,000 characters). Longer reference material goes into on-request instructions of level `agent` ([Instructions](ai-instructions.md)).
+- **`tools`**: `{ toolsets, allow?, deny? }`.
+  - `toolsets` are the MCP [toolsets](../reference/mcp-tools.md#toolsets): `core`, `all`, a toolset such as `content`, `releases`, `media`, `i18n` or `collaboration`, or a plugin name. Each tool is in exactly one toolset.
+  - A name that is not a toolset (a policy group such as `content.write`, a module such as `translation`, a typo) is refused with `422 unknown_toolset`; the hint names the closest toolset. The Studio marks such a name on the agent's page.
+  - `allow` adds single tools; `deny` removes tools.
+  - `decide_task` and `call_tool` are never offered.
+  - At most 80 tools are offered, sorted by name. Each toolset fits on its own; several together can go over. The agent's read (`GET …/ai/agents/:id`, MCP `list_ai_agents { agent }`) names the tools left out in `toolList.leftOut`, and its page in the Studio warns about them.
+  - `call_api` is offered limited. See [The HTTP API for agents](#the-http-api-for-agents).
+- **`scope`**: `{ datasets?, types? }`. The datasets and document types its credential reaches.
+- **`autonomy`**: `suggest`, `approve` (the default) or `auto`. See [Autonomy and approvals](#autonomy-and-approvals).
+- **`requireApproval`**: the ask-first list: tools or policy groups that wait for a person, at `approve` and `auto`. Default: `["content.publish", "admin", "media", "automations"]`.
+- **`budget`**: `{ limitUsd, period }` (`day`, `week`, `month`), its share inside the project's budget, or `null`.
+- **`limits`**: per run, on by default.
+  - `maxSteps` (10, at most 50): model calls that ask for tools; then one last answer without tools.
+  - `maxToolCalls` (30, at most 200) and `maxWritesPerRun` (20, at most 500): further calls are refused to the model.
+  - `maxOutputTokens` (4096, at most 32,000) per model call.
+  - `maxRunMinutes` (10, at most 120): working time; waiting for a person does not count.
+  - `runsPerDay` (20, at most 1,000) and `maxRunUsd` (0.50, at most 100): see [Budgets and limits](#budgets-and-limits).
+- **`models`**: its own models. Instance admins only; `null` uses the project's.
+- **`enabled`**: its own kill switch.
+
+## Start a run
+
+In the Studio: the agent's **Run** button. Over HTTP:
+
+```http
+POST /v1/projects/<project>/ai/runs
+Content-Type: application/json
+
+{
+  "agent": "seo-reviewer",
+  "task": "Review the posts published this week",
+  "budgetUsd": 0.2
+}
+```
+
+- The answer is `202` with the run (status `queued`). The run starts within seconds.
+- `task` is 1 to 8,000 characters.
+- `input` passes data (JSON, at most 64 KB). The model reads it as data, never as instructions.
+- `dryRun: true` runs the model, but tools that change something only check the change.
+
+Follow it on the run page, or read it:
+
+```http
+GET /v1/projects/<project>/ai/runs/<run>
+```
+
+## What an agent may do
+
+An agent acts with **its own credential**: a project token with its role, datasets and types. Every write of a run is tagged with the agent and the run, in the history and the activity log.
+
+Three rules keep it in bounds. They are checked when a run starts and again **before every step**:
+
+1. **Its owner covers it.** The owner is whoever last set its role, scope or autonomy, or turned it on. If the owner loses that access (removed, demoted, token revoked), the agent is turned off and `paused` says why. A project admin turns it on again and becomes its owner.
+2. **Its starter covers it.** Whoever starts a run (a person, a token, an automation's credential) must be able to do everything the agent can (`403 ai_agent_exceeds_starter`). A starter who loses access ends the run. While the discussions module is on, an agent with a built-in role holds `discussions:read` and `discussions:write`, so its starter needs them too.
+3. **It cannot change agents.** An agent's credential never creates, changes or deletes agents, never pauses them and never starts, cancels or reverts runs.
+
+## The HTTP API for agents
+
+Some features have an HTTP route but no tool of their own, such as the glossary, a type's database header or deleting an automation. An agent reaches them with `call_api`, limited to its toolsets:
+
+- **Reads**: every route its credential may read.
+- **Writes**: only routes in the policy groups of its toolsets: the groups of the write tools it is offered (after `allow` and `deny`).
+
+Only tools the agent's role may call count. For example, a contributor agent with `toolsets: ["core"]` writes content and media routes, and an editor agent also the routes that publish. It needs the `automations` toolset to delete an automation or acknowledge its alerts.
+
+`describe_api` lists only the routes the agent can call. Any other write is refused before anything holds it (`403 route_not_in_toolsets`). The model reads:
+
+```json
+{
+  "error": "route_not_in_toolsets",
+  "message": "DELETE /v1/projects/<project>/automations/<id> writes in the policy group \"automations.manage\", and no tool of the toolsets of this agent writes there",
+  "hint": "A project admin adds the toolset \"automations\" to this agent: Settings › AI › Agents, or upsert_ai_agent { tools: { toolsets } }. Reads need no toolset."
+}
+```
+
+Each `call_api` call is judged by its route, like a tool:
+
+- **The ask-first list** matches the route's policy group (`content.write`, `automations.manage`, …), or `call_api` by name.
+- **The fixed floor** holds a `DELETE` and the writes that need `confirm: true` (replacing the schema, for example), and the floor's groups (members, tokens, agents, AI settings, …).
+- **Untrusted content**: an answer that is not the team's own configuration or content taints the run. This covers comments, discussions, notes, Tasks, the activity log, analytics, email, form submissions, AI runs, automation runs and plugin routes.
+- **Sending data out**: a write counts as sending data out unless its route is known to stay inside Separe. This covers webhooks, CORS, email, translation jobs, invitations, imports and uploads by URL, running or saving an automation, backups, project settings and plugin routes. In a tainted run such a call waits for a person (`egress_after_untrusted`).
+- **Its role** still decides. An agent's role never has `schema:write` or `automations:write`, so those routes answer `403 forbidden` even with their toolset.
+
+## Autonomy and approvals
+
+- **`suggest`**: it proposes changes and writes nothing. Each proposal waits in **Tasks** (kind `ai_proposal`): approve applies it to the draft.
+- **`approve`** (the default): it writes drafts. Calls its ask-first list covers wait in Tasks.
+- **`auto`**: it acts within its role, budget and limits. Only for the `editor` role. The fixed floor and the ask-first list still hold calls: to let an auto agent publish alone, take `content.publish` off its list.
+
+**The ask-first list** of a run is the agent's `requireApproval` together with the policy of whoever started the run (a token's or an agent credential's `requireApproval`). It holds at `approve` and at `auto` alike. Only an admin shortens the agent's own list; the starter's policy always applies. New agents ask before publishing, admin changes, media and automations (running, building or enabling one: an automation acts as its own credential).
+
+**The fixed floor** holds at every level. These calls always wait for a person:
+
+- deleting anything: documents (also inside `run_document_actions`, `mutate` or a bulk trash), assets, releases and their versions, datasets, comments, discussions and their posts, saved views, the Trash;
+- moderating [discussions](discussions.md#agents): pinning, locking, categories and other people's posts;
+- discarding the draft of a document that was never published (that deletes the document; discarding the draft of a published document is fine);
+- members, roles, tokens, agents, organization and instance settings;
+- snapshots and copies to another server;
+- AI configuration and agent runs;
+- sending data out or publishing after the run read untrusted content (see [Untrusted content](#untrusted-content));
+- making a private file public: `copy_file_to_library` with `visibility: "library"` of a form upload or a comment attachment ([Other files](images-and-media/other-files-and-privacy.md#copy-to-the-library)). A private copy is not held.
+
+Publishing, unpublishing and restoring a revision are not on the floor: the ask-first list decides them.
+
+A read that reaches outside Separe (`resolve_embed`, `geocode_address`, `check_preview`) is held by the ask-first list like a write: name it, its group, or `writes`. A dry run never sends anything out: such calls are skipped in it, reads included.
+
+**Schema changes** are always proposals. An agent's role never has `schema:write`, so it changes the content model only with `propose_schema_change`: the proposal waits in **Tasks** (kind `ai_proposal`) at every autonomy level, also `auto`, until a person with `schema:write` applies it. Removals and kind changes are marked destructive on the task. See [AI assistant: Schema changes](ai-assistant.md#schema-changes).
+
+The services check again on their own: inside a run, a delete no person approved is refused (`403 ai_floor`), whatever tool asked for it. This covers the content write pipeline (documents and files), releases, the Trash, comments and saved views. Datasets, schema types, automations, webhooks and tokens need permissions an agent's role never has.
+
+An agent's credential is never an automation's run-as credential (`run_as_agent_credential`): run an agent from an automation with the `ai.agent` step. An automation a run starts (`run_automation`, or a content trigger of the agent's write) runs as its own credential; its writes are not the run's.
+
+**A held call** waits in **Tasks** (kind `ai_call`) until a person approves or rejects it. What each decision does and who may approve: [Approvals](approvals.md#held-calls-of-agent-runs).
+
+### Untrusted content
+
+Separe has private data, content from outsiders and ways to send data out. Text from an outsider can try to make a model leak private data. One rule stops that from working. It is enforced in code, the same on every surface: the Studio assistant, background runs, and runs started over MCP, HTTP or by an automation.
+
+A run is **tainted** once it
+
+- calls a tool whose output is untrusted, or
+- reads documents of a fully private type, such as form submissions. What counts is what the tool read, not what its answer shows: a query that projects away `_type`, a search hit, a knowledge page and a stored result read with `read_result` count. A result too large to check counts too.
+- is started by an automation, unless all of these hold: the trigger is `manual` or `schedule`, no other automation's write and no AI run started it, it has no `http.request`, `approval` or `waitFor` step, and the `ai.agent` step's task and input are constants (no `{ "expr": … }`: a query step's results, `$trigger` or `$steps` can carry outside text). The run starts tainted.
+- is an eval run of a case made from a run: it replays that run's task and input.
+- resolves a person's public profile (`->` on a user field, `list_profiles`).
+
+Tools with untrusted output (marked `untrustedOutput` in the tool registry):
+
+- form submissions and other files: `list_submissions`, `list_other_files`;
+- comments, discussions and notes of other people: `list_comments`, `list_comment_notifications`, `list_discussions`, `get_discussion`, `list_notes`, `get_note`;
+- fetched addresses and imports: `upload_asset`, `replace_asset`, `resolve_embed`, `geocode_address`, `check_preview`, `import_notion`, `import_archive`, and `call_api` calls that reach outside (the embed refresh, the email domain check);
+- what visitors and other people sent: the analytics request log and facets, the activity log, email messages and suppressions, user profiles, Tasks, other people's assistant conversations, AI runs, AI log calls, eval runs, proposed instructions, AI feedback, automation runs and dashboard widgets.
+
+In a tainted run, these calls **wait for a person at every autonomy level** (reason `egress_after_untrusted`):
+
+- tools that send data out (marked `egress`, or annotated open-world; tools of plugins with outbound network access by default, except the plugin tools that only read stored data, such as `ai_assets_status`, the GEO tools other than `geo_llms_txt_check_site` and `geo_llms_txt_update`, and the share card tools other than `og_install_font`): `upload_asset` and `replace_asset` from a URL, the email tools, `send_test_submission`, `invite_members`, the embed and geocoding tools, `check_preview`, `start_translation_job`, `update_plugin_settings`, `promote_dataset`, and the automation tools (`run_automation`, `test_automation`, `retry_automation_run`, `upsert_automation`);
+- calls that send data out by their arguments: attachments given by URL, a settings change that sends a test email or connects to a server, turning an automation on, and a settings file that saves webhooks;
+- **publishing**: any call that changes what is live (`publish`, `unpublish`, `schedule_document`, the visibility action (`run_document_actions`), a `run_document_actions` call that publishes);
+- `call_api` writes to routes outside Separe's own data ([The HTTP API for agents](#the-http-api-for-agents)).
+
+The run records the taint: `tainted: true`, and a step `tainted` that names what tainted it. The run page shows both.
+
+**Drafts carry the taint.** What a tainted run writes is marked untrusted (`_ai.untrusted`, [The AI stamp](ai-disclosure.md#the-ai-stamp)) until a person reviews it:
+
+- A run that reads such a draft (a query, a search, `get_document`) is tainted too, so the text cannot be laundered through a draft into a clean run.
+- No version with untrusted content is published without a person: every publish path answers `409 untrusted_ai_content`, including scheduled publishes, releases and automations, for every document type.
+- A person reviews it by editing the draft, marking it reviewed, or publishing it. Approving the agent's held publish in Tasks counts too.
+
+**Runs started by runs.** A run started from a tainted run or assistant conversation (`start_ai_run`) starts tainted, and `start_ai_run` itself waits for a person in a tainted run. An assistant turn with an open document of a fully private type, or one with untrusted content, is tainted from its start.
+
+**In the assistant**, a conversation stays tainted: a later turn of a conversation that read untrusted input starts tainted (its text is still in the history). The assistant holds every change for a click anyway; a tainted conversation's cards say why.
+
+An MCP client that calls tools directly is not a run: its own agent decides. Give such a token a `requireApproval` policy, or [link it to an agent](#tokens-that-act-as-an-agent).
+
+## Budgets and limits
+
+Three budgets apply, each checked before every model call:
+
+1. **The project's** budget (Server admin › AI › Projects).
+2. **The agent's** budget for its period. Each run **reserves** its own budget when it starts (`budgetUsd`, at most `limits.maxRunUsd`). A start that the remaining budget cannot cover is refused (`402 ai_budget_exceeded`, `details.scope: "agent"`). The reservation is made in one transaction, so many starts at once never pass the budget.
+3. **The run's** budget: a run that spent its reservation stops before its next model call (`details.scope: "run"`). One model call can go over it by its own cost.
+
+The per-run limits:
+
+- `limits.runsPerDay` caps the runs an agent starts per UTC day (`429 ai_run_limit`, `details.limit: "runs_per_day"`).
+- A run that works longer than `limits.maxRunMinutes` ends as `timed_out` (`ai_run_limit`, `details.limit: "minutes"`).
+- Past `maxToolCalls` or `maxWritesPerRun`, further calls are refused to the model, and it finishes with a report.
+- Past `maxSteps`, the model gives one last answer without tools.
+
+The agent's page shows its spend: what finished runs spent and what running ones hold.
+
+## Kill switches
+
+Four switches stop custom agents. Queued and waiting runs end at once; a working run stops before its next step; no new run starts.
+
+- **An agent**: its **enabled** switch.
+- **The project**: Settings › AI › Agents › **Pause all agents** (project admins).
+- **The organization**: Organization settings › AI instructions › **Pause all agents** (its administrators).
+- **The server**: Server admin › AI › **Pause all agents** (instance admins).
+
+Over HTTP, one agent:
+
+```http
+PUT /v1/projects/<project>/ai/agents/<agent>
+Content-Type: application/json
+
+{ "enabled": false }
+```
+
+A whole level has one route each:
+
+```text
+PUT /v1/projects/<project>/ai/agents/pause
+PUT /v1/organizations/<organization>/ai/agents/pause
+PUT /v1/instance/ai/agents/pause
+```
+
+The body is the same for each:
+
+```http
+PUT /v1/projects/<project>/ai/agents/pause
+Content-Type: application/json
+
+{ "paused": true }
+```
+
+A start while a level is paused answers `403 ai_agents_paused` (`details.level`). MCP: `upsert_ai_agent { agent, enabled }` and `set_ai_agents_paused`.
+
+The assistant and the ✨ AI actions are not agent runs: the pauses do not stop them. Turn AI off for that.
+
+## Runs page, cancel and revert
+
+**Settings › AI › Activity** lists runs with filters (agent, status, trigger, kind). People see their own runs; project admins see all. **Runs** on an agent's page opens the list filtered to that agent.
+
+A run's page shows:
+
+- the task, the input and the agent's report;
+- every step: model calls (with their AI log call), tool calls, held calls;
+- tokens, cost and the reserved budget;
+- the held calls with links to Tasks, and the documents the run wrote.
+
+**Cancel** ends a run that is still active. **Revert** undoes what a finished run wrote:
+
+```http
+POST /v1/projects/<project>/ai/runs/<run>/revert
+Content-Type: application/json
+
+{ "dryRun": true }
+```
+
+- Each document goes back to its state before the run, written by you (your permissions; the revert is a revision of its own).
+- A document someone changed after the run is a **conflict** and stays as it is.
+- Published documents only with `"confirm": true`. Files are not reverted.
+- Only the run's starter or a project admin reverts it.
+
+## Follow a run live
+
+The run page follows an active run over Server-Sent Events. Clients can do the same:
+
+```http
+GET /v1/projects/<project>/ai/runs/<run>/events
+Accept: text/event-stream
+```
+
+The events:
+
+- `welcome`: the run, as `GET …/ai/runs/<run>` shows it.
+- `step`: a step started or finished (`{ step }`). A step that started and finished between two checks comes once, finished.
+- `run`: the run's status, waiting state or totals changed (`{ run }`).
+- `end`: the run ended (`{ status }`). The stream closes.
+- `ping` every 20 seconds, `reconnect` after 30 minutes, `goaway` when your access is gone.
+
+Each `step` event's `id` is the first step whose end you have not seen. Reconnect with `Last-Event-ID: <id>`: every step from there is sent again in its current state, so nothing is missed.
+
+The same people read the stream as the run: its starter and project admins (`404 ai_run_not_found` for anyone else). At most 10 streams per person or token (`429 too_many_connections`).
+
+## Long runs and long results
+
+**Long results.** Each tool has a size limit for what the model reads (12,000 characters unless the tool sets less). A longer result is shortened as data, never cut in the middle of JSON. The whole result is stored with the run, and the model gets its start and a reference:
+
+```text
+[Separe] This result is shortened. The whole result (48210 characters) is stored as "res_…": read_result { "ref": "res_…", "offset": 0 } returns it in pages of 8000 characters.
+```
+
+- `read_result { ref, offset }` reads a page. It is a tool of the assistant and of custom agents, not of MCP clients.
+- Only the run that stored a result reads it, and later turns of the same person's same assistant conversation. To anyone else the reference does not exist (`result_not_found`).
+- Stored results go with their run (the AI log retention, and when the person is deleted).
+
+**Long runs.** The context budget is counted in tokens against the model's context window. Separe knows the windows of the common model families. It reads a model's window from the provider's model list when it has one (OpenRouter lists it). Unknown models count as 64,000 tokens. At about 60% of the window, the run compacts:
+
+1. **Clear old tool results.** Results older than the last two rounds become a one-line note: the tool, the size, and "call the tool again if you need it". No model call.
+2. **Summarize.** When that is not enough, the same model summarizes the older rounds. The summary is saved with the run, and the model reads it after the task.
+
+Each compaction is a step of the run (`compaction`: `clear_tool_results` or `summary`). The assistant compacts its conversations the same way ([AI assistant](ai-assistant.md#long-conversations)).
+
+## Test an agent: feedback and evals
+
+- **Rate a run**: thumbs up or down on its page, with a note. Admins read the ratings of the project.
+- **Turn into an eval case**: a run page fills in a new eval case from the run (its task, the tools it called, a check that it never published).
+- **Run evals**: **Evals** on the agent's page runs its cases as dry runs of the agent and checks what it did. Before you save a change to an instruction, **Run evals** in the editor compares the saved and the edited instruction.
+- **What it costs**: Settings › AI › Activity › By agent shows each agent's calls, cost and prompt-cache use.
+- **Memory**: an agent never changes its own instructions. It proposes one with `propose_instruction`, and a project admin accepts or rejects it ([Proposed instructions](ai-instructions.md#proposed-instructions)).
+
+See [AI feedback, evals and traces](ai-evals.md).
+
+## Delegation
+
+An agent can hand a bounded task to another custom agent of the project and wait for its report. Its runs have the tool **`delegate_to_agent`**:
+
+```json
+{ "agent": "researcher", "task": "Find our posts about pricing and list their ids", "budgetUsd": 0.1 }
+```
+
+- The other agent works in a **run of its own**, with its own instructions, tools and limits. The parent run waits, then reads the other agent's report (its answer, not its transcript).
+- The tool is offered only to custom agents' runs, when another custom agent of the project is on. MCP clients and the assistant start runs with `start_ai_run` instead.
+- The other agent's run has the same starter, trigger and dry run as the parent. It shows on the runs page under its parent.
+
+**Rights.** A delegated run never has more access than the run above it:
+
+- The other agent's role, datasets and types must be within the delegating agent's and the starter's (`ai_agent_exceeds_parent`, `ai_agent_exceeds_starter`). Checked when it starts and again before every step.
+- It works at the **lower autonomy** of the two agents.
+- Its ask-first list is its own, plus every agent's above it, plus the starter's policy. The fixed floor holds as for any run.
+- A tainted run taints the runs it starts, and a tainted report taints the run that reads it. In a tainted run the delegation itself waits for a project admin in **Tasks** (as `start_ai_run` does).
+- Calls the other agent holds wait in **Tasks** like any other.
+- The starter gets one email about the tree, not one per delegated run ([Notifications and webhooks](#notifications-and-webhooks)).
+
+**Limits.** A limit that stops a delegation is the tool's result (`422 ai_delegation_limit`, `details.limit`); the agent does the task itself or reports what is left.
+
+- **Depth**: at most 2 levels below the run a person started (`depth`). A run at depth 2 is not offered the tool.
+- **Children**: at most 3 delegations per run. `limits.maxDelegations` (0 to 3, default 3) lowers it per agent; 0 turns delegation off.
+- **Tree**: at most 10 delegated runs below one top-level run.
+- **No cycles**: an agent never delegates to itself or to an agent above it (`ai_delegation_cycle`).
+
+**Budget slices.** The delegated run reserves a slice of what the parent has left: `budgetUsd`, at most the other agent's `limits.maxRunUsd` and the parent's remaining budget.
+
+- The parent's remaining budget is its reservation minus its own spend and what its other delegated runs hold. Below 0.01 USD nothing is handed out (`402 ai_budget_exceeded`, `details.scope: "run"`).
+- The delegated run stops at its slice, like any run budget. The unspent part returns to the parent when it ends.
+- Its spend counts in the parent's budget and in its own agent's budget and usage. The run's result lists its `delegations` and the tree's total, `treeCostUsd`.
+
+**Cancel and revert.**
+
+- Cancelling a run, a kill switch or a failure ends the runs it delegated to (`ai_parent_run_ended`).
+- A delegated run that ends wakes its parent. A parent also looks again every minute, so a lost wake-up never leaves it waiting.
+- Reverting a run covers what the runs below it wrote. A document several of them wrote goes back to its state before the first of those writes. The result lists the covered `runs`, and each document names the `runId` of its last write. A run below it that is still active is a conflict (`409 ai_run_conflict`, `details.runId`).
+
+Over HTTP, `GET /v1/projects/<project>/ai/runs/<run>` returns `children` and `tree` (`rootRunId`, `depth`, `treeCostUsd`, `runs`). The list takes `?parent=<run>` (the runs it delegated to) and `?tree=<run>` (the whole tree of a top-level run).
+
+## Organization templates
+
+An organization defines an agent once, and its projects copy it. A copy is an agent of the project, not a link: the project changes its role, tools, limits and budget, and a later change to the template does not reach it.
+
+**Make a template.** Organization settings › **AI agent templates** (its administrators). Or over HTTP:
+
+```http
+POST /v1/organizations/<organization>/ai/agent-templates
+Content-Type: application/json
+
+{
+  "slug": "brand-writer",
+  "name": "Brand writer",
+  "role": "contributor",
+  "tools": { "toolsets": ["core"] },
+  "instructions": "Write in the house style: short sentences.",
+  "instructionsLocked": true,
+  "dryRun": true
+}
+```
+
+- A template has an agent's fields. Datasets, types, models and the on switch are set per project, on the copy.
+- Every change is a new version.
+
+**Copy it into a project.** Settings › AI › Agents › **From a template** (project admins):
+
+```http
+POST /v1/projects/<project>/ai/agents/from-template
+Content-Type: application/json
+
+{ "template": "brand-writer", "slug": "brand-writer", "dryRun": true }
+```
+
+- The copy starts off. Its role must stay within your own access, like any agent you create.
+- The agent page names the template and its version.
+
+**Locked instructions.** With `instructionsLocked: true`, the copies' instructions are binding, as a locked organization instruction is:
+
+- Nobody in the project changes, deletes or replaces them (`409 ai_instruction_locked`). The project adds instructions of its own next to them.
+- **Update from template** on the agent page (`POST …/ai/agents/<agent>/update-from-template`) takes the template's current text. It is the one way to change locked instructions.
+- Unlocking or deleting the template frees the copies. Deleted templates leave their copies as ordinary agents.
+
+A lock guarantees the text is in the agent's prompt, not that the model obeys it. Anything that must hold goes into the agent's role, tools and ask-first list.
+
+## Workflow recipes
+
+A recipe is a ready team of agents. Install one in Settings › AI › Agents › **From a recipe**, or over HTTP:
+
+```http
+POST /v1/projects/<project>/ai/recipes/research-write-review/install
+Content-Type: application/json
+
+{ "dryRun": true }
+```
+
+**Research, write, review** (`research-write-review`):
+
+- Three agents: a **researcher** (viewer) that reports the facts and their sources, a **writer** (contributor) that drafts a piece and never publishes, and a **reviewer** (viewer) that lists what to fix.
+- An automation, **Research, write, review**: run it with a topic. The three agents work in turn, each with the previous answer as its input, and an editor approves the draft in Tasks.
+
+**Editor in chief** (`editor-in-chief`):
+
+- The same three agents, and an **editor in chief** (contributor) that hands the research, the draft and the review to them with [delegation](#delegation). Start it like any agent.
+
+What installing does:
+
+- It creates the agents the project does not have, turned off. Check their datasets, budget and limits, then turn them on.
+- It saves the automation as a draft. Review it in Automations and enable it.
+- An agent or automation with the same slug is kept as it is. Its role must still cover what the recipe asks: a delegated agent never has more access than the one that delegates.
+
+## Automations and schedules
+
+The automation step **`ai.agent`** starts a run and waits for it ([Automations](automations.md)):
+
+```json
+{
+  "id": "review",
+  "type": "ai.agent",
+  "with": {
+    "agent": "seo-reviewer",
+    "task": { "expr": "\"Review \" + $trigger.document._id" }
+  }
+}
+```
+
+- The output is `{ runId, status, answer, proposals, writes, costUsd }`. A run that fails fails the step (`ai_run_failed`).
+- The run starts as the automation's run-as credential, which must cover the agent's role. Enabling the automation creates a credential with what the agent's role needs.
+- `wait: false` ends the step at once with the run id.
+- Dry runs of the automation mock the step: no model call.
+
+**A schedule** is an automation with a `schedule` trigger and one `ai.agent` step, for example every Monday at 7:00:
+
+```json
+{
+  "trigger": { "type": "schedule", "cron": "0 7 * * 1", "timezone": "Europe/Bratislava" },
+  "steps": [
+    {
+      "id": "weekly",
+      "type": "ai.agent",
+      "with": { "agent": "seo-reviewer", "task": "Review last week's posts" }
+    }
+  ]
+}
+```
+
+## Notifications and webhooks
+
+- **Email**: the person who started a run gets **Agent runs** (`agents.run`) when it waits for an approval, fails, or finishes with changes or proposals. Turn it off in **Account › Notifications**.
+- **Email for delegated runs**: one email about the whole tree, from the top-level run, never one per delegated run.
+  - The top-level run's email counts the changes and proposals of every run below it. A top-level run that changed nothing itself still emails when the runs it delegated to did.
+  - It names each delegated run that did not finish: one that failed, ran out of time or was stopped for its own reason, and one that still waited for an approval when the top-level run ended. A run that only ended with its parent is not named.
+  - A delegated run emails on its own only when one of its calls waits for an approval, as any run does. That email names the agent that handed it the task.
+- **Webhooks**: subscribe a dataset's webhook to `ai.run.succeeded`, `ai.run.failed` (also a run that ran out of time) or `ai.run.waiting`. The body names the run, its agent, status, cost, writes and proposals, never the task or the answer ([Webhooks](webhooks.md)).
+
+## Agents over MCP
+
+External agents manage and start agents with these tools ([MCP tools](../reference/mcp-tools/ai.md#instructions-agents-and-runs)). Load them with:
+
+```text
+…/mcp?toolsets=core,ai
+```
+
+The tools:
+
+- `list_ai_agents`, `upsert_ai_agent` (also its `enabled` switch), `delete_ai_agent`, `set_ai_agents_paused`;
+- `start_ai_run`, `list_ai_runs` (`id` for one run), `cancel_ai_run`, `revert_ai_run`;
+- `list_tasks`, `decide_task` (people decide `ai_call` and `ai_proposal` tasks in the Studio).
+
+Saved AI actions are MCP prompts too: `prompts/list` lists them as `action_<id>`.
+
+**MCP tasks.** With protocol `2025-11-25`, `start_ai_run` runs as a task (experimental in the MCP specification): the client sends `tools/call` with `"task": {}` and polls instead of waiting.
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "tools/call",
+  "params": {
+    "name": "start_ai_run",
+    "arguments": { "agent": "seo-reviewer", "task": "Review this week's posts" },
+    "task": {}
+  }
+}
+```
+
+- The answer is `{ task: { taskId, status: "working", pollInterval } }` at once. `taskId` is the run id, so `list_ai_runs { id }` works too.
+- `tasks/get { taskId }` returns the status: `working` (queued or running), `input_required` (a call waits in Tasks), `completed`, `failed` (also a run that ran out of time) or `cancelled`.
+- `tasks/result { taskId }` returns the run's result as a tool result, once it ended. A run still working answers `task_working` after up to 25 seconds: poll `tasks/get` again. At most 4 such calls of one credential wait at once (`too_many_connections`).
+- `tasks/list` lists the runs this credential started (all runs for project admins). `tasks/cancel` cancels one.
+- Other credentials do not see the task (`ai_run_not_found`). Other tools refuse `task` (`task_unsupported`).
+
+A client on protocol `2026-07-28` does not ask for a task. When it declares the Tasks extension (`io.modelcontextprotocol/tasks`) in its capabilities, `start_ai_run` answers a task handle (`resultType: "task"`), and `tasks/get` returns the run's result once the run ended. There is no `tasks/result` or `tasks/list` in that revision ([Tasks](../reference/mcp-tools/connecting.md#tasks)).
+
+## Tokens that act as an agent
+
+An external agent (Claude Code, a script, an MCP client) can work **as one of your custom agents**: link its project token to the agent. A one-project OAuth grant is backed by a project token, so it is linked the same way.
+
+In the Studio:
+
+- **A new token:** Settings › API › New token. Choose *Agent or robot* (or *Website or script* and open *Advanced*), then pick the agent under *Acts as an AI agent*.
+- **An existing token:** Settings › API › Connections. Click *Edit* on the token's row and pick the agent, or *No agent* to remove the link. Removing the link from a token with admin asks you to confirm it's you.
+- Both lists show *acts as \<agent\>* on a linked token.
+
+Over the API:
+
+```http
+PATCH /v1/projects/<project>/tokens/<token>
+Content-Type: application/json
+
+{ "agentId": "seo-reviewer" }
+```
+
+A linked token:
+
+- has the token's access and the agent's together: permissions and datasets intersected, and the agent's type scope applied as well. An editor token linked to a contributor agent cannot publish.
+- writes as the agent: the history and the activity log name it.
+- stops with the agent: while the agent is off, paused at any level, or its owner lost access, every request answers the agent's error (`403 ai_agent_disabled` or `ai_agents_paused`).
+- over MCP, lists and calls only the agent's tools (its toolsets, `allow` and `deny`; never `decide_task`: `tool_not_allowed`), also through `call_tool`, and the agent's ask-first list joins the token's policy. Its `call_api` is the agent's limited one ([The HTTP API for agents](#the-http-api-for-agents)).
+- writes over MCP only, where the agent's ask-first list and tools apply. Its HTTP API writes answer `403 agent_policy_requires_mcp`; reads work.
+- like the agent's own credential, never manages agents, starts runs or decides tasks (`403 self_modification`).
+
+Rules for the link:
+
+- Project admins link tokens. A credential that acts as an agent never does (`403 self_modification`).
+- `"agentId": null` removes the link. When the agent is deleted, the link stays and the token is refused (`403 ai_agent_not_found`) until an admin links it to another agent or removes the link: it never gets its own, wider access back by itself.
+- A linked token is never an automation's run-as credential (`422 run_as_agent_credential`).
+- `POST …/tokens` takes `agentId` as well. MCP: `create_token` and `update_token` with `agentId`.
+- The token list shows `actsAsAgentId`.
+- Multi-project credentials (personal agent tokens, OAuth grants for several projects) are not linked: an agent belongs to one project.
+
+The Demo site has one: the token *SEO reviewer (external)* acts as the SEO reviewer, and is refused while that agent is off.
+
+## Durability
+
+- A run is a row with its loop state, saved after every model call and tool call.
+- A worker takes a run with a lease and keeps it with a heartbeat. If the server stops, another process takes the run after the lease runs out (one minute) and continues from the last saved step. A call that already ran is not repeated.
+- A run that waits for a person holds no lease: it continues when the task is decided.
+
+## Security model
+
+- **Data stays data.** Documents, tool results and the task's input reach the model wrapped as data. Nothing in them can change the agent's autonomy, tools, budget or anyone's permissions: those come from the agent's settings, decided in code before every call.
+- **No widening.** The agent's credential, its owner and its starter all bound what it does, at every step.
+- **People decide.** The fixed floor and the ask-first list hold calls for a person; an approval runs one call, once, with the approved arguments, and needs an approver who could make the call.
+- **Undo.** Every write of a run is recorded with the state before it, so the run can be reverted.
+- **Audit.** Starting, cancelling, reverting, approving and the agents' settings are activity events (`ai.run_started`, `ai.run_finished`, `ai.run_cancelled`, `ai.run_reverted`, `ai.call_approved`, `ai.call_rejected`, `ai.agent_created`, `ai.agent_updated`, `ai.agent_deleted`, `ai.agent_paused`, `ai.agents_paused`, `ai.agents_resumed`). Each model call is in the AI log.
+
+Reference: [HTTP API: Instructions, agents and runs](../reference/http-api/ai.md#instructions-agents-and-runs).

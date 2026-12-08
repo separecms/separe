@@ -1,0 +1,24 @@
+// 0.18 (WS-O2): what every organization settings section gets from the page (OrgSettingsPage.tsx).
+import { createContext, useContext } from 'react'
+import type { OrgAccess, OrgDetail, Organization } from '@/lib/organizations'
+
+export interface OrgPageCtx {
+  oid: string
+  org: Organization
+  detail: OrgDetail
+  access: OrgAccess
+  /** Suspended organizations are read-only for everyone but the superadmin's quota and suspension switches. */
+  suspended: boolean
+  /** Administrators (or the superadmin) of an active organization may change it. */
+  canManage: boolean
+  /** Where a section (and its sub-page) is: Organization settings, or Server admin › Organization (TES-624). */
+  settingsPath: (section: string, sub?: string) => string
+  /** TES-624: the sections are part of Server admin (single-organization mode). */
+  inServerAdmin?: boolean
+}
+export const OrgCtx = createContext<OrgPageCtx | null>(null)
+export const useOrg = () => {
+  const v = useContext(OrgCtx)
+  if (!v) throw new Error('useOrg outside an organization page')
+  return v
+}

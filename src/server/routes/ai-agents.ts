@@ -1,0 +1,345 @@
+// TES-551: the project's AI agents and their runs (M1: the built-in agents and the assistant's runs; M2: custom agents,
+// background runs, approvals, revert and the kill switches, the `agents` module).
+//
+//   GET             /v1/projects/:pid/ai/agents                       content:read (custom agents only while the agents module is on)
+//   POST            /v1/projects/:pid/ai/agents                       admin, agents module: create a custom agent (dryRun)
+//   GET|PUT         /v1/projects/:pid/ai/agents/pause                 read: content:read; write: admin  { paused }
+//   GET             /v1/projects/:pid/ai/agents/:id                   content:read (custom: with its spend in the budget period)
+//   PUT             /v1/projects/:pid/ai/agents/:id                   admin (built-in: name, description, enabled; custom: every field) (dryRun); { enabled } is one agent's kill switch
+//   DELETE          /v1/projects/:pid/ai/agents/:id                   admin, custom agents (?dryRun=true)
+//   GET             /v1/projects/:pid/ai/runs                         ?agent= &status= &trigger= &thread= &kind=background|assistant &parent= &tree= (the starter's own, or every run for admins)
+//   POST            /v1/projects/:pid/ai/runs                         agents module  { agent, task, input?, dataset?, dryRun?, budgetUsd? } → 202
+//   GET             /v1/projects/:pid/ai/runs/:id                     the starter or admins: steps, held calls, writes, the runs it delegated to (TES-551 M6)
+//   GET             /v1/projects/:pid/ai/runs/:id/events              the starter or admins: progress as SSE (welcome, step, run, end; Last-Event-ID resumes)
+//   POST            /v1/projects/:pid/ai/runs/:id/cancel              the starter or admins
+//   POST            /v1/projects/:pid/ai/runs/:id/revert              the starter or admins  { dryRun?, confirm? }
+//   GET|PUT         /v1/organizations/:oid/ai/agents/pause            read: who sees the organization; write: its administrators
+//   GET|PUT         /v1/instance/ai/agents/pause                      instance admins
+//   GET|POST        /v1/organizations/:oid/ai/agent-templates         TES-551 (M6): read: who sees the organization; write: its administrators (dryRun)
+//   GET|PUT|DELETE  /v1/organizations/:oid/ai/agent-templates/:id     the same (?dryRun=true on DELETE)
+//   GET             /v1/projects/:pid/ai/agent-templates              admin, agents module: the organization's templates this project can copy
+//   POST            /v1/projects/:pid/ai/agents/from-template         admin, agents module  { template, slug?, name?, enabled?, dryRun? } → 201
+//   POST            /v1/projects/:pid/ai/agents/:id/update-from-template   admin  { dryRun? }: the template's current instructions
+//   GET             /v1/projects/:pid/ai/recipes                     admin, agents module: the workflow recipes (src/ai/recipes.ts)
+//   POST            /v1/projects/:pid/ai/recipes/:id/install         admin (+ automations:write), not an agent  { dryRun? } → 201
+import type { Context } from 'hono'
+import type { App } from '../context.ts'
+import type { Access } from '../../auth/permissions.ts'
+import { can, principalKey } from '../../auth/permissions.ts'
+import { SepareError, unauthorized } from '../../lib/errors.ts'
+import { moduleEnabled, moduleOff, requireModule } from '../../modules.ts'
+import { orgCaller } from '../../organizations/access.ts'
+import { getAgent, listAgents, updateAgent, type AgentProfile } from '../../ai/agents.ts'
+import { agentAccess, createAgent, customView, deleteAgent, updateCustomAgent, agentTokenOf } from '../../ai/custom-agents.ts'
+import { createTemplate, deleteTemplate, getTemplate, instantiateTemplate, listTemplates, projectTemplates, templateView, updateFromTemplate, updateTemplate } from '../../ai/agent-templates.ts' // TES-551 (M6)
+import { RECIPES, getRecipe, installRecipe, recipeView } from '../../ai/recipes.ts' // TES-551 (M6)
+import { agentToolList, MAX_AGENT_TOOLS } from '../../mcp/server.ts'
+import { pauseState, pausesOf, setAgentsPaused, type PauseLevel } from '../../ai/kill.ts'
+import { agentRunner, runNotFound } from '../../ai/runtime/runner.ts'
+import { revertRun } from '../../ai/runtime/revert.ts'
+import { runApprovals } from '../../ai/runtime/approvals.ts'
+import { RUN_STATUSES, RUN_TRIGGERS, type Run } from '../../ai/runtime/store.ts'
+import { redact } from '../../lib/redact.ts'
+import { callScope } from '../../activity/scope.ts' // an MCP tool call (start_ai_run): trigger mcp
+import { parseResume, runEvents, RUN_EVENTS, type RunSubscriber } from '../../ai/runtime/events.ts' // TES-551 (M2 leftover)
+import { principalRecheck, sseStream } from '../sse.ts'
+import type { Principal } from '../../auth/permissions.ts'
+import type { Env, Http, Helpers } from './shared.ts'
+import { dryRunOf, noStore, objectBody } from './shared.ts'
+
+export function registerAiAgents(http: Http, app: App, h: Helpers) {
+  const body = (c: Context<Env>) => objectBody(h, c)
+  const dryOf = dryRunOf
+  const nocache = noStore
+  const projectAccess = (c: Context<Env>): Access => {
+    const a = h.access(c, c.req.param('pid')!)
+    if (a.principal.kind === 'anonymous') throw unauthorized()
+    return a
+  }
+  const runner = () => agentRunner(app)
+  /** Custom agents exist for callers only while the agents module is on (hard rule 10). */
+  const visible = (a: AgentProfile) => a.kind !== 'custom' || moduleEnabled(app, 'agents', a.projectId)
+  const agentOf = (a: Access, id: string) => {
+    const agent = getAgent(app, a.projectId, id)
+    if (!visible(agent)) throw new SepareError(404, 'ai_agent_not_found', `No agent ${JSON.stringify(id)} in this project`, { hint: 'Custom agents need the agents module (Server admin › Modules & plugins)' })
+    return agent
+  }
+  const viewOf = (agent: AgentProfile, viewer: Access, withSpend = false) => ({ ...customView(app, agent, viewer), ...(withSpend && agent.kind === 'custom' ? { spend: runner().agentSpend(agent) } : {}) })
+  /**
+   * TES-713: how many tools a custom agent's runs are offered, and the ones its toolsets, allow and deny add beyond
+   * MAX_AGENT_TOOLS (cut by name): the read says so, and the Studio warns.
+   */
+  const toolListOf = (agent: AgentProfile) => {
+    if (agent.kind !== 'custom') return {}
+    const acc = agentAccess(app, agent)
+    if (!acc) return {}
+    const r = agentToolList(app, app.project(agent.projectId), acc, agent.tools)
+    return { toolList: { offered: r.tools.length, max: MAX_AGENT_TOOLS, leftOut: r.leftOut } }
+  }
+
+  // ---------------------------------------------------------------------------------------------- kill switches
+  const pauseBody = async (c: Context<Env>) => {
+    const b = await body(c)
+    if (typeof b.paused !== 'boolean') throw new SepareError(400, 'bad_request', 'paused must be true or false', { hint: 'Send { "paused": true } to stop every agent run below this level' })
+    return b.paused
+  }
+  /** Pause or resume a level; pausing ends the active runs below it (running ones before their next step). */
+  const pause = (level: PauseLevel, id: string | null, paused: boolean, actor: Access | Access['principal'], who: string | null) => {
+    const state = setAgentsPaused(app, level, id, paused, actor, who)
+    const stopped = paused ? runner().stopActive({ code: 'ai_agents_paused', message: `AI agents were paused (${level})` }, level === 'project' ? { projectId: id! } : level === 'organization' ? { organizationId: id! } : {}) : 0
+    return { ...state, stoppedRuns: stopped }
+  }
+  http.get('/v1/instance/ai/agents/pause', (c) => { h.instanceAdmin(c); nocache(c); return c.json(pauseState(app, 'instance')) })
+  http.put('/v1/instance/ai/agents/pause', async (c) => {
+    const u = h.instanceAdmin(c)
+    return c.json(pause('instance', null, await pauseBody(c), c.get('principal'), `user:${u.id}`))
+  })
+  http.get('/v1/organizations/:oid/ai/agents/pause', (c) => {
+    const caller = orgCaller(app, c.get('principal'), c.req.param('oid')!, 'read', { write: false, limited: true }) // TES-714: a switch, no project data
+    nocache(c)
+    return c.json(pauseState(app, 'organization', caller.organization.id))
+  })
+  http.put('/v1/organizations/:oid/ai/agents/pause', async (c) => {
+    const p = c.get('principal')
+    const caller = orgCaller(app, p, c.req.param('oid')!, 'administrator', { write: true })
+    return c.json(pause('organization', caller.organization.id, await pauseBody(c), p, p.kind === 'user' ? `user:${p.user.id}` : null))
+  })
+  http.get('/v1/projects/:pid/ai/agents/pause', (c) => {
+    const a = projectAccess(c); h.need(a, 'content:read')
+    nocache(c)
+    return c.json({ ...pauseState(app, 'project', a.projectId), levels: pausesOf(app, a.projectId) })
+  })
+  http.put('/v1/projects/:pid/ai/agents/pause', async (c) => {
+    const a = projectAccess(c); h.need(a, 'admin')
+    requireModule(app, 'agents', a.projectId)
+    if (agentTokenOf(a)) throw new SepareError(403, 'self_modification', 'An AI agent cannot pause or resume agents', { hint: 'A person does this' })
+    return c.json(pause('project', a.projectId, await pauseBody(c), a, principalKey(a.principal)))
+  })
+
+  // ---------------------------------------------------------------------------------------------- agents
+  http.get('/v1/projects/:pid/ai/agents', (c) => {
+    const a = projectAccess(c); h.need(a, 'content:read')
+    nocache(c)
+    return c.json({ agents: listAgents(app, a.projectId).filter(visible).map((x) => viewOf(x, a)), module: { agents: moduleEnabled(app, 'agents', a.projectId) }, paused: pausesOf(app, a.projectId).find((x) => x.paused) ?? null })
+  })
+  http.post('/v1/projects/:pid/ai/agents', async (c) => {
+    const a = projectAccess(c); h.need(a, 'admin')
+    const { dry, rest } = dryOf(c, await body(c))
+    const r = createAgent(app, a, rest, { dryRun: dry })
+    return c.json(r, dry ? 200 : 201)
+  })
+  http.get('/v1/projects/:pid/ai/agents/:id', (c) => {
+    const a = projectAccess(c); h.need(a, 'content:read')
+    nocache(c)
+    const agent = agentOf(a, c.req.param('id')!)
+    return c.json({ agent: { ...viewOf(agent, a, true), ...toolListOf(agent) } })
+  })
+  http.put('/v1/projects/:pid/ai/agents/:id', async (c) => {
+    const a = projectAccess(c); h.need(a, 'admin')
+    const agent = agentOf(a, c.req.param('id')!)
+    const { dry, rest } = dryOf(c, await body(c))
+    if (agent.kind === 'custom') {
+      const r = updateCustomAgent(app, a, agent, rest, { dryRun: dry })
+      if (!dry && r.changed.includes('enabled') && !r.agent.enabled) runner().stopActive({ code: 'ai_agent_disabled', message: `The ${agent.name} agent was turned off` }, { projectId: a.projectId, agentId: agent.id })
+      return c.json(r)
+    }
+    if (agentTokenOf(a)) throw new SepareError(403, 'self_modification', 'An AI agent cannot change agents', { hint: 'A person does this' })
+    const r = updateAgent(app, a, agent.id, rest, { dryRun: dry })
+    return c.json({ agent: viewOf(r.agent, a), changed: r.changed, ...(dry ? { dryRun: true } : {}) })
+  })
+  http.delete('/v1/projects/:pid/ai/agents/:id', (c) => {
+    const a = projectAccess(c); h.need(a, 'admin')
+    const agent = agentOf(a, c.req.param('id')!)
+    const dry = c.req.query('dryRun') === 'true'
+    const r = deleteAgent(app, a, agent, { dryRun: dry })
+    if (!dry) runner().stopActive({ code: 'ai_agent_not_found', message: 'The agent was deleted' }, { projectId: a.projectId, agentId: agent.id })
+    return c.json(r)
+  })
+
+  // ---------------------------------------------------------------------------------------------- organization templates (M6)
+  /** An organization's templates exist only while the agents module is on for it. */
+  const orgTemplates = (c: Context<Env>, need: 'read' | 'administrator') => {
+    const p = c.get('principal')
+    const caller = orgCaller(app, p, c.req.param('oid')!, need, need === 'read' ? { write: false } : { write: true })
+    if (!moduleEnabled(app, 'agents', undefined, caller.organization.id)) throw moduleOff(app, 'agents')
+    if (need !== 'read' && p.kind === 'user' && p.agent) throw new SepareError(403, 'self_modification', 'An AI agent cannot change agent templates', { hint: 'A person does this' })
+    return caller
+  }
+  http.get('/v1/organizations/:oid/ai/agent-templates', (c) => {
+    const caller = orgTemplates(c, 'read'); nocache(c)
+    const admin = caller.role === 'administrator'
+    return c.json({ templates: listTemplates(app, caller.organization.id).map((t) => templateView(app, t, { copies: admin })) })
+  })
+  http.post('/v1/organizations/:oid/ai/agent-templates', async (c) => {
+    const caller = orgTemplates(c, 'administrator')
+    const { dry, rest } = dryOf(c, await body(c))
+    const r = createTemplate(app, c.get('principal'), caller.organization.id, rest, { dryRun: dry })
+    return c.json(r, dry ? 200 : 201)
+  })
+  http.get('/v1/organizations/:oid/ai/agent-templates/:id', (c) => {
+    const caller = orgTemplates(c, 'read'); nocache(c)
+    return c.json({ template: templateView(app, getTemplate(app, caller.organization.id, c.req.param('id')!), { copies: caller.role === 'administrator' }) })
+  })
+  http.put('/v1/organizations/:oid/ai/agent-templates/:id', async (c) => {
+    const caller = orgTemplates(c, 'administrator')
+    const { dry, rest } = dryOf(c, await body(c))
+    return c.json(updateTemplate(app, c.get('principal'), caller.organization.id, c.req.param('id')!, rest, { dryRun: dry }))
+  })
+  http.delete('/v1/organizations/:oid/ai/agent-templates/:id', (c) => {
+    const caller = orgTemplates(c, 'administrator')
+    return c.json(deleteTemplate(app, c.get('principal'), caller.organization.id, c.req.param('id')!, { dryRun: c.req.query('dryRun') === 'true' }))
+  })
+  http.get('/v1/projects/:pid/ai/agent-templates', (c) => {
+    const a = projectAccess(c); h.need(a, 'admin')
+    requireModule(app, 'agents', a.projectId)
+    nocache(c)
+    return c.json({ templates: projectTemplates(app, a.projectId).map((t) => templateView(app, t)), organizationId: app.admin.project(a.projectId)?.organizationId ?? null })
+  })
+  http.post('/v1/projects/:pid/ai/agents/from-template', async (c) => {
+    const a = projectAccess(c); h.need(a, 'admin')
+    const { dry, rest } = dryOf(c, await body(c))
+    const r = instantiateTemplate(app, a, rest, { dryRun: dry })
+    return c.json(r, dry ? 200 : 201)
+  })
+  http.post('/v1/projects/:pid/ai/agents/:id/update-from-template', async (c) => {
+    const a = projectAccess(c); h.need(a, 'admin')
+    if (agentTokenOf(a)) throw new SepareError(403, 'self_modification', 'An AI agent cannot change agents', { hint: 'A person does this' })
+    const agent = agentOf(a, c.req.param('id')!)
+    const { dry } = dryOf(c, await body(c))
+    return c.json(updateFromTemplate(app, a, agent, { dryRun: dry }))
+  })
+
+  // ---------------------------------------------------------------------------------------------- workflow recipes (M6)
+  http.get('/v1/projects/:pid/ai/recipes', (c) => {
+    const a = projectAccess(c); h.need(a, 'admin')
+    requireModule(app, 'agents', a.projectId)
+    nocache(c)
+    return c.json({ recipes: RECIPES.map((r) => recipeView(app, a.projectId, r)) })
+  })
+  http.get('/v1/projects/:pid/ai/recipes/:id', (c) => {
+    const a = projectAccess(c); h.need(a, 'admin')
+    requireModule(app, 'agents', a.projectId)
+    nocache(c)
+    const r = getRecipe(c.req.param('id')!)
+    return c.json({ recipe: { ...recipeView(app, a.projectId, r), definition: { agents: r.agents, automation: r.automation } } })
+  })
+  http.post('/v1/projects/:pid/ai/recipes/:id/install', async (c) => {
+    const a = projectAccess(c); h.need(a, 'admin')
+    if (agentTokenOf(a)) throw new SepareError(403, 'self_modification', 'An AI agent cannot install agents', { hint: 'A person does this' })
+    const { dry } = dryOf(c, await body(c))
+    const r = installRecipe(app, a, c.req.param('id')!, { dryRun: dry })
+    return c.json(r, dry ? 200 : 201)
+  })
+
+  // ---------------------------------------------------------------------------------------------- runs
+  const runs = () => runner().runs
+  /** The starter reads their own runs; project admins read every run of the project. */
+  const mayRead = (a: Access, starter: string) => principalKey(a.principal) === starter || can(a, 'admin')
+  /** A run as GET …/runs/:id and the events stream show it (without the lease holder and the starter reference). */
+  const runOut = (r: Run, names: Map<string, AgentProfile>) => {
+    const { leaseHolder: _l, starterAs: _s, delegationKey: _k, ...run } = r
+    const agent = r.agentId ? names.get(r.agentId) : undefined
+    return { ...run, agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name, kind: agent.kind } : null }
+  }
+  const listView = (r: Run, names: Map<string, AgentProfile>) => {
+    const { task: _t, input: _i, result: _r, leaseHolder: _l, starterAs: _s, delegationKey: _k, ...rest } = r
+    const agent = r.agentId ? names.get(r.agentId) : undefined
+    return { ...rest, agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name, kind: agent.kind } : null }
+  }
+  http.get('/v1/projects/:pid/ai/runs', (c) => {
+    const a = projectAccess(c); h.need(a, 'content:read')
+    const q = c.req.query()
+    if (q.status && !(RUN_STATUSES as readonly string[]).includes(q.status)) throw new SepareError(400, 'bad_request', `status must be one of ${RUN_STATUSES.join(', ')}`)
+    if (q.trigger && !(RUN_TRIGGERS as readonly string[]).includes(q.trigger)) throw new SepareError(400, 'bad_request', `trigger must be one of ${RUN_TRIGGERS.join(', ')}`)
+    if (q.kind && q.kind !== 'background' && q.kind !== 'assistant') throw new SepareError(400, 'bad_request', 'kind must be background or assistant')
+    const agents = listAgents(app, a.projectId)
+    const agentId = q.agent ? agents.find((x) => x.id === q.agent || x.slug === q.agent)?.id ?? '-' : undefined
+    // While the agents module is off, background runs are hidden with the rest of the module.
+    const background = !moduleEnabled(app, 'agents', a.projectId) ? false : q.kind === 'background' ? true : q.kind === 'assistant' ? false : undefined
+    const limit = Math.min(Math.max(Number(q.limit ?? 200) || 200, 1), 500)
+    const list = runs().list(a.projectId, { threadId: q.thread || undefined, status: q.status || undefined, agentId, trigger: q.trigger || undefined, background, limit,
+      parentRunId: q.parent || undefined, rootRunId: q.tree || undefined, ...(can(a, 'admin') ? {} : { starter: principalKey(a.principal) ?? '-' }) })
+      .filter((r) => mayRead(a, r.starter))
+    nocache(c)
+    const names = new Map(agents.map((x) => [x.id, x]))
+    return c.json({ runs: list.map((r) => listView(r, names)) })
+  })
+  http.post('/v1/projects/:pid/ai/runs', async (c) => {
+    const a = projectAccess(c); h.need(a, 'content:read')
+    const b = await body(c)
+    const run = runner().startRun(a, { agent: String(b.agent ?? ''), task: String(b.task ?? ''), input: b.input, dataset: typeof b.dataset === 'string' ? b.dataset : undefined,
+      dryRun: b.dryRun === true, budgetUsd: b.budgetUsd as number | undefined, trigger: callScope() ? 'mcp' : a.principal.kind === 'user' ? 'studio' : 'api' })
+    return c.json({ run: listView(run, new Map(listAgents(app, a.projectId).map((x) => [x.id, x]))) }, 202)
+  })
+  http.get('/v1/projects/:pid/ai/runs/:id', (c) => {
+    const a = projectAccess(c); h.need(a, 'content:read')
+    const r = runs().get(c.req.param('id')!)
+    if (!r || r.projectId !== a.projectId || !mayRead(a, r.starter) || (r.background && !moduleEnabled(app, 'agents', a.projectId))) throw runNotFound(c.req.param('id')!, a.projectId)
+    if (principalKey(a.principal) !== r.starter) {
+      app.activity.record({ action: 'ai.run_viewed', category: 'agents', projectId: r.projectId, actor: a, target: { type: 'ai_run', id: r.id, label: 'AI run' }, details: { runId: r.id, starter: r.starter } })
+    }
+    nocache(c)
+    const names = new Map(listAgents(app, a.projectId).map((x) => [x.id, x]))
+    // TES-551 (M6): the runs it delegated to (each with what its own tree spent), and what the whole tree below it spent.
+    const children = r.background ? runs().children(r.id) : []
+    return c.json({
+      run: runOut(r, names),
+      steps: runs().steps(r.id),
+      ...(r.background ? {
+        approvals: runApprovals(app.admin.db).list(a.projectId, { runId: r.id }).map((x) => ({ ...x, args: redact(x.args), taskId: `aicall:${x.id}` })),
+        writes: runs().writes(r.id).map(({ before: _b, ...w }) => ({ ...w, created: _b === null })),
+        children: children.map((x) => ({ ...listView(x, names), treeCostUsd: runs().treeSpend(x.id).spentUsd })),
+        tree: { rootRunId: r.rootRunId ?? r.id, depth: r.depth, treeCostUsd: runs().treeSpend(r.id).spentUsd, runs: runs().delegatedUnder(r.rootRunId ?? r.id).length + 1 },
+      } : {}),
+    })
+  })
+  // TES-551 (M2 leftover, design §6.6): the run's progress as Server-Sent Events (src/ai/runtime/events.ts), for the
+  // same readers as GET …/runs/:id: its starter and project admins. The reader's access is checked again on every
+  // heartbeat; a run that is not readable does not exist (404).
+  http.get('/v1/projects/:pid/ai/runs/:id/events', (c) => {
+    const a = projectAccess(c); h.need(a, 'content:read')
+    const id = c.req.param('id')!
+    const r = runs().get(id)
+    const readable = (acc: Access, run: Run | null): run is Run => !!run && run.projectId === acc.projectId && can(acc, 'content:read') && mayRead(acc, run.starter) && (!run.background || moduleEnabled(app, 'agents', acc.projectId))
+    if (!readable(a, r)) throw runNotFound(id, a.projectId)
+    const hub = runEvents(app, runs())
+    const slot = hub.admit(streamKey(c.get('principal')))
+    if (!slot) {
+      throw new SepareError(429, 'too_many_connections', `Too many open run event streams (at most ${RUN_EVENTS.maxPerUser} per user or token)`, {
+        details: { limit: RUN_EVENTS.maxPerUser }, hint: 'Close run pages you no longer watch, or read GET …/ai/runs/<id> instead', headers: { 'Retry-After': '10' } })
+    }
+    if (principalKey(a.principal) !== r.starter) {
+      app.activity.record({ action: 'ai.run_viewed', category: 'agents', projectId: r.projectId, actor: a, target: { type: 'ai_run', id: r.id, label: 'AI run' }, details: { runId: r.id, starter: r.starter, via: 'events' } })
+    }
+    const current = principalRecheck(app, c, (p) => (p.kind === 'user' ? p : null))
+    const check = (): boolean => { const pr = current(); return !!pr && readable(app.identity.access(pr, a.projectId), runs().get(id)) }
+    const names = () => new Map(listAgents(app, a.projectId).map((x) => [x.id, x]))
+    const from = parseResume(c.req.query('after') ?? c.req.header('last-event-id'))
+    nocache(c)
+    return sseStream(c, {
+      slot, maxAgeMs: RUN_EVENTS.maxAgeMs, check, closeEvent: 'reconnect',
+      open: (sink) => {
+        const sub: RunSubscriber = { runId: id, send: sink.send, end: sink.end, beat: sink.beat, close: sink.close, top: 0, open: new Set(), sig: '', view: (run) => runOut(run, names()) }
+        const unsubscribe = hub.subscribe(sub)
+        hub.open(sub, from)
+        return unsubscribe
+      },
+    })
+  })
+  http.post('/v1/projects/:pid/ai/runs/:id/cancel', (c) => {
+    const a = projectAccess(c); h.need(a, 'content:read')
+    requireModule(app, 'agents', a.projectId)
+    return c.json({ run: runner().cancel(a, c.req.param('id')!) })
+  })
+  http.post('/v1/projects/:pid/ai/runs/:id/revert', async (c) => {
+    const a = projectAccess(c); h.need(a, 'content:write')
+    const b = await body(c)
+    if (b.confirm !== undefined && typeof b.confirm !== 'boolean') throw new SepareError(400, 'bad_request', 'confirm must be true or false')
+    const dry = b.dryRun === true || c.req.query('dryRun') === 'true'
+    return c.json(revertRun(app, a, c.req.param('id')!, { dryRun: dry, confirm: b.confirm === true }))
+  })
+}
+
+/** Who a stream counts against (the per-user cap). */
+const streamKey = (p: Principal): string =>
+  p.kind === 'user' ? `user:${p.user.id}` : p.kind === 'token' ? `token:${p.token.id}` : p.kind === 'personal' ? `personal:${p.credential.id}` : p.kind === 'organization' ? `org:${p.token.id}` : p.kind === 'instance' ? `token:${p.token.id}` : 'anonymous'

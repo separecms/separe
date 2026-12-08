@@ -1,0 +1,201 @@
+{
+  "manifestVersion": 1,
+  "name": "seo-insights",
+  "version": "2.14.0",
+  "title": "SEO insights",
+  "description": "Search performance from Google Search Console next to every document: clicks, impressions, CTR, position, top queries and trends, with opportunities and next steps. Prominent words and internal link suggestions, also without Google.",
+  "author": { "name": "Jan Horecny", "url": "https://github.com/separecms/separe" },
+  "license": "AGPL-3.0-only",
+  "keywords": ["seo", "search console", "google", "analytics", "internal links", "content decay", "ctr"],
+  "icon": "./icon.svg",
+  "category": "seo",
+  "firstParty": true,
+  "defaultEnabled": false,
+  "compatibility": { "separe": ">=0.80.0 <1.0.0", "pluginApi": 2, "node": ">=24" },
+  "extensionPoints": ["options", "routes", "mcpTools", "automationSteps", "jobs", "skills", "studio", "studio.documentPanels", "studio.tools", "dashboardWidgets", "studio.dashboardWidgets"],
+  "provides": {
+    "routes": [
+      "GET /plugins/seo-insights/:pid/status",
+      "GET /plugins/seo-insights/:pid/connection",
+      "POST /plugins/seo-insights/:pid/sync",
+      "DELETE /plugins/seo-insights/:pid/data",
+      "GET /plugins/seo-insights/:pid/documents/:id",
+      "GET /plugins/seo-insights/:pid/documents/:id/links",
+      "POST /plugins/seo-insights/:pid/documents/:id/title-suggestions",
+      "GET /plugins/seo-insights/:pid/site",
+      "GET /plugins/seo-insights/:pid/pages",
+      "GET /plugins/seo-insights/:pid/opportunities",
+      "GET /plugins/seo-insights/:pid/orphans"
+    ],
+    "mcpTools": [
+      "seo_insights_document",
+      "seo_insights_site",
+      "seo_insights_opportunities",
+      "seo_insights_links",
+      "seo_insights_sync",
+      "seo_insights_test_connection"
+    ],
+    "mcpToolset": "seo-insights",
+    "automationSteps": ["plugin:seo-insights/sync"],
+    "dashboardWidgets": ["seo-insights.search"],
+    "studio": { "documentPanels": ["insights"], "tools": ["insights"], "dashboardWidgets": ["search"] },
+    "skills": ["seo-insights"]
+  },
+  "permissions": { "read search data and link suggestions": "content:read", "refresh the data, title suggestions": "content:write", "test the connection, delete the data": "admin" },
+  "network": {
+    "outbound": true,
+    "hosts": ["oauth2.googleapis.com", "www.googleapis.com"],
+    "purposes": {
+      "oauth2.googleapis.com": "Google sign-in: swaps the service account's signed token for a one-hour, read-only access token",
+      "www.googleapis.com": "The Google Search Console API: the properties the service account can read, and search analytics (clicks, impressions, CTR, position, queries)"
+    }
+  },
+  "llm": "optional",
+  "test": {
+    "route": "GET /plugins/seo-insights/:pid/connection",
+    "title": "Test the Search Console connection",
+    "description": "Signs in with the service account key and lists the Search Console properties it can read and the property each site uses."
+  },
+  "tools": {
+    "seo_insights_document": { "title": "Search performance of a page", "description": "Clicks, impressions, CTR, position, top queries and opportunities for one document." },
+    "seo_insights_site": { "title": "Search performance of the site", "description": "Totals, trend, top pages and top queries of a site." },
+    "seo_insights_opportunities": { "title": "Search opportunities", "description": "Pages with low CTR for their position, almost on page one, or losing clicks, with the next step." },
+    "seo_insights_links": { "title": "Internal link suggestions", "description": "Prominent words of a document, related pages to link to and from, and how many pages link to it." },
+    "seo_insights_sync": { "title": "Refresh search data", "description": "Fetch the latest data from Google Search Console now." },
+    "seo_insights_test_connection": { "title": "Test the Search Console connection", "description": "Check the service account key and the properties each site uses (admins)." }
+  },
+  "about": {
+    "summary": "Brings your Google Search Console numbers into Separe: clicks, impressions and positions of every page, the pages worth improving first, and pages each page should link to.",
+    "results": [
+      "The SEO insights panel in the editor",
+      "Search insights, a tab of SEO in the sidebar",
+      "Link suggestions while writing",
+      "MCP tools for agents (seo_insights_*)"
+    ],
+    "instance": "the Google service account key. Add the service account to each website's Search Console property.",
+    "project": "this website's Search Console property, which document types get the panel, and when a page counts as an opportunity.",
+    "guide": "guides/seo-insights"
+  },
+  "settings": [
+    {
+      "id": "connection",
+      "title": "Search Console",
+      "scope": "instance",
+      "description": "The Google service account Separe reads Search Console with. Add its email address as a user of each website's property; each project then names its property.",
+      "icon": "Link",
+      "fields": [
+        "serviceAccountKey"
+      ]
+    },
+    {
+      "id": "connection",
+      "title": "Search Console",
+      "scope": "project",
+      "description": "The Search Console property of this project's website. An instance admin sets the service account key in Server admin › Modules & plugins › SEO insights › Configure; setup takes about ten minutes and the guide walks through it.",
+      "icon": "Link",
+      "fields": [
+        "property"
+      ]
+    },
+    {
+      "id": "analysis",
+      "title": "Panel and opportunities",
+      "scope": "project",
+      "description": "Which types get the panel and link suggestions, and when a page is worth a look.",
+      "icon": "Search",
+      "fields": [
+        "types",
+        "opportunities"
+      ]
+    }
+  ],
+  "instanceOnlyOptions": [
+    "serviceAccountKey"
+  ],
+  "options": [
+    {
+      "name": "serviceAccountKey",
+      "type": "text",
+      "title": "Google service account key (JSON)",
+      "description": "The JSON key file of a Google Cloud service account that is a user of your Search Console property. Paste the whole file. It is stored encrypted and never shown again.",
+      "rows": 4,
+      "options": {
+        "secret": true,
+        "docsAnchor": "connect-google-search-console"
+      }
+    },
+    {
+      "name": "property",
+      "type": "string",
+      "title": "Search Console property",
+      "description": "Leave it empty: the plugin finds the property from the website's URL (Settings › Websites). Set it only when it picks the wrong one.",
+      "perSite": true,
+      "validation": {
+        "regex": "^(sc-domain:[A-Za-z0-9.-]+\\.[A-Za-z]{2,}|https?://[^\\s]+)$",
+        "regexName": "sc-domain:example.com or https://www.example.com/"
+      },
+      "options": {
+        "example": "sc-domain:example.com",
+        "docsAnchor": "settings"
+      }
+    },
+    {
+      "name": "types",
+      "type": "array",
+      "title": "Document types",
+      "description": "The types that get the panel and link suggestions.",
+      "of": [
+        {
+          "type": "string"
+        }
+      ],
+      "options": {
+        "layout": "tags",
+        "widget": "documentTypes",
+        "emptyMeans": "every type with a URL gets them."
+      }
+    },
+    {
+      "name": "opportunities",
+      "type": "object",
+      "title": "When a page is an opportunity",
+      "description": "The Search insights page and the panel list pages that could get more clicks, biggest gain first.",
+      "fields": [
+        {
+          "name": "minImpressions",
+          "type": "number",
+          "title": "Minimum impressions",
+          "description": "How often a page must appear in Google in 28 days before it gets \"few clicks\" or \"almost on page one\" advice. Lower it for small sites.",
+          "initialValue": 100,
+          "validation": {
+            "min": 1,
+            "integer": true
+          },
+          "options": {
+            "append": "in 28 days",
+            "placeholder": "100"
+          }
+        },
+        {
+          "name": "decayPercent",
+          "type": "number",
+          "title": "Losing clicks at",
+          "description": "A page is \"losing clicks\" when it got this much less than in the 28 days before.",
+          "initialValue": 30,
+          "validation": {
+            "min": 5,
+            "max": 95,
+            "integer": true
+          },
+          "options": {
+            "append": "% fewer",
+            "placeholder": "30"
+          }
+        }
+      ],
+      "options": {
+        "docsAnchor": "opportunities"
+      }
+    }
+  ]
+}

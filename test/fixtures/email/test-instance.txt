@@ -1,0 +1,12 @@
+subject: Test email from Separe
+tag: test
+to: a@example.com
+
+Your email settings work
+
+This test was sent through smtp.
+
+If this arrived in the spam folder, check the SPF, DKIM and DMARC records of the sender domain (the domain check of the email settings).
+
+--
+Sent from https://cms.example.com.

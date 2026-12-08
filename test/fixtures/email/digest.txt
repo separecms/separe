@@ -1,0 +1,25 @@
+subject: Daily digest: 6 notifications · cms.example.com
+tag: notifications.digest
+to: a@example.com
+
+Your daily digest
+
+6 notifications since 19 Nov 2026, 08:00 (Europe/Bratislava), in one email instead of one each.
+
+The 3 older ones are not listed here: the Studio shows them all.
+
+Comment mentions · Demo site: Jane Doe mentioned you in a comment on “Onboarding & the <script>alert(1)</script> guide” (Handbook page)
+Open: https://cms.example.com/admin/p/p1/production/content/handbook/onboarding?comment=cmt_1
+
+Approvals · Supercalifragilisticexpialidocious-International-Holdings-Group-Marketing-Website-2026: “Publish review” waits for your decision
+Open: https://cms.example.com/admin/p/p1/production/tasks/task_1
+
+Submission assignments · Demo site: Jane Doe assigned 3 Contact submissions to you
+Open: https://cms.example.com/admin/invite/accept?token=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+Open the Studio: https://cms.example.com/admin/
+
+--
+You receive this because you chose a daily digest in Account › Notifications.
+Turn off the digest: https://cms.example.com/v1/email/unsubscribe/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+Notification settings: https://cms.example.com/admin/account/notifications

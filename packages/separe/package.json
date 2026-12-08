@@ -1,0 +1,210 @@
+{
+  "name": "separe",
+  "version": "0.142.1",
+  "description": "Separe client: the SDK and CLI for websites, frontends and plugins of the Separe headless CMS (createClient, GROQ, Next.js helpers, images, Portable Text, schema as code, typegen).",
+  "keywords": [
+    "separe",
+    "cms",
+    "headless-cms",
+    "sanity-alternative",
+    "groq",
+    "nextjs",
+    "client",
+    "sdk",
+    "typegen",
+    "portable-text",
+    "ai-agents"
+  ],
+  "homepage": "https://github.com/separecms/separe#readme",
+  "bugs": {
+    "url": "https://github.com/separecms/separe/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/separecms/separe.git",
+    "directory": "packages/separe"
+  },
+  "license": "MIT",
+  "author": "Jan Horecny",
+  "type": "module",
+  "sideEffects": [
+    "./sdk/cli/**",
+    "./sdk/next/*-stub.js",
+    "./sdk/next/server-only.js"
+  ],
+  "exports": {
+    ".": {
+      "types": "./sdk/index.d.ts",
+      "default": "./sdk/index.js"
+    },
+    "./schema": {
+      "types": "./sdk/schema.d.ts",
+      "default": "./sdk/schema.js"
+    },
+    "./forms": {
+      "types": "./sdk/forms.d.ts",
+      "default": "./sdk/forms.js"
+    },
+    "./search": {
+      "types": "./sdk/search.d.ts",
+      "default": "./sdk/search.js"
+    },
+    "./studio": {
+      "types": "./sdk/studio.d.ts",
+      "default": "./sdk/studio.js"
+    },
+    "./studio-env": {
+      "types": "./sdk/studio-env.d.ts"
+    },
+    "./image": {
+      "types": "./sdk/image.d.ts",
+      "default": "./sdk/image.js"
+    },
+    "./og": {
+      "types": "./sdk/og.d.ts",
+      "default": "./sdk/og.js"
+    },
+    "./og/jsx-runtime": {
+      "types": "./sdk/og-jsx-runtime.d.ts",
+      "default": "./sdk/og-jsx-runtime.js"
+    },
+    "./og/jsx-dev-runtime": {
+      "types": "./sdk/og-jsx-runtime.d.ts",
+      "default": "./sdk/og-jsx-runtime.js"
+    },
+    "./video": {
+      "types": "./sdk/video.d.ts",
+      "default": "./sdk/video.js"
+    },
+    "./audio": {
+      "types": "./sdk/audio.d.ts",
+      "default": "./sdk/audio.js"
+    },
+    "./portable-text": {
+      "types": "./sdk/portable-text.d.ts",
+      "default": "./sdk/portable-text.js"
+    },
+    "./portable-text-blocks": {
+      "types": "./sdk/portable-text-blocks.d.ts",
+      "default": "./sdk/portable-text-blocks.js"
+    },
+    "./embed": {
+      "types": "./sdk/embed.d.ts",
+      "default": "./sdk/embed.js"
+    },
+    "./embed/react": {
+      "types": "./sdk/embed-react.d.ts",
+      "default": "./sdk/embed-react.js"
+    },
+    "./countries": {
+      "types": "./sdk/countries.d.ts",
+      "default": "./sdk/countries.js"
+    },
+    "./react": {
+      "types": "./sdk/react.d.ts",
+      "default": "./sdk/react.js"
+    },
+    "./structure": {
+      "types": "./sdk/structure.d.ts",
+      "default": "./sdk/structure.js"
+    },
+    "./dashboard": {
+      "types": "./sdk/dashboard.d.ts",
+      "default": "./sdk/dashboard.js"
+    },
+    "./firewall": {
+      "types": "./sdk/firewall.d.ts",
+      "default": "./sdk/firewall.js"
+    },
+    "./retry": {
+      "types": "./sdk/retry.d.ts",
+      "default": "./sdk/retry.js"
+    },
+    "./ai-bots": {
+      "types": "./sdk/ai-bots.d.ts",
+      "default": "./sdk/ai-bots.js"
+    },
+    "./ai-disclosure": {
+      "types": "./sdk/ai-disclosure.d.ts",
+      "default": "./sdk/ai-disclosure.js"
+    },
+    "./firewall/site": {
+      "types": "./sdk/firewall/site.d.ts",
+      "default": "./sdk/firewall/site.js"
+    },
+    "./webhooks": {
+      "types": "./sdk/webhooks.d.ts",
+      "default": "./sdk/webhooks.js"
+    },
+    "./preview": {
+      "types": "./sdk/preview.d.ts",
+      "default": "./sdk/preview.js"
+    },
+    "./live": {
+      "types": "./sdk/live.d.ts",
+      "default": "./sdk/live.js"
+    },
+    "./next": {
+      "types": "./sdk/next/index.d.ts",
+      "react-server": "./sdk/next/index.js",
+      "default": "./sdk/next/index-stub.js"
+    },
+    "./next/revalidate": {
+      "types": "./sdk/next/revalidate.d.ts",
+      "react-server": "./sdk/next/revalidate.js",
+      "default": "./sdk/next/revalidate-stub.js"
+    },
+    "./next/live": {
+      "types": "./sdk/next/live.d.ts",
+      "react-server": "./sdk/next/live.js",
+      "default": "./sdk/next/live-stub.js"
+    },
+    "./migrate": {
+      "types": "./sdk/migrate.d.ts",
+      "default": "./sdk/migrate.js"
+    },
+    "./visual-editing": {
+      "types": "./sdk/visual-editing.d.ts",
+      "default": "./sdk/visual-editing.js"
+    },
+    "./next/visual-editing": {
+      "types": "./sdk/next/visual-editing.d.ts",
+      "default": "./sdk/next/visual-editing.js"
+    },
+    "./next/geo": {
+      "types": "./plugins/geo/next.d.ts",
+      "default": "./plugins/geo/next.js"
+    },
+    "./next/seo": {
+      "types": "./plugins/seo/next.d.ts",
+      "default": "./plugins/seo/next.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "separe": "sdk/cli/client.js"
+  },
+  "files": [
+    "sdk/",
+    "plugins/geo/next.js",
+    "plugins/geo/next.d.ts",
+    "plugins/seo/next.js",
+    "plugins/seo/next.d.ts",
+    "skills/"
+  ],
+  "peerDependencies": {
+    "next": ">=15",
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "next": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

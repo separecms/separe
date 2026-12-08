@@ -1,0 +1,15 @@
+subject: Approval due tomorrow: Publish review · Demo site
+tag: tasks.approval.reminder
+to: a@example.com
+
+An approval times out tomorrow
+
+The automation “Publish review” in Demo site still waits for a decision. Open Tasks to see what it is about.
+
+Decide by 2026-11-24 10:00 UTC. After that the automation goes on as it was set up to. This is the only reminder.
+
+Open Tasks: https://cms.example.com/admin/p/p1/production/tasks/task_1
+
+--
+You receive this because the approval step names you or your role in Demo site, or nobody else may decide it.
+Turn off approval emails: https://cms.example.com/admin/account/notifications

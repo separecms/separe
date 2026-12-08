@@ -1,0 +1,31 @@
+name: Feature request
+description: An idea for Separe, or something that is harder than it should be.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Look at the [roadmap](https://github.com/separecms/separe/blob/main/docs/roadmap.md) and the open issues first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do and where it gets hard today. A concrete website or workflow helps more than a general wish.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+      description: How it could work. Say how a person would use it in the Studio and how an AI agent would use it over MCP, if you have a view.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do today
+      description: A workaround, another tool, or how Sanity or another CMS handles it.
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who needs it
+      multiple: true
+      options: [Editors, Developers, AI agents, Server operators]

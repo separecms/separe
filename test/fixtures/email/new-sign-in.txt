@@ -1,0 +1,25 @@
+subject: Security notice: New sign-in to your Separe account
+tag: security-notice
+to: a@example.com
+
+New sign-in to your Separe account
+
+There was a new sign-in to your Separe account on cms.example.com from Safari on iOS (phone) in Slovakia. Your account has not signed in from this device before.
+
+If this was you, there is nothing to do. If it was not, change your password now, which signs out your other sessions, and sign out any session you do not know in Account › Sessions.
+
+Review your sessions: https://cms.example.com/admin/account/sessions
+
+Details
+When:                 2026-12-01 14:03:12 UTC
+Account:              a@example.com
+Via:                  Studio
+Sign-in method:       Sign-in link by email and a two-factor code
+New for this account: Device (browser and system)
+Device:               Safari on iOS (phone)
+IP address:           2001:db8:85a3::8a2e:370:7334
+Location:             Slovakia (from the IP address)
+Server:               https://cms.example.com
+
+--
+You receive security notices about sign-ins and changes to your account. They cannot be turned off.

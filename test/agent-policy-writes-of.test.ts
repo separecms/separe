@@ -1,0 +1,37 @@
+// TES-694: "writes:<group>" holds the tools of a group that change something; its read-only tools run without approval.
+// The "Ask before admin changes" preset uses it, so reading instance or organization settings does not wait for a person.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { covers, decide, normalizePolicy, describePolicy, POLICY_PRESETS } from '../src/mcp/policy.ts'
+
+const read = (group: string, name = 'get_x') => ({ name, group, readOnly: true })
+const write = (group: string, name = 'update_x') => ({ name, group, readOnly: false })
+
+test('writes:<group> covers the writes of the group and its subgroups, never the reads', () => {
+  assert.equal(covers('writes:admin', write('admin.members')), true)
+  assert.equal(covers('writes:admin', read('admin.members')), false)
+  assert.equal(covers('writes:instance', write('instance.firewall')), true)
+  assert.equal(covers('writes:instance', read('instance')), false)
+  assert.equal(covers('writes:admin', write('content.write')), false)
+  // A write that also counts as another group is covered through it.
+  assert.equal(covers('writes:content.publish', { name: 'update_assets', group: 'media', readOnly: false, also: ['content.publish'] }), true)
+})
+
+test('"Ask before admin changes": admin, instance and organization reads run, their writes wait', () => {
+  const p = POLICY_PRESETS.admin.policy
+  for (const g of ['admin.tokens', 'admin.audit', 'instance', 'instance.firewall', 'organizations']) {
+    assert.equal(decide(p, read(g)).approval, false, `a read of ${g} runs`)
+    assert.equal(decide(p, write(g)).approval, true, `a write of ${g} waits`)
+  }
+  assert.equal(decide(p, write('ops.copy')).approval, true)
+  assert.equal(decide(p, write('ops.backups', 'restore_snapshot')).approval, true)
+  assert.equal(decide(p, write('content.write')).approval, false)
+})
+
+test('a policy accepts writes:<group> and refuses writes:<tool> and unknown groups', () => {
+  assert.deepEqual(normalizePolicy({ requireApproval: ['writes:admin', 'writes:admin.members', 'writes'] }).requireApproval, ['writes:admin', 'writes:admin.members', 'writes'])
+  assert.throws(() => normalizePolicy({ requireApproval: ['writes:get_settings'] }), /must name a tool group/)
+  assert.throws(() => normalizePolicy({ requireApproval: ['writes:admin.nothing'] }), /unknown tool group|must name a tool group/)
+  assert.throws(() => normalizePolicy({ requireApproval: ['writes:'] }), /not a tool or group name/)
+  assert.equal(describePolicy({ requireApproval: ['writes:admin', 'ops.copy'] }), 'Asks a person before admin changes, ops.copy')
+})

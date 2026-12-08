@@ -1,0 +1,184 @@
+{
+  "version": 1,
+  "defaultSite": "main",
+  "sites": [
+    {
+      "site": "main",
+      "strategy": "prefix-except-default",
+      "trailingSlash": "never",
+      "detectLanguage": false,
+      "defaultLanguage": "en",
+      "primaryOrigin": "http://localhost:3000",
+      "xDefault": "default-language",
+      "languages": [
+        {
+          "id": "en",
+          "tag": "en-US",
+          "nativeName": "English",
+          "title": "English",
+          "prefix": "en",
+          "dir": "ltr",
+          "flag": "us",
+          "origin": "",
+          "isDefault": true,
+          "root": "/"
+        },
+        {
+          "id": "de",
+          "tag": "de-DE",
+          "nativeName": "Deutsch",
+          "title": "German",
+          "prefix": "de",
+          "dir": "ltr",
+          "flag": "de",
+          "origin": "",
+          "isDefault": false,
+          "root": "/de"
+        }
+      ],
+      "archives": {
+        "post": {
+          "en": "/blog",
+          "de": "/de/blog"
+        },
+        "topic": {
+          "en": "/topics",
+          "de": "/de/topics"
+        },
+        "author": {
+          "en": "/authors",
+          "de": "/de/authors"
+        }
+      },
+      "patterns": {
+        "post": {
+          "en": "/blog/{slug}",
+          "de": "/blog/{slug}"
+        },
+        "page": {
+          "en": "/{path}",
+          "de": "/{path}"
+        },
+        "topic": {
+          "en": "/topics/{slug}",
+          "de": "/topics/{slug}"
+        },
+        "author": {
+          "en": "/authors/{slug}",
+          "de": "/authors/{slug}"
+        }
+      },
+      "pathnames": {
+        "/contact": {
+          "en": "/contact",
+          "de": "/kontakt"
+        }
+      },
+      "redirects": [
+        {
+          "id": "rdr_2c257jkys0ywkaqc05p5",
+          "from": "/blog/launch-checklist-2025",
+          "to": "/blog/readable-type-for-long-articles",
+          "status": 301,
+          "match": "exact"
+        },
+        {
+          "id": "rdr_gktbte4jy715dwfckp2a",
+          "from": "/news",
+          "to": "/blog",
+          "status": 301,
+          "match": "exact"
+        }
+      ]
+    },
+    {
+      "site": "blog",
+      "strategy": "prefix-except-default",
+      "trailingSlash": "never",
+      "detectLanguage": false,
+      "defaultLanguage": "en",
+      "primaryOrigin": "http://blog.localhost:3000",
+      "xDefault": "default-language",
+      "languages": [
+        {
+          "id": "en",
+          "tag": "en-US",
+          "nativeName": "English",
+          "title": "English",
+          "prefix": "en",
+          "dir": "ltr",
+          "flag": "us",
+          "origin": "",
+          "isDefault": true,
+          "root": "/"
+        },
+        {
+          "id": "de",
+          "tag": "de-DE",
+          "nativeName": "Deutsch",
+          "title": "German",
+          "prefix": "de",
+          "dir": "ltr",
+          "flag": "de",
+          "origin": "",
+          "isDefault": false,
+          "root": "/de"
+        }
+      ],
+      "archives": {
+        "post": {
+          "en": "/blog",
+          "de": "/de/blog"
+        },
+        "topic": {
+          "en": "/topics",
+          "de": "/de/topics"
+        },
+        "author": {
+          "en": "/authors",
+          "de": "/de/authors"
+        }
+      },
+      "patterns": {
+        "post": {
+          "en": "/blog/{slug}",
+          "de": "/blog/{slug}"
+        },
+        "page": {
+          "en": "/{path}",
+          "de": "/{path}"
+        },
+        "topic": {
+          "en": "/topics/{slug}",
+          "de": "/topics/{slug}"
+        },
+        "author": {
+          "en": "/authors/{slug}",
+          "de": "/authors/{slug}"
+        }
+      },
+      "pathnames": {
+        "/contact": {
+          "en": "/contact",
+          "de": "/kontakt"
+        }
+      },
+      "redirects": [
+        {
+          "id": "rdr_2c257jkys0ywkaqc05p5",
+          "from": "/blog/launch-checklist-2025",
+          "to": "/blog/readable-type-for-long-articles",
+          "status": 301,
+          "match": "exact"
+        },
+        {
+          "id": "rdr_gktbte4jy715dwfckp2a",
+          "from": "/news",
+          "to": "/blog",
+          "status": 301,
+          "match": "exact"
+        }
+      ]
+    }
+  ]
+}

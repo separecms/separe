@@ -1,0 +1,263 @@
+// WS-D: Studio client for agent actions, the review queue, the activity feed, OAuth consent and token governance.
+import { useQuery } from '@tanstack/react-query'
+import { tasksApi } from './tasks' // 0.17 (WS-C)
+import { api, type ProjectApi } from './api'
+import type { CredentialOrigin, Token, TypeScope, ValidationIssue } from './types'
+import type { ClientDetails } from '@/components/client-details/ClientSummary' // TES-700
+
+export type AgentActionName = 'generate' | 'transform' | 'translate' | 'altText' | 'summarize' | 'seo'
+export interface AgentTag { kind: 'token' | 'llm'; tokenId?: string; label?: string; via?: string; client?: string; action?: string; provider?: string; model?: string; userId?: string }
+/**
+ * GET …/agent/status. 0.37 (TES-372/374): per caller. `enabled` (= `canUse`): this person may use AI here now (ai:use,
+ * the project's AI switch, the budget); `available`: the project has a model at all; `reason`: why not
+ * (llm_not_configured, ai_disabled, ai_forbidden, ai_budget_exceeded); `assistant`: the assistant panel's state.
+ */
+export interface AgentStatus {
+  enabled: boolean; provider: string | null; model: string | null; actions: AgentActionName[]; limits: { actionsPerMinute: number }
+  available?: boolean; canUse?: boolean; reason?: string | null; message?: string | null; hint?: string | null
+  assistant?: { enabled: boolean; name: string }
+  /** TES-551 (W-G2): the built-in actions agent; while it is off the AI actions answer ai_agent_disabled. */
+  actionsAgent?: { enabled: boolean; name: string }
+  /** TES-457: whether this person can transcribe audio and video here (the project's Transcription model), else why not. */
+  transcribe?: { canUse: boolean; available: boolean; provider: string | null; model: string | null; reason: string | null; message: string | null; hint: string | null }
+  /** TES-457, TES-549: datasets whose media is not sent to the AI provider (private, while settings.ai.privateMedia is off). */
+  mediaBlockedDatasets?: string[]
+}
+export interface FieldChange { documentId: string; path: string; label: string; before: unknown; after: unknown }
+export interface AgentActionResult {
+  action: AgentActionName
+  dryRun: boolean
+  documentId: string | null
+  documents: { id: string; type: string; created: boolean }[]
+  changes: FieldChange[]
+  proposalId?: string
+  suggestion?: { altText: string; assetId: string }
+  validation: { valid: boolean; errors: ValidationIssue[]; warnings: ValidationIssue[] }
+  model: string
+  provider: string
+  usage: { inputTokens?: number; outputTokens?: number }
+}
+export interface AgentActionRequest {
+  action: AgentActionName
+  type?: string
+  documentId?: string
+  instruction?: string
+  paths?: string[]
+  locale?: string
+  from?: string
+  to?: string[]
+  assetId?: string
+  path?: string
+  dryRun?: boolean
+}
+export interface ReviewItem {
+  id: string; type: string; typeTitle: string; title: string; status: 'draft' | 'changed'; changedFields: string[]; errors: number; warnings: number
+  agent: AgentTag; proposedBy: string; edits: number; humanEdited: boolean; createdAt: string; updatedAt: string; rev: string
+}
+export interface OAuthGrant {
+  id: string; tokenId: string; client: { id: string; name: string; source: 'dcr' | 'metadata'; clientUri: string | null; logoUri: string | null }
+  user: { id: string; email: string; name: string }; permissions: string[]; datasets: string[] | null; rateLimit: number | null; types: TypeScope
+  createdAt: string; lastUsedAt: string | null
+}
+export interface GovernedToken extends Token { rateLimit: number | null; effectiveRateLimit: number | null; oauth: { grantId: string; client: string; user: string } | null; agentPolicy?: AgentPolicy | null }
+
+// ---------------------------------------------------------------- WS-O: agent policies, personal tokens, approvals
+/** Mirrors src/mcp/policy.ts (0.17): the tools that wait for a person. Entries: tool names, group names or "writes". */
+export interface AgentPolicy { requireApproval: string[] }
+export const EMPTY_POLICY: AgentPolicy = { requireApproval: [] }
+export interface ToolGroup { name: string; title: string; description: string }
+export interface PolicyPreset { title: string; description: string; policy: AgentPolicy }
+/** TES-713 (mirrors src/mcp/toolsets.ts toolsetCatalog): a toolset, the one name that selects tools in ?toolsets= and an agent's toolsets. */
+export interface Toolset { name: string; title: string; description: string; plugin?: true }
+/** The special toolsets: the default list and every tool. */
+export const SPECIAL_TOOLSETS: Toolset[] = [{ name: 'core', title: 'Core tools', description: 'The default list: read, write drafts, publish, assets, settings and the HTTP API.' }, { name: 'all', title: 'Every tool', description: 'Every tool the role allows.' }]
+export interface CatalogTool { name: string; title: string; group: string; toolset: string; perm: string; readOnly: boolean; destructive: boolean; confirm: boolean }
+/** TES-446: one organization a user-level credential reaches, with the status of its part there. */
+export interface CredentialOrg {
+  id: string; name: string; slug: string; role: string | null
+  /** active; revoked by the organization's administrators; disabled (the organization turned off personal agent access) */
+  status: 'active' | 'revoked' | 'disabled'
+  projects: string[] | null; projectNames: string[] | null; permissions: string[] | null; revokedAt: string | null; revokedBy: string | null
+}
+export type CredentialScope = 'all' | 'organizations' | 'instance'
+export interface PersonalToken {
+  id: string; kind: 'pat' | 'oauth'; label: string; prefix: string; permissions: string[] | null
+  /** TES-446: every organization of the user (now and later), the chosen ones, or the instance (instance admins). */
+  scope: CredentialScope; organizations: CredentialOrg[]
+  datasets: string[] | null; /** WS-G (TES-206) */ projectDatasets?: Record<string, string[]> | null; /** C15 */ types: TypeScope; policy: AgentPolicy; policySummary: string; rateLimit: number | null
+  createdAt: string; expiresAt: string | null; lastUsedAt: string | null; oauth: { client: string | null } | null
+  /** TES-700: the client of the last use (the client details module) */ lastUsedClient?: ClientDetails | null
+}
+export interface UserGrant {
+  id: string; client: { id: string; name: string; source: 'dcr' | 'metadata'; clientUri: string | null; logoUri: string | null }
+  scope: { kind: 'project'; projectId: string; projectName: string; organizationId: string | null } | { kind: 'user' }
+  tokenId: string | null; personalTokenId: string | null; permissions: string[]; datasets: string[] | null; createdAt: string; lastUsedAt: string | null
+  /** TES-700 */ lastUsedClient?: ClientDetails | null
+}
+export interface AgentAccessOrg { id: string; name: string; slug: string; role: string | null; personalAgentAccess: boolean }
+export interface AgentAccess {
+  tokens: PersonalToken[]; grants: UserGrant[]; projects: { id: string; name: string; archived?: boolean; organizationId: string | null; datasets?: string[] }[]
+  organizations: AgentAccessOrg[]; instanceScope: boolean; mcpUrl: string
+}
+/** TES-446: where a credential reaches: "*" (everything, now and later) or one part per organization. */
+export type OrganizationsInput = '*' | { id: string; projects?: string[] | null; permissions?: string[] | null }[]
+export interface PersonalTokenInput {
+  label?: string; permissions?: string[] | null; organizations?: OrganizationsInput; datasets?: Record<string, string[]> | null; projectDatasets?: Record<string, string[]> | null; types?: Partial<TypeScope>; policy?: AgentPolicy; rateLimit?: number | null; expiresInDays?: number | null
+}
+/** TES-446: an agent connection of a person that reaches an organization (Organization settings › Tokens & connections). */
+export interface OrgAgentConnection {
+  id: string; kind: 'personal_token' | 'oauth' | 'project_grant'; user: { id: string; email: string; name: string | null }; client: string | null; label: string
+  status: 'active' | 'revoked' | 'disabled'; projects: { id: string; name: string }[] | null; permissions: string[] | null
+  createdAt: string; lastUsedAt: string | null; expiresAt: string | null; revokedAt: string | null; revokedBy: string | null
+}
+export const orgAgentApi = {
+  list: (oid: string) => api<{ connections: OrgAgentConnection[]; personalAgentAccess: boolean }>(`/v1/organizations/${encodeURIComponent(oid)}/agent-connections`),
+  revoke: (oid: string, id: string) => api(`/v1/organizations/${encodeURIComponent(oid)}/agent-connections/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  setAllowed: (oid: string, allowed: boolean) => api(`/v1/organizations/${encodeURIComponent(oid)}`, { method: 'PATCH', body: { settings: { personalAgentAccess: allowed } } }),
+}
+/** TES-446: the account connection for coding agents: one MCP server per Separe server, optionally with a default project. */
+export function accountConnection(origin: string, projectId?: string) {
+  const url = `${origin}/mcp${projectId ? `?project=${encodeURIComponent(projectId)}` : ''}`
+  return {
+    url,
+    configure: `npx separe mcp configure --url ${origin}${projectId ? ` --scope project --project ${projectId}` : ''}`,
+    claudeCode: `claude mcp add --transport http${projectId ? ' --scope project' : ''} separe ${url}`,
+    json: JSON.stringify({ mcpServers: { separe: { type: 'http', url } } }, null, 2),
+  }
+}
+export interface ApprovalRequest {
+  id: string; projectId: string | null; credential: { kind: 'token' | 'personal'; id: string; label: string }; userId: string | null; tool: string; args: Record<string, unknown>
+  summary: string; status: 'pending' | 'approved' | 'rejected' | 'failed' | 'cancelled' | 'expired'; result: unknown; decidedBy: string | null; decidedAt: string | null; createdAt: string; expiresAt: string
+  /** TES-450: the caller may not read what the call changes: no arguments or result. */
+  hidden?: boolean
+  /** TES-699: what the call would do, in words (absent when the tool or its credential is gone). */
+  preview?: CallPreview
+}
+/**
+ * TES-694: a held call that waits outside projects: in Server admin › Approvals (scope instance) or in an organization's
+ * Approvals (scope organization). Its people decide it there (src/agent/approvals.ts).
+ */
+export interface OutsideApproval extends ApprovalRequest {
+  scope: 'organization' | 'instance'
+  organizationId: string | null
+  organization: { id: string; name: string } | null
+  /** The Studio page where it is decided. */
+  url: string
+  canDecide: boolean
+}
+/** Where a queue of calls outside projects is: the instance, or one organization. */
+export type ApprovalLevel = { scope: 'instance' } | { scope: 'organization'; organizationId: string }
+const levelPath = (l: ApprovalLevel) => (l.scope === 'instance' ? '/v1/instance/approvals' : `/v1/organizations/${encodeURIComponent(l.organizationId)}/approvals`)
+export const outsideApprovalKeys = { level: (l: ApprovalLevel) => ['outside-approvals', l.scope === 'instance' ? 'instance' : l.organizationId] as const }
+export const outsideApprovalsApi = (l: ApprovalLevel) => ({
+  list: (status: 'open' | 'all') => api<{ approvals: OutsideApproval[]; open: number }>(levelPath(l), { query: { status } }),
+  decide: (id: string, decision: 'approve' | 'reject', comment?: string) => api<{ approval: OutsideApproval }>(`${levelPath(l)}/${encodeURIComponent(id)}/decide`, { body: { decision, ...(comment ? { comment } : {}) } }),
+})
+/** TES-699: the server's preview of a held call (src/agent/call-preview.ts). */
+export interface CallPreview {
+  title: string; about: string; effect: 'read' | 'change' | 'destructive'; external: boolean
+  facts: { name: string; label: string; value: string }[]
+  headline?: string; subject?: { label: string; to?: string[] }; points?: string[]
+}
+
+/** "Ops agent (API token)" style label for an origin. */
+export function originLabel(o?: CredentialOrigin | null): string {
+  if (!o) return 'Unknown'
+  if (o.kind === 'user') return o.label
+  return `${o.client ? `${o.client} · ` : ''}${o.label}`
+}
+
+export const accessKeys = { all: ['agent-access'] as const, groups: ['agent-tool-groups'] as const }
+
+/** Account → Connections (personal agent tokens and connected apps of the signed-in user). */
+export const agentAccessApi = {
+  get: () => api<AgentAccess>('/v1/auth/agent-access'),
+  create: (body: PersonalTokenInput) => api<{ token: PersonalToken; secret: string; mcp: { claudeCode?: string; json?: unknown } & Record<string, unknown> }>('/v1/auth/agent-tokens', { body }),
+  update: (id: string, body: PersonalTokenInput) => api<{ token: PersonalToken }>(`/v1/auth/agent-tokens/${encodeURIComponent(id)}`, { method: 'PATCH', body }),
+  revoke: (id: string) => api(`/v1/auth/agent-tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  disconnect: (id: string) => api(`/v1/auth/agent-grants/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  groups: () => api<{ groups: ToolGroup[]; toolsets: Toolset[]; presets: Record<string, PolicyPreset> }>('/v1/agent/tool-groups'),
+}
+
+/** Human-readable policy summary (same wording as the server's describePolicy). */
+export function describePolicy(p?: AgentPolicy | null): string {
+  if (!p?.requireApproval?.length) return 'Runs every tool its role allows'
+  return `Asks a person before ${p.requireApproval.map((e) => (e === 'writes' ? 'every change' : e === '*' ? 'every tool' : e)).join(', ')}`
+}
+export interface ConsentInfo {
+  client: { id: string; name: string; clientUri: string | null; logoUri: string | null; source: 'dcr' | 'metadata'; verifiedHost: string | null; redirectHost: string; redirectUri: string; registeredAt: string }
+  requested: string[]
+  defaults: string[]
+  resource: string
+  expiresAt: string
+  projects: { id: string; name: string; role: string; organizationId: string; permissions: string[]; datasets: { name: string; visibility: string }[] }[]
+  /** WS-O: one grant may cover several projects or all of them */
+  multiProject?: boolean
+  /** TES-446: the user's organizations (a grant spans them); ones that turned off personal agent access are not grantable. */
+  organizations: AgentAccessOrg[]
+  instanceAdmin?: boolean
+}
+
+export const agentKeys = {
+  status: (pid: string) => ['agent-status', pid] as const,
+  reviews: (pid: string, ds: string) => ['agent-reviews', pid, ds] as const,
+  grants: (pid: string) => ['oauth-grants', pid] as const,
+  tokens: (pid: string) => ['agent-tokens', pid] as const,
+  approvals: (pid: string, status: string) => ['agent-approvals', pid, status] as const,
+  catalog: (pid: string) => ['agent-tool-catalog', pid] as const,
+}
+
+export function agentApi(papi: ProjectApi) {
+  return {
+    status: () => api<AgentStatus>(`${papi.base}/agent/status`),
+    run: (ds: string, req: AgentActionRequest) => api<AgentActionResult>(`${papi.base}/agent/action/${ds}`, { body: req }),
+    apply: (ds: string, proposalId: string) => api<AgentActionResult>(`${papi.base}/agent/action/${ds}`, { body: { apply: proposalId } }),
+    discard: (ds: string, proposalId: string) => api(`${papi.base}/agent/action/${ds}`, { body: { discard: proposalId } }).catch(() => undefined),
+    // 0.17: agent drafts are tasks of the Tasks queue (kind draft_review, ids review:<dataset>:<documentId>).
+    reviews: (ds: string) => tasksApi(papi.pid).list({ kind: ['draft_review'], dataset: ds, limit: 500 }).then((r) => r.tasks.map((t) => t.details as unknown as ReviewItem)),
+    review: async (ds: string, body: { approve?: string[]; reject?: string[] }) => {
+      const t = tasksApi(papi.pid)
+      const results: { id: string; outcome: string; ok: boolean; error?: { message: string } }[] = []
+      for (const [ids, decision, outcome] of [[body.approve ?? [], 'approve', 'approved'], [body.reject ?? [], 'reject', 'rejected']] as const) {
+        if (!ids.length) continue
+        const r = await t.decideMany(ids.map((id) => `review:${ds}:${id}`), decision)
+        for (const x of r.results) results.push({ id: x.id.slice(`review:${ds}:`.length), outcome, ok: x.ok, ...(x.error ? { error: x.error } : {}) })
+      }
+      const items = await t.list({ kind: ['draft_review'], dataset: ds, limit: 500 }).then((r) => r.tasks.map((x) => x.details as unknown as ReviewItem))
+      return { results, items }
+    },
+    grants: () => papi.get<{ grants: OAuthGrant[] }>('/oauth/grants').then((r) => r.grants),
+    revokeGrant: (id: string) => papi.send(`/oauth/grants/${id}`, { method: 'DELETE' }),
+    tokens: () => papi.get<{ tokens: GovernedToken[]; defaults: { tokenRateLimit: number | null; oauthRateLimit: number | null; actionsPerMinute: number } }>('/tokens'),
+    setGovernance: (tokenId: string, patch: { rateLimit?: number | null; types?: Partial<TypeScope> }) => papi.send(`/tokens/${tokenId}`, { method: 'PATCH', body: patch }),
+    setPolicy: (tokenId: string, policy: AgentPolicy | null, proof: { currentPassword?: string; code?: string } = {}) => papi.send(`/tokens/${tokenId}`, { method: 'PATCH', body: { policy, ...proof } }), // TES-596: proof = the step-up
+    /** TES-551: link the token to a custom agent (it acts as the agent), or null to remove the link (an admin token: a step-up). */
+    setAgent: (tokenId: string, agentId: string | null, proof: { currentPassword?: string; code?: string } = {}) => papi.send(`/tokens/${tokenId}`, { method: 'PATCH', body: { agentId, ...proof } }),
+    catalog: () => papi.get<{ groups: ToolGroup[]; toolsets: Toolset[]; presets: Record<string, PolicyPreset>; tools: CatalogTool[] }>('/agent/tools'),
+    // 0.17: tool calls waiting for approval are tasks of the Tasks queue (kind tool_call, ids call:<id>).
+    approvals: (status?: string) => tasksApi(papi.pid).list({ kind: ['tool_call'], status: status === 'pending' ? 'open' : 'all', limit: 200 })
+      .then((r) => ({ approvals: r.tasks.map((t) => t.details as unknown as ApprovalRequest), pending: r.tasks.filter((t) => t.status === 'open').length })),
+    decide: (id: string, verdict: 'approve' | 'reject', reason?: string) => tasksApi(papi.pid).decide(`call:${id}`, verdict, reason ? { comment: reason } : {}).then((t) => {
+      const approval = t.details as unknown as ApprovalRequest
+      const err = t.status === 'failed' ? (approval.result as { error?: { code: string; message: string } } | null)?.error : undefined
+      return { approval, ...(err ? { error: err } : {}) }
+    }),
+  }
+}
+
+export const oauthApi = {
+  request: (id: string) => api<ConsentInfo>(`/v1/oauth/requests/${encodeURIComponent(id)}`),
+  approve: (id: string, body: { projectId?: string; organizations?: OrganizationsInput; permissions: string[]; datasets: string[] | null; projectDatasets?: Record<string, string[]> | null; requireApproval?: boolean }) => api<{ redirectTo: string }>(`/v1/oauth/requests/${encodeURIComponent(id)}/approve`, { body }),
+  deny: (id: string) => api<{ redirectTo: string }>(`/v1/oauth/requests/${encodeURIComponent(id)}/deny`, { body: {} }),
+}
+
+export const useAgentStatus = (papi: ProjectApi, pid: string) =>
+  useQuery({ queryKey: agentKeys.status(pid), queryFn: () => agentApi(papi).status(), staleTime: 5 * 60_000, retry: false })
+
+/** "Claude Code · MCP" style label for an agent tag. */
+export function agentLabel(tag?: AgentTag | null, fallback = 'Agent'): string {
+  if (!tag) return fallback
+  const who = tag.client ?? tag.label ?? (tag.kind === 'llm' ? 'AI assist' : fallback)
+  const via = tag.via === 'mcp' ? 'MCP' : tag.via === 'studio' ? 'Studio' : tag.via === 'api' ? 'API' : ''
+  return via ? `${who} · ${via}` : who
+}

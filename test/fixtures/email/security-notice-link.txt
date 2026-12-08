@@ -1,0 +1,14 @@
+subject: Security notice: Your password was changed
+tag: security-notice
+to: a@example.com
+
+Your password was changed
+
+The password of your Separe account was changed and your other sessions were signed out.
+
+If this was not you, reset your password and contact your administrator.
+
+Review your sessions: https://cms.example.com/admin/account/sessions
+
+--
+You receive security notices about sign-ins and changes to your account. They cannot be turned off.

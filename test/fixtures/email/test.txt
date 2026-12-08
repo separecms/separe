@@ -1,0 +1,12 @@
+subject: Test email from Demo site
+tag: test
+to: a@example.com
+
+Your email settings work
+
+This test was sent for the project “Demo site” through Postmark.
+
+If this arrived in the spam folder, check the SPF, DKIM and DMARC records of the sender domain (Settings › Email › Delivery → Domain check).
+
+--
+Sent from https://cms.example.com.

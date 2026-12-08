@@ -1,0 +1,278 @@
+// TES-551 (M2): the Studio client of custom AI agents, background runs and the kill switches (the agents module;
+// server: src/server/routes/ai-agents.ts, internal/PLAN-0.86.md "Interface"). The built-in agents (assistant, actions)
+// keep their small client in lib/instructions.ts (agentsApi); this one has the full shapes:
+//   agents   GET|POST /v1/projects/:pid/ai/agents, GET|PUT|DELETE …/:id (PUT { enabled } is the switch; dryRun on writes)
+//   runs     GET|POST /v1/projects/:pid/ai/runs, GET …/:id, POST …/:id/cancel, POST …/:id/revert { dryRun, confirm }
+//   events   GET /v1/projects/:pid/ai/runs/:id/events (SSE: welcome, step, run, end; TES-551 M3: the pages stop polling)
+//   pause    GET|PUT /v1/instance/ai/agents/pause, /v1/organizations/:oid/ai/agents/pause, /v1/projects/:pid/ai/agents/pause
+//   templates (TES-551 M6) GET|POST /v1/organizations/:oid/ai/agent-templates, GET|PUT|DELETE …/:id; GET /v1/projects/:pid/ai/agent-templates,
+//            POST /v1/projects/:pid/ai/agents/from-template, POST …/agents/:id/update-from-template
+import { useEffect, useRef } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { api, studioHeaders } from './api'
+import { sseFrames } from './sse'
+import type { BudgetPeriod } from './ai-governance'
+
+export type AgentKind = 'assistant' | 'actions' | 'custom'
+export type Autonomy = 'suggest' | 'approve' | 'auto'
+export type AgentRole = 'viewer' | 'contributor' | 'editor'
+export interface AgentLimits { maxSteps: number; maxToolCalls: number; maxOutputTokens: number; maxRunMinutes: number; maxWritesPerRun: number; runsPerDay: number; maxRunUsd: number; /** TES-551 (M6): delegations per run, 0 to 3 */ maxDelegations: number }
+export interface AgentTools { toolsets: string[]; allow?: string[]; deny?: string[] }
+export interface AgentScope { datasets?: string[]; types?: { read?: string[]; write?: string[] } }
+export interface AgentSpend { period: BudgetPeriod; start: string; resetsAt: string; spentUsd: number; reservedUsd: number; runs: number; limitUsd: number | null; remainingUsd: number | null }
+export interface AgentView {
+  id: string; slug: string; name: string; description: string; icon: string | null; kind: AgentKind; builtin: boolean; enabled: boolean
+  identity: 'delegated' | 'own'; tools: AgentTools; scope: AgentScope; models: unknown[] | null; autonomy: Autonomy; requireApproval: string[]
+  budget: { limitUsd: number; period: BudgetPeriod } | null; limits: AgentLimits; version: number; createdAt: string; updatedAt: string
+  role: AgentRole | null; paused: { code: string; message: string; at: string } | null
+  owner: { kind: string; id: string | null; label: string } | null; credential: { id: string; label: string } | null
+  instructions?: string
+  /** GET …/agents/:id, custom agents: the spend in the budget period. */
+  spend?: AgentSpend
+  /** TES-713, GET …/agents/:id of a custom agent: tools offered to its runs, the cap, and the tools cut beyond it (by name). */
+  toolList?: { offered: number; max: number; leftOut: string[] }
+  /** TES-551 (M6): the organization template it was copied from; locked: its instructions change only from the template. */
+  template?: { templateId: string; organizationId: string; slug: string; version: number; locked: boolean } | null
+}
+/** TES-551 (M6): an organization's agent template. */
+export interface AgentTemplate {
+  id: string; organizationId: string; slug: string; name: string; description: string; icon: string | null; role: AgentRole; tools: AgentTools; autonomy: Autonomy
+  requireApproval: string[]; budget: { limitUsd: number; period: BudgetPeriod } | null; limits: AgentLimits; instructions: string; instructionsLocked: boolean
+  version: number; createdAt: string; updatedAt: string; copies?: number
+}
+export type AgentTemplateInput = Partial<Pick<AgentTemplate, 'slug' | 'name' | 'description' | 'role' | 'tools' | 'autonomy' | 'instructions' | 'instructionsLocked'>>
+export type PauseLevel = 'instance' | 'organization' | 'project'
+export interface PauseState { level: PauseLevel; id: string | null; paused: boolean; by: string | null; at: string | null; stoppedRuns?: number; levels?: PauseState[] }
+export interface AgentList { agents: AgentView[]; module: { agents: boolean }; paused: PauseState | null }
+/** What a create or update sends (slug only on create). */
+export interface AgentInput {
+  slug?: string; name: string; description: string; enabled: boolean; role: AgentRole; instructions: string
+  tools: AgentTools; scope: AgentScope; autonomy: Autonomy; requireApproval: string[]
+  budget: { limitUsd: number; period: BudgetPeriod } | null; limits: AgentLimits
+}
+
+export type RunStatus = 'queued' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out'
+export type RunTrigger = 'studio' | 'mcp' | 'api' | 'automation' | 'schedule'
+export interface RunListItem {
+  id: string; projectId: string; dataset: string | null; agentId: string | null; agent: { id: string; slug: string; name: string; kind: AgentKind } | null
+  trigger: RunTrigger; starter: string; status: RunStatus; waiting: { kind: string; id: string } | null; tainted: boolean
+  steps: number; toolCalls: number; tokensIn: number; tokensOut: number; tokensCached: number; costUsd: number; budgetUsd: number | null; reservedUsd: number
+  writes: number; activeMs: number; dryRun: boolean; attempts: number; error: { code: string; message: string; hint?: string } | null
+  createdAt: string; startedAt: string | null; finishedAt: string | null; background: boolean; automationRunId?: string | null; threadId?: string | null
+  /** TES-551 (M6): a run another agent delegated to: its parent, the top-level run and its depth (0 for a top-level run). */
+  parentRunId?: string | null; rootRunId?: string | null; depth?: number
+}
+export interface RunResult { answer?: string; proposals?: string[]; writes?: number; toolCalls?: number; model?: string | null; delegations?: { runId: string; agentId: string | null; status: RunStatus; costUsd: number }[]; treeCostUsd?: number }
+export interface RunDetailRun extends RunListItem { task: string; input: unknown; result: RunResult | null; autonomy: Autonomy }
+export interface RunStepRow {
+  runId: string; seq: number; kind: 'model' | 'tool' | 'approval' | 'proposal' | 'compaction' | 'note'; name: string
+  status: 'running' | 'ok' | 'error' | 'skipped' | 'held'; callId: string | null; argsSummary: string | null; resultChars: number | null; error: string | null
+  startedAt: string; finishedAt: string | null
+}
+export interface RunApprovalRow {
+  id: string; tool: string; args: unknown; reason: string; summary?: string; status: 'pending' | 'approved' | 'rejected' | 'used' | 'expired' | 'cancelled'
+  comment: string | null; decidedBy: string | null; decidedAt: string | null; expiresAt: string; createdAt?: string; taskId: string
+}
+export interface RunWriteRow { dataset: string; documentId: string; type: string | null; lastRev: string | null; firstTx: string; lastTx: string; writes: number; created: boolean }
+export interface RunChild extends RunListItem { treeCostUsd: number }
+export interface RunDetail { run: RunDetailRun; steps: RunStepRow[]; approvals?: RunApprovalRow[]; writes?: RunWriteRow[]; children?: RunChild[]; tree?: { rootRunId: string; depth: number; treeCostUsd: number; runs: number } }
+export type RevertAction = 'restore' | 'delete' | 'conflict' | 'needs_confirm' | 'skipped'
+export interface RevertPlan {
+  runId: string; dryRun: boolean
+  documents: { dataset: string; documentId: string; type: string | null; action: RevertAction; reason?: string; runId?: string }[]
+  summary: { restore: number; delete: number; conflict: number; needsConfirm: number; skipped: number }
+  transactions?: unknown[]
+  /** TES-551 (M6): the runs it covers (the run and the runs below it) */
+  runs?: string[]
+}
+export interface RunQuery { agent?: string; status?: string; trigger?: string; kind?: 'background' | 'assistant'; /** TES-551 (M6): a top-level run and every run below it */ tree?: string }
+export interface StartRunInput { agent: string; task: string; dataset?: string; dryRun?: boolean; budgetUsd?: number }
+
+const enc = encodeURIComponent
+const base = (pid: string) => `/v1/projects/${enc(pid)}/ai`
+
+export const aiAgentKeys = {
+  /** Under instructionKeys.agents(pid) = ['ai-agents', pid]: invalidating that refreshes these too. */
+  list: (pid: string) => ['ai-agents', pid, 'full'] as const,
+  one: (pid: string, id: string) => ['ai-agents', pid, 'one', id] as const,
+  pause: (pid: string) => ['ai-agents', pid, 'pause'] as const,
+  runs: (pid: string) => ['ai-runs', pid] as const,
+  run: (pid: string, id: string) => ['ai-runs', pid, 'one', id] as const,
+}
+
+export const customAgentsApi = (pid: string) => ({
+  list: () => api<AgentList>(`${base(pid)}/agents`),
+  get: (id: string) => api<{ agent: AgentView }>(`${base(pid)}/agents/${enc(id)}`).then((r) => r.agent),
+  create: (body: AgentInput, dryRun = false) => api<{ agent: AgentView; created: boolean; dryRun?: true }>(`${base(pid)}/agents`, { method: 'POST', body: { ...body, ...(dryRun ? { dryRun: true } : {}) } }),
+  update: (id: string, body: Partial<AgentInput>, dryRun = false) => api<{ agent: AgentView; changed: string[]; dryRun?: true }>(`${base(pid)}/agents/${enc(id)}`, { method: 'PUT', body: { ...body, ...(dryRun ? { dryRun: true } : {}) } }),
+  remove: (id: string) => api<{ deleted: boolean }>(`${base(pid)}/agents/${enc(id)}`, { method: 'DELETE' }),
+  setEnabled: (id: string, enabled: boolean) => api<{ agent: AgentView }>(`${base(pid)}/agents/${enc(id)}`, { method: 'PUT', body: { enabled } }),
+  pause: () => api<PauseState>(`${base(pid)}/agents/pause`),
+  setPaused: (paused: boolean) => api<PauseState>(`${base(pid)}/agents/pause`, { method: 'PUT', body: { paused } }),
+})
+
+export const agentTemplatesApi = {
+  org: (oid: string) => {
+    const b = `/v1/organizations/${enc(oid)}/ai/agent-templates`
+    return {
+      list: () => api<{ templates: AgentTemplate[] }>(b).then((r) => r.templates),
+      create: (body: AgentTemplateInput) => api<{ template: AgentTemplate }>(b, { method: 'POST', body }).then((r) => r.template),
+      update: (id: string, body: AgentTemplateInput) => api<{ template: AgentTemplate; changed: boolean }>(`${b}/${enc(id)}`, { method: 'PUT', body }).then((r) => r.template),
+      remove: (id: string) => api<{ deleted: boolean; copies: number }>(`${b}/${enc(id)}`, { method: 'DELETE' }),
+    }
+  },
+  project: (pid: string) => ({
+    list: () => api<{ templates: AgentTemplate[] }>(`${base(pid)}/agent-templates`).then((r) => r.templates),
+    copy: (body: { template: string; slug?: string; name?: string; enabled?: boolean }) => api<{ agent: AgentView }>(`${base(pid)}/agents/from-template`, { method: 'POST', body }).then((r) => r.agent),
+    update: (agent: string, dryRun = false) => api<{ from: number; to: number; instructionsChanged: boolean; locked: boolean; changed: boolean; agent?: AgentView }>(`${base(pid)}/agents/${enc(agent)}/update-from-template`, { method: 'POST', body: dryRun ? { dryRun: true } : {} }),
+  }),
+}
+/** TES-551 (M6): a workflow recipe (GET /v1/projects/:pid/ai/recipes) and what installing it did. */
+export interface Recipe {
+  id: string; title: string; description: string; steps: string[]
+  agents: { slug: string; name: string; role: AgentRole; description: string; exists: boolean }[]
+  automation: { id: string; title: string; exists: boolean } | null
+}
+export interface RecipeInstall { recipe: string; installed: boolean; dryRun?: boolean; agents: { slug: string; status: 'created' | 'exists' }[]; automation: { id: string; status: 'created' | 'exists' } | null; next: string[] }
+export const recipesApi = (pid: string) => ({
+  list: () => api<{ recipes: Recipe[] }>(`${base(pid)}/recipes`).then((r) => r.recipes),
+  install: (id: string, dryRun = false) => api<RecipeInstall>(`${base(pid)}/recipes/${enc(id)}/install`, { method: 'POST', body: dryRun ? { dryRun: true } : {} }),
+})
+export const agentTemplateKeys = { org: (oid: string) => ['ai-agent-templates', 'org', oid] as const, project: (pid: string) => ['ai-agent-templates', 'project', pid] as const }
+
+export const aiRunsApi = (pid: string) => ({
+  list: (q: RunQuery = {}) => api<{ runs: RunListItem[] }>(`${base(pid)}/runs`, { query: { ...q } }).then((r) => r.runs),
+  get: (id: string) => api<RunDetail>(`${base(pid)}/runs/${enc(id)}`),
+  start: (body: StartRunInput) => api<{ run: RunListItem }>(`${base(pid)}/runs`, { method: 'POST', body }).then((r) => r.run),
+  cancel: (id: string) => api<{ run: RunListItem }>(`${base(pid)}/runs/${enc(id)}/cancel`, { method: 'POST', body: {} }).then((r) => r.run),
+  revert: (id: string, o: { dryRun?: boolean; confirm?: boolean }) => api<RevertPlan>(`${base(pid)}/runs/${enc(id)}/revert`, { method: 'POST', body: o }),
+})
+
+/** The kill switch of the instance or an organization (the project's is customAgentsApi().pause). */
+export const pauseApi = (level: 'instance' | { oid: string }) => {
+  const path = level === 'instance' ? '/v1/instance/ai/agents/pause' : `/v1/organizations/${enc(level.oid)}/ai/agents/pause`
+  return { get: () => api<PauseState>(path), set: (paused: boolean) => api<PauseState>(path, { method: 'PUT', body: { paused } }) }
+}
+export const pauseKey = (level: 'instance' | { oid: string }) => ['ai-agents-pause', level === 'instance' ? 'instance' : level.oid] as const
+
+export const useAgentList = (pid: string, enabled = true) => useQuery({ queryKey: aiAgentKeys.list(pid), queryFn: () => customAgentsApi(pid).list(), enabled, retry: false, staleTime: 10_000 })
+
+// ------------------------------------------------------------------------------------------------ labels
+export const ROLE_LABEL: Record<AgentRole, string> = { viewer: 'Viewer', contributor: 'Contributor', editor: 'Editor' }
+export const ROLE_HINT: Record<AgentRole, string> = {
+  viewer: 'Reads content. Writes nothing.',
+  contributor: 'Writes drafts and uploads media. Never publishes.',
+  editor: 'Also publishes. Needed for autonomy Auto.',
+}
+export const AUTONOMY_LABEL: Record<Autonomy, string> = { suggest: 'Suggest', approve: 'Approve', auto: 'Auto' }
+export const AUTONOMY_HINT: Record<Autonomy, string> = {
+  suggest: 'Only proposes changes. A person applies each one in Tasks.',
+  approve: 'Writes drafts. The tools listed under "Ask a person first" wait in Tasks.',
+  auto: 'Acts within its role, budget and limits. The fixed floor and the ask-first list still wait for a person.',
+}
+export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
+  queued: 'Queued', running: 'Running', waiting: 'Waiting', succeeded: 'Succeeded', failed: 'Failed', cancelled: 'Cancelled', timed_out: 'Timed out',
+}
+export const RUN_TRIGGER_LABEL: Record<RunTrigger, string> = { studio: 'Studio', mcp: 'MCP', api: 'API', automation: 'Automation', schedule: 'Schedule' }
+export const ACTIVE_STATUSES: RunStatus[] = ['queued', 'running', 'waiting']
+export const isActive = (s: RunStatus) => ACTIVE_STATUSES.includes(s)
+export const LIMIT_FIELDS: { key: keyof AgentLimits; label: string; hint: string; min: number; max: number; step?: number; money?: boolean }[] = [
+  { key: 'maxSteps', label: 'Model calls per run', hint: '1 to 50', min: 1, max: 50 },
+  { key: 'maxToolCalls', label: 'Tool calls per run', hint: '1 to 200', min: 1, max: 200 },
+  { key: 'maxOutputTokens', label: 'Output tokens per call', hint: '256 to 32,000', min: 256, max: 32_000 },
+  { key: 'maxRunMinutes', label: 'Minutes per run', hint: 'Working time, 1 to 120', min: 1, max: 120 },
+  { key: 'maxWritesPerRun', label: 'Writes per run', hint: '0 to 500', min: 0, max: 500 },
+  { key: 'runsPerDay', label: 'Runs per day', hint: '1 to 1,000', min: 1, max: 1000 },
+  { key: 'maxRunUsd', label: 'Cost per run (USD)', hint: '0.01 to 100', min: 0.01, max: 100, step: 0.01, money: true },
+  { key: 'maxDelegations', label: 'Delegations per run', hint: 'Tasks it may hand to other agents, 0 to 3 (0: never)', min: 0, max: 3 },
+]
+/** What a new agent starts with (the server's CUSTOM_LIMITS, DEFAULT_REQUIRE_APPROVAL and DEFAULT_AGENT_BUDGET). */
+export const DEFAULT_LIMITS: AgentLimits = { maxSteps: 10, maxToolCalls: 30, maxOutputTokens: 4096, maxRunMinutes: 10, maxWritesPerRun: 20, runsPerDay: 20, maxRunUsd: 0.5, maxDelegations: 3 }
+export const DEFAULT_REQUIRE_APPROVAL = ['content.publish', 'admin', 'media', 'automations']
+/** Why a held call waits: the fixed floor's reasons, or the agent's own list ("policy"). */
+export const HOLD_REASON: Record<string, string> = {
+  policy: 'The agent’s “Ask a person first” list covers this tool',
+  delete: 'Deleting always waits for a person',
+  admin: 'Project administration always waits for a person',
+  people: 'Changing members and roles always waits for a person',
+  tokens: 'Changing tokens always waits for a person',
+  agents: 'Changing agents always waits for a person',
+  snapshots: 'Restoring snapshots always waits for a person',
+  copy: 'Copying to another server always waits for a person',
+  organization: 'Organization settings always wait for a person',
+  instance: 'Server settings always wait for a person',
+  ai: 'Changing AI instructions and settings always waits for a person',
+  egress_after_untrusted: 'Sending data out or publishing after reading untrusted input always waits for a person',
+  exposes_private: 'Making a private file public (a form upload or comment attachment copied to the library) always waits for a person', // TES-587
+}
+/** "user:usr_…" → a short label (people's names come from the member list when given). */
+export function starterLabel(key: string, members?: Map<string, string>): string {
+  const [kind, id] = key.includes(':') ? key.split(/:(.*)/s) : ['user', key]
+  if (kind === 'user') return members?.get(id) ?? 'A person'
+  if (kind === 'token') return 'An API token'
+  if (kind === 'personal') return 'A personal agent token'
+  if (kind === 'automation') return 'An automation'
+  return key
+}
+export const fmtDuration = (ms: number | null | undefined) => {
+  if (ms === null || ms === undefined) return '–'
+  if (ms < 1000) return `${ms} ms`
+  const s = Math.round(ms / 100) / 10
+  if (s < 60) return `${s} s`
+  const m = Math.floor(s / 60)
+  return `${m} min ${Math.round(s - m * 60)} s`
+}
+
+/** TES-551 (M2 leftover): one event of GET …/ai/runs/:id/events. */
+export type RunEvent =
+  | { type: 'welcome'; run: RunListItem }
+  | { type: 'step'; step: { seq: number; kind: string; name: string; status: string; finishedAt: string | null } }
+  | { type: 'run'; run: RunListItem }
+  | { type: 'end'; status: string }
+  | { type: 'reconnect' | 'goaway' | 'ping'; reason?: string }
+
+/**
+ * Follow a run's events until it ends (or `signal` aborts). A dropped stream (or the server's `reconnect`) comes back
+ * after a pause with Last-Event-ID, so no step is missed; `goaway` (access gone) and HTTP errors stop it.
+ */
+export async function followRun(pid: string, runId: string, onEvent: (e: RunEvent) => void, signal: AbortSignal): Promise<void> {
+  const path = `${base(pid)}/runs/${enc(runId)}/events`
+  let last: string | null = null
+  for (let attempt = 0; !signal.aborted && attempt < 50; attempt++) {
+    let ended = false
+    try {
+      const res: Response = await fetch(path, { credentials: 'same-origin', signal, headers: { ...studioHeaders(path, 'studio.ai.run.events', true), accept: 'text/event-stream', ...(last ? { 'last-event-id': last } : {}) } })
+      if (!res.ok || !res.body) return
+      for await (const f of sseFrames(res.body)) {
+        if (f.id) last = f.id
+        if (!f.event) continue
+        let e: RunEvent
+        try { e = { ...JSON.parse(f.data), type: f.event } as RunEvent } catch { continue }
+        onEvent(e)
+        if (e.type === 'end' || e.type === 'goaway') ended = true
+      }
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return
+    }
+    if (ended || signal.aborted) return
+    await new Promise((r) => setTimeout(r, Math.min(30_000, 1_000 * 2 ** Math.min(attempt, 5))))
+  }
+}
+
+/**
+ * TES-551: call `onChange` (debounced) whenever one of these runs moves (a step, its status, its end). The runs page and
+ * a run's page refetch on it instead of polling. At most 5 runs are followed at once.
+ */
+export function useRunEvents(pid: string, runIds: string[], onChange: () => void) {
+  const cb = useRef(onChange)
+  cb.current = onChange
+  const key = [...new Set(runIds)].slice(0, 5).sort().join(',')
+  useEffect(() => {
+    if (!key) return
+    const ctrl = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const changed = () => { if (!timer) timer = setTimeout(() => { timer = null; cb.current() }, 300) }
+    for (const id of key.split(',')) void followRun(pid, id, (e) => { if (e.type === 'step' || e.type === 'run' || e.type === 'end') changed() }, ctrl.signal)
+    return () => { ctrl.abort(); if (timer) clearTimeout(timer) }
+  }, [pid, key])
+}

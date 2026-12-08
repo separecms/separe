@@ -1,0 +1,49 @@
+{
+  "manifestVersion": 1,
+  "name": "blocks-kit",
+  "title": "Blocks kit",
+  "description": "A call-to-action block for rich text and a pricing table section for page builders, with their own Studio previews and React components for the website.",
+  "version": "1.0.0",
+  "author": "Jan Horecny",
+  "license": "MIT",
+  "icon": "./icon.svg",
+  "builtin": false,
+  "compatibility": {
+    "separe": ">=0.83.0 <1.0.0",
+    "pluginApi": 2,
+    "node": ">=24"
+  },
+  "category": "editing",
+  "keywords": [
+    "blocks",
+    "page builder",
+    "sections",
+    "pricing",
+    "call to action",
+    "example"
+  ],
+  "extensionPoints": [
+    "schemaTypes",
+    "skills",
+    "studio",
+    "studio.portableTextBlocks",
+    "studio.arrayItemPreviews"
+  ],
+  "provides": {
+    "schemaTypes": ["kitCallToAction", "kitPricingTable"],
+    "skills": ["blocks-kit"],
+    "studio": { "portableTextBlocks": ["kitCallToAction"], "arrayItemPreviews": ["kitPricingTable", "kitCallToAction"] }
+  },
+  "permissions": [],
+  "network": { "outbound": false },
+  "about": {
+    "summary": "Adds two ready-made pieces of content: a call to action editors can drop into any text, and a pricing table for landing pages, each with a preview that looks like the result.",
+    "results": [
+      "Call to action under Insert in rich-text fields that list it",
+      "Pricing table under Add section in page builders that list it, with two layouts and presets",
+      "Previews in the editor that look like the website",
+      "React components that render both on the website"
+    ],
+    "project": "nothing to set. Choose the fields that offer the blocks below, under Blocks and sections."
+  }
+}

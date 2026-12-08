@@ -1,0 +1,17 @@
+subject: Webhook failing for a day · Demo site
+tag: webhooks.failing
+to: a@example.com
+
+“Search index” keeps failing
+
+The webhook “Search index” of Demo site (dataset staging) has failed since 2026-11-19 07:12 UTC: 50 attempts in a row.
+
+Separe turned it off after 50 failures: its deliveries wait until someone fixes the receiver and switches it on again.
+
+Nothing more is sent about it until a delivery works again.
+
+Open the deliveries: https://cms.example.com/admin/p/p1/staging/settings/api/webhooks?hook=whk_2
+
+--
+You receive this because you administer Demo site.
+Turn off webhook emails: https://cms.example.com/admin/account/notifications

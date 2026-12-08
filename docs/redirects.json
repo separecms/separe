@@ -1,0 +1,18 @@
+{
+  "self-hosting/automations.md": "guides/automations.md",
+  "self-hosting/ai.md": "guides/ai.md",
+  "self-hosting/analytics.md#filters": "reference/http-api/activity-and-analytics.md#filters",
+  "self-hosting/analytics.md#what-a-response-says-it-answered": "reference/http-api/activity-and-analytics.md#what-a-response-says-it-answered",
+  "self-hosting/analytics.md#paging": "reference/http-api/activity-and-analytics.md#paging",
+  "self-hosting/analytics.md#grouping-and-facets": "reference/http-api/activity-and-analytics.md#grouping-and-facets",
+  "self-hosting/analytics.md#live": "reference/http-api/activity-and-analytics.md#live",
+  "self-hosting/analytics.md#usage": "reference/http-api/activity-and-analytics.md#usage",
+  "self-hosting/analytics.md#export": "reference/http-api/activity-and-analytics.md#export",
+  "self-hosting/install-and-configure.md#create-a-project-from-the-command-line": "guides/projects.md#create-a-project-from-the-command-line",
+  "self-hosting/install-and-configure.md#create-a-project-over-the-api": "guides/projects.md#create-a-project-over-the-api",
+  "self-hosting/install-and-configure.md#let-an-agent-create-the-project": "guides/projects.md#let-an-agent-create-the-project",
+  "self-hosting/install-and-configure.md#the-default-organization": "guides/projects.md#the-default-organization",
+  "self-hosting/install-and-configure.md#projects-home": "guides/projects.md#projects-home",
+  "self-hosting/install-and-configure.md#getting-started-checklist": "guides/projects.md#getting-started-checklist",
+  "self-hosting/install-and-configure.md#the-checklist-for-scripts-and-agents": "guides/projects.md#the-checklist-for-scripts-and-agents"
+}

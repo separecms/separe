@@ -1,0 +1,15 @@
+subject: SEO & content reviewer failed · Demo site
+tag: agents.run
+to: a@example.com
+
+An agent run stopped
+
+The AI agent “SEO & content reviewer” in Demo site stopped before it finished: The run spent its budget (0.5100 of 0.50 USD)
+
+The run page shows each step, its cost and what it changed; a run can be undone there.
+
+Open the run: https://cms.example.com/admin/p/p1/production/ai/runs/run_1
+
+--
+You receive this because you started this agent run in Demo site.
+Acme Ltd · 1 Main Street · Bratislava

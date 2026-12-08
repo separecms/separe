@@ -1,0 +1,27 @@
+subject: Security notice: Claude Code was connected to your account and can administer
+tag: security-notice
+to: a@example.com
+
+Claude Code was connected to your account and can administer
+
+Claude Code was connected to your Separe account with OAuth and can administer. It acts as you until it expires or is revoked.
+
+If this was not you, change your password: that signs out every session and revokes your agent tokens and connected apps.
+
+Review your connections: https://cms.example.com/admin/account/connections
+
+Details
+When:           2026-12-01 15:03:12 Europe/Bratislava (2026-12-01 14:03:12 UTC)
+Account:        a@example.com
+Done by:        a@example.com
+Via:            Studio
+App:            Claude Code, OAuth connection
+Reach:          The whole server (instance scope); your own permissions
+Can administer: Yes
+Device:         Chrome on macOS
+IP address:     203.0.113.7
+Location:       Slovakia (from the IP address)
+Server:         https://cms.example.com
+
+--
+You receive security notices about sign-ins and changes to your account. They cannot be turned off.

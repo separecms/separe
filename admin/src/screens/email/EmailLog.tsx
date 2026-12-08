@@ -1,0 +1,142 @@
+// WS-N: the email log and dev inbox: filters and a list that works at 375 px. 2026-11-16: a row opens the message on its
+// own page (./EmailMessagePage, …/email/log/<message-id>); the filters and the page stay in the address.
+import { useEffect, useMemo, useState } from 'react'
+import { useLocation, useSearchParams } from 'react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Image as ImageIcon, Inbox, Mail, RefreshCw, Send } from 'lucide-react'
+import { useProject } from '@/lib/project'
+import { useAuth } from '@/lib/auth'
+import { emailApi, emailKeys, useEmailSettings, providerLabel, STATUS_META, SOURCE_LABEL, type EmailMessage, type EmailStatus } from '@/lib/email'
+import { detailHref } from '@/lib/detail-pages'
+import { Button } from '@/components/ui/button'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { EmptyState } from '@/components/app/common'
+import { useTableState, type Column } from '@/components/app/data-table'
+import { LogList } from '@/components/app/LogList' // TES-517 (B14)
+import { cn } from '@/lib/utils'
+import { TimeAgo } from '@/components/app/TimeAgo'
+import { ToneBadge } from '@/components/app/ToneBadge'
+import { SearchField } from '@/components/app/SearchField'
+
+export function EmailStatusBadge({ status, className }: { status: EmailStatus; className?: string }) {
+  const m = STATUS_META[status] ?? { label: status, tone: 'violet' }
+  return <ToneBadge tone={m.tone} className={cn('shrink-0 font-medium', className)}>{m.label}</ToneBadge>
+}
+
+type Scope = 'project' | 'instance'
+
+/** onConfigure: open the Delivery tab. */
+export function EmailLog({ onConfigure }: { onConfigure?: () => void }) {
+  const p = useProject()
+  const { me } = useAuth()
+  const qc = useQueryClient()
+  const [params, setParams] = useSearchParams()
+  const isInstanceAdmin = !!me?.user.isInstanceAdmin
+  const scope: Scope = isInstanceAdmin && params.get('scope') === 'instance' ? 'instance' : 'project'
+  const status = params.get('status') ?? ''
+  const source = params.get('source') ?? ''
+  const [q, setQ] = useState(params.get('q') ?? '')
+  const set = (k: string, v: string | null) => setParams((cur) => { const n = new URLSearchParams(cur); if (v) n.set(k, v); else n.delete(k); return n }, { replace: true })
+  useEffect(() => { const t = setTimeout(() => { if ((params.get('q') ?? '') !== q) set('q', q || null) }, 300); return () => clearTimeout(t) }, [q])
+  const filter = useMemo(() => ({ status, source, q: params.get('q') ?? '', runId: params.get('runId') ?? '', documentId: params.get('documentId') ?? '' }), [params])
+  const settings = useEmailSettings(p.pid)
+  // TES-364: server paging, page and page size in the URL (newest first).
+  const t = useTableState({ defaultSort: 'time', resetOn: [scope, filter] })
+  const list = useQuery({
+    queryKey: [...emailKeys.log(p.pid, scope, filter), t.query],
+    queryFn: () => emailApi(p.pid).log(scope, { ...Object.fromEntries(Object.entries(filter).filter(([, v]) => v)), page: String(t.page), pageSize: String(t.pageSize), sort: t.sort, order: t.order }),
+    placeholderData: (prev) => prev,
+    refetchInterval: 15_000,
+  })
+  const counts = list.data?.counts ?? {}
+  const capture = settings.data?.effective.provider === 'capture'
+  const filtered = !!(status || source || filter.q || filter.runId || filter.documentId)
+  const { search } = useLocation()
+  const hrefOf = (id: string) => detailHref(p.to('email', 'log'), id, search)
+
+  const columns: Column<EmailMessage>[] = [
+    { id: 'email', header: 'Email', primary: true, className: 'w-full max-w-0', cell: (m) => (
+      <div className="min-w-0 space-y-1 py-0.5">
+        <div className="flex min-w-0 items-center gap-2"><EmailStatusBadge status={m.status} className="h-5 text-[10px]" /><span className="truncate text-sm font-medium">{m.subject}</span></div>
+        <div className="max-w-full truncate text-xs text-muted-foreground">to {m.to.join(', ')}{m.originalTo ? ` (meant for ${m.originalTo.join(', ')})` : ''}</div>
+        {m.error && m.status !== 'suppressed' && <div className="truncate text-xs text-destructive">{m.error.message}</div>}
+      </div>
+    ) },
+    { id: 'source', header: 'Source', showFrom: 'lg', className: 'whitespace-nowrap text-muted-foreground', cell: (m) => SOURCE_LABEL[m.source] ?? m.source },
+    { id: 'provider', header: 'Provider', showFrom: '2xl', className: 'whitespace-nowrap text-muted-foreground', cell: (m) => providerLabel(m.provider) },
+    { id: 'time', header: 'Sent', sortable: true, align: 'right', width: '7rem', className: 'whitespace-nowrap text-muted-foreground', cell: (m) => <TimeAgo date={m.createdAt} /> },
+  ]
+  const days = settings.data?.settings.log.retentionDays
+  return (
+    <div className="space-y-4" data-testid="email-log">
+      {capture && scope === 'project' && (
+        <Alert className="border-violet-500/30 bg-violet-500/5">
+          <Inbox className="text-violet-600 dark:text-violet-300" />
+          <AlertTitle>Dev inbox</AlertTitle>
+          <AlertDescription>Emails stay here and are not delivered. Open one to see it as the recipient would. {onConfigure ? <>Before going live, choose a provider in <button type="button" className="underline underline-offset-2" onClick={onConfigure}>Delivery</button>.</> : <>Before going live, an instance admin sets up the server's email.</>}</AlertDescription>
+        </Alert>
+      )}
+      <LogList testId="email-list" label="Emails" columns={columns} rows={list.data?.messages} total={list.data?.total} rowKey={(m) => m.id} state={t} itemLabel="emails" maxHeight={null} pageKeys
+        loading={list.isLoading} fetching={list.isFetching && !list.isLoading} error={list.error} onRetry={() => list.refetch()}
+        rowHref={(m) => hrefOf(m.id)} rowLabel={(m) => `${m.subject}, to ${m.to.join(', ')}, ${STATUS_META[m.status]?.label ?? m.status}`} rowProps={(m) => ({ 'data-email': m.id })}
+        retention={scope === 'project' && days ? { kept: `${days} day${days === 1 ? '' : 's'}`, to: p.can('admin') ? p.to('settings', 'retention') : null } : undefined}
+        toolbar={<>
+          <SearchField className="min-w-0 flex-1 basis-56" value={q} onChange={(e) => setQ(e.target.value)} placeholder={scope === 'instance' || p.can('admin') ? 'Search subject or recipient' : 'Search subject or tag'} aria-label="Search emails" />
+          <Select value={status || 'all'} onValueChange={(v) => set('status', v === 'all' ? null : v)}>
+            <SelectTrigger size="sm" className="w-[10.5rem]" aria-label="Status"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All statuses</SelectItem>
+              {(Object.keys(STATUS_META) as EmailStatus[]).map((s) => <SelectItem key={s} value={s}>{STATUS_META[s].label}{counts[s] ? ` (${counts[s]})` : ''}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Select value={source || 'all'} onValueChange={(v) => set('source', v === 'all' ? null : v)}>
+            <SelectTrigger size="sm" className="w-[10.5rem]" aria-label="Source"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All sources</SelectItem>
+              {Object.entries(SOURCE_LABEL).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          {isInstanceAdmin && (
+            <Select value={scope} onValueChange={(v) => set('scope', v === 'instance' ? 'instance' : null)}>
+              <SelectTrigger size="sm" className="w-[11.5rem]" aria-label="Scope"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="project">This project</SelectItem>
+                <SelectItem value="instance">Account emails (server)</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+          <Button variant="ghost" size="sm" onClick={() => qc.invalidateQueries({ queryKey: emailKeys.all(p.pid) })} aria-label="Refresh" disabled={list.isFetching}>
+            <RefreshCw className={cn(list.isFetching && 'animate-spin')} /><span className="hidden sm:inline">Refresh</span>
+          </Button>
+        </>}
+        notice={(filter.runId || filter.documentId) ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            Showing emails of {filter.runId ? <>automation run <code className="text-xs">{filter.runId}</code></> : <>submission <code className="text-xs">{filter.documentId}</code></>}
+            <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setParams((cur) => { const n = new URLSearchParams(cur); n.delete('runId'); n.delete('documentId'); return n }, { replace: true })}>Show all</Button>
+          </div>
+        ) : undefined}
+        empty={(
+          <EmptyState icon={Mail} title={filtered ? 'No emails match these filters' : 'No emails yet'}
+            action={!filtered && scope === 'project' && p.can('email:manage') && onConfigure && <Button onClick={onConfigure}><Send />Send a test email</Button>}>
+            {filtered ? 'Clear a filter to see more.' : 'Emails from automations, forms and alerts appear here, with their status and delivery events.'}
+          </EmptyState>
+        )} />
+    </div>
+  )
+}
+
+/** HTML in a sandboxed iframe: no scripts, no forms, no navigation; remote images only on request (tracking pixels). */
+export function Preview({ html }: { html: string }) {
+  const [images, setImages] = useState(false)
+  const csp = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: ${images ? 'https:' : ''}; font-src data:">`
+  const doc = /<head[^>]*>/i.test(html) ? html.replace(/<head([^>]*)>/i, `<head$1>${csp}`) : `${csp}${html}`
+  return (
+    <div className="space-y-2">
+      <iframe title="Email preview" sandbox="" srcDoc={doc} className="h-[60vh] min-h-80 w-full rounded-lg border bg-white" data-testid="email-preview" />
+      {!images && /<img[^>]+src=["']https?:/i.test(html) && (
+        <Button variant="outline" size="sm" onClick={() => setImages(true)}><ImageIcon />Load remote images</Button>
+      )}
+    </div>
+  )
+}

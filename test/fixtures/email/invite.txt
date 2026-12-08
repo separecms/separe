@@ -1,0 +1,14 @@
+subject: You're invited to Supercalifragilisticexpialidocious-International-Holdings-Group-Marketing-Website-2026 on Separe
+tag: invite
+to: new@example.com
+
+Join Supercalifragilisticexpialidocious-International-Holdings-Group-Marketing-Website-2026
+
+Jane Doe invited you to the project “Supercalifragilisticexpialidocious-International-Holdings-Group-Marketing-Website-2026” as Editor.
+
+The invitation expires in 7 days. If you already have an account with this email address, sign in to accept it.
+
+Accept invitation: https://cms.example.com/admin/invite/accept?token=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+--
+If you were not expecting this invitation, you can ignore this email.

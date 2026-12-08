@@ -1,0 +1,49 @@
+// TES-518, TES-640, TES-725: one dashboard (instance, organization or project) as the person sees it. The server sends
+// the widgets this person may see, in order; a dashboard nobody arranged draws them in one grid, a project dashboard a
+// project admin arranged in its sections. A widget that has nothing to show renders nothing and takes no cell.
+import { LayoutGrid } from 'lucide-react'
+import { useDashboard, type DashboardScope } from '@/lib/dashboards'
+import { Skeleton } from '@/components/ui/skeleton'
+import { EmptyState, ErrorState } from '@/components/app/common'
+import { DashboardGrid } from './DashboardGrid'
+import { DashboardSections } from './Sections'
+import { widgetNode } from './render'
+import type { DashboardContexts, DashboardItem } from './types'
+
+/** The widgets of a dashboard, with loading, error and empty states. */
+export function DashboardBody<S extends DashboardScope>({ scope, id, enabled = true, ctx, label, testId, exclude, emptyAction }: {
+  scope: S; id: string | null; enabled?: boolean; ctx: DashboardContexts[S]; label: string; testId: string
+  /** Widget ids another dashboard on the same page already shows. */
+  exclude?: readonly string[]
+  /** TES-725: what an admin can do about an empty dashboard (Edit dashboard). */
+  emptyAction?: React.ReactNode
+}) {
+  const q = useDashboard(scope, id, enabled)
+  if (q.error) return <ErrorState error={q.error} onRetry={() => { void q.refetch() }} />
+  if (q.isLoading || !q.data) return <GridSkeleton />
+  const shown = q.data.widgets.filter((w) => !exclude?.includes(w.id))
+  const cells = new Map(shown.flatMap((w) => {
+    const node = widgetNode(scope, id, ctx, w)
+    return node ? [[w.key ?? w.id, { id: w.id, key: w.key ?? w.id, width: w.width, node } satisfies DashboardItem] as const] : [] // a widget this Studio does not draw yet
+  }))
+  if (!cells.size) {
+    return (
+      <EmptyState icon={LayoutGrid} variant="card" title="Nothing on this dashboard yet" data-testid={`${testId}-empty`} action={emptyAction}>
+        {q.data.dashboard.editable ? 'Add widgets: recent edits, saved views, numbers, notes and links.' : 'The widgets here follow your role. Ask an admin if you miss something.'}
+      </EmptyState>
+    )
+  }
+  if (q.data.dashboard.custom) {
+    const sections = q.data.sections.map((s) => ({ key: s.key, title: s.title, cells: s.widgets.flatMap((w) => cells.get(w.key) ?? []) }))
+    return <DashboardSections sections={sections} label={label} testId={testId} />
+  }
+  return <DashboardGrid items={[...cells.values()]} label={label} testId={testId} />
+}
+
+export function GridSkeleton() {
+  return (
+    <div className="grid gap-4 lg:grid-cols-2" aria-busy="true" aria-label="Loading the dashboard">
+      <Skeleton className="h-40 rounded-xl lg:col-span-2" /><Skeleton className="h-48 rounded-xl" /><Skeleton className="h-48 rounded-xl" />
+    </div>
+  )
+}

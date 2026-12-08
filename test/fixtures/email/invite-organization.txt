@@ -1,0 +1,14 @@
+subject: You're invited to Acme on Separe
+tag: invite
+to: new@example.com
+
+Join Acme
+
+An administrator invited you to the organization “Acme” as Member.
+
+The invitation expires in 1 hour. If you already have an account with this email address, sign in to accept it.
+
+Accept invitation: https://cms.example.com/admin/invite?t=abc
+
+--
+If you were not expecting this invitation, you can ignore this email.

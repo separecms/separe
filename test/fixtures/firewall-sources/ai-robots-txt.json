@@ -1,0 +1,339 @@
+{
+  "__usage_ai-training": {
+    "operator": "Not applicable.",
+    "respect": "Yes ([Anthropic](https://mailarchive.ietf.org/arch/msg/ai-control/mddjatOxSR0h6GmLRBWlc839c7w/), [OpenAI](https://openai.com/index/helping-websites-express-ai-training-preferences/), [Google](https://developers.google.com/search/blog/2026/10/ai-training-control), [Microsoft Bing](https://blogs.bing.com/search/2026/10/your-content-your-choice-clearer-preferences-for-training-and-grounding/))",
+    "function": "AI Data Scrapers",
+    "frequency": "Not applicable.",
+    "description": "`__usage_ai-training` is a policy token defined in an [Internet Draft](https://datatracker.ietf.org/doc/draft-kelley-aipref-training-preference-signal/) that Anthropic's Kevin Kelley submitted to the AI Preferences working group at the IETF to show a preference against crawling data for AI training."
+  },
+  "GPTBot": {
+    "operator": "[OpenAI](https://openai.com)",
+    "respect": "Yes",
+    "function": "Scrapes data to train OpenAI's products.",
+    "frequency": "No information.",
+    "description": "Data is used to train current and future models, removed paywalled data, PII and data that violates the company's policies."
+  },
+  "ClaudeBot": {
+    "operator": "[Anthropic](https://www.anthropic.com)",
+    "respect": "[Yes](https://support.anthropic.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler)",
+    "function": "Scrapes data to train Anthropic's AI products.",
+    "frequency": "No information provided.",
+    "description": "Scrapes data to train LLMs and AI products offered by Anthropic."
+  },
+  "CCBot": {
+    "operator": "[Common Crawl Foundation](https://commoncrawl.org)",
+    "respect": "[Yes](https://commoncrawl.org/ccbot)",
+    "function": "Provides open crawl dataset, used for many purposes, including Machine Learning/AI.",
+    "frequency": "Monthly at present.",
+    "description": "Web archive going back to 2008. [Cited in thousands of research papers per year](https://commoncrawl.org/research-papers)."
+  },
+  "Bytespider": {
+    "operator": "ByteDance",
+    "respect": "No",
+    "function": "LLM training.",
+    "frequency": "Unclear at this time.",
+    "description": "Downloads data to train LLMS, including ChatGPT competitors."
+  },
+  "Applebot": {
+    "operator": "Unclear at this time.",
+    "respect": "[Yes](https://support.apple.com/en-us/119829#retrieval)",
+    "function": "AI Search Crawlers",
+    "frequency": "Unclear at this time.",
+    "description": "Applebot is a web crawler used by Apple to index search results that allow the Siri AI Assistant to answer user questions. Siri's answers normally contain references to the website. More info can be found at https://knownagents.com/agents/applebot"
+  },
+  "Applebot-Extended": {
+    "operator": "[Apple](https://support.apple.com/en-us/119829#datausage)",
+    "respect": "Yes",
+    "function": "Powers features in Siri, Spotlight, Safari, Apple Intelligence, and others.",
+    "frequency": "Unclear at this time.",
+    "description": "Apple has a secondary user agent, Applebot-Extended ... [that is] used to train Apple's foundation models powering generative AI features across Apple products, including Apple Intelligence, Services, and Developer Tools."
+  },
+  "facebookexternalhit": {
+    "operator": "Meta/Facebook",
+    "respect": "[No](https://github.com/ai-robots-txt/ai.robots.txt/issues/40#issuecomment-2524591313)",
+    "function": "Ostensibly only for sharing, but likely used as an AI crawler as well",
+    "frequency": "Unclear at this time.",
+    "description": "Note that excluding FacebookExternalHit will block incorporating OpenGraph data when sharing in social media, including rich links in Apple's Messages app. [According to Meta](https://developers.facebook.com/docs/sharing/webmasters/web-crawlers/), its purpose is \"to crawl the content of an app or website that was shared on one of Meta’s family of apps…\". However, see discussions [here](https://github.com/ai-robots-txt/ai.robots.txt/pull/21) and [here](https://github.com/ai-robots-txt/ai.robots.txt/issues/40#issuecomment-2524591313) for evidence to the contrary."
+  },
+  "Spider": {
+    "operator": "Unclear at this time.",
+    "respect": "Unclear at this time.",
+    "function": "AI Data Scrapers",
+    "frequency": "Unclear at this time.",
+    "description": "Description unavailable from knownagents.com More info can be found at https://knownagents.com/agents/spider"
+  },
+  "OAI-SearchBot": {
+    "operator": "[OpenAI](https://openai.com)",
+    "respect": "[Yes](https://platform.openai.com/docs/bots)",
+    "function": "Search result generation.",
+    "frequency": "No information.",
+    "description": "Crawls sites to surface as results in SearchGPT."
+  },
+  "PerplexityBot": {
+    "operator": "[Perplexity](https://www.perplexity.ai/)",
+    "respect": "[Yes](https://docs.perplexity.ai/guides/bots)",
+    "function": "Search result generation.",
+    "frequency": "No information.",
+    "description": "Crawls sites to surface as results in Perplexity."
+  },
+  "Claude-SearchBot": {
+    "operator": "[Anthropic](https://www.anthropic.com)",
+    "respect": "[Yes](https://support.anthropic.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler)",
+    "function": "Claude-SearchBot navigates the web to improve search result quality for users. It analyzes online content specifically to enhance the relevance and accuracy of search responses.",
+    "frequency": "No information provided.",
+    "description": "Claude-SearchBot navigates the web to improve search result quality for users. It analyzes online content specifically to enhance the relevance and accuracy of search responses."
+  },
+  "MistralAI-Index": {
+    "operator": "Mistral AI",
+    "respect": "Yes",
+    "function": "Indexes web content for Mistral AI's search, used to answer questions in Le Chat. Per Mistral, not used for model training.",
+    "frequency": "Unclear at this time.",
+    "description": "MistralAI-Index is Mistral AI's indexing crawler. It collects web content for Mistral's search index (the source behind Le Chat's answers). Mistral states the content is not used for generative AI training. Documented at https://docs.mistral.ai/robots"
+  },
+  "ChatGPT-User": {
+    "operator": "[OpenAI](https://openai.com)",
+    "respect": "Yes",
+    "function": "AI Assistants",
+    "frequency": "Only when prompted by a user.",
+    "description": "ChatGPT-User is OpenAI's web crawler that visits websites when ChatGPT users request information. This enables ChatGPT to include links in its responses. More info can be found at https://knownagents.com/agents/chatgpt-user"
+  },
+  "Claude-User": {
+    "operator": "[Anthropic](https://www.anthropic.com)",
+    "respect": "[Yes](https://support.anthropic.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler)",
+    "function": "AI Assistants",
+    "frequency": "No information provided.",
+    "description": "Claude-User is dispatched by Anthropic's Claude AI assistant in response to user prompts, when it needs to fetch content to include in its answers. More info can be found at https://knownagents.com/agents/claude-user"
+  },
+  "Perplexity-User": {
+    "operator": "[Perplexity](https://www.perplexity.ai/)",
+    "respect": "[No](https://docs.perplexity.ai/guides/bots)",
+    "function": "AI Assistants",
+    "frequency": "Only when prompted by a user.",
+    "description": "Perplexity-User supports user actions within Perplexity. When users ask Perplexity a question, it might visit a web page to help provide an accurate answer and include a … More info can be found at https://knownagents.com/agents/perplexity-user"
+  },
+  "ChatGPT Agent": {
+    "operator": "[OpenAI](https://openai.com)",
+    "respect": "Yes",
+    "function": "AI Agents",
+    "frequency": "Unclear at this time.",
+    "description": "ChatGPT Agent is an AI agent created by OpenAI that can use a web browser. It can intelligently navigate and interact with websites to complete multi-step tasks on behalf… More info can be found at https://knownagents.com/agents/chatgpt-agent"
+  },
+  "Operator": {
+    "operator": "Unclear at this time.",
+    "respect": "Unclear at this time.",
+    "function": "AI Agents",
+    "frequency": "Unclear at this time.",
+    "description": "Operator is an AI agent created by OpenAI that can use a web browser. It can intelligently navigate and interact with websites to complete multi-step tasks on behalf of a human user. More info can be found at https://knownagents.com/agents/operator"
+  },
+  "Claude-Code": {
+    "operator": "Unclear at this time.",
+    "respect": "Unclear at this time.",
+    "function": "AI Coding Agents",
+    "frequency": "Unclear at this time.",
+    "description": "Claude Code is an AI coding agent by Anthropic that can build, debug, and ship code directly from the terminal, handling tasks like codebase onboarding, multi-file edits,… More info can be found at https://knownagents.com/agents/claude-code"
+  },
+  "Code": {
+    "operator": "Unclear at this time.",
+    "respect": "Unclear at this time.",
+    "function": "AI Coding Agents",
+    "frequency": "Unclear at this time.",
+    "description": "Code (GitHub Copilot) is an AI coding agent that can autonomously plan, build, and execute development tasks, functioning as a collaborative AI pair programmer. More info can be found at https://knownagents.com/agents/code",
+    "has_name_and_version": true
+  },
+  "Cursor": {
+    "operator": "Unclear at this time.",
+    "respect": "Unclear at this time.",
+    "function": "AI Coding Agents",
+    "frequency": "Unclear at this time.",
+    "description": "Cursor is an AI coding agent that helps write, edit, and understand code. More info can be found at https://knownagents.com/agents/cursor"
+  },
+  "Devin": {
+    "operator": "Devin AI",
+    "respect": "Yes",
+    "function": "AI Coding Agents",
+    "frequency": "Unclear at this time.",
+    "description": "Devin is a software engineering AI assistant that can browse websites and perform web-based tasks, functioning as a collaborative AI teammate for engineering teams. More info can be found at https://knownagents.com/agents/devin"
+  },
+  "Diffbot": {
+    "operator": "[Diffbot](https://www.diffbot.com/)",
+    "respect": "At the discretion of Diffbot users.",
+    "function": "AI Data Providers",
+    "frequency": "Unclear at this time.",
+    "description": "Diffbot is a web crawler that extracts and structures website content using AI-powered visual understanding, providing knowledge graph data for applications like market i… More info can be found at https://knownagents.com/agents/diffbot"
+  },
+  "TavilyBot": {
+    "operator": "Unclear at this time.",
+    "respect": "Unclear at this time.",
+    "function": "AI Data Providers",
+    "frequency": "Unclear at this time.",
+    "description": "TavilyBot is a web crawler by Tavily that indexes and extracts content from billions of pages, providing real-time search, extraction, and research data to ground AI agen… More info can be found at https://knownagents.com/agents/tavilybot"
+  },
+  "FirecrawlAgent": {
+    "operator": "Firecrawl that extracts web content and converts it into structured data for use in LLM and AI applications",
+    "respect": "Yes",
+    "function": "AI Data Providers",
+    "frequency": "No information provided.",
+    "description": "FirecrawlAgent is a web crawler operated by Firecrawl that extracts web content and converts it into structured data for use in LLM and AI applications. More info can be found at https://knownagents.com/agents/firecrawlagent"
+  },
+  "Crawl4AI": {
+    "operator": "Unclear at this time.",
+    "respect": "Unclear at this time.",
+    "function": "Undocumented AI Agents",
+    "frequency": "Unclear at this time.",
+    "description": "Description unavailable from knownagents.com More info can be found at https://knownagents.com/agents/crawl4ai"
+  },
+  "Claude-Web": {
+    "operator": "Anthropic",
+    "respect": "Unclear at this time.",
+    "function": "Undocumented AI Agents",
+    "frequency": "Unclear at this time.",
+    "description": "Claude-Web is an AI-related agent operated by Anthropic. It's currently unclear exactly what it's used for, since there's no official documentation. If you can provide more detail, please contact us. More info can be found at https://knownagents.com/agents/claude-web"
+  },
+  "omgili": {
+    "operator": "[Webz.io](https://webz.io/)",
+    "respect": "[Yes](https://webz.io/blog/web-data/what-is-the-omgili-bot-and-why-is-it-crawling-your-website/)",
+    "function": "Data is sold.",
+    "frequency": "No information.",
+    "description": "Crawls sites for APIs used by Hootsuite, Sprinklr, NetBase, and other companies. Data also sold for research purposes or LLM training."
+  },
+  "omgilibot": {
+    "description": "Legacy user agent initially used for Omgili search engine. Unknown if still used, `omgili` agent still used by Webz.io.",
+    "frequency": "No information.",
+    "function": "Data is sold.",
+    "operator": "[Webz.io](https://webz.io/)",
+    "respect": "[Yes](https://web.archive.org/web/20170704003301/http://omgili.com/Crawler.html)"
+  },
+  "OpenAI": {
+    "operator": "[OpenAI](https://openai.com)",
+    "respect": "Yes",
+    "function": "Unclear at this time.",
+    "frequency": "Unclear at this time.",
+    "description": "The purpose of this bot is unclear at this time but it is a member of OpenAI's suite of crawlers."
+  },
+  "Meta-ExternalAgent": {
+    "operator": "Unclear at this time.",
+    "respect": "[Yes](https://developers.facebook.com/docs/sharing/webmasters/web-crawlers/)",
+    "function": "AI Data Scrapers",
+    "frequency": "Unclear at this time.",
+    "description": "Meta-ExternalAgent is a web crawler used by Meta to download training data for its AI models and improve its products by indexing content directly. More info can be found at https://knownagents.com/agents/meta-externalagent"
+  },
+  "meta-externalagent": {
+    "operator": "[Meta](https://developers.facebook.com/docs/sharing/webmasters/web-crawlers)",
+    "respect": "Yes",
+    "function": "Used to train models and improve products.",
+    "frequency": "No information.",
+    "description": "\"The Meta-ExternalAgent crawler crawls the web for use cases such as training AI models or improving products by indexing content directly.\""
+  },
+  "Webzio-Extended": {
+    "operator": "Unclear at this time.",
+    "respect": "Unclear at this time.",
+    "function": "AI Data Scrapers",
+    "frequency": "Unclear at this time.",
+    "description": "Webzio-Extended is a web crawler used by Webz.io to maintain a repository of web crawl data that it sells to other companies, including those using it to train AI models. More info can be found at https://knownagents.com/agents/webzio-extended"
+  },
+  "webzio-extended": {
+    "operator": "Unclear at this time.",
+    "respect": "Unclear at this time.",
+    "function": "AI Data Scrapers",
+    "frequency": "Unclear at this time.",
+    "description": "Description unavailable from knownagents.com More info can be found at https://knownagents.com/agents/webzio-extended"
+  },
+  "DoubaoBot": {
+    "operator": "ByteDance",
+    "respect": "Unclear at this time.",
+    "function": "AI crawler for ByteDance's Doubao AI assistant.",
+    "frequency": "Unclear at this time.",
+    "description": "DoubaoBot is a crawler operated by ByteDance to collect web content for its Doubao AI assistant. Distinct from Bytespider (general/training) and TikTokSpider (video)."
+  },
+  "QuillBot": {
+    "description": "Operated by QuillBot as part of their suite of AI product offerings.",
+    "frequency": "No explicit frequency provided.",
+    "function": "Company offers AI detection, writing tools and other services.",
+    "operator": "[Quillbot](https://quillbot.com)",
+    "respect": "Unclear at this time."
+  },
+  "Linguee Bot": {
+    "operator": "[Linguee](https://www.linguee.com)",
+    "respect": "No",
+    "function": "AI powered translation service",
+    "frequency": "Unclear at this time.",
+    "description": "Linguee Bot is a web crawler used by Linguee to gather training data for its AI powered translation service."
+  },
+  "iaskspider/2.0": {
+    "description": "Used to provide answers to user queries.",
+    "frequency": "Unclear at this time.",
+    "function": "Crawls sites to provide answers to user queries.",
+    "operator": "iAsk",
+    "respect": "No"
+  },
+  "Brightbot 1.0": {
+    "operator": "https://brightdata.com/brightbot",
+    "respect": "Unclear at this time.",
+    "function": "LLM/AI training.",
+    "frequency": "At least one per minute.",
+    "description": "Scrapes data to train LLMs and AI products focused on website customer support, [uses residential IPs and legit-looking user-agents to disguise itself](https://ksol.io/en/blog/posts/brightbot-not-that-bright/)."
+  },
+  "GoogleOther": {
+    "operator": "Google",
+    "respect": "[Yes](https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers)",
+    "function": "Scrapes data.",
+    "frequency": "No information.",
+    "description": "\"Used by various product teams for fetching publicly accessible content from sites. For example, it may be used for one-off crawls for internal research and development.\""
+  },
+  "Amazonbot": {
+    "operator": "Amazon",
+    "respect": "Yes",
+    "function": "Service improvement and enabling answers for Alexa users.",
+    "frequency": "No information provided.",
+    "description": "Includes references to crawled website when surfacing answers via Alexa; does not clearly outline other uses."
+  },
+  "YouBot": {
+    "operator": "[You](https://about.you.com/youchat/)",
+    "respect": "[Yes](https://about.you.com/youbot/)",
+    "function": "Scrapes data for search engine and LLMs.",
+    "frequency": "No information.",
+    "description": "Retrieves data used for You.com web search engine and LLMs."
+  },
+  "KimiBot": {
+    "operator": "[Moonshot AI](https://www.moonshot.ai)",
+    "respect": "[Yes](https://www.kimi.ai/policies/kimi-crawlers)",
+    "function": "AI Data Scrapers",
+    "frequency": "No information provided.",
+    "description": "KimiBot crawls content potentially used to train Kimi's foundation models. Documented by Moonshot AI at https://www.kimi.ai/policies/kimi-crawlers"
+  },
+  "Kimi-SearchBot": {
+    "operator": "[Moonshot AI](https://www.moonshot.ai)",
+    "respect": "[Yes](https://www.kimi.ai/policies/kimi-crawlers)",
+    "function": "AI Search Crawlers",
+    "frequency": "No information provided.",
+    "description": "Kimi-SearchBot powers Kimi's search features: it analyzes pages for relevance and builds the search index. Documented by Moonshot AI at https://www.kimi.ai/policies/kimi-crawlers"
+  },
+  "Kimi-User": {
+    "operator": "Moonshot AI that fetches web content on behalf of users interacting with Kimi",
+    "respect": "Unclear at this time.",
+    "function": "AI Assistants",
+    "frequency": "Unclear at this time.",
+    "description": "Kimi-User is a web crawler operated by Moonshot AI that fetches web content on behalf of users interacting with Kimi. When a user asks Kimi to summarize an article or ans… More info can be found at https://knownagents.com/agents/kimi-user"
+  },
+  "Kimi-Agent": {
+    "operator": "Moonshot AI that browses websites while carrying out user-directed research and other tasks",
+    "respect": "Unclear at this time.",
+    "function": "AI Agents",
+    "frequency": "Unclear at this time.",
+    "description": "Kimi-Agent is a browser-enabled AI agent operated by Moonshot AI that browses websites while carrying out user-directed research and other tasks. More info can be found at https://knownagents.com/agents/kimi-agent"
+  },
+  "nbot": {
+    "operator": "[NBot](https://nbot.ai)",
+    "respect": "Unclear at this time.",
+    "function": "AI Search Crawlers",
+    "frequency": "Unclear at this time.",
+    "description": "NBot uses advanced AI to scan news outlets, industry blogs, newsletters, and social media."
+  },
+  "LCC": {
+    "operator": "Unclear at this time.",
+    "respect": "Unclear at this time.",
+    "function": "AI Data Scrapers",
+    "frequency": "Unclear at this time.",
+    "description": "Description unavailable from knownagents.com More info can be found at https://knownagents.com/agents/lcc"
+  }
+}

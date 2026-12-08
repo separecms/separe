@@ -1,0 +1,15 @@
+subject: Reply from Jane Doe · Demo site
+tag: comments.reply
+to: a@example.com
+
+Jane Doe replied
+
+Jane Doe replied in a comment thread you are part of on “Board memo” (Memo) in Demo site.
+
+Open the comment to read it and reply.
+
+Open the comment: https://cms.example.com/admin/p/p1/production/content/memo/m1?comment=cmt_2
+
+--
+You receive this because you wrote in this thread in Demo site.
+Turn off reply emails: https://cms.example.com/admin/account/notifications

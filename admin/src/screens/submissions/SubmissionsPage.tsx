@@ -1,0 +1,555 @@
+// WS-I (TES-113): Submissions for form submissions: form types → (per form key) → list → detail.
+// Three panes on desktop (like the desk), one at a time on mobile. Keyboard: j/k move, x select, 1–9 set status, / search.
+// submissions/<form>/settings is the form's settings page (2026-11-16, it was a sheet).
+import { useDeferredValue, useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { qk } from '@/lib/queries'
+import { toast } from 'sonner'
+import { ArrowLeft, Bot, Download, ExternalLink, FileIcon, FlaskConical, Inbox as InboxIcon, Loader2, Lock, MoreHorizontal, Paperclip, Plus, Search, Settings2, Trash2 } from 'lucide-react'
+import { useProject } from '@/lib/project'
+import { api, studioHeaders } from '@/lib/api'
+import { useHotkey, useMediaQuery } from '@/lib/hooks'
+import { ago, fullDate } from '@/lib/time'
+import { namedType } from '@/lib/schema'
+import { display as displayValue, titleSelectExpr } from '@/lib/preview'
+import { formTypes, formsKey, label, patchCachedSubmissions, sized, submissionsKey, useAssetHref, useFormSummaries, useSubmission, useSubmissions, type FormStatus, type FormSummary, type Submission } from '@/lib/forms'
+import { Pagination, useTableState } from '@/components/app/data-table'
+import type { AssetDoc, FieldDef, TypeDef } from '@/lib/types'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
+import { EmptyState, ErrorState, Kbd, ScreenTitle } from '@/components/app/common'
+import { RoleOff } from '@/components/app/RoleOff'
+import { confirmDialog } from '@/components/app/confirm'
+import { toastError } from '@/lib/toast'
+import { StatusPicker, StatusPill } from '@/components/forms/PrivacyBits'
+import { FormSettingsNotFound, FormSettingsPage } from '@/components/forms/FormSettingsPage'
+import { FormBuilderSheet } from '@/components/forms/FormBuilder'
+import { LeadStorageNote } from '@/components/forms/LeadStorageNote'
+import { ConnectAgentDialog } from '@/components/agent/ConnectAgentDialog' // TES-517 (B13)
+import { CopyButton } from '@/components/app/common'
+import { withCode } from '@/components/app/code-text'
+import { cn } from '@/lib/utils'
+import { saveBlob } from '@/lib/download'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Avatar } from '@/fields/UserInput'
+import { AssigneePicker, FollowUpChip, FollowUpInput, SubmissionNotes, useMemberName } from '@/components/forms/WorkQueue' // TES-486
+import { formatBytes } from '@/lib/format'
+import { TimeAgo } from '@/components/app/TimeAgo'
+import { SearchField } from '@/components/app/SearchField'
+import { clientRows, type ClientDetails } from '@/components/client-details/ClientSummary' // TES-700
+
+const isTyping = () => { const el = document.activeElement as HTMLElement | null; return !!el && (/INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable) }
+
+export function SubmissionsPage() {
+  // The builder lives outside the branches below, so it stays open when the first form appears.
+  const [creating, setCreating] = useState(false)
+  return <><SubmissionsBody onCreate={() => setCreating(true)} /><FormBuilderSheet open={creating} onOpenChange={setCreating} /></>
+}
+
+function SubmissionsBody({ onCreate }: { onCreate: () => void }) {
+  const p = useProject()
+  const { type, id } = useParams()
+  const wide = useMediaQuery('(min-width: 1024px)')
+  const summaries = useFormSummaries(p.papi, p.pid, p.ds, p.can('content:read'))
+  const navigate = useNavigate()
+  const first = summaries.data?.[0]?.type
+  useEffect(() => { if (!type && first && wide) navigate(p.to('submissions', first), { replace: true }) }, [type, first, wide])
+
+  // 0.12.1: one page heading in every state; the visible titles are pane titles (h2), as on the desk.
+  const title = <ScreenTitle>Submissions</ScreenTitle>
+  // TES-472: forms exist but this role reads none of them (a translator scoped to posts): say so, not "no forms yet".
+  const forms = formTypes(p.schema)
+  if (forms.length && !forms.some((t) => p.canReadType(t.name))) return <RoleOff title="Submissions">Form submissions are private to the team members whose role may read them. Ask a project owner or admin for a role that reads {forms.length === 1 ? `the form ${forms[0].title ?? forms[0].name}` : 'the website’s forms'}.</RoleOff>
+  if (summaries.error) return <>{title}<ErrorState className="m-6" error={summaries.error} onRetry={() => summaries.refetch()} /></>
+  if (summaries.isLoading) return <>{title}<div className="space-y-2 p-6" aria-busy="true">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-10 w-72" />)}</div></>
+  if (!summaries.data?.length) return <>{title}<NoForms onCreate={onCreate} /></>
+  const summary = summaries.data.find((s) => s.type === type)
+  const typeDef = type ? namedType(p.schema, type) : undefined
+  if (type && id === 'settings') return summary ? <FormSettingsPage key={type} form={summary} /> : <FormSettingsNotFound type={type} />
+  const list = summary && typeDef ? <SubmissionList summary={summary} typeDef={typeDef} selected={id} /> : <EmptyState className="h-full" icon={InboxIcon} title="Pick a form" />
+  const detail = summary && typeDef && id ? <SubmissionDetail key={id} typeDef={typeDef} id={id} summary={summary} /> : <EmptyState className="h-full" icon={InboxIcon} title="Select a submission">Use <Kbd>j</Kbd> / <Kbd>k</Kbd> to move through the list.</EmptyState>
+  // 0.17: creating a form here is a live schema change: only when the schema is edited live (else defineForm in code).
+  const pane = <FormsPane forms={summaries.data} onCreate={p.can('schema:write') && p.schemaOwner === 'live' ? onCreate : undefined} />
+  if (!wide) return <div className="h-full overflow-hidden">{title}{id ? detail : type ? list : pane}</div>
+  return (
+    <>{title}<ResizablePanelGroup orientation="horizontal" className="h-full">
+      <ResizablePanel defaultSize={280} minSize={200} maxSize={360}>{pane}</ResizablePanel>
+      <ResizableHandle />
+      <ResizablePanel defaultSize={420} minSize={320} maxSize={640}>{list}</ResizablePanel>
+      <ResizableHandle />
+      <ResizablePanel minSize={380}>{detail}</ResizablePanel>
+    </ResizablePanelGroup></>
+  )
+}
+
+const AGENT_PROMPT = 'Read the contact form on my website and define it with defineForm in the frontend\'s Separe schema, with the same fields and validation. Run `separe schema deploy --dry-run`, then deploy. Then submit the form with client.forms.submit, check it in the browser with validateForm, and send a test submission. (Without a schema in code, use create_form.)'
+
+/** No form yet: create one here, or let an agent read the website's form and set it up. */
+function NoForms({ onCreate }: { onCreate: () => void }) {
+  const p = useProject()
+  const canCreate = p.can('schema:write')
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto w-full max-w-2xl space-y-6 px-4 py-10 sm:py-16">
+        <div className="space-y-2 text-center">
+          <span className="mx-auto flex size-11 items-center justify-center rounded-full bg-muted"><InboxIcon className="size-5 text-muted-foreground" /></span>
+          <h2 className="text-lg font-semibold">Collect form submissions</h2>
+          <p className="text-sm text-muted-foreground">Contact requests, sign-ups, applications: every submission from your website arrives here, checked against your form's rules and stored privately.</p>
+        </div>
+        {canCreate ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-3 rounded-lg border p-4">
+              <div className="space-y-1"><h3 className="text-sm font-medium">Create a form</h3><p className="text-sm text-muted-foreground">Enter your form's fields and rules, or paste its HTML. You get the address and the code for your website.</p></div>
+              <Button className="mt-auto self-start" onClick={onCreate}><Plus />Create a form</Button>
+            </div>
+            <div className="flex flex-col gap-3 rounded-lg border p-4">
+              <div className="space-y-1"><h3 className="flex items-center gap-1.5 text-sm font-medium"><Bot className="size-4" />Let an agent set it up</h3><p className="text-sm text-muted-foreground">An agent connected to this project can read the form in your website's code and create it with the same fields. Ask it:</p></div>
+              <div className="relative rounded-md bg-muted/50 p-2.5 pr-10 text-xs">“{withCode(AGENT_PROMPT)}”<CopyButton text={AGENT_PROMPT} size="icon-sm" variant="ghost" className="absolute top-1 right-1" label="Copy prompt" /></div>
+              <ConnectAgentDialog><Button variant="outline" size="sm" className="mt-auto self-start">Connect an agent</Button></ConnectAgentDialog>
+            </div>
+          </div>
+        ) : <EmptyState variant="card" size="compact" title="No forms yet.">Ask a project admin or developer to create one.</EmptyState>}
+        <LeadStorageNote />
+      </div>
+    </div>
+  )
+}
+
+function FormsPane({ forms, onCreate }: { forms: FormSummary[]; onCreate?: () => void }) {
+  const p = useProject()
+  const { type } = useParams()
+  // 0.16 WS-J: both numbers are labelled ("3 new", then the total), at 375 px they were two bare numbers.
+  const item = (to: string, active: boolean, title: string, count: number, unread: number, newLabel: string, indent = false) => (
+    <Link to={to} aria-current={active ? 'page' : undefined}
+      className={cn('flex h-8 items-center gap-2 rounded-md px-2.5 text-sm transition-colors max-md:h-10', indent && 'pl-8 text-[13px]',
+        active ? 'bg-accent font-medium text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')}>
+      {!indent && <InboxIcon className="size-4 shrink-0" />}
+      <span className="flex-1 truncate">{title}</span>
+      {unread > 0 && <span className="max-w-28 shrink-0 truncate rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground tabular-nums" data-testid="submissions-unread">{unread} {newLabel}</span>}
+      <span className="min-w-6 shrink-0 text-right text-xs tabular-nums text-muted-foreground" title={`${count} ${count === 1 ? 'submission' : 'submissions'} in total`}>{count}<span className="sr-only"> in total</span></span>
+    </Link>
+  )
+  return (
+    <div className="flex h-full flex-col bg-muted/20">
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
+        <h2 className="flex-1 text-sm font-semibold">Submissions</h2>
+        <Tooltip><TooltipTrigger asChild><Lock className="size-3.5 text-muted-foreground" aria-label="Private data" /></TooltipTrigger><TooltipContent className="max-w-64">Stored privately: never visible to the website or the public API.</TooltipContent></Tooltip>
+        {onCreate && <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Create a form" onClick={onCreate}><Plus /></Button></TooltipTrigger><TooltipContent>Create a form</TooltipContent></Tooltip>}
+      </div>
+      <nav aria-label="Forms" className="flex-1 space-y-3 overflow-y-auto p-2">
+        {forms.map((f) => {
+          const first = f.statuses[0]?.value
+          const newLabel = label(f.statuses[0]?.title, p.defaultLocale, first || 'new').toLowerCase()
+          return (
+            <div key={f.type} className="space-y-0.5">
+              {item(p.to('submissions', f.type), type === f.type, f.title, f.total, f.unread, newLabel)}
+              {/* TES-486: the open items assigned to me, one click away. */}
+              {(f.assignedToMe ?? 0) > 0 && (
+                <Link to={`${p.to('submissions', f.type)}?assignee=me`} className="flex h-7 items-center gap-2 rounded-md pr-2.5 pl-8 text-[13px] text-muted-foreground hover:bg-accent/60 hover:text-foreground max-md:h-9" data-testid="inbox-mine">
+                  <span className="flex-1 truncate">Assigned to me</span><span className="text-xs tabular-nums">{f.assignedToMe}</span>
+                </Link>
+              )}
+            </div>
+          )
+        })}
+      </nav>
+      {onCreate && <div className="border-t p-2"><Button variant="ghost" size="sm" className="w-full justify-start text-muted-foreground" onClick={onCreate}><Plus />Create a form</Button></div>}
+      <p className="border-t p-3 text-xs text-muted-foreground">Submissions from your website's forms, private to your team: never visible to the website or the public API.</p>
+    </div>
+  )
+}
+
+/** Title + subtitle of a submission from its preview config, else from name/email-ish fields. */
+function heading(t: TypeDef, d: Submission): { title: string; subtitle: string; excerpt: string } {
+  const str = (k?: string) => (k && typeof d[k] === 'string' ? (d[k] as string) : '')
+  const sel = t.preview?.select
+  const strings = t.fields.filter((f) => ['string', 'email', 'text'].includes(f.type)).map((f) => str(f.name)).filter(Boolean)
+  const title = str(sel?.title) || strings[0] || 'Submission'
+  const subtitle = str(sel?.subtitle) || strings.find((s) => s !== title) || ''
+  // WS-C (0.12): the key content at a glance: the first long-text value (the message), else the next short values.
+  const long = t.fields.filter((f) => f.type === 'text').map((f) => str(f.name)).find(Boolean)
+  const rest = t.fields.filter((f) => ['string', 'number', 'date', 'url'].includes(f.type)).map((f) => (d[f.name] == null || d[f.name] === '' ? '' : String(d[f.name])))
+    .filter((v) => v && v !== title && v !== subtitle).slice(0, 3).join(' · ')
+  return { title, subtitle, excerpt: (long || rest).replace(/\s+/g, ' ').slice(0, 160) }
+}
+
+function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; typeDef: TypeDef; selected?: string }) {
+  const p = useProject()
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const [sp, setSp] = useSearchParams()
+  const status = sp.get('status') ?? 'all'
+  // TES-486: the work queue filters (URL: ?assignee=me|none|any, ?due=1).
+  const queue = sp.get('due') ? 'due' : sp.get('assignee') ?? 'all'
+  const setQueue = (v: string) => setSp((s) => { const n = new URLSearchParams(s); n.delete('assignee'); n.delete('due'); if (v === 'due') n.set('due', '1'); else if (v !== 'all') n.set('assignee', v); return n })
+  const memberName = useMemberName()
+  const [search, setSearch] = useState('')
+  const [sel, setSel] = useState<Set<string>>(new Set())
+  const [busy, setBusy] = useState(false)
+  const searchRef = useRef<HTMLInputElement>(null)
+  // TES-364: the server filters (status, search) and pages; page and page size live in the URL.
+  const text = useDeferredValue(search.trim())
+  const t = useTableState({ defaultSort: 'received', resetOn: [typeDef.name, status, text, queue] })
+  const q = useSubmissions(p.papi, p.pid, p.ds, typeDef.name, { status: status === 'all' ? undefined : status, q: text || undefined, ...t.query,
+    ...(queue === 'due' ? { due: true, sort: 'followUp', order: 'asc' as const } : queue !== 'all' ? { assignee: queue } : {}) })
+  const statuses = summary.statuses
+  const statusOf = (d: Submission) => d._submission?.status ?? statuses[0]?.value
+  const rows = q.data?.submissions ?? []
+  const counts = q.data?.counts ?? {}
+  const allCount = Object.values(counts).reduce((n, x) => n + x, 0)
+  useEffect(() => setSel(new Set()), [status, typeDef.name])
+  const canEdit = p.can('content:publish')
+  const qs = (extra: Record<string, string | null>) => { const n = new URLSearchParams(sp); for (const [k, v] of Object.entries(extra)) v === null ? n.delete(k) : n.set(k, v); return n.toString() ? `?${n}` : '' }
+  const open = (d: Submission) => navigate(p.to('submissions', typeDef.name, d._id) + qs({}))
+
+  const setStatus = async (ids: string[], value: string) => {
+    if (!ids.length) return
+    const key = submissionsKey(p.pid, p.ds, typeDef.name)
+    patchCachedSubmissions(qc, p.pid, p.ds, typeDef.name, ids, (d) => ({ ...d, _submission: { ...d._submission, status: value } }))
+    try {
+      await api(`${p.papi.base}/forms/${p.ds}/${typeDef.name}/submissions`, { method: 'PATCH', body: { ids, status: value } })
+      toast.success(ids.length === 1 ? `Marked as ${label(statuses.find((s) => s.value === value)?.title, p.defaultLocale, value)}` : `${ids.length} submissions updated`)
+      qc.invalidateQueries({ queryKey: formsKey(p.pid, p.ds) })
+      qc.invalidateQueries({ queryKey: key }) // counts per status
+    } catch (e) { qc.invalidateQueries({ queryKey: key }); toastError(e) }
+  }
+  // TES-486: assign the selected submissions (or nobody).
+  const assign = async (ids: string[], assignee: string | null) => {
+    const key = submissionsKey(p.pid, p.ds, typeDef.name)
+    patchCachedSubmissions(qc, p.pid, p.ds, typeDef.name, ids, (d) => ({ ...d, _submission: { ...d._submission, assignee } }))
+    try {
+      await api(`${p.papi.base}/forms/${p.ds}/${typeDef.name}/submissions`, { method: 'PATCH', body: { ids, assignee } })
+      toast.success(assignee ? `Assigned ${ids.length === 1 ? '' : `${ids.length} submissions `}to ${memberName(assignee) === 'You' ? 'you' : memberName(assignee)}` : ids.length === 1 ? 'Unassigned' : `${ids.length} submissions unassigned`)
+      qc.invalidateQueries({ queryKey: formsKey(p.pid, p.ds) })
+      qc.invalidateQueries({ queryKey: key })
+    } catch (e) { qc.invalidateQueries({ queryKey: key }); toastError(e) }
+  }
+  const remove = async (ids: string[]) => {
+    if (!(await confirmDialog({ title: `Delete ${ids.length === 1 ? 'this submission' : `${ids.length} submissions`} permanently?`, destructive: true, confirmLabel: 'Delete permanently',
+      description: 'The submission, its history and its private attachments are erased. This cannot be undone.' }))) return
+    setBusy(true)
+    try {
+      await api(`${p.papi.base}/forms/${p.ds}/${typeDef.name}/submissions/delete`, { body: { ids } })
+      toast.success(ids.length === 1 ? 'Submission deleted' : `${ids.length} submissions deleted`)
+      setSel(new Set())
+      await Promise.all([qc.invalidateQueries({ queryKey: submissionsKey(p.pid, p.ds, typeDef.name) }), qc.invalidateQueries({ queryKey: formsKey(p.pid, p.ds) })])
+      if (selected && ids.includes(selected)) navigate(p.to('submissions', typeDef.name) + qs({}))
+    } catch (e) { toastError(e) } finally { setBusy(false) }
+  }
+  const exportAs = async (format: 'csv' | 'json') => {
+    try {
+      const params = new URLSearchParams({ format, ...(status !== 'all' ? { status } : {}) })
+      const res = await fetch(`${p.papi.base}/forms/${p.ds}/${typeDef.name}/export?${params}`, { credentials: 'same-origin', headers: studioHeaders('', 'studio.submissions.export') })
+      if (!res.ok) throw new Error(`Export failed (${res.status})`)
+      saveBlob(await res.blob(), `${typeDef.name}-${new Date().toISOString().slice(0, 10)}.${format}`)
+    } catch (e) { toastError(e) }
+  }
+
+  // keyboard
+  const idx = rows.findIndex((d) => d._id === selected)
+  useHotkey('j', (e) => { if (isTyping()) return; e.preventDefault(); const d = rows[Math.min(idx + 1, rows.length - 1)]; if (d) open(d) })
+  useHotkey('k', (e) => { if (isTyping()) return; e.preventDefault(); const d = rows[Math.max(idx - 1, 0)]; if (d) open(d) })
+  useHotkey('x', (e) => { if (isTyping() || !selected) return; e.preventDefault(); setSel((s) => { const n = new Set(s); n.has(selected) ? n.delete(selected) : n.add(selected); return n }) })
+  useHotkey('/', (e) => { if (isTyping()) return; e.preventDefault(); searchRef.current?.focus() })
+  const statusKey = useRef<(e: KeyboardEvent) => void>(() => {})
+  statusKey.current = (e) => {
+    const n = Number(e.key)
+    if (!Number.isInteger(n) || n < 1 || n > 9 || e.metaKey || e.ctrlKey || e.altKey || isTyping() || !canEdit || !selected || !statuses[n - 1]) return
+    e.preventDefault()
+    setStatus([selected], statuses[n - 1].value)
+  }
+  useEffect(() => { const on = (e: KeyboardEvent) => statusKey.current(e); window.addEventListener('keydown', on); return () => window.removeEventListener('keydown', on) }, [])
+
+  const count = (s: FormStatus) => (counts[s.value] ?? 0) + (s.value === statuses[0]?.value && s.value !== 'new' ? counts.new ?? 0 : 0)
+  const allChecked = rows.length > 0 && rows.every((d) => sel.has(d._id))
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
+        <Button variant="ghost" size="icon-sm" asChild className="lg:hidden" aria-label="Back to forms"><Link to={p.to('submissions')}><ArrowLeft /></Link></Button>
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{summary.title}<span className="ml-2 font-normal text-muted-foreground tabular-nums">{allCount}</span></h2>
+        <DropdownMenu>
+          <Tooltip><TooltipTrigger asChild><DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Export"><Download /></Button></DropdownMenuTrigger></TooltipTrigger><TooltipContent>Export</TooltipContent></Tooltip>
+          <DropdownMenuContent align="end">
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Export {status === 'all' ? 'all' : 'filtered'}</DropdownMenuLabel>
+            <DropdownMenuItem onSelect={() => exportAs('csv')}>CSV (Excel, Sheets)</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => exportAs('json')}>JSON</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" asChild><Link to={p.to('submissions', typeDef.name, 'settings') + qs({})} aria-label="Form settings" data-testid="form-settings-link"><Settings2 /></Link></Button></TooltipTrigger><TooltipContent>Form settings & snippets</TooltipContent></Tooltip>
+      </div>
+      <div className="shrink-0 space-y-2 border-b p-2">
+        <div className="overflow-x-auto">
+          <Tabs value={status} onValueChange={(v) => setSp((s) => { const n = new URLSearchParams(s); v === 'all' ? n.delete('status') : n.set('status', v); return n })}>
+            <TabsList className="h-8">
+              <TabsTrigger value="all" className="text-xs">All <span className="ml-1 tabular-nums text-muted-foreground">{allCount}</span></TabsTrigger>
+              {statuses.map((s) => <TabsTrigger key={s.value} value={s.value} className="text-xs">{label(s.title, p.defaultLocale, s.value)}<span className="ml-1 tabular-nums text-muted-foreground">{count(s)}</span></TabsTrigger>)}
+            </TabsList>
+          </Tabs>
+        </div>
+        <div className="flex gap-2">
+          <SearchField className="min-w-0 flex-1" ref={searchRef} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search submissions…" aria-label="Search submissions" inputClassName="h-8" />
+          <Select value={queue} onValueChange={setQueue}>
+            <SelectTrigger size="sm" className="w-auto max-w-40 shrink-0" aria-label="Show" data-testid="submissions-queue"><SelectValue /></SelectTrigger>
+            <SelectContent align="end">
+              <SelectItem value="all">Everyone's</SelectItem>
+              <SelectItem value="me">Assigned to me</SelectItem>
+              <SelectItem value="none">Unassigned</SelectItem>
+              <SelectItem value="due">Follow-up due</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+      {sel.size > 0 && canEdit && (
+        <div className="flex shrink-0 items-center gap-2 border-b bg-muted/40 px-3 py-1.5 text-sm">
+          <span className="font-medium tabular-nums">{sel.size} selected</span>
+          <div className="flex-1" />
+          <AssigneePicker compact value={undefined} label="Assign the selected submissions" onChange={(a) => assign([...sel], a)} />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button size="sm" variant="outline" className="h-7">Mark as…</Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">{statuses.map((s) => <DropdownMenuItem key={s.value} onSelect={() => setStatus([...sel], s.value)}><StatusPill status={s.value} statuses={statuses} locale={p.defaultLocale} /></DropdownMenuItem>)}</DropdownMenuContent>
+          </DropdownMenu>
+          <Button size="sm" variant="outline" className="h-7 text-destructive" onClick={() => remove([...sel])} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Trash2 />}Delete</Button>
+          <Button size="sm" variant="ghost" className="h-7" onClick={() => setSel(new Set())}>Clear</Button>
+        </div>
+      )}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {q.error ? <ErrorState className="m-3" error={q.error} onRetry={() => q.refetch()} />
+          : q.isLoading ? <div className="space-y-1 p-2">{Array.from({ length: 8 }, (_, i) => <div key={i} className="flex items-center gap-3 p-2"><Skeleton className="size-4 rounded" /><div className="flex-1 space-y-1.5"><Skeleton className="h-3.5 w-3/5" /><Skeleton className="h-3 w-2/5" /></div></div>)}</div>
+          : rows.length === 0 ? (search ? <EmptyState icon={Search} title="No matches">Nothing matches “{search}”.</EmptyState>
+            : queue !== 'all' ? <EmptyState icon={InboxIcon} title="Nothing here">{queue === 'me' ? 'Nothing is assigned to you.' : queue === 'none' ? 'Every submission has someone on it.' : 'No follow-up is due.'} <button type="button" className="underline underline-offset-4" onClick={() => setQueue('all')}>Show everyone's</button></EmptyState>
+            : <EmptyState icon={InboxIcon} title={status === 'all' ? 'No submissions yet' : 'Nothing here'}>{status === 'all' ? 'New submissions from your website appear here. Open “Form settings” for the endpoint and snippets.' : 'No submissions with this status.'}</EmptyState>)
+          : (
+            <ul role="list" className={cn('p-1.5', q.isPlaceholderData && 'opacity-60 transition-opacity')}>
+              {canEdit && <li className="flex items-center gap-3 px-2 pb-1"><Checkbox checked={allChecked} onCheckedChange={(v) => setSel(v === true ? new Set(rows.map((d) => d._id)) : new Set())} aria-label="Select all" /><span className="text-xs text-muted-foreground">Select all</span></li>}
+              {rows.map((d) => {
+                const h = heading(typeDef, d)
+                const m = d._submission ?? {}
+                const isNew = statusOf(d) === statuses[0]?.value
+                return (
+                  <li key={d._id} className={cn('group flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors', selected === d._id ? 'bg-accent' : 'hover:bg-accent/60')}>
+                    {canEdit && <Checkbox checked={sel.has(d._id)} onCheckedChange={(v) => setSel((s) => { const n = new Set(s); v === true ? n.add(d._id) : n.delete(d._id); return n })} aria-label={`Select ${h.title}`} />}
+                    <Link to={p.to('submissions', typeDef.name, d._id) + qs({})} aria-current={selected === d._id ? 'page' : undefined} className="flex min-w-0 flex-1 items-center gap-3">
+                      <span className="min-w-0 flex-1">
+                        <span className={cn('flex min-w-0 items-center gap-1.5 text-sm', isNew ? 'font-semibold' : 'font-medium text-foreground/90')}>
+                          {isNew && <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />}
+                          <span className="truncate">{h.title}</span>
+                          {m.test && <span className="shrink-0 rounded border px-1 text-[10px] font-medium text-muted-foreground">Test</span>}
+                        </span>
+                        <span className="block truncate text-xs text-muted-foreground">{[h.subtitle, m.formTitle, m.page].filter(Boolean).join(' · ') || ' '}</span>
+                        {h.excerpt && <span className="mt-0.5 block truncate text-xs text-foreground/70">{h.excerpt}</span>}
+                      </span>
+                      <span className="flex shrink-0 flex-col items-end gap-1">
+                        <TimeAgo date={m.receivedAt ?? d._createdAt} className="text-[11px] text-muted-foreground tabular-nums" />
+                        <span className="flex items-center gap-1">
+                          {(m.files?.length ?? 0) > 0 && <Paperclip className="size-3 text-muted-foreground" aria-label="Has attachments" />}
+                          {m.followUp && <FollowUpChip date={m.followUp} />}
+                          {m.assignee && <span title={`Assigned to ${memberName(m.assignee)}`}><Avatar id={m.assignee} name={memberName(m.assignee) || '?'} className="size-4 text-[8px]" /><span className="sr-only">Assigned to {memberName(m.assignee)}</span></span>}
+                          <StatusPill status={statusOf(d)} statuses={statuses} locale={p.defaultLocale} />
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+      </div>
+      {!q.error && (q.data?.total ?? 0) > 0 && (
+        <Pagination className="shrink-0 border-t px-3 py-2" page={t.page} pageSize={t.pageSize} total={q.data?.total} pageSizes={[25, 50, 100]} onPage={t.setPage} onPageSize={t.setPageSize} itemLabel="submissions" busy={q.isFetching} />
+      )}
+    </div>
+  )
+}
+
+function SubmissionDetail({ typeDef, id, summary }: { typeDef: TypeDef; id: string; summary: FormSummary }) {
+  const p = useProject()
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const [sp] = useSearchParams()
+  const q = useSubmission(p.papi, p.pid, p.ds, typeDef.name, id)
+  const d = q.data
+  const statuses = summary.statuses
+  const canEdit = p.can('content:publish')
+  if (q.isLoading) return <div className="space-y-4 p-6"><Skeleton className="h-6 w-1/2" /><Skeleton className="h-8 w-80" /><Skeleton className="h-40 w-full" /></div>
+  if (!d) return <EmptyState className="h-full" icon={InboxIcon} title="Submission not found">It may have been deleted (or removed by the retention policy).</EmptyState>
+  const m = d._submission ?? {}
+  const h = heading(typeDef, d)
+  // Status, assignee and follow-up date (TES-486) go through the same PATCH; the list and the counts follow.
+  const update = async (patch: { status?: string; assignee?: string | null; followUp?: string | null }) => {
+    const key = submissionsKey(p.pid, p.ds, typeDef.name)
+    patchCachedSubmissions(qc, p.pid, p.ds, typeDef.name, [id], (x) => ({ ...x, _submission: { ...x._submission, ...patch } }))
+    try { await api(`${p.papi.base}/forms/${p.ds}/${typeDef.name}/submissions`, { method: 'PATCH', body: { ids: [id], ...patch } }); qc.invalidateQueries({ queryKey: formsKey(p.pid, p.ds) }); qc.invalidateQueries({ queryKey: key }) }
+    catch (e) { qc.invalidateQueries({ queryKey: key }); toastError(e) }
+  }
+  const setStatus = (value: string) => update({ status: value })
+  const notesBase = `${p.papi.base}/forms/${p.ds}/${typeDef.name}/submissions/${encodeURIComponent(id)}/notes`
+  const addNote = async (text: string) => {
+    try { await api(notesBase, { body: { text } }); await qc.invalidateQueries({ queryKey: submissionsKey(p.pid, p.ds, typeDef.name) }) } catch (e) { toastError(e); throw e }
+  }
+  const deleteNote = async (key: string) => {
+    if (!(await confirmDialog({ title: 'Delete this note?', destructive: true, confirmLabel: 'Delete', description: 'The note is removed for everyone.' }))) return
+    try { await api(`${notesBase}/${encodeURIComponent(key)}`, { method: 'DELETE' }); await qc.invalidateQueries({ queryKey: submissionsKey(p.pid, p.ds, typeDef.name) }) } catch (e) { toastError(e) }
+  }
+  const remove = async () => {
+    if (!(await confirmDialog({ title: 'Delete this submission permanently?', destructive: true, confirmLabel: 'Delete permanently', description: 'The submission, its history and its private attachments are erased. This cannot be undone.' }))) return
+    try {
+      await api(`${p.papi.base}/forms/${p.ds}/${typeDef.name}/submissions/delete`, { body: { ids: [id] } })
+      toast.success('Submission deleted')
+      await Promise.all([qc.invalidateQueries({ queryKey: submissionsKey(p.pid, p.ds, typeDef.name) }), qc.invalidateQueries({ queryKey: formsKey(p.pid, p.ds) })])
+      navigate(p.to('submissions', typeDef.name) + (sp.toString() ? `?${sp}` : ''))
+    } catch (e) { toastError(e) }
+  }
+  const fields = typeDef.fields.filter((f) => d[f.name] !== undefined && d[f.name] !== null && d[f.name] !== '')
+  // 0.54: export only this submission (the export route's `ids`), named after it.
+  const exportOne = async (format: 'csv' | 'json') => {
+    try {
+      const params = new URLSearchParams({ format, ids: id })
+      const res = await fetch(`${p.papi.base}/forms/${p.ds}/${typeDef.name}/export?${params}`, { credentials: 'same-origin', headers: studioHeaders('', 'studio.submissions.export') })
+      if (!res.ok) throw new Error(`Export failed (${res.status})`)
+      saveBlob(await res.blob(), `${typeDef.name}-${id}.${format}`)
+    } catch (e) { toastError(e) }
+  }
+  return (
+    <div className="flex h-full min-w-0 flex-col">
+      <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5 sm:px-4">
+        <Button variant="ghost" size="icon-sm" asChild className="lg:hidden" aria-label="Back to list"><Link to={p.to('submissions', typeDef.name)}><ArrowLeft /></Link></Button>
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{h.title}</h2>
+        {m.test && <span className="flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground" title="Sent with “Send a test submission”, not by a visitor"><FlaskConical className="size-3.5" />Test</span>}
+        {/* The submission's actions sit next to its name: export it, open it in the editor; the menu keeps the destructive one. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button variant="outline" size="sm" aria-label="Export this submission"><Download /><span className="max-sm:hidden">Export</span></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuLabel className="text-xs text-muted-foreground">This submission</DropdownMenuLabel>
+            <DropdownMenuItem onSelect={() => exportOne('csv')}>CSV (Excel, Sheets)</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => exportOne('json')}>JSON</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Button variant="outline" size="sm" asChild><Link to={p.to('content', typeDef.name, id)} aria-label="Open in editor"><ExternalLink /><span className="max-sm:hidden">Open in editor</span></Link></Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="More actions"><MoreHorizontal /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem variant="destructive" disabled={!canEdit} onSelect={remove}><Trash2 />Delete permanently</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto w-full max-w-3xl space-y-6 px-4 pt-5 pb-16 sm:px-8">
+          <div className="flex flex-wrap items-end gap-3">
+            <StatusPicker value={m.status} statuses={statuses} locale={p.defaultLocale} onChange={setStatus} disabled={!canEdit} />
+            <div className="space-y-1"><span className="block text-xs text-muted-foreground">Assignee</span><AssigneePicker value={m.assignee ?? null} onChange={(assignee) => update({ assignee })} disabled={!canEdit} /></div>
+            <div className="space-y-1"><span className="block text-xs text-muted-foreground">Follow up</span><FollowUpInput value={m.followUp ?? null} onChange={(followUp) => update({ followUp })} disabled={!canEdit} /></div>
+          </div>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border bg-muted/20 p-4 text-sm sm:gap-x-6">
+            <Meta label="Received">{fullDate(m.receivedAt ?? d._createdAt)} <span className="text-muted-foreground">· {ago(m.receivedAt ?? d._createdAt)}</span></Meta>
+            {m.formTitle && <Meta label="Heading shown">{m.formTitle}</Meta>}
+            {m.page && <Meta label="Page"><span className="break-all">{m.page}</span></Meta>}
+            {d._sites && <Meta label="Site">{(d._sites as string[]).map((s) => p.sites.find((x) => x.id === s)?.name ?? s).join(', ')}</Meta>}
+            {m.origin && <Meta label="Origin"><span className="break-all">{m.origin}</span></Meta>}
+            <Meta label="Received via">{m.test ? 'Test submission' : m.via === 'token' ? 'Server (write-only token)' : m.via === 'api' ? 'API / Studio' : 'Website form'}</Meta>
+            {m.ip && <Meta label="Visitor"><span className="font-mono text-xs" title="Keyed hash of the IP address; the address itself is never stored">#{m.ip.slice(0, 10)}</span></Meta>}
+            {/* TES-700: what the client details module recorded (browser and system, country, the IP as kept, the screen). */}
+            {clientRows(d._client as ClientDetails | undefined).map((r) => <Meta key={r.label} label={r.label}><span className={r.mono ? 'font-mono text-xs break-all' : undefined}>{r.value}</span></Meta>)}
+          </dl>
+          <section className="space-y-4">
+            {fields.length === 0 && <p className="text-sm text-muted-foreground">No field values.</p>}
+            {fields.map((f) => <FieldValue key={f.name} field={f} value={d[f.name]} />)}
+          </section>
+          {(m.consents?.length ?? 0) > 0 && (
+            <section className="space-y-2"><h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Consent</h3>
+              {m.consents!.map((c) => <p key={c.field} className="rounded-md border p-3 text-sm">“{c.text}” <span className="block pt-1 text-xs text-muted-foreground">Accepted {fullDate(c.acceptedAt)}</span></p>)}
+            </section>
+          )}
+          <SubmissionNotes notes={m.notes ?? []} canEdit={canEdit} onAdd={addNote} onDelete={deleteNote} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Meta({ label: l, children }: { label: string; children: React.ReactNode }) {
+  return <div className="min-w-0"><dt className="text-xs text-muted-foreground">{l}</dt><dd className="mt-0.5">{children}</dd></div>
+}
+
+function FieldValue({ field, value }: { field: FieldDef; value: any }) {
+  const title = field.title ?? field.name
+  let body: React.ReactNode
+  if (field.type === 'file' || field.type === 'image') body = <Attachment value={value} />
+  else if (field.type === 'array' && Array.isArray(value) && value.some((v) => v?.asset)) body = <div className="space-y-2">{value.map((v, i) => <Attachment key={v._key ?? i} value={v} />)}</div>
+  else if (field.type === 'array' && Array.isArray(value) && value.every((v) => typeof v === 'string')) body = value.join(', ') // a multi-select
+  else if (field.type === 'array' && Array.isArray(value) && value.length > 0 && value.every((v) => typeof v?._ref === 'string')) body = <LinkedDocuments ids={value.map((v) => v._ref)} field={field} /> // TES-566
+  else if (field.type === 'boolean') body = value ? 'Yes' : 'No'
+  else if (field.type === 'email') body = <a className="text-primary underline-offset-4 hover:underline" href={`mailto:${value}`}>{value}</a>
+  else if (field.type === 'url') body = <a className="break-all text-primary underline-offset-4 hover:underline" href={/^https?:\/\//.test(value) ? value : undefined} target="_blank" rel="noreferrer noopener">{value}</a>
+  else if (field.type === 'reference' && typeof value?._ref === 'string') body = <LinkedDocuments ids={[value._ref]} field={field} /> // TES-566
+  else if (typeof value === 'string' || typeof value === 'number') body = <span className="whitespace-pre-wrap break-words">{String(value)}</span>
+  else body = <pre className="overflow-x-auto rounded-md bg-muted/40 p-2 text-xs">{JSON.stringify(value, null, 2)}</pre>
+  return <div className="space-y-1"><h3 className="text-xs font-medium text-muted-foreground">{title}</h3><div className="text-sm">{body}</div></div>
+}
+
+/**
+ * TES-566: the documents a submission names (a viewing request's listing), with their titles and a link to open them.
+ * One query over the published and draft versions: a document deleted or unpublished since shows as such, with its id.
+ */
+function LinkedDocuments({ ids, field }: { ids: string[]; field: FieldDef }) {
+  const p = useProject()
+  const targets = new Set([...(field.to ?? []), ...(field.of ?? []).flatMap((m) => m.to ?? [])].map((t) => t.type))
+  const types = p.schema.types.filter((t) => targets.has(t.name))
+  const all = [...new Set(ids)].sort()
+  const q = useQuery({
+    queryKey: ['submission-refs', p.pid, p.ds, all.join(','), [...targets].join(',')], staleTime: 30_000, retry: false,
+    queryFn: () => p.papi.query<{ _id: string; _type: string; title: unknown }[]>(p.ds, `*[_id in $ids]{_id, _type, "title": ${titleSelectExpr(types)}}`,
+      { ids: [...all, ...all.map((id) => `drafts.${id}`)], lang: p.defaultLocale }, 'raw', 'studio.submissions.references'),
+  })
+  if (q.isError) return <p className="text-sm text-muted-foreground">Could not load the linked documents ({ids.join(', ')}).</p>
+  const found = new Map((q.data ?? []).map((d) => [d._id, d]))
+  return (
+    <ul className="space-y-1.5">
+      {ids.map((id, i) => {
+        const pub = found.get(id)
+        const draft = found.get(`drafts.${id}`)
+        const doc = pub ?? draft
+        const title = doc ? displayValue(doc.title, p.defaultLocale) || id : id
+        return (
+          <li key={`${id}-${i}`} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+            {q.isLoading ? <Skeleton className="h-5 w-48" />
+              : doc ? <Link className="min-w-0 truncate font-medium text-primary underline-offset-4 hover:underline" to={p.to('content', doc._type, id)}>{title}</Link>
+                : <span className="text-muted-foreground">Deleted document</span>}
+            {!q.isLoading && doc && !pub && <span className="rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground" title="The document was unpublished after the submission">Not published</span>}
+            <code className="text-xs text-muted-foreground">{id}</code>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** A (private) attachment: name, size and a short-lived signed link. */
+function Attachment({ value }: { value: any }) {
+  const p = useProject()
+  const ref: string | undefined = value?.asset?._ref
+  // The asset document, cached under the same key as the editor's file fields (an answer for another submission's file never lands here).
+  const q = useQuery({ queryKey: [...qk.assets(p.pid, p.ds), 'doc', ref], enabled: !!ref, staleTime: 60_000, retry: false,
+    queryFn: () => p.papi.query<AssetDoc | null>(p.ds, '*[_id == $id][0]', { id: ref }) })
+  const doc = q.isError ? null : q.data
+  const href = useAssetHref(p.papi, p.ds, doc ?? undefined)
+  if (!ref) return null
+  if (doc === undefined) return <Skeleton className="h-12 w-full" />
+  if (!doc) return <p className="text-sm text-destructive">Missing file <code className="text-xs">{ref}</code></p>
+  const isImg = doc.mimeType?.startsWith('image/')
+  return (
+    <div className="flex items-center gap-3 rounded-lg border bg-card p-2.5">
+      {isImg && href ? <img src={sized(href, 'w=96&h=96&fit=crop&auto=format')} alt="" className="size-12 rounded-md object-cover" /> : <span className="flex size-12 items-center justify-center rounded-md border bg-muted/50"><FileIcon className="size-5 text-muted-foreground" /></span>}
+      <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{doc.originalFilename ?? doc._id}</p><p className="text-xs text-muted-foreground">{doc.mimeType} · {formatBytes(doc.size)}{doc.private && ' · private, link valid 5 min'}</p></div>
+      {href ? <>
+        <Button size="sm" variant="outline" asChild><a href={href} target="_blank" rel="noreferrer noopener">Open</a></Button>
+        <Button size="icon-sm" variant="ghost" asChild aria-label="Download"><a href={`${href}${href.includes('?') ? '&' : '?'}dl=1`}><Download /></a></Button>
+      </> : <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+    </div>
+  )
+}

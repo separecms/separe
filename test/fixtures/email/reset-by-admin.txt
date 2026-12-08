@@ -1,0 +1,14 @@
+subject: Reset your Separe password
+tag: reset
+to: a@example.com
+
+Reset your password
+
+An administrator created a password reset link for your account.
+
+The link works once and expires in 3 days. Resetting signs out all your other sessions.
+
+Choose a new password: https://cms.example.com/admin/reset?t=abc
+
+--
+If you did not ask for this, ignore this email: your password stays the same.

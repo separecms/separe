@@ -1,0 +1,18 @@
+subject: Certificate expires in 9 days · cms.example.com
+tag: server.certificate
+to: a@example.com
+
+The certificate expires in 9 days
+
+The TLS certificate of cms.example.com is valid until 2026-11-29 23:59 UTC. Caddy renews it about 30 days before it expires, so renewing has failed.
+
+Check that the site address still points at this server and that ports 80 and 443 are open, then look at the Caddy logs (docker compose logs caddy). Browsers refuse the site once the certificate has expired.
+
+Host: cms.example.com
+Valid until: 2026-11-29 23:59 UTC
+
+Open Server admin › Site address: https://cms.example.com/admin/instance/site
+
+--
+You receive this because you are an instance admin. It is sent once until the certificate is renewed.
+Turn off server alerts: https://cms.example.com/admin/account/notifications

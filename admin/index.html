@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" type="image/svg+xml" href="/admin/brand/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/admin/brand/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/admin/brand/apple-touch-icon.png" />
+    <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0A0D24" media="(prefers-color-scheme: dark)" />
+    <title>Separe</title>
+    <!-- WS-A: shared modules for runtime-loaded Studio plugins (served from public/plugin-shims). -->
+    <script type="importmap">
+      { "imports": {
+        "react": "/admin/plugin-shims/react.js",
+        "react/jsx-runtime": "/admin/plugin-shims/react-jsx-runtime.js",
+        "react-dom": "/admin/plugin-shims/react-dom.js",
+        "@separecms/studio": "/admin/plugin-shims/studio.js"
+      } }
+    </script>
+    <script>
+      try { var t = localStorage.getItem('separe.theme'); var d = t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; if (d) document.documentElement.classList.add('dark') } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

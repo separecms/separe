@@ -1,0 +1,19 @@
+subject: Site address no longer points here · cms.example.com
+tag: server.domain
+to: a@example.com
+
+The site address no longer points at the server
+
+cms.example.com resolves to 198.51.100.20, 2001:db8:ffff:ffff:ffff:ffff:ffff:1, but this server (web-1) has 203.0.113.7, 2001:db8::7. People and websites that use the address do not reach Separe, and the certificate cannot be renewed.
+
+Fix the A and AAAA records at the DNS provider, or change the site address in Server admin › Site address if the server moved.
+
+Site address: cms.example.com
+It resolves to: 198.51.100.20, 2001:db8:ffff:ffff:ffff:ffff:ffff:1
+This server: 203.0.113.7, 2001:db8::7
+
+Open Server admin › Site address: https://cms.example.com/admin/instance/site
+
+--
+You receive this because you are an instance admin. It is sent once until the address points here again.
+Turn off server alerts: https://cms.example.com/admin/account/notifications

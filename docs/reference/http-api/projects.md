@@ -1,0 +1,521 @@
+---
+updated: 2026-12-08
+---
+
+# HTTP API: projects, members and tokens
+
+Projects and their settings, members and invitations, API tokens, instance tokens, CORS origins and user profiles.
+Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../http-api.md) page.
+
+**On this page**
+
+- [Projects](#projects)
+- [Members](#members)
+- [Tokens](#tokens)
+- [Instance tokens](#instance-tokens)
+- [CORS origins](#cors-origins)
+- [Profiles](#profiles)
+
+## Projects
+
+| Method | Path | Auth | Permission | Description |
+|---|---|---|---|---|
+| GET | `/v1/projects?archived=&include=status&organizationId=` | S, T, O | – | Your projects with your role, each with `organizationId` and `organization: { id, name, slug, suspended? }`. |
+| POST | `/v1/projects` | S, O | organization `administrator` or `developer`, an organization token, or an instance admin | `{ name, dataset?, organizationId? }`. |
+| GET | `/v1/projects/:projectId/onboarding` | S, T | `content:read` | The [Getting started checklist](../../guides/projects.md#getting-started-checklist), computed from the project's state. |
+| PUT | `/v1/projects/:projectId/onboarding` | S, T | `content:read` | `{ dismissed: true \| false }`: hide or show the checklist for the signed-in user (a personal agent token acts for its user). |
+| GET | `/v1/projects/:projectId` | S, T, O | `content:read` | `{ project, role, customRole, permissions, datasets, organization, organizationRole, scope, modules, mediaLimits, api }`. |
+| PATCH | `/v1/projects/:projectId` | S, T | `admin` | `{ name?, settings?, force?, dryRun? }` (`force` and `dryRun` also as query parameters). |
+| DELETE | `/v1/projects/:projectId?confirm=<projectId>` | S | `owner` or `admin` role, administrator of the project's organization, or an instance admin; a person, never an agent or token (`403 human_required`) | Deletes the project and all its content. |
+| POST | `/v1/projects/:projectId/archive` | S, T | `admin` | `{ archived?: true (default) \| false, dryRun? }` → `{ dryRun, changed, project: { id, name, archivedAt, archivedBy }, effects }`. `archived: false` makes it writable and listed again; `changed: false` when nothing changes. |
+
+- **GET `/v1/projects?archived=&include=status&organizationId=`**:
+  - Administrators of an organization see every project of it, with role `admin`.
+  - An organization token sees every project of its organization. A project token sees its own project.
+  - `organizationId` keeps one organization's projects.
+  - Archived projects are left out unless `archived=include` (all) or `archived=only`. `archivedCount` counts the hidden ones.
+  - `include=status` adds `status: { done, total, next, health?, members? }` per project. `next` is the next [Getting started](../../guides/projects.md#projects-home) step the caller can do. `health` (project admins) lists failing email, webhooks or backups. `members` (project admins) is the number of the project's members.
+- **POST `/v1/projects`**: creates a new, empty project with one public dataset (`dataset`, default `production`) in the [organization](organizations.md#organizations) `organizationId`. Its schema starts edited live (owner `live`); the first `schema/deploy` from code takes it over. MCP: `create_project`. See [New projects](../../guides/projects.md#new-projects).
+  - You become the owner. A project an organization token creates has no owner.
+  - The answer is `201 { project, hint }`. `project` includes `organizationId` and `organization`.
+  - Without `organizationId`, it goes into your only organization. For an instance admin, that is the only one they are a real member of, else the instance's only organization. Several organizations give `400 organization_required` (`details.organizations`), also to an instance admin who is a member of none of them. None gives `403 forbidden`.
+  - The organization's `projects` quota applies (`409 quota_exceeded`). A suspended organization answers `423 organization_suspended`. Project tokens get `403 forbidden`.
+  - Any other key is refused with `400 bad_request` (`details.unknown`). The hint names the route or MCP tool for it: content types (`separe schema deploy`, or `upsert_type` on a live schema), forms (`defineForm`, or `create_form`), the preview URL and languages (`update_settings`), and CORS origins, datasets and members (`call_api`).
+  - Errors: `400 bad_request`, `400 invalid_dataset`.
+- **GET `/v1/projects/:projectId/onboarding`**: not for anonymous requests. MCP: `get_project_context` (`setup`).
+
+  ```text
+  { projectId, items: [{ id, title, description, done, detail, href, docs, adminOnly, tools }],
+    done, total, complete, dismissed, dismissedAt, next, health? }
+  ```
+
+  - `tools` lists the MCP tools that do the item.
+  - `next` is the first open item the caller can do. `health` (admins) is `{ status, issues }`.
+  - Item ids: `content_model`, `first_publish`, `website`, `team`, `email`, `backups` and `agent`.
+  - The `email` item follows the project's email settings and its last email. It carries `email`, the [delivery status](../../self-hosting/email.md#delivery-status).
+- **PUT `/v1/projects/:projectId/onboarding`**: Returns the checklist. A token without a user gets `400 onboarding_needs_user`.
+- **GET `/v1/projects/:projectId`**:
+  - `role` is only there for sessions.
+  - `customRole` is `{ id, name }` when the caller has a custom role.
+  - `organization` is `{ id, name, slug, suspended? }`.
+  - `organizationRole` is `"administrator"` when your admin access comes from your organization role (for an organization token: its role). Otherwise it is `null`.
+  - `scope` is `{ datasets, types: { read, write } }`, the caller's [type scope](../permissions.md#type-scope). `null` means unrestricted.
+  - `mediaLimits` is the server's upload limits, `{ maxImageMb, maxFileMb }` (`SEPARE_MAX_IMAGE_MB`, `SEPARE_MAX_FILE_MB`).
+  - `api` is where the project API answers: `{ url, projectHost }`. `url` is `<site address>/p/<projectId>/v1`. `projectHost` is `null`, or with a base domain `{ origin, url, sdk: { apiHost, useProjectHostname: true } }` ([Project hosts](../http-api.md#project-hosts)).
+  - Only admins see `settings.preview.secret`.
+- **PATCH `/v1/projects/:projectId`**: the name and the settings without a route of their own. A refused patch changes nothing. `dryRun` (body or query) returns `{ dryRun, project }` without saving. Settings deep-merge: nested objects merge key by key, `null` clears a key, arrays replace (see [Configuration](../configuration.md#project-settings)).
+  - Sections with their own route answer `400 bad_request`, and the `hint` names the call:
+    - `settings.sites`: `PUT /v1/projects/:projectId/sites` ([Sites and localization](sites-and-localization.md)).
+    - `settings.i18n`: `PATCH /v1/projects/:projectId/i18n`.
+    - `settings.modules`: `PATCH /v1/projects/:projectId/modules`, `{ "modules": { "<module>": true | false | null } }`, the body of the instance and organization routes; the answer is `{ modules, stored }`.
+    - `settings.plugins`: `PATCH /v1/projects/:projectId/plugins` to switch plugins, the plugin settings pages for their options ([Plugins](schema-and-structure.md)).
+    - `settings.firewall`: `PATCH /v1/projects/:projectId/firewall` ([Operations](operations.md)).
+    - `settings.clientDetails`: `PATCH /v1/projects/:projectId/client-details` ([Client details](../../guides/client-details.md#api-and-mcp)).
+    - `settings.ai`, `settings.forms` and `settings.schemaOwner`: their own routes too.
+- **POST `/v1/projects/:projectId/archive`**: the project becomes read-only and is hidden from project lists. Writes answer `409 project_archived`. Reads and delivery keep working. See [Archiving a project](../../guides/access-control.md#archiving-a-project).
+
+```bash
+curl "$SEPARE/v1/projects/$PROJECT" -H "Authorization: Bearer $TOKEN"
+```
+
+```json
+{
+  "project": { "id": "38mtb72w", "name": "Demo site", "schemaVersion": 1, "createdAt": "…",
+    "archivedAt": null, "archivedBy": null, "organizationId": "org_default",
+    "settings": { "defaultDataset": "production", "cache": { "maxAge": 60 },
+      "exposeSchema": false, "i18n": { "languages": [{ "id": "en", "tag": "en-US", "title": "English",
+        "nativeName": "English", "enabled": true }], "defaultLanguage": "en", "…": "…" }, "sites": [ "…" ],
+        "…": "…" } },
+  "permissions": ["content:read"],
+  "datasets": [{ "id": "dst_…", "projectId": "38mtb72w", "name": "production", "visibility": "public",
+    "contentVersion": 15, "createdAt": "…" },
+               { "id": "dst_…", "projectId": "38mtb72w", "name": "staging", "visibility": "private",
+                 "contentVersion": 0, "createdAt": "…" }],
+  "organization": { "id": "org_default", "name": "Demo organization", "slug": "demo" },
+  "organizationRole": null,
+  "scope": { "datasets": null, "types": { "read": null, "write": null } },
+  "modules": [ "…" ],
+  "mediaLimits": { "maxImageMb": 25, "maxFileMb": 200 },
+  "api": { "url": "https://cms.example.com/p/38mtb72w/v1", "projectHost": null }
+}
+```
+
+### Settings: one rule
+
+Every settings route follows one rule: **`PATCH` changes** only the keys you send (`null` puts a key back to its default), and **`PUT` replaces** the whole section. A section has one of the two, never both.
+
+| Section | Read | Merge (`PATCH`) | Replace (`PUT`) |
+|---|---|---|---|
+| Project name and settings | `GET /v1/projects/:projectId` | `/v1/projects/:projectId` | – |
+| Sites | `GET …/sites` | – | `…/sites` |
+| Languages and URLs | `GET …/i18n` | `…/i18n` | – |
+| Automatic redirects | `GET …/redirect-settings` | `…/redirect-settings` | – |
+| Modules | `GET /v1/projects/:projectId` (`modules`) | `…/modules` | – |
+| Plugins (on or off) | `GET …/plugins` | `…/plugins` | – |
+| Social embeds | `GET …/embed/settings` | `…/embed/settings` | – |
+| Activity log | `GET …/activity/settings` | `…/activity/settings` | – |
+| Revision history | `GET …/retention` (`history`) | `…/retention` (days, `historyKeepLast`); `/v1/projects/:projectId` (`settings.history.groupWindowMinutes`) | – |
+| Data retention (every log's days) | `GET …/retention` | `…/retention` | – |
+| Map style | `GET /v1/projects/:projectId` | `/v1/projects/:projectId` (`settings.map`) | – |
+| Translation provider | `GET …/translation/settings` | `…/translation/settings` | – |
+| Analytics | `GET …/analytics/settings` | `…/analytics/settings` | – |
+| Email | `GET …/email` | `…/email` | – |
+| Firewall | `GET …/firewall` | `…/firewall` | – |
+| AI | `GET …/ai` | `…/ai` | – |
+| Client details (the `client_details` module) | `GET …/client-details` | `…/client-details` | – |
+
+Paths start with `/v1/projects/:projectId`. Agents use `get_settings` and `update_settings` with the section name; see [MCP tools: settings](../mcp-tools/settings.md#settings).
+
+### Settings file
+
+A project's setup as one file, for review and for another project ([Project settings as code](../../guides/settings-as-code.md)).
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/v1/projects/:projectId/settings-file` | `admin` | The file: `{ format: "separe-project-settings", version: 1, project: { id, name }, settings, plugins, roles, webhooks, forms?, ai?, retention, views }`, keys sorted the same way every time. |
+| PUT | `/v1/projects/:projectId/settings-file` | `admin` | The body is the file. |
+
+- **GET `/v1/projects/:projectId/settings-file`**: Never a secret. `forms`, `ai`, `retention` and `views` ([Settings as code](../../guides/settings-as-code.md#what-the-file-holds)).
+- **PUT `/v1/projects/:projectId/settings-file`**: `?dryRun=true` only reports. Answers `{ dryRun, project, changed, changes: [{ section, path, action, from?, to? }], applied, warnings }`. A section of a module that is off is refused (`module_disabled`); `enabled`, `models`, `budget` and `retention.ai` need an instance admin (`forbidden`).
+
+- **GET**: `settings` holds `exposeSchema`, `timeZone`, `preview`, `sites`, `i18n`, `modules`, `media`, `cache`, `analytics`, `redirects`, `history` (only `groupWindowMinutes`), `activity` (without `retentionDays`) and `map`.
+  - Left out: secret-looking keys (a `secret`, `token`, `apiKey` or `password`) unless the value is an `env:NAME` reference, CDN purge headers that are not `env:` references, the generic CDN purge `url`, retention values, the default dataset, the firewall, form and AI settings and the schema owner.
+  - `ai` also holds `agents` (`{ assistant: { name, enabled }, actions: { name, enabled } }`) and `instructions`, the project's own [instructions](../../guides/ai-instructions.md#instructions-as-code) matched by level, dataset or agent and slug. Push creates and changes them, and never deletes one.
+  - `plugins`: `{ "<name>": { enabled?, options? } }` without secret and server-wide options. `roles`: like `GET …/roles`, without ids. `webhooks`: `{ name, dataset, url: null, host, events, filter, projection, includePrivate, debounceSeconds, enabled }`; secrets, headers and URLs never travel.
+- **PUT**: checks the whole file first and answers `422 invalid_settings_file` with `details.problems: [{ path, code, message, hint? }]` (codes `unknown_key`, `secret_in_file`, `not_found`, `invalid`, `conflict`, or the code of the failed check). Nothing is written then.
+  - It merges like `PATCH /v1/projects/:projectId`: keys left out stay, `null` clears one, arrays replace.
+  - Plugins, roles and webhooks are matched by name (webhooks by name and dataset) and created or updated, never deleted. `url: null` keeps a webhook's URL; a new webhook needs one.
+  - Alert webhook ids that are not the project's, and plugin image options naming an asset it does not have, are dropped with a warning each. An `env:` reference the project does not have needs an instance admin (`env_reference_forbidden` in `problems`).
+  - The parts are saved through their usual routes as the caller (`PATCH /v1/projects/:projectId`, `PUT …/plugins/:name/settings/:page` per settings page, `POST`/`PATCH …/roles`, `POST`/`PATCH …/hooks`), in that order. The push is not atomic: when one fails while saving, it stops, and `details.applied` lists the parts saved before it.
+  - A push that changed something is recorded as `project.settings_file_pushed`. MCP: `import_project_settings`, and `call_api` for the export. CLI: `separe project settings pull|diff|push`.
+
+## Members
+
+| Method | Path | Permission | Body | Description |
+|---|---|---|---|---|
+| GET | `/v1/projects/:projectId/members` | `content:read` (sessions), `admin` (API tokens) | `?role=&profile=` | `{ members: [{ ...user, role, roleId, roleName, roleSource, profilePublic? }] }`. |
+| GET | `/v1/projects/:projectId/members/export` | `content:read` (sessions), `admin` (API tokens) | `?format=&ids=&role=&profile=` | The members as a CSV or JSON file, with the profile fields the caller may see ([Export the members](#export-the-members)). |
+| GET | `/v1/projects/:projectId/members/:userId` | `content:read` (sessions), `admin` (API tokens) | – | `{ member }`: one member with the details. `:userId` may be `me`. |
+| POST | `/v1/projects/:projectId/members` | `admin` | `{ email, role? \| roleId? }` | Adds an existing user who already belongs to the project's organization (an organization role or another of its projects) as a member (default role `editor`). Another address gets an invitation. An owner's address is `409 already_owner`; the instance admin's is `409 instance_admin_not_member` (they reach every project without a seat). |
+| PATCH | `/v1/projects/:projectId/members` | `admin` | `{ userIds, role \| roleId \| remove, dryRun? }` | One role for several people, or removal ([Bulk member changes](#bulk-member-changes)). |
+| PATCH | `/v1/projects/:projectId/members/:userId` | `admin` | `{ role }` | Changes the role. Only owners can change owners or grant `owner`. `role` may be an organization role of the project's organization. |
+| DELETE | `/v1/projects/:projectId/members/:userId` | `admin` | – | Removes the member. The last owner cannot be removed. |
+
+- **GET `/v1/projects/:projectId/members`**: `roleSource` is `project` or `organization` for a custom role, else `null`. `role` filters before paging: see [Filter members by role](#filter-members-by-role).
+  - What a caller sees: see [Who sees which member fields](#members).
+  - `names`: the name in parts, for an account that has them ([Names](accounts.md#names)).
+  - `profilePublic`: with the profiles module on, whether the member's profile is public on the project's websites. Left out while the module is off.
+  - `profile=public` or `profile=private` filters by it before paging, and `sort=profile` sorts by it. With the module off, `profile=` is `404 module_disabled`; another value is `400 bad_request` with `details.allowed`.
+
+- **GET `/v1/projects/:projectId/members/:userId`**: the Studio's member page, and agents through `call_api`.
+  - `member` for an admin: `{ id, name, names, email, role, roleId, roleName, roleSource, status, isInstanceAdmin, twoFactor, joinedAt, createdAt, lastLoginAt, emailVerifiedAt, organization, profilePublic? }`. Others get fewer fields: see [Who sees which member fields](#members).
+  - `names` is the name in parts (`{ firstName, middleName, lastName, nickname, display }`, each part only when set), or `null` for a single name ([Names](accounts.md#names)).
+  - `profilePublic`: with the profiles module on, whether the profile is public on the project's websites.
+  - `organization` is `{ id, name, role }` (the person's role in the project's organization, `null` for a member of a project only) or `null` for a project without an organization.
+  - The profile is a separate read: `GET /v1/projects/:projectId/profiles/:userId`.
+  - `404 not_found` for a person who is not a member.
+
+- **Who sees which member fields**: the member list, one member and the export follow the same rule.
+  - Project admins and the instance admin: every field, the account details included (`status`, `isInstanceAdmin`, `twoFactor`, `createdAt`, `lastLoginAt`, `emailVerifiedAt`).
+  - Other people signed in to the Studio (`content:read`): `id`, `name`, `names`, `email`, `role`, `roleId`, `roleName`, `roleSource`, `joinedAt`, and `profilePublic` with the profiles module on. The Studio's pickers and assignees show the email next to the name and search by it.
+  - Agents of a person without `admin` (MCP, a personal agent credential): the same without `email`.
+  - `sort=name` and `sort=email` use only the fields the caller gets.
+
+- **POST `/v1/projects/:projectId/members`**:
+  - For anyone else, with or without an account, it creates an **invitation** instead (`member: null`). So the answer does not reveal which addresses have accounts.
+  - The superadmin adds existing accounts directly.
+  - Only owners can add owners.
+
+```json
+{ "member": null,
+  "invitation": { "id": "inv_m19yjh1wxa6zv3eyjw4p", "email": "new-editor@example.com", "role": "editor",
+    "status": "pending",
+                  "expiresAt": "2026-11-13T08:55:21.333Z", "sendCount": 1, "…": "…" },
+  "inviteUrl": "http://localhost:4400/admin/accept#ticket=or_0I28Sl06vQo5_HsSO8g6vAgksWkSkJnwrCBDZG5c",
+  "emailSent": true }
+```
+
+**Invitations and custom roles** (guide: [Access control](../../guides/access-control.md)):
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/v1/projects/:projectId/invitations` | `admin` | `{ invitations }`; `?status=pending\|accepted\|revoked\|expired`. |
+| POST | `/v1/projects/:projectId/invitations` | `admin` | `{ email, role? \| roleId? }` (default `editor`) → `201 { invitation, inviteUrl, emailSent, emailError? }`. Only owners invite owners. `409 already_member`. With `emails` instead of `email`: [several people](#bulk-invitations). |
+| POST | `/v1/projects/:projectId/invitations/:id/resend` | `admin` | A new link; the old one stops working. `409 invitation_closed`. |
+| DELETE | `/v1/projects/:projectId/invitations/:id` | `admin` | Revokes the invitation. |
+| GET | `/v1/projects/:projectId/roles` | `content:read` | `{ builtin, roles, organizationRoles }`: the built-in roles, the project's custom roles (`source: "project"`) and its organization's roles (`source: "organization"`, with `members` in this project). |
+| POST, PATCH, DELETE | `/v1/projects/:projectId/roles[/:id]` | `admin` | Manage custom roles. |
+
+- **POST, PATCH, DELETE `/v1/projects/:projectId/roles[/:id]`**: The body is `{ name, description?, permissions, datasets?, types? }`, with `types` the [type scope](../permissions.md#type-scope) `{ read, write }`. The response lists `warnings` for type names the schema does not define. `DELETE …?reassign=<role>` moves the members first. `409 role_exists`, also for the name of one of the organization's roles.
+
+### Export the members
+
+`GET /v1/projects/:projectId/members/export` answers a file: `Content-Disposition: attachment; filename="members-<projectId>-<date>.<format>"` and `Cache-Control: private, no-store`. Guide: [Export the members](../../guides/access-control/members.md#export-the-members).
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" \
+  "$SEPARE/v1/projects/$PROJECT/members/export?format=json&role=editor"
+```
+
+- **Who**: the permission of the member list. A session needs `content:read`, an API token `admin`. Otherwise `403 forbidden`.
+- **`format`**: `csv` (default) or `json`. Anything else is `400 bad_request` with `details.allowed`.
+- **`ids`**: user ids, comma separated or repeated: only those members. More than 1000 is `400 bad_request`.
+- **`role`**: only the members with that role, as in [Filter members by role](#filter-members-by-role).
+- **`profile`**: `public` or `private`, with the profiles module on: only the members whose profile is (not) public on the websites.
+- **JSON**: `{ project: { id, name }, exportedAt, count, members, definition? }`. Each member has the fields of `GET …/members/:userId` the caller gets, without `organization`, and with the profiles module on `profilePublic` and `profile` (as `GET …/profiles` shows it to the caller) and `definition` (the custom fields in the file: `[{ name, title, audience }]`).
+- **CSV**: UTF-8 with a byte order mark, one row per member. The columns are `id, name, firstName, middleName, lastName, nickname, nameDisplay, email, role, status, joined, lastSignIn, twoFactor`. `status`, `lastSignIn` and `twoFactor` are for admins, and `email` as in [Who sees which member fields](#members). `name` is the display name; the name parts are empty for an account with a single name. With the profiles module on: `profileName, title, pronouns, bio, links, phone, profile, slug` and `fields.<name>` per custom field. `profileName` is the name on the profile; `profile` is `public` or `private`. `phone` is left out when the caller sees no phone number. A cell that starts with `=`, `+`, `-` or `@` is written as text.
+- **Profile fields**: the caller's view. Admins (and instance admins) get every custom field; others the public and team fields. Private basic fields (the phone number by default) only reach the person and instance admins.
+- **Activity**: `member.exported` (Data) with `{ format, count, selected, role?, profile? }`.
+
+### Filter members by role
+
+`GET /v1/projects/:projectId/members?role=<role>` lists only the members with that role. It filters before paging, so `total` and `pages` count the filtered members.
+
+```http
+GET /v1/projects/:projectId/members?role=editor&page=1&pageSize=50
+```
+
+- **A built-in role** (`owner`, `admin`, `developer`, `editor`, `contributor`, `viewer`) matches the members without a custom role. A custom role keeps `viewer` as its fallback, so `role=viewer` does not list its members.
+- **A project role:** its id (`rol_…`) or its name.
+- **An organization role** of the project's organization: its id (`orl_…`) or its name. A project role of the same name wins.
+- **Anything else**, a role of another organization included: `400 unknown_role`. `details.allowed` lists the roles, and the hint names `GET /v1/projects/:projectId/roles`.
+
+The permissions are those of the list. MCP: `list_members` takes the same `role`, and `profile` for the public flag.
+
+### Bulk member changes
+
+`PATCH /v1/projects/:projectId/members` and `PATCH /v1/organizations/:oid/members` give several people one role, or remove them. Guide: [Bulk changes](../../guides/access-control/members.md#bulk-changes).
+
+```bash
+curl -X PATCH "$SEPARE/v1/projects/$PROJECT/members" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{ "userIds": ["usr_…", "usr_…"], "role": "editor", "dryRun": true }'
+```
+
+The project route answers:
+
+```text
+{ dryRun, changed, project: { id, name, organizationId }, ok,
+  role: { label, source, id },
+  changes: [{ userId, email, name, action, from, to, reason? }],
+  problems: [{ status, code, message, hint?, userId? }],
+  counts: { change, add, remove, unchanged, skip } }
+```
+
+- The body: `userIds` (at most 500, `400 too_many_members`), and `role` or `roleId` (a built-in role, a project role or an organization role of the project's organization), or `remove: true`. `dryRun` in the body or `?dryRun=1`.
+- `action`: `change`, `add` (not a member yet), `remove`, `unchanged` or `skip` (`reason: "not_activated"`: the account has not been activated; invite it instead).
+- People who are not members are added only when they belong to the project's organization, or when the caller is the superadmin. Anyone else is a `not_member` problem, named by user id only.
+- All or nothing: a dry run returns `200` with `ok: false` and the problems. A real call with a problem fails with the first one's status and code, and lists all of them in `details.problems`. Nothing changes.
+- The problems: `403 forbidden` (no admin; only owners give, change or take `owner`), `409 last_owner` (no owner would be left), `404 not_member`, `409 account_disabled`, `409 quota_exceeded`, `409 project_archived`, `400 unknown_role`.
+- Each applied change records `member.role_changed`, `member.added` or `member.removed` with `bulk: true`.
+- After applying, the answer adds `members`: the project's member list.
+
+The organization route takes `projectIds` too: a list of the organization's project ids (at most 200), or `"all"` (every project that is not archived). The caller is an organization administrator: a session, an organization token with the administrator role, or a personal agent token with `admin`.
+
+```text
+{ dryRun, changed, results: [ <the project answer above, per project> ],
+  summary: { projects, ok, failed } }
+```
+
+- `role` is a built-in role or an organization role (`orl_…` or its name). A project role (`rol_…`) is refused with `400`: use the project route.
+- Each project is planned and applied on its own, with the caller's access in it. A project with problems is left out; the others apply.
+- A project id that is not in the organization answers `404 not_found` for the whole request.
+
+### Bulk invitations
+
+`POST /v1/projects/:projectId/invitations` with `emails` instead of `email` invites several people with one role. Guide: [Invite several people](../../guides/access-control/members.md#invite-several-people).
+
+```text
+{ dryRun, role: { label, source, id },
+  results: [{ email, status, retryAfter?, invitation?, emailSent?, inviteUrl?, error? }],
+  summary: { invite, add, member, invited, invalid, disabled, rate_limited, sent? } }
+```
+
+- `emails`: a list, or one string with addresses separated by commas, semicolons, spaces or new lines. Lower-cased, duplicates removed. At most 100 (`400 too_many_addresses`).
+- `dryRun: true` with a single `email` instead of `emails` previews that one address the same way.
+- `status`: `invite` (a new invitation), `member` (already a member), `invited` (pending; not sent again), `invalid`, `rate_limited` (the address got five invitation emails from this project, or this organization, in the last hour; `retryAfter` in seconds).
+- Without `dryRun`, each `invite` line is sent and gets its `invitation`. The answer is `201` when at least one was sent, else `200`. Each one records `invite.created`.
+- The checks are those of a single invitation: `admin`, only owners invite owners, the organization's members quota for all new addresses together (`409 quota_exceeded`).
+
+`POST /v1/organizations/:oid/members` with `emails` does the same for an organization, with `role` (the organization role, default `member`) and optionally `projectIds` (a list or `"all"`) with `projectRole` (a built-in role except owner, or an organization role; default `editor`):
+
+- Accounts the organization knows are added at once (`status: "add"`, with `member`), with `projectRole` in each project. People already in the organization are `member`; disabled accounts are `disabled`.
+- New addresses get an invitation (`status: "invite"`). Accepting it gives the organization role and `projectRole` in each listed project that is still in the organization.
+- The answer has `projects: [{ projectId, name, role }]`, and `summary.sent` and `summary.added`.
+- `403 human_required` for `role: "administrator"` from an agent; `403 forbidden` for `projectRole: "owner"`; `404 not_found` for a project of another organization.
+
+## Tokens
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/v1/projects/:projectId/tokens` | `admin` | `{ defaults, tokens }`. |
+| POST | `/v1/projects/:projectId/tokens` | `admin` | `{ label?, role?, permissions?, datasets?, types?, rateLimit?, policy?, agentId? }`. `agentId`: the token acts as that custom agent. |
+| GET | `/v1/projects/:projectId/tokens/:tokenId` | `admin` | `{ token, origin, originSummary, policy, summary }`. |
+| PATCH | `/v1/projects/:projectId/tokens/:tokenId` | `admin` | `{ rateLimit?, types?, policy?, agentId? }`: limits, the type scope, the agent policy and the custom agent it acts as (`null` removes the link) in one call. Activity: `token.agent_linked`. |
+| DELETE | `/v1/projects/:projectId/tokens/:tokenId` | `admin` | Revokes the token immediately. |
+
+- **GET `/v1/projects/:projectId/tokens`**: each token is metadata only, never the secret. `defaults` is `{ tokenRateLimit, oauthRateLimit, actionsPerMinute }`. Each token carries:
+  - its `role`, permissions and datasets;
+  - `rateLimit` and `effectiveRateLimit`;
+  - `types`, its [type scope](../permissions.md#type-scope) `{ read, write }`;
+  - `agentPolicy`, and `policySummary`, a short text;
+  - `origin`: who created it;
+  - `oauth`: `{ grantId, client, user }` when an OAuth app holds it, else `null`.
+  - `lastUsedClient`: the client of its last use, `{ browser, os, device, country, ip, at }`, while the [client details module](../../guides/client-details.md) keeps it, else `null`. `ip` is truncated or `h:…` hashed, and left out for agents.
+- **POST `/v1/projects/:projectId/tokens`**:
+  - `role` is `viewer`, `contributor`, `editor`, `developer` or `admin` ([token roles](../permissions.md#api-tokens)).
+  - `permissions` is a custom list instead of a role. Send one of the two. With neither, the token is a `viewer`.
+  - A list equal to a role's permissions is stored as that role.
+  - The permissions must be a subset of yours. Datasets are inherited when omitted and must lie within yours.
+  - `types` is the [type scope](../permissions.md#type-scope) `{ read, write }`. The default `{ "read": ["*"], "write": null }` reads every type without private content. Name a private type to read it: `{ "read": ["*", "lead"] }`. It must lie within yours (`403 type_not_allowed`), and names must be document types (`400 bad_request`).
+  - Write-only tokens (`["content:create"]`) name the private types they create in `types.write`.
+  - A `policy` is an [agent policy](../permissions.md#agent-credentials-and-policies). A token with a policy reads over HTTP but writes only over MCP: its HTTP writes get `403 agent_policy_requires_mcp`.
+- **GET `/v1/projects/:projectId/tokens/:tokenId`**: The token (with its `role` and `effectiveRateLimit`), who created it (`origin`: `{ kind: user | token | personal, id, label, client? }`, `null` = unknown), and its agent policy (`{ requireApproval }`, the tools that wait for a person) with a one-line `summary`.
+- **PATCH `/v1/projects/:projectId/tokens/:tokenId`**: returns `{ token }`. Everything is checked before anything is written. See [Permissions](../permissions.md#api-tokens).
+  - `rateLimit` is requests per minute (1–100000), or `null`.
+  - `types` replaces the keys you send (`read`, `write`); a key left out keeps its list. `write` is kept within `read`. Names must be document types. Admin tokens cannot be limited to types.
+  - `policy` is `{ "requireApproval": [tool or group names, "writes" or "*"] }`. Other policy fields are `400 bad_request` ("Unknown policy fields").
+  - A policy set by an agent keeps the agent's own approvals.
+  - Not on the calling token itself (`403 self_modification`). Unknown fields: `400 bad_request`.
+
+```bash
+curl -X POST "$SEPARE/v1/projects/$PROJECT/tokens" -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "label": "CI read", "role": "viewer", "datasets": ["production"] }'
+```
+
+```json
+{
+  "token": {
+    "id": "tok_z7399waxbnenmyz9bvt1", "projectId": "38mtb72w",
+    "label": "CI read", "prefix": "tsk_cNuPRO3X",
+    "role": "viewer", "permissions": ["content:read"], "datasets": ["production"],
+    "createdBy": "usr_…", "createdAt": "…", "lastUsedAt": null,
+    "rateLimit": null, "types": { "read": ["*"], "write": null }, "agentPolicy": null,
+    "origin": { "kind": "user", "id": "usr_…", "label": "Demo Admin" }
+  },
+  "secret": "tsk_cNuPRO3X5uIFkuRX4HlBieahSE1FHMCLIyLQJcj_RRg",
+  "mcp": {
+    "url": "http://localhost:4400/mcp",
+    "claudeCode": "claude mcp add --transport http separe http://localhost:4400/mcp --header …",
+    "json": { "mcpServers": { "separe": {
+      "type": "http", "url": "http://localhost:4400/mcp",
+      "headers": { "Authorization": "Bearer tsk_…" } } } }
+  }
+}
+```
+
+`400 unknown_role` lists the allowed roles in `details.allowed` when you send an unknown role; `400 bad_request` lists the allowed permissions when you send an unknown permission, or when you send both `role` and `permissions`.
+
+## Instance tokens
+
+Service credentials for the whole instance, without a person ([Access control: instance tokens](../../guides/access-control/tokens.md#instance-tokens)). Only an instance admin manages them, and only a person creates them. An instance-scope agent credential lists and revokes them (MCP `list_tokens` and `revoke_token` with `scope: "instance"`).
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/v1/instance/tokens` | S | `{ tokens, scopes, maxDays, defaultDays }`: every token, newest first, with its `status`. |
+| POST | `/v1/instance/tokens` | S (a person) | `{ scope, expiresInDays, label?, description?, organizations?, types?, allowedIps?, rateLimit? }` plus the [step-up confirmation](accounts.md#step-up-confirmation) → `201 { token, secret, mcp }`. |
+| GET | `/v1/instance/tokens/:id` | S | `{ token }`. |
+| DELETE | `/v1/instance/tokens/:id` | S | Revokes the token at once → `{ token }` with `status: "revoked"`. |
+
+- **GET `/v1/instance/tokens`**: metadata only, never a secret. Each token has:
+  - `id` (`itk_…`), `label`, `description`, `scope`, `prefix` (the first 12 characters of the secret);
+  - `status`: `active`, `expired` or `revoked`;
+  - `expiresAt`, `revokedAt`, `revokedByEmail`, `createdAt`, `createdByEmail`;
+  - `organizations` (`null` = every organization), `types` (what the `read` scope reads), `allowedIps` (`null` = any address), `rateLimit`;
+  - `lastUsedAt` and `lastUsedIp` (updated at most once a minute). `lastUsedIp` is stored as the instance's activity IP setting says: truncated by default (`203.0.113.0`), `h:…` when hashed, the full address, or `null`.
+  - Revoked and expired tokens are listed until a daily job deletes them, 90 days after they were revoked or expired (`instance_token.purged` in the activity log).
+- **POST `/v1/instance/tokens`**:
+  - `scope` is `read` or `ops`. Anything else is `400 unknown_scope`.
+  - `expiresInDays` is required: an integer from 1 to 365. Without it: `400 expiry_required`.
+  - `organizations` narrows the token to these organization ids. An unknown id is `404 organization_not_found`.
+  - `types` (scope `read` only) is `{ read }`: the default `["*"]` reads every type without private content; name a private type to read it (`["*", "lead"]`), list only some types (`["post", "author"]`), or `null` for everything. `write` must be left out or `null`: instance tokens never write.
+  - `allowedIps` lists IP addresses and CIDR ranges (`203.0.113.7`, `10.0.0.0/8`, `2001:db8::/32`), at most 50.
+  - `rateLimit` is requests per minute (1–100000). Without it, the token is not limited.
+  - The secret is in this response only. Other callers, project admins and instance tokens get `401` or `403 forbidden`.
+  - Agents get `403 human_required`: an instance admin's agent credential (personal agent token or OAuth grant) cannot create instance tokens, like organization tokens.
+  - the person confirms it is them ([step-up confirmation](accounts.md#step-up-confirmation)): send `currentPassword` (or `code` with two-factor authentication on) with the token's fields, or confirm the session with a link first. Without it: `403 reauth_required`. The fields are checked first.
+- **DELETE `/v1/instance/tokens/:id`**: the row stays, with `revokedAt`, for 90 days. Revoking again changes nothing. Unknown ids are `404`.
+
+```bash
+curl -X POST "$SEPARE/v1/instance/tokens" \
+  -H "Cookie: $SESSION" -H "X-CSRF-Token: $CSRF" \
+  -H 'Content-Type: application/json' \
+  -d '{ "scope": "ops", "expiresInDays": 90, "label": "Uptime monitor",
+        "allowedIps": ["203.0.113.7"], "currentPassword": "…" }'
+```
+
+What each scope reaches:
+
+- **`read`** acts as a read token in every project of its reach: queries, documents, drafts, every dataset, live events and the MCP read tools. Private types only as granted. It holds no role, so a project's AI roles never give it `ai:use`. `GET /v1/projects` lists its projects; `GET /v1/auth/me` returns `{ instanceToken }`.
+- **`ops`** reads the routes marked **I** in [Caching and metrics](operations.md#caching-and-metrics), [Instance updates](operations.md#instance-updates), [Database statistics](operations.md#database-statistics), [Server backups](operations.md#server-backups) and the instance [Analytics](activity-and-analytics.md#analytics) summaries. It reaches no project.
+- **Neither** writes, changes settings, reads secrets, lists users or members, or manages tokens.
+
+## CORS origins
+
+Browsers on other origins may call the project API only from listed origins. See [Security](../../guides/access-control/tokens.md#cors).
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/v1/projects/:projectId/cors` | `admin` | `{ origins: [{ id, origin, allowCredentials }] }` |
+| POST | `/v1/projects/:projectId/cors` | `admin` | `{ origin, allowCredentials? }` → `201 { origins }`. `origin` is `http(s)://host[:port]` or `*`. Re-adding an origin updates `allowCredentials`. |
+| DELETE | `/v1/projects/:projectId/cors/:id` | `admin` | Removes the origin. |
+
+A change applies at once to every route under `/p/:projectId/`, the [live stream](querying.md#live-content) included. Allowed responses carry `Access-Control-Allow-Origin` (and `Access-Control-Allow-Credentials` with **Allow credentials**) and `Vary: Origin`.
+
+## Profiles
+
+User profiles: what a person shares about themselves, and what a website may read of it ([User profiles and author pages](../../guides/profiles.md)). The routes belong to the `profiles` module: while it is off they answer `404 module_disabled`.
+
+**The account part** (the same in every project). `:userId` is a user id or `me`.
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/v1/profiles/:userId` | S | `{ profile, edit?, projects? }`. |
+| PATCH | `/v1/profiles/:userId` | S | Changes basic fields and their visibility. |
+| PUT | `/v1/profiles/:userId/avatar` | S | The body is the image → `{ ok, avatar: { url } }`. |
+| DELETE | `/v1/profiles/:userId/avatar` | S | Removes the picture → `{ ok, removed }`. |
+| GET | `/v1/profiles/avatars/:file` | – | A stored picture (WebP). |
+
+- **GET `/v1/profiles/:userId`**:
+  - The person and instance admins get everything, with `edit` (`{ basic, avatar, visibility, can }`) and `projects` (`[{ id, name, public, slug, customFields }]`: the person's projects with the module on).
+  - An administrator of the person's only organization gets the same, because they may change the account part (see PATCH).
+  - People who share an organization get the public and team fields.
+  - Anyone else, and an unknown id: `404 not_found`.
+  - API tokens: `403 forbidden`. A profile belongs to a person. A personal agent token or an OAuth connection acts as its person.
+- **PATCH `/v1/profiles/:userId`**:
+  - Body: any of `displayName`, `title`, `bio`, `pronouns`, `links` (`[{ label, url }]`, up to 12), `phone` (digits, spaces and `+ - ( ) . /`, 3 to 20 digits; `invalid_phone` otherwise), and `visibility` (`{ "<field>": "public" | "members" | "private" }`). The phone's audience is `members` or `private` (default): `public` is `not_in_list`.
+  - `null` or `""` clears a field. A visibility of `null` resets it to the default.
+  - `dryRun: true` (or `?dryRun=true`) checks without saving.
+  - Answers `{ ok, changed, dryRun, profile }`. `changed` names the fields, such as `bio` or `visibility.bio`.
+  - Only the person, instance admins, and administrators of the person's only organization: otherwise `403 forbidden`. The organization rule needs a person signed in, and a person who belongs to no other organization and to no project outside it, and is not an instance admin.
+  - An agent credential that acts as its person needs `content:write`: otherwise `403 forbidden` with `details.required`. The same holds for the picture routes.
+  - Problems: `422 validation_failed` with every issue in `details`.
+- **PUT `/v1/profiles/:userId/avatar`**: send the bytes of a PNG, JPEG, WebP, AVIF or GIF, up to 5 MB. The server crops it to a square and stores a 512 px WebP without metadata. `413 payload_too_large`, `415 unsupported_media_type`.
+- **GET `/v1/profiles/avatars/:file`**: public and immutable (`Cache-Control: public, max-age=31536000, immutable`). The file name is random and only told to readers who may see the picture. A new picture gets a new name, and so does a picture whose audience gets narrower (`visibility.avatar` from `public` to `members` or `private`): the old address answers 404.
+
+**Profiles in a project** (the Studio and agents). `:user` is a user id, a profile slug or `me`.
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/v1/projects/:projectId/profiles` | `content:read` | `{ profiles, definition }`. |
+| GET | `/v1/projects/:projectId/profiles/:user` | `content:read` | `{ profile, edit?, definition, content? }`. |
+| PATCH | `/v1/projects/:projectId/profiles/:user` | the person or `admin` | Changes the project part, and the account part when allowed. |
+
+- **What the caller sees**:
+  - The person and instance admins: every field.
+  - A project admin (a member or a token with `admin`): every custom field, and the account part like a member.
+  - A member, a personal agent token, an OAuth connection: the public and team fields.
+  - Other tokens: the public fields of profiles that are public in the project. A profile that is not public is `404 not_found` for them.
+- **GET `/v1/projects/:projectId/profiles`**: the profiles of the project's members, by name.
+  - `q` filters by name, title or slug. `public=true` or `public=false` filters by the switch.
+  - `page`, `pageSize`, `sort` (`name`, `updated`) and `order` page the list ([MCP tools: paging](../mcp-tools.md#paging) describes the contract).
+  - `definition` is `{ type, title, fields: [{ name, title, type, audience, localized, required }] }`, or `null` without a profile type in the schema.
+- **`edit`**: for the person, instance admins and an administrator of the person's only organization `{ basic, avatar, visibility, can }` (the form's values); for a project admin `{ can }` alone. `can` is `{ account, project }`: what the caller may change.
+- **GET `/v1/projects/:projectId/profiles/:user`**: `?content=true` adds the author archive as `content` (`{ linked, documents, total }`), read as the caller reads the dataset. With it: `dataset`, `type` (comma separated), `limit` (default 50, max 200), `offset`.
+- **PATCH `/v1/projects/:projectId/profiles/:user`**:
+  - Project part: `public` (boolean), `slug` (`null` clears it), `fields` (values of the custom fields; `null` removes one). The person and project admins.
+  - Account part: the keys of `PATCH /v1/profiles/:userId`. The same people as there: the person, instance admins, and administrators of the person's only organization. A project admin who sends one gets `403 forbidden` with `details.fields`, and nothing is saved.
+  - An agent credential that acts as a person (a personal agent token, an OAuth connection) needs `content:write` in the project: otherwise `403 forbidden` with `details.required: "content:write"`.
+  - `fields` are normalized and validated like a document of the profile type. References and images resolve against the public content of `dataset` (default: the project's default dataset).
+  - A profile that becomes public without a slug gets one from the display name.
+  - `dryRun: true` checks without saving. Answers `{ ok, changed, dryRun, profile, edit?, definition }`.
+  - Errors: `409 profile_slug_taken` (with `details.suggestion`, a free slug; a `dryRun` checks a slug without saving), `422 validation_failed`, `404 not_found` for a person who is not a member.
+
+**The website** (the public view only, for every caller).
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/p/:projectId/v1/profiles/:dataset` | public dataset, or `content:read` | `{ profiles, page, pageSize, total, pages, sort, order }`. |
+| GET | `/p/:projectId/v1/profiles/:dataset/:user` | public dataset, or `content:read` | `{ profile }`. |
+| GET | `/p/:projectId/v1/profiles/:dataset/:user/content` | public dataset, or `content:read` | `{ profile, linked, documents, page, pageSize, total, pages, sort, order }`. |
+
+- `:user` is a profile slug or a user id.
+- Only profiles that are public in the project, and only their public fields. Not public and unknown are the same `404 not_found`.
+- A private dataset needs a token: `401 unauthorized` without one, `403 forbidden` for a token without `content:read` on it.
+- Anonymous answers on a public dataset are cached like queries, with an `ETag`.
+- **GET `…/profiles/:dataset`**: by name. `page` and `pageSize` (default 100, max 500) page the list ([Paged lists](../http-api.md#paged-lists)).
+- **GET `…/profiles/:dataset/:user/content`**: the author archive, from the published content the caller may read.
+  - `linked`: documents whose top-level `user` fields name the person and that other documents reference (an author document).
+  - `documents`: documents that name the person or reference a linked document, newest first. Each is `{ _id, _type, _createdAt, _updatedAt, title, slug? }`.
+  - `type` (comma separated) filters `documents`. `page` and `pageSize` (default 50, max 200) page them. `total` counts before paging.
+
+A profile:
+
+```json
+{
+  "_type": "separe.profile",
+  "_id": "usr_7z21w028qhj2f14yhcqj",
+  "name": "Mira Novak",
+  "avatar": { "url": "https://cms.example.com/v1/profiles/avatars/usjh7aXeymnPbg_p59FnA43s.webp" },
+  "title": "Managing editor",
+  "bio": "Plans the Journal and edits every post before it goes out.",
+  "links": [{ "label": "Website", "url": "https://example.com/mira" }],
+  "slug": "mira-novak",
+  "public": true,
+  "fields": { "expertise": ["Editorial workflow", "Content strategy"] },
+  "updatedAt": "2026-11-17T16:07:14.461Z"
+}
+```
+
+Fields the caller may not see are absent. `public` is absent in the website's view. An email address is never part of a profile.

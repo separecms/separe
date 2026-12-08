@@ -1,0 +1,494 @@
+---
+updated: 2026-12-08
+---
+
+# Studio
+
+The Studio is Separe's editing interface, served at `/admin/`. This guide tours each screen. For agents and scripts, read [Agent policies, AI actions and Tasks](ai-agents.md) and the [HTTP API](../reference/http-api.md).
+
+The Studio is a React app (shadcn/ui, Tailwind, TanStack Query, `@portabletext/editor`). It talks to the same HTTP API as every other client. Everything it does can also be done by scripts and agents.
+
+**On this page**
+
+- [Pages](#pages)
+- [Signing in](#signing-in)
+- [Projects and navigation](#projects-and-navigation)
+- [Organizations](#organizations)
+- [Help](#help)
+- [Dashboard](#dashboard)
+- [Media library](#media-library)
+- [Schema](#schema)
+- [Taxonomies](#taxonomies)
+- [Translations](#translations)
+- [Activity](#activity)
+- [Automations](#automations)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Developing the Studio](#developing-the-studio)
+
+## Pages
+
+- [Studio: lists and views](studio/lists-and-views.md): Content: the document lists, views, Notion-style types, panes and how private types show; exporting and importing documents; paged lists and tables.
+- [Studio: the editor](studio/editor.md): the document editor and every field, Inspect and How to get this content, writing mode, publishing from the editor, preview and history.
+- [Studio: Settings and your account](studio/settings.md): Settings and its sections, your Account, and seeing the Studio as another user.
+- [Studio: Server admin](studio/server-admin.md): Server admin, the instance admin's area: users, organizations, modules and plugins, sessions, AI, email, backups and the other server-wide screens.
+
+## Signing in
+
+- **Setup**: A fresh instance. Paste the setup token from the server log and create the first admin, and optionally a project.
+- **Sign in**: Email and password, and **Remember me**. Ten failed attempts in 15 minutes lock the email for that client for a while.
+- **Accept invite**: Opened from an invite or reset link. You set your name and password, and **Remember me**.
+- **OAuth consent**: Opened by an MCP client such as claude.ai. You pick the project, datasets and permissions to grant.
+
+### Staying signed in
+
+- **Remember me** off (the default): you are signed out when you close the browser, or after 12 hours without activity.
+- **Remember me** on: you stay signed in on this device for 30 days without activity.
+- Either way, a session ends 90 days after you signed in. An instance admin can change all three in **Server admin › Sessions**.
+
+When a session is about to end:
+- Two minutes before an idle timeout, a dialog asks **Are you still there?** with a countdown. Choose **Stay signed in**.
+- Each open tab checks the session when you come back to it, so a tab left open overnight goes to the sign-in page on its own.
+- The sign-in page says why you were signed out: inactivity, the 90-day limit, or a sign-out elsewhere. After signing in you are back on the same page.
+- Edits that were not saved are kept on this device. Open the document again: a bar offers **Restore** or **Discard**.
+- **Log out** in one tab signs out all tabs of the browser.
+
+Details and the API: [Sessions: Remember me and timeouts](access-control/accounts.md#sessions-remember-me-and-timeouts).
+
+## Projects and navigation
+
+After you sign in, the Studio opens the project you last worked in, on its **Dashboard**. A link to a project (`/admin/p/<project>`) opens its Dashboard too. **Content**, which Sanity calls Structure, is first in the sidebar.
+
+- With only one project, it opens that one.
+- With several, and none opened yet on this browser, it opens **Projects**: the current organization's home with its projects, at `/admin/organizations/<id>` ([The organization home](#organizations)). `/admin/projects` opens it too.
+- A project without document types yet opens on its **Dashboard**. There, **Getting started** guides the setup.
+- Until the project has a document type, **Content** says so and links to **Schema** (for people who may change it), and **Schema** shows the first step, **Add document type**, instead of a plugin's object type.
+
+### The project list
+
+The organization home and **All organizations** list your projects one per row: the full name and ID, health, your role, the number of members (for the project's admins), the languages and when it was created. For the project's admins, the row also says whether email, webhooks or backups are failing.
+
+On the organization home each row also has **Setup**: how many Getting started steps are done (*5 of 7*), or *Set up*. It opens the project's dashboard, where **Getting started** names the next step ([Projects home](projects.md#projects-home)).
+
+- Instance admins see all projects.
+- Instance admins, and the developers and administrators of an [organization](#organizations), create projects with **New project**. It asks only for a name, and for the organization when there are several ([New projects](projects.md#new-projects)).
+- Pages outside a project share one top bar: the organization's **Projects** and **Settings** on the left, Help and **Server admin** (instance admins) on the right ([The top bar](#the-top-bar)).
+
+### The top bar
+
+The top bar has two halves on every page, outside a project and inside one, so it does not change when you open a project.
+
+**Left, the organization:**
+
+- **Logo**: one level up.
+  - With several organizations: **All organizations**.
+  - With one organization: its home, the same page as **Projects**.
+  - On the page it leads to, it scrolls back to the top.
+- **Organization switcher**: shows when you have several organizations to choose from. The instance admin sees it when the server has several ([Organizations](#organizations)). Its menu has three parts:
+  - your organizations, with your role in each;
+  - the current organization's **Organization settings**, and **Members** for those who manage them;
+  - **All organizations**, and for the superadmin **Manage in Server admin**.
+- **Outside a project**: **Projects** (the organization's home) and **Settings** (the [organization's settings](#organization-settings)). The current one is highlighted.
+  - Every member has **Settings**. Administrators change the settings; other members see the sections their role opens, read-only where they cannot change them.
+  - On a server with one organization, the instance admin has no **Settings** here: the organization's sections are in **Server admin** ([One organization](#one-organization)).
+- **Inside a project**: the switchers read like a breadcrumb, *organization / project / dataset*.
+  - The **project** switcher lists the projects of the current organization.
+  - The **dataset** switcher shows when the project has more than one dataset (production, staging, …).
+  - The **site switcher** shows when the project has several sites. It filters the Content lists and pre-fills new documents.
+  - The project's own **Settings** is at the bottom of the [sidebar](#the-sidebar).
+
+**Right, the tools, then the server:**
+
+- **Search or jump to…** (`⌘K`): opens the [command palette](#command-palette). Before you type, it lists places to go, your recent documents, Create, common actions and Help. Typing searches every document on the server, every tool and settings page, and the docs.
+- **Notifications** (the bell, inside a project): mentions and replies to your comments, mentions in page text, and mentions and replies in [discussions](discussions.md#follow-unread-and-notifications). Its **Waiting for me** tab (with the comments module) lists the threads that wait for your answer ([Waiting for me](comments.md#waiting-for-me)).
+- **Theme toggle**: light, dark or system.
+- **Help** (the question mark): opens [Help](#help). Inside a project it opens the page about the tool you are on.
+- **Server admin** (instance admins only): the outline button with a shield, after a divider. It opens [Server admin](studio/server-admin.md#server-admin), the administration of the whole server rather than of one organization. Its tooltip says *Administration of this server*.
+- **Account menu**: your avatar and name, or your email when no name is set. It opens Account settings, **Server admin** (instance admins), **Help**, What's new and Log out.
+
+**Below 1024 px**, the links move into the navigation sheet (the menu button at the left):
+
+- **This organization**: Projects and Settings; inside a project, the organization switcher.
+- **Server**: Server admin (instance admins) and Help.
+- Inside a project, the project's sidebar sits between the two.
+
+### The sidebar
+
+The **sidebar** groups the tools in sections, and shows a tool only when the project uses it:
+
+```text
+Dashboard
+CONTENT     Content · Media · Releases · Calendar · Presentation · Translations · Trash
+WORK        Submissions · Notes · Tasks · Discussions · Automations
+INSIGHTS    Analytics · Activity · Email log · SEO
+DEVELOPER   Schema · Query
+Settings
+```
+
+- **Dashboard**: always shown, at the top.
+- **Content**:
+  - **Content**: always shown. It holds the lists and documents ([Content](studio/lists-and-views.md#content)).
+  - **Media**: always shown ([Media library](#media-library)).
+  - **Releases**: always shown, with `content:read` ([Releases](releases.md#in-the-studio)).
+  - **Calendar**: shown when the optional [Publishing calendar module](../self-hosting/modules.md#publishing-calendar-calendar) is on, with `content:read`. What is scheduled, planned and published, by day ([Publishing calendar](calendar.md)).
+  - **Presentation**: shown when the project or a site has a draft preview URL ([Visual editing](visual-editing.md#the-presentation-tool)).
+  - **Translations**: shown when the project has more than one language ([Translations](#translations)).
+  - **Trash**: always shown with `content:read`. It holds deleted documents and media files, to restore or delete permanently ([Trash](drafts-and-publishing/trash.md)), and, on their own tabs, the deleted comments, notes and discussions while their modules are on ([Comments, notes and discussions](drafts-and-publishing/trash.md#comments-notes-and-discussions)). Each item opens on its own page with the deletion facts and a read-only view of the deleted version ([The item page](drafts-and-publishing/trash.md#the-item-page)).
+- **Work**:
+  - **Submissions**: shown when the schema has a [form](forms/submissions.md#submissions) type you may read. It shows the number of unread submissions.
+  - **Notes**: when the [notes module](../self-hosting/modules.md#notes-notes) is on, with `content:read`. The team's notes in notebooks ([Notes](notes.md)).
+  - **Tasks**: shown when something waits for you, with a count ([Tasks](#tasks)). That is agent drafts to review, agent tool calls to approve, and approval steps of automations.
+  - **Discussions**: when the [discussions module](../self-hosting/modules.md#discussions-discussions) is on, with `discussions:read`. The project's forum, with the number of unread discussions ([Discussions](discussions.md)).
+  - [Automations](#automations): when the automations module is on, with `automations:read`.
+- **Insights**:
+  - **Analytics**: when the analytics module is on, with `analytics:read`. It has four tabs: **Overview**, **Requests** (the log, grouped by endpoint, source, caller or another dimension, or live), **Queries** and **Usage**. Alert rules are in its **Settings** ([Analytics](../self-hosting/analytics.md#the-studio)).
+  - [Activity](#activity): with `activity:read`.
+  - **Email log**: with `email:read`. Every email the project sent, and the addresses it does not send to ([Email](../self-hosting/email.md#project-settings)).
+  - **SEO**: one page with tabs from four plugins, while they are on: **Audit** ([SEO](seo.md#the-seo-page)), **Search insights** ([SEO insights](seo-insights.md)), **AI visibility** ([GEO](geo.md)) and **Share images** ([Share images](share-images.md)). Each tab has its own address. A plugin tool can be a tab of another tool this way ([Plugin API: tabs of another tool](../reference/plugin-api/studio.md#tabs-of-another-tool)).
+- **Developer**:
+  - **Schema**, with `schema:write`.
+  - **Query**, with `content:read`: the [query playground](querying.md#the-query-playground), like Sanity's Vision, with a [visual query builder](querying.md#build-a-query-without-writing-groq).
+- **Settings**: always shown, at the bottom. Help is on the right of the [top bar](#the-top-bar) and opens the guide for the tool you are in.
+
+Pages added by other [plugins](../extending/plugins.md) sit in the section the plugin names, or in Developer ([Plugin API: tools](../reference/plugin-api/studio.md#tools)).
+
+How the sections behave:
+
+- **Collapse a section** with its header. The Studio remembers each section in your browser. Developer starts collapsed.
+- **The section of the page you are on opens by itself.**
+- **A collapsed section shows a count** when one of its tools has one (Submissions, Tasks).
+- **A section with nothing for you disappears**, for example Insights for a person without `analytics:read` and `activity:read`.
+
+Tools of a [module](#modules) appear only while the module is on for the project.
+
+**Collapse**, at the bottom, shrinks the sidebar to icons. Names show on hover. The sections keep their order, separated by a line, with all their tools. The Studio remembers the choice in your browser.
+
+### Small screens
+
+- Below 1024 px, the sidebar moves into the menu button at the left of the top bar, with the same sections. On phones, the dataset and site switchers move there too, and Help and Server admin sit under **Server** below the sections.
+- On narrow screens, the layout shows one pane at a time.
+- On phones, tab strips hide their icons and fade at the edge when more tabs follow. The active tab is scrolled into view.
+- Tables that are wider than the screen fade at the edge when more columns follow. Swipe sideways to see them.
+- On touch screens, the tree toggles, drag handles and row menus (taxonomies, Structure) get larger tap targets and stay visible.
+
+Every page starts the same way: a title, one sentence on what the page is for, and its actions on the right, with the main one last. **Skip to content** is the first stop of the Tab key. It jumps past the top bar and the sidebar.
+
+### Command palette
+
+Press `⌘K` (`Ctrl+K` on Windows and Linux), or click **Search or jump to…** in the top bar, to open the command palette.
+
+Before you type, it lists places and actions, never the documents of the dataset:
+
+- **Recent**: the documents you opened last in this project and dataset, up to 8.
+  - The list is kept only in your browser (`localStorage`, per user, project and dataset).
+  - It is empty in a private window or after you clear site data.
+  - It drops documents of types you can no longer read.
+- **Go to**: in the sidebar's order, the Dashboard, Content, Media, Releases, Calendar, Presentation and Translations (when the project uses them), Trash, Submissions (when the project has forms), and **Server admin** for instance admins.
+- **Create**: a new document of every type you may create. Singletons are opened from Content.
+- **Actions**:
+  - **Ask <name>**: the [AI assistant](ai-assistant.md), when you may use it.
+  - Invite a member, connect a website and create an API token (project admins).
+  - Upload media (with `assets:write`).
+- **Settings**: the settings sections you may open.
+- **Help**: the documentation, this guide, connecting an AI agent, the keyboard shortcuts and what's new.
+
+Typing searches as you go, after a short pause, and groups the results:
+
+- **Pages & settings**: every tool you may open, plugin pages included, with its sidebar section on the right (**Insights**, **Developer**, …). A tab of another tool reads "SEO › AI visibility". It also lists:
+  - places in a custom [Structure](structure.md);
+  - every settings page and tab (`tokens`, `backups`, `webhooks`, …);
+  - Submissions of each form;
+  - for instance admins, every [Server admin](studio/server-admin.md#server-admin) page (`Server admin › Firewall`).
+- **Types**: the document types you may read.
+- **Documents**: every document on the server that you may read, drafts included, found by [search](search.md).
+  - It matches the text of every field the schema weights for search, Portable Text included. The last word matches as a prefix (`hello wor` finds *Hello world*), accents are folded, and a typo is corrected when nothing else matches.
+  - It shows up to 50, the best match first, with the matched words of the text under the title (from 640 px). A document id typed as it is opens that document. Form submissions are found by title, slug and id.
+  - While the search index is being updated (after a large import or a schema change), it says that some documents may be missing for a moment.
+  - A document with a [featured image](content-modeling/fields.md#featured-image), or a preview image, shows it as a thumbnail instead of the type icon.
+- **Submissions**: form submissions, only when you may read them. Selecting one opens it in [Submissions](forms/submissions.md#submissions). Documents of other [private types](access-control/private-content.md#private-types), such as the demo's handbook pages, are under **Documents** when you may read them.
+- **Actions**:
+  - **Ask <name>: "…"** sends the typed text as a question to the [AI assistant](ai-assistant.md).
+  - Create a document, and the common actions above.
+  - Add a webhook or a CORS origin, or start a new release.
+  - Switch the theme, the dataset or the project.
+  - **Run "…"**: a manual [automation](automations/studio.md#run-one-by-hand) that runs without a document. Type `run` or its name. A dialog asks for its inputs and follows the run. Only with `automations:run`.
+- **Help docs**: the best matches in the documentation, with the same search as [Help](#help).
+
+The matched words are highlighted. The first result is selected as the results arrive. `↑` and `↓` move, `↵` opens and `Esc` closes. On phones the palette takes the full width and the type column narrows.
+
+The Studio has one palette. Outside a project (an organization's pages, Server admin, Help, Account) `⌘K` or the search button in the top bar opens the same palette, without the things that need a project: documents, types, the project's tools and settings. Before you type, it lists:
+
+- **Organization**: Projects, All organizations (when you have several) and Organization settings.
+- **Go to**: Account settings, Connections and Help.
+- **Server admin**: Server admin itself and every Server admin page, for instance admins.
+- **Projects**: open any of your projects.
+- The theme switch.
+
+Typing searches these places and the Help docs. Inside a project the same places are a search away: type "server admin", "account" or a project's name.
+
+Private types never appear before you type. These are form submissions and other types with `visibility: "private"`. They are not in Recent, not in Create and not shown as links. The document search runs on the server with your access, like every other read. A [custom role](access-control.md) sees only the types in its read scope, and private documents reach only people who may read them.
+
+### Modules
+
+[Modules](../self-hosting/modules.md) are parts of Separe's core that you switch on or off. Plugins are extensions with their own versions and settings. Both are switched on one page with the same layout at every level: **Server admin › Modules & plugins** for the server, **Modules & plugins** in an organization's settings, and **Settings › Modules & plugins** in a project.
+
+- **On by default**: AI (Server admin › AI, Settings › AI, the assistant and the ✨ AI assist menus), forms and Submissions, discussions and type locks.
+- **Off by default**: AI agents, automations, the firewall, the translation workflow, analytics, user profiles, the publishing calendar, comments, notes, feeds, client details, the magic link and the reachability probe.
+- **Not modules**: email providers, Presentation and server backups are core, with no switch ([Not modules](../self-hosting/modules.md#not-modules)).
+
+An instance admin turns them on or off in **Server admin › Modules & plugins**. Each module's **Details** there says what keeps working while it is off, and turning one off asks first. An organization's administrator or a project admin can turn one off for their projects.
+
+While a module is off, the Studio shows no sidebar entry, settings section or tab for it, in the project or in Server admin. A page of the module opened by its URL says the module is off, with **Turn on** for those who can.
+
+To see a project's modules, read the project. Its `modules` list has `enabled` and `source` for each module:
+
+```http
+GET /v1/projects/:projectId
+```
+
+## Organizations
+
+An **organization** groups projects and the people who work on them. Every project belongs to exactly one. Your organization role (**Administrator**, **Developer** or **Member**) is separate from your role in each project ([Permissions: organization roles](../reference/permissions.md#organization-roles)).
+
+<a id="one-organization"></a><a id="several-organizations"></a><a id="organization-settings"></a>The Studio's organization screens: the organization home, the switcher and **All organizations** when the server has several, **Organization settings**, and the simpler Studio of a server with one organization. They are in [Organizations › In the Studio](organizations.md#in-the-studio).
+
+## Help
+
+Open **Help** with the question mark on the right of the top bar, from the account menu, or at `/admin/help`. It shows this documentation inside the Studio. The server reads it from its own `docs/` folder at request time, so it always matches the version you are running.
+
+- The left column lists Getting started, Guides, Reference and the rest of the docs index, plus the changelog and the releases.
+- **What's new** on the Help home lists the latest release's highlights, with links to its detailed notes and to the changelog. The [changelog](../../CHANGELOG.md) has a few lines per release; [Releases](../releases/README.md) has the detailed notes of each one, with every migration step.
+- **Search the docs** (or press `/`) searches every page by heading and text, and jumps to the matching section.
+- Each page shows above it when it was last updated. That is the date of its last content change, which every page carries in its front matter.
+- Pages render tables, highlighted code with a copy button, Mermaid diagrams and callouts.
+- Links between pages stay inside the Studio. Links to source files show the repository path.
+- Inside a project, the Help button opens the guide for the current tool. Schema opens Content modeling, Media opens Media library, Submissions opens Forms and private data, and so on.
+
+## Dashboard
+
+**Dashboard**, at the top of the sidebar, is built from widgets. It follows your role: you see the widgets your permissions and the project's modules and plugins allow ([Dashboards](dashboards.md)). Each one is a card with a link to its full screen. A project admin can arrange it with **Edit dashboard**: sections, widgets, widths and settings, and the View, Query and Text widgets ([Arrange the project dashboard](dashboards.md#arrange-the-project-dashboard)). The built-in dashboard, in order:
+
+1. **Getting started**: the next setup step, with one button that does it. A new project lists every open step below it. Once half of the steps are done the card is compact: the other steps are behind **Show all steps** ([Getting started checklist](projects.md#getting-started-checklist)).
+2. A banner when documents cannot be published yet: a required field is empty, or a value no longer fits after a schema change. Each row names the document type and the field, and opens the document.
+3. **Recently edited**: the last eight documents with their status. **Open content** opens Content.
+4. **Quick links**: the project's shortcuts to its screens, other Studio pages and websites. Project admins change them in **Edit dashboard** ([Quick links](dashboards.md#quick-links)).
+5. **Tasks for you**, when something waits for you to decide.
+6. **Submissions**, when the project has forms: the number of new submissions and the three forms with the most new ones. **Open Submissions** shows the rest.
+7. **API, last 7 days**, with Analytics on and `analytics:read`: requests, error rate and p95 latency. **Open analytics** opens Analytics.
+8. **Recent activity**, with `activity:read`: the project's last five events. Each opens its detail on the [Activity](#activity) page.
+9. **Project health**, for project admins: what needs fixing, such as failing emails, webhooks or backups. Each issue opens the screen that fixes it.
+10. **Backups**, for project admins: the last snapshot, the next run and failing schedules. **Backups** opens Settings › Data › Backups.
+11. **Webhook deliveries**, for admins of a project with webhooks: the last deliveries of every webhook, such as a deploy hook. A delivery that waits for more changes says when it goes out; a failed one shows the receiver's status. **Webhooks** opens Settings › API › Webhooks ([Webhooks: see what was sent](webhooks.md#see-what-was-sent)).
+12. The widgets of plugins.
+
+On a desktop the built-in widgets fill two columns; **Getting started** and the banner take the full width. An arranged dashboard uses a grid of 12 columns, and each widget takes its width. On a phone the widgets are one column, in the dashboard's order.
+
+The header has no shortcut buttons: Content, Media and the other screens are in the sidebar. The document counts per type are in **Content**.
+
+## Media library
+
+**Media** shows every file in the dataset: images, SVGs, PDFs, documents, video, audio and archives. See [Media library](images-and-media/library.md#the-library) for details.
+
+It has three views:
+
+- **Grid** and **list**: each file with name, kind, size, dimensions, upload date and usage (the number of documents that use it).
+- **Storage**: what takes space ([Storage overview](images-and-media/library.md#storage-overview)). It shows the storage used, unused files and images without alt text, each with **Show**. It also shows storage by kind, growth over the last 12 months, the largest files and storage per dataset. With `files:manage`, **Storage by source** adds the files outside the library.
+
+From 1024 px the **Media** pane sits next to the app navigation, like the Content pane: the library's folders, with **New folder** and the collapse button in its header ([Browse folders](images-and-media/library.md#browse-folders)). The library is to its right.
+
+**Library** and **Other files** switch at the top, for people with `files:manage` (project owners and admins, and custom roles that grant it). **Other files** lists the comment attachments, form uploads and files of private documents of the dataset, with filters, previews, a ZIP download, **Copy to library**, **Delete** and the **Orphaned files** report ([Other files](images-and-media/other-files-and-privacy.md#other-files)).
+
+### Work with files
+
+- **Upload**: drag files onto the page, click **Upload**, or use **Import → From a URL…**. PDFs and videos get a preview image made in the browser.
+- **Filter**: by kind (chips with counts), **Uploaded** (today, 7 days, 30 days, this year, or a range in the calendar), usage, tags, uploader, file type and **Missing alt text**. You can also search and sort. Filters are kept in the URL.
+- **Select**: use a file's checkbox, Ctrl/⌘-click, Space, Shift-click or Shift+arrows. The selection bar can:
+  - tag the files;
+  - download them as a ZIP;
+  - export them as an archive ([Export and import documents](studio/lists-and-views.md#export-and-import-documents));
+  - delete them. Files in use are listed first.
+- **Pickers**: image and file fields use the same filters. A picker opens the detail with a **Use this file** button.
+
+### Asset detail
+
+Click a file to open the **asset detail** in a large dialog. ← and → move between files. **Open full page** gives a link to `/media/<assetId>`. The detail holds:
+
+- a zoomable preview, by kind;
+- the metadata form: alt text per locale, title, description, tags, credit, source and licence;
+- file facts and EXIF;
+- **Usage**, with links to the documents;
+- **URLs**, with a transform builder and snippets;
+- **History**;
+- **Replace file** and **Delete**, in the ⋯ menu.
+
+Images also show an **Optimization** block: how the upload was resized and what websites receive. It has **Optimize** for an oversized image uploaded before optimization ([Image optimization](images-and-media/delivery.md#image-optimization)).
+
+The library and the open detail update live when files change elsewhere. Unsaved edits in the detail are kept, with a note.
+
+## Schema
+
+**Schema** shows the deployed content model: every type, its fields and its code. The schema itself usually lives in the site's `separe.config.ts`. Deploy it from the site's code ([Content modeling](content-modeling/deploying.md#deploying-the-schema)):
+
+```bash
+npx separe schema deploy
+```
+
+![The Schema screen: document types grouped like Content on the left, the Blog post type with its chips and its fields as a tree](../images/studio-schema.png)
+
+- **Owner**: one row under the title says who owns the schema.
+  - **Edited live** (new projects start here) means the Studio, agents (MCP `upsert_type`) and the API change it directly. Until the first type exists, the row also says that a website with a repository can run `separe schema deploy` instead: the first deploy makes the code the owner.
+  - **Managed in code** names the deploy commands.
+- **The list of types** (left; on a phone, **All types** opens it):
+  - **Document types** are grouped like Content: the folders of the Content structure with their counts, then **Other types** for types no Structure item opens. Folders of private types start folded.
+  - **Taxonomies** and **Object types** have their own sections. Object types that plugins add are listed per plugin.
+  - **Find a type** filters by title, name and description.
+  - Private types show the lock.
+  - Keyboard: <kbd>↑</kbd> <kbd>↓</kbd> move between rows, <kbd>←</kbd> <kbd>→</kbd> fold and open a folder.
+- **A type** shows its icon, title, name and description.
+  - Chips say what the type is: Notion-style page, Page tree (and its depth), One per site or Singleton, Private, Website form, One document per language or Translated per field, Featured image, Publishing dates, No scheduling. Hover or focus a chip for what it means.
+  - An object type says which types use it.
+  - One primary action: **Edit fields** opens the [type builder](#edit-a-types-fields). On a schema managed in code it is **Open in builder**, read-only.
+  - The **⋯** menu has **Open in Content** (its documents) and **Show code**.
+  - **Data check** shows as a button only while stored documents hold data the schema does not describe; otherwise it is in the **⋯** menu.
+- **Fields** are a tree:
+  - Each row has the field kind's icon, the title and the name, and the type in words: "Reference → Page, Blog post", "List of Hero, Features", "Rich text with Image", "Select · 5 options". Click **5 options** to see them.
+  - Rules are compact: **required**, `max 160`, `unique`, a pattern. Icons mark localized, conditional, read-only and hidden fields.
+  - Objects and the kinds of items a list holds open under their field, with guide lines. Click the arrow to fold or open them, or use **Expand all** and **Collapse all**.
+  - Groups (the editor's tabs) are sections. Fieldsets fold like in the editor.
+  - Fields that an option adds are marked: **Page tree** (`parent`, `order`), **Notion-style** (`icon`, `cover`), **Featured image** and **Primary item**. A field whose type comes from a plugin shows the plugin.
+- **Show code** (in the type's **⋯** menu, and the builder's **Code** tab) shows it as `defineType`, or `defineForm` for a form, highlighted and with line numbers.
+- **Code**: the whole schema as a `separe.config.ts` module with `defineType` and `defineForm`. It is the same file that `separe schema pull` writes:
+
+  ```bash
+  npx separe schema pull --out schema.ts
+  ```
+
+- **Forms**: a form opens as a card. See [Forms](forms.md#who-owns-what-code-and-the-studio).
+  - It shows its fields and rules.
+  - It shows the endpoint and embed code: server, Next.js, HTML, fetch, and a write-only token.
+  - It shows its settings (notifications, allowed websites, retention, captcha, statuses, rate limit, redirects), with **Edit settings**.
+  - The settings are editable under either owner. The fields are read-only ("Fields defined in code") unless the schema is edited live.
+- **Edit in the Studio** (admins): takes a project without a repository over for live editing. A dry run first says what changes hands.
+- **Edit JSON**: while the schema is edited live, admins and members with `schema:write` get this tab. It shows the whole schema as JSON, with live meta-validation and exact error paths. See [Content modeling: evolving a schema](content-modeling/deploying.md#evolving-a-schema).
+  - **Save** first shows the change list and the impact on existing documents: how many would fail, with samples.
+  - **Save anyway (force)** is asked for only when existing documents would fail validation.
+- **Manage in code**: hands the schema back to code.
+
+### Add a document type
+
+**Add document type** on the Schema screen builds a type step by step: name, kind, options, fields, then the generated code and the server's check. On a schema edited live, **Create type** saves it. On a schema managed in code, the first step says that it ends with the code to paste, and offers admins **Edit in the Studio** for a project without a repository. The steps: [Content modeling › Create a type in the Studio](content-modeling/studio.md#create-a-type-in-the-studio).
+
+![The Add document type wizard at the Fields step of a Notion-style type: title, status, owner, tags and body](../images/studio-schema-wizard.png)
+
+### Edit a type's fields
+
+**Edit fields** on a type opens the type builder, full screen, with the tabs **Fields**, **Settings**, **Preview** and **Code**. It adds, reorders, nests and renames fields, sets the type's options, and saves after the server's review. On a schema managed in code, for a plugin's type or without `schema:write`, it reads **Open in builder** and is read-only.
+
+![The type builder: the fields of Blog post grouped by tab, and the settings of one field](../images/studio-type-builder.png)
+
+The arrow next to **Add document type** adds a **Taxonomy**, a **Reusable field group** and, with AI, **Describe a type with AI**. Everything the builder does, step by step: [Content modeling › Build types in the Studio](content-modeling/studio.md#the-type-builder).
+
+### Data check
+
+A schema change never removes content, so documents can keep data the schema no longer describes. The Schema screen shows where.
+
+- A notice under the header counts the affected documents per dataset.
+- The list of types shows a count next to each affected type.
+- **Data check**, a tab of the type builder, lists the affected documents of a type with their issues and stored values, per dataset.
+- **Clean up…** resolves one kind of issue and **Clean up all…** every kind. Both show a dry run first.
+- The review before a schema save says what the change would leave behind.
+
+[Data integrity](data-integrity.md#in-the-schema-screen) describes the kinds and how a clean-up writes.
+
+## Taxonomies
+
+Taxonomies appear in their own folder of the Content area, as a tree. See [Taxonomies](taxonomies.md#manage-terms-in-the-studio).
+
+- Drag to reorder and nest terms.
+- Rename terms inline.
+- See usage counts.
+- Merge terms.
+- Import or export CSV or JSON.
+
+References to a taxonomy use a searchable tree picker.
+
+## Translations
+
+**Translations** is in the sidebar when the project has more than one language. It has one row of tabs:
+
+- **Status** (`translations/status`): for types with document-level translations, a matrix of source documents × languages. Each cell is *up to date*, *outdated* (the source changed after the translation) or *missing*. Links open or create each translation. See [Localization](localization.md#translation-status).
+- **Jobs** (`translations/jobs`): bulk translation jobs. **Translate** starts one, and the gear holds the translation settings. See [Localization](localization.md#jobs).
+  - A job opens on a page of its own, `translations/jobs/<id>`: its progress, languages and provider, and every document with its status, segments, memory hits and glossary issues.
+  - **Accept** and **Reject** decide a translation in review right there, like the **Review** tab. **Cancel job**, **Resume** and **Review all** are in the header.
+- **Review** (`translations/review`): translations waiting for a person. The tab shows how many wait.
+- **Glossary** (`translations/glossary`): terms every translation keeps the same, or never translates.
+- **Dictionary** (`translations/dictionary`): the website's UI strings per language. Click a key to open its page and edit its text in every language. See [Localization](localization.md#ui-dictionary).
+
+Jobs, Review and Glossary are the translation module. They show only while it is on.
+
+## Activity
+
+**Activity** answers "what happened": who created, changed, published or deleted what, when, and how. It is in the sidebar's **Insights** section, next to Analytics, and needs `activity:read`, which admins have. `/agents` opens it filtered to agents and API tokens.
+
+<a id="event-detail"></a>The timeline, its filters, an event's page, live mode, export, the archive and the settings tab: [Activity log › In the Studio](activity.md#in-the-studio).
+
+## Automations
+
+**Automations** runs steps when something happens: a document is published, a form arrives, a date passes, a schedule fires, someone clicks a button or an agent calls it. It is in the sidebar's **Work** section, with the automations module on and `automations:read`. Every automation is JSON, so agents read and write it with the same rules (`upsert_automation`, `test_automation`).
+
+The list, the builder's canvas, steps, JSON and settings views, testing, versions, runs and alerts: [Automations › In the Studio](automations/studio.md#in-the-studio). **Run automation** in the document editor's `⋯` menu runs a manual automation on the open document ([Run one by hand](automations/studio.md#run-one-by-hand)).
+
+### Tasks
+
+**Tasks** is one queue for everything that waits for a person. It is in the sidebar while something waits for you. Details: [AI agents: Tasks](ai-agents.md#tasks) and [Tasks and approvals](automations/studio.md#tasks-and-approvals).
+
+It has three tabs:
+
+- **Agent drafts**: drafts written by tokens or AI actions. **Approve** publishes. **Reject** discards.
+- **Requests**: tool calls an agent policy holds for approval. **Approve** runs the call as the agent. **Reject** drops it.
+- **Automations**: approval steps, while the automations module is on.
+  - It has **For me**, **All open** (with `automations:read`) and **Closed**.
+  - **Approve** and **Reject** open a dialog with the task's form and a comment. The waiting run then continues.
+
+The sidebar entry shows the number of open tasks you may decide. It refreshes every minute, and when the window regains focus. The document editor shows a card with **Approve** and **Reject** for open automation tasks about the open document.
+
+## Keyboard shortcuts
+
+`⌘` is `Ctrl` on Windows and Linux. Shortcuts with `⌥` (`Alt`) match the key, not the character it types, so they work on every keyboard layout. `AltGr` never triggers them.
+
+| Shortcut | Where | Action |
+|---|---|---|
+| `⌘K` | anywhere | Open the command palette |
+| `/` | document list | Focus the search field |
+| `Enter` | collapsed desk pane | Expand the pane |
+| `←`/`→` | focused pane edge | Resize the pane |
+| `⌘\` | Notion-style type | Hide or show the page sidebar |
+| `→`/`←` | title cell of a table with Sub-pages | Expand or collapse the row |
+| `/` | Help | Search the documentation |
+| `⌘S` | editor | Save now (flush autosave) |
+| `⌘⌥I` (`Ctrl+Alt+I`) | editor | Open or close [Inspect](studio/editor.md#inspect) |
+| `↑`/`↓`, `→`/`←`, `Enter` | Inspect › JSON tree | Move, open and close, fold |
+| `⌘S` | automation builder | Save the draft |
+| `$`, `Ctrl+Space` | expression field | Complete `$trigger`, `$steps`, `$vars`, `$item` |
+| `↑`/`↓`, `Alt+↑`/`Alt+↓` | automation steps view | Move between steps; reorder a step |
+| `⌘↵` | editor | Publish (in a Portable Text field: open [writing mode](studio/editor.md#writing-mode)) |
+| `/` | writing mode, empty line | Insert a heading, list or block |
+| `Escape` | writing mode | Close the open menu, then writing mode |
+| `⌘C`, `⌘V` | page-builder section card | Copy and paste the section as JSON |
+| `⌘D` | page-builder section card | Duplicate the section |
+| `Enter`, `,` | tag inputs | Add a tag |
+| `Backspace` | empty tag input | Remove the last tag |
+| `↑`/`↓`/`←`/`→` | database table | Move between cells |
+| `Enter`, `F2` | database table | Edit the cell, or open the page from its title |
+| `Space` | database table, board card | Toggle a checkbox cell; pick up or drop a card (arrow keys move it) |
+| `F2` | page sidebar row | Rename the page |
+
+## Developing the Studio
+
+The Studio is a separate Vite package in `admin/`:
+
+```bash
+npm run dev:admin       # Vite on http://localhost:5173/admin/, API proxied to :4400
+npm run build:admin     # type-check and build into admin/dist, served by the server at /admin/
+```
+
+See [CONTRIBUTING](../../CONTRIBUTING.md#studio) and [`admin/README.md`](../../admin/README.md).

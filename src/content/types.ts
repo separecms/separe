@@ -1,0 +1,205 @@
+// The content service's contracts: mutations and actions, write options and results, the context of a call, and the
+// hooks other areas plug into it (plugins, routes, releases, files). `./service.ts` re-exports the public ones.
+import type { Doc } from '../query/index.ts'
+import type { QueryPayload } from '../cache/query-cache.ts' // TES-195
+import type { AgentTag, Dataset, Project, Perspective } from '../store/types.ts'
+import type { ValidationContext } from '../schema/validate.ts'
+import type { ValidationIssue } from '../schema/types.ts'
+import type { Obj } from '../lib/json.ts'
+import type { Access } from '../auth/permissions.ts'
+import type { VisibilitySource } from './visibility.ts' // TES-477
+import type { Visibility } from '../forms/types.ts'
+
+export type Mutation =
+  | { create: Obj }
+  | { createOrReplace: Obj }
+  | { createIfNotExists: Obj }
+  | { patch: PatchSpec }
+  | { delete: { id?: string; query?: string; params?: Obj } }
+
+/** Internal (actions only): copy a document's state at execution time, e.g. draft → published. */
+export type CopyMutation = { copy: { from: string; to: string; ifMissing?: boolean } }
+
+export interface PatchSpec {
+  id?: string
+  query?: string
+  params?: Obj
+  ifRevisionID?: string
+  /** TES-434: path → fieldHash of the value the writer read; any mismatch refuses the write (409 field_conflict). */
+  ifMatch?: Record<string, string>
+  set?: Obj
+  setIfMissing?: Obj
+  unset?: string[]
+  inc?: Record<string, number>
+  dec?: Record<string, number>
+  insert?: { before?: string; after?: string; replace?: string; items: unknown[] }
+}
+
+export type Action =
+  | { actionType: 'create'; type: string; id?: string; attributes?: Obj; /** WS-C: per-site singletons */ site?: string; /** 0.17: Sanity's ifExists ("ignore" skips an existing document) */ ifExists?: 'fail' | 'ignore' }
+  | { actionType: 'edit'; id: string; patch: Omit<PatchSpec, 'id' | 'query'> }
+  | { actionType: 'publish'; id: string; ifDraftRevisionId?: string; ifPublishedRevisionId?: string; /** 0.29: keep the type's `options.dates.updated` field as it is */ minorChange?: boolean }
+  | { actionType: 'unpublish'; id: string }
+  | { actionType: 'discard'; id: string }
+  | { actionType: 'delete'; id: string; force?: boolean }
+  /** TES-482 (N4): `fields` restores only those top-level fields, `block` only one block of a rich-text field, into the current draft. */
+  | { actionType: 'restore'; id: string; revision: string; fields?: string[]; block?: { field: string; key: string } }
+  /** WS-C: create a linked translation draft of a document-level i18n document. */
+  | { actionType: 'translate'; id: string; lang: string; translationId?: string; attributes?: Obj; copyTranslatable?: boolean }
+  /** TES-017: copy a document (its draft, else the published version) into a new draft with unique slugs. */
+  | { actionType: 'duplicate'; id: string; newId?: string; attributes?: Obj }
+  /** TES-455: who may read a document of a type with per-document visibility; every version at once. null: the type default. */
+  | { actionType: 'setVisibility'; id: string; visibility: 'public' | 'private' | null }
+  /**
+   * TES-482 (N1): a new draft from a template (with its child pages for tree types), placeholders resolved. `parent`:
+   * the page it is created under (the tree parent of a tree type; "$parent" in the template). `attributes` are set on
+   * the new page (its title, say). `type`, when given, must be the template's.
+   */
+  | { actionType: 'useTemplate'; template: string; id?: string; parent?: string | null; attributes?: Obj; type?: string; /** an automation: "@me" is nobody (left empty), whoever runs it */ nobody?: boolean }
+  /** TES-482 (N1): a copy of a page (with its child pages unless children: false) as a new template. */
+  | { actionType: 'saveAsTemplate'; id: string; newId?: string; attributes?: Obj; description?: string | null; children?: boolean }
+  /** TES-560: a person marks the AI-written content of a document as reviewed (people only; src/ai/provenance.ts). */
+  | { actionType: 'review'; id: string }
+  /** TES-567: add an item to the corrections log of the document's draft (created from the published version when needed). */
+  | { actionType: 'addCorrection'; id: string; kind?: string; text: string; date?: string }
+
+export interface WriteOptions { dryRun?: boolean; strict?: boolean; transactionId?: string; returnDocuments?: boolean; force?: boolean; /** WS-D: overrides the principal's agent tag */ agent?: AgentTag
+  /** TES-010: runs inside the commit transaction after the in-transaction commit listeners. A throw rolls the write back. */
+  inTransaction?: () => void
+  /** TES-482 (N3): people newly mentioned in page text get the in-app notification only, no email (the demo seed). */
+  quietEmails?: boolean
+  /** TES-482 (N4): the revision kind of every document a `mutate` creates or replaces (the Notion import: "import"). */
+  revisionKind?: string
+  /** TES-482 (N3): a system write (the scheduler) attributes the people it newly mentions to this user id, who scheduled it; they are notified as by that person. */
+  mentionsBy?: string
+  /** 0.29: new documents keep the `_createdAt` they are sent with (imports). Honoured for project admins only; ignored otherwise. */
+  keepCreatedAt?: boolean
+  /** TES-586: set by the notes service (src/notes/service.ts) alone: every other write of a note or notebook is refused (403 notes_api_only). */
+  notes?: boolean
+  /** TES-560: a change made to many documents at once (bulk actions): a person's write here is not a review of AI content. */
+  notReview?: boolean
+  /** TES-622: set by the archive import alone (src/dataops/import.ts): one transaction of up to this many mutations (default 1000). */
+  maxMutations?: number
+  /**
+   * TES-560: set only by the write routes the Studio's editor uses (POST /data/actions, /data/mutate): a person's edit of
+   * a document sent there is a review of its AI content. Server features that write in a person's session (tree moves,
+   * taxonomy merges, the calendar, reverts) never set it, so they review nothing.
+   */
+  personEdits?: boolean
+  /**
+   * TES-559: a dry run checks embargoes as of this time (ISO) instead of now: a release or a schedule checked against
+   * its publish time. Set by the server only; a write that commits is always checked at the moment it commits.
+   */
+  embargoAt?: string
+  /**
+   * TES-709: refuse fields the schema does not have (422 field_not_in_schema; the validation of a non-strict dry run
+   * reports them as errors). Unset: refused in strict writes made by an agent (an MCP tool call or an AI run), kept with
+   * an `unknown_field` warning otherwise. Set by server code only, never from a request.
+   */
+  refuseUnknownFields?: boolean }
+
+/** 0.29: something the caller should know about a write that succeeded (e.g. a publish whose published date is in the future). */
+export interface WriteWarning { id: string; code: string; message: string; hint?: string; details?: Obj }
+
+export interface WriteResult {
+  transactionId: string
+  dryRun: boolean
+  results: { id: string; operation: 'create' | 'update' | 'delete' | 'none' }[]
+  validation: { id: string; valid: boolean; errors: unknown[]; warnings: unknown[] }[]
+  documents?: Doc[]
+  /** 0.29: present when there is something to report (see WriteWarning). */
+  warnings?: WriteWarning[]
+  /** TES-477: the visibility of the documents a visibility action named, after the write (or as the dry run leaves it). */
+  visibility?: DocumentVisibility[]
+  /**
+   * TES-477: present when the write changes who may read documents: how many became private and public (the named
+   * documents and the pages that inherit from them), and what happens to their files (src/media/follow.ts).
+   */
+  visibilityChanges?: { toPrivate: number; toPublic: number; ids: string[]; files?: FilePlan }
+  /**
+   * 2026-12-02: one entry per publish action: `created` for a first publish, otherwise `fields`, the top-level fields
+   * where the published version changes. A draft can hold other people's edits; a dry run shows them before they go live.
+   */
+  published?: { id: string; created: boolean; fields: string[] }[]
+}
+
+/** TES-477: a document's visibility as the API reports it. */
+export interface DocumentVisibility {
+  id: string
+  /** Set on this document (`_visibility`), or null: it inherits or follows the type. */
+  visibility: Visibility | null
+  effectiveVisibility: Visibility
+  visibilitySource: VisibilitySource
+  /** With `visibilitySource: "inherited"`: the ancestor page whose visibility applies (null: not readable, or a pending move). */
+  inheritedFrom?: string | null
+}
+
+/** TES-477: a document whose effective visibility a write changed (base id). */
+export interface VisibilityChange { id: string; to: Visibility }
+
+/** TES-477: what a visibility change does to files (counts for the confirmation dialog and the result). */
+export interface FilePlan {
+  /** Private files of documents that become public: they move to the media library. */
+  toPublic: number
+  /** Library files used only by private documents after the change: they move to private storage. */
+  toPrivate: number
+  /** Library files of documents that become private that stay public, because something public still uses them. */
+  stayPublic: number
+}
+
+/** TES-477: files follow the visibility of their documents (set by src/media/follow.ts). */
+export interface FileHooks {
+  plan(ctx: Ctx, changes: VisibilityChange[], get: (id: string) => Doc | undefined): FilePlan | undefined
+  /** Runs inside the commit transaction: the durable job. */
+  enqueue(ctx: Ctx, changes: VisibilityChange[], transactionId: string): void
+  /** After the commit: start working on the dataset's jobs. */
+  kick(ctx: Ctx): void
+}
+
+export interface Ctx { project: Project; ds: Dataset; access: Access }
+
+/** TES-010: release versions for release perspectives (implemented by src/releases/service.ts). */
+export interface ReleaseHooks {
+  /** Changes whenever versions or release states of the dataset change (release views are cached by it). */
+  generation(ds: Dataset): number
+  /** Per release id (in order): base id → version document, or null when the release unpublishes it. Throws for unknown releases. */
+  overrides(ds: Dataset, ids: string[]): Map<string, Doc | null>[]
+}
+/** TES-357: `marks` are performance.now() stamps for analytics' timing waterfall: start, parsed, evaluated, serialized (a hit: start, parsed). */
+export type CachedQueryResult = { payload: QueryPayload; status: 'HIT' | 'MISS' | 'BYPASS'; ms: number; result?: unknown; marks?: number[] }
+/**
+ * TES-601: `beforeEvaluate` runs on a cache miss just before the evaluation and may throw (the anonymous query budget);
+ * `anonymous`: the caller reads through the public view without a dataset read grant; its misses are cached in the
+ * anonymous segment (src/cache/query-cache.ts).
+ */
+export type QueryCacheOpts = { beforeEvaluate?: () => void; anonymous?: boolean }
+/** WS-N: one evaluated read query, as reported to ContentService.queryObserver. */
+export interface QueryObservation {
+  query: string; params: Obj; perspective: Perspective; status: 'HIT' | 'MISS' | 'BYPASS' | 'ERROR'; ms: number; bytes: number; error?: string
+  /** TES-358: a failed query's HTTP status, message and hint (SepareErrors only; internal errors keep a generic message). */
+  failure?: { status: number; message: string; hint?: string }
+  /** TES-357: performance.now() stamps (start, parsed, evaluated, serialized; a cache hit: start, parsed, answered). */
+  marks?: number[]
+}
+
+/** WS-A plugins: write-pipeline extension points (implemented by src/plugins/runtime.ts). */
+export interface WriteHooks {
+  /** Per touched document, after normalization and before validation. Returns a replacement doc or throws to reject. */
+  beforeWrite?(ctx: Ctx, w: { id: string; operation: 'create' | 'update' | 'delete'; doc: Doc | null; previous: Doc | null; dryRun: boolean }): Doc | void
+  /** Plugin validator runner for a project. */
+  pluginRules?(project: Project): ValidationContext['runPluginRule']
+}
+
+/** WS-K: implemented by RouteService (src/i18n/routeIndex.ts). */
+export interface RouteHooks {
+  checkWrite(ctx: Ctx, w: { upserts: Doc[]; deletes: string[] }): void
+  issues(ctx: Ctx, doc: Doc): ValidationIssue[]
+  uniqueExempt(project: Project, type: string, path: string): boolean
+  urlOf(project: Project, ds: Dataset, perspective: string, access?: Access): (ref: unknown, lang: unknown, site?: unknown) => string | null
+}
+
+/** TES-450: a caller's transactionId (an idempotency key that becomes `_rev`). */
+export const TRANSACTION_ID = /^[A-Za-z0-9._:-]{1,128}$/
+export const SYSTEM = ['_id', '_type', '_rev', '_createdAt', '_updatedAt', '_originalId'] // WS-S TES-217: _originalId is derived, never stored
+export const REVISION_HINT = 'Someone else changed it meanwhile: read the document again, apply your change to that version and send it with the new _rev (details.current)'
+export { isDraftId, baseOf, draftOf } from '../lib/names.ts'

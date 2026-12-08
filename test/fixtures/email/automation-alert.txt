@@ -1,0 +1,14 @@
+subject: Automation failing: Lead routing · Demo site
+tag: automation.alert
+to: a@example.com
+
+“Lead routing” is failing
+
+Its last 3 runs failed in a row. Last error: http_failed: example.com answered 500
+
+You get this email once per failing streak: nothing more is sent until a run succeeds again. Acknowledge the alert in the Studio to tell your team you are on it.
+
+Open the failed run: https://cms.example.com/admin/p/x/automations/lead
+
+--
+You receive this because the automation's alert settings in Demo site name you or your role.

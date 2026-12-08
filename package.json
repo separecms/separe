@@ -1,0 +1,188 @@
+{
+  "name": "separe",
+  "version": "0.142.1",
+  "description": "Separe: an agent-first headless CMS for websites of every kind. Dynamic schemas, multi-project, multi-user, media, MCP.",
+  "author": "Jan Horecny",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node --watch --disable-warning=ExperimentalWarning src/cli.ts serve",
+    "dev:pg": "node scripts/dev-postgres.mjs run node --watch --disable-warning=ExperimentalWarning src/cli.ts serve",
+    "separe:pg": "node scripts/dev-postgres.mjs run node --disable-warning=ExperimentalWarning src/cli.ts",
+    "start": "node --disable-warning=ExperimentalWarning src/cli.ts serve",
+    "seed": "node --disable-warning=ExperimentalWarning src/cli.ts seed",
+    "test": "node scripts/run-tests.mjs",
+    "test:pg": "SEPARE_TEST_DB=postgres node scripts/run-tests.mjs",
+    "typecheck": "tsc --noEmit",
+    "bench": "node --disable-warning=ExperimentalWarning bench/run.ts",
+    "bench:smoke": "node --disable-warning=ExperimentalWarning bench/run.ts --smoke",
+    "separe": "node --disable-warning=ExperimentalWarning src/cli.ts",
+    "build:admin": "npm --prefix admin install && npm --prefix admin run build",
+    "dev:admin": "npm --prefix admin run dev",
+    "mail:dev": "docker run --rm -d --name separe-mailpit -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit:v1.33.1 && echo 'Mailpit: SMTP smtp://localhost:1025, inbox http://localhost:8025 (stop: docker stop separe-mailpit)'"
+  },
+  "license": "AGPL-3.0-only",
+  "dependencies": {
+    "@hono/node-server": "^2.1.6",
+    "hono": "^4.13.16",
+    "sharp": "^0.35.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
+  },
+  "bin": {
+    "separe": "src/cli.ts"
+  },
+  "exports": {
+    ".": {
+      "types": "./sdk/index.d.ts",
+      "default": "./sdk/index.js"
+    },
+    "./schema": {
+      "types": "./sdk/schema.d.ts",
+      "default": "./sdk/schema.js"
+    },
+    "./forms": {
+      "types": "./sdk/forms.d.ts",
+      "default": "./sdk/forms.js"
+    },
+    "./search": {
+      "types": "./sdk/search.d.ts",
+      "default": "./sdk/search.js"
+    },
+    "./studio": {
+      "types": "./sdk/studio.d.ts",
+      "default": "./sdk/studio.js"
+    },
+    "./studio-env": {
+      "types": "./sdk/studio-env.d.ts"
+    },
+    "./image": {
+      "types": "./sdk/image.d.ts",
+      "default": "./sdk/image.js"
+    },
+    "./og": {
+      "types": "./sdk/og.d.ts",
+      "default": "./sdk/og.js"
+    },
+    "./og/jsx-runtime": {
+      "types": "./sdk/og-jsx-runtime.d.ts",
+      "default": "./sdk/og-jsx-runtime.js"
+    },
+    "./og/jsx-dev-runtime": {
+      "types": "./sdk/og-jsx-runtime.d.ts",
+      "default": "./sdk/og-jsx-runtime.js"
+    },
+    "./video": {
+      "types": "./sdk/video.d.ts",
+      "default": "./sdk/video.js"
+    },
+    "./audio": {
+      "types": "./sdk/audio.d.ts",
+      "default": "./sdk/audio.js"
+    },
+    "./portable-text": {
+      "types": "./sdk/portable-text.d.ts",
+      "default": "./sdk/portable-text.js"
+    },
+    "./portable-text-blocks": {
+      "types": "./sdk/portable-text-blocks.d.ts",
+      "default": "./sdk/portable-text-blocks.js"
+    },
+    "./embed": {
+      "types": "./sdk/embed.d.ts",
+      "default": "./sdk/embed.js"
+    },
+    "./embed/react": {
+      "types": "./sdk/embed-react.d.ts",
+      "default": "./sdk/embed-react.js"
+    },
+    "./countries": {
+      "types": "./sdk/countries.d.ts",
+      "default": "./sdk/countries.js"
+    },
+    "./react": {
+      "types": "./sdk/react.d.ts",
+      "default": "./sdk/react.js"
+    },
+    "./structure": {
+      "types": "./sdk/structure.d.ts",
+      "default": "./sdk/structure.js"
+    },
+    "./dashboard": {
+      "types": "./sdk/dashboard.d.ts",
+      "default": "./sdk/dashboard.js"
+    },
+    "./firewall": {
+      "types": "./sdk/firewall.d.ts",
+      "default": "./sdk/firewall.js"
+    },
+    "./retry": {
+      "types": "./sdk/retry.d.ts",
+      "default": "./sdk/retry.js"
+    },
+    "./ai-bots": {
+      "types": "./sdk/ai-bots.d.ts",
+      "default": "./sdk/ai-bots.js"
+    },
+    "./ai-disclosure": {
+      "types": "./sdk/ai-disclosure.d.ts",
+      "default": "./sdk/ai-disclosure.js"
+    },
+    "./firewall/site": {
+      "types": "./sdk/firewall/site.d.ts",
+      "default": "./sdk/firewall/site.js"
+    },
+    "./webhooks": {
+      "types": "./sdk/webhooks.d.ts",
+      "default": "./sdk/webhooks.js"
+    },
+    "./preview": {
+      "types": "./sdk/preview.d.ts",
+      "default": "./sdk/preview.js"
+    },
+    "./live": {
+      "types": "./sdk/live.d.ts",
+      "default": "./sdk/live.js"
+    },
+    "./next": {
+      "types": "./sdk/next/index.d.ts",
+      "react-server": "./sdk/next/index.js",
+      "default": "./sdk/next/index-stub.js"
+    },
+    "./next/revalidate": {
+      "types": "./sdk/next/revalidate.d.ts",
+      "react-server": "./sdk/next/revalidate.js",
+      "default": "./sdk/next/revalidate-stub.js"
+    },
+    "./next/live": {
+      "types": "./sdk/next/live.d.ts",
+      "react-server": "./sdk/next/live.js",
+      "default": "./sdk/next/live-stub.js"
+    },
+    "./migrate": {
+      "types": "./sdk/migrate.d.ts",
+      "default": "./sdk/migrate.js"
+    },
+    "./visual-editing": {
+      "types": "./sdk/visual-editing.d.ts",
+      "default": "./sdk/visual-editing.js"
+    },
+    "./next/visual-editing": {
+      "types": "./sdk/next/visual-editing.d.ts",
+      "default": "./sdk/next/visual-editing.js"
+    },
+    "./next/geo": {
+      "types": "./plugins/geo/next.d.ts",
+      "default": "./plugins/geo/next.js"
+    },
+    "./next/seo": {
+      "types": "./plugins/seo/next.d.ts",
+      "default": "./plugins/seo/next.js"
+    }
+  }
+}

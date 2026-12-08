@@ -1,0 +1,17 @@
+subject: Weekly digest
+tag: automation
+to: a@example.com
+
+Your weekly digest
+
+Hello <b>team</b>,
+
+Three posts were published this week.
+
+See https://cms.example.com/admin/invite/accept?token=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+Open the Studio: https://cms.example.com/admin
+
+--
+Sent by the automation “Weekly digest” of Demo site.
+Acme Ltd · 1 Main Street · Bratislava

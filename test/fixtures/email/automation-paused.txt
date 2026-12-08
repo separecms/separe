@@ -1,0 +1,14 @@
+subject: Automation paused: Lead routing · Demo site
+tag: automation.paused
+to: a@example.com
+
+“Lead routing” is paused
+
+Jane Doe left the project.
+
+Its runs used a credential limited to that person's permissions, so it stopped. A project admin can review it and enable it again; the run-as credential is then bound to the admin who enables it.
+
+Open the automation: https://cms.example.com/admin/p/x/automations/lead
+
+--
+You receive this because you are an owner or admin of Demo site.

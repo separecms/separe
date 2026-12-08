@@ -1,0 +1,391 @@
+// 0.34 (TES-365): the filter bar's building blocks, shared by Analytics (0.32) and Activity. They hold no state of
+// their own beyond an open popover: the page keeps its filters in the URL and passes values and setters in.
+//
+//   <PeriodPicker value={{ range, from, to, tz }} ranges={RANGES} onChange={(patch) => set(patch)} />
+//   <SearchInput value={f.q} onChange={(q) => set({ q })} placeholder="…" label="Search activity" />
+//   <AddFilter source={dims} active={(d) => !!f.dims[d]} value={(d) => f.dims[d]} onApply={setDim} />
+//   <FilterChip source={dims} def={DEF} value={f.dims[id]} onChange={(v) => setDim(id, v)} />
+//   <ExportMenu label="Activity" href={(fmt) => url(fmt)} />
+//
+// A DimSource describes the dimensions (label, hint, closed value sets, monospace, prefix matching), how values read
+// and where suggestions come from (facets of the current filters, with counts).
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import type { DateRange } from 'react-day-picker'
+import { Check, ChevronDown, ChevronsUpDown, Clock, Download, Filter, Globe2, Plus, X } from 'lucide-react'
+import { useDebounced } from '@/lib/hooks'
+import { allZones, fmtCount, tzShort, utcToZoned, validTz, zonedToUtc, type DimFilter } from '@/lib/analytics-filters'
+import { Button } from '@/components/ui/button'
+import { Calendar } from '@/components/ui/calendar'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Kbd } from '@/components/app/common'
+import { cn } from '@/lib/utils'
+import { SearchField } from '@/components/app/SearchField'
+
+export type { DimFilter }
+
+// ------------------------------------------------------------------------------------------------ dimensions
+export interface FilterDimDef {
+  id: string; label: string; hint: string
+  /** A closed set of values (no facet lookup needed). */
+  values?: { value: string; label: string }[]
+  /** Values are code (ids, routes, actions): monospace. */
+  mono?: boolean
+  /** A trailing * is a prefix match. */
+  prefix?: boolean
+}
+/** `group` heads the suggestions it belongs to (groups in the order they come); `note` is a line under the value. */
+export interface FacetValue { value: string; label?: string; count: number; group?: string; note?: string }
+export interface DimSource {
+  dims: FilterDimDef[]
+  /** Suggestions for one dimension with the other filters applied (React Query key and function). */
+  facets: (dim: string) => { queryKey: readonly unknown[]; queryFn: () => Promise<FacetValue[]> }
+  /** Values known without a lookup (datasets of the project). */
+  known?: (dim: string) => string[]
+  /** A value as people read it. */
+  label: (dim: string, value: string) => string
+}
+
+/** A dimension filter as a chip: "Via is MCP, API", "Outcome is not Success"; click edits, × removes. */
+export function FilterChip({ source, def, value, onChange }: { source: DimSource; def: FilterDimDef; value: DimFilter; onChange: (v: DimFilter | null) => void }) {
+  const [open, setOpen] = useState(false)
+  const label = (v: string) => source.label(def.id, v)
+  const parts: ReactNode[] = []
+  const list = (vals: string[]) => vals.slice(0, 2).map(label).join(', ') + (vals.length > 2 ? ` +${vals.length - 2}` : '')
+  // Code values (ids, actions) are monospace; names the source knows for them are not.
+  const mono = def.mono && [...value.in, ...value.not].every((v) => label(v) === v)
+  if (value.in.length) parts.push(<span key="in"><span className="text-muted-foreground">is </span><span className={cn('font-medium', mono && 'font-mono')}>{list(value.in)}</span></span>)
+  if (value.not.length) parts.push(<span key="not">{value.in.length ? <span className="text-muted-foreground">, </span> : null}<span className="text-muted-foreground">is not </span><span className={cn('font-medium line-through decoration-muted-foreground/60', mono && 'font-mono')}>{list(value.not)}</span></span>)
+  const text = `${def.label} ${value.in.length ? `is ${value.in.join(', ')}` : ''}${value.in.length && value.not.length ? ', ' : ''}${value.not.length ? `is not ${value.not.join(', ')}` : ''}`
+  return (
+    <span role="listitem" className="inline-flex h-7 max-w-full min-w-0 items-center rounded-md border bg-secondary text-xs" data-testid={`filter-chip-${def.id}`}>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button type="button" className="flex h-full min-w-0 items-center gap-1 rounded-l-md pl-2 pr-1 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" aria-label={`Edit filter: ${text}`}>
+            <span className="shrink-0 text-muted-foreground">{def.label}</span><span className="min-w-0 truncate">{parts}</span>
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" collisionPadding={16} className="w-[min(22rem,calc(100vw-2rem))] p-0">
+          <DimEditor source={source} def={def} value={value} onApply={(v) => { onChange(v); setOpen(false) }} />
+        </PopoverContent>
+      </Popover>
+      <button type="button" className="flex h-full items-center rounded-r-md px-1.5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" aria-label={`Remove filter ${def.label}`} onClick={() => onChange(null)}><X className="size-3" /></button>
+    </span>
+  )
+}
+
+/** "Filter +": pick a dimension, then its values. */
+export function AddFilter({ source, value, onApply }: { source: DimSource; value: (dim: string) => DimFilter | undefined; onApply: (dim: string, v: DimFilter | null) => void }) {
+  const [open, setOpen] = useState(false)
+  const [dim, setDimSel] = useState<string | null>(null)
+  useEffect(() => { if (!open) setDimSel(null) }, [open])
+  const def = source.dims.find((d) => d.id === dim)
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="sm" data-testid="add-filter"><Filter className="opacity-60" />Filter<Plus className="size-3.5 opacity-60" /></Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" collisionPadding={16} className="w-[min(22rem,calc(100vw-2rem))] p-0">
+        {def ? <DimEditor source={source} def={def} value={value(def.id) ?? { in: [], not: [] }} onBack={() => setDimSel(null)} onApply={(v) => { onApply(def.id, v); setOpen(false) }} /> : (
+          <Command>
+            <CommandInput placeholder="Filter by…" />
+            <CommandList className="max-h-80">
+              <CommandEmpty>No dimension matches.</CommandEmpty>
+              <CommandGroup>
+                {source.dims.map((d) => (
+                  <CommandItem key={d.id} value={`${d.label} ${d.id}`} onSelect={() => setDimSel(d.id)} className="items-start">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5">{d.label}{value(d.id) && <span className="size-1.5 rounded-full bg-primary" aria-label="active" />}</p>
+                      <p className="text-xs text-muted-foreground">{d.hint}</p>
+                    </div>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        )}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/** Pick values of one dimension: suggestions from the facets (with counts), any typed value, include or exclude. */
+export function DimEditor({ source, def, value, onApply, onBack }: { source: DimSource; def: FilterDimDef; value: DimFilter; onApply: (v: DimFilter | null) => void; onBack?: () => void }) {
+  const [mode, setMode] = useState<'in' | 'not'>(value.in.length || !value.not.length ? 'in' : 'not')
+  const [sel, setSel] = useState<Set<string>>(new Set(mode === 'in' ? value.in : value.not))
+  const [text, setText] = useState('')
+  const fq = source.facets(def.id)
+  const facets = useQuery({ queryKey: fq.queryKey, queryFn: fq.queryFn, staleTime: 30_000, retry: false })
+  const counts = new Map((facets.data ?? []).map((x) => [x.value, x.count]))
+  const names = new Map((facets.data ?? []).filter((x) => x.label).map((x) => [x.value, x.label!]))
+  const known = def.values?.map((v) => v.value) ?? source.known?.(def.id) ?? []
+  const values = [...new Set([...known, ...(facets.data ?? []).map((x) => x.value), ...sel])].filter((v) => v !== '' || counts.has(''))
+  if (!def.values) values.sort((a, b) => (counts.get(b) ?? -1) - (counts.get(a) ?? -1))
+  // Grouped suggestions (the activity's Who: people, then agents and tokens): one heading per group, in the facets' order.
+  const groupOf = new Map((facets.data ?? []).filter((x) => x.group).map((x) => [x.value, x.group!]))
+  const notes = new Map((facets.data ?? []).filter((x) => x.note).map((x) => [x.value, x.note!]))
+  const groups = groupOf.size ? [...new Set([...(facets.data ?? []).map((x) => x.group ?? 'Other'), 'Other'])].map((g) => ({ g, vals: values.filter((v) => (groupOf.get(v) ?? 'Other') === g) })).filter((x) => x.vals.length) : null
+  const switchMode = (m: 'in' | 'not') => { if (!m) return; setMode(m); setSel(new Set(m === 'in' ? value.in : value.not)) }
+  const toggle = (v: string) => setSel((s) => { const n = new Set(s); if (n.has(v)) n.delete(v); else n.add(v); return n })
+  const typed = text.trim()
+  const item = (v: string) => {
+    const name = v === '' ? '(none)' : names.get(v) ?? source.label(def.id, v)
+    return (
+      <CommandItem key={v} value={`${v} ${name}`} onSelect={() => toggle(v)} data-checked={sel.has(v)}>
+        <span className={cn('flex size-4 shrink-0 items-center justify-center rounded-[4px] border', sel.has(v) && 'border-primary bg-primary text-primary-foreground')} aria-hidden>{sel.has(v) && <Check className="size-3" />}</span>
+        <span className="min-w-0 flex-1">
+          <span className={cn('block truncate', def.mono && !names.has(v) && name === v && 'font-mono text-xs')}>{name}</span>
+          {notes.has(v) && <span className="block truncate text-xs text-muted-foreground">{notes.get(v)}</span>}
+        </span>
+        {counts.has(v) && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{fmtCount(counts.get(v))}</span>}
+      </CommandItem>
+    )
+  }
+  const apply = () => {
+    const chosen = [...sel, ...(typed && !sel.has(typed) && !values.includes(typed) && sel.size === 0 ? [typed] : [])]
+    const other = mode === 'in' ? value.not.filter((v) => !chosen.includes(v)) : value.in.filter((v) => !chosen.includes(v))
+    const next = mode === 'in' ? { in: chosen, not: other } : { in: other, not: chosen }
+    onApply(next.in.length || next.not.length ? next : null)
+  }
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-start justify-between gap-2 border-b px-3 py-2">
+        <div className="min-w-0">
+          <p className="text-sm font-medium">{onBack && <button type="button" className="mr-1 text-muted-foreground hover:text-foreground" onClick={onBack} aria-label="Back to dimensions">‹</button>}{def.label}</p>
+          <p className="text-xs text-muted-foreground">{def.hint}</p>
+        </div>
+        <ToggleGroup type="single" size="sm" variant="outline" value={mode} onValueChange={(m) => switchMode(m as 'in' | 'not')} aria-label="Match">
+          <ToggleGroupItem value="in" className="px-2 text-xs">Is</ToggleGroupItem>
+          <ToggleGroupItem value="not" className="px-2 text-xs">Is not</ToggleGroupItem>
+        </ToggleGroup>
+      </div>
+      <Command shouldFilter>
+        <CommandInput placeholder={def.prefix ? 'Value, or a prefix ending in *' : 'Search or type a value'} value={text} onValueChange={setText}
+          onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); apply() } }} />
+        <CommandList className="max-h-64">
+          <CommandEmpty>{facets.isLoading ? 'Loading values…' : typed ? 'No suggestion: press Add below.' : 'No values in this period.'}</CommandEmpty>
+          {typed && !values.includes(typed) && (
+            <CommandGroup>
+              <CommandItem value={`__add ${typed}`} onSelect={() => { toggle(typed); setText('') }}><Plus className="size-3.5" />Add <span className="font-mono">{typed}</span>{def.prefix && typed.endsWith('*') && <span className="text-xs text-muted-foreground">(prefix)</span>}</CommandItem>
+            </CommandGroup>
+          )}
+          {groups ? groups.map(({ g, vals }) => (
+            <CommandGroup key={g} heading={g} data-testid={`facet-group-${g}`}>{vals.map(item)}</CommandGroup>
+          )) : (
+            <CommandGroup heading={facets.isError ? 'Suggestions are unavailable' : values.length ? (mode === 'in' ? 'Show only' : 'Hide') : undefined}>
+              {values.map(item)}
+            </CommandGroup>
+          )}
+        </CommandList>
+      </Command>
+      <div className="flex items-center justify-between gap-2 border-t px-3 py-2">
+        <Button size="sm" variant="ghost" onClick={() => onApply(null)} disabled={!value.in.length && !value.not.length}>Remove</Button>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground tabular-nums">{sel.size ? `${sel.size} selected` : ''}</span>
+          <Button size="sm" onClick={apply} disabled={!sel.size && !typed && !value.in.length && !value.not.length}>Apply</Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------------------------------------ search
+/** A debounced search box (press / anywhere on the page to focus it). */
+export function SearchInput({ value, onChange, placeholder, label }: { value: string | undefined; onChange: (q: string | null) => void; placeholder: string; label: string }) {
+  const [v, setV] = useState(value ?? '')
+  const q = useDebounced(v.trim(), 350)
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => { if ((value ?? '') !== q) onChange(q || null) }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if ((value ?? '') !== v.trim() && (value ?? '') !== q) setV(value ?? '') }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || document.querySelector('[role=dialog]')) return
+      e.preventDefault(); ref.current?.focus()
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
+  return (
+    <SearchField className="min-w-0 flex-1 basis-full sm:max-w-xs sm:basis-48" ref={ref} value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} inputClassName="h-8 pr-8" aria-label={label} aria-keyshortcuts="/">
+      {v ? <button type="button" aria-label="Clear the search" onClick={() => { setV(''); onChange(null) }} className="absolute top-1/2 right-2 -translate-y-1/2 rounded-sm text-muted-foreground hover:text-foreground"><X className="size-3.5" /></button>
+        : <Kbd className="absolute top-1/2 right-2 hidden -translate-y-1/2 sm:inline-flex">/</Kbd>}
+    </SearchField>
+  )
+}
+/** The search as a chip next to the dimension chips. */
+export function TextChip({ q, onClear }: { q: string; onClear: () => void }) {
+  return (
+    <span role="listitem" className="inline-flex h-7 items-center gap-1 rounded-md border bg-secondary pr-1 pl-2 text-xs">
+      <span className="text-muted-foreground">Text</span><span className="max-w-48 truncate font-mono">{q}</span>
+      <button type="button" className="rounded-sm p-0.5 hover:bg-muted" aria-label={`Remove filter text ${q}`} onClick={onClear}><X className="size-3" /></button>
+    </span>
+  )
+}
+
+// ------------------------------------------------------------------------------------------------ period
+export interface PeriodValue { range: string | null; from?: string; to?: string; tz: string }
+export interface PeriodPreset { id: string; label: string; short: string; kind: 'relative' | 'calendar' }
+export type PeriodPatch = { range?: string | null; from?: string | null; to?: string | null; tz?: string | null }
+
+function rangeLabel(f: PeriodValue, ranges: PeriodPreset[]): string {
+  if (f.range) return ranges.find((r) => r.id === f.range)?.label ?? f.range
+  const a = f.from ? Date.parse(f.from) : NaN, b = f.to ? Date.parse(f.to) : Date.now()
+  if (Number.isNaN(a)) return 'Custom period'
+  const fmt = (ms: number) => utcToZoned(ms, f.tz).replace('T', ' ')
+  return `${fmt(a)} – ${f.to ? fmt(b) : 'now'}`
+}
+const ymdLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const fromYmd = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) }
+
+/** The period: presets (last 15 minutes … 12 months, calendar days and months) or a custom from/to, in a time zone. */
+export function PeriodPicker({ value: f, ranges, onChange, note }: { value: PeriodValue; ranges: PeriodPreset[]; onChange: (patch: PeriodPatch) => void; note?: string }) {
+  const [open, setOpen] = useState(false)
+  const [tz, setTz] = useState(f.tz)
+  // The custom period as wall-clock dates and times in the chosen zone.
+  const init = () => {
+    const to = f.to ? Date.parse(f.to) : Date.now()
+    const from = f.from ? Date.parse(f.from) : to - 7 * 86400_000
+    const a = utcToZoned(from, f.tz), b = utcToZoned(to, f.tz)
+    return { from: a.slice(0, 10), fromTime: a.slice(11), to: b.slice(0, 10), toTime: b.slice(11) }
+  }
+  const [c, setC] = useState(init)
+  useEffect(() => { if (open) { setTz(f.tz); setC(init()) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const tzParam = (z: string) => (z === Intl.DateTimeFormat().resolvedOptions().timeZone ? null : z)
+  const pick = (r: string) => { onChange({ range: r, from: null, to: null, tz: tzParam(tz) }); setOpen(false) }
+  const fromMs = zonedToUtc(`${c.from}T${c.fromTime || '00:00'}`, tz), toMs = zonedToUtc(`${c.to}T${c.toTime || '23:59'}`, tz)
+  const invalid = !c.from || !c.to || Number.isNaN(fromMs) || Number.isNaN(toMs) ? 'Pick a start and an end' : fromMs >= toMs ? 'The end is before the start' : null
+  const apply = () => {
+    if (invalid) return
+    onChange({ range: null, from: new Date(fromMs).toISOString().replace('.000Z', 'Z'), to: new Date(toMs).toISOString().replace('.000Z', 'Z'), tz: tzParam(tz) })
+    setOpen(false)
+  }
+  const selected: DateRange | undefined = c.from ? { from: fromYmd(c.from), to: c.to ? fromYmd(c.to) : undefined } : undefined
+  const label = rangeLabel(f, ranges)
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button variant="outline" size="sm" className="max-w-full min-w-0 justify-start" aria-label={`Period: ${label}, time zone ${f.tz}`} data-testid="period-picker">
+          <Clock className="opacity-60" />
+          <span className="truncate">{label}</span>
+          <span className="shrink-0 text-xs font-normal text-muted-foreground" title={f.tz}>{tzShort(f.tz)}</span>
+          <ChevronDown className="opacity-50" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" collisionPadding={16} className="w-auto max-w-[calc(100vw-2rem)] p-0">
+        <div className="flex max-h-[min(36rem,80svh)] flex-col overflow-y-auto sm:flex-row">
+          <div className="border-b p-2 sm:w-44 sm:border-r sm:border-b-0" role="listbox" aria-label="Preset periods">
+            {(['relative', 'calendar'] as const).map((kind) => (
+              <div key={kind} className="mb-1 last:mb-0">
+                <p className="px-2 pt-1 pb-1 text-[11px] font-medium text-muted-foreground uppercase">{kind === 'relative' ? 'Last' : 'Calendar'}</p>
+                <div className="grid grid-cols-2 gap-0.5 sm:grid-cols-1">
+                  {ranges.filter((r) => r.kind === kind).map((r) => (
+                    <button key={r.id} type="button" role="option" aria-selected={f.range === r.id} onClick={() => pick(r.id)}
+                      className={cn('flex items-center justify-between rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', f.range === r.id && 'bg-accent font-medium')}>
+                      {r.label}{f.range === r.id && <Check className="size-3.5" />}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+          <form className="space-y-3 p-3" onSubmit={(e) => { e.preventDefault(); apply() }} aria-label="Custom period">
+            <p className="text-xs font-medium text-muted-foreground">Custom period</p>
+            <Calendar mode="range" numberOfMonths={1} selected={selected} defaultMonth={selected?.from} disabled={{ after: new Date() }} className="p-0"
+              onSelect={(r) => setC({ ...c, from: r?.from ? ymdLocal(r.from) : '', to: r?.to ? ymdLocal(r.to) : r?.from ? ymdLocal(r.from) : '' })} />
+            <div className="grid grid-cols-2 gap-2">
+              <div className="grid gap-1">
+                <Label htmlFor="period-from" className="text-xs">From</Label>
+                <Input id="period-from" type="date" value={c.from} onChange={(e) => setC({ ...c, from: e.target.value })} className="h-8 min-w-0 px-2 text-xs" />
+                <Input type="time" aria-label="From time" value={c.fromTime} onChange={(e) => setC({ ...c, fromTime: e.target.value })} className="h-8 px-2 text-xs" />
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="period-to" className="text-xs">To</Label>
+                <Input id="period-to" type="date" value={c.to} onChange={(e) => setC({ ...c, to: e.target.value })} className="h-8 min-w-0 px-2 text-xs" />
+                <Input type="time" aria-label="To time" value={c.toTime} onChange={(e) => setC({ ...c, toTime: e.target.value })} className="h-8 px-2 text-xs" />
+              </div>
+            </div>
+            <div className="grid gap-1">
+              <Label className="text-xs">Time zone</Label>
+              <TimeZonePicker value={tz} onChange={setTz} />
+              <p className="text-[11px] text-muted-foreground">Presets, days, months and every time shown use this zone.</p>
+            </div>
+            {invalid && c.from && <p className="text-xs text-destructive">{invalid}</p>}
+            <div className="flex items-center justify-end gap-2">
+              {tz !== f.tz && f.range && <Button type="button" size="sm" variant="ghost" onClick={() => pick(f.range!)}>Use zone with {ranges.find((r) => r.id === f.range)?.short}</Button>}
+              <Button type="submit" size="sm" disabled={!!invalid}>Apply</Button>
+            </div>
+            {note && <p className="max-w-72 text-xs text-muted-foreground">{note}</p>}
+          </form>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+export function TimeZonePicker({ value, onChange }: { value: string; onChange: (tz: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const zones = useMemo(() => (open ? allZones() : []), [open])
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="outline" size="sm" role="combobox" aria-expanded={open} aria-label="Time zone" className="w-full min-w-0 justify-between font-normal">
+          <span className="flex min-w-0 items-center gap-1.5"><Globe2 className="opacity-60" /><span className="truncate">{value}</span><span className="text-xs text-muted-foreground">{tzShort(value)}</span></span>
+          <ChevronsUpDown className="opacity-50" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[min(18rem,calc(100vw-2rem))] p-0">
+        <Command>
+          <CommandInput placeholder="Search time zones" />
+          <CommandList className="max-h-64">
+            <CommandEmpty>No time zone matches.</CommandEmpty>
+            <CommandGroup>
+              {zones.map((z) => (
+                <CommandItem key={z} value={z} onSelect={() => { if (validTz(z)) onChange(z); setOpen(false) }}>
+                  <Check className={cn('size-3.5', z === value ? 'opacity-100' : 'opacity-0')} /><span className="truncate">{z}</span><span className="ml-auto text-xs text-muted-foreground">{tzShort(z)}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+// ------------------------------------------------------------------------------------------------ export
+export type ExportFormatId = 'csv' | 'ndjson' | 'json'
+export const EXPORT_FORMATS: { id: ExportFormatId; label: string; hint: string }[] = [
+  { id: 'csv', label: 'CSV', hint: 'Spreadsheets' },
+  { id: 'ndjson', label: 'NDJSON', hint: 'One JSON object per line' },
+  { id: 'json', label: 'JSON', hint: 'With the filters and the period' },
+]
+/** Export: every row that matches the filters (not only the page on screen), as a download. */
+export function ExportMenu({ label, href, formats, disabled }: { label: string | null; href: (format: ExportFormatId) => string; formats?: ExportFormatId[]; disabled?: boolean }) {
+  const off = disabled || label === null
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button size="sm" variant="outline" disabled={off} aria-label="Export" data-testid="export-menu"><Download /><span className="hidden sm:inline">Export</span><ChevronDown className="size-3.5 opacity-60" /></Button>
+      </DropdownMenuTrigger>
+      {!off && (
+        <DropdownMenuContent align="end" className="w-64">
+          <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{label}: every row that matches the filters, not only this page.</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          {EXPORT_FORMATS.filter((x) => !formats || formats.includes(x.id)).map((x) => (
+            <DropdownMenuItem key={x.id} asChild>
+              <a href={href(x.id)} download data-testid={`export-${x.id}`}>
+                <span className="font-medium">{x.label}</span><span className="ml-auto text-xs text-muted-foreground">{x.hint}</span>
+              </a>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      )}
+    </DropdownMenu>
+  )
+}

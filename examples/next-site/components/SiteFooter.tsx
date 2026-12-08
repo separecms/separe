@@ -1,0 +1,68 @@
+import Link from 'next/link'
+import { getCopy } from '@/lib/copy'
+import { localePath, siteById } from '@/lib/i18n'
+import { cacheTag, fetchContent, studioUrl, urlFor } from '@/lib/separe'
+import { POLICY_LINKS } from '@/lib/queries'
+import { Lockup } from './brand/Lockup'
+import { FormBlock } from './forms/FormBlock'
+import { SiteBrand, loadSettings } from './SiteHeader'
+
+const SOCIAL: Record<string, string> = { github: 'GitHub', linkedin: 'LinkedIn', instagram: 'Instagram', x: 'X', youtube: 'YouTube' }
+
+/**
+ * The footer of every page: the newsletter signup on the cobalt field (the private "newsletter" form, on both sites),
+ * the site's menu, the way into the demo (what it shows, the Studio, llms.txt) and the social links from Site settings.
+ */
+export async function SiteFooter({ site, lang }: { site: string; lang: string }) {
+  const [settings, c, policies] = await Promise.all([loadSettings(site, lang), getCopy(lang),
+    fetchContent({ query: POLICY_LINKS, tags: [cacheTag('type:policy')], requestTag: 'footer.policies' }).catch(() => [])])
+  const home = localePath(site, lang)
+  const blog = siteById(site)?.archives.post?.[lang]
+  const name = settings?.siteName ?? site
+  return (
+    <>
+      <section className="nl-sec" aria-labelledby="newsletter-title">
+        <div className="wrap">
+          <div className="nl">
+            <div className="nl__text">
+              <h2 id="newsletter-title" className="h2">{c('footer.newsletter')}</h2>
+              <p>{c('footer.newsletterText')}</p>
+            </div>
+            <FormBlock form="newsletter" title={c('footer.newsletter')} site={site} lang={lang} />
+          </div>
+        </div>
+      </section>
+      <footer className="foot">
+        <div className="wrap foot__grid">
+          <div className="foot__brand">
+            <SiteBrand name={name} logo={settings?.logo?.asset ? urlFor(settings.logo).width(64).url() : null} href={home} label={`${name}: ${c('nav.home')}`} />
+            {settings?.tagline && <p>{settings.tagline}</p>}
+          </div>
+          <nav className="foot__col" aria-label={c('footer.site')}>
+            <p className="label">{c('footer.site')}</p>
+            {(settings?.nav ?? []).filter((n) => n.href).map((n) => <Link key={n._key} href={n.href!}>{n.label}</Link>)}
+            {blog && <Link href={blog}>{c('nav.blog')}</Link>}
+            <Link href={localePath(site, lang, '/contact')}>{c('nav.contact')}</Link>
+            {(policies ?? []).map((x) => <Link key={x._id} href={localePath(site, lang, `/legal/${x.slug}`)}>{x.title}</Link>)}
+          </nav>
+          <nav className="foot__col" aria-label={c('footer.demo')}>
+            <p className="label">{c('footer.demo')}</p>
+            <Link href={localePath(site, lang, '/demo')}>{c('nav.demo')}</Link>
+            <a href={`${studioUrl}/admin/`}>{c('footer.studio')}</a>
+            <a href="/llms.txt">llms.txt</a>
+            <a href="/sitemap.xml">{c('footer.sitemap')}</a>
+          </nav>
+          <nav className="foot__col" aria-label={c('footer.follow')}>
+            <p className="label">{c('footer.follow')}</p>
+            {settings?.social?.map((s) => <a key={s._key} href={s.url} rel="me noopener noreferrer">{SOCIAL[s.network] ?? s.network}</a>)}
+            {settings?.contactEmail && <a href={`mailto:${settings.contactEmail}`}>{settings.contactEmail}</a>}
+          </nav>
+        </div>
+        <div className="wrap foot__base">
+          <p>© 2026 {name}. {c('footer.sample')}</p>
+          <a className="foot__built" href="https://separe.dev"><span>{c('footer.built')}</span><Lockup /></a>
+        </div>
+      </footer>
+    </>
+  )
+}

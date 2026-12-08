@@ -1,0 +1,14 @@
+subject: Sign in to Separe
+tag: magic-link
+to: a@example.com
+
+Sign in to Separe
+
+Use this link to sign in to cms.example.com. It was asked for from Firefox on macOS.
+
+The link works once, for 15 minutes, and only in the browser where you asked for it. If your account has two-factor authentication, you enter a code next.
+
+Sign in: https://cms.example.com/admin/sign-in/link#ticket=abc
+
+--
+If you did not ask for this, ignore this email: nobody can sign in with it from another browser.

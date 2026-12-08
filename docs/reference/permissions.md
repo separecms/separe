@@ -1,0 +1,673 @@
+---
+updated: 2026-12-08
+---
+
+# Permissions reference
+
+Use this page to choose a role for a member or a token, or to find out why a request returned `403`. To set up roles, tokens and private types step by step, read [Access control](../guides/access-control.md).
+
+Every request is made by a **principal**:
+
+- a signed-in user (session cookie);
+- an API token or agent credential (bearer header);
+- an anonymous caller.
+
+Separe turns the principal into a set of permission strings for the project, optionally limited to some datasets and document types. It checks each operation against that set.
+
+**On this page**
+
+- [Permission strings](#permission-strings)
+- [Built-in roles](#built-in-roles)
+- [API tokens](#api-tokens)
+- [Agent credentials and policies](#agent-credentials-and-policies)
+- [Organizations](#organizations)
+- [Anonymous access](#anonymous-access)
+- [What each operation needs](#what-each-operation-needs)
+- [Instance admins](#instance-admins)
+
+## Permission strings
+
+| Permission | Grants | Implies |
+|---|---|---|
+| `content:read` | Read content, history, schema and members | – |
+| `content:write` | Write drafts | `content:read` |
+| `content:publish` | Publish, unpublish and delete | `content:read` |
+| `content:create` | Write-only: create private documents | – |
+| `assets:write` | Upload, edit and delete assets | `content:read` |
+| `schema:write` | Change the schema | `content:read` |
+| `analytics:read` | Read analytics | `content:read` |
+| `admin` | Project administration | all of the above |
+| `firewall:write` | Read and change the firewall | `content:read` |
+| `automations:read` | Read automations and runs | `content:read` |
+| `automations:write` | Change automations | `content:read` |
+| `automations:run` | Start, retry and cancel runs | `content:read` |
+| `email:read` | Read the email log and settings | `content:read` |
+| `email:manage` | Change email settings, send and resend | `content:read` |
+| `activity:read` | Read the activity log | `content:read` |
+| `files:manage` | Manage the files outside the media library | `content:read` |
+| `ai:use` | Use the server's LLM | `content:read` |
+| `discussions:read` | Read the project's discussions (module `discussions`) | `content:read` |
+| `discussions:write` | Start discussions, reply, react, follow (module `discussions`) | `discussions:read` |
+| `dictionary:register` | Write-only: register missing UI dictionary keys | – |
+
+### What each permission covers
+
+- **`content:read`**: read any perspective (`published`, `drafts`, `raw`) on public and private datasets. Also history, issue reports, schema read, the member list, `llms.txt` and `schema.json`. API tokens and agent credentials read private content only of the types their [type scope](#type-scope) names in `types.read`.
+- **`content:write`**: mutations on `drafts.*` ids, and the actions `create`, `edit`, `discard` and `restore`.
+- **`content:publish`**: the actions `publish`, `unpublish`, `delete` and `separe.action.document.visibility` ([private documents](../guides/access-control/private-content.md#private-documents)), and mutations on published ids (no `drafts.` prefix).
+- **`content:create`**: create new documents of the private types in the token's `types.write`, such as form submissions, with server-generated ids. It reads nothing, not even `content:read`. For [form tokens](../guides/access-control/private-content.md#tokens-and-private-data).
+- **`assets:write`**: upload, import and delete assets. Edit asset metadata (`title`, `altText`, `description`, `tags`, credit and license, `hotspot`, `crop`, `folder`).
+- **`schema:write`**: replace the schema, and upsert and delete types.
+- **`analytics:read`**: read the project's [analytics](../self-hosting/analytics.md): overview, timeseries, routes, queries, request log, agent usage and analytics settings.
+  - The MCP tools `get_analytics_overview`, `list_analytics_queries` and `list_analytics_requests`, among the other read tools.
+  - Dataset-scoped credentials see only their datasets.
+  - Stack traces of 5xx errors need `admin`.
+- **`admin`**: project settings, datasets, members, tokens, CORS origins, webhooks and backups. It is project-wide: a credential limited to datasets or document types never holds it ([API tokens](#api-tokens)).
+- **`firewall:write`**: change the project [firewall](../self-hosting/firewall.md): mode, presets, rules, auto-ban and bans. Also read it (events, test console). It is project-wide like `admin`, so a credential limited to datasets or types never holds it.
+- **`automations:read`**: list automations, their versions, step and trigger types, validation, runs and run logs, and failure alerts. In run logs, documents of types the reader cannot read are redacted.
+- **`automations:write`**: save, enable, disable and delete automations. Dry runs, automation secrets (write-only values) and acknowledging failure alerts. Enabling never gives an automation more than the person or agent enabling it has.
+- **`automations:run`**: start automations with a `manual`, `mcp` or `schedule` trigger on request, and retry and cancel runs. The run itself executes as the automation's run-as credential.
+- **`email:read`**: the email log (recipients, subjects, status, events, transcripts), the email settings (never credentials), suppressions and the domain check. A message's body also needs read access to its source ([What each operation needs](#email-and-dictionary)). Without it, the message's recipients are masked too (`j***@example.com`, `recipientsHidden: true`), and searching the log by an address (`to`, or `q` with an `@`) needs `admin`.
+- **`email:manage`**: change the email settings and credentials, send test emails, resend emails and create the events token. Adding and removing suppressed addresses by hand also needs `admin` (everyone else sees them masked).
+- **`activity:read`**: read the project's [activity log](../guides/activity.md): events, facets, the live stream, exports and archived months. Also the MCP tools `list_activity` (its `exportUrl` is the export) and `get_activity_event`.
+  - Dataset-scoped credentials see only their datasets, private datasets only their readers, and type-scoped roles only their types' content events.
+  - Owners and admins have it. Grant it to others with a custom role or a token.
+  - Changing the activity settings needs `admin`.
+- **`files:manage`**: [Other files](../guides/images-and-media/other-files-and-privacy.md#other-files), the files outside the media library: comment attachments, form uploads, files of private documents and plugin sources. List, preview and download them (also as a ZIP), delete them by each source's rule, copy them to the library (with `assets:write`), and the orphans report and its cleanup. Also the MCP tools `list_other_files`, `delete_other_files`, `copy_file_to_library` and `clean_up_orphaned_files`, and the storage by source of the project.
+  - Owners and admins have it. Grant it to others with a custom role (project or organization) or a token.
+  - Each file still follows the documents that use it: a credential sees a comment attachment only when it may read the comment's document, and a form upload only with the grant for the form's private type.
+  - Dataset-scoped credentials see the files of their datasets. The orphans report covers the whole project, so it needs the permission in every dataset.
+- **`ai:use`**: use the server's LLM in the project: AI actions (`run_agent_action`, the Studio's ✨ menus), saved AI actions, the assistant, starting custom agent runs, AI translation (the `llm` provider) and plugins' `ctx.llm`. Writes still need `content:write`. It is granted per project, never by a role list:
+  - instance admins always, when the server has an LLM;
+  - members while the project has AI on and their role is in `settings.ai.roles`, or their custom role grants `ai:use`;
+  - tokens while AI is on and the token was given `ai:use`, or its role is in the roles.
+
+  See [Server AI: who may use AI](../guides/ai/projects.md#who-may-use-ai-aiuse).
+- **`discussions:read`**: read the project's [discussions](../guides/discussions.md): the list, the posts, the categories, the people to mention and the history. Follow and unfollow them. A person needs only this; a project token without a person also needs `discussions:write`, so a website's read token never reads them. See [Discussions](#discussions).
+- **`discussions:write`**: start discussions, reply, edit and trash your own posts, react and upload files. Moderation (pin, lock, categories, other people's posts) needs `admin`.
+- **`dictionary:register`**: register UI dictionary keys a website uses but the dictionary lacks, with `POST /p/:projectId/v1/i18n/dictionary/missing` or MCP `register_dictionary_keys`. It creates new keys marked "new" and nothing else. It never changes an existing key and reads nothing, not even `content:read`. For a website's [development token](../guides/localization.md#the-token). `content:publish` includes it.
+
+### How permissions combine
+
+- Any permission set with something other than `content:create` and `dictionary:register` implicitly includes `content:read`.
+- `content:publish` includes `dictionary:register`.
+- `discussions:write` includes `discussions:read`.
+- `admin` expands to every permission except `ai:use`. The project's AI settings decide `ai:use`.
+
+> [!NOTE]
+> `content:publish` does not imply `content:write`. A token with only `content:publish` can publish, unpublish and delete documents, including the draft these actions remove or write. It cannot create or edit drafts. Give a publishing bot both permissions when it also edits content.
+
+## Built-in roles
+
+Users get permissions through their role in a project, and API tokens through theirs ([API tokens](#api-tokens)). A user has exactly one role per project.
+
+| Role | Read | Write drafts | Publish | Assets | Schema | Modules | Automations: read, run | Automations: write | Discussions | `admin` |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `owner` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | read, write | ✓ |
+| `admin` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | read, write | ✓ |
+| `developer` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | read, write | – |
+| `editor` | ✓ | ✓ | ✓ | ✓ | – | – | ✓ | – | read, write | – |
+| `contributor` | ✓ | ✓ | – | ✓ | – | – | – | – | read, write | – |
+| `viewer` | ✓ | – | – | – | – | – | – | – | read | – |
+
+The columns are the permissions `content:read`, `content:write`, `content:publish`, `assets:write`, `schema:write`, `automations:read` with `automations:run`, `automations:write`, `discussions:read` and `discussions:write`, and `admin`. **Modules** stands for `analytics:read`, `firewall:write`, `email:read` and `email:manage`.
+
+- **owner** and **admin** hold every permission, including `activity:read`, `files:manage` and the write-only `content:create` and `dictionary:register`. Both may delete the project. Only an owner manages owners ([Rules of the members API](#rules-of-the-members-api)).
+- **`ai:use`** is not part of any role. By default, owners and admins may use AI once the project has AI on ([Server AI](../guides/ai/projects.md#who-may-use-ai-aiuse)).
+- **developer** holds everything except `admin`, `content:create`, `dictionary:register`, `activity:read` and `files:manage`. It may still register dictionary keys, because `content:publish` implies `dictionary:register`.
+- **contributor** is the usual role for agent tokens: agents draft, people publish.
+- **The discussion permissions** grant nothing while the [discussions](../guides/discussions.md) module is off.
+- **viewer**: like everyone who reads a type, it can keep [personal database views](../guides/notion-style-pages/database-views.md#database-views) and export them as CSV.
+
+### Approval tasks
+
+Automation approval tasks need no `automations:*` permission. An assignee, an owner or an admin decides them, in [Tasks](../guides/ai-agents.md#tasks). The rules for people and agents are under [Automations and tasks](#automations-and-tasks).
+
+### Rules of the members API
+
+- Only an `owner` can grant the `owner` role, change an owner's role or remove an owner.
+- A project must keep at least one owner.
+- The same rules hold for bulk changes (`PATCH …/members`, `409 last_owner`), which are all-or-nothing per project ([Bulk changes](../guides/access-control/members.md#bulk-changes)).
+- Deleting a project needs `admin` (owners, admins, administrators of its organization and instance admins), a person signed in (agents and tokens get `403 human_required`) and `?confirm=<projectId>`.
+
+### Custom roles
+
+Besides the built-in roles, projects can define **custom roles** (the advanced layer). A custom role is a named permission set with an optional dataset scope and a [type scope](#type-scope). An example is a "Blog editor" limited to `post` and `category`.
+
+Documents outside a role's read scope look missing to its members. See [Access control: custom roles](../guides/access-control/members.md#custom-roles).
+
+An organization can define custom roles for all its projects too: **organization roles** (`orl_…`). They have the same permission set and type scope, never `admin`, and no dataset scope. A member's access resolves the same way for both kinds, and an organization role applies only in projects of its organization. See [Organization custom roles](../guides/access-control/members.md#organization-custom-roles).
+
+### Type scope
+
+Roles, API tokens, personal agent tokens, OAuth connections and instance tokens share one shape for the document types they reach:
+
+```json
+{ "types": { "read": ["*", "lead"], "write": ["post"] } }
+```
+
+- **`read`**: `null` reads every type, private content included. A list reads the named types, all of their documents (private ones too).
+- **`"*"` in `read`**: adds every other type, without its private content. Private content is a document of a [private type](../guides/access-control/private-content.md#private-types), a [private document](../guides/access-control/private-content.md#private-documents) or a page under a private page.
+- **`write`**: `null` writes every type, or a list of types. Writes to other types return `403 type_not_allowed`.
+- **`write` stays within `read`.** On save, types in `write` are added to a `read` list without `"*"`, and a `write` of `null` with such a list becomes that list. A save is never refused for it.
+- **A key you leave out keeps its value** on `PATCH` (role, token or agent token).
+- **Defaults.** Roles: `{ "read": null, "write": null }`. Tokens and agent credentials: `{ "read": ["*"], "write": null }`, so they never read private content unless a type is named. `admin` tokens read every type: their `"*"` includes private content.
+- **Names** must be document types of the project (`400 bad_request` lists the known ones). `"*"` is only for `read`.
+- **No escalation.** A token is never created or changed to reach a type or private content the caller cannot (`403 type_not_allowed`).
+- **Agents acting for a person** (a personal agent token, an OAuth connection) are held to their own scope and to their person's role scope at once.
+
+`GET /v1/projects/:projectId` and MCP `get_project_context` return the caller's scope as `scope: { datasets, types: { read, write } }`.
+
+## API tokens
+
+Tokens are bearer secrets of the form `tsk_<43 base64url characters>`. Only their SHA-256 hash is stored, so a lost secret cannot be recovered. Create a new token instead.
+
+Each token belongs to **one project**. To create one:
+
+```bash
+curl -X POST "$SEPARE/v1/projects/$PROJECT/tokens" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{ "label": "CI read", "role": "viewer", "datasets": ["production"] }'
+```
+
+The response contains `secret` (shown once) and an `mcp` object with a ready `claude mcp add` command. See [HTTP API: tokens](http-api/projects.md#tokens).
+
+In the Studio, **Settings › API › Tokens › New token** asks for the role first. **Advanced** holds custom permissions, the document types and datasets.
+
+### Token properties
+
+- **`role`**: `viewer`, `contributor`, `editor`, `developer` or `admin`, with the permissions of the [built-in role](#built-in-roles) of that name. `owner` is for people only. An `admin` token holds `admin`, which expands to every permission. `null` for a token with a custom permission list.
+- **`permissions`**: the role's permissions, or a custom list (the advanced layer). A custom list is any subset of the [permission strings](#permission-strings), for special tokens such as a form intake token (`["content:create"]`) or a dictionary token (`["dictionary:register"]`).
+- **`datasets`**: an optional allow-list of dataset names. `null` (the default) means all datasets.
+- **`label`**: free text shown in the Studio.
+- **`prefix`**: the first 12 characters of the secret, for recognising it in lists.
+- **`rateLimit`**: requests per minute. `null` means no limit. Exceeding it returns `429 rate_limited` with `Retry-After`.
+- **`types`**: the [type scope](#type-scope) `{ read, write }`. Set it on creation or with `PATCH …/tokens/:id`. See [Forms](../guides/access-control/private-content.md#tokens-and-private-data).
+- **`agentPolicy`**: an optional [agent policy](#agent-credentials-and-policies). It says which MCP tools wait for a person's approval.
+
+### Creating and changing tokens
+
+`POST /v1/projects/:projectId/tokens` takes `role` or `permissions`:
+
+- Both at once is `400 bad_request`.
+- An unknown role is `400 unknown_role`, with the allowed roles in `details.allowed`.
+- Without either, the token is a `viewer`.
+- A permission list that equals a role's permissions is stored as that role.
+
+Change `rateLimit`, `types` and the agent policy in one of these places:
+
+- `PATCH /v1/projects/:projectId/tokens/:id`;
+- MCP `update_token`;
+- **Settings › API › Connections › Agent permissions** in the Studio.
+
+`GET /v1/projects/:projectId/tokens` lists each token with its role, effective rate limit, a policy summary and the OAuth app that holds it.
+
+Tokens created by the Studio's "Connect an agent" dialog are `contributor` tokens with a limit of 120 requests per minute.
+
+### Rules
+
+- Creating a token needs `admin`. The token's permissions must be a subset of the creator's.
+- `admin` is project-wide, so it cannot be combined with `datasets` (`400`) or with a type scope that limits types (a `read` list without `"*"`, or a `write` list). A token that is limited anyway (edited in the database) does not hold `admin`, and admin routes return `403 forbidden` with a hint.
+- `datasets` must be an array of existing dataset names.
+- A token used against another project gets no permissions at all.
+- When `datasets` is set, every check that names a dataset fails for datasets outside the list. MCP tools return `403 forbidden` with `required: "dataset:<name>"`.
+- Writes made with a token are tagged with the token in revision history.
+
+### OAuth connections
+
+OAuth connections (claude.ai, Claude Desktop) are backed by a credential:
+
+- A connection for one project is backed by an ordinary scoped token, chosen on the consent screen.
+- A connection for several or all projects is backed by a user-level credential ([Agent credentials and policies](#agent-credentials-and-policies)).
+
+Their short-lived access tokens (`tso_…`) are accepted on `/mcp`. Tokens issued for the HTTP API resource (`<public URL>/v1`, used by `separe login`) also work on the project routes of the API ([HTTP API: OAuth](http-api/meta-and-mcp.md#oauth-for-mcp-clients)). See [AI agents](../guides/ai-agents.md).
+
+OAuth connections and personal agent tokens do not read private types (form submissions) unless granted:
+
+- personal tokens with **Read private data**;
+- one-project connections by editing their token under **Settings › API › Connections**.
+
+### Recommended token shapes
+
+| Use | Role or permissions | Datasets |
+|---|---|---|
+| Next.js draft mode and private datasets | `viewer`, default `types` | the datasets the site reads |
+| Agent or CRM sync for form submissions | `viewer`, `types: { read: ["*", "lead"] }` | the dataset with the submissions |
+| AI agent | `contributor` | all, or `staging` only |
+| Publishing bot or CI import | `editor` | the target dataset |
+| Schema deployment from CI | `developer`, or `["schema:write"]` | – |
+| Website forms (write-only) | `["content:create"]` with `types.write` | the dataset with the submissions |
+| Website in development | `["dictionary:register"]` | – |
+| Full automation | `admin` | – |
+
+- **Submissions agent**: use `editor` instead of `viewer` when it changes statuses.
+- **AI agent**: `contributor` is the default of **Settings › API › Connections** and `separe tokens create`.
+- **Website in development**: a token that [auto-registers UI strings](../guides/localization.md#auto-register-strings-from-your-frontend). Never use it in production.
+
+## Agent credentials and policies
+
+Besides project tokens there are **user-level agent credentials**:
+
+- **Personal agent tokens** (`tsu_…`), created by a person under **Account › Connections**. They reach all of the person's organizations or the chosen organizations and projects, and are accepted only on `/mcp`.
+- **OAuth grants** that cover several or all of a person's projects. They are also accepted on the project routes of the HTTP API when issued for the `/v1` resource.
+
+Both act as their user:
+
+```text
+effective access in project P = the user's current access in P (role or custom role: permissions, datasets, types)
+                              ∩ the credential's permissions, projects, datasets, writable and readable types
+```
+
+### Scopes
+
+- `null` scopes mean "whatever the user has".
+- The dataset scope can be one list for every project, or a list per project (`projectDatasets`). In a project with its own list, only that list counts. So a token can use `staging` in one project and `production` in another.
+- The scope is always intersected with the user's own datasets in that project.
+- A personal agent token or multi-project OAuth grant has one of three reaches (`scope` in `whoami`):
+  - `all`: every organization of its person, now and later;
+  - `organizations`: the chosen organizations only;
+  - `instance`: an instance admin's credential to all projects. It reaches every project. With `admin`, or no permission limit, it also reaches the instance tools (users, modules, `create_organization`).
+- Each organization's part can be limited to some projects and capped to some permissions. A part limited to projects also limits the organization's data: its reads show those projects only, and organization-wide routes answer `403 limited_to_projects` ([Organizations](../guides/organizations.md#a-connection-limited-to-some-projects)).
+- An organization's administrators can revoke a connection there (`403 agent_access_revoked`), or turn off personal agent access (`403 personal_agent_access_disabled`).
+- A disabled user's credentials stop working immediately. Leaving a project or a role change applies on the next call.
+
+### Agent policies
+
+What a credential may do is its role or permissions and its scopes. Every agent credential (project token, OAuth grant, personal token) can also carry an **agent policy**. The policy only says which MCP tools wait for a person's approval:
+
+```json
+{ "requireApproval": ["content.publish"] }
+```
+
+- Entries are tool names, tool groups, `writes` (every tool that changes something) or `*`.
+- A call to a covered tool becomes a request in [Tasks](../guides/ai-agents.md#tasks). It runs once a person approves it.
+- `call_api` is judged by the policy group of the route it calls. So a policy also covers the HTTP routes an agent reaches through `call_api`.
+- A token that carries a policy (project or organization token) writes only over MCP. Over the HTTP API it may read (`GET`, and the query and validation `POST`s); its other requests get `403 agent_policy_requires_mcp`. An OAuth grant for the HTTP API with a policy is refused on every route.
+- A policy with any other field is refused with `400 bad_request`.
+
+Groups, presets and the rules are in [MCP tools: agent policies](mcp-tools/policies.md#agent-policies).
+
+### Rules that keep agents from escalating
+
+- A credential cannot change its own policy, limits or type scope (`403 self_modification`).
+- Tokens an agent creates are bounded by the agent's permissions, datasets and types. They keep the agent's approvals: whatever waits for the agent also waits for the token.
+- Every token records its creator (`origin`). `GET /v1/projects/:pid/tokens/:id` and `list_tokens { id }` show a token's role, origin and approvals.
+- These are for people only: personal agent tokens, organization tokens, OAuth consent, approving and rejecting agents' tool calls, owner grants, instance-admin promotion, suspending and deleting organizations, and deleting projects or users.
+- OAuth grants can include `admin` only when the person ticks it on the consent screen. Such a grant holds changes to members, tokens, the organization and the instance for approval (reads run) only when the person also ticks **Ask me before admin changes** (off by default): without it, the agent does what the person's role allows, like any other credential.
+
+## Organizations
+
+Every project belongs to one [organization](../guides/organizations.md). People hold an organization role in each organization, besides their project roles.
+
+### Organization roles
+
+| Organization role | In each of its projects |
+|---|---|
+| `administrator` | `admin` (a project owner stays `owner`) |
+| `developer` | the person's project role only |
+| `member` | the person's project role only |
+| none (`role: null`) | the person's project role only |
+| superadmin (instance admin) | `owner` |
+
+The project role decides a person's access to a project, raised to `admin` for an administrator of its organization. Nothing else changes project access: a developer or member who is not a member of a project cannot open it. An administrator is `admin` in every project without being its member.
+
+What each role may do in the organization:
+
+- **`administrator`**: everything `developer` may do, plus:
+  - add, change and remove members, and manage invitations;
+  - organization tokens (people only);
+  - `settings` (`defaultRole`, `modules`, `plugins`), `PATCH …/modules` and `PATCH …/plugins`;
+  - organization custom roles;
+  - list and revoke the organization's agent connections;
+  - the organization's audit log;
+  - transfer projects out;
+  - people may also delete the organization's projects.
+- **`developer`**: read the organization and its usage, create projects (and become owner of each), change `name` and `slug`, and transfer projects in.
+- **`member`**: read the organization and its usage, and see the people they share a project with.
+- **none (`role: null`)**: a person who joined through a project while the organization's `defaultRole` is `none`. They read the organization and its usage, and see the people of their projects.
+- **superadmin (instance admin)**: everything, in every organization. Create and delete organizations (only the superadmin deletes one), set `quotas` and `suspended`, and transfer any project. Not limited by `apiRequestsPerMonth`. May change a suspended organization, but not its projects.
+
+Organizations are private from each other: developers and members see only the people they share a project with.
+
+### Organization errors
+
+- Organization-level checks answer `403 forbidden` and name what is missing in `details.required`: `organization:administrator`, `organization:developer` or `instance:admin`.
+- Callers who cannot see an organization get `404 organization_not_found` on every organization route.
+- A project transfer needs `administrator` in the source and `administrator` or `developer` in the target. Otherwise it answers `403 transfer_not_allowed`.
+
+### Organization tokens
+
+**Organization tokens** (`tsg_…`) belong to one organization.
+
+| Token role | Project routes, in every project of the organization |
+|---|---|
+| `administrator` | the token role `admin` |
+| `developer` | the token role `developer` (everything except `admin`) |
+
+- An `administrator` token may do on organization routes what an administrator may do, except creating and revoking organization tokens (`403 human_required`).
+- A `developer` token may read the organization and its usage, and create projects.
+- On project routes, an organization token acts as a project token of that role (`credential: "organization"`).
+- In another organization's projects it has no permissions. Another organization's routes answer `404 organization_not_found`.
+- It can carry an agent policy, set by a person. Then it writes over MCP only, like a project token with a policy.
+
+### Instance tokens
+
+**Instance tokens** (`tsi_…`) belong to the instance, not to a project or an organization ([Access control: instance tokens](../guides/access-control/tokens.md#instance-tokens)).
+
+- **Scope `read`**: in every project of its reach, a read token: `content:read`, every dataset, the types its `types.read` names (default `["*"]`: every type, no private content). It holds no role, so a project's AI roles never give it `ai:use` (`credential: "instance"`).
+- **Scope `ops`**: no project permission. At instance level it holds `instance:ops`: the read-only operations routes (health, metrics, analytics summaries, database statistics, backup status, updates). It sees no personal data there: no people in analytics summaries, no actor names in the backup history.
+- **Created by people only.** Agents get `403 human_required`. Revoked and expired tokens are deleted 90 days later.
+- Instance admin routes answer `403 forbidden` with `details.required: "instance:admin"`.
+- Organization routes answer `404 organization_not_found`. It carries no agent policy.
+
+### Credential scopes
+
+- **Project API token, one-project OAuth grant**: its project only. On organization routes it has no access (`404`). Through `call_api` it gets `403 path_not_allowed`.
+- **Organization token**: its organization.
+- **Instance token**: `read`: every project of its organizations (all by default); `ops`: no project.
+- **Personal agent token, multi-project OAuth grant**: the organizations and projects of its reach ([Scopes](#scopes)). Organization writes need a credential with `admin` there, otherwise `403 forbidden`.
+
+### Suspension
+
+A suspended organization's projects are read-only for everyone, the superadmin included.
+
+- Writes answer `423 organization_suspended`. Reads and delivery keep working.
+- Changes to the organization itself (members, settings, new projects, transfers) answer `423` too, except for the superadmin.
+
+## Anonymous access
+
+A request without credentials can only:
+
+- run GET or POST queries with the `published` perspective on a **public** dataset;
+- fetch published documents by id from a public dataset (`/data/doc/...`);
+- download assets of public datasets (`/images/...`, `/files/...`). Assets of private datasets need a signed URL ([Private datasets](../guides/images-and-media/other-files-and-privacy.md#private-datasets));
+- read `llms.txt` and `schema.json` when the project sets `exposeSchema: true`.
+
+Anything else returns `401 unauthorized`. This "published read" is not a permission you can grant to a token. A token with `content:read` already includes it.
+
+## What each operation needs
+
+MCP tools follow the same rules. Tools that map onto a route, and `call_api`, run the HTTP route as the agent. The credential's agent policy decides which of them wait for a person's approval. `tools/list` only returns tools the credential can call, from the [toolsets](mcp-tools.md#toolsets) the client loaded. See [MCP tools](mcp-tools.md).
+
+### Content and assets
+
+| Operation | Permission |
+|---|---|
+| Query, `published` perspective, public dataset | none |
+| Query, `drafts` or `raw` perspective, or any private dataset | `content:read` |
+| `GET /data/doc`, `/data/info`, `/data/history`, `/data/issues`, `POST /data/validate` | `content:read` |
+| Mutation on `drafts.<id>` | `content:write` |
+| Mutation on a published id | `content:publish` |
+| Mutation on an asset document | `assets:write` |
+| Actions `create`, `edit`, `discard`, `restore` | `content:write` |
+| Actions `publish`, `unpublish`, `delete` | `content:publish` |
+| Upload, import, delete assets | `assets:write` |
+| Media storage overview | `content:read` |
+| Similar images (near-duplicates) | `content:read` on the dataset |
+| Free image parameters in a presets-only project | `content:read` on the dataset |
+| Export a dataset or a selection of it | `content:read` on the dataset |
+| Import documents from an archive into a dataset | `content:write` |
+| Read type locks (`GET …/type-locks`) | `content:read` |
+| Lock or unlock a type (`PUT` and `DELETE …/type-locks/:type`, `set_type_locked`) | `admin` |
+
+- **Locked types** refuse every write to their documents with `409 document_type_locked`, whatever the permission: admins, instance admins and every token included. Only the project `admin` permission locks and unlocks a type ([Locked types](../guides/content-modeling/deploying.md#locked-types)).
+- **Document fetch** on a public dataset needs no permission. Drafts are filtered out.
+- **Asset documents** are `separe.imageAsset` and `separe.fileAsset`.
+- **Media storage overview** is `GET …/assets/:dataset/stats` or `get_media_stats`. The organization's storage `quota` is shown only with `assets:write`. The transform cache is shown only to instance admins.
+- **Similar images** are `GET …/assets/:dataset/:assetId/similar`, the `duplicates` and `similarTo` list filters, `list_similar_assets`, and `similar` in upload results. Only library images of the same dataset are listed, never private files. An upload by a caller without `content:read` is stored without the list.
+- **Image parameters** in a project with `settings.media.transforms.mode: "presets"`: requests without `content:read` on the dataset may use only `preset` and `w`. That includes anonymous visitors, write-only tokens and signed URLs. See [Presets only](../guides/images-and-media/images.md#presets-only).
+- **Export a selection** is `GET` or `POST …/export` with `dataset` and `ids` or `query`, or `export_dataset`. It holds only documents the caller can read.
+- **Import an archive** is `POST /p/:projectId/v1/import/:dataset` or `import_archive`. It needs `content:write` on the dataset, `assets:write` when the archive holds files, `content:publish` with `as=published` or `as=archive`, and `admin` to apply the archive's schema (also `schema:write`) or settings.
+
+### Saved views
+
+[Saved views](http-api/datasets.md#saved-views) of a document type:
+
+- **List views and read their rows**: `content:read` on the dataset.
+- **Save and delete views**: `content:write` on the dataset and on the view's type (a role's `types`).
+- **Type scope** (`types.read`) and **private types**: views of a type the caller cannot read answer `404`, like the type's documents. Rows only hold documents the caller may read.
+- **Anonymous and write-only credentials**: no access.
+
+### Releases
+
+| Operation | Permission |
+|---|---|
+| Read releases, versions, diffs and validation; query a `release:` perspective | `content:read` |
+| Create and edit releases; add, change and remove release versions | `content:write` |
+| Publish, schedule, unschedule, archive, unarchive, revert and delete releases | `content:publish` |
+| Schedule single documents | `content:publish` |
+
+Changing release versions also needs the document type in the type scope.
+
+### Schema and project
+
+| Operation | Permission |
+|---|---|
+| Read schema, schema versions, TypeScript types | `content:read` |
+| Change schema | `schema:write` |
+| Read project, list datasets | `content:read` |
+| Preview targets, draft-mode tokens, content source maps | `content:read` on the dataset |
+| List members (names and emails) | `content:read` for users, `admin` for API tokens |
+| Change settings; manage datasets, members, tokens, CORS, webhooks | `admin` |
+| Archive or unarchive a project | `admin` |
+| Any write to an archived project | rejected with `409 project_archived` |
+
+- **Read project**: only `admin` receives the preview secret in `settings.preview`. Other members get draft-mode tokens instead.
+- **Preview** covers `/preview/:dataset/*` and `resultSourceMap`.
+- **Archive or unarchive** needs an unscoped credential. Archiving is reversible. Deleting needs a person ([Rules of the members API](#rules-of-the-members-api)).
+- **Archived projects** reject writes for everyone, except taking access away (revoking tokens, members, invitations, OAuth apps) and deleting the project. Reads and delivery are unchanged.
+
+### Activity
+
+- **Read the activity log (project), export it, download archives**: `activity:read`
+- **One document's activity (History › Activity)**: `content:read` and read access to the document. Emails, IP addresses and user agents need `activity:read`.
+- **Change activity retention and archive settings, run the archive job**: `admin`
+- **Organization activity**: organization administrator
+- **Instance activity**: instance admin
+
+### Other files
+
+[Other files](../guides/images-and-media/other-files-and-privacy.md#other-files).
+
+| Operation | Permission |
+|---|---|
+| List, preview and download other files (also as a ZIP), the storage by source | `files:manage` in the file's dataset, and read access to where the file is used |
+| Delete other files | the same; an AI agent's delete waits for a person |
+| Copy a file to the library | `files:manage` and `assets:write` in the file's dataset |
+| Read the orphans report, queue a scan, clean up | `files:manage` in every dataset of the project; an AI agent's cleanup waits for a person |
+| Storage by project and source (Server admin › Storage) | instance admin |
+
+### Sign-in methods
+
+[Sign-in methods](../guides/sign-in-methods.md).
+
+- **Ask for or use a sign-in link**: anyone, in a browser (no token, agent credential or MCP: `403 people_only`)
+- **Read the sign-in methods (`GET /v1/instance/sign-in-methods`, `get_settings` section `signin`)**: instance admin, or their agent
+- **Change them (`PATCH`, `update_settings` section `signin`)**: instance admin, or their agent with write access (a read-only credential is refused), under the lock-out guard
+- **Turn password sign-in off**: the above, plus the checks: magic link on, a delivering transport, a delivered test email, and a verified address of the person acting
+- **Turn password sign-in back on without the Studio**: a shell on the server: `separe-server sign-in on password`
+
+### AI
+
+| Operation | Permission |
+|---|---|
+| Use AI | `ai:use` (plus `content:write` to write) |
+| Read the project's AI settings | `content:read` |
+| Read the project's instructions and AI agents | `content:read` |
+| Write the project's instructions, change its AI agents, preview a prompt | `admin` |
+| Read AI runs | your own; `admin`: every run |
+| Create, change and delete custom agents | `admin`; the agent's role and scope stay within your own access |
+| Start a custom agent run | `ai:use`, and access that covers the agent's (`403 ai_agent_exceeds_starter`) |
+| Install a workflow recipe | `admin` (and `automations:write` for a recipe with an automation) |
+| Organization agent templates | write: organization administrators; read: members of the organization; copy into a project: `admin` |
+| Cancel or revert a run | its starter, or `admin` (revert also needs `content:write`) |
+| Decide a held call of a run (Tasks) | a person in the Studio who could make the call |
+| Pause the agents of a project, an organization, the server | `admin`; organization administrators; instance admins |
+| Server and organization instructions | instance admins; organization administrators (members of the organization read them) |
+| Change roles, knowledge and private media of the project's AI, and the built-in agents | `admin` |
+| Turn AI on, choose models, set the budget and the log retention | instance admin |
+| The AI log (calls) | `admin` or `activity:read` |
+| AI usage totals | `admin` or `analytics:read` |
+| An AI call's prompt and response | `admin` or instance admin |
+
+Using AI means AI actions, saved AI actions, translation with `llm`, plugins' `ctx.llm`, the assistant and custom agent runs. An agent's own credential never manages agents or runs (`403 self_modification`).
+
+### Analytics and firewall
+
+| Operation | Permission |
+|---|---|
+| Read analytics (project) | `analytics:read` |
+| Change analytics settings | `admin` |
+| Read 5xx stack traces and internal error messages in the request log | `admin` |
+| Instance-wide analytics (`/v1/instance/analytics/*`) | instance admin (session only) |
+| Read the firewall (settings, bans, test console) | `firewall:write` or `analytics:read` |
+| Read the firewall events (visitors' IPs, paths and tokens) | `firewall:write` or `analytics:read`, without dataset or type limits |
+| Change the firewall, ban and unban | `firewall:write` |
+| Fetch the website firewall snapshot, send website reports | an API token of the project with `content:read` |
+| Instance firewall | instance admin (session) |
+
+### Automations and tasks
+
+- **Read automations, versions, runs, step types, templates, failure alerts; validate**: `automations:read`
+- **Save, enable, disable, delete automations; dry runs; automation secrets; acknowledge failure alerts**: `automations:write`
+- **Start, retry and cancel automation runs; `perform` in a dry run**: `automations:run`
+- **What an automation run may do**: its run-as credential
+- **Incoming automation hook**: none: the hook key authenticates
+- **List and read tasks (`GET /v1/projects/:pid/tasks`, `…/tasks/:id`)**: `content:read`
+- **Approve an agent draft (publish)**: `content:publish` on its dataset
+- **Reject an agent draft (discard)**: `content:write` on its dataset
+- **Approve or reject an agent's tool call**: a person with the permission the tool needs
+- **Decide an automation approval step**: an assignee, an owner or an admin
+
+- **Read automations** includes failure alerts (`/v1/projects/:pid/automation-alerts`). The JSON Schema of the format needs `automations:read` or `content:read`.
+- **Automation secrets** are `/v1/projects/:pid/automation-secrets`. Enabling an automation also needs every permission its steps use.
+- **`perform`** is never available over MCP.
+- **The run-as credential** is `runAs.credential`, or the agent token created on first enable. That token gets the enabler's permissions ∩ what the steps need, and the dataset and type scopes.
+- **An agent enabling an automation** with external steps (`http.request`, `webhook.send`, `email.send`, AI) or destructive steps (`content.delete`, `content.unpublish`) waits for a person's approval in Tasks.
+- **Tasks** a caller sees:
+  - agent drafts of the datasets the caller can read;
+  - tool calls (an agent sees only its own);
+  - automation steps: all with `automations:read`, otherwise the ones the caller may decide.
+
+  A task the caller may not see answers `404`.
+- **An agent's tool call** is decided by a person signed in to the Studio. Agents and tokens get `403 human_required`. The agent that asked may cancel it.
+- **An automation approval step** is decided by a person in the task's assignees (role, custom role, user id or email), an owner or an admin. An agent credential may decide it only when the step sets `allowAgents` and it has `automations:run`. Otherwise it gets `403 approval_needs_person`.
+
+### Comments
+
+[Comments](../guides/comments.md) are private: they are never readable without a credential, never part of GROQ or the public API. Each operation also needs read access to the document (type scope, private types and documents); without it the document does not exist for the caller (`404`).
+
+- **Read threads, counts and the people you may mention; add a thread or a reply; resolve and reopen**: a person (session, personal agent token, OAuth grant) with `content:read`, or a project token with `content:write`
+- **Edit a comment**: its author only, admins included
+- **Move a comment to the Trash, restore it**: its author, or `admin` for any comment
+- **Delete a trashed comment for good**: `admin`
+- **Mention someone**: the mentioned person must be a member who may read the document
+- **Your notifications and comment emails**: a person
+
+- A website's read token (`content:read` only), a forms token, a read-scope instance token and anonymous callers never read comments.
+- The list of people to mention carries emails only for a Studio session; agents and tokens get ids and names.
+- An agent credential that acts for a person comments as that person: it edits and trashes only that person's comments.
+- "See as another user" reads comments but cannot write them (`403 comments_see_as`).
+
+### Discussions
+
+[Discussions](../guides/discussions.md) are private to the project's team: never readable without a credential, never part of GROQ or the public API. They are project-wide, so a dataset or type scope does not hide them. While the module is off, every route answers `404 module_disabled`.
+
+Who reads them:
+
+- **A person** with `discussions:read`: a Studio session, or an agent credential that acts for them (a personal agent token, an OAuth grant). Every built-in role has it.
+- **A project token without a person** only with `discussions:write`. A website's read token (a viewer token) gets `403 discussions_forbidden`.
+- **Anonymous callers** never: `401`.
+
+What each operation needs:
+
+- **Start a discussion, reply, react, upload files:** `discussions:write`. Reactions belong to people (`403 comments_people_only` for a project token).
+- **Follow and unfollow, mark read:** a person with `discussions:read`. Viewers follow too.
+- **Edit a post:** its author only, admins included.
+- **Move your own post or discussion to the Trash, restore it:** its author, with `discussions:write`.
+- **Rename a discussion, change its category, mark the answer:** its author or `admin`.
+- **Moderation:** `admin`. Pin and lock, create, change and delete categories, move other people's posts and discussions to the Trash. For AI agents it is on the fixed floor: a person approves each call.
+- **Reply or edit in a locked discussion:** `admin`.
+- **Mention someone:** the person must be a project member or an organization administrator who may read discussions.
+
+Other rules:
+
+- The list of people to mention carries emails only for a Studio session.
+- "See as another user" reads discussions but cannot write them (`403 discussions_see_as`).
+- An AI agent with a built-in role holds `discussions:read` and `discussions:write` while the module is on. Whoever starts its run needs them too (`403 ai_agent_exceeds_starter`).
+
+### Notes
+
+[Notes](../guides/notes.md) have no permissions of their own: they use `content:read` and `content:write` in the dataset. While the module is off, every route answers `404 module_disabled`. Type scopes of roles and tokens do not apply to notes.
+
+Who reads them:
+
+- **A person** with `content:read`: a Studio session, or an agent credential that acts for them. Viewers read shared notes too.
+- **A project token without a person** only with `content:write`, and it writes shared notes only (`400 note_needs_person`). A website's read token gets `403 notes_forbidden`.
+- **A personal note** is its author's alone. Project admins, organization administrators, the instance admin and "See as another user" do not read it (`404 note_not_found`).
+
+What each operation needs:
+
+- **Write notes, notebooks and reminders:** `content:write`. A personal note: its author.
+- **Share a note or make it personal:** its author.
+- **Delete a note:** its author, or `admin` for a shared note.
+- **Delete a notebook:** `admin`, or who created it.
+- **Subscribe and unsubscribe yourself:** a person who reads the note. Adding or removing other subscribers needs edit access.
+- **Its discussion:** the comment routes and tools, with the read rule of the note, with or without the comments module.
+
+### Email and dictionary
+
+| Operation | Permission |
+|---|---|
+| Read the email log, settings and suppressions; domain check | `email:read` |
+| Change email settings, test emails, resend, events token | `email:manage` (suppressions by hand: also `admin`) |
+| Read the body of a logged email | `email:read` plus read access to the source |
+| Provider delivery-event webhooks (`/p/:pid/v1/email/events/:provider`) | none |
+| Register missing UI dictionary keys | `dictionary:register` (or `content:publish`) |
+| Mark dictionary keys reviewed, change or delete them | `content:publish` |
+
+- **Resend** also needs access to the body.
+- **The body of a logged email** needs read access to its source:
+  - form notifications: `content:read` on the submission's dataset and type (tokens also need the private-type grant);
+  - automation emails and failure alerts: `automations:read`;
+  - analytics alerts: `analytics:read`;
+  - invitations: `admin`;
+  - account emails: instance admins only.
+- **Provider delivery-event webhooks** are authenticated by the provider's signature or the events token.
+- **Registering dictionary keys** covers `POST /p/:projectId/v1/i18n/dictionary/missing`, `register_dictionary_keys` and `separe i18n extract`.
+
+### Backups
+
+- **Backup targets with server directories (`local`), the server's rclone remotes (`rclone`), a key file on the server (SFTP `keyFile`), or `env:` references**: instance admin (or the CLI)
+
+Project admins may use `local` only under `SEPARE_BACKUP_ROOTS/<projectId>`.
+
+### Organizations, projects and users
+
+- **Create projects**: organization `administrator` or `developer`, an organization token, or an instance admin
+- **List, create, change and delete users**: instance admin (session only)
+- **Delete a project**: see [Rules of the members API](#rules-of-the-members-api)
+- **Organizations: create, delete, quotas, suspension**: instance admin (superadmin) only; an organization's own administrators cannot delete it
+- **Organization members, invitations, tokens, settings, modules, audit log**: organization `administrator` (tokens: people only)
+- **Organization roles: create, change, delete**: organization `administrator` (an organization token with the administrator role, or a personal agent token with `admin`); everyone in the organization reads them
+- **One role for several people in several projects (`PATCH /v1/organizations/:oid/members`)**: organization `administrator`; in each project the caller's access decides (owners only for `owner`)
+- **Transfer a project to another organization**: `administrator` in the source and `administrator` or `developer` in the target, or an instance admin
+- **Any write in a suspended organization**: rejected with `423 organization_suspended`
+
+- **Create projects**: the organization role counts in the project's organization. The organization's `projects` quota applies.
+- **Suspended organizations**: instance admins may still change the organization itself and transfer its projects, but not write in its projects.
+
+## Instance admins
+
+A user with `isInstanceAdmin: true`:
+
+- counts as `owner` on every project of the instance;
+- is the superadmin of every [organization](#organizations);
+- can create projects in any organization;
+- manages users under `/v1/instance/users`.
+
+The first user, created through the setup flow, is an instance admin and the administrator of the first organization.
+
+Instance-admin checks require a session. Project tokens are always project-scoped.
+
+The one exception is MCP. An instance admin's personal agent token or OAuth connection, with `admin` and the instance scope, can call the instance tools: users, the instance audit log, modules, server AI and email settings, plugins, `get_instance_status` and `create_organization` ([MCP tools: instance](mcp-tools/instance.md#instance)).

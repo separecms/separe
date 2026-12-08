@@ -1,0 +1,50 @@
+{
+  "name": "separe-plugin-seo",
+  "version": "3.27.2",
+  "description": "SEO for Separe: meta fields, Yoast-style content analysis, search and social previews, sitemap and robots.txt settings, JSON-LD presets and SEO audits for agents.",
+  "type": "module",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "author": "Jan Horecny",
+  "keywords": [
+    "seo",
+    "meta",
+    "sitemap",
+    "robots.txt",
+    "open-graph",
+    "json-ld",
+    "yoast",
+    "readability",
+    "nextjs"
+  ],
+  "homepage": "https://github.com/separecms/separe/tree/main/plugins/seo#readme",
+  "exports": {
+    ".": "./index.js",
+    "./next": {
+      "types": "./next.d.ts",
+      "default": "./next.js"
+    },
+    "./manifest.json": "./manifest.json"
+  },
+  "files": [
+    "index.js",
+    "manifest.json",
+    "next.js",
+    "next.d.ts",
+    "server/",
+    "studio/",
+    "skills/",
+    "README.md",
+    "CORE-NEEDS.md"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "peerDependencies": {
+    "separe": ">=0.31.0"
+  },
+  "separe": {
+    "manifest": "./manifest.json",
+    "builtin": true
+  }
+}

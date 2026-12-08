@@ -1,0 +1,15 @@
+subject: Approval waiting: Create a project · Supercalifragilisticexpialidocious-International-Holdings-Group-Marketing-Websit
+tag: tasks.approval.agent
+to: a@example.com
+
+An agent waits for your approval
+
+Claude Code · Laptop asked to run “Create a project” in Supercalifragilisticexpialidocious-International-Holdings-Group-Marketing-Website-2026. Its connection asks a person before changes like this, so nothing has happened yet.
+
+Decide by 2026-12-10 10:00 UTC. After that the request expires and the agent has to ask again.
+
+Open Approvals: https://cms.example.com/admin/organizations/o1/settings/approvals
+
+--
+You receive this because you administer Supercalifragilisticexpialidocious-International-Holdings-Group-Marketing-Website-2026.
+Turn off approval emails: https://cms.example.com/admin/account/notifications

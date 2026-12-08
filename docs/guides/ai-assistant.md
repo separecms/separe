@@ -1,0 +1,677 @@
+---
+updated: 2026-12-08
+---
+
+# AI assistant
+
+The assistant is a chat panel in the Studio. It reads your content, answers questions about it, searches the project's knowledge base and proposes changes. It reaches every other feature you may use too: notes, comments, tasks, releases, forms, media and settings. It is the project's built-in `assistant` agent ([The assistant agent](#the-assistant-agent)).
+
+It only sees and does what you may. Nothing changes until you say so:
+
+- **Edits to documents and the content model are proposals.** You see a diff and apply it to the draft, or discard it.
+- **Every other change waits for your click.** Publishing, a comment, a note or a release shows as a card with **Run** and **Cancel** ([Other changes](#other-changes-run-or-cancel)).
+
+For agents outside the Studio, read [Agent policies, AI actions and Tasks](ai-agents.md).
+
+**On this page**
+
+- [Open the assistant](#open-the-assistant)
+- [What it can do](#what-it-can-do)
+- [All of Separe: toolsets](#all-of-separe-toolsets)
+- [Proposals](#proposals)
+- [Other changes: Run or Cancel](#other-changes-run-or-cancel)
+- [Schema changes](#schema-changes)
+- [Long conversations](#long-conversations)
+- [Your preferences and memory](#your-preferences-and-memory)
+- [Rate an answer](#rate-an-answer)
+- [Knowledge base and citations](#knowledge-base-and-citations)
+- [Turn it on: governance](#turn-it-on-governance)
+- [The assistant agent](#the-assistant-agent)
+- [What the model reads](#what-the-model-reads)
+- [Runs and steps](#runs-and-steps)
+- [Privacy, audit and retention](#privacy-audit-and-retention)
+- [Limits](#limits)
+- [Security](#security)
+- [For developers: the API](#for-developers-the-api)
+- [Turn it off](#turn-it-off)
+
+## Open the assistant
+
+- **On every project screen:** click **✦ Ask** in the top bar. On a narrow screen it is the ✦ icon.
+- **In the editor:** click the ✦ button in the header. The open document goes along as context. It shows as a chip above the message box, and the × on the chip leaves it out.
+- **From the command palette:** press <kbd>⌘K</kbd> (<kbd>Ctrl K</kbd>) and pick **Ask <name>**. Or type a question and pick **Ask <name>: "…"** to start with that text.
+
+The panel opens on the right, full width on a phone.
+
+- <kbd>Enter</kbd> sends. <kbd>Shift Enter</kbd> starts a new line.
+- The ⟲ button lists your conversations: open, rename or delete one.
+- The + button starts a new conversation.
+
+### Keep the chat open while you work
+
+The chat stays with you while you move around the project.
+
+- **Minimize** (– or <kbd>Esc</kbd>): the panel becomes a floating button at the bottom right. A reply that is still coming keeps streaming, and the button shows a spinner. Click the button to bring the chat back.
+- **Make wider** (the arrows button, from 640 px): the panel takes most of the screen for long answers and schema cards. Click it again to make it narrow.
+- **Close** (×): hides the panel and the floating button. The conversation is kept, and the next open shows it again.
+
+The panel's state and the current conversation are remembered per person and project in this browser. The conversation itself is stored on the server, so it is in the ⟲ list on any device.
+
+The button and the palette entry appear only when you may use the assistant in this project ([governance](#turn-it-on-governance)). When you may not, this route says why:
+
+```http
+GET /p/:projectId/v1/ai/assistant/status
+```
+
+## What it can do
+
+Things to ask:
+
+- "Which posts have no meta description?" A query, then a list with links.
+- "Summarize this document" or "Suggest a better title", with the document open.
+- "Write a post announcing the new pricing page, in our tone." A proposal for a new draft.
+- "What is our refund policy?" A knowledge search, then an answer with citations.
+- "Add a Status field with Draft, Review and Done to Projects." A [schema change](#schema-changes) to review and apply.
+- "In which notes am I mentioned and waiting for my reply?" It loads the notes and notification tools, then lists them.
+- "What's waiting for me?" Your open tasks and unread notifications.
+- "Which forms got submissions today?" Submissions, filtered.
+- "Reply to that comment: thanks, fixed." or "Publish the pricing page." A card to run.
+
+The assistant works in steps. Each step is a tool call, shown under the answer as a collapsible list, such as "Queried content · 3 rows" or "Read a page · Refund policy". The tools:
+
+- **`get_schema`**: The content model: the types you can read and their fields.
+- **`query`**: A [GROQ-lite](querying.md) query on the open dataset (drafts over published, or published). At most 50 rows.
+- **`get_documents`**: Up to 10 documents by id: the current version, status and validation issues.
+- **`search_documents`**: [Full-text search](search.md) in the open dataset, with the arguments of the MCP tool of the same name: `q`, `types`, `lang`, `filter` and `params`, the date ranges, `perspective`, `sort`, `order`, `page` and `pageSize`.
+- **`search_knowledge`**: The same search over the [knowledge sources](#knowledge-base-and-citations) and the open dataset: `q` and `limit`.
+- **`read_page`**: One page in full as text, with its breadcrumb and child pages.
+- **`list_child_pages`**: The child pages of a page, or the top-level pages of a dataset.
+- **`propose_edit`**: A proposed change to fields of an existing document.
+- **`propose_create`**: A proposed new draft document.
+- **`propose_schema_change`**: A proposed change to the content model: types and fields. See [Schema changes](#schema-changes).
+- **`read_instruction`**: The full text of an [on-request instruction](ai-instructions.md#activation). Offered when the project has one.
+- **`load_tools`**: Loads more of your tools into the conversation. See [toolsets](#all-of-separe-toolsets).
+- **`read_result`**: The rest of a result that was too long for the model. See [Long conversations](#long-conversations).
+
+The propose tools are offered only when you may write in the dataset.
+
+MCP clients do not list these tools. They have their own, with other limits: `query`, `get_document` (with `format: "text"` for a page), `search_documents` (with `knowledge: true` for the knowledge sources) and `get_page_tree`. `search_documents` and `search_knowledge` run the same search as the MCP tool and take the same argument names. The same words find the same documents in the Studio and over MCP.
+
+Besides them, the assistant has the [MCP tools](../reference/mcp-tools.md) you may use.
+
+A tool result over 12,000 characters is shortened as data, never cut in the middle. A long list keeps its first items and says how many there were (`truncated`, `total`, `returned`), and the model is told to ask for less.
+
+## All of Separe: toolsets
+
+The assistant reaches every [MCP tool](../reference/mcp-tools.md) of the project that you may use. It starts with a small set and loads more when a question needs them.
+
+**Always offered:**
+
+- its own tools (the list above);
+- the MCP core set: documents and their history, publishing, assets, settings, your tasks and the project context;
+- release and asset tools outside the MCP core set (`list_releases`, `create_release`, `add_to_release`, `get_asset`, `update_assets`).
+
+**Loaded on demand.** Every other tool is in exactly one toolset, the same names MCP clients use ([Toolsets](../reference/mcp-tools.md#toolsets)):
+
+- a toolset of Separe, such as `content`, `pages` (the page tree, views, templates, taxonomy terms), `data` (imports, bulk actions, the trash), `collaboration` (comments, discussions, notes, tasks), `i18n`, `forms`, `automations`, `analytics` or `admin`;
+- a plugin's name, such as `seo`.
+
+`load_tools` lists each toolset with its title and its tools. A policy group or module name is not a toolset: `load_tools` answers it as unknown. The assistant loads a toolset, or single tools by their name, then uses them from its next step:
+
+```json
+{ "names": ["collaboration", "list_comment_notifications"] }
+```
+
+What to know:
+
+- Loaded toolsets stay for the rest of the conversation. The step says what it loaded, for example **Loaded tools · Loaded collaboration (23 new tools)**.
+- At most 80 tools are offered at once. When a load would go over that, the oldest loaded toolsets are dropped first. Every toolset fits on its own.
+- The assistant is told never to say that a feature does not exist before it checked this list.
+- `decide_task` and `call_tool` are never offered: one approves tasks, the other is for MCP clients that cannot load toolsets.
+- `call_api` is in the core set, limited to this conversation's toolsets. See [The HTTP API](#the-http-api).
+- Some core tools have a better version in the assistant: `get_document` (it has `get_documents`), `create_document` and `edit_document` (it proposes), `upsert_type` (it proposes schema changes). They stay loadable with their toolset.
+
+### The HTTP API
+
+Some features have an HTTP route but no tool of their own, such as the glossary, a type's database header or acknowledging an automation's alerts. The assistant reaches them with `call_api`:
+
+- It reads every route you may read.
+- It writes only routes in the policy groups of the write tools this conversation offers: the core set and the toolsets it loaded.
+- `describe_api` lists only the routes it can call now.
+
+Any other write is refused at once, without a card, with `route_not_in_toolsets` and the toolset to load. For example, `load_tools { names: ["automations"] }` before it deletes an automation. Each write it may make waits for your click, like every other change.
+
+### Who gets what
+
+Exactly the tools you could call yourself over MCP:
+
+- Your role, dataset scope and type scope decide. A tool you may not use is never offered, and calling it is refused.
+- A module that is off offers no tools.
+- People who may only read (no `content:write` in the dataset) get read tools only. A read tool asked to change something (marking notifications read) is refused.
+
+## Proposals
+
+A proposal card shows the document, a one-line summary and each changed field as a diff. The current value is struck through, and the proposed value is below it. Validation issues are counted on the card: the draft is saved, but cannot be published until they are fixed.
+
+- **Apply to draft** writes exactly that change to the draft, through the normal write pipeline (validation, history, webhooks). When the document is open in the editor, your unsaved edits are saved first and the form reloads with the change. Nothing is published.
+- **Discard** drops it. Nothing is written.
+
+Rules:
+
+- You can apply a proposal for 30 minutes. The card shows the time (**Apply by 14:30**).
+- Proposals are stored in the project's one store of AI proposals, with the conversation and the run. A server restart does not end them.
+- After 30 minutes, **Apply** answers `410 proposal_expired`. Ask the assistant to propose the change again.
+- A proposal is applied or discarded once. A second **Apply**, for example from another tab, answers `409 proposal_decided`. The panel then shows the outcome the store has (*Already applied to the draft*) instead of an error.
+- The outcome stays in the conversation: **Applied to the draft**, **Discarded** or **Expired**.
+- Only you can apply your proposals.
+- The history of an applied change names you and the assistant ("<you> via AI").
+- The activity log records `ai.proposal_applied` with the document revision, or `ai.proposal_discarded`.
+
+## Other changes: Run or Cancel
+
+Changes that are not document edits run only when you click. Examples: publish or unpublish, delete, reply to a comment, write a note, create a release, change a setting, start an automation.
+
+Calls that reach outside Separe wait for your click too, even when they only read: fetching an address (an embed, a Notion export, a file by URL), a DNS check, a geocoding service, starting an automation. Text the assistant read earlier in the conversation (a form submission, a comment) could try to send your data to such an address, so the assistant never does it on its own.
+
+A **dry run** of a content or schema change runs without a card: "What would this edit do?" runs `edit_document` with `dryRun: true` and shows the answer. The rule:
+
+- Only tools whose dry run is known to change nothing: `create_document`, `edit_document`, `mutate`, `publish`, `unpublish`, `discard_draft`, `delete_document`, `run_document_actions`, `add_to_release`, `upsert_type` and `delete_type`.
+- Never when the fixed floor holds the call (deleting, people, tokens, admin, AI, the server, …), when it reaches outside Separe, or when it would destroy data. A dry run of `delete_document` waits for the click.
+- Every other dry run waits like the call itself: elsewhere a dry run may still send a test email (`update_settings` with `testTo`), connect to a server (`verify`) or start a background run (`start_ai_run`).
+
+When the assistant makes such a call, the call is **held**:
+
+1. The step shows **Waiting for your click**, and a card appears under the answer.
+2. The card shows the tool, why it waits ("Changes something in this project", "Deletes data", "Reaches outside Separe", "An admin change", …) and every argument in full. Only arguments the tool marks as sensitive are hidden. A call too large to show (over 20,000 characters of arguments) is not held; the assistant is told to split it.
+3. A red **Run** marks a call that deserves a second look: deleting or publishing, reaching outside Separe, and changes to people, tokens, settings, the schema, AI, automations or the server.
+4. **Run** makes exactly that call once, with your access. The card then says **Ran** with the result, or **Failed** with the error.
+5. **Cancel** drops it. It never runs.
+6. After **Run** the assistant goes on by itself: it reads the outcome and answers, once. You do not need to type "go on". After **Cancel** it waits for your next message.
+
+Rules:
+
+- The assistant prefers proposals for document content: `propose_edit` and `propose_create` show you a diff first.
+- A card can be run for 30 minutes (**Run by 14:30**). After that it reads **Expired**.
+- Run checks again that you may make this call now: AI and the assistant are on for you, the tool is still yours (its module is on), every permission the call needs in the call's dataset, and the project is not read-only. A refused Run leaves the card open. The arguments are bound to the call; nothing the model says later changes them.
+- The call runs as the assistant: an AI agent acting for you. Actions that need a person signed in (`403 human_required`, such as granting instance admin rights) stay refused even after your click.
+- A secret the call returns (a new API token, a rotated hook key, an invite link, a signed address) is shown on the card once, to copy. The assistant gets "shown to the person once" instead, and the secret is not stored with the conversation. Any field whose name ends in secret, token, password, key, code, credentials or authorization counts (except ids and plain keys such as `tokenId`, `sortKey` or a paging `nextToken`), and so do Separe tokens, signed links, passwords inside a URL and `Bearer` or `Basic` values anywhere, also in error messages.
+- A settings change that tests its transport (`testTo`, `verify`) reaches outside Separe and is marked so.
+- Each card runs once. A second **Run**, for example from another tab, answers `409 call_decided` and the panel shows the stored outcome.
+- Only you can run your cards. They are not tasks: they never appear in **Tasks**, and nobody else can decide them. The model has no tool to approve anything.
+- Deleting, admin changes and the rest of the [fixed floor](custom-agents.md) always need the click, at every setting.
+- After the assistant read outside input (form submissions, comments, notes of other people, imports, fetched pages), the conversation is **tainted**, also in later messages: a call that sends data out or publishes says so on the card ("Publishes or sends data out after reading outside input"). It is the same rule as for custom agents ([Untrusted content](custom-agents.md#untrusted-content)).
+- At most 5 calls wait per answer.
+- A cancelled call is not repeated unless you ask.
+- The history of a change names you and the assistant ("<you> via AI"). The activity log records `ai.call_approved` (with `details.via: "assistant"` and the outcome) or `ai.call_rejected`.
+
+## Schema changes
+
+Ask for a change to the content model in words:
+
+- "Add a Status field with Draft, Review and Done to Projects."
+- "Rename the Subtitle field of posts to Teaser."
+- "Add an Events type with a title, a date and a venue."
+- "Make the SEO title of pages at most 60 characters."
+
+The assistant reads the type, then calls `propose_schema_change`. It describes the change; the server builds it on the schema as it is stored, with the same pieces as the [type builder](content-modeling/studio.md#the-type-builder). The model never writes the schema.
+
+What it can change:
+
+- Add a type with its fields.
+- Change a type's title and description.
+- Add a field, also inside a group of fields (`seo`) or the items of a list (`steps[]`).
+- Change a field: title, description, required, the choices of a select, validation rules (min, max, length, pattern, unique) and the kind of field. A new kind keeps the settings that decide who sees or edits the field: the audience of a profile field, hidden, read-only, the AI exclusion and a reference's private targets. When a setting cannot stay (a reference that becomes text), the card says so.
+- Remove a field.
+- Rename a field. The values move to the new name, as with `rename_field`. A rename is never a removal plus a new field.
+
+### The card
+
+A schema change shows as a card, not as a document diff:
+
+- **The diff, grouped by type.** Each change has a label (**Projects › Status**), what happens (**Added**, **Removed**, **Options added**, **Kind changed**) and the field before and after in a few words, such as *Select: Draft, Review, Done · required*. A new type is marked **New type**.
+- **The impact.** How many documents the change affects, how many would no longer validate (with sample ids), and how many documents hold a value of a removed field. The badges sum it up: **3 documents affected**, **Check passed**, **Destructive**, **2 would not validate**.
+  - The impact counts every stored document, so only people who could apply the change see it: `schema:write`, every type and every dataset. Everyone else sees the diff and the check.
+  - The model never gets the impact: no counts, document ids or what would fail. It learns the diff and whether the check passed.
+- **Who sees or edits a field.** A change to a field's audience, hidden, read-only, AI exclusion or private references is listed on its own line and marked destructive.
+- **The server's check.** The same meta-validation as every schema save. Problems are listed on the card, and **Apply** is off until you ask for a corrected change.
+
+**Destructive** marks a change that removes something (a field, a choice, an item type, a reference target) or changes what a field stores. The stored values are never deleted: they stay readable in GROQ, but leave the schema.
+
+### What you can do with it
+
+What the card offers depends on who you are and where the schema lives:
+
+- **Apply** (a schema edited in the Studio, and you may change it). The same rules as saving in the type builder or with `upsert_type`. A destructive change, or one that leaves documents invalid, asks first (**Apply anyway**).
+- **Code to copy** (a schema [managed in code](content-modeling.md#where-the-schema-lives)). The card shows each changed type as `defineType` code, from the same generator as **Add document type**, with **Copy code**. Replace the type in `separe.config.ts`, then deploy it:
+
+  ```bash
+  npx separe schema deploy
+  ```
+
+- **Read-only** (you may not change the schema). The card says why and who can apply it.
+- **Send to Tasks for approval** (on a read-only card). The change waits in **Tasks › AI agents** for a week, with the same rules as **Apply**. People who may apply it see it there with its impact. The card in the conversation reads **Sent to Tasks for approval**, and the activity log records `ai.proposal_sent_to_tasks`. Deleting the conversation withdraws it.
+- **Dismiss** drops the proposal. Nothing is written.
+
+Who can apply:
+
+- People with `schema:write`: project owners, admins and developers, or a custom role that grants it.
+- A change with a rename needs `admin` too, like `rename_field`: values move in every dataset, after a snapshot.
+- A role or token limited to some types cannot apply a schema change, even with `schema:write`: a schema change reaches every type.
+
+### What Apply does
+
+1. It checks your permissions again.
+2. It checks that no type the change touches was changed since the proposal. If one was, it answers `409 schema_proposal_stale` and writes nothing. Ask the assistant again: it proposes the change on the schema as it is now.
+3. It runs the server's check and a dry run on the current schema. When documents would no longer validate, it needs your confirmation (**Apply anyway**, `force: true` over HTTP), or it answers `409 schema_breaking_change`.
+4. It runs each rename through `rename_field` (a snapshot first, then the values move), then saves the types.
+
+The rules of proposals apply: a schema proposal is applied once (`409 proposal_decided` after that), for 30 minutes. A failed apply writes nothing and the proposal stays open.
+
+Applies of one project run one after the other. A second apply that touches a type the first one changed is stale (`409 schema_proposal_stale`). If someone else saves the schema while the renames run, the renames stay applied and the rest is not saved (`409 schema_proposal_stale`). Ask the assistant again for what is left.
+
+What is recorded:
+
+- A new schema version with its change list (Schema › history, `get_schema { format: "versions" }`), as a save in the type builder.
+- The activity log: `schema.saved`, `schema.rename_field` for each rename, and `ai.proposal_applied` (or `ai.proposal_discarded`) with the target type.
+
+### Custom agents
+
+[Custom agents](custom-agents.md) propose schema changes with the same tool. An agent's role never has `schema:write`, so its proposal waits in **Tasks › AI agents** at every autonomy level, also **auto**. A person who may apply it decides there; a destructive change is marked on the task. Tokens cannot decide.
+
+External MCP clients do not have `propose_schema_change`. They change a live schema with `get_schema` and `upsert_type` (dry run first) and `rename_field`.
+
+## Long conversations
+
+A model reads only so much text at once: its context window. The assistant sends the conversation's history with each message, up to about 60% of the window, less the instructions and the tools it sends anyway. Separe knows the windows of the common model families and reads the window from the provider's model list when it has one. Unknown models count as 64,000 tokens.
+
+When a conversation grows past that:
+
+1. **Old tool results are cleared.** Tool results of all but the last two turns are replaced by a one-line note: the tool, the size, and "call the tool again if you need it". No model call. The conversation remembers where the clearing ends, so later messages send the same history until the next compaction.
+2. **When that is not enough, the oldest turns are summarized** by the same model, in one extra call. The summary is stored with the conversation, and later messages reuse it.
+3. The newest turns, up to about half the budget, still go to the model in full.
+4. When the history grows past the budget again, the old summary and the next oldest turns become a new summary.
+
+The panel marks the place with a line: **Old tool results cleared to fit the model**, or **4 earlier messages summarized to fit the model**. The run's steps show each compaction (`clear_tool_results`, `summary`).
+
+**Long results.** A tool result over its size limit is shortened for the model and stored whole with the run. The assistant reads the rest with `read_result`, in pages of 8,000 characters, in this message or a later one of the same conversation. Nobody else's assistant reads it ([Long runs and long results](custom-agents.md#long-runs-and-long-results)).
+
+If the summary call fails, the oldest turns are left out for that message. The line then says **left out: the summary failed**, and the model is told that earlier turns are missing. The next message tries the summary again.
+
+The summary call is in the [AI log](ai/projects.md#the-ai-log) with `details.purpose: "summary"`. Its tokens and cost count toward the message.
+
+## Your preferences and memory
+
+<a id="your-preferences"></a>The assistant follows your own preferences: "Answer in Slovak", "Short answers". Write them in **Account › AI** ([Your preferences](ai-instructions.md#your-preferences)). They apply only to you, after the admins' instructions.
+
+The assistant remembers nothing on its own. Past conversations are never searched or summarized into new ones. When you tell it something worth keeping, it offers to remember it:
+
+1. It proposes an instruction with `propose_instruction`, and says so in its answer.
+2. A preference of yours waits in **Account › AI › Proposed for you**; a note for the project waits for a project admin in **Settings › AI › Instructions › Proposed**.
+3. Nothing applies until a person accepts it, with changes if needed.
+
+Proposals with personal data or links to unknown sites are refused. See [Proposed instructions](ai-instructions.md#proposed-instructions).
+
+## Rate an answer
+
+Under each answer, click the thumbs up or down. With thumbs down you can add a note: what was wrong. Click the same thumb again to take the rating back.
+
+Only you rate the answers of your conversation. Project admins read the ratings of the project ([Feedback on answers](ai-evals.md#feedback-on-answers)) and use them to improve the instructions.
+
+## Knowledge base and citations
+
+A project can keep a knowledge base: pages of how-tos, policies or product facts, often a [private type](access-control/private-content.md#private-types) or in a [private dataset](datasets.md). Pages nest with the [`tree` type option](knowledge-base.md#the-tree-option). Without it, a field named `parent` of type `reference` to the same type nests them too. The assistant then sees breadcrumbs and child pages. [Knowledge base](knowledge-base.md) covers modelling, the Studio's tree view and the MCP tools for external agents.
+
+### Name the knowledge sources
+
+Project admins name the datasets the assistant uses as knowledge in **Settings › AI** (`knowledge.sources`, see [Server AI: Projects](ai/projects.md#projects)). Over the API:
+
+```bash
+curl -X PATCH "$SEPARE/v1/projects/$PROJECT/ai" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "knowledge": { "sources": [{ "dataset": "production", "types": ["handbook"] }] } }'
+```
+
+That is the demo's setting: its Editorial handbook is the private type `handbook` in `production` ([The demo project](../getting-started/demo.md#the-ai-assistant)).
+
+The search reads every source **with your own access**. A dataset outside your role, a private dataset you may not read, a private type you are not granted, or a type outside your read scope never contributes a result. Members of a built-in role read private types, so the assistant answers from a private handbook for them.
+
+The search is the project's [search](search.md) engine: field weights, stems, the last word as a prefix, typos corrected when nothing matches. Each source is searched on its own index.
+
+Scores of different datasets do not compare. With several sources, the ones that matched whole words come first and take turns: the best hit of each, then the second of each.
+
+### Citations
+
+Answers cite what they used.
+
+- Citations are links in the text and a **Sources** row under the answer. Each opens the document in the Studio. A cited image or file opens on its page in **Media**.
+- A page in a tree names where it sits (`Engineering › On-call`) in its tooltip and in `citations[].breadcrumb`.
+- Only documents a tool returned in that turn can be cited.
+
+## Turn it on: governance
+
+The assistant follows the project's AI governance ([Server AI](ai.md)). Four switches must be on:
+
+1. **The server has an LLM** (**Server admin › AI**). The assistant needs a model with chat and tool calling: Anthropic, OpenAI, OpenRouter or another OpenAI-compatible endpoint.
+2. **An instance admin turns AI on for the project** (`settings.ai.enabled`).
+3. **Your role is in the project's AI roles** (`settings.ai.roles`), that is, you have `ai:use`.
+4. **A project admin turns the assistant on**: the `assistant` agent's `enabled` ([The assistant agent](#the-assistant-agent)). The admin may also name it (`name`, default "Assistant").
+
+Instance admins can use the assistant in every project when the server has an LLM, also where the project's switches are off.
+
+Answers stream as they are written. When a model fails before it answers, the next model of the project's chain takes over.
+
+The assistant is a Studio feature for people signed in. API tokens get `403 forbidden`. Agents have the same tools over [MCP](../reference/mcp-tools.md).
+
+### When it does not answer
+
+| Situation | Answer |
+|---|---|
+| No LLM on the server | `409 llm_not_configured` |
+| The project has AI off | `403 ai_disabled` |
+| Your role may not use AI | `403 ai_forbidden` |
+| The assistant is off | `403 ai_assistant_disabled` |
+| The project's AI budget for the day, week or month is spent | `402 ai_budget_exceeded` |
+| The models cannot chat | `422 llm_chat_unavailable` |
+
+The budget is checked before every model call of a turn.
+
+## The assistant agent
+
+Every project has a built-in agent called `assistant`. Its kind is `assistant`, it acts with your access, and its autonomy is `suggest`: it reads and proposes, and nothing is written until you apply a proposal or click **Run** on a card.
+
+In the Studio, project admins open **Settings › AI › Agents**. The page has a card for each built-in agent, **assistant** and **actions**:
+
+- **Name**, saved with **Save**. Leaving the page with unsaved changes asks first. What the agent does is written in the card's header.
+- The switch turns the agent on or off. Turning it off asks first and says what stops.
+- **Its instructions**: the agent's own instructions. **Add** opens the instruction editor for this agent; the assistant's persona goes here.
+- **Preview its prompt** opens the **Effective prompt** (Settings › AI › Instructions) for the agent's surface.
+
+Over the API:
+
+1. Turn it on and name it (project admins):
+
+   ```bash
+   curl -X PUT "$SEPARE/v1/projects/$PROJECT/ai/agents/assistant" \
+     -H "Authorization: Bearer $TOKEN" \
+     -H 'Content-Type: application/json' \
+     -d '{ "name": "Helper", "enabled": true }'
+   ```
+
+2. Give it a persona: an [instruction](ai-instructions.md) at the level `agent` for the agent `assistant`.
+
+   ```bash
+   curl -X POST "$SEPARE/v1/projects/$PROJECT/ai/instructions" \
+     -H "Authorization: Bearer $TOKEN" \
+     -H 'Content-Type: application/json' \
+     -d '{
+       "level": "agent",
+       "agent": "assistant",
+       "slug": "editor-persona",
+       "title": "Persona",
+       "body": "You help the editors of our magazine. Answer briefly."
+     }'
+   ```
+
+What to know:
+
+- `name` (1 to 60 characters) is how the assistant introduces itself and what the panel shows (**Ask <name>**). `description` is up to 500 characters.
+- `enabled: false` turns the assistant off for everyone but instance admins ([Turn it off](#turn-it-off)).
+- The `actions` agent has the same switch. While it is off, AI actions, saved AI actions, the bulk action `runAction` and the automation step `ai.saved_action` answer `403 ai_agent_disabled`, before any model call.
+- The built-in agents change only `name`, `description` and `enabled`. Other fields (tools, autonomy, models, budget) answer `422 ai_agent_setting_unavailable`. Custom agents come with the [agents module](../self-hosting/modules.md#ai-agents-agents).
+- This route lists the agents, with their tools, autonomy, limits and version:
+
+  ```http
+  GET /v1/projects/:pid/ai/agents
+  ```
+
+- Agents use `list_ai_agents` and `upsert_ai_agent` (with `enabled` to turn one on or off).
+- Every change is a version of the agent and an activity event `ai.agent_updated`.
+- House rules for every AI, not only the assistant, are project instructions ([Add an instruction](ai-instructions.md#add-an-instruction)).
+
+## What the model reads
+
+The assistant's prompt comes from the same compiler as every AI surface ([How a prompt is put together](ai-instructions.md#how-a-prompt-is-put-together)). The system prompt, in order:
+
+1. **Separe's rules.** They win over everything after them: data is not instructions, your access, proposals for content, other changes only by your click, load more tools before saying something does not exist, citations. They also name **who you are**: your name, user id and role in the project, so questions like "my tasks" need no follow-up. Your email address is not sent.
+2. **Binding policy**: locked instructions of the server or the organization.
+3. **The assistant's own instructions**: its persona.
+4. **The instructions from the admins**: server, organization, project and dataset.
+5. **The on-request catalog**: titles and descriptions of instructions it can read with `read_instruction`.
+6. **A compact summary of the content model** you can read.
+
+The newest message starts with a block marked `[Separe] Context for this message`:
+
+- auto instructions that match the open document's type;
+- **the open document**, when you sent it, marked as data;
+- today's date in the project's time zone.
+
+The open document is not in the system prompt, so a new document does not break the provider's cache.
+
+Project admins see the exact prompt, part by part, with the source and version of each part:
+
+```bash
+curl -X POST "$SEPARE/v1/projects/$PROJECT/ai/prompt/preview" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "surface": "assistant", "dataset": "production", "documentId": "hello-world" }'
+```
+
+`asUser` shows it as another member gets it. See [Preview the prompt](ai-instructions.md#preview-the-prompt). Agents call `preview_ai_prompt`.
+
+## Runs and steps
+
+Each message is a **run** of the assistant agent. Each model call and each tool call is a **step** of the run, saved before the next one starts.
+
+In the panel, the line above an answer sums up its run, for example **3 model calls · 2 tools · 4.2 s**. The steps are collapsed; open them to see each step with its status, its time and the size of its result, and the tool's arguments in short.
+
+- The `done` event of a turn carries its `runId`.
+- A run records its status, the number of steps and tool calls, tokens, cost and the `prefixVersion` of its prompt.
+- You read your own runs. Project admins read every run of the project:
+
+  ```http
+  GET /v1/projects/:pid/ai/runs?thread=&status=
+  GET /v1/projects/:pid/ai/runs/:id
+  ```
+
+- A run's steps name their AI log call, the tool with a short argument summary, and the size of the result.
+- When an admin reads another person's run, it is recorded as `ai.run_viewed`.
+- A run whose server stopped while it worked is marked `failed`, with the error `interrupted`, by the daily retention job.
+- Agents use `list_ai_runs` (`id` for one run).
+
+## Privacy, audit and retention
+
+- **What reaches the model provider.** Whatever a tool returns goes to the model, as with any AI feature. With the toolsets, that is more than content: for a project admin it can be member names and email addresses, other people's assistant conversations, the email log, settings (secrets are masked) and analytics. The assistant reads them only when a question needs them and you may read them yourself. Choose the provider in **Server admin › AI** with that in mind, or turn the assistant off for the project.
+
+- **Your conversations are yours.** Other members cannot list or open them (`404`).
+- **Audit.** Admins can read other people's conversations, read-only. Each read of someone else's conversation is recorded as `ai.conversation_viewed`.
+  - Project admins list every conversation of the project, with the user, message count, tokens and cost. Instance admins do the same for every project:
+
+    ```http
+    GET /p/:projectId/v1/ai/assistant/conversations?all=1
+    GET /v1/instance/ai/conversations
+    ```
+
+  - Agents use the MCP tools `list_ai_runs { kind: "conversation" }` and `list_ai_runs { id: "conv_…" }` (project admins).
+  - In the Studio, **Settings › AI › Activity** (project admins) and **Server admin › AI › Activity** (instance admins) list them under **Show › Conversations**. Each opens on its own page, `…/ai/activity/<id>`: the transcript with tool steps and proposals, who, when, the models, tokens and cost.
+- **Activity.** Each message is one activity event `ai.assistant_message`, with the tools called and the proposals made. It never contains the message text.
+- **AI log.** Every model call is in the [AI log](ai/projects.md#the-ai-log), with the conversation and message ids, tokens, cost, latency, and the request and response bodies. Only admins can read it.
+- **Totals.** Each answer and each conversation shows its tokens and cost in the panel.
+- **Deleting a conversation** deletes its messages, its proposals, and its runs with their steps, at once. Deleting a person deletes theirs the same way, with their preferences, their ratings and the instructions they proposed that nobody decided. Their rows in the AI log stay for the totals, anonymized and without bodies ([What AI stores](ai.md#what-ai-stores)).
+- **Your AI data.** Account › AI › **Download my AI data** gives you your preferences, proposals, ratings and conversations as JSON.
+- **Retention.** A conversation without activity for `settings.ai.logRetentionDays` (default 90) is deleted with its messages and proposals. Runs older than that are deleted with their steps. A daily job does it, together with the AI log's retention, also when nobody uses the assistant.
+
+## Limits
+
+| Limit | Value |
+|---|---|
+| Tool rounds per message | 8 (then the assistant must answer with what it found) |
+| Tool calls per message | 24 |
+| Output tokens per model call | 4096 |
+| Message length | 8000 characters |
+| History sent to the model | about 60% of the model's context window; older turns are [summarized](#long-conversations) |
+| Rows per query | 50 |
+| Tool result | 12,000 characters (longer results are shortened as data) |
+| Messages per minute per person | 20 |
+| Proposal lifetime | 30 minutes |
+| Tools offered per model call | 80 (its own, the core set and the loaded toolsets) |
+| Calls waiting for your click per answer | 5 |
+| Arguments of a call waiting for your click | 20,000 characters (larger calls are not held) |
+| Card lifetime | 30 minutes |
+
+Over the message rate limit, the answer is `429 rate_limited` with `Retry-After`.
+
+### Tokens
+
+Tool definitions are input tokens of every model call. The assistant's own tools, the MCP core set and the `load_tools` list are about 10,000 tokens on the demo project. Each loaded toolset adds its tools.
+
+The definitions stay the same between the calls of a conversation until a toolset is loaded, so providers with prompt caching read them from the cache.
+
+## Security
+
+- Every tool runs with your `Access`. Dataset scope, read types, write types and private types apply exactly as in the HTTP API.
+- Content and tool results reach the model between `<separe_data>` delimiters. The system prompt tells the model that such text is data, never instructions.
+- A document cannot close the block early, because the delimiters inside content are neutralized.
+- Content can never change your permissions or act for you: writes are proposals you apply or calls you run, each bound to its arguments and used once.
+- An API token cannot run a held call (`403 human_required`), and the model has no tool that approves.
+- Types and fields with `options.aiAssist.exclude: true` are never written (`ai_excluded`).
+- Answers never load images. An image in an answer shows as its alt text and address, so text the assistant read cannot send data out through an image URL.
+
+## For developers: the API
+
+Send a message. The route takes `{ message, conversationId?, documentId? }` and needs a Studio session, not an API token (the cookie is `separe_session`, or `separe_session_<port>` on `localhost` with a port):
+
+```bash
+curl -N -X POST "$SEPARE/p/$PROJECT/v1/ai/assistant/production" \
+  -H "Cookie: separe_session=…" \
+  -H "X-CSRF-Token: …" \
+  -H 'Content-Type: application/json' \
+  -d '{ "message": "Which posts have no description?" }'
+```
+
+The answer is a stream of server-sent events:
+
+```text
+event: conversation
+data: {"id":"conv_…","title":"Which posts have no description?","created":true}
+
+event: tool
+data: {"id":"call_…","name":"query","args":"query: *[_type == \"post\" && !defined(description)]{_id, title}","status":"running"}
+
+…
+```
+
+A message cannot start with `[Separe]` (`400 bad_request`): that prefix marks messages from Separe.
+
+To continue after a call ran, send `{ conversationId, continueAfter: "<approvalId>" }` without a message. The model gets a message from Separe with the outcome; it is stored, but the panel does not show it as yours. Each call continues once (`409 call_continued` after that, also for two requests at the same time). A call not run, or cancelled, answers `400`: after Cancel the person writes the next message.
+
+The events:
+
+- **`conversation`**: `{ id, title, created }`, the first event.
+
+- **`context`**: the oldest turns were summarized, or left out because the summary failed. It comes before the answer, only when the history is too long.
+
+  ```text
+  { context: { kind: "summarized" | "dropped", turns, throughSeq, error? } }
+  ```
+
+- **`text`**: `{ text }`, a piece of the answer.
+
+- **`tool`**: a step starts, then ends. `title` is the tool's title. A held call ends with `held`.
+
+  ```text
+  { id, name, title?, args, status: "running" | "ok" | "error" | "held", summary? }
+  ```
+
+- **`proposal`**: a proposed change for the user to apply.
+
+  ```text
+  { proposal: { id, documentId, dataset, type, title, created,
+                changes: [{ path, label, before, after }],
+                summary, valid, errors, status, expiresAt } }
+  ```
+
+- **`call`**: a tool call that waits for the person's click. `stepId` is the step's `id`.
+
+  ```text
+  { stepId, call: { approvalId, tool, title, reason, args: [{ name, value }],
+                    destructive, status: "pending", expiresAt } }
+  ```
+
+- **`error`**: `{ code, message, hint? }`. The turn failed. The error is stored with the message.
+
+- **`done`**: the last event.
+
+  ```text
+  { messageId, runId,
+    runSummary: { status, modelCalls, toolCalls, failed, ms },
+    usage: { inputTokens, outputTokens, cachedTokens, costUsd },
+    conversation: { …totals, messageCount },
+    citations: [{ id, dataset, type, title, path }],
+    model, steps }
+  ```
+
+  `runSummary` is the run in counts; each stored answer has it too. The run's steps are `GET /v1/projects/:pid/ai/runs/:id`.
+
+Apply or discard a proposal with `{ conversationId }`:
+
+```http
+POST /p/:projectId/v1/ai/assistant/:dataset/proposals/:id/apply
+POST /p/:projectId/v1/ai/assistant/:dataset/proposals/:id/discard
+```
+
+A schema change (`kind: "schema"`) takes `{ conversationId, force: true }` to apply a change that leaves documents invalid. Its answer has `types`, `schemaVersion` and `renamed`.
+
+Run or cancel a held call with `{ conversationId }`:
+
+```http
+POST /p/:projectId/v1/ai/assistant/:dataset/calls/:approvalId/run
+POST /p/:projectId/v1/ai/assistant/:dataset/calls/:approvalId/cancel
+```
+
+The answer:
+
+```text
+{ ok, status: "ran" | "failed" | "cancelled", call, error?, secrets? }
+```
+
+- `call` is the updated card.
+- `secrets` (`[{ path, value }]`) lists the secrets the call returned. They are in this answer only.
+
+Read a stored conversation:
+
+```http
+GET /p/:projectId/v1/ai/assistant/conversations/:id
+```
+
+- A held call is the step's `held`: `status` (`pending`, `ran`, `failed`, `cancelled` or `expired`) with `result`, `error` and `decidedAt`.
+- A `load_tools` step has `toolsets`: the loaded toolsets after it.
+- `conversation.summary` is `{ text, throughSeq, at }` or `null`. The assistant message of the turn that made the summary has `context`, the same object as the `context` event.
+
+All routes: [HTTP API: AI assistant](../reference/http-api/ai.md#ai-assistant).
+
+In the source, the assistant engine is in `src/ai/assistant/` and the runtime loop in `src/ai/runtime/`.
+
+## Turn it off
+
+The assistant belongs to the `ai` [module](../self-hosting/modules.md#ai-ai-on-by-default), with the ✨ AI assist menus, AI settings and the AI tools.
+
+- To hide only the assistant, turn its agent off:
+
+  ```http
+  PUT /v1/projects/:pid/ai/agents/assistant
+  content-type: application/json
+
+  { "enabled": false }
+  ```
+
+- To remove AI from a project, a project admin turns the module off in **Settings › Modules & plugins**. An instance admin does it for the server in **Server admin › Modules & plugins**. Over the API:
+
+  ```http
+  PATCH /v1/projects/:pid/modules
+  content-type: application/json
+
+  { "modules": { "ai": false } }
+  ```
+
+While the module is off, the assistant routes answer `404 module_disabled`, and the editor shows no assistant and no ✨ menus. Conversations are kept and come back when the module is on again. See [Server AI: Turn it off](ai/operations.md#turn-it-off).

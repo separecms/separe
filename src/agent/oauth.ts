@@ -1,0 +1,854 @@
+// OAuth 2.1 authorization server for remote MCP clients (claude.ai connectors, Claude Desktop, Claude Code, …),
+// following the MCP authorization spec: RFC 9728 protected resource metadata, RFC 8414 server metadata,
+// RFC 7591 dynamic client registration (plus client ID metadata documents), authorization code + PKCE S256,
+// RFC 8707 resource indicators, refresh token rotation with reuse detection and RFC 7009 revocation.
+//
+// A consented grant is backed by a scoped API token (api_tokens row), so every existing permission, dataset,
+// rate-limit and type allow-list check applies unchanged. Access tokens are only accepted on /mcp (audience).
+import { createHash } from 'node:crypto'
+import { env } from '../config.ts'
+import { allowPrivateNetwork } from '../lib/outbound.ts'
+import { safeEqual } from '../auth/crypto.ts'
+import type { DatabaseSync } from 'node:sqlite'
+import type { App } from '../server/context.ts'
+import type { AgentPolicy, ApiToken, Permission, User } from '../store/types.ts'
+import type { Principal } from '../auth/permissions.ts'
+import { normalizePolicy, isEmptyPolicy } from '../mcp/policy.ts'
+import { AGENT_DEFAULT_PERMISSIONS, expand, intersectScope, tokenRolePermissions, typesFromJson, TOKEN_TYPES } from '../auth/permissions.ts'
+import { newId, randomSecret, sha256, nowIso } from '../lib/ids.ts'
+import { fetchUrl } from '../media/media.ts'
+import { CredentialStore, type CredentialScope, type PartInput } from './credentials.ts'
+import { projectsForUser, organizationsOf } from '../organizations/access.ts' // 0.18 (WS-O1)
+import { personalAgentAccessAllowed } from './reach.ts' // TES-446
+import { readCache } from '../store/read-cache.ts' // WS-X
+import { stmt, runDeferred } from '../store/sqlite/db.ts'
+
+/** WS-O: personal token store on the same database (the AgentService owns another instance; both are stateless). */
+const credentialStores = new WeakMap<App, CredentialStore>()
+const agentsCredentials = (app: App) => { let s = credentialStores.get(app); if (!s) credentialStores.set(app, (s = new CredentialStore(app.admin.db))); return s }
+
+type Row = Record<string, any>
+
+/**
+ * Scopes are Separe permission names. WS-O: `admin` (project management over MCP) is grantable too, but only when the
+ * user ticks it on the consent screen (it is never a default), and admin grants require approval for member, token and
+ * instance tools unless the user opts out (see approve()).
+ */
+const OAUTH_SCOPES: Permission[] = ['content:read', 'content:write', 'content:publish', 'assets:write', 'schema:write', 'admin']
+/** WS-O: the policy an admin-scoped OAuth grant gets when the person ticks "Ask me before admin changes" on the consent screen
+ * (opt-in, like Sanity and Notion: by default an agent does what the person's role allows). */
+const OAUTH_ADMIN_POLICY: AgentPolicy = { requireApproval: ['writes:admin.members', 'writes:admin.tokens', 'writes:instance', 'writes:organizations'] } // 0.18: organization changes too; TES-694: changes only, reads run
+const ACCESS_TTL_S = 3600
+const REFRESH_TTL_S = 30 * 86400
+const CODE_TTL_S = 60
+const REQUEST_TTL_S = 600
+const PRIVATE_SCHEMES = new Set(['cursor', 'vscode', 'vscode-insiders', 'windsurf', 'claude', 'zed'])
+const FORBIDDEN_SCHEMES = new Set(['javascript', 'data', 'file', 'vbscript', 'about', 'blob', 'ftp', 'ws', 'wss'])
+
+/** Requests per minute of an OAuth connection that has no limit of its own. */
+export const OAUTH_RATE_LIMIT = 120
+
+export class OAuthError extends Error {
+  status: number
+  error: string
+  constructor(status: number, error: string, description: string) {
+    super(description)
+    this.status = status
+    this.error = error
+  }
+  toJSON() { return { error: this.error, error_description: this.message } }
+}
+
+interface OAuthClient {
+  id: string
+  name: string
+  redirectUris: string[]
+  grantTypes: string[]
+  authMethod: 'none' | 'client_secret_basic' | 'client_secret_post'
+  scope: string | null
+  clientUri: string | null
+  logoUri: string | null
+  softwareId: string | null
+  softwareVersion: string | null
+  source: 'dcr' | 'metadata'
+  createdAt: string
+  hasSecret: boolean
+}
+
+const toClient = (r: Row): OAuthClient => ({
+  id: r.id, name: r.name, redirectUris: JSON.parse(r.redirect_uris), grantTypes: JSON.parse(r.grant_types), authMethod: r.auth_method,
+  scope: r.scope, clientUri: r.client_uri, logoUri: r.logo_uri, softwareId: r.software_id, softwareVersion: r.software_version,
+  source: r.source, createdAt: r.created_at, hasSecret: !!r.secret_hash,
+})
+
+const b64url = (buf: Buffer) => buf.toString('base64url')
+const later = (s: number) => new Date(Date.now() + s * 1000).toISOString()
+const parseUrl = (s: string) => { try { return new URL(s) } catch { return null } }
+
+/** RFC 7591 / OAuth 2.1 redirect URI rules: https, http only on loopback, or a private-use scheme for native apps. */
+export function checkRedirectUri(uri: unknown): string | null {
+  if (typeof uri !== 'string' || !uri || uri.length > 2000) return 'redirect_uri must be a non-empty string (max 2000 characters)'
+  const u = parseUrl(uri)
+  if (!u) return `redirect_uri ${uri} is not an absolute URI`
+  if (u.hash || uri.includes('#')) return 'redirect_uri must not contain a fragment'
+  const scheme = u.protocol.slice(0, -1)
+  if (scheme === 'https') return u.hostname ? null : 'https redirect_uri needs a host'
+  if (scheme === 'http') return ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname) ? null : 'http redirect URIs are only allowed for loopback hosts (localhost, 127.0.0.1, [::1]); use https'
+  if (FORBIDDEN_SCHEMES.has(scheme)) return `redirect_uri scheme "${scheme}" is not allowed`
+  if (/^[a-z][a-z0-9+.-]*$/.test(scheme) && (scheme.includes('.') || PRIVATE_SCHEMES.has(scheme))) return null
+  return `redirect_uri scheme "${scheme}" is not allowed (use https, loopback http, or a reverse-domain private-use scheme)`
+}
+
+/**
+ * Exact string match; RFC 8252 §7.3 allows any port for a loopback redirect (127.0.0.1, [::1]). `localhost` gets the
+ * same rule: native clients such as Claude Code register `http://localhost/callback` and listen on a port they pick
+ * at each sign-in. PKCE is required on every authorization, so a code that reaches another local port is useless.
+ */
+export function redirectMatches(registered: string[], uri: string): boolean {
+  if (registered.includes(uri)) return true
+  const u = parseUrl(uri)
+  if (!u || u.protocol !== 'http:' || !['127.0.0.1', '[::1]', 'localhost'].includes(u.hostname)) return false
+  return registered.some((r) => {
+    const x = parseUrl(r)
+    return !!x && x.protocol === 'http:' && x.hostname === u.hostname && x.pathname === u.pathname && x.search === u.search
+  })
+}
+
+function parseScope(scope: unknown): Permission[] | null {
+  if (scope === undefined || scope === null || scope === '') return []
+  if (typeof scope !== 'string') return null
+  const list = [...new Set(scope.split(/\s+/).filter(Boolean))]
+  if (list.some((s) => !OAUTH_SCOPES.includes(s as Permission))) return null
+  return list as Permission[]
+}
+
+interface AuthorizeOutcome {
+  /** Send the browser here (consent screen or the client's redirect_uri with an error) */
+  redirect?: string
+  /** Show an error page; never redirect to an unverified redirect_uri */
+  error?: { status: number; title: string; message: string }
+}
+
+/** TES-446: what the person chose on the consent screen (POST /v1/oauth/requests/:id/approve). */
+export interface ApproveChoice {
+  projectId?: string
+  projects?: string[] | '*' | null
+  /** "*" = every organization (and project) of the user, now and later; or one part per organization. */
+  organizations?: '*' | { id: string; projects?: string[] | null; permissions?: string[] | null }[] | null
+  permissions: string[]
+  datasets?: string[] | null
+  projectDatasets?: Record<string, string[]> | null
+  requireApproval?: boolean
+}
+
+/** What an approved request issues. */
+interface GrantInput { projectId: string | null; perms: Permission[]; datasets: string[] | null; projectDatasets?: Record<string, string[]> | null; policy: AgentPolicy | null; scope?: CredentialScope; organizations?: PartInput[] }
+/** TES-596 (third review): an approval resolved and checked, not yet issued; `reach` is exactly what `grant` gives. */
+export interface ApprovalPlan { requestId: string; userId: string; reach: { scope: CredentialScope; organizations: PartInput[]; permissions: Permission[] }; grant: GrantInput }
+
+export class OAuthServer {
+  app: App
+  db: DatabaseSync
+  /** Fetches client ID metadata documents (injectable for tests). */
+  fetchMetadata: (url: string) => Promise<unknown> = async (url) => {
+    const { bytes } = await fetchUrl(url, 64 * 1024, allowPrivateNetwork())
+    return JSON.parse(new TextDecoder().decode(bytes))
+  }
+  #lastPurge = 0
+
+  constructor(app: App) {
+    this.app = app
+    this.db = app.admin.db
+  }
+
+  get issuer() { return this.app.config.publicUrl }
+  get resource() { return this.app.mcpUrl }
+  get resourceMetadataUrl() { return `${this.issuer}/.well-known/oauth-protected-resource/mcp` }
+  /**
+   * TES-344: the HTTP API as an RFC 8707 resource (`separe login`). Tokens issued for it work on the project routes of
+   * the API (as the grant, like a project token) as well as on /mcp; tokens for /mcp stay MCP-only. Such grants never
+   * carry the admin scope, and a grant with an agent policy is refused on the API (approvals only exist on MCP).
+   */
+  get apiResource() { return `${this.app.config.publicUrl}/v1` }
+
+  /** WWW-Authenticate challenge for 401s from /mcp (MCP authorization spec, RFC 9728 §5.1). */
+  challenge(error?: { code: string; description: string }) {
+    // Only OAuth scopes: clients (the MCP SDK) register and authorize with this scope, and anything else is refused.
+    let h = `Bearer resource_metadata="${this.resourceMetadataUrl}", scope="${AGENT_DEFAULT_PERMISSIONS.filter((p) => OAUTH_SCOPES.includes(p)).join(' ')}"`
+    if (error) h += `, error="${error.code}", error_description="${error.description.replace(/["\\]/g, '')}"`
+    return h
+  }
+
+  protectedResourceMetadata() {
+    return {
+      resource: this.resource,
+      authorization_servers: [this.issuer],
+      scopes_supported: OAUTH_SCOPES,
+      bearer_methods_supported: ['header'],
+      resource_name: 'Separe CMS (MCP)',
+      resource_documentation: `${this.issuer}/llms.txt`,
+    }
+  }
+
+  /** TES-344: RFC 9728 metadata of the HTTP API as a resource (`separe login`); no admin scope. */
+  apiResourceMetadata() {
+    return {
+      resource: this.apiResource,
+      authorization_servers: [this.issuer],
+      scopes_supported: OAUTH_SCOPES.filter((x) => x !== 'admin'),
+      bearer_methods_supported: ['header'],
+      resource_name: 'Separe CMS (HTTP API)',
+      resource_documentation: `${this.issuer}/llms.txt`,
+    }
+  }
+
+  authorizationServerMetadata() {
+    const i = this.issuer
+    const auth = ['none', 'client_secret_basic', 'client_secret_post']
+    return {
+      issuer: i,
+      authorization_endpoint: `${i}/oauth/authorize`,
+      token_endpoint: `${i}/oauth/token`,
+      registration_endpoint: this.dcrEnabled ? `${i}/oauth/register` : undefined,
+      revocation_endpoint: `${i}/oauth/revoke`,
+      scopes_supported: OAUTH_SCOPES,
+      response_types_supported: ['code'],
+      response_modes_supported: ['query'],
+      grant_types_supported: ['authorization_code', 'refresh_token'],
+      code_challenge_methods_supported: ['S256'],
+      token_endpoint_auth_methods_supported: auth,
+      revocation_endpoint_auth_methods_supported: auth,
+      authorization_response_iss_parameter_supported: true,
+      client_id_metadata_document_supported: true,
+      service_documentation: `${i}/llms.txt`,
+    }
+  }
+
+  get dcrEnabled() { return env.bool('SEPARE_OAUTH_DCR') }
+
+  #purge() {
+    if (Date.now() - this.#lastPurge < 60_000) return
+    this.#lastPurge = Date.now()
+    const now = nowIso()
+    this.db.prepare('DELETE FROM oauth_requests WHERE expires_at < ?').run(now)
+    this.db.prepare('DELETE FROM oauth_codes WHERE expires_at < ?').run(new Date(Date.now() - 86400e3).toISOString())
+    this.db.prepare('DELETE FROM oauth_tokens WHERE expires_at < ?').run(now)
+    // Registered clients that never completed a grant are dropped after 30 days.
+    this.db.prepare(`DELETE FROM oauth_clients WHERE created_at < ? AND id NOT IN (SELECT client_id FROM oauth_grants)`).run(new Date(Date.now() - 30 * 86400e3).toISOString())
+  }
+
+  // ------------------------------------------------------------------ clients
+  client(id: string): OAuthClient | undefined {
+    const r = this.db.prepare('SELECT * FROM oauth_clients WHERE id = ?').get(id) as Row | undefined
+    return r && toClient(r)
+  }
+
+  /** RFC 7591 registration. Returns the RFC 7591 §3.2.1 response body. */
+  register(body: any, ip: string): Record<string, unknown> {
+    if (!this.dcrEnabled) throw new OAuthError(403, 'access_denied', 'Dynamic client registration is disabled on this server')
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new OAuthError(400, 'invalid_client_metadata', 'Expected a JSON object')
+    this.#purge()
+    const uris = body.redirect_uris
+    if (!Array.isArray(uris) || !uris.length || uris.length > 10) throw new OAuthError(400, 'invalid_redirect_uri', 'redirect_uris must list 1 to 10 URIs')
+    for (const u of uris) { const err = checkRedirectUri(u); if (err) throw new OAuthError(400, 'invalid_redirect_uri', err) }
+    const authMethod = body.token_endpoint_auth_method ?? 'none'
+    if (!['none', 'client_secret_basic', 'client_secret_post'].includes(authMethod)) throw new OAuthError(400, 'invalid_client_metadata', `token_endpoint_auth_method ${authMethod} is not supported`)
+    const grantTypes: string[] = body.grant_types ?? ['authorization_code', 'refresh_token']
+    if (!Array.isArray(grantTypes) || !grantTypes.length || grantTypes.some((g) => !['authorization_code', 'refresh_token'].includes(g)) || !grantTypes.includes('authorization_code')) {
+      throw new OAuthError(400, 'invalid_client_metadata', 'grant_types must include authorization_code and may include refresh_token')
+    }
+    const responseTypes = body.response_types ?? ['code']
+    if (!Array.isArray(responseTypes) || responseTypes.some((t) => t !== 'code')) throw new OAuthError(400, 'invalid_client_metadata', 'response_types must be ["code"]')
+    // TES-728: MCP 2026-07-28 clients name their application_type (OpenID Connect registration). It changes nothing
+    // here (the redirect URI rules above are the same for both), so it is checked and returned, not stored.
+    const applicationType = body.application_type
+    if (applicationType !== undefined && applicationType !== 'native' && applicationType !== 'web') throw new OAuthError(400, 'invalid_client_metadata', 'application_type must be "native" or "web"')
+    if (body.scope !== undefined && parseScope(body.scope) === null) throw new OAuthError(400, 'invalid_client_metadata', `scope must be a subset of: ${OAUTH_SCOPES.join(' ')}`)
+    const str = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
+    const httpUrl = (v: unknown, httpsOnly: boolean) => {
+      const s = str(v, 2000)
+      if (!s) return null
+      const u = parseUrl(s)
+      if (!u || (httpsOnly ? u.protocol !== 'https:' : !/^https?:$/.test(u.protocol))) throw new OAuthError(400, 'invalid_client_metadata', `${s} must be an ${httpsOnly ? 'https' : 'http(s)'} URL`)
+      return s
+    }
+    const id = `tsc_${randomSecret(18)}`
+    const secret = authMethod === 'none' ? null : `tss_${randomSecret(32)}`
+    const now = nowIso()
+    const name = str(body.client_name, 120) ?? 'MCP client'
+    this.db.prepare(`INSERT INTO oauth_clients (id,secret_hash,name,redirect_uris,grant_types,auth_method,scope,client_uri,logo_uri,software_id,software_version,source,registered_ip,created_at,updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,'dcr',?,?,?)`).run(id, secret ? sha256(secret) : null, name, JSON.stringify(uris), JSON.stringify(grantTypes), authMethod,
+      str(body.scope, 500), httpUrl(body.client_uri, false), httpUrl(body.logo_uri, true), str(body.software_id, 200), str(body.software_version, 100), ip, now, now)
+    return {
+      client_id: id, client_id_issued_at: Math.floor(Date.now() / 1000),
+      ...(secret ? { client_secret: secret, client_secret_expires_at: 0 } : {}),
+      client_name: name, redirect_uris: uris, grant_types: grantTypes, response_types: ['code'], token_endpoint_auth_method: authMethod,
+      ...(body.scope ? { scope: body.scope } : {}),
+      ...(applicationType ? { application_type: applicationType } : {}),
+    }
+  }
+
+  /** Resolve a client_id: a registered client, or an https URL pointing at a client ID metadata document. */
+  async resolveClient(clientId: string): Promise<OAuthClient | undefined> {
+    const known = this.client(clientId)
+    const isUrl = /^https:\/\/[^/]+\/.+/.test(clientId)
+    if (!isUrl) return known
+    const row = known && (this.db.prepare('SELECT updated_at FROM oauth_clients WHERE id = ?').get(clientId) as Row)
+    if (known && Date.now() - Date.parse(row!.updated_at) < 3600e3) return known
+    let doc: any
+    try { doc = await this.fetchMetadata(clientId) } catch { return known }
+    if (!doc || doc.client_id !== clientId || !Array.isArray(doc.redirect_uris) || !doc.redirect_uris.length) return undefined
+    if (doc.redirect_uris.some((u: unknown) => checkRedirectUri(u))) return undefined
+    const method = doc.token_endpoint_auth_method ?? 'none'
+    if (method !== 'none') return undefined // only public clients are supported via metadata documents
+    const now = nowIso()
+    const host = new URL(clientId).host
+    this.db.prepare(`INSERT INTO oauth_clients (id,name,redirect_uris,grant_types,auth_method,scope,client_uri,logo_uri,source,created_at,updated_at)
+      VALUES (?,?,?,?, 'none', ?, ?, ?, 'metadata', ?, ?)
+      ON CONFLICT (id) DO UPDATE SET name = excluded.name, redirect_uris = excluded.redirect_uris, client_uri = excluded.client_uri, logo_uri = excluded.logo_uri, updated_at = excluded.updated_at`)
+      .run(clientId, String(doc.client_name ?? host).slice(0, 120), JSON.stringify(doc.redirect_uris), JSON.stringify(['authorization_code', 'refresh_token']),
+        typeof doc.scope === 'string' ? doc.scope : null, typeof doc.client_uri === 'string' ? doc.client_uri : null,
+        typeof doc.logo_uri === 'string' && doc.logo_uri.startsWith('https://') ? doc.logo_uri : null, now, now)
+    return this.client(clientId)
+  }
+
+  /**
+   * Normalize/validate an RFC 8707 resource parameter: this server's MCP endpoint (or its origin), or its HTTP API (TES-344).
+   * TES-446: a query string (/mcp?project=…&toolsets=…, the URL a repository's config names) is the same resource.
+   */
+  resourceOf(resource: unknown): string | null {
+    if (resource === undefined || resource === null || resource === '') return this.resource
+    if (typeof resource !== 'string') return null
+    const r = resource.replace(/\?[^#]*$/, '').replace(/\/+$/, '')
+    if (r === this.apiResource) return this.apiResource
+    return r === this.resource || r === this.issuer ? this.resource : null
+  }
+
+  // ------------------------------------------------------------------ authorization endpoint
+  async authorize(q: Record<string, string | undefined>): Promise<AuthorizeOutcome> {
+    this.#purge()
+    const bad = (message: string) => ({ error: { status: 400, title: 'Invalid authorization request', message } })
+    if (!q.client_id) return bad('client_id is missing.')
+    const client = await this.resolveClient(q.client_id)
+    if (!client) return bad('Unknown client_id. Register the client first (dynamic client registration) or use a valid client ID metadata document URL.')
+    let redirect = q.redirect_uri
+    if (!redirect) {
+      if (client.redirectUris.length !== 1) return bad('redirect_uri is required because the client registered several.')
+      redirect = client.redirectUris[0]
+    }
+    if (!redirectMatches(client.redirectUris, redirect)) return bad(`redirect_uri ${redirect} is not registered for ${client.name}.`)
+    // From here on errors go back to the (verified) redirect_uri.
+    const fail = (error: string, description: string) => ({ redirect: this.#withParams(redirect!, { error, error_description: description, state: q.state, iss: this.issuer }) })
+    if (q.response_type !== 'code') return fail('unsupported_response_type', 'response_type must be "code"')
+    if (q.state && q.state.length > 2048) return fail('invalid_request', 'state is too long')
+    if (!q.code_challenge) return fail('invalid_request', 'PKCE is required: send code_challenge and code_challenge_method=S256')
+    if ((q.code_challenge_method ?? 'plain') !== 'S256') return fail('invalid_request', 'code_challenge_method must be S256')
+    if (!/^[A-Za-z0-9_-]{43}$/.test(q.code_challenge)) return fail('invalid_request', 'code_challenge must be a base64url SHA-256 (43 characters)')
+    let scopes = parseScope(q.scope)
+    if (scopes === null) return fail('invalid_scope', `Unknown scope. Supported: ${OAUTH_SCOPES.join(' ')}`)
+    const resource = this.resourceOf(q.resource)
+    if (!resource) return fail('invalid_target', `resource must be ${this.resource} (MCP) or ${this.apiResource} (HTTP API)`)
+    if (resource === this.apiResource) {
+      // TES-344: API grants (the CLI) never hold admin: member, token and settings changes stay with MCP (approvals) and the Studio.
+      if (scopes.includes('admin')) return fail('invalid_scope', 'The admin scope cannot be granted for the HTTP API; use an admin token or MCP for administration')
+      if (!scopes.length) scopes = OAUTH_SCOPES.filter((x) => x !== 'admin')
+    }
+    const id = randomSecret(24)
+    this.db.prepare('INSERT INTO oauth_requests (id_hash,client_id,redirect_uri,scope,state,code_challenge,resource,created_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?)')
+      .run(sha256(id), client.id, redirect, scopes.join(' '), q.state ?? null, q.code_challenge, resource, nowIso(), later(REQUEST_TTL_S))
+    return { redirect: `/admin/oauth/consent?request=${encodeURIComponent(id)}` }
+  }
+
+  #withParams(uri: string, params: Record<string, string | undefined>) {
+    const u = new URL(uri)
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null) u.searchParams.set(k, v)
+    return u.toString()
+  }
+
+  #request(id: string): Row {
+    const r = this.db.prepare('SELECT * FROM oauth_requests WHERE id_hash = ?').get(sha256(String(id))) as Row | undefined
+    if (!r || r.expires_at < nowIso()) throw new OAuthError(404, 'invalid_request', 'This authorization request has expired. Start connecting again from your MCP client.')
+    return r
+  }
+
+  /** Consent screen data: who asks for what, and which organizations and projects the signed-in user can grant. */
+  requestInfo(id: string, userId: string) {
+    const r = this.#request(id)
+    const client = this.client(r.client_id)!
+    const user = this.app.admin.userById(userId)!
+    // 0.18 (WS-O1): every project the user can open (organization administrators: all of their organizations' projects).
+    // TES-446: organizations that turned off personal agent access are listed as unavailable, their projects left out.
+    const projects = projectsForUser(this.app, user).filter((p) => personalAgentAccessAllowed(this.app, p.organizationId)).map((p) => ({ ...p, role: this.app.identity.userAccess(p.id, user)?.role ?? null }))
+    const requested: Permission[] = r.scope ? r.scope.split(' ') : OAUTH_SCOPES
+    return {
+      client: {
+        id: client.id, name: client.name, clientUri: client.clientUri, logoUri: client.logoUri, source: client.source,
+        verifiedHost: client.source === 'metadata' ? new URL(client.id).host : null,
+        redirectHost: new URL(r.redirect_uri).host || r.redirect_uri, redirectUri: r.redirect_uri, registeredAt: client.createdAt,
+      },
+      requested,
+      // TES-446: read and drafts (the contributor set); publishing and admin are ticked explicitly.
+      defaults: requested.filter((p) => AGENT_DEFAULT_PERMISSIONS.includes(p)),
+      // WS-O: one grant may cover several projects, or all of them (including projects the user joins later).
+      multiProject: true,
+      resource: r.resource,
+      expiresAt: r.expires_at,
+      // TES-446: one grant may span organizations ("*" = all of them, including ones the user joins later).
+      instanceAdmin: !!user.isInstanceAdmin,
+      organizations: organizationsOf(this.app, { kind: 'user', user }).map(({ organization: o, role }) => ({ id: o.id, name: o.name, slug: o.slug, role: user.isInstanceAdmin ? 'administrator' : role,
+        personalAgentAccess: personalAgentAccessAllowed(this.app, o.id) })),
+      projects: projects.map((p) => ({
+        id: p.id, name: p.name, role: p.role, organizationId: p.organizationId,
+        // WS-B: effective access (custom roles included), not just the built-in role
+        permissions: [...(this.app.identity.userAccess(p.id, user)?.perms ?? [])].filter((x) => OAUTH_SCOPES.includes(x)),
+        // 0.11: only datasets the user's role may use (a grant can never cover more).
+        datasets: (() => { const limit = this.app.identity.userAccess(p.id, user)?.datasets ?? null; return this.app.admin.datasets(p.id).filter((d) => !limit || limit.includes(d.name)).map((d) => ({ name: d.name, visibility: d.visibility })) })(),
+      })),
+    }
+  }
+
+  /** Approve a request: plan it, then issue exactly that plan (one call). */
+  approve(id: string, userId: string, choice: ApproveChoice) { return this.issue(this.plan(id, userId, choice)) }
+
+  /**
+   * TES-596 (third review): everything approve checks and resolves, without issuing: the grant's reach (scope, parts,
+   * permissions) is what issue() writes, so a check of the reach (src/auth/credential-power.ts) can never disagree with it.
+   */
+  plan(id: string, userId: string, choice: ApproveChoice): ApprovalPlan {
+    const r = this.#request(id)
+    const user = this.app.admin.userById(userId)
+    if (!user || user.status !== 'active') throw new OAuthError(403, 'access_denied', 'Your account cannot approve access')
+    // WS-O: several projects (or "*" = all of the user's projects, now and later) make a user-level grant.
+    // TES-446: so does a choice of organizations (one grant spans organizations, one part per organization).
+    const multi = choice.organizations !== undefined && choice.organizations !== null || choice.projectId === '*' || choice.projects === '*' || (Array.isArray(choice.projects) && choice.projects.length > 1)
+    if (multi) return { ...this.#approveMulti(r, user, choice), requestId: id }
+    if (!choice.projectId && Array.isArray(choice.projects) && choice.projects.length === 1) choice = { ...choice, projectId: choice.projects[0] }
+    // 0.11: the per-project form works for one project too.
+    if (choice.projectDatasets) {
+      const one = choice.projectId
+      const keys = Object.keys(choice.projectDatasets)
+      if (keys.some((k) => k !== one)) throw new OAuthError(400, 'invalid_request', 'projectDatasets may only name the chosen project')
+      if (one && keys.length && !choice.datasets?.length) choice = { ...choice, datasets: choice.projectDatasets[one] }
+    }
+    if (!choice.projectId) throw new OAuthError(400, 'invalid_request', 'Choose a project (projectId), several (projects) or all ("*")')
+    // WS-B: the user's effective access, so custom-role permissions and dataset scope apply to what they can grant.
+    const project = this.app.admin.project(choice.projectId)
+    const access = project ? this.app.identity.userAccess(choice.projectId, user) : null
+    if (!access) throw new OAuthError(403, 'access_denied', 'You are not a member of that project')
+    if (!personalAgentAccessAllowed(this.app, project!.organizationId)) throw new OAuthError(403, 'access_denied', 'The organization of that project turned off personal agent access; ask its administrators') // TES-446
+    const role = access.customRole?.name ?? access.role
+    const mine = access.perms
+    const requested: string[] = r.scope ? r.scope.split(' ') : OAUTH_SCOPES
+    const perms = [...new Set(['content:read', ...(choice.permissions ?? [])])] as Permission[]
+    for (const p of perms) {
+      if (!OAUTH_SCOPES.includes(p)) throw new OAuthError(400, 'invalid_scope', `Unknown permission ${p}`)
+      if (!mine.has(p)) throw new OAuthError(403, 'access_denied', `Your role (${role}) does not have ${p}`)
+      if (p !== 'content:read' && !requested.includes(p)) throw new OAuthError(400, 'invalid_scope', `The client did not request ${p}`)
+    }
+    let datasets: string[] | null = null
+    if (choice.datasets?.length) {
+      const names = new Set(this.app.admin.datasets(choice.projectId).map((d) => d.name))
+      for (const d of choice.datasets) if (!names.has(d)) throw new OAuthError(400, 'invalid_request', `Unknown dataset ${d}`)
+      datasets = [...new Set(choice.datasets)]
+    }
+    if (access.datasets) {
+      if (datasets?.some((d) => !access.datasets!.includes(d))) throw new OAuthError(403, 'access_denied', `Your role is limited to: ${access.datasets.join(', ')}`)
+      datasets ??= access.datasets
+    }
+    return { requestId: id, userId, reach: { scope: 'organizations', organizations: [{ organizationId: project!.organizationId, projects: [choice.projectId], permissions: null }], permissions: perms },
+      grant: { projectId: choice.projectId, perms, datasets, policy: this.#consentPolicy(perms, choice.requireApproval) } }
+  }
+
+  /** Issue the code of a plan (the request must still be open). */
+  /** TES-597: the name of the client behind a pending request (for the person's security notice). */
+  requestClientName(id: string): string | undefined {
+    return this.client(this.#request(id).client_id)?.name
+  }
+
+  issue(p: ApprovalPlan) {
+    return this.#issueCode(this.#request(p.requestId), p.userId, p.grant)
+  }
+
+  /** WS-O: admin-scoped grants hold member/token/instance/organization tools for approval only when the person asked for it. */
+  #consentPolicy(perms: Permission[], requireApproval: boolean | undefined): AgentPolicy | null {
+    return perms.includes('admin') && requireApproval === true ? OAUTH_ADMIN_POLICY : null
+  }
+
+  #issueCode(r: Row, userId: string, g: GrantInput) {
+    const code = randomSecret(32)
+    this.db.prepare(`INSERT INTO oauth_codes (code_hash,client_id,user_id,project_id,permissions,datasets,policy,redirect_uri,code_challenge,resource,created_at,expires_at,org_scope,organizations)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(sha256(code), r.client_id, userId, g.projectId, JSON.stringify(g.perms),
+      // 0.11: per-project datasets share the column: { "*": [...] | null, "<projectId>": [...] } (a list = every project).
+      g.projectDatasets ? JSON.stringify({ '*': g.datasets, ...g.projectDatasets }) : g.datasets ? JSON.stringify(g.datasets) : null, g.policy ? JSON.stringify(g.policy) : null, r.redirect_uri, r.code_challenge, r.resource, nowIso(), later(CODE_TTL_S),
+      g.scope ?? null, g.organizations ? JSON.stringify(g.organizations) : null) // TES-446
+    this.db.prepare('DELETE FROM oauth_requests WHERE id_hash = ?').run(r.id_hash)
+    return { redirectTo: this.#withParams(r.redirect_uri, { code, state: r.state ?? undefined, iss: this.issuer }) }
+  }
+
+  /**
+   * WS-O: a grant over several projects. Permissions are checked against each project at use time (intersected with
+   * the user's current access there, like personal tokens), so here they only need to be scopes the client asked for.
+   * TES-446: one grant spans organizations: "*" (every organization of the user, now and later; an instance admin's
+   * "*" keeps the instance scope), or one part per chosen organization (its projects or all, an optional permission cap).
+   */
+  #approveMulti(r: Row, user: User, choice: ApproveChoice): ApprovalPlan {
+    const requested: string[] = r.scope ? r.scope.split(' ') : OAUTH_SCOPES
+    const checkPerms = (list: unknown, where = '') => {
+      const perms = [...new Set(['content:read', ...(Array.isArray(list) ? list.map(String) : [])])] as Permission[]
+      for (const p of perms) {
+        if (!OAUTH_SCOPES.includes(p)) throw new OAuthError(400, 'invalid_scope', `Unknown permission ${p}${where}`)
+        if (p !== 'content:read' && !requested.includes(p)) throw new OAuthError(400, 'invalid_scope', `The client did not request ${p}${where}`)
+      }
+      return perms
+    }
+    const perms = checkPerms(choice.permissions)
+    const orgsOfUser = new Set(organizationsOf(this.app, { kind: 'user', user }).map((o) => o.organization.id))
+    const mineIn = (oid: string | null) => new Set(projectsForUser(this.app, user, oid).map((p) => p.id))
+    let scope: CredentialScope = 'organizations'
+    const parts: PartInput[] = []
+    const all = choice.organizations === '*' || choice.projects === '*' || choice.projectId === '*'
+    if (all) scope = user.isInstanceAdmin ? 'instance' : 'all'
+    else if (Array.isArray(choice.organizations)) {
+      if (!choice.organizations.length) throw new OAuthError(400, 'invalid_request', 'Choose at least one organization, or "*" for all of them')
+      for (const o of choice.organizations) {
+        const oid = typeof o?.id === 'string' ? o.id : ''
+        if (!orgsOfUser.has(oid)) throw new OAuthError(403, 'access_denied', `You are not a member of organization ${oid || '(missing id)'}`)
+        if (!personalAgentAccessAllowed(this.app, oid)) throw new OAuthError(403, 'access_denied', `Organization ${oid} turned off personal agent access; ask its administrators`)
+        if (parts.some((p) => p.organizationId === oid)) throw new OAuthError(400, 'invalid_request', `Organization ${oid} is listed twice`)
+        let projects: string[] | null = null
+        if (Array.isArray(o.projects)) {
+          const mine = mineIn(oid)
+          projects = [...new Set(o.projects.map(String))]
+          if (!projects.length) throw new OAuthError(400, 'invalid_request', `Choose at least one project in organization ${oid}, or leave projects out for all of them`)
+          for (const pid of projects) if (!mine.has(pid)) throw new OAuthError(403, 'access_denied', `You are not a member of project ${pid} in organization ${oid}`)
+        }
+        parts.push({ organizationId: oid, projects, permissions: o.permissions == null ? null : checkPerms(o.permissions, ` (organization ${oid})`) })
+      }
+    } else if (Array.isArray(choice.projects)) {
+      // Several projects: one part per organization of those projects.
+      const mine = mineIn(null)
+      for (const pid of new Set(choice.projects)) {
+        if (!mine.has(pid)) throw new OAuthError(403, 'access_denied', `You are not a member of project ${pid}`)
+        const oid = this.app.admin.project(pid)!.organizationId
+        if (!personalAgentAccessAllowed(this.app, oid)) throw new OAuthError(403, 'access_denied', `The organization of project ${pid} turned off personal agent access; ask its administrators`)
+        const part = parts.find((p) => p.organizationId === oid)
+        if (part) part.projects!.push(pid)
+        else parts.push({ organizationId: oid, projects: [pid], permissions: null })
+      }
+    }
+    /** Is a project part of this grant? */
+    const inGrant = (pid: string) => {
+      const p = this.app.admin.project(pid)
+      if (!p || !mineIn(null).has(pid)) return false
+      if (all) return true
+      const part = parts.find((x) => x.organizationId === p.organizationId)
+      return !!part && (!part.projects || part.projects.includes(pid))
+    }
+    const datasets = choice.datasets?.length ? [...new Set(choice.datasets.map(String))] : null
+    // 0.11: datasets per project, like personal agent tokens (credentials.projectDatasets). Each project must be part of
+    // the grant, each name a dataset of it, and within what the user's role there may use: a grant never exceeds it.
+    let projectDatasets: Record<string, string[]> | null = null
+    if (choice.projectDatasets && Object.keys(choice.projectDatasets).length) {
+      projectDatasets = {}
+      for (const [pid, names] of Object.entries(choice.projectDatasets)) {
+        if (!inGrant(pid)) throw new OAuthError(403, 'access_denied', `Project ${pid} is not part of this grant`)
+        if (!Array.isArray(names) || !names.length) throw new OAuthError(400, 'invalid_request', `Choose at least one dataset in project ${pid}, or leave it out`)
+        const known = new Set(this.app.admin.datasets(pid).map((d) => d.name))
+        const list = [...new Set(names.map(String))]
+        for (const d of list) if (!known.has(d)) throw new OAuthError(400, 'invalid_request', `Unknown dataset ${d} in project ${pid}`)
+        const limit = this.app.identity.userAccess(pid, user)?.datasets
+        if (limit && list.some((d) => !limit.includes(d))) throw new OAuthError(403, 'access_denied', `In project ${pid} your role is limited to: ${limit.join(', ')}`)
+        projectDatasets[pid] = list
+      }
+    }
+    return { requestId: '', userId: user.id, reach: { scope, organizations: parts, permissions: perms },
+      grant: { projectId: null, perms, datasets, projectDatasets, policy: this.#consentPolicy(perms, choice.requireApproval), scope, organizations: parts } }
+  }
+
+  deny(id: string) {
+    const r = this.#request(id)
+    this.db.prepare('DELETE FROM oauth_requests WHERE id_hash = ?').run(r.id_hash)
+    return { redirectTo: this.#withParams(r.redirect_uri, { error: 'access_denied', error_description: 'The user denied access', state: r.state ?? undefined, iss: this.issuer }) }
+  }
+
+  // ------------------------------------------------------------------ token endpoint
+  /** Client authentication (RFC 6749 §2.3): public clients send client_id; confidential ones Basic or POST secrets. */
+  #authenticateClient(p: Record<string, string | undefined>, authorization?: string): OAuthClient {
+    let id = p.client_id
+    let secret = p.client_secret
+    let basic = false
+    if (authorization?.startsWith('Basic ')) {
+      const raw = Buffer.from(authorization.slice(6).trim(), 'base64').toString('utf8')
+      const i = raw.indexOf(':')
+      if (i < 0) throw new OAuthError(401, 'invalid_client', 'Malformed Basic credentials')
+      id = decodeURIComponent(raw.slice(0, i)); secret = decodeURIComponent(raw.slice(i + 1)); basic = true
+    }
+    if (!id) throw new OAuthError(401, 'invalid_client', 'client_id is required')
+    const row = this.db.prepare('SELECT * FROM oauth_clients WHERE id = ?').get(id) as Row | undefined
+    if (!row) throw new OAuthError(401, 'invalid_client', 'Unknown client')
+    if (row.auth_method !== 'none') {
+      if (!secret || !row.secret_hash || !safeEqual(sha256(secret), row.secret_hash)) throw new OAuthError(401, 'invalid_client', 'Client authentication failed')
+      if ((row.auth_method === 'client_secret_basic') !== basic) throw new OAuthError(401, 'invalid_client', `Use ${row.auth_method} to authenticate this client`)
+    }
+    runDeferred(this.db, 'UPDATE oauth_clients SET last_used_at = ? WHERE id = ?', nowIso(), id) // TES-460
+    return toClient(row)
+  }
+
+  token(p: Record<string, string | undefined>, authorization?: string) {
+    this.#purge()
+    const client = this.#authenticateClient(p, authorization)
+    if (p.grant_type === 'authorization_code') return this.#exchangeCode(client, p)
+    if (p.grant_type === 'refresh_token') return this.#refresh(client, p)
+    throw new OAuthError(400, 'unsupported_grant_type', 'grant_type must be authorization_code or refresh_token')
+  }
+
+  #exchangeCode(client: OAuthClient, p: Record<string, string | undefined>) {
+    if (!p.code) throw new OAuthError(400, 'invalid_request', 'code is required')
+    const row = this.db.prepare('SELECT * FROM oauth_codes WHERE code_hash = ?').get(sha256(p.code)) as Row | undefined
+    if (!row || row.client_id !== client.id) throw new OAuthError(400, 'invalid_grant', 'Invalid authorization code')
+    if (row.used_at) {
+      // RFC 6749 §4.1.2: a replayed code revokes everything issued from it.
+      if (row.grant_id) this.revokeGrant(row.grant_id)
+      throw new OAuthError(400, 'invalid_grant', 'Authorization code was already used')
+    }
+    if (row.expires_at < nowIso()) throw new OAuthError(400, 'invalid_grant', 'Authorization code expired')
+    if (!p.redirect_uri || p.redirect_uri !== row.redirect_uri) throw new OAuthError(400, 'invalid_grant', 'redirect_uri does not match the authorization request')
+    const verifier = p.code_verifier ?? ''
+    if (!/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) throw new OAuthError(400, 'invalid_grant', 'code_verifier is missing or malformed')
+    if (!safeEqual(b64url(createHash('sha256').update(verifier).digest()), row.code_challenge)) throw new OAuthError(400, 'invalid_grant', 'PKCE verification failed')
+    if (p.resource !== undefined && this.resourceOf(p.resource) !== row.resource) throw new OAuthError(400, 'invalid_target', 'resource does not match the authorization request')
+    // Mark used first (single use even if issuance fails).
+    this.db.prepare('UPDATE oauth_codes SET used_at = ? WHERE code_hash = ?').run(nowIso(), row.code_hash)
+    const perms = JSON.parse(row.permissions) as Permission[]
+    const rate = OAUTH_RATE_LIMIT
+    const policy = row.policy ? normalizePolicy(JSON.parse(row.policy)) : null
+    const grantId = newId('grt')
+    if (row.project_id) {
+      const { token } = this.app.admin.createToken({
+        projectId: row.project_id, label: `${client.name} (OAuth)`, permissions: perms, datasets: row.datasets ? JSON.parse(row.datasets) : null,
+        createdBy: row.user_id, secret: `tso_grant_${randomSecret(32)}`,
+        // WS-G (TES-208): approved by a person on the consent screen.
+        origin: (() => { const u = this.app.admin.userById(row.user_id); return u ? { kind: 'user' as const, id: u.id, label: u.name || u.email } : null })(),
+      })
+      this.db.prepare('UPDATE api_tokens SET rate_limit = ?, agent_policy = ? WHERE id = ?').run(rate > 0 ? rate : null, policy && !isEmptyPolicy(policy) ? JSON.stringify(policy) : null, token.id)
+      this.db.prepare('INSERT INTO oauth_grants (id,client_id,user_id,project_id,api_token_id,resource,created_at) VALUES (?,?,?,?,?,?,?)')
+        .run(grantId, client.id, row.user_id, row.project_id, token.id, row.resource, nowIso())
+    } else {
+      // WS-O: several or all projects: backed by a user-level credential (personal token of kind "oauth").
+      const stored = row.datasets ? JSON.parse(row.datasets) : null
+      const { '*': flat = null, ...perProject } = stored && !Array.isArray(stored) ? stored as Record<string, string[] | null> : { '*': stored as string[] | null }
+      const { token } = agentsCredentials(this.app).createPersonal({
+        userId: row.user_id, kind: 'oauth', label: `${client.name} (OAuth)`, permissions: perms,
+        scope: (row.org_scope ?? 'organizations') as CredentialScope, organizations: row.organizations ? JSON.parse(row.organizations) as PartInput[] : [], // TES-446
+        datasets: flat, projectDatasets: Object.keys(perProject).length ? perProject as Record<string, string[]> : null, policy, rateLimit: rate > 0 ? rate : null,
+      })
+      this.db.prepare('INSERT INTO oauth_grants (id,client_id,user_id,project_id,personal_token_id,resource,created_at) VALUES (?,?,?,?,?,?,?)')
+        .run(grantId, client.id, row.user_id, null, token.id, row.resource, nowIso())
+    }
+    this.db.prepare('UPDATE oauth_codes SET grant_id = ? WHERE code_hash = ?').run(grantId, row.code_hash)
+    return this.#issue(grantId, perms, client.grantTypes.includes('refresh_token'))
+  }
+
+  #refresh(client: OAuthClient, p: Record<string, string | undefined>) {
+    if (!p.refresh_token) throw new OAuthError(400, 'invalid_request', 'refresh_token is required')
+    const row = this.db.prepare(`SELECT o.*, g.client_id, g.api_token_id, COALESCE(t.permissions, pt.permissions) AS permissions FROM oauth_tokens o JOIN oauth_grants g ON g.id = o.grant_id
+      LEFT JOIN api_tokens t ON t.id = g.api_token_id LEFT JOIN personal_tokens pt ON pt.id = g.personal_token_id
+      WHERE o.token_hash = ? AND o.kind = 'refresh'`).get(sha256(p.refresh_token)) as Row | undefined
+    if (!row || row.client_id !== client.id) throw new OAuthError(400, 'invalid_grant', 'Invalid refresh token')
+    if (row.used_at) {
+      // Rotation reuse detection (OAuth 2.1 §4.3.1): a stolen, already-rotated refresh token kills the grant.
+      this.revokeGrant(row.grant_id)
+      throw new OAuthError(400, 'invalid_grant', 'Refresh token was already used; the grant has been revoked')
+    }
+    if (row.expires_at < nowIso()) throw new OAuthError(400, 'invalid_grant', 'Refresh token expired')
+    const perms = JSON.parse(row.permissions ?? '[]') as Permission[]
+    if (p.scope) {
+      const asked = parseScope(p.scope)
+      if (!asked || asked.some((s) => !perms.includes(s))) throw new OAuthError(400, 'invalid_scope', 'A refresh cannot add scopes')
+    }
+    if (!this.#grantUserActive(row.grant_id)) { this.revokeGrant(row.grant_id); throw new OAuthError(400, 'invalid_grant', 'The user who approved this access no longer has it') }
+    this.db.prepare('UPDATE oauth_tokens SET used_at = ? WHERE token_hash = ?').run(nowIso(), row.token_hash)
+    return this.#issue(row.grant_id, perms, true)
+  }
+
+  #issue(grantId: string, perms: Permission[], withRefresh: boolean) {
+    const access = `tso_${randomSecret(32)}`
+    const now = nowIso()
+    this.db.prepare("INSERT INTO oauth_tokens (token_hash,grant_id,kind,created_at,expires_at) VALUES (?,?,'access',?,?)").run(sha256(access), grantId, now, later(ACCESS_TTL_S))
+    let refresh: string | undefined
+    if (withRefresh) {
+      refresh = `tsr_${randomSecret(32)}`
+      this.db.prepare("INSERT INTO oauth_tokens (token_hash,grant_id,kind,created_at,expires_at) VALUES (?,?,'refresh',?,?)").run(sha256(refresh), grantId, now, later(REFRESH_TTL_S))
+    }
+    return { access_token: access, token_type: 'Bearer', expires_in: ACCESS_TTL_S, ...(refresh ? { refresh_token: refresh } : {}), scope: perms.join(' ') }
+  }
+
+  #grantUserActive(grantId: string): boolean {
+    const r = this.db.prepare('SELECT g.project_id, u.id, u.status, u.is_instance_admin FROM oauth_grants g JOIN users u ON u.id = g.user_id WHERE g.id = ?').get(grantId) as Row | undefined
+    if (!r || r.status !== 'active') return false
+    if (!r.project_id) return true // WS-O: multi-project grants follow the user's memberships at use time
+    return !!r.is_instance_admin || !!this.app.admin.membership(r.project_id, r.id)
+  }
+
+  /** RFC 7009: always 200; revoking either token revokes the whole grant. */
+  revoke(p: Record<string, string | undefined>, authorization?: string) {
+    const client = this.#authenticateClient(p, authorization)
+    if (!p.token) throw new OAuthError(400, 'invalid_request', 'token is required')
+    const row = this.db.prepare('SELECT o.grant_id, g.client_id FROM oauth_tokens o JOIN oauth_grants g ON g.id = o.grant_id WHERE o.token_hash = ?').get(sha256(p.token)) as Row | undefined
+    if (row && row.client_id === client.id) this.revokeGrant(row.grant_id)
+  }
+
+  /** Deleting the backing API token cascades to the grant and all its tokens. */
+  revokeGrant(grantId: string) {
+    this.db.prepare('DELETE FROM api_tokens WHERE id = (SELECT api_token_id FROM oauth_grants WHERE id = ?)').run(grantId)
+    this.db.prepare('DELETE FROM personal_tokens WHERE id = (SELECT personal_token_id FROM oauth_grants WHERE id = ?)').run(grantId) // WS-O
+  }
+
+  /**
+   * TES-597: every OAuth connection a person approved ends (account recovery): each grant with its access and refresh
+   * tokens, and the authorization codes not yet exchanged (a code issued a minute ago would otherwise become a new grant).
+   * Returns the number of grants revoked.
+   */
+  revokeUser(userId: string): number {
+    const grants = this.db.prepare('SELECT id FROM oauth_grants WHERE user_id = ?').all(userId) as Row[]
+    for (const g of grants) this.revokeGrant(g.id)
+    this.db.prepare('DELETE FROM oauth_codes WHERE user_id = ? AND used_at IS NULL').run(userId)
+    return grants.length
+  }
+
+  // ------------------------------------------------------------------ resource server side
+  /**
+   * Resolve an OAuth access token to its scoped API token, or undefined. Permissions are intersected with the approving
+   * user's current role, so demoting or removing the user narrows or ends the grant immediately.
+   */
+  resolveAccessToken(secret: string): ApiToken | undefined {
+    if (!secret.startsWith('tso_') || secret.startsWith('tso_grant_')) return
+    const r = this.db.prepare(`SELECT o.expires_at AS access_expires, g.id AS grant_id, g.user_id, g.last_used_at AS grant_used, t.id AS token_id
+      FROM oauth_tokens o JOIN oauth_grants g ON g.id = o.grant_id JOIN api_tokens t ON t.id = g.api_token_id
+      WHERE o.token_hash = ? AND o.kind = 'access'`).get(sha256(secret)) as Row | undefined
+    if (!r || r.access_expires < nowIso()) return
+    const token = this.app.admin.tokens(this.#projectOfToken(r.token_id)).find((t) => t.id === r.token_id)
+    if (!token) return
+    const effective = this.effectiveToken(token, r.user_id)
+    if (!effective) return
+    if (!r.grant_used || Date.now() - Date.parse(r.grant_used) > 60e3) {
+      const now = nowIso()
+      runDeferred(this.db, 'UPDATE oauth_grants SET last_used_at = ? WHERE id = ?', now, r.grant_id) // WS-X: write-behind
+      runDeferred(this.db, 'UPDATE api_tokens SET last_used_at = ? WHERE id = ?', now, token.id)
+      this.app.admin.forgetTokenRow(token.projectId) // TES-680: the token list holds the row
+    }
+    return effective
+  }
+
+  /**
+   * A token as it may act now: unchanged for plain API tokens; for tokens backing an OAuth grant, intersected with the
+   * approving user's current access (undefined when that user is disabled or left the project).
+   */
+  effectiveToken(token: ApiToken, grantUserId?: string): ApiToken | undefined {
+    const userId = grantUserId ?? (this.db.prepare('SELECT user_id FROM oauth_grants WHERE api_token_id = ?').get(token.id) as Row | undefined)?.user_id
+    if (!userId) return token
+    const user = this.app.admin.userById(userId)
+    if (!user || user.status !== 'active') return
+    // WS-B: intersect with the user's effective access (custom roles: permissions, datasets, type scope).
+    const access = this.app.identity.userAccess(token.projectId, user)
+    if (!access) return
+    const allowed = access.perms
+    // The token's permissions (its role's, which resolveAccess prefers over the list) intersected with the user's now. The
+    // role stays only while nothing was taken away, or a demoted user's grant kept the role's permissions.
+    const own = expand(token.role ? tokenRolePermissions(token.role) : token.permissions)
+    const permissions = [...own].filter((p) => allowed.has(p))
+    const role = token.role && permissions.length === own.size ? token.role : null
+    return { ...token, role, permissions, datasets: intersectScope(token.datasets, access.datasets),
+      // C15: the token's own scope (its private-content grants) and the user's, both apply.
+      userTypes: access.types }
+  }
+
+  /**
+   * WS-O: the principal behind an OAuth access token: a project token principal (one-project grants, as before) or a
+   * personal principal (multi-project grants), which /mcp turns into per-project access intersected with the user's.
+   */
+  /**
+   * TES-344: the RFC 8707 resource an OAuth access token was issued for (`${publicUrl}/mcp` or `${publicUrl}/v1`), or
+   * null for unknown or expired tokens. The HTTP API accepts only tokens of the API resource.
+   */
+  accessTokenResource(secret: string): string | null {
+    if (!secret.startsWith('tso_') || secret.startsWith('tso_grant_')) return null
+    const r = this.db.prepare(`SELECT g.resource, o.expires_at FROM oauth_tokens o JOIN oauth_grants g ON g.id = o.grant_id WHERE o.token_hash = ? AND o.kind = 'access'`).get(sha256(secret)) as Row | undefined
+    return r && r.expires_at >= nowIso() ? r.resource ?? this.resource : null
+  }
+
+  resolvePrincipal(secret: string): Principal | undefined {
+    const token = this.resolveAccessToken(secret)
+    if (token) return { kind: 'token', token }
+    if (!secret.startsWith('tso_') || secret.startsWith('tso_grant_')) return
+    const r = this.db.prepare(`SELECT o.expires_at AS access_expires, g.id AS grant_id, g.user_id, g.last_used_at AS grant_used, g.personal_token_id, c.name AS client_name
+      FROM oauth_tokens o JOIN oauth_grants g ON g.id = o.grant_id JOIN oauth_clients c ON c.id = g.client_id
+      WHERE o.token_hash = ? AND o.kind = 'access' AND g.personal_token_id IS NOT NULL`).get(sha256(secret)) as Row | undefined
+    if (!r || r.access_expires < nowIso()) return
+    const credential = agentsCredentials(this.app).personal(r.personal_token_id)
+    const user = this.app.admin.userById(r.user_id)
+    if (!credential || !user || user.status !== 'active') return
+    if (!r.grant_used || Date.now() - Date.parse(r.grant_used) > 60e3) {
+      runDeferred(this.db, 'UPDATE oauth_grants SET last_used_at = ? WHERE id = ?', nowIso(), r.grant_id) // WS-X: write-behind
+      agentsCredentials(this.app).touchPersonal(credential.id)
+    }
+    return { kind: 'personal', user, credential, client: r.client_name }
+  }
+
+  /** WS-O: every OAuth grant a user approved (Account → Connections), one-project and multi-project alike. */
+  userGrants(userId: string) {
+    return (this.db.prepare(`SELECT g.*, c.name AS client_name, c.source, c.client_uri, c.logo_uri, p.name AS project_name, p.organization_id AS project_organization,
+        COALESCE(t.permissions, pt.permissions) AS permissions, COALESCE(t.datasets, pt.datasets) AS datasets
+      FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id LEFT JOIN projects p ON p.id = g.project_id
+      LEFT JOIN api_tokens t ON t.id = g.api_token_id LEFT JOIN personal_tokens pt ON pt.id = g.personal_token_id
+      WHERE g.user_id = ? ORDER BY g.created_at DESC`).all(userId) as Row[]).map((r) => ({
+      id: r.id, client: { id: r.client_id, name: r.client_name, source: r.source, clientUri: r.client_uri, logoUri: r.logo_uri },
+      // TES-446: a user-level grant's organizations are those of its personal credential (tokens[] of GET /v1/auth/agent-access).
+      scope: r.project_id ? { kind: 'project' as const, projectId: r.project_id, projectName: r.project_name, organizationId: r.project_organization ?? null } : { kind: 'user' as const },
+      tokenId: r.api_token_id ?? null, personalTokenId: r.personal_token_id ?? null,
+      permissions: JSON.parse(r.permissions ?? '[]'), datasets: r.datasets ? JSON.parse(r.datasets) : null, createdAt: r.created_at, lastUsedAt: r.last_used_at ?? null,
+    }))
+  }
+
+  /** WS-O: OAuth client name behind a personal (multi-project) credential. */
+  clientNameForPersonal(personalTokenId: string): string | undefined {
+    const r = this.db.prepare('SELECT c.name FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id WHERE g.personal_token_id = ?').get(personalTokenId) as Row | undefined
+    return r?.name
+  }
+
+  #projectOfToken(tokenId: string): string {
+    return (this.db.prepare('SELECT project_id FROM api_tokens WHERE id = ?').get(tokenId) as Row).project_id
+  }
+
+  /** TES-446: the one-project grants in an organization's projects (Organization settings › Tokens & connections). */
+  organizationProjectGrants(organizationId: string) {
+    return (this.db.prepare(`SELECT g.*, c.name AS client_name, u.email, u.name AS user_name, p.name AS project_name, t.permissions
+      FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id JOIN users u ON u.id = g.user_id JOIN projects p ON p.id = g.project_id JOIN api_tokens t ON t.id = g.api_token_id
+      WHERE p.organization_id = ? ORDER BY g.created_at DESC`).all(organizationId) as Row[]).map((r) => ({
+      id: r.id, client: r.client_name as string, user: { id: r.user_id as string, email: r.email as string, name: (r.user_name ?? null) as string | null },
+      project: { id: r.project_id as string, name: r.project_name as string }, permissions: JSON.parse(r.permissions) as Permission[], createdAt: r.created_at as string, lastUsedAt: (r.last_used_at ?? null) as string | null,
+    }))
+  }
+
+  /** Connected apps of a project (Settings › API › Connections). */
+  grants(projectId: string) {
+    return (this.db.prepare(`SELECT g.*, c.name AS client_name, c.source, c.client_uri, c.logo_uri, u.email, u.name AS user_name, t.permissions, t.datasets, t.rate_limit, t.types
+      FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id JOIN users u ON u.id = g.user_id JOIN api_tokens t ON t.id = g.api_token_id
+      WHERE g.project_id = ? ORDER BY g.created_at DESC`).all(projectId) as Row[]).map((r) => ({
+      id: r.id, tokenId: r.api_token_id, client: { id: r.client_id, name: r.client_name, source: r.source, clientUri: r.client_uri, logoUri: r.logo_uri },
+      user: { id: r.user_id, email: r.email, name: r.user_name }, permissions: JSON.parse(r.permissions), datasets: r.datasets ? JSON.parse(r.datasets) : null,
+      rateLimit: r.rate_limit ?? null, types: typesFromJson(r.types, TOKEN_TYPES), createdAt: r.created_at, lastUsedAt: r.last_used_at ?? null,
+    }))
+  }
+
+  grantProject(grantId: string): { projectId: string | null; userId: string } | undefined {
+    const r = this.db.prepare('SELECT project_id, user_id FROM oauth_grants WHERE id = ?').get(grantId) as Row | undefined
+    return r && { projectId: r.project_id ?? null, userId: r.user_id }
+  }
+
+  /** OAuth client name behind an API token (for agent tags), if it is an OAuth grant. */
+  clientNameForToken(tokenId: string): string | undefined {
+    // WS-X: asked several times per MCP call; cached until a grant or client changes (src/store/read-cache.ts).
+    return readCache(this.db).get(`oauthClient:${tokenId}`, () => (stmt(this.db, 'SELECT c.name FROM oauth_grants g JOIN oauth_clients c ON c.id = g.client_id WHERE g.api_token_id = ?').get(tokenId) as Row | undefined)?.name as string | undefined)
+  }
+}

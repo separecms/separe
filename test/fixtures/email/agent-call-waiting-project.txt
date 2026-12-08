@@ -1,0 +1,16 @@
+subject: Approval waiting: Publish · Demo site
+tag: tasks.approval.agent
+to: a@example.com
+
+An agent waits for your approval
+
+Claude Code · Laptop asked to run “Publish” in Demo site. Its connection asks a person before changes like this, so nothing has happened yet.
+
+Decide by 2026-12-10 10:00 UTC. After that the request expires and the agent has to ask again.
+
+Open Tasks: https://cms.example.com/admin/p/p1/production/tasks?tab=requests
+
+--
+You receive this because you may decide this request in Demo site.
+Turn off approval emails: https://cms.example.com/admin/account/notifications
+Acme Ltd · 1 Main Street · Bratislava

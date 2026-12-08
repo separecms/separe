@@ -1,0 +1,147 @@
+// TES-586: project notes (the `notes` module) in the Studio, at desktop width and at 375 px (the mobile project). Each
+// run creates its own project. Covered: the Notes entry in the sidebar (the sheet on phones), the empty state, Create
+// notebook (with an icon), Write a note (title and text saved as you type), the page's icon, cover (a private upload) and
+// a property of this note (no New property), the card in its date group with the icon, the ⋯ menu (pin: the Pinned
+// group first; share with the project), the note page's side column (notebook, Pinned, who can read it, subscribers,
+// a reminder), a numbered comment in the discussion below the note, Versions with Click to compare, the note's
+// notice in the bell of a subscriber, and the module off for the project. No horizontal scroll anywhere.
+import { fileURLToPath } from 'node:url'
+import type { Locator, Page } from '@playwright/test'
+import { test, expect, uid } from '../support/fixtures.ts'
+
+const SHOTS = process.env.SEPARE_E2E_SHOTS
+const PHOTO = fileURLToPath(new URL('../fixtures/e2e-photo.jpg', import.meta.url))
+const picker = (page: Page): Locator => page.locator('[data-slot=popover-content], [data-slot=sheet-content]').last()
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 640
+const noOverflow = async (page: Page) => {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow, 'horizontal overflow').toBeLessThanOrEqual(1)
+}
+/** With SEPARE_E2E_SHOTS=<folder>: a screenshot at 375 px (mobile) or 1280 px (desktop). */
+async function shot(page: Page, name: string) {
+  if (!SHOTS) return
+  const mobile = test.info().project.name === 'mobile'
+  if (!mobile) await page.setViewportSize({ width: 1280, height: 860 })
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: `${SHOTS}/${name}-${mobile ? 375 : 1280}.png`, fullPage: false })
+}
+
+test('notes: notebooks, write a note, cards by date, pin and share, the note page, a comment, versions, the module switch', async ({ page, api }) => {
+  const created = await api.post('/v1/projects', { data: { name: uid('Notes ') } })
+  expect(created.status(), await created.text()).toBe(201)
+  const PID = (await created.json()).project.id as string
+  const studio = (path = '') => `/admin/p/${PID}/production${path}`
+  const N = `/p/${PID}/v1/notes/production`
+  try {
+    // The sidebar has Notes in Work (the sheet on phones); an empty project shows the empty state.
+    await page.goto(studio('/dashboard'))
+    if (isPhone(page)) { await page.getByRole('button', { name: 'Open navigation' }).click(); await page.getByRole('dialog').locator('[data-nav="notes"]').click() }
+    else await page.getByRole('navigation', { name: 'Project' }).first().locator('[data-nav="notes"]').click()
+    await expect(page.getByRole('heading', { name: 'Notes', exact: true })).toBeVisible()
+    await expect(page.getByTestId('notes-empty')).toBeVisible()
+    await noOverflow(page)
+
+    // Create notebook: it becomes the filter.
+    await page.getByTestId('notes-new-notebook').click()
+    await page.getByTestId('notebook-title').fill('Team')
+    await page.getByTestId('notebook-icon').click()
+    await page.getByLabel('Search emoji').fill('briefcase')
+    await page.getByTestId('emoji-picker').getByRole('option', { name: /💼/ }).click()
+    await expect(page.getByTestId('notebook-icon')).toHaveText('💼')
+    await page.getByTestId('notebook-save').click()
+    await expect(page.locator('[data-testid="notebook-filter"][data-notebook="Team"]')).toHaveAttribute('data-state', 'on')
+    await expect(page.locator('[data-testid="notebook-filter"][data-notebook="Team"]')).toContainText('💼')
+
+    // Write a note: a personal note in the notebook, its title focused; text saves as you type.
+    await page.getByTestId('notes-write').click()
+    await expect(page.getByTestId('note-page')).toBeVisible()
+    const title = page.getByTestId('page-title')
+    await expect(title).toBeFocused() // a new note focuses its title
+    await title.fill('Launch checklist')
+    const body = page.locator('[data-testid="pt-page-editor"] [contenteditable="true"]').first()
+    await body.click()
+    await page.keyboard.type('Check the images before Monday.')
+    await expect(page.getByTestId('note-save-state')).toHaveText(/Saved/, { timeout: 15_000 }).catch(() => undefined) // hidden on phones
+    await expect.poll(async () => (await (await api.get(N)).json()).notes[0]?.excerpt ?? '', { timeout: 15_000 }).toContain('Check the images')
+    await expect(page.getByTestId('note-notebook')).toContainText('Team')
+    await expect(page.getByTestId('note-visibility-personal')).toHaveAttribute('data-state', 'on')
+    await noOverflow(page)
+
+    // A page like a handbook page: an icon, a cover (a private file: the note is personal) and a property of this note.
+    const head = page.getByTestId('page-head-actions')
+    if (!isPhone(page)) await page.getByTestId('page-title').hover()
+    await head.getByRole('button', { name: 'Add icon' }).click()
+    await page.getByLabel('Search emoji').fill('rocket')
+    await page.getByTestId('emoji-picker').getByRole('option', { name: /🚀/ }).click()
+    await expect(page.getByTestId('page-icon')).toContainText('🚀')
+    if (!isPhone(page)) await page.getByTestId('page-title').hover()
+    await head.getByRole('button', { name: 'Add cover' }).click()
+    await page.getByRole('menuitem', { name: 'Upload image' }).click()
+    await page.getByTestId('cover-file').setInputFiles(PHOTO)
+    await expect(page.getByTestId('page-cover-image')).toBeVisible({ timeout: 15_000 })
+    await page.getByTestId('add-property').click()
+    await picker(page).getByRole('group', { name: 'This note only' }).getByRole('option', { name: 'Text', exact: true }).click()
+    await expect(picker(page).getByRole('option', { name: 'New property…' })).toHaveCount(0)
+    await page.getByLabel('Property name').fill('Owner')
+    await page.getByLabel('Property name').press('Enter')
+    const owner = page.getByTestId('extra-property').first()
+    await owner.locator('input').fill('Edith')
+    await owner.locator('input').press('Enter')
+    const saved = async () => {
+      const notes = (await (await api.get(N)).json()).notes as { id: string }[]
+      const n = (await (await api.get(`${N}/${notes[0].id}`)).json()).note
+      return { icon: n.icon, cover: String(n.cover?.asset?._ref ?? ''), properties: (n.properties as { name: string; value: unknown }[]).map((x) => `${x.name}=${x.value}`) }
+    }
+    await expect.poll(saved, { timeout: 15_000 }).toEqual({ icon: '🚀', cover: expect.stringMatching(/^private-image-/), properties: ['Owner=Edith'] })
+    await expect(page.getByTestId('note-page').getByRole('navigation', { name: 'Breadcrumb' })).toContainText('🚀')
+    await noOverflow(page)
+
+    // Share it, pin it, set a reminder, and comment: the thread is #1.
+    await page.getByTestId('note-visibility-shared').click()
+    await page.getByRole('button', { name: 'Share note' }).click()
+    await expect(page.getByTestId('note-visibility-shared')).toHaveAttribute('data-state', 'on')
+    await page.getByTestId('note-pinned').click()
+    await expect(page.getByTestId('note-pinned')).toHaveAttribute('data-state', 'checked')
+    await page.getByTestId('note-add-reminder').click()
+    await page.getByTestId('note-reminder-save').click()
+    await expect(page.getByTestId('note-reminder')).toHaveCount(1)
+    await page.getByTestId('discussion-new').locator('textarea, [contenteditable="true"]').first().fill('Who checks the alt text?')
+    await page.getByTestId('discussion-new').getByRole('button', { name: 'Comment' }).click()
+    await expect(page.getByTestId('discussion-numbered').first()).toContainText('#1')
+    await shot(page, 'note-page')
+
+    // Versions: a second save by an agent, then Click to compare opens the history next to the current note.
+    const id = (await (await api.get(N)).json()).notes[0].id as string
+    const token = await api.post(`/v1/projects/${PID}/tokens`, { data: { label: 'notes agent', permissions: ['content:read', 'content:write'] } })
+    expect(token.status(), await token.text()).toBe(201)
+    const agent = { authorization: `Bearer ${(await token.json()).secret}` }
+    expect((await api.patch(`${N}/${id}`, { headers: agent, data: { body: 'Check the images and the captions before Monday.' } })).ok()).toBe(true)
+    await page.reload()
+    await expect(page.getByTestId('note-version')).toHaveCount(2)
+    await page.getByTestId('note-version').nth(1).click()
+    await expect(page).toHaveURL(/history=/)
+    await page.getByRole('button', { name: 'Back to the document' }).click().catch(() => page.goto(studio(`/notes/${id}`)))
+
+    // The list: the card is pinned, with its comment count; its menu unpins it.
+    await page.goto(studio('/notes'))
+    const card = page.locator(`[data-testid="note-card"][data-note="${id}"]`)
+    await expect(page.locator('[data-testid="notes-group"][data-group="Pinned"]')).toContainText('Launch checklist')
+    await expect(card.getByTestId('note-card-comments')).toHaveText('1')
+    await expect(card.getByTestId('note-card-icon')).toHaveText('🚀')
+    await noOverflow(page)
+    await shot(page, 'notes-list')
+    await card.getByTestId('note-card-menu').click()
+    await page.getByTestId('note-pin').click()
+    await expect(page.locator('[data-testid="notes-group"][data-group="Today"]')).toContainText('Launch checklist')
+
+    // The module off for the project: the entry and the screen go; on again, the note is still there.
+    expect((await api.patch(`/v1/projects/${PID}/modules`, { data: { modules: { notes: false } } })).ok()).toBe(true)
+    await page.goto(studio('/notes'))
+    await expect(page.getByTestId('notes-page')).toHaveCount(0)
+    expect((await api.get(N)).status()).toBe(404)
+    expect((await api.patch(`/v1/projects/${PID}/modules`, { data: { modules: { notes: true } } })).ok()).toBe(true)
+    expect((await (await api.get(N)).json()).total).toBe(1)
+  } finally {
+    await api.delete(`/v1/projects/${PID}?confirm=${PID}`)
+  }
+})

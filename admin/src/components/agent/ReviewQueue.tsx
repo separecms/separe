@@ -1,0 +1,101 @@
+// Agent drafts waiting for review (approve = publish, reject = discard). 0.17 (WS-C): a section of Tasks; the data
+// comes from the Tasks queue (kind draft_review).
+import { useState } from 'react'
+import { Link } from 'react-router'
+import { useQueryClient, type UseQueryResult } from '@tanstack/react-query'
+import { Bot, Check, CircleAlert, FilePen, Inbox, Loader2, RefreshCw, UserRound, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { useProject } from '@/lib/project'
+import { agentApi, agentKeys, agentLabel, type ReviewItem } from '@/lib/agent'
+import { qk } from '@/lib/queries'
+import { taskKeys } from '@/lib/tasks'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { EmptyState, ErrorState, StatusBadge } from '@/components/app/common'
+import { confirmDialog } from '@/components/app/confirm'
+import { cn } from '@/lib/utils'
+import { toastError } from '@/lib/toast'
+import { TimeAgo } from '@/components/app/TimeAgo'
+
+export function ReviewQueue({ q }: { q: UseQueryResult<ReviewItem[]> }) {
+  const p = useProject()
+  const qc = useQueryClient()
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [busy, setBusy] = useState<string | null>(null)
+  const items = q.data ?? []
+  const canPublish = p.can('content:publish')
+  const canWrite = p.can('content:write')
+  const ids = [...selected].filter((id) => items.some((i) => i.id === id))
+  const act = async (kind: 'approve' | 'reject', list: string[]) => {
+    if (!list.length) return
+    if (kind === 'reject' && !(await confirmDialog({ title: `Reject ${list.length} proposal${list.length === 1 ? '' : 's'}?`, description: 'The drafts are discarded. Documents that were never published disappear; history keeps a copy.', confirmLabel: 'Reject', destructive: true }))) return
+    setBusy(kind + list.join())
+    try {
+      const r = await agentApi(p.papi).review(p.ds, kind === 'approve' ? { approve: list } : { reject: list })
+      qc.setQueryData(agentKeys.reviews(p.pid, p.ds), r.items)
+      const failed = r.results.filter((x) => !x.ok)
+      const ok = r.results.length - failed.length
+      if (ok) toast.success(`${kind === 'approve' ? 'Published' : 'Rejected'} ${ok} document${ok === 1 ? '' : 's'}`)
+      for (const f of failed) toast.error(`${f.id}: ${f.error?.message ?? 'failed'}`)
+      setSelected(new Set())
+      qc.invalidateQueries({ queryKey: ['docs', p.pid, p.ds] })
+      qc.invalidateQueries({ queryKey: qk.overview(p.pid, p.ds) })
+      qc.invalidateQueries({ queryKey: ['activity', p.pid] }) // 0.34: the activity log
+      qc.invalidateQueries({ queryKey: taskKeys.all(p.pid) })
+    } catch (e) { toastError(e) } finally { setBusy(null) }
+  }
+  if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
+  if (q.isLoading) return <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}</div>
+  if (!items.length) return (
+    <EmptyState icon={Inbox} title="Nothing to review" variant="card">
+      When an agent creates or edits a draft through MCP or the API, it shows up here for a person to approve or reject.
+    </EmptyState>
+  )
+  const all = ids.length === items.length
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-2 px-3 text-sm text-muted-foreground"><Checkbox checked={all ? true : ids.length ? 'indeterminate' : false} onCheckedChange={(v) => setSelected(v === true ? new Set(items.map((i) => i.id)) : new Set())} aria-label="Select all" />{ids.length ? `${ids.length} selected` : `${items.length} proposal${items.length === 1 ? '' : 's'}`}</label>
+        <div className="flex-1" />
+        <Button variant="ghost" size="sm" onClick={() => q.refetch()} disabled={q.isFetching}><RefreshCw className={cn(q.isFetching && 'animate-spin')} />Refresh</Button>
+        {ids.length > 0 && <>
+          <Button variant="outline" size="sm" disabled={!canWrite || !!busy} onClick={() => act('reject', ids)}><X />Reject</Button>
+          <Button size="sm" disabled={!canPublish || !!busy} onClick={() => act('approve', ids)}><Check />Approve & publish</Button>
+        </>}
+      </div>
+      <ul className="divide-y overflow-hidden rounded-xl border">
+        {items.map((it) => (
+          <li key={it.id} className={cn('flex flex-wrap items-start gap-3 p-3 sm:flex-nowrap sm:items-center', selected.has(it.id) && 'bg-muted/40')}>{/* TES-730: on a phone the checkbox sits on the title's line and the title wraps */}
+            <Checkbox className="max-sm:mt-0.5" checked={selected.has(it.id)} onCheckedChange={(v) => setSelected((s) => { const n = new Set(s); if (v === true) n.add(it.id); else n.delete(it.id); return n })} aria-label={`Select ${it.title || it.id}`} />
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <Link to={p.to('content', it.type, it.id)} className="font-medium [overflow-wrap:anywhere] hover:underline sm:truncate">{it.title || <span className="text-muted-foreground italic">Untitled</span>}</Link>
+                <StatusBadge status={it.status} compact />
+                <Badge variant="outline" className="h-5 shrink-0 px-1.5 text-[10px] font-normal">{it.typeTitle}</Badge>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                <span className="flex items-center gap-1"><Bot className="size-3" />{agentLabel(it.agent, it.proposedBy)}</span>
+                <TimeAgo date={it.updatedAt} />
+                {it.edits > 1 && <span>{it.edits} edits</span>}
+                {it.humanEdited && <span className="flex items-center gap-1"><UserRound className="size-3" />edited by a person</span>}
+                {it.changedFields.length > 0 && <span className="truncate">{it.status === 'changed' ? 'Changed' : 'Fields'}: {it.changedFields.slice(0, 5).join(', ')}{it.changedFields.length > 5 ? ` +${it.changedFields.length - 5}` : ''}</span>}
+                {it.errors > 0 && <span className="flex items-center gap-1 text-destructive"><CircleAlert className="size-3" />{it.errors} error{it.errors === 1 ? '' : 's'}</span>}
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5 max-sm:w-full max-sm:justify-end">
+              <Button variant="ghost" size="sm" asChild><Link to={p.to('content', it.type, it.id)}><FilePen />Open</Link></Button>
+              <Button variant="outline" size="sm" disabled={!canWrite || !!busy} onClick={() => act('reject', [it.id])}>{busy === 'reject' + it.id ? <Loader2 className="animate-spin" /> : <X />}Reject</Button>
+              <Tooltip><TooltipTrigger asChild><span tabIndex={it.errors || !canPublish ? 0 : -1}>
+                <Button size="sm" disabled={!canPublish || it.errors > 0 || !!busy} onClick={() => act('approve', [it.id])}>{busy === 'approve' + it.id ? <Loader2 className="animate-spin" /> : <Check />}Approve</Button>
+              </span></TooltipTrigger><TooltipContent>{!canPublish ? 'Publishing needs content:publish' : it.errors ? 'Fix the validation errors first' : 'Publish this draft'}</TooltipContent></Tooltip>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+

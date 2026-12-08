@@ -1,0 +1,415 @@
+---
+updated: 2026-12-08
+---
+
+# HTTP API: organizations and dashboards
+
+Organizations with their members, projects, tokens, usage and transfers, and the dashboards.
+Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../http-api.md) page.
+
+**On this page**
+
+- [Organizations](#organizations)
+- [Approvals outside projects](#approvals-outside-projects)
+- [Dashboards](#dashboards)
+
+## Organizations
+
+An organization groups projects and members; every project belongs to one. Guide: [Organizations](../../guides/organizations.md). Roles: [Permissions: organizations](../permissions.md#organizations).
+
+These routes accept a session (**S**) or an organization token (**O**, its own organization only).
+
+- Project tokens, and callers who cannot see an organization, get `404 organization_not_found` on every route of it, whether it exists or not.
+- Writes in a suspended organization answer `423 organization_suspended`, except for the superadmin. Revoking invitations and organization tokens still works.
+- Write routes refuse agent credentials whose permissions do not include `admin` (`403 forbidden`).
+- An agent connection limited to some projects of the organization gets the data of those projects only. Routes that cover the whole organization answer it `403 limited_to_projects` ([Organizations: a connection limited to some projects](../../guides/organizations.md#a-connection-limited-to-some-projects)).
+- Agents reach these routes through MCP: `list_organizations`, the [`organizations` toolset](../mcp-tools/instance.md#organizations), and `call_api` for the project's organization.
+
+In the **Who** column, "superadmin" is an instance admin, and "member" means anyone who can see the organization.
+
+| Method | Path | Who | Description |
+|---|---|---|---|
+| GET | `/v1/organizations` | signed in | `{ organizations: [{ id, name, slug, role, member, projectCount, memberCount, suspended }] }`. |
+| POST | `/v1/organizations` | superadmin (session, or an instance-scope agent credential) | `{ name, slug?, administratorEmail?, quotas?, settings? }` → `201 { organization, administrator, invitation, inviteUrl? }`. |
+| GET | `/v1/organizations/:oid` | member | `{ organization, role, superadmin, usage, modules }`. `usage` is the organization's [usage](#usage-and-quotas); `modules` is every optional module with `enabled` and `source`. |
+| PATCH | `/v1/organizations/:oid` | developer (`name`); administrator (`settings`); superadmin (`slug`, `quotas`, `suspended`) | `{ name?, slug?, settings?, quotas?, suspended? }` → `{ organization }`. |
+| DELETE | `/v1/organizations/:oid` | superadmin (a person) | `204`. Only an organization without projects: `409 organization_not_empty` (`details.projects`). |
+| GET | `/v1/organizations/:oid/members` | member | `{ members: [{ userId, email, name, role, status, joinedAt }], invitations, visibility }`. |
+| POST | `/v1/organizations/:oid/members` | administrator | `{ email, role? }` (default `member`), or `{ emails, role?, projectIds?, projectRole?, dryRun? }` for [several people](projects.md#bulk-invitations). |
+| PATCH | `/v1/organizations/:oid/members` | administrator | `{ userIds, projectIds, role \| remove, dryRun? }`: one role in some or all projects ([Bulk member changes](projects.md#bulk-member-changes)). |
+| PATCH | `/v1/organizations/:oid/members/:userId` | administrator | `{ role }` → `{ member }`. |
+| DELETE | `/v1/organizations/:oid/members/:userId` | administrator, or the member themselves (leave) | `204`. Also removes the person's memberships in the organization's projects. |
+| POST | `/v1/organizations/:oid/invitations/:id/resend` | administrator | A new link; the old one stops working → `{ invitation, emailSent, emailError?, inviteUrl? }`. |
+| DELETE | `/v1/organizations/:oid/invitations/:id` | administrator | `204`. Revokes a pending invitation; `409 invitation_closed` otherwise. |
+| GET | `/v1/organizations/:oid/projects?archived=` | member | `{ projects: [{ id, name, createdAt, archivedAt, organizationId, role, datasets }] }`. |
+| POST | `/v1/organizations/:oid/projects` | developer, administrator, organization token | `{ name, dataset? }` → `201 { project, hint }`, like [`POST /v1/projects`](projects.md#projects) in this organization. `409 quota_exceeded` (`projects`). |
+| POST | `/v1/projects/:projectId/transfer` | administrator of the project's organization and administrator or developer of the target, or the superadmin | Move the project to another organization. |
+| GET | `/v1/organizations/:oid/tokens` | administrator | `{ tokens: [{ id, organizationId, label, role, prefix, createdBy, createdByEmail, createdAt, expiresAt, lastUsedAt, agentPolicy, policySummary, rateLimit }], roles }`. |
+| POST | `/v1/organizations/:oid/tokens` | administrator (a person) | `{ label?, role?, expiresInDays?, policy?, rateLimit? }` → `201 { token, secret, mcp }`. |
+| PATCH | `/v1/organizations/:oid/tokens/:id` | administrator (a person) | `{ policy?, rateLimit? }` → `{ token }`: set the token's agent policy and/or rate limit, `null` removes either; a key left out keeps its value. Any other field: `400 bad_request`. Agents: `403 human_required`. |
+| DELETE | `/v1/organizations/:oid/tokens/:id` | administrator (a person) | `204`. The token stops working at once. |
+| GET | `/v1/organizations/:oid/agent-connections` | administrator | Every personal agent connection of people that reaches the organization ([Connections](../../guides/organizations.md#connections)). |
+| DELETE | `/v1/organizations/:oid/agent-connections/:id` | administrator | Revoke one in this organization → `{ ok, connection }`. It keeps working in the person's other organizations. `409 already_revoked`. |
+| GET | `/v1/organizations/:oid/overview` | member | The organization home in one read. |
+| PATCH | `/v1/organizations/:oid/modules` | administrator | `{ modules: { "<module>": false } }` → `{ modules, stored }`. |
+| PATCH | `/v1/organizations/:oid/plugins` | administrator | `{ plugins: { "<name>": false } }` → `{ plugins, stored }`. |
+| GET | `/v1/organizations/:oid/roles` | member | `{ roles: [{ id, source, organizationId, name, description, permissions, types, members, projects, invitations }], builtin, permissions }`: the [organization custom roles](../../guides/access-control/members.md#organization-custom-roles). |
+| GET | `/v1/organizations/:oid/roles/:id` | member | `{ role }`; administrators also get `assignments: [{ projectId, projectName, userId, email, name }]`. |
+| POST | `/v1/organizations/:oid/roles` | administrator | `{ name, description?, permissions, types? }` → `201 { role }`. |
+| PATCH | `/v1/organizations/:oid/roles/:id` | administrator | The same fields; a field left out keeps its value → `{ role }`. |
+| DELETE | `/v1/organizations/:oid/roles/:id?reassign=` | administrator | → `{ ok, moved, toViewer, invitations }`. `409 role_in_use` while assigned, unless `reassign` names a replacement. |
+
+The lists (`/v1/organizations`, `…/members`, `…/projects`, `…/tokens`) take `q` and page like every [paged list](../http-api.md#paged-lists).
+
+### The organization
+
+- **GET `/v1/organizations`**: the organizations you can see, with your role: `administrator`, `developer`, `member`, or `null` when you belong only through project memberships.
+  - The superadmin gets every organization with `role: "administrator"`. `member` says whether they are a real member.
+  - An organization token gets its own organization. A project token gets its project's, with `role: null`.
+- **POST `/v1/organizations`**: `slug` defaults to one made from the name. `administratorEmail` adds an existing account as administrator (`administrator`), or invites a new address (`invitation`). Errors: `409 slug_taken`, `409 account_disabled` (the named administrator's account is disabled).
+- **PATCH `/v1/organizations/:oid`**:
+  - `settings` is `{ defaultRole?, personalAgentAccess? }` and merges key by key. The module and plugin switches have their own routes ([Modules and plugins](#modules-and-plugins)).
+  - `personalAgentAccess` (default `true`): `false` turns off every personal agent token and OAuth connection in the organization's projects (`403 personal_agent_access_disabled`). Turning it back on needs a person (`403 human_required` for agents).
+  - `defaultRole` is `developer`, `member` or `none`. `null` resets it to `member`. `administrator` is refused with `400`.
+  - `quotas` is `{ projects?, members?, storageBytes?, apiRequestsPerMonth? }` with whole numbers. `null` for one key removes that limit. `"quotas": null` removes them all.
+  - `suspended: true | false` needs a person. An agent gets `403 human_required`.
+  - `slug`: the superadmin changes it. Slugs are unique on the server, so a taken one would name another organization to its people. Others get `403 forbidden` (`details.required: "instance:admin"`) for any new slug, taken or free, and may send the current one.
+  - Unknown keys: `400 bad_request`. A slug in use: `409 slug_taken` with `details.suggestion`, a free slug.
+- **GET `/v1/organizations/:oid/overview`**:
+
+  ```text
+  { organization, role, superadmin, member, can,
+    projects: { total, active, archived, health, setup, items, partial },
+    members: { count, pendingInvitations }, quotas, usage,
+    activity: { scope, events }, tasks: { open, byProject, items },
+    submissions: { unread, byProject } }
+  ```
+
+  - Each item of `projects.items` has a `status` with `members` (the member count) for the project's admins.
+  - Each part follows the caller's access ([The organization home](../../guides/organizations.md#the-organization-home)).
+  - A connection limited to some projects gets those projects only, `pendingInvitations: null` and `limitedTo` (the project ids).
+
+The organization object of `GET`, `POST` and `PATCH`:
+
+```json
+{
+  "id": "org_default", "name": "Demo organization", "slug": "demo",
+  "createdAt": "…", "updatedAt": "…",
+  "suspended": false, "suspendedAt": null,
+  "quotas": { "projects": 5 },
+  "settings": {
+    "defaultRole": "member", "modules": { "automations": false },
+    "plugins": {}, "personalAgentAccess": true
+  },
+  "projectCount": 1, "memberCount": 1
+}
+```
+
+### Members and invitations
+
+- **GET `/v1/organizations/:oid/members`**:
+  - Administrators get everyone, the pending invitations and `visibility: "all"`.
+  - Developers and members get the people they share a project with, no invitations and `visibility: "shared-projects"`.
+  - A connection limited to some projects gets the members of those projects, no invitations and `visibility: "limited-projects"`.
+- **POST `/v1/organizations/:oid/members`**:
+  - Someone the organization already knows joins at once: someone with an organization role or a membership in one of its projects, or any existing account when the superadmin asks. The answer is `201 { member, invitation: null }`.
+  - Anyone else gets an invitation email, and joins on acceptance. The answer is `201 { member: null, invitation, emailSent, emailError?, inviteUrl? }`.
+  - `inviteUrl` is only returned to people, when no email leaves the server or sending failed. Agents get a `note`.
+  - The role `administrator` needs a person (`403 human_required` for agents).
+  - `dryRun: true` (in the body or `?dryRun=1`) with `email` previews that one address like the [bulk form](projects.md#bulk-invitations), and changes nothing.
+  - Errors: `409 already_member`, `409 account_disabled`, `409 quota_exceeded` (`members`).
+
+- **PATCH `/v1/organizations/:oid/members/:userId`**:
+  - `409 last_administrator` when it would demote the last administrator.
+  - `404` for someone who is not a member.
+  - Granting or removing `administrator` needs a person (`403 human_required` for agents).
+- **DELETE `/v1/organizations/:oid/members/:userId`**: `409 last_administrator`. Removing an administrator needs a person (`403 human_required` for agents).
+  - the person's project memberships in the organization go too, so the rules of project owners apply.
+  - The only owner of a project cannot be removed, nor leave: `409 sole_owner` with `details.projects`. Make someone else owner of those projects first.
+  - Removing someone who owns a project there needs a person (`403 human_required` for agents and organization tokens) who owns those projects or is an instance admin (`403 forbidden` otherwise, with `details.projects`).
+
+### Roles
+
+- **POST, PATCH, DELETE `/v1/organizations/:oid/roles[/:id]`**: organization roles are offered in every project of the organization ([Organization custom roles](../../guides/access-control/members.md#organization-custom-roles)).
+  - `permissions` never include `admin` (`400 bad_request`). There is no dataset scope: `datasets` is refused with `400`.
+  - `types` is a [type scope](../permissions.md#type-scope) by type name. Names are not checked against a schema: a project without the type has nothing of it.
+  - A built-in role name (project or organization) is refused with `400`, a name in use with `409 role_exists`.
+  - `DELETE`: `409 role_in_use` lists `details.projects` (each with its `members`) and `details.invitations`. `?reassign=<built-in role except owner, or another organization role>` moves them first. `400 unknown_role` for an unknown replacement.
+  - `?reassign=admin` needs the superadmin (an owner of every project): `403 forbidden` for an organization administrator.
+  - Members in archived projects are not moved; they fall back to `viewer`. The answer is `{ ok, moved, toViewer, invitations }`.
+  - Activity: `organization.role.created`, `organization.role.updated`, `organization.role.deleted` in the organization's log.
+
+### Projects and transfers
+
+- **GET `/v1/organizations/:oid/projects?archived=`**: every project for administrators and organization tokens, your own projects for everyone else. `archived`: `exclude` (default), `include`, `only`.
+- **POST `/v1/projects/:projectId/transfer`**: moves the project with its content, datasets, assets, members and project tokens. Archived projects can move. The body is `{ organizationId, dryRun? }`, and `?dryRun=1` works too. The answer:
+
+  ```text
+  { dryRun, changed, project: { id, name }, from: { id, name }, to: { id, name },
+    membersJoining: [emails], joinRole,
+    projectTokens: [{ id, label, prefix, role, createdBy, lastUsedAt }],
+    organizationRoleMembers: [{ userId, email, role }], effects: [text] }
+  ```
+
+  - `organizationRoleMembers` are the members with a role of the source organization. They become `viewer`: organization roles stay in their organization.
+  - Members who are not in the target join it with its `settings.defaultRole`. With `none`, they get no role.
+  - `projectTokens` lists the project tokens that keep working after the move. Revoke and recreate any that the source organization's people or agents hold.
+  - Errors: `403 transfer_not_allowed`, `404 not_found` (a project you cannot see), `404 organization_not_found` (a target you cannot see), `400 bad_request` (the same organization, or no `organizationId`), `409 quota_exceeded` (the target's `projects`, `members` or `storageBytes`) and `423 organization_suspended`.
+
+### Tokens and agent connections
+
+- **GET `/v1/organizations/:oid/tokens`**: never the secrets. `agentPolicy` is `{ requireApproval }` or `null`. `rateLimit` is requests per minute, or `null` (unlimited).
+- **POST `/v1/organizations/:oid/tokens`**: the `tsg_` secret is shown once.
+  - `role` is `administrator` or `developer` (the default).
+  - `expiresInDays` is 1–3650, or `null` for never.
+  - `rateLimit` is 1–100000 requests per minute, or `null` for unlimited.
+  - `policy` is an [agent policy](../../guides/organizations.md#require-approval-on-organization-tokens), `{ requireApproval: [tool or group names, or "writes"] }`. Its MCP calls wait in the Tasks of the project they act in. Its HTTP writes get `403 agent_policy_requires_mcp`.
+  - Errors: agents get `403 human_required`. Another role is `400 unknown_role`. An invalid policy is `400 bad_request`.
+- **GET `/v1/organizations/:oid/agent-connections`**:
+
+  ```text
+  { connections: [{ id, kind, user: { id, email, name }, client, label, status,
+      projects, permissions, createdAt, lastUsedAt, expiresAt, revokedAt, revokedBy }],
+    personalAgentAccess }
+  ```
+
+- **DELETE `/v1/organizations/:oid/agent-connections/:id`**: `404 not_found` for a connection that does not reach the organization.
+
+### Modules and plugins
+
+`settings.modules` and `settings.plugins` hold what the organization turns off for its projects, as maps like `{ "automations": false }`. An empty map means the organization follows the server. `PATCH /v1/organizations/:oid` refuses both keys (`400 bad_request`; the hint names the route).
+
+- **PATCH `/v1/organizations/:oid/modules`**: the modules the organization turns off for its projects. An organization only turns things off.
+  - `false` is stored. `true` or `null` removes the entry, so the organization follows the server again.
+  - Turning on a module the server keeps off is accepted and changes nothing.
+  - The answer is `{ modules: [{ name, enabled, source }], stored: { … } }`. `source` is `default`, `instance` or `organization`.
+  - Turning `type_locks` off adds `warnings` that name the projects whose locked types are unlocked by it.
+  - `400 bad_request` for an unknown module, or a body that is not a map. `400 instance_only_module` for a module the server alone decides.
+  - MCP: `update_settings { scope: "organization", section: "modules" }`.
+- **PATCH `/v1/organizations/:oid/plugins`**: the plugins the organization turns off for its projects, with the same body shape and rules.
+  - The answer is `{ plugins: [{ name, title, enabled, source }], stored: { … } }`.
+  - MCP: `update_settings { scope: "organization", section: "plugins" }`.
+
+### Usage and quotas
+
+`GET /v1/organizations/:oid` answers the usage in `usage` and the limits in `organization.quotas`. A missing quota means no limit.
+
+- `storageBytes` counts every stored file: the media library (`assets`) and every [file source](assets.md#other-files): comment attachments (sent and not yet sent), form uploads and files of private documents.
+- A connection limited to some projects gets the usage of those projects: `usage.scope` is `projects`, `apiRequestsThisMonth` is `null` (requests are counted per organization), and the answer has `limitedTo` (the project ids).
+- Past the `projects` or `members` quota, these answer `409 quota_exceeded` with `details: { quota, limit, usage }`: creating projects, adding or inviting members (to the organization, or someone new to one of its projects), and transfers.
+- An upload that would pass `storageBytes` answers the same.
+- Past `apiRequestsPerMonth`, every request to the organization's project routes (`/v1/projects/:projectId/…`, `/p/:projectId/…`, anonymous delivery included) and every MCP project tool call answers `429 quota_exceeded` until the month ends (UTC).
+- Requests that are refused (`401`, `403`, `404`, `429`) do not count. So nobody outside the organization can use up its quota.
+- Invitations are checked against the `members` quota when they are sent, and again when they are accepted.
+- People signed in to the Studio, and the superadmin, are never refused for `apiRequestsPerMonth`. Their requests still count. The `projects` and `members` quotas apply to everyone.
+
+### Example
+
+With an organization token (a session works too; [Auth and sessions](accounts.md#auth-and-sessions) has the CSRF header):
+
+```bash
+# The organizations the token sees
+curl "$SEPARE/v1/organizations" -H "Authorization: Bearer $ORG_TOKEN"
+
+# One organization with its usage and quotas
+curl "$SEPARE/v1/organizations/org_default" -H "Authorization: Bearer $ORG_TOKEN"
+
+# A new project in it
+curl -X POST "$SEPARE/v1/organizations/org_default/projects" \
+  -H "Authorization: Bearer $ORG_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "name": "Spring campaign" }'
+```
+
+## Approvals outside projects
+
+Agent calls that a connection's policy holds and that act on no project: they wait at their organization or at the server ([Approvals outside projects](../../guides/approvals.md#approvals-outside-projects)). A call in a project waits in its Tasks instead ([Tasks](automations-and-webhooks.md#tasks)).
+
+| Method | Path | Who | Description |
+|---|---|---|---|
+| GET | `/v1/organizations/:oid/approvals?status=&limit=` | administrator, superadmin | The organization's queue → `{ approvals, open }`. `status`: `open` (default), `closed` or `all`; `limit` up to 200. |
+| GET | `/v1/organizations/:oid/approvals/:id` | administrator, superadmin | One request → `{ approval }`. The id may carry the `call:` prefix. |
+| POST | `/v1/organizations/:oid/approvals/:id/decide` | administrator, superadmin (a person); the asking agent for `cancel` | `{ decision: "approve" \| "reject" \| "cancel", comment? }` → `{ approval }`. |
+| GET | `/v1/instance/approvals?status=&limit=` | superadmin | The server's queue, the same shape. |
+| GET | `/v1/instance/approvals/:id` | superadmin | One request → `{ approval }`. |
+| POST | `/v1/instance/approvals/:id/decide` | superadmin (a person) | The same body and answer. |
+
+- **The request**:
+
+  ```text
+  { id, scope, organizationId, organization: { id, name }, projectId: null,
+    credential: { kind, id, label }, userId, tool, args, summary, status, result,
+    decidedBy, decidedAt, createdAt, expiresAt, url, preview, canDecide }
+  ```
+  - `status` is `pending`, `approved`, `rejected`, `failed`, `cancelled` or `expired`. Requests expire after 7 days.
+  - `preview` is the one of a project's held call ([Approvals](../../guides/ai-agents.md#approvals)). `args` and `result` have secrets redacted.
+  - `url` is the Studio page where it is decided.
+- **Approve** runs the call as the agent at that moment, with its credential, permissions and policy checked again. A call that fails then is `failed`, with the error in `result.error`; the answer is still `200`.
+- **Who may not**:
+  - signed out: `401`;
+  - an organization member who is not an administrator, or a person with an organization-scoped session on the server queue: `403 forbidden`;
+  - someone outside the organization, or a project token: `404 organization_not_found`;
+  - an instance token or a project token on the server queue: `403 forbidden` (`instance:admin`);
+  - a personal connection limited to some projects: `403 forbidden`.
+- **Agents** (an organization token, a personal agent token, an OAuth connection) see only their own requests here.
+  - They never approve or reject: `403 human_required` (with `details.url`).
+  - They withdraw their own request with `decision: "cancel"`. A person who sends `cancel` gets `403 forbidden`.
+  - A token with an agent policy cannot write over HTTP at all (`403 agent_policy_requires_mcp`). It withdraws over MCP with `decide_approval` ([MCP: approvals outside projects](../mcp-tools/policies.md#approvals-outside-projects)).
+- A request that is not pending answers `409 task_closed`. Another level's request, or an unknown id, answers `404 not_found`.
+- Each decision is in the activity log: `agent_approval.approved`, `agent_approval.failed` or `agent_approval.rejected`, in the organization's activity for an organization request.
+
+## Dashboards
+
+The instance dashboard (All organizations), each organization dashboard and each project dashboard. Every dashboard is role-aware: you get only the widgets your permissions, modules and plugins allow. A dashboard nobody arranged lists every such widget of its scope, the built-in ones in their order and then the plugins' ones. A project admin can arrange the project dashboard ([The project dashboard's definition](#the-project-dashboards-definition)); the organization and instance dashboards are fixed. Guide: [Dashboards](../../guides/dashboards.md). MCP: `get_dashboard`, `get_widget_data`, and `update_settings` with section `dashboard`.
+
+The dashboards:
+
+- **`/v1/dashboards/instance/server`**: the superadmin's (`instance:admin`).
+- **`/v1/dashboards/organization/:organizationId`**: anyone who can see the organization (others get `404 organization_not_found`).
+- **`/v1/dashboards/project/:projectId`**: anyone with access to the project. `?dataset=` picks the dataset widget data is read from (default: the project's default dataset, or the first one a dataset-scoped token may use).
+
+The project firewall applies to every `/v1/dashboards/project/:projectId` route; the organization and instance dashboards follow the instance firewall.
+
+The widgets you see, in order and by section:
+
+```text
+GET /v1/dashboards/:scope/:id
+```
+
+```json
+{
+  "dashboard": { "scope": "project", "id": "p1", "custom": true, "owner": "live", "editable": true, "updatedAt": "2026-12-04T09:00:00.000Z", "updatedBy": "u1" },
+  "sections": [{ "key": "today", "title": "Today", "widgets": [ … ] }],
+  "widgets": [{
+    "key": "recent", "section": "today",
+    "id": "recently-edited", "title": "Recently edited", "itemTitle": null, "description": "…",
+    "category": "editorial", "plugin": null, "width": 4, "repeatable": false, "inDefault": true,
+    "settings": { "limit": 6 },
+    "settingsSchema": { "type": "object", "properties": { … } },
+    "data": true
+  }]
+}
+```
+
+- **`dashboard.custom`**: it has a stored definition; `owner`: `code` (deployed from `separe.config.ts`) or `live` (arranged in the Studio); `editable`: you may arrange it (a project admin, while the owner is `live`).
+- **`sections`**: the sections with their widgets; a dashboard nobody arranged has one section, `main`, without a title.
+- **`key`**: the placed widget's key (the widget id on a dashboard nobody arranged); `itemTitle` is its own heading, or `null`.
+- **`width`**: the columns it takes of a 12-column grid on a desktop (3–12).
+- **`settings`**: the values the card uses: the schema's defaults with the placed widget's settings on top.
+- **`settingsSchema`**: the parameters the widget's data takes (`null` when none).
+- **`data`**: the widget has a data provider of its own.
+
+One widget's data, as its Studio card shows it. `settings` reads it with other values (another period, other types):
+
+```text
+GET /v1/dashboards/:scope/:id/widgets/:widget/data?dataset=&settings={"period":"7d"}
+```
+
+```json
+{
+  "widget": { "id": "activity", … },
+  "settings": { "period": "7d" },
+  "dataset": "production",
+  "data": { "period": "7d", "total": 12, "events": [ … ] }
+}
+```
+
+A widget without data of its own answers `{ "data": { "configuration": { …its settings } } }`.
+
+The Quick links widget answers its links: `{ "data": { "links": [{ "label", "url" }] } }`. They are the widget's `settings.links` in the definition.
+
+The widgets a caller could place on this dashboard, each with its `width`, `repeatable`, `inDefault` and `settingsSchema`:
+
+```text
+GET /v1/dashboards/:scope/:id/catalog
+```
+
+### The project dashboard's definition
+
+A project admin (`admin` on the project) arranges the project dashboard. The definition is stored in the project settings (`settings.dashboard`); a project without one shows the built-in dashboard.
+
+```http
+GET    /v1/dashboards/project/:projectId/definition
+PUT    /v1/dashboards/project/:projectId/definition
+PATCH  /v1/dashboards/project/:projectId/definition
+DELETE /v1/dashboards/project/:projectId/definition?dryRun=1
+```
+
+- **`GET`**: `{ dashboard, definition }`: the stored definition, or the default to start from (`dashboard.custom: false`).
+- **`PUT`**: replaces it. The body is the definition; `dryRun` (in the body or the query) checks it and saves nothing. The answer is `{ dashboard, definition, created }` with the keys filled in. The activity log records `dashboard.updated`.
+- **`PATCH`**: changes named parts on top of the stored definition (or the default). `widgets` changes placed widgets by key: `width`, `title` and `settings` replace theirs, `null` removes a title or the settings, and `null` for a widget removes it. `sections` replaces every section. The result is checked and recorded as `PUT` does; `dryRun` too. An unknown key answers `400 invalid_dashboard` with `details.path` `widgets.<key>`.
+- **`DELETE`**: back to the built-in dashboard: `{ reset }` (`false` when there was nothing to reset). The activity log records `dashboard.reset`.
+
+A widget wider and with another heading, and one removed:
+
+```http
+PATCH /v1/dashboards/project/:projectId/definition
+Content-Type: application/json
+
+{ "widgets": { "posts": { "width": 6, "title": "All posts" }, "note": null } }
+```
+
+A whole definition:
+
+```http
+PUT /v1/dashboards/project/:projectId/definition
+Content-Type: application/json
+
+{
+  "sections": [
+    { "key": "blog", "title": "Blog", "widgets": [
+      { "key": "posts", "widget": "query", "width": 3, "title": "Posts", "settings": { "view": "all-posts", "display": "number" } },
+      { "widget": "text", "width": 9, "settings": { "text": "**This week:** the spring issue." } },
+      { "widget": "view", "width": 12, "settings": { "view": "post-calendar" } },
+      { "widget": "quick-links", "width": 6, "settings": { "links": [{ "label": "Website", "url": "https://example.com" }] } }
+    ] }
+  ]
+}
+```
+
+The rules the server checks:
+
+- **Sections**: 1 to 12; each has `widgets` and may have a `title` (up to 80 characters).
+- **Widgets**: at most 24 in a section and 48 in all. Each has a `widget` id the project knows, a `width` of 3 to 12, and optional `title` and `settings`. A widget that is not `repeatable` is placed once.
+- **Keys**: `key` names a section or a widget (letters, digits and hyphens, up to 40). Keys left out are assigned (`s1`, `w1`).
+- **Settings**: checked against the widget's `settingsSchema` and its own check. A `view` must be a shared saved view of the dataset (`?dataset=`, else the default dataset) that the saving admin can read.
+
+The generic widgets take a saved view, never a query:
+
+- **`view`** `{ view }`: the view in its own layout. Its data is the view's first 20 rows (`{ dataset, view, total, rows, chart?, groups? }`).
+- **`query`** `{ view, display, limit, by }`: `display` is `number` (`total`), `list` or `table` (`rows`, with the view's first four `columns` of text, numbers and dates), or `chart` (`chart`: counts per value of `by`, else the chart view's own field).
+- **`text`** `{ text }`: Markdown, up to 4,000 characters.
+
+The data runs with the viewer's permissions: a viewer who cannot read the view's type gets `400 invalid_widget_settings`, the same as for a view that does not exist.
+
+`PATCH /v1/projects/:projectId` refuses `settings.dashboard` with a hint to these routes. The organization and instance dashboards have no definition (`404 not_found`).
+
+### A dashboard defined in code
+
+The project dashboard can be deployed from the site's `separe.config.ts` with the schema: `dashboard` in the body of [`POST /v1/projects/:projectId/schema/deploy`](schema-and-structure.md) (`separe schema deploy`). Guide: [Dashboards › Define the dashboard in code](../../guides/dashboards.md#define-the-dashboard-in-code).
+
+A deployed dashboard is owned by code (`dashboard.owner: "code"`). `PUT`, `PATCH` and `DELETE …/definition` and MCP `update_settings` answer `409 dashboard_managed_in_code`, dry runs too, with a hint to the ways below.
+
+```http
+GET /v1/dashboards/project/:projectId/definition/code
+PUT /v1/dashboards/project/:projectId/owner
+```
+
+- **`GET …/definition/code`** (`schema:write`): the definition, stored or default, as a `separe.dashboard.ts` module of `defineDashboard` (`text/plain`). `separe schema pull --format dashboard` calls it; agents use `call_api`.
+- **`PUT …/owner`** (`admin`): `{ "owner": "code" | "live", "dryRun"?: true }`. `live` lets project admins arrange the dashboard again; `code` refuses the live writes. The definition stays. The answer is `{ from, owner, changed, dryRun, saved, note }`; the activity log records `dashboard.owner_changed`. `separe schema owner live --dashboard` calls it.
+
+A deploy over a dashboard arranged in the Studio (owner `live` with a stored definition) reports `dashboard_managed_live` in its `dashboard` part unless it has `takeover: true`.
+
+Errors:
+
+- **`404 unknown_dashboard_widget`**: no widget of that id on this dashboard. In a definition, `400` with `details.path`.
+- **`400 invalid_dashboard`**: the definition's shape, a width, a title, a key, or a widget that cannot repeat placed twice (`details.path`).
+- **`403 dashboard_widget_hidden`**: the widget needs a permission, module or plugin you do not have here.
+- **`400 invalid_widget_settings`**: settings outside the widget's schema (`details.issues`; in a definition also `details.path`), or a saved view that is missing, personal or not readable.
+- **`403 forbidden`** on the definition: arranging the dashboard needs `admin` on the project.
+- **`409 dashboard_managed_in_code`**: a write to a dashboard deployed from code ([A dashboard defined in code](#a-dashboard-defined-in-code)).
+- **`400 bad_request`** on `…/owner`: `owner` is not `code` or `live`.
+- **`403 widget_call_read_only`**: a widget's data provider tried to write (it may call `GET` routes only).
+- **`403 forbidden`**: someone else than the superadmin opens the instance dashboard, or the credential cannot use the dataset in `?dataset=`.
+- **`400 bad_request`**: `settings` is not JSON.
+- **`404 not_found`**: an unknown dashboard (the instance dashboard's id is `server`).

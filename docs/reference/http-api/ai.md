@@ -1,0 +1,1016 @@
+---
+updated: 2026-12-08
+---
+
+# HTTP API: agents and AI actions
+
+AI agents and their tokens, AI actions, instructions, runs, the assistant, memory, evals and AI usage.
+Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../http-api.md) page.
+
+**On this page**
+
+- [Agents and AI actions](#agents-and-ai-actions)
+
+## Agents and AI actions
+
+AI actions (`generate`, `transform`, `translate`, `summarize`, `seo`, `altText`) run on the server through a configured LLM provider and write only drafts. Full details: [AI agents](../../guides/ai-agents.md#ai-actions).
+
+AI is the `ai` [module](../../self-hosting/modules.md#ai-ai-on-by-default), on by default. While it is off, `/p/:projectId/v1/agent/action/…`, `/p/:projectId/v1/ai/assistant/…`, `/v1/projects/:projectId/ai…` and `/v1/instance/ai…` answer `404 module_disabled`. `GET /p/:projectId/v1/agent/status` still answers, with `enabled: false` and `reason: "module_disabled"`.
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/p/:projectId/v1/agent/status` | `content:read` | Whether **you** may use AI here now, with provider and model. |
+| POST | `/p/:projectId/v1/agent/action/:dataset` | `content:write` + `ai:use` | Run an AI action. |
+| GET | `/v1/projects/:projectId/agent/tools` | `admin` | Tool catalog (name, title, toolset, group, permission, read-only, destructive, confirm), the toolsets with their titles, tool groups and policy presets, for policy editors. |
+| GET | `/v1/agent/tool-groups` | signed in | The toolsets (`name`, `title`, `description`, `plugin` for a plugin), tool groups and policy presets. |
+| GET | `/v1/auth/agent-access` | S | Your agent tokens, OAuth apps and scopable projects. |
+| POST | `/v1/auth/agent-tokens` | S | Create a personal agent token. |
+| PATCH, DELETE | `/v1/auth/agent-tokens/:id` | S | Change or revoke one of your agent tokens (revoking an OAuth-backed one disconnects the app). |
+| DELETE | `/v1/auth/agent-grants/:id` | S | Disconnect one of your OAuth apps. |
+
+- **GET `/v1/auth/agent-access`**:
+  - your personal agent tokens and the personal credentials behind multi-project OAuth apps (`tokens`), each with `scope` and `organizations`;
+  - connected OAuth apps (`grants`, all projects);
+  - the projects you can choose, each with `datasets` (the ones your role can use), `archived` and `organizationId`;
+  - `organizations`: `[{ id, name, slug, role, personalAgentAccess }]`, the organizations a connection can reach;
+  - `instanceScope`: true for instance admins (a token for all projects then has the instance scope);
+  - `mcpUrl`: the address of the server's MCP endpoint.
+  - Each token and grant has `lastUsedClient`: the client of its last use (`{ browser, os, device, country, ip, at }`) while the [client details module](../../guides/client-details.md) keeps it, else `null`.
+- **A token's reach**:
+  - `scope`: `all` (every organization of yours, now and later), `organizations` (only the listed ones) or `instance` (instance admins: every project and the instance tools).
+  - `organizations`: `[{ id, name, slug, role, status, projects, projectNames, permissions, revokedAt, revokedBy }]`. `status` is `active`, `revoked` (an administrator of that organization revoked it there) or `disabled` (the organization turned off personal agent access). `projects: null` means all of your projects there.
+- **POST `/v1/auth/agent-tokens`**: the `tsu_` secret is shown once, and only works on `/mcp` (and the HTTP API of its projects through `separe login` grants).
+
+  ```text
+  { label, organizations?, projects?, permissions?, datasets?, projectDatasets?, types?,
+    policy?, rateLimit?, expiresInDays? }
+  → 201 { token, secret, mcp }
+  ```
+
+  - `organizations`: `"*"` (the default) or `[{ id, projects?, permissions? }]`, one part per organization: its projects (default all of yours there) and a permission cap there. An organization you are not in is `404 organization_not_found`; a project of another organization is `400`.
+  - `projects: [ids]` without `organizations` is a shortcut: one part per organization of those projects.
+  - Without either, the token reaches every organization of yours; an instance admin's has the instance scope.
+  - A token that can administer needs a [step-up confirmation](accounts.md#step-up-confirmation) (`currentPassword` or `code` in the body), and the administrators of what it reaches get a security notice ([Credentials that can administer](#credentials-that-can-administer)). That is:
+    - a token with the instance scope (an instance admin's default);
+    - a token whose permission cap keeps `admin` (or has none) where you have admin. As an instance admin that is every organization you list.
+  - You get a security notice for every new token, and an OAuth approval sends one too. So do project, organization and instance tokens made from your session.
+  - A password change, a reset and sign out everywhere revoke personal agent tokens and OAuth connections ([Account recovery](#account-recovery)).
+  - `organizationId` is not a field: sending it answers `400 bad_request` with a hint.
+  - `datasets` is a map `{ "<projectId>": [names], "*": [names] }`: `"*"` names the datasets of every other project. `null` is every dataset. `projectDatasets` is the map without `"*"`.
+  - `types` is the [type scope](../permissions.md#type-scope), held within your own role in each project. The default `{ "read": ["*"] }` reads no private content; `{ "read": null }` reads everything you read (**Read private data** in the Studio).
+  - Map keys must be your projects (`403`), and the names existing datasets there (`400`).
+- **GET `/p/:projectId/v1/agent/status`**:
+
+  ```text
+  { enabled, available, canUse, reason, message, hint, provider, model, actions, limits,
+    assistant: { enabled, name }, actionsAgent: { enabled, name } }
+  ```
+
+  - `enabled` (= `canUse`) is false without `ai:use`, while the project has AI off, or over its budget.
+  - `available` says whether the project has an LLM at all.
+  - `reason` is `llm_not_configured`, `ai_disabled`, `ai_forbidden` or `ai_budget_exceeded`.
+  - `actionsAgent.enabled` is false while the project's built-in `actions` agent is off: AI actions, saved AI actions, bulk `runAction` and `ai.saved_action` then answer `403 ai_agent_disabled`, and the Studio hides them.
+- **POST `/p/:projectId/v1/agent/action/:dataset`**:
+  - `dryRun` returns a proposal. `{ "apply": "<proposalId>" }` applies a previewed result, and `{ "discard": "<proposalId>" }` drops it. Proposals are stored, so a restart does not lose them.
+  - Errors: `409 llm_not_configured`, `403 ai_disabled`, `403 ai_forbidden` and `402 ai_budget_exceeded`. Applying: `404 proposal_not_found` (someone else's or unknown), `409 proposal_decided` (applied or discarded already) and `410 proposal_expired` (after 30 minutes).
+  - Every model call is in the [AI log](#project-ai-and-the-ai-log).
+- **GET `/v1/projects/:projectId/agent/tools`**: Token limits and policies: [Tokens](projects.md#tokens).
+- **PATCH, DELETE `/v1/auth/agent-tokens/:id`**: `PATCH` takes the fields of `POST`; `organizations` or `projects` replace the parts.
+  - An organization that revoked the token stays revoked: connect again instead.
+  - On a token that can administer afterwards, a `PATCH` that gives it more needs a [step-up confirmation](accounts.md#step-up-confirmation): the power to administer, a wider reach, a later or no expiry, more permissions or datasets, fewer approvals, another `types` or `projectDatasets`.
+  - Narrowing it, a label or a rate limit needs none.
+
+#### Credentials that can administer
+
+A lasting credential that can administer something outlives the session that made it, a password change and "sign out everywhere".
+
+- Creating one, or giving one more, is for a person who confirms it ([step-up confirmation](accounts.md#step-up-confirmation)). Agents and tokens get `403 human_required`.
+- The administrators of what it reaches get a security notice: the instance admins for the instance and for any credential of an instance admin, an organization's administrators, a project's owners and admins.
+
+These credentials can administer:
+- A personal agent token (`POST`/`PATCH /v1/auth/agent-tokens`) with the instance scope, or whose permission cap keeps `admin` where you have admin (an owner, an admin, an organization administrator, an instance admin).
+- An OAuth approval (`POST /v1/oauth/requests/:id/approve`) whose permissions include `admin` where you have it, or that gives an instance admin every project (`"*"`).
+- An organization token with the `administrator` role (`POST /v1/organizations/:oid/tokens`), and fewer approvals for one (`PATCH`).
+- A project API token with `admin` (`POST /v1/projects/:pid/tokens`, also MCP `create_token`), and fewer approvals for one (`PATCH`).
+
+Credentials without admin (read, drafts, publishing, a developer role) need no step-up. A personal agent token or an OAuth connection of any kind sends its person a security notice.
+
+#### Account recovery
+
+These actions revoke every personal agent token and OAuth connection of the person (each grant with its access and refresh tokens, and authorization codes not yet exchanged), next to the sessions:
+
+- `POST /v1/auth/reset-password`: always.
+- `PATCH /v1/instance/users/:id` with `password`: always.
+- `POST /v1/auth/sessions/revoke-others`: always. The current session stays.
+- `POST /v1/instance/users/:id/sessions/revoke`: by default for a person; `{ "revokeAgentAccess": false }` keeps them. An agent's call revokes sessions only, and `true` from an agent is `403 human_required`.
+- `PATCH /v1/auth/me` with `password`: by default for a changed password; `{ "revokeAgentAccess": false }` keeps them. A first password keeps them unless `true`.
+
+Each answer has the counts, and the tokens the person created that it kept:
+
+```json
+{
+  "ok": true,
+  "revoked": 3,
+  "agentAccessRevoked": { "tokens": 1, "apps": 2 },
+  "createdTokens": [{
+    "kind": "project",
+    "id": "tok_…",
+    "label": "Website read",
+    "prefix": "tsk_ab12…",
+    "where": "Demo site",
+    "createdAt": "2026-11-20T09:12:00.000Z",
+    "url": "https://cms.example.com/admin/p/<projectId>/production/settings/api/tokens"
+  }]
+}
+```
+
+- `tokens` counts personal agent tokens, `apps` OAuth connections (MCP clients, `separe login`).
+- `createdTokens` lists the active project, organization and instance tokens the person created (at most 50, newest first), with `url` where to revoke each. They are not revoked: they belong to the project, organization or server. The security notice lists them too.
+- The same transaction ends the account's pending email change and its open sign-in links. A database error revokes nothing and answers `500 recovery_incomplete`.
+- A request that creates a credential checks its session again right before it writes. When a recovery ended the session meanwhile (a slow upload, a step-up in between), it answers `401 session_revoked` and creates nothing.
+- A revoked access token answers `401 invalid_token` on `/mcp`. A refresh token or a code issued before answers `invalid_grant` on `/oauth/token`.
+- The person's security notice names the counts, and the action's activity record has `agentTokensRevoked` and `appsRevoked` in its details.
+- Not revoked: two-factor setup and reset, disabling an account (its credentials stop while it is disabled; an OAuth client that refreshes meanwhile loses its grant), project, organization and instance tokens, custom AI agents. Why: [Security: Account recovery](../../self-hosting/security.md#account-recovery).
+- `revokeAgentAccess` other than a boolean is `400 bad_request`.
+
+**Roles that administer** follow the same rule, because their holder signs in and creates such credentials:
+
+- owner or admin in a project: `POST`/`PATCH …/members`, `PATCH /v1/projects/:pid/members` in bulk, `POST …/invitations` and a new link of one;
+- administrator of an organization: `POST`/`PATCH /v1/organizations/:oid/members`, bulk invitations with `projectRole` owner or admin, `PATCH /v1/organizations/:oid/members` in bulk, an invitation's new link;
+- the administrator of a new organization: `POST /v1/organizations` with `administratorEmail`.
+
+A person confirms it (agents and tokens: `403 human_required`; dry runs ask nothing), and the people in charge get a security notice. Other roles need no confirmation.
+
+`POST /v1/oauth/requests/:id/approve` checks its body strictly. Anything else is `400 invalid_request`:
+
+- `projectId` is a string;
+- `projects` and `permissions` are lists of strings;
+- `organizations` is `"*"` or a list of `{ id, projects?, permissions? }`.
+
+The admin check reads the grant exactly as it is then issued.
+
+### Server LLM
+
+The server's LLM as set in **Server admin › AI**. Guide: [Server AI](../../guides/ai.md).
+
+- Instance admins only.
+- `401` for callers that are not a signed-in user (API, project and organization tokens).
+- `403` for users who are not instance admins, organization administrators too.
+- Responses are `Cache-Control: private, no-store`.
+
+| Method | Path | Auth | Permission | Description |
+|---|---|---|---|---|
+| GET | `/v1/instance/ai` | S | instance admin | The server's LLM setting and what is in effect. |
+| PATCH | `/v1/instance/ai` | S | instance admin | Change the setting. |
+| DELETE | `/v1/instance/ai` | S | instance admin | Remove the saved setting and its keys: no LLM. → the `GET` view. Audited as `instance.ai_reset`. |
+| POST | `/v1/instance/ai/test` | S | instance admin | One tiny call per model in effect. |
+| POST | `/v1/instance/ai/models` | S | instance admin | A provider's model list, free, which also checks the key. |
+
+- **GET `/v1/instance/ai`**: the setting and what is in effect. MCP: `get_settings { scope: "instance", section: "ai" }`.
+
+  ```text
+  { source: "stored" | "default", settings, secrets, effective, problem, providers, efforts,
+    purposes, limits, updatedAt, updatedBy }
+  ```
+
+  - `settings`: `{ providers, models, purposes }`.
+    - `providers` is `[{ id, kind, label, baseUrl, effort, referer, title, headers: [name] }]`.
+    - `models` is `[{ provider, model, vision, visionDetected, priceInput, priceOutput }]`, the main model first, then the fallbacks.
+    - `purposes` is `{ assistant?: [models], translation?: [models] }`: a chain per purpose with the entries of `models`. A purpose left out uses `models` ([A model per purpose](../../guides/ai/models.md#a-model-per-purpose)).
+  - `secrets`: `{ providers: { <id>: { apiKey: { set, hint, updatedAt }, headers: { <name>: { set, hint, updatedAt } } } } }`. Never a value.
+  - `effective`: `{ available, provider, model, fallbacks, canSeeImages: true | false | null, chain, purposes }`.
+    - Each `chain` entry:
+
+      ```text
+      { index, role: "main" | "fallback", providerId, provider, model, vision,
+        visionSource: "manual" | "provider" | "unknown", cost: "provider" | "price" | null }
+      ```
+
+    - `purposes` is `{ <purpose>: { source: "purpose" | "default", chain } }`: what each purpose uses.
+  - `purposes`: the purposes a chain can be set for, `[{ id: "assistant" | "translation", label, description }]`.
+  - `providers`: the provider kinds, `[{ id, label, needsKey, needsBaseUrl, needsModel, defaultModel, defaultBaseUrl, description, vision, reportsCost, fields }]`.
+  - `limits`: `{ providers: 8, models: 10, headers: 20 }`.
+  - `source`: `stored` (saved in Server admin › AI) or `default` (no LLM).
+  - `problem` (`{ code, message, hint }` or `null`): the saved setting cannot be used, for example a key sealed with another secret key.
+- **PATCH `/v1/instance/ai`**: merges, and applies at once. MCP: `update_settings { scope: "instance", section: "ai" }`. The body:
+  - `providers` replaces the list, at most 8. Each is `{ id?, kind, label?, baseUrl?, effort?, referer?, title?, headers? }`.
+    - `id` is lowercase, with a default from the kind.
+    - `kind` is `"anthropic"`, `"openai"`, `"openrouter"` or `"openai-compatible"`.
+    - `baseUrl` is http(s), with no credentials and not link-local. It is required for `openai-compatible`.
+    - `effort` is for Anthropic. `referer` and `title` are the OpenRouter attribution.
+    - `headers: [name]` is for `openai-compatible`. Not `Host`, `Content-Length`, `Content-Type`, `Connection` and the like.
+  - `models` replaces the list, at most 10, the main model first. Each is `{ provider: <id>, model, vision: true | false | null, priceInput, priceOutput }`. An empty `model` means Anthropic's default. Prices are USD per million tokens.
+  - `secrets` is `{ <id>: { apiKey, headers: { <name>: <value> } } }`. `null` removes a secret. Left out, the saved value is kept while the provider's kind and base URL stay the same. Otherwise it is removed.
+  - `purposes` is `{ assistant?, translation? }`. A list (at most 10 entries of `models`) replaces that purpose's chain. `null` clears it, back to the default chain. A purpose left out keeps its chain. Each entry names an existing provider.
+
+  `{ "providers": [] }` removes every provider and model. Any other key, such as a top-level `provider`, `model` or `apiKey`, is `422 invalid_llm_settings`, with the shape in the hint.
+
+  Control fields:
+  - `dryRun`, also `?dryRun=true`;
+  - `verify: true`: one tiny structured call per model before saving.
+
+  The answer is the `GET` view, plus `verify` (the test result below, or `null`). A dry run adds `dryRun: true` and `preview: { settings }`.
+
+  Errors:
+  - `422 invalid_llm_settings`, with `details.field` (such as `providers[1].baseUrl`, `models[0].model`, `purposes.seo` for an unknown purpose or `purposes.translation[0].provider`) and `details.missing`;
+  - `422 llm_test_failed`, with `details.results` (and `details.purpose`, `details.purposes` when a purpose's model failed);
+  - `400 secret_key_missing`.
+
+  It is audited as `instance.ai_updated`, never with a value:
+
+  ```text
+  { provider, model, fields, apiKey: "set" | "removed" | "kept",
+    secrets: ["<id>.apiKey:set", …], fallbacks, purposes, verified }
+  ```
+- **POST `/v1/instance/ai/test`**: MCP: `test_ai`.
+
+  ```text
+  {
+    ok, provider, model, ms, usage, summary,
+    results: [{
+      index, role, providerId, provider, model, ok, ms, answer?, usage?,
+      error?: { code, message, hint, response }
+    }],
+    purposes?: { <purpose>: { ok, provider, model, ms, usage, summary, results } }
+  }
+  ```
+
+  - The first fields describe the main model. `ok` is false when a fallback failed.
+  - `purposes` has the test of each purpose that has a chain of its own. `ok` covers them too.
+  - Errors: `409 llm_not_configured`, and `422 llm_test_failed` when the main model of the default chain or of a purpose's chain failed (`details.results`, `details.purpose`).
+- **POST `/v1/instance/ai/models`**: a provider's models. MCP: `list_ai_models`.
+  - The body is `{ provider: "<saved id>" }`, or for a provider not saved yet:
+
+    ```text
+    { provider: { id?, kind, baseUrl?, referer?, title?, headers? },
+      secrets?: { apiKey, headers: { <name>: <value> } } }
+    ```
+
+  - Secrets left out come from the saved provider with the same id, kind and base URL.
+  - `fresh: true` skips the ten-minute cache.
+  - The answer:
+
+    ```text
+    { provider, providerId, baseUrl, keyChecked, ms, count,
+      models: [{ id, name, vision, priceInput, priceOutput, contextLength, structuredOutputs }] }
+    ```
+
+  - `vision` and prices come from Anthropic and OpenRouter. They are `null` when the provider does not say.
+  - Errors: `422 llm_models_unavailable` (`details.status`), `422 invalid_llm_settings` (no key), and `404 not_found` (no saved provider with that id).
+
+A dry run that tests two OpenRouter models, from an instance admin's session:
+
+```bash
+curl -X PATCH "$SEPARE/v1/instance/ai?dryRun=true" \
+  -b cookies.txt -H "X-CSRF-Token: $CSRF" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "providers": [{
+      "id": "openrouter",
+      "kind": "openrouter",
+      "referer": "https://www.example.com",
+      "title": "Example CMS"
+    }],
+    "models": [
+      { "provider": "openrouter", "model": "anthropic/claude-sonnet-5-5" },
+      { "provider": "openrouter", "model": "google/gemini-3-pro" }
+    ],
+    "secrets": { "openrouter": { "apiKey": "sk-or-…" } },
+    "verify": true
+  }' | jq -c '.verify.results[] | {model, ok, ms, answer}'
+```
+
+Output:
+
+```json
+{"model":"anthropic/claude-sonnet-5-5","ok":true,"ms":930,"answer":"Hello! I am Claude Sonnet 5.5."}
+{"model":"google/gemini-3-pro","ok":true,"ms":1210,"answer":"Hi, I am Gemini 3 Pro."}
+```
+
+### Project AI and the AI log
+
+AI governance per project (`settings.ai`) and the log of every LLM call. Guide: [Server AI: Projects](../../guides/ai/projects.md#projects), [The AI log](../../guides/ai/projects.md#the-ai-log). Responses are `Cache-Control: private, no-store`.
+
+| Method | Path | Auth | Permission | Description |
+|---|---|---|---|---|
+| GET | `/v1/projects/:pid/ai` | S, T | `content:read` | `{ settings, effective, usage }`. |
+| PATCH | `/v1/projects/:pid/ai` | S, T | `admin` or instance admin | Change any subset of the settings; `dryRun` (also `?dryRun=true`). |
+| POST | `/v1/projects/:pid/ai/test` | S, T | instance admin | One tiny call per model of the project's saved set, or of a draft `{ models }` (validated like `PATCH`; `null` = the instance chain), without saving. |
+| GET | `/v1/projects/:pid/ai/usage?days=&from=&to=&feature=&model=&user=&status=&conversation=&run=` | S, T | `admin`, `analytics:read` or instance admin | Totals for the period (default the last 30 days). |
+| GET | `/v1/projects/:pid/ai/calls?days=&from=&to=&feature=&model=&user=&status=&conversation=&run=&page=&pageSize=` | S, T | `admin`, `activity:read` or instance admin | The AI log, newest first. |
+| GET | `/v1/projects/:pid/ai/calls/:id` | S, T | `admin` or instance admin | One call with its body. |
+| GET | `/v1/instance/ai/projects` | S | instance admin | Every project's AI state. |
+| GET | `/v1/instance/ai/calls` | S | instance admin | The AI log of every project (the project route's filters, plus `project=`). |
+| GET | `/v1/instance/ai/calls/:id` | S | instance admin | One call of any project with its body. Activity: `ai.log_viewed`. |
+| GET | `/v1/instance/ai/usage` | S | instance admin | Totals of every project (the project route's shape without `budget`, plus `byProject: [{ projectId, name, … }]`). |
+
+- **GET `/v1/projects/:pid/ai`**: MCP: `get_settings { section: "ai" }`.
+  - `settings`: `enabled`, `models`, `budget`, `roles`, `knowledge` (`sources`), `logRetentionDays` and `privateMedia`. The assistant's name and switch are its [agent](#instructions-agents-and-runs), and the persona and AI context are [instructions](../../guides/ai-instructions.md).
+    - `models` is `null` (the instance chain), or model entries `[{ provider, model, vision, visionDetected, priceInput, priceOutput }]`.
+    - `budget` is `{ limitUsd, period }` or `null`.
+  - `effective`: `available`, `canUse`, `reason`, `message`, `hint`, `canConfigure`, `canConfigureInstance`, `isInstanceAdmin`, `source` (`instance` or `project`) and `models`. Each model has `key`, `providerId`, `provider`, `model`, `vision`, `role` and `missing`.
+  - For admins, `effective` also has `instanceModels` and `connections` (`[{ id, kind, label, reportsCost, vision }]`).
+  - `usage`: the budget's current period, `{ period, start, resetsAt, spentUsd, calls, limitUsd, remainingUsd, over }`. `limitUsd: null` means unlimited.
+  - `instanceModels` and `connections` are only for project and instance admins.
+- **PATCH `/v1/projects/:pid/ai`**: keys left out keep their value. MCP: `update_settings { section: "ai" }`.
+  - `enabled`, `models` and `budget` need an instance admin. Anyone else gets `403 forbidden`, with `details.fields` and a hint.
+  - `logRetentionDays` is set on [Data retention](documents.md#data-retention). Here it may only repeat the value in effect: another value is `400 bad_request`, with a hint to `PATCH …/retention`.
+  - `models` is `null`, or 1–10 entries `{ provider, model, vision?, priceInput?, priceOutput? }`. `provider` is a connection id of Server admin › AI, and `model` any model id it serves ([Project models](../../guides/ai/projects.md#project-models)).
+  - `budget` is `null`, or `{ limitUsd, period }`. `period` is `day`, `week` or `month` (UTC). `limitUsd` runs from 0 (unlimited) to 1000000.
+  - `roles` (built-in role names, and custom role ids or names), `knowledge` (existing datasets and document types) and `privateMedia` are the project admin's.
+  - `assistant` and `contexts` answer `400 invalid_ai_settings`, with a hint to `PUT …/ai/agents/assistant` and `POST …/ai/instructions`.
+  - The answer is the `GET` view plus `changed`, the fields that changed. A dry run adds `dryRun: true` and `preview`, the settings.
+  - Errors: `400 invalid_ai_settings` (`details.field`) and `403 forbidden`.
+  - Activity: `ai.settings_updated`, with `details.fields`.
+- **POST `/v1/projects/:pid/ai/test`**: MCP: `test_ai`.
+
+  ```text
+  { ok, provider, model, ms, usage, summary,
+    results: [{ index, role, providerId, provider, model, ok, ms, answer?, usage?, error? }], source }
+  ```
+
+  - `422 llm_test_failed` when the main model fails, with every result in `details.results`.
+  - `409 llm_not_configured` when no model has a connection.
+  - `400 invalid_ai_settings`.
+  - `403 forbidden` for anyone but an instance admin.
+- **GET `/v1/projects/:pid/ai/usage?days=&from=&to=&feature=&model=&user=&status=&conversation=&run=`**: MCP: `get_ai_usage`.
+
+  ```text
+  {
+    projectId, from, to, days,
+    budget: { period, start, resetsAt, spentUsd, calls, limitUsd, remainingUsd, over },
+    total, cacheHitRatio,
+    byDay: [{ day, … }],
+    byModel, byFeature,
+    byUser: [{ id, kind, label, … }],
+    byConversation,
+    byAgent: [{
+      agentId, slug, name, kind, …totals, cacheHitRatio,
+      prefixVersions: [{ prefixVersion, calls, tokensIn, tokensCached, first, last, cacheHitRatio }]
+    }]
+  }
+  ```
+
+  - `cacheHitRatio`: the provider's cached input tokens ÷ input tokens (`null` without input tokens). Providers that do not report cached tokens count as 0.
+  - `byAgent`: the assistant, the AI actions agent and custom agents. `prefixVersions` are the hashes of the stable prompt and the tool definitions of their calls (`ai_calls.details.prefixVersion`), newest first. A new version with a lower ratio means an always-on instruction, the content model or a tool changed.
+
+  Each group has `{ calls, tokensIn, tokensOut, tokensCached, costUsd, errors, refused, avgLatencyMs }`.
+- **GET `/v1/projects/:pid/ai/calls?days=&from=&to=&feature=&model=&user=&status=&conversation=&run=&page=&pageSize=`**: MCP: `list_ai_calls`.
+
+  ```text
+  {
+    calls: [{
+      id, ts, projectId, organizationId, dataset,
+      principal: { kind, id, label, userId },
+      feature, plugin, conversationId, messageId, automationRunId, agentId, runId, stepSeq, provider,
+      connectionId, modelRequested, modelAnswered, fallback,
+      tokens: { input, output, cached },
+      costUsd, latencyMs, status: "ok" | "error" | "refused" | "budget", errorCode, errorMessage, requestId,
+      details, hasBody
+    }],
+    total, page, pageSize, pages
+  }
+  ```
+
+  - `feature`: `action`, `saved_action`, `assistant`, `translate`, `automation`, `plugin` (every plugin) or `plugin:<name>`, comma-separated.
+  - `status`: comma-separated.
+  - `from` and `to`: ISO dates or times.
+- **GET `/v1/projects/:pid/ai/calls/:id`**: MCP: `list_ai_calls { id }`. Activity: `ai.log_viewed`.
+
+  ```text
+  {
+    call,
+    body: {
+      body: {
+        request: { system, messages, tools, responseFormat, maxTokens },
+        response: { output, toolCalls, stopReason, usage, model, provider } | { error }
+      },
+      bytes, truncated
+    } | null
+  }
+  ```
+
+  - The body is capped at 256 KB. Images appear as type and size. Keys are redacted.
+  - `404 not_found` for a call of another project.
+- **GET `/v1/instance/ai/projects`**: `models` is the server's chain, and `assistant` the assistant agent.
+
+  ```text
+  {
+    models, connections,
+    projects: [{
+      id, name, organizationId, archived, enabled, models, budget, logRetentionDays, roles,
+      assistant: { enabled, name },
+      knowledge,
+      spend: { period, start, resetsAt, spentUsd, calls, limitUsd, remainingUsd, over }
+    }]
+  }
+  ```
+
+The failed and refused calls of the last 7 days:
+
+```bash
+curl "$SEPARE/v1/projects/$PROJECT/ai/calls?days=7&status=error,refused" \
+  -H "Authorization: Bearer $TOKEN" \
+  | jq -c '.calls[] | {ts, feature, principal: .principal.label, errorCode}'
+```
+
+Output:
+
+```json
+{"ts":"2026-11-14T09:12:03.120Z","feature":"action","principal":"Eva","errorCode":"ai_forbidden"}
+```
+
+### Instructions, agents and runs
+
+[Instructions](../../guides/ai-instructions.md) at the levels instance, organization, project, dataset and agent. The routes also cover the prompt preview, the project's AI agents and the runs of the AI runtime. Part of the `ai` module: `404 module_disabled` while it is off. Every route answers `Cache-Control: private, no-store`. Writes take `dryRun` in the body or `?dryRun=true`: everything is checked, the budget included, and nothing is saved.
+
+| Method | Path | Auth | Permission | Description |
+|---|---|---|---|---|
+| GET, POST | `/v1/instance/ai/instructions` | S | instance admin | The server's instructions. |
+| GET, PUT, DELETE | `/v1/instance/ai/instructions/:id` | S | instance admin | One of them. |
+| GET, POST | `/v1/organizations/:oid/ai/instructions` | S, O | read: members; write: administrators | The organization's instructions. |
+| GET, PUT, DELETE | `/v1/organizations/:oid/ai/instructions/:id` | S, O | read: members; write: administrators | One of them. |
+| GET, POST | `/v1/projects/:pid/ai/instructions` | S, T | read: `content:read`; write: `admin` | The project's own instructions and what it inherits. |
+| GET, PUT, DELETE | `/v1/projects/:pid/ai/instructions/:id` | S, T | read: `content:read`; write: `admin` | One of the project's own. |
+| GET | `…/ai/instructions/:id/versions` | as the prefix | the level's admins | The versions, newest first (at most 100). |
+| POST | `…/ai/instructions/:id/restore` | as the prefix | the level's admins | `{ version, dryRun? }`: a new version with that version's content. |
+| POST | `/v1/projects/:pid/ai/instructions/propose` | S, T | `content:write` (level `user`: a person's credential) | Propose an instruction; it waits as `pending` until a person accepts it. |
+| POST | `/v1/projects/:pid/ai/instructions/:id/accept` | S | `admin`, a signed-in person | Accept a proposal, with edits. |
+| POST | `/v1/projects/:pid/ai/instructions/:id/reject` | S, T | `admin` | Reject (delete) a proposal. |
+| GET, POST | `/v1/auth/ai/instructions` | S | the person | Your preferences (level `user`) and the proposals for you. |
+| PUT, DELETE | `/v1/auth/ai/instructions/:id` | S | the person | Change or delete one of your preferences. |
+| POST | `/v1/auth/ai/instructions/:id/accept`, `/reject` | S | the person | Accept (a signed-in person only) or reject a proposal for you. |
+| GET | `/v1/auth/ai/export` | S | the person | Your AI data as a JSON file. |
+| POST | `/v1/projects/:pid/ai/prompt/preview` | S, T | `admin` | What a model receives on one surface, part by part. |
+| GET | `/v1/projects/:pid/ai/agents` | S, T | `content:read` | The project's AI agents. |
+| POST | `/v1/projects/:pid/ai/agents` | S, T | `admin` | Create a custom agent (`agents` module). |
+| GET, PUT, DELETE | `/v1/projects/:pid/ai/agents/:id` | S, T | read: `content:read`; write: `admin` | One agent, by id or slug. |
+| GET, PUT | `/v1/projects/:pid/ai/agents/pause` | S, T | read: `content:read`; write: `admin` | The project's kill switch. |
+| GET, PUT | `/v1/organizations/:oid/ai/agents/pause` | S, O | read: members; write: administrators | The organization's kill switch. |
+| GET, POST | `/v1/organizations/:oid/ai/agent-templates` | S, O | read: members; write: administrators | The organization's agent templates (`agents` module). |
+| GET, PUT, DELETE | `/v1/organizations/:oid/ai/agent-templates/:id` | S, O | read: members; write: administrators | One template, by id or slug. |
+| GET | `/v1/projects/:pid/ai/agent-templates` | S, T | `admin` | The templates this project can copy. |
+| POST | `/v1/projects/:pid/ai/agents/from-template` | S, T | `admin` | Copy a template into the project as a custom agent. |
+| POST | `/v1/projects/:pid/ai/agents/:id/update-from-template` | S, T | `admin` | Take the template's current instructions into a copy. |
+| GET | `/v1/projects/:pid/ai/recipes`, `/v1/projects/:pid/ai/recipes/:id` | S, T | `admin` | The workflow recipes, with what the project has already. |
+| POST | `/v1/projects/:pid/ai/recipes/:id/install` | S, T | `admin` (and `automations:write`) | Install a recipe: its agents (off) and its automation (a draft). |
+| GET, PUT | `/v1/instance/ai/agents/pause` | S | instance admin | The server's kill switch. |
+| GET | `/v1/projects/:pid/ai/runs` | S, T | your runs; `admin`: every run | The project's AI runs, newest first. |
+| POST | `/v1/projects/:pid/ai/runs` | S, T | `ai:use` | Start a background run (`agents` module). |
+| GET | `/v1/projects/:pid/ai/runs/:id` | S, T | the starter, or `admin` | One run with its steps. |
+| GET | `/v1/projects/:pid/ai/runs/:id/events` | S, T | the starter, or `admin` | The run's progress as Server-Sent Events. |
+| POST | `/v1/projects/:pid/ai/runs/:id/cancel` | S, T | the starter, or `admin` | Cancel an active run. |
+| POST | `/v1/projects/:pid/ai/runs/:id/revert` | S, T | `content:write`; the starter, or `admin` | Undo what a finished run wrote. |
+
+The `versions` and `restore` routes exist under all three prefixes (`/v1/instance/ai/instructions/:id/versions`, `/v1/organizations/:oid/ai/instructions/:id/restore`, `/v1/projects/:pid/ai/instructions/:id/versions`, and so on).
+
+**An instruction:**
+
+```text
+{
+  id, slug, title, description, body, level: "instance" | "organization" | "project" | "dataset" | "agent",
+  scopeId, organizationId, projectId, dataset, agentId, agent?, activation: "always" | "auto" | "on_request",
+  appliesTo: { surfaces?, types?, fields?, locales? },
+  locked, replaces, enabled, status, origin: "person" | "code" | …, version, chars, tokensEst, createdBy,
+  updatedBy, createdAt, updatedAt, state?, hiddenBy?, userId, lastUsedAt, expiresAt, expired,
+  proposal: { by, byLabel, via, agent, runId, threadId, projectId, reason, at } | null
+}
+```
+
+- **`level: "user"`**: a person's own preference (`scopeId` and `userId` are the person's, `projectId` is null). Always on, no `replaces`, at most 2,000 characters each, 20 per person and 4,000 always-on characters together (`422 ai_instructions_too_large`).
+- **`expiresAt`**: an ISO date or date-time (a date means the end of that day, UTC), or null. After it the instruction is in no prompt (`expired: true`, state `expired`). Changing only `expiresAt` makes no new version.
+- **`lastUsedAt`**: when it was last in a compiled prompt or read by slug (`list_ai_instructions { slug }`, the assistant's `read_instruction`; written at most every ten minutes per instruction; the preview does not count).
+- **`status: "pending"`** with **`proposal`**: proposed by an agent or the assistant (`origin: "agent"`); in no prompt until accepted; deleted 30 days after it was proposed (its `expiresAt`).
+- **`slug`**: 1 to 48 lowercase letters, digits and `-`, unique in its scope. From the title when left out. It cannot change.
+- **`title`** 1 to 80 characters, **`description`** at most 500 (required for `on_request`), **`body`** Markdown, at most 8,000 characters (`on_request` 32,000).
+- **`appliesTo.surfaces`**: `assistant`, `agent_run`, `action`, `automation`, `translation`, `plugin`, `mcp`. Left out: every one but `automation`. An `auto` instruction needs `types`, `fields` or `locales`.
+- **`locked`**: instance and organization only. **`replaces`**: the slug of an inherited instruction. With `enabled: false` it switches that one off here.
+- **`origin`**: who saved it (`person`, `agent`, `platform`). The settings file's `ai.instructions` saves through these routes, so its instructions are edited like any other.
+- **`state`** (in lists): `active`, `replaced`, `switched_off`, `disabled` or `pending`, with `hiddenBy`.
+
+**The routes:**
+
+- **GET `/v1/instance/ai/instructions`**, **GET `/v1/organizations/:oid/ai/instructions`**: `{ level, scopeId, instructions }`.
+- **GET `/v1/projects/:pid/ai/instructions?dataset=&agent=&level=`**: `{ projectId, dataset, agent, instructions, inherited, budget }`. `instructions` are the project's own (levels `project`, `dataset` and `agent`), `inherited` the instance's and its organization's, each with its `state` as the given dataset and agent see it. `level` is `project`, `dataset` or `agent`.
+  - `budget` measures the always-on instructions of every prompt of the project (each dataset, agent and surface): `{ limit, over: [{ projectId, dataset, agent, surface, chars }], worst, largest }`. `over` lists the prompts over the 24,000 characters (at most 20), `worst` is the largest of them, `largest` the largest prompt also when all are within the budget.
+- **GET `/v1/organizations/:oid/ai/instructions`** adds `inherited`: the server's instructions the organization inherits, with their state, read-only there.
+- **POST** (any prefix): the fields above. The project route also takes `level` (`project`, the default; `dataset` with `dataset`; `agent` with `agent`, an id or slug). Answers `201 { instruction, created: true, warnings }`, or `200` with `dryRun: true`.
+- **PUT `…/:id`**: the fields to change. The others keep their value, and fields of the `GET` shape are ignored. Answers `{ instruction, created: false, warnings }`. An unchanged save makes no new version.
+- **DELETE `…/:id`**: `{ deleted: true, id, slug }`. `?dryRun=true` answers `{ dryRun: true, deleted: false, instruction }`.
+- **GET `…/:id/versions`**:
+
+  ```text
+  {
+    id, slug, version,
+    versions: [{
+      instructionId, version, title, description, body, activation, appliesTo, locked, enabled, replaces,
+      savedBy, savedAt
+    }]
+  }
+  ```
+- **POST `…/:id/restore`**: `{ version, dryRun? }`. The same answer as `PUT`.
+- `warnings` may hold:
+  - `ai_instruction_replaces_nothing`: `replaces` names no inherited instruction yet.
+  - `ai_instructions_over_budget`, on an instance or organization save (`details.projects`: `[{ id, name }]`, and the message names them). The save is never refused for a project's budget: those projects' prompts leave out their most specific always-on instructions that no longer fit.
+- The project route lists dataset instructions only for the datasets the caller may read; `?dataset=` of another answers `403 forbidden`.
+- Errors: `400 invalid_ai_instruction` (`details.field`), `404 ai_instruction_not_found`, `404 ai_instruction_version_not_found`, `409 ai_instruction_slug_taken`, `409 ai_instruction_locked`, `409 ai_instruction_limit` (100 per scope) and `422 ai_instructions_too_large` (`details.surfaces`).
+- Activity: `ai.instruction_created`, `ai.instruction_updated`, `ai.instruction_deleted` and `ai.instruction_restored`, with the id, slug, level, version and length, never the text.
+
+**Proposals and your preferences** ([guide](../../guides/ai-instructions.md#proposed-instructions)):
+
+- **POST `/v1/projects/:pid/ai/instructions/propose`**: answers `201 { instruction, created, warnings, review }` with `status: "pending"`. MCP: `propose_instruction`. The body:
+
+  ```text
+  { level?: user | project | dataset | agent, dataset?, agent?, title, body, slug?,
+    description?, activation?, appliesTo?, reason?, dryRun? }
+  ```
+
+  - `level` `project` (default), `dataset` and `agent` need `content:write`; `user` proposes for the person the caller acts for (a project token acts for nobody: `403 forbidden`).
+  - Refused:
+    - `422 ai_proposal_personal_data`: an email address, a phone number, a bank account number (`details.problems`);
+    - `422 ai_proposal_unknown_host`: a link to a host the project does not know (`details.hosts`);
+    - `400 invalid_ai_instruction`: `locked`, `replaces`, `enabled` or `expiresAt` in the body;
+    - `422 invalid_ai_instruction`: a body over 2,000 characters;
+    - `409 ai_proposal_limit`: 20 pending per scope.
+- **POST `/v1/projects/:pid/ai/instructions/:id/accept`**: the edits, checked like a save (the budget included). Answers `{ instruction, created: false, warnings }` with `status: "active"`. The body:
+
+  ```text
+  { slug?, title?, description?, body?, activation?, appliesTo?, enabled?, expiresAt?, dryRun? }
+  ```
+
+  - Project admins, and only a person: an agent credential or a token answers `403 ai_proposal_needs_person`.
+  - `409 ai_instruction_not_pending` for an active instruction.
+- **POST `…/:id/reject`**: `{ reason? }` → `{ rejected: true, id, slug }`. Project admins (tokens too).
+- **GET `/v1/auth/ai/instructions`**: `{ instructions, proposals, limits: { perPerson, body, alwaysChars, proposalDays } }`. Also for a person's agent credential.
+- **POST `/v1/auth/ai/instructions`**, **PUT `…/:id`**: the fields of an instruction (`title`, `body`, `appliesTo.surfaces`, `enabled`, `expiresAt`, `dryRun`). A signed-in person only (`403 forbidden` for an agent credential). `warnings` may hold `ai_preference_personal_data` and `ai_preference_unknown_host`: saved anyway. A PUT on a proposal answers `409 ai_instruction_pending` (accept it instead).
+- **DELETE `/v1/auth/ai/instructions/:id`**, **POST `…/:id/reject`**: also a person's agent credential. **POST `…/:id/accept`**: a signed-in person only.
+- **GET `/v1/auth/ai/export`**: a file (`Content-Disposition: attachment`). Recorded as `user.ai_data_exported`.
+
+  ```text
+  { exportedAt, userId, preferences, proposals, proposed, feedback,
+    threads: [{ id, projectId, dataset, title, messages: [{ role, content, createdAt }] }] }
+  ```
+
+  `proposed` holds the project instructions you proposed, through the Studio or an agent credential of yours. Deleting your account deletes the open ones.
+- Activity: `ai.instruction_proposed`, `ai.instruction_accepted` (`details.edited`), `ai.instruction_rejected` (`details.reason`) and `ai.instruction_expired`.
+- Another person's instructions of level `user` answer `404 ai_instruction_not_found`.
+- Proposals are for project admins: for other callers `GET /v1/projects/:pid/ai/instructions` leaves pending instructions out (`GET …/:id` answers `404`), and `proposal` of an accepted one is only `{ via, at, agent }`. `byLabel` is the proposer's name or `A member`, never an email address.
+- The host check also reads bare host names (`collector.example.net/in`), hidden dots (`evil[.]com`, `evil (dot) com`), `hxxps://` and full-width characters.
+
+**POST `/v1/projects/:pid/ai/prompt/preview`**: `{ surface?, agent?, dataset?, documentId?, asUser? }`. Calls no model. MCP: `preview_ai_prompt`.
+
+```text
+{
+  surface,
+  agent: { id, slug, name } | null,
+  segments: [{
+    id: "platform" | "locked" | "agent" | "inherited" | "catalog" | "model", title, text, cache, chars,
+    tokensEst,
+    sources: [{ level, id, slug, title, version, locked? }]
+  }],
+  context: [{ id: "auto" | "document" | "now", title, text, chars, tokensEst, sources }],
+  tools: [{ name, title, group }],
+  totals: { chars, tokensEst, alwaysChars, alwaysCharsBefore, limit },
+  warnings, prefixVersion, system, chars,
+  dropped: [{ level, id, slug, title, version }],
+  hidden: [{ level, id, slug, title, version, reason, by? }],
+  mcp?: { chars, initialize, skills }
+}
+```
+
+- `dropped`: always-on instructions left out because the prompt was over the 24,000-character budget. `totals.alwaysChars` is the always-on size after dropping them, `totals.alwaysCharsBefore` the size before (equal when nothing was dropped).
+- `hidden`: instructions the request reaches that are not in this prompt. `reason` is `replaced`, `switched_off` (`by` names the instruction that hides it), `disabled`, `pending`, `other_surface` or `no_match` (an auto instruction whose conditions the task does not match).
+- `surface`: `assistant` (the default), `agent_run`, `action`, `automation`, `translation`, `plugin` or `mcp`.
+- `agent`: an agent's id or slug. `agent_run` needs a custom agent (the `agents` module): its run's prompt and tools, as the runner compiles them. Without one, with a built-in agent or with `asUser`, `400 bad_request`.
+- `asUser`: a user id or email address: the prompt as that member gets it. `404 not_found` for an unknown account and for one that is no member alike.
+- `warnings` may hold `ai_instructions_dropped`: always-on instructions left out over the budget.
+- `prefixVersion` changes when the cached part (the stable segments and the tool names) changes.
+
+**Agents.** Every project has the built-in agents `assistant` (the Studio assistant) and `actions` (AI actions and saved actions). With the `agents` [module](../../self-hosting/modules.md#ai-agents-agents), project admins add custom agents that work in the background. Guide: [Custom AI agents](../../guides/custom-agents.md). MCP: `list_ai_agents`, `upsert_ai_agent` (also its `enabled` switch), `delete_ai_agent`, `set_ai_agents_paused`.
+
+```text
+{
+  agent: {
+    id, slug, name, description, icon, kind: "assistant" | "actions" | "custom", builtin, enabled, identity,
+    tools: { toolsets, allow?, deny? },
+    scope: { datasets?, types?: { read?, write? } },
+    models, autonomy: "suggest" | "approve" | "auto", requireApproval,
+    budget: { limitUsd, period } | null,
+    limits: {
+      maxSteps, maxToolCalls, maxOutputTokens, maxRunMinutes, maxWritesPerRun, runsPerDay, maxRunUsd
+    },
+    role: "viewer" | "contributor" | "editor" | null,
+    owner: { kind, id, label } | null,
+    paused: { code, message, at } | null,
+    credential: { id, label } | null,
+    instructions?, version, createdAt, updatedAt
+  }
+}
+```
+
+- **GET `/v1/projects/:pid/ai/agents`** (`content:read`): `{ agents, module: { agents }, paused }`. Custom agents are listed only while the `agents` module is on. `paused` is the kill switch that stops every agent run here, or `null`.
+- **GET `/v1/projects/:pid/ai/agents/:id`**: `{ agent }`. A custom agent also has `spend`:
+
+  ```text
+  { period, start, resetsAt, spentUsd, reservedUsd, runs, limitUsd, remainingUsd }
+  ```
+
+  and `toolList`: how many tools its runs are offered, the cap, and the tools its toolsets, `allow` and `deny` add beyond the cap (cut by name):
+
+  ```text
+  { offered, max: 80, leftOut: [names] }
+  ```
+
+- **POST `/v1/projects/:pid/ai/agents`** (admin, `agents` module): create a custom agent. `?dryRun=true` checks it and saves nothing. Answers `201 { agent, created }`.
+
+  ```json
+  {
+    "name": "SEO reviewer",
+    "slug": "seo-reviewer",
+    "role": "contributor",
+    "instructions": "Check the meta title and description of each post.",
+    "tools": { "toolsets": ["core"] },
+    "autonomy": "approve",
+    "budget": { "limitUsd": 2, "period": "day" },
+    "enabled": true
+  }
+  ```
+
+  - `tools` picks toolsets, with `allow` and `deny` lists of tool names. `decide_task` and `call_tool` are never offered, and `call_api` is limited to the agent's toolsets ([The HTTP API for agents](../../guides/custom-agents.md#the-http-api-for-agents)).
+  - New agents start off, with autonomy `approve`, `requireApproval` `["content.publish", "admin", "media", "automations"]`, a budget of 5 USD a day and the per-run limits `{ maxSteps: 10, maxToolCalls: 30, maxOutputTokens: 4096, maxRunMinutes: 10, maxWritesPerRun: 20, runsPerDay: 20, maxRunUsd: 0.5, maxDelegations: 3 }`.
+  - The agent gets its own credential: a project token with the agent's `role`, datasets and type scope (`scope`). It has no usable secret, is not listed under tokens and cannot be changed or deleted as a token (`409 agent_credential`).
+  - Its role and scope must stay within your own access (`403 ai_agent_exceeds_owner`). You become its owner.
+  - `autonomy: "auto"` needs `role: "editor"` (`422 ai_autonomy_not_allowed`). `models` is for instance admins only.
+  - `instructions` is the agent's always-on text (an agent-level instruction, at most 8,000 characters).
+- **PUT `/v1/projects/:pid/ai/agents/:id`** (admin): a built-in agent changes `name`, `description` and `enabled`; other fields answer `422 ai_agent_setting_unavailable`. A custom agent changes every field but `slug`. Answers `{ agent, changed }`.
+  - Changing the role, scope or autonomy, or turning the agent on, makes you its owner.
+  - Turning a custom agent off ends its queued and waiting runs at once; a working run stops before its next step.
+- **DELETE `/v1/projects/:pid/ai/agents/:id`** (admin, `?dryRun=true`): `{ deleted, agent }`. The credential and the agent's instructions go with it, active runs are cancelled, finished runs stay readable. Built-in agents answer `409 ai_agent_builtin`.
+- **PUT `/v1/projects/:pid/ai/agents/:id` `{ enabled }`** is the agent's kill switch → `{ agent, changed }`.
+  - The actions agent off: AI actions, saved AI actions, bulk `runAction` and the `ai.saved_action` step answer `403 ai_agent_disabled` before any model call.
+  - The assistant off: its routes answer `403 ai_assistant_disabled` (instance admins keep it).
+- An unknown agent answers `404 ai_agent_not_found`. A credential that belongs to an agent never creates, changes or deletes agents (`403 self_modification`). Activity: `ai.agent_created`, `ai.agent_updated`, `ai.agent_deleted`, `ai.agent_paused`.
+- The ask-first list (`requireApproval`, united with the starting credential's policy) holds calls at `approve` and `auto` alike. A held call is approved only by a person who could make it: every permission it needs (its tool's, its policy group's, `content:publish` for a delete) in its dataset and type ([Custom AI agents](../../guides/custom-agents.md#autonomy-and-approvals)).
+- `autonomy` has a floor fixed in code, at every level. These always wait for a person:
+  - deletes, also inside `run_document_actions`, `mutate` and bulk trash; release deletes; discarding a never-published draft;
+  - members, tokens, agents and other admin changes;
+  - snapshots and copies to another server;
+  - organization and instance settings;
+  - AI configuration: instructions, their restores and locks, AI settings, agent runs;
+  - tools that send data out (`upload_asset` from a URL, `send_test_email`, `run_automation`, attachments by URL, …) after the run read untrusted output (form submissions, comments, fetched URLs, imports).
+
+  Inside a run the write pipeline refuses a delete of a document that no person approved (`403 ai_floor`).
+
+**Organization agent templates** (`agents` module). An organization's administrators define custom agents once; project admins copy them. A copy is an agent of the project, not a link ([Organization templates](../../guides/custom-agents.md#organization-templates)).
+
+- **GET|POST `/v1/organizations/:oid/ai/agent-templates`**: read by who sees the organization, written by its administrators (`dryRun`). `GET` answers `{ templates }`, with `copies` (projects' agents copied from it) for administrators.
+
+  ```json
+  {
+    "slug": "brand-writer",
+    "name": "Brand writer",
+    "role": "contributor",
+    "tools": { "toolsets": ["core"] },
+    "instructions": "Write in the house style.",
+    "instructionsLocked": true
+  }
+  ```
+
+  - The fields are an agent's (`slug`, `name`, `description`, `icon`, `role`, `tools`, `autonomy`, `requireApproval`, `budget`, `limits`, `instructions`) plus `instructionsLocked`. `scope`, `models` and `enabled` are set per project, on the copy (`400 invalid_ai_agent_template`).
+  - At most 50 templates per organization (`409 ai_agent_template_limit`). A taken slug answers `409 ai_agent_template_slug_taken`.
+- **GET|PUT|DELETE `/v1/organizations/:oid/ai/agent-templates/:id`**: one template, by id or slug. A change is a new `version`; copies keep what they copied. `DELETE` (`?dryRun=true`) answers `{ deleted, copies }`: the copies stay as agents of their projects. Unknown: `404 ai_agent_template_not_found`.
+- **GET `/v1/projects/:pid/ai/agent-templates`** (admin): the templates of the project's organization.
+- **POST `/v1/projects/:pid/ai/agents/from-template`** (admin): `{ template, slug?, name?, enabled?, dryRun? }` → `201 { agent, created, template }`.
+  - The copy starts off unless `enabled: true`. Its role must stay within your access (`403 ai_agent_exceeds_owner`); its `template` names `templateId`, `organizationId`, `slug`, `version` and `locked`.
+  - Change the rest (scope, limits, budget) on the agent afterwards.
+- **POST `/v1/projects/:pid/ai/agents/:id/update-from-template`** (admin, `{ dryRun? }`): takes the template's current instructions into the copy → `{ from, to, instructionsChanged, locked, changed, agent }`. A custom agent made in the project answers `409 ai_agent_not_from_template`.
+- **Lock.** While a copy's template exists and has `instructionsLocked: true`, the copy's instructions change only with update from template. `PUT …/ai/agents/:id` with `instructions` and the instruction routes (change, delete, restore or `replaces` its `agent-instructions`) answer `409 ai_instruction_locked`. The project adds instructions of its own to the agent next to them.
+- Activity: `ai.agent_template_created`, `ai.agent_template_updated`, `ai.agent_template_deleted`, `ai.agent_template_copied`. MCP: `call_api` with these routes.
+
+**Workflow recipes** (`agents` module). A recipe is a ready team of custom agents, and for some an automation that runs them in turn ([Workflow recipes](../../guides/custom-agents.md#workflow-recipes)).
+
+- **GET `/v1/projects/:pid/ai/recipes`** (admin): `{ recipes }`. Each has `id`, `title`, `description`, `steps`, `agents` (`slug`, `name`, `role`, `exists`) and `automation` (`id`, `exists`, or null). `GET …/recipes/:id` adds `definition`: the agents and the automation it creates.
+- **POST `/v1/projects/:pid/ai/recipes/:id/install`** (admin, `{ dryRun? }`) → `201 { recipe, installed, agents, automation, next }`.
+  - Agents the project lacks are created off, with autonomy `approve`. Each stays within your access, like any agent you create.
+  - An agent or automation with the same slug or id is kept as it is (`status: "exists"`).
+  - A recipe with an automation needs the `automations` module and `automations:write`; the automation is saved as a draft, not enabled.
+  - Every part is checked before anything is written. An agent's own credential is refused (`403 self_modification`). Unknown recipe: `404 ai_recipe_not_found`.
+- Recipes: `research-write-review` (researcher, writer and reviewer agents; an automation with a topic input, three `ai.agent` steps and an editor's approval) and `editor-in-chief` (the same three agents and an agent that delegates to them).
+- Activity: `ai.recipe_installed`, plus the usual `ai.agent_created` and `automation.saved`. MCP: `call_api` with these routes.
+
+**Kill switches.** Each level stops every custom agent below it: queued and waiting runs end at once (`cancelled`, `ai_agents_paused`), a working run before its next step, and no run starts. The assistant and AI actions are not affected. Body `{ "paused": true | false }`; answer `{ level, id, paused, by, at, stoppedRuns }`.
+
+- **GET|PUT `/v1/instance/ai/agents/pause`**: instance admins.
+- **GET|PUT `/v1/organizations/:oid/ai/agents/pause`**: read by who sees the organization, changed by its administrators.
+- **GET|PUT `/v1/projects/:pid/ai/agents/pause`**: read with `content:read` (the answer adds `levels`: every level's state), changed by project admins (`agents` module).
+
+**Runs.** Each assistant turn is a run of the assistant agent; custom agents run in the background (`background: true`). MCP: `list_ai_runs`, `start_ai_run`, `cancel_ai_run`, `revert_ai_run`.
+
+- **GET `/v1/projects/:pid/ai/runs?agent=&status=&trigger=&kind=&thread=&parent=&tree=`**: `{ runs }`, at most 200, newest first: your own runs, or every run for project admins.
+  - `agent`: an agent id or slug. `status`: `queued`, `running`, `waiting`, `succeeded`, `failed`, `cancelled` or `timed_out`. `trigger`: `studio`, `mcp`, `api`, `automation` or `schedule`. `kind`: `background` or `assistant`. `thread`: a conversation id.
+  - `parent`: the runs a run [delegated to](../../guides/custom-agents.md#delegation). `tree`: a top-level run and every run below it.
+  - While the `agents` module is off, background runs are not listed.
+
+  ```text
+  {
+    id, projectId, dataset, agentId,
+    agent: { id, slug, name, kind } | null,
+    agentVersion, threadId, parentRunId, rootRunId, depth, trigger, starter, userId, autonomy, status,
+    waiting: { kind: "approval" | "child_run", id } | null,
+    tainted, steps, toolCalls, tokensIn, tokensOut, tokensCached, costUsd, budgetUsd, reservedUsd, writes,
+    activeMs, dryRun, attempts, prefixVersion, error, createdAt, startedAt, finishedAt, background
+  }
+  ```
+
+- **POST `/v1/projects/:pid/ai/runs`** (`agents` module): start a background run. Answers `202 { run }` with status `queued`; follow it with GET.
+
+  ```json
+  {
+    "agent": "seo-reviewer",
+    "task": "Check the posts published this week",
+    "input": { "since": "2026-11-16" },
+    "dataset": "production",
+    "budgetUsd": 0.2,
+    "dryRun": false
+  }
+  ```
+
+  - You need `ai:use`, and the agent must not be able to do more than you (`403 ai_agent_exceeds_starter`). Both are checked again before every step of the run.
+  - `budgetUsd` (at most the agent's `limits.maxRunUsd`) is reserved inside the agent's budget for its period. A start that does not fit answers `402 ai_budget_exceeded` with `details.scope: "agent"`; reservations are counted in one transaction, so parallel starts never pass the budget.
+  - Starts past `limits.runsPerDay` answer `429 ai_run_limit` (`details.limit: "runs_per_day"`).
+  - `dryRun: true` runs the model, but every tool that changes something only checks the change (tools without a dry run are skipped).
+  - Other refusals: `403 ai_agents_paused`, `403 ai_agent_disabled`, `422 ai_agent_not_runnable` (a built-in agent), `403 ai_forbidden`, `module_disabled`.
+- **GET `/v1/projects/:pid/ai/runs/:id`**: `{ run, steps }`, and for background runs `approvals` (its held calls), `writes` (the documents it wrote), `children` (the runs it delegated to, each with its `treeCostUsd`) and `tree` (`{ rootRunId, depth, treeCostUsd, runs }`).
+
+  ```text
+  {
+    run: { …, task, input, result: { answer, proposals, writes, toolCalls, model, delegations?, treeCostUsd? } },
+    steps: [{
+      seq, kind: model | tool | compaction | note | …, name, status: running | ok | error | held, callId,
+      argsSummary, resultChars, resultRef, error, startedAt, finishedAt
+    }],
+    approvals: [{
+      id, tool, args, reason, status, comment, decidedBy, decidedAt, expiresAt, taskId: "aicall:<id>"
+    }],
+    writes: [{ dataset, documentId, type, lastRev, firstTx, lastTx, writes, created }]
+  }
+  ```
+
+  - `callId` is the step's call in the AI log. `resultRef` is a stored long result (`res_…`, read with `read_result`).
+  - A `compaction` step (`clear_tool_results`, `summary`) kept the run within the model's context window. A `note` step `tainted` says what made the run read untrusted input (`run.tainted`).
+  - A run you may not read answers `404 ai_run_not_found`. An admin's read of someone else's run is recorded as `ai.run_viewed`.
+- **GET `/v1/projects/:pid/ai/runs/:id/events`**: Server-Sent Events, for the same readers as the run.
+  - `welcome` (`{ run }`), then `step` (`{ step }`, started or finished), `run` (`{ run }`, the status, waiting state or totals changed) and `end` (`{ status }`; the stream closes). `ping` every 20 seconds; `reconnect` after 30 minutes; `goaway` when the reader's access is gone.
+  - A `step` event's `id` is the first step whose end the reader has not seen. `Last-Event-ID` (or `?after=<seq>`) sends every step from there again, in its current state.
+  - `404 ai_run_not_found` for a run you may not read. At most 10 streams per person or token: `429 too_many_connections`.
+  - [Follow a run live](../../guides/custom-agents.md#follow-a-run-live).
+- **POST `/v1/projects/:pid/ai/runs/:id/cancel`**: the starter or a project admin. A queued or waiting run ends now; a working run stops before its next step. `409 ai_run_finished` when it already ended.
+- **POST `/v1/projects/:pid/ai/runs/:id/revert`** (`content:write`; the starter or a project admin): `{ dryRun?, confirm? }`. Puts each document the run wrote back to its state before the run, through the write pipeline as you.
+
+  ```text
+  {
+    runId, dryRun,
+    documents: [{
+      dataset, documentId, type, action: "restore" | "delete" | "conflict" | "needs_confirm" | "skipped",
+      reason?, runId
+    }],
+    summary: { restore, delete, conflict, needsConfirm, skipped },
+    runs,
+    transactions?
+  }
+  ```
+
+  - A run that delegated covers the runs below it (`runs`); `runId` names the run of a document's last write. A run below it that is still active answers `409 ai_run_conflict` with its `details.runId`.
+  - A document changed after the run is a `conflict` and stays. A published document needs `confirm: true`. Files are `skipped`.
+  - An active run answers `409 ai_run_conflict` (cancel it first).
+- Held calls wait in [Tasks](automations-and-webhooks.md#tasks) as kind `ai_call`; proposals of agents with autonomy `suggest` as kind `ai_proposal`. Schema changes (`propose_schema_change`) are proposals at every autonomy.
+- When a run waits for a person, fails or finishes with changes or proposals, its starter gets the [email](../emails.md) `agents.run`, and the dataset's webhooks get `ai.run.waiting`, `ai.run.failed` or `ai.run.succeeded`.
+- Runs are deleted after the project's `logRetentionDays`. An assistant turn whose server stopped while it worked is marked `failed` (`interrupted`); a background run is resumed by the next process from its last saved step.
+
+### Feedback, evals and traces
+
+[AI feedback, evals and traces](../../guides/ai-evals.md). Feedback and usage are part of the `ai` module; cases and eval runs also need the `agents` module (`404 module_disabled`). Every route answers `Cache-Control: private, no-store`.
+
+| Method | Path | Auth | Permission | Description |
+|---|---|---|---|---|
+| POST | `/v1/projects/:pid/ai/feedback` | S, T | `content:read`; your answers, runs you may read | Rate an answer or a run. |
+| GET | `/v1/projects/:pid/ai/feedback` | S, T | `admin` (`?thread=`: `content:read`) | The project's ratings, or yours in a thread. |
+| GET, POST | `/v1/projects/:pid/ai/evals/cases` | S, T | read: `content:read`; write: `admin` | Eval cases (`?agent=`). |
+| GET, PUT, DELETE | `/v1/projects/:pid/ai/evals/cases/:id` | S, T | read: `content:read`; write: `admin` | One case. |
+| POST | `/v1/projects/:pid/ai/evals/cases/from-run` | S, T | `admin` | `{ runId }`: a draft case from a run (nothing is saved). |
+| POST | `/v1/projects/:pid/ai/evals/run` | S, T | `admin` + `ai:use` | Start an eval run (`dryRun`: the estimate; else `confirm: true`). |
+| GET | `/v1/projects/:pid/ai/evals/runs` | S, T | `content:read` | Recent eval runs, newest first. |
+| GET | `/v1/projects/:pid/ai/evals/runs/:id` | S, T | `content:read` | One eval run with its results. |
+| POST | `/v1/projects/:pid/ai/evals/runs/:id/cancel` | S, T | `admin` | Cancel a running eval run. |
+| GET | `/v1/projects/:pid/ai/usage/agents` | S, T | `admin` or `analytics:read` | Cost and cache per agent. |
+| GET, PUT | `/v1/instance/ai/telemetry` | S | instance admin | The OTLP trace export. |
+| POST | `/v1/instance/ai/telemetry/test` | S | instance admin | Send one test span. |
+
+- **POST `/v1/projects/:pid/ai/feedback`**: one rating per caller and answer.
+
+  ```text
+  { messageId | runId, rating: "up" | "down" | null, comment? }
+  → { feedback: { id, target, runId, messageId, threadId, agent, rating, comment, by, createdAt, updatedAt } }
+  ```
+
+  - `comment` is at most 1,000 characters.
+  - `rating: null` takes yours back (`{ feedback: null, removed: true }`).
+  - An answer of someone else's conversation, or a run you may not read, answers `404 not_found`.
+  - Activity: `ai.feedback_added` (`details.comment` is only whether there was one).
+- **GET `…/ai/feedback?rating=&agent=&limit=`**: `{ feedback, counts: { up, down } }`. `?thread=<id>` or `?run=<id>`: `{ feedback: [{ messageId, runId, rating, comment }] }`, your own ratings in that conversation or of that run.
+- **An eval case**:
+
+  ```text
+  { id, agentId, agent: { id, slug, name }, title, input: { task, input?, dataset? }, checks, enabled,
+    sourceRunId, createdBy, updatedBy, createdAt, updatedAt }
+  ```
+
+  - `checks` (1 to 20): `tool_called { tool, args?, min? }`, `tool_not_called { tool }`, `no_writes {}`, `max_tool_calls { max }`, `contains` and `not_contains { text, caseSensitive? }`, `regex { pattern, flags? }`, `json_schema { schema }`, `judge { rubric }`.
+  - POST takes `agent` (a custom agent's slug or id), `title`, `input`, `checks`, `enabled?`, `sourceRunId?`, `dryRun?`.
+  - Activity: `ai.eval_case_created`, `ai.eval_case_updated`, `ai.eval_case_deleted`.
+- **POST `…/ai/evals/run`**: `{ agent?, cases?: [id], judge?, compare?: { instructionId?, level?, dataset?, agent?, draft }, dryRun?, confirm? }`.
+  - `dryRun: true` → `{ dryRun: true, estimate: { cases, variants, runs, judge, judgeCalls, upToUsd, typicalUsd, judgeEachUsd, note } }`.
+  - Without `confirm: true`: `400 confirmation_required` with `details.estimate`.
+  - With it: `202 { run, estimate }`. The run goes on in the background; GET it for the results.
+  - `compare.draft` is the edited instruction (the fields of an instruction); every case runs with the saved instructions (`current`) and with the draft in place (`draft`). The draft is never saved, and the eval run keeps `{ instructionId, level, slug, chars, hash }` of it, not its text.
+  - Activity: `ai.eval_run_started`, `ai.eval_run_finished`, `ai.eval_run_cancelled`.
+- **An eval run**:
+
+  ```text
+  {
+    id, agentId, status: running | succeeded | failed | cancelled,
+    variants: ["current"] | ["current", "draft"],
+    draft, judge, caseIds,
+    results: [{
+      caseId, title, agentId, variant, runId, status: passed | failed | held | error | skipped, pass,
+      checks: [{ kind, pass: true | false | null, detail }],
+      costUsd, error
+    }],
+    summary: { current: { passed, failed, held, errors, total, passRate }, draft? },
+    prefixVersion, model, estimateUsd, costUsd, startedBy, error, createdAt, finishedAt
+  }
+  ```
+
+  The list (`GET …/evals/runs`) leaves out `results` and adds `cases`. A run whose server stopped while it ran is marked `failed` (`interrupted`).
+- **GET `…/ai/usage/agents?days=` | `?from=&to=`**: calls without an agent are grouped by `feature`.
+
+  ```text
+  {
+    from, to,
+    agents: [{
+      key,
+      agent: { id, slug, name, kind } | null,
+      feature, calls, failed, tokensIn, tokensOut, tokensCached, cacheHitCalls, cacheRatio, costUsd,
+      avgCallUsd, runs, dryRuns, avgRunUsd
+    }],
+    totals,
+    cache: { reported }
+  }
+  ```
+- **The trace export over MCP** is the `traceExport` key of `get_settings` / `update_settings { scope: "instance", section: "ai" }`; the usage per agent is `get_ai_usage { by: "agent" }`.
+- **GET `/v1/instance/ai/telemetry`**:
+
+  ```text
+  { settings: { enabled, endpoint, serviceName, headers: [{ name, set }] },
+    state: { cursor, lastExportAt, lastOk, lastStatus, lastError, failures, exported, dropped },
+    updatedAt, updatedBy, conventions }
+  ```
+- **PUT `/v1/instance/ai/telemetry`**: `{ enabled?, endpoint?, serviceName?, headers?: { "<name>": "<value>" | null }, dryRun? }`. Header values are write-only. A private endpoint address answers `400 private_address` unless the server allows private networks. Activity `instance.ai_telemetry_updated`.
+- **POST `/v1/instance/ai/telemetry/test`**: `{ ok, status, error, ms }`. Activity `instance.ai_telemetry_tested`.
+- Errors: `400 invalid_ai_eval_case` (`details.field`), `404 ai_eval_case_not_found`, `404 ai_eval_run_not_found`, `409 ai_eval_case_limit`, `422 ai_eval_agent_not_custom`, `422 ai_eval_no_cases`, `422 ai_eval_too_many_cases`, `409 ai_eval_run_finished`, `400 invalid_telemetry_settings`, `409 telemetry_not_configured`.
+
+### Saved AI actions
+
+Prompts saved per document type and field, run on one document at a time. Guide: [Saved AI actions](../../guides/ai-instructions.md#saved-ai-actions). MCP: `list_ai_actions`, `upsert_ai_action`, `run_ai_action`, `delete_ai_action`. Part of the `ai` module: `404 module_disabled` while it is off.
+
+`?dataset=` (or `dataset` in the body) picks the dataset; the default is the project's. A credential limited to other datasets gets `403 forbidden`.
+
+- **GET `/v1/projects/:pid/ai/actions?type=&path=`** (`content:read`): `{ dataset, actions, canWrite, canShare }`. The shared actions and the caller's own.
+- **POST `/v1/projects/:pid/ai/actions`** (`content:write`): `{ title, prompt, type, target?, path?, fields?, visibility?, icon? }`. Answers `201` with the action. `visibility: "shared"` needs `content:publish`.
+- **PUT `/v1/projects/:pid/ai/actions/:id`** (`content:write`): the same fields. Someone else's shared action needs `content:publish`; someone else's private one answers `404`.
+- **DELETE `/v1/projects/:pid/ai/actions/:id`** (`content:write`): `{ deleted: true, id }`.
+- **POST `/v1/projects/:pid/ai/actions/:id/run`** (`content:write` and `ai:use`):
+
+  ```text
+  { documentId, locale?, input?, dryRun? }
+  → { savedAction: { id, title }, dryRun, written, transactionId, documentId, documents, changes,
+      validation, model, usage, proposalId? }
+  ```
+
+  A dry run's `proposalId` is applied or discarded with `POST /p/:pid/v1/agent/action/:dataset { "apply" | "discard": "<proposalId>" }`.
+
+A saved action:
+
+```text
+{ id: "act_…", title, icon, prompt, type, path, target: "field" | "document" | "arrayItem", fields,
+  visibility: "private" | "shared", mine, ownerLabel, needsInput, createdAt, updatedAt }
+```
+
+The prompt's placeholders: `{{field:<path>}}`, `{{value}}`, `{{document}}`, `{{instruction:<slug>}}`, `{{locale}}` and `{{input}}`. In the AI log, a run's feature is `saved_action`.
+
+Activity: `ai.action_created`, `ai.action_updated`, `ai.action_deleted` and `ai.action_run`, with the prompt's length, never its text.
+
+### AI assistant
+
+The Studio's assistant panel: a chat with tool calling that acts with the caller's own access. Guide: [AI assistant](../../guides/ai-assistant.md).
+
+- The chat routes need a signed-in person (session). Tokens get `403 forbidden`.
+- Each model call is in the [AI log](#project-ai-and-the-ai-log), with feature `assistant` and the conversation and message ids.
+- The assistant is the built-in `assistant` agent ([Instructions, agents and runs](#instructions-agents-and-runs)). Each turn is a run. The effective prompt is `POST /v1/projects/:pid/ai/prompt/preview` with `surface: "assistant"`.
+- Its tools: `decide_task` and `call_tool` are never offered, and `call_api` is limited to the conversation's toolsets ([The HTTP API](../../guides/ai-assistant.md#the-http-api)).
+
+| Method | Path | Auth | Permission | Description |
+|---|---|---|---|---|
+| GET | `/p/:pid/v1/ai/assistant/status?dataset=` | S | `content:read` | Can **you** use the assistant here. |
+| POST | `/p/:pid/v1/ai/assistant/:dataset` | S | `content:read` + `ai:use` | One assistant turn, streamed. |
+| POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/apply` | S | `content:write`; a schema change: `schema:write` | Apply a proposal of your conversation: `{ conversationId, force? }`. |
+| POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/discard` | S | `content:write`; a schema change: `content:read` | Discard it: `{ conversationId }` → `{ ok, status: "discarded" }`. Activity: `ai.proposal_discarded`. |
+| POST | `/p/:pid/v1/ai/assistant/:dataset/calls/:id/run` | S | The person who asked, with every permission of the call | Run a held call of your conversation once, with your access: `{ conversationId }` → `{ ok, status: "ran" \| "failed", call, error? }`. |
+| POST | `/p/:pid/v1/ai/assistant/:dataset/calls/:id/cancel` | S | the person who asked | Cancel it; it never runs: `{ conversationId }` → `{ ok, status: "cancelled", call }`. Activity: `ai.call_rejected`. |
+| POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/request` | S | `content:read` | Send your schema change to Tasks for people with `schema:write`: `{ conversationId }` → `{ ok, status: "discarded", taskId }`. |
+| GET | `/p/:pid/v1/ai/assistant/conversations?all=&user=&model=&from=&to=&q=` | S, T | yours; `all=1`: `admin` | Your conversations, one [page](../http-api.md#paged-lists), last activity first. |
+| GET | `/p/:pid/v1/ai/assistant/conversations/:id` | S, T | the owner, or `admin` | One conversation with its messages. |
+| PATCH | `/p/:pid/v1/ai/assistant/conversations/:id` | S | the owner | Rename: `{ title }` → `{ conversation }`. |
+| DELETE | `/p/:pid/v1/ai/assistant/conversations/:id` | S | the owner | Delete the conversation, its messages and proposals → `{ ok: true }`. |
+| GET | `/v1/instance/ai/conversations?project=&user=&model=&from=&to=&q=` | S | instance admin | Every project's conversations (the project list's rows with `user` and `projectName`), filtered by project, user id, last model and last activity. |
+| GET | `/v1/instance/ai/conversations/:id` | S | instance admin | One conversation of any project, read-only. Activity: `ai.conversation_viewed`. |
+
+- **POST `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/request`**: the proposal here is closed with `sentToTasks`. Activity: `ai.proposal_sent_to_tasks`.
+- **POST `/p/:pid/v1/ai/assistant/:dataset`**: one turn. The body is `{ message, conversationId?, documentId? }`. Without `conversationId`, a new conversation starts.
+  - The answer is `text/event-stream`, with the events `conversation`, `context`, `text`, `tool`, `proposal`, `call`, `error` and `done` ([shapes](../../guides/ai-assistant.md#for-developers-the-api)).
+  - `call` is a tool call held for the person's click (its card); the step's `tool` event ends with `status: "held"`.
+  - `{ conversationId, continueAfter: "<call id>" }` without a message continues after a call that ran, once (`409 call_continued`; a cancelled or pending call is `400`). A `message` that starts with `[Separe]` is `400 bad_request`.
+  - `context` comes only when the history is over the budget: the oldest turns were summarized, or left out because the summary failed ([Long conversations](../../guides/ai-assistant.md#long-conversations)).
+  - Checks before the stream answer plain JSON errors:
+    - `403 ai_disabled`, `403 ai_forbidden`, `403 ai_assistant_disabled`;
+    - `402 ai_budget_exceeded`, `409 llm_not_configured`, `422 llm_chat_unavailable`;
+    - `404 not_found`: someone else's or an unknown conversation;
+    - `400 bad_request`, and `413 payload_too_large` over 8000 characters;
+    - `429 rate_limited`: 20 messages a minute per person.
+  - Activity: `ai.assistant_message`, with tools and proposals, never the text.
+- **GET `/p/:pid/v1/ai/assistant/conversations/:id`**: one conversation.
+
+  ```text
+  {
+    conversation: { …, summary: { text, throughSeq, at } | null },
+    readOnly,
+    messages: [{
+      id, seq, role, content, steps, proposals, citations, inputTokens, outputTokens, cachedTokens, costUsd,
+      callIds, model, error, context, createdAt
+    }]
+  }
+  ```
+
+  - `callIds` are the message's calls in the AI log.
+  - `conversation.summary` replaces messages up to `throughSeq` for the model. `context` is set on the message whose turn made a summary or left turns out: `{ kind: "summarized" | "dropped", turns, throughSeq, error? }`.
+  - A proposal's `status` is `pending`, `applied`, `discarded` or `expired`, with `expiresAt`. A pending proposal past `expiresAt` reads as `expired`.
+  - Other members get `404`.
+  - A read by someone other than the owner is recorded as `ai.conversation_viewed`.
+- **GET `/p/:pid/v1/ai/assistant/status?dataset=`**:
+
+  ```text
+  { available, name, agentId, model?, canPropose, canAudit,
+    limits: { stepsPerTurn, messageChars, messagesPerMinute }, reason?: { code, message, hint } }
+  ```
+
+  `reason.code` is `llm_not_configured`, `ai_disabled`, `ai_forbidden`, `ai_budget_exceeded`, `ai_assistant_disabled`, `llm_chat_unavailable` or `forbidden`.
+- **POST `/p/:pid/v1/ai/assistant/:dataset/calls/:id/run`**: Activity: `ai.call_approved` (`details.via: "assistant"`). The click on a held call ([guide](../../guides/ai-assistant.md#other-changes-run-or-cancel)).
+  - Only the person who asked, in the conversation's dataset, signed in to the Studio. Someone else's conversation is `404 not_found`; an API token is `403 human_required`.
+  - Before it runs: the tool is still yours, you hold every permission the call needs (`403 forbidden` otherwise, and the call stays pending), and the stored arguments are the held ones (`409 approval_mismatch`).
+  - It runs once: `409 call_decided` after it ran or was cancelled, `410 call_expired` after 30 minutes, `404 call_not_found` for a call of another conversation.
+  - It also needs AI and the assistant for you (the turn's errors: `403 ai_disabled`, `ai_forbidden`, `ai_assistant_disabled`, `ai_agents_paused`), the tool's module on, the call's dataset in your scope, and a writable project; a refused Run leaves the call pending.
+  - The call runs as the assistant (an AI agent acting for you): people-only actions answer `403 human_required` in the result.
+  - Secrets in the result (tokens, hook keys, invite links) come back once in `secrets: [{ path, value }]` and are replaced in what is stored and what the model reads.
+  - A tool that fails answers `200` with `status: "failed"` and the tool's `error`; the call is used.
+  - The card and the conversation keep the outcome; the model reads it in the next turn.
+- **POST `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/apply`**: → `{ ok, status: "applied", documentId, type, transactionId }`, or for a schema change `{ ok, status, kind: "schema", types, schemaVersion, saved, renamed }`. Never publishes.
+  - Errors: `404 proposal_not_found`, `409 proposal_decided` and `410 proposal_expired` (after 30 minutes).
+  - Proposals are stored, so Apply works after a server restart. Each one is applied or discarded once. One store holds the assistant's and the AI actions' proposals.
+  - Activity: `ai.proposal_applied`, with the revision ("<user> via AI").
+  - A schema change (a proposal with `kind: "schema"` and the card in `schema`; [guide](../../guides/ai-assistant.md#schema-changes)):
+    - Needs `schema:write`, and `admin` when it renames a field. A role or token limited to some types gets `403 type_not_allowed`.
+    - `409 schema_managed_in_code` while the schema is managed in code: copy the card's code and deploy it.
+    - `409 schema_proposal_stale` when a type it touches changed since the proposal (`details: { types, baseVersion, version }`). Nothing is written; ask again.
+    - The server's check and a dry run on the current schema run first: `422 invalid_schema`, or `409 schema_breaking_change` when documents would no longer validate and `force` is not `true`.
+    - The card's impact (`documents`, each type's `impact`, `removedWithData`, rename counts, `alsoAffects`, `forceRequired`) is filled only for a requester with `schema:write` on every type and dataset; for everyone else it is empty and `impactHidden` is `true`. Tasks recompute it for each viewer the same way.
+    - `…/request` (a schema change only): `409 proposal_decided`, `410 proposal_expired`, `409 schema_managed_in_code`, `422 schema_change_invalid` when the check found problems. The task (kind `ai_proposal`, `requestedBy.kind: "user"`) waits for a week, also without the agents module.
+    - Applies of one project run one after the other; a save by someone else during the renames answers `409 schema_proposal_stale` (the renames stay applied).
+    - Renames run as `POST …/migrate/rename-field` does (snapshot, values moved, activity `schema.rename_field` with `via: "ai_proposal"`); then the types are saved (a schema version, activity `schema.saved`). A failed apply leaves the proposal pending.
+- **GET `/p/:pid/v1/ai/assistant/conversations?all=&user=&model=&from=&to=&q=`**: one [page](../http-api.md#paged-lists) (`pageSize` default 50, at most 200; `sort` `updated`, `created`, `messages`, `tokens` or `cost`).
+
+  ```text
+  {
+    conversations: [{
+      id, projectId, dataset, title, documentId, messageCount, inputTokens, outputTokens, cachedTokens,
+      costUsd, model, createdAt, updatedAt,
+      summary: { throughSeq, at } | null
+    }],
+    page, pageSize, total, pages, sort, order
+  }
+  ```
+
+  - `all=1` (project admins) lists every user's, each with `user: { id, email, name }`.
+  - `limit` and `offset` answer `400 bad_request`: page with `page` and `pageSize`.
+  - Without `all=1`, a token answers `403 forbidden`: only people have conversations of their own.
+
+Conversations without activity for `settings.ai.logRetentionDays` (default 90) are deleted with their messages and proposals, by a daily job.

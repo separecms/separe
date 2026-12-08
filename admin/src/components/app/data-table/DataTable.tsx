@@ -1,0 +1,314 @@
+// 0.32 (TES-362, TES-364): the Studio's paged table. API and usage: index.ts.
+import { Fragment, useEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { Link, useHref, useNavigate, type To } from 'react-router'
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Checkbox } from '@/components/ui/checkbox'
+import { ErrorState } from '@/components/app/common'
+import { cn } from '@/lib/utils'
+import { mergeRefs, useScrollFade } from '@/lib/hooks'
+import { Pagination } from './Pagination'
+import type { SortOrder, TableState } from './use-table-state'
+
+/** Container width from which a column shows (Tailwind container queries on the table's own width). */
+export type ShowFrom = 'sm' | 'md' | 'lg' | 'xl' | '2xl' | '3xl' | '4xl' | '5xl'
+const SHOW: Record<ShowFrom, string> = {
+  sm: 'hidden @sm:table-cell', md: 'hidden @md:table-cell', lg: 'hidden @lg:table-cell', xl: 'hidden @xl:table-cell',
+  '2xl': 'hidden @2xl:table-cell', '3xl': 'hidden @3xl:table-cell', '4xl': 'hidden @4xl:table-cell', '5xl': 'hidden @5xl:table-cell',
+}
+const ALIGN = { left: 'text-left', right: 'text-right', center: 'text-center' } as const
+
+export interface Column<T> {
+  /** Stable id; also the sort key sent to the server unless `sortKey` is set. */
+  id: string
+  header: ReactNode
+  cell: (row: T, index: number) => ReactNode
+  /** The header sorts by this column. */
+  sortable?: boolean
+  sortKey?: string
+  /** First order when the column becomes the sort (default desc: biggest first; asc for names). */
+  firstOrder?: SortOrder
+  align?: 'left' | 'right' | 'center'
+  /** Hide the column while the table is narrower than this container width (phones see the important columns). */
+  showFrom?: ShowFrom
+  /** CSS width of the column, e.g. '6rem'. */
+  width?: string
+  /** Header tooltip: what the number means. */
+  title?: string
+  /** The cell that holds the row's link (rowHref); default the first column. */
+  primary?: boolean
+  /** Classes for the cells (td) and the header (th). */
+  className?: string
+  headerClassName?: string
+}
+
+/**
+ * TES-468: checkbox selection. The table adds a first column with a checkbox per row and "select all on this page" in
+ * the header; Shift-click selects the range from the last row clicked; selected rows are highlighted. The page keeps
+ * the set (it may hold rows of other pages) and shows its own bulk actions.
+ */
+export interface DataTableSelection<T> {
+  /** rowKey() of the selected rows. */
+  selected: ReadonlySet<string>
+  onChange: (next: Set<string>) => void
+  /** Accessible name of a row's checkbox (default "Select " + rowLabel(row), or the row key). */
+  label?: (row: T) => string
+  /** Accessible name of the header checkbox (default "Select all on this page"). */
+  allLabel?: string
+  /** Rows that cannot be selected get no checkbox. */
+  disabled?: (row: T) => boolean
+}
+
+export interface DataTableProps<T> {
+  /** Accessible name of the table, e.g. "Requests". */
+  label: string
+  columns: Column<T>[]
+  /** The current page's rows; undefined while the first load runs. */
+  rows: T[] | undefined
+  rowKey: (row: T) => string
+  /** Rows matching the filters on the server (all pages); undefined hides the page numbers. */
+  total?: number
+  /** From useTableState(). Omit for a table without paging and sorting. */
+  state?: TableState
+  /** First load (skeleton rows). */
+  loading?: boolean
+  /** A refetch with the previous rows still shown (dims them). */
+  fetching?: boolean
+  error?: unknown
+  onRetry?: () => void
+  /** Shown when there are no rows (an EmptyState): say why and what to do. */
+  empty?: ReactNode
+  /** Each row opens this page: the primary cell becomes a link, the whole row is clickable, Enter opens it. */
+  rowHref?: (row: T) => To
+  /** Accessible name of a row's link or button (default: the primary cell's text). */
+  rowLabel?: (row: T) => string
+  /** Each row acts (a drawer, a filter) instead of navigating. Ignored when rowHref is set. */
+  onRowClick?: (row: T) => void
+  /** Extra attributes for a row (data-* for tests, a class for state). */
+  rowProps?: (row: T, index: number) => HTMLAttributes<HTMLTableRowElement> & Record<`data-${string}`, string | number | undefined>
+  /** The highlighted row (e.g. the one you came back from). */
+  selectedKey?: string | null
+  /** A row got the keyboard focus (to remember it in the URL). */
+  onRowFocus?: (row: T) => void
+  /** Content under a row, shown when isExpanded(row) is true (a formatted query, a stack trace). */
+  renderExpanded?: (row: T) => ReactNode
+  isExpanded?: (row: T) => boolean
+  /** j / k anywhere on the page move between rows (for the page's main list). Arrows always work inside the table. */
+  pageKeys?: boolean
+  /** Sticky header inside a scrolling box this tall from `sm` up (phones scroll the page). Default '70svh'; null for no limit. */
+  maxHeight?: string | null
+  /** Plural noun for the pager: "1–50 of 230 requests". */
+  itemLabel?: string
+  hidePager?: boolean
+  dense?: boolean
+  className?: string
+  /** Shown under the table, beside the pager's range text (notes, a legend). */
+  footer?: ReactNode
+  /** TES-468: checkbox selection (see DataTableSelection). */
+  selection?: DataTableSelection<T>
+  /** TES-468: no outer border and corners, for a table that fills a card or a dialog section. */
+  flush?: boolean
+  /** data-testid of the table's box. */
+  testId?: string
+}
+
+// Options of a select and items of a menu are portaled, but their clicks bubble through the React tree to the row.
+const interactive = (el: EventTarget | null) => el instanceof Element && !!el.closest('a,button,input,select,textarea,label,[role=checkbox],[role=menuitem],[role=option],[role=listbox],[data-no-row-click]')
+const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.getAttribute('role') === 'combobox')
+
+export function DataTable<T>(props: DataTableProps<T>) {
+  const { label, rows, rowKey, total, state, loading, fetching, error, onRetry, empty, selectedKey, renderExpanded, isExpanded, pageKeys, itemLabel, hidePager, dense, className, footer, selection, flush, testId } = props
+  const box = useRef<HTMLDivElement>(null)
+  const fade = useScrollFade<HTMLDivElement>() // TES-468: a table wider than its box fades at the edge with more columns
+  const anchor = useRef<number | null>(null)
+  const columns = selection ? [selectColumn(props, anchor), ...props.columns] : props.columns
+  const [active, setActive] = useState(0)
+  const maxHeight = props.maxHeight === undefined ? '70svh' : props.maxHeight
+  const pages = total !== undefined && state ? Math.max(1, Math.ceil(total / state.pageSize)) : undefined
+
+  // A page past the end (rows were deleted, filters narrowed): go to the last page.
+  useEffect(() => {
+    if (state && pages !== undefined && state.page > pages && !fetching) state.setPage(pages)
+  }, [state?.page, pages, fetching]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The selected row starts as the roving tab stop.
+  useEffect(() => {
+    if (!rows || !selectedKey) return
+    const i = rows.findIndex((r) => rowKey(r) === selectedKey)
+    if (i >= 0) setActive(i)
+  }, [rows, selectedKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (rows && active >= rows.length) setActive(0) }, [rows, active])
+  useEffect(() => { anchor.current = null }, [rows]) // a Shift-click range starts again on new rows
+
+  const focusables = () => [...(box.current?.querySelectorAll<HTMLElement>('[data-row-focus]') ?? [])]
+  const move = (to: number) => {
+    const all = focusables()
+    const el = all[Math.max(0, Math.min(all.length - 1, to))]
+    if (!el) return false
+    el.focus()
+    el.closest('tr')?.scrollIntoView({ block: 'nearest' })
+    return true
+  }
+  const current = () => focusables().indexOf(document.activeElement as HTMLElement)
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return
+    const i = current()
+    if (i < 0) return
+    const k = e.key
+    if ((k === 'ArrowDown' || k === 'j') && move(i + 1)) e.preventDefault()
+    else if ((k === 'ArrowUp' || k === 'k') && move(i - 1)) e.preventDefault()
+    else if (k === 'Home' && move(0)) e.preventDefault()
+    else if (k === 'End' && move(focusables().length - 1)) e.preventDefault()
+  }
+  // Page-wide j / k for the page's main list (not while typing or in a dialog).
+  useEffect(() => {
+    if (!pageKeys) return
+    const on = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || document.querySelector('[role=dialog]')) return
+      if (e.key !== 'j' && e.key !== 'k') return
+      if (box.current?.contains(document.activeElement)) return // the table's own handler moves
+      if (move(active)) e.preventDefault()
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  })
+
+  const colCls = (c: Column<T>) => cn(ALIGN[c.align ?? 'left'], c.showFrom && SHOW[c.showFrom], c.className)
+  const primaryIdx = columns.findIndex((c) => c.primary) >= 0 ? columns.findIndex((c) => c.primary) : selection ? 1 : 0
+  const padY = dense ? 'py-1.5' : 'py-2'
+  const showSkeleton = !rows && (loading ?? true) && !error
+
+  return (
+    <div className={cn('@container min-w-0 space-y-2', className)} data-testid={testId}>
+      <div className={cn('relative overflow-hidden bg-card', !flush && 'rounded-xl border')}>
+        {fetching && rows && <div className="absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden" aria-hidden><div className="h-full w-full animate-pulse bg-primary/50 motion-reduce:animate-none" /></div>}
+        <div ref={mergeRefs(box, fade)} data-slot="table-container" onKeyDown={onKeyDown} className={cn('relative w-full overflow-auto', maxHeight && 'sm:max-h-(--dt-max-h)')} style={maxHeight ? ({ '--dt-max-h': maxHeight } as React.CSSProperties) : undefined}>
+          <table className="w-full border-separate border-spacing-0 text-sm" aria-label={label} aria-busy={showSkeleton || fetching || undefined} aria-rowcount={total !== undefined ? total + 1 : undefined}>
+            <thead className="text-xs text-muted-foreground">
+              <tr>
+                {columns.map((c) => {
+                  const key = c.sortKey ?? c.id
+                  const sorted = state && c.sortable && state.sort === key
+                  const Icon = !sorted ? ArrowUpDown : state!.order === 'asc' ? ArrowUp : ArrowDown
+                  return (
+                    <th key={c.id} scope="col" title={c.sortable ? undefined : c.title} style={c.width ? { width: c.width } : undefined}
+                      aria-sort={sorted ? (state!.order === 'asc' ? 'ascending' : 'descending') : undefined}
+                      className={cn('sticky top-0 z-10 h-9 border-b bg-muted/60 px-3 font-medium whitespace-nowrap backdrop-blur supports-[backdrop-filter]:bg-muted/50', colCls(c), c.headerClassName)}>
+                      {c.sortable && state ? (
+                        <button type="button" title={c.title} onClick={() => state.toggleSort(key, c.firstOrder)}
+                          className={cn('-mx-1.5 inline-flex h-7 items-center gap-1 rounded-md px-1.5 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', sorted && 'text-foreground', c.align === 'right' && 'flex-row-reverse')}>
+                          {c.header}<Icon className={cn('size-3 shrink-0', !sorted && 'opacity-40')} aria-hidden />
+                        </button>
+                      ) : c.header}
+                    </th>
+                  )
+                })}
+              </tr>
+            </thead>
+            <tbody className={cn(fetching && rows && 'opacity-60 transition-opacity')}>
+              {error ? (
+                <tr><td colSpan={columns.length} className="p-4"><ErrorState error={error} onRetry={onRetry} /></td></tr>
+              ) : showSkeleton ? (
+                Array.from({ length: Math.min(state?.pageSize ?? 8, 10) }, (_, i) => (
+                  <tr key={i}>{columns.map((c) => <td key={c.id} className={cn('border-b px-3', padY, colCls(c))}><Skeleton className="h-4 w-full max-w-40" /></td>)}</tr>
+                ))
+              ) : !rows?.length ? (
+                <tr><td colSpan={columns.length} className="p-0">{empty ?? <p className="px-4 py-10 text-center text-sm text-muted-foreground">Nothing to show.</p>}</td></tr>
+              ) : rows.map((r, i) => {
+                const k = rowKey(r)
+                const open = !!renderExpanded && !!isExpanded?.(r)
+                return (
+                  <Fragment key={k}>
+                    <Row row={r} index={i} props={props} columns={columns} colCls={colCls} padY={padY} primaryIdx={primaryIdx} tabStop={i === active} selected={selectedKey === k || !!selection?.selected.has(k)} expanded={open}
+                      onFocus={() => { setActive(i); props.onRowFocus?.(r) }} />
+                    {open && <tr className="bg-muted/20"><td colSpan={columns.length} className="border-b px-3 pb-3">{renderExpanded!(r)}</td></tr>}
+                  </Fragment>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      {(state && !hidePager && !error && (total === undefined ? (rows?.length ?? 0) > 0 || state.page > 1 : total > 0)) || footer ? (
+        <div className="flex flex-col gap-2">
+          {footer && <div className="text-xs text-muted-foreground">{footer}</div>}
+          {state && !hidePager && !error && (total === undefined ? (rows?.length ?? 0) > 0 || state.page > 1 : total > 0) && (
+            <Pagination page={state.page} pageSize={state.pageSize} total={total} pageSizes={state.pageSizes} onPage={state.setPage} onPageSize={state.setPageSize} itemLabel={itemLabel} busy={fetching} />
+          )}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** The checkbox column of `selection`: one checkbox per row, "all on this page" in the header, Shift-click for a range. */
+function selectColumn<T>(props: DataTableProps<T>, anchor: { current: number | null }): Column<T> {
+  const sel = props.selection!
+  const rows = props.rows ?? []
+  const can = (r: T) => !sel.disabled?.(r)
+  const pageKeys = rows.filter(can).map(props.rowKey)
+  const on = pageKeys.filter((k) => sel.selected.has(k)).length
+  const toggle = (i: number, range: boolean) => {
+    const next = new Set(sel.selected)
+    const k = props.rowKey(rows[i])
+    const want = !next.has(k)
+    const [lo, hi] = range && anchor.current !== null && anchor.current < rows.length ? [Math.min(anchor.current, i), Math.max(anchor.current, i)] : [i, i]
+    for (let n = lo; n <= hi; n++) {
+      if (!can(rows[n])) continue
+      const key = props.rowKey(rows[n])
+      if (want) next.add(key); else next.delete(key)
+    }
+    anchor.current = i
+    sel.onChange(next)
+  }
+  const all = (v: boolean) => {
+    const next = new Set(sel.selected)
+    for (const k of pageKeys) { if (v) next.add(k); else next.delete(k) }
+    sel.onChange(next)
+  }
+  return {
+    id: '__select', width: '2.5rem', className: 'pr-0', headerClassName: 'pr-0',
+    header: <Checkbox aria-label={sel.allLabel ?? 'Select all on this page'} disabled={!pageKeys.length} data-testid="select-all"
+      checked={pageKeys.length > 0 && on === pageKeys.length ? true : on ? 'indeterminate' : false} onCheckedChange={(v) => all(v === true)} />,
+    cell: (r, i) => can(r) ? (
+      <Checkbox aria-label={sel.label?.(r) ?? `Select ${props.rowLabel?.(r) ?? props.rowKey(r)}`} checked={sel.selected.has(props.rowKey(r))} data-testid="select-row"
+        // Handle the click here (Radix skips its own toggle when the default is prevented) to read the Shift key.
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggle(i, e.shiftKey) }} onMouseDown={(e) => { if (e.shiftKey) e.preventDefault() }} />
+    ) : null,
+  }
+}
+
+function Row<T>({ row, index, props, columns, colCls, padY, primaryIdx, tabStop, selected, expanded, onFocus }: {
+  row: T; index: number; props: DataTableProps<T>; columns: Column<T>[]; colCls: (c: Column<T>) => string; padY: string; primaryIdx: number; tabStop: boolean; selected: boolean; expanded: boolean; onFocus: () => void
+}) {
+  const { rowHref, onRowClick, rowLabel, rowProps } = props
+  const navigate = useNavigate()
+  const to = rowHref?.(row)
+  const href = useHref(to ?? '.')
+  const extra = rowProps?.(row, index) ?? {}
+  const clickable = !!to || !!onRowClick
+  const onClick = (e: MouseEvent<HTMLTableRowElement>) => {
+    extra.onClick?.(e)
+    if (!clickable || interactive(e.target) || window.getSelection()?.toString()) return
+    if (to) { if (e.metaKey || e.ctrlKey) window.open(href, '_blank', 'noopener'); else navigate(to) }
+    else onRowClick?.(row)
+  }
+  const onKey = (e: ReactKeyboardEvent<HTMLTableRowElement>) => {
+    if (!to && onRowClick && (e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onRowClick(row) }
+  }
+  const rowFocus = !to && onRowClick
+  return (
+    <tr {...extra} onClick={onClick} onKeyDown={onKey} data-state={selected ? 'selected' : undefined} aria-expanded={props.renderExpanded ? expanded : undefined}
+      {...(rowFocus ? { tabIndex: tabStop ? 0 : -1, 'data-row-focus': '', onFocus, 'aria-label': rowLabel?.(row) } : {})}
+      className={cn('group/row transition-colors hover:bg-muted/40 data-[state=selected]:bg-muted/60', clickable && 'cursor-pointer',
+        rowFocus && 'outline-none focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset', extra.className)}>
+      {columns.map((c, ci) => (
+        <td key={c.id} className={cn('min-w-0 border-b px-3 align-middle', !expanded && 'group-last/row:border-b-0', padY, colCls(c))}>
+          {to && ci === primaryIdx ? (
+            <Link to={to} data-row-focus="" tabIndex={tabStop ? 0 : -1} onFocus={onFocus} aria-label={rowLabel?.(row)}
+              className="block min-w-0 rounded-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring">{c.cell(row, index)}</Link>
+          ) : c.cell(row, index)}
+        </td>
+      ))}
+    </tr>
+  )
+}

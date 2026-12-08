@@ -1,0 +1,349 @@
+// 0.38 (TES-383): everything configurable about one project's AI, as one form shared by Server admin › AI › Projects › a project
+// (audience "instance") and the project's Settings › AI (audience "project"), so the two screens stay in sync. Cards:
+//
+//   Access              AI on/off (instance admins); who may use AI: built-in and custom roles (project admins)
+//   Models              instance default or the project's own set, with Test models (instance admins; read-only else)
+//   Budget & usage      limit per day, week or month, 0 = unlimited (instance admins); the period's spend, a small chart
+//   Agents and instructions  TES-551 (W-G2): the built-in agents' state and the instructions, with links to their
+//                       tabs (Settings › AI › Instructions, Agents, Effective prompt), where they are edited
+//   Knowledge sources   datasets and types the assistant reads (project admins)
+//   AI log              retention (instance admins); the latest calls; links to the log and the conversations
+//
+// Each card says who sets it. Instance admins edit everything; project admins see the instance cards read-only. One save
+// bar sends what changed (PATCH /v1/projects/:pid/ai).
+import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { BookText, Bot, Cpu, Eye, Info, Library, Lock, MessagesSquare, ScrollText, ShieldCheck, Sparkles, Users, Wallet } from 'lucide-react'
+import { toast } from 'sonner'
+import { describeError } from '@/lib/api'
+import { useAgents, useInstructionList } from '@/lib/instructions'
+import { agentKeys } from '@/lib/agent'
+import { ago } from '@/lib/time'
+import type { TypeDef } from '@/lib/types'
+import {
+  aiKeys, aiLogApi, BUILTIN_ROLE_INFO, featureLabel, fmtUsd, projectAiApi,
+  type AiScope, type ProjectAiSettings, type ProjectAiView,
+} from '@/lib/ai-governance'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { KeptFor } from '@/screens/settings/shared'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
+import { SectionCard, EmptyState } from '@/components/app/common'
+import { AiStatusBadge, BudgetBar, BudgetFields, budgetDraftOf, changedFields, parseBudget, type BudgetDraft } from './parts'
+import { ModelSetEditor } from './ModelSetEditor'
+import { cn } from '@/lib/utils'
+import { toastError } from '@/lib/toast'
+import { useProjectRoles } from '@/lib/queries'
+import { SaveBar } from '@/components/app/SaveBar'
+import { ToneBadge } from '@/components/app/ToneBadge'
+
+const AiUsageMini = lazy(() => import('./AiUsage').then((m) => ({ default: m.AiUsageMini })))
+
+/** What the form needs to know about the project (from the project context, or loaded by the instance page). */
+export interface AiProjectCtx {
+  pid: string
+  name: string
+  /** The dataset the prompt preview and the project links use. */
+  dataset: string
+  datasets: { name: string; visibility: string }[]
+  types: TypeDef[]
+  /** May read the log (admin, activity:read or instance admin) and the usage (admin, analytics:read or instance admin). */
+  canLog: boolean
+  canUsage: boolean
+}
+export type AiAudience = 'instance' | 'project'
+
+type Draft = {
+  enabled: boolean; models: ProjectAiSettings['models']; budget: BudgetDraft
+  roles: string[]; knowledge: ProjectAiSettings['knowledge']
+  privateMedia: boolean
+}
+const draftOf = (s: ProjectAiSettings): Draft => ({
+  enabled: s.enabled, models: s.models, budget: budgetDraftOf(s.budget),
+  roles: s.roles, knowledge: s.knowledge, privateMedia: s.privateMedia === true,
+})
+/** The comparable settings of a draft (an invalid budget keeps the saved value; the save is disabled anyway). The log retention is edited only in Settings › Data retention (TES-517). */
+const settingsOf = (d: Draft, saved: ProjectAiSettings) => {
+  const b = parseBudget(d.budget)
+  return {
+    enabled: d.enabled, models: d.models?.map(({ provider, model, vision, priceInput, priceOutput }) => ({ provider, model, vision, priceInput, priceOutput })) ?? null,
+    budget: b === 'invalid' ? saved.budget : b, logRetentionDays: saved.logRetentionDays,
+    roles: d.roles, knowledge: d.knowledge,
+    privateMedia: d.privateMedia,
+  }
+}
+const FIELD_LABEL: Record<string, string> = { enabled: 'AI on/off', models: 'models', budget: 'budget', logRetentionDays: 'log retention', roles: 'who may use AI', knowledge: 'knowledge sources', privateMedia: 'media of private datasets' }
+
+export function ProjectAiForm({ view: v, ctx, audience }: { view: ProjectAiView; ctx: AiProjectCtx; audience: AiAudience }) {
+  const qc = useQueryClient()
+  const inst = v.effective.canConfigureInstance
+  const proj = v.effective.canConfigure
+  const saved = useMemo(() => draftOf(v.settings), [v.settings])
+  const [draft, setDraft] = useState<Draft>(saved)
+  const [busy, setBusy] = useState(false)
+  const set = <K extends keyof Draft>(k: K, val: Draft[K]) => setDraft((d) => ({ ...d, [k]: val }))
+  const base = settingsOf(saved, v.settings)
+  const patch: Record<string, unknown> = changedFields(base, settingsOf(draft, v.settings))
+  const dirty = Object.keys(patch).length > 0
+  const badBudget = parseBudget(draft.budget) === 'invalid'
+  const emptySet = draft.models !== null && draft.models.length === 0
+  const invalid = badBudget || emptySet
+  const save = async () => {
+    setBusy(true)
+    try {
+      const r = await projectAiApi.put(ctx.pid, patch)
+      qc.setQueryData(aiKeys.project(ctx.pid), r)
+      void qc.invalidateQueries({ queryKey: aiKeys.projects })
+      void qc.invalidateQueries({ queryKey: agentKeys.status(ctx.pid) })
+      toast.success('AI settings saved')
+    } catch (e) { toastError(e) } finally { setBusy(false) }
+  }
+  const undo = () => setDraft(saved)
+  const scope: AiScope = { kind: 'project', pid: ctx.pid, dataset: ctx.dataset }
+  const projectLink = (...segs: string[]) => `/p/${ctx.pid}/${ctx.dataset}/${segs.join('/')}`
+
+  return (
+    <div className="space-y-6" data-testid="ai-project-form" data-audience={audience}>
+      <SectionCard id="ai-access" title={<CardTitle icon={ShieldCheck} owner="mixed">Access</CardTitle>}
+        description="Whether the project uses AI, and which of its roles may use it.">
+        <div className="grid gap-5" data-testid="ai-access">
+          <label className="flex items-start justify-between gap-4" htmlFor="ai-enabled">
+            <span className="space-y-0.5">
+              <span className="flex flex-wrap items-center gap-2 text-sm font-medium">AI for this project<Owner who="instance" /></span>
+              <span className="block text-sm text-muted-foreground">When on, the roles below may use AI actions, the assistant, AI translation and AI plugins.</span>
+            </span>
+            <Switch id="ai-enabled" checked={draft.enabled} onCheckedChange={(x) => set('enabled', x)} disabled={!inst} data-testid="ai-enabled-switch" aria-label="AI for this project" />
+          </label>
+          <RolesField pid={ctx.pid} roles={draft.roles} onChange={(r) => set('roles', r)} disabled={!proj} />
+          <label className="flex items-start justify-between gap-4 border-t pt-4" htmlFor="ai-private-media">
+            <span className="space-y-0.5">
+              <span className="flex flex-wrap items-center gap-2 text-sm font-medium">AI may send files of private datasets<Owner who="project" /></span>
+              <span className="block text-sm text-muted-foreground">When on, alt text, AI focal points, image edits, AI tags and transcripts may send the images, audio and video of this project's private datasets to the AI provider. While it is off, they are not offered there. Private files (form uploads) are never sent.</span>
+            </span>
+            <Switch id="ai-private-media" checked={draft.privateMedia} onCheckedChange={(x) => set('privateMedia', x)} disabled={!proj} data-testid="ai-private-media-switch" aria-label="AI may send files of private datasets" />
+          </label>
+        </div>
+      </SectionCard>
+
+      <SectionCard id="ai-models" title={<CardTitle icon={Cpu} owner="instance">Models</CardTitle>}
+        description="Which models answer for this project. The keys stay with the connections of Server admin › AI.">
+        {inst ? (
+          <ModelSetEditor pid={ctx.pid} value={draft.models} onChange={(m) => set('models', m)} connections={v.effective.connections ?? []}
+            instanceModels={v.effective.instanceModels ?? []} readOnly={false} />
+        ) : <EffectiveModels view={v} />}
+      </SectionCard>
+
+      <SectionCard id="ai-budget" title={<CardTitle icon={Wallet} owner="instance">Budget and usage</CardTitle>}
+        description="A spend limit per day, week or month (UTC). At the limit, AI calls stop until the period resets.">
+        <div className="grid gap-5" data-testid="ai-budget">
+          <div className="grid gap-4 md:grid-cols-[auto_minmax(0,1fr)] md:items-start">
+            {inst ? <BudgetFields value={draft.budget} onChange={(b) => set('budget', b)} idPrefix="ai-budget" />
+              : <p className="text-sm">{v.settings.budget && v.settings.budget.limitUsd > 0 ? `${fmtUsd(v.settings.budget.limitUsd)} per ${v.settings.budget.period}` : 'Unlimited'}</p>}
+            <div className="min-w-0 rounded-lg border bg-muted/20 p-3" data-testid="ai-usage-summary">
+              <BudgetBar spent={v.usage.spentUsd} limit={v.usage.limitUsd} period={v.usage.period} resetsAt={v.usage.resetsAt} />
+              <p className="mt-1 text-xs text-muted-foreground tabular-nums">{v.usage.calls.toLocaleString('en')} calls {v.usage.period === 'day' ? 'today' : `this ${v.usage.period}`}</p>
+            </div>
+          </div>
+          {ctx.canUsage && <Suspense fallback={<Skeleton className="h-40 rounded-lg" />}><AiUsageMini scope={scope} /></Suspense>}
+          {ctx.canUsage && <div><Button asChild size="sm" variant="outline"><Link to={projectLink('settings', 'ai', 'activity')} data-testid="ai-open-usage">Open the activity</Link></Button></div>}
+        </div>
+      </SectionCard>
+
+      <AgentsCard ctx={ctx} admin={proj} link={projectLink} />
+      <KnowledgeCard ctx={ctx} sources={draft.knowledge.sources} onChange={(sources) => set('knowledge', { sources })} disabled={!proj} />
+
+      <SectionCard id="ai-log" title={<CardTitle icon={ScrollText} owner="instance">AI log</CardTitle>}
+        description="Every call this project makes to a model: who, which feature and model, tokens, cost, the prompt and the response.">
+        <div className="grid gap-4" data-testid="ai-log-card">
+          <KeptFor label="The log and the assistant's conversations are kept for" kept={`${v.settings.logRetentionDays} days`} to={inst || proj ? projectLink('settings', 'retention') : null} />
+          {ctx.canLog && <LatestCalls scope={scope} />}
+          {(ctx.canLog || proj) && (
+            <div className="flex flex-wrap gap-2">
+              {ctx.canLog && <Button asChild size="sm" variant="outline"><Link to={`${projectLink('settings', 'ai', 'activity')}?show=calls`} data-testid="ai-open-log"><ScrollText />Open the calls</Link></Button>}
+              {proj && <Button asChild size="sm" variant="outline"><Link to={`${projectLink('settings', 'ai', 'activity')}?show=conversations`} data-testid="ai-open-conversations"><MessagesSquare />Conversations</Link></Button>}
+            </div>
+          )}
+        </div>
+      </SectionCard>
+
+      {(inst || proj) && (
+        <SaveBar dirty={dirty} saving={busy} disabled={invalid} onSave={save} onReset={undo} resetLabel="Undo" testId="ai-save-bar" saveTestId="ai-save"
+          status={emptySet ? <span className="text-destructive">Add a model, or choose Instance default.</span> : `Unsaved changes to ${Object.keys(patch).map((k) => FIELD_LABEL[k] ?? k).join(', ')}`}
+          className={cn('-mx-4 px-4 sm:mx-0 sm:rounded-xl sm:border', !dirty && 'static border-transparent bg-transparent backdrop-blur-none')} />
+      )}
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------------------------------------ pieces
+
+/**
+ * TES-551 (W-G2): the built-in agents' state and the instructions at a glance. They are edited on their own tabs:
+ * Settings › AI › Instructions, Agents and (project admins) Effective prompt.
+ */
+function AgentsCard({ ctx, admin, link }: { ctx: AiProjectCtx; admin: boolean; link: (...segs: string[]) => string }) {
+  const agents = useAgents(ctx.pid)
+  const list = useInstructionList({ kind: 'project', pid: ctx.pid }, { dataset: ctx.dataset })
+  const own = list.data?.instructions.length ?? 0
+  const inherited = list.data?.inherited.length ?? 0
+  return (
+    <SectionCard id="ai-agents-card" title={<CardTitle icon={Bot} owner="project">Agents and instructions</CardTitle>}
+      description="The assistant and the AI actions are the project's built-in agents. Instructions tell every AI here how to write and work.">
+      <div className="grid gap-4" data-testid="ai-agents-summary">
+        {agents.isLoading ? <Skeleton className="h-16 rounded-lg" /> : agents.error ? <p className="text-sm text-destructive">{describeError(agents.error).title}</p> : (
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {(agents.data ?? []).map((a) => (
+              <li key={a.id} className="flex min-w-0 items-center gap-3 rounded-lg border bg-muted/20 px-3 py-2.5" data-testid="ai-agent-summary" data-agent={a.slug}>
+                {a.kind === 'actions' ? <Sparkles className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : <Bot className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">{a.name}</span>
+                <ToneBadge tone={a.enabled ? 'ok' : 'plain'} className="h-5 px-1.5 text-[11px] font-normal">{a.enabled ? 'On' : 'Off'}</ToneBadge>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="flex items-center gap-2 text-sm"><BookText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          {list.isLoading ? <Skeleton className="h-4 w-48" /> : list.error ? <span className="text-destructive">{describeError(list.error).title}</span>
+            : <span data-testid="ai-instructions-count">{own === 0 && inherited === 0 ? 'No instructions yet.' : `${own} of the project's own${inherited ? `, ${inherited} inherited` : ''}.`}</span>}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild size="sm" variant="outline"><Link to={link('settings', 'ai', 'instructions')} data-testid="ai-open-instructions"><BookText />Instructions</Link></Button>
+          <Button asChild size="sm" variant="outline"><Link to={link('settings', 'ai', 'agents')} data-testid="ai-open-agents"><Bot />Agents</Link></Button>
+          {admin && <Button asChild size="sm" variant="outline"><Link to={link('settings', 'ai', 'instructions', 'prompt')} data-testid="ai-open-prompt"><Eye />Effective prompt</Link></Button>}
+        </div>
+      </div>
+    </SectionCard>
+  )
+}
+function CardTitle({ icon: Icon, owner, children }: { icon: typeof Bot; owner: 'instance' | 'project' | 'mixed'; children: ReactNode }) {
+  return <span className="flex flex-wrap items-center gap-2"><Icon className="size-4 text-muted-foreground" />{children}{owner !== 'mixed' && <Owner who={owner} />}</span>
+}
+
+/** Who sets a card or a field. */
+function Owner({ who }: { who: 'instance' | 'project' }) {
+  return (
+    <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[11px] font-normal text-muted-foreground" data-testid="ai-owner" data-owner={who}>
+      {who === 'instance' ? <Lock className="size-3" aria-hidden /> : <Users className="size-3" aria-hidden />}
+      {who === 'instance' ? 'Set by instance admins' : 'Set by project admins'}
+    </Badge>
+  )
+}
+
+/** The models in effect, read-only (project admins). */
+function EffectiveModels({ view: v }: { view: ProjectAiView }) {
+  const models = v.effective.models
+  return (
+    <div className="space-y-2" data-testid="ai-models-readonly">
+      <p className="text-sm">{v.effective.source === 'project' ? 'A custom set for this project:' : 'The instance default:'}</p>
+      {models.length ? (
+        <ol className="space-y-1.5">
+          {models.map((m, i) => (
+            <li key={`${m.key}-${i}`} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg border bg-muted/30 px-3 py-2 text-sm">
+              <span className="w-16 shrink-0 text-xs text-muted-foreground">{i === 0 ? 'Main' : `Fallback ${i}`}</span>
+              <span className="min-w-0 font-mono text-xs break-all">{m.model ?? m.key}</span>
+              {m.missing && <span className="text-xs text-amber-700 dark:text-amber-400">connection gone</span>}
+            </li>
+          ))}
+        </ol>
+      ) : <p className="text-sm text-muted-foreground">No model is set up.</p>}
+      <p className="text-xs text-muted-foreground">Ask an instance admin to change the models (Server admin › AI › Projects).</p>
+    </div>
+  )
+}
+
+function RolesField({ pid, roles, onChange, disabled }: { pid: string; roles: string[]; onChange: (r: string[]) => void; disabled: boolean }) {
+  const q = useProjectRoles(pid)
+  const custom = [...(q.data?.roles ?? []), ...(q.data?.organizationRoles ?? [])] // feat/org-roles: the organization's roles too
+  const toggle = (id: string, on: boolean) => onChange(on ? [...roles, id] : roles.filter((r) => r !== id))
+  const row = (id: string, label: ReactNode, desc: ReactNode) => (
+    <label key={id} htmlFor={`ai-role-${id}`} className={cn('flex items-start gap-3 rounded-lg border p-3 has-[[data-state=checked]]:border-foreground/25 has-[[data-state=checked]]:bg-muted/40', !disabled && 'cursor-pointer')} data-testid="ai-role" data-role={id}>
+      <Checkbox id={`ai-role-${id}`} checked={roles.includes(id)} onCheckedChange={(c) => toggle(id, c === true)} disabled={disabled} className="mt-0.5" />
+      <span className="min-w-0 space-y-0.5"><span className="block text-sm font-medium">{label}</span><span className="block text-xs text-muted-foreground">{desc}</span></span>
+    </label>
+  )
+  const stale = q.data ? roles.filter((r) => !BUILTIN_ROLE_INFO.some((b) => b.id === r) && !custom.some((c) => c.id === r)) : []
+  return (
+    <div className="space-y-3" data-testid="ai-roles">
+      <h3 className="flex flex-wrap items-center gap-2 text-sm font-medium">Who may use AI<Owner who="project" /></h3>
+      <div className="grid gap-2 sm:grid-cols-2">{BUILTIN_ROLE_INFO.map((r) => row(r.id, r.label, r.desc))}</div>
+      {q.isLoading ? <Skeleton className="h-14 rounded-lg" /> : custom.length > 0 && (
+        <div className="space-y-2">
+          <h4 className="text-xs font-medium text-muted-foreground">Custom roles</h4>
+          <div className="grid gap-2 sm:grid-cols-2">{custom.map((r) => row(r.id, r.name, r.permissions.includes('ai:use') ? 'Has Use AI in its own permissions too' : r.description || `${r.members ?? 0} member${r.members === 1 ? '' : 's'}`))}</div>
+        </div>
+      )}
+      {stale.length > 0 && <p className="text-xs text-amber-700 dark:text-amber-400">No longer a role here: {stale.join(', ')}. Saving keeps it until you untick it.</p>}
+      <ul className="space-y-1 text-xs text-muted-foreground">
+        <li className="flex gap-1.5"><Info className="mt-px size-3.5 shrink-0" aria-hidden />Instance admins always may, also while AI is off.</li>
+        <li className="flex gap-1.5"><Info className="mt-px size-3.5 shrink-0" aria-hidden /><span>API tokens and agents need the <code className="font-mono">ai:use</code> permission (Settings › API › Tokens), or a role listed here.</span></li>
+        <li className="flex gap-1.5"><Info className="mt-px size-3.5 shrink-0" aria-hidden />Writing content still needs the role's write permission; AI only suggests changes to drafts.</li>
+      </ul>
+    </div>
+  )
+}
+
+function KnowledgeCard({ ctx, sources, onChange, disabled }: { ctx: AiProjectCtx; sources: ProjectAiSettings['knowledge']['sources']; onChange: (s: ProjectAiSettings['knowledge']['sources']) => void; disabled: boolean }) {
+  const on = (ds: string) => sources.find((s) => s.dataset === ds)
+  const set = (ds: string, v: { types?: string[] } | null) => onChange(v === null ? sources.filter((s) => s.dataset !== ds) : on(ds) ? sources.map((s) => (s.dataset === ds ? { dataset: ds, ...(v.types?.length ? { types: v.types } : {}) } : s)) : [...sources, { dataset: ds, ...(v.types?.length ? { types: v.types } : {}) }])
+  return (
+    <SectionCard id="ai-knowledge-card" title={<CardTitle icon={Library} owner="project">Knowledge sources</CardTitle>}
+      description="Datasets the assistant may read as knowledge besides the one that is open, for example a private knowledge base. Always with the person's own access: nobody gets content they could not read.">
+      <div className="space-y-2" data-testid="ai-knowledge">
+        {ctx.datasets.length === 0 ? <p className="text-sm text-muted-foreground">No datasets yet.</p> : ctx.datasets.map((d) => {
+          const s = on(d.name)
+          return (
+            <div key={d.name} className={cn('rounded-lg border p-3', s && 'border-foreground/25 bg-muted/40')} data-testid="ai-knowledge-dataset" data-dataset={d.name}>
+              <label className={cn('flex items-center gap-3', !disabled && 'cursor-pointer')} htmlFor={`ai-ks-${d.name}`}>
+                <Checkbox id={`ai-ks-${d.name}`} checked={!!s} onCheckedChange={(c) => set(d.name, c === true ? {} : null)} disabled={disabled} />
+                <span className="min-w-0 flex-1"><span className="font-mono text-sm">{d.name}</span>{d.visibility === 'private' && <Badge variant="outline" className="ml-2 h-4 gap-0.5 px-1 text-[10px] font-normal"><Lock className="size-2.5" />private</Badge>}</span>
+                {s && <span className="text-xs text-muted-foreground">{s.types?.length ? `${s.types.length} type${s.types.length === 1 ? '' : 's'}` : 'Every type'}</span>}
+              </label>
+              {s && ctx.types.length > 0 && (
+                <fieldset className="mt-3 border-t pt-3">
+                  <legend className="sr-only">Types of {d.name}</legend>
+                  <p className="mb-2 text-xs text-muted-foreground">Only these document types (none ticked: every type):</p>
+                  <div className="flex flex-wrap gap-x-4 gap-y-2">
+                    {ctx.types.map((t) => (
+                      <label key={t.name} className="flex items-center gap-2 text-sm">
+                        <Checkbox checked={!!s.types?.includes(t.name)} disabled={disabled} onCheckedChange={(c) => set(d.name, { types: c === true ? [...(s.types ?? []), t.name] : (s.types ?? []).filter((x) => x !== t.name) })} aria-label={`${t.title ?? t.name} in ${d.name}`} />
+                        {t.title ?? t.name}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </SectionCard>
+  )
+}
+
+/** The project's five latest AI calls, compact. */
+function LatestCalls({ scope }: { scope: AiScope }) {
+  const q = useQuery({ queryKey: [...aiKeys.scope(scope), 'latest'], queryFn: () => aiLogApi(scope).calls({ days: '90' }, { page: 1, pageSize: 5 }), retry: false, staleTime: 15_000 })
+  if (q.isLoading) return <Skeleton className="h-28 rounded-lg" />
+  if (q.error) return <p className="text-sm text-muted-foreground">The latest calls could not be loaded: {describeError(q.error).title}</p>
+  const calls = q.data?.calls ?? []
+  return (
+    <div className="space-y-1.5">
+      <h3 className="text-xs font-medium text-muted-foreground">Latest calls</h3>
+      {calls.length === 0 ? <EmptyState variant="card" size="compact" data-testid="ai-latest-empty" title="No AI calls in the last 90 days." /> : (
+        <ul className="divide-y rounded-lg border" data-testid="ai-latest-calls">
+          {calls.map((c) => (
+            <li key={c.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 px-3 py-2 text-sm" data-testid="ai-latest-call">
+              <span className="min-w-0 flex-1 truncate"><span className="font-medium">{c.principal.label ?? c.principal.id ?? c.principal.kind}</span> <span className="text-xs text-muted-foreground">{featureLabel(c.feature)}</span></span>
+              <span className="max-w-[12rem] truncate font-mono text-xs text-muted-foreground">{c.modelAnswered ?? c.modelRequested ?? ''}</span>
+              <span className="text-xs text-muted-foreground tabular-nums">{fmtUsd(c.costUsd)}</span>
+              <span className="text-xs text-muted-foreground" title={c.ts}>{ago(c.ts)}</span>
+              <AiStatusBadge status={c.status} className="h-5 px-1.5 text-[11px]" />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}

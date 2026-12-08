@@ -1,0 +1,16 @@
+subject: Mention from Jane Doe · Demo site
+tag: content.mention
+to: a@example.com
+
+Jane Doe mentioned you
+
+Jane Doe mentioned you in the text of “Launch & "rollout" plan” (Handbook page) in Demo site.
+
+Open the page to read it: it opens where you are mentioned.
+
+Open the page: https://cms.example.com/admin/p/p1/production/content/handbook/launch?block=b1
+
+--
+You receive this because you were mentioned in Demo site.
+Turn off page mention emails: https://cms.example.com/admin/account/notifications
+Acme Ltd · 1 Main Street · Bratislava

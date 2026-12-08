@@ -1,0 +1,94 @@
+# Caddy in front of Separe (docker compose --profile tls). Guides: docs/self-hosting/deployment.md#https-with-caddy and
+# docs/self-hosting/site-address.md
+#
+# Certificates come on demand (TES-396, 0.42): at the first HTTPS request for a name, Caddy asks Separe whether the
+# name is one of its addresses (GET /internal/tls/ask) and only then gets a certificate from Let's Encrypt (ZeroSSL as
+# fallback). Separe approves its site address (Server admin › Site address, or SEPARE_PUBLIC_URL), the previous address during
+# the redirect grace period, a new address while a change is under way, the media host, and (0.44) the project hosts
+# <projectId>.<base domain> of existing projects. So changing the address needs no edit here and no restart. For a
+# DNS-challenge wildcard certificate for the project hosts, see docs/self-hosting/project-hosts.md#certificates.
+#
+# The server's IPv4 address (SEPARE_IP_CERTIFICATE in .env, written by the installer when there is no domain yet) gets a
+# Let's Encrypt IP certificate with the 6-day `shortlived` profile, which Caddy renews by itself. Browsers send no name
+# (SNI) for an IP address, and behind Docker's NAT Caddy sees the container's address, not the public one: so the
+# address is a site of its own and the default name for connections without SNI.
+#
+# TES-397: on Linux, docker-compose.host-tls.yml puts Caddy on the host's network. Caddy then sees the address a client
+# connected to, so the IPv4 and the IPv6 address each get their own IP certificate (SEPARE_IP_CERTIFICATE lists both,
+# no default_sni), and Separe is reached at 127.0.0.1 (the UPSTREAM variable) instead of by its Compose name. The admin
+# API moves to a socket inside the container (ADMIN_OPTION): on the host's network localhost:2019 would be open to every
+# process of the server. Guide: docs/self-hosting/deployment.md#ipv6-ip-certificates-host-networking
+#
+# Caddy redirects HTTP to HTTPS, except the paths Let's Encrypt and Separe's reachability check use, and speaks TLS 1.2
+# and 1.3 only. HSTS comes from Separe itself (one year, when the address is https); Caddy adds none.
+# Let's Encrypt staging for test runs: SEPARE_ACME_CA=https://acme-staging-v02.api.letsencrypt.org/directory in .env.
+{
+	# `email <SEPARE_ACME_EMAIL>` when it is set (docker-compose.yml builds this line), else nothing.
+	{$ACME_EMAIL_OPTION}
+	# `acme_ca <SEPARE_ACME_CA>` when it is set (Let's Encrypt staging for tests), else nothing.
+	{$ACME_CA_OPTION}
+	# `default_sni <SEPARE_IP_CERTIFICATE>` when it is set: the certificate for clients that send no name.
+	{$DEFAULT_SNI_OPTION}
+	# Empty by default; docker-compose.host-tls.yml: `admin unix//tmp/caddy-admin.sock` (no TCP admin API on the host).
+	{$ADMIN_OPTION}
+	# The local CA below (https://localhost) is never installed into a trust store inside the container.
+	skip_install_trust
+	on_demand_tls {
+		ask http://{$UPSTREAM:separe:4400}/internal/tls/ask
+	}
+}
+
+(separe) {
+	encode zstd gzip
+	# The ask endpoint is for Caddy on the Compose network only (Separe refuses proxied requests to it, too).
+	@internal path /internal/*
+	respond @internal 404
+	# Uploads: SEPARE_MAX_FILE_MB (default 200) plus multipart overhead. Separe enforces its own, exact limits per route
+	# (SEPARE_MAX_IMAGE_MB, SEPARE_MAX_FILE_MB, SEPARE_MAX_BODY_MB). Archive imports above this size need a larger value
+	# here (SEPARE_MAX_IMPORT_MB allows up to 2048) or `separe dataset import` on the server.
+	request_body {
+		max_size 256MB
+	}
+	# Caddy replaces X-Forwarded-For with the address that connected to it (a client-sent value is dropped, because no
+	# trusted_proxies are set) and sets X-Forwarded-Proto and X-Forwarded-Host. Separe trusts them because Caddy reaches
+	# it from the Compose network (SEPARE_TRUSTED_PROXIES=private, the Compose default). Live content (Server-Sent Events) and MCP responses stream: every
+	# chunk is passed through at once.
+	reverse_proxy {$UPSTREAM:separe:4400} {
+		flush_interval -1
+	}
+}
+
+# The server's IPv4 address (installs without a domain), and with docker-compose.host-tls.yml its IPv6 address too.
+# docker-compose.yml sets a placeholder that matches nothing when SEPARE_IP_CERTIFICATE is empty.
+{$TLS_IP_SITES} {
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
+	import separe
+}
+
+# Trying the profile on your own computer: https://localhost with Caddy's local CA, which browsers do not trust.
+https://localhost {
+	import separe
+}
+
+# Every name: a certificate on demand, for the names Separe approves.
+https:// {
+	tls {
+		on_demand
+	}
+	import separe
+}
+
+# HTTP: Separe's reachability check (a one-time token through DNS, the firewall and this proxy) and a redirect to HTTPS.
+# Let's Encrypt's HTTP challenge is answered by Caddy before these routes.
+http:// {
+	handle /.well-known/separe-check/* {
+		reverse_proxy {$UPSTREAM:separe:4400}
+	}
+	handle {
+		redir https://{host}{uri} 308
+	}
+}

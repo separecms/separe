@@ -1,0 +1,181 @@
+// `separe seed --organization <name>`: the demo next to real projects. The Demo site lands in a new organization, the
+// demo people cannot sign in, and nothing outside that organization changes: accounts that exist, the instance's
+// instructions and modules, other organizations.
+import { test, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { loadConfig } from '../src/config.ts'
+import { App } from '../src/server/context.ts'
+import { seed } from '../src/cli/seed.ts'
+import { DEMO_TEAM } from '../src/cli/seed/people.ts'
+import { hashPassword, verifyPassword } from '../src/auth/password.ts'
+import { instructionStore, scopeIdOf } from '../src/ai/instructions/service.ts'
+import { SepareError } from '../src/lib/errors.ts'
+import { setInstanceModules } from '../src/modules.ts'
+import { stmt } from '../src/store/sqlite/db.ts'
+import { emailService } from '../src/email/service.ts'
+import { refreshDemo } from '../src/cli/seed-refresh.ts'
+import { isAssetDoc } from '../src/dataops/core.ts'
+import { resolveAccess } from '../src/auth/permissions.ts'
+import { existsSync } from 'node:fs'
+
+const dir = mkdtempSync(join(tmpdir(), 'separe-seed-org-'))
+after(() => rmSync(dir, { recursive: true, force: true }))
+const realFetch = globalThis.fetch
+globalThis.fetch = (async () => { throw new Error('no network in the seed') }) as typeof fetch
+after(() => { globalThis.fetch = realFetch })
+
+const app = new App(loadConfig({ dataDir: dir, publicUrl: 'http://cms.test' }))
+
+test('without an admin the organization mode refuses, with a hint', async () => {
+  await assert.rejects(seed(app, { quiet: true, organization: 'Demo' }), (e: unknown) => e instanceof SepareError && e.code === 'conflict' && !!e.hint)
+  assert.equal(app.admin.listProjects().length, 0)
+})
+
+test('the Demo site in a new organization: existing accounts untouched, demo people cannot sign in, nothing instance-wide', async () => {
+  const admin = app.admin.createUser({ email: 'owner@company.test', name: 'Owner', passwordHash: await hashPassword('a-real-password'), isInstanceAdmin: true })
+  // A real person who happens to have a demo person's email, and a colleague added by hand.
+  const mira = app.admin.createUser({ email: DEMO_TEAM[0].email, name: 'The real Mira', passwordHash: await hashPassword('mira-own-password') })
+  const colleague = app.admin.createUser({ email: 'colleague@company.test', name: 'Colleague', passwordHash: await hashPassword('colleague-password') })
+  const own = app.admin.createProject({ name: 'Company website', ownerId: admin.id })
+  const orgsBefore = app.identity.orgs.list().map((o) => o.id)
+
+  // The areas that notify people are on, as on a server that shows the whole demo.
+  setInstanceModules(app, { notes: true, comments: true, discussions: true })
+  const seeded = await seed(app, { quiet: true, organization: 'Internal demo' })
+
+  // The seed is quiet: the accounts that existed get nothing of the demo project under the bell or in a digest, while
+  // the demo people keep theirs (the showcase), and the email service delivers again after the seed.
+  const queued = (userId: string) => ['comment_notifications', 'mention_notifications', 'note_notifications', 'notification_digest']
+    .reduce((n, t) => n + Number((stmt(app.admin.db, `SELECT count(*) AS n FROM ${t} WHERE project_id = ? AND user_id = ?`).get(seeded.project.id, userId) as { n: number }).n), 0)
+  for (const u of [admin, mira, colleague]) assert.equal(queued(u.id), 0, u.email)
+  assert.ok(app.admin.listUsers().some((u) => u.email.endsWith('@example.com') && u.id !== mira.id && queued(u.id) > 0), 'the demo people have notifications')
+  assert.equal(emailService(app).quiet, false)
+
+  const demo = app.project(seeded.project.id)
+  const org = app.identity.orgs.get(demo.organizationId)!
+  assert.equal(org.name, 'Internal demo')
+  assert.ok(!orgsBefore.includes(org.id), 'a new organization')
+  assert.notEqual(app.project(own.id).organizationId, org.id)
+  assert.deepEqual(app.admin.listProjects().map((p) => p.name).sort(), ['Company website', 'Demo site'], 'no Acme website')
+  assert.ok(!app.identity.orgs.bySlug('acme'))
+  assert.equal(app.identity.orgs.list().length, orgsBefore.length + 1)
+  assert.equal(seeded.admin, null)
+  // Accounts that existed keep their name and password.
+  for (const [u, pw] of [[admin, 'a-real-password'], [mira, 'mira-own-password'], [colleague, 'colleague-password']] as const) {
+    const now = app.admin.userByEmail(u.email)!
+    assert.equal(now.name, u.name)
+    assert.ok(await verifyPassword(pw, now.passwordHash), `${u.email} keeps the password`)
+  }
+  // A demo person made by this seed has a password nobody knows.
+  const leo = app.admin.userByEmail(DEMO_TEAM[1].email)!
+  assert.ok(leo.passwordHash)
+  assert.equal(await verifyPassword('demo', leo.passwordHash), false)
+  // Nothing instance-wide: no instance instruction.
+  assert.ok(!instructionStore(app).bySlug('instance', scopeIdOf({ level: 'instance' }), 'plain-language'))
+  // The same name again is refused before anything is created, with a hint that names the refresh (TES-724).
+  const projects = app.admin.listProjects().length
+  await assert.rejects(seed(app, { quiet: true, organization: 'Internal demo' }), (e: unknown) => e instanceof SepareError && e.code === 'conflict' && /--refresh/.test(e.hint ?? ''))
+  assert.equal(app.admin.listProjects().length, projects)
+})
+
+// ------------------------------------------------------------------ TES-724: --refresh
+const PEOPLE_TABLES = ['users', 'user_profiles', 'project_profiles', 'organization_members', 'memberships', 'invitations', 'roles', 'user_totp']
+/** Every row of the account and membership tables, as stored. */
+const peopleRows = (except: string[] = []) => Object.fromEntries(PEOPLE_TABLES.map((t) => [t, JSON.stringify((stmt(app.admin.db, `SELECT * FROM ${t}`).all() as Record<string, unknown>[])
+  .filter((r) => !except.includes(String(r.user_id ?? r.id))).map((r) => JSON.stringify(r)).sort())]))
+const notificationRows = () => ['comment_notifications', 'mention_notifications', 'note_notifications', 'notification_digest']
+  .reduce((n, t) => n + Number((stmt(app.admin.db, `SELECT count(*) AS n FROM ${t}`).get() as { n: number }).n), 0)
+const demoProject = () => app.admin.listProjects().find((p) => p.name === 'Demo site')!
+const demoCtx = () => { const project = app.project(demoProject().id); const owner = app.admin.userByEmail('owner@company.test')!; return { project, ds: app.dataset(project), access: resolveAccess({ kind: 'user', user: owner }, project.id, () => 'owner') } }
+const raw = () => app.store.load(app.dataset(app.project(demoProject().id)))
+const seededTitle = () => (raw().get('hello-world') as { title?: string }).title
+
+test('refresh: a missing organization is 404 with a hint, an empty name 400', async () => {
+  await assert.rejects(refreshDemo(app, { organization: 'No such demo' }), (e: unknown) => e instanceof SepareError && e.code === 'not_found' && /--organization/.test(e.hint ?? ''))
+  await assert.rejects(refreshDemo(app, { organization: '  ' }), (e: unknown) => e instanceof SepareError && e.code === 'bad_request')
+})
+
+test('refresh: content back to the seed, hand-made content kept, every account and membership row byte-identical', async () => {
+  const pid = demoProject().id
+  const org = app.project(pid).organizationId
+  const title = seededTitle()
+  // Hand-made changes to people: a colleague added to the Demo site and their role changed, a demo person renamed.
+  const hand = app.admin.createUser({ email: 'hand@company.test', name: 'Added by hand', passwordHash: await hashPassword('hand-password') })
+  app.identity.store.setMember(pid, hand.id, 'editor', null)
+  app.identity.store.setMember(pid, hand.id, 'viewer', null)
+  app.identity.orgs.setMember(org, hand.id, 'developer')
+  const leo = app.admin.userByEmail(DEMO_TEAM[1].email)!
+  app.admin.updateUser(leo.id, { name: 'Leo, renamed by hand' })
+  // Hand-made changes to content: a seed post edited and published, one deleted, a page of one's own, a type of one's own.
+  const ctx = demoCtx()
+  app.content.actions(ctx, [{ actionType: 'edit', id: 'hello-world', patch: { set: { title: 'Edited by hand' } } }, { actionType: 'publish', id: 'hello-world' }])
+  app.content.actions(ctx, [{ actionType: 'delete', id: 'type-for-long-articles' }], { force: true })
+  const def = app.schemas.get(pid).def
+  app.schemas.save(pid, { ...def, types: [...def.types, { name: 'handNote', type: 'document', fields: [{ name: 'title', type: 'string' }] }] }, { author: hand.id, force: true, via: 'system' })
+  app.content.actions(ctx, [{ actionType: 'create', type: 'handNote', id: 'my-note', attributes: { title: 'Mine' } }, { actionType: 'publish', id: 'my-note' }])
+  assert.equal(seededTitle(), 'Edited by hand')
+  assert.ok(!raw().has('type-for-long-articles'))
+
+  const people = peopleRows()
+  const notifications = notificationRows()
+  const before = JSON.stringify([...raw().values()])
+
+  // The dry run says what would change and changes nothing.
+  const dry = await refreshDemo(app, { organization: 'Internal demo', dryRun: true })
+  assert.equal(dry.dryRun, true)
+  assert.equal(dry.project.id, pid)
+  assert.deepEqual(dry.accounts, [])
+  const prod = dry.datasets.find((d) => d.dataset === 'production')!
+  assert.ok(prod.diff.changes.some((c) => c.id === 'hello-world' && c.op === 'changed' && c.fields?.includes('title')), 'the edited post is reset')
+  assert.ok(prod.diff.changes.some((c) => c.id === 'type-for-long-articles' && c.op === 'added'), 'the deleted post comes back')
+  assert.ok(!prod.diff.changes.some((c) => c.id === 'my-note'), 'the page of one\'s own is not touched')
+  assert.ok(prod.kept >= 1 && prod.submissions > 0)
+  assert.deepEqual(dry.schema.keptTypes, ['handNote'])
+  assert.equal(JSON.stringify([...raw().values()]), before, 'a dry run changes nothing')
+  assert.deepEqual(peopleRows(), people)
+
+  const r = await refreshDemo(app, { organization: 'Internal demo' })
+  assert.equal(r.dryRun, false)
+  assert.ok(r.safetySnapshot)
+  // Not one row of accounts, profiles, memberships, roles or invitations changed, and nobody was notified or mailed.
+  assert.deepEqual(peopleRows(), people)
+  assert.equal(notificationRows(), notifications)
+  assert.equal(emailService(app).quiet, false)
+  assert.equal(app.admin.userById(leo.id)!.name, 'Leo, renamed by hand')
+  // The content is the seed's again; what was made by hand stays.
+  assert.equal(seededTitle(), title)
+  assert.ok(raw().has('type-for-long-articles'))
+  assert.equal((raw().get('my-note') as { title?: string }).title, 'Mine')
+  assert.ok(app.schemas.get(pid).get('handNote'), 'the type of one\'s own stays')
+  // Person fields point at accounts of this server (matched by email), never at the throwaway instance's.
+  const users = new Set(app.admin.listUsers().map((u) => u.id))
+  const ids = new Set<string>()
+  JSON.stringify([...raw().values()], (_k, v) => { if (typeof v === 'string' && /^usr_[a-z0-9]+$/.test(v)) ids.add(v); return v })
+  assert.ok(ids.size > 0)
+  for (const id of ids) assert.ok(users.has(id), `${id} is an account of this server`)
+  // Every file the documents use is there.
+  for (const d of raw().values()) if (isAssetDoc(d) && typeof d.path === 'string' && /^(images|files)\//.test(d.path)) assert.ok(existsSync(app.blobs.path(app.blobKey(pid, d.path))), d.path)
+  // A second refresh only moves the values the seed dates from its own run (publish times, an embargo, AI stamps).
+  const again = await refreshDemo(app, { organization: 'Internal demo', dryRun: true })
+  const timed = new Set(['updatedAt', 'publishedAt', 'embargoUntil', 'liveUpdates', 'seo', '_ai'])
+  for (const c of again.datasets.find((d) => d.dataset === 'production')!.diff.changes) assert.ok(c.op === 'changed' && c.fields?.length && c.fields.every((f) => timed.has(f)), `${c.op} ${c.id} ${c.fields}`)
+})
+
+test('refresh: a demo person with no account gets one the way the first run makes it; the others stay untouched', async () => {
+  const pid = demoProject().id
+  const ines = DEMO_TEAM.find((p) => p.key === 'ines')!
+  app.admin.deleteUser(app.admin.userByEmail(ines.email)!.id)
+  const people = peopleRows()
+  const dry = await refreshDemo(app, { organization: 'Internal demo', dryRun: true })
+  assert.deepEqual(dry.accounts, [{ email: ines.email, name: ines.name, role: 'viewer' }])
+  assert.ok(!app.admin.userByEmail(ines.email), 'a dry run creates nobody')
+  await refreshDemo(app, { organization: 'Internal demo' })
+  const made = app.admin.userByEmail(ines.email)!
+  assert.equal(made.name, ines.name)
+  assert.equal(await verifyPassword('demo', made.passwordHash!), false, 'cannot sign in')
+  assert.equal(app.identity.store.members(pid).find((m) => m.id === made.id)?.role, 'viewer')
+  assert.deepEqual(peopleRows([made.id]), people, 'every other row as it was')
+})

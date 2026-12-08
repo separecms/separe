@@ -1,0 +1,79 @@
+// TES-700: the settings of the client details module, one route pair per level (the module's route gate answers
+// 404 module_disabled while it is off there: src/modules.ts ROUTE_RULES).
+//
+//   GET   /v1/instance/client-details               instance admins
+//   PATCH /v1/instance/client-details               { forms?, security?, ip?, retentionDays?, dryRun? } (null: the default)
+//   GET   /v1/organizations/:oid/client-details     organization administrators
+//   PATCH /v1/organizations/:oid/client-details     the same keys, within the instance's cap
+//   GET   /v1/projects/:pid/client-details          project admins
+//   PATCH /v1/projects/:pid/client-details          the same keys, within the instance's cap
+//
+// Every answer: { level, settings (what this level stored), effective (what is in effect here), cap (the instance's ip
+// and retentionDays, the most any level may choose), defaults, geoip (whether a country source exists), canManage }.
+import type { Context } from 'hono'
+import type { App } from '../context.ts'
+import type { Env, Http, Helpers } from './shared.ts'
+import type { Principal } from '../../auth/permissions.ts'
+import { SepareError } from '../../lib/errors.ts'
+import { can } from '../../auth/permissions.ts'
+import { orgCaller } from '../../organizations/access.ts'
+import { geoip } from '../../firewall/geoip.ts'
+import { trustedProxies } from '../../identity/request.ts'
+import {
+  CLIENT_DETAILS_DEFAULTS, effectiveClientDetails, instanceClientDetails, instanceEffective, mergeClientDetails, organizationClientDetails, projectClientDetails,
+  setInstanceClientDetails, setOrganizationClientDetails, setProjectClientDetails, type ClientDetailsSettings, type ClientLevel,
+} from '../../client-details/settings.ts'
+import { runClientRetention } from '../../client-details/record.ts'
+
+interface Target { level: ClientLevel; pid: string | null; oid: string | null; manage: boolean; principal: Principal }
+
+export function registerClientDetails(http: Http, app: App, h: Helpers) {
+  const target = (c: Context<Env>, level: ClientLevel, write = false): Target => {
+    const principal = c.get('principal')
+    if (level === 'project') {
+      const a = h.access(c, c.req.param('pid')!)
+      h.need(a, 'admin')
+      return { level, pid: a.projectId, oid: null, manage: can(a, 'admin'), principal }
+    }
+    if (level === 'organization') {
+      // TES-714: a credential limited to some projects reads these settings (no project data) and changes none.
+      const caller = orgCaller(app, principal, c.req.param('oid')!, 'administrator', { limited: !write })
+      return { level, pid: null, oid: caller.organization.id, manage: !caller.readOnly && !caller.projects, principal }
+    }
+    h.instanceAdmin(c)
+    return { level, pid: null, oid: null, manage: true, principal }
+  }
+  const stored = (t: Target): ClientDetailsSettings => (t.level === 'project' ? projectClientDetails(app, t.pid!) : t.level === 'organization' ? organizationClientDetails(app, t.oid) : instanceClientDetails(app))
+  const view = (t: Target, settings = stored(t), effective = effectiveClientDetails(app, { projectId: t.pid, organizationId: t.oid })) => {
+    const cap = instanceEffective(app)
+    return {
+      level: t.level, settings, effective, cap: { ip: cap.ip, retentionDays: cap.retentionDays }, defaults: CLIENT_DETAILS_DEFAULTS, canManage: t.manage,
+      // Where a country comes from: a trusted proxy's geo header (SEPARE_TRUSTED_PROXIES) or the local database (SEPARE_GEOIP_DB).
+      geoip: { database: !!geoip(), trustedProxy: trustedProxies().any },
+    }
+  }
+
+  const get = (level: ClientLevel) => (c: Context<Env>) => c.json(view(target(c, level)))
+  const patch = (level: ClientLevel) => async (c: Context<Env>) => {
+    const t = target(c, level, true)
+    if (!t.manage) throw new SepareError(403, 'forbidden', 'Changing the client details settings needs an administrator', { details: { required: 'admin' }, hint: 'Ask an administrator of this level to change them; you can read them' })
+    const b = await h.body(c)
+    const { dryRun, ...change } = (b ?? {}) as Record<string, unknown>
+    const next = mergeClientDetails(stored(t), change, level, level === 'instance' ? null : instanceEffective(app))
+    if (dryRun === true || h.bool(c.req.query('dryRun'))) return c.json({ ...view(t, next, effectiveClientDetails(app, { projectId: t.pid, organizationId: t.oid }, { level, settings: next })), dryRun: true })
+    if (level === 'project') setProjectClientDetails(app, t.pid!, next)
+    else if (level === 'organization') setOrganizationClientDetails(app, t.oid!, next)
+    else setInstanceClientDetails(app, next)
+    runClientRetention(app) // a shorter retention applies at once
+    app.activity.record({ action: 'client_details.settings_updated', category: 'settings', projectId: t.pid, organizationId: t.oid ?? undefined, actor: t.principal,
+      target: { type: 'settings', id: 'clientDetails' }, details: { changed: Object.keys(change), settings: next } })
+    return c.json(view(t))
+  }
+
+  http.get('/v1/instance/client-details', get('instance'))
+  http.patch('/v1/instance/client-details', patch('instance'))
+  http.get('/v1/organizations/:oid/client-details', get('organization'))
+  http.patch('/v1/organizations/:oid/client-details', patch('organization'))
+  http.get('/v1/projects/:pid/client-details', get('project'))
+  http.patch('/v1/projects/:pid/client-details', patch('project'))
+}

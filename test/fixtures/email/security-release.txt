@@ -1,0 +1,17 @@
+subject: Security release: Separe 0.78.2 · cms.example.com
+tag: server.security
+to: a@example.com
+
+Separe 0.78.2 fixes security issues
+
+A newer release of Separe has security fixes. https://cms.example.com runs 0.76.0.
+
+Also with security fixes: 0.77.1.
+
+Server admin › Updates shows what changed and the steps to upgrade this installation.
+
+Open Server admin › Updates: https://cms.example.com/admin/instance/updates
+
+--
+You receive this because you are an instance admin. It is sent once per release.
+Turn off security release emails: https://cms.example.com/admin/account/notifications

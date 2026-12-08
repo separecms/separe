@@ -1,0 +1,16 @@
+subject: Approval waiting: Publish review · Demo site
+tag: tasks.approval
+to: a@example.com
+
+An approval waits for you
+
+The automation “Publish review” in Demo site waits for your decision. Open Tasks to see what it is about.
+
+The automation waits until someone decides.
+
+Open Tasks: https://cms.example.com/admin/p/p1/production/tasks/task_1
+
+--
+You receive this because the approval step names you or your role in Demo site, or nobody else may decide it.
+Turn off approval emails: https://cms.example.com/v1/email/unsubscribe/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+Notification settings: https://cms.example.com/admin/account/notifications

@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "separe": {
+      "type": "http",
+      "url": "http://localhost:4400/mcp",
+      "headers": { "Authorization": "Bearer tsk_your_agent_token" }
+    }
+  }
+}

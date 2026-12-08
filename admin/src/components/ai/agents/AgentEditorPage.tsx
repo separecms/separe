@@ -1,0 +1,524 @@
+// TES-551 (M2): one custom agent on its own page, Settings › AI › Agents › <agent> (settings/ai/agents/<slug>, and
+// settings/ai/agents/new to create one). Every field of the agent: name, slug (create only), description, on/off,
+// instructions, role and scope, tools (toolsets, allow, deny), autonomy and what waits for a person, its budget and the
+// seven per-run limits. Each change is checked with a dry run (the server's own validation, so its errors and hints show
+// at the field) before Save is offered. The side column shows the owner, the credential, why it is paused and the spend
+// in its budget period; Run starts a run, Delete removes it (its runs stay). TES-626: below, project admins find the
+// agent's Evals (its eval cases and eval runs, components/ai/evals/EvalsView; ?evalRun=<id>, ?fromRun=<run id>).
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Bot, CheckCircle2, Copy, Eye, FlaskConical, Info, ListTree, Loader2, Lock, Play, RotateCcw, Save, SearchX, ShieldAlert, Trash2, TriangleAlert } from 'lucide-react'
+import { toast } from 'sonner'
+import { useProject } from '@/lib/project'
+import { ApiError } from '@/lib/api'
+import { agentApi, agentKeys, SPECIAL_TOOLSETS } from '@/lib/agent'
+import { documentTypes } from '@/lib/schema'
+import { ago } from '@/lib/time'
+import { fmtUsd, PERIOD_LABEL, PERIOD_NOUN, type BudgetPeriod } from '@/lib/ai-governance'
+import { instructionKeys } from '@/lib/instructions'
+import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
+import {
+  AUTONOMY_HINT, AUTONOMY_LABEL, DEFAULT_LIMITS, DEFAULT_REQUIRE_APPROVAL, LIMIT_FIELDS, ROLE_HINT, ROLE_LABEL, agentTemplatesApi, aiAgentKeys, customAgentsApi,
+  type AgentInput, type AgentLimits, type AgentRole, type AgentView, type Autonomy,
+} from '@/lib/ai-agents'
+import { Badge } from '@/components/ui/badge'
+import { EvalsView } from '@/components/ai/evals/EvalsView'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
+import { SectionCard } from '@/components/app/common'
+import { BackLink, DetailHeader, DetailMissing, DetailSkeleton, FactList, FactRow, IdRow } from '@/components/app/detail-page'
+import { confirmDialog } from '@/components/app/confirm'
+import { BudgetBar } from '@/components/ai/parts'
+import { MultiPicker, type PickOption } from '@/components/ai/instructions/parts'
+import { toastError } from '@/lib/toast'
+import { cn } from '@/lib/utils'
+import { RunAgentDialog } from './CustomAgents'
+import { slugify } from '@/lib/slug'
+import { TimeAgo } from '@/components/app/TimeAgo'
+
+interface Draft {
+  slug: string; slugTouched: boolean; name: string; description: string; enabled: boolean; role: AgentRole; instructions: string
+  toolsets: string[]; allow: string[]; deny: string[]; datasets: string[]; readTypes: string[]; writeTypes: string[]
+  autonomy: Autonomy; requireApproval: string[]; ownBudget: boolean; budgetLimit: string; budgetPeriod: BudgetPeriod
+  limits: Record<keyof AgentLimits, string>
+}
+const SLUG_RE = /^[a-z][a-z0-9-]{1,39}$/
+const slugOf = (name: string) => slugify(name, 40)
+const limitsText = (l: AgentLimits) => Object.fromEntries(LIMIT_FIELDS.map((f) => [f.key, String(l[f.key])])) as Draft['limits']
+
+function draftOf(a: AgentView | null): Draft {
+  if (!a) {
+    return { slug: '', slugTouched: false, name: '', description: '', enabled: true, role: 'contributor', instructions: '', toolsets: ['core'], allow: [], deny: [], datasets: [], readTypes: [], writeTypes: [],
+      autonomy: 'approve', requireApproval: [...DEFAULT_REQUIRE_APPROVAL], ownBudget: true, budgetLimit: '5', budgetPeriod: 'day', limits: limitsText(DEFAULT_LIMITS) }
+  }
+  const read = a.scope.types?.read?.filter((t) => t !== '*') ?? []
+  return {
+    slug: a.slug, slugTouched: true, name: a.name, description: a.description, enabled: a.enabled, role: a.role ?? 'contributor', instructions: a.instructions ?? '',
+    toolsets: a.tools.toolsets, allow: a.tools.allow ?? [], deny: a.tools.deny ?? [], datasets: a.scope.datasets ?? [], readTypes: read, writeTypes: a.scope.types?.write ?? [],
+    autonomy: a.autonomy, requireApproval: a.requireApproval, ownBudget: !!a.budget, budgetLimit: a.budget ? String(a.budget.limitUsd) : '5', budgetPeriod: a.budget?.period ?? 'day',
+    limits: limitsText({ ...DEFAULT_LIMITS, ...a.limits }),
+  }
+}
+
+/** Client checks before the dry run: what is missing or out of range, by field. */
+function problems(d: Draft, creating: boolean): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (!d.name.trim()) out.name = 'Give the agent a name.'
+  else if (d.name.trim().length > 60) out.name = 'At most 60 characters.'
+  const slug = d.slug || slugOf(d.name)
+  if (creating && slug && (!SLUG_RE.test(slug) || ['assistant', 'actions', 'new', 'runs', 'pause', 'all'].includes(slug))) out.slug = '2 to 40 lowercase letters, digits and dashes, starting with a letter (not assistant, actions or new).'
+  if (d.instructions.length > 8000) out.instructions = 'At most 8,000 characters.'
+  if (d.ownBudget) { const n = Number(d.budgetLimit.replace(',', '.')); if (!Number.isFinite(n) || n <= 0 || n > 100_000) out.budget = 'A number of US dollars above 0.' }
+  for (const f of LIMIT_FIELDS) {
+    const n = Number(d.limits[f.key].replace(',', '.'))
+    if (!d.limits[f.key].trim() || !Number.isFinite(n) || n < f.min || n > f.max || (!f.money && !Number.isInteger(n))) out[`limits.${f.key}`] = `${f.money ? 'A number' : 'A whole number'} from ${f.min.toLocaleString('en')} to ${f.max.toLocaleString('en')}.`
+  }
+  if (d.autonomy === 'auto' && d.role !== 'editor') out.autonomy = 'Auto needs the Editor role.'
+  return out
+}
+
+function inputOf(d: Draft, creating: boolean): AgentInput {
+  const types = d.readTypes.length || d.writeTypes.length ? { read: d.readTypes.length ? d.readTypes : ['*'], ...(d.writeTypes.length ? { write: d.writeTypes } : {}) } : undefined
+  return {
+    ...(creating ? { slug: d.slug || slugOf(d.name) } : {}),
+    name: d.name.trim(), description: d.description.trim(), enabled: d.enabled, role: d.role, instructions: d.instructions,
+    tools: { toolsets: d.toolsets.length ? d.toolsets : ['core'], ...(d.allow.length ? { allow: d.allow } : {}), ...(d.deny.length ? { deny: d.deny } : {}) },
+    scope: { ...(d.datasets.length ? { datasets: d.datasets } : {}), ...(types ? { types } : {}) },
+    autonomy: d.autonomy, requireApproval: d.requireApproval,
+    budget: d.ownBudget ? { limitUsd: Math.round(Number(d.budgetLimit.replace(',', '.')) * 100) / 100, period: d.budgetPeriod } : null,
+    limits: Object.fromEntries(LIMIT_FIELDS.map((f) => [f.key, Number(d.limits[f.key].replace(',', '.'))])) as unknown as AgentLimits,
+  }
+}
+
+type Check = { state: 'idle' | 'checking' } | { state: 'ok'; key: string; changed?: string[] } | { state: 'refused'; key: string; error: ApiError }
+
+export function AgentEditorPage({ id }: { id: string }) {
+  const p = useProject()
+  const creating = id === 'new'
+  const listTo = p.to('settings', 'ai', 'agents')
+  const back = <BackLink to={listTo} testId="agent-editor-back">Agents</BackLink>
+  const q = useQuery({ queryKey: aiAgentKeys.one(p.pid, id), queryFn: () => customAgentsApi(p.pid).get(id), enabled: !creating, retry: false, staleTime: 5_000 })
+  if (!creating && q.error) {
+    const missing = q.error instanceof ApiError && (q.error.status === 404)
+    return (
+      <DetailMissing back={back} testId="agent-editor" missing={missing} icon={SearchX} title="Agent not found" heading="Agent" backTo={listTo} backLabel="Back to the agents" error={q.error} onRetry={() => q.refetch()}>
+        No custom agent of this project has this slug. It was deleted, or the AI agents module is off.
+      </DetailMissing>
+    )
+  }
+  if (!creating && !q.data) return <DetailSkeleton back={back} label="Loading the agent" testId="agent-editor" cards={4} />
+  if (q.data && q.data.kind !== 'custom') {
+    return (
+      <DetailMissing back={back} testId="agent-editor" missing icon={Bot} title={`${q.data.name} is a built-in agent`} heading="Agent" backTo={listTo} backLabel="Back to the agents">
+        The assistant and the AI actions are edited on the Agents page: their name, description, on/off and instructions.
+      </DetailMissing>
+    )
+  }
+  return <Editor key={q.data ? `${q.data.id}-${q.data.version}` : 'new'} agent={q.data ?? null} back={back} />
+}
+
+function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
+  const p = useProject()
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const creating = !agent
+  const canWrite = p.can('admin') && !p.project.archivedAt
+  const saved = useMemo(() => draftOf(agent), [agent])
+  const [d, setD] = useState<Draft>(saved)
+  const set = (patch: Partial<Draft>) => setD((cur) => ({ ...cur, ...patch }))
+  const dirty = JSON.stringify(d) !== JSON.stringify(saved)
+  useUnsavedChangesGuard(dirty && canWrite, `The changes to ${agent?.name ?? 'the new agent'} are not saved. Leave without saving?`)
+  const local = problems(d, creating)
+  const input = useMemo(() => inputOf(d, creating), [d, creating])
+  const reqKey = JSON.stringify(input)
+  const [check, setCheck] = useState<Check>({ state: 'idle' })
+  const [saving, setSaving] = useState(false)
+  const [running, setRunning] = useState(false)
+  const seq = useRef(0)
+
+  // The dry run: the server checks the draft (role within yours, autonomy, scope, tool names) and saves nothing.
+  useEffect(() => {
+    if (!canWrite || (!dirty && !creating) || Object.keys(local).length) { setCheck({ state: 'idle' }); return }
+    const n = ++seq.current
+    setCheck({ state: 'checking' })
+    const t = setTimeout(async () => {
+      try {
+        const r = creating ? await customAgentsApi(p.pid).create(input, true) : await customAgentsApi(p.pid).update(agent!.slug, input, true)
+        if (n === seq.current) setCheck({ state: 'ok', key: reqKey, changed: 'changed' in r ? r.changed : undefined })
+      } catch (e) {
+        if (n !== seq.current) return
+        if (e instanceof ApiError) setCheck({ state: 'refused', key: reqKey, error: e }); else setCheck({ state: 'idle' })
+      }
+    }, 500)
+    return () => clearTimeout(t)
+  }, [reqKey, dirty, canWrite]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const refused = check.state === 'refused' && check.key === reqKey ? check.error : null
+  const fieldOf = (e: ApiError | null): string | null => {
+    if (!e) return null
+    if (e.code === 'ai_autonomy_not_allowed') return 'autonomy'
+    if (e.code === 'ai_agent_slug_taken') return 'slug'
+    if (e.code === 'ai_agent_exceeds_owner') return 'role'
+    const f = typeof e.details?.field === 'string' ? e.details.field as string : null
+    if (!f) return null
+    if (f.startsWith('limits.')) return f
+    if (f.startsWith('scope')) return 'scope'
+    if (f.startsWith('tools')) return 'tools'
+    if (f.startsWith('budget')) return 'budget'
+    return f
+  }
+  const serverField = fieldOf(refused)
+  const err = (field: string): string | undefined => local[field] ?? (serverField === field && refused ? `${refused.message}${refused.hint ? `. ${refused.hint}` : ''}` : undefined)
+  const ready = check.state === 'ok' && check.key === reqKey && !Object.keys(local).length
+
+  const save = async () => {
+    if (!ready) return
+    setSaving(true)
+    try {
+      const r = creating ? await customAgentsApi(p.pid).create(input) : await customAgentsApi(p.pid).update(agent!.slug, input)
+      await qc.invalidateQueries({ queryKey: instructionKeys.agents(p.pid) })
+      void qc.invalidateQueries({ queryKey: instructionKeys.all })
+      toast.success(creating ? `${r.agent.name} created` : `${r.agent.name} saved`)
+      if (creating) navigate(p.to('settings', 'ai', 'agents', r.agent.slug), { replace: true })
+    } catch (e) {
+      if (e instanceof ApiError) setCheck({ state: 'refused', key: reqKey, error: e })
+      toastError(e)
+    } finally { setSaving(false) }
+  }
+  // TES-551 (M6): a copy of an organization template takes the template's current instructions (dry run first).
+  const [updating, setUpdating] = useState(false)
+  const fromTemplate = async () => {
+    if (!agent?.template) return
+    setUpdating(true)
+    try {
+      const plan = await agentTemplatesApi.project(p.pid).update(agent.slug, true)
+      if (!plan.changed) { toast.info('Already up to date', { description: `It has version ${plan.to} of the template.` }); return }
+      const ok = await confirmDialog({ title: 'Update from the template?', confirmLabel: 'Update',
+        description: plan.instructionsChanged ? `Its instructions become the template's version ${plan.to} (it has version ${plan.from}). Its role, tools, limits and budget stay as they are.` : `It records version ${plan.to} of the template; the instructions are the same.` })
+      if (!ok) return
+      await agentTemplatesApi.project(p.pid).update(agent.slug)
+      await qc.invalidateQueries({ queryKey: instructionKeys.agents(p.pid) })
+      toast.success(`${agent.name} updated from its template`)
+    } catch (e) { toastError(e) } finally { setUpdating(false) }
+  }
+  const remove = async () => {
+    if (!agent) return
+    if (!(await confirmDialog({ title: `Delete ${agent.name}?`, description: 'Its credential and instructions are deleted and its active runs stop. Its past runs stay in the run list. This cannot be undone.', confirmLabel: 'Delete agent', destructive: true }))) return
+    try {
+      await customAgentsApi(p.pid).remove(agent.slug)
+      await qc.invalidateQueries({ queryKey: instructionKeys.agents(p.pid) })
+      toast.success(`${agent.name} deleted`)
+      navigate(p.to('settings', 'ai', 'agents'), { replace: true })
+    } catch (e) { toastError(e) }
+  }
+
+  // Options of the pickers: datasets and types of the project, the tool catalog (groups and tools).
+  const catalog = useQuery({ queryKey: agentKeys.catalog(p.pid), queryFn: () => agentApi(p.papi).catalog(), retry: false, staleTime: 300_000 })
+  const groups: PickOption[] = (catalog.data?.groups ?? []).map((g) => ({ value: g.name, label: g.title, hint: g.description }))
+  const tools: PickOption[] = (catalog.data?.tools ?? []).map((t) => ({ value: t.name, label: t.title || t.name }))
+  // TES-713: the toolsets (one name each, as in ?toolsets= and get_project_context); a stored name that is not one is flagged.
+  const toolsetOptions: PickOption[] = [...SPECIAL_TOOLSETS, ...(catalog.data?.toolsets ?? [])].map((t) => ({ value: t.name, label: t.title, hint: t.description }))
+  const unknownToolsets = catalog.data ? d.toolsets.filter((v) => !toolsetOptions.some((o) => o.value === v)) : []
+  const approvalOptions: PickOption[] = [{ value: 'writes', label: 'Every change' }, ...groups, ...tools]
+  const datasetOptions: PickOption[] = p.datasets.map((x) => ({ value: x.name, label: x.name }))
+  const typeOptions: PickOption[] = documentTypes(p.schema).map((t) => ({ value: t.name, label: t.title ?? t.name }))
+  const disabled = !canWrite
+  const fid = (s: string) => `agent-${s}`
+  const title = creating ? (d.name.trim() || 'New agent') : agent!.name
+
+  return (
+    <div className="space-y-6 pb-4" data-testid="agent-editor" data-state="ready" data-agent={agent?.slug ?? 'new'}>
+      <DetailHeader back={back}
+        leading={<span className={cn('flex size-10 items-center justify-center rounded-xl border', agent?.enabled === false ? 'bg-muted text-muted-foreground' : 'border-brand/20 bg-brand/10 text-brand')} aria-hidden><Bot className="size-5" /></span>}
+        title={title}
+        badges={<>
+          <Badge variant="secondary" className="font-normal">Custom agent</Badge>
+          {agent && <span className="font-mono text-xs text-muted-foreground">{agent.slug}</span>}
+          {agent && !agent.enabled && <Badge variant="outline" className="font-normal text-muted-foreground">Off</Badge>}
+          {agent?.paused && <Badge variant="outline" className="border-amber-500/40 font-normal text-amber-700 dark:text-amber-400">Turned off by Separe</Badge>}
+        </>}
+        subtitle={agent ? <>Version {agent.version} · updated <TimeAgo date={agent.updatedAt} /></> : 'A named agent with its own instructions, tools, role, autonomy and budget.'}
+        actions={agent && <>
+          <Button variant="outline" size="sm" asChild><Link to={`${p.to('settings', 'ai', 'activity')}?agent=${encodeURIComponent(agent.slug)}`} data-testid="agent-runs"><ListTree />Runs</Link></Button>
+          {p.can('admin') && <Button variant="outline" size="sm" asChild><Link to={`${p.to('settings', 'ai', 'instructions', 'prompt')}?surface=agent_run&agent=${encodeURIComponent(agent.slug)}`} data-testid="agent-preview-prompt"><Eye />Preview prompt</Link></Button>}
+          <Button size="sm" variant="outline" onClick={() => setRunning(true)} disabled={!agent.enabled || dirty} title={!agent.enabled ? 'Turn the agent on to run it' : dirty ? 'Save your changes first' : undefined} data-testid="agent-run"><Play />Run</Button>
+          {canWrite && <Button size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={remove} data-testid="agent-delete"><Trash2 />Delete</Button>}
+        </>} />
+
+      {agent?.paused && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm" role="status" data-testid="agent-paused">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
+          <div className="space-y-0.5"><p className="font-medium">Separe turned this agent off {ago(agent.paused.at)}</p><p className="text-muted-foreground">{agent.paused.message}. An agent never does more than the person who set it up; turning it on again makes you its owner.</p></div>
+        </div>
+      )}
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <form className="min-w-0 space-y-6" onSubmit={(e) => { e.preventDefault(); void save() }} aria-label={`${title}: settings`}>
+          <SectionCard title="About" description="How people and automations find it.">
+            <div className="grid gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field id={fid('name')} label="Name" error={err('name')}>
+                  <Input id={fid('name')} value={d.name} maxLength={60} disabled={disabled} onChange={(e) => set({ name: e.target.value, ...(creating && !d.slugTouched ? { slug: slugOf(e.target.value) } : {}) })}
+                    placeholder="SEO reviewer" aria-invalid={!!err('name') || undefined} data-testid="agent-name" />
+                </Field>
+                <Field id={fid('slug')} label="Slug" error={err('slug')} hint={creating ? 'Names the agent in automations, MCP and URLs. It cannot change later.' : 'Fixed when the agent was created.'}>
+                  <Input id={fid('slug')} value={creating ? d.slug : agent!.slug} maxLength={40} disabled={disabled || !creating} className="font-mono" onChange={(e) => set({ slug: e.target.value.toLowerCase(), slugTouched: true })}
+                    placeholder="seo-reviewer" aria-invalid={!!err('slug') || undefined} data-testid="agent-slug" />
+                </Field>
+              </div>
+              <Field id={fid('description')} label="Description" error={err('description')}>
+                <Textarea id={fid('description')} rows={2} maxLength={500} value={d.description} disabled={disabled} onChange={(e) => set({ description: e.target.value })} placeholder="What it is for, for the people who read this page" data-testid="agent-description" />
+              </Field>
+              <label htmlFor={fid('enabled')} className="flex items-start gap-3 rounded-lg border px-3 py-2.5">
+                <Switch id={fid('enabled')} checked={d.enabled} onCheckedChange={(v) => set({ enabled: v })} disabled={disabled} className="mt-0.5" data-testid="agent-enabled-switch" />
+                <span className="space-y-0.5"><span className="block text-sm font-medium">On</span><span className="block text-xs text-muted-foreground">Off: no new run starts and active runs stop before their next step. Settings and runs are kept.</span></span>
+              </label>
+            </div>
+          </SectionCard>
+
+          <SectionCard title="Instructions" description="Its job and how to do it, always in its prompt after the server’s, the organization’s and the project’s instructions.">
+            {agent?.template && (
+              <div className="mb-4 flex flex-col gap-2 rounded-lg border bg-muted/30 px-3 py-2.5 text-sm sm:flex-row sm:items-center" data-testid="agent-template" data-locked={agent.template.locked}>
+                {agent.template.locked ? <Lock className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : <Copy className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+                <p className="min-w-0 flex-1">
+                  Copied from the organization template <code className="font-mono text-xs">{agent.template.slug}</code> (version {agent.template.version}).{' '}
+                  <span className="text-muted-foreground">{agent.template.locked ? 'The template locks these instructions: add instructions of your own next to them in Settings › AI › Instructions.' : 'The copy is this project’s to change.'}</span>
+                </p>
+                {canWrite && <Button type="button" variant="outline" size="sm" onClick={fromTemplate} disabled={updating || dirty} title={dirty ? 'Save your changes first' : undefined} data-testid="agent-update-from-template">{updating && <Loader2 className="animate-spin" />}Update from template</Button>}
+              </div>
+            )}
+            <Field id={fid('instructions')} label="Instructions" srLabel error={err('instructions')} hint={`${d.instructions.length.toLocaleString('en')} / 8,000 characters. Longer reference material goes into on-request instructions of the agent (Settings › AI › Instructions).`}>
+              <Textarea id={fid('instructions')} rows={8} value={d.instructions} disabled={disabled || !!agent?.template?.locked} onChange={(e) => set({ instructions: e.target.value })} className="font-mono text-[13px]"
+                placeholder={'You review blog posts for SEO.\n- Check the title and the meta description.\n- Write the fixes as drafts; never publish.'} aria-invalid={!!err('instructions') || undefined} data-testid="agent-instructions" />
+            </Field>
+          </SectionCard>
+
+          <SectionCard title="Access" description="The agent acts with its own credential: this role, in these datasets and types. Never more than you have.">
+            <div className="grid gap-5">
+              <fieldset className="grid gap-2" aria-describedby={err('role') ? `${fid('role')}-err` : undefined}>
+                <legend className="mb-1 text-sm font-medium">Role</legend>
+                <RadioGroup value={d.role} onValueChange={(v) => set({ role: v as AgentRole, ...(v !== 'editor' && d.autonomy === 'auto' ? { autonomy: 'approve' as Autonomy } : {}) })} disabled={disabled} className="grid gap-2 sm:grid-cols-3">
+                  {(['viewer', 'contributor', 'editor'] as const).map((r) => (
+                    <Choice key={r} id={fid(`role-${r}`)} value={r} checked={d.role === r} title={ROLE_LABEL[r]} hint={ROLE_HINT[r]} disabled={disabled} testId={`agent-role-${r}`} />
+                  ))}
+                </RadioGroup>
+                {err('role') && <p id={`${fid('role')}-err`} className="text-xs text-destructive" data-testid="agent-error-role">{err('role')}</p>}
+              </fieldset>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-1.5">
+                  <Label htmlFor={fid('datasets')}>Datasets</Label>
+                  <MultiPicker id={fid('datasets')} label="Datasets" values={d.datasets} options={datasetOptions} onChange={(v) => set({ datasets: v })} placeholder="Every dataset" disabled={disabled} />
+                  <p className="text-xs text-muted-foreground">{d.datasets.length ? 'Only these.' : 'None picked: every dataset.'}</p>
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor={fid('read-types')}>Reads types</Label>
+                  <MultiPicker id={fid('read-types')} label="Reads types" values={d.readTypes} options={typeOptions} onChange={(v) => set({ readTypes: v })} placeholder="Every type" disabled={disabled} />
+                  <p className="text-xs text-muted-foreground">{d.readTypes.length ? 'Only these.' : 'None picked: every type.'}</p>
+                </div>
+                <div className="grid gap-1.5 sm:col-span-2">
+                  <Label htmlFor={fid('write-types')}>Writes types</Label>
+                  <MultiPicker id={fid('write-types')} label="Writes types" values={d.writeTypes} options={typeOptions} onChange={(v) => set({ writeTypes: v })} placeholder="Every type it reads" disabled={disabled || d.role === 'viewer'} />
+                  <p className="text-xs text-muted-foreground">{d.role === 'viewer' ? 'A viewer writes nothing.' : d.writeTypes.length ? 'Only these.' : 'None picked: every type it reads.'}</p>
+                </div>
+              </div>
+              {err('scope') && <p className="text-xs text-destructive">{err('scope')}</p>}
+            </div>
+          </SectionCard>
+
+          <SectionCard title="Tools" description="What it may call: toolsets, plus single tools to add or take away. The agent tools themselves are never offered to an agent.">
+            <div className="grid gap-4">
+              <div className="grid gap-1.5">
+                <Label htmlFor={fid('toolsets')}>Toolsets</Label>
+                <MultiPicker id={fid('toolsets')} label="Toolsets" values={d.toolsets} options={toolsetOptions} onChange={(v) => set({ toolsets: v })} placeholder="Add a toolset" invalid={unknownToolsets} disabled={disabled} />
+                <p className="text-xs text-muted-foreground">Core tools read, write drafts and publish documents and assets. Add a toolset (Releases and schedules, Media, Translation and localization…) for more; each tool is in one toolset.{!d.toolsets.length && ' None picked: the core tools.'}</p>
+                {unknownToolsets.length > 0 && (
+                  <p className="text-xs text-destructive" role="alert" data-testid="agent-toolsets-unknown">
+                    {unknownToolsets.map((v) => `“${v}”`).join(', ')} {unknownToolsets.length > 1 ? 'are not toolsets' : 'is not a toolset'} and {unknownToolsets.length > 1 ? 'give' : 'gives'} no tools. Remove {unknownToolsets.length > 1 ? 'them' : 'it'} and pick a toolset instead; saving is refused until then.
+                  </p>
+                )}
+                {!!agent?.toolList?.leftOut.length && (
+                  <div className="flex min-w-0 items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs" role="status" data-testid="agent-tools-left-out">
+                    <TriangleAlert className="mt-px size-3.5 shrink-0 text-amber-600" aria-hidden />
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="font-medium">{agent.toolList.leftOut.length} {agent.toolList.leftOut.length === 1 ? 'tool is' : 'tools are'} left out: a run is offered at most {agent.toolList.max} tools, cut by name</p>
+                      <p className="break-words text-muted-foreground">{agent.toolList.leftOut.join(', ')}. Remove a toolset or never allow tools it does not need.</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-1.5">
+                  <Label htmlFor={fid('allow')}>Also allow</Label>
+                  <MultiPicker id={fid('allow')} label="Also allow" values={d.allow} options={tools} onChange={(v) => set({ allow: v })} placeholder="Add a tool" free disabled={disabled} />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor={fid('deny')}>Never allow</Label>
+                  <MultiPicker id={fid('deny')} label="Never allow" values={d.deny} options={[...groups, ...tools]} onChange={(v) => set({ deny: v })} placeholder="Add a tool or group" free disabled={disabled} />
+                </div>
+              </div>
+              {err('tools') && <p className="text-xs text-destructive">{err('tools')}</p>}
+            </div>
+          </SectionCard>
+
+          <SectionCard title="Autonomy" description="How far it goes without a person. Deleting, people, tokens, agents, settings and AI configuration always wait for a person, at every level.">
+            <div className="grid gap-5">
+              <RadioGroup value={d.autonomy} onValueChange={(v) => set({ autonomy: v as Autonomy })} disabled={disabled} className="grid gap-2 sm:grid-cols-3" aria-label="Autonomy">
+                {(['suggest', 'approve', 'auto'] as const).map((a) => (
+                  <Choice key={a} id={fid(`autonomy-${a}`)} value={a} checked={d.autonomy === a} title={AUTONOMY_LABEL[a]} hint={AUTONOMY_HINT[a]} testId={`agent-autonomy-${a}`}
+                    disabled={disabled || (a === 'auto' && d.role !== 'editor')} reason={a === 'auto' && d.role !== 'editor' ? 'Needs the Editor role: an agent that acts on its own must be allowed to publish.' : undefined} />
+                ))}
+              </RadioGroup>
+              {err('autonomy') && <p className="text-xs text-destructive" data-testid="agent-error-autonomy">{err('autonomy')}</p>}
+              <div className="grid gap-1.5">
+                <Label htmlFor={fid('approval')}>Ask a person first</Label>
+                <MultiPicker id={fid('approval')} label="Ask a person first" values={d.requireApproval} options={approvalOptions} onChange={(v) => set({ requireApproval: v })} placeholder="Add a tool or group" free disabled={disabled || d.autonomy === 'suggest'} />
+                <p className="text-xs text-muted-foreground">{d.autonomy === 'suggest' ? 'With Suggest every change waits as a proposal.' : 'Calls to these wait in Tasks until a person approves them, also with Auto (take an entry off to let the agent act alone). New agents ask before publishing, admin changes, media and automations. The policy of whoever starts a run always applies too.'}</p>
+              </div>
+            </div>
+          </SectionCard>
+
+          <SectionCard title="Budget and limits" description="Its own share of the project’s AI budget, and what one run may use. A run stops when it reaches a limit.">
+            <div className="grid gap-5">
+              <div className="grid gap-3">
+                <label htmlFor={fid('own-budget')} className="flex items-start gap-3">
+                  <Switch id={fid('own-budget')} checked={d.ownBudget} onCheckedChange={(v) => set({ ownBudget: v })} disabled={disabled} className="mt-0.5" data-testid="agent-own-budget" />
+                  <span className="space-y-0.5"><span className="block text-sm font-medium">A budget of its own</span><span className="block text-xs text-muted-foreground">Off: only the project’s budget limits it.</span></span>
+                </label>
+                {d.ownBudget && (
+                  <div className="flex flex-wrap items-end gap-2 pl-0 sm:pl-12">
+                    <div className="grid gap-1.5">
+                      <Label htmlFor={fid('budget')}>Limit</Label>
+                      <div className="relative">
+                        <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-muted-foreground" aria-hidden>$</span>
+                        <Input id={fid('budget')} inputMode="decimal" value={d.budgetLimit} onChange={(e) => set({ budgetLimit: e.target.value })} disabled={disabled} className="h-8 w-32 pl-6 tabular-nums" aria-invalid={!!err('budget') || undefined} data-testid="agent-budget" />
+                      </div>
+                    </div>
+                    <div className="grid gap-1.5">
+                      <Label htmlFor={fid('period')}>Per</Label>
+                      <Select value={d.budgetPeriod} onValueChange={(v) => set({ budgetPeriod: v as BudgetPeriod })} disabled={disabled}>
+                        <SelectTrigger id={fid('period')} size="sm" className="w-28"><SelectValue /></SelectTrigger>
+                        <SelectContent position="popper">{(['day', 'week', 'month'] as const).map((x) => <SelectItem key={x} value={x}>{PERIOD_LABEL[x]}</SelectItem>)}</SelectContent>
+                      </Select>
+                    </div>
+                    {err('budget') && <p className="w-full text-xs text-destructive">{err('budget')}</p>}
+                  </div>
+                )}
+              </div>
+              <fieldset className="grid gap-3">
+                <legend className="mb-2 text-sm font-medium">Per run</legend>
+                <div className="grid grid-cols-1 gap-x-4 gap-y-3 min-[420px]:grid-cols-2 xl:grid-cols-3">
+                  {LIMIT_FIELDS.map((f) => (
+                    <div key={f.key} className="grid content-start gap-1" data-field={`limits.${f.key}`}>
+                      <Label htmlFor={fid(`limit-${f.key}`)} className="text-xs">{f.label}</Label>
+                      <Input id={fid(`limit-${f.key}`)} inputMode={f.money ? 'decimal' : 'numeric'} value={d.limits[f.key]} disabled={disabled} className="h-8 tabular-nums"
+                        onChange={(e) => set({ limits: { ...d.limits, [f.key]: e.target.value } })} aria-invalid={!!err(`limits.${f.key}`) || undefined} aria-describedby={`${fid(`limit-${f.key}`)}-h`} data-testid={`agent-limit-${f.key}`} />
+                      <p id={`${fid(`limit-${f.key}`)}-h`} className={cn('text-[11px]', err(`limits.${f.key}`) ? 'text-destructive' : 'text-muted-foreground')}>{err(`limits.${f.key}`) ?? f.hint}</p>
+                    </div>
+                  ))}
+                </div>
+              </fieldset>
+            </div>
+          </SectionCard>
+
+          {canWrite && (creating || dirty) && (
+            <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-xl border bg-background/95 px-3 py-2.5 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-background/80" data-testid="agent-savebar">
+              <CheckLine check={check} reqKey={reqKey} local={local} refused={refused} serverField={serverField} creating={creating} />
+              <span className="flex-1" />
+              {!creating && <Button type="button" variant="ghost" size="sm" onClick={() => setD(saved)} disabled={saving}><RotateCcw />Undo</Button>}
+              {creating && <Button type="button" variant="ghost" size="sm" asChild><Link to={p.to('settings', 'ai', 'agents')}>Cancel</Link></Button>}
+              <Button type="submit" size="sm" disabled={saving || !ready} data-testid="agent-save">{saving ? <Loader2 className="animate-spin" /> : <Save />}{creating ? 'Create agent' : 'Save'}</Button>
+            </div>
+          )}
+        </form>
+
+        <aside className="min-w-0 space-y-4 lg:sticky lg:top-4" aria-label="Status">
+          {agent ? <StatusColumn agent={agent} /> : (
+            <div className="space-y-2 rounded-xl border bg-card px-4 py-3.5 text-xs text-muted-foreground">
+              <p className="flex items-center gap-1.5 text-sm font-medium text-foreground"><Info className="size-4" aria-hidden />Before it runs</p>
+              <p>You become its owner: it can never do more than you can, and Separe turns it off if you lose that access.</p>
+              <p>It gets a credential of its own; every change it makes is recorded as the agent.</p>
+            </div>
+          )}
+        </aside>
+      </div>
+      {agent && p.can('admin') && (
+        <section className="space-y-4 border-t pt-6" aria-labelledby="agent-evals-title" data-testid="agent-evals">
+          <div className="space-y-1">
+            <h2 id="agent-evals-title" className="flex items-center gap-2 text-base font-semibold"><FlaskConical className="size-4 text-muted-foreground" aria-hidden />Evals</h2>
+            <p className="text-sm text-muted-foreground">Test this agent before you change it or its instructions: a task and checks of what a good run does. Evals run the cases as dry runs on the real model, so nothing is changed, and show what passed.</p>
+          </div>
+          <EvalsView agent={{ id: agent.id, slug: agent.slug }} />
+        </section>
+      )}
+      <RunAgentDialog agent={running ? agent : null} onClose={() => setRunning(false)} />
+    </div>
+  )
+}
+
+function StatusColumn({ agent: a }: { agent: AgentView }) {
+  const s = a.spend
+  return (
+    <>
+      {s && (
+        <section className="space-y-2 rounded-xl border bg-card px-4 py-3.5" aria-labelledby="agent-spend-title" data-testid="agent-spend">
+          <h2 id="agent-spend-title" className="text-sm font-semibold">Spend</h2>
+          <BudgetBar spent={s.spentUsd} limit={s.limitUsd} period={s.period} resetsAt={s.resetsAt} />
+          <p className="text-xs text-muted-foreground tabular-nums">{s.runs} run{s.runs === 1 ? '' : 's'} {PERIOD_NOUN[s.period]}{s.reservedUsd > 0 ? ` · ${fmtUsd(s.reservedUsd)} held by active runs` : ''}</p>
+        </section>
+      )}
+      <FactList label="Agent" testId="agent-facts" ids={<>{a.credential && <IdRow label="Credential" value={a.credential.id} />}<IdRow label="Agent id" value={a.id} /></>}>
+        <FactRow label="Owner">{a.owner ? a.owner.label : <span className="text-muted-foreground">None</span>}</FactRow>
+        <FactRow label="Acts as">{a.credential ? a.credential.label : <span className="flex items-center gap-1 text-amber-700 dark:text-amber-400"><ShieldAlert className="size-3.5" aria-hidden />No credential: save to make one</span>}</FactRow>
+        <FactRow label="State">{a.paused ? <span className="text-amber-700 dark:text-amber-400">Turned off by Separe</span> : a.enabled ? <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="size-3.5" aria-hidden />On</span> : 'Off'}</FactRow>
+        <FactRow label="Created"><TimeAgo date={a.createdAt} /></FactRow>
+      </FactList>
+    </>
+  )
+}
+
+function CheckLine({ check, reqKey, local, refused, serverField, creating }: { check: Check; reqKey: string; local: Record<string, string>; refused: ApiError | null; serverField: string | null; creating: boolean }) {
+  const box = 'flex min-w-0 items-start gap-1.5 text-xs'
+  const n = Object.keys(local).length
+  if (n) return <p className={cn(box, 'text-destructive')} data-testid="agent-check" data-state="invalid"><TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden />{n === 1 ? Object.values(local)[0] : `${n} fields need a fix.`}</p>
+  if (refused) {
+    return (
+      <p className={cn(box, 'text-destructive')} data-testid="agent-check" data-state="refused" data-code={refused.code} role="alert">
+        <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden />
+        <span className="min-w-0 [overflow-wrap:anywhere]">{refused.message}{!serverField && refused.hint && <span className="block text-muted-foreground">{refused.hint}</span>}</span>
+      </p>
+    )
+  }
+  if (check.state === 'ok' && check.key === reqKey) return <p className={cn(box, 'text-emerald-700 dark:text-emerald-400')} data-testid="agent-check" data-state="ok"><CheckCircle2 className="mt-px size-3.5 shrink-0" aria-hidden />{creating ? 'Checked: ready to create' : 'Checked: ready to save'}</p>
+  return <p className={cn(box, 'text-muted-foreground')} data-testid="agent-check" data-state="checking" role="status"><Loader2 className="mt-px size-3.5 shrink-0 animate-spin" aria-hidden />Checking with a dry run…</p>
+}
+
+function Field({ id, label, error, hint, children, srLabel }: { id: string; label: string; error?: string; hint?: ReactNode; children: ReactNode; srLabel?: boolean }) {
+  return (
+    <div className="grid content-start gap-1.5" data-field={id}>
+      <Label htmlFor={id} className={cn(srLabel && 'sr-only')}>{label}</Label>
+      {children}
+      {error ? <p className="text-xs text-destructive" data-testid={`${id}-error`}>{error}</p> : hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+    </div>
+  )
+}
+
+/** One choice of a radio group as a card: the radio, its title, what it means, and why it is disabled. */
+function Choice({ id, value, checked, title, hint, disabled, reason, testId }: { id: string; value: string; checked: boolean; title: string; hint: string; disabled?: boolean; reason?: string; testId: string }) {
+  return (
+    <label htmlFor={id} className={cn('flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 transition-colors', checked ? 'border-brand/50 bg-brand/5' : 'hover:bg-accent/40', disabled && 'cursor-not-allowed opacity-70 hover:bg-transparent')}
+      data-testid={testId} data-checked={checked || undefined}>
+      <RadioGroupItem id={id} value={value} disabled={disabled} className="mt-0.5" />
+      <span className="min-w-0 space-y-0.5">
+        <span className="block text-sm font-medium">{title}</span>
+        <span className="block text-xs text-muted-foreground">{hint}</span>
+        {reason && <span className="block text-xs text-amber-700 dark:text-amber-400">{reason}</span>}
+      </span>
+    </label>
+  )
+}

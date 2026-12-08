@@ -1,0 +1,16 @@
+subject: New submission: Contact · Demo site
+tag: form.submitted
+to: sales@example.com, ops@example.com
+
+New submission: Contact
+
+Name: Jane <script>alert(1)</script>
+A very long field label that goes on and on: https://cms.example.com/admin/invite/accept?token=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+Message: Line one
+Line two
+
+Open in Submissions: https://cms.example.com/admin/p/x/submissions/contact/abc
+
+--
+Received 2026-11-17T10:00:00.000Z by Demo site.
+Acme Ltd · 1 Main Street · Bratislava

@@ -1,0 +1,40 @@
+# Allowlist: the build context holds only what the image needs: package*.json, admin/ (the Studio build), and the
+# inputs of scripts/pack.mjs, which compiles and packs @separecms/server and separe inside the build (tsconfig*.json,
+# packages/, scripts/pack.mjs, src/, sdk/, plugins/, docs/, skills/, brand/, LICENSE and the top-level Markdown files
+# the Help page reads). Everything else (data/, data.bak*/, .env*, .git, worktrees, internal/, tests, e2e, examples,
+# dist/, secrets) never reaches the Docker daemon. scripts/check-docker-context.mjs checks this file.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!tsconfig.build.json
+!admin
+!packages
+!scripts/pack.mjs
+!src
+!sdk
+!plugins
+!docs
+!skills
+!brand
+!LICENSE
+!LICENSING.md
+!TRADEMARKS.md
+!CLA.md
+!README.md
+!CHANGELOG.md
+!CONTRIBUTING.md
+!SECURITY.md
+!AGENTS.md
+
+# Never inside the allowed folders either.
+**/node_modules
+**/.DS_Store
+**/*.log
+**/.env
+**/.env.*
+**/secret.key
+**/*.db
+**/*.db-wal
+**/*.db-shm
+admin/dist

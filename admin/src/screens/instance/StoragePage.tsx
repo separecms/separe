@@ -1,0 +1,54 @@
+// TES-587: Server admin › Storage. Where the server keeps its files (local disk or S3, from GET /v1/instance/storage) and
+// how much every project stores, by source: the media library, comment attachments, form uploads, files of private
+// documents (GET /v1/instance/storage/usage). Each project opens on its Media › Other files. Instance admins only.
+import { useQuery } from '@tanstack/react-query'
+import { HardDrive } from 'lucide-react'
+import { api } from '@/lib/api'
+import { Skeleton } from '@/components/ui/skeleton'
+import { ErrorState } from '@/components/app/common'
+import { EmptyState, PageHeader, SectionCard } from '@/components/app/layout'
+import { DataTable, type Column } from '@/components/app/data-table'
+import { SourceUsage } from '@/components/media/other-files/SourceUsage'
+import { formatBytes } from '@/lib/format'
+
+interface UsageAnswer {
+  sources: { id: string; label: string }[]
+  total: number
+  bySource: Record<string, number>
+  projects: { id: string; name: string; organizationId: string; dataset: string; total: number; bySource: Record<string, number> }[]
+}
+interface StorageStatus { media: { kind: 'local' | 's3'; bucket?: string; prefix?: string; endpoint?: string | null; location?: string } }
+
+export function StoragePanel() {
+  const usage = useQuery({ queryKey: ['instance', 'storage', 'usage'], queryFn: () => api<UsageAnswer>('/v1/instance/storage/usage') })
+  const status = useQuery({ queryKey: ['instance', 'storage'], queryFn: () => api<StorageStatus>('/v1/instance/storage') })
+  const u = usage.data
+  const columns: Column<UsageAnswer['projects'][number]>[] = [
+    { id: 'name', header: 'Project', primary: true, className: 'max-w-0', cell: (p) => <span className="block truncate font-medium">{p.name}</span> },
+    ...(u?.sources ?? []).map((s, i): Column<UsageAnswer['projects'][number]> => ({
+      id: s.id, header: s.label, align: 'right', width: '9rem', showFrom: (['md', 'lg', 'xl', '2xl', '3xl'] as const)[Math.min(i, 4)],
+      className: 'text-muted-foreground tabular-nums', cell: (p) => formatBytes(p.bySource[s.id] ?? 0),
+    })),
+    { id: 'total', header: 'Total', align: 'right', width: '7rem', className: 'font-medium tabular-nums', cell: (p) => formatBytes(p.total) },
+  ]
+  const m = status.data?.media
+  return (
+    <div className="space-y-6" data-testid="instance-storage">
+      <PageHeader title="Storage" description="Every stored file of this server by project and source, as the organizations' storage quotas count them." />
+      <SectionCard title={<span className="flex items-center gap-2"><HardDrive className="size-4 text-muted-foreground" />Where files are kept</span>}
+        description={m ? (m.kind === 's3' ? <>S3 bucket <span className="font-mono">{m.bucket}</span>{m.prefix ? <> under <span className="font-mono">{m.prefix}</span></> : null}</> : <>Local disk{m.location ? <>: <span className="font-mono break-all">{m.location}</span></> : null}</>) : undefined}>
+        {usage.error ? <ErrorState error={usage.error} onRetry={() => usage.refetch()} />
+          : !u ? <Skeleton className="h-14" />
+          : <div className="space-y-2">
+              <p className="text-sm"><span className="font-semibold tabular-nums">{formatBytes(u.total)}</span> <span className="text-muted-foreground">in {u.projects.length} {u.projects.length === 1 ? 'project' : 'projects'}</span></p>
+              <SourceUsage rows={u.sources.map((s) => ({ id: s.id, label: s.label, bytes: u.bySource[s.id] ?? 0 }))} />
+              <p className="text-xs text-muted-foreground">Move every file to another storage with <code className="font-mono">separe-server storage move</code>; orphaned private files are listed in each project's Media › Other files.</p>
+            </div>}
+      </SectionCard>
+      <DataTable label="Storage by project" testId="instance-storage-projects" rows={u?.projects} rowKey={(p) => p.id} loading={usage.isLoading} error={usage.error} onRetry={() => usage.refetch()}
+        rowHref={(p) => `/p/${encodeURIComponent(p.id)}/${encodeURIComponent(p.dataset)}/media?files=other`} rowLabel={(p) => `${p.name}: other files`} hidePager maxHeight={null}
+        empty={<EmptyState icon={HardDrive} title="No projects yet">Projects and their files show here.</EmptyState>} columns={columns} />
+    </div>
+  )
+}
+

@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: MIT
+
+// AA (0.21): `separe doctor` in a website or plugin repository (the client CLI), and `separe doctor --url <server>` on a
+// server: checks the way from this machine to a running Separe server, with nothing but HTTP. The server's own
+// checks (database, storage, email, backups) are `separe doctor` where the server is installed (src/cli/doctor.ts).
+//   separe doctor [--url <server>] [--project <id>] [--token <token>] [--dataset <name>] [--json]
+// Exit code 1 when a check fails (with --strict also on warnings).
+import { parseArgs } from './args.ts'
+import type { CheckResult } from '../../src/setup/doctor.ts'
+import { c, sym, out, setColor, pad, banner, flagMessage } from './tty.ts'
+import { str } from './args.ts'
+import { siteRemote, remoteJson, loadSiteConfig, type FetchLike } from './remote.ts'
+import { VERSION } from './version.ts'
+
+export const REMOTE_DOCTOR_HELP = `separe doctor --url <server>       check this machine's way to a Separe server (no server code needed)
+  --url <server> --project <id> --token <token>   default: the api block and projectId of separe.config.*, then
+                                    SEPARE_URL, SEPARE_PROJECT_ID, SEPARE_READ_TOKEN or SEPARE_TOKEN
+  --dataset <name>                  the dataset to query (default SEPARE_DATASET, else production)
+  --config <file>                   separe.config.* to read (default: found in this directory)
+  --json                            machine-readable report ({ ok, summary, checks: [{ id, status, message, hint }] })
+  --strict                          exit 1 on warnings too
+  --no-color`
+
+export interface RemoteDoctorReport {
+  ok: boolean
+  version: string
+  url?: string
+  project?: string
+  summary: Record<CheckResult['status'], number>
+  checks: CheckResult[]
+}
+
+/** The checks, in order: config, server, version, project, query, project_host. Each later one is skipped when its input is missing. */
+export async function runRemoteDoctor(values: Record<string, unknown>, deps: { fetch?: FetchLike; cwd?: string; env?: Record<string, string | undefined> } = {}): Promise<RemoteDoctorReport> {
+  const checks: CheckResult[] = []
+  const add = (id: string, title: string, status: CheckResult['status'], message: string, hint?: string, details?: Record<string, unknown>) => { checks.push({ id, title, status, message, ...(hint ? { hint } : {}), ...(details ? { details } : {}) }) }
+
+  // 1. The site config: optional, but when it exists it must load (it names the server and the project).
+  let cfg: Awaited<ReturnType<typeof loadSiteConfig>>
+  try {
+    cfg = await loadSiteConfig(values, deps.cwd ?? process.cwd())
+    if (cfg) add('config', 'Site config', 'ok', `${cfg.file}${cfg.config.schema ? ' (with a schema)' : ''}`)
+    else add('config', 'Site config', 'skip', 'No separe.config.* here (flags and environment variables only)')
+  } catch (e) {
+    add('config', 'Site config', 'fail', (e as Error).message, (e as { hint?: string }).hint)
+  }
+  const remote = siteRemote(values, cfg, { read: true, env: deps.env, fetch: deps.fetch })
+
+  // 2. The server answers /healthz.
+  let serverVersion: string | undefined
+  if (!remote) add('server', 'Server', 'fail', 'No server URL', 'Pass --url <server>, set SEPARE_URL, or api.url in separe.config.ts')
+  else {
+    try {
+      const h = await remoteJson<{ ok?: boolean; database?: string; version?: string }>(remote, 'GET', '/healthz')
+      serverVersion = h.version
+      const engine = h.database === 'sqlite' ? 'SQLite' : h.database === 'postgres' ? 'PostgreSQL' : h.database ?? 'unknown'
+      if (h.ok) add('server', 'Server', 'ok', `${remote.url} (Separe ${h.version ?? '?'}, ${engine} database)`)
+      else add('server', 'Server', 'fail', `${remote.url} answers but is not healthy`, 'Run `separe doctor` on the server')
+    } catch (e) {
+      add('server', 'Server', 'fail', (e as Error).message, (e as { hint?: string }).hint ?? 'Check the URL and that the server runs')
+    }
+  }
+
+  // 3. The separe package and the server are the same minor version (the SDK and the API change together).
+  const minor = (v: string) => v.split('.').slice(0, 2).join('.')
+  if (!serverVersion) add('version', 'Versions', 'skip', `separe ${VERSION} (server version unknown)`)
+  else if (minor(serverVersion) === minor(VERSION)) add('version', 'Versions', 'ok', `separe ${VERSION} and server ${serverVersion}`)
+  else add('version', 'Versions', 'warn', `separe ${VERSION} talks to server ${serverVersion}`, `Install the matching client: npm install separe@${minor(serverVersion)}`)
+
+  // 4. The project exists and the token may read it.
+  const project = remote?.project
+  if (!remote || !serverVersion) add('project', 'Project', 'skip', 'Needs a reachable server')
+  else if (!project) add('project', 'Project', 'warn', 'No project', 'Pass --project <id>, set SEPARE_PROJECT_ID, or projectId in separe.config.ts')
+  else {
+    try {
+      const s = await remoteJson<{ version?: number; owner?: string; schema?: { types?: unknown[] } }>(remote, 'GET', `/v1/projects/${encodeURIComponent(project)}/schema`, { authHint: 'Reading the project needs a token with content:read' })
+      add('project', 'Project', 'ok', `${project}: schema version ${s.version ?? '?'}, ${s.schema?.types?.length ?? 0} type(s), owner ${s.owner ?? '?'}${remote.token ? '' : ' (no token)'}`)
+    } catch (e) {
+      const err = e as { status?: number; message: string; hint?: string }
+      add('project', 'Project', 'fail', err.message, err.hint ?? (err.status === 404 ? 'Check the project id' : undefined))
+    }
+  }
+
+  // 5. A GROQ query on the dataset (what a website does on every request).
+  const dataset = str(values.dataset) ?? (deps.env ?? process.env).SEPARE_DATASET ?? 'production'
+  if (checks.at(-1)?.status !== 'ok' || !remote || !project) add('query', 'Query', 'skip', 'Needs a readable project')
+  else {
+    try {
+      const r = await remoteJson<{ result?: unknown; ms?: number }>(remote, 'POST', `/p/${encodeURIComponent(project)}/v1/data/query/${encodeURIComponent(dataset)}`, { body: { query: 'count(*)', perspective: 'published' } })
+      add('query', 'Query', 'ok', `${dataset}: ${String(r.result)} published document(s)`)
+    } catch (e) {
+      add('query', 'Query', 'fail', `${dataset}: ${(e as Error).message}`, (e as { hint?: string }).hint ?? 'A private dataset needs a token with content:read')
+    }
+  }
+
+  // 6. TES-417: the project host (<projectId>.<base>/v1/…), when the server has a base domain. The same query through it.
+  if (checks.at(-1)?.status !== 'ok' || !remote || !project) add('project_host', 'Project host', 'skip', 'Needs a working query')
+  else {
+    try {
+      const info = await remoteJson<{ api?: { projectHost?: { origin: string; url: string } | null } }>(remote, 'GET', `/v1/projects/${encodeURIComponent(project)}`)
+      const host = info.api?.projectHost
+      if (!host) add('project_host', 'Project host', 'skip', 'The server has no base domain (project hosts are off)')
+      else {
+        try {
+          const r = await remoteJson<{ result?: unknown }>({ ...remote, url: host.origin }, 'POST', `/v1/data/query/${encodeURIComponent(dataset)}`, { body: { query: 'count(*)', perspective: 'published' } })
+          add('project_host', 'Project host', 'ok', `${host.url} answers (${String(r.result)} published document(s)); websites may use createClient({ useProjectHostname: true })`)
+        } catch (e) {
+          add('project_host', 'Project host', 'warn', `${host.url}: ${(e as Error).message}`, 'Check the wildcard DNS record of the base domain and its certificate (separe doctor on the server); the site address keeps working')
+        }
+      }
+    } catch (e) {
+      add('project_host', 'Project host', 'skip', `Not checked: ${(e as Error).message}`)
+    }
+  }
+
+  const summary = { ok: 0, warn: 0, fail: 0, skip: 0 } as Record<CheckResult['status'], number>
+  for (const ch of checks) summary[ch.status]++
+  return { ok: summary.fail === 0, version: VERSION, ...(remote ? { url: remote.url } : {}), ...(project ? { project } : {}), summary, checks }
+}
+
+export async function remoteDoctorCli(argv: string[], deps: { fetch?: FetchLike; cwd?: string } = {}): Promise<number> {
+  let v: Record<string, string | boolean | undefined>
+  try {
+    v = parseArgs({ args: argv, strict: true, allowPositionals: false, options: {
+      help: { type: 'boolean', short: 'h' }, json: { type: 'boolean' }, strict: { type: 'boolean' }, 'no-color': { type: 'boolean' },
+      url: { type: 'string' }, project: { type: 'string' }, token: { type: 'string' }, dataset: { type: 'string' }, config: { type: 'string' },
+    } }).values as Record<string, string | boolean | undefined>
+  } catch (e) { console.error(`${flagMessage((e as Error).message)}\n\n${REMOTE_DOCTOR_HELP}`); return 2 }
+  if (v.help) { console.log(REMOTE_DOCTOR_HELP); return 0 }
+  if (v['no-color']) setColor(false)
+  const report = await runRemoteDoctor(v, deps)
+  const failed = report.summary.fail > 0 || (!!v.strict && report.summary.warn > 0)
+  if (v.json) { console.log(JSON.stringify(report, null, 2)); return failed ? 1 : 0 }
+  out('')
+  out(banner(report.version, `doctor · remote${report.url ? ` · ${report.url}` : ''}`, { compact: true }) ?? `  ${c.bold('Separe doctor')} ${c.dim(`separe ${report.version} · remote${report.url ? ` · ${report.url}` : ''}`)}`)
+  out('')
+  const w = Math.max(...report.checks.map((x) => x.title.length))
+  const icon = (s: CheckResult['status']) => (s === 'ok' ? sym.ok() : s === 'warn' ? sym.warn() : s === 'fail' ? sym.fail() : sym.skip())
+  for (const ch of report.checks) {
+    const msg = ch.status === 'fail' ? c.red(ch.message) : ch.status === 'warn' ? c.yellow(ch.message) : ch.status === 'skip' ? c.dim(ch.message) : ch.message
+    out(`  ${icon(ch.status)} ${pad(c.bold(ch.title), w)}  ${msg}`)
+    if (ch.hint && (ch.status === 'warn' || ch.status === 'fail')) out(`    ${' '.repeat(w)}  ${c.dim('→ ' + ch.hint)}`)
+  }
+  const s = report.summary
+  out('')
+  out(`  ${s.fail ? c.red(c.bold(`${s.fail} failed`)) : c.green(c.bold('No failures'))}${c.dim(` · ${s.ok} ok · ${s.warn} warning${s.warn === 1 ? '' : 's'} · ${s.skip} skipped`)}`)
+  out('')
+  return failed ? 1 : 0
+}

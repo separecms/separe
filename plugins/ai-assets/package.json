@@ -1,0 +1,43 @@
+{
+  "name": "separe-plugin-ai-assets",
+  "version": "2.7.1",
+  "description": "AI image generation, alt text in every locale and focal-point suggestions for Separe.",
+  "type": "module",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "keywords": [
+    "separe",
+    "separe-plugin",
+    "ai",
+    "images",
+    "image-generation",
+    "alt-text",
+    "accessibility",
+    "hotspot",
+    "media"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./manifest.json": "./manifest.json"
+  },
+  "files": [
+    "index.js",
+    "manifest.json",
+    "lib/",
+    "studio/",
+    "skills/",
+    "README.md",
+    "CORE-NEEDS.md"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "peerDependencies": {
+    "separe": ">=0.30.0"
+  },
+  "author": "Jan Horecny",
+  "separe": {
+    "manifest": "./manifest.json",
+    "builtin": false
+  }
+}

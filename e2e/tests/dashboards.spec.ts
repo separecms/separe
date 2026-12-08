@@ -1,0 +1,242 @@
+// TES-518, TES-640, TES-725: dashboards are role-aware; a project admin arranges the project dashboard (edit mode:
+// dashboard-edit.spec.ts). The demo project's dashboard is defined in code (src/cli/seed/dashboard.ts, deployed as
+// examples/next-site's separe.config.ts does), so the Studio shows it read-only with a Managed in code notice: Today (Getting
+// started, the documents that cannot be published, a team note, recently edited, Quick links, tasks, Submissions),
+// Blog (Query widgets on the demo's saved views as numbers, a chart, a list and a table, and the publishing calendar as
+// a View widget) and Site health (API, activity, Project health, Backups, webhook deliveries and the plugins' widgets).
+// Each widget takes its width of a 12-column grid on a desktop; at 375 px they stack in the dashboard's order, without
+// horizontal scroll. An editor sees the same sections without the technical widgets, and no Edit dashboard. A plugin
+// widget (reading-time's Longest reads) shows where its plugin is on and draws the data of its server provider, on a
+// project with the default dashboard. The instance dashboard on All organizations shows the server's health, backups,
+// disk and storage, and updates.
+// The Getting started checklist is driven through a mocked /onboarding (the demo project is shared by parallel specs):
+// every open step on a new project, compact once half of them are done, hidden and restored per person.
+// The organization dashboard's widgets are covered by org-home.spec.ts. Tests that read the demo project's arranged
+// dashboard hold the dashboard lock (dashboard-edit.spec.ts changes it; desktop and phone run in parallel).
+import { test, expect, studio, seeded, adminApi, withDashboardLayout, PID } from '../support/fixtures.ts'
+import type { Browser, Page } from '@playwright/test'
+
+const DASHBOARD = studio('/dashboard')
+const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+const desktop = (page: Page) => (page.viewportSize()?.width ?? 1440) >= 1024
+const grid = (page: Page) => page.getByTestId('dashboard-grid')
+/** The ids of the widgets the dashboard shows, in their order. */
+const widgets = (page: Page) => grid(page).locator('[data-widget]').filter({ visible: true }).evaluateAll((els) => els.map((e) => e as HTMLElement).sort((a, b) => Number(a.dataset.order) - Number(b.dataset.order)).map((e) => e.dataset.widget!))
+const cell = async (page: Page, id: string) => (await grid(page).locator(`[data-widget="${id}"]`).boundingBox())!
+/** Widgets that show only while they matter (the project's setup, invalid documents, tasks waiting). */
+const SOMETIMES = new Set(['getting-started', 'publish-blockers', 'tasks'])
+
+interface Item { id: string; title: string; done: boolean; adminOnly: boolean }
+interface Onboarding { items: Item[]; done: number; total: number; complete: boolean; dismissed: boolean; dismissedAt: string | null }
+
+/** Serves the project's real checklist with the first `done` steps done; PUT { dismissed } is kept in the page only. */
+async function mockOnboarding(page: Page, done: number) {
+  let state: Onboarding | null = null
+  await page.route('**/v1/projects/*/onboarding', async (route) => {
+    if (!state) {
+      const real = await (await route.fetch()).json() as Onboarding
+      const items = real.items.map((i, n) => ({ ...i, done: n < done }))
+      state = { ...real, items, done, total: items.length, complete: false, dismissed: false, dismissedAt: null }
+    }
+    if (route.request().method() === 'PUT') state = { ...state, dismissed: !!route.request().postDataJSON().dismissed }
+    await route.fulfill({ json: state })
+  })
+}
+
+test('project dashboard: the demo\'s sections, the widths of a 12-column grid on a desktop, one column on a phone', async ({ page }) => withDashboardLayout(async () => {
+  await page.goto(DASHBOARD)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(grid(page)).toHaveAttribute('data-layout', 'sections')
+  await expect(page.getByTestId('dashboard-recent').getByRole('link').first()).toBeVisible()
+  await expect(page.getByTestId('dashboard-activity').getByRole('link').first()).toBeVisible()
+  await expect(page.getByTestId('seo-score')).toBeVisible()
+
+  // The sections and the order of their widgets.
+  await expect(grid(page).getByRole('heading', { level: 2, name: 'Today' })).toBeVisible()
+  await expect(grid(page).getByRole('heading', { level: 2, name: 'Blog' })).toBeVisible()
+  await expect(grid(page).getByRole('heading', { level: 2, name: 'Site health' })).toBeVisible()
+  const order = (await widgets(page)).filter((id) => !SOMETIMES.has(id))
+  expect(order).toEqual(['text', 'recently-edited', 'quick-links', 'submissions', 'query', 'query', 'query', 'query', 'query', 'view',
+    'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'seo-insights.search', 'geo.ai-visibility'])
+
+  // Defined in code: no Edit dashboard, a notice that says where to change it. The header names the project; Content
+  // and Media are in the sidebar.
+  const header = page.locator('header', { has: page.getByRole('heading', { level: 1 }) })
+  await expect(header.getByRole('link')).toHaveCount(0)
+  await expect(page.getByTestId('dashboard-owner')).toContainText('Managed in code')
+  await expect(page.getByTestId('dashboard-edit')).toHaveCount(0)
+  await expect(page.getByText('Content types', { exact: true })).toHaveCount(0)
+
+  // The team note (a Text widget with its own heading) and Recently edited.
+  const note = page.getByTestId('dashboard-text')
+  await expect(note.getByRole('heading', { name: 'Team note' })).toBeVisible()
+  await expect(note.getByTestId('dashboard-text-body')).toContainText('This week')
+  const recent = page.getByTestId('dashboard-recent')
+  await expect(recent.getByRole('heading', { name: 'Recently edited' })).toBeVisible()
+  await expect(recent.getByRole('link', { name: 'Open content' })).toHaveAttribute('href', /\/production\/content$/)
+
+  // The Quick links widget's own links.
+  const links = page.getByTestId('dashboard-quick-links')
+  await expect(links.getByRole('link', { name: 'Blog posts' })).toHaveAttribute('href', /\/production\/content\/post$/)
+  await expect(links.getByRole('link', { name: /The website/ })).toHaveAttribute('target', '_blank')
+
+  // Submissions is compact: the number of new submissions, at most three forms, the rest behind one link.
+  const submissions = page.getByTestId('dashboard-leads')
+  await expect(submissions.getByTestId('dashboard-new-leads')).toHaveText(/^\d+\s*new submissions?$/)
+  await expect(submissions.getByRole('link', { name: 'Open Submissions' })).toHaveAttribute('href', /\/production\/submissions$/)
+  await expect(submissions.locator('li a[href*="/submissions/"]')).toHaveCount(3)
+
+  // Blog: the saved views of posts as numbers, a chart, a list and a table, and the calendar view itself.
+  const query = (title: string) => page.getByTestId('dashboard-query').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
+  await expect(query('Posts').getByTestId('dashboard-query-number')).toHaveText(/^\d+\s*(documents?|pages?)$/)
+  await expect(query('Posts').getByRole('link', { name: 'Open' })).toHaveAttribute('href', /\/production\/content\/post\?view=all-posts$/)
+  await expect(query('Posts per category').getByTestId('dashboard-query-chart').locator('li').first()).toBeVisible()
+  await expect(query('Reading list').getByTestId('dashboard-query-list').getByRole('link').first()).toHaveAttribute('href', /\/production\/content\/post\//)
+  await expect(query('Latest posts').getByTestId('dashboard-query-table').locator('tbody tr')).toHaveCount(5)
+  const calendar = page.getByTestId('dashboard-view')
+  await expect(calendar.getByRole('heading', { name: 'Publishing calendar' })).toBeVisible()
+  await expect(calendar.getByTestId('linked-view')).toHaveAttribute('data-layout', 'calendar')
+
+  // Site health: the API card, Project health, Backups, webhook deliveries and the plugins' widgets.
+  await expect(page.getByTestId('dashboard-analytics').getByText('p95 latency')).toBeVisible()
+  await expect(page.getByTestId('dashboard-activity').getByRole('link', { name: 'Open activity' })).toHaveAttribute('href', /\/production\/activity$/)
+  const health = page.getByTestId('dashboard-health')
+  await expect(health.getByTestId('dashboard-health-ok').or(health.getByTestId('dashboard-health-issues').getByRole('link').first())).toBeVisible()
+  await expect(page.getByTestId('dashboard-backups').getByTestId('dashboard-backups-body')).toContainText('Last snapshot')
+  await expect(page.getByTestId('dashboard-webhook-deliveries').getByText('failed · 404')).toBeVisible()
+  await expect(page.getByTestId('seo-score')).toContainText(/average of \d+ pages?/)
+  await expect(page.getByTestId('ai-visibility')).toContainText('Citation readiness')
+
+  // Widths: three thirds in a row and a full-width calendar on a desktop; one column on a phone.
+  const [a, b, c] = [await cell(page, 'text'), await cell(page, 'recently-edited'), await cell(page, 'quick-links')]
+  const cal = await cell(page, 'view')
+  const main = (await grid(page).boundingBox())!
+  if (desktop(page)) {
+    expect(Math.abs(a.y - b.y)).toBeLessThan(2)
+    expect(Math.abs(b.y - c.y)).toBeLessThan(2)
+    expect(Math.abs(a.width - main.width / 3)).toBeLessThan(20)
+    expect(Math.abs(cal.width - main.width)).toBeLessThan(2)
+  } else {
+    expect(Math.abs(a.x - b.x)).toBeLessThan(2)
+    expect(b.y).toBeGreaterThan(a.y + a.height - 1)
+    expect(Math.abs(a.width - main.width)).toBeLessThan(2)
+  }
+  expect(await overflowX(page)).toBeLessThanOrEqual(0)
+
+  // Keyboard: the first row of a widget is reachable and opens its target.
+  await recent.getByRole('link', { name: 'Open content' }).focus()
+  await page.keyboard.press('Tab')
+  await expect(recent.locator('li a').first()).toBeFocused()
+}))
+
+test('Getting started: every open step on a new project', async ({ page }) => withDashboardLayout(async () => {
+  await mockOnboarding(page, 1)
+  await page.goto(DASHBOARD)
+  const card = page.getByTestId('getting-started')
+  await expect(card.getByRole('heading', { name: 'Getting started' })).toBeVisible()
+  await expect(card.getByRole('progressbar', { name: 'Setup progress' })).toHaveAttribute('aria-valuenow', '1')
+  await expect(card.getByTestId('next-step-title')).not.toBeEmpty()
+  await expect(card.getByTestId('checklist-rest').locator('> li').first()).toBeVisible() // the other open steps are listed
+  await expect(card.getByTestId('checklist-toggle')).toHaveText('Show completed (1)')
+  expect((await widgets(page))[0]).toBe('getting-started') // first on the dashboard, full width
+  await expect(grid(page).locator('[data-widget="getting-started"]')).toHaveAttribute('data-width', '12')
+  expect(await overflowX(page)).toBeLessThanOrEqual(0)
+}))
+
+test('Getting started: compact once half is done; hidden for the person and restored from the header', async ({ page }) => {
+  await mockOnboarding(page, 5)
+  await page.goto(DASHBOARD)
+  const card = page.getByTestId('getting-started')
+  await expect(card.getByTestId('next-step-title')).not.toBeEmpty()
+  // Compact: the next step with its action; the other steps on demand.
+  await expect(card.getByTestId('checklist-rest')).toHaveCount(0)
+  const toggle = card.getByTestId('checklist-toggle')
+  await expect(toggle).toHaveText(/^Show all steps \(\d+ more to do, 5 completed\)$/)
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await toggle.focus()
+  await page.keyboard.press('Enter')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(card.getByTestId('checklist-rest').locator('> li').first()).toBeVisible()
+  expect(await overflowX(page)).toBeLessThanOrEqual(0)
+
+  // Hide it: the card goes (the grid closes the gap) and the header offers it back.
+  await card.getByRole('button', { name: 'Hide the checklist' }).click()
+  await expect(card).toHaveCount(0)
+  expect(await widgets(page)).not.toContain('getting-started')
+  const restore = page.getByTestId('getting-started-restore')
+  await expect(restore).toContainText('5/')
+  await restore.click()
+  await expect(page.getByTestId('getting-started')).toBeVisible()
+  await expect(restore).toHaveCount(0)
+})
+
+test('role-aware: an editor sees the same sections without the technical widgets, and no Edit dashboard', async ({ browser }) => withDashboardLayout(async () => {
+  // Mira is an editor of the Demo site: no analytics, no activity log, no webhooks.
+  const mira = await signIn(browser, 'mira@example.com')
+  try {
+    await mira.goto(DASHBOARD)
+    await expect(mira.getByTestId('dashboard-quick-links').getByRole('link').first()).toBeVisible()
+    const order = (await widgets(mira)).filter((id) => !SOMETIMES.has(id))
+    expect(order).toEqual(['text', 'recently-edited', 'quick-links', 'submissions', 'query', 'query', 'query', 'query', 'query', 'view', 'seo.score', 'seo-insights.search', 'geo.ai-visibility'])
+    await expect(grid(mira).getByRole('heading', { level: 2, name: 'Site health' })).toBeVisible()
+    await expect(mira.getByTestId('dashboard-edit')).toHaveCount(0)
+    await expect(mira.getByTestId('dashboard-owner')).toHaveCount(0) // where it is defined is for admins and developers
+    expect(await overflowX(mira)).toBeLessThanOrEqual(0)
+  } finally { await mira.context().close() }
+}))
+
+test('a plugin widget: Longest reads shows where its plugin is on and draws its server data', async ({ page }) => {
+  const acme = seeded.organizations?.acme?.projectId
+  test.skip(!acme, 'the seed has no Acme project')
+  const api = await adminApi()
+  const on = await api.patch(`/v1/projects/${acme}/plugins`, { data: { plugins: { 'reading-time': true } } })
+  expect(on.ok()).toBeTruthy()
+  try {
+    await page.goto(`/admin/p/${acme}/production/dashboard`)
+    const card = page.getByTestId('plugin-widget-reading-time-longest-reads')
+    await expect(card.getByRole('heading', { name: 'Longest reads' })).toBeVisible()
+    await expect(card.getByTestId('longest-reads').or(card.getByText('No text to count yet'))).toBeVisible()
+    expect(await overflowX(page)).toBeLessThanOrEqual(0)
+  } finally {
+    await api.patch(`/v1/projects/${acme}/plugins`, { data: { plugins: { 'reading-time': false } } })
+    await api.dispose()
+  }
+})
+
+test('Server admin › Modules & plugins: the plugins that add dashboard widgets say so, and a search finds them', async ({ page }) => {
+  await page.goto('/admin/instance/plugins')
+  const list = page.getByTestId('plugins-list')
+  await expect(list.locator('[data-plugin="reading-time"]').getByTestId('plugin-kind-widgets')).toHaveText('Dashboard widgets')
+  await expect(list.locator('[data-plugin="color-palette"]').getByTestId('plugin-kind-widgets')).toHaveCount(0)
+  // modules-ui: the search covers what a plugin adds (the Widgets filter became a badge and a search word).
+  await page.getByRole('textbox', { name: 'Search plugins' }).fill('widgets')
+  await expect(list.getByText('Reading time', { exact: true })).toBeVisible()
+  await expect(list.getByText('Color palette', { exact: true })).toHaveCount(0)
+  expect(await overflowX(page)).toBeLessThanOrEqual(0)
+})
+
+test('the instance dashboard on All organizations: the server checklist, health, backups, disk and storage, and updates', async ({ page }) => {
+  await page.goto('/admin/organizations')
+  const dash = page.getByTestId('instance-dashboard')
+  await expect(dash.getByRole('heading', { name: 'This server' })).toBeVisible()
+  await expect(dash.getByTestId('instance-health').getByRole('heading', { name: 'Server health' })).toBeVisible()
+  await expect(dash.getByTestId('instance-health').getByRole('link', { name: 'Health' })).toHaveAttribute('href', /\/instance\/health$/)
+  await expect(dash.getByTestId('instance-backups-body')).toContainText('Last server backup')
+  await expect(dash.getByTestId('instance-updates-body')).toContainText('Running')
+  // TES-661: Disk and storage: the data disk, the database and the media in use.
+  const storage = dash.getByTestId('instance-storage-body')
+  await expect(storage).toContainText(/Data (and backups )?disk/)
+  await expect(storage).toContainText(/SQLite|Postgres/)
+  await expect(dash.getByTestId('instance-storage').getByRole('link', { name: 'Storage' })).toHaveAttribute('href', /\/instance\/storage$/)
+  await expect(dash.getByRole('button', { name: 'Customize' })).toHaveCount(0)
+  await expect(page.getByTestId('project-groups')).toBeVisible()
+  expect(await overflowX(page)).toBeLessThanOrEqual(0)
+})
+
+async function signIn(browser: Browser, email: string) {
+  const { viewport, isMobile, hasTouch, deviceScaleFactor } = test.info().project.use
+  const ctx = await browser.newContext({ baseURL: seeded.url, storageState: { cookies: [], origins: [] }, viewport, isMobile, hasTouch, deviceScaleFactor })
+  const r = await ctx.request.post('/v1/auth/login', { data: { email, password: 'demo' } })
+  expect(r.ok(), `sign in as ${email}`).toBeTruthy()
+  return ctx.newPage()
+}

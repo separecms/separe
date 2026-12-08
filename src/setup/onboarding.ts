@@ -1,0 +1,162 @@
+// WS-O (onboarding): the "Getting started" checklist of a project, computed from real state every time (nothing is
+// ticked by hand). Shown on the Studio dashboard, served by GET /v1/projects/:pid/onboarding and MCP
+// get_project_context (setup). Dismissing hides the card for one user in one project (admin `meta` table, no migration).
+// Guide: docs/guides/projects.md#getting-started-checklist.
+import type { App } from '../server/context.ts'
+import type { Access } from '../auth/permissions.ts'
+import { can } from '../auth/permissions.ts'
+import type { Doc } from '../query/index.ts'
+import { agents } from '../agent/index.ts'
+import { providerName, type EmailDeliveryStatus } from '../email/status.ts'
+import { describeSchedule, serverBackups } from '../backups/service.ts'
+
+export interface ChecklistItem {
+  id: 'content_model' | 'first_publish' | 'website' | 'team' | 'email' | 'backups' | 'agent'
+  title: string
+  description: string
+  done: boolean
+  /** What made it done (or what is missing), for people and agents. */
+  detail: string
+  /** Studio path below /p/<pid>/<dataset>/ (or an instance path starting with /). */
+  href: string
+  /** The guide that explains it (docs/ path). */
+  docs: string
+  /** Only project admins can do it. */
+  adminOnly: boolean
+  /** The MCP tools an agent uses for it (empty when it is done outside Separe, e.g. configuring the server). */
+  tools: string[]
+  /** TES-298: item "email" only: the project's email delivery status (mode, provider, sandbox, last outcome). */
+  email?: EmailDeliveryStatus
+}
+
+export interface OnboardingStatus {
+  projectId: string
+  items: ChecklistItem[]
+  done: number
+  total: number
+  complete: boolean
+  /** The current user hid the card (it comes back when they restore it). */
+  dismissed: boolean
+  dismissedAt: string | null
+  /** 0.12 WS-B: the first open item (what to do next), or null when everything is done. */
+  next: Pick<ChecklistItem, 'id' | 'title' | 'description' | 'href' | 'docs' | 'adminOnly' | 'tools'> | null
+  /** 0.12 WS-B: problems that need someone (admins and trusted callers only). */
+  health?: ProjectHealth
+}
+
+export interface HealthIssue { id: 'email' | 'webhooks' | 'backups' | 'archived'; level: 'warning' | 'error'; title: string; detail: string; href: string }
+export interface ProjectHealth { status: 'ok' | 'warning' | 'error'; issues: HealthIssue[] }
+
+/**
+ * 0.12 WS-B: what needs attention in a project, from data that is cheap to read: failing email delivery, webhooks that
+ * keep failing, a backup schedule whose last run failed, and the archived state. Shown on the Projects home.
+ */
+export function projectHealth(app: App, projectId: string, email?: EmailDeliveryStatus | null): ProjectHealth {
+  const issues: HealthIssue[] = []
+  const project = app.project(projectId)
+  if (project.archivedAt) issues.push({ id: 'archived', level: 'warning', title: 'Archived', detail: 'The project is read-only until it is unarchived', href: 'settings' })
+  if (email === undefined) { try { email = app.email.deliveryStatus(projectId) } catch { email = null } }
+  if (email && (email.mode === 'failing' || email.failed24h > 0)) issues.push({ id: 'email', level: 'error', title: 'Emails are failing', detail: email.failed24h ? `${email.failed24h} failed in the last 24 hours` : email.message, href: 'settings/email/delivery' })
+  const hooks = app.admin.hooks(projectId).filter((h) => h.enabled && h.consecutiveFailures > 0)
+  if (hooks.length) issues.push({ id: 'webhooks', level: 'warning', title: 'Webhooks are failing', detail: `${hooks.map((h) => `"${h.name}"`).join(', ')} failed ${Math.max(...hooks.map((h) => h.consecutiveFailures))} time(s) in a row`, href: 'settings/api/webhooks' })
+  try {
+    const failed = app.admin.db.prepare("SELECT name, last_error FROM backup_schedules WHERE project_id = ? AND enabled = 1 AND last_status = 'error'").all(projectId) as { name: string; last_error: string | null }[]
+    if (failed.length) issues.push({ id: 'backups', level: 'error', title: 'Backups are failing', detail: `"${failed[0].name}": ${failed[0].last_error ?? 'the last run failed'}`, href: 'settings/data/backups' })
+  } catch { /* no backup tables */ }
+  return { status: issues.some((i) => i.level === 'error') ? 'error' : issues.some((i) => i.id !== 'archived') ? 'warning' : 'ok', issues }
+}
+
+const metaKey = (projectId: string, userId: string) => `onboarding:${projectId}:${userId}`
+
+/** The user's dismissal of the checklist in a project (null when not dismissed). */
+export function dismissedAt(app: App, projectId: string, userId: string | null): string | null {
+  if (!userId) return null
+  return app.admin.settings.get<{ dismissedAt?: string }>(metaKey(projectId, userId))?.dismissedAt ?? null
+}
+
+export function setDismissed(app: App, projectId: string, userId: string, dismissed: boolean) {
+  app.admin.settings.set(metaKey(projectId, userId), dismissed ? { dismissedAt: new Date().toISOString() } : null)
+}
+
+/** Compute the checklist of a project. `userId` decides the dismissal flag only. */
+/** `access` limits what the checklist reveals (TES-302): counts only cover types the caller may read, and token labels
+ *  are shown to admins only. Omit it for trusted callers (the instance doctor, tests). */
+export function onboardingStatus(app: App, projectId: string, userId: string | null, access?: Access): OnboardingStatus {
+  const project = app.project(projectId)
+  const types = app.schemas.get(projectId).def.types
+  const docTypes = types.filter((t) => t.type === 'document' && !t.form?.enabled)
+  const datasets = app.admin.datasets(projectId)
+  const ds = datasets.find((d) => d.name === project.settings.defaultDataset) ?? datasets[0]
+  let published = 0
+  const counts = (d: Doc) => !access || app.content.canRead({ project, ds: ds!, access }, d) // TES-455: per document (C15 canRead)
+  if (ds) for (const d of app.store.load(ds).values()) { if (!d._id.startsWith('drafts.') && !String(d._type).startsWith('separe.') && !d._id.includes('.') && counts(d)) published++ }
+  const showLabels = !access || can(access, 'admin')
+  const label = (t: { label: string }) => showLabels ? `"${t.label}"` : 'a token'
+  const tokens = app.admin.tokens(projectId)
+  const cors = app.admin.cors(projectId)
+  const previewUrl = project.settings.preview?.url || (project.settings.sites ?? []).find((s) => s.previewUrl || s.url)?.url
+  const readTokenUsed = tokens.find((t) => t.lastUsedAt && t.permissions.every((p) => p === 'content:read'))
+  const members = app.admin.members(projectId)
+  const invites = app.identity.store.invitations(projectId, 'pending')
+  let oauth = 0
+  try { oauth = agents(app).oauth.grants(projectId).length } catch { /* no OAuth store */ }
+  const agentToken = tokens.find((t) => t.lastUsedAt && t.permissions.some((p) => p !== 'content:read' && p !== 'content:create'))
+  const schedules = (() => { try { return (app.admin.db.prepare('SELECT enabled FROM backup_schedules WHERE project_id = ?').all(projectId) as { enabled: number }[]).filter((s) => Number(s.enabled) === 1) } catch { return [] } })()
+  // TES-652: scheduled server backups cover every project, so the project needs no snapshot schedule of its own.
+  const server = (() => { try { const s = serverBackups(app).settings(); return s.frequency === 'off' ? null : describeSchedule(s) } catch { return null } })()
+  // TES-298: the project's email settings and its email log, not only the instance transport.
+  let email: EmailDeliveryStatus | null = null
+  try { email = app.email.deliveryStatus(projectId) } catch { /* no email tables */ }
+  const mailer = app.identity.mailer
+  const accountNote = email && email.ok && !email.instance.delivers ? `; invitations and password resets use the server transport (${providerName(email.instance.transport)})` : ''
+
+  const items: ChecklistItem[] = [
+    {
+      id: 'content_model', title: 'Define your content model', adminOnly: true, tools: ['get_schema', 'upsert_type'], href: 'schema', docs: 'guides/content-modeling.md',
+      description: 'The document types your website needs, such as Page or Blog post, and their fields. Add them on the Schema screen, or let an agent read the website and write them (upsert_type). Developers can keep them in the website\'s code instead (defineType in separe.config.ts, then separe schema deploy): the first deploy makes the code the owner.',
+      done: docTypes.length > 0, detail: docTypes.length ? `${docTypes.length} document type${docTypes.length === 1 ? '' : 's'}` : 'No document types yet',
+    },
+    {
+      id: 'first_publish', title: 'Publish your first document', adminOnly: false, tools: ['create_document', 'publish'], href: 'content', docs: 'guides/studio.md',
+      description: 'Published documents are what the website and the delivery API see.',
+      done: published > 0, detail: published ? `${published} published in ${ds?.name}` : `Nothing published in ${ds?.name ?? 'the default dataset'} yet`,
+    },
+    {
+      id: 'website', title: 'Connect your website', adminOnly: true, tools: ['update_settings', 'call_api', 'create_token'], href: 'settings/websites', docs: 'guides/frontend-integration.md',
+      description: 'Its address and framework: allow its origin (CORS), set the preview URL and give it a read token.',
+      done: cors.length > 0 || !!previewUrl || !!readTokenUsed,
+      detail: [cors.length ? `${cors.length} CORS origin${cors.length === 1 ? '' : 's'}` : '', previewUrl ? 'preview URL set' : '', readTokenUsed ? `read token ${label(readTokenUsed)} in use` : ''].filter(Boolean).join(', ') || 'No CORS origin, preview URL or read token traffic yet',
+    },
+    {
+      id: 'team', title: 'Invite your team', adminOnly: true, tools: ['call_api'], href: 'settings/members', docs: 'guides/access-control.md',
+      description: 'Editors, reviewers and developers, each with a role.',
+      done: members.length > 1 || invites.length > 0,
+      detail: members.length > 1 ? `${members.length} members` : invites.length ? `${invites.length} pending invitation${invites.length === 1 ? '' : 's'}` : 'Only you so far',
+    },
+    {
+      id: 'email', title: 'Send real email', adminOnly: true, tools: ['get_settings', 'update_settings', 'send_test_email'], href: 'settings/email/delivery', docs: 'self-hosting/email.md',
+      description: 'Form notifications, automation emails and alerts go out through the project\'s email settings (SMTP or an email API).',
+      done: email ? email.ok : mailer.delivers,
+      detail: email ? `${email.message}${accountNote}` : mailer.delivers ? `Sent with ${mailer.transport.name}` : `Emails stay on the server (${mailer.transport.name})`,
+      ...(email ? { email } : {}),
+    },
+    {
+      id: 'backups', title: 'Schedule backups', adminOnly: true, tools: ['create_snapshot', 'call_api'], href: 'settings/data/backups', docs: 'self-hosting/backups-and-migration.md',
+      description: 'Automatic snapshots to S3, a git repository or another server. Scheduled server backups cover the project too.',
+      done: schedules.length > 0 || !!server,
+      detail: [schedules.length ? `${schedules.length} schedule${schedules.length === 1 ? '' : 's'}` : '', server ? `server backups: ${server.charAt(0).toLowerCase()}${server.slice(1)}` : ''].filter(Boolean).join(', ') || 'No snapshot schedule and no scheduled server backups',
+    },
+    {
+      id: 'agent', title: 'Connect an AI agent', adminOnly: true, tools: [], href: 'settings/api/connections', docs: 'getting-started/connect-an-agent.md',
+      description: 'Claude Code, Claude Desktop or any MCP client drafts content; people review and publish.',
+      done: oauth > 0 || !!agentToken, detail: oauth ? `${oauth} OAuth connection${oauth === 1 ? '' : 's'}` : agentToken ? `Token ${label(agentToken)} in use` : 'No agent has connected yet',
+    },
+  ]
+  const done = items.filter((i) => i.done).length
+  const at = dismissedAt(app, projectId, userId)
+  // The next step for this caller: items they can act on first (admin-only items need admin).
+  const admin = !access || can(access, 'admin')
+  const open = items.find((i) => !i.done && (admin || !i.adminOnly))
+  const next = open ? { id: open.id, title: open.title, description: open.description, href: open.href, docs: open.docs, adminOnly: open.adminOnly, tools: open.tools } : null
+  return { projectId, items, done, total: items.length, complete: done === items.length, dismissed: !!at, dismissedAt: at, next, ...(admin ? { health: projectHealth(app, projectId, email) } : {}) }
+}

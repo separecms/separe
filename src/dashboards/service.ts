@@ -1,0 +1,559 @@
+// TES-518, TES-640, TES-725: dashboards. The instance dashboard (the superadmin's) and each organization dashboard are
+// fixed and role-aware: a viewer sees every widget of the scope their permissions, modules and plugins allow, the
+// built-in ones in their order (./builtin.ts) and then the plugins' ones. A project dashboard is the same until a
+// project admin arranges it: then it is the project's stored definition (./definition.ts), sections of placed widgets
+// with their widths and settings, and each viewer still sees only the widgets their access allows (`visible` stays on
+// the server). Only project admins change it; there are no personal layouts.
+//
+// Routes: src/server/routes/dashboards.ts. MCP: get_dashboard, get_widget_data (src/mcp/tools/dashboards.ts) and
+// update_settings section "dashboard". Docs: docs/guides/dashboards.md.
+import type { App } from '../server/context.ts'
+import type { Access, Principal } from '../auth/permissions.ts'
+import { can } from '../auth/permissions.ts'
+import type { Dataset, Permission, Project } from '../store/types.ts'
+import { callerProjectIds, type OrgCaller } from '../organizations/access.ts'
+import { SepareError, badRequest } from '../lib/errors.ts'
+import { isObj, stableStringify } from '../lib/json.ts'
+import { checkJsonSchema } from '../automations/jsonschema.ts'
+import { callApi, type ApiCall } from '../mcp/dispatch.ts'
+import { moduleEnabled, type ModuleName } from '../modules.ts'
+import { pluginEnabled } from '../plugins/enablement.ts'
+import { BUILTIN_WIDGETS } from './builtin.ts'
+import type { DashboardScope, DashboardWidgetDef, WidgetAccess, WidgetContext } from './types.ts'
+import { checkDefinitionShape, dashboardOwner, invalidDashboard, storedDefinition, type DashboardDefinition, type DashboardItem, type DashboardOwner, type StoredDashboard } from './definition.ts'
+import { dashboardToCode } from './code.ts'
+
+/** The dashboard a request is about and who asks (resolved by the route with its access helpers). */
+export interface DashboardPlace {
+  scope: DashboardScope
+  /** The organization or project id; null for the instance. */
+  id: string | null
+  principal: Principal
+  /** The person looking (a user id); null for tokens that act for nobody. */
+  person: string | null
+  superadmin: boolean
+  project?: Project
+  projectAccess?: Access
+  dataset?: Dataset
+  organization?: OrgCaller
+}
+
+/** A widget as the catalogue returns it: the definition's facts. */
+export interface WidgetOut {
+  id: string; title: string; description: string; category: string; plugin: string | null
+  /** The width it takes when it is added, in grid columns (3 to 12). */
+  width: number
+  /** May be placed more than once. */
+  repeatable: boolean
+  /** On the default dashboard. */
+  inDefault: boolean
+  /** The JSON schema of the parameters get_widget_data takes (settings); null when it takes none. */
+  settingsSchema: Record<string, unknown> | null
+  /** Has a data provider (get_widget_data returns more than its settings). */
+  data: boolean
+  studio: { entry: string; version: string } | null
+}
+
+const describeDef = (d: DashboardWidgetDef): WidgetOut => ({
+  id: d.id, title: d.title, description: d.description, category: d.category, plugin: d.plugin ?? null, width: d.width,
+  repeatable: !!d.repeatable, inDefault: d.inDefault !== false,
+  settingsSchema: d.settings ?? null, data: typeof d.data === 'function', studio: d.studio ?? null,
+})
+/** A placed widget as the dashboard returns it: the widget's facts, where it sits, and the settings its card uses. */
+const placed = (d: DashboardWidgetDef, item: DashboardItem, section: string) => ({
+  ...describeDef(d), key: item.key, section, width: item.width, itemTitle: item.title ?? null, settings: effectiveSettings(d, item.settings),
+})
+
+/** The id of the one section of a dashboard nobody arranged. */
+const DEFAULT_SECTION = 'main'
+
+/** The schema's `default` values, with `given` on top. */
+export function effectiveSettings(d: DashboardWidgetDef, given?: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  const props = isObj(d.settings?.properties) ? d.settings!.properties as Record<string, Record<string, unknown>> : {}
+  for (const [k, s] of Object.entries(props)) if (isObj(s) && 'default' in s) out[k] = s.default
+  return { ...out, ...(given ?? {}) }
+}
+
+const settingsError = (path: string, widget: string, message: string, issues: unknown[]) => new SepareError(400, 'invalid_widget_settings', `${path}: the settings of "${widget}" do not fit: ${message}`, {
+  details: { path, widget, issues }, hint: 'GET /v1/dashboards/project/<project>/catalog shows each widget\'s settingsSchema',
+})
+const unknownWidget = (id: string, scope: DashboardScope) => new SepareError(404, 'unknown_dashboard_widget', `There is no ${scope} dashboard widget "${String(id).slice(0, 80)}"`, {
+  details: { widget: String(id).slice(0, 80), scope }, hint: 'get_dashboard (GET /v1/dashboards/<scope>/<id>) lists the widgets you see here',
+})
+const hiddenWidget = (id: string) => new SepareError(403, 'dashboard_widget_hidden', `The widget "${id}" is not available to you here`, {
+  details: { widget: id }, hint: 'It needs a permission you do not have, or its module or plugin is off here. get_dashboard lists the widgets you see',
+})
+
+/**
+ * Review of TES-518: a widget only reads. Its data runs on a GET (a link, an image, a page the viewer opens), the
+ * session cookie goes with it and the in-process call has no CSRF check, so any other method would let a widget (a
+ * plugin's) write as the viewer. Every widget call is GET, for built-in and plugin widgets alike.
+ */
+function readOnlyCall<T>(app: App, principal: Principal, req: ApiCall): Promise<T> {
+  const method = String(req?.method ?? 'GET').toUpperCase()
+  if (method !== 'GET') {
+    return Promise.reject(new SepareError(403, 'widget_call_read_only', `A dashboard widget may only read: ${method} ${String(req?.path ?? '').slice(0, 120)} was refused`, {
+      details: { method, path: String(req?.path ?? '').slice(0, 200) }, hint: 'Widget data providers call GET routes only (ctx.dashboard.call). Writes belong in a route or MCP tool of the plugin, run by the person',
+    }))
+  }
+  return callApi<T>(app, principal, { ...req, method: 'GET', body: undefined, raw: undefined })
+}
+
+export class Dashboards {
+  app: App
+  constructor(app: App) { this.app = app }
+
+  /** Every widget the server knows for a scope: the built-in ones, then each plugin's. */
+  known(scope: DashboardScope): DashboardWidgetDef[] {
+    return [...BUILTIN_WIDGETS[scope], ...this.app.plugins.widgetDefs(scope)]
+  }
+
+  /** The viewer as `visible` sees them. */
+  access(place: DashboardPlace): WidgetAccess {
+    const app = this.app
+    const { scope } = place
+    const pa = place.projectAccess
+    let orgReads: { activity: boolean; content: boolean } | null = null
+    const orgReach = () => {
+      if (orgReads) return orgReads
+      orgReads = { activity: false, content: false }
+      const caller = place.organization!
+      const admin = caller.role === 'administrator' && !caller.projects // TES-714: a limited administrator reads its projects
+      const ids = callerProjectIds(app, caller)
+      if (admin) orgReads = { activity: true, content: ids.length > 0 }
+      else {
+        for (const pid of ids) {
+          const a = app.identity.access(place.principal, pid)
+          if (can(a, 'activity:read')) orgReads.activity = true
+          if (can(a, 'content:read')) orgReads.content = true
+        }
+      }
+      return orgReads
+    }
+    return {
+      scope, principal: place.principal, person: place.person, superadmin: place.superadmin,
+      role: scope === 'project' ? pa?.role ?? null : scope === 'organization' ? place.organization?.role ?? null : null,
+      can: (perm) => {
+        if (scope === 'project') return !!pa && can(pa, perm as Permission)
+        if (scope === 'organization') {
+          if (perm === 'admin') return place.organization?.role === 'administrator' && !place.organization.projects // TES-714
+          if (perm === 'activity:read') return orgReach().activity
+          if (perm === 'content:read') return orgReach().content
+          return false
+        }
+        return perm === 'admin' && place.superadmin
+      },
+      moduleOn: (name) => moduleEnabled(app, name as ModuleName, place.project?.id, scope === 'organization' ? place.id : undefined),
+      pluginOn: (name) => scope === 'project' ? !!place.project && app.plugins.isEnabled(place.project, name)
+        : scope === 'organization' ? pluginEnabled(app, name, { organizationId: place.id }) : app.plugins.instanceEnabled(name),
+    }
+  }
+
+  /** The context widgets run with (visible, data). */
+  context(place: DashboardPlace): WidgetContext {
+    const memo = new Map<string, unknown>()
+    return {
+      app: this.app, scope: place.scope, id: place.id, access: this.access(place),
+      project: place.project ?? null, projectAccess: place.projectAccess ?? null, dataset: place.dataset ?? null, organization: place.organization ?? null,
+      call: (req) => readOnlyCall(this.app, place.principal, req),
+      memo: <T>(key: string, fn: () => T): T => { if (!memo.has(key)) memo.set(key, fn()); return memo.get(key) as T },
+    }
+  }
+
+  #visible(def: DashboardWidgetDef, ctx: WidgetContext): boolean {
+    if (!def.visible) return true
+    try { return !!def.visible(ctx.access, ctx) } catch { return false }
+  }
+
+  /** The widgets this viewer sees here, in order. */
+  widgets(place: DashboardPlace, ctx = this.context(place)): DashboardWidgetDef[] {
+    return this.known(place.scope).filter((d) => this.#visible(d, ctx))
+  }
+
+  /**
+   * The definition a place shows: the project's stored one, else the default (every widget of the scope that is on the
+   * default dashboard, in order, at its width; the Quick links of a project saved before TES-725 keep their links).
+   */
+  definition(place: DashboardPlace): DashboardDefinition & { custom: boolean; updatedAt: string | null; updatedBy: string | null } {
+    const stored = place.scope === 'project' && place.project ? storedDefinition(place.project.settings) : null
+    if (stored) return { ...stored, custom: true }
+    return { custom: false, updatedAt: null, updatedBy: null, sections: this.#defaultSections(place.scope) }
+  }
+
+  /** The default dashboard of a scope: one section of the widgets on it by default, in order, at their widths. */
+  #defaultSections(scope: DashboardScope): DashboardDefinition['sections'] {
+    return [{ key: DEFAULT_SECTION, widgets: this.known(scope).filter((d) => d.inDefault !== false).map((d) => ({ key: d.id, widget: d.id, width: d.width })) }]
+  }
+
+  /**
+   * What the dashboard says about itself: whether it was arranged, who owns it (TES-725 0.135: "code" when it is
+   * deployed from separe.config.ts) and whether this viewer may arrange it here (a project admin, while it is "live").
+   */
+  #about(place: DashboardPlace, def: { custom: boolean; updatedAt: string | null; updatedBy: string | null }, ctx: WidgetContext) {
+    const owner = ownerOf(place)
+    return { scope: place.scope, id: place.id, custom: def.custom, owner, editable: place.scope === 'project' && owner === 'live' && ctx.access.can('admin'), updatedAt: def.updatedAt, updatedBy: def.updatedBy }
+  }
+
+  /**
+   * The dashboard as GET /v1/dashboards/:scope/:id answers: its sections with the placed widgets this viewer sees (a
+   * section keeps its place when none of its widgets shows), and the same widgets as one list in order.
+   */
+  view(place: DashboardPlace) {
+    const ctx = this.context(place)
+    const def = this.definition(place)
+    const known = new Map(this.known(place.scope).map((d) => [d.id, d]))
+    const sections = def.sections.map((s) => ({
+      key: s.key, title: s.title ?? null,
+      widgets: s.widgets.flatMap((item) => {
+        const d = known.get(item.widget)
+        return d && this.#visible(d, ctx) ? [placed(d, item, s.key)] : [] // a widget this viewer may not see, or of a plugin that is gone
+      }),
+    }))
+    return { dashboard: this.#about(place, def, ctx), sections, widgets: sections.flatMap((s) => s.widgets) }
+  }
+
+  /** The widgets a dashboard can hold here, for this viewer (the edit mode's catalogue): the visible ones, in order. */
+  catalog(place: DashboardPlace) {
+    const ctx = this.context(place)
+    return { dashboard: { scope: place.scope, id: place.id }, widgets: this.widgets(place, ctx).map(describeDef) }
+  }
+
+  /** The stored definition, or the default one an admin starts from (GET …/definition; project admins). */
+  readDefinition(place: DashboardPlace) {
+    configurable(place)
+    const ctx = this.context(place)
+    const def = this.definition(place)
+    // The default holds the widgets this admin sees; a stored one holds what was saved.
+    const known = new Map(this.known(place.scope).map((d) => [d.id, d]))
+    const sections = def.custom ? def.sections : def.sections.map((s) => ({ ...s, widgets: s.widgets.filter((i) => { const d = known.get(i.widget); return !!d && this.#visible(d, ctx) }) }))
+    return { dashboard: this.#about(place, def, ctx), definition: { sections } }
+  }
+
+  /**
+   * Check a definition against the catalogue as the admin saving it: the shape (./definition.ts), each widget known in
+   * the scope, placed once unless it is repeatable, its settings fit its JSON schema and its own check (a View widget's
+   * saved view exists here and is shared).
+   */
+  checkDefinition(place: DashboardPlace, input: unknown): DashboardDefinition {
+    const def = checkDefinitionShape(input)
+    const ctx = this.context(place)
+    const known = new Map(this.known(place.scope).map((d) => [d.id, d]))
+    const once = new Set<string>()
+    def.sections.forEach((s, i) => s.widgets.forEach((item, j) => {
+      const at = `sections[${i}].widgets[${j}]`
+      const d = known.get(item.widget)
+      if (!d) {
+        throw new SepareError(400, 'unknown_dashboard_widget', `${at}.widget: there is no project dashboard widget "${item.widget}"`, {
+          details: { path: `${at}.widget`, widget: item.widget }, hint: 'GET /v1/dashboards/project/<project>/catalog lists the widgets (a plugin\'s widget needs its plugin installed)',
+        })
+      }
+      if (!d.repeatable) {
+        if (once.has(d.id)) throw invalidDashboard(`${at}.widget`, `"${d.id}" is on the dashboard twice; only the View, Query, Text and Quick links widgets can be placed more than once`, 'Remove the second one')
+        once.add(d.id)
+      }
+      const given = item.settings ?? {}
+      if (Object.keys(given).length && !d.settings) throw settingsError(`${at}.settings`, d.id, `"${d.id}" takes no settings`, [])
+      const issues = d.settings ? checkJsonSchema(d.settings, given) : []
+      if (issues.length) throw settingsError(`${at}.settings`, d.id, issues.slice(0, 3).map((x) => `${x.path} ${x.message}`).join('; '), issues.slice(0, 10))
+      const problem = d.check ? d.check(ctx, effectiveSettings(d, given)) : null
+      if (problem) throw settingsError(`${at}.settings`, d.id, problem, [])
+    }))
+    return def
+  }
+
+  /**
+   * The data of one widget, as its Studio card shows it: the schema's defaults, `settings` on top (a report for another
+   * period, other types). A widget without a data provider returns its configuration.
+   */
+  async data(place: DashboardPlace, widgetId: string, override?: unknown) {
+    const ctx = this.context(place)
+    const def = this.known(place.scope).find((d) => d.id === widgetId)
+    if (!def) throw unknownWidget(widgetId, place.scope)
+    if (!this.#visible(def, ctx)) throw hiddenWidget(widgetId)
+    let given: Record<string, unknown> = {}
+    if (override !== undefined && override !== null) {
+      if (!isObj(override)) throw badRequest('settings must be an object', undefined, 'Pass settings as a JSON object, e.g. {"period":"7d"}')
+      if (Object.keys(override).length && !def.settings) throw badRequest(`The widget "${widgetId}" takes no settings`, { widget: widgetId }, 'Leave settings out for this widget')
+      const issues = def.settings ? checkJsonSchema(def.settings, override) : []
+      if (issues.length) {
+        throw new SepareError(400, 'invalid_widget_settings', `The settings of "${widgetId}" do not fit its schema: ${issues.slice(0, 3).map((x) => `${x.path} ${x.message}`).join('; ')}`, {
+          details: { widget: widgetId, issues: issues.slice(0, 10) }, hint: 'get_dashboard shows each widget\'s settingsSchema',
+        })
+      }
+      given = override
+    }
+    const settings = effectiveSettings(def, given)
+    // TES-725: a widget that needs settings (a View widget's saved view) reads nothing without them.
+    const missing = (Array.isArray(def.settings?.required) ? def.settings.required as string[] : []).filter((k) => settings[k] === undefined)
+    if (missing.length) {
+      throw new SepareError(400, 'invalid_widget_settings', `The widget "${widgetId}" needs settings: ${missing.join(', ')}`, {
+        details: { widget: widgetId, missing }, hint: 'Pass the settings of a placed widget (get_dashboard lists them), e.g. settings: {"view":"all-posts"}',
+      })
+    }
+    if (def.check && Object.keys(given).length) {
+      const problem = def.check(ctx, settings)
+      if (problem) throw new SepareError(400, 'invalid_widget_settings', `The settings of "${widgetId}" do not fit: ${problem}`, { details: { widget: widgetId }, hint: 'get_dashboard shows each widget\'s settingsSchema and the settings of the placed widgets' })
+    }
+    const data = def.data ? await def.data(ctx, settings) : { configuration: settings }
+    return { widget: describeDef(def), settings, ...(place.dataset ? { dataset: place.dataset.name } : {}), data }
+  }
+
+  /**
+   * TES-725: replace a project's dashboard with a checked definition (PUT …/definition). dryRun checks it and returns
+   * what would be stored. Records dashboard.updated.
+   */
+  saveDefinition(place: DashboardPlace, input: unknown, o: { dryRun?: boolean } = {}) {
+    const project = configurable(place)
+    assertLive(place)
+    const def = this.checkDefinition(place, input)
+    const stored = { ...def, updatedAt: new Date().toISOString(), updatedBy: place.projectAccess!.author }
+    const counts = { sections: def.sections.length, widgets: def.sections.reduce((n, s) => n + s.widgets.length, 0) }
+    if (o.dryRun) return { dryRun: true, dashboard: { scope: place.scope, id: place.id, custom: true, owner: 'live' as const, editable: true, updatedAt: stored.updatedAt, updatedBy: stored.updatedBy }, definition: def }
+    const created = !storedDefinition(project.settings)
+    this.app.admin.updateProject(project.id, { settings: { dashboard: stored } })
+    this.app.activity.record({ action: 'dashboard.updated', projectId: project.id, actor: place.projectAccess!, target: { type: 'dashboard', id: project.id, label: project.name }, details: { ...counts, created } })
+    return { dashboard: { scope: place.scope, id: place.id, custom: true, owner: 'live' as const, editable: true, updatedAt: stored.updatedAt, updatedBy: stored.updatedBy }, definition: def, created }
+  }
+
+  /**
+   * TES-725: change named parts of a project's dashboard (PATCH …/definition), on top of the stored definition or the
+   * default: `sections` replaces every section; `widgets` changes placed widgets by key (`width`, `title`, `settings`;
+   * `null` for a title or settings removes it, `null` for a widget removes the widget). The result is checked and saved
+   * as PUT does.
+   */
+  patchDefinition(place: DashboardPlace, input: unknown, o: { dryRun?: boolean } = {}) {
+    configurable(place)
+    assertLive(place)
+    if (!isObj(input)) throw badRequest('The body is { "sections"?: [...], "widgets"?: { "<key>": { width?, title?, settings? } | null } }', undefined, 'GET …/definition shows the keys')
+    const extra = Object.keys(input).filter((k) => k !== 'sections' && k !== 'widgets')
+    if (extra.length) throw invalidDashboard(extra[0], `unknown key "${extra[0]}"; PATCH takes sections and widgets`, 'PUT replaces the whole definition; PATCH changes sections or widgets by key')
+    if (input.sections === undefined && input.widgets === undefined) throw invalidDashboard('', 'nothing to change: give sections or widgets', 'e.g. { "widgets": { "posts": { "width": 6 } } }')
+    const current = this.readDefinition(place).definition
+    let sections: Record<string, unknown>[] = input.sections !== undefined ? input.sections as Record<string, unknown>[] : structuredClone(current.sections) as unknown as Record<string, unknown>[]
+    if (input.widgets !== undefined) {
+      if (!isObj(input.widgets)) throw invalidDashboard('widgets', 'widgets must be an object of changes by widget key', 'e.g. { "widgets": { "posts": { "width": 6 }, "note": null } }')
+      if (!Array.isArray(sections)) throw invalidDashboard('sections', 'sections must be an array')
+      for (const [key, change] of Object.entries(input.widgets)) {
+        const at = `widgets.${key}`
+        const section = sections.find((s) => Array.isArray(s.widgets) && (s.widgets as Record<string, unknown>[]).some((w) => w.key === key))
+        if (!section) throw invalidDashboard(at, `there is no placed widget with the key "${key.slice(0, 40)}"`, 'GET …/definition lists the keys; to add a widget, send sections (or PUT the whole definition)')
+        const list = section.widgets as Record<string, unknown>[]
+        if (change === null) { section.widgets = list.filter((w) => w.key !== key); continue }
+        if (!isObj(change)) throw invalidDashboard(at, 'a change is an object { width?, title?, settings? } or null to remove the widget')
+        const bad = Object.keys(change).find((k) => !['width', 'title', 'settings'].includes(k))
+        if (bad) throw invalidDashboard(`${at}.${bad}`, `unknown key "${bad}"; a widget changes its width, title or settings`)
+        const w = list.find((x) => x.key === key)!
+        for (const k of ['width', 'title', 'settings'] as const) {
+          if (!(k in change)) continue
+          if (change[k] === null && k !== 'width') delete w[k]
+          else w[k] = change[k]
+        }
+      }
+    }
+    return this.saveDefinition(place, { sections }, o)
+  }
+
+  /** TES-725: back to the default dashboard (DELETE …/definition). Records dashboard.reset when there was a definition. */
+  resetDefinition(place: DashboardPlace, o: { dryRun?: boolean } = {}) {
+    const project = configurable(place)
+    assertLive(place)
+    const had = !!project.settings.dashboard
+    const dashboard = { scope: place.scope, id: place.id, custom: false, owner: 'live' as const, editable: true, updatedAt: null, updatedBy: null }
+    if (o.dryRun || !had) return { ...(o.dryRun ? { dryRun: true } : {}), reset: had, dashboard }
+    this.app.admin.updateProject(project.id, { settings: { dashboard: null } as never })
+    this.app.activity.record({ action: 'dashboard.reset', projectId: project.id, actor: place.projectAccess!, target: { type: 'dashboard', id: project.id, label: project.name }, details: {} })
+    return { reset: true, dashboard }
+  }
+
+  /**
+   * TES-725 (0.135): the `dashboard` part of `separe schema deploy` (POST /v1/projects/<id>/schema/deploy { dashboard }):
+   * the definition from separe.config.ts (`defineDashboard`), or null for the default dashboard, checked with the
+   * same checks as a save in the Studio and stored with `owner: "code"`. A dashboard a project admin arranged in the
+   * Studio (owner "live" with a stored definition) is replaced only with `takeover`, so nothing arranged live is lost
+   * silently; one nobody arranged is taken over by the first deploy. The answer lists the changes against the
+   * dashboard in effect (the dry run's diff). Problems come back in the answer (`error`, `code`, `path`, `hint`), not
+   * thrown: the schema part of the deploy may be saved already.
+   */
+  deploy(place: DashboardPlace, input: unknown, o: { dryRun?: boolean; takeover?: boolean } = {}): DashboardDeployOutcome {
+    const project = configurable(place)
+    const from = ownerOf(place)
+    const stored = storedDefinition(project.settings)
+    const firstDeploy = from === 'live' && !stored
+    const base = { dryRun: !!o.dryRun, from, firstDeploy }
+    try {
+      if (from === 'live' && stored && !o.takeover) throw managedLive(project.id)
+      const def = input === null ? null : this.checkDefinition(place, input)
+      const after = def ?? { sections: this.#defaultSections('project') }
+      const changes = diffDefinitions(this.definition(place).sections, after.sections)
+      const changed = from !== 'code' || stableStringify(stored?.sections ?? null) !== stableStringify(def?.sections ?? null)
+      const counts = { sections: after.sections.length, widgets: after.sections.reduce((n, s) => n + s.widgets.length, 0) }
+      const out = { ...base, saved: false, changed, owner: 'code' as const, source: def ? 'custom' as const : 'default' as const, ...counts, changes, definition: after }
+      if (o.dryRun || !changed) return out
+      const updatedAt = new Date().toISOString()
+      const updatedBy = place.projectAccess!.author
+      const next: StoredDashboard = def ? { ...def, owner: 'code', updatedAt, updatedBy } : { owner: 'code', updatedAt, updatedBy }
+      this.app.admin.updateProject(project.id, { settings: { dashboard: next } })
+      this.app.activity.record({ action: 'dashboard.updated', projectId: project.id, actor: place.projectAccess!, target: { type: 'dashboard', id: project.id, label: project.name }, details: { ...counts, created: !stored, via: 'code' } })
+      return { ...out, saved: true }
+    } catch (e) {
+      if (!(e instanceof SepareError)) throw e
+      const details = isObj(e.details) ? e.details : {}
+      return {
+        ...base, saved: false, changed: true, owner: from, error: e.message, code: e.code, ...(typeof details.path === 'string' ? { path: details.path } : {}),
+        ...(e.hint ? { hint: e.hint } : {}), ...(Array.isArray(details.issues) ? { issues: details.issues } : {}),
+      }
+    }
+  }
+
+  /**
+   * TES-725 (0.135): hand the project dashboard to code or to live editing (PUT …/owner; project admins). The stored
+   * definition stays as it is: "live" lets admins arrange it in the Studio, over HTTP and MCP (a later deploy from code
+   * needs --takeover), "code" makes the next `separe schema deploy` with a `dashboard` its source. Records
+   * dashboard.owner_changed.
+   */
+  setOwner(place: DashboardPlace, owner: unknown, o: { dryRun?: boolean } = {}) {
+    const project = configurable(place)
+    if (owner !== 'code' && owner !== 'live') throw badRequest('owner must be "code" or "live"', { example: { owner: 'live', dryRun: true } }, 'PUT …/owner { "owner": "live", "dryRun": true }')
+    const from = ownerOf(place)
+    const changed = from !== owner
+    const note = owner === 'live'
+      ? 'Project admins may now arrange the dashboard in the Studio, over HTTP and MCP. A later `separe schema deploy` with a `dashboard` in separe.config.ts needs --takeover and replaces it; run `separe schema pull --format dashboard` first to keep the changes.'
+      : 'Live changes to the dashboard now answer 409 dashboard_managed_in_code; the next `separe schema deploy` with a `dashboard` in separe.config.ts defines it.'
+    if (changed && !o.dryRun) {
+      const { owner: _was, ...rest } = project.settings.dashboard ?? {}
+      const next: StoredDashboard = owner === 'code' ? { ...rest, owner: 'code' } : rest
+      this.app.admin.updateProject(project.id, { settings: { dashboard: (Object.keys(next).length ? next : null) as never } })
+      this.app.activity.record({ action: 'dashboard.owner_changed', projectId: project.id, actor: place.projectAccess!, target: { type: 'dashboard', id: project.id, label: project.name }, details: { owner } })
+    }
+    return { from, owner: owner as DashboardOwner, changed, dryRun: !!o.dryRun, saved: changed && !o.dryRun, note }
+  }
+
+  /** TES-725 (0.135): the dashboard in effect as `defineDashboard` code (GET …/definition/code, separe schema pull --format dashboard). */
+  code(place: DashboardPlace): string {
+    configurable(place)
+    const def = this.definition(place)
+    return dashboardToCode({ sections: def.sections }, { custom: def.custom, owner: ownerOf(place) })
+  }
+}
+
+/** One difference between the dashboard in effect and a deployed one (the dry run's plan). */
+export interface DashboardChange {
+  kind: 'section_added' | 'section_removed' | 'section_changed' | 'section_moved' | 'widget_added' | 'widget_removed' | 'widget_changed' | 'widget_moved'
+  key: string
+  /** The section a widget is in (after the change; before it for a removed one). */
+  section?: string
+  widget?: string
+  /** What changed: title (a section), widget, width, title, settings (a widget). */
+  fields?: string[]
+  /** A widget moved to another section: the one it was in. */
+  from?: string
+}
+
+/** The answer of a dashboard deploy (dry run or not). */
+export interface DashboardDeployOutcome {
+  dryRun: boolean
+  saved: boolean
+  /** The deploy changes something (the definition or the owner). */
+  changed: boolean
+  /** The owner before and after. */
+  from: DashboardOwner
+  owner: DashboardOwner
+  /** Owner "live" and nothing arranged: this deploy takes the dashboard over without --takeover. */
+  firstDeploy: boolean
+  source?: 'custom' | 'default'
+  sections?: number
+  widgets?: number
+  changes?: DashboardChange[]
+  definition?: DashboardDefinition
+  /** Not deployed: why, the error code (invalid_dashboard, dashboard_managed_live, …), its path and hint. */
+  error?: string
+  code?: string
+  path?: string
+  hint?: string
+  issues?: unknown[]
+}
+
+type Sections = DashboardDefinition['sections']
+
+/** The changes from one list of sections to another, by key (sections and widgets keep their keys across deploys). */
+export function diffDefinitions(before: Sections, after: Sections): DashboardChange[] {
+  const out: DashboardChange[] = []
+  const at = (sections: Sections) => new Map(sections.flatMap((s) => s.widgets.map((w) => [w.key, { item: w, section: s.key }] as const)))
+  const was = at(before)
+  const now = at(after)
+  const beforeSections = new Map(before.map((s) => [s.key, s]))
+  const afterKeys = new Set(after.map((s) => s.key))
+  const sectionOrder = lcs(before.map((s) => s.key).filter((k) => afterKeys.has(k)), after.map((s) => s.key).filter((k) => beforeSections.has(k)))
+  for (const s of after) {
+    const old = beforeSections.get(s.key)
+    if (!old) { out.push({ kind: 'section_added', key: s.key }); continue }
+    if ((old.title ?? null) !== (s.title ?? null)) out.push({ kind: 'section_changed', key: s.key, fields: ['title'] })
+    if (!sectionOrder.has(s.key)) out.push({ kind: 'section_moved', key: s.key })
+  }
+  for (const s of before) if (!afterKeys.has(s.key)) out.push({ kind: 'section_removed', key: s.key })
+  for (const s of after) {
+    const stayed = s.widgets.filter((w) => was.get(w.key)?.section === s.key).map((w) => w.key)
+    const order = lcs(beforeSections.get(s.key)?.widgets.map((w) => w.key).filter((k) => stayed.includes(k)) ?? [], stayed)
+    for (const w of s.widgets) {
+      const old = was.get(w.key)
+      if (!old) { out.push({ kind: 'widget_added', key: w.key, section: s.key, widget: w.widget }); continue }
+      const fields = (['widget', 'width', 'title', 'settings'] as const).filter((f) => stableStringify(old.item[f] ?? null) !== stableStringify(w[f] ?? null))
+      if (fields.length) out.push({ kind: 'widget_changed', key: w.key, section: s.key, widget: w.widget, fields: [...fields] })
+      if (old.section !== s.key) out.push({ kind: 'widget_moved', key: w.key, section: s.key, widget: w.widget, from: old.section })
+      else if (!order.has(w.key)) out.push({ kind: 'widget_moved', key: w.key, section: s.key, widget: w.widget })
+    }
+  }
+  for (const [key, { item, section }] of was) if (!now.has(key)) out.push({ kind: 'widget_removed', key, section, widget: item.widget })
+  return out
+}
+
+/** The keys of a longest common subsequence of two key lists: the ones that kept their order (the others moved). */
+function lcs(a: string[], b: string[]): Set<string> {
+  const t = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0))
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) t[i][j] = a[i] === b[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1])
+  const keep = new Set<string>()
+  for (let i = 0, j = 0; i < a.length && j < b.length;) {
+    if (a[i] === b[j]) { keep.add(a[i]); i++; j++ } else if (t[i + 1][j] >= t[i][j + 1]) i++
+    else j++
+  }
+  return keep
+}
+
+/** The owner of a place's dashboard: a project's stored one; the fixed organization and instance ones are "live". */
+function ownerOf(place: DashboardPlace): DashboardOwner {
+  return place.scope === 'project' && place.project ? dashboardOwner(place.project.settings) : 'live'
+}
+
+const MANAGED_IN_CODE_HINT = 'Change `dashboard` in the site\'s separe.config.ts and run `separe schema deploy` (preview: `separe schema diff`). ' +
+  'To arrange it in the Studio instead, an admin hands it to live editing: PUT /v1/dashboards/project/<project>/owner { "owner": "live", "dryRun": true }, ' +
+  '`separe schema owner live --dashboard`, Edit in the Studio on the dashboard, or MCP update_settings { section: "dashboard", value: { owner: "live" } }.'
+
+/** TES-725 (0.135): 409 for a live write while the code owns the dashboard. */
+function assertLive(place: DashboardPlace) {
+  if (ownerOf(place) !== 'code') return
+  throw new SepareError(409, 'dashboard_managed_in_code', `The dashboard of project "${place.id}" is managed in code`, { details: { owner: 'code' }, hint: MANAGED_IN_CODE_HINT })
+}
+
+/** TES-725 (0.135): 409 for a deploy from code over a dashboard a project admin arranged in the Studio. */
+function managedLive(projectId: string): SepareError {
+  return new SepareError(409, 'dashboard_managed_live', `The dashboard of project "${projectId}" was arranged in the Studio (owner "live"); a deploy would replace it`, {
+    details: { owner: 'live' },
+    hint: 'Bring it into code first (`separe schema pull --format dashboard --out separe.dashboard.ts`), check `separe schema diff`, then deploy with --takeover (takeover: true), which makes the code its owner.',
+  })
+}
+
+/** The place of a project's dashboard for a project credential (the deploy route, the CLI on this machine). */
+export function projectPlace(app: App, access: Access): DashboardPlace {
+  const project = app.project(access.projectId)
+  return { scope: 'project', id: project.id, principal: access.principal, person: null, superadmin: false, project, projectAccess: access, dataset: app.dataset(project) }
+}
+
+/** The project of a dashboard a project admin may arrange (the routes checked `admin`); others are fixed. */
+function configurable(place: DashboardPlace): Project {
+  if (place.scope !== 'project' || !place.project || !place.projectAccess) {
+    throw new SepareError(404, 'not_found', `The ${place.scope} dashboard has no definition: it is fixed`, { hint: 'Project dashboards are arranged: /v1/dashboards/project/<project>/definition' })
+  }
+  return place.project
+}
+

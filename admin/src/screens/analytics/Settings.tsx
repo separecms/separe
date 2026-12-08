@@ -1,0 +1,218 @@
+// WS-N: analytics settings: on/off, request log sampling and retention, IP privacy, parameter logging, slow threshold.
+// 0.32: …/analytics/settings (the Settings button of a project's Analytics).
+// TES-517 (0.70): two sections, Recording (this form) and Alerts (…/analytics/settings/alerts, ./AlertSettings): one
+// place for every analytics setting. Only the open section is mounted, so there is one save bar at a time.
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { BellRing, Database, Eraser, Loader2, Lock, SlidersHorizontal } from 'lucide-react'
+import { toast } from 'sonner'
+import { useProject } from '@/lib/project'
+import { describeError } from '@/lib/api'
+import { ago } from '@/lib/time'
+import { analyticsKeys, fmtCount, type EraseResult, type Settings } from '@/lib/analytics'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { ErrorState } from '@/components/app/common'
+import { Panel } from './shared'
+import { KeptFor } from '@/screens/settings/shared' // TES-517 (B14)
+import { useAnalyticsSource } from './source'
+import { AlertSettings } from './AlertSettings'
+import { toastError } from '@/lib/toast'
+
+const SAMPLES = [[1, 'Every request (100%)'], [0.5, 'Half (50%)'], [0.25, 'A quarter (25%)'], [0.1, '10%'], [0.01, '1%'], [0, 'None (rollups only)']] as const
+const IP_RANK: Record<Settings['ip'], number> = { none: 0, hash: 1, truncate: 2, full: 3 }
+const IP: { id: Settings['ip']; label: string; desc: string }[] = [
+  { id: 'truncate', label: 'Truncate', desc: 'Keep the network only: 203.0.113.0 (IPv4 /24), 2001:db8:85a3:: (IPv6 /48). Default.' },
+  { id: 'hash', label: 'Hash', desc: 'A keyed hash that changes every day: repeat visits group within a day, nobody can recover the address.' },
+  { id: 'full', label: 'Full address', desc: 'Store the address as is. Useful against abuse; personal data under the GDPR.' },
+  { id: 'none', label: "Don't store", desc: 'No IP in the request log at all.' },
+]
+
+export type SettingsSection = 'recording' | 'alerts'
+
+/** The analytics settings page of a project: its sections as tabs with their own addresses. */
+export function SettingsTab({ section }: { section: SettingsSection }) {
+  const src = useAnalyticsSource()
+  return (
+    <div className="space-y-4" data-testid="analytics-settings">
+      <Tabs value={section}>
+        <TabsList aria-label="Analytics settings">
+          <TabsTrigger value="recording" asChild><Link to={src.path('settings')}><SlidersHorizontal className="size-4" />Recording</Link></TabsTrigger>
+          <TabsTrigger value="alerts" asChild><Link to={src.path('settings', 'alerts')}><BellRing className="size-4" />Alerts</Link></TabsTrigger>
+        </TabsList>
+      </Tabs>
+      {section === 'alerts' ? <AlertSettings /> : <RecordingSettings />}
+    </div>
+  )
+}
+
+function RecordingSettings() {
+  const p = useProject()
+  const src = useAnalyticsSource()
+  const qc = useQueryClient()
+  const api = src.api
+  const q = useQuery({ queryKey: analyticsKeys.of(p.pid, 'settings', null), queryFn: () => api.settings() })
+  const [s, setS] = useState<Settings | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [erase, setErase] = useState(false)
+  useEffect(() => { if (q.data) setS(q.data.settings) }, [q.data])
+  const canEdit = p.can('admin')
+  if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
+  if (!q.data || !s) return <div className="max-w-3xl space-y-3"><Skeleton className="h-32" /><Skeleton className="h-48" /></div>
+  const dirty = JSON.stringify(s) !== JSON.stringify(q.data.settings)
+  const patch = (x: Partial<Settings>) => setS({ ...s, ...x })
+  const save = async () => {
+    setBusy(true)
+    try {
+      const { alerts: _alerts, ...rest } = s // the Alerts section saves the rules
+      const r = await api.saveSettings(rest)
+      qc.setQueryData(analyticsKeys.of(p.pid, 'settings', null), r)
+      qc.invalidateQueries({ queryKey: analyticsKeys.all(p.pid) })
+      toast.success('Analytics settings saved')
+    } catch (e) { toastError(e) } finally { setBusy(false) }
+  }
+  const inst = q.data.instance
+  const st = q.data.storage
+  const lim = q.data.limits // TES-485: the instance's logging limits
+  const ipAllowed = (m: Settings['ip']) => !lim || IP_RANK[m] <= IP_RANK[lim.maxIp]
+  return (
+    <form className="max-w-3xl space-y-4" onSubmit={(e) => { e.preventDefault(); save() }}>
+      {!canEdit && <p className="flex items-center gap-2 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground"><Lock className="size-4" />Only project admins can change these settings.</p>}
+      {!inst.enabled && <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm">The analytics module is off. Nothing new is recorded.</p>}
+      <fieldset disabled={!canEdit || busy} className="space-y-4">
+        <Panel title="Recording">
+          <div className="space-y-5">
+            <label className="flex items-start justify-between gap-4 text-sm">
+              <span><span className="font-medium">Record analytics for this project</span><span className="block text-muted-foreground">Off: nothing new is stored; existing data ages out.</span></span>
+              <Switch checked={s.enabled} onCheckedChange={(v) => patch({ enabled: v })} aria-label="Record analytics" />
+            </label>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="an-sample">Request log sampling</Label>
+                <Select value={String(s.sampleRate)} onValueChange={(v) => patch({ sampleRate: Number(v) })}>
+                  <SelectTrigger id="an-sample" className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>{SAMPLES.map(([v, l]) => <SelectItem key={v} value={String(v)}>{l}</SelectItem>)}{!SAMPLES.some(([v]) => v === s.sampleRate) && <SelectItem value={String(s.sampleRate)}>{Math.round(s.sampleRate * 1000) / 10}%</SelectItem>}</SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">Charts, routes and query statistics always count every request.</p>
+              </div>
+              <div className="space-y-1.5">
+                <KeptFor label="The request log is kept for" kept={`${s.retentionDays} day${s.retentionDays === 1 ? '' : 's'}`} to={canEdit ? p.to('settings', 'retention') : null} />
+                <p className="text-xs text-muted-foreground">Rollups: {inst.minuteDays} days per minute, {Math.round(inst.hourDays / 30.4)} months per hour.{lim && lim.maxRetentionDays < 90 ? ` This server keeps the request log for at most ${lim.maxRetentionDays} days.` : ''}</p>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="an-slow">Slow query threshold (ms, p95)</Label>
+                <Input id="an-slow" type="number" min={1} max={60000} value={s.slowQueryMs} onChange={(e) => patch({ slowQueryMs: Math.max(1, Number(e.target.value) || 1) })} />
+              </div>
+            </div>
+            {/* TES-485: what the raw request log keeps (charts and statistics count every request either way). */}
+            <div className="space-y-3 rounded-lg border p-3">
+              <label className="flex items-start justify-between gap-4 text-sm">
+                <span><span className="font-medium">Log reads</span><span className="block text-muted-foreground">GET requests and GROQ queries in the request log. Off: only writes are logged one by one.</span></span>
+                <Switch checked={s.logReads !== false} onCheckedChange={(v) => patch({ logReads: v })} aria-label="Log reads" data-testid="analytics-log-reads" />
+              </label>
+              <label className="flex items-start justify-between gap-4 text-sm">
+                <span><span className="font-medium">Log agents' requests</span><span className="block text-muted-foreground">MCP calls and agent credentials in the request log. The statistics count them either way.</span></span>
+                <Switch checked={s.logAgents !== false} onCheckedChange={(v) => patch({ logAgents: v })} aria-label="Log agents' requests" data-testid="analytics-log-agents" />
+              </label>
+            </div>
+          </div>
+        </Panel>
+        <Panel title="Privacy" description="Request bodies, headers, tokens and secrets are never stored.">
+          <div className="space-y-5">
+            <RadioGroup value={s.ip} onValueChange={(v) => patch({ ip: v as Settings['ip'] })} aria-label="Client IP addresses" className="gap-2">
+              <span className="text-sm font-medium">Client IP addresses</span>
+              {IP.map((o) => (
+                <label key={o.id} className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 has-[:disabled]:cursor-default has-[:disabled]:opacity-60 has-[[data-state=checked]]:border-foreground/30 has-[[data-state=checked]]:bg-muted/40">
+                  <RadioGroupItem value={o.id} className="mt-0.5" disabled={!ipAllowed(o.id)} />
+                  <span className="text-sm"><span className="font-medium">{o.label}</span><span className="block text-muted-foreground">{o.desc}{!ipAllowed(o.id) ? ' Not allowed on this server.' : ''}</span></span>
+                </label>
+              ))}
+            </RadioGroup>
+            <label className="flex items-start justify-between gap-4 text-sm">
+              <span><span className="font-medium">Log GROQ parameter values</span><span className="block text-muted-foreground">Stores $param values with the request log and query samples. Leave off when parameters can carry personal data (emails, search terms).</span></span>
+              <Switch checked={s.logParams} disabled={lim ? !lim.logParams : false} onCheckedChange={(v) => patch({ logParams: v })} aria-label="Log parameter values" />
+            </label>
+          </div>
+        </Panel>
+      </fieldset>
+      <Panel title="Storage" description="A separate SQLite file next to the content database (analytics.db).">
+        {!st ? <p className="text-sm text-muted-foreground">Not available.</p> : (
+          <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+            <span className="flex items-center gap-1.5"><Database className="size-4 text-muted-foreground" /><span className="tabular-nums">{fmtCount(st.rows.requests)}</span> logged requests</span>
+            <span><span className="tabular-nums">{fmtCount(st.rows.rollup_minute + st.rows.rollup_hour)}</span> rollup rows</span>
+            <span><span className="tabular-nums">{fmtCount(st.rows.queries)}</span> query fingerprints</span>
+            {st.oldestRequest && <span className="text-muted-foreground">oldest request {ago(st.oldestRequest)}</span>}
+          </div>
+        )}
+      </Panel>
+      {canEdit && (
+        <Panel title="Erase analytics data" description="Delete everything recorded for this project now: request log, charts, route and query statistics, agent usage and the alert history. Settings and alert rules stay." className="border-destructive/30">
+          <Button type="button" variant="outline" className="text-destructive hover:text-destructive" onClick={() => setErase(true)}><Eraser />Erase analytics data…</Button>
+        </Panel>
+      )}
+      <EraseDialog open={erase} onOpenChange={setErase} pid={p.pid} projectName={p.project.name} onDone={() => { qc.invalidateQueries({ queryKey: analyticsKeys.all(p.pid) }) }} />
+      {canEdit && (
+        <div className="sticky bottom-0 flex items-center justify-end gap-2 border-t bg-background/95 py-3 backdrop-blur">
+          {dirty && <Button type="button" variant="ghost" onClick={() => setS(q.data!.settings)} disabled={busy}>Discard</Button>}
+          <Button type="submit" disabled={!dirty || busy}>{busy && <Loader2 className="animate-spin" />}Save settings</Button>
+        </div>
+      )}
+    </form>
+  )
+}
+
+/** TES-252: typed confirmation (the project id), with the row counts of a dry run. */
+function EraseDialog({ open, onOpenChange, pid, projectName, onDone }: { open: boolean; onOpenChange: (o: boolean) => void; pid: string; projectName: string; onDone: () => void }) {
+  const src = useAnalyticsSource()
+  const [typed, setTyped] = useState('')
+  const [busy, setBusy] = useState(false)
+  const dry = useQuery({ queryKey: analyticsKeys.of(pid, 'erase-dry-run', null), queryFn: () => src.api.erase({ dryRun: true }), enabled: open, staleTime: 0, gcTime: 0 })
+  const close = (o: boolean) => { if (!o) setTyped(''); onOpenChange(o) }
+  const submit = async () => {
+    setBusy(true)
+    try {
+      const r: EraseResult = await src.api.erase({ confirm: pid })
+      toast.success('Analytics data erased', { description: `${fmtCount(r.total)} rows deleted` })
+      onDone(); close(false)
+    } catch (e) { toastError(e) } finally { setBusy(false) }
+  }
+  const rows = dry.data?.rows
+  return (
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent className="sm:max-w-md">
+        <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); if (typed === pid) submit() }}>
+          <DialogHeader>
+            <DialogTitle>Erase the analytics of {projectName}?</DialogTitle>
+            <DialogDescription>Every request, chart, query statistic and alert event recorded for this project is deleted now. This cannot be undone; new requests are recorded again right away.</DialogDescription>
+          </DialogHeader>
+          <div className="rounded-lg border bg-muted/40 p-3 text-sm" aria-live="polite">
+            {dry.error ? <span className="text-destructive">{describeError(dry.error).title}</span> : !rows ? <Skeleton className="h-10" /> : (
+              <ul className="grid grid-cols-2 gap-x-4 gap-y-1 tabular-nums">
+                <li>{fmtCount(rows.requests)} logged requests</li>
+                <li>{fmtCount((rows.rollup_minute ?? 0) + (rows.rollup_hour ?? 0))} rollup rows</li>
+                <li>{fmtCount(rows.queries)} query fingerprints</li>
+                <li>{fmtCount(rows.alert_events ?? 0)} alert events</li>
+              </ul>
+            )}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="an-erase-confirm">Type <code className="rounded bg-muted px-1 font-mono">{pid}</code> to confirm</Label>
+            <Input id="an-erase-confirm" className="font-mono" autoFocus autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => close(false)}>Cancel</Button>
+            <Button variant="destructive" disabled={busy || typed !== pid}>{busy && <Loader2 className="animate-spin" />}Erase analytics data</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}

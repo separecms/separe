@@ -1,0 +1,485 @@
+// WS-N (TES-250): analytics API.
+//   GET    /v1/projects/:pid/analytics/{overview,timeseries,routes,queries,queries/:fingerprint,requests,agents,alerts,settings}   analytics:read
+//   GET    /v1/projects/:pid/analytics/{facets,explore,usage,export,live}                                                          analytics:read (TES-362/363, 0.32)
+//   PATCH  /v1/projects/:pid/analytics/settings                                                                                  admin
+//   POST   /v1/projects/:pid/analytics/alerts/test                                                                               admin (WS-A, TES-253)
+//   DELETE /v1/projects/:pid/analytics?confirm=<projectId>                                                                       admin (WS-A, TES-252)
+//   GET    /v1/instance/analytics/{overview,timeseries,routes,queries,queries/:fingerprint,requests,agents,alerts,facets,explore,usage,export,live}   instance admins (?project= narrows)
+// TES-362 (0.32): every read takes the filter model of src/analytics/filters.ts (range or from/to, tz, compare,
+// dimensions with multi-values and not.) and answers with `filters`, `range`, `resolution` and `approximate`; every list
+// pages (page, pageSize, sort, order → items, page, pageSize, total, pages). Exports: GET …/analytics/export?view=…&format=csv|ndjson|json
+// streams every matching row.
+// TES-357: requests/:id is in analytics-requests.ts; TES-363: live in analytics-live.ts.
+import { loggingLimits } from '../../activity/limits.ts' // TES-485
+import type { Context } from 'hono'
+import type { App } from '../context.ts'
+import { SepareError, notFound } from '../../lib/errors.ts'
+import { instancePermissions } from '../../auth/permissions.ts'
+import { csvLine } from '../../lib/csv.ts'
+import { analytics } from '../../analytics/index.ts'
+import { ANALYTICS_DEFAULTS, checkAnalyticsLimits, effectiveAnalytics, normalizeAnalyticsSettings, type AnalyticsSettings, type EffectiveAnalytics } from '../../analytics/settings.ts'
+import { QUERY_SORTS, agentReport, alertSummary, alertVisibleRules, breakdownFor, noteCubeCoverage, overview, queriesFor, queryDetail, routesFor, seriesFor, sortQueries, type QuerySort, type View } from '../../analytics/report.ts'
+import { REQUEST_SORTS, round, type Filter } from '../../analytics/store.ts'
+import { Approx, compareOf, filtersOut, legacyOnly, pageOut, parseDims, parsePaging, parseRange, rangeOut, sortPage, type ResolvedRange } from '../../analytics/filters.ts'
+import { GROUP_DIMS, METRICS, explore, facets, isFilterDim, parseGroupBy, parseMetrics, usage } from '../../analytics/explore.ts'
+import type { Env, Http, Helpers } from './shared.ts'
+import { requestPeriod } from '../../analytics/requests.ts' // TES-357
+import type { RequestQuery } from '../../analytics/store.ts'
+import { registerAnalyticsRequests } from './analytics-requests.ts' // TES-357: request detail
+import { registerAnalyticsLive } from './analytics-live.ts' // TES-363
+import { guardRetention } from './retention.ts' // TES-517 (B14): retention is set on PATCH …/retention
+
+/** The reader of an analytics route: the filter (project, dataset scope, dimensions), settings and approximations. */
+/**
+ * `people`: whether the reader sees who called (people's ids and emails, the request log of a query). TES-528 (TES-498):
+ * an `ops` instance token reads the instance's summaries without personal data.
+ */
+export interface Reader { filter: Filter; settings: EffectiveAnalytics; approx: Approx; instance: boolean; people: boolean }
+
+/** TES-528: what an `ops` instance token may not ask for (it would name people). */
+const noPeople = (what: string) => new SepareError(403, 'forbidden', `${what} names people; an ops instance token reads analytics without personal data`, {
+  details: { required: 'instance:admin' }, hint: 'Leave the actor dimension out, or read it as an instance admin' })
+/** A label that may name a person (an email address) is left out for readers without `people`. */
+const personal = (label: unknown) => typeof label === 'string' && label.includes('@')
+/** MCP credential kinds that act for one person (src/mcp/credential.ts). */
+const PERSON_CREDENTIALS = new Set(['personal', 'local'])
+
+/** The period of a request log read; every filter is a dimension of the reader's filter (TES-517 B17). */
+export const logQuery = (q: Record<string, string | undefined>): RequestQuery => requestPeriod(q)
+
+const ROUTE_SORT: Record<string, (x: any) => number | string | null> = {
+  requests: (x) => x.requests, p50: (x) => x.p50, p95: (x) => x.p95, p99: (x) => x.p99, errors: (x) => x.errors, errorRate: (x) => x.errorRate, time: (x) => x.totalMs, bytes: (x) => x.bytes, avgMs: (x) => x.avgMs,
+  route: (x) => x.route,
+}
+const AGENT_SORT: Record<string, (x: any) => number | string | null> = { calls: (x) => x.calls, errors: (x) => x.errors, denied: (x) => x.denied, approvals: (x) => x.approvals, avgMs: (x) => x.avgMs ?? null, name: (x) => x.tool ?? x.label ?? x.credential }
+const EXPORT_VIEWS = ['requests', 'routes', 'queries', 'agents', 'explore', 'timeseries', 'usage', 'facets']
+const FORMATS: Record<string, { type: string; ext: string }> = { csv: { type: 'text/csv; charset=utf-8', ext: 'csv' }, ndjson: { type: 'application/x-ndjson', ext: 'ndjson' }, json: { type: 'application/json', ext: 'json' } }
+
+export function registerAnalytics(http: Http, app: App, h: Helpers) {
+  const limits = () => loggingLimits(app.admin.db)
+  const col = () => analytics(app)
+
+  /**
+   * Resolve the reader: a project (analytics:read, dataset scope) or the whole instance (instance admins). TES-475:
+   * `ops` marks the summary views (not request details), which `ops` instance tokens read too.
+   */
+  const reader = (c: Context<Env>, pid: string | null, o: { ops?: boolean } = {}): Reader => {
+    const q = c.req.query()
+    c.header('Cache-Control', 'no-store')
+    let filter: Filter, settings: EffectiveAnalytics
+    let people = true
+    if (pid === null) {
+      if (o.ops) people = instancePermissions(h.instanceOps(c)).has('instance:admin')
+      else h.instanceAdmin(c)
+      const dims = parseDims(q, { instance: true, scope: null })
+      if (!people && dims.actor) throw noPeople('Filtering by actor')
+      let project: string | null = null
+      const p = dims.project
+      if (p && p.in.length === 1 && !p.not.length) { project = p.in[0]; delete dims.project }
+      // project=- selects instance-level traffic (sign-in, project lists, unknown project ids).
+      for (const id of [...(p?.in ?? []), ...(p?.not ?? [])]) if (id && !app.admin.project(id)) throw notFound(`Project ${id}`)
+      filter = { project, scope: null, dims }
+      settings = { ...ANALYTICS_DEFAULTS }
+    } else {
+      const a = h.access(c, pid)
+      h.need(a, 'analytics:read')
+      filter = { project: a.projectId, scope: a.datasets, dims: parseDims(q, { instance: false, scope: a.datasets }) }
+      settings = effectiveAnalytics(app.project(a.projectId).settings.analytics, limits())
+    }
+    // One dataset, route group or actor kind: the 0.31 rollups answer exactly, for the whole history.
+    if (legacyOnly(filter.dims!)) {
+      const d = filter.dims!
+      filter.dataset = d.dataset?.in[0]; filter.group = d.group?.in[0]; filter.actorKind = d.actorKind?.in[0]
+      filter.dims = {}
+    }
+    return { filter, settings, approx: new Approx(), instance: pid === null, people }
+  }
+  const viewOf = (rd: Reader, r: ResolvedRange): View => ({ c: col(), f: rd.filter, r, approx: rd.approx })
+  /** The fields every analytics read answers with. */
+  const common = (rd: Reader, r: ResolvedRange, resolution: string) => ({ filters: filtersOut(allDims(rd.filter)), range: rangeOut(r, { resolution }), resolution, approximate: rd.approx.list })
+  const allDims = (f: Filter) => ({ ...(f.dataset ? { dataset: { in: [f.dataset], not: [] } } : {}), ...(f.group ? { group: { in: [f.group], not: [] } } : {}), ...(f.actorKind ? { actorKind: { in: [f.actorKind], not: [] } } : {}), ...(f.dims ?? {}) })
+
+  // ---------------------------------------------------------------------------------------------- the views (shared by the JSON routes and exports)
+  const views = {
+    routes: (c: Context<Env>, rd: Reader, r: ResolvedRange) => {
+      const q = c.req.query()
+      const v = viewOf(rd, r)
+      noteCubeCoverage(v)
+      const { routes, resolution } = routesFor(v)
+      const p = parsePaging(q, { sorts: Object.keys(ROUTE_SORT), sort: 'requests' })
+      return { page: sortPage(routes, p, ROUTE_SORT[p.sort], (x) => x.requests), resolution }
+    },
+    queries: (c: Context<Env>, rd: Reader, r: ResolvedRange) => {
+      const q = c.req.query()
+      // TES-358: one actor kind (queries that kind of actor ran, from the hourly rows per actor) and failing (errors > 0).
+      let kind = rd.filter.actorKind
+      const kd = rd.filter.dims?.actorKind
+      if (kd && kd.in.length === 1 && !kd.not.length) { kind = kd.in[0]; delete rd.filter.dims!.actorKind }
+      // On the query list, q searches the query text (normalized text and sample), the fingerprint and, unless
+      // searchIn=text (TES-367), the requests that ran the query (route, path, tag, actor, error: the sampled log).
+      if (rd.filter.dims?.q) delete rd.filter.dims.q
+      if (q.searchIn !== undefined && q.searchIn !== 'text' && q.searchIn !== 'all') throw new SepareError(400, 'bad_request', 'searchIn must be text or all', { hint: 'searchIn=text searches only the GROQ text; all (the default) also the fingerprint and the requests that ran the query' })
+      const v = viewOf(rd, r)
+      // TES-528: without `people` the search never goes through the request log (it would find the queries of a person).
+      let { rows, resolution } = queriesFor(v, { search: q.q?.trim() || undefined, searchIn: q.searchIn === 'text' || !rd.people ? 'text' : 'all', actorKind: kind })
+      if (h.bool(q.failing)) rows = rows.filter((x) => x.errors > 0)
+      const p = parsePaging(q, { sorts: QUERY_SORTS, sort: 'count' })
+      const sorted = sortQueries(rows, p.sort as QuerySort, p.order)
+      return { items: sorted.slice(p.offset, p.offset + p.pageSize), all: sorted, ...pageOut(p, sorted.length), resolution, v }
+    },
+    agents: (c: Context<Env>, rd: Reader, r: ResolvedRange) => {
+      const q = c.req.query()
+      const report = agentReport(col(), rd.filter, r, rd.approx)
+      // TES-528: without `people`, the labels of credentials that act for a person (personal agent
+      // tokens) and labels that are emails are left out; service tokens keep theirs.
+      if (!rd.people) report.credentials = report.credentials.map((k) => (PERSON_CREDENTIALS.has(k.kind) || personal(k.label) ? { ...k, label: null } : k))
+      const list = q.list ?? 'tools'
+      if (list !== 'tools' && list !== 'credentials') throw new SepareError(400, 'bad_request', 'list must be tools or credentials', { hint: 'list=tools pages the tools, list=credentials the agents (credentials)' })
+      const p = parsePaging(q, { sorts: Object.keys(AGENT_SORT), sort: 'calls' })
+      return { report, list, page: sortPage(list === 'tools' ? report.tools : report.credentials as any[], p, AGENT_SORT[p.sort], (x) => x.calls) }
+    },
+  }
+
+  // ---------------------------------------------------------------------------------------------- handlers
+  const OPS = { ops: true } // TES-475: the summary views (not the request log, which names the people who called, nor exports)
+  const handlers: Record<string, (c: Context<Env>, pid: string | null) => Response | Promise<Response>> = {
+    overview: (c, pid) => {
+      const rd = reader(c, pid, OPS)
+      col().flush()
+      const r = parseRange(c.req.query())
+      const out = overview(col(), rd.filter, r, rd.settings, rd.approx)
+      const extra: Record<string, unknown> = {}
+      if (rd.filter.project === null) extra.projects = breakdownFor(viewOf(rd, r), 'project').map((p) => ({ ...p, name: p.key ? app.admin.project(p.key)?.name ?? null : '(instance)' }))
+      return c.json({ ...out, ...extra, filters: filtersOut(allDims(rd.filter)), resolution: (out.range as { resolution?: string }).resolution, approximate: rd.approx.list })
+    },
+    timeseries: (c, pid) => {
+      const rd = reader(c, pid, OPS)
+      col().flush()
+      const r = parseRange(c.req.query())
+      const v = viewOf(rd, r)
+      noteCubeCoverage(v)
+      const s = seriesFor(v)
+      const cr = compareOf(r)
+      return c.json({ ...common(rd, r, s.resolution), range: rangeOut(r, { resolution: s.resolution, interval: s.step }), points: s.points, ...(cr ? { compare: { range: rangeOut(cr), points: seriesFor(v, cr).points } } : {}) })
+    },
+    routes: (c, pid) => {
+      const rd = reader(c, pid, OPS)
+      col().flush()
+      const r = parseRange(c.req.query())
+      const { page, resolution } = views.routes(c, rd, r)
+      const { all, ...rest } = page
+      return c.json({ ...common(rd, r, resolution), ...rest })
+    },
+    queries: (c, pid) => {
+      const rd = reader(c, pid, OPS)
+      col().flush()
+      const r = parseRange(c.req.query())
+      const x = views.queries(c, rd, r)
+      const store = col().store()
+      const stats = store.statsTable(r, col().opts.minuteStatsHours)
+      return c.json({ ...common(rd, r, x.resolution), slowQueryMs: rd.settings.slowQueryMs, items: x.items, page: x.page, pageSize: x.pageSize, total: x.total, pages: x.pages, sort: x.sort, order: x.order,
+        totalMs: round(store.queryTotalMs(rd.filter, r, stats)) })
+    },
+    query: (c, pid) => {
+      const rd = reader(c, pid, OPS)
+      col().flush()
+      const r = parseRange(c.req.query())
+      const fp = c.req.param('fingerprint')!
+      if (!/^[a-f0-9]{16}$/.test(fp)) throw new SepareError(404, 'not_found', 'Query fingerprint not found', { hint: 'A fingerprint is 16 hex characters; list them with GET …/analytics/queries (MCP: list_analytics_queries)' })
+      // TES-358: numbers with the previous period, formatted query, callers, errors, sizes, recent runs, recommendations.
+      const full = queryDetail(col(), rd.filter, r, fp, rd.settings)
+      // TES-528: without `people`, the query's callers are their kinds only, the recent runs (request log rows with
+      // addresses and labels) and the logged parameter values are left out.
+      const out = rd.people ? full : {
+        ...full,
+        actors: full.actors.map((x) => (x.actorKind === 'user' || personal(x.label) ? { ...x, actor: null, label: null } : x)),
+        recent: [], params: full.params.map((x) => ({ ...x, value: null, redacted: x.logged })),
+      }
+      if (rd.filter.dims) for (const d of Object.keys(rd.filter.dims)) rd.approx.add(d, 'Query statistics are kept per dataset and fingerprint: only the recent runs and sources are filtered')
+      return c.json({ ...out, filters: filtersOut(allDims(rd.filter)), resolution: out.range.resolution, approximate: rd.approx.list })
+    },
+    requests: (c, pid) => {
+      const rd = reader(c, pid)
+      col().flush()
+      const q = c.req.query()
+      const r = parseRange(q)
+      const num = (v: string | undefined, name: string) => { if (!v) return undefined; const n = Number(v); if (!Number.isInteger(n) || n < 0) throw new SepareError(400, 'bad_request', `${name} must be a request id`, { hint: `Pass ${name}=<id> from a request row` }); return n }
+      const p = parsePaging(q, { sorts: REQUEST_SORTS, sort: 'time' })
+      const after = num(q.after, 'after'), before = num(q.before, 'before')
+      const lq = logQuery(q)
+      noteLogRetention(rd, lq, pid)
+      const { items, total } = col().store().requestsPage(rd.filter, lq, { ...p, after, before })
+      return c.json({ ...common(rd, r, 'raw'), items, ...pageOut(p, total), nextBefore: items.length ? items[items.length - 1].id : null, latestId: items[0]?.id ?? null })
+    },
+    agents: (c, pid) => {
+      const rd = reader(c, pid, OPS)
+      col().flush()
+      const r = parseRange(c.req.query())
+      const { report, list, page } = views.agents(c, rd, r)
+      const { all, ...rest } = page
+      return c.json({ ...report, ...common(rd, r, 'hour'), range: report.range, list, ...rest })
+    },
+    // WS-A (TES-253): alert rules with their state, firing alerts and the event history (default range 7d).
+    alerts: (c, pid) => {
+      const rd = reader(c, pid, OPS)
+      col().flush()
+      const q = c.req.query()
+      const r = parseRange({ range: '7d', ...q })
+      for (const d of Object.keys(allDims(rd.filter))) rd.approx.add(d, 'Alerts are not filtered: rules watch the whole project (or the dataset they name)')
+      const p = parsePaging(q, { sorts: ['time'], sort: 'time' })
+      const summary = alertSummary(col(), rd.filter.project, r, rd.filter.scope, 100_000)
+      const page = summary.recent.slice(p.offset, p.offset + p.pageSize)
+      const paging = { items: page, ...pageOut(p, summary.recent.length) }
+      if (p.order === 'asc') paging.items = [...summary.recent].reverse().slice(p.offset, p.offset + p.pageSize)
+      const base = { ...common(rd, r, 'raw'), ...paging }
+      if (rd.filter.project === null || rd.filter.project === '') return c.json({ ...base, firing: summary.firing })
+      const project = app.project(rd.filter.project)
+      const s = effectiveAnalytics(project.settings.analytics, limits())
+      const visible = rd.filter.scope ? new Set(alertVisibleRules(col(), project.id, rd.filter.scope)) : null
+      return c.json({ ...base, rules: col().alerts.status(project).filter((x) => !visible || visible.has(x.id)), firing: summary.firing,
+        channels: rd.filter.scope ? null : channelsOut(project.id, s.alerts.email, s.alerts.webhooks), evaluatedEveryMs: col().opts.alertMs })
+    },
+    // TES-362: the top values of a dimension.
+    facets: (c, pid) => {
+      const rd = reader(c, pid, OPS)
+      col().flush()
+      const q = c.req.query()
+      const r = parseRange(q)
+      if (!q.dim || !isFilterDim(q.dim)) throw new SepareError(400, 'bad_request', 'Pass dim=<dimension>', { details: { dim: q.dim ?? null }, hint: `dim is one of ${GROUP_DIMS.join(', ')}` })
+      if (!rd.people && q.dim === 'actor') throw noPeople('The actor facet')
+      const limit = parsePaging({ pageSize: q.limit ?? '20' }, { sorts: ['count'], sort: 'count' }).pageSize
+      return c.json(facets(viewOf(rd, r), q.dim, limit))
+    },
+    // TES-362: metrics by any dimensions over time.
+    explore: (c, pid) => {
+      const rd = reader(c, pid, OPS)
+      col().flush()
+      const q = c.req.query()
+      const r = parseRange(q)
+      return c.json(exploreOf(c, rd, r, false))
+    },
+    // TES-363: usage per month and content per dataset.
+    usage: (c, pid) => {
+      const rd = reader(c, pid, OPS)
+      col().flush()
+      const q = c.req.query()
+      const tz = q.tz || 'UTC'
+      parseRange({ range: '24h', tz })
+      const months = q.months ? Number(q.months) : 13
+      for (const d of Object.keys(rd.filter.dims ?? {})) rd.approx.add(d, 'Usage counts the whole project (or one dataset): this filter is not applied')
+      const u = usage(col(), rd.filter, months, tz)
+      return c.json({ ...u, filters: filtersOut(allDims(rd.filter)), resolution: 'month', approximate: rd.approx.list })
+    },
+    // TES-363: every matching row of a view, streamed.
+    export: (c, pid) => {
+      const rd = reader(c, pid)
+      col().flush()
+      const q = c.req.query()
+      const view = q.view ?? 'requests'
+      if (!EXPORT_VIEWS.includes(view)) throw new SepareError(400, 'bad_request', `Unknown export view "${view}"`, { hint: `view is one of ${EXPORT_VIEWS.join(', ')}` })
+      const r = parseRange(view === 'usage' ? { range: '24h', ...q } : q)
+      return exportResponse(c, rd, r, view)
+    },
+  }
+
+  const exploreOf = (c: Context<Env>, rd: Reader, r: ResolvedRange, all: boolean) => {
+    const q = c.req.query()
+    const metrics = parseMetrics(q.metrics)
+    const groupBy = parseGroupBy(q.groupBy, rd.instance)
+    if (!rd.people && groupBy.includes('actor')) throw noPeople('Grouping by actor')
+    const paging = all ? { page: 1, pageSize: Number.MAX_SAFE_INTEGER, sort: q.sort || 'requests', order: (q.order || 'desc') as 'asc' | 'desc', offset: 0 }
+      : parsePaging(q, { sorts: [...METRICS, 'key'], sort: 'requests' })
+    if (all && ![...METRICS, 'key'].includes(paging.sort)) throw new SepareError(400, 'bad_request', `sort must be one of ${[...METRICS, 'key'].join(', ')}`)
+    const seriesLimit = parsePaging({ pageSize: q.seriesLimit ?? '10' }, { sorts: ['x'], sort: 'x' }).pageSize
+    return explore(viewOf(rd, r), { metrics, groupBy, paging, seriesLimit: Math.min(seriesLimit, 20) })
+  }
+
+  /** Requests past the log's retention (or before it started) are reported, since lists of requests cannot reach them. */
+  const noteLogRetention = (rd: Reader, lq: RequestQuery, pid: string | null) => {
+    if (!lq.since) return
+    const s = pid ? effectiveAnalytics(app.project(rd.filter.project!).settings.analytics, limits()) : null
+    if (s && lq.since < Date.now() - s.retentionDays * 86400_000) rd.approx.add('range', `The request log keeps ${s.retentionDays} days (settings.analytics.retentionDays) and is sampled (sampleRate ${s.sampleRate})`)
+  }
+
+  // ---------------------------------------------------------------------------------------------- exports (TES-363)
+  function exportResponse(c: Context<Env>, rd: Reader, r: ResolvedRange, view: string, rows?: Record<string, unknown>[]): Response {
+    const q = c.req.query()
+    const format = q.format || 'csv'
+    const f = FORMATS[format]
+    if (!f) throw new SepareError(400, 'bad_request', 'format must be csv, ndjson or json', { details: { format }, hint: 'csv opens in a spreadsheet; ndjson streams one JSON object per line; json is { filters, range, generatedAt, items }' })
+    // TES-485: exports are recorded like activity exports (the request log holds IP addresses and user agents).
+    app.activity.record({ action: 'analytics.exported', category: 'data', projectId: rd.instance ? null : rd.filter.project ?? null, actor: c.get('principal'),
+      target: { type: 'analytics', id: view }, details: { view, format, filters: filtersOut(allDims(rd.filter)), range: { from: new Date(r.from).toISOString(), to: new Date(r.to).toISOString() } } })
+    let items: Iterable<Record<string, unknown>>
+    let header: string[] | null = null
+    if (rows) items = rows
+    else if (view === 'requests') {
+      const lq = logQuery(q)
+      noteLogRetention(rd, lq, rd.instance ? null : rd.filter.project)
+      items = col().store().iterateRequests(rd.filter, lq)
+      header = REQUEST_COLUMNS
+    } else if (view === 'routes') items = views.routes(c, rd, r).page.all
+    else if (view === 'queries') items = views.queries(c, rd, r).all
+    else if (view === 'agents') items = views.agents(c, rd, r).page.all
+    else if (view === 'timeseries') { const v = viewOf(rd, r); noteCubeCoverage(v); items = seriesFor(v).points.map((p) => ({ ...p, time: new Date(p.t).toISOString() })) }
+    else if (view === 'explore') items = exploreOf(c, rd, r, true).table.items as Record<string, unknown>[]
+    else if (view === 'usage') items = usage(col(), rd.filter, q.months ? Number(q.months) : 13, q.tz || 'UTC').items as unknown as Record<string, unknown>[]
+    else {
+      if (!q.dim || !isFilterDim(q.dim)) throw new SepareError(400, 'bad_request', 'Pass dim=<dimension> to export facets', { hint: 'For example view=facets&dim=origin' })
+      items = facets(viewOf(rd, r), q.dim, 100_000).items
+    }
+    const project = rd.filter.project === null ? 'instance' : rd.filter.project || 'instance-traffic'
+    const stamp = (t: number) => new Date(t).toISOString().slice(0, 16).replace(/[:]/g, '').replace('T', '-')
+    const name = `separe-${project}-${view}-${stamp(r.from)}_${stamp(r.to)}.${f.ext}`
+    const enc = new TextEncoder()
+    const meta = { filters: filtersOut(allDims(rd.filter)), range: rangeOut(r), view, approximate: rd.approx.list, generatedAt: new Date().toISOString() }
+    const it = (items as Iterable<Record<string, unknown>>)[Symbol.iterator]()
+    let first = true
+    let done = false
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (done) return
+        let chunk = ''
+        if (first && format === 'json') chunk += `{"filters":${JSON.stringify(meta.filters)},"range":${JSON.stringify(meta.range)},"view":${JSON.stringify(view)},"approximate":${JSON.stringify(meta.approximate)},"generatedAt":${JSON.stringify(meta.generatedAt)},"items":[`
+        for (let i = 0; i < 500; i++) {
+          const n = it.next()
+          if (n.done) { done = true; break }
+          if (format === 'csv') {
+            const row = flatten(n.value)
+            if (!header) header = Object.keys(row)
+            if (first) chunk += csvLine(header, Object.fromEntries(header.map((k) => [k, k])))
+            chunk += csvLine(header, row, { formulaSafe: true })
+          } else if (format === 'ndjson') chunk += JSON.stringify(n.value) + '\n'
+          else chunk += (first ? '' : ',') + JSON.stringify(n.value)
+          first = false
+        }
+        if (done) {
+          if (format === 'csv' && first && header) chunk += csvLine(header, Object.fromEntries(header.map((k) => [k, k])))
+          if (format === 'json') chunk += (first ? '' : '') + ']}'
+        }
+        if (chunk) controller.enqueue(enc.encode(chunk))
+        if (done) controller.close()
+      },
+      cancel() { done = true; try { it.return?.() } catch { /* closed */ } },
+    })
+    return new Response(stream, { status: 200, headers: { 'content-type': f.type, 'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'no-store', 'x-separe-export-view': view } })
+  }
+
+  for (const [name, fn] of Object.entries(handlers)) {
+    const sub = name === 'query' ? 'queries/:fingerprint' : name
+    http.get(`/v1/projects/:pid/analytics/${sub}`, (c) => fn(c, c.req.param('pid')))
+    http.get(`/v1/instance/analytics/${sub}`, (c) => fn(c, null))
+  }
+
+  /** Alert channels with webhook names (ids that no longer exist are reported as missing). */
+  const channelsOut = (pid: string, email: string[], webhooks: string[]) => ({
+    email, webhooks: webhooks.map((id) => { const w = app.admin.hook(pid, id); return w ? { id, name: w.name, enabled: w.enabled } : { id, name: null, enabled: false, missing: true } }),
+  })
+
+  // ---------------------------------------------------------------------------------------------- settings
+  // TES-298: alert emails go through the project's email settings, so the hint describes those (not the instance transport).
+  const emailOf = (pid: string) => {
+    const e = app.email.deliveryStatus(pid)
+    return { delivers: e.ok || e.mode === 'sandbox', status: { mode: e.mode, ok: e.ok, provider: e.provider, inherited: e.inherited, sandbox: e.sandbox, message: e.message, hint: e.hint } }
+  }
+  /**
+   * The settings as a reader sees them. A dataset-scoped reader gets what the alerts route shows it: only the rules
+   * limited to one of its datasets, and no channels (alert email addresses, webhooks).
+   */
+  const settingsOut = (pid: string, scope: string[] | null = null) => {
+    const project = app.project(pid)
+    const scoped = <T extends { alerts?: AnalyticsSettings['alerts'] }>(s: T): T => {
+      if (!scope || !s.alerts) return s
+      return { ...s, alerts: { ...s.alerts, rules: (s.alerts.rules ?? []).filter((r) => r.dataset && scope.includes(r.dataset)), email: [], webhooks: [] } }
+    }
+    const mail = emailOf(pid)
+    const collector = col()
+    let storage = null
+    try { storage = collector.store().sizes(pid) } catch { /* unreadable file: report without sizes */ }
+    return {
+      settings: scoped(effectiveAnalytics(project.settings.analytics, limits())), stored: scoped(project.settings.analytics ?? {}), defaults: ANALYTICS_DEFAULTS,
+      // TES-485: what the instance allows (the Studio disables settings above it).
+      limits: { maxRetentionDays: limits().analytics.maxRetentionDays, maxIp: limits().maxIp, logParams: limits().analytics.logParams },
+      instance: { enabled: collector.opts.enabled, minuteDays: collector.opts.minuteDays, hourDays: collector.opts.hourDays, maxLogRate: collector.opts.maxLogRate, flushMs: collector.opts.flushMs,
+        minuteStatsHours: collector.opts.minuteStatsHours, alertMs: collector.opts.alertMs, emailDelivers: mail.delivers },
+      emailStatus: mail.status,
+      // WS-A: webhooks an alert can be sent to (names only; URLs and secrets stay on the webhooks routes).
+      webhooks: scope ? [] : app.admin.hooks(pid).map((w) => ({ id: w.id, name: w.name, enabled: w.enabled })),
+      storage,
+    }
+  }
+  http.get('/v1/projects/:pid/analytics/settings', (c) => {
+    const a = h.access(c, c.req.param('pid'))
+    h.need(a, 'analytics:read')
+    c.header('Cache-Control', 'no-store')
+    return c.json(settingsOut(a.projectId, a.datasets))
+  })
+  http.patch('/v1/projects/:pid/analytics/settings', async (c) => {
+    const a = h.access(c, c.req.param('pid'))
+    h.need(a, 'admin')
+    const b = await h.body<Record<string, unknown>>(c)
+    const patch = normalizeAnalyticsSettings(b.settings ?? b)
+    guardRetention(c, a.projectId, 'analytics', 'retentionDays', patch.retentionDays, effectiveAnalytics(app.project(a.projectId).settings.analytics, limits()).retentionDays) // TES-517 (B14)
+    checkAnalyticsLimits(patch, limits()) // TES-485: 400 logging_limit_exceeded
+    for (const id of patch.alerts?.webhooks ?? []) {
+      if (!app.admin.hook(a.projectId, id)) throw new SepareError(400, 'invalid_analytics_settings', `settings.analytics.alerts.webhooks: no webhook ${id} in this project`, { hint: 'List the project webhooks with GET /v1/projects/:id/hooks (MCP: call_api) and use their ids' })
+    }
+    const project = app.project(a.projectId)
+    const next = { ...(project.settings.analytics ?? {}), ...patch }
+    app.admin.updateProject(a.projectId, { settings: { analytics: next } })
+    col().invalidate(a.projectId)
+    app.activity.record({ action: 'analytics.settings_updated', projectId: a.projectId, actor: c.get('principal'), target: { type: 'project', id: a.projectId }, details: { fields: Object.keys(patch), ...(patch.alerts ? { alertRules: patch.alerts.rules?.length ?? 0 } : {}) } })
+    return c.json(settingsOut(a.projectId))
+  })
+
+  // ---------------------------------------------------------------------------------------------- alerts test (WS-A, TES-253)
+  http.post('/v1/projects/:pid/analytics/alerts/test', async (c) => {
+    const a = h.access(c, c.req.param('pid'))
+    h.need(a, 'admin')
+    const project = app.project(a.projectId)
+    const s = effectiveAnalytics(project.settings.analytics, limits())
+    if (!s.alerts.email.length && !s.alerts.webhooks.length) throw new SepareError(400, 'no_alert_channels', 'No alert channels are configured', { hint: 'Add email addresses or webhook ids to settings.analytics.alerts (PATCH …/analytics/settings), then test again' })
+    const result = await col().alerts.test(project)
+    app.activity.record({ action: 'analytics.alert_tested', projectId: a.projectId, actor: c.get('principal'), target: { type: 'project', id: a.projectId }, details: { email: result.email.length, webhooks: result.webhooks.length } })
+    const mail = emailOf(a.projectId)
+    return c.json({ ...result, emailDelivers: mail.delivers, emailStatus: mail.status })
+  })
+
+  registerAnalyticsRequests(http, app, h, reader) // TES-357
+  registerAnalyticsLive(http, app, h, reader) // TES-363
+
+  // ---------------------------------------------------------------------------------------------- erase (WS-A, TES-252)
+  http.delete('/v1/projects/:pid/analytics', (c) => {
+    const a = h.access(c, c.req.param('pid'))
+    h.need(a, 'admin')
+    const dryRun = h.bool(c.req.query('dryRun'))
+    const collector = col()
+    collector.flush() // buffered counters are written first, so the erase covers them too
+    const store = collector.store()
+    const before = store.sizes(a.projectId)
+    const rows = Object.values(before.rows).reduce((x, y) => x + y, 0)
+    if (dryRun) return c.json({ dryRun: true, projectId: a.projectId, rows: before.rows, total: rows, oldestRequest: before.oldestRequest })
+    if (c.req.query('confirm') !== a.projectId) {
+      throw new SepareError(400, 'confirmation_required', 'Pass ?confirm=<projectId> to erase this project\'s analytics', { hint: `Add ?confirm=${a.projectId}. Run with ?dryRun=1 first to see what would be erased; settings and alert rules are kept` })
+    }
+    store.purge(a.projectId)
+    app.activity.record({ action: 'analytics.erased', projectId: a.projectId, actor: c.get('principal'), target: { type: 'project', id: a.projectId }, details: { rows: before.rows, total: rows } })
+    return c.json({ erased: true, projectId: a.projectId, rows: before.rows, total: rows })
+  })
+}
+
+/** Stable CSV columns of a request export (the order of the request list). */
+const REQUEST_COLUMNS = ['id', 'time', 'project', 'dataset', 'method', 'route', 'path', 'query', 'status', 'ms', 'bytes', 'requestBytes', 'cache', 'source', 'origin', 'client', 'tag', 'types',
+  'actorKind', 'actor', 'actorLabel', 'tool', 'group', 'firewall.action', 'firewall.rule', 'ip', 'userAgent', 'referer', 'fingerprint', 'error', 'errorMessage', 'errorId', 'requestId']
+
+/** One level of nested objects as "a.b" columns; arrays joined with ", " (CSV only). */
+function flatten(row: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(row)) {
+    if (Array.isArray(v)) out[k] = v.every((x) => typeof x !== 'object' || x === null) ? v.join(', ') : JSON.stringify(v)
+    else if (v && typeof v === 'object') for (const [k2, v2] of Object.entries(v)) out[`${k}.${k2}`] = Array.isArray(v2) ? v2.join(', ') : v2
+    else out[k] = v
+  }
+  if ('firewall' in row && row.firewall === null) { out['firewall.action'] = null; out['firewall.rule'] = null; delete out.firewall }
+  return out
+}

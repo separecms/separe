@@ -1,0 +1,49 @@
+--- system
+You classify text for a content management workflow. Pick exactly one label from the allowed list. Answer only with the requested JSON.
+--- input
+<instruction>Which kind of site is this?</instruction>
+<labels>website, eshop</labels>
+<input>
+We sell shoes online
+</input>
+--- output schema
+{
+ "type": "object",
+ "properties": {
+  "label": {
+   "type": "string",
+   "enum": [
+    "website",
+    "eshop"
+   ]
+  },
+  "confidence": {
+   "type": "number"
+  }
+ },
+ "required": [
+  "label",
+  "confidence"
+ ],
+ "additionalProperties": false
+}
+=== ai.extract
+--- system
+You extract structured data for a content management workflow. Use only facts stated in the input; use null when a value is missing. Answer only with the requested JSON.
+--- input
+<input>
+ACME has 12 people
+</input>
+--- output schema
+{
+ "type": "object",
+ "properties": {
+  "company": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "company"
+ ],
+ "additionalProperties": false
+}

@@ -1,0 +1,294 @@
+// 0.54 (P, TES-448): the table view of a database. The title column stays on the left (icon, title, open as a page);
+// each property is a column that can be resized (per viewer), moved, hidden, sorted and filtered from its header.
+// Cells edit in place with the page editor's compact inputs (Cell.tsx). Keyboard: arrows move between cells, Enter
+// opens the page (title) or edits the cell, Space toggles a checkbox, Escape closes the editor. The table scrolls inside
+// its frame, so the page never scrolls sideways.
+// Sub-pages (`nested`, tree types): the rows are the page tree (the server nests and pages them, src/views/nest.ts); the
+// title cell indents per level with an expand arrow, ancestors shown only for a filter match are dimmed, and → / ← on a
+// title cell expand / collapse (← on a closed or leaf row goes to its parent).
+// TES-533: `selection`: a checkbox in each title cell (shown on hover, and always once a row is picked or on touch) and
+// "select all" in the title header; Shift-click selects a range, Space on a title cell and Ctrl/⌘+A select from the keyboard.
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { Link } from 'react-router'
+import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, ArrowUpNarrowWide, ChevronDown, ChevronRight, EyeOff, FileText, Filter, Loader2, Maximize2, Plus } from 'lucide-react'
+import { useProject } from '@/lib/project'
+import { storage } from '@/lib/hooks'
+import type { TypeDef, ViewRow } from '@/lib/types'
+import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { CellEditor, CellFrame, CellValue, ToggleCell, isToggle } from './Cell'
+import { Checkbox } from '@/components/ui/checkbox'
+import type { ViewField } from './fields'
+
+const TITLE_W = 280, COL_W = 180, MIN_W = 80, MAX_W = 640, NEST_INDENT = 16
+
+export interface TableProps {
+  typeDef: TypeDef
+  viewId: string
+  rows: ViewRow[]
+  columns: ViewField[]
+  loading: boolean
+  canEdit: boolean
+  hrefFor: (id: string) => string
+  onOpen: (id: string) => void
+  hasMore: boolean
+  loadingMore: boolean
+  onLoadMore: () => void
+  onCreate?: (title: string) => Promise<void>
+  /** Header actions: sort by a column, add a filter on it, hide it, move it. */
+  onSort: (field: string, dir: 'asc' | 'desc') => void
+  onFilter: (field: string) => void
+  onHide: (field: string) => void
+  onMove: (field: string, by: -1 | 1) => void
+  canSort: (f: ViewField) => boolean
+  /** TES-522 (0.77): false shows the column headers without their menus (a linked view in a page reads, it does not change the view). */
+  headerMenus?: boolean
+  /** Sub-pages: the rows carry depth, children and expanded; onToggle expands (true) or collapses (false) a row. */
+  nested?: boolean
+  onToggle?: (id: string, expanded: boolean) => void
+  /** New rows are loading (an expand or collapse): the old ones stay, dimmed. */
+  busy?: boolean
+  /** TES-533: rows can be picked for bulk actions. */
+  selection?: { picked: Set<string>; toggle: (id: string, range?: boolean) => void; selectAll: () => void; clear: () => void }
+}
+
+export function TableView(props: TableProps) {
+  const { rows, columns, typeDef, canEdit } = props
+  const p = useProject()
+  const widthKey = `pages.widths.${p.pid}.${p.ds}.${typeDef.name}.${props.viewId}`
+  const [widths, setWidths] = useState<Record<string, number>>(() => storage.get(widthKey, {}))
+  useEffect(() => setWidths(storage.get(widthKey, {})), [widthKey])
+  const setWidth = (id: string, w: number) => setWidths((cur) => { const next = { ...cur, [id]: w }; storage.set(widthKey, next); return next })
+  const widthOf = (id: string) => widths[id] ?? (id === '__title' ? TITLE_W : COL_W)
+
+  // Values changed here, shown until the rows are read again.
+  const [local, setLocal] = useState<Record<string, unknown>>({})
+  const rowsStamp = useMemo(() => rows.map((r) => `${r._id}@${r._updatedAt ?? ''}`).join(','), [rows])
+  useEffect(() => setLocal({}), [rowsStamp])
+  const valueOf = (r: ViewRow, c: ViewField) => { const k = `${r._id}:${c.id}`; return k in local ? local[k] : r.values[c.id] ?? r.values[Object.keys(r.values).find((x) => x.toLowerCase() === c.id.toLowerCase()) ?? c.id] }
+
+  const [active, setActive] = useState<{ r: number; c: number }>({ r: 0, c: 0 })
+  const [editing, setEditing] = useState<string | null>(null)
+  const tableRef = useRef<HTMLTableElement>(null)
+  const focusCell = (r: number, c: number) => {
+    const rr = Math.max(0, Math.min(rows.length - 1, r)), cc = Math.max(0, Math.min(columns.length, c))
+    setActive({ r: rr, c: cc })
+    const at = () => tableRef.current?.querySelector<HTMLElement>(`[data-cell="${rr}:${cc}"]`)
+    const el = at()
+    if (el) el.focus()
+    else requestAnimationFrame(() => at()?.focus())
+  }
+  const editable = (c: ViewField) => canEdit && c.editable
+  const startEdit = (r: ViewRow, c: ViewField) => { if (editable(c) && !isToggle(c)) setEditing(`${r._id}:${c.id}`) }
+  const onKey = (e: KeyboardEvent<HTMLElement>, ri: number, ci: number) => {
+    // Keys from the cell's editor (a portal, so React bubbles them here) are not grid keys.
+    if (editing || !e.currentTarget.contains(e.target as Node) || (e.target as HTMLElement).closest('input,textarea,[role=dialog]')) return
+    const row = rows[ri]
+    // Sub-pages: → expands and ← collapses on the title cell; ← on a closed row goes to its parent.
+    if (props.nested && ci === 0 && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+      const kids = (row.children ?? 0) > 0
+      if (e.key === 'ArrowRight' && kids && !row.expanded) { e.preventDefault(); props.onToggle?.(row._id, true); return }
+      if (e.key === 'ArrowLeft' && kids && row.expanded) { e.preventDefault(); props.onToggle?.(row._id, false); return }
+      if (e.key === 'ArrowLeft' && row.parent) { e.preventDefault(); focusCell(rows.findIndex((x) => x._id === row.parent), 0); return }
+    }
+    const sel = props.selection
+    if (sel && e.key.toLowerCase() === 'a' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sel.selectAll(); return }
+    if (sel && ci === 0 && e.key === ' ') { e.preventDefault(); sel.toggle(row._id, e.shiftKey); return }
+    switch (e.key) {
+      case 'ArrowDown': e.preventDefault(); focusCell(ri + 1, ci); break
+      case 'ArrowUp': e.preventDefault(); focusCell(ri - 1, ci); break
+      case 'ArrowRight': e.preventDefault(); focusCell(ri, ci + 1); break
+      case 'ArrowLeft': e.preventDefault(); focusCell(ri, ci - 1); break
+      case 'Home': e.preventDefault(); focusCell(ri, 0); break
+      case 'End': e.preventDefault(); focusCell(ri, columns.length); break
+      case 'Enter': case 'F2':
+        e.preventDefault()
+        if (ci === 0) props.onOpen(row._id)
+        else startEdit(row, columns[ci - 1])
+        break
+      case ' ': {
+        const c = columns[ci - 1]
+        if (c && isToggle(c) && editable(c)) { e.preventDefault(); (e.currentTarget.querySelector('[data-testid=cell-toggle]') as HTMLElement | null)?.click() }
+        break
+      }
+    }
+  }
+
+  const sel = props.selection
+  const pickedHere = sel ? rows.filter((r) => sel.picked.has(r._id)).length : 0
+  const totalW = widthOf('__title') + columns.reduce((s, c) => s + widthOf(c.id), 0) + 48
+  return (
+    <div className="min-h-0 flex-1 overflow-auto overscroll-x-contain" data-testid="view-table-frame">
+      <table ref={tableRef} role={props.nested ? 'treegrid' : 'grid'} aria-label="Pages" aria-rowcount={rows.length + 1} aria-busy={props.busy || undefined} data-nested={props.nested || undefined}
+        className={cn('table-fixed border-separate border-spacing-0 text-sm transition-opacity', props.busy && 'opacity-70')} style={{ width: totalW, minWidth: '100%' }} data-testid="view-table">
+        <colgroup>
+          <col style={{ width: widthOf('__title') }} />
+          {columns.map((c) => <col key={c.id} style={{ width: widthOf(c.id) }} />)}
+          <col />
+        </colgroup>
+        <thead className="sticky top-0 z-20 bg-background">
+          <tr>
+            <th scope="col" className="sticky left-0 z-10 h-9 border-b bg-background px-2 text-left font-normal text-muted-foreground">
+              <div className="flex items-center gap-1.5">
+                {sel && <Checkbox aria-label="Select all rows" data-testid="select-all" disabled={!rows.length}
+                  checked={rows.length > 0 && pickedHere === rows.length ? true : pickedHere ? 'indeterminate' : false} onCheckedChange={(v) => (v === true ? sel.selectAll() : sel.clear())} />}
+                <FileText className="size-3.5" />Title
+              </div>
+              <Resizer label="Title" value={widthOf('__title')} onChange={(w) => setWidth('__title', w)} />
+            </th>
+            {columns.map((c, i) => (
+              <th key={c.id} scope="col" className="relative h-9 border-b border-l bg-background p-0 text-left font-normal text-muted-foreground" data-testid="view-column" data-field={c.id}>
+                {props.headerMenus === false ? <div className="flex h-9 min-w-0 items-center gap-1.5 px-2"><c.icon className="size-3.5 shrink-0" /><span className="truncate">{c.label}</span></div> : <DropdownMenu>
+                  <DropdownMenuTrigger className="flex h-9 w-full min-w-0 items-center gap-1.5 px-2 outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset" aria-label={`${c.label} column`}>
+                    <c.icon className="size-3.5 shrink-0" /><span className="truncate">{c.label}</span>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-52">
+                    {props.canSort(c) && <>
+                      <DropdownMenuItem onSelect={() => props.onSort(c.id, 'asc')}><ArrowUpNarrowWide />Sort ascending</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => props.onSort(c.id, 'desc')}><ArrowDownWideNarrow />Sort descending</DropdownMenuItem>
+                    </>}
+                    {c.ops.length > 0 && <DropdownMenuItem onSelect={() => props.onFilter(c.id)}><Filter />Filter</DropdownMenuItem>}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem disabled={i === 0} onSelect={() => props.onMove(c.id, -1)}><ArrowLeft />Move left</DropdownMenuItem>
+                    <DropdownMenuItem disabled={i === columns.length - 1} onSelect={() => props.onMove(c.id, 1)}><ArrowRight />Move right</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => props.onHide(c.id)}><EyeOff />Hide</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>}
+                <Resizer label={c.label} value={widthOf(c.id)} onChange={(w) => setWidth(c.id, w)} />
+              </th>
+            ))}
+            <th className="h-9 border-b" aria-hidden />
+          </tr>
+        </thead>
+        <tbody>
+          {props.loading && !rows.length && Array.from({ length: 5 }, (_, i) => (
+            <tr key={`s${i}`} aria-hidden>
+              <td className="sticky left-0 border-b bg-background px-2 py-2"><Skeleton className="h-4" style={{ width: `${50 + ((i * 23) % 40)}%` }} /></td>
+              {columns.map((c) => <td key={c.id} className="border-b border-l px-2"><Skeleton className="h-4 w-2/3" /></td>)}
+              <td className="border-b" />
+            </tr>
+          ))}
+          {rows.map((r, ri) => { const isPicked = !!sel?.picked.has(r._id); return (
+            <tr key={r._id} className="group/row" data-selected={isPicked || undefined} aria-selected={sel ? isPicked : undefined} data-testid="view-row" data-id={r._id} data-depth={props.nested ? r.depth ?? 0 : undefined} data-context={r.context || undefined}
+              aria-level={props.nested ? (r.depth ?? 0) + 1 : undefined} aria-expanded={props.nested && (r.children ?? 0) > 0 ? !!r.expanded : undefined}>
+              <td role="gridcell" tabIndex={active.r === ri && active.c === 0 ? 0 : -1} data-cell={`${ri}:0`} onKeyDown={(e) => onKey(e, ri, 0)} onFocus={() => setActive({ r: ri, c: 0 })}
+                className={cn('sticky left-0 z-10 border-b bg-background p-0 outline-none group-hover/row:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset', isPicked && 'bg-accent')} data-testid="view-title-cell">
+                <div className={cn('flex h-9 min-w-0 items-center gap-1.5 px-2', r.context && 'text-muted-foreground')} style={props.nested ? { paddingLeft: 4 + (r.depth ?? 0) * NEST_INDENT } : undefined}
+                  title={r.context ? 'Shown because a sub-page matches the filter' : undefined}>
+                  {sel && <Checkbox checked={isPicked} tabIndex={-1} aria-label={`Select ${r.title || 'Untitled'}`} data-testid="select-row"
+                    className={cn('shrink-0', !pickedHere && 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100')}
+                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); sel.toggle(r._id, e.shiftKey) }} onMouseDown={(e) => { if (e.shiftKey) e.preventDefault() }} />}
+                  {props.nested && ((r.children ?? 0) > 0
+                    ? <button type="button" tabIndex={-1} onClick={() => props.onToggle?.(r._id, !r.expanded)} aria-label={`${r.expanded ? 'Collapse' : 'Expand'} ${r.title || 'page'}`} data-testid="view-row-toggle"
+                        className="-mr-0.5 flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground outline-none hover:bg-accent hover:text-foreground pointer-coarse:size-8">
+                        {r.expanded ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                      </button>
+                    : <span className="-mr-0.5 w-5 shrink-0 pointer-coarse:w-8" aria-hidden />)}
+                  {r.icon ? <span className="w-5 shrink-0 text-center text-[15px] leading-none" aria-hidden>{r.icon}</span> : <FileText className="mx-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
+                  <Link to={props.hrefFor(r._id)} tabIndex={-1} className={cn('min-w-0 flex-1 truncate font-medium underline-offset-2 hover:underline', r.context && 'font-normal')}>{r.title || <span className="font-normal text-muted-foreground italic">Untitled</span>}</Link>
+                  <Button variant="outline" size="xs" asChild className="h-6 shrink-0 px-1.5 text-xs opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden">
+                    <Link to={props.hrefFor(r._id)} tabIndex={-1} aria-label={`Open ${r.title || 'page'}`}><Maximize2 className="size-3" />Open</Link>
+                  </Button>
+                </div>
+              </td>
+              {columns.map((c, ci) => {
+                const key = `${r._id}:${c.id}`
+                const v = valueOf(r, c)
+                const open = editing === key
+                const canCell = editable(c)
+                return (
+                  <td key={c.id} role="gridcell" tabIndex={active.r === ri && active.c === ci + 1 ? 0 : -1} data-cell={`${ri}:${ci + 1}`} data-field={c.id} data-editable={canCell || undefined}
+                    aria-readonly={!canCell || undefined} onKeyDown={(e) => onKey(e, ri, ci + 1)} onFocus={() => setActive({ r: ri, c: ci + 1 })}
+                    onClick={(e) => { if (!e.currentTarget.contains(e.target as Node) || (e.target as HTMLElement).closest('a,button,[role=checkbox]')) return; setActive({ r: ri, c: ci + 1 }); startEdit(r, c) }}
+                    className={cn('border-b border-l p-0 outline-none group-hover/row:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset', open && 'ring-2 ring-ring/60 ring-inset', isPicked && 'bg-accent/60')} data-testid="view-cell">
+                    {isToggle(c)
+                      ? <CellFrame editable={canCell}><ToggleCell vf={c} row={r} typeDef={typeDef} value={v} canEdit={canCell} onCommitted={(x) => setLocal((cur) => ({ ...cur, [key]: x }))} /></CellFrame>
+                      : (
+                        <Popover open={open} onOpenChange={(o) => { if (!o) setEditing(null) }}>
+                          <PopoverAnchor asChild><div className="h-full"><CellFrame editable={canCell}><CellValue vf={c} value={v} /></CellFrame></div></PopoverAnchor>
+                          {open && (
+                            <PopoverContent align="start" side="bottom" sideOffset={-36} className="w-80 max-w-[calc(100vw-2rem)] p-1" data-testid="cell-editor" onOpenAutoFocus={(e) => e.preventDefault()}
+                              onCloseAutoFocus={(e) => { e.preventDefault(); focusCell(ri, ci + 1) }}
+                              onKeyDown={(e) => {
+                                // Enter in a one-line input commits and closes, as in a spreadsheet (pickers handle their own Enter).
+                                const t = e.target as HTMLElement
+                                if (e.key === 'Enter' && !e.shiftKey && t.tagName === 'INPUT' && !t.closest('[cmdk-root]')) setTimeout(() => setEditing(null), 0)
+                              }}>
+                              <CellEditor vf={c} row={r} typeDef={typeDef} onCommitted={(x) => setLocal((cur) => ({ ...cur, [key]: x }))} onClose={() => setEditing(null)} />
+                            </PopoverContent>
+                          )}
+                        </Popover>
+                      )}
+                  </td>
+                )
+              })}
+              <td className={cn('border-b group-hover/row:bg-muted/50', isPicked && 'bg-accent/60')} />
+            </tr>
+          ) })}
+          {/* No rows: the message first, then the new row under it. */}
+          {!props.loading && rows.length === 0 && (
+            <tr><td colSpan={columns.length + 2} className="border-b p-0"><p className="sticky left-0 w-fit px-4 py-6 text-sm text-muted-foreground" data-testid="view-empty">No pages match this view.</p></td></tr>
+          )}
+          {props.onCreate && <NewRow colSpan={columns.length + 2} onCreate={props.onCreate} />}
+        </tbody>
+      </table>
+      {props.hasMore && (
+        <div className="sticky left-0 p-2">
+          <Button variant="ghost" size="sm" onClick={props.onLoadMore} disabled={props.loadingMore} data-testid="view-load-more">{props.loadingMore && <Loader2 className="animate-spin" />}Load more</Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function NewRow({ colSpan, onCreate }: { colSpan: number; onCreate: (title: string) => Promise<void> }) {
+  const [value, setValue] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const submit = async () => {
+    if (value === null || busy) return
+    setBusy(true)
+    try { await onCreate(value); setValue('') } finally { setBusy(false) }
+  }
+  return (
+    <tr>
+      <td colSpan={colSpan} className="sticky left-0 border-b bg-background p-0">
+        {value === null ? (
+          <button type="button" onClick={() => setValue('')} className="flex h-9 w-full items-center gap-1.5 px-2 text-left text-sm text-muted-foreground outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset" data-testid="view-new-row">
+            <Plus className="size-4" />New page
+          </button>
+        ) : (
+          <div className="flex h-9 max-w-md items-center gap-1.5 px-2">
+            {busy ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" /> : <Plus className="size-4 shrink-0 text-muted-foreground" />}
+            <Input autoFocus value={value} disabled={busy} placeholder="Title of the new page" aria-label="Title of the new page" className="h-7" data-testid="view-new-title"
+              onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit() } if (e.key === 'Escape') setValue(null) }}
+              onBlur={() => { if (!value?.trim() && !busy) setValue(null) }} />
+          </div>
+        )}
+      </td>
+    </tr>
+  )
+}
+
+/** Drag (or ←/→ when focused) to resize a column; widths are kept per viewer and view. */
+function Resizer({ label, value, onChange }: { label: string; value: number; onChange: (w: number) => void }) {
+  const clamp = (v: number) => Math.round(Math.min(MAX_W, Math.max(MIN_W, v)))
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    e.preventDefault(); e.stopPropagation()
+    const start = e.clientX
+    const el = e.currentTarget
+    el.setPointerCapture(e.pointerId)
+    const move = (ev: PointerEvent) => onChange(clamp(value + ev.clientX - start))
+    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up) }
+    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up)
+  }
+  return (
+    <div role="separator" aria-orientation="vertical" aria-label={`Resize ${label}`} aria-valuenow={value} aria-valuemin={MIN_W} aria-valuemax={MAX_W} tabIndex={0} data-testid="column-resizer"
+      onPointerDown={onPointerDown} onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); onChange(clamp(value + (e.key === 'ArrowLeft' ? -16 : 16))) } }}
+      className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-1 after:right-[3px] after:w-0.5 after:rounded after:transition-colors hover:after:bg-ring focus-visible:after:bg-ring" />
+  )
+}

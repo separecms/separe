@@ -1,0 +1,12 @@
+subject: Security notice: Two-factor authentication turned on
+tag: security-notice
+to: a@example.com
+
+Two-factor authentication turned on
+
+This change was made to your Separe account.
+
+If this was not you, reset your password and contact your administrator.
+
+--
+You receive security notices about sign-ins and changes to your account. They cannot be turned off.

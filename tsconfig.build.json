@@ -1,0 +1,14 @@
+{
+  "//": "scripts/pack.mjs: compiles the server (src/) and the client CLI (sdk/cli/) to JavaScript for the npm packages. Node strips types only outside node_modules, so the packages ship JS. tsc --outDir is set by the script.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": ".",
+    "rewriteRelativeImportExtensions": true,
+    "target": "ESNext",
+    "noEmitOnError": true,
+    "declaration": false,
+    "sourceMap": false
+  },
+  "include": ["src/**/*.ts", "sdk/cli/**/*.ts"]
+}
