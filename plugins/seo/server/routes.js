@@ -76,26 +76,26 @@ export function routes(router, api) {
     return r.notModified ?? c.json(r.result)
   }))
 
-  router.get('/:pid/analyze', handle((c) => {
+  router.get('/:pid/analyze', handle(async (c) => {
     const ctx = api.context(c)
     const q = c.req.query()
     if (!q.id) throw new SeoError(400, 'bad_request', 'Pass ?id=<document id>')
-    return c.json(analyzeDocument(ctx, { id: q.id, locale: q.locale, site: q.site }))
+    return c.json(await analyzeDocument(ctx, { id: q.id, locale: q.locale, site: q.site }))
   }))
-  router.get('/:pid/context', handle((c) => {
+  router.get('/:pid/context', handle(async (c) => {
     const ctx = api.context(c)
     const q = c.req.query()
     if (!q.id) throw new SeoError(400, 'bad_request', 'Pass ?id=<document id>')
-    return c.json(panelContext(ctx, { id: q.id, locale: q.locale, site: q.site }))
+    return c.json(await panelContext(ctx, { id: q.id, locale: q.locale, site: q.site }))
   }))
   router.get('/:pid/keyphrases', handle((c) => {
     const ctx = api.context(c)
     return c.json({ keyphrases: keyphrases(ctx, resolveSettings(ctx.options).seoField, appliesOf(ctx).applies) })
   }))
-  router.get('/:pid/audit', handle((c) => {
+  router.get('/:pid/audit', handle(async (c) => {
     const ctx = api.context(c)
     const q = c.req.query()
-    return c.json(auditSite(ctx, { type: q.type, site: q.site, lang: q.lang || undefined, limit: num(q.limit, 200) }))
+    return c.json(await auditSite(ctx, { type: q.type, site: q.site, lang: q.lang || undefined, limit: num(q.limit, 200) }))
   }))
   router.get('/:pid/sitemap/check', handle((c) => {
     const ctx = api.context(c)
