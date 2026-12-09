@@ -66,7 +66,7 @@ export function useViewBody(s: ViewState, list: ListWhere, shown: ShownLayout) {
   const isBoard = draft?.kind === 'board'
   /** The columns the view shows (a board leaves out its group); `columns` as fields. */
   const shownIds = draft && view ? columnsOf(draft, typeDef) : []
-  const columns = useMemo(() => shownIds.filter((c) => !(isBoard && c === draft?.groupBy)).map((c) => fieldById(fields, c)), [JSON.stringify(shownIds), fields, isBoard, draft?.groupBy]) // eslint-disable-line react-hooks/exhaustive-deps
+  const columns = useMemo(() => shownIds.filter((c) => !(isBoard && c === draft?.groupBy)).map((c) => fieldById(fields, c, typeDef)), [JSON.stringify(shownIds), fields, isBoard, draft?.groupBy, typeDef]) // eslint-disable-line react-hooks/exhaustive-deps
   const error = rowsQ.error && !rowsQ.isFetchNextPageError ? rowsQ.error : null
   const invalid = rowsQ.error instanceof ApiError && rowsQ.error.code === 'view_invalid'
   return { rowsQ, rows, first, columns, shownIds, nested, toggleRow, error, invalid, nav, setNav, tz, today, range }

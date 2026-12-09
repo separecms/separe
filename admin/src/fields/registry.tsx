@@ -155,6 +155,8 @@ function ArrayDispatch(p: WidgetProps) {
 
 const choiceTitle = (field: FieldDef, v: unknown) => normalizeChoices(field as any).find((c) => c.value === v)?.title ?? String(v)
 const selectSummary = (v: any, field: FieldDef) => (Array.isArray(v) ? v.map((x) => choiceTitle(field, x)).join(', ') : choiceTitle(field, v))
+/** TES-742: a list of plain values (strings, numbers) reads as the values, "a, b, c"; other lists as a count. */
+const simpleList = (v: unknown): string | null => (Array.isArray(v) && v.length && v.every((x) => typeof x === 'string' || typeof x === 'number') ? v.join(', ') : null)
 const count = (noun: string) => (v: any) => (Array.isArray(v) && v.length ? `${v.length} ${noun}${v.length === 1 ? '' : 's'}` : '')
 
 // ---------------------------------------------------------------- core types
@@ -176,7 +178,7 @@ const core: FieldTypeEntry[] = [
   { type: 'image', Input: ImageInput, Summary: (v) => v?.alt ?? (v?.asset ? 'Image' : '') },
   { type: 'file', Input: FileInput, Summary: (v) => (v?.asset ? 'File' : '') },
   { type: 'object', Input: ObjectInput },
-  { type: 'array', Input: ArrayDispatch, Summary: (v, f) => (isImageGrid(f) ? count('image')(v) : isPortableText(f) ? count('block')(v) : isCountryArray(f) && Array.isArray(v) ? v.join(', ') : count('item')(v)) },
+  { type: 'array', Input: ArrayDispatch, Summary: (v, f) => (isImageGrid(f) ? count('image')(v) : isPortableText(f) ? count('block')(v) : isCountryArray(f) && Array.isArray(v) ? v.join(', ') : simpleList(v) ?? count('item')(v)) },
   { type: 'geopoint', Input: lazyInput('geopoint'), Summary: (v) => v?.address ?? (typeof v?.lat === 'number' ? `${v.lat.toFixed(4)}, ${v.lng?.toFixed(4)}` : summarizeGeometry(v)) }, // TES-385: GeoJSON shapes
   { type: 'country', Input: CountryInput, Summary: (v) => (typeof v === 'string' ? countryName(v, typeof navigator !== 'undefined' ? navigator.language : 'en') || v : '') }, // TES-445
   { type: 'json', Input: JsonInput, Summary: (v) => JSON.stringify(v).slice(0, 80) },
