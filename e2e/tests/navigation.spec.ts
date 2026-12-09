@@ -11,7 +11,7 @@ const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 1024
 const LAST_PROJECT = 'separe.lastProject'
 const MODULES = ['automations', 'firewall', 'translation', 'analytics'] as const
 const ON_BY_DEFAULT = ['ai', 'forms'] as const // 0.54: modules too, but on until an admin turns them off
-const SECTIONS = ['General', 'Websites', 'Languages & URLs', 'Structure', 'Media', 'Feeds', 'AI', 'Members', 'API', 'Email', 'Modules & plugins', 'Data', 'Data retention', 'Client details', 'Firewall'] // TES-700: Client details (the e2e server has every module on); TES-517: thirteen (B14: Data retention); no Maps (in Media), no Activity (a tab of Activity), no entry per plugin; // 0.32: Traffic became Analytics (Developer) and Firewall; 0.34: Activity (retention and archive); 0.37: AI (TES-374); 0.40: Maps (TES-385)
+const SECTIONS = ['General', 'Websites', 'Languages & URLs', 'Structure', 'Media', 'Feeds', 'AI', 'Members', 'Preview links', 'API', 'Email', 'Modules & plugins', 'Data', 'Data retention', 'Client details', 'Firewall'] // TES-700: Client details (the e2e server has every module on); TES-517: thirteen (B14: Data retention); no Maps (in Media), no Activity (a tab of Activity), no entry per plugin; // 0.32: Traffic became Analytics (Developer) and Firewall; 0.34: Activity (retention and archive); 0.37: AI (TES-374); 0.40: Maps (TES-385)
 
 /** /v1/auth/me answers with only the demo project, plus `extra` projects (so other specs' projects do not count). */
 async function meWithProjects(page: Page, extra: { id: string; name: string }[] = []) {
