@@ -73,6 +73,11 @@ export interface SidebarHeadingProps {
   icon: LucideIcon
   /** the area's name ("Server admin", "Organization settings") */ title: string
   /** one line under the name */ subtitle?: ReactNode
+  /**
+   * The thing the area belongs to (an organization's name). With it the order is: the way back, the area's name as a
+   * small label, then this as the heading.
+   */
+  name?: string
   /** the collapsed icon's tooltip */ hint?: string
   /** the way back, under the subtitle */ back: { to: string; label: string; testId?: string }
   /** a small menu at the end of the back link's row (under the back arrow when collapsed) */ menu?: ReactNode
@@ -80,7 +85,7 @@ export interface SidebarHeadingProps {
 }
 
 /** Where you are and the way back, at the top of the sidebar. */
-export function SidebarHeading({ icon: Icon, title, subtitle, hint, back, menu, collapsed = false, onNavigate, testId }: SidebarHeadingProps) {
+export function SidebarHeading({ icon: Icon, title, subtitle, name, hint, back, menu, collapsed = false, onNavigate, testId }: SidebarHeadingProps) {
   const backLink = (width: string) => (
     <Link to={back.to} onClick={onNavigate} aria-label={`Back to ${back.label}`} title={`Back to ${back.label}`} className={cn(sidebarLinkClass(false), 'h-7 gap-2 px-2.5 text-[13px] font-normal', width)} data-testid={back.testId}>
       <ArrowLeft className="size-3.5 shrink-0" /><span className="min-w-0 truncate">{back.label}</span>
@@ -92,6 +97,17 @@ export function SidebarHeading({ icon: Icon, title, subtitle, hint, back, menu, 
         <Tooltip><TooltipTrigger asChild><span className="flex size-8 items-center justify-center text-muted-foreground" tabIndex={0} aria-label={title}><Icon className="size-4" /></span></TooltipTrigger><TooltipContent side="right">{hint ?? title}</TooltipContent></Tooltip>
         <Tooltip><TooltipTrigger asChild><Link to={back.to} onClick={onNavigate} aria-label={`Back to ${back.label}`} className={cn(sidebarLinkClass(false), 'size-8 justify-center')}><ArrowLeft className="size-4" /></Link></TooltipTrigger><TooltipContent side="right">Back to {back.label}</TooltipContent></Tooltip>
         {menu}
+      </div>
+    )
+  }
+  if (name) {
+    return (
+      <div className="space-y-2.5 border-b px-2.5 py-3" data-testid={testId}>
+        {backLink('w-full')}
+        <div className="space-y-0.5 px-2.5">
+          <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"><Icon className="size-3.5 shrink-0" aria-hidden /><span className="min-w-0 truncate">{title}</span></p>
+          <p className="truncate text-sm font-semibold" title={name} data-testid={testId && `${testId}-name`}>{name}</p>
+        </div>
       </div>
     )
   }

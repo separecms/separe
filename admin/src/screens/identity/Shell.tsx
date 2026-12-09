@@ -1,6 +1,7 @@
 // Instance-level page shell (an organization's home and settings, All organizations, Server admin, Help, Account): the
 // top bar. 2026-11-22 (studio-nav-levels): two levels, never mixed. Left, the organization: the logo, the organization
-// switcher, Projects and Settings (the organization's settings; every member has some, administrators edit). Right,
+// switcher, Projects (a menu: All projects and the organization's projects) and Settings (the organization's settings;
+// every member has some, administrators edit). Right,
 // after the tools (⌘K, theme): Help as an icon and, for the superadmin, Server admin (an outline button with a shield,
 // set apart by a rule) for the administration of the whole server; the project bar has the same right-hand group.
 // Below lg the links move into the navigation sheet under "This organization" and "Server".
@@ -18,6 +19,7 @@ import { ThemeToggle } from '@/components/app/theme'
 import { UserMenu } from '@/components/app/UserMenu'
 import { SkipLink } from '@/components/app/SkipLink'
 import { OrgSwitcher } from '@/components/app/OrgSwitcher'
+import { ProjectsMenu } from '@/components/app/ProjectsMenu'
 import { HelpButton, SERVER_ADMIN_LABEL, ServerAdminButton, ServerSheetGroup, SheetGroup, SheetLink, isServerAdminPath } from '@/components/app/ServerNav'
 import { orgSettingsPath, showOrgSwitcher, useCurrentOrg, useSingleOrganization } from '@/lib/organizations'
 import { cn } from '@/lib/utils'
@@ -68,6 +70,8 @@ export function InstanceShell({ children, bare, wide, orgId, sidebar, sheetNav }
         <nav aria-label="Organization" className="hidden min-w-0 items-center gap-0.5 lg:flex">
           {links.map((l) => {
             const on = l.match(loc.pathname)
+            // Projects is a menu: All projects (the home) and the current organization's projects.
+            if (l.testId === 'org-nav-projects') return <ProjectsMenu key={l.testId} orgId={orgId} active={on} title={l.title} />
             return (
               <Link key={l.testId} to={l.to} title={l.title} aria-current={on ? 'page' : undefined} data-testid={l.testId}
                 className={cn('inline-flex h-8 shrink-0 items-center rounded-md px-2.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
