@@ -1,7 +1,7 @@
 // TES-486: Submissions as a work queue: who works on a submission (assignee), when to look at it again (follow-up date)
 // and internal notes. The server keeps them in `_submission` like the status (PATCH …/submissions, …/notes).
 import { useState } from 'react'
-import { CalendarClock, Check, ChevronsUpDown, Loader2, StickyNote, Trash2, UserRound, X } from 'lucide-react'
+import { CalendarClock, Check, ChevronsUpDown, Loader2, StickyNote, Trash2, UserRound, Workflow, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { useAuth } from '@/lib/auth'
 import type { SubmissionNote } from '@/lib/forms'
@@ -123,8 +123,12 @@ export function SubmissionNotes({ notes, canEdit, onAdd, onDelete }: { notes: Su
         {notes.map((n) => (
           <li key={n._key} className="group rounded-lg border bg-card p-3 text-sm" data-testid="submission-note">
             <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
-              <Avatar id={n.by} name={name(n.by) || n.by} className="size-5 text-[9px]" />
-              <span className="font-medium text-foreground">{name(n.by) || n.by}</span>
+              {n.automation
+                // TES-742: a note an automation wrote names the automation (its run-as credential is nobody's name).
+                ? <><span className="inline-flex size-5 items-center justify-center rounded-full bg-muted" aria-hidden><Workflow className="size-3" /></span>
+                  <span className="font-medium text-foreground" data-testid="submission-note-automation">Automation “{n.automation.title}”</span></>
+                : <><Avatar id={n.by} name={name(n.by) || n.by} className="size-5 text-[9px]" />
+                  <span className="font-medium text-foreground">{name(n.by) || n.by}</span></>}
               <TimeAgo date={n.at} />
               {canEdit && (n.by === me?.user.id || p.can('admin')) && (
                 <Button variant="ghost" size="icon-xs" className="ml-auto opacity-60 group-hover:opacity-100 focus-visible:opacity-100" aria-label="Delete note" onClick={() => onDelete(n._key)}><Trash2 /></Button>

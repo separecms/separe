@@ -226,7 +226,7 @@ function notifyAssignee(app: App, ctx: Ctx, t: TypeDef, to: { id: string; email:
 }
 
 /** TES-486: add an internal note to a submission (never sent to the submitter; erased with the submission). */
-export function addSubmissionNote(app: App, ctx: Ctx, type: string, id: string, text: unknown, opts: { key?: string; dryRun?: boolean } = {}) {
+export function addSubmissionNote(app: App, ctx: Ctx, type: string, id: string, text: unknown, opts: { key?: string; dryRun?: boolean; automation?: { id: string; title: string } } = {}) {
   submissionType(app, ctx, type, true)
   if (typeof text !== 'string' || !text.trim()) throw badRequest('text must be the note (1 to 4000 characters)')
   if (text.length > NOTE_LIMITS.text) throw new SepareError(422, 'note_too_long', `A note has at most ${NOTE_LIMITS.text} characters`, { hint: 'Split it into several notes' })
@@ -238,7 +238,8 @@ export function addSubmissionNote(app: App, ctx: Ctx, type: string, id: string, 
   const same = opts.key ? notes.find((n) => n?._key === opts.key) : undefined
   if (same) return { note: same, transactionId: null, replayed: true }
   if (notes.length >= NOTE_LIMITS.notes) throw new SepareError(422, 'too_many_notes', `A submission keeps at most ${NOTE_LIMITS.notes} notes`, { hint: 'Delete old notes first' })
-  const note = { _key: opts.key ?? crypto.randomUUID().slice(0, 12), text: text.trim(), by: personOf(ctx.access) ?? ctx.access.author, at: nowIso() }
+  // TES-742: a note an automation writes names it (`by` is then its run-as credential, which is nobody's name).
+  const note = { _key: opts.key ?? crypto.randomUUID().slice(0, 12), text: text.trim(), by: personOf(ctx.access) ?? ctx.access.author, at: nowIso(), ...(opts.automation ? { automation: opts.automation } : {}) }
   if (opts.dryRun) return { note, transactionId: null, dryRun: true }
   const txId = commitPrivate(app, ctx, [{ ...d, _submission: { ...m, notes: [...notes, note] } }], 'note')
   return { note, transactionId: txId }

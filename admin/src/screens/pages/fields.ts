@@ -131,11 +131,16 @@ export function fieldsForLayouts(t: TypeDef, fields: ViewField[]) {
   return { dates, calendarDates, geos, numbers, chartable, recordFields }
 }
 
-/** A view field by id. Unknown ids (a removed field) give a stub. */
-export function fieldById(fields: ViewField[], id: string): ViewField {
+/**
+ * A view field by id. Unknown ids (a removed field) give a stub. TES-742: with the type, a field the menus leave out
+ * (a hidden one, such as the built-in primary item `primaryCategory`) keeps its schema field, so its cells show the value
+ * as the property does (a reference's title), not its JSON.
+ */
+export function fieldById(fields: ViewField[], id: string, t?: TypeDef): ViewField {
   const f = fields.find((x) => x.id === id)
   if (f) return f
-  return { id, label: id, icon: CircleDot, builder: { path: id, label: id, kind: 'other', top: true }, ops: ['defined', '!defined'], column: true, sortable: false, groupable: false, editable: false }
+  const field = t?.fields.find((x) => x.name === id)
+  return { id, label: field ? fieldTitle(field) : id, icon: CircleDot, builder: { path: id, label: id, kind: 'other', top: true }, ops: ['defined', '!defined'], ...(field ? { field } : {}), column: true, sortable: false, groupable: false, editable: false }
 }
 
 /** The columns a view shows (an empty list means the type's properties, as on the server). */

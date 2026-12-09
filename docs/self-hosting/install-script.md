@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Install script
@@ -594,7 +594,11 @@ Read the [changelog](../../CHANGELOG.md) between your version and the new one fi
    curl -fsSL https://separe.dev/install.sh | sudo bash
    ```
 
-   Add `--version v<version>` to go to a specific release instead of the latest.
+   Add `--version v<version>` to go to a specific release instead of the latest. An install that `--dir` put in another folder needs `--dir` again; the end of the install prints the command with it:
+
+   ```bash
+   curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --dir /srv/separe
+   ```
 
 2. Check the instance:
 
@@ -633,7 +637,7 @@ To change the domain, use the Studio (**Server admin › Site address**), not th
 
 Keep your own changes to the Compose setup in `docker-compose.override.yml`. Compose reads it on top of `docker-compose.yml`, and the script keeps it. With `COMPOSE_FILE` in `.env` ([IPv6](#ipv6)), add the override file to that list: Compose then reads only the files it names.
 
-The manual steps in [Deployment: Upgrading and rolling back](deployment.md#upgrading-and-rolling-back) work as well, because `/opt/separe` is a git checkout of the release tag. They skip the script's backup. **Server admin › Updates** (`GET /v1/instance/updates`) recognizes an install by the script by `SEPARE_SERVER_IPS` in `.env` on a server and `SEPARE_INSTALLER=local` on a computer, and says so in `install.installer` (`server` or `local`). When a newer release exists, it shows the script's command in `install.steps`; while Separe is up to date, the list is empty. `install.dir` is empty in Docker: the container does not know the folder on the host, so the steps of an install on a computer say `cd <your install folder>` (`~/separe` unless you chose another with `--dir`).
+The manual steps in [Deployment: Upgrading and rolling back](deployment.md#upgrading-and-rolling-back) work as well, because `/opt/separe` is a git checkout of the release tag. They skip the script's backup. **Server admin › Updates** (`GET /v1/instance/updates`) recognizes an install by the script by `SEPARE_SERVER_IPS` in `.env` on a server and `SEPARE_INSTALLER=local` on a computer, and says so in `install.installer` (`server` or `local`). When a newer release exists, it shows the script's command in `install.steps`; while Separe is up to date, the list is empty. `install.dir` is empty in Docker: the container does not know the folder on the host, so the steps say `cd <your install folder>`: `/opt/separe` on a server and `~/separe` on a computer, unless you chose another with `--dir`.
 
 ## Roll back an upgrade
 

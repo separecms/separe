@@ -76,8 +76,8 @@ export function RolesSettings() {
                   {r.description && <div className="max-w-xs truncate text-xs text-muted-foreground">{r.description}</div>}
                   <div className="mt-1 flex flex-col gap-0.5">
                     <ScopeChips label="Datasets" values={r.datasets} />
-                    <ScopeChips label="Reads" values={r.types.read} empty="All types" />
-                    <ScopeChips label="Writes" values={r.types.write} empty="All types" />
+                    <ScopeChips label="Reads" values={r.types.read} empty="All types" none="No types" />
+                    <ScopeChips label="Writes" values={r.types.write} empty="All types" none="No types" />
                   </div>
                 </> },
               ...PERMISSION_INFO.map((x) => ({ id: `perm:${x.id}`, header: <span title={x.desc}>{x.label}</span>, align: 'center', className: 'align-top', headerClassName: 'text-xs',

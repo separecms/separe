@@ -111,6 +111,28 @@ export async function ogCard(ctx, { id, lang, site }) {
   }
 }
 
+/**
+ * TES-742: the Share images plugin's card per document type, as the analysis needs it: type → `{ prefer, template }`,
+ * or null for a type without cards. One plugin call per type: `/preview?json=1` plans the card of the document (its
+ * draft too, so a draft counts the card it gets once published) without drawing it. Empty when the plugin is off.
+ */
+export async function ogTypeCards(ctx, docs) {
+  const out = new Map()
+  if (!pluginEnabled(ctx, 'og')) return out
+  for (const d of docs) {
+    const type = typeof d?._type === 'string' ? d._type : null
+    if (!type || out.has(type)) continue
+    out.set(type, null)
+    try {
+      const { data } = await ctx.plugins.call('og', 'GET', `/${encodeURIComponent(ctx.project.id)}/preview`, { query: { id: String(d._id).replace(/^drafts\./, ''), json: '1' } })
+      if (data?.covered) out.set(type, { prefer: data.prefer === 'image' ? 'image' : 'card', template: typeof data.template === 'string' ? data.template : null })
+    } catch (e) {
+      if (e?.status !== 404 && e?.status !== 422) ctx.log.warn(`The share card of ${type} is left out of the analysis: ${e?.message ?? e}`)
+    }
+  }
+  return out
+}
+
 export async function geoJsonLd(ctx, { id, lang, site, publisher }) {
   if (!pluginEnabled(ctx, 'geo')) return []
   try {

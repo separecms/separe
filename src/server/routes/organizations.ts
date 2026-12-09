@@ -491,6 +491,8 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
     // feat/org-roles: members with a role of the source organization keep their membership with the fallback role
     // (viewer): an organization role never travels to another organization.
     const orgRoleMembers = id.store.members(project.id).filter((m) => m.roleSource === 'organization')
+    // TES-742: counted nouns in the effects read as English ("1 project token keeps", "2 agent credentials").
+    const n = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
     const summary = {
       project: { id: project.id, name: project.name },
       from: { id: src.organization.id, name: src.organization.name }, to: { id: dst.organization.id, name: dst.organization.name },
@@ -498,11 +500,11 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
       organizationRoleMembers: orgRoleMembers.map((m) => ({ userId: m.id, email: m.email, role: m.roleName })),
       effects: [
         'Content, datasets, assets, members and project tokens move with the project.',
-        ...(projectTokens.length ? [`${projectTokens.length} project token(s) keep working after the transfer. Revoke and recreate any that people or agents of "${src.organization.name}" still hold (DELETE /v1/projects/${project.id}/tokens/<id>).`] : []),
+        ...(projectTokens.length ? [`${n(projectTokens.length, 'project token')} ${projectTokens.length === 1 ? 'keeps' : 'keep'} working after the transfer. Revoke and recreate any that people or agents of "${src.organization.name}" still hold (DELETE /v1/projects/${project.id}/tokens/<id>).`] : []),
         `Administrators of "${src.organization.name}" lose their access through the organization; administrators of "${dst.organization.name}" gain it.`,
-        `Organization tokens of "${src.organization.name}"${scoped ? ` and ${scoped} agent credential(s) scoped to it` : ''} no longer reach the project.`,
-        ...(orgRoleMembers.length ? [`${orgRoleMembers.length} member(s) with a role of "${src.organization.name}" become viewer: organization roles stay in their organization. Give them a role in "${dst.organization.name}" afterwards.`] : []),
-        ...(joining.length ? [defaultRole === 'none' ? `${joining.length} project member(s) stay outside "${dst.organization.name}" (its default role is none).` : `${joining.length} project member(s) join "${dst.organization.name}" as ${defaultRole}.`] : []),
+        `Organization tokens of "${src.organization.name}"${scoped ? ` and ${n(scoped, 'agent credential')} scoped to it` : ''} no longer reach the project.`,
+        ...(orgRoleMembers.length ? [`${n(orgRoleMembers.length, 'member')} with a role of "${src.organization.name}" ${orgRoleMembers.length === 1 ? 'becomes' : 'become'} viewer: organization roles stay in their organization. Give them a role in "${dst.organization.name}" afterwards.`] : []),
+        ...(joining.length ? [defaultRole === 'none' ? `${n(joining.length, 'project member')} ${joining.length === 1 ? 'stays' : 'stay'} outside "${dst.organization.name}" (its default role is none).` : `${n(joining.length, 'project member')} ${joining.length === 1 ? 'joins' : 'join'} "${dst.organization.name}" as ${defaultRole}.`] : []),
       ],
     }
     if (dryRun) return c.json({ dryRun: true, changed: false, ...summary })

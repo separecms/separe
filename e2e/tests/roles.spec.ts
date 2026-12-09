@@ -86,3 +86,16 @@ test('a scoped role reaching hidden screens by URL sees "Your role cannot open"'
   await expect(page.getByText('Collect form submissions')).toHaveCount(0)
   await ctx.close()
 })
+
+// TES-742: a role whose writable types are an empty list writes nothing; the table says so instead of "All types".
+test('a role without writable types says "Writes: No types"', async ({ api, page }) => {
+  const name = uid('Read-only posts ')
+  const res = await api.post(`/v1/projects/${PID}/roles`, { data: { name, permissions: ['content:read', 'content:write'], types: { read: ['post'], write: [] } } })
+  expect(res.status(), await res.text()).toBe(201)
+  const id = (await res.json()).role.id as string
+  await page.goto(studio('/settings/members/roles'))
+  const row = page.locator(`[data-testid="role-row"][data-role="${name}"]`)
+  await expect(row.locator('[data-scope="Writes"]')).toHaveText('Writes:No types')
+  await expect(row.locator('[data-scope="Reads"]')).toContainText('post')
+  await api.delete(`/v1/projects/${PID}/roles/${id}`)
+})

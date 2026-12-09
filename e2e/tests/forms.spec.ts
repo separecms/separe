@@ -104,3 +104,22 @@ test('submissions: assign a submission to me, set a follow-up and add a note; it
   await page.getByRole('option', { name: 'Follow-up due' }).click()
   await expect(page.getByRole('link', { name: new RegExp(`^${name}`) })).toBeVisible()
 })
+
+// TES-742: the demo's "Route quote requests" automation adds a note; the note names the automation, not "Former member".
+test('submissions: a note written by an automation names the automation', async ({ page, api, playwright }) => {
+  const company = uid('Routed Co ')
+  const server = await playwright.request.newContext()
+  const res = await server.post(`${seeded.url}/p/${PID}/v1/forms/production/quoteRequest`, {
+    data: { company, name: 'Tess Tester', email: 'tess@example.com', services: ['Web design'], budget: '€15,000–50,000', message: 'A website, please.', consent: true },
+    headers: { authorization: `Bearer ${seeded.tokens!.forms}` },
+  })
+  expect(res.status(), await res.text()).toBe(201)
+  const id = (await res.json()).id as string
+  await server.dispose()
+  await expect.poll(() => groq(api, `count(*[_id == $id][0]._submission.notes)`, 'raw', { id }), { timeout: 15_000 }).toBe(1)
+  await page.goto(studio(`/submissions/quoteRequest/${id}`))
+  const note = page.getByTestId('submission-note')
+  await expect(note).toContainText(`Routed by the automation: ${company}`)
+  await expect(note.getByTestId('submission-note-automation')).toHaveText('Automation “Route quote requests”')
+  await expect(note).not.toContainText('Former member')
+})

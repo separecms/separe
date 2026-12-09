@@ -138,6 +138,14 @@ curl -b cookies.txt -X POST "$SEPARE/v1/organizations" -H "X-CSRF-Token: $CSRF" 
 # → 201 { "organization": { "id": "org_…", "name": "Northwind", "slug": "northwind", … }, … }
 ```
 
+Naming the administrator gives a role that administers, so you confirm it is you, the superadmin too. Send your password with the change (with two-factor authentication: `code`). Without it the answer is `403 reauth_required` ([Step-up confirmation](../reference/http-api/accounts.md#step-up-confirmation)):
+
+```bash
+curl -b cookies.txt -X POST "$SEPARE/v1/organizations" -H "X-CSRF-Token: $CSRF" \
+  -H 'Content-Type: application/json' \
+  -d '{ "name": "Northwind", "administratorEmail": "lead@example.com", "currentPassword": "…" }'
+```
+
 Add a person with `POST /v1/organizations/:oid/members` (administrators):
 
 ```bash
@@ -171,7 +179,7 @@ The response (`201`):
 Managing members:
 
 - **Change a role** with `PATCH …/members/:userId` (`{ "role": "administrator" }`). **Remove someone** with `DELETE …/members/:userId`.
-- Granting or taking away the administrator role, and removing an administrator, needs a person, because administrators create organization tokens. Agents get `403 human_required`. Giving the role (also by invitation or in bulk, and owner or admin in the organization's projects) asks you to confirm it is you, and the administrators get a notice.
+- Granting or taking away the administrator role, and removing an administrator, needs a person, because administrators create organization tokens. Agents get `403 human_required`. Giving the role (also by invitation or in bulk, and owner or admin in the organization's projects) asks you to confirm it is you, the superadmin too, and the administrators get a notice. Over the API, send `currentPassword` (or `code`) with the change; without it the answer is `403 reauth_required`.
 - Every person may remove themselves (leave). Removing a member also removes their memberships in the organization's projects.
 - An organization always keeps at least one administrator. Demoting or removing the last one answers `409 last_administrator`.
 - Every project keeps an owner. Someone who is the only owner of a project there cannot be removed and cannot leave: `409 sole_owner` names the projects. Make someone else owner first.
@@ -531,10 +539,10 @@ The response, shortened:
   }, …],
   "effects": [
     "Content, datasets, assets, members and project tokens move with the project.",
-    "4 project token(s) keep working after the transfer. …",
+    "4 project tokens keep working after the transfer. …",
     "Administrators of \"Demo organization\" lose their access through the organization; administrators of \"Acme Agency\" gain it.",
     "Organization tokens of \"Demo organization\" no longer reach the project.",
-    "1 project member(s) join \"Acme Agency\" as member."
+    "1 project member joins \"Acme Agency\" as member."
   ]
 }
 ```

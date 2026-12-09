@@ -138,7 +138,7 @@ function useSeoAnalysis({ id, document, typeDef, locale }) {
     const at = authorshipField?.(typeDef)
     return at && authorsOf ? authorFacts({ field: at.field.name, title: at.field.title }, authorsOf(doc, typeDef)) : null
   }, [doc, typeDef])
-  const a = useMemo(() => analyze(doc, { settings, locale, ...i18n, url: c?.url ?? undefined, otherKeyphrases: c?.otherKeyphrases, siteHosts: c?.siteHosts, assetAlts, site, isHome, featuredImage, authorship }), [doc, settings, locale, i18n, c, assetAlts, site, isHome, featuredImage, authorship])
+  const a = useMemo(() => analyze(doc, { settings, locale, ...i18n, url: c?.url ?? undefined, otherKeyphrases: c?.otherKeyphrases, siteHosts: c?.siteHosts, assetAlts, site, isHome, featuredImage, card: c?.card ?? null, authorship }), [doc, settings, locale, i18n, c, assetAlts, site, isHome, featuredImage, authorship])
   const assets = useMemo(() => {
     const out = {}
     for (const [k, v] of Object.entries(c?.assets ?? {})) out[k] = v

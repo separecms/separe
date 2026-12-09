@@ -1088,12 +1088,17 @@ test('every install has its own state: the plan names it, and --purge deletes on
   const plan = runOn(fakeHost(), { HOME: home, XDG_STATE_HOME: state }, '--dry-run', '--purge', '--dir', dir)
   assert.ok(plan.out.includes(`${state}/separe/installs/separe-two/backups and ${state}/separe/installs/separe-two/install.json`), plan.out)
   assert.ok(!plan.out.includes(`${state}/separe/backups`), plan.out)
+  // TES-742: flock leaves its lock file (Linux); a purge removes it with the rest, only the log stays.
+  const lock = join(state, 'separe/installs/separe-two/install.lock')
+  writeFileSync(lock, '')
   const purge = runOn(fakeHost(), { HOME: home, XDG_STATE_HOME: state }, '--purge', '--yes', '--dir', dir)
   assert.equal(purge.code, 0, purge.out)
   for (const f of keep) assert.ok(existsSync(f), `kept: ${f}`)
   for (const f of gone) assert.equal(existsSync(f), false, `deleted: ${f}`)
   assert.equal(existsSync(dir), false)
   assert.ok(existsSync(join(state, 'separe/installs/separe-two/install.log')), 'the log stays')
+  assert.equal(existsSync(lock), false, 'no lock file beside the log')
+  assert.equal(existsSync(`${lock}.d`), false, 'no lock directory beside the log')
   // --uninstall keeps the images, and says so.
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, '.env'), '# separe-install: local\nSEPARE_HOST_PORT=4410\nCOMPOSE_PROJECT_NAME=separe-two\nSEPARE_IMAGE=separe-two:local\n')
@@ -1127,6 +1132,13 @@ test('the end screen of an upgrade names the backup, the way back, the database 
   out = screen('EXISTING=0; SETUP_TOKEN=tok')
   assert.match(out, /the setup wizard asks for your account, then the site address\n.*\(keep http:\/\/localhost:1 on this computer\)/)
   assert.doesNotMatch(out, /the domain|Upgraded:|small server/)
+  // TES-742: a server install that --dir moved prints its folder in Check and in the Upgrade command; /opt/separe needs no flag.
+  const server = (installDir: string) => withLib(`LOCAL=0; MODE=domain; DRY_RUN=0; HOST_PORT=1; INSTALL_DIR="$1"; SITE_URL=https://cms.example.com; EXISTING=0; migration_note >/dev/null; summary`, bin, {}, installDir)
+  out = server('/srv/separe')
+  assert.ok(out.includes('Check:       cd /srv/separe && sudo docker compose exec separe separe-server doctor'), out)
+  assert.ok(out.includes('Upgrade:     curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --dir /srv/separe (backs up the data first)'), out)
+  assert.doesNotMatch(out, /\/opt\/separe/)
+  assert.ok(server('/opt/separe').includes('Upgrade:     curl -fsSL https://separe.dev/install.sh | sudo bash (backs up the data first)'))
   // The build step's text on a computer and on a server.
   assert.match(scriptFunction('build_image'), /This takes a few minutes; later builds reuse Docker's cache\./)
 })

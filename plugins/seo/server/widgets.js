@@ -19,8 +19,8 @@ export const dashboardWidgets = [{
     },
   },
   visible: (access) => access.can('content:read'),
-  data(ctx, settings) {
-    const r = auditSite(ctx, { site: settings.site || undefined, limit: 200 })
+  async data(ctx, settings) {
+    const r = await auditSite(ctx, { site: settings.site || undefined, limit: 200 })
     return {
       site: r.site, documents: r.documents, truncated: r.truncated, averageScore: r.averageScore, rating: r.rating, byRating: r.byRating,
       issues: r.issues.slice(0, 5).map((i) => ({ code: i.code, severity: i.severity, message: i.message, count: i.count })),

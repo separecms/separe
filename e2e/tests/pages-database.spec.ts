@@ -732,6 +732,8 @@ test('personal views with OR groups and relative dates, CSV export and import', 
     await dialog.getByTestId('csv-import-input').setInputFiles({ name: 'posts.csv', mimeType: 'text/csv', buffer: Buffer.from('Title;Notes\nImported one;x\nImported two;y\n') })
     await expect(dialog.getByTestId('csv-import-check')).toContainText('2 new')
     await expect(dialog.getByTestId('csv-import-columns')).toContainText('Notes')
+    // TES-742: "Rows that exist" takes the whole row, so "Update the document with the same <field>" is not cut off.
+    expect((await dialog.getByTestId('csv-import-match').boundingBox())!.width).toBeGreaterThan(400)
     await dialog.getByTestId('csv-import-run').click()
     await expect(dialog).toBeHidden()
     await expect.poll(() => query<number>(api, 'count(*[_type == "post" && title in ["Imported one", "Imported two"]])')).toBe(2)

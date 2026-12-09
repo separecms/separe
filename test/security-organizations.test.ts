@@ -121,7 +121,8 @@ test('O3-06: a transfer lists the project tokens that keep working', async () =>
   const dry = await call('POST', `/v1/projects/${P}/transfer`, { body: { organizationId: B, dryRun: true } })
   assert.equal(dry.status, 200, dry.text)
   assert.deepEqual(dry.json.projectTokens.map((t: any) => t.label), ['website'])
-  assert.ok(dry.json.effects.some((e: string) => /keep working/.test(e)))
+  assert.ok(dry.json.effects.some((e: string) => /^1 project token keeps working/.test(e)), dry.text) // TES-742: a proper plural
+  assert.ok(!dry.json.effects.some((e: string) => e.includes('(s)')), dry.text)
 })
 
 test('O3-07: agents cannot grant, take away or remove the organization administrator role', async () => {
