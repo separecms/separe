@@ -167,6 +167,33 @@ test('MCP: AI and form tools are listed only while their module is on', async ()
   for (const n of AGENTS) assert.ok(list.includes(n), `${n} offered again`)
 })
 
+// TES-742: a tool that exists but this credential's scope does not grant says so (tool_not_granted, with the toolset
+// and how to get it); a name that is no tool stays unknown_tool, and so does a granted-elsewhere tool of a module that is off.
+test('MCP: a read token calling a form tool gets tool_not_granted, not unknown_tool; off modules stay hidden', async () => {
+  await call('PUT', `/v1/projects/${pid}/schema`, { body: SCHEMA })
+  const mk = async (types?: unknown) => (await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'owner-password-1', label: 'reader', role: 'viewer', ...(types ? { types } : {}) } })).json.secret as string
+  const reader = await mk()
+  const rpc = (tok: string, name: string) => call('POST', '/mcp', { token: tok, body: { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name, arguments: {} } } })
+  const errorOf = (r: Awaited<ReturnType<typeof rpc>>) => r.json.error?.data ?? r.json.result?.structuredContent?.error
+  const held = await rpc(reader, 'list_submissions')
+  const e = errorOf(held)
+  assert.equal(e?.code, 'tool_not_granted', held.text)
+  assert.equal(e.details.tool, 'list_submissions')
+  assert.equal(e.details.toolset, 'forms')
+  assert.match(e.hint, /types\.read/)
+  assert.doesNotMatch(e.hint, /spelling/)
+  // A name that is no tool at all: unknown_tool, as before.
+  assert.equal(errorOf(await rpc(reader, 'list_submisions'))?.code, 'unknown_tool')
+  // Granted: the token that names the private type runs it.
+  const granted = await rpc(await mk({ read: ['*', 'lead'] }), 'list_submissions')
+  assert.ok(!granted.json.error && !granted.json.result?.isError, granted.text)
+  // The forms module off: the tool is not revealed to the reader.
+  await setModules(ALL_BUT('forms'))
+  try {
+    assert.equal(errorOf(await rpc(reader, 'list_submissions'))?.code, 'unknown_tool')
+  } finally { await setModules([...MODULES]) }
+})
+
 test('TES-621: the AI instance tools follow the instance switch; the AI preference tools stay for their owner', async () => {
   const pat = await call('POST', '/v1/auth/agent-tokens', { body: { label: 'instance agent', currentPassword: 'owner-password-1' } })
   assert.equal(pat.status, 201, pat.text)

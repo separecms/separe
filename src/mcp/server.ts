@@ -6,7 +6,7 @@ import { loggingLimits } from '../activity/limits.ts' // TES-485
 import { createHash } from 'node:crypto'
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
-import { can, UNRESTRICTED } from '../auth/permissions.ts'
+import { can, expand, UNRESTRICTED } from '../auth/permissions.ts'
 import { SepareError, forbidden, clientError, isSqliteBusy } from '../lib/errors.ts'
 import { writePause, maintenanceInProgress } from '../store/maintenance/pause.ts' // TES-460
 import { assertWritable } from '../content/archive.ts' // WS-O3 (O3-09)
@@ -374,6 +374,8 @@ function resolveTool(app: App, cred: McpCredential, name: string, args: Record<s
     // 0.121: a tool of a module that is off in this project: 404 module_disabled with how to turn it on.
     const off = offModuleOf(app, project, access, name)
     if (off) return { outcome: { error: moduleOff(app, off, project.id).toJSON().error as ToolOutcome['error'] } }
+    const held = withheldTool(app, project, access, name)
+    if (held) return { outcome: { error: held } }
     return { outcome: { unknownTool: true } }
   }
   if (!agentOffers(cred, tool, new Set([...coreToolsFor(app, project.id), ...AGENT_CORE_EXTRA]))) {
@@ -381,6 +383,28 @@ function resolveTool(app: App, cred: McpCredential, name: string, args: Record<s
       hint: 'Use the agent\'s tools (tools/list), or ask a project admin to add the tool or its toolset to the agent (Settings › AI › Agents)' } } }
   }
   return { project, access, tool }
+}
+
+/**
+ * TES-742: a project tool that exists, but not for this credential: its permission or its type scope does not grant
+ * it (a read token and list_submissions, which needs the form types' private content). 403 tool_not_granted names what
+ * is missing, where unknown_tool would send the caller to check the spelling. Only tools an administrator of this
+ * project would get count: a tool of a module or plugin that is off here stays unknown_tool. Only on the error path.
+ */
+function withheldTool(app: App, project: Project, access: Access, name: string): ToolOutcome['error'] | null {
+  const full: Access = { principal: access.principal, projectId: project.id, perms: expand(['admin']), datasets: null, types: UNRESTRICTED, author: access.author }
+  const t = tools(app, project, full, undefined, new Set(['core'])).find((x) => x.name === name)
+  if (!t) return null
+  const toolset = toolsetOf(t).name
+  const perm = t.perm && !can(access, t.perm as never) ? t.perm : null
+  return {
+    code: 'tool_not_granted',
+    message: perm ? `${name} needs the ${perm} permission, which this credential does not have` : `${name} works on document types this credential may not read`,
+    details: { tool: name, toolset, ...(perm ? { permission: perm } : {}) },
+    hint: perm
+      ? `It is a tool of the "${toolset}" toolset. A project admin can give the token or its role ${perm} (Settings › API › Tokens, or Settings › Roles); get_project_context { tools: true } lists the tools you may call`
+      : `It is a tool of the "${toolset}" toolset. Its types are outside this credential's type scope; private types (form submissions are private) need naming in the scope: types.read ["*", "<type>"]. A project admin can create a token that grants them (Settings › API › Tokens); get_project_context { tools: true } lists the tools you may call`,
+  } as ToolOutcome['error']
 }
 
 /** TES-708: the core tool that runs another tool by name (src/mcp/tools/core.ts declares it for tools/list). */
@@ -939,7 +963,7 @@ async function handleOne(app: App, cred: McpCredential, req: any, toolsets: Set<
       }
       // CON-6 (0.121): a write-only token (content:create, a website's form intake) has no read tools: say so, not
       // "unknown tool" (a dictionary:register token still runs its one tool).
-      if ((r.unknownTool || r.error?.code === 'forbidden') && !reader && projects.length && !projects.some((p) => readableAccess(p.id))) { const body = { error: { code: 'write_only_token', ...WRITE_ONLY } }; return reply({ content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body, isError: true }) }
+      if ((r.unknownTool || r.error?.code === 'forbidden' || r.error?.code === 'tool_not_granted') && !reader && projects.length && !projects.some((p) => readableAccess(p.id))) { const body = { error: { code: 'write_only_token', ...WRITE_ONLY } }; return reply({ content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body, isError: true }) }
       // TES-453; 0.121: a credential that reaches no project has only the tools that make or find one.
       if (r.unknownTool) return fail(-32602, `Unknown tool ${name}`, { code: 'unknown_tool', hint: projects.length || cred.defaultProjectId()
         ? 'tools/list shows the loaded tools and get_project_context { tools: true } every tool you may call (call_tool { name, arguments } runs one that is not listed); check the spelling'

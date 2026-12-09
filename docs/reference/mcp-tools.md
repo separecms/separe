@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # MCP tools reference
@@ -196,7 +196,11 @@ The server checks every call against the tool's `inputSchema` before the tool ru
 - Only tools that list a `dryRun` argument in their `inputSchema` have one.
 - `dryRun: true` on any other tool fails with `400 dry_run_unsupported` and runs nothing. The hint says how to call the tool.
 
-An unknown tool name is a JSON-RPC error (`-32602`) whose `data` is `{ code: "unknown_tool", hint }`. Every error code is listed in [HTTP API: error codes](http-api/error-codes/ai-and-mcp.md#agents-ai-actions-and-mcp).
+An unknown tool name is a JSON-RPC error (`-32602`) whose `data` is `{ code: "unknown_tool", hint }`.
+
+A tool that exists but that the credential may not use is a tool error (`isError: true`) with `code: "tool_not_granted"`. Its `details` name the `tool` and its `toolset`, and the hint says what is missing. For example, a read token calling `list_submissions` needs the form type in its type scope (`types.read: ["*", "<form type>"]`), because submissions are private. Tools of a module or plugin that is off answer `unknown_tool`.
+
+Every error code is listed in [HTTP API: error codes](http-api/error-codes/ai-and-mcp.md#agents-ai-actions-and-mcp).
 
 ## Paging
 
