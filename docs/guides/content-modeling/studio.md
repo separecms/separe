@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Build types in the Studio
@@ -102,7 +102,8 @@ The builder takes the whole screen. Its header has four tabs:
 
 **Read the list**
 
-- Each field is one row: title, name, kind, and what is set (**Required**, **Per language**, **Hidden**, **Read-only**, **Conditional**).
+- Each field is one row: the title, with the API name under it, then the kind (an icon and a short word) and what is set (**Required**, **Per language**, **Hidden**, **Read-only**, **Conditional**).
+- Long titles and names wrap; nothing is cut off. On a narrow screen the kind and the settings move under the name.
 - A type with tabs shows a header per tab, with the fields of that tab under it. Fields without a tab come last, under **No tab**.
 - A fieldset is a titled part inside its tab.
 - A group of fields or a list of items is one row. Click its arrow to see what is inside. A list with several kinds of item shows each kind by its name ("Inline image").

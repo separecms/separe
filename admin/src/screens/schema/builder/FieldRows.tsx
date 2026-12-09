@@ -157,8 +157,26 @@ function pathOf(list: DraftField[], key: string, base: string[] = []): string[] 
 // ------------------------------------------------------------------------------------------------ rows
 
 function Chip({ children, tone, title }: { children: React.ReactNode; tone?: 'ai' | 'warn'; title?: string }) {
-  return <span title={title} className={cn('inline-flex h-5 shrink-0 items-center gap-1 rounded border px-1.5 text-[11px] leading-none text-muted-foreground', tone === 'ai' && 'border-primary/40 bg-primary/10 text-primary', tone === 'warn' && 'border-destructive/40 bg-destructive/10 text-destructive')}>{children}</span>
+  return <span title={title} className={cn('inline-flex h-5 shrink-0 items-center gap-1 rounded border px-1.5 text-[11px] leading-none whitespace-nowrap text-muted-foreground', tone === 'ai' && 'border-primary/40 bg-primary/10 text-primary', tone === 'warn' && 'border-destructive/40 bg-destructive/10 text-destructive')}>{children}</span>
 }
+
+/**
+ * A field's title on the first line and its API name under it, in mono. Neither is ever cut: a long one wraps (a name
+ * without spaces breaks anywhere).
+ */
+function FieldLabel({ title, name, className }: { title: string; name?: string; className?: string }) {
+  return (
+    <span className={cn('block min-w-0', className)} data-testid="field-label">
+      <span className="block text-sm leading-5 font-medium [overflow-wrap:anywhere]" data-testid="field-title">{title}</span>
+      {name && <code className="block font-mono text-xs leading-4 text-muted-foreground [overflow-wrap:anywhere]" data-testid="field-name">{name}</code>}
+    </span>
+  )
+}
+
+/** The kind's short word: "Byline: several people with roles" is "Byline" (the whole title is the tooltip). */
+const shortKind = (title: string) => title.split(':')[0].trim() || title
+/** A row's columns from a wide list up: the field (it takes what is left), its kind, its flags. */
+const COLUMNS = '@2xl:grid-cols-[minmax(0,1fr)_8.5rem_11rem] @4xl:grid-cols-[minmax(0,1fr)_10rem_15rem]'
 
 function Disclosure({ open, onClick, label }: { open: boolean; onClick: () => void; label: string }) {
   return (
@@ -199,15 +217,15 @@ function Row({ f, index, total, path, gutter }: { f: DraftField; index: number; 
         {container ? <Disclosure open={open} onClick={() => toggle(path)} label={`${open ? 'Hide' : 'Show'} what is inside ${title}`} /> : gutter ? <span className="w-6 shrink-0" aria-hidden /> : readOnly && <span className="w-1 shrink-0" aria-hidden />}
         <button type="button" data-row-main onClick={() => actions.select(f._k)} onKeyDown={onKey} aria-pressed={isSelected} aria-label={`${title}, ${kind.title}. Open settings`}
           aria-keyshortcuts={readOnly ? undefined : 'Alt+ArrowUp Alt+ArrowDown Alt+ArrowRight Alt+ArrowLeft'}
-          className="flex min-h-10 min-w-0 flex-1 flex-col justify-center gap-x-3 gap-y-0.5 rounded-md px-1 py-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 @2xl:flex-row @2xl:items-center @2xl:justify-start">
-          <span className="flex min-w-0 items-center gap-2 @2xl:flex-1">
-            <span className="flex size-6 shrink-0 items-center justify-center rounded border bg-background text-muted-foreground"><Icon className="size-3.5" aria-hidden /></span>
-            <span className="min-w-0 truncate text-sm font-medium">{title}</span>
-            <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">{String(f.name ?? '')}</code>
-          </span>
-          <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pl-8 @2xl:shrink-0 @2xl:flex-nowrap @2xl:pl-0">
-            <span className="truncate text-xs text-muted-foreground @2xl:w-44" data-testid="field-kind">{kind.title}{inside && <span> · {inside}</span>}</span>
-            <span className="flex flex-wrap items-center gap-1 empty:hidden @2xl:w-60 @2xl:empty:flex" data-testid="field-flags">
+          className={cn('grid min-h-11 min-w-0 flex-1 grid-cols-1 items-center gap-x-4 gap-y-1 rounded-md px-1.5 py-1.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50', COLUMNS)}>
+          <FieldLabel title={title} name={String(f.name ?? '')} />
+          {/* Narrow: the kind and the flags share a line under the name and wrap. Wide: each is a column of its own. */}
+          <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 @2xl:contents">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground" data-testid="field-kind" title={kind.title}>
+              <span className="inline-flex min-w-0 items-center gap-1.5"><Icon className="size-3.5 shrink-0" aria-hidden /><span className="[overflow-wrap:anywhere] text-foreground/80">{shortKind(kind.title)}</span></span>
+              {inside && <span className="[overflow-wrap:anywhere] @2xl:basis-full @2xl:pl-5">{inside}</span>}
+            </span>
+            <span className="flex min-w-0 flex-wrap items-center gap-1 empty:hidden @2xl:empty:block" data-testid="field-flags">
               {isRequired(f) && <Chip>Required</Chip>}
               {f.localized === true && <Chip title="A value per language"><Languages className="size-3" aria-hidden />Per language</Chip>}
               {f.hidden === true && <Chip><EyeOff className="size-3" aria-hidden />Hidden</Chip>}
@@ -261,12 +279,11 @@ function Member({ m, path }: { m: DraftField; path: string }) {
   const open = own && isOpen(path)
   return (
     <div role="group" aria-label={`Item: ${label}`} data-member={segment(m)} className="border-b border-border/60 last:border-b-0">
-      <div className="flex min-h-9 items-center gap-0.5 pr-2 pl-1">
+      <div className="flex min-h-11 items-center gap-0.5 py-1 pr-2 pl-1">
         {own ? <Disclosure open={open} onClick={() => toggle(path)} label={`${open ? 'Hide' : 'Show'} the fields of ${label}`} /> : <span className="w-6 shrink-0" aria-hidden />}
         <Component className="mr-1.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-        <span className="min-w-0 truncate text-sm font-medium">{label}</span>
-        <code className="ml-2 min-w-0 shrink-[2] truncate font-mono text-[11px] text-muted-foreground">{segment(m)}</code>
-        <span className="ml-auto shrink-0 pl-3 text-xs text-muted-foreground">{own ? plural(m.fields!.length, 'field') : 'Built in'}</span>
+        <FieldLabel title={label} name={segment(m)} className="flex-1" />
+        <span className="shrink-0 pl-3 text-xs whitespace-nowrap text-muted-foreground">{own ? plural(m.fields!.length, 'field') : 'Built in'}</span>
       </div>
       {open && <div className="mb-1.5 ml-4 border-l-2 border-border/80"><FieldList fields={m.fields!} owner={m._k} ownerTitle={label} path={path} /></div>}
     </div>
@@ -314,9 +331,9 @@ function Included({ type, ctx }: { type: string; ctx: BuilderContext }) {
       {group ? (
         <ul className="pb-1">
           {fields.map((f) => (
-            <li key={f.name} className="flex min-h-9 items-center gap-2 px-3 text-sm" data-testid="included-field" data-field={f.name}>
-              <Lock className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /><span className="min-w-0 truncate font-medium">{f.title}</span><code className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">{f.name}</code>
-              <span className="ml-auto shrink-0 pl-3 text-xs text-muted-foreground">{kindInfo({ type: f.type }, ctx).title}</span>
+            <li key={f.name} className="flex min-h-11 items-center gap-2 px-3 py-1" data-testid="included-field" data-field={f.name}>
+              <Lock className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /><FieldLabel title={f.title} name={f.name} className="flex-1" />
+              <span className="max-w-[40%] shrink-0 pl-3 text-right text-xs text-muted-foreground [overflow-wrap:anywhere]">{shortKind(kindInfo({ type: f.type }, ctx).title)}</span>
             </li>
           ))}
           {!fields.length && <li className="px-3 py-1.5 text-sm text-muted-foreground">The group has no fields yet.</li>}
@@ -559,7 +576,7 @@ export function FieldRows(p: TreeProps) {
             {dragged && DragIcon && (
               <div className="flex w-64 max-w-[80vw] items-center gap-2.5 rounded-lg border border-primary bg-card p-2 shadow-lg">
                 <span className="flex size-6 shrink-0 items-center justify-center rounded border bg-background text-muted-foreground"><DragIcon className="size-3.5" aria-hidden /></span>
-                <span className="min-w-0 truncate text-sm font-medium">{titleOf(dragged)}</span>
+                <FieldLabel title={titleOf(dragged)} name={String(dragged.name ?? '')} />
               </div>
             )}
           </DragOverlay>

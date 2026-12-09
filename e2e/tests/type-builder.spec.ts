@@ -15,7 +15,7 @@
 // Code, fields grouped by tab and fieldset, groups and list items folded with names for people, a filter, the Settings
 // tab with its index, the field panel (opened and closed from the keyboard), the read-only state as text, and the bar
 // with the staged changes.
-import type { APIRequestContext, Page } from '@playwright/test'
+import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { test, expect, uid, studio, keyboardReorder } from '../support/fixtures.ts'
 
 const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
@@ -829,6 +829,74 @@ test('TES-730: a new order alone saves; long kind titles wrap in the palette; a 
     await review.getByRole('button', { name: /^Save/ }).click()
     await expect(review).toBeHidden()
     expect((await typeOf(api, pid, 'person')).fields.map((f) => f.name)).toEqual(['name', 'role', 'bio'])
+  } finally { await drop(api, pid) }
+})
+
+/** No title or API name in the list is cut: each fits its box (it wraps) and stays inside the window. */
+async function nothingCut(scope: Locator) {
+  const cut = await scope.locator('[data-testid=field-title], [data-testid=field-name]').evaluateAll((els) => els
+    .filter((e) => (e as HTMLElement).offsetParent !== null)
+    .filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > window.innerWidth + 1)
+    .map((e) => e.textContent))
+  expect(cut).toEqual([])
+}
+
+test('TES-754: titles and API names are never cut, in the builder and in the Add document type wizard', async ({ page, api }) => {
+  const LONG_TITLE = 'A very long field label that explains in many words what the editor should type into this field'
+  const LONG_NAME = 'aVeryLongFieldNameThatNeverEndsAndKeepsGoingForTheSakeOfTesting'
+  const pid = await project(api, [{ ...PERSON, fields: [
+    ...PERSON.fields,
+    { name: LONG_NAME, type: 'string', title: LONG_TITLE, validation: { required: true }, hidden: true, readOnly: true },
+    { name: 'frequentlyAskedQuestions', type: 'array', title: 'Frequently asked questions and their answers', of: [{ type: 'object', name: 'questionAndAnswerPair', title: 'Question and answer pair', fields: [{ name: 'answerInPlainWords', type: 'text', title: 'Answer in plain words for every reader' }] }, { type: 'object', name: 'callout', title: 'Callout', fields: [{ name: 'text', type: 'string', title: 'Text' }] }] },
+  ] }])
+  try {
+    await open(page, pid, 'person')
+    const long = row(page, LONG_NAME)
+    // The title on the first line, the API name under it, both whole; the flags wrap instead of squeezing.
+    await expect(long.getByTestId('field-title').first()).toHaveText(LONG_TITLE)
+    await expect(long.getByTestId('field-name').first()).toHaveText(LONG_NAME)
+    const [t, n] = [await long.getByTestId('field-title').first().boundingBox(), await long.getByTestId('field-name').first().boundingBox()]
+    expect(n!.y).toBeGreaterThanOrEqual(t!.y + t!.height - 1)
+    await expect(long.getByTestId('field-flags')).toContainText('Required')
+    await expect(long.getByTestId('field-flags')).toContainText('Read-only')
+    await expect(long.getByTestId('field-kind')).toHaveText('Text')
+    await builder(page).getByRole('button', { name: 'Expand all' }).click()
+    await expect(row(page, 'frequentlyAskedQuestions').locator('[data-member=questionAndAnswerPair]')).toBeVisible()
+    await expect(row(page, 'answerInPlainWords')).toBeVisible()
+    await nothingCut(builder(page))
+    expect(await overflowX(page)).toBeLessThanOrEqual(1)
+    // The filter and the keyboard work on the new rows.
+    await page.getByTestId('field-filter').fill('plain words')
+    await expect(row(page, 'answerInPlainWords')).toBeVisible()
+    await nothingCut(builder(page))
+    await builder(page).getByRole('button', { name: 'Clear the filter' }).click()
+    await row(page, 'role').locator('[data-row-main]').focus()
+    await page.keyboard.press('Alt+ArrowUp')
+    await expect(row(page, 'role').locator('[data-row-main]')).toBeFocused()
+    expect(await builder(page).locator('[data-list=root] > [data-testid=builder-field]').evaluateAll((els) => els.map((e) => e.getAttribute('data-field'))))
+      .toEqual(['name', 'role', 'bio', LONG_NAME, 'frequentlyAskedQuestions'])
+
+    // The wizard's Fields step is the same list: a long kind title is one short word (the whole title is its tooltip).
+    await page.goto(`/admin/p/${pid}/production/schema`)
+    await page.getByTestId('add-type').click()
+    const wizard = page.getByTestId('new-type-wizard')
+    await wizard.getByLabel('Title').fill('Meeting notes')
+    await wizard.getByRole('button', { name: 'Next' }).click()
+    await wizard.getByText('Collection', { exact: true }).click()
+    await wizard.getByRole('button', { name: 'Next' }).click()
+    await wizard.getByRole('button', { name: 'Next' }).click()
+    await wizard.getByRole('button', { name: 'Add field', exact: true }).click()
+    const palette = page.getByTestId('field-palette')
+    await palette.getByRole('textbox', { name: 'Search field kinds' }).fill('byline')
+    await expect(palette.locator('button[data-kind]').first()).toHaveAttribute('data-kind', 'byline')
+    await page.keyboard.press('Enter')
+    await expect(palette).toBeHidden()
+    const byline = wizard.locator('[data-testid=builder-field][data-kind=byline]')
+    await expect(byline.getByTestId('field-kind')).toHaveText('Byline')
+    await expect(byline.getByTestId('field-kind')).toHaveAttribute('title', 'Byline: several people with roles')
+    await expect(byline.getByTestId('field-title')).toHaveText('Byline: several people with roles')
+    await nothingCut(wizard)
+    expect(await overflowX(page)).toBeLessThanOrEqual(1)
   } finally { await drop(api, pid) }
 })
 
