@@ -253,7 +253,7 @@ export function registerRoutes(http: Http, app: App, h: Helpers) {
   interface SitemapView { entries: SitemapEntry[]; files: SitemapFile[]; pageSize: number; servedFrom: ServedFrom; bytes: number; /** memo key (published only) */ key?: string }
   // A constant budget: sites up to ~50,000 URLs (25 MB of XML) stay in memory; a larger one is computed per request.
   // A view's bytes count its references only (the entries are the base's); a rendered file counts its XML.
-  const sitemapMemo = new ComputedCache<SitemapBase | SitemapView | { xml: string; bytes: number }>({ maxEntries: 64, maxBytes: 64 * 1024 * 1024, maxEntryBytes: 48 * 1024 * 1024, sizeOf: (v) => v.bytes })
+  const sitemapMemo = new ComputedCache<SitemapBase | SitemapView | { body: Uint8Array; bytes: number }>({ maxEntries: 64, maxBytes: 64 * 1024 * 1024, maxEntryBytes: 48 * 1024 * 1024, sizeOf: (v) => v.bytes })
   const computeBase = async (r: ReturnType<typeof reader>, scope: Scope): Promise<SitemapBase> => {
     const rows = sitemapRows(r.index, { site: scope.site, fallbackOrigin: scope.fallback || undefined })
     const out = await app.plugins.sitemap(r.ctx, scope.site, rows)
@@ -332,9 +332,11 @@ export function registerRoutes(http: Http, app: App, h: Helpers) {
     }
     const f = view.files[(page ?? 1) - 1]
     const render = () => sitemapUrlsetXml(view.entries.slice(f.start, f.end))
-    // A file of a published sitemap is rendered once (crawlers fetch every file after each change).
-    const xml = view.key ? ((await sitemapMemo.get(`${view.key}:xml:${f.page}`, () => { const x = render(); return { xml: x, bytes: x.length } })) as { xml: string }).xml : render()
-    return c.body(xml, 200, XML)
+    // A file of a published sitemap is rendered once (crawlers fetch every file after each change), and kept as its
+    // UTF-8 bytes (TES-739): a file of 50,000 URLs is megabytes, and encoding it on every request was most of the work.
+    if (!view.key) return c.body(render(), 200, XML)
+    const file = await sitemapMemo.get(`${view.key}:xml:${f.page}`, () => { const body = Buffer.from(render(), 'utf8'); return { body, bytes: body.length } }) as { body: Uint8Array }
+    return c.body(file.body as Uint8Array<ArrayBuffer>, 200, XML)
   })
   // The JSON form (Next MetadataRoute.Sitemap) is one file: `?page=n`, else the first. `Separe-Sitemap-Pages` says how
   // many files there are; a website with more than one uses generateSitemaps with …/sitemap/pages.

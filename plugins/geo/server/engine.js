@@ -149,7 +149,9 @@ export function findDocument(ctx, site, { id, path, perspective = 'published' })
       const lang = site.languages.includes(r.lang) ? r.lang : site.lang
       return findDocument(ctx, { ...site, lang }, { id: r.id, perspective })
     }
-    if (r?.status === 404) throw new GeoError(404, 'geo_not_found', `No published page at ${want}`, 'Use the path the website serves, e.g. /blog/hello (with or without .md)')
+    // The index has every routed document's paths: a path it does not resolve to a document is not one. TES-739: the
+    // scan below reads every document of the routed types, once per language, and stays for servers without the index.
+    throw new GeoError(404, 'geo_not_found', `No published page at ${want}`, 'Use the path the website serves, e.g. /blog/hello (with or without .md)')
   }
   const langs = [site.lang, ...site.languages.filter((l) => l !== site.lang)]
   for (const lang of langs) {

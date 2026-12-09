@@ -80,6 +80,20 @@ QUERIES.push(
   // Not what the index covers: a path through `->`, a path that does not end in `_ref`.
   ['*[_type == "a"]{_id, "via": *[^._id in author->tags[]._ref]._id}', {}], ['*[_type == "a"][0...10]{_id, "k": *[^._id in tags[]._key]._id}', {}],
 )
+// TES-739: correlated sub-filters (the rollups of a database view) are kept per view, and the conjuncts the type list
+// and the value index answer are checked directly. Rollup-shaped queries, the same rollup in a filter and an order,
+// parameters inside the sub-filter, functions, `in` lists, and conditions the cache must leave alone (an outer value
+// that is not a primitive, `->`, `match`).
+QUERIES.push(
+  ['*[_type == "a"]{_id, "c": count(*[_type == "b" && author._ref == ^._id && defined(_id) && _template != true]), "f": count(*[_type == "b" && author._ref == ^._id && (f == true)]), "l": (*[_type == "b" && author._ref == ^._id][defined(num)] | order(num desc))[0].num}', {}],
+  ['*[_type == "a" && count(*[author._ref == ^._id && num > 1]) > 0] | order(count(*[author._ref == ^._id && num > 1]) desc, _id)._id', {}],
+  ['*[_type == "c"]{_id, "x": *[f == ^.f && lower(coalesce(s, "X")) == "x" && length(title) > 3 && !(num == 2)]._id, "r": count(*[_type == "a" && references(^._id) && -num < 0])}', {}],
+  ['*[_type == "a"]{_id, "c": count(*[author._ref == ^._id && _type in ["a", "b"] && num in [1, 2]]), "d": *[g.k == ^.g.k && [num, 1][0] >= 1][0...2]._id}', {}],
+  ['*[_type == "a"][0...20]{_id, "t": *[tags == ^.tags]._id, "w": *[author._ref == ^._id && author->_type == "a"]._id, "m": count(*[author._ref == ^._id && title match "world"])}', {}],
+  ['*[_type == "a"]{_id, "s": *[_type == "b" && author._ref == ^._id] | order(num, _id)}[0...30]', {}],
+)
+for (const n of [0, 2, 'x']) QUERIES.push(['*[_type == "a"]{_id, "c": count(*[author._ref == ^._id && num > $n]), "t": count(*[_type in $types && author._ref == ^._id])}', { n, types: ['a', 'c'] }])
+for (const t of ['a', 'b', 'nope']) QUERIES.push(['*[_type == "c"]{"x": *[_type == $t && f == ^.f]._id}', { t }])
 for (const id of ['d1', 'd2', 'd4', 'd5', 'nope', 3, null]) QUERIES.push(['*[$id in tags[]._ref]._id', { id }], ['*[_type == "a" && $id in tags[].nested._ref]._id', { id }], ['count(*[$id in author._ref])', { id }])
 QUERIES.push(['*["d2" in tags[]._ref]._id', {}])
 
@@ -153,6 +167,63 @@ test('TES-289: the token index is built on the second use, not charged to that q
   // query that triggers it is charged as one that finds it built.
   assert.equal(build.used, hit.used, `the build is not charged to the query (${build.used} vs a hit's ${hit.used})`)
   assert.ok(hit.used * 50 < scan.used, `an indexed match is charged per candidate (${hit.used} vs ${scan.used})`)
+})
+
+test('TES-739: a correlated sub-filter is evaluated once per view and outer value; the caller gets its own array', async () => {
+  const { prepareQuery } = await import('../src/query/index.ts')
+  const { evaluate } = await import('../src/query/evaluate.ts')
+  const docs: Doc[] = []
+  for (let i = 0; i < 200; i++) docs.push({ _id: `a${i}`, _type: 'author' })
+  for (let i = 0; i < 6000; i++) docs.push({ _id: `p${i}`, _type: 'post', author: { _type: 'reference', _ref: `a${i % 200}` }, featured: i % 3 === 0, n: i % 7 })
+  const rollups = '*[_type == "author" && count(*[_type == "post" && author._ref == ^._id && featured == true]) > 0] | order(count(*[_type == "post" && author._ref == ^._id && featured == true]) desc, _id)[0...5]{_id, "posts": *[_type == "post" && author._ref == ^._id && featured == true]}'
+  const { ast } = prepareQuery(rollups)
+  const run = (view: import('../src/query/index.ts').DatasetView, params: Record<string, unknown> = {}, identity?: string | null) => {
+    const budget = { left: 1e9, limit: 1e9 }
+    const result = evaluate(ast, { data: view, params, now: '', budget, identity }) as { _id: string; posts: Doc[] }[]
+    return { result, used: 1e9 - budget.left }
+  }
+  const view = viewFromDocs(docs)
+  const first = run(view), again = run(view)
+  assert.deepEqual(again.result, first.result)
+  assert.equal(first.result[0].posts.length, 10)
+  assert.ok(again.used * 3 < first.used, `the second run reads the kept matches (${again.used} vs ${first.used})`)
+  // The arrays are the caller's: changing one changes nothing kept.
+  first.result[0].posts.length = 0
+  assert.equal(run(view).result[0].posts.length, 10)
+  // Another view (the next dataset version) evaluates again, with its own documents.
+  const next = viewFromDocs(docs.map((d) => (d._id === 'p0' ? { ...d, featured: false } : d)))
+  assert.deepEqual(run(view).result.map((r) => r._id), ['a0', 'a1', 'a10', 'a100', 'a101'])
+  assert.deepEqual(run(next).result.map((r) => r._id), ['a1', 'a10', 'a100', 'a101', 'a102'], 'a0 has 9 featured posts in the next version')
+  // Parameters and the reader's identity: a condition that reads $identity is never kept; one with a parameter is kept
+  // per value.
+  const byReader = prepareQuery('*[_type == "author"][0...3]{_id, "mine": count(*[_type == "post" && author._ref == ^._id && $identity == "u1"]), "n": count(*[_type == "post" && author._ref == ^._id && n == $n])}').ast
+  const reader = (identity: string, n: number) => evaluate(byReader, { data: view, params: { n }, now: '', identity }) as { mine: number; n: number }[]
+  assert.deepEqual(reader('u1', 1).map((r) => r.mine), [30, 30, 30])
+  assert.deepEqual(reader('u2', 1).map((r) => r.mine), [0, 0, 0])
+  const withN = (n: number) => ['a0', 'a1', 'a2'].map((a) => docs.filter((d) => (d.author as { _ref: string } | undefined)?._ref === a && d.n === n).length)
+  assert.deepEqual(reader('u1', 1).map((r) => r.n), withN(1))
+  assert.deepEqual(reader('u1', 0).map((r) => r.n), withN(0))
+  assert.notDeepEqual(withN(1), withN(0))
+})
+
+test('TES-739: kept matches belong to one view: a reader with a narrower scope never sees a wider reader\'s', async () => {
+  const { prepareQuery } = await import('../src/query/index.ts')
+  const { evaluate } = await import('../src/query/evaluate.ts')
+  const docs: Doc[] = [{ _id: 'a0', _type: 'author' }]
+  for (let i = 0; i < 40; i++) docs.push({ _id: `p${i}`, _type: 'post', author: { _type: 'reference', _ref: 'a0' }, secret: i % 2 === 0 })
+  const { ast } = prepareQuery('*[_type == "author"]{_id, "n": count(*[_type == "post" && author._ref == ^._id]), "ids": *[_type == "post" && author._ref == ^._id]._id}')
+  const run = (view: import('../src/query/index.ts').DatasetView) => evaluate(ast, { data: view, params: {}, now: '' }) as { n: number; ids: string[] }[]
+  // The wide reader first, so its matches are kept; then the views a scope makes from the same base (as viewFor does).
+  const base = viewFromDocs(docs)
+  assert.equal(run(base)[0].n, 40)
+  const scoped = filterView(base, (d) => d.secret !== true, (t) => t === 'post')
+  const [row] = run(scoped)
+  assert.equal(row.n, 20)
+  assert.ok(row.ids.every((id) => Number(id.slice(1)) % 2 === 1), row.ids.join())
+  // And the other way round: a narrow reader first does not shorten the wide reader's answer.
+  const base2 = viewFromDocs(docs)
+  assert.equal(run(filterView(base2, (d) => d.secret !== true, (t) => t === 'post'))[0].n, 20)
+  assert.equal(run(base2)[0].n, 40)
 })
 
 test('TES-482: the other side of a relation is read through the indexes, not with a scan per row', () => {

@@ -29,6 +29,18 @@ const UPSERT = `INSERT INTO documents (dataset_id,id,base_id,is_draft,type,rev,c
 const REV = 'INSERT OR REPLACE INTO revisions (dataset_id,document_id,rev,transaction_id,author,kind,snapshot,created_at,agent) VALUES (?,?,?,?,?,?,?,?,?)'
 const DROP_REV = 'DELETE FROM revisions WHERE dataset_id = ? AND document_id = ? AND rev = ?'
 const SET_VALIDATION = 'UPDATE documents SET schema_version = ?, error_count = ?, warning_count = ?, issues = ? WHERE dataset_id = ? AND id = ?'
+/**
+ * TES-739: the issues report. The documents with errors (index documents_invalid) and, apart, those with only warnings
+ * whose issues name stray data (documents_warned), as two arms of a UNION: one WHERE with an OR of both made SQLite and
+ * Postgres read every document row of the dataset, 10 ms at 50,000 documents even when none had an issue.
+ */
+const ISSUE_COLS = 'id, type, error_count, warning_count, issues, updated_at'
+const STRAY_ISSUES = `(issues LIKE '%"code":"unknown_field"%' OR issues LIKE '%"code":"unknown_locale"%' OR issues LIKE '%"code":"duplicate_key"%')`
+export const ISSUES_SQL = `SELECT id, type, error_count, warning_count, issues FROM (
+  SELECT ${ISSUE_COLS} FROM documents WHERE dataset_id = ? AND error_count > 0
+  UNION ALL
+  SELECT ${ISSUE_COLS} FROM documents WHERE dataset_id = ? AND warning_count > 0 AND error_count <= 0 AND ${STRAY_ISSUES}
+) AS u ORDER BY updated_at DESC LIMIT 500`
 const DELETE_DOC = 'DELETE FROM documents WHERE dataset_id = ? AND id = ?'
 const TX_INSERT = 'INSERT INTO transactions (id,dataset_id,author,mutations,document_ids,created_at,agent) VALUES (?,?,?,?,?,?,?)'
 /**
@@ -309,7 +321,7 @@ export class SqliteContentStore implements ContentStore {
   }
 
   issues(ds: Dataset) {
-    return (this.db.prepare('SELECT id, type, error_count, warning_count, issues FROM documents WHERE dataset_id = ? AND (error_count > 0 OR (warning_count > 0 AND (issues LIKE \'%"code":"unknown_field"%\' OR issues LIKE \'%"code":"unknown_locale"%\' OR issues LIKE \'%"code":"duplicate_key"%\'))) ORDER BY updated_at DESC LIMIT 500').all(ds.id) as any[])
+    return (stmt(this.db, ISSUES_SQL).all(ds.id, ds.id) as any[])
       .map((r) => ({ id: r.id, type: r.type, errors: r.error_count, warnings: r.warning_count, issues: r.issues ? JSON.parse(r.issues) : [] }))
   }
 

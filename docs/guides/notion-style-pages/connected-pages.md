@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Notion-style pages: links, mentions, rollups and synced blocks
@@ -637,7 +637,9 @@ Agents do the same with `call_api` on `POST …/schema/types/<type>/computed-pre
 
 ### Performance
 
-The expression is compiled once per schema version. A rollup over an inverse relation reads the related documents through an index of the reference field, so a table does not run a query per row.
+- The expression is compiled once per schema version.
+- A rollup over an inverse relation reads the related documents through an index of the reference field, so a table does not run a query per row.
+- The related documents of each row are found once per version of the dataset. Filtering, sorting and showing a rollup column reuse them. So do the next pages and later requests of readers with the same access, until the next write to the dataset.
 
 ## Synced blocks
 

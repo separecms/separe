@@ -277,6 +277,8 @@ These requests do work for every document they cover, so they slow down as the d
 
 - **Full-text search** is measured with words that almost every post has, 16 searches at a time: the slow case of [Search](#search). A single search of a rare word takes a few milliseconds.
 - **Every post in one query** is not what the Studio sends: its lists load 50 rows at a time (the "Studio list page" row above).
+- **The issues report** reads only the documents that have errors or stray data, through two partial indexes. Its time grows with the number of those documents, not with the dataset.
+- **A view with rollups** finds each row's related documents once per version of the dataset, through the equality index of the relation. The first request after a write pays for every row; the next ones reuse the matches ([GROQ at 50,000 documents](#groq-at-50000-documents)).
 
 ### Startup and memory
 
@@ -378,6 +380,7 @@ Milliseconds per evaluation, measured in process with `bench/groq.ts` and the qu
 | sourcemap: projection all posts | 0 | 24.73 |
 
 - `references($id)` in a filter uses a reverse-reference index of the dataset view, built on its second use (on its first from 10,000 documents of the type).
+- A sub-query that compares with the document around it, such as a rollup's `*[_type == "post" && author._ref == ^._id]` once per row of a view, uses the equality index from its first use. Its matches are kept for the dataset version, so the filter, the order and the columns of a view find each row's related documents once. This holds when its condition reads only the document's fields, the outer values and parameters.
 - `*[filter][a...b]` without `order` stops after enough matches.
 - `match` in a filter uses a token index of the dataset view, built on its second use (on its first from 10,000 documents of the type). This covers `*[_type == "post" && title match $q]` and also `[title, excerpt] match $q`. The cost follows the number of matching documents, not the size of the type. At 50,000 documents:
   - a rare term takes 0.01 ms;
