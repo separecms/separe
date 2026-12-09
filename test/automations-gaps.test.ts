@@ -127,6 +127,9 @@ test('lead routing: the enquiry is assigned to the listing\'s agent, with a stat
   assert.ok(m.followUp > new Date().toISOString().slice(0, 10))
   assert.equal(m.notes.length, 1)
   assert.equal(m.notes[0].text, 'Routed to the agent of Flat in Ružinov')
+  // TES-742: the note names the automation that wrote it (its run-as credential is nobody's name).
+  assert.deepEqual(m.notes[0].automation, { id: a.id, title: 'Gap' })
+  assert.match(m.notes[0].by, /^tok_/)
   assert.ok(mail.sent.slice(before).some((e) => e.to === 'jana@gaps.test'), 'the agent gets the assignment email')
   svc.disable(actx(), a.id)
 })

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Automations: triggers, steps and flow
@@ -227,7 +227,7 @@ The output has `glossary: { checked, passed, issues }`.
 - **`status`**: one of the form's statuses.
 - **`assignee`**: a member's user id or email address; `null` unassigns. The member must be able to read the form (`422 invalid_assignee`). The new assignee gets the assignment email.
 - **`followUp`**: a date (`2026-12-01`), a duration from today in the project's time zone (`"P2D"`), or `null`.
-- **`note`**: an internal note, never sent to the submitter. A retried step adds it once.
+- **`note`**: an internal note, never sent to the submitter. A retried step adds it once. Submissions shows the automation as the note's author (`automation: { id, title }` on the note).
 - **Permissions.** The run-as credential needs `content:publish` and write access to the form type, like a person in Submissions.
 - **Dry runs** check the status, the assignee, the date and the note, and write nothing.
 - **Output**: `{ id, form, updated, status, assignee, followUp, note, transactionId }`.
