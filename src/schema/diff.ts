@@ -112,6 +112,10 @@ function diffFields(prev: FieldDef[], next: FieldDef[], path: string, changes: S
     }
     diffField(old, f, p, changes)
   }
+  // TES-730: the same fields in another order are a change too (the form shows them in that order); without it a
+  // reorder alone saved nothing ("No changes").
+  const order = (list: FieldDef[], other: Map<string, FieldDef>) => list.filter((f) => f.type !== 'inverse' && other.has(f.name)).map((f) => f.name).join()
+  if (order(prev, nextMap) !== order(next, prevMap)) changes.push({ kind: 'fields_reordered', path, breaking: false })
 }
 
 function diffField(old: FieldDef | MemberDef, f: FieldDef | MemberDef, p: string, changes: SchemaChange[]) {

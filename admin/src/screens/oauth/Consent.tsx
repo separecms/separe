@@ -78,6 +78,15 @@ export function OAuthConsent() {
     return { datasets: null, projectDatasets: narrowed.length ? Object.fromEntries(narrowed.map((p) => [p.id, dsByProject[p.id]])) : null }
   }
 
+  // TES-730: Back from the client's redirect restores this page from the browser's cache with its buttons still busy;
+  // read the request again instead (it is answered now, so the page says so).
+  const { refetch } = q
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => { if (e.persisted) { setBusy(null); setError(null); void refetch() } }
+    window.addEventListener('pageshow', onShow)
+    return () => window.removeEventListener('pageshow', onShow)
+  }, [refetch])
+
   const stepUp = useStepUpRetry() // TES-596 (review): an instance admin's instance-wide grant asks "Confirm it's you"
   const finish = async (kind: 'allow' | 'deny') => {
     setBusy(kind); setError(null)
@@ -108,7 +117,7 @@ export function OAuthConsent() {
               <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); finish('allow') }}>
                 <div className="space-y-3">
                   <div className="flex items-center gap-3">
-                    {info.client.logoUri ? <img src={info.client.logoUri} alt="" className="size-10 rounded-lg border object-cover" /> : <div className="flex size-10 items-center justify-center rounded-lg border bg-muted"><Bot className="size-5" /></div>}
+                    {info.client.logoUri ? <img src={info.client.logoUri} alt="" className="size-10 shrink-0 rounded-lg border object-cover" /> : <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-muted"><Bot className="size-5" /></div>}
                     <div className="min-w-0">
                       <h1 className="text-lg leading-snug font-semibold tracking-tight [overflow-wrap:anywhere]">{info.client.name} wants access</h1>
                       <p className="text-sm text-muted-foreground">to your Separe content as <span className="font-medium text-foreground">{me?.user.email}</span></p>

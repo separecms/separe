@@ -47,7 +47,7 @@ export function Palette({ open, onOpenChange, items, onPick, into }: {
                       className="flex items-center gap-3 rounded-lg border bg-card p-2 text-left outline-none transition-colors hover:border-primary/50 hover:bg-accent/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50">
                       <KindPreview shape={item.shape} />
                       <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5 text-sm font-medium"><Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /><span className="truncate">{item.title}</span></span>
+                        <span className="flex items-start gap-1.5 text-sm font-medium"><Icon className="mt-[3px] size-3.5 shrink-0 text-muted-foreground" aria-hidden /><span className="min-w-0 break-words">{item.title}</span></span>
                         <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">{item.description}</span>
                       </span>
                     </button>

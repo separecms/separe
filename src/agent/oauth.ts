@@ -367,7 +367,7 @@ export class OAuthServer {
 
   #request(id: string): Row {
     const r = this.db.prepare('SELECT * FROM oauth_requests WHERE id_hash = ?').get(sha256(String(id))) as Row | undefined
-    if (!r || r.expires_at < nowIso()) throw new OAuthError(404, 'invalid_request', 'This authorization request has expired. Start connecting again from your MCP client.')
+    if (!r || r.expires_at < nowIso()) throw new OAuthError(404, 'invalid_request', 'This authorization request was answered already or has expired.')
     return r
   }
 

@@ -72,6 +72,7 @@ test('setup wizard: token, account, site address; the checklist on the dashboard
   await expect(page.getByRole('heading', { name: 'Site address', level: 1 })).toBeVisible()
   await expect(page.getByText('Step 3 of 3')).toBeVisible()
   await expect(page.getByTestId('wizard-step-site')).toContainText(server.url)
+  await expect(page.getByLabel('Domain')).toBeFocused() // TES-730: the step starts in its field, like steps 1 and 2
   await page.getByLabel('Domain').fill('cms.example.test')
   await page.getByTestId('wizard-site-check').click()
   const result = page.getByTestId('site-check-result')

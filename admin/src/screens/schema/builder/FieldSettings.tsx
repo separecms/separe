@@ -238,13 +238,15 @@ function FieldForm({ draft, found, ctx, problems, readOnly, canLocalize, canRena
   const isForm = draft.def.form != null && typeof draft.def.form === 'object'
   const typeInfo = fieldTypes?.get(String(f.type))
   const generated = NO_GENERATED.has(kind) || kind.startsWith('taxonomy:') || kind.startsWith('group:') ? []
-    : optionControls(typeInfo?.optionsSchema, [...(OWN_CONTROLS[kind] ?? []), ...(TEXT_KINDS.has(kind) ? ['placeholder'] : [])])
+    : optionControls(typeInfo?.optionsSchema, [...(OWN_CONTROLS[kind] ?? []), ...(TEXT_KINDS.has(kind) ? ['placeholder', 'layout', 'direction'] : [])])
   const siblings = found.list.filter((x) => x._k !== f._k && typeof x.name === 'string')
   const computed = COMPUTED_KINDS.has(kind)
 
   // References: the reference itself, or the one member of a list of references.
   const refNode: Json | null = f.type === 'reference' || f.type === 'byline' ? f : f.type === 'array' && f.of?.length === 1 && f.of[0].type === 'reference' ? f.of[0] : null // TES-569: a byline points at people
   const refTo = refNode && Array.isArray(refNode.to) ? refNode.to.filter(isObj).map((t) => String(t.type)) : []
+  // The types a reference may point at: the schema's document types, and the type being edited (a related post).
+  const refTargets = ctx.documentTypes.concat(ctx.documentTypes.some((t) => t.name === draft.def.name) || draft.def.type !== 'document' ? [] : [{ name: draft.def.name, title: `${String(draft.def.title ?? draft.def.name)} (this type)` }])
   const patchRef = (patch: Json) => {
     if (!refNode) return
     const next: Json = { ...refNode, ...patch }
@@ -335,13 +337,13 @@ function FieldForm({ draft, found, ctx, problems, readOnly, canLocalize, canRena
         {refNode && !isTax && !isForm && (
           <Section title="Points at">
             <div role="group" aria-label="Document types this field may point at" className="max-h-48 space-y-0.5 overflow-y-auto rounded-lg border p-1">
-              {ctx.documentTypes.concat(ctx.documentTypes.some((t) => t.name === draft.def.name) || draft.def.type !== 'document' ? [] : [{ name: draft.def.name, title: `${String(draft.def.title ?? draft.def.name)} (this type)` }]).map((t) => (
+              {refTargets.map((t) => (
                 <label key={t.name} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent">
                   <Checkbox checked={refTo.includes(t.name)} onCheckedChange={(c) => patchRef({ to: (c ? [...refTo, t.name] : refTo.filter((x) => x !== t.name)).map((type) => ({ type })) })} />
                   <span className="min-w-0 flex-1 truncate">{t.title}</span><code className="font-mono text-[11px] text-muted-foreground">{t.name}</code>
                 </label>
               ))}
-              {!ctx.documentTypes.length && <p className="p-2 text-sm text-muted-foreground">No document types to point at yet.</p>}
+              {!refTargets.length && <p className="p-2 text-sm text-muted-foreground">No document types to point at yet.</p>}
             </div>
             {f.type !== 'byline' && <Toggle label="Several documents" hint="A list in an order editors choose." checked={f.type === 'array'} onChange={several} />}
           </Section>
@@ -448,7 +450,7 @@ function FieldForm({ draft, found, ctx, problems, readOnly, canLocalize, canRena
             {complexCondition
               ? <p className="rounded-md border bg-muted/40 p-2 text-xs text-muted-foreground">This field has a condition with several rules. Edit it under Advanced. <Button type="button" variant="link" size="xs" className="h-auto p-0" onClick={() => update({ hidden: undefined })}>Remove it</Button></p>
               : (
-                <div role="group" aria-labelledby={`${id}-cond`} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)]">
+                <div role="group" aria-labelledby={`${id}-cond`} className={cn('grid gap-2', cond && 'sm:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)]')}>
                   <Select value={cond?.field ?? NONE} onValueChange={(v) => setCondition(v === NONE ? null : { ...cond, field: v })}>
                     <SelectTrigger className="w-full" aria-label="Field the condition looks at"><SelectValue /></SelectTrigger>
                     <SelectContent>

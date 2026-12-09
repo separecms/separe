@@ -35,6 +35,17 @@ test('nested fields are compared one by one, not as the parent', () => {
   assert.deepEqual(diffSchemas(obj({}), obj({ initialValue: 'Read more' })), [{ kind: 'field_settings_changed', path: 'page.cta.label', breaking: false }])
 })
 
+test('TES-730: the same fields in another order are a change (fields_reordered), so a reorder alone saves', () => {
+  const order = (names: string[]): SchemaDefinition => ({ types: [{ name: 'post', type: 'document', fields: names.map((name) => ({ name, type: 'string' })) }] } as SchemaDefinition)
+  assert.deepEqual(diffSchemas(order(['title', 'body', 'note']), order(['title', 'note', 'body'])), [{ kind: 'fields_reordered', path: 'post', breaking: false }])
+  assert.deepEqual(diffSchemas(order(['title', 'body']), order(['title', 'body'])), [])
+  // An added or removed field alone is not a reorder.
+  assert.deepEqual(diffSchemas(order(['title', 'body']), order(['title', 'note', 'body'])).map((c) => c.kind), ['field_added'])
+  assert.deepEqual(diffSchemas(order(['title', 'note', 'body']), order(['title', 'body'])).map((c) => c.kind), ['field_removed'])
+  const obj = (names: string[]): SchemaDefinition => ({ types: [{ name: 'page', type: 'document', fields: [{ name: 'cta', type: 'object', fields: names.map((name) => ({ name, type: 'string' })) }] }] } as SchemaDefinition)
+  assert.deepEqual(diffSchemas(obj(['label', 'href']), obj(['href', 'label'])), [{ kind: 'fields_reordered', path: 'page.cta', breaking: false }])
+})
+
 test('defineField refuses functions the server could not store (Sanity rule builder, computed initial values)', async () => {
   const { defineField } = await import('../sdk/schema.js')
   assert.throws(() => defineField({ name: 'title', type: 'string', validation: (r: any) => r.required() } as never), /rule object .* not a function/)
