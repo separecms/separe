@@ -150,6 +150,13 @@ node --disable-warning=ExperimentalWarning bench/analytics.ts \
   [--projects 10] [--days 30] [--history 335] [--requests 20000] [--json]
 ```
 
+What a write costs the reads after it, in process on a copy of a generated dataset: each delivery query as the first read after a publish and on warm views, and reads a second with no writes, with 5 publishes a second and with one publish per nine reads:
+
+```bash
+node --disable-warning=ExperimentalWarning bench/write-views.ts --data .bench/data/sqlite-50000 \
+  [--root ../other-checkout] [--seconds 8] [--json]
+```
+
 The validation pass after a large import: its time and the longest wait of the event loop ([Validation after an import](#validation-after-an-import)):
 
 ```bash
@@ -317,7 +324,7 @@ The same run on a small cloud server: 4 shared cores (Intel Skylake, 2.0 GHz), 7
 - **Delivery reads do not depend on dataset size.** Lookups by slug, lists and full scans use the value index, top-k ordering and lazy views. With the cache, every repeated read is under 1 ms at p50 and about 2 ms at p99 at any size. Throughput is limited by HTTP handling, so it follows the speed of one core.
 - **Writes** do more than store the document: validation, history, the search index, the route index and the webhooks' outbox. A single writer creates 700 to 950 drafts a second on SQLite and about 400 on Postgres, and publishes about 200 edits a second on SQLite and 90 on Postgres. Concurrent writers serialize.
 - **The search index costs writes the most.** SQLite merges its text index between requests, after every 32 small writes or a pause of half a second, never inside a write. A client that writes without a pause waits for those steps. Measured in process on a copy of the 10k and 50k datasets (3,000 writes each, the event loop yielding between writes as it does between requests), a created draft costs 0.9 ms of CPU at 10,000 documents and 1.1 to 1.3 ms at 50,000, and an edit + publish 2.3 ms and 3.9 ms. Merging after every write, and building the dataset's public view for the webhooks on every publish, cost 15 to 20 % more.
-- **Mixed traffic** (one publish per nine reads) is bounded by writes. Every publish invalidates the dataset's cached results, and each first read after a write recomputes.
+- **Mixed traffic** (one publish per nine reads) is bounded by writes. Every publish invalidates the dataset's cached results, so the first read of each query after a write evaluates it again. The dataset's views and their indexes follow the write instead of being built again ([Performance and caching](../self-hosting/performance-and-caching.md#how-a-read-is-served)): a lookup by slug right after a publish costs about what it costs on warm views. Queries that sort a whole type (the latest 20 posts) still read every post of it.
 - **Agents.** An MCP `query` is answered about 3,000 times a second, a `create_document` 500 to 600 times on SQLite.
 - **Cold image transforms** cost about 60 ms each (pool of 6). Cached transforms are served 8,000 to 10,000 times a second. Warm the sizes your site uses.
 - **The Studio's document list** loads 50 rows at a time ([Studio at scale](../self-hosting/performance-and-caching.md#studio-at-scale)). The command palette query is cached.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Performance and caching
@@ -42,6 +42,7 @@ flowchart LR
 2. **View.** Every dataset is mirrored in memory. The principal reads a *view* of it: the perspective (`published`, `drafts`, `raw` or a release), filtered to what it may see.
    - Anonymous callers and other non-readers never see private types. Custom roles see their types.
    - A view belongs to one *generation* of the dataset. Every commit starts a new generation.
+   - A commit does not make the next read build the views again. The views of the new generation are made from the previous ones and the documents the commit changed, with the indexes queries built on them. Changes the server does not follow document by document build the views again on the next read: a large write (more than 4,096 documents or a quarter of the dataset, as most imports and restores are), a dataset copy, a write by another process, a write that was rolled back, and more than 32 writes with no read between them.
 3. **Query cache.** The result is looked up by the view it would be computed on, plus the query, the parameters and the settings that influence evaluation ([The query result cache](#the-query-result-cache)).
 4. **Evaluation** (on a miss) runs in memory. `_type` filters only scan that type. Equality filters on fields use a value index. `order(...)[0...n]` keeps only the first `n`.
 5. **Headers.** A strong `ETag`, `Cache-Control` and CDN tags ([HTTP caching](#http-caching)). A matching `If-None-Match` returns `304` without a body.
@@ -671,22 +672,22 @@ Queries run on the server's single main thread, so the budget keeps one expensiv
 
 ### Index builds
 
-Filters on a field value, on `references()` and with `match` use indexes of the current dataset version ([GROQ-lite performance notes](../reference/groq-lite.md#performance-notes)). The server builds them when a query first needs them, and every write starts a new dataset version, so the first reader after a publish pays for the build.
+Filters on a field value, on `references()` and with `match` use indexes of the dataset's views ([GROQ-lite performance notes](../reference/groq-lite.md#performance-notes)). The server builds them when a query first needs them. A write updates them with the documents it changed, so the reader after a publish does not pay for a build. Builds happen again when the views are built again: after a restart, a large write such as an import or a restore, or a write by another process ([How a read is served](#how-a-read-is-served)).
 
-- **A build is not charged to the query's budget.** It is shared by every later query of that dataset version. The query is charged for what it does with the index: the lookups and the documents it reads.
-- **When an index is built:** a value index on its second use in a dataset version. A reverse-reference or word index on its second use too, or on its first when it covers 10,000 documents or more: scanning that many documents costs about as much as the build.
+- **A build is not charged to the query's budget.** It is shared by every later query until the views are built again. The query is charged for what it does with the index: the lookups and the documents it reads.
+- **When an index is built:** a value index on its second use in the views. A reverse-reference or word index on its second use too, or on its first when it covers 10,000 documents or more: scanning that many documents costs about as much as the build.
 - **One build per index.** Queries run on the main thread, so a build runs to the end before the next request is served. Queries that arrive during a build wait for it and then use the index.
-- **Word indexes (for `match`) have their own allowance:** four times the evaluation budget for all of them in a dataset version, counted in documents and words (80,000,000 by default, about 1.1 GB of heap at most). A build that would pass it stops, is not tried again for that dataset version, and the query scans instead. If the scan runs over the budget, the `422 query_too_expensive` message says which index was not built. `SEPARE_QUERY_BUDGET=0` removes the allowance too.
+- **Word indexes (for `match`) have their own allowance:** four times the evaluation budget for all of them in the views, counted in documents and words (80,000,000 by default, about 1.1 GB of heap at most). A build that would pass it stops, is not tried again until the views are built again, and the query scans instead. If the scan runs over the budget, the `422 query_too_expensive` message says which index was not built. `SEPARE_QUERY_BUDGET=0` removes the allowance too.
 - **Anonymous callers** pay the time of a build from their network's evaluation time (the anonymous budget above).
-- **Caps per dataset version and reader:** at most 8 word indexes and 32 value indexes. Past them, queries scan.
+- **Caps per view (a perspective and a kind of reader):** at most 8 word indexes and 32 value indexes. Past them, queries scan.
 
-A build blocks the server while it runs. These are the first queries after a publish in a news archive (`bench/archive.ts measure --rebuild`), on a busy machine, so read them as an order of magnitude:
+A build blocks the server while it runs. These are the first queries on new views of a news archive (`bench/archive.ts measure --rebuild`), on a busy machine, so read them as an order of magnitude:
 
 - **Word index for `[title, standfirst] match $q`:** 1.1 to 1.3 s and 113 MB of heap at 200,000 articles; 3 to 4 s (once 6.5 s) and 278 MB at 500,000.
 - **Reverse-reference index for an author archive (`references($author)`):** 0.5 s and 21 MB at 200,000 articles; 1.5 to 4.6 s and 48 MB at 500,000.
 - After the build, the same queries take 0.4 to 2 ms at 200,000 articles and 1 to 5 ms at 500,000.
 
-On a site that publishes often and searches with `match` over a large archive, use the search engine ([Search](../guides/search.md)) for visitor search: its index is kept up to date with each publish instead of being rebuilt.
+On a site that searches with `match` over a large archive, use the search engine ([Search](../guides/search.md)) for visitor search: its index is stored on disk, so a restart or an import does not build it again.
 
 ## Studio at scale
 

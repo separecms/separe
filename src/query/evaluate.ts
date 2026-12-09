@@ -13,6 +13,7 @@ import { imageAlt } from './image-alt.ts' // OO
 import { videoSrc, videoPoster, videoTracks } from './video.ts' // TES-386
 import { isoInZone } from './zone.ts' // 0.93 (TES-482)
 import { eachRef, isObj, stableStringify, type Obj } from '../lib/json.ts'
+import { patchList, type ViewDelta } from './views.ts' // TES-735
 
 export type Doc = Record<string, unknown> & { _id: string; _type: string }
 
@@ -472,7 +473,13 @@ function findMatch(n: Node, s: Scope, env: EvalEnv): MatchHint | null {
  * MATCH_INDEXES per view, outside the query budget but within buildLimit() for all of them (TES-570). `false`: the build
  * was refused (too large) and is not tried again in this view.
  */
-interface TokenIndex { byToken: Map<string, Doc[]>; sorted?: string[]; pos: Map<Doc, number> }
+interface TokenIndex {
+  byToken: Map<string, Doc[]>; sorted?: string[]
+  /** The scan position of each document; a carried index (TES-735) orders by the view's `order` instead. */
+  pos?: Map<Doc, number>; order?: (d: Doc) => number
+  /** What the index covers (TES-735: carryIndexes patches it). */
+  type: string | null; paths: string[][]; array: boolean
+}
 const MATCH_INDEXES = 8
 const tokenIndexes = new WeakMap<DatasetView, Map<string, TokenIndex | number | false>>()
 /** The steps the token builds of a view have taken (finished or stopped). */
@@ -492,7 +499,7 @@ function matchLookup(view: DatasetView, type: string | null, m: MatchHint, env: 
     for (const v of perView.values()) if (typeof v === 'object') built++
     if (built >= MATCH_INDEXES) return null
     const spent = tokenSpent.get(view) ?? 0
-    const { index, steps } = buildTokenIndex(docs, m, buildLimit(env) - spent)
+    const { index, steps } = buildTokenIndex(docs, m, buildLimit(env) - spent, type)
     tokenSpent.set(view, spent + steps)
     if (!index) { perView.set(key, false); noteRefused(env, m, type, view); return null }
     perView.set(key, (cur = index))
@@ -504,7 +511,7 @@ function matchLookup(view: DatasetView, type: string | null, m: MatchHint, env: 
  * The token index of `docs` for the paths of `m` and the steps it took (documents plus words); no index when it would
  * take more than `limit` steps (the steps are then those taken before it stopped).
  */
-function buildTokenIndex(docs: Doc[], m: MatchHint, limit: number): { index: TokenIndex | null; steps: number } {
+function buildTokenIndex(docs: Doc[], m: MatchHint, limit: number, type: string | null): { index: TokenIndex | null; steps: number } {
   const byToken = new Map<string, Doc[]>()
   const pos = new Map<Doc, number>()
   let steps = docs.length
@@ -529,7 +536,7 @@ function buildTokenIndex(docs: Doc[], m: MatchHint, limit: number): { index: Tok
     }
   }
   indexBuilds++
-  return { index: { byToken, pos }, steps }
+  return { index: { byToken, pos, type, paths: m.paths, array: m.array }, steps }
 }
 
 /** TES-570: a refused build is named in the budget error of the scan that replaces it. */
@@ -559,7 +566,7 @@ function termCandidates(idx: TokenIndex, terms: Term[], env: EvalEnv): Doc[] {
       charge(env, l.length)
       for (const d of l) union.add(d)
     }
-    lists.push([...union].sort((a, b) => idx.pos.get(a)! - idx.pos.get(b)!))
+    lists.push([...union].sort(rankBy(idx)))
   }
   lists.sort((a, b) => a.length - b.length)
   if (!lists[0].length) return []
@@ -688,7 +695,13 @@ function findRefIn(n: Node, s: Scope, env: EvalEnv): string[] | null {
   return typeof v === 'string' ? [v] : null
 }
 
-const refIndexes = new WeakMap<DatasetView, Map<string, { byRef: Map<string, Doc[]>; pos: Map<Doc, number> } | number>>()
+interface RefIndex { byRef: Map<string, Doc[]>; pos?: Map<Doc, number>; order?: (d: Doc) => number; type: string | null }
+const refIndexes = new WeakMap<DatasetView, Map<string, RefIndex | number>>()
+/** Compare two documents of an index by scan position (see TokenIndex.pos). */
+const rankBy = (idx: { pos?: Map<Doc, number>; order?: (d: Doc) => number }) => {
+  const rank = idx.pos ? (d: Doc) => idx.pos!.get(d)! : idx.order!
+  return (a: Doc, b: Doc) => rank(a) - rank(b)
+}
 function refLookup(view: DatasetView, type: string | null, ids: string[]): Doc[] | null {
   let perView = refIndexes.get(view)
   if (!perView) refIndexes.set(view, (perView = new Map()))
@@ -709,13 +722,12 @@ function refLookup(view: DatasetView, type: string | null, ids: string[]): Doc[]
       for (const r of seen) { let l = byRef.get(r); if (!l) byRef.set(r, (l = [])); l.push(d) }
     }
     indexBuilds++
-    perView.set(key, (cur = { byRef, pos }))
+    perView.set(key, (cur = { byRef, pos, type }))
   }
   if (ids.length === 1) return cur.byRef.get(ids[0]) ?? []
   const out = new Set<Doc>()
   for (const id of ids) for (const d of cur.byRef.get(id) ?? []) out.add(d)
-  const { pos } = cur
-  return [...out].sort((a, b) => pos.get(a)! - pos.get(b)!)
+  return [...out].sort(rankBy(cur))
 }
 
 type Prim = string | number | boolean | null
@@ -751,12 +763,14 @@ function findEq(n: Node, s: Scope, env: EvalEnv): EqHint | null {
 }
 
 // Value indexes per view: views are immutable snapshots (replaced on every content change), so a WeakMap is safe.
+// TES-735: after a commit, carryIndexes() hands a view's indexes, patched, to its next version.
 // An index is built on the second lookup of the same (type, path) in a view (a one-off query just scans: at 500,000
 // documents the build takes several times the scan), at most EQ_INDEXES per view, in one pass over the type's
 // documents that is not charged to the query (TES-570). TES-739: a lookup with an outer path's value (`author._ref ==
 // ^._id`) builds it on the first use: such a filter runs once per row of the list around it, so the first row's scan
 // would only be the first of many.
-const eqIndexes = new WeakMap<DatasetView, Map<string, Map<Prim, Doc[]> | number>>()
+interface EqIndex { type: string | null; path: string[]; values: Map<Prim, Doc[]> }
+const eqIndexes = new WeakMap<DatasetView, Map<string, EqIndex | number>>()
 const eqBuilt = new WeakMap<DatasetView, number>()
 function eqLookup(view: DatasetView, type: string | null, eq: EqHint): Doc[] | null {
   let perView = eqIndexes.get(view)
@@ -773,17 +787,94 @@ function eqLookup(view: DatasetView, type: string | null, eq: EqHint): Doc[] | n
     indexBuilds++
     const idx = new Map<Prim, Doc[]>()
     for (const d of docs) {
-      let v: unknown = d
-      for (const seg of eq.path) v = getAttr(v, seg)
-      if (!isPrim(v)) continue // arrays and objects never equal a primitive (see equal())
+      const v = eqKey(d, eq.path)
+      if (v === undefined) continue // arrays and objects never equal a primitive (see equal())
       let l = idx.get(v)
       if (!l) idx.set(v, (l = []))
       l.push(d)
     }
-    perView.set(key, idx)
+    perView.set(key, { type, path: eq.path, values: idx })
     return idx.get(eq.value) ?? []
   }
-  return cur.get(eq.value) ?? []
+  return cur.values.get(eq.value) ?? []
+}
+
+/** The primitive a value index files a document under (undefined: none). */
+function eqKey(d: Doc, path: string[]): Prim | undefined {
+  let v: unknown = d
+  for (const seg of path) v = getAttr(v, seg)
+  return isPrim(v) ? v : undefined
+}
+
+/**
+ * TES-735: hand the indexes a view built (value, reverse-reference and word indexes, and the uses counted towards
+ * them) to its next version, patched with what changed (advanceView: `delta`, and `order`, the position of an element
+ * of the new view). The old view keeps none: it belongs to a generation that is over. Each index then holds what a
+ * build on the new view would hold, in the same order, so a write does not cost the next reads their indexes.
+ */
+export function carryIndexes(from: DatasetView, to: DatasetView, delta: ViewDelta, order: (d: Doc) => number): void {
+  if (from === to) return
+  const of = (type: string | null) => {
+    if (type === null) return delta
+    return { removed: delta.removed.filter((d) => d._type === type), added: delta.added.filter((d) => d._type === type) }
+  }
+  // Taken from the old view first: if a patch fails (IncrementalMiss), the old view builds its indexes again.
+  const eq = eqIndexes.get(from), built = eqBuilt.get(from), refs = refIndexes.get(from), words = tokenIndexes.get(from), spent = tokenSpent.get(from)
+  eqIndexes.delete(from); eqBuilt.delete(from); refIndexes.delete(from); tokenIndexes.delete(from); tokenSpent.delete(from)
+  if (eq) {
+    for (const ix of eq.values()) {
+      if (typeof ix === 'number') continue
+      const c = of(ix.type)
+      patchBuckets(ix.values, c.removed, c.added, (d) => { const v = eqKey(d, ix.path); return v === undefined ? [] : [v] }, order)
+    }
+    eqIndexes.set(to, eq)
+    if (built !== undefined) eqBuilt.set(to, built)
+  }
+  if (refs) {
+    for (const ix of refs.values()) {
+      if (typeof ix === 'number') continue
+      const c = of(ix.type)
+      patchBuckets(ix.byRef, c.removed, c.added, (d) => { const seen = new Set<string>(); eachRef(d, (r) => { seen.add(r._ref) }); return seen }, order)
+      ix.pos = undefined
+      ix.order = order
+    }
+    refIndexes.set(to, refs)
+  }
+  if (words) {
+    for (const ix of words.values()) {
+      if (typeof ix !== 'object' || !ix) continue
+      const c = of(ix.type)
+      const keys = (d: Doc) => {
+        const value = ix.array ? ix.paths.map((p) => pathValue(d, p)) : pathValue(d, ix.paths[0])
+        const seen = new Set<string>()
+        for (const text of strings(value)) for (const t of tokens(text)) seen.add(t)
+        return seen
+      }
+      if (patchBuckets(ix.byToken, c.removed, c.added, keys, order)) ix.sorted = undefined
+      ix.pos = undefined
+      ix.order = order
+    }
+    tokenIndexes.set(to, words)
+    if (spent !== undefined) tokenSpent.set(to, spent)
+  }
+}
+
+/** Move `removed` out of and `added` into the buckets their keys name; true when a bucket appeared or went away. */
+function patchBuckets<K>(buckets: Map<K, Doc[]>, removed: Doc[], added: Doc[], keysOf: (d: Doc) => Iterable<K>, order: (d: Doc) => number): boolean {
+  if (!removed.length && !added.length) return false
+  const touched = new Map<K, { out: Doc[]; in: Doc[] }>()
+  const at = (k: K) => { let t = touched.get(k); if (!t) touched.set(k, (t = { out: [], in: [] })); return t }
+  for (const d of removed) for (const k of keysOf(d)) at(k).out.push(d)
+  for (const d of added) for (const k of keysOf(d)) at(k).in.push(d)
+  let keysChanged = false
+  for (const [k, t] of touched) {
+    const before = buckets.get(k)
+    const l = patchList(before ?? [], t.out, t.in, order)
+    if (l.length) buckets.set(k, l)
+    else buckets.delete(k)
+    if (!before !== !l.length) keysChanged = true
+  }
+  return keysChanged
 }
 
 /** Test hook: turn the TES-194 index and top-k shortcuts off (differential tests compare both paths). */

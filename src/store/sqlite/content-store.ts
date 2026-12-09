@@ -59,6 +59,10 @@ const TRASH_COLS = 'document_id, type, title, deleted_at, deleted_by, agent, tra
  * and its revision at once (2.3 GB on top of the documents themselves).
  */
 export const STORE_LIMITS = { coalesceIds: 5000, commitStatements: 256 }
+/** TES-735: the writes (and the ids in them) the mirror remembers for changesSince. */
+const LOG_WRITES = 32
+const LOG_IDS = 4096
+interface AppliedWrite { from: number; to: number; prev: Map<string, Doc | undefined> }
 /** Ids per IN list (well below SQLite's and Postgres' parameter limits). */
 const IN_CHUNK = 200
 
@@ -67,6 +71,8 @@ export class SqliteContentStore implements ContentStore {
   #cache = new Map<string, Map<string, Doc>>()
   #gen = new Map<string, number>()
   #applied = new Map<string, { from: number; to: number }>()
+  /** TES-735: the last writes applied to each mirror, oldest first (changesSince). */
+  #log = new Map<string, AppliedWrite[]>()
   #counter = 0
   #pg: boolean
   /** 2026-12-02: which datasets other processes changed (../document-changes.ts). */
@@ -101,6 +107,7 @@ export class SqliteContentStore implements ContentStore {
   /** Forget a dataset's mirror (reloaded on the next read) and move its generation (views and query caches follow). */
   #drop(id: string) {
     this.#cache.delete(id)
+    this.#log.delete(id)
     this.#gen.set(id, ++this.#counter)
   }
 
@@ -110,6 +117,21 @@ export class SqliteContentStore implements ContentStore {
    * process, a write rolled back) leaves them at an older generation, and they are rebuilt.
    */
   lastApplied(ds: Dataset): { from: number; to: number } | undefined { return this.#applied.get(ds.id) }
+
+  /**
+   * TES-735: what the writes applied to the mirror since generation `gen` changed, oldest first: per write, each id it
+   * wrote with the document it had before (undefined: absent), in the order the write set them. Undefined when the
+   * mirror moved from `gen` to now in any other way too (another process, a reload, a write rolled back, a large
+   * write), or when `gen` is too old: derived views are then built again.
+   */
+  changesSince(ds: Dataset, gen: number): ReadonlyMap<string, Doc | undefined>[] | undefined {
+    const log = this.#log.get(ds.id)
+    const i = log ? log.findIndex((e) => e.from === gen) : -1
+    if (i < 0) return undefined
+    for (let j = i + 1; j < log!.length; j++) if (log![j].from !== log![j - 1].to) return undefined
+    if (log![log!.length - 1].to !== this.#gen.get(ds.id)) return undefined
+    return log!.slice(i).map((e) => e.prev)
+  }
 
   generation(ds: Dataset): number {
     this.#sync()
@@ -290,6 +312,16 @@ export class SqliteContentStore implements ContentStore {
     for (const id of w.deletes) m.delete(id)
     this.#gen.set(ds.id, ++this.#counter)
     if (from !== undefined) this.#applied.set(ds.id, { from, to: this.#counter })
+    // TES-735: kept for changesSince (a few writes, and none that changes many documents: their prev documents stay alive).
+    let log = this.#log.get(ds.id)
+    if (from === undefined || prev.size > LOG_IDS) this.#log.delete(ds.id)
+    else {
+      if (!log) this.#log.set(ds.id, (log = []))
+      log.push({ from, to: this.#counter, prev })
+      let ids = 0
+      for (const e of log) ids += e.prev.size
+      while (log.length > LOG_WRITES || ids > LOG_IDS) ids -= log.shift()!.prev.size
+    }
     return () => {
       for (const [id, d] of prev) { if (d) m.set(id, d); else m.delete(id) }
       this.#gen.set(ds.id, ++this.#counter)
@@ -549,6 +581,7 @@ export class SqliteContentStore implements ContentStore {
       this.db.prepare('DELETE FROM trash WHERE dataset_id = ?').run(ds.id) // 0.40 (TES-387)
     })
     this.#cache.delete(ds.id)
+    this.#log.delete(ds.id)
   }
 
   copyDataset(from: Dataset, to: Dataset) {
