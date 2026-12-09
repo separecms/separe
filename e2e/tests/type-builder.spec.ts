@@ -847,7 +847,7 @@ test('TES-754: titles and API names are never cut, in the builder and in the Add
   const pid = await project(api, [{ ...PERSON, fields: [
     ...PERSON.fields,
     { name: LONG_NAME, type: 'string', title: LONG_TITLE, validation: { required: true }, hidden: true, readOnly: true },
-    { name: 'frequentlyAskedQuestions', type: 'array', title: 'Frequently asked questions and their answers', of: [{ type: 'object', name: 'questionAndAnswerPair', title: 'Question and answer pair', fields: [{ name: 'answerInPlainWords', type: 'text', title: 'Answer in plain words for every reader' }] }, { type: 'object', name: 'callout', title: 'Callout', fields: [{ name: 'text', type: 'string', title: 'Text' }] }] },
+    { name: 'frequentlyAskedQuestions', type: 'array', title: 'Frequently asked questions and their answers', of: [{ type: 'object', name: 'questionAndAnswerPair', title: 'Question and answer pair', fields: [{ name: 'question', type: 'string', title: 'Question' }, { name: 'answerInPlainWords', type: 'text', title: 'Answer in plain words for every reader' }] }, { type: 'object', name: 'callout', title: 'Callout', fields: [{ name: 'text', type: 'string', title: 'Text' }, { name: 'link', type: 'url', title: 'Link' }] }] },
   ] }])
   try {
     await open(page, pid, 'person')
@@ -865,7 +865,7 @@ test('TES-754: titles and API names are never cut, in the builder and in the Add
     await expect(row(page, 'answerInPlainWords')).toBeVisible()
     await nothingCut(builder(page))
     expect(await overflowX(page)).toBeLessThanOrEqual(1)
-    // The filter and the keyboard work on the new rows.
+    // The filter (it shows from nine fields) and the keyboard work on the new rows.
     await page.getByTestId('field-filter').fill('plain words')
     await expect(row(page, 'answerInPlainWords')).toBeVisible()
     await nothingCut(builder(page))
