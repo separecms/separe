@@ -4,6 +4,33 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.144.0] - 2026-12-09
+
+### Added
+- Preview links: share a draft or a content release with someone without an account, on a read-only page of the CMS, with an expiry, a label and a QR code.
+- Settings › Preview links lists every link with its status and opens, where links are revoked, extended and copied again, with the default and longest expiry.
+- The MCP tools `create_preview_link`, `list_preview_links`, `update_preview_link` and `revoke_preview_links`, and the permission `preview:share`.
+- **Projects menu in the top bar.** On organization pages, **Projects** opens a list: All projects and each project of the organization, with search when there are many.
+
+### Changed
+- **Your role is in the account menu.** The menu shows your role on the current page: in the project, in the organization, and Server admin.
+- **Leave organization is in a Danger zone.** It sits at the bottom of the organization's General settings; the sidebar starts with the way back and the organization's name.
+- On SQLite, the search index merges its text segments after a run of 32 small writes or a pause of half a second, instead of after every write (about 15 % less CPU per created draft).
+- A publish builds the dataset's public view for webhooks only when a hook reads through a reference (about 20 % less CPU per publish at 50,000 documents).
+- Image sizes made ahead start after a pause in writes (two seconds, at most 30), so a run of publishes is not slowed by them.
+
+### Fixed
+- The images and links of the `@separecms/server` page on npm work.
+- The SEO analysis counts a generated share card, table views show referenced titles, and automation notes name the automation.
+- An MCP tool the credential may not use answers `tool_not_granted` with what to grant, not `unknown_tool`.
+- Clearer copy in roles, glossary issues, the transfer preview, the CSV import and the install script.
+
+### Plugins
+- **Share images** (`og`) 2.14.0 → 2.14.1 ([changelog](https://github.com/separecms/separe/blob/v0.144.0/plugins/og/CHANGELOG.md))
+- **SEO** (`seo`) 3.27.2 → 3.27.3 ([changelog](https://github.com/separecms/separe/blob/v0.144.0/plugins/seo/CHANGELOG.md))
+
+[Detailed notes for 0.144.0](docs/releases/0.144.0.md)
+
 ## [0.143.0] - 2026-12-09
 
 ### Added

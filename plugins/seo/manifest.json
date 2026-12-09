@@ -3,7 +3,7 @@
   "name": "seo",
   "title": "SEO",
   "description": "Meta fields, site defaults for titles and sharing, Yoast-style content analysis, search and social previews, sitemap and robots.txt settings, JSON-LD and SEO audits for agents.",
-  "version": "3.27.2",
+  "version": "3.27.3",
   "author": {
     "name": "Jan Horecny",
     "url": "https://github.com/separecms/separe"

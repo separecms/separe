@@ -3,7 +3,7 @@
   "name": "og",
   "title": "Share images",
   "description": "Generated share images (og:image) for documents: branded 1200 × 630 cards from templates, configured in code with the schema and in the Studio, used by the SEO plugin and the Next.js helpers when a page has no share image.",
-  "version": "2.14.0",
+  "version": "2.14.1",
   "author": {
     "name": "Jan Horecny",
     "url": "https://github.com/separecms/separe"

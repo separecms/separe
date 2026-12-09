@@ -1,6 +1,6 @@
 {
   "name": "separe-plugin-seo",
-  "version": "3.27.2",
+  "version": "3.27.3",
   "description": "SEO for Separe: meta fields, Yoast-style content analysis, search and social previews, sitemap and robots.txt settings, JSON-LD presets and SEO audits for agents.",
   "type": "module",
   "private": true,

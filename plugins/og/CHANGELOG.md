@@ -4,6 +4,11 @@ All notable changes to the `og` plugin. The format follows [Keep a Changelog](ht
 
 ## [Unreleased]
 
+## [2.14.1] - 2026-12-09
+
+### Fixed
+- **Cards of taxonomy terms.** A card mapping that reads `$lang`, such as a taxonomy's preview title `separe::locale(title, $lang)`, gets the card's language. Such types had no card (`/info` answered `query_parse_error`), and their pages fell back to another share image.
+
 ## [2.14.0] - 2026-12-08
 
 ### Changed
