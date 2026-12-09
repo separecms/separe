@@ -12,8 +12,10 @@
 // `rect` that the SDK cuts around the hotspot. Anything else (other parameters, `srcset()` with a height, exact widths) is made on
 // request; it cannot be known before a visitor asks.
 //
-// When: on upload (a new image asset) and when a document that uses images is published, in the running server
-// (start() in src/main.ts), unless settings.media.warm.enabled is false. Imports, restores and promotions without
+// When: after an upload (a new image asset) and after a document that uses images is published, in the running server
+// (start() in src/main.ts), unless settings.media.warm.enabled is false. The work waits for a pause in writes: it is
+// planned once no write was committed for WARM_QUIET_MS, at most WARM_MAX_WAIT_MS after the first image came in, so a
+// run of publishes (an editor's bulk action, an agent, an import with notify) is not slowed by the sizes of its images. Imports, restores and promotions without
 // notify (quiet writes) start nothing; `POST /p/:pid/v1/assets/:dataset/warm`, MCP call_api and
 // `separe media warm` warm explicitly (a document, assets, or everything published in a dataset).
 //
@@ -58,6 +60,10 @@ const MAX_SKIPPED_LISTED = 100
 const MAX_JOURNAL = 5000
 /** How long after start the journal of the previous process is planned again (behind the start's own work). */
 const RESUME_DELAY_MS = 5_000
+/** Images of an upload or a publish are planned once no write was committed for this long … */
+export const WARM_QUIET_MS = 2_000
+/** … and at the latest this long after the first of them came in, however busy the writers are. */
+export const WARM_MAX_WAIT_MS = 30_000
 
 /** One image to warm: an asset id and, when the field sets them, its crop and hotspot (fractions, as stored on image fields). */
 export interface WarmItem { assetId: string; crop?: Record<string, unknown>; hotspot?: Record<string, unknown> }
@@ -204,6 +210,11 @@ class ImageWarm {
   #journal: Map<string, JournalEntry> | null = null
   #flushTimer: ReturnType<typeof setTimeout> | null = null
   #resumeTimer: ReturnType<typeof setTimeout> | null = null
+  /** Images of uploads and publishes that wait for a pause in writes, per dataset (with the context of the last write). */
+  #waiting = new Map<string, { ctx: Ctx; items: Map<string, WarmItem> }>()
+  #waitingSince = 0
+  #waitingTimer: ReturnType<typeof setTimeout> | null = null
+  #quietMs = WARM_QUIET_MS
   constructor(app: App) { this.app = app }
 
   /** Where the journal lives: next to the image cache it describes (one per host, like the cache). */
@@ -212,10 +223,12 @@ class ImageWarm {
   /**
    * Warm on upload and publish, and keep the restart journal (the running server; tests call it themselves). The
    * journal a previous process left is planned again after RESUME_DELAY_MS. `journal: false` (`separe seed`, which
-   * waits for its sizes) neither keeps nor reads one: the journal belongs to the server.
+   * waits for its sizes) neither keeps nor reads one: the journal belongs to the server. `quietMs`: how long writes
+   * must pause before the images of uploads and publishes are planned (0: at once, for tests).
    */
-  start(opts: { journal?: boolean } = {}) {
+  start(opts: { journal?: boolean; quietMs?: number } = {}) {
     if (this.#stop) return
+    this.#quietMs = opts.quietMs ?? WARM_QUIET_MS
     this.#stop = this.app.content.listen({ name: 'image-warm', drafts: true, inTransaction: false, run: (ctx, w, events) => this.#onCommit(ctx, w, events) })
     if (opts.journal === false) return
     this.#journal = new Map()
@@ -226,7 +239,29 @@ class ImageWarm {
   stop() {
     this.#stop?.(); this.#stop = null
     if (this.#resumeTimer) { clearTimeout(this.#resumeTimer); this.#resumeTimer = null }
+    if (this.#waitingTimer) { clearTimeout(this.#waitingTimer); this.#waitingTimer = null }
+    const waiting = [...this.#waiting.values()]
+    this.#waiting.clear()
+    const journal = !!this.#journal
     if (this.#journal) { this.#flush(); this.#journal = null }
+    // Images that still waited for a pause go to the journal, so the next start makes their sizes.
+    if (journal) for (const w of waiting) { try { this.handOver(w.ctx, [...w.items.values()]) } catch (e) { console.warn(`[separe] could not write the image warm-up journal: ${(e as Error).message}`) } }
+  }
+
+  /** Plan the images that wait for a pause in writes now (the timer's work; tests call it instead of waiting). */
+  planWaiting() {
+    if (this.#waitingTimer) { clearTimeout(this.#waitingTimer); this.#waitingTimer = null }
+    const waiting = [...this.#waiting.values()]
+    this.#waiting.clear()
+    this.#waitingSince = 0
+    for (const w of waiting) this.warm(w.ctx, [...w.items.values()], {}).catch((e) => console.warn(`[separe] warming image sizes failed: ${(e as Error).message}`))
+  }
+  /** (Re)start the wait: WARM_QUIET_MS from now, never past WARM_MAX_WAIT_MS after the first waiting image. */
+  #wait() {
+    if (this.#waitingTimer) clearTimeout(this.#waitingTimer)
+    const left = Math.max(0, this.#waitingSince + WARM_MAX_WAIT_MS - Date.now())
+    this.#waitingTimer = setTimeout(() => { this.#waitingTimer = null; this.planWaiting() }, Math.min(this.#quietMs, left))
+    this.#waitingTimer.unref?.()
   }
 
   /**
@@ -333,6 +368,7 @@ class ImageWarm {
   }
 
   #onCommit(ctx: Ctx, w: PreparedWrite, events: CommitEvent[]) {
+    if (this.#waiting.size) this.#wait() // any write is activity: the waiting images stay behind it
     if (!warmSettings(ctx.project.settings.media).enabled) return
     const items: WarmItem[] = []
     // A new library image (an upload, a URL import, a replace); a metadata edit of an existing one starts nothing.
@@ -341,7 +377,14 @@ class ImageWarm {
     }
     for (const e of events) if (e.op === 'published' && !String(e.doc._type).startsWith('separe.')) items.push(...imageRefs(e.doc))
     if (!items.length) return
-    this.warm(ctx, items, {}).catch((e) => console.warn(`[separe] warming image sizes failed: ${(e as Error).message}`))
+    if (this.#quietMs <= 0) { this.warm(ctx, items, {}).catch((e) => console.warn(`[separe] warming image sizes failed: ${(e as Error).message}`)); return }
+    const key = `${ctx.project.id}\u0000${ctx.ds.name}`
+    const entry = this.#waiting.get(key) ?? { ctx, items: new Map<string, WarmItem>() }
+    entry.ctx = ctx
+    for (const item of items) entry.items.set(JSON.stringify(item), item)
+    this.#waiting.set(key, entry)
+    if (!this.#waitingSince) this.#waitingSince = Date.now()
+    this.#wait()
   }
 
   /**
