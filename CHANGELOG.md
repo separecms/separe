@@ -4,6 +4,17 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.143.0] - 2026-12-09
+
+### Added
+- **Public beta.** Separe is public: the source on GitHub, the packages `separe`, `@separecms/server` and `create-separe` on npm, and the docs at separe.dev.
+
+### Changed
+- **Breaking changes are labelled.** From this release on, a change that needs something from you is listed under **Breaking** in the changelog, and its release page starts with **Upgrade notes**.
+- **Update highlights name breaking changes first.** Server admin › Updates and `separe-server upgrade` list them before the security entries.
+
+[Detailed notes for 0.143.0](docs/releases/0.143.0.md)
+
 ## [0.142.1] - 2026-12-08
 
 ### Fixed
