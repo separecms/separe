@@ -211,6 +211,10 @@ test('memo: one computation serves the index, every file, the JSON and the page 
   const res = await Promise.all([...paths, ...paths].map((p) => anon(`${R()}/${p}`)))
   assert.ok(res.every((r) => r.status === 200))
   assert.equal(computations, 1)
+  // TES-739: a file is kept as its bytes: the memo's answer is the rendered XML, the same on every request.
+  const again = await anon(`${R()}/sitemap.xml?site=main&page=1`)
+  assert.equal(again.text, res[1].text)
+  assert.match(again.text, /^<\?xml[\s\S]*<loc>https:\/\/main\.test\/blog\/post-[\s\S]*<\/urlset>\s*$/)
   await act(create('fresher', { title: { en: 'Fresher' }, slug: { current: 'fresher' } }))
   await anon(`${R()}/sitemap.xml?site=main&page=3`)
   await anon(`${R()}/sitemap.xml?site=main`)
