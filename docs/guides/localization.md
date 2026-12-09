@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Localization
@@ -769,7 +769,9 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/translation/glossary" \
 
 Agents use `call_api` on `/v1/projects/<project>/translation/glossary` (`GET`, `POST`, `PUT …/<id>`, `DELETE …/<id>`).
 
-Terms match whole words. They are case-insensitive unless you mark a term case sensitive.
+Terms match whole words, as written. They are case-insensitive unless you mark a term case sensitive.
+
+- **Inflected forms are reported.** The check does not know grammar. A translation that declines the term (Czech *stupni podpory* for the term *stupeň podpory*) does not contain the term as written, so it gets `glossary_term_missing`. Read the issue: its message names the words it looked for. Accept the translation when only the form differs.
 
 **Where the glossary applies** (while the `translation` module is on):
 

@@ -100,6 +100,13 @@ test('glossary checks', () => {
   assert.deepEqual(checkSegment('Separe page', 'Tesera stránka', terms).map((i) => i.code), ['glossary_untranslatable_changed'])
   assert.deepEqual(checkSegment('Pages page', 'Separe strana', terms).map((i) => i.code), ['glossary_term_missing'])
   assert.deepEqual(checkSegment('A homepage', 'Domov', terms), []) // word boundaries
+  // TES-742: whole words as written; an inflected form is reported, and the message says what it looked for.
+  const level = [{ term: 'support level', translation: 'stupeň podpory', doNotTranslate: false, caseSensitive: false }]
+  assert.deepEqual(checkSegment('The support level', 'Ten stupeň podpory', level), [])
+  const [declined] = checkSegment('At this support level', 'Na tomto stupni podpory', level)
+  assert.equal(declined.code, 'glossary_term_missing')
+  assert.match(declined.message, /does not contain "stupeň podpory" as whole words/)
+  assert.match(declined.message, /inflected form is reported/)
 })
 
 // ------------------------------------------------------------------------------------------------ settings, glossary API
