@@ -216,7 +216,7 @@ describe('install detection', () => {
     const byScript = detectInstall({ packageRoot: '/app/node_modules/@separecms/server', exists: (p) => p === '/.dockerenv', env: { SEPARE_SERVER_IPS: '203.0.113.5' } })
     assert.deepEqual([byScript.method, byScript.installer], ['docker', true])
     assert.equal(detectInstall({ packageRoot: '/app/node_modules/@separecms/server', exists: (p) => p === '/.dockerenv', env: {} }).installer, false)
-    assert.deepEqual(upgradeSteps(byScript, '0.31.0', cfg), ['curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --version v0.31.0', 'cd /opt/separe && sudo docker compose exec separe separe-server doctor'])
+    assert.deepEqual(upgradeSteps(byScript, '0.31.0', cfg), ['curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --version v0.31.0', 'cd <your install folder> && sudo docker compose exec separe separe-server doctor'], 'TES-742: never /opt/separe, --dir may have moved it')
     // TES-737: an install on a computer (the script writes SEPARE_INSTALLER=local) runs the script again without sudo.
     const local = detectInstall({ packageRoot: '/app/node_modules/@separecms/server', exists: (p) => p === '/.dockerenv', env: { SEPARE_INSTALLER: 'local' } })
     assert.deepEqual([local.method, local.installer, local.local], ['docker', true, true])

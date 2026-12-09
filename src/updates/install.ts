@@ -59,7 +59,8 @@ export function upgradeSteps(install: Pick<InstallInfo, 'method' | 'dir' | 'inst
   // The install script backs up, keeps the previous image and rolls back on a failure (docs/self-hosting/install-script.md#upgrade).
   // TES-750: the container does not know the folder on the host (--dir may have put it anywhere): a placeholder, never a guess.
   if (install.method === 'docker' && install.local) return [`curl -fsSL https://separe.dev/install.sh | bash -s -- --version v${v}`, `cd ${install.dir ? shellQuote(install.dir) : '<your install folder>'} && docker compose exec separe separe-server doctor`]
-  if (install.method === 'docker' && install.installer) return [`curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --version v${v}`, 'cd /opt/separe && sudo docker compose exec separe separe-server doctor']
+  // TES-742: a server install's folder is unknown too (--dir moves it from /opt/separe).
+  if (install.method === 'docker' && install.installer) return [`curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --version v${v}`, `cd ${install.dir ? shellQuote(install.dir) : '<your install folder>'} && sudo docker compose exec separe separe-server doctor`]
   switch (install.method) {
     case 'npm':
       return [...cd, `npx separe-server upgrade --to ${v} --dry-run`, `npx separe-server upgrade --to ${v}`, 'sudo systemctl restart separe']
