@@ -2,6 +2,7 @@
 // The single source of truth for "is this document private?" lives here, so every read path asks the same question.
 import type { Doc } from '../query/index.ts'
 import { filterView, type DatasetView } from '../query/index.ts'
+import { mappedView } from '../query/views.ts' // TES-735
 import { SchemaIndex, ASSET_TYPES } from '../schema/builtins.ts'
 import type { TypeDef } from '../schema/types.ts'
 import { inverseDecls } from '../schema/inverse.ts' // TES-482
@@ -143,7 +144,8 @@ export function publicView(published: DatasetView, schema: SchemaIndex, template
   const p = privacyOf(schema)
   // TES-192: lazy; types that cannot hold private documents are shared with the published view without copying.
   // TES-482: nor templates (`templateTypes`: the types that have one in this dataset, see ContentViews.templateTypes).
-  const view = filterView(published, (d) => !isPrivateDoc(d, p), (t) => p.any.has(t) || ASSET_TYPES.has(t) || templateTypes.has(t))
+  // TES-735: pure (the document alone decides), so the view follows a commit instead of being built again.
+  const view = filterView(published, (d) => !isPrivateDoc(d, p), (t) => p.any.has(t) || ASSET_TYPES.has(t) || templateTypes.has(t), { pure: true })
   // TES-522: without linked views; TES-482 (N3): person mentions without the user id, in every type (by the value's shape).
   return publicValues(view, linkedViewTypes(schema))
 }
@@ -155,7 +157,7 @@ const NONE: ReadonlySet<string> = new Set()
  * Every caller's view is this by default (ContentViews.viewFor): templates are listed only where a caller asks for them.
  */
 export function withoutTemplates(view: DatasetView, types: ReadonlySet<string>): DatasetView {
-  return types.size ? filterView(view, (d) => !isTemplate(d), (t) => types.has(t)) : view
+  return types.size ? filterView(view, (d) => !isTemplate(d), (t) => types.has(t), { pure: true }) : view
 }
 
 /**
@@ -247,17 +249,7 @@ function publicValues(base: DatasetView, linked: Set<string>): DatasetView {
     if (!m) { m = dropLinkedViews(x) as Doc; memo.set(x, m) }
     return m
   }
-  let all: Doc[] | undefined
-  const byType = new Map<string, Doc[]>()
-  return {
-    all: () => (all ??= base.all().map(map)),
-    byType: (t) => {
-      let l = byType.get(t)
-      if (!l) byType.set(t, (l = base.byType(t).map(map)))
-      return l
-    },
-    byId: (id) => { const d = base.byId(id); return d ? map(d) : undefined },
-  }
+  return mappedView(base, map) // TES-735: follows a commit with its base
 }
 
 /**

@@ -6,7 +6,8 @@ import { runQuery, filterView, perspectiveViews, cacheTagsFor, prepareQuery, que
 import { evaluate, evaluateIn } from '../query/evaluate.ts'
 import { sourceMapFor } from '../query/sourcemap.ts'
 import { QueryCache, etagOf, type QueryPayload } from '../cache/query-cache.ts' // TES-195
-import type { PerspectiveViews } from '../query/views.ts'
+import { advanceView, IncrementalMiss, type PerspectiveViews } from '../query/views.ts'
+import { carryIndexes } from '../query/evaluate.ts' // TES-735
 import type { ContentStore, Dataset, Project, Perspective } from '../store/types.ts'
 import type { AdminStore } from '../store/sqlite/admin-store.ts'
 import type { SchemaService } from '../schema/service.ts'
@@ -37,10 +38,15 @@ export const readRefusal = {
 }
 
 interface ViewCache { gen: number; views: Partial<Record<Perspective, DatasetView>>; persp?: PerspectiveViews; referrers?: Map<string, Set<string>>; scoped?: Map<string, DatasetView>; publicView?: { schema: unknown; view: DatasetView }
-  /** TES-482: the types that have templates in this generation, and the views without them (by perspective key). */
-  templateTypes?: Set<string>; noTemplates?: Map<string, DatasetView>
+  /** TES-482: the types that have templates in this generation (with how many), and the views without them (by perspective key). */
+  templateTypes?: Set<string>; templateCounts?: Map<string, number>; noTemplates?: Map<string, DatasetView>
   /** TES-010: release perspective views, keyed by perspective + release generation. */
-  releases?: Map<string, DatasetView> }
+  releases?: Map<string, DatasetView>
+  /** TES-586: private files only notes use (noteOnlyAssets) and the notes outside the live store that hold them. */
+  noteAssets?: Set<string>; noteAssetsTrash?: Map<string, Doc[]> }
+
+/** TES-735: how often the views followed a new generation, and how often they were built again (tests read it). */
+export const viewAdvances = { advanced: 0, rebuilt: 0 }
 
 export class ContentViews {
   store: ContentStore
@@ -81,8 +87,74 @@ export class ContentViews {
   #cache(ds: Dataset): ViewCache {
     const gen = this.store.generation(ds)
     let c = this.#views.get(ds.id)
-    if (!c || c.gen !== gen) this.#views.set(ds.id, (c = { gen, views: {} }))
+    if (c && c.gen !== gen) {
+      // TES-735: the views follow the writes since their generation instead of being built again.
+      const next = this.#advance(ds, c, gen)
+      if (next) viewAdvances.advanced++
+      else if (c.persp) viewAdvances.rebuilt++
+      c = next
+    }
+    if (!c || c.gen !== gen) c = { gen, views: {} }
+    if (this.#views.get(ds.id) !== c) this.#views.set(ds.id, c)
     return c
+  }
+
+  #advancing = false
+  /**
+   * TES-735: the views of generation `gen` made from those of `c` and the writes the store applied in between: the
+   * perspective views and every view built on them that can follow a change (the public view, the views without
+   * templates or notes) are patched, with the query indexes they built, the reverse references and the template types.
+   * Views that depend on more than the documents they hold (type scopes, files of notes, releases) are dropped and
+   * built again when read. Undefined when the change cannot be followed exactly: everything is built again.
+   */
+  #advance(ds: Dataset, c: ViewCache, gen: number): ViewCache | undefined {
+    if (!c.persp || this.#advancing) return undefined
+    const changes = this.store.changesSince(ds, c.gen)
+    if (!changes || this.store.load(ds) !== c.persp.source || this.store.generation(ds) !== gen) return undefined
+    this.#advancing = true
+    try {
+      const a = c.persp.advance(changes)
+      if (!a) return undefined
+      const next: ViewCache = { gen, views: {}, persp: a.views }
+      const carry = (from: DatasetView, step: { view: DatasetView; delta: { removed: Doc[]; added: Doc[] } } | null) => {
+        if (step) carryIndexes(from, step.view, step.delta, a.step.order)
+        return step?.view
+      }
+      for (const p of ['raw', 'published', 'drafts'] as const) if (c.views[p]) next.views[p] = carry(c.views[p]!, a.step[p])
+      // Template types: a type gains or loses its first template rarely; the views that depend on the set are then built again.
+      let templatesChanged = false
+      if (c.templateTypes && c.templateCounts) {
+        const counts = new Map(c.templateCounts)
+        const bump = (d: Doc | undefined, n: number) => { if (d && isTemplate(d)) counts.set(d._type, (counts.get(d._type) ?? 0) + n) }
+        for (const { before, after } of a.changed.values()) { bump(before, -1); bump(after, 1) }
+        for (const [t, n] of counts) if (!n) counts.delete(t)
+        templatesChanged = counts.size !== c.templateTypes.size || [...counts.keys()].some((t) => !c.templateTypes!.has(t))
+        next.templateCounts = counts
+        next.templateTypes = templatesChanged ? new Set(counts.keys()) : c.templateTypes
+      }
+      if (!templatesChanged) {
+        if (c.publicView) {
+          const v = carry(c.publicView.view, advanceView(c.publicView.view, a.step))
+          if (v) next.publicView = { schema: c.publicView.schema, view: v }
+        }
+        if (c.noTemplates) {
+          next.noTemplates = new Map()
+          for (const [k, from] of c.noTemplates) { const v = carry(from, advanceView(from, a.step)); if (v) next.noTemplates.set(k, v) }
+        }
+      }
+      if (c.referrers) next.referrers = advanceReferrers(c.referrers, a.changed)
+      // Files of notes: only notes, private files and references to private files change them.
+      if (c.noteAssets && ![...a.changed.values()].some(({ before, after }) => touchesNoteFiles(before) || touchesNoteFiles(after))) {
+        next.noteAssets = c.noteAssets
+        next.noteAssetsTrash = c.noteAssetsTrash
+      }
+      return next
+    } catch (e) {
+      if (e instanceof IncrementalMiss) return undefined
+      throw e
+    } finally {
+      this.#advancing = false
+    }
   }
 
   view(ds: Dataset, perspective: Perspective): DatasetView {
@@ -302,9 +374,10 @@ export class ContentViews {
   templateTypes(ds: Dataset): Set<string> {
     const c = this.#cache(ds)
     if (!c.templateTypes) {
-      const out = new Set<string>()
-      for (const d of this.store.load(ds).values()) if (isTemplate(d)) out.add(d._type)
-      c.templateTypes = out
+      const counts = new Map<string, number>()
+      for (const d of this.store.load(ds).values()) if (isTemplate(d)) counts.set(d._type, (counts.get(d._type) ?? 0) + 1)
+      c.templateCounts = counts
+      c.templateTypes = new Set(counts.keys())
     }
     return c.templateTypes
   }
@@ -340,7 +413,7 @@ export class ContentViews {
       c.noTemplates ??= new Map()
       let v = c.noTemplates.get(key)
       if (!v) c.noTemplates.set(key, (v = !notes ? withoutTemplates(base, templates)
-        : filterView(base, (d) => !isNoteType(d._type) && (withTemplates || !isTemplate(d)), (t) => NOTE_TYPES.has(t) || (!withTemplates && templates.has(t)))))
+        : filterView(base, (d) => !isNoteType(d._type) && (withTemplates || !isTemplate(d)), (t) => NOTE_TYPES.has(t) || (!withTemplates && templates.has(t)), { pure: true })))
       // TES-586 (security review): files only notes use are readable by who may read one of those notes, also for
       // callers who read everything else: a personal note's files are its author's alone. One view per kind of reader
       // (the notes rule depends only on the person, see-as and whether notes are open to them).
@@ -384,7 +457,7 @@ export class ContentViews {
    * readers are the readers of those notes, whatever else the caller may read (viewFor, canRead).
    */
   noteOnlyAssets(ds: Dataset): Set<string> {
-    const c = this.#cache(ds) as ViewCache & { noteAssets?: Set<string> }
+    const c = this.#cache(ds)
     if (c.noteAssets) return c.noteAssets
     const raw = this.store.load(ds)
     const out = new Set<string>()
@@ -410,7 +483,7 @@ export class ContentViews {
       trashed.set(id, kept)
     }
     c.noteAssets = out
-    ;(c as { noteAssetsTrash?: Map<string, Doc[]> }).noteAssetsTrash = trashed
+    c.noteAssetsTrash = trashed
     return out
   }
 
@@ -463,7 +536,7 @@ export class ContentViews {
   #trashedNoteUsers(ds: Dataset, id: string): Doc[] {
     if (!id.startsWith('private-')) return []
     this.noteOnlyAssets(ds)
-    return ((this.#cache(ds) as { noteAssetsTrash?: Map<string, Doc[]> }).noteAssetsTrash?.get(id)) ?? []
+    return this.#cache(ds).noteAssetsTrash?.get(id) ?? []
   }
 
   /** TES-586: what the notes rule depends on for a caller (src/notes/access.ts): the person, see-as, and the access kind. */
@@ -713,6 +786,13 @@ export class ContentViews {
     return { id: baseOf(doc._id), visibility: ownVisibility(doc) ?? null, ...v, ...(v.visibilitySource === 'inherited' ? { inheritedFrom: inheritedFrom(doc, lookup!) } : {}) }
   }
 
+  /** Test hook (TES-735): `f` reads views built from scratch; the views held before are kept as they were. */
+  withFreshViews<T>(ds: Dataset, f: () => T): T {
+    const held = this.#views.get(ds.id)
+    this.#views.delete(ds.id)
+    try { return f() } finally { if (held) this.#views.set(ds.id, held); else this.#views.delete(ds.id) }
+  }
+
   /** TES-477: forget that a project's datasets were checked, so the next read checks them again (tests: data written before 0.63). */
   recheckInherited(projectId: string) { for (const ds of this.admin.datasets(projectId)) { this.inheritedFor.delete(ds.id); this.inheritedRetry.delete(ds.id) } }
 }
@@ -776,6 +856,27 @@ function viewId(v: DatasetView): number {
   let id = viewIds.get(v)
   if (id === undefined) viewIds.set(v, (id = ++nextViewId))
   return id
+}
+
+/**
+ * TES-735: the reverse reference index after a change (in place: the old generation's cache is discarded, and
+ * referrers() hands out copies): each changed document's references out of it and back in.
+ */
+function advanceReferrers(idx: Map<string, Set<string>>, changed: ReadonlyMap<string, { before: Doc | undefined; after: Doc | undefined }>): Map<string, Set<string>> {
+  for (const [id, { before, after }] of changed) {
+    const was = new Set(before ? collectRefs(before).map((r) => r.id) : [])
+    const now = new Set(after ? collectRefs(after).map((r) => r.id) : [])
+    for (const t of was) if (!now.has(t)) { const s = idx.get(t); s?.delete(id); if (s && !s.size) idx.delete(t) }
+    for (const t of now) if (!was.has(t)) { let s = idx.get(t); if (!s) idx.set(t, (s = new Set())); s.add(id) }
+  }
+  return idx
+}
+
+/** TES-586 / TES-735: a document whose change can change which private files only notes use. */
+function touchesNoteFiles(d: Doc | undefined): boolean {
+  if (!d) return false
+  if (isNoteType(d._type) || isPrivateAsset(d) || d._id.startsWith('private-')) return true
+  return collectRefs(d).some((r) => r.id.startsWith('private-'))
 }
 
 /** Every {_ref} in a document (strong/weak), in document order; a target named twice is listed twice. */

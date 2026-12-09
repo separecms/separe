@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Security
@@ -567,7 +567,7 @@ Setting `SEPARE_ALLOW_PRIVATE_NETWORK=0` forbids private addresses, even on a lo
   - An evaluation budget: `SEPARE_QUERY_BUDGET`, 20 million steps.
   - A result size: `SEPARE_QUERY_MAX_RESULT_MB`, 256 MB.
   - `match`, `score()`, `geo::contains()` and `geo::intersects()` are charged for the words and polygon vertices they compare. A large `$q` or two large polygons cannot keep the server busy.
-  - Index builds are not charged to the query that triggers them, and are bounded on their own: each index is built once per dataset version, a reader has at most 8 word and 32 value indexes per version, and the word indexes of a version stop at four times the budget in all. Only a write starts a new version: an anonymous caller writes only through rate-limited form posts, and pays the time of the builds it triggers from its anonymous budget ([Index builds](performance-and-caching.md#index-builds)).
+  - Index builds are not charged to the query that triggers them, and are bounded on their own: each index is built once and then follows the writes, a reader has at most 8 word and 32 value indexes per view, and the word indexes of a view stop at four times the budget in all. Indexes are built again only when the views are: after a large write (an import, a restore) or a write by another process, none of which an anonymous caller can do. An anonymous caller pays the time of the builds it triggers from its anonymous budget ([Index builds](performance-and-caching.md#index-builds)).
 - **Anonymous query budget.** Each network (an IPv4 address or an IPv6 /64) may spend 10 seconds of evaluation on uncached anonymous queries, refilled at 100 ms a second. Past it: `429 query_rate_limited` with `Retry-After`.
   - Cache hits cost nothing. Unique query text, which misses the cache every time, is what the budget limits: each miss or error costs at least 2 ms, parsing included.
   - Anonymous results are cached in their own quarter of the cache (entries and bytes), so unique queries cannot push out the results stored for tokens and sessions.

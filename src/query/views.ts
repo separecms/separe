@@ -1,7 +1,15 @@
-// TES-192: lazy dataset views. A view is valid for one store generation (the content service replaces it after every
-// commit). Instead of copying the whole dataset into new arrays and maps on every generation, views delegate to the
-// store's live document map and build per-type lists only when a query asks for that type. Results and their order
-// are the same as the materialized views they replace: everything follows the iteration order of the store's map.
+// TES-192: lazy dataset views. A view is valid for one store generation. Instead of copying the whole dataset into new
+// arrays and maps on every generation, views delegate to the store's live document map and build per-type lists only
+// when a query asks for that type. Results and their order are the same as the materialized views they replace:
+// everything follows the iteration order of the store's map.
+//
+// TES-735: incremental views. After a commit the content service does not build the views of the new generation from
+// scratch: advancePerspectives() makes the next views from the previous ones and what the commit changed. Lists that
+// were built are patched (a changed type's list is copied and patched, other lists are shared), and each view that can
+// follow a change (the three perspectives, pure filters, public values) is advanced through advanceView(). The new
+// views are new objects, so everything keyed by a view (result cache ids, indexes nobody carries) starts empty, and an
+// old view is never changed under a caller that still holds it. Order: every list is in the order of the store's map,
+// which a sequence number per raw id tracks (Map semantics: an update keeps its place, a new id goes last).
 import type { DatasetView, Doc } from './evaluate.ts'
 import { isDraftId } from '../lib/names.ts'
 
@@ -31,14 +39,103 @@ export function viewFromDocs(docs: Doc[]): DatasetView {
   }
 }
 
+// ------------------------------------------------------------------ TES-735: advancing views
+
+/**
+ * What a change did to one view: the elements that left it or changed (the old objects) and the elements that came or
+ * changed (the new objects). A changed document is in both. Elements a view never held may be listed as removed.
+ */
+export interface ViewDelta { removed: Doc[]; added: Doc[] }
+/** A view of the next generation and what changed in it. */
+export interface ViewStep { view: DatasetView; delta: ViewDelta }
+/** One advance of a dataset's views: the perspectives' steps, the order of the new elements, and the views advanced so far. */
+export interface AdvanceStep {
+  raw: ViewStep; published: ViewStep; drafts: ViewStep
+  /** The position of an element of a new view in the store's order (raises IncrementalMiss when it has none). */
+  order: (d: Doc) => number
+  done: Map<DatasetView, ViewStep | null>
+}
+
+/** A view could not follow a change exactly: the caller builds the views again. */
+export class IncrementalMiss extends Error {}
+
+const advancers = new WeakMap<DatasetView, (s: AdvanceStep) => ViewStep | null>()
+/**
+ * Where an element of a view comes from when the view made it (a draft overlay from its draft, a public value from
+ * the stored document): the order of an element is the order of the raw document at the end of this chain.
+ */
+const origin = new WeakMap<Doc, Doc>()
+
+/** The next version of `v` for this step, or null when `v` cannot follow a change (it is then built again). */
+export function advanceView(v: DatasetView, s: AdvanceStep): ViewStep | null {
+  const hit = s.done.get(v)
+  if (hit !== undefined) return hit
+  const f = advancers.get(v)
+  const out = f ? f(s) : null
+  s.done.set(v, out)
+  return out
+}
+
+/** Elements by type (old and new objects keep their `_type`; a document that changes type is in two groups). */
+function byTypeOf(docs: Doc[]): Map<string, Doc[]> {
+  const m = new Map<string, Doc[]>()
+  for (const d of docs) {
+    let l = m.get(d._type)
+    if (!l) m.set(d._type, (l = []))
+    l.push(d)
+  }
+  return m
+}
+
+/** The index at which an element of position `pos` goes in `list` (ordered by `order`). */
+function insertAt(list: Doc[], pos: number, order: (d: Doc) => number): number {
+  let lo = 0, hi = list.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (order(list[mid]) < pos) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+/**
+ * `list` (in store order) without `removed` and with `added` in their places: a new array (callers may hold the old
+ * one), or the same one when nothing changes. Few changes are spliced in; many are merged in one pass.
+ */
+export function patchList(list: Doc[], removed: Doc[], added: Doc[], order: (d: Doc) => number): Doc[] {
+  if (!removed.length && !added.length) return list
+  if (removed.length + added.length <= 32) {
+    const out = list.slice()
+    for (const r of removed) { const i = out.indexOf(r); if (i >= 0) out.splice(i, 1) }
+    for (const a of added) out.splice(insertAt(out, order(a), order), 0, a)
+    return out
+  }
+  const gone = new Set(removed)
+  const kept = gone.size ? list.filter((d) => !gone.has(d)) : list
+  const add = added.map((d) => ({ d, pos: order(d) })).sort((a, b) => a.pos - b.pos)
+  const out: Doc[] = []
+  let j = 0
+  for (const d of kept) {
+    const p = order(d)
+    while (j < add.length && add[j].pos < p) out.push(add[j++].d)
+    out.push(d)
+  }
+  while (j < add.length) out.push(add[j++].d)
+  return out
+}
+
 /**
  * A view that hides the documents `keep` rejects. `typeFiltered(type) === false` promises that every document of that
  * type passes (the base list is returned as is, no copy); otherwise the type list is filtered once and memoized.
+ * `pure` (TES-735): `keep` depends on the document alone, so the view can follow a change of the documents
+ * (advanceView); without it the view is built again after every change.
  */
-export function filterView(base: DatasetView, keep: (d: Doc) => boolean, typeFiltered: (type: string) => boolean = () => true): DatasetView {
-  let all: Doc[] | undefined
-  const types = new Map<string, Doc[]>()
-  return {
+export function filterView(base: DatasetView, keep: (d: Doc) => boolean, typeFiltered: (type: string) => boolean = () => true, opts: { pure?: boolean } = {}): DatasetView {
+  return makeFilterView(base, keep, typeFiltered, opts.pure === true, undefined, new Map())
+}
+
+function makeFilterView(base: DatasetView, keep: (d: Doc) => boolean, typeFiltered: (type: string) => boolean, pure: boolean, all: Doc[] | undefined, types: Map<string, Doc[]>): DatasetView {
+  const view: DatasetView = {
     all: () => (all ??= base.all().filter(keep)),
     byType: (t) => {
       if (!typeFiltered(t)) return base.byType(t)
@@ -48,12 +145,81 @@ export function filterView(base: DatasetView, keep: (d: Doc) => boolean, typeFil
     },
     byId: (id) => { const d = base.byId(id); return d && keep(d) ? d : undefined },
   }
+  if (pure) advancers.set(view, (s) => {
+    const b = advanceView(base, s)
+    if (!b) return null
+    const delta = { removed: b.delta.removed.filter(keep), added: b.delta.added.filter(keep) }
+    const removedBy = byTypeOf(delta.removed), addedBy = byTypeOf(delta.added)
+    const next = new Map<string, Doc[]>()
+    for (const [t, l] of types) next.set(t, patchList(l, removedBy.get(t) ?? [], addedBy.get(t) ?? [], s.order))
+    const nextAll = all && patchList(all, delta.removed, delta.added, s.order)
+    return { view: makeFilterView(b.view, keep, typeFiltered, true, nextAll, next), delta }
+  })
+  return view
+}
+
+/**
+ * TES-735: a view whose elements are `map` of the base view's elements (one object per base element: `map` must be
+ * memoized by element and keep `_id` and `_type`). Advances with its base.
+ */
+export function mappedView(base: DatasetView, map: (d: Doc) => Doc): DatasetView {
+  const traced = (d: Doc): Doc => { const m = map(d); if (m !== d && !origin.has(m)) origin.set(m, d); return m }
+  return makeMappedView(base, traced, undefined, new Map())
+}
+
+function makeMappedView(base: DatasetView, map: (d: Doc) => Doc, all: Doc[] | undefined, byType: Map<string, Doc[]>): DatasetView {
+  const view: DatasetView = {
+    all: () => (all ??= base.all().map(map)),
+    byType: (t) => {
+      let l = byType.get(t)
+      if (!l) byType.set(t, (l = base.byType(t).map(map)))
+      return l
+    },
+    byId: (id) => { const d = base.byId(id); return d ? map(d) : undefined },
+  }
+  advancers.set(view, (s) => {
+    const b = advanceView(base, s)
+    if (!b) return null
+    const delta = { removed: b.delta.removed.map(map), added: b.delta.added.map(map) }
+    const removedBy = byTypeOf(delta.removed), addedBy = byTypeOf(delta.added)
+    const next = new Map<string, Doc[]>()
+    for (const [t, l] of byType) next.set(t, patchList(l, removedBy.get(t) ?? [], addedBy.get(t) ?? [], s.order))
+    const nextAll = all && patchList(all, delta.removed, delta.added, s.order)
+    return { view: makeMappedView(b.view, map, nextAll, next), delta }
+  })
+  return view
 }
 
 export interface PerspectiveViews {
   raw: DatasetView; published: DatasetView; drafts: DatasetView
   /** Documents per `_type` in a perspective, without building the views (memoized). */
   counts(perspective: 'raw' | 'published' | 'drafts'): Record<string, number>
+  /** TES-735: the store's document map these views read. */
+  readonly source: Map<string, Doc>
+  /**
+   * TES-735: the views after one or more commits that changed `source` in place. `changes`: per commit, oldest first,
+   * each id it wrote with the document it had before (undefined: absent), in the order the commit wrote them (the
+   * store's `changesSince`). Null when the change is too large to patch (build the views again).
+   */
+  advance(changes: ReadonlyMap<string, Doc | undefined>[]): PerspectiveAdvance | null
+}
+
+/** The result of PerspectiveViews.advance: the new views and the step to advance views built on the old ones. */
+export interface PerspectiveAdvance { views: PerspectiveViews; step: AdvanceStep; changed: ReadonlyMap<string, { before: Doc | undefined; after: Doc | undefined }> }
+
+/** What the views of one generation memoize; advance() carries it to the next. */
+interface PerspectiveState {
+  raw: Map<string, Doc>
+  /** Raw documents by type, and the drafts by id (built together, in one pass). */
+  rawTypes?: Map<string, Doc[]>
+  draftDocs?: Map<string, Doc>
+  rawAll?: Doc[]
+  pubAll?: Doc[]
+  pubTypes: Map<string, Doc[]>
+  draftsAll?: Doc[]
+  draftsTypes: Map<string, Doc[]>
+  /** The position of each raw id in the store's map (built on the first advance). */
+  seq?: { pos: Map<string, number>; next: number }
 }
 
 /**
@@ -64,47 +230,58 @@ export interface PerspectiveViews {
  *               and `_originalId` to the draft id
  */
 export function perspectiveViews(raw: Map<string, Doc>): PerspectiveViews {
-  let rawTypes: Map<string, Doc[]> | undefined
-  const draftDocs: Doc[] = []
-  // One pass per generation: documents by type (raw order) and the list of drafts.
-  const typesOf = () => {
-    if (!rawTypes) {
-      rawTypes = new Map()
-      for (const d of raw.values()) {
-        let l = rawTypes.get(d._type)
-        if (!l) rawTypes.set(d._type, (l = []))
-        l.push(d)
-        if (isDraftId(d._id)) draftDocs.push(d)
-      }
-    }
-    return rawTypes
+  return makePerspectives({ raw, pubTypes: new Map(), draftsTypes: new Map() })
+}
+
+/**
+ * The drafts perspective's version of a stored draft: `_id` set to the base id, `_originalId` to the draft id. One object
+ * per stored draft (stored documents are never changed in place), so `->`, byType and all() return the same objects, in
+ * every generation that holds the draft (TES-735: the lists of the next generation find them to replace them).
+ */
+const overlays = new WeakMap<Doc, Doc>()
+function overlay(d: Doc): Doc {
+  let o = overlays.get(d)
+  if (!o) {
+    overlays.set(d, (o = { ...d, _id: d._id.slice(7), _originalId: d._id }))
+    origin.set(o, d)
   }
-  let rawAll: Doc[] | undefined
+  return o
+}
+
+function makePerspectives(st: PerspectiveState): PerspectiveViews {
+  const raw = st.raw
+  // One pass per generation: documents by type (raw order) and the drafts.
+  const typesOf = () => {
+    if (!st.rawTypes) {
+      const types = new Map<string, Doc[]>()
+      const drafts = new Map<string, Doc>()
+      for (const d of raw.values()) {
+        let l = types.get(d._type)
+        if (!l) types.set(d._type, (l = []))
+        l.push(d)
+        if (isDraftId(d._id)) drafts.set(d._id, d)
+      }
+      st.rawTypes = types
+      st.draftDocs = drafts
+    }
+    return st.rawTypes
+  }
   const rawView: DatasetView = {
-    all: () => (rawAll ??= [...raw.values()]),
+    all: () => (st.rawAll ??= [...raw.values()]),
     byType: (t) => typesOf().get(t) ?? [],
     byId: (id) => raw.get(id),
   }
 
-  let pubAll: Doc[] | undefined
-  const pubTypes = new Map<string, Doc[]>()
   const published: DatasetView = {
-    all: () => (pubAll ??= rawView.all().filter((d) => !isDraftId(d._id))),
+    all: () => (st.pubAll ??= rawView.all().filter((d) => !isDraftId(d._id))),
     byType: (t) => {
-      let l = pubTypes.get(t)
-      if (!l) pubTypes.set(t, (l = (typesOf().get(t) ?? []).filter((d) => !isDraftId(d._id))))
+      let l = st.pubTypes.get(t)
+      if (!l) st.pubTypes.set(t, (l = (typesOf().get(t) ?? []).filter((d) => !isDraftId(d._id))))
       return l
     },
     byId: (id) => (isDraftId(id) ? undefined : raw.get(id)),
   }
 
-  // Overlay documents are created once per generation, so `->`, byType and all() return the same objects.
-  const overlays = new Map<string, Doc>()
-  const overlay = (d: Doc): Doc => {
-    let o = overlays.get(d._id)
-    if (!o) overlays.set(d._id, (o = { ...d, _id: d._id.slice(7), _originalId: d._id }))
-    return o
-  }
   const overlaid = (list: Iterable<Doc>): Doc[] => {
     const out: Doc[] = []
     for (const d of list) {
@@ -113,13 +290,11 @@ export function perspectiveViews(raw: Map<string, Doc>): PerspectiveViews {
     }
     return out
   }
-  let draftsAll: Doc[] | undefined
-  const draftsTypes = new Map<string, Doc[]>()
   const drafts: DatasetView = {
-    all: () => (draftsAll ??= overlaid(raw.values())),
+    all: () => (st.draftsAll ??= overlaid(raw.values())),
     byType: (t) => {
-      let l = draftsTypes.get(t)
-      if (!l) draftsTypes.set(t, (l = overlaid(typesOf().get(t) ?? [])))
+      let l = st.draftsTypes.get(t)
+      if (!l) st.draftsTypes.set(t, (l = overlaid(typesOf().get(t) ?? [])))
       return l
     },
     byId: (id) => {
@@ -135,7 +310,7 @@ export function perspectiveViews(raw: Map<string, Doc>): PerspectiveViews {
     c = {}
     for (const [t, l] of typesOf()) c[t] = l.length
     // published: minus every draft; drafts overlay: minus the published version each draft replaces.
-    for (const d of draftDocs) {
+    for (const d of st.draftDocs!.values()) {
       const gone = perspective === 'published' ? d._type : perspective === 'drafts' ? raw.get(d._id.slice(7))?._type : undefined
       if (gone !== undefined) c[gone]--
     }
@@ -143,5 +318,113 @@ export function perspectiveViews(raw: Map<string, Doc>): PerspectiveViews {
     countMemo.set(perspective, c)
     return c
   }
-  return { raw: rawView, published, drafts, counts }
+  const views: PerspectiveViews = { raw: rawView, published, drafts, counts, source: raw, advance: (changes) => advancePerspectives(st, views, changes) }
+  advancers.set(rawView, (s) => s.raw)
+  advancers.set(published, (s) => s.published)
+  advancers.set(drafts, (s) => s.drafts)
+  return views
+}
+
+/** Past this share of the dataset, a change is not patched: the views are built again (bulk writes, imports). */
+const PATCH_SHARE = 0.25
+
+function advancePerspectives(st: PerspectiveState, old: PerspectiveViews, changes: ReadonlyMap<string, Doc | undefined>[]): PerspectiveAdvance | null {
+  const raw = st.raw
+  // Each id the commits wrote: before the first of them, and now.
+  const changed = new Map<string, { before: Doc | undefined; after: Doc | undefined }>()
+  for (const c of changes) for (const [id, before] of c) if (!changed.has(id)) changed.set(id, { before, after: undefined })
+  if (changed.size > Math.max(64, raw.size * PATCH_SHARE)) return null
+  for (const [id, c] of changed) c.after = raw.get(id)
+
+  // Positions in the store's map: built from the map as it is now (ids written since keep their places, see below), then
+  // moved along each commit: an id that was absent and is present after the commit went last, a deleted id left.
+  let seq = st.seq
+  if (!seq) {
+    seq = { pos: new Map(), next: 0 }
+    for (const id of raw.keys()) seq.pos.set(id, seq.next++)
+  } else {
+    changes.forEach((c, i) => {
+      // Present after commit i: as the next commit that wrote the id found it, else as the map holds it now.
+      const after = (id: string) => { for (let j = i + 1; j < changes.length; j++) if (changes[j].has(id)) return changes[j].get(id); return raw.get(id) }
+      for (const [id, before] of c) {
+        const now = after(id)
+        if (!before && now) seq!.pos.set(id, seq!.next++)
+        else if (before && !now) seq!.pos.delete(id)
+      }
+    })
+  }
+  const pos = seq.pos
+  // A list holds only ids present now, so every element has a position; a missing one means the map changed in a way
+  // the commits do not explain (the caller builds the views again).
+  const rawOrder = (d: Doc) => {
+    let e = d
+    for (let o = origin.get(e); o; o = origin.get(e)) e = o
+    const p = pos.get(e._id)
+    if (p === undefined || raw.get(e._id) !== e) throw new IncrementalMiss(e._id)
+    return p
+  }
+
+  const removedRaw: Doc[] = [], addedRaw: Doc[] = []
+  for (const { before, after } of changed.values()) {
+    if (before === after) continue
+    if (before) removedRaw.push(before)
+    if (after) addedRaw.push(after)
+  }
+  const isPub = (d: Doc) => !isDraftId(d._id)
+  const pubDelta: ViewDelta = { removed: removedRaw.filter(isPub), added: addedRaw.filter(isPub) }
+
+  // The drafts overlay: the element of each base id the commits touched, before and now.
+  const next: PerspectiveState = { raw, pubTypes: new Map(), draftsTypes: new Map(), seq }
+  const was = (id: string) => (changed.has(id) ? changed.get(id)!.before : raw.get(id))
+  const draftsDelta: ViewDelta = { removed: [], added: [] }
+  const bases = new Set<string>()
+  for (const id of changed.keys()) bases.add(isDraftId(id) ? id.slice(7) : id)
+  for (const b of bases) {
+    // A draft that stays as it was hides any change of its published version: the element is the same overlay.
+    if (raw.has(`drafts.${b}`) && !changed.has(`drafts.${b}`)) continue
+    // Before: the overlay of the old draft (only one the old views made can be in their lists), else the published version.
+    const oldDraft = was(`drafts.${b}`)
+    const before = oldDraft ? overlays.get(oldDraft) : was(b)
+    const d = raw.get(`drafts.${b}`)
+    const now = d ? overlay(d) : raw.get(b)
+    if (before === now) continue
+    if (before) draftsDelta.removed.push(before)
+    if (now) draftsDelta.added.push(now)
+  }
+
+  // Patch what the old views built; lists of types nothing changed in are shared.
+  const rawBy = { removed: byTypeOf(removedRaw), added: byTypeOf(addedRaw) }
+  const pubBy = { removed: byTypeOf(pubDelta.removed), added: byTypeOf(pubDelta.added) }
+  const draftsBy = { removed: byTypeOf(draftsDelta.removed), added: byTypeOf(draftsDelta.added) }
+  if (st.rawTypes) {
+    const types = new Map<string, Doc[]>()
+    for (const [t, l] of st.rawTypes) {
+      const p = patchList(l, rawBy.removed.get(t) ?? [], rawBy.added.get(t) ?? [], rawOrder)
+      if (p.length) types.set(t, p)
+    }
+    // A type with no list yet: its documents are all new.
+    for (const [t, l] of rawBy.added) if (!st.rawTypes.has(t)) types.set(t, patchList([], [], l, rawOrder))
+    next.rawTypes = types
+    const drafts = new Map(st.draftDocs)
+    for (const [id, c] of changed) if (isDraftId(id)) { if (c.after) drafts.set(id, c.after); else drafts.delete(id) }
+    next.draftDocs = drafts
+  }
+  if (st.rawAll) next.rawAll = patchList(st.rawAll, removedRaw, addedRaw, rawOrder)
+  if (st.pubAll) next.pubAll = patchList(st.pubAll, pubDelta.removed, pubDelta.added, rawOrder)
+  for (const [t, l] of st.pubTypes) next.pubTypes.set(t, patchList(l, pubBy.removed.get(t) ?? [], pubBy.added.get(t) ?? [], rawOrder))
+  for (const [t, l] of st.draftsTypes) next.draftsTypes.set(t, patchList(l, draftsBy.removed.get(t) ?? [], draftsBy.added.get(t) ?? [], rawOrder))
+  if (st.draftsAll) next.draftsAll = patchList(st.draftsAll, draftsDelta.removed, draftsDelta.added, rawOrder)
+
+  const views = makePerspectives(next)
+  const step: AdvanceStep = {
+    raw: { view: views.raw, delta: { removed: removedRaw, added: addedRaw } },
+    published: { view: views.published, delta: pubDelta },
+    drafts: { view: views.drafts, delta: draftsDelta },
+    order: rawOrder,
+    done: new Map(),
+  }
+  step.done.set(old.raw, step.raw)
+  step.done.set(old.published, step.published)
+  step.done.set(old.drafts, step.drafts)
+  return { views, step, changed }
 }

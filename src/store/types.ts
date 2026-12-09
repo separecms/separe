@@ -434,6 +434,8 @@ export interface ContentStore {
   generation(ds: Dataset): number
   /** TES-570: the generations the last write applied to the mirror moved the dataset from and to (derived indexes follow it). */
   lastApplied(ds: Dataset): { from: number; to: number } | undefined
+  /** TES-735: per write applied to the mirror since generation `gen` (oldest first), the ids it wrote with their documents before; undefined when the mirror also changed otherwise. */
+  changesSince(ds: Dataset, gen: number): ReadonlyMap<string, Doc | undefined>[] | undefined
   commit(ds: Dataset, w: PreparedWrite): void
   hasTransaction(ds: Dataset, id: string): boolean
   history(ds: Dataset, id: string, limit: number): RevisionMeta[]

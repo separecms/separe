@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # GROQ-lite reference
@@ -617,9 +617,9 @@ The usual cause of an overrun is a sub-query inside a projection over many docum
 ### Performance notes
 
 - A filter that starts with `_type == "x"` (or `_type in [...]`) only scans that type. `_id == "x"` is a single lookup.
-- An equality on a plain field path (`slug.current == $slug`, `featured == true`) uses a value index of the current dataset version from its second use on. So repeated lookups by slug cost the same at 50,000 documents as at 500.
-- `references($id)` and `path match $q` (also `[path, path] match $q`), joined with `&&` at the top level of a filter, use indexes of the current dataset version. These are a reverse-reference index and a word index. Their cost follows the number of matching documents, not the size of the type. A `match` the word index answers is not checked again on each document.
-- The reverse-reference and word indexes are built on their second use in a dataset version, or on the first when the type has 10,000 documents or more. A build is not charged to the query's evaluation budget ([Index builds](../self-hosting/performance-and-caching.md#index-builds)).
+- An equality on a plain field path (`slug.current == $slug`, `featured == true`) uses a value index from its second use on. Writes keep the index up to date. So repeated lookups by slug cost the same at 50,000 documents as at 500.
+- `references($id)` and `path match $q` (also `[path, path] match $q`), joined with `&&` at the top level of a filter, use indexes that writes keep up to date. These are a reverse-reference index and a word index. Their cost follows the number of matching documents, not the size of the type. A `match` the word index answers is not checked again on each document.
+- The reverse-reference and word indexes are built on their second use, or on the first when the type has 10,000 documents or more. A build is not charged to the query's evaluation budget ([Index builds](../self-hosting/performance-and-caching.md#index-builds)).
 - A path into the enclosing scope works like a parameter in these filters. `author._ref == ^._id`, `references(^._id)` and `^._id in related[]._ref` (also with `$id` or a literal on the left) use the same indexes. The other side of a relation, read once per row of a list, costs what it returns:
 
   ```groq
