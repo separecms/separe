@@ -5,7 +5,7 @@
 // included. scripts/check-migrations.mjs enforces it against the release tags. The baseline of 0.84.0 has the schema
 // of 0.83.0 (test/upgrade.test.ts checks every upgrade from the latest release against a fresh install).
 //
-// Squashes (until the public launch, on the owner's word only): scripts/squash-migrations.mjs folds the baseline and
+// Squashes (closed since the public launch; the record of 0.140.0 stays): scripts/squash-migrations.mjs folds the baseline and
 // every migration into a new 000_baseline.sql and moves the old files into a squash record,
 // src/store/<engine>/migrations/squashed/<version>/ (the files and record.json: their names and the schema checksum after
 // each one). A database made before the squash is brought to the new baseline on its next start (resolveSquash below):
@@ -26,11 +26,11 @@ export type MigrationEngine = 'sqlite' | 'postgres'
 /** The first release whose migration files are frozen: its files and every later release's. */
 export const FROZEN_SINCE = '0.84.0'
 /**
- * Squashing the migrations into a new baseline is allowed until the public launch, and only as a maintainers'
- * decision. Set to false at the launch: scripts/squash-migrations.mjs and scripts/check-migrations.mjs then
- * refuse every new squash record.
+ * Squashing the migrations into a new baseline was allowed until the public launch. It is closed now:
+ * scripts/squash-migrations.mjs and scripts/check-migrations.mjs refuse every new squash record, and migrations are
+ * append-only for good. The squash record of 0.140.0 stays, so older databases still upgrade.
  */
-export const SQUASHES_ALLOWED = true
+export const SQUASHES_ALLOWED = false
 export const BASELINE = '000_baseline.sql'
 /**
  * The schema checksum (./schema-dump.ts) of the frozen 000_baseline.sql of each engine, the same on Postgres 14 to 18.

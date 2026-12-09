@@ -7,7 +7,7 @@ import { compareVersions, normalizeVersion } from '../lib/semver.ts'
 export type NotesSections = Record<string, string[]>
 export interface ReleaseNotes { version: string; date?: string; sections: NotesSections }
 export interface NotesSummary {
-  /** Up to five one-line highlights: Security first, then Added, Changed, Removed, Fixed. */
+  /** Up to five one-line highlights: Breaking first (`Breaking: …`), then Security (`Security: …`), Added, Changed, Removed, Fixed. */
   highlights: string[]
   /** Entries under **Security**. */
   security: number
@@ -16,7 +16,7 @@ export interface NotesSummary {
   removed: number
 }
 
-const ORDER = ['Security', 'Added', 'Changed', 'Removed', 'Fixed']
+const ORDER = ['Breaking', 'Security', 'Added', 'Changed', 'Removed', 'Fixed']
 const MAX_BULLETS = 400
 
 /** One version's notes: `### Section` headings with `- ` bullets (continuation lines are joined). */
@@ -80,7 +80,7 @@ export function summarizeNotes(list: NotesSections[]): NotesSummary {
     for (const e of all(name)) {
       if (highlights.length >= 5) break
       const t = entryTitle(e)
-      if (t && !highlights.includes(t)) highlights.push(name === 'Security' ? `Security: ${t}` : t)
+      if (t && !highlights.includes(t)) highlights.push(name === 'Security' || name === 'Breaking' ? `${name}: ${t}` : t)
     }
   }
   return { highlights, security: security.length, changed: changed.length, removed: removed.length }

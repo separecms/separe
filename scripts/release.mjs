@@ -6,7 +6,8 @@
 //     (grouped Added / Changed / Removed / Fixed / Security, ending with a link to the detailed notes), and
 //     each fragment's body becomes the detailed notes, docs/releases/<version>.md (Keep a Changelog sections,
 //     workstream attribution removed), listed in docs/releases/README.md. A fragment without a summary, or with a summary
-//     kind other than Added, Changed, Removed, Fixed and Security (such as "Breaking:"), stops it. It bumps the versions in package.json, admin/package.json, their
+//     kind other than Breaking, Added, Changed, Removed, Fixed and Security (such as "Deprecated:"), stops it, and so does a
+//     "Breaking:" bullet in a fragment without a "### Upgrade notes" section. It bumps the versions in package.json, admin/package.json, their
 //     lockfiles, the published packages (packages/*/package.json, one version for all) and the SDK's SDK_VERSION
 //     (sdk/internal/version.js), and prints the git commands. It never commits, tags or deletes the fragments.
 //     The server (/healthz, MCP serverInfo) reads its version from package.json at runtime (src/version.ts).
@@ -28,6 +29,12 @@ import { spawnSync } from 'node:child_process'
 import { markdownHeadings } from '../src/lib/markdown.ts'
 
 export const SECTIONS = ['Added', 'Changed', 'Removed', 'Fixed', 'Security']
+/** What an operator or a developer does when a release breaks something: the first section of a fragment's body and of the detailed notes. */
+export const UPGRADE_NOTES = 'Upgrade notes'
+/** The sections of a fragment's body, in the order of the detailed notes. */
+export const BODY_SECTIONS = [UPGRADE_NOTES, ...SECTIONS]
+/** The sections of the short changelog: a breaking change comes first. */
+export const SUMMARY_SECTIONS = ['Breaking', ...SECTIONS]
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 
 /** Drop workstream attribution: "WS-B's x" → "the x", "the WS-B mailer" → "the mailer", "(WS-C)" → "". */
@@ -50,7 +57,7 @@ export function parseFragment(text, name = 'fragment') {
     const h = /^###\s+(.+?)\s*$/.exec(raw)
     if (h) {
       const title = h[1].replace(/\s*\(.*\)$/, '')
-      const section = SECTIONS.find((s) => s.toLowerCase() === title.toLowerCase())
+      const section = BODY_SECTIONS.find((s) => s.toLowerCase() === title.toLowerCase())
       if (!section) { warnings.push(`${name}: unknown section "### ${h[1]}" (kept under Changed)`); current = 'Changed' } else current = section
       out[current] ??= []
       continue
@@ -86,7 +93,7 @@ export function buildSection(version, date, fragments, unreleased = '', opts = {
     for (const [k, lines] of Object.entries(r.sections)) (merged[k] ??= []).push(...lines)
   }
   const parts = [`## [${version}] - ${date}`]
-  for (const s of SECTIONS) if (merged[s]?.length) parts.push(`### ${s}\n${merged[s].join('\n')}`)
+  for (const s of BODY_SECTIONS) if (merged[s]?.length) parts.push(`### ${s}\n${merged[s].join('\n')}`)
   if (parts.length === 1 && !opts.allowEmpty) throw new Error(`No changelog entries found in ${opts.where ?? 'changes/*.md'}`)
   return { section: parts.join('\n\n') + '\n', warnings }
 }
@@ -125,17 +132,19 @@ export function sectionOf(changelog, version) {
 
 /** Where the detailed notes of each release live (docs/releases/<version>.md, listed in its README.md). */
 export const RELEASES_DIR = 'docs/releases'
-const SUMMARY_KIND = /^(Added|Changed|Removed|Fixed|Security)\s*:\s*/i
-/** Kinds a summary bullet may not use: there are no Breaking labels or deprecations (CONTRIBUTING.md § Changelog). */
-const REJECTED_KIND = /^(Breaking|Deprecated)\s*:/i
+const SUMMARY_KIND = /^(Breaking|Added|Changed|Removed|Fixed|Security)\s*:\s*/i
+/** A kind a summary bullet may not use: nothing is deprecated, a removal is a Breaking line with upgrade notes (CONTRIBUTING.md § Changelog). */
+const REJECTED_KIND = /^Deprecated\s*:/i
+/** "**Breaking:** x" reads as "Breaking: x". */
+const plainKind = (b) => b.replace(/^\*\*([A-Za-z]+)\s*:\*\*\s*/, '$1: ')
 const cap = (s) => s.replace(/^([*_]*)(\p{Ll})/u, (_, mark, c) => mark + c.toUpperCase())
 
 /**
  * A fragment's "Summary:" block, the one-line bullets for the short changelog. It comes first (after any `#`/`##`
  * title): "Summary:" followed by "- " bullets, or one line "Summary: text". A bullet may start with its kind
- * ("Added:", "Changed:", "Removed:", "Fixed:" or "Security:"); without one it takes the fragment's first section.
- * Returns the entries, the body without the block, `found`, and `rejected`: bullets led by a kind that does not exist
- * (`Breaking:`, `Deprecated:`), which buildSummary refuses.
+ * ("Breaking:", "Added:", "Changed:", "Removed:", "Fixed:" or "Security:"); without one it takes the fragment's first
+ * section. Returns the entries, the body without the block, `found`, and `rejected`: bullets led by a kind that does
+ * not exist (`Deprecated:`), which buildSummary refuses.
  */
 export function parseSummary(text) {
   const lines = String(text ?? '').replace(/\r\n/g, '\n').split('\n')
@@ -155,9 +164,9 @@ export function parseSummary(text) {
   }
   const body = [...lines.slice(0, i), ...lines.slice(j)].join('\n')
   const first = /^###\s+(.+?)\s*$/m.exec(body)?.[1]?.replace(/\s*\(.*\)$/, '')
-  const fallback = SECTIONS.find((s) => s.toLowerCase() === first?.toLowerCase()) ?? 'Changed'
-  const kept = bullets.filter(Boolean)
-  const rejected = kept.filter((b) => REJECTED_KIND.test(b.replace(/^\*\*|\*\*(?=\s*:)/g, '')))
+  const fallback = SECTIONS.find((s) => s.toLowerCase() === first?.toLowerCase()) ?? 'Changed'  // never Breaking or the upgrade notes: a breaking change is always labelled
+  const kept = bullets.filter(Boolean).map(plainKind)
+  const rejected = kept.filter((b) => REJECTED_KIND.test(b))
   const entries = kept.filter((b) => !rejected.includes(b)).map((b) => {
     const k = SUMMARY_KIND.exec(b)
     const kind = k ? cap(k[1].toLowerCase()) : fallback
@@ -185,13 +194,17 @@ export function buildSummary(version, date, fragments, unreleased = '', opts = {
   }
   const rejected = fragments.flatMap((f) => parseSummary(f.text).rejected.map((b) => `${f.name}: "${b.slice(0, 60)}"`))
   if (rejected.length) {
-    throw new Error(`${rejected.join(', ')}: unknown summary kind. A summary bullet starts with Added:, Changed:, Removed:, Fixed: or Security:; a changed or removed behaviour is a plain Changed: or Removed: line that says what it is now, with no Breaking label (CONTRIBUTING.md § Changelog)`)
+    throw new Error(`${rejected.join(', ')}: unknown summary kind. A summary bullet starts with Breaking:, Added:, Changed:, Removed:, Fixed: or Security:; nothing is deprecated, so a behaviour that goes away is a Breaking: line with upgrade notes (CONTRIBUTING.md § Changelog)`)
+  }
+  const noNotes = fragments.filter((f) => parseSummary(f.text).entries.some((e) => e.kind === 'Breaking') && !parseFragment(f.text, f.name).sections[UPGRADE_NOTES]?.length).map((f) => f.name)
+  if (noNotes.length) {
+    throw new Error(`${noNotes.join(', ')}: a "Breaking:" summary bullet without upgrade notes. Add a "### ${UPGRADE_NOTES}" section to the fragment that says what to change and in which order (CONTRIBUTING.md § Changelog)`)
   }
   const merged = {}
   for (const f of fragments) for (const e of parseSummary(f.text).entries) (merged[e.kind] ??= []).push(summaryLine(e, version))
   if (unreleased.trim()) for (const [k, lines] of Object.entries(parseFragment(unreleased, '[Unreleased]').sections)) (merged[k] ??= []).push(...lines)
   const parts = [`## [${version}] - ${date}`]
-  for (const s of SECTIONS) if (merged[s]?.length) parts.push(`### ${s}\n${merged[s].join('\n')}`)
+  for (const s of SUMMARY_SECTIONS) if (merged[s]?.length) parts.push(`### ${s}\n${merged[s].join('\n')}`)
   if (opts.plugins) parts.push(opts.plugins.trimEnd())
   if (parts.length === 1 && !opts.allowEmpty) throw new Error('No changelog entries found in changes/*.md')
   parts.push(detailsLink(version))
@@ -293,7 +306,7 @@ export function releasesIndexHeader(date) {
     '---', `updated: ${date}`, '---', '',
     '# Releases', '',
     'The detailed notes of every Separe release, newest first: new routes, MCP tools, error codes and settings. The [changelog](../../CHANGELOG.md) has the short version, a few lines per release.', '',
-    'Before 1.0, a minor release (0.x.0) adds features and may change behaviour; a patch release (0.x.y) only fixes. How to upgrade a server: [Upgrading](../self-hosting/deployment.md#upgrading).', '',
+    'Before 1.0, a minor release (0.x.0) adds features and may change behaviour; a change that needs something from you is listed under Breaking in the changelog, and its release page starts with Upgrade notes. A patch release (0.x.y) only fixes. How to upgrade a server: [Upgrading](../self-hosting/deployment.md#upgrading).', '',
     '| Release | Date |', '|---|---|', '',
   ].join('\n')
 }
@@ -378,8 +391,8 @@ export function pluginChangelogHeader(name, title = name) {
 const LEVELS = ['patch', 'minor']
 
 /**
- * The version bump a set of fragments asks for: `minor` for Added / Changed / Removed, `patch` for Fixed / Security
- * only, null for no entries.
+ * The version bump a set of fragments asks for: `minor` for Added / Changed / Removed and for upgrade notes, `patch`
+ * for Fixed / Security only, null for no entries.
  */
 export function bumpLevel(fragments) {
   let level = null

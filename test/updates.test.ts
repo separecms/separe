@@ -99,6 +99,9 @@ describe('versions', () => {
     // Garbage never throws.
     assert.deepEqual(parseChangelog(''), [])
     assert.deepEqual(summarizeNotes([parseNotesBody('<html>nope</html>')]).highlights, [])
+    // A breaking change leads the highlights, before Security.
+    assert.deepEqual(summarizeNotes([parseNotesBody('### Breaking\n- **The `audio` option is now `accept`.** Rename it.\n\n### Security\n- Tokens are hashed.\n\n### Added\n- A field.\n')]).highlights,
+      ['Breaking: The `audio` option is now `accept`', 'Security: Tokens are hashed', 'A field'])
   })
 
   test('packument parsing skips pre-releases and bad documents', () => {

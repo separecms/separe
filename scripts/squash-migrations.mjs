@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Squash the schema migrations into a new baseline (0.84, W-H). Allowed only before the public launch, and only on the
-// owner's word (CONTRIBUTING § Database migrations › Squashing before the launch).
+// Squash the schema migrations into a new baseline (0.84, W-H). It was allowed only before the public launch and is
+// closed now: SQUASHES_ALLOWED is false (CONTRIBUTING § Database migrations › The squashed baseline).
 //
 //   node scripts/squash-migrations.mjs <version> [--dry-run] [--pg-url <scratch postgres url>] [--date YYYY-MM-DD]
 //
@@ -114,7 +114,7 @@ async function main(argv) {
   const pgUrl = flag('--pg-url'), date = flag('--date')
   const version = args[0]
   if (!version || args.length > 1 || version.startsWith('-')) {
-    console.error('Usage: node scripts/squash-migrations.mjs <version> [--dry-run] [--pg-url <scratch postgres url>] [--date YYYY-MM-DD]\nBefore the public launch only, on the owner\'s word (CONTRIBUTING § Database migrations).')
+    console.error('Usage: node scripts/squash-migrations.mjs <version> [--dry-run] [--pg-url <scratch postgres url>] [--date YYYY-MM-DD]\nSquashing is closed since the public launch (CONTRIBUTING § Database migrations).')
     return 2
   }
   let container = null

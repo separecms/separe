@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { stripAttribution, parseFragment, buildSection, insertSection, sectionOf, bumpPackageText, release, PACKAGE_MANIFESTS, SDK_VERSION_FILE, bumpReadmeText, parseSummary, buildSummary, releasePage, addToReleasesIndex, releasesIndexHeader, absoluteLinks, rebaseLinks, fragmentLinkResolver, brokenLinks } from '../scripts/release.mjs'
+import { stripAttribution, parseFragment, buildSection, insertSection, sectionOf, bumpPackageText, release, PACKAGE_MANIFESTS, SDK_VERSION_FILE, bumpReadmeText, parseSummary, buildSummary, releasePage, addToReleasesIndex, releasesIndexHeader, absoluteLinks, rebaseLinks, fragmentLinkResolver, brokenLinks, bumpLevel } from '../scripts/release.mjs'
 import { VERSION } from '../src/version.ts'
 import { loadConfig } from '../src/config.ts'
 import { App } from '../src/server/context.ts'
@@ -65,20 +65,32 @@ test('fragment summaries: the Summary: block, kinds and the short section', () =
   assert.throws(() => buildSummary('1.0.0', 'd', [{ name: 'a.md', text: '### Added\n- x\n' }, { name: 'b.md', text: 'Summary:\n\n### Added\n- x\n' }]), /a\.md, b\.md: no "Summary:" block/)
 })
 
-test('a summary kind that does not exist (Breaking:, Deprecated:) stops the release', () => {
-  const breaking = { name: 'rename.md', text: 'Summary:\n- Breaking: `types` is now `appliesTo`.\n\n### Changed\n- x\n' }
-  const bold = { name: 'bold.md', text: 'Summary:\n- **Breaking:** the prefix changed.\n\n### Changed\n- x\n' }
+test('Breaking: comes first in the summary and needs upgrade notes; Deprecated: stops the release', () => {
+  const breaking = { name: 'rename.md', text: 'Summary:\n- Breaking: `types` is now `appliesTo`.\n- Added: a new option.\n\n### Upgrade notes\n- Rename `types` to `appliesTo` in the schema, then deploy it.\n\n### Changed\n- x\n\n### Added\n- y\n' }
+  const bold = { name: 'bold.md', text: 'Summary:\n- **Breaking:** the prefix changed.\n\n### Upgrade notes\n- Update the prefix.\n\n### Changed\n- x\n' }
+  const noNotes = { name: 'bare.md', text: 'Summary:\n- Breaking: the route is gone.\n\n### Removed\n- x\n' }
   const deprecated = { name: 'old.md', text: 'Summary:\n- Deprecated: the `x` option.\n\n### Changed\n- x\n' }
-  assert.deepEqual(parseSummary(breaking.text).rejected, ['Breaking: `types` is now `appliesTo`.'])
-  assert.deepEqual(parseSummary(breaking.text).entries, [])
-  for (const f of [breaking, bold, deprecated]) assert.throws(() => buildSummary('1.0.0', 'd', [f]), new RegExp(`${f.name.replace('.', '\\.')}: .*unknown summary kind`))
+  assert.deepEqual(parseSummary(breaking.text).entries, [{ kind: 'Breaking', text: '`types` is now `appliesTo`.' }, { kind: 'Added', text: 'A new option.' }])
+  assert.deepEqual(parseSummary(bold.text).entries, [{ kind: 'Breaking', text: 'The prefix changed.' }])
+  assert.equal(buildSummary('1.0.0', 'd', [breaking]), '## [1.0.0] - d\n\n### Breaking\n- `types` is now `appliesTo`.\n\n### Added\n- A new option.\n\n[Detailed notes for 1.0.0](docs/releases/1.0.0.md)\n')
+  // The detailed notes start with the upgrade notes, and a fragment with them asks for a minor version.
+  assert.match(buildSection('1.0.0', 'd', [breaking]).section, /^## \[1\.0\.0\] - d\n\n### Upgrade notes\n- Rename `types`.*\n\n### Added\n- y\n\n### Changed\n- x\n$/)
+  assert.deepEqual(parseFragment(breaking.text).warnings, [])
+  assert.equal(bumpLevel([{ name: 'n.md', text: '### Upgrade notes\n- x\n\n### Fixed\n- y\n' }]), 'minor')
+  // A bullet without a kind never becomes Breaking, also when the upgrade notes are the first section.
+  assert.deepEqual(parseSummary('Summary:\n- something.\n\n### Upgrade notes\n- x\n').entries, [{ kind: 'Changed', text: 'Something.' }])
+  assert.throws(() => buildSummary('1.0.0', 'd', [noNotes]), /bare\.md: a "Breaking:" summary bullet without upgrade notes/)
+  assert.deepEqual(parseSummary(deprecated.text).rejected, ['Deprecated: the `x` option.'])
+  assert.throws(() => buildSummary('1.0.0', 'd', [deprecated]), /old\.md: .*unknown summary kind/)
   // The whole release stops before anything is written.
-  const dir = join(tmp, 'rejected-kind')
-  mkdirSync(join(dir, 'changes'), { recursive: true })
-  writeFileSync(join(dir, 'CHANGELOG.md'), '# Changelog\n\n## [Unreleased]\n')
-  writeFileSync(join(dir, 'changes', breaking.name), breaking.text)
-  assert.throws(() => release(dir, '0.2.0', { date: '2026-12-01' }), /unknown summary kind/)
-  assert.equal(readFileSync(join(dir, 'CHANGELOG.md'), 'utf8'), '# Changelog\n\n## [Unreleased]\n')
+  for (const f of [noNotes, deprecated]) {
+    const dir = join(tmp, `rejected-${f.name}`)
+    mkdirSync(join(dir, 'changes'), { recursive: true })
+    writeFileSync(join(dir, 'CHANGELOG.md'), '# Changelog\n\n## [Unreleased]\n')
+    writeFileSync(join(dir, 'changes', f.name), f.text)
+    assert.throws(() => release(dir, '0.2.0', { date: '2026-12-01' }), /unknown summary kind|without upgrade notes/)
+    assert.equal(readFileSync(join(dir, 'CHANGELOG.md'), 'utf8'), '# Changelog\n\n## [Unreleased]\n')
+  }
   // A ### Deprecated section is not a section: kept under Changed, with a warning.
   assert.match(parseFragment('### Deprecated\n- x\n', 'd.md').warnings[0], /unknown section "### Deprecated"/)
 })

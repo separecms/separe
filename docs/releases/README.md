@@ -1,12 +1,12 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Releases
 
-The detailed notes of every Separe release, newest first: new routes, MCP tools, error codes and settings, and the complete migration steps for breaking changes. The [changelog](../../CHANGELOG.md) has the short version, a few lines per release.
+The detailed notes of every Separe release, newest first: new routes, MCP tools, error codes and settings, and the upgrade notes of breaking changes. The [changelog](../../CHANGELOG.md) has the short version, a few lines per release.
 
-Before 1.0, a minor release (0.x.0) adds features and may change behaviour, each change listed under Changed or Removed; a patch release (0.x.y) only fixes. How to upgrade a server: [Upgrading](../self-hosting/deployment.md#upgrading).
+Before 1.0, a minor release (0.x.0) adds features and may change behaviour; a change that needs something from you is listed under Breaking in the changelog, and its release page starts with Upgrade notes. A patch release (0.x.y) only fixes. How to upgrade a server: [Upgrading](../self-hosting/deployment.md#upgrading).
 
 | Release | Date |
 |---|---|

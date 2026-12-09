@@ -28,7 +28,7 @@
 </p>
 
 > [!NOTE]
-> **Public beta.** Separe is at 0.x: APIs and the schema format can change in any release before 1.0, and the changelog lists each change. Upgrades keep your data. Pin a version, and tell us what breaks.
+> **Public beta.** Separe is at 0.x: APIs and the schema format can change in a minor release before 1.0. The changelog marks each such change as **Breaking**, with upgrade notes. Upgrades keep your data. Pin a version, and tell us what breaks.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/studio-presentation-dark.png">

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Deployment
@@ -404,7 +404,7 @@ SQLite and local files are the defaults. To keep the data in a managed Postgres 
 
 Upgrade one release line at a time, and read the changelog span first.
 
-- **Before 1.0, a new minor** (0.30 → 0.31) adds features and may change behaviour. The changelog lists each change under **Changed** or **Removed**.
+- **Before 1.0, a new minor** (0.30 → 0.31) adds features and may change behaviour. A change that needs something from you is listed under **Breaking** in the changelog, and the release's detailed notes start with **Upgrade notes**: what to change and in which order. Read them before you upgrade.
 - **Patches** (0.31.0 → 0.31.1) only fix.
 - **Your data stays.** Every release upgrades the database of the release before it ([Database migrations](#database-migrations)).
 - **Database migrations run automatically** when the new version starts, each in its own transaction. They are not reversible, so every upgrade starts with a backup.

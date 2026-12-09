@@ -410,30 +410,11 @@ src/firewall/migrations/001_baseline.sql
 - **At start** `src/store/side-migrations.ts` applies the steps a file lacks. Each runs in its own transaction, and the version is kept in the file's `meta` table as `schema_version`. A failing step is rolled back (`migration_failed`). A file of a newer Separe is refused (`database_schema_unknown`).
 - **Tests:** `test/side-migrations.test.ts` upgrades a file of 0.102.0 with its rows and compares it with a fresh one. A new step that changes rows adds a case there.
 
-### Squashing before the launch
+### The squashed baseline
 
-The maintainers may fold the migrations into a new baseline again before the public launch. **Squash only before the launch, and only as a maintainers' decision.** At the launch, `SQUASHES_ALLOWED` in `src/store/migrations.ts` becomes `false`, and the squash script and the check refuse every new squash from then on.
+Squashing is closed. Before the public launch the maintainers folded the migrations up to `042` into the baseline of 0.140.0; `SQUASHES_ALLOWED` in `src/store/migrations.ts` is `false` since the launch, so `scripts/squash-migrations.mjs` and the check refuse every new squash. Migrations are append-only for good.
 
-1. On a branch, with `main` merged and Docker running, preview the squash. The version is the release that ships the new baseline:
-
-   ```bash
-   node scripts/squash-migrations.mjs 0.90.0 --dry-run
-   ```
-
-2. Squash. Without `--pg-url`, the script starts a throwaway Postgres in Docker:
-
-   ```bash
-   node scripts/squash-migrations.mjs 0.90.0
-   git add -A src/store/sqlite/migrations src/store/postgres/migrations
-   ```
-
-3. Run `scripts/gates.sh` and `scripts/gates.sh --postgres`, then commit `chore(db): squash migrations into the 0.90.0 baseline` and add a changelog fragment.
-
-What the script does:
-
-- For each engine, it writes a new `000_baseline.sql`: the old baseline and every migration, in order.
-- It moves the old files into `squashed/<version>/`, with a `record.json`. The record lists the squashed names and the schema checksum after each one, measured on a scratch database of the engine.
-- It applies the new baseline to another scratch database. That schema must equal the checksum of the last step, or nothing is written.
+The squashed files stay in `squashed/0.140.0/` with a `record.json`: the squashed names and the schema checksum after each one. A server older than 0.140.0 needs them to upgrade.
 
 What a server does with the record on its next start:
 
@@ -441,7 +422,7 @@ What a server does with the record on its next start:
 - **It is behind:** it has applied only the first squashed files. The server first runs the missing files from the record, then stamps it.
 - **Its schema is unknown:** its schema matches no step of the record. The server refuses to start with `database_schema_unknown`, and changes nothing.
 
-The stamp, with any missing files it runs first, is one transaction. After a squash, numbers continue: the next migration takes the next number after the squashed ones, never one of their names.
+The stamp, with any missing files it runs first, is one transaction. Numbers continue after the squashed ones: a new migration never takes one of their names.
 
 ## Optional modules
 
@@ -678,7 +659,10 @@ A fragment starts with a `Summary:` block for `CHANGELOG.md`, then its body for 
 
 Summary:
 - Added: **Audio field.** Upload audio with chapters, a cover and an accessible player.
-- Changed: the media option `audio` is now `accept`.
+- Breaking: the media option `audio` is now `accept`.
+
+### Upgrade notes
+- Rename the media option `audio` to `accept` in your schema, then run `separe schema deploy`.
 
 ### Added
 - **Audio field (`type: 'audio'`).** What it stores, its options, the validation codes, typegen ([Images and media › Audio](docs/guides/images-and-media.md#audio)).
@@ -692,7 +676,7 @@ Summary:
 
 **The summary:**
 
-- One to three bullets, one line each. Start a bullet with its kind: `Added:`, `Changed:`, `Fixed:`, `Security:` or `Removed:`. Without a kind, a bullet takes the fragment's first section.
+- One to three bullets, one line each. Start a bullet with its kind: `Breaking:`, `Added:`, `Changed:`, `Fixed:`, `Security:` or `Removed:`. Without a kind, a bullet takes the fragment's first section, never `Breaking`.
 - Say what changed for the user, not how it works. A short bold lead helps scanning: it becomes the highlight in Help and Server admin › Updates.
 - A link to `#anchor` points into the release's detailed notes.
 - A small fix can share one bullet with others or say only what users notice; the body still lists it.
@@ -701,7 +685,10 @@ Summary:
 
 - One or two sentences per item, about 25 words. Name the route, tool, option or error code; leave out how it works inside. Explanations belong in the guides and the reference, and the item links there.
 - No asides about who decided what or when ("the owner, last Monday"), no internal ids (`TES-123`, `WS-B`) and no file paths of the implementation unless a user edits that file.
-- **Until the public launch: no Breaking labels, no migration notes, no compatibility periods.** Separe has never been public and has no users. A removal or changed behaviour is a plain line under **Changed** or **Removed** that says what it is now; nothing keeps the old behaviour as an alias or a deprecation. The fragment kinds are Added, Changed, Removed, Fixed and Security: the release script stops on a `Breaking:` or `Deprecated:` summary bullet, and reports a `### Deprecated` section as unknown (a plugin fragment with one fails the plugin gate). The database rules do not change: migrations stay append-only and keep data ([Database migrations](#database-migrations)).
+- **A breaking change is labelled and comes with upgrade notes.** A change is breaking when a working setup stops working or behaves differently after the upgrade until someone acts: a removed or renamed route, MCP tool, CLI command or flag, SDK export, schema option, environment variable or error code, a changed default, or a changed response shape. Its summary bullet starts with `Breaking:`, and the fragment has a `### Upgrade notes` section that says what to change and in which order (the server first, or the website first). The release script stops on a `Breaking:` bullet without that section. The notes open the release's detailed notes, and `### Breaking` opens its section of `CHANGELOG.md`.
+- **Nothing is deprecated before 1.0.** There is no deprecation period and no alias for the old name: the old behaviour goes away in the release that says so. The release script stops on a `Deprecated:` summary bullet, and reports a `### Deprecated` section as unknown (a plugin fragment with one fails the plugin gate).
+- **A breaking change ships in a minor release, never in a patch.**
+- **The database rules have no exception:** migrations are append-only and keep data ([Database migrations](#database-migrations)). A breaking change never asks an operator to edit the database by hand.
 - Security items stay specific: what was exposed or possible, and what is checked now.
 
 **Links:** write relative links from the repository root, such as `docs/guides/webhooks.md#creating-a-webhook`. The release script also reads a link written from the fragment's folder (`../docs/guides/…`) or from the page it ends up on (`../guides/…`), and rebases it for `CHANGELOG.md`, the detailed notes and a plugin's `CHANGELOG.md`.
@@ -780,7 +767,7 @@ The map by directory is in [LICENSING.md](LICENSING.md#license-map): the server,
 
 ## Versioning policy
 
-- **Semantic Versioning, pre-1.0 rules.** `0.<minor>.0` adds features or changes behaviour; `0.<minor>.<patch>` only fixes. Until the public launch, a changed or removed behaviour is a plain line under **Changed** or **Removed**, with no Breaking label, no migration note and no deprecation period ([Changelog](#changelog)).
+- **Semantic Versioning, pre-1.0 rules.** `0.<minor>.0` adds features or changes behaviour; `0.<minor>.<patch>` only fixes. A breaking change ships in a minor release, labelled `Breaking` and with upgrade notes; nothing is deprecated first ([Changelog](#changelog)).
 - **Cadence.** A minor ships when the planned workstreams for it are merged and every gate is green. A patch ships as soon as a user-visible fix is on `main`.
 - **One source of truth.** The version lives in `package.json` (mirrored to `admin/package.json` by the release script). Never bump it by hand in feature work.
 - **Tags.** Annotated `v<version>` tags on `main`, pushed with `--follow-tags`. A tag is never moved after it has been pushed; fix forward with a patch release instead.
@@ -798,7 +785,7 @@ Separe uses [Semantic Versioning](https://semver.org/). Before 1.0, minor versio
    node scripts/release.mjs 0.2.0                # or: --date 2026-11-20
    ```
 
-   It assembles every `changes/*.md` fragment (and anything already under `## [Unreleased]`) at two levels ([Changelog](#changelog)): the `Summary:` bullets become a new `## [0.2.0] - <date>` section of `CHANGELOG.md`, grouped as Added / Changed / Removed / Fixed / Security and ending with a link to the detailed notes; the fragments' bodies become `docs/releases/0.2.0.md`, with the workstream headings and `WS-x` attributions removed and the links rebased, and a row in `docs/releases/README.md`. A fragment without a summary, or with a summary bullet of another kind (such as `Breaking:`), stops the release with the fragment's name and the fix. It bumps `version` in `package.json`, `admin/package.json`, both lockfiles and `packages/*/package.json` (and pins the `separe` dependency of `@separecms/server` to the new version) and `SDK_VERSION` in `sdk/internal/version.js` (the SDK's `X-Separe-Client: separe-js/<version>`) and the release badge in `README.md`, then prints the commands to run. It never commits, tags or deletes anything.
+   It assembles every `changes/*.md` fragment (and anything already under `## [Unreleased]`) at two levels ([Changelog](#changelog)): the `Summary:` bullets become a new `## [0.2.0] - <date>` section of `CHANGELOG.md`, grouped as Breaking / Added / Changed / Removed / Fixed / Security and ending with a link to the detailed notes; the fragments' bodies become `docs/releases/0.2.0.md`, with the workstream headings and `WS-x` attributions removed and the links rebased, and a row in `docs/releases/README.md`. A fragment without a summary, with a summary bullet of another kind (such as `Deprecated:`), or with a `Breaking:` bullet and no `### Upgrade notes` section stops the release with the fragment's name and the fix. It bumps `version` in `package.json`, `admin/package.json`, both lockfiles and `packages/*/package.json` (and pins the `separe` dependency of `@separecms/server` to the new version) and `SDK_VERSION` in `sdk/internal/version.js` (the SDK's `X-Separe-Client: separe-js/<version>`) and the release badge in `README.md`, then prints the commands to run. It never commits, tags or deletes anything.
 
    It also releases each plugin with fragments in `plugins/<name>/changes/` ([Plugin changelogs](#plugin-changelogs)): a new section in `plugins/<name>/CHANGELOG.md`, the bumped version in its `manifest.json` (and `package.json`), and a `### Plugins` list in the Separe section (`SEO (seo) 1.0.0 → 1.1.0` with a link to the plugin's changelog), so the release notes name every plugin version that changed. The dry run prints each plugin's new section too.
 3. **Review** the diff of `CHANGELOG.md` and `docs/releases/0.2.0.md`; edit wording by hand if needed, then run `node scripts/docs-updated.mjs`. Remove the released items from `internal/TODO.md`.
