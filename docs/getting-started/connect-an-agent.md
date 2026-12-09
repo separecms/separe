@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Connect an agent
@@ -114,6 +114,8 @@ Without a default project, a connection that reaches several projects needs `pro
 ## 3. Choose what the agent may do
 
 The consent screen preselects **read and drafts**: read content, drafts and the schema, write drafts and upload assets. Publishing, schema changes and admin are never preselected; tick them yourself.
+
+Each permission says what it allows first, with its scope code (such as `content:publish`) after it. The ones that change what is live or how the project runs carry a warning, such as **Makes changes live** on publishing.
 
 Everything an agent writes as a draft waits in **Tasks › Agent drafts**. A person publishes or discards it there.
 
