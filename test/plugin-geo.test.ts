@@ -408,7 +408,15 @@ test('Markdown pages: by path (with or without .md) and by id; front matter; pri
   assert.ok(['geo_not_found', 'geo_not_routable'].includes(priv.json.error.code), JSON.stringify(priv.json))
   assert.ok(!priv.text.includes('SECRET'))
   assert.equal((await call('GET', `/plugins/geo/${pid}/md?path=/blog/draft-only`, { noAuth: true })).status, 404)
-  assert.equal((await call('GET', `/plugins/geo/${pid}/md?path=/nope`, { noAuth: true })).json.error.code, 'geo_not_found')
+  // TES-739: a path the route index does not resolve to a document is a 404 without reading every routed document.
+  const seen: string[] = []
+  const q = app.content.query.bind(app.content)
+  app.content.query = ((...a: Parameters<typeof q>) => { seen.push(String(a[1])); return q(...a) }) as typeof q
+  try {
+    assert.equal((await call('GET', `/plugins/geo/${pid}/md?path=/nope`, { noAuth: true })).json.error.code, 'geo_not_found')
+    assert.equal((await call('GET', `/plugins/geo/${pid}/md?path=/`, { noAuth: true })).status, 404) // the home page: no document
+  } finally { app.content.query = q }
+  assert.ok(!seen.some((x) => x.includes('_type in $types')), seen.join('\n'))
   assert.equal((await call('GET', `/plugins/geo/${pid}/md`, { noAuth: true })).json.error.code, 'geo_bad_request')
 })
 
