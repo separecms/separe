@@ -29,7 +29,7 @@ describe('package manifests', () => {
       assert.equal(m.engines?.node, '>=24')
       assert.equal(m.repository?.url, 'git+https://github.com/separecms/separe.git')
       assert.equal(m.repository?.directory, `packages/${dir}`)
-      assert.equal(m.homepage, 'https://github.com/separecms/separe#readme')
+      assert.equal(m.homepage, 'https://separe.dev')
       assert.equal(m.bugs?.url, 'https://github.com/separecms/separe/issues')
       assert.ok(m.keywords?.length >= 3 && m.description, `${name} has keywords and a description`)
       assert.ok(!m.private, `${name} is publishable`)
