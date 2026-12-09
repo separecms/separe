@@ -146,6 +146,7 @@ export class SqliteSearchEngine implements SearchEngine {
 
   /** One FTS5 'merge' command on both tables (up to `pages` pages each, a few milliseconds); true when it did work. */
   #merge(pages: number): boolean {
+    if (!this.db.isOpen) return false // closed meanwhile (a merge after a pause in writes, a test that closed its app)
     let work = false
     for (const t of ['search_fts', 'search_grams']) {
       const before = Number((stmt(this.db, 'SELECT total_changes() AS c').get() as { c: number }).c)
@@ -155,7 +156,7 @@ export class SqliteSearchEngine implements SearchEngine {
     return work
   }
 
-  /** Background upkeep: merge segments where a level has several (automerge is off, so writes never merge). */
+  /** Background upkeep: merge segments where a level has several, 4 or more (automerge is off, so writes never merge). */
   mergeStep(): boolean { return this.#merge(32) }
 
   /** After an erasure: merge every segment, so the deleted rows' words leave the shadow tables. */

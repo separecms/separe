@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Benchmarks
@@ -314,7 +314,7 @@ The same run on a small cloud server: 4 shared cores (Intel Skylake, 2.0 GHz), 7
 
 - **Delivery reads do not depend on dataset size.** Lookups by slug, lists and full scans use the value index, top-k ordering and lazy views. With the cache, every repeated read is under 1 ms at p50 and about 2 ms at p99 at any size. Throughput is limited by HTTP handling, so it follows the speed of one core.
 - **Writes** do more than store the document: validation, history, the search index, the route index and the webhooks' outbox. A single writer creates 700 to 950 drafts a second on SQLite and about 400 on Postgres, and publishes about 200 edits a second on SQLite and 90 on Postgres. Concurrent writers serialize.
-- **The search index costs writes the most.** SQLite merges its text index between requests, and a client that writes without a pause waits for those steps: without them the same writer creates about 1,000 drafts a second at 50,000 documents instead of 520.
+- **The search index costs writes the most.** SQLite merges its text index between requests, after every 32 small writes or a pause of half a second, never inside a write. A client that writes without a pause waits for those steps. Measured in process on a copy of the 10k and 50k datasets (3,000 writes each, the event loop yielding between writes as it does between requests), a created draft costs 0.9 ms of CPU at 10,000 documents and 1.1 to 1.3 ms at 50,000, and an edit + publish 2.3 ms and 3.9 ms. Merging after every write, and building the dataset's public view for the webhooks on every publish, cost 15 to 20 % more.
 - **Mixed traffic** (one publish per nine reads) is bounded by writes. Every publish invalidates the dataset's cached results, and each first read after a write recomputes.
 - **Agents.** An MCP `query` is answered about 3,000 times a second, a `create_document` 500 to 600 times on SQLite.
 - **Cold image transforms** cost about 60 ms each (pool of 6). Cached transforms are served 8,000 to 10,000 times a second. Warm the sizes your site uses.
