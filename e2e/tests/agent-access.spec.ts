@@ -177,6 +177,27 @@ test('consent screen: all my projects by default, organizations to choose from, 
   await reach.getByText(/^(Choose organizations and projects|Only some projects)$/).click()
   await expect(page.getByRole('button', { name: 'Allow access' })).toBeVisible()
   expect(await noHorizontalScroll(page)).toBe(true)
+  // TES-730: an answered request says so once, with the next step.
+  await Promise.all([page.waitForRequest(/127\.0\.0\.1:9\/callback\?error=access_denied/), page.getByRole('button', { name: 'Deny' }).click()])
+  // A page of its own: the first one goes on to the (unreachable) callback and its error page.
+  const again = await page.context().newPage()
+  await again.goto(res.headers().location!)
+  await expect(again.getByRole('heading', { level: 1 })).toHaveText('This authorization request was answered already or has expired.')
+  await expect(again.getByText('Start connecting again from your MCP client.')).toHaveCount(1)
+  await again.close()
+})
+
+test('consent screen: a long client name leaves the icon its size (TES-730)', async ({ page, api }) => {
+  const name = `${uid('E2E client ')} with a very long name that a client registered for itself`
+  const reg = await (await api.post('/oauth/register', { data: { client_name: name, redirect_uris: ['http://127.0.0.1:9/callback'], token_endpoint_auth_method: 'none' } })).json()
+  const q = new URLSearchParams({ response_type: 'code', client_id: reg.client_id, redirect_uri: 'http://127.0.0.1:9/callback', code_challenge: 'a'.repeat(43), code_challenge_method: 'S256', scope: 'content:read content:write' })
+  const res = await api.get(`/oauth/authorize?${q}`, { maxRedirects: 0 })
+  await page.goto(res.headers().location!)
+  const heading = page.getByRole('heading', { name: `${name} wants access` })
+  await expect(heading).toBeVisible()
+  const icon = heading.locator('xpath=../..').locator(':scope > div').first()
+  expect(await icon.evaluate((e) => e.getBoundingClientRect().width)).toBe(40)
+  expect(await noHorizontalScroll(page)).toBe(true)
 })
 
 /**

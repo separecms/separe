@@ -254,7 +254,7 @@ export function paletteFor(ctx: BuilderContext, opts: { form?: boolean } = {}): 
     ...PALETTE.filter((i) => !i.formOnly),
     ...ctx.taxonomies.map((t) => item(`taxonomy:${t.name}`, t.title, `Terms of the ${t.title} taxonomy${t.hierarchical ? ' (a hierarchy)' : ''}`, 'taxonomy', 'tags', 'chips', `taxonomy category term ${t.name}`,
       () => ({ type: 'array', of: [{ type: 'reference', to: [{ type: t.name }] }] }))),
-    ...ctx.objectTypes.map((t) => item(`group:${t.name}`, t.title, `The reusable group ${t.title}: its fields, shared by every type that uses it`, 'group', 'component', 'group', `reusable shared object ${t.name}`,
+    ...ctx.objectTypes.map((t) => item(`group:${t.name}`, t.title, 'Its fields, shared by every type that uses it', 'group', 'component', 'group', `reusable shared object ${t.name}`,
       () => ({ type: t.name }))),
   ]
 }

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Schema: checks, forms in code and changes
@@ -136,7 +136,7 @@ Saving a schema (whole schema or one type) compares it with the current version 
 **Not breaking**:
 
 - Types: `type_added`, `type_metadata_changed`, `type_options_changed`, `type_locked`, `type_unlocked`, `visibility_changed`, `form_changed`, `singleton_disabled`, `site_scoped_disabled`, `document_i18n_disabled`.
-- Fields: `field_added`, `field_removed`, `field_required_removed`, `member_type_added`, `list_options_added`, `reference_target_added`, `localized_toggled`, `metadata_changed`, `field_settings_changed`, `presentation_changed`.
+- Fields: `field_added`, `field_removed`, `field_required_removed`, `member_type_added`, `list_options_added`, `reference_target_added`, `localized_toggled`, `metadata_changed`, `field_settings_changed`, `fields_reordered`, `presentation_changed`.
 - Taxonomies and trees: `taxonomy_enabled`, `taxonomy_disabled`, `hierarchy_enabled`, `hierarchy_disabled`, `max_depth_relaxed`, `leaf_only_disabled`, `tree_enabled`, `tree_disabled`, `tree_max_depth_relaxed`.
 - Built-in fields and relations: `featured_image_enabled`, `featured_image_disabled`, `featured_image_changed`, `corrections_enabled`, `corrections_disabled`, `corrections_changed`, `editor_enabled`, `editor_disabled`, `editor_changed`, `inverse_added`, `inverse_removed`, `inverse_renamed`.
 
@@ -147,6 +147,7 @@ Notes on some kinds:
 - **`min_tightened`**, **`max_tightened`**: also when a bound is set for the first time. **`list_options_removed`**: also when a field gets its first `options.list`.
 - **`field_removed`**: the data is kept and becomes `unknown_field`. A removed field that still holds values adds the warning `fields_removed_with_data`, with counts.
 - **`field_settings_changed`**: any other setting of the field: `options`, `initialValue`, `hidden`, `readOnly`, `group`, `fieldset`, `width`, conditions. It is listed only when the field has no other change.
+- **`fields_reordered`**: the same fields of a type, an object or a list item in another order. The path is the type or the field that holds them. The form shows the fields in that order.
 - **`type_metadata_changed`**: title, description, icon, preview, presets, orderings, groups, fieldsets, `ai`, `translationSync` or `profile`.
 - **`visibility_changed`**: `visibility` or `perDocumentVisibility`.
 - **`type_options_changed`**: the type's `options`: `dates`, `schedule`, and plugin keys such as [`og`](../share-images.md#type-options), [`seo`](../../guides/seo.md#which-types-get-seo) or `aiAssist`.

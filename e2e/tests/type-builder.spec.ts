@@ -804,6 +804,34 @@ test('options of a field type come from its optionsSchema: a generated form', as
   } finally { await drop(api, pid) }
 })
 
+test('TES-730: a new order alone saves; long kind titles wrap in the palette; a long text has no list layout', async ({ page, api }) => {
+  const pid = await project(api)
+  try {
+    await open(page, pid, 'person')
+    // A long text has no list of options, so no list layout or radio direction.
+    const panel = await settings(page, 'bio')
+    await expect(panel.getByText('List layout')).toHaveCount(0)
+    await expect(panel.getByText('Radio direction')).toHaveCount(0)
+    await done(page)
+    // The palette shows a long title whole: it wraps instead of ending in an ellipsis.
+    await builder(page).getByRole('button', { name: 'Add field', exact: true }).click()
+    const palette = page.getByTestId('field-palette')
+    await palette.getByRole('textbox', { name: 'Search field kinds' }).fill('byline')
+    const title = palette.locator('button[data-kind=byline]').getByText('Byline: several people with roles', { exact: true })
+    expect(await title.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(palette).toBeHidden()
+    // Only a new order: the review lists it and Save stores it.
+    await row(page, 'role').getByRole('button', { name: 'Actions for Role' }).click()
+    await page.getByRole('menuitem', { name: 'Move up' }).click()
+    const review = await save(page)
+    await expect(review).toContainText('fields reordered')
+    await review.getByRole('button', { name: /^Save/ }).click()
+    await expect(review).toBeHidden()
+    expect((await typeOf(api, pid, 'person')).fields.map((f) => f.name)).toEqual(['name', 'role', 'bio'])
+  } finally { await drop(api, pid) }
+})
+
 test('a new taxonomy that a custom Content structure does not open can be added to it from the builder', async ({ page, api }) => {
   const pid = await project(api)
   try {

@@ -187,7 +187,7 @@ function labelOf(types: Json[], path: string): string {
 const KIND_TEXT: Record<string, string> = {
   type_added: 'New type', type_removed: 'Type removed', type_kind_changed: 'Type kind changed', type_metadata_changed: 'Title or description changed',
   type_options_changed: 'Type options changed', type_locked: 'Locked', type_unlocked: 'Unlocked', field_added: 'Added', field_required_added: 'Required', field_required_removed: 'No longer required',
-  field_removed: 'Removed', field_type_changed: 'Kind changed', metadata_changed: 'Title or description changed', field_settings_changed: 'Settings changed',
+  field_removed: 'Removed', field_type_changed: 'Kind changed', metadata_changed: 'Title or description changed', field_settings_changed: 'Settings changed', fields_reordered: 'Fields reordered',
   list_options_added: 'Options added', list_options_removed: 'Options removed', min_tightened: 'Minimum raised', max_tightened: 'Maximum lowered',
   regex_changed: 'Pattern changed', unique_added: 'Must be unique', reference_target_added: 'Can point at more types', reference_target_removed: 'Points at fewer types',
   member_type_added: 'Item type added', member_type_removed: 'Item type removed', localized_toggled: 'Translation switched', custom_rules_changed: 'Rules changed',

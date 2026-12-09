@@ -203,7 +203,7 @@ function Row({ f, index, total, path, gutter }: { f: DraftField; index: number; 
           <span className="flex min-w-0 items-center gap-2 @2xl:flex-1">
             <span className="flex size-6 shrink-0 items-center justify-center rounded border bg-background text-muted-foreground"><Icon className="size-3.5" aria-hidden /></span>
             <span className="min-w-0 truncate text-sm font-medium">{title}</span>
-            <code className="min-w-0 shrink-[2] truncate font-mono text-[11px] text-muted-foreground">{String(f.name ?? '')}</code>
+            <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">{String(f.name ?? '')}</code>
           </span>
           <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pl-8 @2xl:shrink-0 @2xl:flex-nowrap @2xl:pl-0">
             <span className="truncate text-xs text-muted-foreground @2xl:w-44" data-testid="field-kind">{kind.title}{inside && <span> · {inside}</span>}</span>
@@ -315,7 +315,7 @@ function Included({ type, ctx }: { type: string; ctx: BuilderContext }) {
         <ul className="pb-1">
           {fields.map((f) => (
             <li key={f.name} className="flex min-h-9 items-center gap-2 px-3 text-sm" data-testid="included-field" data-field={f.name}>
-              <Lock className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /><span className="min-w-0 truncate font-medium">{f.title}</span><code className="min-w-0 shrink-[2] truncate font-mono text-[11px] text-muted-foreground">{f.name}</code>
+              <Lock className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /><span className="min-w-0 truncate font-medium">{f.title}</span><code className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">{f.name}</code>
               <span className="ml-auto shrink-0 pl-3 text-xs text-muted-foreground">{kindInfo({ type: f.type }, ctx).title}</span>
             </li>
           ))}

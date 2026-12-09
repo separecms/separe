@@ -272,7 +272,7 @@ function SiteStep({ onNext }: { onNext: () => void | Promise<void> }) {
           <div className="space-y-2">
             <Label htmlFor="wizard-domain">Domain</Label>
             <div className="flex flex-col gap-2 sm:flex-row">
-              <Input id="wizard-domain" value={address} onChange={(e) => { setAddress(e.target.value); setCheck(null) }} placeholder="cms.example.com" autoComplete="off" spellCheck={false} className="font-mono sm:flex-1" />
+              <Input id="wizard-domain" autoFocus value={address} onChange={(e) => { setAddress(e.target.value); setCheck(null) }} placeholder="cms.example.com" autoComplete="off" spellCheck={false} className="font-mono sm:flex-1" />
               <Button type="submit" variant="outline" disabled={!host || busy} data-testid="wizard-site-check">{busy && phase === 'check' ? <Loader2 className="animate-spin" /> : <Globe />}Check</Button>
             </div>
           </div>
