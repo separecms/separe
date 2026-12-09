@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # HTTP API: accounts and users
@@ -240,6 +240,8 @@ The `magic_link` module. Guide: [Sign-in methods](../../guides/sign-in-methods.m
   - anyone's address, password, reset link and two-factor reset, in Server admin › Users;
   - a new instance admin (an account, an invitation or a new link of one, a promotion) and re-enabling a disabled instance admin;
   - a new [instance token](projects.md#instance-tokens), and an instance-wide agent credential: a personal agent token with the instance scope (created, or changed to a later expiry or other permissions, datasets, types or policy) and an OAuth approval that gives an instance admin's app every project (`"*"`);
+  - a [credential that can administer](ai.md#credentials-that-can-administer) (created, or given more);
+  - a role that administers: owner or admin in a project, administrator of an organization (added, changed, invited or in bulk), and the administrator of a new organization (`POST /v1/organizations` with `administratorEmail`). The superadmin confirms it too ([Roles that administer](ai.md#credentials-that-can-administer));
   - the server's email transport (`PATCH` and `DELETE /v1/instance/email`): the password or a code only, never a link (an account with neither: a recent sign-in);
   - the site address and the base domain, and turning password sign-in off;
   - a longer "Don't ask again" (`stepUpMinutes` raised in [session settings](#sessions)).

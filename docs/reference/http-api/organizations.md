@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # HTTP API: organizations and dashboards
@@ -66,7 +66,7 @@ The lists (`/v1/organizations`, `…/members`, `…/projects`, `…/tokens`) tak
 - **GET `/v1/organizations`**: the organizations you can see, with your role: `administrator`, `developer`, `member`, or `null` when you belong only through project memberships.
   - The superadmin gets every organization with `role: "administrator"`. `member` says whether they are a real member.
   - An organization token gets its own organization. A project token gets its project's, with `role: null`.
-- **POST `/v1/organizations`**: `slug` defaults to one made from the name. `administratorEmail` adds an existing account as administrator (`administrator`), or invites a new address (`invitation`). Errors: `409 slug_taken`, `409 account_disabled` (the named administrator's account is disabled).
+- **POST `/v1/organizations`**: `slug` defaults to one made from the name. `administratorEmail` adds an existing account as administrator (`administrator`), or invites a new address (`invitation`). With `administratorEmail` the superadmin confirms it is them: send `currentPassword` or `code` with it ([Step-up confirmation](accounts.md#step-up-confirmation)). Errors: `403 reauth_required` (no confirmation), `409 slug_taken`, `409 account_disabled` (the named administrator's account is disabled).
 - **PATCH `/v1/organizations/:oid`**:
   - `settings` is `{ defaultRole?, personalAgentAccess? }` and merges key by key. The module and plugin switches have their own routes ([Modules and plugins](#modules-and-plugins)).
   - `personalAgentAccess` (default `true`): `false` turns off every personal agent token and OAuth connection in the organization's projects (`403 personal_agent_access_disabled`). Turning it back on needs a person (`403 human_required` for agents).
@@ -115,7 +115,7 @@ The organization object of `GET`, `POST` and `PATCH`:
   - Someone the organization already knows joins at once: someone with an organization role or a membership in one of its projects, or any existing account when the superadmin asks. The answer is `201 { member, invitation: null }`.
   - Anyone else gets an invitation email, and joins on acceptance. The answer is `201 { member: null, invitation, emailSent, emailError?, inviteUrl? }`.
   - `inviteUrl` is only returned to people, when no email leaves the server or sending failed. Agents get a `note`.
-  - The role `administrator` needs a person (`403 human_required` for agents).
+  - The role `administrator` needs a person (`403 human_required` for agents), who confirms it: send `currentPassword` or `code` with it, also as the superadmin (`403 reauth_required` without; [Step-up confirmation](accounts.md#step-up-confirmation)).
   - `dryRun: true` (in the body or `?dryRun=1`) with `email` previews that one address like the [bulk form](projects.md#bulk-invitations), and changes nothing.
   - Errors: `409 already_member`, `409 account_disabled`, `409 quota_exceeded` (`members`).
 
