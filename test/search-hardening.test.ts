@@ -11,7 +11,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
-import { search, BULK_WRITE, SYNC_REBUILD_LIMIT } from '../src/search/service.ts'
+import { search, BULK_WRITE, SYNC_REBUILD_LIMIT, MERGE_AFTER_WRITES, MERGE_QUIET_MS } from '../src/search/service.ts'
 import { searchLimitKey } from '../src/server/routes/search.ts'
 import { fold, words } from '../src/search/text.ts'
 import { replaceDataset } from '../src/dataops/core.ts'
@@ -551,6 +551,32 @@ test('R5 erasure: the words of a document in a merged segment leave the FTS page
     assert.ok(!raw('search_fts_data').includes('quaggle') && !raw('search_fts_data').includes('bumble'), 'fts pages keep the erased word')
     assert.ok(!raw('search_grams_data').includes('aggledo'), 'gram pages keep the erased word')
   }
+})
+
+test('R6 SQLite merges the text index after a run of small writes or a pause, not after each write; searches find every write meanwhile', { skip: PG && 'SQLite only' }, async () => {
+  const segments = () => Number(db.prepare('SELECT COUNT(DISTINCT segid) AS n FROM search_fts_idx').get().n)
+  const until = async (ok: () => boolean, ms: number) => {
+    const end = performance.now() + ms
+    while (!ok() && performance.now() < end) await new Promise((r) => setTimeout(r, 5))
+    return ok()
+  }
+  const ids: string[] = []
+  const write = async (i: number) => { ids.push(`rmerge-${i}`); await mutate([{ createOrReplace: { _id: `rmerge-${i}`, _type: 'post', title: `Mergeworthy ${i}` } }]) }
+  await svc.idle(ds())
+  const settled = segments()
+  // A few writes: a segment each, none merged yet.
+  for (let i = 0; i < 6; i++) await write(i)
+  assert.ok(segments() >= settled + 6, `${segments()} segments after 6 writes from ${settled}: a write merged`)
+  assert.equal((await find({ q: 'mergeworthy' })).total, 6, 'every write is found before any merge')
+  // A pause merges them, without anyone waiting for it.
+  assert.ok(await until(() => segments() < settled + 6, MERGE_QUIET_MS + 5000), 'the segments are merged after a pause in writes')
+  // A run of writes is merged after MERGE_AFTER_WRITES of them, before the pause timer would fire.
+  const before = segments()
+  for (let i = 0; i < MERGE_AFTER_WRITES; i++) await write(100 + i)
+  assert.ok(await until(() => segments() < before + MERGE_AFTER_WRITES / 2, MERGE_QUIET_MS - 150), `${segments()} segments: the run was not merged`)
+  assert.equal((await find({ q: 'mergeworthy', pageSize: 1 })).total, 6 + MERGE_AFTER_WRITES)
+  await mutate(ids.map((id) => ({ delete: { id } })))
+  await svc.idle(ds())
 })
 
 test('consistency after everything: a diff finds nothing to do and the vocabulary matches the rows', async () => {

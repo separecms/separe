@@ -505,6 +505,45 @@ test('SEO: seo.ogImage → the card → the featured image; og:image width, heig
   assert.match(onMeta.json.openGraph.images[0].url, /plugins\/og/)
 })
 
+// TES-742: the analysis (Studio panel, seo_audit) counts the generated card like seo_meta does.
+test('SEO analysis and seo_audit: the generated card is the share image, as in seo_meta', async () => {
+  const share = (a: any) => a.checks.find((c: any) => c.id === 'social-image')
+  // A page without any image and no site share image: the card.
+  const about = await call('GET', `/plugins/seo/${pid}/analyze?id=about`, { token: readToken })
+  assert.equal(about.status, 200, JSON.stringify(about.json))
+  assert.deepEqual([share(about.json).status, share(about.json).source], ['good', 'card'])
+  assert.match(share(about.json).message, /generated share card/)
+  assert.ok(!about.json.suggestions.some((o: any) => /ogImage$/.test(o.path)), 'no suggestion to replace the card')
+  // The Studio panel's context carries the card for its analysis.
+  assert.deepEqual((await call('GET', `/plugins/seo/${pid}/context?id=about`, { token: readToken })).json.card?.prefer, 'card')
+  // prefer: "image" (set on post by the test above): a document's featured image comes first, as in seo_meta.
+  assert.equal(share((await call('GET', `/plugins/seo/${pid}/analyze?id=brew`, { token: readToken })).json).source, 'featured')
+  // The agent path agrees.
+  const audit = await mcp(readToken, 'tools/call', { name: 'seo_audit', arguments: { id: 'about' } })
+  assert.ok(audit.result && !audit.result.isError, JSON.stringify(audit))
+  assert.equal(share(audit.result.structuredContent ?? JSON.parse(audit.result.content[0].text)).source, 'card')
+  // With the plugin off there is no card, and no share image at all.
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/plugins`, { body: { plugins: { og: false } } })).status, 200)
+  const off = share((await call('GET', `/plugins/seo/${pid}/analyze?id=about`, { token: readToken })).json)
+  assert.deepEqual([off.status, off.message], ['improve', 'There is no share image for social networks.'])
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/plugins`, { body: { plugins: { og: true } } })).status, 200)
+})
+
+// TES-742: a mapping that reads `$lang` (a taxonomy's preview title is `separe::locale(title, $lang)`) gets the card's language.
+test('a card mapping with $lang plans and serves the card', async () => {
+  const types = (await call('GET', `/v1/projects/${pid}/schema`)).json
+  const own = (types.schema ?? types).types.filter((t: any) => !t.plugin).map((t: any) => (t.name === 'page' ? { ...t, options: { og: { title: 'separe::locale(title, $lang)' } } } : t))
+  assert.equal((await call('POST', `/v1/projects/${pid}/schema/deploy`, { body: { schema: { types: own } } })).status, 200)
+  const info = await call('GET', `/plugins/og/${pid}/info?id=about`, { token: null })
+  assert.equal(info.status, 200, JSON.stringify(info.json))
+  assert.equal(info.json.covered, true)
+  assert.equal(info.json.alt, 'About us – Coffee Co')
+  const meta = await call('GET', `/plugins/seo/${pid}/meta?id=about`, { token: null })
+  assert.match(meta.json.openGraph.images[0].url, /plugins\/og/)
+  const back = own.map((t: any) => (t.name === 'page' ? { ...t, options: {} } : t))
+  assert.equal((await call('POST', `/v1/projects/${pid}/schema/deploy`, { body: { schema: { types: back } } })).status, 200)
+})
+
 test('MCP: og tools are listed with annotations; preview returns the image; denial without permission', async () => {
   const list = (await mcp(readToken, 'tools/list', {})).result.tools
   const names = list.filter((t: any) => t.name.startsWith('og_')).map((t: any) => t.name).sort()

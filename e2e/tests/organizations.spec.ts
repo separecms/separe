@@ -183,7 +183,7 @@ test.describe('organization settings', () => {
     await page.goto(`/admin/organizations/${a.id}/settings/general`)
     if (hasSidebar(page)) {
       const sidebar = page.getByTestId('org-settings-sidebar')
-      await expect(sidebar.getByTestId('org-context')).toContainText(a.name)
+      await expect(sidebar.getByTestId('org-settings-heading-name')).toHaveText(a.name)
       await sidebar.getByRole('button', { name: 'Collapse sidebar' }).click()
       await expect(sidebar).toHaveAttribute('data-collapsed', 'true')
       await expect(sidebar.getByRole('group', { name: 'Access' })).toBeVisible()
@@ -489,7 +489,9 @@ test('a member sees only their organizations, Projects and Usage, and can leave'
   await expect(page).toHaveURL(new RegExp(`/organizations/${a.id}/settings/projects$`))
   expect(await sections(page)).toEqual(['Projects', 'Usage', 'Roles', 'AI instructions']) // feat/org-roles: the roles, read-only
   await expect(page.getByTestId('org-new-project')).toHaveCount(0)
-  await page.getByTestId('org-more').click()
+  // Leave is in the Danger zone under the member's first section; the sidebar has no ⋯ menu.
+  await expect(page.getByTestId('org-more')).toHaveCount(0)
+  await expect(page.getByTestId('org-danger-zone')).toContainText('Your role in')
   await page.getByTestId('org-leave').click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Leave organization' }).click()
   await expect(page).toHaveURL(/\/admin\/projects$/)

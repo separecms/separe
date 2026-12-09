@@ -2,8 +2,7 @@
 // suspended notice, the role badge and a usage bar.
 import { Ban, Gauge } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
-import { ORG_ROLE_INFO, SUSPENDED_TEXT, quotaMessage, type OrgRole } from '@/lib/organizations'
+import { SUSPENDED_TEXT, quotaMessage } from '@/lib/organizations'
 import { cn } from '@/lib/utils'
 
 /** `409 quota_exceeded`: which quota, its limit and the usage, and who can raise it. */
@@ -23,11 +22,6 @@ export function SuspendedNotice({ className }: { className?: string }) {
       <Ban className="text-warning" /><AlertTitle>{SUSPENDED_TEXT.title}</AlertTitle><AlertDescription>{SUSPENDED_TEXT.description}</AlertDescription>
     </Alert>
   )
-}
-
-export function OrgRoleBadge({ role, superadmin }: { role: OrgRole | null | undefined; superadmin?: boolean }) {
-  if (!role) return superadmin ? <Badge variant="outline">Superadmin</Badge> : null
-  return <Badge variant={role === 'administrator' ? 'default' : 'secondary'}>{ORG_ROLE_INFO[role].title}</Badge>
 }
 
 /** A labelled usage bar. Without a limit it shows the usage only. */

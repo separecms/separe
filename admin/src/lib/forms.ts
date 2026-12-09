@@ -39,7 +39,11 @@ export interface SubmissionMeta {
   notes?: SubmissionNote[]
 }
 /** TES-486: an internal note on a submission (never sent to the submitter). */
-export interface SubmissionNote { _key: string; text: string; by: string; at: string }
+export interface SubmissionNote {
+  _key: string; text: string; by: string; at: string
+  /** TES-742: the automation that wrote the note (a submission.update step); `by` is then its run-as credential. */
+  automation?: { id: string; title: string }
+}
 export type Submission = Doc & { _submission?: SubmissionMeta }
 
 /** WS-C (0.12): embed code from the server (src/forms/snippets.ts). */

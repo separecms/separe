@@ -52,7 +52,7 @@ defineStepRunner('submission.update', (ctx, input) => {
   const changes = Object.keys(u).length ? updateSubmissions(app, c, form, [id], u, { dryRun: ctx.dryRun }) : null
   // The note's key comes from the step (and iteration): a resumed attempt that already added it does not add it again.
   const noteKey = `auto_${createHash('sha256').update(ctx.stableKey).digest('base64url').slice(0, 12)}`
-  const added = note ? addSubmissionNote(app, c, form, id, note, { key: noteKey, dryRun: ctx.dryRun }) : null
+  const added = note ? addSubmissionNote(app, c, form, id, note, { key: noteKey, dryRun: ctx.dryRun, automation: { id: ctx.def.id, title: ctx.def.title || ctx.def.id } }) : null
   const after = (app.store.load(c.ds).get(id)?._submission ?? {}) as { status?: string; assignee?: string | null; followUp?: string | null }
   return {
     id, form, updated: (changes?.updated ?? 0) > 0,

@@ -2342,7 +2342,9 @@ summary() {
   say "  Secret key:  SEPARE_SECRET_KEY in $INSTALL_DIR/.env. Copy it into your password manager now:"
   say "               a restore on another server needs it. Show it with: sudo grep SEPARE_SECRET_KEY $INSTALL_DIR/.env"
   say "  Check:       cd $INSTALL_DIR && sudo docker compose exec separe separe-server doctor"
-  say "  Upgrade:     run the installer again (backs up the data first)"
+  # TES-742: the command with the folder when --dir moved it (the installer finds only $SERVER_DIR by itself).
+  if [[ "$INSTALL_DIR" == "$SERVER_DIR" ]]; then say "  Upgrade:     curl -fsSL https://separe.dev/install.sh | sudo bash (backs up the data first)"
+  else say "  Upgrade:     curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --dir $INSTALL_DIR (backs up the data first)"; fi
   say "  Log:         $LOG_FILE (result: $RESULT_FILE)"
 }
 
@@ -2568,6 +2570,8 @@ on_exit() {
   if [[ -n "${STAGING:-}" && -d "$STAGING" ]]; then rm -rf "$STAGING"; fi
   if [[ $rc != 2 ]]; then write_result "$rc"; fi
   release_lock
+  # TES-742: a purge leaves only the log; flock's lock file goes too (a run that starts now makes a new one).
+  if [[ $ACTION == purge && $rc == 0 && $DRY_RUN == 0 ]]; then rm -f "$LOCK_FILE"; fi
   exit "$rc"
 }
 

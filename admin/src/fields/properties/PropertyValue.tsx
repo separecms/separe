@@ -30,11 +30,22 @@ export function PropertyValue({ field, value, locale, empty = 'Empty', className
   const p = useProject()
   const loc = locale ?? p.defaultLocale
   const v = field.localized && value && typeof value === 'object' && !Array.isArray(value) ? localeMap(value, p.defaultLocale)[loc] : value
-  const kind = propertyKind(field, kindOf(field, p.schema))
+  const kind = shownKind(field, propertyKind(field, kindOf(field, p.schema)))
   if (kind === 'computed') return <ComputedValue field={field} value={v} empty={empty} className={className} /> // TES-482 (N2)
   if (kind === 'boolean') return <BooleanValue value={v === true} className={className} />
   if (isEmptyValue(v)) return <span className={className}><Empty label={empty} /></span>
   return <span className={cn('flex min-w-0 flex-wrap items-center gap-1', className)}><Filled field={field} kind={kind} value={v} locale={loc} /></span>
+}
+
+/**
+ * TES-742: how a value shows. Terms of a taxonomy are edited with the tree picker (kind `other`), but they show like
+ * any reference: the documents' titles, not "2 items" or the reference itself.
+ */
+function shownKind(field: FieldDef, kind: ReturnType<typeof propertyKind>): ReturnType<typeof propertyKind> {
+  if (kind !== 'other') return kind
+  if (field.type === 'reference') return 'reference'
+  if (field.type === 'array' && field.of?.length && field.of.every((m) => m.type === 'reference')) return 'references'
+  return kind
 }
 
 function BooleanValue({ value, className }: { value: boolean; className?: string }) {

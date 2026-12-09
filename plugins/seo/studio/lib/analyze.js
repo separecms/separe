@@ -1,7 +1,9 @@
 // Content analysis in the style of Yoast SEO, with our own small engine (Yoast's analyser is GPL-3; nothing is copied).
 // One function powers the Studio panel, the validators, the MCP tools and the site audit:
 //
-//   analyze(doc, { options, locale, url, otherKeyphrases, siteHosts, assetAlts, site, isHome, featuredImage, authorship, dates, now }) →
+//   analyze(doc, { options, locale, url, otherKeyphrases, siteHosts, assetAlts, site, isHome, featuredImage, card, authorship, dates, now }) →
+//
+// `card` is the Share images plugin's card for the document's type ({ prefer, template }), or null without one.
 //     { score, readabilityScore, rating, checks: [{ id, group, status, message, fix?, path? }], suggestions: [set ops] }
 //
 // status: "good" | "improve" | "problem" (traffic lights). English gets the language-specific readability checks
@@ -51,7 +53,7 @@ export function analyze(doc, ctx = {}) {
 
   // ---------------------------------------------------------------- meta
   const site = ctx.site ?? EMPTY_SITE
-  const home = { site, isHome: !!ctx.isHome, featured: ctx.featuredImage ?? null }
+  const home = { site, isHome: !!ctx.isHome, featured: ctx.featuredImage ?? null, card: ctx.card ?? null }
   const title = effectiveTitle(x, settings, home)
   const tpx = pixelWidth(title.text, 20)
   if (!title.text) add('seo', 'title-length', 'problem', 'There is no SEO title and no document title.', { fix: 'Write an SEO title of 50–60 characters.', path: tp('metaTitle') })
@@ -126,7 +128,7 @@ export function analyze(doc, ctx = {}) {
   }
   if (x.robots.noIndex) add('seo', 'noindex', 'improve', 'This page asks search engines not to index it (noindex).', { fix: 'Turn noIndex off if the page should be found.', path: `${seoPath}.noIndex` })
   // The share image through the same order as the website (meta.js resolvePage); the message names where it comes from.
-  const share = shareImageSource(x, images, { featured: ctx.featuredImage, site, isHome: !!ctx.isHome })
+  const share = shareImageSource(x, images, { featured: ctx.featuredImage, site, isHome: !!ctx.isHome, card: ctx.card ?? null })
   add('seo', 'social-image', share ? 'good' : 'improve', share ? share.message : 'There is no share image for social networks.',
     share ? { source: share.source } : { fix: ctx.featuredImage ? 'Set the featured image, or an Open Graph image (1200 × 630 px) in the SEO fields.' : 'Set an Open Graph image (1200 × 630 px), or a default share image in the site settings.', path: ctx.featuredImage || `${seoPath}.ogImage` })
   for (const [i, j] of (Array.isArray(x.seo.jsonLd) ? x.seo.jsonLd : []).entries()) {
@@ -249,7 +251,8 @@ export function suggest(x, settings, doc, home = {}) {
     if (src) ops.push({ op: 'set', path: textPath(x, 'metaDescription'), value: clampWords(src, settings.descriptionMax), reason: `No meta description: the ${x.summary.value ? x.summary.path : 'opening text'}, cut at ${settings.descriptionMax} characters` })
   }
   // A featured image is the share image already (0.43, TES-413): copying it into the SEO fields would only pin it.
-  const ogMissing = !x.images.some((i) => i.inSeo) && !(home.featured && x.images.some((i) => i.path === home.featured))
+  // So is a generated share card (TES-742): an image in seo.ogImage would replace it.
+  const ogMissing = !home.card && !x.images.some((i) => i.inSeo) && !(home.featured && x.images.some((i) => i.path === home.featured))
   const main = x.images.find((i) => !i.inSeo && MAIN_IMAGES.includes(i.path))
   if (ogMissing && main && doc) ops.push({ op: 'set', path: `${base}.ogImage`, value: { _type: 'image', asset: { _type: 'reference', _ref: main.ref }, ...(main.alt ? { alt: main.alt } : {}) }, reason: `No share image: the ${main.path} image` })
   return ops
@@ -260,14 +263,20 @@ const MAIN_IMAGES = ['mainImage', 'image', 'cover', 'heroImage', 'featuredImage'
 /**
  * 0.43 (TES-413): where the share image comes from, in the website's order: the SEO share image → the type's featured
  * image → a main image by name (mainImage, image, cover, heroImage, featuredImage) → the type's default → the site's.
- * `{ source, message }` (source: seo | featured | main | type | site), or null when there is none.
+ * The Share images card (`card`) comes after the SEO share image, or after the document's images with `prefer: "image"`.
+ * `{ source, message }` (source: seo | card | featured | main | type | site), or null when there is none.
  */
-export function shareImageSource(x, images, { featured = null, site = EMPTY_SITE, isHome = false } = {}) {
+export function shareImageSource(x, images, { featured = null, site = EMPTY_SITE, isHome = false, card = null } = {}) {
   const at = (path) => images.find((i) => i.path === path)
   if (at(`${x.seoPath}.ogImage`)) return { source: 'seo', path: `${x.seoPath}.ogImage`, message: 'The share image is the one set in the SEO fields (Open Graph image).' }
+  // TES-742: the Share images plugin's card (`card`: the type gets cards), as on the website (meta.js applyCard): after
+  // seo.ogImage, or after the document's own images when the type prefers them (options.og.prefer: "image").
+  const generated = card ? { source: 'card', message: `The generated share card is the share image (Share images${card.template ? ` › ${card.template} template` : ''}).` } : null
+  if (generated && card.prefer !== 'image') return generated
   if (featured && at(featured)) return { source: 'featured', path: featured, message: `The featured image${featured === 'featuredImage' ? '' : ` (${featured})`} is the share image.` }
   const main = MAIN_IMAGES.find((k) => k !== featured && at(k))
   if (main) return { source: 'main', path: main, message: `The ${main} image is the share image (found by its name; no featured image or SEO share image is set).` }
+  if (generated) return generated
   if (!isHome && site.types?.[x.type]?.image) return { source: 'type', message: 'The content type\'s default share image is used (site settings).' }
   if (site.image) return { source: 'site', message: 'The site\'s default share image is used.' }
   return null

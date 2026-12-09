@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # SEO
@@ -446,6 +446,7 @@ defineType({ name: 'post', type: 'document', featuredImage: 'mainImage', fields:
 Where you see the result:
 
 - **The analysis** names the source in its share image check, for example "The featured image (mainImage) is the share image". With no image at all, the fix points at the featured image.
+- **The generated card counts in the analysis** (the editor's SEO panel and `seo_audit`) in the same place of the order, also for a draft that is not published yet. The check then says "The generated share card is the share image".
 - **`seo_meta` with `explain: true`** and `GET /plugins/seo/:projectId/meta?explain=1` label the source, for example `This page › Featured image`.
 - **The analysis suggestions** do not copy a featured image into `seo.ogImage`. It is the share image already.
 

@@ -240,7 +240,7 @@ test('HTTP: an AVIF request for a new size gets WebP at once (short-lived), the 
 })
 
 test('HTTP: sizes are made on upload and on publish (with the field\'s crop); off with settings.media.warm.enabled false', async () => {
-  imageWarm(h.app).start()
+  imageWarm(h.app).start({ quietMs: 0 })
   const owner = h.app.admin.userByEmail?.('owner@test.dev') ?? null
   h.app.schemas.save(h.pid, { types: [{ name: 'post', type: 'document', fields: [{ name: 'title', type: 'string' }, { name: 'cover', type: 'image' }] }] } as never, { via: 'code', author: owner?.id ?? 'test' })
   const made = transformPoolStats().background.made
@@ -320,7 +320,7 @@ test('HTTP: the explicit warm: dry run, a document, assets, everything published
 
 test('a restart finishes the warm-up: the journal lists images whose sizes are not all made, and start plans them again', async () => {
   const warm = imageWarm(h.app)
-  warm.start()
+  warm.start({ quietMs: 0 })
   const journal = () => JSON.parse(readFileSync(warm.journalPath, 'utf8')).images as { p: string; d: string; items: { assetId: string }[] }[]
   // Background work waits while a visitor holds the one slot it may not take.
   const prev = setTransformLimits({ concurrency: 2, burst: 2 })
@@ -339,7 +339,7 @@ test('a restart finishes the warm-up: the journal lists images whose sizes are n
   const dry = { body: { assetIds: [img!._id], dryRun: true } }
   assert.ok((await h.call('POST', `${P}/assets/production/warm`, dry)).json.toMake > 0, 'not made before the restart')
   // The next process: start plans the journal again (here at once instead of after a few seconds).
-  warm.start()
+  warm.start({ quietMs: 0 })
   assert.equal(await warm.resume(), 1)
   await idle()
   assert.equal((await h.call('POST', `${P}/assets/production/warm`, dry)).json.toMake, 0, 'made after the restart')
@@ -350,7 +350,38 @@ test('a restart finishes the warm-up: the journal lists images whose sizes are n
   assert.equal(await warm.resume(), 0)
   writeFileSync(warm.journalPath, JSON.stringify({ images: [{ p: 'nope', d: 'production', items: [{ assetId: img!._id }] }, { p: h.pid, d: 'gone', items: [{ assetId: img!._id }] }] }))
   assert.equal(await warm.resume(), 0)
-  warm.start()
+  warm.start({ quietMs: 0 })
+})
+
+test('uploads and publishes wait for a pause in writes: nothing is queued while writes go on; a pause, or a shutdown, plans them', async () => {
+  const warm = imageWarm(h.app)
+  warm.stop()
+  warm.start({ quietMs: 300 })
+  const dry = (id: string) => h.call('POST', `${P}/assets/production/warm`, { body: { assetIds: [id], dryRun: true } })
+  const made = transformPoolStats().background.made
+  const img = await upload('production', await noise(410, 300))
+  // Writes keep coming, each sooner than the pause: the image stays behind them.
+  for (let n = 0; n < 4; n++) {
+    await sleep(120)
+    assert.equal((await h.call('POST', `${P}/data/mutate/production`, { body: { mutations: [{ createOrReplace: { _id: `drafts.busy-${n}`, _type: 'post', title: `Busy ${n}` } }] } })).status, 200)
+    assert.equal(transformPoolStats().background.made, made, 'nothing made while writes go on')
+    assert.equal(transformPoolStats().background.pending, 0, 'and nothing queued')
+  }
+  assert.ok((await dry(img._id)).json.toMake > 0)
+  // The pause: planned by the timer, then made.
+  await sleep(450)
+  await idle()
+  assert.equal((await dry(img._id)).json.toMake, 0, 'made after the pause')
+  // A shutdown before the pause hands the waiting image to the journal for the next start.
+  const late = await upload('production', await noise(420, 300))
+  warm.stop()
+  const journal = JSON.parse(readFileSync(warm.journalPath, 'utf8')).images as { items: { assetId: string }[] }[]
+  assert.ok(journal.some((e) => e.items.some((i) => i.assetId === late._id)), 'the waiting image is in the journal')
+  assert.ok((await dry(late._id)).json.toMake > 0, 'not made in this process')
+  warm.start({ quietMs: 0 })
+  assert.equal(await warm.resume(), 1)
+  await idle()
+  assert.equal((await dry(late._id)).json.toMake, 0, 'made after the restart')
 })
 
 test('HTTP: private datasets stay behind their signature; private files are never warmed', async () => {

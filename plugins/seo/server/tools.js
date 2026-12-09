@@ -33,14 +33,14 @@ export function mcpTools(tc) {
         ...PAGING,
       }),
       permission: 'content:read',
-      run: ({ id, site: s, type, lang, page, pageSize }, ctx) => {
+      run: async ({ id, site: s, type, lang, page, pageSize }, ctx) => {
         if (!id) {
           // The site audit: every document (up to 1000) scored, one page of rows worst first; suggestions come with seo_audit { id }.
-          const r = auditSite(ctx, { type, site: s, lang, limit: 1000 })
+          const r = await auditSite(ctx, { type, site: s, lang, limit: 1000 })
           const { items, ...pg } = paged(r.results.map(({ suggestions: _s, ...row }) => row), { page, pageSize })
           return { ...r, results: items, ...pg }
         }
-        const a = analyzeDocument(ctx, { id, locale: lang, site: s })
+        const a = await analyzeDocument(ctx, { id, locale: lang, site: s })
         // `apply`: the suggestions as one edit_document `set`, ready to pass on.
         return a.suggestions.length ? { ...a, apply: { tool: 'edit_document', set: Object.fromEntries(a.suggestions.map((o) => [o.path, o.value])) } } : a
       },

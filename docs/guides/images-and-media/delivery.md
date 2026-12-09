@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Media library: image delivery
@@ -146,6 +146,7 @@ The first view of a page with new images would wait while the server makes their
 
 - When an image is uploaded (Studio, API, MCP, URL import, replacing a file).
 - When a document that uses images is published. This also makes the sizes of the image field's crop and hotspot.
+- Both wait for a pause in writes: the work starts once nothing was written for two seconds, and at the latest 30 seconds after the first image came in. A run of publishes (a bulk action, an agent, an import with notifications) is not slowed by the sizes of its images. A size someone asks for meanwhile is made on request.
 - `separe-server seed` leaves the demo's images warm: it makes the WebP sizes, and the server makes the AVIF sizes after it starts. Until then, an AVIF request gets the WebP of its size at once (see [Under load](images.md#under-load)).
 - Imports, restores and promotions start nothing. Warm after them with the command below.
 

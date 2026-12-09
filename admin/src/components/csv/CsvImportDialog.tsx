@@ -159,7 +159,8 @@ function ImportBody({ typeDef }: { typeDef: TypeDef }) {
             </section>
 
             <section className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
+              {/* TES-742: the whole row, so "Update the document with the same <field>" is not cut off. */}
+              <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="csv-match">Rows that exist</Label>
                 <Select value={matchBy || '__create__'} onValueChange={(v) => setMatchBy(v === '__create__' ? '' : v)}>
                   <SelectTrigger id="csv-match" size="sm" className="w-full" data-testid="csv-import-match"><SelectValue /></SelectTrigger>

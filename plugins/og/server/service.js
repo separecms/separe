@@ -106,7 +106,8 @@ export function cardPlan(ctx, { id, perspective = 'published', site, lang, templ
   const defaultLang = doc._lang || ctx.project.defaultLocale || 'en'
   const docLang = (typeof lang === 'string' && lang && (lang === doc._lang || knownLanguages(ctx).has(lang)) ? lang : '') || defaultLang
   const proj = Object.entries(cfg.mapping ?? {}).filter(([, m]) => m).map(([k, m]) => `"${k}": (${m.expr})`).join(', ')
-  const read = proj ? ctx.content.query(`*[_id == $id][0]{${proj}}`, { id: doc._id }, perspective) ?? {} : {}
+  // `$lang` is the card's language: mappings such as a taxonomy's preview title read `separe::locale(title, $lang)`.
+  const read = proj ? ctx.content.query(`*[_id == $id][0]{${proj}}`, { id: doc._id, lang: docLang }, perspective) ?? {} : {}
   const s = siteOf(ctx, doc, site)
   // What the card URL must carry so that the card route plans the same card: the site and language of this plan when
   // they are not the ones a bare URL gets (the document's first site, its own language).

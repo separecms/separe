@@ -8,7 +8,7 @@ import { checkOptions, codeRulesOf, resolveSettings, sitemapOverrides } from '..
 import { REASONS, appliesOption, appliesRows, withTypes } from '../studio/lib/applies.js'
 import { HOME_TEMPLATE, applyTemplate, checkSite, pageOf, siteImageRefs, sourceLabel } from '../studio/lib/site.js'
 import { NEWS_LIMIT, NEWS_WINDOW_MS, applySitemap, exclusionReason, extractMemo, newsEntries, newsSitemapUrlsFor, publishedOf, robotsFor, sitemapUrlOf, sitemapUrlsFor } from '../studio/lib/sitemap.js'
-import { coreRows, currentDoc, geoJsonLd, keyphrases, loadAssets, loadDocs, ogCard, originOf, sitesOf } from './data.js'
+import { coreRows, currentDoc, geoJsonLd, keyphrases, loadAssets, loadDocs, ogCard, ogTypeCards, originOf, sitesOf } from './data.js'
 import { langsFor, loadSiteDefaults, settingsDocId, settingsTypeOf } from './site.js'
 
 /**
@@ -814,7 +814,7 @@ function appPagesCheck(ctx, { site, lang, sd, issues, field }) {
  * language tag, URL, alternates), the site defaults (raw, resolved in the browser as the editor types), other
  * keyphrases and asset alt texts. Drafts perspective: what the editor sees.
  */
-export function panelContext(ctx, { id, locale, site }) {
+export async function panelContext(ctx, { id, locale, site }) {
   const base = String(id).replace(/^drafts\./, '')
   const doc = currentDoc(ctx, base)
   if (doc) needApplies(ctx, doc._type)
@@ -841,6 +841,8 @@ export function panelContext(ctx, { id, locale, site }) {
     // 0.44 (TES-421): how the Studio reads the per-language SEO texts (as on the website).
     i18n: { defaultLocale: textOpts(ctx, null).defaultLocale ?? null, fallbacks: textOpts(ctx, null).fallbacks ?? {} },
     otherKeyphrases: settings.keyphrase ? keyphrases(ctx, settings.seoField, appliesOf(ctx).applies).filter((k) => k.id !== base) : [],
+    // TES-742: the Share images plugin's card for the type ({ prefer, template }), or null: the analysis counts it.
+    card: doc ? (await ogTypeCards(ctx, [doc])).get(doc._type) ?? null : null,
     assets, settings,
   }
 }
@@ -879,8 +881,8 @@ export function authorshipReader(ctx) {
   }
 }
 
-/** Analysis of one document (its draft when there is one), with the site defaults and the homepage rules. */
-export function analyzeDocument(ctx, { id, locale, site }) {
+/** Analysis of one document (its draft when there is one), with the site defaults, the homepage rules and the share card. */
+export async function analyzeDocument(ctx, { id, locale, site }) {
   const doc = currentDoc(ctx, id)
   if (!doc) throw new SeoError(404, 'not_found', `Document ${String(id).replace(/^drafts\./, '')} not found`, 'Pass a document id (find it with query or search_documents)')
   const { applies } = needApplies(ctx, doc._type)
@@ -892,14 +894,15 @@ export function analyzeDocument(ctx, { id, locale, site }) {
   const assets = loadAssets(ctx, x.images.map((i) => i.ref), lang)
   const assetAlts = Object.fromEntries(Object.entries(assets).map(([k, a]) => [k, a.alt]))
   const sc = siteContext(ctx, settings, site)(lang)
+  const card = (await ogTypeCards(ctx, [doc])).get(doc._type) ?? null // TES-742: the generated share card counts
   return {
-    ...analyze(doc, { settings, locale: lang, ...lo, url: row?.url, otherKeyphrases: settings.keyphrase ? keyphrases(ctx, settings.seoField, applies) : undefined, siteHosts: hostsOf(ctx), assetAlts, site: sc.site, isHome: sc.homeId === x.id, featuredImage: featuredOf(ctx, doc._type), authorship: authorshipReader(ctx)(doc), dates: datesOf(ctx, doc._type) }),
+    ...analyze(doc, { settings, locale: lang, ...lo, url: row?.url, otherKeyphrases: settings.keyphrase ? keyphrases(ctx, settings.seoField, applies) : undefined, siteHosts: hostsOf(ctx), assetAlts, site: sc.site, isHome: sc.homeId === x.id, featuredImage: featuredOf(ctx, doc._type), card, authorship: authorshipReader(ctx)(doc), dates: datesOf(ctx, doc._type) }),
     url: row?.url ?? null, isDraft: String(doc._id).startsWith('drafts.'), isHome: sc.homeId === x.id,
   }
 }
 
 /** Site audit: analyses every routable document of the covered types (up to `limit`) and groups the issues. */
-export function auditSite(ctx, { type, site, lang, limit = 200 } = {}) {
+export async function auditSite(ctx, { type, site, lang, limit = 200 } = {}) {
   const settings = resolveSettings(ctx.options, site)
   const { applies } = type ? needApplies(ctx, type) : appliesOf(ctx)
   // 0.44 (TES-421): `lang` audits the pages of one language (SEO texts are per language in field-level types).
@@ -913,6 +916,7 @@ export function auditSite(ctx, { type, site, lang, limit = 200 } = {}) {
   const kps = settings.keyphrase ? keyphrases(ctx, settings.seoField, applies) : undefined
   const siteOf = siteContext(ctx, settings, site)
   const authorshipOf = authorshipReader(ctx) // TES-688
+  const cards = await ogTypeCards(ctx, [...docs.values()]) // TES-742: the generated share card per type
   const results = []
   const titles = new Map()
   const descs = new Map()
@@ -923,7 +927,7 @@ export function auditSite(ctx, { type, site, lang, limit = 200 } = {}) {
     const sc = siteOf(r.lang)
     const home = { site: sc.site, isHome: sc.homeId === id }
     const lo = textOpts(ctx, doc, settings)
-    const a = analyze(doc, { settings, locale: r.lang, ...lo, url: r.url, otherKeyphrases: kps, siteHosts: hostsOf(ctx), assetAlts, featuredImage: featuredOf(ctx, doc._type), authorship: authorshipOf(doc), dates: datesOf(ctx, doc._type), ...home })
+    const a = analyze(doc, { settings, locale: r.lang, ...lo, url: r.url, otherKeyphrases: kps, siteHosts: hostsOf(ctx), assetAlts, featuredImage: featuredOf(ctx, doc._type), card: cards.get(doc._type) ?? null, authorship: authorshipOf(doc), dates: datesOf(ctx, doc._type), ...home })
     const x = extract(doc, { seoField: settings.seoField, locale: r.lang, ...lo })
     const t = effectiveTitle(x, settings, home).text.toLowerCase()
     const dsc = effectiveDescription(x, settings, home).text.toLowerCase()

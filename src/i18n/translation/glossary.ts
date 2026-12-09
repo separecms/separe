@@ -25,9 +25,10 @@ export function checkSegment(source: string, target: string, terms: GlossaryTerm
   const out: IssueOut[] = []
   for (const t of termsIn(source, terms)) {
     if (t.doNotTranslate) {
-      if (!termRe(t.term, true).test(target)) out.push({ code: 'glossary_untranslatable_changed', term: t.term, segment, message: `"${t.term}" must stay untranslated` })
+      if (!termRe(t.term, true).test(target)) out.push({ code: 'glossary_untranslatable_changed', term: t.term, segment, message: `"${t.term}" must stay untranslated: the translation does not contain "${t.term}" as whole words, with this case` })
     } else if (t.translation && !termRe(t.translation, t.caseSensitive).test(target)) {
-      out.push({ code: 'glossary_term_missing', term: t.term, segment, message: `"${t.term}" should be translated as "${t.translation}"` })
+      // TES-742: whole words as written; a declined or conjugated form (Czech "stupni" for "stupeň") is reported too.
+      out.push({ code: 'glossary_term_missing', term: t.term, segment, message: `"${t.term}" should be translated as "${t.translation}": the translation does not contain "${t.translation}" as whole words. Terms match as written, so an inflected form is reported too; accept it if only the form differs` })
     }
   }
   return out

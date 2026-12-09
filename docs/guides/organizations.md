@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Organizations
@@ -138,6 +138,14 @@ curl -b cookies.txt -X POST "$SEPARE/v1/organizations" -H "X-CSRF-Token: $CSRF" 
 # → 201 { "organization": { "id": "org_…", "name": "Northwind", "slug": "northwind", … }, … }
 ```
 
+Naming the administrator gives a role that administers, so you confirm it is you, the superadmin too. Send your password with the change (with two-factor authentication: `code`). Without it the answer is `403 reauth_required` ([Step-up confirmation](../reference/http-api/accounts.md#step-up-confirmation)):
+
+```bash
+curl -b cookies.txt -X POST "$SEPARE/v1/organizations" -H "X-CSRF-Token: $CSRF" \
+  -H 'Content-Type: application/json' \
+  -d '{ "name": "Northwind", "administratorEmail": "lead@example.com", "currentPassword": "…" }'
+```
+
 Add a person with `POST /v1/organizations/:oid/members` (administrators):
 
 ```bash
@@ -171,7 +179,7 @@ The response (`201`):
 Managing members:
 
 - **Change a role** with `PATCH …/members/:userId` (`{ "role": "administrator" }`). **Remove someone** with `DELETE …/members/:userId`.
-- Granting or taking away the administrator role, and removing an administrator, needs a person, because administrators create organization tokens. Agents get `403 human_required`. Giving the role (also by invitation or in bulk, and owner or admin in the organization's projects) asks you to confirm it is you, and the administrators get a notice.
+- Granting or taking away the administrator role, and removing an administrator, needs a person, because administrators create organization tokens. Agents get `403 human_required`. Giving the role (also by invitation or in bulk, and owner or admin in the organization's projects) asks you to confirm it is you, the superadmin too, and the administrators get a notice. Over the API, send `currentPassword` (or `code`) with the change; without it the answer is `403 reauth_required`.
 - Every person may remove themselves (leave). Removing a member also removes their memberships in the organization's projects.
 - An organization always keeps at least one administrator. Demoting or removing the last one answers `409 last_administrator`.
 - Every project keeps an owner. Someone who is the only owner of a project there cannot be removed and cannot leave: `409 sole_owner` names the projects. Make someone else owner first.
@@ -287,7 +295,7 @@ Limits:
 
 ## In the Studio
 
-The Studio shows an organization in three places: its home (**Projects** in the top bar), the switcher with **All organizations** on a server with several, and **Organization settings**.
+The Studio shows an organization in three places: its home (**Projects › All projects** in the top bar), the switcher with **All organizations** on a server with several, and **Organization settings**.
 
 ### One organization
 
@@ -312,7 +320,7 @@ The mode follows the number of organizations, not a setting. Create a second one
 - Choosing another organization opens that organization's home.
 - The switcher is hidden when you belong to one organization only. The instance admin sees it, with every organization, while the server has several.
 
-**The organization home.** **Projects** in the top bar opens the current organization's home: `/admin/organizations/<id>`. The URL names the organization, so a reload or a shared link opens the same one. The home shows only that organization.
+**The organization home.** **Projects** in the top bar opens a menu: **All projects** is the current organization's home, `/admin/organizations/<id>`, and below it are the organization's projects with your role in each, one click away. The menu searches from six projects up. The URL names the organization, so a reload or a shared link opens the same one. The home shows only that organization.
 
 The home is a dashboard in one order of importance. Every number is shown once.
 
@@ -353,8 +361,8 @@ The instance admin can **Lift suspension** from the banner or from **Server admi
 **Organization settings** (`/admin/organizations/<organizationId>/settings/<section>`) open with **Settings** in the top bar, from the switcher's menu, with **Organization settings** on the organization home, or from a group on All organizations.
 
 - **Layout**: the same as [Server admin](studio/server-admin.md#server-admin). A sidebar on the left lists the sections in three groups: **Organization**, **Access** and **Resources**. Each section's own title and description head the page.
-- **Where you are**: the sidebar starts with **Organization settings**, the organization's name and your role, and **← Projects**, the way back to the organization's home. The slug is in **General**.
-- **⋯ menu**: next to **← Projects**, for members of the organization. It holds **Leave organization…**. After a confirmation, it takes you out of the organization and its projects' memberships. The last administrator cannot leave.
+- **Where you are**: the sidebar starts with **← Projects**, the way back to the organization's home, then **Organization settings** and the organization's name. Your role in the organization is in the account menu at the top right. The slug is in **General**.
+- **Leave organization**: in the **Danger zone** at the bottom of **General**, for members of the organization. A role that does not see General finds it at the bottom of **Projects**. After a confirmation, it takes you out of the organization and its projects' memberships. The last administrator cannot leave.
 - **Collapse**: at the bottom of the sidebar, it shrinks the sidebar to icons. Hover or focus an icon for its name. The Studio remembers the choice in this browser, apart from Server admin's.
 - **Small screens**: below 1024 px, the sections move into the navigation sheet (the menu button in the top bar). The same line, with the **⋯** menu, sits above the page.
 
@@ -531,10 +539,10 @@ The response, shortened:
   }, …],
   "effects": [
     "Content, datasets, assets, members and project tokens move with the project.",
-    "4 project token(s) keep working after the transfer. …",
+    "4 project tokens keep working after the transfer. …",
     "Administrators of \"Demo organization\" lose their access through the organization; administrators of \"Acme Agency\" gain it.",
     "Organization tokens of \"Demo organization\" no longer reach the project.",
-    "1 project member(s) join \"Acme Agency\" as member."
+    "1 project member joins \"Acme Agency\" as member."
   ]
 }
 ```

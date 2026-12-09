@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # HTTP API: forms and submissions
@@ -55,7 +55,7 @@ These routes belong to the `forms` [module](../../self-hosting/modules.md#forms-
   - The answer is `{ updated, transactionId }`; `dryRun: true` only counts the submissions that would change.
 - **Work queue filters** of the list and the export: `assignee=me` (yours), `none` (unassigned), `any` (assigned) or a user id; `due=true`: open submissions whose follow-up date is today or earlier. Open means not in a closing status (`resolved`, `done`, `closed`, `spam`, `archived`, `rejected`; for other custom statuses, the last one). `sort=followUp` lists the earliest follow-up first.
 - **Client details**: with the [client details module](../../guides/client-details.md), each submission of the list and the JSON export has `_client: { browser, os, device, country, ip, screen?, at }` (`ip` truncated or `h:…` hashed; left out for MCP and in-process calls). The CSV export adds `client.browser`, `client.os`, `client.device`, `client.country`, `client.ip` and `client.screen`. `_client` is added when read: it is not part of the document, its history or GROQ.
-- **Notes**: `_submission.notes` is a list of `{ _key, text, by, at }`. Notes never leave Submissions: the submitter does not see them, and they are erased with the submission. At most 200 per submission (`422 too_many_notes`), 4,000 characters each (`422 note_too_long`).
+- **Notes**: `_submission.notes` is a list of `{ _key, text, by, at }`. A note that an automation's `submission.update` step wrote also has `automation: { id, title }`, and `by` is the automation's run-as credential; the Studio shows the automation as the author. Notes never leave Submissions: the submitter does not see them, and they are erased with the submission. At most 200 per submission (`422 too_many_notes`), 4,000 characters each (`422 note_too_long`).
 - **POST `/p/:projectId/v1/forms/:dataset/:type/test`**: the body is `{ fields? }`, your values merged over generated sample values. Required file fields get a small PDF. A reference field gets the id of a published document of its type.
   - It skips captcha, origin and `requireToken`. It is rate limited per caller, 5 per minute.
   - The submission is stored with `_submission.test: true` and `via: "api"`.

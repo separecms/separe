@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Error codes: agents, AI and MCP
@@ -98,6 +98,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 400 | `approval_unavailable` | A call the agent policy holds, outside projects, that nobody could ever decide. |
 | – | `credential_gone` | An approved call could not run because the agent credential was deleted or its user lost access; the approval is marked failed. Reconnect the agent. |
 | – | `unknown_tool` | An approved call names a tool that no longer exists (a plugin was disabled, a provider removed); the approval is marked failed. |
+| 403 | `tool_not_granted` | An MCP call names a project tool that exists, but the credential may not use it: its permission or its type scope does not grant it. A read token calling `list_submissions` gets it, because form submissions are private types. `details` has `tool`, `toolset` and, when a permission is missing, `permission`; the hint says what to grant. Tools of a module or plugin that is off stay `unknown_tool`. |
 | 400 | `invalid_path` | `call_api` with a path that is not absolute, has a query string or `#`, `..`, `//` or encoded slashes. Pass query parameters in `query`. |
 | 403 | `path_not_allowed` | `call_api`: a path outside the routes the credential reaches (its projects, their organizations, and the instance for an instance admin's agent credential). For backup targets, see [General](general.md#general-content-and-delivery). |
 | 403 | `project_not_allowed` | A tool call (or the path of a `call_api` call) names a project the credential cannot act in. Call `list_projects`. |
