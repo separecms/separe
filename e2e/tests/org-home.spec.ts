@@ -130,7 +130,7 @@ test('the superadmin: switching organization changes the home and its URL; All o
   await expect(title(page)).toHaveText('Demo organization')
   // "Projects" in the organization navigation stays current on the home.
   if ((page.viewportSize()?.width ?? 1440) < 1024) await page.getByRole('button', { name: 'Open navigation' }).click()
-  await expect(page.getByRole('navigation', { name: 'Organization' }).filter({ visible: true }).getByRole('link', { name: 'Projects', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('navigation', { name: 'Organization' }).filter({ visible: true }).locator('[data-testid$="org-nav-projects"]')).toHaveAttribute('aria-current', 'page')
 })
 
 test('a person in two organizations: each home shows only its own projects and overview', async ({ api, browser }) => {
