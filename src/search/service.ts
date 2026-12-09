@@ -73,6 +73,13 @@ const MAX_ALTS = 5
 const MAX_HIGHLIGHTS = 3
 /** After a catch-up or rebuild of more documents than this, Postgres gets fresh planner statistics. */
 const ANALYZE_AFTER = 1000
+/**
+ * SQLite merges the segments of its text index in the background after this many small writes (each adds a segment),
+ * or when writes pause for MERGE_QUIET_MS. Merging many small segments at once rewrites each row fewer times than a
+ * merge after every write, and no level gathers the 64 segments (FTS5's crisismerge) that would merge inside a write.
+ */
+export const MERGE_AFTER_WRITES = 32
+export const MERGE_QUIET_MS = 500
 const BACKOFF_FIRST_MS = 30_000
 const BACKOFF_MAX_MS = 10 * 60_000
 export const SORTS = ['relevance', 'updatedAt', 'title'] as const
@@ -184,10 +191,13 @@ export class SearchService {
   #failures = new Map<string, { until: number; delay: number; error: string }>()
   /** Datasets whose state this process checked before its first write (a fresh dataset gets the current signature). */
   #adopted = new Set<string>()
-  #optimizing: Promise<void> | null = null
-  #optimizeAgain = false
-  #merging: Promise<void> | null = null
-  #mergeAgain = false
+  /** The text index's upkeep (SQLite): the running loop, whether to run it again, and what it has to do. */
+  #upkeep: Promise<void> | null = null
+  #upkeepAgain = false
+  #erasure = false
+  /** Small writes since the last merge, and the timer that merges after a pause in writes. */
+  #unmerged = 0
+  #quiet: ReturnType<typeof setTimeout> | null = null
   /** The store generation before a commit, per write (set by the store.commit wrapper of installSearch). */
   before = new WeakMap<PreparedWrite, number>()
 
@@ -348,7 +358,7 @@ export class SearchService {
     // SQLite reads in process (no round trips): the write that reads the stored rows keeps rows whose text did not
     // change (a publish, a visibility change). Postgres writes without reading, with the commit's own statements.
     this.#guarded(ds, ids, () => (this.engine.kind === 'sqlite' ? this.#index(ctx.project, ds, targets) : this.#replace(ctx.project, ds, targets)))
-    this.#maintain()
+    this.#wrote()
     // The index matches the store after the write when it did before it. The store already holds the write here (SQLite
     // and Postgres apply it to the mirror before the in-transaction listeners); a
     // rollback afterwards moves the generation on again, and the next search compares the two.
@@ -389,39 +399,41 @@ export class SearchService {
     this.#erased()
   }
 
-  /**
-   * Documents were erased or purged for good: SQLite's text index is merged in the background, in steps of a few
-   * milliseconds, until no deleted word is left in its pages (one merge at a time; another erasure meanwhile runs it again).
-   */
+  /** Documents were erased or purged for good: SQLite's text index is merged until no deleted word is left in its pages. */
   #erased() {
-    if (this.#optimizing) { this.#optimizeAgain = true; return }
-    this.#optimizing = (async () => {
-      try {
-        do {
-          this.#optimizeAgain = false
-          for (let i = 0; i < 100_000; i++) { await tick(); if (!this.engine.optimizeStep()) break }
-        } while (this.#optimizeAgain)
-      } catch (e) { console.error('[separe] search: merging the text index after an erasure failed', e) } finally { this.#optimizing = null }
-    })()
+    this.#erasure = true
+    this.#maintain()
   }
 
   /** The store purged documents' history (the Trash's delete for good, an erasure): their words leave the text index too. */
   purged() { this.#erased() }
 
+  /** A small write added a segment to SQLite's text index: they are merged after MERGE_AFTER_WRITES, or a pause. */
+  #wrote() {
+    if (this.engine.kind !== 'sqlite') return
+    if (++this.#unmerged >= MERGE_AFTER_WRITES) { this.#maintain(); return }
+    if (this.#quiet) this.#quiet.refresh()
+    else { this.#quiet = setTimeout(() => this.#maintain(), MERGE_QUIET_MS); this.#quiet.unref?.() }
+  }
+
   /**
-   * The text index's upkeep after writes, in the background in steps of a few milliseconds: SQLite merges segments
-   * (writes never do: a merge of large segments took a second inside one write). One loop at a time.
+   * The text index's upkeep, in the background in steps of a few milliseconds (writes never merge: a merge of large
+   * segments took a second inside one write). After an erasure every segment is merged, so no deleted word stays in the
+   * pages; otherwise the levels that hold several segments. One loop at a time; a call meanwhile runs it again.
    */
   #maintain() {
-    if (this.engine.kind !== 'sqlite') return
-    if (this.#merging) { this.#mergeAgain = true; return }
-    this.#merging = (async () => {
+    if (this.#quiet) { clearTimeout(this.#quiet); this.#quiet = null }
+    if (this.#upkeep) { this.#upkeepAgain = true; return }
+    this.#upkeep = (async () => {
       try {
         do {
-          this.#mergeAgain = false
-          for (let i = 0; i < 100_000; i++) { await tick(); if (!this.engine.mergeStep()) break }
-        } while (this.#mergeAgain)
-      } catch (e) { console.error('[separe] search: merging the text index failed', e) } finally { this.#merging = null }
+          this.#upkeepAgain = false
+          this.#unmerged = 0
+          const erasure = this.#erasure
+          this.#erasure = false
+          for (let i = 0; i < 100_000; i++) { await tick(); if (!(erasure ? this.engine.optimizeStep() : this.engine.mergeStep())) break }
+        } while (this.#upkeepAgain)
+      } catch (e) { console.error('[separe] search: merging the text index failed', e) } finally { this.#upkeep = null }
     })()
   }
 
@@ -672,14 +684,18 @@ export class SearchService {
     this.runs.set(ds.id, { kind: task.kind, documents: task.done, ms: Math.round(performance.now() - task.started), longestChunkMs: Math.round(task.longestChunkMs) })
   }
 
-  /** Resolves when no rebuild, catch-up or merge runs for the dataset (or for any dataset); tests and the CLI wait with it. */
+  /**
+   * Resolves when no rebuild, catch-up or merge runs for the dataset (or for any dataset); tests and the CLI wait with
+   * it. Merges that wait for a pause in writes start now.
+   */
   async idle(ds?: Dataset): Promise<void> {
     for (let i = 0; i < 1000; i++) {
+      if (this.#quiet) this.#maintain()
       const tasks = ds ? [this.#tasks.get(ds.id)].filter((t): t is Task => !!t) : [...this.#tasks.values()]
-      const work = [...tasks.map((t) => t.promise), ...(this.#optimizing ? [this.#optimizing] : []), ...(this.#merging ? [this.#merging] : [])]
+      const work = [...tasks.map((t) => t.promise), ...(this.#upkeep ? [this.#upkeep] : [])]
       if (!work.length) {
         await tick()
-        if (!(ds ? this.#tasks.has(ds.id) : this.#tasks.size) && !this.#optimizing && !this.#merging) return
+        if (!(ds ? this.#tasks.has(ds.id) : this.#tasks.size) && !this.#upkeep && !this.#quiet) return
         continue
       }
       await Promise.allSettled(work)

@@ -16,6 +16,7 @@ import { SepareError, notFound } from '../lib/errors.ts'
 import { datasetNotFound, projectNotFound } from '../auth/project-boundary.ts' // TES-743
 import { can, uploaderKey, assertCan } from '../auth/permissions.ts'
 import type { Obj } from '../lib/json.ts'
+import type { DatasetView } from '../query/index.ts'
 import { AGENT_DEFAULT_PERMISSIONS } from '../auth/permissions.ts'
 import { privateBlobKey } from '../forms/signed.ts' // WS-I
 import { privacyOf, isPrivateDoc } from '../content/visibility.ts' // WS-I
@@ -168,8 +169,10 @@ export class App {
       const view = this.content.view(ctx.ds, 'published')
       // WS-I: private documents only reach hooks with includePrivate; other hooks deref through the public view.
       const priv = privacyOf(this.schemas.get(ctx.project.id))
-      const pub = this.content.publicView(ctx.ds, ctx.project.id)
-      enqueueEvents(this.admin, ctx.ds.id, events, (id) => view.byId(id), { isPrivate: (d) => isPrivateDoc(d, priv), publicLookup: (id) => pub.byId(id) },
+      // The public view on first use only: building it scans the dataset (its template types), and most writes have no
+      // hook whose filter or projection follows a reference.
+      let pub: DatasetView | undefined
+      enqueueEvents(this.admin, ctx.ds.id, events, (id) => view.byId(id), { isPrivate: (d) => isPrivateDoc(d, priv), publicLookup: (id) => (pub ??= this.content.publicView(ctx.ds, ctx.project.id)).byId(id) },
         (ev) => urls(ev.doc._id)) // WS-K: urls / previousUrls of routed documents
     } })
     installAssetWebhooks(this) // TES-544: asset.created / updated / replaced / deleted
