@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # HTTP API: error codes
@@ -17,7 +17,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - [Error codes: general, content and delivery](error-codes/general.md): settings, datasets, tokens, documents, publishing, validation, queries, the schema and delivery.
 - [Error codes: accounts, organizations and sessions](error-codes/accounts.md): accounts, invitations, two-factor authentication, organizations, sessions and seeing the Studio as another user.
 - [Error codes: agents, AI and MCP](error-codes/ai-and-mcp.md): agents, AI actions, the assistant, MCP and OAuth for MCP clients.
-- [Error codes: taxonomies, the calendar, corrections, feeds and templates](error-codes/content-features.md): taxonomies, the publishing calendar, corrections, feeds and templates.
+- [Error codes: taxonomies, the calendar, corrections, feeds, templates and preview links](error-codes/content-features.md): taxonomies, the publishing calendar, corrections, feeds, templates and preview links.
 - [Error codes: comments, discussions and notes](error-codes/collaboration.md): comments, discussions and notes.
 - [Error codes: media, files and forms](error-codes/media-and-forms.md): forms and private files, transcripts, the media library and other files.
 - [Error codes: operations](error-codes/operations.md): backups, snapshots and data operations, server backups, the activity log, database statistics, the site address and email.
@@ -46,6 +46,7 @@ Every error a Separe server returns, by area. The `code` is stable: match on it,
 - [Corrections](error-codes/content-features.md#correction-error-codes): 
 - [Feeds](error-codes/content-features.md#feed-error-codes): 
 - [Templates](error-codes/content-features.md#template-error-codes): 
+- [Preview links](error-codes/content-features.md#preview-link-error-codes): `invalid_preview_link`, `preview_link_not_found`, `preview_link_revoked`, `too_many_preview_links`, `preview_releases_disabled`, `invalid_preview_link_settings`
 - [Comments](error-codes/collaboration.md#comment-error-codes): 
 - [Discussions](error-codes/collaboration.md#discussion-error-codes): 
 - [Notes](error-codes/collaboration.md#note-error-codes): 

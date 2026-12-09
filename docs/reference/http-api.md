@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # HTTP API reference
@@ -76,6 +76,7 @@ Each area below names its path prefixes (every route of the area starts with one
 - **Dashboards: the widgets a person sees, widget data, the catalogue and the project dashboard's definition** ([Dashboards](http-api/organizations.md#dashboards)): `/v1/dashboards`. The superadmin (instance), anyone who sees the organization or project; the definition, project admins.
 - **A person's calendar feeds** (module `calendar`, [Publishing calendar](http-api/documents.md#publishing-calendar)): `/v1/calendar/feeds`, `/v1/projects/:projectId/calendar/feeds`. A session.
 - **Comments and a person's comment notifications** (module `comments`, [Comments](http-api/collaboration.md#comments)): `/p/:projectId/v1/comments`, `/v1/projects/:projectId/comments`. A person, or a token with `content:write`. Trashed comments are in the [Trash](http-api/documents.md#trash).
+- **Preview links** (module `preview_links`, [Preview links](http-api/documents.md#preview-links)): `/v1/projects/:projectId/preview-links` with `preview:share`, and the public page `/preview/:token`.
 - **Project discussions** (module `discussions`, [Discussions](http-api/collaboration.md#discussions)): `/v1/projects/:projectId/discussions`. A person with `discussions:read`, or a token with `discussions:write`.
 - **Feeds: RSS, Atom and JSON Feed of a site, and their settings** (module `feeds`, [Feeds](http-api/sites-and-localization.md#feeds)): `/p/:projectId/:version/feeds`, `/v1/projects/:projectId/feeds`. None for public datasets (feeds); members read and admins change the settings.
 - **Site address, project hosts, first-run wizard and setup checklist, TLS ask, reachability check** ([Site address](http-api/operations.md#site-address)): `/v1/instance/site-address`, `/v1/instance/setup`, `/internal/tls/ask`, `/.well-known/separe-check`. An instance admin; the last two none.

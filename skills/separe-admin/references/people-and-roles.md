@@ -14,6 +14,8 @@ Project members, invitations and custom roles, plus the instance's user accounts
 
 Every permission string: [Built-in roles](../../../docs/reference/permissions.md#built-in-roles) and [Permission strings](../../../docs/reference/permissions.md#permission-strings). Give the least role that does the job.
 
+Preview links (the `preview_links` module): `owner`, `admin`, `developer` and `editor` hold `preview:share` and make links to the documents and releases they read; `contributor` and `viewer` do not. Give it to others with a custom role or a token. A link never shows more than its maker reads, and stops opening when the maker loses access ([Permissions: preview links](../../../docs/reference/permissions.md#preview-links)).
+
 Discussions (the `discussions` module): every role from `contributor` up holds `discussions:read` and `discussions:write`; `viewer` holds `discussions:read`. Custom roles and tokens grant them on their own. A project token without a person reads discussions only with `discussions:write`, so a website's viewer token never does ([Permissions: discussions](../../../docs/reference/permissions.md#discussions)).
 
 ## Moderating discussions

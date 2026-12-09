@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
-# Error codes: taxonomies, the calendar, corrections, feeds and templates
+# Error codes: taxonomies, the calendar, corrections, feeds, templates and preview links
 
-The error codes of taxonomies, the publishing calendar, corrections, feeds and templates.
+The error codes of taxonomies, the publishing calendar, corrections, feeds, templates and preview links.
 
 Every code, with the page it is on, is listed on [Error codes](../error-codes.md). Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../../http-api.md) page.
 
@@ -15,6 +15,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 - [Correction error codes](#correction-error-codes)
 - [Feed error codes](#feed-error-codes)
 - [Template error codes](#template-error-codes)
+- [Preview link error codes](#preview-link-error-codes)
 
 ## Taxonomy error codes
 
@@ -80,3 +81,20 @@ The write behind it can also answer `document_type_locked`, `dataset_frozen` and
 - **`403 forbidden`**: no `content:write` on the dataset or the type.
 
 A write that tries to change `_template` succeeds with the warning `template_unchanged`. So does a [release version](../documents.md#releases) that sends `_template`: a version is a template exactly when its document is, and a version of a new document never is.
+
+## Preview link error codes
+
+[Preview links](../documents.md#preview-links) lists the routes.
+
+- **`400 invalid_preview_link`**: a body that does not describe a link. `details.field` names the field when there is one.
+  - Neither or both of `document` and `release`, an unknown field, or a `destination` other than `cms`.
+  - A label over 120 characters or with a line break.
+  - `expiresAt` and `expiresInDays` together, an expiry that is not in the future, or one beyond the project's maximum (`details.maxExpiryDays`, `details.latest`).
+  - A document of a private type: it cannot be shared.
+- **`404 preview_link_not_found`**: no such link in the project, or one the caller may not manage (no `preview:share` in its dataset, or no read access to its document). `GET …/preview-links` lists the others.
+- **`409 preview_link_revoked`**: a change to a revoked link. Make a new one.
+- **`409 too_many_preview_links`**: the document or release already has 25 valid links (`details.max`), or the project holds 2,000. Revoke one, or wait for the retention to delete the ended ones.
+- **`403 preview_releases_disabled`**: a link to a release while the project's setting `releases` is off. Share the documents one by one, or ask a project admin to turn it on.
+- **`400 invalid_preview_link_settings`**: a setting that is not a whole number from 1 to 365 (or not `true` or `false` for `releases`), an unknown setting, or a default expiry longer than the maximum.
+
+The public page answers with HTML, not with these codes ([GET `/preview/:token`](../documents.md#preview-links)).

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Modules
@@ -145,6 +145,21 @@ A calendar of content by day. See [Publishing calendar](../guides/calendar.md). 
 When off: scheduled publishing, releases and the planned date fields work as before, and schedules run on time. The Calendar screen, its routes and tools are hidden. Feed addresses answer `404` until the module is on again. Feeds are kept.
 
 A person can list and revoke their own feeds over the API while the module is off (`/v1/calendar/feeds`).
+
+### Preview links (`preview_links`)
+
+Links that show a draft or a content release to someone without an account, on a read-only page of the server. See [Preview links](../guides/preview-links.md). It adds:
+
+- **Share preview…** in the menu of a document and of a release: a link with a label, an expiry and a QR code;
+- the lists of links with their status and opens, where a link is changed, revoked and copied again;
+- **Settings › Preview links**: every link of the project, and the default and longest expiry, the sharing of releases and the retention of ended links;
+- the public page `/preview/:token`, and the routes `/v1/projects/:projectId/preview-links`;
+- the MCP tools `create_preview_link`, `list_preview_links`, `update_preview_link` and `revoke_preview_links`, and the settings section `previewLinks`;
+- the permission `preview:share` ([Permissions: preview links](../reference/permissions.md#preview-links)).
+
+It is off by default because it adds a public address that shows unpublished content to whoever holds a link.
+
+When off: content, drafts and releases work as before. **Share preview**, the links screen and the link tools are hidden, and the routes answer `404 module_disabled`. Every link stops opening: its page is the one of a link that does not exist. Links and settings are kept, and the valid ones open again when the module is on. Ended links are still deleted after their retention.
 
 ### Comments (`comments`)
 
@@ -301,7 +316,7 @@ Three areas that look optional are core and have no switch:
 Every module has a `category`. The Studio groups the Modules tab by it, and `get_instance_status` (`modules`) and `GET /v1/instance/modules` return it with the list of categories in display order (`categories`). The set is small and stable: a new module joins one of these groups.
 
 - **AI** (`ai`): AI, AI agents.
-- **Content and workflow** (`content`): Automations, Translation workflow, Publishing calendar, Type locks.
+- **Content and workflow** (`content`): Automations, Translation workflow, Publishing calendar, Preview links, Type locks.
 - **Collaboration** (`collaboration`): Comments, Discussions, Notes.
 - **Website and forms** (`website`): Forms and submissions, User profiles, Feeds.
 - **Insights** (`insights`): Analytics.
@@ -470,6 +485,7 @@ Some modules change a core response while they are off:
 - **Comments:** `options.comments` stays in the schema. The comment kinds stay in Account › Notifications. The retention job still empties the trashed comments.
 - **Discussions:** the discussion kinds stay in Account › Notifications. The retention job still empties the trashed discussions. A permission list with `discussions:read` or `discussions:write` keeps them; they grant nothing while the module is off.
 - **Notes:** notes and notebooks stay in their dataset and in snapshots; nobody reads them over the API. The note kinds stay in Account › Notifications. Reminders wait until the module is on again.
+- **Preview links:** `/preview/:token` answers `404` with the page of a link that does not exist, for every link of the project. A permission list with `preview:share` keeps it; it grants nothing while the module is off.
 - **Publishing calendar:** `options.dates.planned` stays in the schema and its field stays editable. `GET /v1/calendar/feeds` and `DELETE /v1/calendar/feeds/:id` still answer, so a feed can be revoked.
 - **AI:** `GET /p/:projectId/v1/agent/status` still answers, with `enabled: false`, `available: false` and `reason: "module_disabled"`. Plugins read `ctx.llm.available: false`.
 - **Type locks:** `options.locked` stays in the schema without effect. The project keeps its locks in `settings.typeLocks`.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # MCP: content tools
@@ -14,6 +14,7 @@ How tools are grouped, toolsets, results, errors and paging are on the [MCP tool
 - [Templates](#templates)
 - [Mentions of people](#mentions-of-people)
 - [content.publish](#contentpublish)
+- [Preview links](#preview-links)
 - [reviews](#reviews)
 
 ## content.read
@@ -398,6 +399,27 @@ The translation workflow writes are in this group too: `start_translation_job`, 
 - **`cancel_schedule`** `{ id, dataset? }`.
 
 `review_translation` with `decision: "accept"` counts in this group too ([Translation workflow](collaboration.md#translation-workflow)).
+
+## Preview links
+
+Links that show a draft or a release to someone without an account ([Preview links](../../guides/preview-links.md)). The tools are in the toolset `content`, need `preview:share`, and are offered while the `preview_links` module is on. They call the [HTTP routes](../http-api/documents.md#preview-links) as the agent, so the same checks and [errors](../http-api/error-codes/content-features.md#preview-link-error-codes) apply.
+
+- **`create_preview_link`** `{ document | release, label?, expiresInDays? | expiresAt?, dataset? }`: returns `{ link, url, shownOnce }`. Group `content.publish`: the link shows unpublished content to someone outside the team.
+  - `document` shows its draft, else the published version. `release` shows its documents as they will be once published.
+  - `shownOnce: true`: the server cannot show `url` again. Hand it over now.
+- **`list_preview_links`** `{ id?, document?, release?, status?, q?, sort?, order?, page?, pageSize?, dataset? }`: returns `{ links, page, pageSize, total, pages, canCopy }`, newest first. `id` returns `{ link }`. Group `content.read`.
+  - `status`: any of `active`, `expiring`, `expired`, `revoked`, `suspended`.
+  - A link's `url` is set while its `urlState` is `available`.
+- **`update_preview_link`** `{ id, label?, expiresInDays? | expiresAt? }`: returns `{ link }`. Extends, shortens or revives an expired link, within the project's maximum counted from now. Group `content.publish`.
+- **`revoke_preview_links`** `{ ids }`: returns `{ revoked, links }`. Up to 200 ids, all or none. A revoked link cannot be turned on again. Group `content.write`, marked destructive.
+
+The settings (default and longest expiry, releases, retention) are the section `previewLinks` of `get_settings` and `update_settings` ([Sections](settings.md#sections)).
+
+An example:
+
+```json
+{ "name": "create_preview_link", "arguments": { "document": "editing-in-two-passes", "label": "Jana, legal", "expiresInDays": 7 } }
+```
 
 ## reviews
 

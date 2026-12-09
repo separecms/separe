@@ -39,6 +39,7 @@ import { DEMO_TEAM, DEMO_INVITES, DEMO_ACME_PEOPLE, DEMO_CLIENT_EDITOR, seedAcme
 import { seedComments } from './seed/comments.ts' // feat/comment-attachments
 import { seedNotes } from './seed/notes.ts' // TES-586
 import { seedDiscussions } from './seed/discussions.ts' // TES-585
+import { seedPreviewLinks } from './seed/preview-links.ts' // TES-561
 import { seedHandbook } from './seed/handbook.ts' // 0.54 (TES-443): the Notion-style editorial handbook
 import { seedDemoViews } from './seed/views.ts' // C14, TES-522: the posts' table, gallery and list views
 import { seedDemoDashboard } from './seed/dashboard.ts' // TES-640, TES-725: the project dashboard, defined in code
@@ -1206,6 +1207,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (showcase && moduleEnabled(app, 'notes', project.id)) await seedNotes(app, { ctx, owner, people: showcase.people })
   // TES-585: the team's project discussions: three categories and six threads (src/cli/seed/discussions.ts).
   if (showcase && moduleEnabled(app, 'discussions', project.id)) await seedDiscussions(app, { project: app.project(project.id), owner, people: showcase.people, pdf: demoPdf })
+  // TES-561: preview links of a draft post and of the open release, with an expired and a revoked one (src/cli/seed/preview-links.ts).
+  if (showcase && moduleEnabled(app, 'preview_links', project.id)) seedPreviewLinks(app, { ctx, owner, people: showcase.people, release: showcase.releases.open })
   seedCorrections(app, ctx) // TES-567: a correction on Hello world (English and German) and an update on the video post (src/cli/seed/corrections.ts)
   // TES-587: the orphans report of Media › Other files, so the demo opens with one (the daily job keeps it current).
   await runScan(app, project.id)

@@ -46,6 +46,7 @@ import './views.ts' // 0.54 (TES-448): list_views, upsert_view, delete_view, que
 import './upsert.ts' // TES-488, TES-489: upsert_documents (documents or csv)
 import './profiles.ts' // TES-483: list_profiles, get_profile, update_profile (module profiles)
 import './calendar.ts' // TES-501: list_calendar, reschedule_calendar_entry (module calendar)
+import './preview-links.ts' // TES-561: create_preview_link, list_preview_links, update_preview_link, revoke_preview_links (module preview_links)
 import './discussions.ts' // TES-585: list_discussions, get_discussion, start_discussion, reply_to_discussion, update_discussion (module discussions)
 import './comments.ts' // TES-521: list_comments, add_comment, edit_comment, resolve_comment, delete_comment, list_comment_notifications (module comments)
 import './integrity.ts' // TES-514: check_data_integrity, clean_up_document_data

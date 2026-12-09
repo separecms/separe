@@ -43,6 +43,7 @@ const PERMS: [string, string][] = [
   ['activity:read', 'Read the activity log'], // 0.34 (TES-365)
   ['discussions:read', 'Read discussions'], // TES-585
   ['discussions:write', 'Post in discussions'], // TES-585
+  ['preview:share', 'Share preview links'], // TES-561
   ['firewall:write', 'Change the firewall'], // TES-257
   ['automations:read', 'Read automations and runs'], // TES-281
   ['automations:write', 'Build and enable automations'], // TES-281

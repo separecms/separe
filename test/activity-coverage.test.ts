@@ -50,6 +50,10 @@ const RECORDED: [RegExp, string][] = [
   // TES-725: the project dashboard's definition (src/dashboards/service.ts).
   [/^(PUT|PATCH) \/v1\/dashboards\/:scope\/:id\/definition$/, "'dashboard.updated'"], [/^DELETE \/v1\/dashboards\/:scope\/:id\/definition$/, "'dashboard.reset'"],
   [/^PUT \/v1\/dashboards\/:scope\/:id\/owner$/, "'dashboard.owner_changed'"], // TES-725 (0.135)
+  // TES-561: preview links (src/preview-links/service.ts).
+  [/^POST \/v1\/projects\/:pid\/preview-links$/, "'preview_link.created'"], [/^PATCH \/v1\/projects\/:pid\/preview-links\/:id$/, "'preview_link.updated'"],
+  [/^(DELETE \/v1\/projects\/:pid\/preview-links\/:id|POST \/v1\/projects\/:pid\/preview-links\/revoke)$/, "'preview_link.revoked'"],
+  [/^PATCH \/v1\/projects\/:pid\/preview-links\/settings$/, "'preview_link.settings_updated'"],
   [/^POST \/v1\/projects\/:pid\/calendar\/feeds$/, "'calendar.feed_created'"], [/^DELETE \/v1\/calendar\/feeds\/:id$/, "'calendar.feed_revoked'"],
   // TES-586: notes (src/notes/service.ts). Shared notes only: a personal note leaves no trace for others.
   [/^POST \/p\/:pid\/:ver\/notes\/:dataset$/, "'note.created'"], [/^PATCH \/p\/:pid\/:ver\/notes\/:dataset\/:id$/, "'note.updated'"], [/^DELETE \/p\/:pid\/:ver\/notes\/:dataset\/:id$/, "'note.deleted'"],

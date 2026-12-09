@@ -316,7 +316,7 @@ const TRUSTED_OUTPUT = new RegExp('^(?:$|/(?:' + [
   'schema\\b', 'migrate\\b', 'structure\\b', 'type-locks\\b', 'datasets\\b', 'data/(?!presence)', 'taxonomies\\b', 'terms\\b', 'tree\\b', 'translation\\b',
   'assets/(?!private-url/)', 'media\\b', 'redirects\\b', 'redirect-settings$', 'i18n\\b(?!/dictionary/missing)', 'sites$', 'routes\\b', 'schedules\\b', 'releases\\b',
   'trash\\b', 'calendar/', 'search\\b', 'feeds\\b', 'cache\\b', 'automations\\b(?!/[^/]+/runs)', 'automation-alerts/[^/]+/acknowledge$', 'automation-runs/[^/]+/cancel$',
-  'cors\\b', 'hooks$', 'tokens\\b', 'members\\b', 'roles\\b', 'invitations\\b', 'oauth\\b', 'settings-file$', 'client-details$', 'retention$',
+  'cors\\b', 'hooks$', 'tokens\\b', 'members\\b', 'roles\\b', 'invitations\\b', 'oauth\\b', 'settings-file$', 'client-details$', 'retention$', 'preview-links\\b',
   'backup\\b', 'snapshots(?!/[^/]+/download)\\b', 'onboarding$', 'llms\\.txt$', 'agent/(status|tools)$', 'embed/settings$', 'plugins(/[^/]+(/settings\\b.*)?)?$', 'plugin-settings$',
   'email$', 'firewall$', 'export$', 'archive$', 'unarchive$', 'views/(?!activity|analytics)', 'ai$', 'ai/(actions|agents|usage)\\b', 'agent/action\\b', 'forms(/[^/]+)?$',
 ].join('|') + '))')

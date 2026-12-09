@@ -1,6 +1,6 @@
 ---
 name: separe-content-ops
-description: Find, write, validate and publish Separe content over MCP: drafts first, GROQ-lite queries with params, patches with keyed paths, Markdown for Portable Text, bulk edits, releases, scheduling, the calendar, comments, discussions, history, the Trash, private documents, notes, the knowledge base, Notion-style views, CSV import and export, upserts and Submissions. Use when the user asks to write, update or publish posts and pages, fix validation errors, bulk-edit, prepare a release or campaign, schedule or move a publish, plan by day, review agent drafts, undo a change, restore a document, set a document's visibility, use Notion-style pages, views or templates, import or export spreadsheets, triage submissions, or asks how a website reads it. Triggers include query, search_documents, create_document, edit_document, publish, run_document_actions, perspective, release, validate_documents, get_history, query_view, list_templates, export_csv, upsert_documents, list_submissions.
+description: Find, write, validate and publish Separe content over MCP: drafts first, GROQ-lite queries with params, patches with keyed paths, Markdown for Portable Text, bulk edits, releases, scheduling, the calendar, preview links, comments, discussions, history, the Trash, private documents, notes, the knowledge base, Notion-style views, CSV import and export, upserts and Submissions. Use when the user asks to write, update or publish posts and pages, fix validation errors, bulk-edit, prepare a release or campaign, schedule or move a publish, plan by day, review agent drafts, undo a change, restore a document, set a document's visibility, use Notion-style pages, views or templates, import or export spreadsheets, triage submissions, or asks how a website reads it. Triggers include query, search_documents, create_document, edit_document, publish, run_document_actions, perspective, release, validate_documents, get_history, query_view, list_templates, export_csv, upsert_documents, list_submissions.
 metadata:
   audience: server
   separe-version: ">=0.96.0"
@@ -107,6 +107,19 @@ When the calendar module is on (the tools are hidden otherwise; see [Publishing 
 - A schedule that could not run (state `failed`, for example an invalid draft) is a task: `list_tasks` with `kind: ["schedule_failed"]` (`mine: true`: the ones you scheduled) shows the error. Fix the document, then move it with `reschedule_calendar_entry` (`schedule:<id>`), or `decide_task` with `reject` to cancel it.
 - Errors: `calendar_entry_not_found` (list again; you may not read the document), `calendar_entry_fixed` (published content does not move), `calendar_type_not_plannable` (the type has no planned date), `publish_at_in_past`, `release_invalid`, `invalid_calendar_range`.
 - Filling gaps: read `emptyDays` for the range the user names, propose a plan, then `create_document` with the planning date field per day. Leave scheduling and publishing to the user unless they ask.
+
+## Preview links
+
+When the preview links module is on (the tools are hidden otherwise; see [Preview links](../../docs/guides/preview-links.md)), you can show a draft or a release to someone without an account. The link opens a read-only page on the CMS; no website is needed. The tools are in the toolset `content` and need `preview:share` (editors and up; contributors do not have it).
+
+- `create_preview_link` `{ document, label, expiresInDays }` or `{ release, … }` returns `{ link, url, shownOnce }`. A document shows its draft, else the published version; a release shows its documents as they will be once published. Name the recipient in `label`, one link per person.
+- The link lets anyone who holds it read that content. Make one only when the user asks, give `url` only to the user, and never post it where others read. For AI agents the call is in the group `content.publish`: "Ask before publishing" queues it (`approval_required`).
+- `shownOnce: true`: the server cannot show `url` again, so hand it over in the same answer. Otherwise `list_preview_links` returns `url` for your own links (`urlState: "available"`).
+- The expiry is mandatory: `expiresInDays` or `expiresAt`, else the project's default. Beyond the project's maximum is `invalid_preview_link` (`details.maxExpiryDays`); do not ask for a longer one than the user needs.
+- `list_preview_links` `{ document }`, `{ release }` or `{ status: ["active", "expiring"] }` shows the label, the status, who made it, the expiry, `openCount` and `lastOpenedAt`. "Was it opened?" is answered here.
+- `update_preview_link` `{ id, expiresInDays }` extends or shortens a link, or revives an expired one at the same address. `revoke_preview_links` `{ ids }` turns links off for good, all or none; revoke when a review is over or a link went to the wrong person. Deleting the document or the release revokes its links.
+- Settings (default and longest expiry, whether releases can be shared, retention): `get_settings` and `update_settings` with `section: "previewLinks"` (project admins).
+- Errors: `invalid_preview_link` (the hint names the field; documents of private types cannot be shared), `preview_link_not_found` (list again), `preview_link_revoked` (make a new link), `too_many_preview_links` (25 valid links per document or release: revoke one), `preview_releases_disabled` (share the documents one by one).
 
 ## Comments
 

@@ -83,7 +83,7 @@ test('1 (P6): a contributor cannot approve a held publish and delete made throug
 
 test('2 (P1): a token whose policy holds publishing starts an auto agent: the publish waits for a person', async () => {
   assert.equal((await put([{ _id: 'drafts.p1', _type: 'post', title: 'Draft' }])).status, 200)
-  const r = await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'owner-password-1', label: 'held', permissions: ['content:read', 'content:write', 'content:publish', 'assets:write', 'ai:use', 'automations:read', 'automations:run', 'discussions:write'], policy: { requireApproval: ['content.publish'] } } })
+  const r = await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'owner-password-1', label: 'held', permissions: ['content:read', 'content:write', 'content:publish', 'assets:write', 'ai:use', 'automations:read', 'automations:run', 'discussions:write', 'preview:share'], policy: { requireApproval: ['content.publish'] } } })
   assert.equal(r.status, 201, r.text)
   // The agent itself would publish alone (its own list is empty): only the starter's policy holds it.
   assert.equal((await call('PUT', `${A}/pub`, { body: { requireApproval: [] } })).status, 200)

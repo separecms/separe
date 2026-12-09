@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # What the demo shows
@@ -118,6 +118,12 @@ What `npm run seed` creates, the logins and how to reset the demo are on [The de
 - **Releases:** **Releases** has two:
   - *Winter edition*: a new post, a new hero on the Journal's front page and a changed excerpt, scheduled two weeks after the seed at 09:00 Bratislava time;
   - *Services rewrite*: open, without a date, with new copy for *Web design*.
+- **Preview links:** four [preview links](../../guides/preview-links.md), in **Settings › Preview links** (choose **All links** to see the ended ones):
+  - the draft post *Edit in two passes*, shared by Mira with a freelance copy editor for a week;
+  - the release *Services rewrite*, shared with a client for two weeks;
+  - a link to *Internal links that help readers* that expired, and one that was revoked.
+
+  Open *Edit in two passes*, then **⋯ › Share preview…** to make one and open it. The seed prints no link: a server with `SEPARE_SECRET_KEY` copies them again from the list.
 - **Scheduling one document:** Leo's post *Five questions to ask before a redesign* is scheduled to publish three days after the seed ([Releases and scheduling](../../guides/releases.md)).
 - **Publishing dates:** posts have a published and an updated date.
 - **Publishing calendar:** **Calendar** shows the coming weeks ([Publishing calendar](../../guides/calendar.md)):

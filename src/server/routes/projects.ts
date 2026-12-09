@@ -79,6 +79,8 @@ const OWN_ROUTE: Record<string, string> = {
   // TES-684: type locks change only through their own route (admins, an activity entry, the type_locks module).
   clientDetails: 'PATCH /v1/projects/<project>/client-details { "forms"?: true | false, "security"?: true | false, "ip"?: "truncated" | "hashed", "retentionDays"?: 1–3650 } (null takes the organization\'s or the server\'s value; MCP update_settings { section: "clientDetails" }); needs the client_details module',
   typeLocks: 'Lock or unlock a document type with PUT /v1/projects/<project>/type-locks/<type> { "locked": true | false, "until"?: "<ISO time>", "note"?: "…", "dryRun": true }; DELETE …/type-locks/<type> returns to the schema\'s options.locked (MCP set_type_locked)',
+  // TES-561: the preview links module's settings.
+  previewLinks: 'PATCH /v1/projects/<project>/preview-links/settings { "defaultExpiryDays"?: 1–365, "maxExpiryDays"?: 1–365, "releases"?: true | false, "retentionDays"?: 1–365, "dryRun": true } (null takes the default again; MCP update_settings { section: "previewLinks" }); needs the preview_links module',
   // TES-725: the project dashboard's definition (admins, a dry run, an activity entry, every widget and its settings checked).
   dashboard: 'PUT /v1/dashboards/project/<project>/definition { "sections": [{ "title"?: "…", "widgets": [{ "widget": "recently-edited", "width": 6 }] }], "dryRun": true } replaces the dashboard; DELETE …/definition returns to the default (MCP update_settings { section: "dashboard" })',
   sites: 'PUT /v1/projects/<project>/sites { "sites": [{ "id": "main", "name": "Main site", "url": "https://example.com" }], "dryRun": true } (the whole list; "force": true removes a site that is in use; MCP update_settings { section: "sites" })',
