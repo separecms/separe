@@ -388,7 +388,7 @@ function Topbar() {
         <Search className="size-3.5" /><span className="flex-1 text-left font-normal">Search or jump to…</span><Kbd>{modKey}K</Kbd>
       </Button>
       <Button variant="ghost" size="icon-sm" className="xl:hidden" aria-label="Search or jump to…" onClick={() => paletteStore.set(true)}><Search /></Button>
-      <AssistantButton placement="topbar" />{/* 2026-11-24: the assistant one click away on every project screen */}
+      <AssistantButton />{/* 2026-11-24: the assistant one click away on every project screen */}
       <CommentNotifications />{/* TES-521: mentions and replies (the comments module) */}
       <span className="hidden sm:inline-flex"><ThemeToggle /></span>
       {/* 2026-11-22: the same right-hand group as on the organization pages: Help, then Server admin (superadmin). */}

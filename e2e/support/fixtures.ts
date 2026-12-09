@@ -11,9 +11,8 @@ export const PID = seeded.projectId!
 /** Unique suffix for names created by a test, so specs never collide (also across --repeat-each). */
 export const uid = (prefix = '') => `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
-/** The button that opens the assistant from an open document: the editor header's on a desktop, the top bar's on a phone
- *  (TES-730: the editor header leaves the room to the document title there). */
-export const ASSISTANT_OPEN = '[data-testid="assistant-open"]:visible, [data-testid="assistant-open-phone"]:visible'
+/** The button that opens the assistant: the top bar's Ask (with its label from 1024 px, an icon below). */
+export const ASSISTANT_OPEN = '[data-testid="assistant-open-topbar"]:visible, [data-testid="assistant-open-phone"]:visible'
 
 /** Session-authenticated API client (cookie + CSRF header) for the demo admin. */
 export async function adminApi(baseURL = seeded.url, state: string = AUTH_FILE): Promise<APIRequestContext> {

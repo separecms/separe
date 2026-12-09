@@ -8,7 +8,6 @@ import { useAuth } from '@/lib/auth'
 import { storage } from '@/lib/hooks'
 import { ASSISTANT_CLOSED, assistantDocStore, assistantStore, openAssistant, useAssistantStatus, type AssistantPanelState, type DocContext } from '@/lib/assistant'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 const AssistantPanel = lazy(() => import('./AssistantPanel'))
 
@@ -38,14 +37,14 @@ export function AssistantHost() {
   return <Suspense fallback={null}><AssistantPanel status={status.data} /></Suspense>
 }
 
-/** The "Ask <name>" button, shown only when the assistant is available: an icon in the editor header, and in the project
- *  top bar an icon with "Ask" from 1024 px (an icon below), so the assistant is one click away on every screen. */
-export function AssistantButton({ placement = 'editor' }: { placement?: 'editor' | 'topbar' }) {
+/** The "Ask <name>" button of the project top bar, shown only when the assistant is available: an icon with "Ask" from
+ *  1024 px (an icon below), so the assistant is one click away on every screen, the editor included. */
+export function AssistantButton() {
   const p = useProject()
   const status = useAssistantStatus(p.pid, p.ds)
   if (!status.data?.available) return null
   const label = `Ask ${status.data.name}`
-  if (placement === 'topbar') return (
+  return (
     <>
       <Button variant="ghost" size="sm" className="hidden shrink-0 gap-1.5 px-2 lg:inline-flex" aria-label={label} title={label} data-testid="assistant-open-topbar" onClick={() => openAssistant()}>
         <Sparkles className="text-brand" />Ask
@@ -54,16 +53,6 @@ export function AssistantButton({ placement = 'editor' }: { placement?: 'editor'
         <Sparkles className="text-brand" />
       </Button>
     </>
-  )
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={label} data-testid="assistant-open" onClick={() => openAssistant()}>
-          <Sparkles className="text-brand" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
   )
 }
 

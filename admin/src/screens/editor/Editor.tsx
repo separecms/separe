@@ -68,7 +68,7 @@ import { SaveAsTemplateDialog, TemplateBanner } from '@/components/templates/Sav
 import { SharePreviewDialog } from '@/components/preview-links/PreviewLinks' // TES-561: preview links
 import { templatesFor } from '@/lib/templates'
 import { AgentAssistProvider, AgentDocMenu } from '@/components/agent/AgentAssist' // WS-D ✨ assist
-import { AssistantButton, useAssistantDocument } from '@/components/assistant/AssistantHost' // 0.37 (TES-373)
+import { useAssistantDocument } from '@/components/assistant/AssistantHost' // 0.37 (TES-373)
 import { browserZone, formatInZone, invalidateReleases, releaseKeys, releasesApi, usePerspective, useReleases } from '@/lib/releases' // TES-010
 import { DocumentScheduleDialog, ReleasePicker, ScheduleChip, VersionBanner, useDocReleases } from '@/components/releases/EditorReleases' // TES-010
 import { onLiveChange, onLiveEvent, type LiveChange } from '@/lib/live' // TES-008
@@ -776,8 +776,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
             <DocumentSiteLangControls typeDef={typeDef} id={id} doc={doc} canWrite={canWrite} onField={onField} />
             {p.locales.length > 1 && !docI18n && localizable && <LocaleSwitcher value={effLocale} onChange={setLocale} info={{ ...info, validation: { ...info.validation, errors } }} />}
             <AgentDocMenu typeDef={typeDef} openPanel={pluginPanel} onTogglePanel={setPluginPanel} />{/* TES-335: AI panels live in this menu */}
-            {/* 0.37 (TES-373): Ask <assistant>. TES-730: on a phone and in a narrow editor column (under 36rem) the top bar's button opens it, so the title keeps the room and the toolbar stays on the title's row. */}
-            {!phone && <span className="inline-flex @max-xl/editor-header:hidden"><AssistantButton /></span>}
+            {/* The assistant opens from the top bar's Ask on every screen (the open document goes along); no second sparkle here. */}
             {/* TES-517 (A2): on a phone these three have no button here (the document menu opens them); the triggers stay
                 as the panels' anchor at the header's edge, out of sight and out of the tab order. */}
             <span className={phone ? 'pointer-events-none invisible absolute right-2 bottom-0 flex h-0 w-px justify-end overflow-hidden' : 'contents'} inert={phone} data-testid="editor-header-panels" data-collapsed={phone || undefined}>

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # AI assistant
@@ -38,7 +38,7 @@ For agents outside the Studio, read [Agent policies, AI actions and Tasks](ai-ag
 ## Open the assistant
 
 - **On every project screen:** click **✦ Ask** in the top bar. On a narrow screen it is the ✦ icon.
-- **In the editor:** click the ✦ button in the header. The open document goes along as context. It shows as a chip above the message box, and the × on the chip leaves it out.
+- **In the editor:** the same button. The open document goes along as context. It shows as a chip above the message box, and the × on the chip leaves it out.
 - **From the command palette:** press <kbd>⌘K</kbd> (<kbd>Ctrl K</kbd>) and pick **Ask <name>**. Or type a question and pick **Ask <name>: "…"** to start with that text.
 
 The panel opens on the right, full width on a phone.

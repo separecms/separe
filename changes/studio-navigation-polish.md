@@ -11,3 +11,4 @@ Summary:
 ### Changed
 - **Account menu.** Under your name and email it shows your role on the current page (the project's or the organization's) and **Server admin** for a server administrator.
 - **Organization settings sidebar.** It starts with **← Projects**, then **Organization settings** and the organization's name; the role badge and the ⋯ menu are gone. **Leave organization…** is in the **Danger zone** at the bottom of **General** (of **Projects** for a role that does not see General), with what leaving costs ([Organizations](docs/guides/organizations.md#organization-settings)).
+- **Editor header:** one sparkle button, the document's **AI assist** menu. The assistant opens from **Ask** in the top bar, which is on every project screen and takes the open document along.
