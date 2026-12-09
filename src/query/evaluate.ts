@@ -137,6 +137,7 @@ function ev(n: Node, s: Scope, env: EvalEnv): unknown {
       return null
     }
     case 'filter': {
+      if (OPTIMIZE && n.base.t === 'everything') { const hit = correlatedFilter(n, s, env); if (hit) return hit }
       const c = n.base.t === 'everything' ? indexedCandidates(n.cond, s, env) : null
       const base = c ? c.docs : ev(n.base, s, env)
       if (!Array.isArray(base)) return null
@@ -343,13 +344,26 @@ function project(obj: Node & { t: 'object' }, s: Scope, env: EvalEnv): Obj {
 }
 
 /**
- * A filter's condition on one candidate. `known`: a top-level `&&` conjunct the candidates are known to satisfy (the
- * token index answered it exactly), so it is not evaluated again (TES-570: a `match` the index answered costs the
- * query its candidates, not their words once more). Without `known`, the plain evaluation.
+ * TES-739: top-level `&&` conjuncts of a filter whose value on a candidate is known without evaluating them, with a
+ * check that gives the same answer as the evaluation would, for the candidates the indexes returned:
+ *  - a `match` the token index answered exactly: true (TES-570: the query pays for its candidates, not for their
+ *    words once more);
+ *  - the `_type == "x"` / `_type in [...]` conjunct that chose the type lists: the candidate's `_type` is one of them;
+ *  - the `path == value` conjunct of the value index (`author._ref == ^._id`, once per row of a rollup): the path's
+ *    value is the primitive (equal() of a primitive is `===`).
+ * Each check reads a property or two where the evaluation walks the tree of the conjunct, per candidate: a rollup of a
+ * view runs its filter on every related document of every row.
  */
-function evCond(n: Node, known: Node | null, s: Scope, env: EvalEnv): unknown {
+type Known = Map<Node, (el: unknown) => boolean>
+
+/**
+ * A filter's condition on one candidate. `known`: conjuncts with a direct check (above). Without `known`, the plain
+ * evaluation.
+ */
+function evCond(n: Node, known: Known | null, s: Scope, env: EvalEnv): unknown {
   if (!known) return ev(n, s, env)
-  if (n === known) return true
+  const check = known.get(n)
+  if (check) { charge(env, 1); return check(s.value) }
   if (n.t !== 'bin' || n.op !== '&&') return ev(n, s, env)
   charge(env, 1)
   const l = evCond(n.l, known, s, env)
@@ -359,19 +373,43 @@ function evCond(n: Node, known: Node | null, s: Scope, env: EvalEnv): unknown {
   return l === true && r === true ? true : null
 }
 
+const always = () => true
+/** The direct check of `_type == "x"` / `_type in [...]` (getAttr: an own property, null when missing). */
+const typeCheck = (types: string[]): ((el: unknown) => boolean) => {
+  if (types.length === 1) { const t = types[0]; return (el) => isObj(el) && Object.hasOwn(el, '_type') && el._type === t }
+  const set = new Set(types)
+  return (el) => isObj(el) && Object.hasOwn(el, '_type') && set.has(el._type as string)
+}
+/** The direct check of `path == value` for a primitive value (getAttr along the path, then equal()). */
+const eqCheck = (eq: EqHint): ((el: unknown) => boolean) => {
+  const { path, value } = eq
+  return (el) => {
+    let v: unknown = el
+    for (const seg of path) v = getAttr(v, seg)
+    return v === value
+  }
+}
+
 /**
  * The candidates of `*[cond]`: through the type/id index when the filter has a top-level `_type == "x"` / `_id == "x"`
- * conjunct, and the value, reference and token indexes below. `known`: the conjunct the candidates satisfy exactly.
+ * conjunct, and the value, reference and token indexes below. `known`: the conjuncts with a direct check.
  */
-function indexedCandidates(cond: Node, s: Scope, env: EvalEnv): { docs: Doc[]; known?: Node } {
+function indexedCandidates(cond: Node, s: Scope, env: EvalEnv): { docs: Doc[]; known?: Known } {
   const docs = candidates(cond, s, env)
   return Array.isArray(docs) ? { docs } : docs
 }
-function candidates(cond: Node, s: Scope, env: EvalEnv): Doc[] | { docs: Doc[]; known: Node } {
+function candidates(cond: Node, s: Scope, env: EvalEnv): Doc[] | { docs: Doc[]; known?: Known } {
   const hint = findHint(cond, s, env)
   if (hint?.id) {
     const d = env.data.byId(hint.id)
     return d ? [d] : []
+  }
+  const typed = (docs: Doc[], extra?: [Node, (el: unknown) => boolean]): { docs: Doc[]; known?: Known } => {
+    if (!OPTIMIZE || (!hint?.type && !extra)) return { docs }
+    const known: Known = new Map()
+    if (hint?.type && hint.node) known.set(hint.node, typeCheck(hint.type))
+    if (extra) known.set(extra[0], extra[1])
+    return { docs, known }
   }
   // TES-194: an equality conjunct on a plain path (`slug.current == $slug`) narrows the candidates through a value
   // index of this view. The filter still runs on every candidate, so the index only has to return a superset in
@@ -380,7 +418,7 @@ function candidates(cond: Node, s: Scope, env: EvalEnv): Doc[] | { docs: Doc[]; 
   if (eq) {
     const types = hint?.type ?? null
     const parts = types ? types.map((t) => eqLookup(env.data, t, eq)) : [eqLookup(env.data, null, eq)]
-    if (parts.every((p) => p !== null)) return parts.length === 1 ? parts[0]! : parts.flat() as Doc[]
+    if (parts.every((p) => p !== null)) return typed(parts.length === 1 ? parts[0]! : parts.flat() as Doc[], [eq.node, eqCheck(eq)])
   }
   // WS-X: a top-level `references($id)` conjunct narrows the candidates through a reverse-reference index of this
   // view (built on the second use, like the equality index). A superset in scan order: the filter still runs.
@@ -388,7 +426,7 @@ function candidates(cond: Node, s: Scope, env: EvalEnv): Doc[] | { docs: Doc[]; 
   if (refs) {
     const types = hint?.type ?? null
     const parts = types ? types.map((t) => refLookup(env.data, t, refs)) : [refLookup(env.data, null, refs)]
-    if (parts.every((p) => p !== null)) return parts.length === 1 ? parts[0]! : parts.flat() as Doc[]
+    if (parts.every((p) => p !== null)) return typed(parts.length === 1 ? parts[0]! : parts.flat() as Doc[])
   }
   // TES-289: a top-level `<path or [paths]> match $q` conjunct narrows the candidates through a token index of this
   // view (built as buildNow() says, like the reference index): the documents that contain every term,
@@ -398,9 +436,9 @@ function candidates(cond: Node, s: Scope, env: EvalEnv): Doc[] | { docs: Doc[]; 
     const types = hint?.type ?? null
     const parts = types ? types.map((t) => matchLookup(env.data, t, m, env)) : [matchLookup(env.data, null, m, env)]
     // The token index answers the `match` conjunct exactly: the documents of those types whose text has every term.
-    if (parts.every((p) => p !== null)) return { docs: parts.length === 1 ? parts[0]! : parts.flat() as Doc[], known: m.node }
+    if (parts.every((p) => p !== null)) return typed(parts.length === 1 ? parts[0]! : parts.flat() as Doc[], [m.node, always])
   }
-  if (hint?.type) return hint.type.flatMap((t) => env.data.byType(t))
+  if (hint?.type) return typed(hint.type.flatMap((t) => env.data.byType(t)))
   return env.data.all()
 }
 
@@ -544,6 +582,73 @@ function isOuterPath(n: Node): boolean {
 /** The value of an outer path for the candidates of a filter evaluated in scope `s` (their `^` is `s`). */
 const outerValue = (n: Node, s: Scope, env: EvalEnv): unknown => ev(n, { value: null, parent: s }, env)
 
+/**
+ * TES-739: correlated sub-filters, once per view. A rollup is `*[_type == "post" && author._ref == ^._id && …]` for
+ * every row of a database view, and a view that filters and sorts by it asks for it two or three times per row (the
+ * filter, the order and the page's columns), on every request. The matches of such a filter depend only on the view
+ * (one dataset version, perspective and read scope: views are immutable), the condition and the values of its outer
+ * paths and parameters, when the condition reads nothing else: the candidate's own fields, literals, operators and
+ * the functions in PURE_CALLS (no `->`, sub-queries, `match`, now(), identity or locale functions, which read more
+ * than the candidate). Those are kept per view, keyed by the condition's text and those values, so each is evaluated
+ * once per dataset version. A hit is charged its candidates, as a scan of them would be at least.
+ */
+const PURE_CALLS = new Set(['defined', 'coalesce', 'count', 'length', 'lower', 'upper', 'references'])
+/** Entries per view, over every condition (a key is a row of a view; past it, filters are evaluated as usual). */
+const CORRELATED_MAX = 100_000
+interface Correlated { text: string; outers: Node[]; params: string[] }
+const correlatedInfo = new WeakMap<Node, Correlated | null>()
+const correlatedCache = new WeakMap<DatasetView, { entries: number; byCond: Map<string, Map<string, { docs: Doc[]; candidates: number }>> }>()
+
+/** The condition reads only the candidate, outer paths (at least one) and parameters: its parts, or null. */
+function correlated(cond: Node): Correlated | null {
+  const known = correlatedInfo.get(cond)
+  if (known !== undefined) return known
+  const outers: Node[] = []
+  const params = new Set<string>()
+  const pure = (n: Node): boolean => {
+    switch (n.t) {
+      case 'lit': case 'this': return true
+      case 'attr':
+        if (isOuterPath(n)) { outers.push(n); return true }
+        return n.base === null || pure(n.base)
+      case 'param': if (n.name === 'identity') return false; params.add(n.name); return true
+      case 'bin': return n.op !== 'match' && !(n.op === 'in' && n.r.t === 'call') && pure(n.l) && pure(n.r)
+      case 'not': case 'neg': return pure(n.e)
+      case 'array': return n.items.every((it) => pure(it.e))
+      case 'call': return PURE_CALLS.has(n.name) && n.args.every(pure)
+      default: return false
+    }
+  }
+  const info = pure(cond) && outers.length ? { text: JSON.stringify(cond), outers, params: [...params] } : null
+  correlatedInfo.set(cond, info)
+  return info
+}
+
+/** `*[cond]` through the per-view cache when the condition is correlated (above); undefined: evaluate as usual. */
+function correlatedFilter(n: Extract<Node, { t: 'filter' }>, s: Scope, env: EvalEnv): Doc[] | undefined {
+  const info = correlated(n.cond)
+  if (!info) return undefined
+  const outer: unknown[] = []
+  for (const o of info.outers) { const v = outerValue(o, s, env); if (!isPrim(v)) return undefined; outer.push(v) }
+  const params: unknown[] = []
+  for (const p of info.params) { if (!(p in env.params)) return undefined; params.push(env.params[p]) }
+  let perView = correlatedCache.get(env.data)
+  if (!perView) correlatedCache.set(env.data, (perView = { entries: 0, byCond: new Map() }))
+  let byKey = perView.byCond.get(info.text)
+  const key = `${JSON.stringify(outer)}\u0001${params.length ? stableStringify(params) : ''}`
+  const hit = byKey?.get(key)
+  if (hit) { charge(env, hit.candidates); return hit.docs.slice() }
+  const c = indexedCandidates(n.cond, s, env)
+  charge(env, c.docs.length)
+  const docs = c.docs.filter((el) => evCond(n.cond, c.known ?? null, { value: el, parent: s }, env) === true)
+  if (perView.entries < CORRELATED_MAX) {
+    if (!byKey) perView.byCond.set(info.text, (byKey = new Map()))
+    byKey.set(key, { docs, candidates: c.docs.length })
+    perView.entries++
+  }
+  return docs.slice()
+}
+
 /** The ids of a top-level `references(…)` conjunct whose arguments are literals, parameters or outer paths (`^._id`). */
 function findRefs(n: Node, s: Scope, env: EvalEnv): string[] | null {
   if (n.t === 'bin' && n.op === '&&') return findRefs(n.l, s, env) ?? findRefs(n.r, s, env)
@@ -610,7 +715,8 @@ function refLookup(view: DatasetView, type: string | null, ids: string[]): Doc[]
 }
 
 type Prim = string | number | boolean | null
-interface EqHint { path: string[]; value: Prim }
+/** `outer`: the value is an outer path's (a correlated filter, run once per row: TES-739). */
+interface EqHint { path: string[]; value: Prim; node: Node; outer: boolean }
 const isPrim = (v: unknown): v is Prim => v === null || typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && !Number.isNaN(v))
 
 /** `@`-rooted attribute path (`a.b.c`), or null. */
@@ -635,7 +741,7 @@ function findEq(n: Node, s: Scope, env: EvalEnv): EqHint | null {
     if (!path || (path.length === 1 && (path[0] === '_type' || path[0] === '_id'))) continue
     if (b.t === 'param' && !(b.name in env.params)) return null
     const v = outer ? outerValue(b, s, env) : ev(b, s, env)
-    if (isPrim(v)) return { path, value: v }
+    if (isPrim(v)) return { path, value: v, node: n, outer }
   }
   return null
 }
@@ -643,7 +749,9 @@ function findEq(n: Node, s: Scope, env: EvalEnv): EqHint | null {
 // Value indexes per view: views are immutable snapshots (replaced on every content change), so a WeakMap is safe.
 // An index is built on the second lookup of the same (type, path) in a view (a one-off query just scans: at 500,000
 // documents the build takes several times the scan), at most EQ_INDEXES per view, in one pass over the type's
-// documents that is not charged to the query (TES-570).
+// documents that is not charged to the query (TES-570). TES-739: a lookup with an outer path's value (`author._ref ==
+// ^._id`) builds it on the first use: such a filter runs once per row of the list around it, so the first row's scan
+// would only be the first of many.
 const eqIndexes = new WeakMap<DatasetView, Map<string, Map<Prim, Doc[]> | number>>()
 const eqBuilt = new WeakMap<DatasetView, number>()
 function eqLookup(view: DatasetView, type: string | null, eq: EqHint): Doc[] | null {
@@ -653,7 +761,7 @@ function eqLookup(view: DatasetView, type: string | null, eq: EqHint): Doc[] | n
   const cur = perView.get(key)
   if (cur === undefined || typeof cur === 'number') {
     const uses = (cur ?? 0) + 1
-    if (uses < 2) { perView.set(key, uses); return null }
+    if (uses < 2 && !eq.outer) { perView.set(key, uses); return null }
     const docs = type === null ? view.all() : view.byType(type)
     const built = eqBuilt.get(view) ?? 0
     if (built >= EQ_INDEXES) return null
@@ -678,20 +786,21 @@ function eqLookup(view: DatasetView, type: string | null, eq: EqHint): Doc[] | n
 export function setQueryOptimizations(on: boolean): boolean { const prev = OPTIMIZE; OPTIMIZE = on; return prev }
 let OPTIMIZE = true
 
-function findHint(n: Node, s: Scope, env: EvalEnv): { type?: string[]; id?: string } | null {
+/** `node`: the conjunct the type list or id comes from (TES-739: its direct check, see Known). */
+function findHint(n: Node, s: Scope, env: EvalEnv): { type?: string[]; id?: string; node?: Node } | null {
   if (n.t === 'bin' && n.op === '&&') return findHint(n.l, s, env) ?? findHint(n.r, s, env)
   if (n.t === 'bin' && n.op === '==' && n.l.t === 'attr' && n.l.base === null) {
     if (n.r.t !== 'lit' && n.r.t !== 'param') return null
     const v = ev(n.r, s, env)
     if (typeof v !== 'string') return null
-    if (n.l.name === '_type') return { type: [v] }
-    if (n.l.name === '_id') return { id: v }
+    if (n.l.name === '_type') return { type: [v], node: n }
+    if (n.l.name === '_id') return { id: v, node: n }
   }
   if (n.t === 'bin' && n.op === 'in' && n.l.t === 'attr' && n.l.base === null && n.l.name === '_type') {
     if (n.r.t !== 'array' && n.r.t !== 'param') return null
     const v = ev(n.r, s, env)
     // TES-615: each type once (`_type in ["post", "post"]` read the post index twice and returned every post twice)
-    if (Array.isArray(v) && v.every((x) => typeof x === 'string')) return { type: [...new Set(v as string[])] }
+    if (Array.isArray(v) && v.every((x) => typeof x === 'string')) return { type: [...new Set(v as string[])], node: n }
   }
   return null
 }
