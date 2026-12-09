@@ -206,6 +206,26 @@ test('TES-739: a correlated sub-filter is evaluated once per view and outer valu
   assert.notDeepEqual(withN(1), withN(0))
 })
 
+test('TES-739: kept matches belong to one view: a reader with a narrower scope never sees a wider reader\'s', async () => {
+  const { prepareQuery } = await import('../src/query/index.ts')
+  const { evaluate } = await import('../src/query/evaluate.ts')
+  const docs: Doc[] = [{ _id: 'a0', _type: 'author' }]
+  for (let i = 0; i < 40; i++) docs.push({ _id: `p${i}`, _type: 'post', author: { _type: 'reference', _ref: 'a0' }, secret: i % 2 === 0 })
+  const { ast } = prepareQuery('*[_type == "author"]{_id, "n": count(*[_type == "post" && author._ref == ^._id]), "ids": *[_type == "post" && author._ref == ^._id]._id}')
+  const run = (view: import('../src/query/index.ts').DatasetView) => evaluate(ast, { data: view, params: {}, now: '' }) as { n: number; ids: string[] }[]
+  // The wide reader first, so its matches are kept; then the views a scope makes from the same base (as viewFor does).
+  const base = viewFromDocs(docs)
+  assert.equal(run(base)[0].n, 40)
+  const scoped = filterView(base, (d) => d.secret !== true, (t) => t === 'post')
+  const [row] = run(scoped)
+  assert.equal(row.n, 20)
+  assert.ok(row.ids.every((id) => Number(id.slice(1)) % 2 === 1), row.ids.join())
+  // And the other way round: a narrow reader first does not shorten the wide reader's answer.
+  const base2 = viewFromDocs(docs)
+  assert.equal(run(filterView(base2, (d) => d.secret !== true, (t) => t === 'post'))[0].n, 20)
+  assert.equal(run(base2)[0].n, 40)
+})
+
 test('TES-482: the other side of a relation is read through the indexes, not with a scan per row', () => {
   // 400 authors and tags, 8,000 posts: sorting a list of authors by their posts compares 3.2 million pairs without an index.
   const docs: Doc[] = []

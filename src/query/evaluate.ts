@@ -593,8 +593,12 @@ const outerValue = (n: Node, s: Scope, env: EvalEnv): unknown => ev(n, { value: 
  * once per dataset version. A hit is charged its candidates, as a scan of them would be at least.
  */
 const PURE_CALLS = new Set(['defined', 'coalesce', 'count', 'length', 'lower', 'upper', 'references'])
-/** Entries per view, over every condition (a key is a row of a view; past it, filters are evaluated as usual). */
-const CORRELATED_MAX = 100_000
+/**
+ * What one view keeps, over every condition: one unit per entry plus one per matching document it holds (about 8 MB
+ * of references at most). A key is a row of a view; `*[_type == "post" && _id != ^._id]` per post would hold the
+ * dataset per row, so the matches count, not only the keys. Past it, filters are evaluated as usual.
+ */
+const CORRELATED_MAX = 1_000_000
 interface Correlated { text: string; outers: Node[]; params: string[] }
 const correlatedInfo = new WeakMap<Node, Correlated | null>()
 const correlatedCache = new WeakMap<DatasetView, { entries: number; byCond: Map<string, Map<string, { docs: Doc[]; candidates: number }>> }>()
@@ -641,10 +645,10 @@ function correlatedFilter(n: Extract<Node, { t: 'filter' }>, s: Scope, env: Eval
   const c = indexedCandidates(n.cond, s, env)
   charge(env, c.docs.length)
   const docs = c.docs.filter((el) => evCond(n.cond, c.known ?? null, { value: el, parent: s }, env) === true)
-  if (perView.entries < CORRELATED_MAX) {
+  if (perView.entries + 1 + docs.length <= CORRELATED_MAX) {
     if (!byKey) perView.byCond.set(info.text, (byKey = new Map()))
     byKey.set(key, { docs, candidates: c.docs.length })
-    perView.entries++
+    perView.entries += 1 + docs.length
   }
   return docs.slice()
 }
