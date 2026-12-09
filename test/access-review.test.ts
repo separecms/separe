@@ -73,7 +73,7 @@ test('an OAuth grant never keeps a role\'s permissions after its person is demot
   const m = await h.member('oauth@review.test', 'editor')
   const user = h.app.admin.userByEmail('oauth@review.test')!
   // The consent screen approved editor's permissions: the token is stored with role "editor".
-  const { token } = h.app.admin.createToken({ projectId: h.pid, label: 'App (OAuth)', permissions: ['content:read', 'content:write', 'content:publish', 'assets:write', 'automations:read', 'automations:run', 'discussions:read', 'discussions:write'], createdBy: user.id })
+  const { token } = h.app.admin.createToken({ projectId: h.pid, label: 'App (OAuth)', permissions: ['content:read', 'content:write', 'content:publish', 'assets:write', 'automations:read', 'automations:run', 'discussions:read', 'discussions:write', 'preview:share'], createdBy: user.id })
   assert.equal(token.role, 'editor')
   const oauth = agents(h.app).oauth
   const before = oauth.effectiveToken(token, user.id)!

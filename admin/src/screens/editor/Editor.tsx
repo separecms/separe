@@ -5,7 +5,7 @@ import { embargoFieldOf, useEmbargoAhead } from '@/lib/embargo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, CloudOff, LayoutTemplate, ArrowLeft, Braces, Code2, CalendarClock, Link2, MoreHorizontal, ScanSearch, Check, CircleAlert, Copy, FilePlus2, Globe, History, Languages, Layers2, Loader2, Lock, RefreshCw, RotateCcw, Trash2, Undo2, Upload, X, FileArchive } from 'lucide-react'
+import { AlertCircle, CloudOff, LayoutTemplate, ArrowLeft, Braces, Code2, CalendarClock, Link2, MoreHorizontal, ScanSearch, Share2, Check, CircleAlert, Copy, FilePlus2, Globe, History, Languages, Layers2, Loader2, Lock, RefreshCw, RotateCcw, Trash2, Undo2, Upload, X, FileArchive } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { qk, useDocInfo } from '@/lib/queries'
@@ -65,6 +65,7 @@ import { PrivateBadge, isPrivate } from '@/components/app/Private' // WS-I; 0.54
 import { documentVisibility, hasDocumentVisibility, inheritsVisibility } from '@/lib/forms' // TES-455, TES-477
 import { SubmissionBar } from '@/components/forms/SubmissionBar' // WS-I
 import { SaveAsTemplateDialog, TemplateBanner } from '@/components/templates/SaveAsTemplate' // TES-482 (N1): templates
+import { SharePreviewDialog } from '@/components/preview-links/PreviewLinks' // TES-561: preview links
 import { templatesFor } from '@/lib/templates'
 import { AgentAssistProvider, AgentDocMenu } from '@/components/agent/AgentAssist' // WS-D ✨ assist
 import { AssistantButton, useAssistantDocument } from '@/components/assistant/AssistantHost' // 0.37 (TES-373)
@@ -120,6 +121,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const versionLocked = versionMode && (relEntry!.release.state !== 'active' || relEntry!.action === 'unpublish')
   const [scheduleOpen, setScheduleOpen] = useState(false)
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false) // TES-482
+  const [sharePreviewOpen, setSharePreviewOpen] = useState(false) // TES-561
   const info = useMemo<DocInfo | undefined>(() => {
     if (!versionMode) return infoQ.data
     const v = versionQ.data
@@ -746,6 +748,9 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const groupErrorCount = (g: string) => errors.filter((i) => { const top = typeDef.fields.find((f) => f.name === pathSegments(i.path)[0]); return g === 'all' || top?.group === g }).length
   const updatedAt = info.draft?._updatedAt ?? info.published?._updatedAt
   const isTemplateDoc = doc?._template === true // TES-482
+  // TES-561: a preview link shows the draft to someone without an account (the preview_links module). Not for a version
+  // in a release (the release is shared from its own page), a template, or a private type (records, never shared).
+  const canSharePreview = !versionMode && !isTemplateDoc && p.moduleOn('preview_links') && p.can('preview:share') && !(typeDef.visibility === 'private' && typeDef.perDocumentVisibility !== true)
   return (
     <FormCtx.Provider value={formCtx}>
       <PresenceCtx.Provider value={presenceValue}>
@@ -908,6 +913,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
                 <DropdownMenuLabel className={MENU_GROUP}>Document</DropdownMenuLabel>
                 {!versionMode && !typeDef.singleton && <DropdownMenuItem disabled={!canWrite} onSelect={duplicate}><Copy />Duplicate</DropdownMenuItem>}
                 {!versionMode && !isTemplateDoc && templatesFor(p, typeDef) && <DropdownMenuItem disabled={!canWrite} onSelect={() => fromMenu(() => setSaveTemplateOpen(true))} data-testid="save-as-template"><LayoutTemplate />Save as template…</DropdownMenuItem>}
+                {canSharePreview && <DropdownMenuItem disabled={!info.draft && !info.published} onSelect={() => fromMenu(() => setSharePreviewOpen(true))} data-testid="share-preview"><Share2 />Share preview…</DropdownMenuItem>}
                 {!phone && <DropdownMenuItem onSelect={() => setViewOpen(JSON_VIEW)} data-testid="inspect-item"><ScanSearch />Inspect<DropdownMenuShortcut>{modKey}⌥I</DropdownMenuShortcut></DropdownMenuItem>}
                 <DropdownMenuItem onSelect={async () => { await autosave.flush(); openItemsExport([id], { label: title ? `“${title}”` : 'this document', documents: true }) }} data-testid="export-archive"><FileArchive />Export…</DropdownMenuItem>
                 {!versionMode && <DocumentAutomationItems type={typeDef.name} disabled={!!busy} onPick={runAuto.open} />}{/* TES-281 */}
@@ -931,6 +937,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
           </div>
         </footer>
       </div>)}
+      {canSharePreview && <SharePreviewDialog target={{ kind: 'document', id: baseId(id), title, type: typeDef.name }} open={sharePreviewOpen} onOpenChange={setSharePreviewOpen} before={autosave.flush} />}
       {templatesFor(p, typeDef) && <SaveAsTemplateDialog typeDef={typeDef} id={baseId(id)} title={title} open={saveTemplateOpen} onOpenChange={setSaveTemplateOpen} hrefFor={(tid) => nav.docHref(tid, typeDef.name)} flush={autosave.flush} />}
       <DocumentScheduleDialog id={id} open={scheduleOpen} onOpenChange={setScheduleOpen} hasDraft={!!infoQ.data?.draft} published={!!infoQ.data?.published} flush={autosave.flush} initial={scheduleInitial}
         correctionsLog={!!logField} onScheduled={() => void reload()} />

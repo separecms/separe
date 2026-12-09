@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Permissions reference
@@ -48,6 +48,7 @@ Separe turns the principal into a set of permission strings for the project, opt
 | `ai:use` | Use the server's LLM | `content:read` |
 | `discussions:read` | Read the project's discussions (module `discussions`) | `content:read` |
 | `discussions:write` | Start discussions, reply, react, follow (module `discussions`) | `discussions:read` |
+| `preview:share` | Make and manage preview links (module `preview_links`) | `content:read` |
 | `dictionary:register` | Write-only: register missing UI dictionary keys | – |
 
 ### What each permission covers
@@ -85,6 +86,7 @@ Separe turns the principal into a set of permission strings for the project, opt
   See [Server AI: who may use AI](../guides/ai/projects.md#who-may-use-ai-aiuse).
 - **`discussions:read`**: read the project's [discussions](../guides/discussions.md): the list, the posts, the categories, the people to mention and the history. Follow and unfollow them. A person needs only this; a project token without a person also needs `discussions:write`, so a website's read token never reads them. See [Discussions](#discussions).
 - **`discussions:write`**: start discussions, reply, edit and trash your own posts, react and upload files. Moderation (pin, lock, categories, other people's posts) needs `admin`.
+- **`preview:share`**: make, change and revoke [preview links](../guides/preview-links.md) to the documents and releases you read, and list them. See [Preview links](#preview-links).
 - **`dictionary:register`**: register UI dictionary keys a website uses but the dictionary lacks, with `POST /p/:projectId/v1/i18n/dictionary/missing` or MCP `register_dictionary_keys`. It creates new keys marked "new" and nothing else. It never changes an existing key and reads nothing, not even `content:read`. For a website's [development token](../guides/localization.md#the-token). `content:publish` includes it.
 
 ### How permissions combine
@@ -117,6 +119,7 @@ The columns are the permissions `content:read`, `content:write`, `content:publis
 - **developer** holds everything except `admin`, `content:create`, `dictionary:register`, `activity:read` and `files:manage`. It may still register dictionary keys, because `content:publish` implies `dictionary:register`.
 - **contributor** is the usual role for agent tokens: agents draft, people publish.
 - **The discussion permissions** grant nothing while the [discussions](../guides/discussions.md) module is off.
+- **`preview:share`** belongs to owner, admin, developer and editor. Contributors and viewers do not share previews. It grants nothing while the [preview links](../guides/preview-links.md) module is off.
 - **viewer**: like everyone who reads a type, it can keep [personal database views](../guides/notion-style-pages/database-views.md#database-views) and export them as CSV.
 
 ### Approval tasks
@@ -595,6 +598,17 @@ Other rules:
 - The list of people to mention carries emails only for a Studio session.
 - "See as another user" reads discussions but cannot write them (`403 discussions_see_as`).
 - An AI agent with a built-in role holds `discussions:read` and `discussions:write` while the module is on. Whoever starts its run needs them too (`403 ai_agent_exceeds_starter`).
+
+### Preview links
+
+[Preview links](../guides/preview-links.md) show a draft or a release to someone without an account. While the module is off, the management routes answer `404 module_disabled` and no link opens.
+
+- **Make a link:** `preview:share` in the dataset, and read access to the document or the release. A document of a private type cannot be shared.
+- **List, change and revoke links:** `preview:share` in the link's dataset, and read access to what it shows. A credential limited to some types manages only the links of documents of those types. Release links need read access to the release.
+- **Read a link's address again:** its maker, or a credential that reads every type of the dataset, on a server that keeps links (`SEPARE_SECRET_KEY`).
+- **The settings:** `preview:share` reads them, `admin` changes them.
+- **Open a link:** no credential. The link reads its one document or release with the read scope its maker had when it was made, and only while the maker still reads that content: it never shows more than its maker could read.
+- **Tokens and agents:** a token or an agent credential with `preview:share` makes links like a person. For AI agents `create_preview_link` and `update_preview_link` are in the policy group `content.publish`, `revoke_preview_links` in `content.write` ([Agent policy](mcp-tools/policies.md)).
 
 ### Notes
 

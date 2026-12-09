@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # HTTP API: documents and publishing
 
-Reading documents, writes (mutations and actions), validation, history, the Trash, releases and the publishing calendar.
+Reading documents, writes (mutations and actions), validation, history, the Trash, releases, the publishing calendar and preview links.
 Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../http-api.md) page.
 
 **On this page**
@@ -15,6 +15,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - [Trash](#trash)
 - [Releases](#releases)
 - [Publishing calendar](#publishing-calendar)
+- [Preview links](#preview-links)
 
 ## Documents
 
@@ -1032,3 +1033,95 @@ Response:
 - It runs as the feed's owner, with the access they have at that moment and the feed's filter.
 - An unknown or revoked secret, another project, an owner who left the project or whose account is disabled: `404 not_found`.
 - The request log stores the path with the secret replaced.
+
+## Preview links
+
+Links that show a draft or a release to someone without an account, on a read-only page of the server ([Preview links](../../guides/preview-links.md)). The routes belong to the `preview_links` module: while it is off the management routes answer `404 module_disabled`, and the public page answers as for a link that does not exist.
+
+The management routes need a token or a session with `preview:share` in the link's dataset, and read access to what the link shows. They answer `Cache-Control: private, no-store`.
+
+| Method | Path | Permission | Description |
+|---|---|---|---|
+| GET | `/v1/projects/:projectId/preview-links` | `preview:share` | `{ links, canCopy }`, one page. |
+| POST | `/v1/projects/:projectId/preview-links` | `preview:share` | Make a link → `201 { link, url, shownOnce }`. |
+| GET | `/v1/projects/:projectId/preview-links/:id` | `preview:share` | `{ link }`. |
+| PATCH | `/v1/projects/:projectId/preview-links/:id` | `preview:share` | Change the label or the expiry → `{ link }`. |
+| DELETE | `/v1/projects/:projectId/preview-links/:id` | `preview:share` | Revoke → `{ link }`. |
+| POST | `/v1/projects/:projectId/preview-links/revoke` | `preview:share` | Revoke several → `{ revoked, links }`. |
+| GET | `/v1/projects/:projectId/preview-links/settings` | `preview:share` | The settings. |
+| PATCH | `/v1/projects/:projectId/preview-links/settings` | `admin` | Change the settings. |
+| GET | `/preview/:token` | the link | The page of the document, or of the release. |
+| GET | `/preview/:token/:documentId` | the link | One document of a release. |
+
+A link:
+
+```text
+{ id, projectId, dataset, target: { kind: "document" | "release", id, type, title }, destination: "cms",
+  label, status: "active" | "expiring" | "expired" | "revoked" | "suspended",
+  createdBy: { id, userId, name }, createdAt, updatedAt, expiresAt,
+  revokedAt, revokedBy, revokedReason, lastOpenedAt, openCount,
+  url, urlState: "available" | "not_stored" | "not_yours" }
+```
+
+- `status`: `expiring` ends within 24 hours. `suspended`: the person who made the link no longer reads this content, so it does not open.
+- `revokedReason` is `revoked` (someone revoked it) or `target_deleted` (its document or release was deleted); `null` for a link that is not revoked.
+- `url` is set while `urlState` is `available`: the caller made the link, or reads every type of the dataset, and the server keeps links encrypted (`SEPARE_SECRET_KEY`). `not_stored`: the server showed the link once. `not_yours`: only its maker copies it.
+- `destination` is always `cms`: the page of this server.
+
+**GET `/v1/projects/:projectId/preview-links`**
+
+One [page](../http-api.md#paged-lists) of the links the caller may manage: those in datasets where it has `preview:share`, whose document or release it reads.
+
+- `dataset`: one dataset.
+- `document` or `release`: the links of one target. Both together is `400 bad_request`.
+- `status`: one or more statuses, separated by commas. An unknown one is `400 bad_request`.
+- `q`: text in the label, the target's title or the maker's name.
+- `sort`: `createdAt` (the default, newest first), `expiresAt`, `lastOpenedAt`, `openCount`, `label`, `target` or `status`.
+- `canCopy` in the answer: whether the server keeps links, so `url` can be read again.
+
+**POST `/v1/projects/:projectId/preview-links`**
+
+```bash
+curl -X POST "$SEPARE/v1/projects/$PROJECT/preview-links" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{ "document": "editing-in-two-passes", "label": "Jana, legal", "expiresInDays": 7 }'
+```
+
+- `document` or `release`: the id of what to share, exactly one of them. A document shows its draft, else its published version.
+- `dataset`: default the project's default dataset.
+- `label`: for whom; one line, up to 120 characters.
+- `expiresInDays` (a whole number) or `expiresAt` (an ISO 8601 time): default the project's default expiry. Beyond the project's maximum: `400 invalid_preview_link` with `details.maxExpiryDays` and `details.latest`.
+- `shownOnce: true` in the answer: the server does not keep links, so `url` cannot be read again.
+- A document of a private type: `400 invalid_preview_link`. A release while the project shares single documents only: `403 preview_releases_disabled`. A missing target: `404 not_found` or `404 release_not_found`.
+- At most 25 valid links per target and 2,000 per project (`409 too_many_preview_links`).
+
+**PATCH `/v1/projects/:projectId/preview-links/:id`**
+
+`{ label?, expiresInDays? | expiresAt? }`. The maximum counts from now. An expired link gets a new end and opens again, at the same address. A revoked link answers `409 preview_link_revoked`.
+
+**POST `/v1/projects/:projectId/preview-links/revoke`**
+
+`{ "ids": ["plk_…"] }`, 1 to 200 ids. Every id must be a link the caller may manage, else nothing changes (`404 preview_link_not_found`). Deleting a document or a release revokes its links.
+
+**The settings**
+
+```text
+{ settings, effective: { defaultExpiryDays, maxExpiryDays, releases, retentionDays },
+  defaults, ranges, limits: { perTarget, perProject, label }, canCopy, canManage }
+```
+
+- `settings` is what the project stores, `effective` what applies.
+- `PATCH` merges `{ defaultExpiryDays?, maxExpiryDays?, releases?, retentionDays? }`. `null` puts a setting back to its default; `dryRun: true` checks only.
+- The numbers are 1 to 365 days, and the default expiry is at most the maximum (`400 invalid_preview_link_settings`).
+- These settings change only here: `settings.previewLinks` in `PATCH /v1/projects/:projectId` is refused (`400 bad_request`) with a hint that names this route ([Settings: one rule](projects.md#settings-one-rule)).
+
+**GET `/preview/:token`**
+
+The public page, as HTML. It needs no credential: the token in the path is one.
+
+- `?lang=<locale>` chooses the language of localized fields.
+- `200`: the page. `410`: the link expired, or is no longer available (revoked, its target deleted, its release published or archived, its maker without access, releases turned off). `404`: no such link; a malformed token, an unknown one and a link of a project with the module off are the same page.
+- `429`: more than 30 wrong addresses in a minute from one network. A valid link still opens.
+- Headers: `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow, noarchive`, `X-Frame-Options: DENY`, and a Content Security Policy without scripts, frames or forms.
+- The request log stores the path with the token replaced. Each open raises the link's `openCount` and sets `lastOpenedAt`.
+- `/preview/:token/:documentId` opens one document of a release link. A document that is not in the release is `404`.

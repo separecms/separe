@@ -11,6 +11,7 @@ import { warnHeapAtStart } from './setup/heap-estimate.ts' // TES-570
 import { SepareError } from './lib/errors.ts'
 import { startRetentionJob } from './forms/retention.ts'
 import { startClientRetentionJob } from './client-details/record.ts' // TES-700
+import { startPreviewLinkCleanUp } from './preview-links/service.ts' // TES-561
 import { startFileHygiene } from './files/orphans.ts' // TES-587
 import { startRevisionRetentionJob } from './content/retention.ts' // WS-R (TES-014)
 import { startActivityArchiveJob } from './activity/archive.ts' // 0.34 (TES-365)
@@ -67,6 +68,7 @@ export async function start(overrides: Partial<Config> = {}) {
   startWebhookWorker(app.jobs, app.admin, 2000, { allowPrivate: allowPrivateNetwork(config.publicUrl) }) // TES-212
   startRetentionJob(app) // WS-I: daily deletion of submissions past form.retentionDays
   startClientRetentionJob(app) // TES-700: daily deletion of client details past their retention
+  startPreviewLinkCleanUp(app) // TES-561: daily deletion of expired and revoked preview links past their retention
   startRevisionRetentionJob(app) // WS-R (TES-014): daily revision retention (settings.history)
   startActivityArchiveJob(app) // 0.34 (TES-365): daily activity retention and archive
   startAiRetentionJob(app) // 0.37 (TES-372), 0.43 (TES-378): daily AI log and assistant conversation retention (settings.ai.logRetentionDays)

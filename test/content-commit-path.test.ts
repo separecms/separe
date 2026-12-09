@@ -45,9 +45,9 @@ const owner = (): Ctx => ({ project: project(), ds: ds(), access: app.identity.a
 // ------------------------------------------------------------------------------------------------ instrumentation
 
 /** The listeners as the app registered them, in the order `listeners` gives. */
-const LISTENERS = ['routes', 'webhooks', 'asset-webhooks', 'search', 'ai-run-writes', 'activity', 'image-hashes', 'live', 'comments', 'notes', 'plugins', 'releases', 'analytics', 'agent', 'translation', 'cdn-purge', 'feeds-websub']
+const LISTENERS = ['routes', 'webhooks', 'asset-webhooks', 'search', 'ai-run-writes', 'activity', 'image-hashes', 'live', 'comments', 'notes', 'plugins', 'releases', 'analytics', 'agent', 'translation', 'preview-links', 'cdn-purge', 'feeds-websub']
 /** The listeners of every write (drafts included) after the commit; the others hear published changes only. */
-const EVERY_WRITE = ['activity', 'image-hashes', 'live', 'comments', 'notes', 'plugins', 'releases', 'analytics', 'agent', 'translation']
+const EVERY_WRITE = ['activity', 'image-hashes', 'live', 'comments', 'notes', 'plugins', 'releases', 'analytics', 'agent', 'translation', 'preview-links'] // TES-561: preview links end with their deleted document
 /** TES-432: every listener that hears every write: the search index (inside the transaction), then EVERY_WRITE. */
 const EVERY_COMMIT = ['routes', 'asset-webhooks', 'search', 'ai-run-writes', ...EVERY_WRITE] // TES-544: asset webhooks hear every write (inside the transaction); TES-551 (M2): an AI run's writes; TES-570: the route index follows every write
 

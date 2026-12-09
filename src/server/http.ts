@@ -105,6 +105,7 @@ import { registerInstanceTokens } from './routes/instance-tokens.ts' // TES-475
 import { registerSeeAs } from './routes/see-as.ts' // TES-493
 import { registerProfiles } from './routes/profiles.ts' // TES-483
 import { registerCalendar } from './routes/calendar.ts' // TES-501
+import { registerPreviewLinks } from './routes/preview-links.ts' // TES-561
 import { registerComments } from './routes/comments.ts' // TES-521
 import { registerNotes } from './routes/notes.ts' // TES-586
 import { registerDiscussions } from './routes/discussions.ts' // TES-585
@@ -807,6 +808,7 @@ export function createHttpApp(app: App) {
   registerSeeAs(http, app, h) // TES-493: See as another user
   registerProfiles(http, app, h) // TES-483: user profiles (the profiles module)
   registerCalendar(http, app, h) // TES-501: the publishing calendar (the calendar module)
+  registerPreviewLinks(http, app, h) // TES-561: preview links hosted by this server (the preview_links module) and their public page /preview/<token>
   registerComments(http, app, h) // TES-521: comments (the comments module)
   registerNotes(http, app, h) // TES-586: project notes (the notes module)
   registerDiscussions(http, app, h) // TES-585: project discussions (the discussions module)

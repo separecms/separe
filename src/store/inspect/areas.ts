@@ -33,6 +33,7 @@ const EXACT: Record<string, AreaId> = {
   redirects: 'content', route_paths: 'content', i18n_dictionary: 'content', schema_versions: 'content', structure_versions: 'content',
   asset_uploads: 'content', asset_folders: 'content', asset_phashes: 'content', document_schedules: 'content', saved_views: 'content',
   presence: 'content', // TES-434: who has a document open (ephemeral)
+  preview_links: 'content', // TES-561
   revisions: 'history', transactions: 'history', revision_retention_runs: 'history',
   users: 'identity', sessions: 'identity', client_details: 'identity', // TES-700
   user_tickets: 'identity', user_totp: 'identity', recovery_codes: 'identity', email_changes: 'identity',

@@ -21,6 +21,8 @@ const count = (n: unknown, one: string, many = `${one}s`) => { const x = num(n);
 const fields = (v: unknown, max = 6) => (Array.isArray(v) && v.length ? ` (${v.slice(0, max).map(String).join(', ')}${v.length > max ? ', …' : ''})` : '')
 /** The noun with its name: "the webhook “Deploy”", else "a webhook". */
 const the = (noun: string, name: unknown, a = 'a') => (str(name) ? `the ${noun} ${quote(str(name))}` : `${a} ${noun}`)
+/** TES-561: what a preview link shares: "the release “Spring”", "“Our story”", else "a document". */
+const previewTarget = (d: D, l: string) => (d.kind === 'release' ? the('release', l) : l ? quote(l) : 'a document')
 /** The first name-like detail, else the target's label. */
 const named = (d: D, l: string, ...keys: string[]) => { for (const k of keys) { const v = str(d[k]); if (v) return v } return l || null }
 /** Modules and plugins switched on and off: { seo: true, forms: false } → "seo on, forms off". */
@@ -345,6 +347,14 @@ const SUMMARIES = {
   }, (d, l) => (l || str(d.documentId) || 'a document')),
   'calendar.rescheduled': (d, l, t) => `Moved the planned date of ${docName(t.label, t.id ?? l)}${str(d.to) ? ` to ${d.to}` : ''}`,
   ...family('calendar', { feed_created: 'Created', feed_revoked: 'Revoked' }, (_d, l) => the('calendar feed', l)),
+  // TES-561: preview links. The target's label is the shared document's or release's title; the link's own label
+  // ("for whom") is in the details. The secret of the link is never part of an event.
+  ...family('preview_link', {
+    created: (d, l) => `Shared a preview link of ${previewTarget(d, l)}${str(d.expiresAt) ? `, valid until ${d.expiresAt}` : ''}`,
+    updated: (d, l) => `Changed a preview link of ${previewTarget(d, l)}`,
+    revoked: (d, l) => (d.reason === 'target_deleted' ? `Revoked the preview links of ${previewTarget(d, l)} (it was deleted)` : `Revoked a preview link of ${previewTarget(d, l)}`),
+    settings_updated: () => 'Changed the preview link settings',
+  }),
 
   // Collaboration: comments, discussions, notes
   'comment.created': (_d, _l, t) => `Commented on ${docName(t.label, t.id)}`,

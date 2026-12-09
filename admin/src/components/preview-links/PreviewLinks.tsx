@@ -1,0 +1,336 @@
+// TES-561: preview links in the Studio (the preview_links module). One set of parts for the three places a link is
+// managed: the Share preview dialog of a document or a release (make a link, see its links), and Settings › Preview
+// links (every link of the project). Agents use create_preview_link, list_preview_links, update_preview_link and
+// revoke_preview_links.
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link } from 'react-router'
+import { Ban, ExternalLink, Link2, Loader2, MoreHorizontal, Pencil, Plus } from 'lucide-react'
+import { toast } from 'sonner'
+import { describeError } from '@/lib/api'
+import { useProject } from '@/lib/project'
+import { fullDate } from '@/lib/time'
+import { cn } from '@/lib/utils'
+import {
+  PREVIEW_STATUS, daysLabel, endOfLocalDay, expiryPresets, localDay, previewLinksApi,
+  type PreviewLink, type PreviewLinkSettingsView, type PreviewTarget,
+} from '@/lib/preview-links'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { CopyButton, EmptyState, ErrorState, SecretOnce } from '@/components/app/common'
+import { TimeAgo } from '@/components/app/TimeAgo'
+import { confirmDialog } from '@/components/app/confirm'
+import { QrCode } from '@/components/identity/QrCode'
+
+const CUSTOM = 'custom'
+
+function ErrorAlert({ error }: { error: unknown }) {
+  const d = describeError(error)
+  return <Alert variant="destructive"><AlertTitle>{d.title}</AlertTitle>{d.description && <AlertDescription>{d.description}</AlertDescription>}</Alert>
+}
+
+export function PreviewStatusBadge({ link }: { link: PreviewLink }) {
+  const s = PREVIEW_STATUS[link.status]
+  return (
+    <Badge variant="outline" className="shrink-0 gap-1.5 font-normal" title={link.revokedReason === 'target_deleted' ? 'Revoked: what it showed was deleted' : s.hint} data-testid="preview-link-status" data-status={link.status}>
+      <span aria-hidden className={cn('size-1.5 rounded-full', s.dot)} />{s.label}
+    </Badge>
+  )
+}
+
+/** The expiry of a new or changed link: the usual lengths within the project's maximum, or a day of the user's choice. */
+function ExpiryField({ id, settings, value, onChange, day, onDay, disabled }: {
+  id: string; settings: PreviewLinkSettingsView['effective']; value: string; onChange: (v: string) => void; day: string; onDay: (v: string) => void; disabled?: boolean
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>Valid for</Label>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Select value={value} onValueChange={onChange} disabled={disabled}>
+          <SelectTrigger id={id} className="w-full sm:w-48" data-testid="preview-expiry"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {expiryPresets(settings).map((d) => <SelectItem key={d} value={String(d)}>{daysLabel(d)}{d === settings.defaultExpiryDays ? ' (default)' : ''}</SelectItem>)}
+            <SelectItem value={CUSTOM}>Until a date…</SelectItem>
+          </SelectContent>
+        </Select>
+        {value === CUSTOM && (
+          <Input type="date" aria-label="Valid until the end of" className="w-full sm:w-44" value={day} min={localDay(0)} max={localDay(settings.maxExpiryDays)} onChange={(e) => onDay(e.target.value)} disabled={disabled} required data-testid="preview-expiry-date" />
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground">At most {daysLabel(settings.maxExpiryDays)} from now in this project. The link stops by itself then; you can extend or revoke it any time.</p>
+    </div>
+  )
+}
+
+const expiryBody = (value: string, day: string, max: number) => (value === CUSTOM ? { expiresAt: endOfLocalDay(day, max) } : { expiresInDays: Number(value) })
+
+/** The link, ready to hand over: the address, Copy, Open and a QR code for a phone. */
+export function LinkResult({ url, shownOnce }: { url: string; shownOnce?: boolean }) {
+  return (
+    <div className="space-y-3" data-testid="preview-link-result">
+      {shownOnce && <SecretOnce title="Copy the link now" description="This server does not keep links (no SEPARE_SECRET_KEY), so it cannot show this one again. You can always make a new link." />}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+        <QrCode value={url} size={148} label="QR code of the preview link" className="mx-auto shrink-0 sm:mx-0" />
+        <div className="min-w-0 flex-1 space-y-2">
+          <Label htmlFor="preview-link-url">Preview link</Label>
+          <Input id="preview-link-url" readOnly value={url} className="font-mono text-xs" onFocus={(e) => e.currentTarget.select()} data-testid="preview-link-url" />
+          <div className="flex flex-wrap gap-2">
+            <CopyButton text={url} label="Copy link" />
+            <Button asChild variant="outline" size="sm"><a href={url} target="_blank" rel="noreferrer"><ExternalLink />Open</a></Button>
+          </div>
+          <p className="text-xs text-muted-foreground">Anyone with this link can read the preview until it expires or you revoke it. Send it only to the person it is for.</p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Change a link's label or expiry. */
+function EditLinkDialog({ link, settings, onClose, onSaved }: { link: PreviewLink | null; settings: PreviewLinkSettingsView['effective'] | undefined; onClose: () => void; onSaved: () => void }) {
+  const p = useProject()
+  const papi = previewLinksApi(p.pid)
+  const id = useId()
+  const [label, setLabel] = useState('')
+  const [expiry, setExpiry] = useState('keep')
+  const [day, setDay] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  useEffect(() => { if (link) { setLabel(link.label); setExpiry('keep'); setDay(localDay(1)); setError(null) } }, [link])
+  const save = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!link || !settings) return
+    setBusy(true); setError(null)
+    try {
+      await papi.update(link.id, { ...(label.trim() !== link.label ? { label: label.trim() } : {}), ...(expiry === 'keep' ? {} : expiryBody(expiry, day, settings.maxExpiryDays)) })
+      toast.success('Preview link changed')
+      onSaved(); onClose()
+    } catch (err) { setError(err) } finally { setBusy(false) }
+  }
+  return (
+    <Dialog open={!!link} onOpenChange={(o) => { if (!o) onClose() }}>
+      <DialogContent className="sm:max-w-md">
+        <form onSubmit={save} className="space-y-4" data-testid="preview-link-edit">
+          <DialogHeader>
+            <DialogTitle>Change the preview link</DialogTitle>
+            <DialogDescription>The address stays the same. {link && <>It {link.status === 'expired' ? 'expired' : 'expires'} <TimeAgo date={link.expiresAt} />.</>}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor={`${id}-label`}>For whom</Label>
+            <Input id={`${id}-label`} value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} placeholder="For example: Jana, the client's legal team" disabled={busy} data-testid="preview-edit-label" />
+          </div>
+          {settings && (
+            <div className="space-y-1.5">
+              <Label htmlFor={`${id}-expiry`}>Expiry</Label>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Select value={expiry} onValueChange={setExpiry} disabled={busy}>
+                  <SelectTrigger id={`${id}-expiry`} className="w-full sm:w-56" data-testid="preview-edit-expiry"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="keep">Keep as it is</SelectItem>
+                    {expiryPresets(settings).map((d) => <SelectItem key={d} value={String(d)}>{daysLabel(d)} from now</SelectItem>)}
+                    <SelectItem value={CUSTOM}>Until a date…</SelectItem>
+                  </SelectContent>
+                </Select>
+                {expiry === CUSTOM && <Input type="date" aria-label="Valid until the end of" className="w-full sm:w-44" value={day} min={localDay(0)} max={localDay(settings.maxExpiryDays)} onChange={(e) => setDay(e.target.value)} disabled={busy} required />}
+              </div>
+              <p className="text-xs text-muted-foreground">Extend or shorten it, at most {daysLabel(settings.maxExpiryDays)} from now.</p>
+            </div>
+          )}
+          {error ? <ErrorAlert error={error} /> : null}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
+            <Button type="submit" disabled={busy || !settings} data-testid="preview-edit-save">{busy && <Loader2 className="animate-spin" />}Save</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export async function revokeLinks(pid: string, links: PreviewLink[]): Promise<boolean> {
+  const one = links.length === 1
+  const ok = await confirmDialog({
+    title: one ? 'Revoke this preview link?' : `Revoke ${links.length} preview links?`,
+    description: one ? `${links[0].label ? `“${links[0].label}”` : 'The link'} stops opening at once and cannot be turned on again. You can make a new link any time.` : 'They stop opening at once and cannot be turned on again. You can make new links any time.',
+    confirmLabel: one ? 'Revoke link' : 'Revoke links', destructive: true,
+  })
+  if (!ok) return false
+  try {
+    await previewLinksApi(pid).revoke(links.map((l) => l.id))
+    toast.success(one ? 'Preview link revoked' : `${links.length} preview links revoked`)
+    return true
+  } catch (err) { const d = describeError(err); toast.error(d.title, { description: d.description }); return false }
+}
+
+/**
+ * Links as rows that stack on a phone: who it is for, what it shows, its status, who made it and when, when it ends,
+ * how often it was opened; Copy (when the server keeps links), Change, Revoke. `selected` adds a checkbox per row.
+ */
+export function PreviewLinkList({ links, settings, onChanged, showTarget, targetHref, selected, onSelect }: {
+  links: PreviewLink[]; settings: PreviewLinkSettingsView['effective'] | undefined; onChanged: () => void
+  showTarget?: boolean; targetHref?: (l: PreviewLink) => string | null; selected?: Set<string>; onSelect?: (id: string, on: boolean) => void
+}) {
+  const p = useProject()
+  const [editing, setEditing] = useState<PreviewLink | null>(null)
+  return (
+    <>
+      <ul className="divide-y rounded-lg border" data-testid="preview-link-list">
+        {links.map((l) => {
+          const href = showTarget ? targetHref?.(l) : null
+          const open = l.status !== 'revoked'
+          return (
+            <li key={l.id} className="flex items-start gap-3 p-3" data-testid="preview-link-row" data-link={l.id}>
+              {selected && onSelect && <Checkbox className="mt-1" checked={selected.has(l.id)} disabled={!open} onCheckedChange={(v) => onSelect(l.id, v === true)} aria-label={`Select the link ${l.label || l.target.title || l.id}`} />}
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className={cn('min-w-0 truncate text-sm font-medium', !l.label && 'text-muted-foreground')}>{l.label || 'No label'}</span>
+                  <PreviewStatusBadge link={l} />
+                </div>
+                {showTarget && (
+                  <p className="truncate text-sm">
+                    <span className="text-muted-foreground">{l.target.kind === 'release' ? 'Release' : 'Document'}: </span>
+                    {href ? <Link to={href} className="underline-offset-2 hover:underline">{l.target.title || l.target.id}</Link> : l.target.title || l.target.id}
+                  </p>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  {l.createdBy.name || 'Someone'} · made <TimeAgo date={l.createdAt} /> · {l.status === 'revoked' ? <>revoked <TimeAgo date={l.revokedAt} /></> : <>{Date.parse(l.expiresAt) > Date.now() ? 'expires' : 'expired'} <TimeAgo date={l.expiresAt} title={fullDate(l.expiresAt)} /></>}
+                  {' · '}{l.openCount === 0 ? 'never opened' : <>opened {l.openCount === 1 ? 'once' : `${l.openCount} times`}, last <TimeAgo date={l.lastOpenedAt} /></>}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                {l.url && open && <CopyButton text={l.url} label="Copy link" size="icon-sm" variant="ghost" />}
+                {open && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for the link ${l.label || l.id}`} data-testid="preview-link-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-52">
+                      {l.url && <DropdownMenuItem asChild><a href={l.url} target="_blank" rel="noreferrer"><ExternalLink />Open the preview</a></DropdownMenuItem>}
+                      <DropdownMenuItem onSelect={() => setEditing(l)} data-testid="preview-link-edit-item"><Pencil />Change label or expiry</DropdownMenuItem>
+                      <DropdownMenuItem variant="destructive" onSelect={async () => { if (await revokeLinks(p.pid, [l])) onChanged() }} data-testid="preview-link-revoke"><Ban />Revoke</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+      <EditLinkDialog link={editing} settings={settings} onClose={() => setEditing(null)} onSaved={onChanged} />
+    </>
+  )
+}
+
+/**
+ * Share preview: make a link to a document or a release, and see and manage the links it already has. Mounted by the
+ * editor's and the release's action; renders nothing while the module is off or the user may not share.
+ */
+export function SharePreviewDialog({ target, open, onOpenChange, before }: {
+  target: PreviewTarget; open: boolean; onOpenChange: (open: boolean) => void
+  /** Runs before a link is made (the editor saves the draft first, so the link shows what is on screen). */
+  before?: () => Promise<unknown>
+}) {
+  const p = useProject()
+  const qc = useQueryClient()
+  const papi = previewLinksApi(p.pid)
+  const id = useId()
+  const enabled = open && p.moduleOn('preview_links') && p.can('preview:share')
+  const settingsQ = useQuery({ queryKey: papi.key('settings'), queryFn: papi.settings, enabled })
+  const filter = target.kind === 'release' ? { release: target.id } : { document: target.id }
+  const listQ = useQuery({ queryKey: papi.key('target', p.ds, target.kind, target.id), queryFn: () => papi.list({ dataset: p.ds, ...filter, pageSize: 200 }), enabled })
+  const s = settingsQ.data?.effective
+  const [tab, setTab] = useState('new')
+  const [label, setLabel] = useState('')
+  const [expiry, setExpiry] = useState('')
+  const [day, setDay] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const [made, setMade] = useState<{ url: string; shownOnce: boolean } | null>(null)
+  useEffect(() => { if (open) { setTab('new'); setLabel(''); setMade(null); setError(null); setDay(localDay(1)) } }, [open, target.id])
+  useEffect(() => { if (s && !expiry) setExpiry(String(s.defaultExpiryDays)) }, [s, expiry])
+  const refresh = () => { void qc.invalidateQueries({ queryKey: papi.key() }) }
+  const links = listQ.data?.links ?? []
+  const live = links.filter((l) => l.status === 'active' || l.status === 'expiring').length
+  const releasesOff = target.kind === 'release' && s && !s.releases
+
+  const create = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!s) return
+    setBusy(true); setError(null)
+    try {
+      await before?.()
+      const r = await papi.create({ dataset: p.ds, ...filter, label: label.trim() || undefined, ...expiryBody(expiry, day, s.maxExpiryDays) })
+      setMade({ url: r.url, shownOnce: r.shownOnce })
+      refresh()
+    } catch (err) { setError(err) } finally { setBusy(false) }
+  }
+
+  let body: ReactNode
+  if (settingsQ.error) body = <ErrorState error={settingsQ.error} onRetry={() => settingsQ.refetch()} />
+  else if (!s) body = <div className="space-y-3" aria-busy="true" aria-label="Loading"><Skeleton className="h-9" /><Skeleton className="h-9" /><Skeleton className="h-20" /></div>
+  else {
+    body = (
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList className="w-full sm:w-auto">
+          <TabsTrigger value="new" data-testid="preview-tab-new">New link</TabsTrigger>
+          <TabsTrigger value="links" data-testid="preview-tab-links">Links{links.length > 0 && <span className="ml-1.5 text-xs text-muted-foreground tabular-nums">{links.length}</span>}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="new" className="pt-3">
+          {releasesOff ? (
+            <EmptyState size="compact" variant="card" icon={Link2} title="Releases are not shared in this project">A project admin allows it in Settings › Preview links. Single documents can be shared from their editor.</EmptyState>
+          ) : made ? (
+            <div className="space-y-4">
+              <LinkResult url={made.url} shownOnce={made.shownOnce} />
+              <div className="flex justify-end gap-2">
+                <Button variant="outline" onClick={() => { setMade(null); setLabel('') }}><Plus />Another link</Button>
+                <Button onClick={() => onOpenChange(false)} data-testid="preview-done">Done</Button>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={create} className="space-y-4" data-testid="preview-link-form">
+              <div className="space-y-1.5">
+                <Label htmlFor={`${id}-label`}>For whom <span className="font-normal text-muted-foreground">(optional)</span></Label>
+                <Input id={`${id}-label`} value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} placeholder="For example: Jana, the client's legal team" disabled={busy} data-testid="preview-label" />
+                <p className="text-xs text-muted-foreground">Only your team sees this, in the list of links. One link per person makes it easy to revoke one.</p>
+              </div>
+              <ExpiryField id={`${id}-expiry`} settings={s} value={expiry} onChange={setExpiry} day={day} onDay={setDay} disabled={busy} />
+              {error ? <ErrorAlert error={error} /> : null}
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs text-muted-foreground">{live > 0 ? `${live} ${live === 1 ? 'link is' : 'links are'} valid now.` : ''}</p>
+                <Button type="submit" disabled={busy || !expiry || (expiry === CUSTOM && !day)} data-testid="preview-create">{busy ? <Loader2 className="animate-spin" /> : <Link2 />}Create link</Button>
+              </div>
+            </form>
+          )}
+        </TabsContent>
+        <TabsContent value="links" className="pt-3">
+          {listQ.error ? <ErrorState error={listQ.error} onRetry={() => listQ.refetch()} />
+            : !listQ.data ? <div className="space-y-2" aria-busy="true" aria-label="Loading the links"><Skeleton className="h-16" /><Skeleton className="h-16" /></div>
+              : !links.length ? <EmptyState size="compact" variant="card" icon={Link2} title="No preview links yet">Links you make for this {target.kind} are listed here, with who opened them and when they end.</EmptyState>
+                : <div className="max-h-[50svh] overflow-y-auto"><PreviewLinkList links={links} settings={s} onChanged={refresh} /></div>}
+        </TabsContent>
+      </Tabs>
+    )
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-xl" data-testid="share-preview-dialog">
+        <DialogHeader>
+          <DialogTitle>Share preview</DialogTitle>
+          <DialogDescription>
+            {target.kind === 'release'
+              ? <>A read-only page with the documents of {target.title ? `“${target.title}”` : 'this release'} as they will be once it is published. No account needed.</>
+              : <>A read-only page with the current draft{target.title ? <> of “{target.title}”</> : ''}. No account needed, and nothing else of the project is visible.</>}
+          </DialogDescription>
+        </DialogHeader>
+        {body}
+      </DialogContent>
+    </Dialog>
+  )
+}

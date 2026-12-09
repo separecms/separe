@@ -32,6 +32,7 @@ const DESCRIPTIONS: Record<string, string> = {
   'activity:read': 'Read the activity log: who changed what, when and how', // 0.34 (TES-365)
   'discussions:read': 'Read the project\'s discussions', // TES-585
   'discussions:write': 'Start discussions and reply in them as you', // TES-585
+  'preview:share': 'Share preview links of drafts and releases with people outside', // TES-561
   'firewall:write': 'Change the firewall (can block traffic to the website)', // TES-257
   'automations:read': 'Read automations and their run history', // TES-281
   'automations:write': 'Build, save and enable automations (they act on content and call external services)', // TES-281

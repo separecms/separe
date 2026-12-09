@@ -53,7 +53,7 @@ export const bool = (description: string) => ({ type: 'boolean', description })
 export const int = (description: string, extra: Record<string, unknown> = {}) => ({ type: 'integer', description, ...extra })
 export const strs = (description: string, extra: Record<string, unknown> = {}) => ({ type: 'array', items: { type: 'string', ...extra }, description })
 export const objectArg = (description: string) => ({ type: 'object', description })
-export const PERMISSION_ENUM = ['content:read', 'content:write', 'content:publish', 'assets:write', 'schema:write', 'admin', 'content:create', 'analytics:read', 'firewall:write', 'automations:read', 'automations:write', 'automations:run', 'email:read', 'email:manage', 'dictionary:register', 'activity:read', 'files:manage', 'ai:use', 'discussions:read', 'discussions:write']
+export const PERMISSION_ENUM = ['content:read', 'content:write', 'content:publish', 'assets:write', 'schema:write', 'admin', 'content:create', 'analytics:read', 'firewall:write', 'automations:read', 'automations:write', 'automations:run', 'email:read', 'email:manage', 'dictionary:register', 'activity:read', 'files:manage', 'ai:use', 'discussions:read', 'discussions:write', 'preview:share']
 export const policyArg = {
   type: 'object', description: 'Agent policy: { requireApproval: [tool names, group names, or "writes" for every change] }: those calls wait for a person in the Tasks queue. Groups: see get_project_context or GET /v1/agent/tool-groups. A policy you set always keeps your own approvals. What the token may do at all is its role.',
   properties: {

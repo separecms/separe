@@ -40,6 +40,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'PATCH /v1/projects/:pid/datasets/:dataset/types/:type/header',
   'PATCH /v1/projects/:pid/datasets/:name',
   'PATCH /v1/projects/:pid/discussions/:id',
+  'PATCH /v1/projects/:pid/preview-links/settings',
   'PATCH /v1/projects/:pid/discussions/posts/:postId',
   'PATCH /v1/projects/:pid/email',
   'PATCH /v1/projects/:pid/feeds',

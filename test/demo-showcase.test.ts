@@ -35,6 +35,7 @@ import { comments } from '../src/comments/service.ts'
 import { commentsEnabled } from '../src/schema/dates.ts'
 import { notes } from '../src/notes/service.ts' // TES-586
 import { discussions } from '../src/discussions/service.ts' // TES-585
+import { previewLinks } from '../src/preview-links/service.ts' // TES-561
 import { search } from '../src/search/service.ts' // TES-432
 import { moduleEnabled } from '../src/modules.ts'
 import { scanIntegrity } from '../src/content/integrity.ts'
@@ -290,6 +291,20 @@ test('feat/comment-attachments: rich demo threads: a selection, object blocks, a
   const waiting = comments(app).list(actx, { awaiting: 'me' }) as { threads: { documentId: string; waiting: { reason: string } }[] }
   assert.ok(waiting.threads.length >= 2, JSON.stringify(waiting).slice(0, 300))
   assert.deepEqual([...new Set(waiting.threads.map((t) => t.waiting.reason))].sort(), ['mention', 'reply'])
+})
+
+test('TES-561: preview links: a draft post and the open release are shared, one link expired and one was revoked', () => {
+  assert.equal(moduleEnabled(app, 'preview_links', pid), true, 'the seed turns the module on')
+  const svc = previewLinks(app)
+  const links = svc.list(project, ctx.access)
+  assert.deepEqual(links.map((l) => l.status).sort(), ['active', 'active', 'expired', 'revoked'])
+  const release = links.find((l) => l.target.kind === 'release')!
+  assert.deepEqual([release.target.title, release.status, release.label], ['Services rewrite', 'active', 'Northwind, review of the new Services copy'])
+  const post = links.find((l) => l.target.id === 'editing-in-two-passes' && l.status === 'active')!
+  assert.deepEqual([post.target.title, post.label, post.createdBy.name !== ''], ['Edit in two passes', 'Jonas, freelance copy editor', true])
+  // Both open for someone without an account: the resolver finds a readable target behind each (the page is test/preview-links.test.ts).
+  const row = (id: string) => app.admin.db.prepare('SELECT * FROM preview_links WHERE id = ?').get(id) as never
+  for (const l of [release, post]) assert.ok(svc.linkAccess(row(l.id), project, ctx.ds), `${l.label}: its creator still reads the dataset`)
 })
 
 test('TES-585: project discussions: three categories, a pinned announcement, an answered question, a locked thread, files, reactions, unread and waiting for the admin', () => {

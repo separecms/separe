@@ -58,7 +58,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   // The write-only permissions (form intake, dictionary registration) are for special tokens, not roles.
   // 0.34 (TES-365): the activity log (activity:read) stays with admins unless a custom role grants it.
   developer: ROLE_BASE.filter((p) => p !== 'admin' && p !== 'content:create' && p !== 'dictionary:register' && p !== 'activity:read' && p !== 'files:manage'), // TES-587: Other files stays with admins too
-  editor: ['content:read', 'content:write', 'content:publish', 'assets:write', 'automations:read', 'automations:run', 'discussions:read', 'discussions:write'], // TES-281: editors see and start automations
+  editor: ['content:read', 'content:write', 'content:publish', 'assets:write', 'automations:read', 'automations:run', 'discussions:read', 'discussions:write', 'preview:share'], // TES-281: editors see and start automations; TES-561: whoever may publish may share a preview
   // 0.17 (WS-C): Sanity's contributor: drafts and assets, never publish (agents draft, humans publish).
   // TES-585: project members take part in the project's discussions; viewers read them.
   contributor: ['content:read', 'content:write', 'assets:write', 'discussions:read', 'discussions:write'],

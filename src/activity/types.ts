@@ -109,6 +109,7 @@ const BY_PREFIX: Record<string, Category> = {
   schema: 'schema',
   member: 'access', role: 'access', invite: 'access', token: 'access', agent_token: 'access', instance_token: 'access', oauth: 'access', user: 'access', cors: 'access',
   profile: 'access', // TES-483: user profiles
+  preview_link: 'access', // TES-561: who shared what with someone outside
   plugin: 'plugins',
   automation: 'automations', automation_secret: 'automations',
   dataops: 'data', snapshot: 'data', backup_schedule: 'data', backup_target: 'data', items: 'data', activity: 'settings',

@@ -3,17 +3,17 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
 import { useAuth } from './auth'
-import { BarChart3, Blocks, Bot, BrickWallShield, CalendarDays, Fingerprint, Inbox, Languages, LockKeyhole, Mail, MessageSquare, MessagesSquare, NotebookPen, Radar, Rss, Sparkles, UserRound, Workflow, type LucideIcon } from 'lucide-react'
+import { BarChart3, Blocks, Bot, BrickWallShield, CalendarDays, Fingerprint, Inbox, Languages, Link2, LockKeyhole, Mail, MessageSquare, MessagesSquare, NotebookPen, Radar, Rss, Sparkles, UserRound, Workflow, type LucideIcon } from 'lucide-react'
 import type { ModuleName, ModuleState } from './types'
 
 export const MODULE_TITLES: Record<ModuleName, string> = {
-  ai: 'AI', agents: 'AI agents', forms: 'Forms and submissions', automations: 'Automations', firewall: 'Firewall', translation: 'Translation workflow', analytics: 'Analytics', profiles: 'User profiles', calendar: 'Publishing calendar', comments: 'Comments', discussions: 'Discussions', notes: 'Notes', feeds: 'Feeds', type_locks: 'Type locks', magic_link: 'Magic link', reach_probe: 'Reachability probe', client_details: 'Client details',
+  ai: 'AI', agents: 'AI agents', forms: 'Forms and submissions', automations: 'Automations', firewall: 'Firewall', translation: 'Translation workflow', analytics: 'Analytics', profiles: 'User profiles', calendar: 'Publishing calendar', comments: 'Comments', discussions: 'Discussions', notes: 'Notes', feeds: 'Feeds', type_locks: 'Type locks', magic_link: 'Magic link', reach_probe: 'Reachability probe', client_details: 'Client details', preview_links: 'Preview links',
 }
 
 /** modules-ui: an icon per module for the Modules lists; a module the Studio does not know gets the generic one. */
 const MODULE_ICONS: Record<string, LucideIcon> = {
   ai: Sparkles, agents: Bot, forms: Inbox, automations: Workflow, firewall: BrickWallShield, translation: Languages, analytics: BarChart3, profiles: UserRound,
-  calendar: CalendarDays, comments: MessageSquare, discussions: MessagesSquare, notes: NotebookPen, feeds: Rss, type_locks: LockKeyhole, magic_link: Mail, reach_probe: Radar, client_details: Fingerprint,
+  calendar: CalendarDays, comments: MessageSquare, discussions: MessagesSquare, notes: NotebookPen, feeds: Rss, type_locks: LockKeyhole, magic_link: Mail, reach_probe: Radar, client_details: Fingerprint, preview_links: Link2,
 }
 export const moduleIcon = (name: string): LucideIcon => MODULE_ICONS[name] ?? Blocks
 

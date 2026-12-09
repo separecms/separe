@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Custom AI agents and background runs
@@ -136,7 +136,7 @@ An agent acts with **its own credential**: a project token with its role, datase
 Three rules keep it in bounds. They are checked when a run starts and again **before every step**:
 
 1. **Its owner covers it.** The owner is whoever last set its role, scope or autonomy, or turned it on. If the owner loses that access (removed, demoted, token revoked), the agent is turned off and `paused` says why. A project admin turns it on again and becomes its owner.
-2. **Its starter covers it.** Whoever starts a run (a person, a token, an automation's credential) must be able to do everything the agent can (`403 ai_agent_exceeds_starter`). A starter who loses access ends the run. While the discussions module is on, an agent with a built-in role holds `discussions:read` and `discussions:write`, so its starter needs them too.
+2. **Its starter covers it.** Whoever starts a run (a person, a token, an automation's credential) must be able to do everything the agent can (`403 ai_agent_exceeds_starter`). A starter who loses access ends the run. While the discussions module is on, an agent with a built-in role holds `discussions:read` and `discussions:write`, so its starter needs them too. The same holds for `preview:share` of the editor, developer and admin roles while the preview links module is on.
 3. **It cannot change agents.** An agent's credential never creates, changes or deletes agents, never pauses them and never starts, cancels or reverts runs.
 
 ## The HTTP API for agents

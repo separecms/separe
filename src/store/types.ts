@@ -44,9 +44,12 @@ export type Permission = 'content:read' | 'content:write' | 'content:publish' | 
   // TES-585: project discussions (the `discussions` module). read = the threads and their posts; write = start
   // discussions, reply, edit and trash your own posts, react, follow. Moderation (pin, lock, categories, others' posts) is admin.
   | 'discussions:read' | 'discussions:write'
+  // TES-561: preview links (the `preview_links` module): share a document's draft or a release with someone who has no
+  // account, and manage those links. Owners, admins, developers and editors have it; custom roles and tokens can grant it.
+  | 'preview:share'
 export const PERMISSIONS: Permission[] = ['content:read', 'content:write', 'content:publish', 'assets:write', 'schema:write', 'admin', 'content:create', 'analytics:read', 'firewall:write',
   'automations:read', 'automations:write', 'automations:run', 'email:read', 'email:manage',
-  'dictionary:register', 'activity:read', 'files:manage', 'ai:use', 'discussions:read', 'discussions:write']
+  'dictionary:register', 'activity:read', 'files:manage', 'ai:use', 'discussions:read', 'discussions:write', 'preview:share']
 
 export interface User {
   id: string

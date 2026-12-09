@@ -43,6 +43,7 @@ export const PERMISSIONS: [string, string][] = [
   ['activity:read', 'Read the activity log: who did what, when and how'], // 0.34 (TES-365)
   ['discussions:read', 'Read the project\'s discussions (a token without a person also needs discussions:write)'], // TES-585
   ['discussions:write', 'Start discussions and reply in them, edit its own posts, react'], // TES-585
+  ['preview:share', 'Share preview links: a draft or a release as a read-only page for someone without an account (the preview links module)'], // TES-561
   ['ai:use', 'Use the project\'s AI (AI actions over the API or MCP, translation, plugins) while an instance admin has AI on for the project; spend counts against its budget'], // 0.37 (TES-372)
   ['firewall:write', 'Change the firewall: mode, rules, presets, bans'], // TES-257
   ['automations:read', 'Read automations, their versions and run history'], // TES-281
@@ -113,7 +114,7 @@ function tokenColumns(revoke: (t: Token) => void, agentNames: Map<string, string
 export const TOKEN_ROLES: { role: TokenRole; title: string; use: string; permissions: string[] }[] = [
   { role: 'viewer', title: 'Viewer', use: 'Reads content: a website, a preview, a script that exports.', permissions: ['content:read', 'discussions:read'] },
   { role: 'contributor', title: 'Contributor', use: 'Writes drafts and uploads assets, never publishes: AI agents, importers.', permissions: ['content:read', 'content:write', 'assets:write', 'discussions:read', 'discussions:write'] },
-  { role: 'editor', title: 'Editor', use: 'Also publishes, unpublishes and deletes documents.', permissions: ['content:read', 'content:write', 'content:publish', 'assets:write', 'automations:read', 'automations:run', 'discussions:read', 'discussions:write'] },
+  { role: 'editor', title: 'Editor', use: 'Also publishes, unpublishes and deletes documents.', permissions: ['content:read', 'content:write', 'content:publish', 'assets:write', 'automations:read', 'automations:run', 'discussions:read', 'discussions:write', 'preview:share'] },
   { role: 'developer', title: 'Developer', use: 'Also changes the schema and the optional modules: CI deploys, build tools.', permissions: PERMISSIONS.map(([x]) => x).filter((x) => !['admin', 'content:create', 'dictionary:register', 'activity:read', 'files:manage', 'ai:use'].includes(x)) },
   { role: 'admin', title: 'Admin', use: 'Everything, including members, tokens, webhooks and settings.', permissions: ['admin'] },
 ]

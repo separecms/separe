@@ -6,7 +6,8 @@
 // module (src/modules.ts) appears only while the module is on. Everything the person may open stays in ⌘K.
 // 2026-11-16 (owner): the tools sit in sections (lib/nav-sections.ts): Content, Work, Insights, Developer.
 import { BarChart3, BrickWallShield, CalendarDays, Database, FileStack, History, Image, Inbox, KeyRound, Languages, Layers, Layers2, LayoutDashboard,
-  ListChecks, Mail, MailSearch, MessagesSquare, MonitorPlay, NotebookPen, MonitorSmartphone, PanelsTopLeft, Puzzle, Rss, Settings2, Sparkles, SquareTerminal, Timer, Trash2, Users, Workflow, type LucideIcon, Fingerprint } from 'lucide-react'
+  ListChecks, Mail, MailSearch, MessagesSquare, MonitorPlay, NotebookPen, MonitorSmartphone, PanelsTopLeft, Puzzle, Rss, Settings2, Sparkles, SquareTerminal, Timer, Trash2, Users, Workflow, type LucideIcon, Fingerprint, Link2,
+} from 'lucide-react'
 import type { ProjectCtxValue } from './project'
 import type { ModuleName } from './types'
 import { formTypes } from './forms'
@@ -108,6 +109,9 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'members', label: 'Members', icon: Users, group: 'Access', hint: 'People with access and their roles',
     // TES-483: profiles of the members (the profiles module); every member sees the tab and edits their own.
     tabs: [{ id: 'members', label: 'Members' }, { id: 'roles', label: 'Roles' }, { id: 'profiles', label: 'Profiles', module: 'profiles' }] },
+  // TES-561: preview links (the preview_links module): every link of the project, and for admins the expiry settings.
+  { id: 'preview-links', label: 'Preview links', icon: Link2, group: 'Access', perm: 'preview:share', module: 'preview_links', hint: 'Links that show a draft or a release to someone without an account: who has one, when it ends, revoke',
+    tabs: [{ id: 'links', label: 'Links' }, { id: 'settings', label: 'Settings', perm: 'admin' }] },
   // TES-628: Connections connects external MCP clients; "Agents" is only Separe's own AI agents (Settings › AI › Agents).
   { id: 'api', label: 'API', icon: KeyRound, group: 'Access', hint: 'Tokens, connections of MCP clients, CORS origins and webhooks',
     tabs: [{ id: 'tokens', label: 'Tokens' }, { id: 'connections', label: 'Connections' }, { id: 'cors', label: 'CORS origins' }, { id: 'webhooks', label: 'Webhooks' }] },

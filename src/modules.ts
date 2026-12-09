@@ -25,7 +25,7 @@ import type { App } from './server/context.ts'
 import { SepareError } from './lib/errors.ts'
 import { checkSwitchChanges, instanceSwitches, organizationOfProject, organizationSwitches, readSwitchMap, resolveSwitch, setInstanceSwitches, setOrganizationSwitches, type SwitchMap, type SwitchState } from './lib/switches.ts'
 
-export const MODULES = ['ai', 'agents', 'forms', 'automations', 'firewall', 'translation', 'analytics', 'profiles', 'calendar', 'comments', 'discussions', 'notes', 'feeds', 'type_locks', 'magic_link', 'reach_probe', 'client_details'] as const
+export const MODULES = ['ai', 'agents', 'forms', 'automations', 'firewall', 'translation', 'analytics', 'profiles', 'calendar', 'comments', 'discussions', 'notes', 'feeds', 'type_locks', 'magic_link', 'reach_probe', 'client_details', 'preview_links'] as const
 export type ModuleName = (typeof MODULES)[number]
 
 /** `source` is the level that decided: the default, the instance, the organization or the project. */
@@ -107,6 +107,11 @@ export const MODULE_INFO: Record<ModuleName, ModuleInfo> = {
   client_details: { title: 'Client details', summary: 'Browser, device, country and a short IP of submissions, activity and token use', offSummary: 'Nothing more about the client is recorded. Details recorded so far stay until their retention ends, and turning it on again shows them.', category: 'security', docs: 'guides/client-details',
     description: 'Records more about the client of an event: the browser, operating system and device type (from the user agent), the country (from a trusted proxy\'s geo header or the local GeoIP database, SEPARE_GEOIP_DB), the IP address truncated (the last IPv4 octet and the last 80 IPv6 bits dropped) or as a keyed hash, never in full, and the screen size a website sends with a form. Two areas, each with its own switch: forms (each submission, shown in Submissions) and security (device and country of every activity entry made in a request, the country of each session, and the client of the last use of project tokens, personal tokens and OAuth connections). The instance sets the most identifying IP mode and the longest retention; organizations and projects choose within them. Agents read browser, system, device and country, never the address.',
     whenOff: 'Submissions keep the keyed hash of the sender\'s IP and the user agent as before, and sign-ins keep their device and the proxy\'s country in the activity log. Nothing else about the client is recorded and the settings are hidden; details recorded earlier are still shown and deleted when their retention ends.' },
+  // TES-561: preview links: a document's draft or a release, shared with someone who has no account. The link opens a
+  // read-only page on this server (GET /preview/<token>), so it has a public endpoint: off by default.
+  preview_links: { title: 'Preview links', summary: 'Share a draft or a release with someone who has no account, as a read-only page', offSummary: 'Every preview link stops opening, and sharing, the links screen and the link tools are hidden. Links are kept: the valid ones open again when it is on.', category: 'content', docs: 'guides/preview-links',
+    description: 'A member with the preview:share permission shares the draft of a document, or a content release, with a person who has no account (a client, a reviewer): a link with an expiry that opens a read-only page on this server, without the Studio and without a website. The page shows the document as it reads (rich text, images, fields with their labels, a language switch) or the documents of the release as they will be once it is published. Links are managed per document, per release and for the whole project (Settings › Preview links): label, expiry, revoke, opens. The project sets the default and the longest expiry and whether releases can be shared. Agents use the preview link tools.',
+    whenOff: 'Drafts, releases and draft previews on the website (Presentation, draft mode) keep working. Every preview link answers like an unknown link, the Share preview action, Settings › Preview links and the link tools are hidden, and the preview link routes answer 404 module_disabled. Stored links are kept and still expire; the ones that are still valid open again when the module is on.' },
   magic_link: { title: 'Magic link', summary: 'Sign in with a link sent by email', offSummary: 'Sign-in links stop working, and links sent earlier expire at once. People sign in with their password.', category: 'security', docs: 'guides/sign-in-methods', description: 'Sign in with a link sent by email instead of a password: single use, valid for 15 minutes and only in the browser that asked for it, with two-factor authentication when the account has it. Invitations can be accepted without choosing a password. Needs an email transport that delivers (Server admin › Email). For the whole server only: sign-in happens before any organization or project applies.',
     whenOff: 'People sign in with their password. Links sent earlier stop working. It cannot be turned off while password sign-in is off (that would lock everyone out): turn password sign-in on first in Server admin › Sign-in methods.',
     manage: { label: 'Sign-in methods', path: '/instance/sign-in' } },
@@ -301,6 +306,9 @@ const ROUTE_RULES: [RegExp, ModuleName, ModuleName[]?][] = [
   [/^\/v1\/projects\/([^/]+)\/client-details(?:\/|$)/, 'client_details'],
   [/^\/v1\/organizations\/[^/]+\/client-details(?:\/|$)/, 'client_details'],
   [/^\/v1\/instance\/client-details(?:\/|$)/, 'client_details'],
+  // TES-561: preview links: creating and managing them, and the project's settings. The public page (/preview/<token>)
+  // names no project in its path: src/preview-links/service.ts answers like an unknown link while the module is off.
+  [/^\/v1\/projects\/([^/]+)\/preview-links(?:\/|$)/, 'preview_links'],
 ]
 
 const safeDecode = (s: string) => { try { return decodeURIComponent(s) } catch { return s } }

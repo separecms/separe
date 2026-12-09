@@ -109,7 +109,7 @@ Most clients (Claude Code, claude.ai, Cursor) only offer the model the listed to
 
 Other rules:
 
-- **Modules.** The tools of AI, forms, automations, the firewall, the translation workflow, analytics, user profiles, the publishing calendar, comments, discussions and notes are offered only while their module is on for the project ([Modules](../self-hosting/modules.md)).
+- **Modules.** The tools of AI, forms, automations, the firewall, the translation workflow, analytics, user profiles, the publishing calendar, preview links, comments, discussions and notes are offered only while their module is on for the project ([Modules](../self-hosting/modules.md)).
 - **One project.** A credential for one project gets no `project` argument. A credential for several projects gets a required `project` on every project tool, and `list_projects` joins the core set.
 - **Permissions first.** A tool the credential's permissions do not allow is never listed and fails when called (`403 forbidden`).
 
@@ -117,7 +117,7 @@ Other rules:
 
 Load a toolset to list these tools, or call them by name. A tool of an optional module is listed only while its module is on, and a tool the credential may not call is never listed. The core tools are listed by default and with their toolset.
 
-- **`content`**: `add_correction`, `check_preview`, `decode_stega`, `geocode_address`, `get_document_urls`, `get_profile`, `get_revision_diff`, `list_calendar`, `list_profiles`, `list_redirects`, `mutate`, `reschedule_calendar_entry`, `resolve_embed`, `resolve_route`, `restore_revision`, `search_everywhere`, `update_profile`, `update_redirects`, `wait_for_changes`.
+- **`content`**: `add_correction`, `check_preview`, `create_preview_link`, `decode_stega`, `geocode_address`, `get_document_urls`, `get_profile`, `get_revision_diff`, `list_calendar`, `list_preview_links`, `list_profiles`, `list_redirects`, `mutate`, `reschedule_calendar_entry`, `resolve_embed`, `resolve_route`, `restore_revision`, `revoke_preview_links`, `search_everywhere`, `update_preview_link`, `update_profile`, `update_redirects`, `wait_for_changes`.
   Core tools in it: `call_api`, `call_tool`, `create_document`, `delete_document`, `describe_api`, `discard_draft`, `edit_document`, `get_document`, `get_history`, `get_project_context`, `get_schema`, `get_settings`, `list_projects`, `publish`, `query`, `read_docs`, `run_document_actions`, `search_docs`, `search_documents`, `unpublish`, `validate_documents`, `whoami`.
 - **`pages`**: `add_synced_block`, `create_template`, `delete_view`, `export_csv`, `list_synced_block_usages`, `list_templates`, `list_terms`, `list_views`, `merge_terms`, `query_view`, `sync_page_structure`, `unsync_block`, `upsert_terms`, `upsert_view`.
   Core tools in it: `get_backlinks`, `get_page_tree`, `move_page`.

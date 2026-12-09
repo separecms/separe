@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Separe documentation
@@ -66,6 +66,7 @@ The same pages are in three more places:
 | [Collaboration](guides/collaboration.md) | Several people and agents in one document: who is here and in which field, carets in rich text, presence in document lists, live edits, merging edits made at the same time, conflicts with "Use theirs", offline. |
 | [Notes](guides/notes.md) | Team notes in notebooks, written in the page editor: personal or shared with the project, pinned, linked to documents, with subscribers, reminders, versions and a discussion. An optional module; never on a website. |
 | [Discussions](guides/discussions.md) | A forum for each project's team: discussions with a title and replies, categories, pin, lock and the answer, `@mentions`, files and reactions, follow and unread, Waiting for me, emails, MCP tools. An optional module. |
+| [Preview links](guides/preview-links.md) | Share a draft or a release with someone without an account: a read-only page on the CMS, with an expiry, a label and a QR code; lists of links, revoke, extend, settings, MCP tools. An optional module. |
 | [Publishing calendar](guides/calendar.md) | What is scheduled, planned and published, by day: month, week and list, filters, colours by status, drag to reschedule, plan a draft on a day, empty days, MCP tools and a private iCal feed. An optional module. |
 | [Client details](guides/client-details.md) | Browser, system, device, country, a truncated or hashed IP address and the screen size of form submissions, activity entries, sessions and token use: areas, the IP mode, retention, export and erasure, what agents read. An optional module. |
 | [Search](guides/search.md) | Built-in full-text search: field weights, typos, languages, filters, facets and highlights; the endpoint, `client.search`, ⌘K, `search_documents`, the index. |
@@ -279,7 +280,7 @@ The same pages are in three more places:
 | [Datasets and data operations](reference/http-api/datasets.md) | Datasets, saved views, copying, promoting and freezing, and project snapshots, imports, exports and field renames. |
 | [Schema and structure](reference/http-api/schema-and-structure.md) | The schema, field types, embeds and geocoding, the Structure, plugins and taxonomies. |
 | [Querying and live content](reference/http-api/querying.md) | GROQ-lite queries, search, live events, presence, previews and visual editing. |
-| [Documents and publishing](reference/http-api/documents.md) | Reading documents, writes, validation, history, the Trash, releases and the publishing calendar. |
+| [Documents and publishing](reference/http-api/documents.md) | Reading documents, writes, validation, history, the Trash, releases, the publishing calendar and preview links. |
 | [Comments, discussions and notes](reference/http-api/collaboration.md) | Comment threads, project discussions, notes and mentions. |
 | [Assets](reference/http-api/assets.md) | Uploads, the media library, folders, other files, versions and the asset CDN. |
 | [Forms and submissions](reference/http-api/forms.md) | Website forms, their settings and Submissions. |
@@ -294,7 +295,7 @@ The same pages are in three more places:
 | [Error codes: general, content and delivery](reference/http-api/error-codes/general.md) | Settings, datasets, tokens, documents, publishing, queries and the schema. |
 | [Error codes: accounts, organizations and sessions](reference/http-api/error-codes/accounts.md) | Accounts, two-factor authentication, organizations and sessions. |
 | [Error codes: agents, AI and MCP](reference/http-api/error-codes/ai-and-mcp.md) | Agents, AI actions, MCP and OAuth. |
-| [Error codes: taxonomies, calendar, feeds, templates](reference/http-api/error-codes/content-features.md) | Taxonomies, the calendar, corrections, feeds and templates. |
+| [Error codes: taxonomies, calendar, feeds, templates, preview links](reference/http-api/error-codes/content-features.md) | Taxonomies, the calendar, corrections, feeds, templates and preview links. |
 | [Error codes: comments, discussions and notes](reference/http-api/error-codes/collaboration.md) | Comments, discussions and notes. |
 | [Error codes: media, files and forms](reference/http-api/error-codes/media-and-forms.md) | Forms, transcripts, media and other files. |
 | [Error codes: operations](reference/http-api/error-codes/operations.md) | Backups, data operations, activity, the database, the site address and email. |

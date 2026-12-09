@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # MCP: credentials, projects and policies
@@ -285,6 +285,7 @@ Every capability of the HTTP API and the Studio, and how an agent reaches it. "â
 - **Data integrity** (stored data the schema does not describe; check with paths, clean up with a dry run): `check_data_integrity`, `clean_up_document_data`.
 - **Revision history retention** (settings, last run, prune with dry run): `get_settings` (`history`), `update_settings` (`retention` for the days and `historyKeepLast`, `history` for the grouping window). Prune: `prune_revisions` (one dataset) or `call_api` (`POST â€¦/history/prune`).
 - **Releases, scheduling** (list, create, versions, diff, validate, publish, schedule, archive, revert, delete; document schedules): `list_releases`, `get_release`, `create_release`, `add_to_release`, `validate_release`, `run_document_actions` (release and version actions), `schedule_document`, `list_schedules`, `cancel_schedule`. Previews: `query` with `release:<id>`.
+- **Preview links** (create with expiry and label, list with status and opens, change, revoke and bulk revoke, settings): `create_preview_link`, `list_preview_links`, `update_preview_link`, `revoke_preview_links`, `get_settings` and `update_settings` (`previewLinks`).
 - **Live content** (SSE stream of changes, `/data/live/:dataset`; live Studio editor): `wait_for_changes`, a long poll with the same events.
 - **Visual editing** (Presentation tool, preview targets, draft-mode tokens, content source maps): `get_document_urls` (with `preview` and `includeToken`), `check_preview`, `decode_stega`, `query` with `resultSourceMap`. Preview origins: `update_settings` (`project`, `settings.preview.origins`).
 - **Translations** (status, create, copy between languages, sync links): `get_translation_status`, `run_document_actions` (`separe.action.document.translate`), `run_agent_action` (`translate`), `copy_locale_values`, `set_translation_sync`.

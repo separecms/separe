@@ -159,6 +159,13 @@ const PROJECT: Record<string, Section> = {
       'Reading shows its targets, schedules, snapshots and status. Snapshots and schedules themselves: create_snapshot, list_snapshots, call_api' },
   // TES-700: the client details module.
   clientDetails: { read: '/client-details', merge: '/client-details', module: 'client_details', dryRun: true, group: 'settings', about: CLIENT_DETAILS_ABOUT },
+  // TES-561: Settings › Preview links (the preview_links module).
+  previewLinks: { read: '/preview-links/settings', merge: '/preview-links/settings', module: 'preview_links', dryRun: true, group: 'settings',
+    about: 'the preview links module (TES-561): links that show a draft or a release to someone without an account, on a read-only page of this server. ' +
+      'Value: { defaultExpiryDays: 1–365 (default 7; how long a new link is valid when its creator names no expiry), maxExpiryDays: 1–365 (default 30; the longest a link may be valid, counted from when it is made or changed; links that exist keep their expiry), ' +
+      'releases: true | false (default true; false: only single documents are shared, and links of releases stop opening), retentionDays: 1–365 (default 30; days an expired or revoked link stays in the lists before it is deleted) }; ' +
+      'keys left out keep their value, null takes the default again; defaultExpiryDays cannot exceed maxExpiryDays (400 invalid_preview_link_settings). dryRun: true returns the settings after the change without saving. ' +
+      'Reading returns settings (stored), effective, defaults, ranges, limits and canCopy (whether this server can show a link again). The links themselves: create_preview_link, list_preview_links, update_preview_link, revoke_preview_links' },
   // 0.99 (TES-557): Settings › Feeds (the feeds module).
   feeds: { read: '/feeds', merge: '/feeds', module: 'feeds', dryRun: true, group: 'settings',
     about: 'RSS, Atom and JSON feeds of the website: { types: { <type>: { enabled, limit (1–100, default 20), fullContent (the full text as HTML), title, description } }, formats: [rss, atom, json], limit, fullContent, title, description (the site-wide feed), siteFeed (default true), terms (a feed per taxonomy term), authors (a feed per author), ' +

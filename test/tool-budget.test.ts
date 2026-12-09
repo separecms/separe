@@ -16,7 +16,7 @@ const SURFACE: [number, number] = [293, 462_000] // 0.123: the same 287 tools as
 
 /** Per toolset (TES-713: the one toolset each tool declares; plugins by their name): [tools, characters]. A new toolset needs a row. */
 const TOOLSETS: Record<string, [number, number]> = {
-  'content': [42, 63200], // TES-713: documents beyond core, revisions, corrections, redirects and routes, embeds, previews, profiles, the calendar
+  'content': [45, 66400], // TES-561: the four preview link tools (the brief's agent path: create, list, update, revoke). // TES-713: documents beyond core, revisions, corrections, redirects and routes, embeds, previews, profiles, the calendar
   'pages': [17, 29500], // TES-713: the page tree, views, templates, synced blocks and taxonomy terms (out of content, so every toolset fits the assistant and an agent)
   'data': [11, 27200], // TES-713: imports, export, upserts, bulk actions, the trash and data integrity (out of content)
   'releases': [8, 9100],

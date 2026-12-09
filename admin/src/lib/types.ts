@@ -302,7 +302,7 @@ export interface ProjectInfo { project: Project; role: Role; permissions: string
   /** TES-417: where the project API answers (the site address; the project host when the server has a base domain). */
   api?: ProjectApiInfo }
 export interface ProjectApiInfo { url: string; projectHost: { origin: string; url: string; sdk: { apiHost: string; useProjectHostname: true } } | null }
-export type ModuleName = 'ai' | 'agents' | 'forms' | 'automations' | 'firewall' | 'translation' | 'analytics' | 'profiles' | 'calendar' | 'comments' | 'discussions' | 'notes' | 'feeds' | 'type_locks' | 'magic_link' | 'reach_probe' | 'client_details'
+export type ModuleName = 'ai' | 'agents' | 'forms' | 'automations' | 'firewall' | 'translation' | 'analytics' | 'profiles' | 'calendar' | 'comments' | 'discussions' | 'notes' | 'feeds' | 'type_locks' | 'magic_link' | 'reach_probe' | 'client_details' | 'preview_links'
 export interface ModuleState { name: ModuleName; enabled: boolean; source: 'default' | 'instance' | 'organization' | 'project' }
 
 export interface ValidationIssue { path: string; keyedPath: string; code: string; level: 'error' | 'warning'; message: string; hint?: string; received?: unknown; /** WS-G: error inside a hidden item, reported as a warning */ downgraded?: boolean }
