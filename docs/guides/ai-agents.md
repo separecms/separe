@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-09
 ---
 
 # Agent policies, AI actions and Tasks
@@ -139,7 +139,7 @@ The list is paginated: follow `nextCursor`. Prompts take an optional `project` a
 
 ### Let an agent create a project
 
-Your account connection acts as you. When you are an administrator or developer of an [organization](organizations.md), or an instance admin, a connection with the `admin` permission also reaches `create_project` in that organization. Tick **admin** on the consent screen, or choose **Same as my role** on a token.
+Your account connection acts as you. When you are an administrator or developer of an [organization](organizations.md), or an instance admin, a connection with the `admin` permission also reaches `create_project` in that organization. Tick **Manage the project** (`admin`) on the consent screen, or choose **Same as my role** on a token.
 
 - An organization token (`tsg_…`) does the same without a person.
 - An instance admin's connection to **All my projects** (the instance scope) also reaches the user tools.

@@ -174,8 +174,22 @@ test('consent screen: all my projects by default, organizations to choose from, 
   await expect(reach.getByRole('radio', { name: /All my projects/ })).toBeChecked()
   await expect(page.getByRole('checkbox', { name: /content:write/ })).toBeChecked()
   await expect(page.getByRole('checkbox', { name: /content:publish/ })).not.toBeChecked()
+  // TES-755: labelled groups; each permission says what it allows first, the scope code second, and a risky one says so in words.
+  const permissions = page.getByRole('group', { name: 'Permissions' })
+  await expect(page.getByRole('group', { name: /^(Organizations and projects|Projects)$/ })).toBeVisible()
+  const publish = permissions.getByTestId('consent-perm-content:publish')
+  await expect(publish.getByTestId('consent-perm-label')).toHaveText('Publish, unpublish and delete documents')
+  expect(await publish.evaluate((row) => {
+    const label = row.querySelector('[data-testid="consent-perm-label"]')!, code = row.querySelector('code')!
+    return code.textContent === 'content:publish' && !!(label.compareDocumentPosition(code) & Node.DOCUMENT_POSITION_FOLLOWING)
+  })).toBe(true)
+  await expect(publish).toContainText('Makes changes live')
+  await expect(permissions.getByTestId('consent-perm-content:write')).not.toContainText('Makes changes live')
   await reach.getByText(/^(Choose organizations and projects|Only some projects)$/).click()
-  await expect(page.getByRole('button', { name: 'Allow access' })).toBeVisible()
+  // Nothing chosen yet: the error sits in the group, Allow waits, and the permissions stay where they were.
+  await expect(reach.getByText(/^Pick at least one (organization|project)$/)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Allow access' })).toBeDisabled()
+  await expect(permissions).toBeVisible()
   expect(await noHorizontalScroll(page)).toBe(true)
   // TES-730: an answered request says so once, with the next step.
   await Promise.all([page.waitForRequest(/127\.0\.0\.1:9\/callback\?error=access_denied/), page.getByRole('button', { name: 'Deny' }).click()])

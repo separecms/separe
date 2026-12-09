@@ -327,16 +327,17 @@ export class OAuthServer {
   // ------------------------------------------------------------------ authorization endpoint
   async authorize(q: Record<string, string | undefined>): Promise<AuthorizeOutcome> {
     this.#purge()
-    const bad = (message: string) => ({ error: { status: 400, title: 'Invalid authorization request', message } })
-    if (!q.client_id) return bad('client_id is missing.')
+    // TES-755: the person who clicked Connect reads this page: what happened and what to do first, the detail for the app's developer after.
+    const bad = (message: string) => ({ error: { status: 400, title: 'This app cannot connect', message } })
+    if (!q.client_id) return bad('The app did not say which app it is (client_id is missing). Start connecting again from the app; if this keeps happening, tell its developer.')
     const client = await this.resolveClient(q.client_id)
-    if (!client) return bad('Unknown client_id. Register the client first (dynamic client registration) or use a valid client ID metadata document URL.')
+    if (!client) return bad('This server does not know the app. Start connecting again from the app. If this keeps happening, its developer needs to register it first (dynamic client registration) or use a valid client ID metadata document URL.')
     let redirect = q.redirect_uri
     if (!redirect) {
-      if (client.redirectUris.length !== 1) return bad('redirect_uri is required because the client registered several.')
+      if (client.redirectUris.length !== 1) return bad(`${client.name} did not say where to send you back (redirect_uri is required because it registered several addresses). Tell the app's developer.`)
       redirect = client.redirectUris[0]
     }
-    if (!redirectMatches(client.redirectUris, redirect)) return bad(`redirect_uri ${redirect} is not registered for ${client.name}.`)
+    if (!redirectMatches(client.redirectUris, redirect)) return bad(`${client.name} asked to send you back to ${redirect}, an address that is not registered for it (redirect_uri). Do not continue; start connecting again from the app.`)
     // From here on errors go back to the (verified) redirect_uri.
     const fail = (error: string, description: string) => ({ redirect: this.#withParams(redirect!, { error, error_description: description, state: q.state, iss: this.issuer }) })
     if (q.response_type !== 'code') return fail('unsupported_response_type', 'response_type must be "code"')
