@@ -539,10 +539,10 @@ The response, shortened:
   }, …],
   "effects": [
     "Content, datasets, assets, members and project tokens move with the project.",
-    "4 project token(s) keep working after the transfer. …",
+    "4 project tokens keep working after the transfer. …",
     "Administrators of \"Demo organization\" lose their access through the organization; administrators of \"Acme Agency\" gain it.",
     "Organization tokens of \"Demo organization\" no longer reach the project.",
-    "1 project member(s) join \"Acme Agency\" as member."
+    "1 project member joins \"Acme Agency\" as member."
   ]
 }
 ```
