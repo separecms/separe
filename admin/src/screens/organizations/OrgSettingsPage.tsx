@@ -2,27 +2,27 @@
 // (lib/organizations.ts): administrators see everything; developers General (read-only), Projects and Usage; members
 // Projects and Usage.
 // 2026-11-23 (org-settings-shell): the same shell as Server admin (components/app/SidebarLayout.tsx). From lg up a
-// full-height left sidebar: "Organization settings", the organization and the person's role, the way back to its
-// projects, the ⋯ menu (Leave), the grouped sections and Collapse. Below lg the sections are in the navigation sheet and
-// a crumb above the page says where you are. Each section's header is the page's <h1>.
+// full-height left sidebar: the way back to the organization's projects, "Organization settings" as a small label, the
+// organization's name, the grouped sections and Collapse. Below lg the sections are in the navigation sheet and a crumb
+// above the page says where you are. Each section's header is the page's <h1>.
+// 2026-12-09: the sidebar has no role badge and no ⋯ menu. The person's role is in the account menu, and Leave is a
+// Danger zone under General (under the first section for roles that do not see General).
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, LogOut, MoreHorizontal } from 'lucide-react'
+import { Building2, LogOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
 import { useAuth } from '@/lib/auth'
 import { ApiError } from '@/lib/api'
-import { useMediaQuery } from '@/lib/hooks'
-import { ORG_SECTION_GROUPS, adminOrgPath, isLastAdminError, lastOrgStore, useOrganizations, useSingleOrganization, orgApi, orgHomePath, orgKeys, orgSettingsPath, visibleOrgSections } from '@/lib/organizations'
+import { ORG_ROLE_INFO, ORG_SECTION_GROUPS, adminOrgPath, isLastAdminError, lastOrgStore, useOrganizations, useSingleOrganization, orgApi, orgHomePath, orgKeys, orgSettingsPath, visibleOrgSections } from '@/lib/organizations'
 import { InstanceShell } from '@/screens/identity/Shell'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/app/common'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { CollapsibleSidebar, SidebarCrumb, SidebarHeading, SidebarNav, type SidebarGroup } from '@/components/app/SidebarLayout'
-import { OrgRoleBadge, SuspendedNotice } from '@/components/organizations/QuotaAlert'
+import { SuspendedNotice } from '@/components/organizations/QuotaAlert'
 import { cn } from '@/lib/utils'
 import { OrgCtx, type OrgPageCtx } from './context'
 import { ORG_SCREENS, orgPageCtx } from './sections'
@@ -30,20 +30,32 @@ import { ORG_SCREENS, orgPageCtx } from './sections'
 const TITLE = 'Organization settings'
 const COLLAPSED_KEY = 'orgNav.collapsed'
 
-/** The organization's name and the person's role in it: the sidebar's subtitle (and the crumb's on phones). */
-function OrgContext({ name, badge, testId }: { name: string; badge?: ReactNode; testId?: string }) {
-  // The badge wraps under a name that leaves it no room (the sidebar is narrow); a name longer than the line truncates.
-  return <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1" data-testid={testId}><span className="max-w-full truncate font-medium text-foreground" title={name}>{name}</span>{badge}</span>
-}
-
 /** The desktop sidebar of Organization settings; `nav` is the section list (skeleton lines while the organization loads). */
-function OrgSidebar({ oid, subtitle, menu, nav }: { oid: string; subtitle?: ReactNode; menu?: (collapsed: boolean) => ReactNode; nav: (collapsed: boolean) => ReactNode }) {
+function OrgSidebar({ oid, name, nav }: { oid: string; name?: string; nav: (collapsed: boolean) => ReactNode }) {
   return (
     <CollapsibleSidebar storageKey={COLLAPSED_KEY} testId="org-settings-sidebar"
-      heading={(collapsed) => <SidebarHeading icon={Building2} title={TITLE} subtitle={subtitle} back={{ to: orgHomePath(oid), label: 'Projects', testId: 'org-settings-back' }}
-        menu={menu?.(collapsed)} collapsed={collapsed} testId="org-settings-heading" />}>
+      heading={(collapsed) => <SidebarHeading icon={Building2} title={TITLE} name={name} back={{ to: orgHomePath(oid), label: 'Projects', testId: 'org-settings-back' }}
+        collapsed={collapsed} testId="org-settings-heading" />}>
       {nav}
     </CollapsibleSidebar>
+  )
+}
+
+/** Leaving the organization, as the Danger zone of the settings: what it costs, then the button (a dialog confirms). */
+function LeaveOrganization({ name, role, onLeave }: { name: string; role: string; onLeave: () => void }) {
+  return (
+    <section aria-labelledby="org-danger-zone-title" className="mt-6 rounded-xl border border-destructive/30" data-testid="org-danger-zone">
+      <h2 id="org-danger-zone-title" className="border-b border-destructive/20 px-4 py-3 text-sm font-semibold sm:px-5">Danger zone</h2>
+      <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
+        <div className="min-w-0 flex-1 space-y-1">
+          <h3 className="font-medium">Leave organization</h3>
+          <p className="text-sm text-muted-foreground">
+            Your role in <span className="font-medium text-foreground [overflow-wrap:anywhere]">{name}</span> is <span className="font-medium text-foreground">{role}</span>. If you leave, you lose it and your memberships in its projects. An administrator can invite you again.
+          </p>
+        </div>
+        <Button type="button" variant="outline" onClick={onLeave} className="shrink-0 text-destructive hover:text-destructive" data-testid="org-leave"><LogOut />Leave organization…</Button>
+      </div>
+    </section>
   )
 }
 
@@ -51,7 +63,6 @@ export function OrgSettingsPage() {
   const { oid = '', section, sub } = useParams()
   const { me, refresh } = useAuth()
   const navigate = useNavigate()
-  const desktop = useMediaQuery('(min-width: 1024px)') // the sidebar's breakpoint: the ⋯ menu sits in the sidebar or in the crumb
   const q = useQuery({ queryKey: orgKeys.detail(oid), queryFn: () => orgApi.get(oid) })
   useEffect(() => { if (q.data) lastOrgStore.set(me?.user.id, oid) }, [!!q.data, oid, me?.user.id])
   const superadmin = !!me?.user.isInstanceAdmin
@@ -98,7 +109,7 @@ export function OrgSettingsPage() {
       </div>
     )
     return (
-      <InstanceShell orgId={oid} sidebar={<OrgSidebar oid={oid} subtitle={summary && <OrgContext name={summary.name} />} nav={skeleton} />}>
+      <InstanceShell orgId={oid} sidebar={<OrgSidebar oid={oid} name={summary?.name} nav={skeleton} />}>
         <div className="space-y-4" aria-busy="true" aria-label="Loading the organization"><Skeleton className="h-7 w-56" /><Skeleton className="h-4 w-80 max-w-full" /><Skeleton className="h-64 rounded-xl" /></div>
       </InstanceShell>
     )
@@ -115,27 +126,18 @@ export function OrgSettingsPage() {
     })),
   })).filter((g) => g.items.length)
   const nav = (collapsed: boolean, onNavigate?: () => void) => <SidebarNav label={TITLE} testId="org-settings-nav" groups={groups} collapsed={collapsed} onNavigate={onNavigate} />
-  const context = <OrgContext name={ctx.org.name} badge={<OrgRoleBadge role={ctx.detail.role} superadmin={superadmin} />} />
-  // 2026-11-22: Leave lives in a small ⋯ menu: beside the way back in the sidebar from lg up, in the crumb below.
-  const menu = (collapsed: boolean) => canLeave && (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size={collapsed ? 'icon-sm' : 'icon-xs'} className={cn('text-muted-foreground', !collapsed && '-my-0.5')} aria-label="More organization actions" title="More actions" data-testid="org-more"><MoreHorizontal className="size-4" /></Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align={collapsed ? 'start' : 'end'} side={collapsed ? 'right' : 'bottom'} className="w-56">
-        <DropdownMenuItem variant="destructive" onSelect={leave} data-testid="org-leave"><LogOut />Leave organization…</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
+  // Leave sits under General; a role that does not see General finds it under its first section.
+  const leaveSection = sections.some((x) => x.id === 'general') ? 'general' : sections[0].id
+  const role = ctx.detail.role ? ORG_ROLE_INFO[ctx.detail.role].title : 'Project member'
   return (
     <OrgCtx.Provider value={ctx}>
       <InstanceShell orgId={oid}
-        sidebar={<OrgSidebar oid={oid} subtitle={<OrgContext name={ctx.org.name} badge={<OrgRoleBadge role={ctx.detail.role} superadmin={superadmin} />} testId="org-context" />}
-          menu={desktop ? menu : undefined} nav={(collapsed) => nav(collapsed)} />}
+        sidebar={<OrgSidebar oid={oid} name={ctx.org.name} nav={(collapsed) => nav(collapsed)} />}
         sheetNav={(close) => nav(false, close)}>
-        <SidebarCrumb icon={Building2} title={TITLE} subtitle={context} back={{ to: orgHomePath(oid), label: 'Projects' }} actions={!desktop && menu(false)} testId="org-settings-crumb" />
+        <SidebarCrumb icon={Building2} title={TITLE} subtitle={<span className="block truncate font-medium text-foreground" title={ctx.org.name}>{ctx.org.name}</span>} back={{ to: orgHomePath(oid), label: 'Projects' }} testId="org-settings-crumb" />
         {ctx.suspended && <SuspendedNotice />}
         <div className="min-w-0 space-y-6" key={current.id} data-testid="org-settings-page" data-section={current.id}>{ORG_SCREENS[current.id]()}</div>
+        {canLeave && current.id === leaveSection && <LeaveOrganization name={ctx.org.name} role={role} onLeave={leave} />}
       </InstanceShell>
     </OrgCtx.Provider>
   )

@@ -384,8 +384,22 @@ test.describe('admin area', () => {
       await expect(server.getByTestId('server-admin-link')).toHaveText('Server admin')
       await expect(server.getByRole('link', { name: 'Help', exact: true })).toBeVisible()
     }
-    expect((await org.getByRole('link').allInnerTexts()).map((s) => s.trim())).toEqual(['Projects', 'Settings'])
-    await expect(org.getByRole('link', { name: 'Projects', exact: true })).toHaveAttribute('aria-current', 'page')
+    // Projects is a menu in the bar (All projects and the organization's projects) and a plain link in the sheet.
+    const projects = org.locator('[data-testid$="org-nav-projects"]')
+    await expect(projects).toHaveText('Projects')
+    await expect(projects).toHaveAttribute('aria-current', 'page')
+    await expect(org.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
+    if (!isPhone(page)) {
+      await projects.click()
+      const list = page.getByTestId('projects-menu')
+      await expect(list.getByTestId('projects-menu-all')).toBeVisible()
+      await list.getByRole('option', { name: /Demo site/ }).click()
+      await expect(page).toHaveURL(/\/admin\/p\/[^/]+/)
+      await page.goBack()
+      await page.getByTestId('org-nav-projects').click()
+      await page.getByTestId('projects-menu-all').click()
+      await expect(page).toHaveURL(/\/admin\/(projects|organizations\/[^/]+)$/)
+    }
     await server.getByRole('link', { name: 'Server admin', exact: true }).click()
     await expect(page).toHaveURL(/\/admin\/instance\/users$/)
     // Inside: where you are, and the way back to the organization.
@@ -398,6 +412,8 @@ test.describe('admin area', () => {
 
     await page.getByRole('button', { name: /^Account menu for/ }).click()
     const menu = page.getByRole('menu')
+    // The role is under the name: a superadmin outside a project is the server's admin.
+    await expect(menu.getByTestId('account-roles')).toHaveText('Server admin')
     await expect(menu.getByRole('menuitem', { name: 'Account settings' })).toBeVisible()
     await expect(menu.getByRole('menuitem', { name: 'Server admin' })).toBeVisible()
     await expect(menu.getByRole('menuitem', { name: 'Help', exact: true })).toBeVisible()

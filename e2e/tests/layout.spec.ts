@@ -191,7 +191,7 @@ test('instance navigation: every destination is reachable at any width', async (
   expect(await overflowX(page)).toBeLessThanOrEqual(1)
   if (isPhone(page)) await page.getByRole('button', { name: 'Open navigation' }).click()
   // 2026-11-22: the organization's links on the left, Server admin and Help on the right (in the sheet: "Server").
-  await expect(page.getByRole('navigation', { name: 'Organization' }).filter({ visible: true }).getByRole('link', { name: 'Projects', exact: true })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Organization' }).filter({ visible: true }).locator('[data-testid$="org-nav-projects"]')).toBeVisible()
   const server = isPhone(page) ? page.getByRole('dialog').getByRole('navigation', { name: 'Server' }) : page.locator('header').first()
   await expect(server.getByRole('link', { name: 'Server admin', exact: true })).toHaveAttribute('aria-current', 'page')
   await server.getByRole('link', { name: 'Help', exact: true }).click()
@@ -234,8 +234,10 @@ test('projects home: the same instance navigation as every instance page', async
   await expect(page.getByRole('link', { name: 'Skip to content' })).toBeAttached()
   if (isPhone(page)) await page.getByRole('button', { name: 'Open navigation' }).click()
   const nav = page.getByRole('navigation', { name: 'Organization' }).filter({ visible: true })
-  for (const name of ['Projects', 'Settings']) await expect(nav.getByRole('link', { name, exact: true })).toBeVisible()
-  await expect(nav.getByRole('link', { name: 'Projects', exact: true })).toHaveAttribute('aria-current', 'page')
+  // Projects is a menu in the bar and a link in the sheet; Settings is a link in both.
+  await expect(nav.locator('[data-testid$="org-nav-projects"]')).toHaveText('Projects')
+  await expect(nav.getByRole('link', { name: 'Settings', exact: true })).toBeVisible()
+  await expect(nav.locator('[data-testid$="org-nav-projects"]')).toHaveAttribute('aria-current', 'page')
   const server = isPhone(page) ? page.getByRole('dialog').getByRole('navigation', { name: 'Server' }) : page.locator('header').first()
   await expect(server.getByRole('link', { name: 'Help', exact: true })).toBeVisible()
   await server.getByRole('link', { name: 'Server admin', exact: true }).click()
