@@ -277,7 +277,10 @@ export function build({ out = join(ROOT, 'dist'), adminDist = join(ROOT, 'admin'
   // ---------------------------------------------------------------- npm pack
   const results = []
   for (const p of PACKAGES) {
-    const r = JSON.parse(run('npm', ['pack', join(out, p.dir), '--pack-destination', out, '--json', '--silent'], { cwd: out }))[0]
+    // npm up to 11 prints a list with one entry; npm 12 prints an object keyed by the package name.
+    const packed = JSON.parse(run('npm', ['pack', join(out, p.dir), '--pack-destination', out, '--json', '--silent'], { cwd: out }))
+    const r = Array.isArray(packed) ? packed[0] : Object.values(packed)[0]
+    if (!r?.filename) throw new Error(`pack: npm pack printed no entry for ${p.dir}`)
     // npm names a scoped package's tarball <scope>-<name>-<v>.tgz (separecms-server-<v>.tgz); the Dockerfile, the
     // upgrade command and the docs use separe-server-<v>.tgz, so the server tarball keeps that name.
     let filename = r.filename
