@@ -28,7 +28,9 @@ describe('package manifests', () => {
       assert.equal(m.type, 'module')
       assert.equal(m.engines?.node, '>=24')
       assert.equal(m.repository?.url, 'git+https://github.com/separecms/separe.git')
-      assert.equal(m.repository?.directory, `packages/${dir}`)
+      // @separecms/server ships the repository's own README.md, so it names no directory: npm resolves the relative
+      // images and links of a README against repository.directory, and they live at the repository root.
+      assert.equal(m.repository?.directory, dir === 'server' ? undefined : `packages/${dir}`)
       assert.equal(m.homepage, 'https://separe.dev')
       assert.equal(m.bugs?.url, 'https://github.com/separecms/separe/issues')
       assert.ok(m.keywords?.length >= 3 && m.description, `${name} has keywords and a description`)
