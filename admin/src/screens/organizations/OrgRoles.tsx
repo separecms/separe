@@ -55,7 +55,7 @@ export function OrgRoles() {
       <div className="flex max-w-xs flex-wrap gap-1">{r.permissions.map((x) => <Badge key={x} variant="secondary" className="h-5 px-1.5 text-[10px] font-normal">{permLabel(x)}</Badge>)}</div>
     ) },
     { id: 'types', header: 'Document types', showFrom: 'lg', cell: (r) => (
-      <div className="flex flex-col gap-0.5"><ScopeChips label="Reads" values={r.types.read} empty="All types" /><ScopeChips label="Writes" values={r.types.write} empty="All types" /></div>
+      <div className="flex flex-col gap-0.5"><ScopeChips label="Reads" values={r.types.read} empty="All types" none="No types" /><ScopeChips label="Writes" values={r.types.write} empty="All types" none="No types" /></div>
     ) },
     { id: 'used', header: 'Used', showFrom: '2xl', className: 'text-sm text-muted-foreground', cell: (r) => used(r) },
     { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (r) => canManage && (
