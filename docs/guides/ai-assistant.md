@@ -219,6 +219,7 @@ A **dry run** of a content or schema change runs without a card: "What would thi
 - Only tools whose dry run is known to change nothing: `create_document`, `edit_document`, `mutate`, `publish`, `unpublish`, `discard_draft`, `delete_document`, `run_document_actions`, `add_to_release`, `upsert_type` and `delete_type`.
 - Never when the fixed floor holds the call (deleting, people, tokens, admin, AI, the server, …), when it reaches outside Separe, or when it would destroy data. A dry run of `delete_document` waits for the click.
 - Every other dry run waits like the call itself: elsewhere a dry run may still send a test email (`update_settings` with `testTo`), connect to a server (`verify`) or start a background run (`start_ai_run`).
+- The card of a dry run that waits says **Dry run**. After you run it, the change itself needs another card.
 
 When the assistant makes such a call, the call is **held**:
 
@@ -232,6 +233,7 @@ When the assistant makes such a call, the call is **held**:
 Rules:
 
 - The assistant prefers proposals for document content: `propose_edit` and `propose_create` show you a diff first.
+- A card appears only for a call you could make yourself. When the call needs a permission you lack, for example a contributor asking to publish, there is no card; the step reads **Not run: needs content:publish**, and the assistant says what is missing and who can do it.
 - A card can be run for 30 minutes (**Run by 14:30**). After that it reads **Expired**.
 - Run checks again that you may make this call now: AI and the assistant are on for you, the tool is still yours (its module is on), every permission the call needs in the call's dataset, and the project is not read-only. A refused Run leaves the card open. The arguments are bound to the call; nothing the model says later changes them.
 - The call runs as the assistant: an AI agent acting for you. Actions that need a person signed in (`403 human_required`, such as granting instance admin rights) stay refused even after your click.

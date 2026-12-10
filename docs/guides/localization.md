@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # Localization
@@ -271,7 +271,7 @@ The field sync rules:
 
 These sync writes are recorded in history as `sync`, not as edits. So they do not make a translation look up to date in the [translation status](#translation-status). Publishing a source whose sync touches published translations needs `content:publish`, like publishing them yourself.
 
-In the editor, a linked field of a translation shows **Synced** and is read-only. **Unlink** keeps a value for that language, and **Relink** follows the source again. Agents use `set_translation_sync` (`unlink`, `link`), or patch `_syncUnlinked` directly.
+In the editor, a linked field of a translation shows **Synced** and is read-only. **Unlink** keeps a value for that language, and **Relink** follows the source again. Agents use `set_translation_sync` (`unlink`, `link`), or patch `_syncUnlinked` directly. When `edit_document` changes a linked field of a translation, its result has a `note`: the field follows the source, so the source's value replaced the change.
 
 ## Copying between languages
 

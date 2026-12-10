@@ -53,6 +53,8 @@ after(() => { h.cleanup(); outside.close() })
 interface Ev { event: string; data: any }
 const sse = (text: string): Ev[] => text.split('\n\n').filter((b) => b.trim()).map((b) => ({ event: /^event: (.*)$/m.exec(b)?.[1] ?? 'message', data: JSON.parse(/^data: (.*)$/m.exec(b)?.[1] ?? 'null') }))
 const of = (events: Ev[], name: string) => events.filter((e) => e.event === name).map((e) => e.data)
+/** A tool's finished step in a turn (its `tool` event after the running one). */
+const finished = (events: Ev[], tool: string) => of(events, 'tool').find((t) => t.name === tool && t.status !== 'running')
 const ask = async (body: Record<string, unknown>, who: Record<string, unknown> = {}, ds = 'production') => {
   const r = await call('POST', `/p/${pid}/v1/ai/assistant/${ds}`, { body, ...who })
   assert.equal(r.status, 200, r.text)
@@ -187,6 +189,12 @@ test('cards show every argument in full and mark dangerous calls; a call too lar
   assert.equal(cards[0].args.find((a: any) => a.name === 'description').value, long)
   assert.ok(cards[1].args.find((a: any) => a.name === 'value').value.includes('"k24": 24'), 'nested values are shown in full')
   assert.equal(cards[2].reason, 'delete')
+  assert.equal(cards[2].dryRun, undefined)
+  // TES-769: a held dry run of a delete is marked as one (the card says so; the danger style stays), and the model reads
+  // that the real change needs another call.
+  const dry = await holdCalls([{ name: 'delete_document', args: { ids: ['y'], dryRun: true } }])
+  assert.deepEqual([dry.cards[0].dryRun, dry.cards[0].destructive, dry.cards[0].reason], [true, true, 'delete'])
+  assert.match(JSON.stringify(fake.requests.at(-1)!.messages), /It is a dry run: after Run, the real change still needs another call/)
   fake.script = [() => ({ calls: [{ name: 'create_release', args: { title: 'Huge', description: 'H'.repeat(25_000) } }] }), () => ({ text: 'ok' })]
   const big = await ask({ message: 'big' })
   assert.deepEqual(big.cards, [])
@@ -222,16 +230,20 @@ test('Run re-checks everything: expiry, the person\'s role, the module, the proj
   const otherId = other.json.project?.id ?? other.json.id
   assert.ok(otherId, other.text)
   assert.equal((await runCard(c.cards[0].approvalId, c.conv, {}, 'production', otherId)).status, 404)
+  // TES-769: a call the person cannot make gets no card (Run would refuse it); the model reads what is missing.
   // The call's dataset is outside the person's scope.
   const s = await holdCalls([{ name: 'create_release', args: { title: 'Scoped', dataset: 'kb' } }], scoped)
-  r = await runCard(s.cards[0].approvalId, s.conv, scoped)
-  assert.equal(r.status, 403)
+  assert.equal(s.cards.length, 0)
+  assert.match(finished(s.events, 'create_release')?.summary ?? '', /Not run: needs/)
   // A discard in kb deletes "x" there (never published in kb): it needs content:publish, which a contributor lacks.
   const d = await holdCalls([{ name: 'discard_draft', args: { ids: ['x'], dataset: 'kb' } }], contributor)
-  assert.equal(d.cards[0].destructive, true)
-  r = await runCard(d.cards[0].approvalId, d.conv, contributor)
-  assert.equal(r.status, 403)
-  assert.equal(r.json.error.details.required, 'content:publish')
+  assert.equal(d.cards.length, 0)
+  assert.equal(finished(d.events, 'discard_draft')?.summary, 'Not run: needs content:publish')
+  assert.match(JSON.stringify(fake.requests.at(-1)!.messages.at(-1)), /needs content:publish/)
+  // The same for a publish inside run_document_actions (a real run: a contributor asked to publish).
+  const pub = await holdCalls([{ name: 'run_document_actions', args: { actions: [{ actionType: 'sanity.action.document.publish', publishedId: 'x' }] } }], contributor)
+  assert.equal(pub.cards.length, 0)
+  assert.match(finished(pub.events, 'run_document_actions')?.summary ?? '', /content:publish/)
   // AI was turned off for the project (the owner, an instance admin, has AI everywhere): Run refuses, Cancel still works.
   const mine = await holdCalls([{ name: 'create_release', args: { title: 'Member, no AI' } }], contributor)
   setAi(false)

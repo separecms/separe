@@ -26,6 +26,8 @@ export interface CaseResult {
   /** passed, failed, held (it waited for a person and was stopped), error (the run failed), skipped */
   status: 'passed' | 'failed' | 'held' | 'error' | 'skipped'
   pass: boolean; checks: CheckResult[]; costUsd: number; error?: string | null
+  /** TES-769: the start of the answer the checks read (at most 2,000 characters). */
+  answer?: string
 }
 export interface DraftInfo { instructionId: string | null; level: string; slug: string; chars: number; hash: string }
 export interface EvalRun {

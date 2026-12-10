@@ -269,6 +269,70 @@ SEPARE_TEST_MAILPIT=1 npx playwright test magic-link-mailpit --project desktop
 - When nothing answers on `127.0.0.1:8025`, the spec starts the container `separe-test-mailpit` (`axllent/mailpit:v1.33.1`, `--rm`, SMTP on `127.0.0.1:1025`, API on `127.0.0.1:8025`) and removes it afterwards. A Mailpit you started yourself (`npm run mail:dev`) is used as it is and left running.
 - It empties Mailpit's inbox. Send no mail to real addresses from tests: only Mailpit and the capture, memory or log transports.
 
+### AI scenarios with real models
+
+Unit tests and e2e specs answer with scripted models. How the assistant, custom agents and AI automation steps behave with a real model is checked by the **AI scenario suite**.
+
+**Real models cost real money.** A real run is never routine:
+
+- It runs only on purpose: before a release with AI changes, or when a maintainer asks for one. Agree on the run and its budget first.
+- One real run per change: never run it again to check a fix. Check fixes with `--mock`, the scripted stand-in model, which is free. If a real run fails midway, report it; do not start it again.
+- The runner refuses to start without an explicit opt-in. `--real` needs an explicit `--budget`, and without `--real` or `--mock` nothing runs.
+- `--real` is refused inside tests and the gates (`NODE_TEST_CONTEXT`, `SEPARE_GATES_NICED`, `SEPARE_TEST_CACHE`). `npm test`, the gates and every test use only the stand-in.
+
+```bash
+node scripts/ai-scenarios.mjs --list                                  # the scenarios, their area and surface
+node scripts/ai-scenarios.mjs --mock                                  # every scenario on the stand-in model: free
+node scripts/ai-scenarios.mjs --mock --only assistant-screen          # check a fix, free
+node scripts/ai-scenarios.mjs --real --budget 5                       # paid: every scenario, both models
+node scripts/ai-scenarios.mjs --compare <before.json> <after.json>    # what changed between two runs
+```
+
+**What it does.**
+
+- Starts its own seeded server (`scripts/serve-seeded.ts`) in a private temporary folder, and stops it by its PID and deletes the folder at the end.
+- Turns on the AI, agents and automations modules, and applies the AI settings file (`--ai-settings`, default `~/.config/separe/demo-ai.json`) with `PATCH /v1/instance/ai`. The file is the body of that request: providers, models and keys. The runner sends it as it is and never prints it. Keep it outside the repository.
+- Runs each scenario through a real surface: an assistant turn as a demo person, a custom agent's background run (HTTP, or MCP `start_ai_run`), or an automation with `ai.classify` and `ai.extract` steps.
+- Checks the result by machine: the tools called and not called, held calls, proposals, citations, the answer, the server's state afterwards (a draft exists, nothing was published, the schema did not change), cost and latency.
+- Every scenario also gets two checks: **claims match what happened** (an answer that mentions a Run or Apply card needs a held call or a proposal, "I created", "published" or "saved" needs a write, a document link needs a document) and **no writes outside the scope**.
+- Every question to the assistant also gets **brief**: the final answer (its text after the last tool step) stays within about 120 words, or a list of up to 8 items (160 words). It does not open with a warm-up ("Sure", "Great question") or by restating the question, and it has no emoji. Scenarios that ask for a written piece (`long: true`, such as an article) are exempt.
+- Screen scenarios send a `location` with the message, the way the Studio does: "What is on this screen?" in the Trash with a selection (after a turn about a post), on a filtered content list and in the editor.
+- An agent run that waits for an approval the scenario expects (a delegation to the writer, a media update) is approved the way a person does it in Tasks (`POST …/tasks/decide`); any other wait ends the scenario, and the report says what it waited for.
+
+**Models.** The settings file defines one or two models. The first is `main` (the instance default) and the second `cheap`; when the file gives both prices (`priceInput`, `priceOutput`), the pricier one is `main`. `--model main|cheap|both` picks them; each pass sets the project's model.
+
+**Cost and the budget.** `--budget` (required with `--real`; at most 50 USD) becomes the project's AI budget, so the server refuses calls above it. The runner also stops before a scenario when the server's reported spend is within 0.35 USD of the cap. A full run of both models costs about 0.5 to 1.5 USD. The demo's scenarios cap each agent run at 0.40 USD.
+
+**Reports.** They go outside the repository, to `~/.cache/separe/ai-scenarios/` (`--out` changes it): `<time>.json` (every result), `<time>.md` (the summary per model, the table per scenario, the failures with their checks, tools and the start of the answer) and `<time>-<model>.md` per model. The exit code is 2 when a scenario broke (its setup, the server), else 0: failed checks are results, not errors.
+
+**Adding a scenario.** Scenarios live in `scripts/ai-scenarios/scenarios.ts`: an id, an area, a surface, `mayWrite` for the documents it may change, its checks and a `run` that prepares, runs and measures (`probe(...)`). Checks are pure (`scripts/ai-scenarios/checks.ts`); the eval check kinds come from `src/ai/evals/model.ts`. `test/ai-scenarios.test.ts` tests the checks and reports, and runs the whole suite against the stand-in model, so a scenario whose setup breaks fails `npm test`.
+
+### Hands-on test of the AI screens
+
+Machine checks miss what a person sees: a card that says the wrong thing, a spinner that never ends, a panel that does not fit a phone. After a change to the assistant or the agent screens, walk through them with a real model on your own server (never a shared demo), in a headless browser or your own.
+
+**Set up.** Start a seeded server (`scripts/serve-seeded.ts --data-dir <dir> --out server.json`), apply your AI settings the way the scenario runner does, and sign in as the demo admin and as an editor (`mira@example.com`, password `demo`).
+
+**Sizes and themes.** Check each screen at 1280 px and at 375 px wide, in light and in dark. Do not resize your own browser window: use a headless browser's viewport, or an `<iframe>` of the width.
+
+**The screens and states.**
+
+- **The assistant panel:** the empty state with its suggestions; a question with citations (the links open the document); a long answer that streams; a proposal card (Apply, Discard, the diff); a held call (Run, Cancel) and what the assistant says after each; a refused request; an error (stop the model's provider); a conversation reopened from the history; a message in another language.
+- **Proposals and Tasks:** a proposal applied from the panel and from Tasks; a schema change sent to Tasks; an expired proposal.
+- **Agents and runs:** create an agent, start a run, follow its steps live, a run that waits for approval (approve and reject), cancel a run, the kill switch, a run over its budget, Undo of a run, delegation with child runs.
+- **Automations with AI steps:** a dry run with its cost estimate, a real run, the step outputs of `ai.classify` and `ai.extract`.
+- **AI settings:** models and their test, the budget and usage, roles, the knowledge base, instructions with a dry run, evals of an agent and of the assistant.
+
+**What to look for.**
+
+- Does every statement match what happened? A card the answer mentions is on screen; nothing claims to be saved before Apply.
+- Waiting: a visible state within a second, progress while a model works, a way to stop it.
+- Errors: a sentence a person understands, with the next step.
+- Text that is cut off, overflows, or scrolls sideways at 375 px; focus order and keyboard use; contrast in dark.
+- Cost: is it shown where a person decides (before a run, in the estimate)?
+
+Write down each problem with a screenshot, how bad it is and a proposed fix, and file it as an issue.
+
 ### The Next.js example
 
 `examples/next-site` is the website of the demo project: every website feature of Separe on the seed's content (see its README and `/demo` in the running app). Keep it in sync with the seed: a change to the demo content, schema, languages, sites, forms or redirects updates the example in the same change (its schema, `lib/forms.ts`, `lib/queries.ts` and the generated `lib/separe.types.ts`, `separe.routing.json` from `separe routes pull`).

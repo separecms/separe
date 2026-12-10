@@ -30,8 +30,9 @@ export function CallCard({ call: c, busy, secrets, onRun, onCancel }: { call: He
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="text-sm font-medium break-words">{c.title}</span>
             <Badge variant="outline" className="max-w-full shrink truncate font-mono text-[10px]">{c.tool}</Badge>
+            {c.dryRun && <Badge variant="secondary" className="text-[10px]" data-testid="call-dry-run">Dry run</Badge>}
           </div>
-          <p className="mt-0.5 text-xs text-muted-foreground">{REASON[c.reason] ?? 'Needs your approval'}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{REASON[c.reason] ?? 'Needs your approval'}{c.dryRun && '. A dry run: it checks the call, and the change itself needs another card.'}</p>
         </div>
       </header>
       {c.args.length > 0 && (

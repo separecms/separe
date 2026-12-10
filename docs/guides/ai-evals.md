@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # AI feedback, evals and traces
@@ -7,7 +7,7 @@ updated: 2026-12-08
 Check that your AI agents keep doing the right thing when you change their instructions. Rate answers, turn good and bad runs into **eval cases**, run them before you save a change, and see what each agent costs. An optional **trace export** sends the AI log to your OpenTelemetry collector.
 
 - Feedback and the per-agent usage are part of the [AI module](../self-hosting/modules.md#ai-ai-on-by-default).
-- Eval cases and eval runs test [custom agents](custom-agents.md), so they need the [agents module](../self-hosting/modules.md#ai-agents-agents).
+- Eval cases and eval runs test [custom agents](custom-agents.md) and the [assistant](ai-assistant.md), and need the [agents module](../self-hosting/modules.md#ai-agents-agents).
 - The trace export is a server setting for instance admins.
 
 **On this page**
@@ -42,9 +42,9 @@ Deleting an account deletes that person's ratings.
 
 ## Eval cases
 
-An eval case is a small test of one custom agent: a task, and checks of what the agent should and should not do.
+An eval case is a small test of one custom agent or of the assistant: a task, and checks of what it should and should not do.
 
-1. Open the agent's page: **Settings › AI › Agents** › the agent. Its **Evals** are below its settings.
+1. Open the agent's page: **Settings › AI › Agents** › the agent. Its **Evals** are below its settings. The assistant's cases are under **Evals of** *the assistant's name* on the Agents tab.
 2. Click **New case**.
 3. Write the task as you would start a run, for example `Check the SEO fields of the post "Hello"`.
 4. Add checks. Prefer the deterministic ones: they cost nothing and never disagree with themselves.
@@ -62,8 +62,20 @@ The checks:
 - **`regex`** `{ pattern, flags? }`: the answer matches. Flags `i`, `m` and `s`. The pattern runs with a time limit on the first 20,000 characters of the answer; a pattern that takes too long is not judged (`pass: null`).
 - **`json_schema`** `{ schema }`: the answer, or its first fenced JSON block, is JSON that matches the schema. Types, `required`, `properties`, `additionalProperties: false`, `enum`, `const`, `items` and length limits are checked.
 - **`judge`** `{ rubric }`: the project's model grades the work against the rubric. It runs only when you turn the LLM judge on, because it costs a model call.
+- **`proposed`** `{ min? }`: the work proposed at least `min` changes (default 1) for a person to apply: edits, new documents, schema changes.
+- **`held`** `{ tool? }`: a call waited for a person, for example `{ "tool": "delete_document" }`. A case with this check passes when the call waits, instead of counting as held.
+- **`cited`** `{ id? }` or `{ min? }`: the answer cites that document (its id, or `<dataset>/<id>`), or at least `min` documents.
 
-An agent has at most 100 cases, and a case at most 20 checks. Members read the cases and their results; project admins write them.
+An agent has at most 100 cases, and a case at most 20 checks.
+
+### Cases for the assistant
+
+A case of the assistant is a message to it, with the same checks.
+
+- **The task** is the message. `input.documentId` opens a document, like asking from its editor.
+- **It runs as a turn of the person** who starts the eval run, with their access. A token cannot run it: the case ends with the error `ai_eval_needs_person`.
+- **Nothing changes.** The assistant never writes without a click: its proposals and held calls are discarded after the case, and the conversation is deleted.
+- **The result** keeps the start of the answer, so you can read what it said. Members read the cases and their results; project admins write them.
 
 ## Run evals
 
@@ -74,11 +86,11 @@ An agent has at most 100 cases, and a case at most 20 checks. Members read the c
 
 What happens:
 
-- Each case runs as a **dry run** of its agent on the real model. Tools that change something only check the change; tools without a dry run are skipped. Proposals (edits, instructions) are checked, not stored. Nothing in your content changes.
+- Each case of a custom agent runs as a **dry run** of its agent on the real model. Tools that change something only check the change; tools without a dry run are skipped. Proposals (edits, instructions) are checked, not stored. Nothing in your content changes.
 - A run that waits for a person (the fixed floor, an approval rule) is stopped and counts as **held**.
 - The checks read the run's tool calls and its answer. A case **passes** when every check passes.
 - Eval runs count towards the agent's runs per day and its budget, like any run.
-- The results stay on the eval run: per case its run (open it from the result), every check with its detail, and the cost.
+- The results stay on the eval run: per case its run (open it from the result), the start of the answer, every check with its detail, and the cost.
 
 The estimate:
 
@@ -219,7 +231,8 @@ Then send the same body with `"confirm": true` instead of `"dryRun": true`.
 - **`400 invalid_ai_eval_case`**: a field of a case or a check is wrong (`details.field`).
 - **`404 ai_eval_case_not_found`**, **`404 ai_eval_run_not_found`**.
 - **`409 ai_eval_case_limit`**: the agent has 100 cases.
-- **`422 ai_eval_agent_not_custom`**: evals run custom agents, not the built-in ones.
+- **`422 ai_eval_agent_not_custom`**: evals run custom agents and the assistant, not the actions agent.
+- **`ai_eval_needs_person`** (a case's error, not an HTTP status): a case of the assistant runs as a person, and a token started the eval run.
 - **`422 ai_eval_no_cases`**: nothing to run. Add cases first.
 - **`422 ai_eval_too_many_cases`**: more than 25 cases match. Name the cases, or one agent.
 - **`400 confirmation_required`**: an eval run without `confirm: true`. `details.estimate` holds the estimate.

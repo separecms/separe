@@ -33,6 +33,8 @@ export interface HeldCall {
   args: { name: string; value: string }[]
   /** It deletes, publishes or otherwise changes live data at once (the tool's destructive hint or the floor). */
   destructive: boolean
+  /** TES-769: the call is a dry run (`dryRun: true`): the real change needs another call after it. */
+  dryRun?: true
   status: 'pending' | 'ran' | 'failed' | 'cancelled' | 'expired'
   expiresAt: string
   /** After Run: what the tool returned, in one line, or its error. */

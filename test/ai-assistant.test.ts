@@ -236,6 +236,26 @@ test(`step cap: at most ${MAX_STEPS} tool rounds, then one answer without more t
   assert.match(of(r.events, 'text').map((t) => t.text).join(''), /Summary after the cap/)
 })
 
+test('proposals: a nested path is labelled with the field titles down the path (inline and named objects)', async () => {
+  // TES-769: "seo.metaDescription" read "SEO › metaDescription" on the card.
+  const owner = await call('PUT', `/v1/projects/${pid}/schema/owner`, { body: { owner: 'live' } })
+  assert.equal(owner.status, 200, owner.text)
+  assert.equal((await call('PUT', `/v1/projects/${pid}/schema/types/searchMeta`, { body: { name: 'searchMeta', type: 'object', fields: [{ name: 'metaDescription', type: 'string', title: 'Meta description' }] } })).status, 200)
+  assert.equal((await call('PUT', `/v1/projects/${pid}/schema/types/card`, { body: { name: 'card', type: 'document', fields: [
+    { name: 'title', type: 'string' },
+    { name: 'seo', type: 'searchMeta', title: 'SEO' },
+    { name: 'teaser', type: 'object', fields: [{ name: 'lineText', type: 'string' }] },
+  ] } })).status, 200)
+  assert.equal((await call('POST', `/p/${pid}/v1/data/mutate/production`, { body: { mutations: [{ createOrReplace: { _id: 'card1', _type: 'card', title: 'A card' } }] } })).status, 200)
+  fake.script = [
+    () => ({ calls: [{ name: 'propose_edit', args: { documentId: 'card1', set: { 'seo.metaDescription': 'A short description', 'teaser.lineText': 'Read on' }, summary: 'SEO' } }] }),
+    () => ({ text: 'Proposed.' }),
+  ]
+  const r = await ask({ message: 'Fix the SEO' }, editor)
+  const prop = of(r.events, 'proposal')[0].proposal
+  assert.deepEqual(prop.changes.map((c: any) => [c.path, c.label]), [['seo.metaDescription', 'SEO › Meta description'], ['teaser.lineText', 'Teaser › Line Text']])
+})
+
 test('proposals: edit and create are diffs until applied; apply writes the draft "via AI"; discard writes nothing', async () => {
   fake.script = [
     () => ({ calls: [{ name: 'propose_edit', args: { documentId: 'p1', set: { title: 'Pricing, explained simply' }, summary: 'Clearer title' } }] }),

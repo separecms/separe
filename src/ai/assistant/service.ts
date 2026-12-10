@@ -258,7 +258,9 @@ export interface TurnInput { ctx: Ctx; conversationId?: string | null; message: 
   /** TES-776: where the person is in the Studio (parseLocation checked it): in the context of this message, stored with it. */
   location?: AssistantLocation | null
   /** 2026-11-24: continue after the person ran or cancelled this held call (the Studio sends it once per click; no message). */
-  continueAfter?: string | null }
+  continueAfter?: string | null
+  /** TES-769: false for an eval case's turn (an admin's eval run paces its cases; the person's messages per minute stay theirs). */
+  rateLimited?: boolean }
 /** 2026-11-24: the message a continuation sends the model (stored with the conversation; the panel does not show it as the person's). */
 export const continuationText = (tool: string, id: string, ran: boolean) =>
   `[Separe] The person ${ran ? 'clicked Run on' : 'cancelled'} your call ${tool} (${id}); the outcome is above. Continue: tell the person what happened and finish what they asked. Make no other change they did not ask for.`
@@ -372,7 +374,7 @@ export class AssistantService {
         return true
       })
       if (!claimed) throw new SepareError(409, 'call_continued', 'The assistant already continued after this call', { hint: 'Send a message to go on' })
-    } else this.takeSlot(ctx.access)
+    } else if (input.rateLimited !== false) this.takeSlot(ctx.access)
     // 2026-11-24: the toolsets the conversation loaded so far (its newest load_tools step) are offered again.
     const past = conv ? this.store.messages(conv.id) : []
     let loaded = loadedOf(past)
@@ -505,6 +507,11 @@ export class AssistantService {
     const hold = (c: HoldRequest) => {
       const data = (o: unknown) => wrapData(`tool:${c.tool.name}`, JSON.stringify(o))
       if (c.write && !p.canPropose) return { content: data({ error: 'read_only', message: `${c.tool.name} changes something, and this person can only read here. Explain what to change instead.` }), summary: 'Not run: read-only', isError: true }
+      // TES-769 (a real run): a contributor asked to publish, and run_document_actions with a publish action got a card
+      // that Run refuses. The permissions Run checks (decideCall) are checked here too, so no card offers what fails.
+      const dsName = typeof c.args.dataset === 'string' && c.args.dataset ? c.args.dataset : ctx.ds.name
+      const missing = callPermissions(c.tool, c.args, { destroys: c.destroys }).filter((perm) => !can(ctx.access, perm as never, dsName))
+      if (missing.length) return { content: data({ error: 'forbidden', message: `This person cannot make this call: it needs ${missing.join(', ')}. Do not offer it. Tell them what is missing and who can do it (an editor or admin), or propose a draft change instead.` }), summary: `Not run: needs ${missing.join(', ')}`, isError: true }
       const hash = argsHash(c.args)
       const again = [...held.values()].find((h) => h.tool === c.tool.name && h.hash === hash)
       if (again) return { content: data({ status: 'waiting_for_person', call: again.view.approvalId, message: 'This exact call already waits for the person. Do not repeat it.' }), summary: 'Already waiting for your click' }
@@ -516,11 +523,15 @@ export class AssistantService {
       const a = runApprovals(this.app.admin.db).hold({ projectId: ctx.project.id, runId: run.id, agentId: agent.id, dataset: typeof c.args.dataset === 'string' ? c.args.dataset : ctx.ds.name, tool: c.tool.name, args: c.args,
         callKey: `${run.id}:s${c.seq}`, summary: `${c.tool.title ?? c.tool.name}: ${argsSummary(c.args)}`, reason: c.reason, ttlMs: HELD_CALL_TTL_MS })
       if (a.status !== 'pending' || a.tool !== c.tool.name || a.argsHash !== hash) return { content: data({ error: 'call_conflict', message: 'This call could not be held. Make it again.' }), summary: 'Not run: conflict', isError: true }
+      // TES-769 (a real run): a held dry run of a delete read "Deletes data", and the person learned only from the
+      // answer that Run would not delete. The card says it is a dry run (its danger style stays: past the floor, a
+      // tool's dry run is not trusted to change nothing).
+      const dry = c.args.dryRun === true
       const view: HeldCall = { approvalId: a.id, tool: c.tool.name, title: c.tool.title ?? c.tool.name, reason: c.reason, args: cardArgs(c.tool, c.args),
-        destructive: dangerous(c), status: 'pending', expiresAt: a.expiresAt }
+        destructive: dangerous(c), ...(dry ? { dryRun: true as const } : {}), status: 'pending', expiresAt: a.expiresAt }
       held.set(a.id, { view, hash, tool: c.tool.name })
       pending.push({ type: 'call', stepId: c.stepId, call: view })
-      return { content: data({ status: 'waiting_for_person', call: a.id, message: `Not run yet: the person sees a card for ${c.tool.name} and runs it with a click, or cancels it. Tell them what waits for their click; do not call it again and do not claim it is done.` }),
+      return { content: data({ status: 'waiting_for_person', call: a.id, message: `Not run yet: the person sees a card for ${c.tool.name} and runs it with a click, or cancels it. Tell them what waits for their click; do not call it again and do not claim it is done.${dry ? ' It is a dry run: after Run, the real change still needs another call without dryRun (another card). Unless the person asked for a check first, make the real call instead.' : ''}` }),
         summary: 'Waiting for your click', held: view }
     }
     const loop = runLoop<AssistantEvent>({

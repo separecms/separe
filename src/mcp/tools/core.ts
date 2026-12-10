@@ -3,6 +3,8 @@
 import { projectTypeLocks } from '../../content/type-lock.ts' // TES-684
 import { embargoField } from '../../content/embargo.ts' // TES-559
 import { localeList } from '../../content/i18n.ts'
+import { linkedFieldsOf } from '../../i18n/sync.ts' // TES-769
+import { isObj } from '../../lib/json.ts'
 import { altTextPolicy, metadataMode, creditFromMetadata, deliverySettings, uploadSettings, uploadLimit, type MediaSettings } from '../../media/settings.ts' // QQ
 import { imagePresets, transformSettings } from '../../media/presets.ts' // TES-543
 import type { App } from '../../server/context.ts'
@@ -247,7 +249,15 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
         insert: { type: 'object' }, ifRevisionID: { type: 'string' }, ifMatch: { type: 'object' }, strict: { type: 'boolean' }, dryRun: dry, returnDocuments: withDocs, dataset: ds }, ['id']),
       run: (a, ctx) => {
         const { id, dryRun, strict, dataset: _d, returnDocuments: _r, ...patch } = a
-        return lean(a, app.content.actions(ctx, [{ actionType: 'edit', id, patch }], { dryRun, strict: strict ?? true }))
+        const r = lean(a, app.content.actions(ctx, [{ actionType: 'edit', id, patch }], { dryRun, strict: strict ?? true }))
+        // TES-769 (a real run): an agent set the alt text of German translations; the edits succeeded, and translation
+        // sync put the source's image back. Say which fields follow the source instead of a silent success.
+        const base = String(id).replace(/^drafts\./, '')
+        const doc = (app.content.getDocuments(ctx, [`drafts.${base}`, base]).filter(Boolean) as Record<string, unknown>[])[0]
+        const paths = [...Object.keys(isObj(patch.set) ? patch.set : {}), ...Object.keys(isObj(patch.setIfMissing) ? patch.setIfMissing : {}), ...Object.keys(isObj(patch.inc) ? patch.inc : {}), ...(Array.isArray(patch.unset) ? patch.unset.map(String) : [])]
+        const linked = doc ? linkedFieldsOf(doc as never, schema.get(String(doc._type)), schema, paths) : []
+        if (!linked.length || !isObj(r)) return r
+        return { ...r, note: `Not kept: ${linked.join(', ')} ${linked.length === 1 ? 'follows' : 'follow'} the source document ${String(doc!._translationOf)} (translation sync), so the source's value replaced this change. Change the source, or unlink the field in this translation first (set_translation_sync { id, unlink: ["${linked[0]}"] }). An image's alt text in a translation comes from the asset's alt text in its language (update_assets).` }
       },
     },
     {

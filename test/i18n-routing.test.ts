@@ -300,6 +300,16 @@ test('MCP: set_translation_sync and copy_locale_values (with denial and errors)'
   assert.equal(r.isError, false, JSON.stringify(r))
   assert.deepEqual(r.structuredContent.unlinked, [])
   assert.equal((await doc('drafts.mug--sk')).price, 20) // relinked: the source value comes back on save
+  // TES-769: edit_document on a linked field of a translation says the source's value replaced it (not a silent success).
+  r = await rpc('edit_document', { id: 'mug--sk', set: { price: 50, title: 'Hrnček' } })
+  assert.equal(r.isError, false, JSON.stringify(r))
+  assert.match(r.structuredContent.note, /^Not kept: price follows the source document mug \(translation sync\)/)
+  assert.equal((await doc('drafts.mug--sk')).price, 20)
+  r = await rpc('edit_document', { id: 'mug--sk', set: { title: 'Hrnček' } })
+  assert.equal(r.structuredContent.note, undefined, 'a translated field: no note')
+  r = await rpc('edit_document', { id: 'mug', set: { price: 21 } })
+  assert.equal(r.structuredContent.note, undefined, 'the source itself: no note')
+  await actions([{ actionType: 'sanity.action.document.discard', draftId: 'mug' }])
   const err = (x: any) => JSON.parse(x.content[0].text).error.code
   r = await rpc('set_translation_sync', { id: 'mug', unlink: ['price'] })
   assert.equal(err(r), 'not_a_translation')

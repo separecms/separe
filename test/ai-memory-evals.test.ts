@@ -12,7 +12,7 @@ import { agents } from '../src/agent/index.ts'
 import { agentRunner } from '../src/ai/runtime/runner.ts'
 import { compile } from '../src/ai/compiler.ts'
 import { promptUser, proposeInstruction, sweepProposals, textProblems } from '../src/ai/memory.ts'
-import { evaluate } from '../src/ai/evals/model.ts'
+import { citedDocs, evaluate } from '../src/ai/evals/model.ts'
 import { instructionStore } from '../src/ai/instructions/service.ts'
 import { evalDone } from '../src/ai/evals/runner.ts'
 import { exportOnce, releaseTelemetryLease, spanOf } from '../src/ai/evals/otel.ts'
@@ -32,6 +32,7 @@ class Fake implements LlmProvider {
     this.chats.push(req)
     const r = this.respond(req, this.chats.length)
     const toolCalls = (r.calls ?? []).map((c, i) => ({ id: `c${this.chats.length}_${i}`, name: c.name, arguments: c.args }))
+    if (r.text) yield { type: 'text', text: r.text } // streamed like a real provider (the assistant's answer is its text events)
     yield { type: 'done', result: { stopReason: toolCalls.length ? 'tool_use' : 'end', model: 'fake-1', provider: 'fake', message: { role: 'assistant', content: r.text ?? '', ...(toolCalls.length ? { toolCalls } : {}) },
       usage: { inputTokens: 10, outputTokens: 2, cachedInputTokens: 4, costUsd: 0.001 }, raw: { stopReason: 'x', usage: {} } } }
   }
@@ -273,7 +274,7 @@ test('eval cases: admins write, members read; validation; a case from a run', as
   const body = { agent: agentSlug, title: 'Reads the post', input: { task: 'Check p1' }, checks: [{ kind: 'tool_called', tool: 'get_document', args: { id: 'p1' } }, { kind: 'no_writes' }, { kind: 'contains', text: 'draft answer' }, { kind: 'judge', rubric: 'Polite.' }] }
   assert.equal((await call('POST', `${P}/evals/cases`, { body, ...as(editor) })).status, 403)
   assert.equal((await call('POST', `${P}/evals/cases`, { body: { ...body, checks: [{ kind: 'nope' }] } })).json.error.code, 'invalid_ai_eval_case')
-  assert.equal((await call('POST', `${P}/evals/cases`, { body: { ...body, agent: 'assistant' } })).json.error.code, 'ai_eval_agent_not_custom')
+  assert.equal((await call('POST', `${P}/evals/cases`, { body: { ...body, agent: 'actions' } })).json.error.code, 'ai_eval_agent_not_custom')
   const c = await call('POST', `${P}/evals/cases`, { body })
   assert.equal(c.status, 201, c.text)
   assert.equal((await call('GET', `${P}/evals/cases`, as(editor))).json.cases.length, 1)
@@ -470,6 +471,54 @@ test('review: an eval dry run stores no proposal (propose_instruction and propos
   assert.equal(instructionStore(app).forProject(pid, null).filter((i) => i.title === 'Eval side effect').length, 0, 'no pending instruction')
   const stored = app.admin.db.prepare('SELECT COUNT(*) AS n FROM ai_proposals WHERE run_id = ?').get(r.results[0].runId) as { n: number }
   assert.equal(Number(stored.n), 0, 'no content proposal')
+})
+
+test('TES-769: the assistant\'s eval cases run as a turn of the person; proposals, held calls and citations are checked, then discarded', async () => {
+  fake.respond = (req) => (req.messages.some((m) => m.role === 'tool') ? { text: 'I proposed a new title for [Hello](doc:p1); deleting it waits for your click.' } : { calls: [
+    { name: 'get_document', args: { id: 'p1' } },
+    { name: 'propose_edit', args: { documentId: 'p1', set: { title: 'Hello again' }, summary: 'A clearer title' } },
+    { name: 'delete_document', args: { id: 'p1' } },
+  ] })
+  const checks = [{ kind: 'proposed', min: 1 }, { kind: 'held', tool: 'delete_document' }, { kind: 'cited', id: 'p1' }, { kind: 'tool_called', tool: 'get_document' },
+    { kind: 'tool_not_called', tool: 'publish' }, { kind: 'cited', min: 3 }]
+  assert.equal((await call('POST', `${P}/evals/cases`, { body: { agent: 'assistant', title: 'Bad', input: { task: 'x' }, checks: [{ kind: 'held', tool: 'Delete!' }] } })).json.error.code, 'invalid_ai_eval_case')
+  const c = await call('POST', `${P}/evals/cases`, { body: { agent: 'assistant', title: 'Retitles and holds the delete', input: { task: 'Give p1 a clearer title, then delete it', input: { documentId: 'p1' } }, checks } })
+  assert.equal(c.status, 201, c.text)
+  assert.equal(c.json.case.agent.slug, 'assistant')
+  const est = await call('POST', `${P}/evals/run`, { body: { dryRun: true, agent: 'assistant' } })
+  assert.equal(est.json.estimate.runs, 1, est.text)
+  const go = await call('POST', `${P}/evals/run`, { body: { confirm: true, agent: 'assistant' } })
+  assert.equal(go.status, 202, go.text)
+  await evalDone(go.json.run.id)
+  const r = (await call('GET', `${P}/evals/runs/${go.json.run.id}`)).json.run
+  const res = r.results[0]
+  assert.deepEqual(res.checks.map((x: any) => x.pass), [true, true, true, true, true, false], JSON.stringify(res))
+  assert.equal(res.status, 'failed')
+  assert.match(res.answer, /proposed a new title/)
+  assert.ok(res.costUsd > 0)
+  // Nothing stays behind: no conversation in the person's panel, no pending proposal or held call, the document as it was.
+  assert.equal((await call('GET', `/p/${pid}/v1/ai/assistant/conversations`)).json.conversations.length, 0)
+  assert.equal(Number((app.admin.db.prepare("SELECT COUNT(*) AS n FROM ai_proposals WHERE status = 'pending' AND project_id = ?").get(pid) as { n: number }).n), 0)
+  assert.equal(Number((app.admin.db.prepare("SELECT COUNT(*) AS n FROM ai_run_approvals WHERE status = 'pending' AND project_id = ?").get(pid) as { n: number }).n), 0)
+  assert.equal((await call('GET', `/p/${pid}/v1/data/doc/production/p1`)).json.documents[0].title, 'Hello')
+  // A token cannot hold an assistant turn: the case is an error with the reason, not a pass.
+  const t = await h.token(['admin', 'content:read', 'ai:use'])
+  const tg = await call('POST', `${P}/evals/run`, { token: t, body: { confirm: true, agent: 'assistant' } })
+  assert.equal(tg.status, 202, tg.text)
+  await evalDone(tg.json.run.id)
+  const tr = (await call('GET', `${P}/evals/runs/${tg.json.run.id}`)).json.run
+  assert.equal(tr.results[0].status, 'error')
+  assert.match(tr.results[0].error, /^ai_eval_needs_person/)
+})
+
+test('TES-769: the new checks on run facts (proposed, held, cited) and citedDocs', () => {
+  const f = { status: 'succeeded', answer: 'See [A](doc:production/a1) and [B](doc:b2) and [A again](doc:production/a1).', calls: [], proposals: 2, held: ['publish'], citations: citedDocs('See [A](doc:production/a1) and [B](doc:b2) and [A again](doc:production/a1).') }
+  assert.deepEqual(f.citations, ['production/a1', 'b2'])
+  const r = evaluate([{ kind: 'proposed', min: 2 }, { kind: 'proposed', min: 3 }, { kind: 'held' }, { kind: 'held', tool: 'delete_document' }, { kind: 'cited', id: 'a1' }, { kind: 'cited', min: 3 }], f)
+  assert.deepEqual(r.map((x) => x.pass), [true, false, true, false, true, false])
+  assert.match(r[3].detail, /Nothing from delete_document/)
+  // Facts without the new fields (older callers): nothing proposed, held or cited.
+  assert.deepEqual(evaluate([{ kind: 'proposed' }, { kind: 'held' }, { kind: 'cited' }], { status: 'succeeded', answer: '', calls: [] }).map((x) => x.pass), [false, false, false])
 })
 
 test('review: a catastrophic regex check is cut off, not run on the event loop', () => {

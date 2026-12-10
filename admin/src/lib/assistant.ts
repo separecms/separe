@@ -25,6 +25,8 @@ export interface HeldCall {
   approvalId: string; tool: string; title: string; reason: string
   args: { name: string; value: string }[]
   destructive: boolean
+  /** TES-769: a dry run; the change itself needs another call (another card). */
+  dryRun?: true
   status: 'pending' | 'ran' | 'failed' | 'cancelled' | 'expired'
   expiresAt: string
   result?: string
