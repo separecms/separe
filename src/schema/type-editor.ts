@@ -15,7 +15,6 @@ import { REFERENCE_MAX_DEFAULT } from '../../sdk/forms.js' // TES-686: a form's 
 import { authorshipCandidates, automaticAuthorship, checkBylineOption, type AuthorshipKind } from './byline.ts' // TES-688: Studio-safe, the server's own resolution
 import type { TypeDef } from './types.ts'
 import { diffType } from './diff-type.ts' // TES-758: Studio-safe, the save review's own rules
-import { featuredImageField } from './featured.ts' // TES-758: Studio-safe (a type import of ./fields)
 
 export { camelName, titleFromName }
 
@@ -376,7 +375,15 @@ export function nameFromTitle(list: readonly Json[], self: string, title: string
 export function changeCount(saved: Json | null, now: Json): number {
   if (!saved) return 0
   const typed = (t: Json) => ({ ...t, fields: Array.isArray(t.fields) ? t.fields : [] }) as unknown as TypeDef
-  return diffType(typed(saved), typed(now), [], { featuredImageField: (t) => featuredImageField(t), correctionsField: (t) => correctionsLogOf(t as unknown as Json) }).length
+  return diffType(typed(saved), typed(now), [], { featuredImageField: (t) => featuredFieldOf(t as unknown as Json), correctionsField: (t) => correctionsLogOf(t as unknown as Json) }).length
+}
+
+/** The featured image's field (the built-in one is `featuredImage`), or null: ./featured.ts in words the Studio can import. */
+const featuredFieldOf = (t: Json): string | null => {
+  const c = featuredOf(t).choice
+  if (c === 'none') return null
+  if (c === 'builtin') return 'featuredImage'
+  return (Array.isArray(t.fields) ? (t.fields as Json[]) : []).some((f) => f.name === c && f.type === 'image') ? c : null
 }
 
 const change = (d: Draft, fn: (next: Draft) => void): Draft => { const next = clone(d); fn(next); return next }

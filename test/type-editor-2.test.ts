@@ -449,6 +449,7 @@ test('changeCount: the builder counts the changes the save review lists', async 
   const saved: Json = { name: 'article', type: 'document', title: 'Article', fields: [
     { name: 'title', type: 'string', title: 'Title' },
     { name: 'body', type: 'text', title: 'Body' },
+    { name: 'cover', type: 'image', title: 'Cover' },
     { name: 'tags', type: 'array', of: [{ type: 'string' }], options: { layout: 'tags' } },
     { name: 'steps', type: 'array', title: 'Steps', of: [{ type: 'object', name: 'item', title: 'Item', fields: [{ name: 'title', type: 'string', title: 'Title' }] }] },
   ] }
@@ -459,12 +460,12 @@ test('changeCount: the builder counts the changes the save review lists', async 
   assert.equal(same(base, 'nothing changed'), 0)
   // One field with a new title and a required rule: two changes in the review, and two in the bar (it counted one field).
   assert.equal(same(updateField(base, key('body'), { title: 'Text', validation: { required: true } }), 'title and rule of one field'), 2)
-  same(updateField(base, base.def.fields[3].of![0].fields![0]._k, { title: 'Step' }), 'a field inside a list item')
+  same(updateField(base, base.def.fields[4].of![0].fields![0]._k, { title: 'Step' }), 'a field inside a list item')
   same(removeField(base, key('tags')), 'a removed field')
   same(addField(base, null, newField(PALETTE.find((k) => k.id === 'tags')!, base.def.fields, contextOf([], 'article'))), 'a new field')
   same(reorderField(base, key('body'), 0), 'another order')
   same(updateType(base, { title: 'Story', description: 'Long reads' }), 'two settings of the type')
-  same(updateType(base, featuredPatch(saved, { choice: 'title' })), 'a featured image option')
+  assert.equal(same(updateType(base, featuredPatch(saved, { choice: 'cover' })), 'a featured image field'), 1)
 
   // A new field's title gives a name that is free in its own list (never another field's).
   const list = base.def.fields
@@ -472,5 +473,5 @@ test('changeCount: the builder counts the changes the save review lists', async 
   assert.equal(nameFromTitle(list, key('tags'), 'Tags'), 'tags', 'the field keeps its own name')
   assert.equal(nameFromTitle(list, 'new', 'Body text'), 'bodyText')
   assert.equal(nameFromTitle(list, 'new', '  '), undefined)
-  assert.equal(nameFromTitle(base.def.fields[3].of![0].fields!, 'new', 'Title'), 'title2', 'within its parent list')
+  assert.equal(nameFromTitle(base.def.fields[4].of![0].fields!, 'new', 'Title'), 'title2', 'within its parent list')
 })
