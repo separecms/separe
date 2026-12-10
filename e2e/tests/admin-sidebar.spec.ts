@@ -17,7 +17,7 @@ test('the groups and their sections, in order; a link opens its section and mark
   // People: Users (and Organizations on servers with organizations) · Monitoring · Platform · Security · Services.
   await expect(nav.getByTestId('admin-nav-group-monitoring').getByRole('link')).toHaveText(['Activity', 'Health', 'Database', 'Storage', 'Analytics']) // 2026-11-16: Database; Storage
   await expect(nav.getByTestId('admin-nav-group-platform').getByRole('link')).toHaveText(['Site address', /^Updates/, 'Modules & plugins']) // Updates may carry the update dot; TES-396: Site address
-  await expect(nav.getByTestId('admin-nav-group-security').getByRole('link')).toHaveText(['Firewall', 'Sign-in methods', 'Sessions', 'Tokens', 'Approvals', 'Client details', 'Search engines']) // TES-694: Approvals; TES-700: Client details; TES-765: Search engines (every module is on in e2e); TES-429: Sessions; TES-475: Tokens; TES-537: Sign-in methods
+  await expect(nav.getByTestId('admin-nav-group-security').getByRole('link')).toHaveText(['Sign-ins', 'Live traffic', 'Firewall', 'Sign-in methods', 'Sessions', 'Tokens', 'Approvals', 'Client details', 'Search engines']) // TES-694: Approvals; TES-700: Client details; TES-765: Search engines (every module is on in e2e); TES-429: Sessions; TES-475: Tokens; TES-537: Sign-in methods
   await expect(nav.getByTestId('admin-nav-group-services').getByRole('link')).toHaveText(['Email', 'Address search', 'AI', 'Backups']) // TES-430: Backups while its module is on (the e2e server has every module); TES-655: Address search
   await expect(nav.getByTestId('admin-nav-group-plugin-settings')).toHaveCount(0)
   await expect(nav.getByTestId('admin-nav-plugins')).toHaveCount(0) // one entry: Modules & plugins

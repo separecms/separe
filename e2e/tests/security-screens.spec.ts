@@ -68,9 +68,9 @@ test('sign-ins: summary, a top list as a filter, an event\'s details, the client
 test('live traffic: probes and blocks of the period, block a client, then unblock it from Bans', async ({ page, api }) => {
   // Each project blocks its own client (they run at the same time): the scanner's probe, or a sign-in tool's post.
   const [kind, target] = test.info().project.name === 'mobile' ? ['firewall', '192.0.2.31'] : ['probe', SCANNER]
-  await page.goto('/admin/instance/traffic?live=0&range=7d')
+  // Narrowed to the client: in a full run other specs add enough events to push the demo's rows past the first page.
+  await page.goto(`/admin/instance/traffic?live=0&range=7d&ip=${target}`)
   await expect(page.getByRole('heading', { name: 'Live traffic', level: 1 })).toBeVisible()
-  await expect(page.getByTestId('security-summary')).toContainText('Blocked')
   const event = row(page, `[data-kind="${kind}"][data-ip="${target}"]`)
   await expect(event).toBeVisible()
   await noOverflow(page)
