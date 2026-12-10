@@ -45,6 +45,30 @@ test('Server admin › Updates: newer releases, the security flag, highlights, t
   await expect(rows.first()).toBeVisible()
 })
 
+// TES-775: a Docker server by the install script, with the host command and without it (intercepted: the e2e server is a
+// checkout, not a container).
+test('Server admin › Updates: an install by the script shows sudo separe-server upgrade, or the curl line until the host command exists', async ({ page }) => {
+  const r = { enabled: true, status: 'ok', current: v.current, source: 'x', reason: null, message: 'x', checkedAt: new Date().toISOString(), nextCheckAt: null, latest: v.minor, updateAvailable: true, versions: [], summary: { security: false, highlights: [] }, notes: 'none', currentDeprecated: null, releaseNotesUrl: null }
+  let install: Record<string, unknown> = { method: 'docker', dir: '/srv/separe', installer: 'server', hostCommand: 'separe-server', steps: [`sudo separe-server upgrade --version v${v.minor}`, 'sudo separe-server doctor'] }
+  await page.route((u) => u.pathname === '/v1/instance/updates', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...r, install }) }))
+  await page.goto('/admin/instance/updates')
+  const card = page.locator('section').filter({ has: page.getByRole('heading', { name: 'How to upgrade' }) })
+  await expect(card).toContainText('Host command: sudo separe-server upgrade runs the install script for this server')
+  await expect(card.locator('pre')).toContainText(`sudo separe-server upgrade --version v${v.minor}`)
+  await expect(card).toContainText('On the server (/srv/separe)')
+  await expect(page.getByTestId('updates-host-command')).toHaveCount(0)
+  await expect(page.getByTestId('updates-install-folder')).toHaveCount(0)
+  await expect(card.getByRole('link', { name: 'Upgrading guide' })).toHaveAttribute('href', /install-script#upgrade$/)
+  await noOverflow(page)
+  // Without the host command (yet): the script's curl line, and what installs the command.
+  install = { method: 'docker', dir: null, installer: 'server', hostCommand: null, steps: [`curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --version v${v.minor}`, 'cd <your install folder> && sudo docker compose exec separe separe-server doctor'] }
+  await page.reload()
+  await expect(card.locator('pre')).toContainText('curl -fsSL https://separe.dev/install.sh')
+  await expect(page.getByTestId('updates-host-command')).toContainText('installs the host command separe-server')
+  await expect(page.getByTestId('updates-install-folder')).toContainText('/opt/separe')
+  await noOverflow(page)
+})
+
 test('Server admin › Updates: off, no update source, up to date, error and loading states', async ({ page }) => {
   const base = { enabled: true, current: v.current, source: 'x', reason: null, checkedAt: new Date().toISOString(), nextCheckAt: null, latest: null, updateAvailable: false, versions: [], summary: null, notes: 'none', currentDeprecated: null, releaseNotesUrl: null, install: { method: 'npm', dir: '/opt/separe', steps: [] } }
   let reply: { status: number; body: unknown; delay?: number } = { status: 200, body: { ...base, enabled: false, status: 'off', message: 'The update check is off (SEPARE_UPDATE_CHECK=0).', checkedAt: null } }

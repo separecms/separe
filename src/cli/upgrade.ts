@@ -25,7 +25,7 @@ import { str } from '../../sdk/cli/args.ts'
 import { compareVersions, changeKind, normalizeVersion } from '../lib/semver.ts'
 import { entryTitle, notesSpan, parseChangelog, summarizeNotes } from '../updates/notes.ts'
 import { checkForUpdates, releaseUrl, type UpdateCheck } from '../updates/check.ts'
-import { detectInstall, upgradeSteps, type InstallMethod } from '../updates/install.ts'
+import { detectInstall, hostCommandLine, upgradeSteps, type InstallInfo, type InstallMethod } from '../updates/install.ts'
 import { readTar, maybeGunzip } from '../dataops/tar.ts'
 import { openSecret } from '../lib/secrets.ts'
 import { settingFromRows } from '../store/settings.ts'
@@ -60,6 +60,8 @@ export interface UpgradePlan {
   /** False for Docker, git and unknown installs: the steps are printed, nothing is changed. */
   modifies: boolean
   dir: string | null
+  /** TES-775: a Docker install by the install script ('server' or 'local'): its steps run on the host, not in this container. */
+  installer?: 'server' | 'local'
   current: string
   target: string | null
   /** What `npm install` gets: package specs or absolute tarball paths. */
@@ -229,7 +231,7 @@ export interface PlanOptions {
   now?: () => number
   config?: Config
   /** The running code's install (tests pass a fake one). */
-  install?: { method: InstallMethod; dir: string | null }
+  install?: Pick<InstallInfo, 'method' | 'dir' | 'installer' | 'local' | 'hostCommand'>
 }
 
 /** What `upgrade` (or `upgrade --rollback`) would do. Reads only; never changes anything. */
@@ -247,10 +249,14 @@ export async function planUpgrade(opts: PlanOptions = {}): Promise<UpgradePlan> 
   const restartStep = opts.restart ? `Restart: systemctl restart ${opts.restart}` : 'Restart the server yourself (e.g. sudo systemctl restart separe); migrations run when it starts'
 
   if (opts.rollback) {
+    if (install.method !== 'npm') {
+      // TES-775: an install by the script rolls back with the script, on the host (this container keeps no upgrade record).
+      const host = hostCommandLine(install, 'upgrade --rollback')
+      throw new CliError(`--rollback works on npm installs; this one is ${install.method}`, { code: 'upgrade_not_npm', hint: host ? `On the host: ${host} (docs/self-hosting/install-script.md#roll-back-an-upgrade)` : 'Docker: start the previous image (SEPARE_IMAGE=separe:previous) with the backup restored, see docs/self-hosting/deployment.md#upgrading-and-rolling-back' })
+    }
     const state = readState(config)
     if (!state) throw new CliError('Nothing to roll back: no upgrade was recorded on this server', { code: 'upgrade_no_rollback', hint: `separe upgrade keeps its record in ${stateFile(config)}` })
     if (state.rolledBack) throw new CliError(`The upgrade to ${state.to} was already rolled back (${state.rolledBack})`, { code: 'upgrade_no_rollback', hint: 'Upgrade again first; a rollback undoes only the last upgrade' })
-    if (install.method !== 'npm') throw new CliError(`--rollback works on npm installs; this one is ${install.method}`, { code: 'upgrade_not_npm', hint: 'Docker: start the previous image (SEPARE_IMAGE=separe:previous) with the backup restored, see docs/self-hosting/deployment.md#upgrading-and-rolling-back' })
     const spec = opts.to ? await installSpec(resolve(cwd, opts.to), opts.to) : null
     const target = spec?.version ?? state.from
     const backupPath = state.backup.path
@@ -310,7 +316,8 @@ export async function planUpgrade(opts: PlanOptions = {}): Promise<UpgradePlan> 
   const base = { action: 'upgrade' as const, current, target, kind: changeKind(current, target ?? current), upToDate, notes, database: planDb }
   const summary = migrationSummary(planDb)
   if (install.method !== 'npm') {
-    return { ...base, method: install.method, modifies: false, dir: install.dir, install: [], backup: { kind: 'none', path: null }, steps: upToDate ? [] : upgradeSteps(install, target!, config) }
+    const installer = install.method === 'docker' && install.installer ? (install.local ? 'local' as const : 'server' as const) : undefined
+    return { ...base, method: install.method, modifies: false, dir: install.dir, ...(installer ? { installer } : {}), install: [], backup: { kind: 'none', path: null }, steps: upToDate ? [] : upgradeSteps(install, target!, config) }
   }
   return {
     ...base, method: 'npm', modifies: !upToDate, dir: install.dir, install: installArgs, backup,
@@ -503,7 +510,7 @@ export async function runUpgrade(plan: UpgradePlan, opts: { config: Config; rest
 
 // ------------------------------------------------------------------------------------------------ output
 
-function render(plan: UpgradePlan, dryRun: boolean): string {
+export function renderPlan(plan: UpgradePlan, dryRun: boolean): string {
   const lines: string[] = []
   if (plan.action === 'rollback') {
     lines.push(`Rollback: ${PKG} ${plan.current} → ${plan.target} in ${plan.dir}`, '', '  This is destructive: the database goes back to the copy made before the upgrade, and every change since then', '  (content, users, tokens, settings) is lost.', '')
@@ -521,6 +528,12 @@ function render(plan: UpgradePlan, dryRun: boolean): string {
     if (plan.notes.url) lines.push(`  Notes: ${plan.notes.url}`)
     if (plan.notes.security) lines.push('', '  The span has security fixes: upgrade soon.')
     lines.push('')
+  }
+  if (!plan.modifies && plan.action === 'upgrade' && plan.installer) {
+    // TES-775: inside the container of an install by the script; the script upgrades it from the host.
+    lines.push(`This Separe runs in a container that the install script installed: upgrade it on the ${plan.installer === 'local' ? 'computer' : 'server'}, outside the container (docs/self-hosting/install-script.md#upgrade):`, '')
+    for (const s of plan.steps) lines.push(`  ${s}`)
+    return lines.join('\n')
   }
   if (!plan.modifies && plan.action === 'upgrade') {
     lines.push(`This is a ${plan.method === 'unknown' ? 'installation of an unknown kind' : plan.method === 'git' ? 'git checkout' : 'Docker image'}: separe upgrade does not modify it. The steps (docs/self-hosting/deployment.md#upgrading):`, '')
@@ -553,7 +566,7 @@ export async function upgradeCli(argv: string[]): Promise<number> {
   try {
     const config = loadConfig()
     const plan = await planUpgrade({ to: str(v.to), dir: str(v.dir), rollback: !!v.rollback, restart: str(v.restart), config })
-    const text = render(plan, dryRun)
+    const text = renderPlan(plan, dryRun)
     if (dryRun || plan.upToDate || !plan.modifies) {
       if (json) console.log(JSON.stringify({ ok: true, dryRun, upgraded: false, plan }, null, 2))
       else console.log(text)

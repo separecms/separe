@@ -53,6 +53,9 @@ const CODES = new Set(SRC.flatMap(({ text }) => [...text.matchAll(/'([a-z][a-z0-
 /** Every `--flag` any CLI module declares to parseArgs. */
 const cliSources = [join(ROOT, 'src/cli.ts'), ...['src/cli', 'sdk/cli'].flatMap((d) => readdirSync(join(ROOT, d)).filter((f) => f.endsWith('.ts')).map((f) => join(ROOT, d, f)))].map((f) => readFileSync(f, 'utf8'))
 const FLAGS = new Set(cliSources.flatMap((t) => [...t.matchAll(/'?([a-z][a-z-]*)'?:\s*\{\s*type:\s*'(?:string|boolean)'/g)].map((m) => m[1])))
+/** The flags of the host command's `upgrade` (scripts/install.sh, host_command_script), read from its `case` patterns. */
+const HOST_UPGRADE_FLAGS = new Set(((/^upgrade\(\) \{\n[\s\S]*?^\}$/m.exec(readFileSync(join(ROOT, 'scripts/install.sh'), 'utf8'))?.[0] ?? '').match(/^\s+-[^\s()]*(?: \| -[^\s()]*)*\)/gm) ?? [])
+  .flatMap((pattern) => [...pattern.matchAll(/--([a-z][a-z-]*)/g)].map((m) => m[1])))
 
 /** Inline code spans and fenced code lines of a Markdown body. */
 function codeOf(md: string): { inline: string[]; lines: string[] } {
@@ -197,9 +200,11 @@ test('skills: every separe CLI command, subcommand and flag exists', () => {
         const args = m[2].trim().split(/\s+/).filter(Boolean)
         const sub = args[0]
         if (cmd.subcommands && sub && /^[a-z]/.test(sub) && !cmd.subcommands.includes(sub)) problems.push(`${s.name}: unknown subcommand "separe ${m[1]} ${sub}"`)
+        // TES-775: `sudo separe-server upgrade` on a Docker server is the install script's host command, with its own flags.
+        const host = m[1] === 'upgrade' && /(?:^|[\s`(])sudo separe-server upgrade\b/.test(line)
         for (const a of args) {
           const f = /^--([a-z][a-z-]*)/.exec(a)
-          if (f && !FLAGS.has(f[1])) problems.push(`${s.name}: unknown flag --${f[1]} in "${raw.trim()}"`)
+          if (f && !FLAGS.has(f[1]) && !(host && HOST_UPGRADE_FLAGS.has(f[1]))) problems.push(`${s.name}: unknown flag --${f[1]} in "${raw.trim()}"`)
         }
       }
     }

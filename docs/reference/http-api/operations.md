@@ -155,6 +155,7 @@ Agents reach both routes with [`call_api`](../mcp-tools/call-api.md#call_api-and
   - `install.steps` are the shell commands that upgrade this installation to `latest`. The server never runs them. The list is empty while no newer release exists.
   - `install.dir` is the npm install or the git checkout. In Docker it is the folder on the host from `SEPARE_INSTALL_DIR`, which the [install script](../../self-hosting/install-script.md#upgrade) writes into `.env`. Without it, `install.dir` is `null` and the steps say `cd <your install folder>`: the container does not know the folder.
   - `install.installer` is `server` or `local` for an install by the [install script](../../self-hosting/install-script.md#upgrade), by `SEPARE_SERVER_IPS` or `SEPARE_INSTALLER=local` in `.env`; `null` for any other install.
+  - `install.hostCommand` is `separe-server` when the install script put its [host command](../../self-hosting/install-script.md#the-host-command) on the server (`SEPARE_HOST_COMMAND` in `.env`), else `null`. The steps are then `sudo separe-server upgrade --version v<latest>` and `sudo separe-server doctor`. Without it, an install by the script gets the script's `curl` line, with `--dir` when `install.dir` is known.
   - `401` without a session. `403 forbidden` for users who are not instance admins.
 
 ### File moves

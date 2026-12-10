@@ -25,6 +25,9 @@ const METHOD: Record<InstanceUpdates['install']['method'], string> = {
 }
 /** TES-750: an install by the install script upgrades by running the script again. */
 const INSTALLER = 'Install script: run it again. It backs up the data first and keeps the previous image for a rollback'
+/** TES-775: the host command the script installed runs the script for this install. */
+const HOST_COMMAND = (cmd: string) => `Host command: sudo ${cmd} upgrade runs the install script for this server. It backs up the data first and keeps the previous image; sudo ${cmd} upgrade --rollback goes back`
+const code = 'font-mono text-xs'
 
 function SecurityFlag({ security }: { security?: boolean | number }) {
   return security ? <Badge variant="destructive" className="gap-1" data-testid="flag-security"><ShieldAlert />Security fixes</Badge> : null
@@ -101,17 +104,22 @@ export function UpdatesPanel() {
                     {r.notes === 'unavailable' && <p>The release notes could not be read here; open them on GitHub.</p>}
                   </AlertDescription>
                 </Alert>
-                <SectionCard title="How to upgrade" description={r.install.installer ? INSTALLER : METHOD[r.install.method]}>
+                <SectionCard title="How to upgrade" description={r.install.hostCommand ? HOST_COMMAND(r.install.hostCommand) : r.install.installer ? INSTALLER : METHOD[r.install.method]}>
                   <div className="space-y-3">
                     <CodeBlock lang="bash" code={r.install.steps.join('\n')} label={`${r.install.installer === 'local' ? 'On this computer' : 'On the server'}${r.install.dir ? ` (${r.install.dir})` : ''}`} />
-                    {r.install.installer && !r.install.dir && (
+                    {r.install.steps.some((s) => s.includes('<your install folder>')) && (
                       <p className="text-sm text-muted-foreground" data-testid="updates-install-folder">
-                        Replace <code className="font-mono text-xs">&lt;your install folder&gt;</code> with the folder of this install: <code className="font-mono text-xs break-all">{r.install.installer === 'local' ? '~/separe' : '/opt/separe'}</code> unless <code className="font-mono text-xs">--dir</code> chose another. The next upgrade by the install script writes it into <code className="font-mono text-xs">.env</code> as <code className="font-mono text-xs">SEPARE_INSTALL_DIR</code>, and this page then shows it.
+                        Replace <code className={code}>&lt;your install folder&gt;</code> with the folder of this install: <code className={cn(code, 'break-all')}>{r.install.installer === 'local' ? '~/separe' : '/opt/separe'}</code> unless <code className={code}>--dir</code> chose another (then add <code className={code}>--dir</code> with it to the first line too). The next upgrade by the install script writes it into <code className={code}>.env</code> as <code className={code}>SEPARE_INSTALL_DIR</code>, and this page then shows it.
+                      </p>
+                    )}
+                    {r.install.installer === 'server' && !r.install.hostCommand && (
+                      <p className="text-sm text-muted-foreground" data-testid="updates-host-command">
+                        The next upgrade with the install script also installs the host command <code className={code}>separe-server</code> (or says why it cannot), and this page then shows <code className={code}>sudo separe-server upgrade</code>.
                       </p>
                     )}
                     <p className="text-sm text-muted-foreground">
                       The Studio does not upgrade the server: a web process must not be able to rewrite its own code. Run the steps on the host.{' '}
-                      <Link to="/help/self-hosting/deployment#upgrading" className="underline underline-offset-2 hover:text-foreground">Upgrading guide</Link>
+                      <Link to={r.install.installer ? '/help/self-hosting/install-script#upgrade' : '/help/self-hosting/deployment#upgrading'} className="underline underline-offset-2 hover:text-foreground">Upgrading guide</Link>
                     </p>
                   </div>
                 </SectionCard>

@@ -73,7 +73,12 @@ Options:
   --dry-run             Print the checks and the plan; change nothing
   --uninstall           Stop and remove Separe; keep the data, the certificates and .env (run again to reinstall)
   --purge               Remove Separe and delete its data, certificates, backups and .env
+  --rollback            Undo the last upgrade: restore the backup it made and start the previous image
   -h, --help            Show this help
+
+On a server the installer also installs the host command /usr/local/bin/separe-server (unless another separe-server,
+such as the npm package's, is there): sudo separe-server upgrade [--version vX.Y.Z] [--dry-run] [--rollback] runs
+this installer for the install, and every other command runs in the container (sudo separe-server doctor).
 
 Environment:
   SEPARE_INSTALL_REPO   Clone releases from this repository URL (a fork or a mirror) instead of
@@ -150,6 +155,10 @@ init_settings() {
   # The Compose project and the image: Compose reads COMPOSE_PROJECT_NAME and SEPARE_IMAGE from the environment
   # first, then from .env; the installer uses the same names for its own docker commands.
   PROJECT="separe" IMAGE="separe:local" PREVIOUS_IMAGE="separe:previous"
+  # TES-775: the host command of a server install (see host_command_script). The marker line tells the installer's own
+  # file from another separe-server, such as the npm package's, which it never replaces.
+  HOST_COMMAND_NAME="separe-server" HOST_COMMAND_FILE="/usr/local/bin/separe-server" HOST_COMMAND_MARKER="# separe-install: host command"
+  HOST_COMMAND_STATE="" HOST_COMMAND_WHY="" HOST_COMMAND_CREATED=0 INSTALLER_URL="$SITE/install.sh"
   export HOME="${HOME:-/root}" # cloud-init runs runcmd without HOME; the Docker CLI keeps its config there
   export DEBIAN_FRONTEND=noninteractive
 }
@@ -316,8 +325,9 @@ parse_args() {
       --require-https) REQUIRE_HTTPS=1 ;;
       --staging) STAGING_CA=1 ;;
       --json) JSON=1 ;;
-      --uninstall) [[ $ACTION == install ]] || usage_error "Use --uninstall or --purge, not both."; ACTION="uninstall" ;;
-      --purge) [[ $ACTION == install ]] || usage_error "Use --uninstall or --purge, not both."; ACTION="purge" ;;
+      --uninstall | --purge | --rollback)
+        [[ $ACTION == install ]] || usage_error "Use one of --uninstall, --purge and --rollback, not two."
+        ACTION="${arg#--}" ;;
       -y | --yes) ASSUME_YES=1 ;;
       --dry-run) DRY_RUN=1 ;;
       -h | --help) usage; exit 0 ;;
@@ -1752,36 +1762,237 @@ install_dir_ok() { [[ "$INSTALL_DIR" != *"'"* && "$INSTALL_DIR" != *$'\n'* && "$
 install_dir_line() { printf "SEPARE_INSTALL_DIR='%s'" "$INSTALL_DIR"; }
 install_dir_comment() { printf '%s' "# The folder of this install on the host (Server admin › Updates shows it in the upgrade command; upgrades keep it current)."; }
 # record_install_dir <.env>: on an upgrade, add SEPARE_INSTALL_DIR to a .env without it, or correct it when the install
-# moved. Prints what it did; nothing else in the file changes, and the file keeps its owner and mode.
+# moved.
 record_install_dir() {
-  local env="$1" cur tmp
   install_dir_ok || return 0
-  cur="$(env_get SEPARE_INSTALL_DIR "$env")"
-  [[ "$cur" != "$INSTALL_DIR" ]] || return 0
+  env_line_set "$1" SEPARE_INSTALL_DIR "$INSTALL_DIR" "$(install_dir_line)" "$(install_dir_comment)" "Server admin › Updates shows the folder"
+}
+
+# env_line_set <.env> <key> <value> <line> <comment> [why]: add the line, with the comment above it, to a .env without
+# the key, or replace the key's line when its value is not <value>. Prints what it did (a dry run: what it would do,
+# with why); nothing else in the file changes, and the file keeps its owner and mode.
+env_line_set() {
+  local env="$1" key="$2" value="$3" line="$4" comment="$5" why="${6:-}" cur tmp
+  cur="$(env_get "$key" "$env")"
+  [[ "$cur" != "$value" ]] || return 0
   if [[ $DRY_RUN == 1 ]]; then
-    would "$([[ -n "$cur" ]] && printf 'change' || printf 'add') $(install_dir_line) in .env (Server admin › Updates shows the folder)"
+    would "$([[ -n "$cur" ]] && printf 'change' || printf 'add') $line in .env${why:+ ($why)}"
     return 0
   fi
   tmp="$(mktemp "$env.XXXXXX")"
-  if grep -q '^SEPARE_INSTALL_DIR=' "$env"; then
-    SEPARE_LINE="$(install_dir_line)" awk '/^SEPARE_INSTALL_DIR=/ { print ENVIRON["SEPARE_LINE"]; next } { print }' "$env" >"$tmp"
+  if grep -q "^$key=" "$env"; then
+    SEPARE_LINE="$line" awk -v key="$key=" 'index($0, key) == 1 { print ENVIRON["SEPARE_LINE"]; next } { print }' "$env" >"$tmp"
   else
-    { cat "$env"; [[ -z "$(tail -c 1 "$env")" ]] || echo; echo; install_dir_comment; echo; install_dir_line; echo; } >"$tmp"
+    { cat "$env"; [[ -z "$(tail -c 1 "$env")" ]] || echo; echo; printf '%s\n%s\n' "$comment" "$line"; } >"$tmp"
   fi
   cat "$tmp" >"$env" && rm -f "$tmp"
-  ok "$([[ -n "$cur" ]] && printf 'changed' || printf 'added') SEPARE_INSTALL_DIR in .env"
+  ok "$([[ -n "$cur" ]] && printf 'changed' || printf 'added') $key in .env"
+}
+
+# env_line_unset <.env> <key> <comment>: remove the key's line, and the comment when it is the line above it.
+env_line_unset() {
+  local env="$1" key="$2" comment="$3" tmp
+  [[ -f "$env" ]] && grep -q "^$key=" "$env" || return 0
+  if [[ $DRY_RUN == 1 ]]; then would "remove $key from .env"; return 0; fi
+  tmp="$(mktemp "$env.XXXXXX")"
+  SEPARE_COMMENT="$comment" awk -v key="$key=" '
+    held != "" { if (index($0, key) != 1) print held; held = "" }
+    $0 == ENVIRON["SEPARE_COMMENT"] { held = $0; next }
+    index($0, key) == 1 { next }
+    { print }
+    END { if (held != "") print held }' "$env" >"$tmp"
+  cat "$tmp" >"$env" && rm -f "$tmp"
+  ok "removed $key from .env"
+}
+
+# ---------------------------------------------------------------- the host command (TES-775)
+# A server install gets /usr/local/bin/separe-server, the name npm installs use for the same work. Its `upgrade`
+# downloads the installer of the latest release from separe.dev, checks it against the published SHA-256 and runs it
+# with --dir of this install, so upgrades and rollbacks have one implementation: this script, in its newest version.
+# Every other command runs in the container (docker compose exec separe separe-server …). The installer rewrites the
+# file on every run and writes SEPARE_HOST_COMMAND into .env, so the server shows `sudo separe-server upgrade` in
+# Server admin › Updates and doctor. It never replaces a separe-server it did not write (the npm package's), nor one
+# that serves another install; such a server keeps the curl command. Not on this computer: no root, and npm's
+# separe-server is common there.
+
+host_command_comment() { printf '%s' "# The command on the host that upgrades and runs commands for this install (sudo $HOST_COMMAND_NAME upgrade); Server admin › Updates shows it. The installer keeps it current."; }
+
+host_command_owner() { # host_command_owner <file>: the install folder a host command of the installer serves ("" for another file)
+  [[ -f "$1" ]] && grep -qxF "$HOST_COMMAND_MARKER" "$1" 2>/dev/null || return 0
+  sed -n "s/^SEPARE_DIR='\(.*\)'\$/\1/p" "$1" | head -n 1
+}
+
+# host_command_check: HOST_COMMAND_STATE=install when the host command can be (re)written for this install, else skip
+# with the reason in HOST_COMMAND_WHY. Looks at the file and at every separe-server on root's PATH: one there that is not
+# the installer's would be shadowed (sudo's PATH has /usr/local/bin first).
+host_command_check() {
+  HOST_COMMAND_STATE="skip" HOST_COMMAND_WHY=""
+  [[ $LOCAL == 0 ]] || return 0
+  if ! install_dir_ok; then HOST_COMMAND_WHY="the install folder has a quote or a line break"; return 0; fi
+  local f owner
+  while IFS= read -r f; do
+    [[ -n "$f" && -e "$f" ]] || continue
+    owner="$(host_command_owner "$f")"
+    if [[ -z "$owner" ]]; then
+      HOST_COMMAND_WHY="$f is another program (such as the npm package @separecms/server), and the installer leaves it as it is"
+      return 0
+    fi
+    if [[ "$owner" != "$INSTALL_DIR" && -f "$owner/.env" ]]; then HOST_COMMAND_WHY="$f serves the install in $owner"; return 0; fi
+  done < <({ printf '%s\n' "$HOST_COMMAND_FILE"; type -aP "$HOST_COMMAND_NAME" 2>/dev/null || true; } | awk '!seen[$0]++')
+  HOST_COMMAND_STATE="install"
+}
+
+# install_host_command <.env>: write the host command and mark the .env (SEPARE_HOST_COMMAND), or, when it cannot be
+# written, say why and remove the mark. A server install only.
+install_host_command() {
+  local env="$1" tmp
+  [[ $LOCAL == 0 ]] || return 0
+  host_command_check
+  if [[ $HOST_COMMAND_STATE != install ]]; then
+    info "No host command $HOST_COMMAND_NAME: $HOST_COMMAND_WHY. Upgrade with: $(upgrade_command)"
+    env_line_unset "$env" SEPARE_HOST_COMMAND "$(host_command_comment)"
+    return 0
+  fi
+  if [[ $DRY_RUN == 1 ]]; then
+    would "write the host command $HOST_COMMAND_FILE (mode 755): sudo $HOST_COMMAND_NAME upgrade runs this installer for $INSTALL_DIR, and every other command runs in the container"
+  else
+    [[ -e "$HOST_COMMAND_FILE" ]] || HOST_COMMAND_CREATED=1
+    mkdir -p "$(dirname "$HOST_COMMAND_FILE")"
+    tmp="$(mktemp "$HOST_COMMAND_FILE.XXXXXX")"
+    host_command_script >"$tmp"
+    chmod 755 "$tmp"
+    mv -f "$tmp" "$HOST_COMMAND_FILE"
+    ok "host command $HOST_COMMAND_FILE: sudo $HOST_COMMAND_NAME upgrade, sudo $HOST_COMMAND_NAME doctor"
+  fi
+  env_line_set "$env" SEPARE_HOST_COMMAND "$HOST_COMMAND_NAME" "SEPARE_HOST_COMMAND=$HOST_COMMAND_NAME" "$(host_command_comment)" "Server admin › Updates shows sudo $HOST_COMMAND_NAME upgrade"
+}
+
+remove_host_command() { # --uninstall and --purge, and a failed new install: the host command of this install goes
+  [[ -n "$INSTALL_DIR" && "$(host_command_owner "$HOST_COMMAND_FILE")" == "$INSTALL_DIR" ]] || return 0
+  if [[ $DRY_RUN == 1 ]]; then would "remove the host command $HOST_COMMAND_FILE"; return 0; fi
+  rm -f "$HOST_COMMAND_FILE"
+  ok "removed the host command $HOST_COMMAND_FILE"
+}
+
+# installer_command [option...]: the command that runs the installer for this install with the options, for the end
+# screen and the messages: the host command when this install has it, else the curl line (with --dir when the folder is
+# not the one the installer finds by itself). Server admin › Updates builds the same in src/updates/install.ts.
+installer_command() {
+  local args="$*"
+  if [[ -n "$INSTALL_DIR" && "$(host_command_owner "$HOST_COMMAND_FILE")" == "$INSTALL_DIR" ]]; then
+    printf 'sudo %s upgrade%s' "$HOST_COMMAND_NAME" "${args:+ $args}"; return 0
+  fi
+  [[ "$INSTALL_DIR" == "$([[ $LOCAL == 1 ]] && local_dir || printf '%s' "$SERVER_DIR")" ]] || args="${args:+$args }--dir $INSTALL_DIR"
+  printf 'curl -fsSL %s | %sbash%s' "$INSTALLER_URL" "$([[ $LOCAL == 1 ]] || printf 'sudo ')" "${args:+ -s -- $args}"
+}
+upgrade_command() { installer_command; }
+rollback_command() { installer_command --rollback; }
+
+# The host command itself: bash, root's, mode 755. It holds the install folder and the installer's address, nothing
+# secret. SEPARE_INSTALL_REPO (a fork or a mirror) carries over to its upgrades.
+host_command_script() {
+  local repo=""
+  if [[ "$RELEASE_REPO" != "$REPO_URL" && "$RELEASE_REPO" != *"'"* ]]; then repo="export SEPARE_INSTALL_REPO='$RELEASE_REPO'"; fi
+  cat <<EOF
+#!/usr/bin/env bash
+# $HOST_COMMAND_NAME: the host command of the Separe install in $INSTALL_DIR.
+$HOST_COMMAND_MARKER
+# Written by the Separe installer, which rewrites it on every run; --uninstall and --purge remove it. Do not edit.
+#   sudo $HOST_COMMAND_NAME upgrade [--version vX.Y.Z] [--dry-run] [--rollback] [--yes] [--json]
+#       runs the installer of the latest release (checked against its SHA-256) for this install
+#   sudo $HOST_COMMAND_NAME <command> [options]
+#       runs the command in the container: docker compose exec separe separe-server <command> [options]
+# Guide: $GUIDE_URL#the-host-command
+set -euo pipefail
+SEPARE_DIR='$INSTALL_DIR'
+INSTALLER_URL='$INSTALLER_URL'
+${repo}
+EOF
+  cat <<'EOF'
+NAME="${0##*/}"
+
+fail() { # fail <message> [hint] [exit code]
+  printf '%s: %s\n' "$NAME" "$1" >&2
+  if [[ -n "${2:-}" ]]; then printf '  %s\n' "$2" >&2; fi
+  exit "${3:-1}"
+}
+
+upgrade_help() {
+  cat <<HELP
+Upgrade the Separe install in $SEPARE_DIR with the installer of the latest release.
+
+  sudo $NAME upgrade [--version vX.Y.Z] [--dry-run] [--yes] [--json] [--build-timeout <minutes>]
+  sudo $NAME upgrade --rollback [--dry-run] [--yes] [--json]
+
+  --version <vX.Y.Z>  upgrade to this release instead of the latest (--to <vX.Y.Z> works too)
+  --dry-run           print the checks and the plan; change nothing
+  --rollback          undo the last upgrade: restore its backup and start the previous image
+  -y, --yes           ask nothing (needed for --rollback without a terminal)
+  --json              print the installer's result as JSON on stdout
+
+The installer backs up the data first and keeps the previous image. Every other command runs in the container:
+sudo $NAME doctor, sudo $NAME backup server list, sudo $NAME --help (the commands of separe-server).
+HELP
+}
+
+sha256_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | awk '{print $1}'; }
+
+upgrade() {
+  local args=() dry=0 value given="$*"
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --version | --to | --build-timeout)
+        [[ $# -ge 2 && "$2" != --* ]] || fail "$1 needs a value." "sudo $NAME upgrade --help lists the options." 2
+        value="$1"; [[ "$value" != --to ]] || value="--version"
+        args+=("$value" "$2"); shift ;;
+      --version=* | --to=*) args+=(--version "${1#*=}") ;;
+      --build-timeout=*) args+=("$1") ;;
+      --rollback | --json) args+=("$1") ;;
+      --dry-run) dry=1; args+=("$1") ;;
+      -y | --yes) args+=(--yes) ;;
+      -h | --help) upgrade_help; exit 0 ;;
+      *) fail "Unknown option for upgrade: $1" "sudo $NAME upgrade --help lists the options." 2 ;;
+    esac
+    shift
+  done
+  if [[ $dry == 0 && "$(id -u)" != 0 ]]; then fail "Upgrading needs root." "sudo $NAME upgrade${given:+ $given}"; fi
+  command -v curl >/dev/null 2>&1 || fail "curl is missing." "Install it with the package manager of this server."
+  local tmp sum want rc=0
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT
+  curl -fsSL --retry 3 -o "$tmp/install.sh" "$INSTALLER_URL" || fail "Could not download $INSTALLER_URL." "Check the network (outbound HTTPS) and run it again."
+  curl -fsSL --retry 3 -o "$tmp/install.sh.sha256" "$INSTALLER_URL.sha256" || fail "Could not download $INSTALLER_URL.sha256." "Check the network (outbound HTTPS) and run it again."
+  sum="$(sha256_of "$tmp/install.sh")"; want="$(awk 'NR == 1 {print $1}' "$tmp/install.sh.sha256")"
+  [[ -n "$sum" && "$sum" == "$want" ]] || fail "The installer does not match its published SHA-256 (got $sum, expected ${want:-none})." "Run it again in a minute: separe.dev may be publishing a release. Nothing was changed."
+  bash "$tmp/install.sh" --dir "$SEPARE_DIR" ${args[@]+"${args[@]}"} || rc=$?
+  exit "$rc"
+}
+
+if [[ "${1:-}" == upgrade ]]; then shift; upgrade "$@"; fi
+cd "$SEPARE_DIR" 2>/dev/null || fail "No Separe install in $SEPARE_DIR." "Install it again with the installer: curl -fsSL $INSTALLER_URL | sudo bash -s -- --dir $SEPARE_DIR"
+[[ -r .env ]] || fail "$SEPARE_DIR/.env cannot be read: run it with sudo." "sudo $NAME $*"
+case "${1:-}" in "" | -h | --help | help) printf 'Host command of the Separe install in %s: sudo %s upgrade --help shows how to upgrade.\nThe commands of separe-server in the container:\n\n' "$SEPARE_DIR" "$NAME" ;; esac
+# A terminal gets one in the container too (questions, colours); a pipe or a cron job gets none (-T), so the output and
+# the exit code pass through unchanged.
+tty=()
+[[ -t 0 && -t 1 ]] || tty=(-T)
+exec docker compose exec ${tty[@]+"${tty[@]}"} separe separe-server "$@"
+EOF
 }
 
 prepare_env() {
   local env="$INSTALL_DIR/.env" f
   if [[ $EXISTING == 1 ]]; then
     step "Keeping .env"
-    if [[ $DRY_RUN == 1 ]]; then would "keep $env and docker-compose.override.yml (if any)"; record_install_dir "$env"; step_done; return 0; fi
+    if [[ $DRY_RUN == 1 ]]; then
+      would "keep $env and docker-compose.override.yml (if any)"; record_install_dir "$env"; install_host_command "$env"
+      step_done; return 0
+    fi
     # Your files carried into the new tree; everything else in $INSTALL_DIR comes from the release.
     for f in .env docker-compose.override.yml docker-compose.override.yaml compose.override.yml compose.override.yaml; do
       if [[ -e "$INSTALL_DIR/$f" ]]; then cp -p "$INSTALL_DIR/$f" "$STAGING/$f" && ok "kept $f"; fi
     done
-    [[ ! -f "$STAGING/.env" ]] || record_install_dir "$STAGING/.env"
+    if [[ -f "$STAGING/.env" ]]; then record_install_dir "$STAGING/.env"; install_host_command "$STAGING/.env"; fi
     step_done; return 0
   fi
   step "Writing .env"
@@ -1811,6 +2022,7 @@ prepare_env() {
       info "    SEPARE_TRUSTED_PROXIES=$PROXY_TRUST"
       dry_storage_lines
       info "    (no SEPARE_PUBLIC_URL: the site address is a setting the Studio can change)"
+      install_host_command "$env"
       step_done; return 0
     fi
     if [[ $HOST_TLS == 1 ]]; then
@@ -1824,6 +2036,7 @@ prepare_env() {
     info "    COMPOSE_PROFILES=$PROFILES"
     dry_storage_lines
     info "    (no SEPARE_PUBLIC_URL: the site address is a setting the Studio can change)"
+    install_host_command "$env"
     step_done; return 0
   fi
   [[ ! -e "$env" ]] || die "$env appeared while the installer ran; not overwriting it."
@@ -1832,7 +2045,8 @@ prepare_env() {
     umask 077
     {
       echo "# Written by the Separe installer on $(date -u +%Y-%m-%d). All settings: docs/reference/configuration.md"
-      echo "# The installer never overwrites this file (an upgrade only keeps SEPARE_INSTALL_DIR current); edit it and run:"
+      echo "# The installer never overwrites this file (an upgrade only keeps SEPARE_INSTALL_DIR and SEPARE_HOST_COMMAND"
+      echo "# current); edit it and run:"
       echo "# docker compose up -d"
       echo "# The site address is a setting: change it in the Studio (Server admin › Site address) or with"
       echo "# docker compose exec separe separe-server site-address set <domain>. SEPARE_PUBLIC_URL here would pin it."
@@ -1924,6 +2138,7 @@ prepare_env() {
   )
   chmod 600 "$staged"
   ok "wrote $env (mode 600)"
+  install_host_command "$staged"
   step_done
 }
 
@@ -2060,6 +2275,16 @@ wait_cert() { # wait_cert <host> <seconds>: sets HTTPS_STATE to ok, staging or p
   esac
 }
 
+healthz_wait() { # healthz_wait: print the body of /healthz on 127.0.0.1 once it says ok; fails after HEALTH_TIMEOUT
+  local start=$SECONDS body=""
+  while (( SECONDS - start < HEALTH_TIMEOUT )); do
+    body="$(curl -fsS --max-time 5 "http://127.0.0.1:$HOST_PORT/healthz" 2>/dev/null || true)"
+    if [[ "$body" == *'"ok":true'* ]]; then printf '%s' "$body"; return 0; fi
+    sleep 3
+  done
+  return 1
+}
+
 wait_healthy() {
   step "Checking that it works"
   if [[ $DRY_RUN == 1 ]]; then
@@ -2069,16 +2294,11 @@ wait_healthy() {
     [[ $MODE == ip ]] && would "switch to <ip-with-dashes>.sslip.io if Let's Encrypt refuses the IP certificate, and wait for that one"
     step_done; return 0
   fi
-  local start=$SECONDS body=""
-  while (( SECONDS - start < HEALTH_TIMEOUT )); do
-    body="$(curl -fsS --max-time 5 "http://127.0.0.1:$HOST_PORT/healthz" 2>/dev/null || true)"
-    [[ "$body" == *'"ok":true'* ]] && break
-    sleep 3
-  done
-  if [[ "$body" != *'"ok":true'* ]]; then
+  local body=""
+  if ! body="$(healthz_wait)"; then
     (cd "$INSTALL_DIR" && docker compose logs --no-color --tail 40 separe) >>"$LOG_FILE" 2>&1 || true
     local hint="See: cd $INSTALL_DIR && docker compose logs separe"
-    if [[ $EXISTING == 1 ]]; then hint="$hint. The previous tree is $INSTALL_DIR.previous, its image $PREVIOUS_IMAGE, the data backup ${ARCHIVE_BACKUP:-${VOLUME_BACKUP:-in $BACKUP_DIR}}: $GUIDE_URL#roll-back-an-upgrade"; fi
+    if [[ $EXISTING == 1 ]]; then hint="$hint. The previous tree is $INSTALL_DIR.previous, its image $PREVIOUS_IMAGE, the data backup ${ARCHIVE_BACKUP:-${VOLUME_BACKUP:-in $BACKUP_DIR}}. Roll back: $(rollback_command) ($GUIDE_URL#roll-back-an-upgrade)"; fi
     die "Separe did not become healthy within ${HEALTH_TIMEOUT}s." "$hint"
   fi
   RUNNING_VERSION="$(sed -n 's/.*"version":"\([^"]*\)".*/\1/p' <<<"$body")"
@@ -2373,10 +2593,10 @@ summary() {
   if [[ $MODE == ip && $EXISTING == 0 ]]; then say "  Domain:      add it later in the Studio (Server admin › Site address); the certificate follows by itself"; fi
   say "  Secret key:  SEPARE_SECRET_KEY in $INSTALL_DIR/.env. Copy it into your password manager now:"
   say "               a restore on another server needs it. Show it with: sudo grep SEPARE_SECRET_KEY $INSTALL_DIR/.env"
-  say "  Check:       cd $INSTALL_DIR && sudo docker compose exec separe separe-server doctor"
-  # TES-742: the command with the folder when --dir moved it (the installer finds only $SERVER_DIR by itself).
-  if [[ "$INSTALL_DIR" == "$SERVER_DIR" ]]; then say "  Upgrade:     curl -fsSL https://separe.dev/install.sh | sudo bash (backs up the data first)"
-  else say "  Upgrade:     curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --dir $INSTALL_DIR (backs up the data first)"; fi
+  # TES-775: the host command when the installer wrote it; else the commands with the folder (TES-742: --dir moved it).
+  if [[ "$(upgrade_command)" == "sudo $HOST_COMMAND_NAME"* ]]; then say "  Check:       sudo $HOST_COMMAND_NAME doctor (every separe-server command runs in the container this way)"
+  else say "  Check:       cd $INSTALL_DIR && sudo docker compose exec separe separe-server doctor"; fi
+  say "  Upgrade:     $(upgrade_command) (backs up the data first)"
   say "  Log:         $LOG_FILE (result: $RESULT_FILE)"
 }
 
@@ -2388,12 +2608,12 @@ upgrade_summary() { # TES-745: what an upgrade did, the backup it made and the w
   elif [[ -n "$VOLUME_BACKUP" ]]; then say "  Backup:      $VOLUME_BACKUP (the data volume)${PG_BACKUP:+ and $PG_BACKUP (Postgres)}"
   elif [[ $UPGRADING == 1 ]]; then say "  Backup:      none: no container ran before this run"; fi
   [[ -z "$MIGRATION_NOTE" ]] || say "  Database:    $MIGRATION_NOTE"
-  if [[ $UPGRADING == 1 ]]; then say "  Roll back:   the previous image is $PREVIOUS_IMAGE: $GUIDE_URL#roll-back-an-upgrade"; fi
+  if [[ $UPGRADING == 1 ]]; then say "  Roll back:   $(rollback_command) (the previous image is $PREVIOUS_IMAGE: $GUIDE_URL#roll-back-an-upgrade)"; fi
   return 0
 }
 
 summary_local() { # the end screen on this computer: where things are and how to run them
-  local cmd="curl -fsSL https://separe.dev/install.sh | bash" args="" volumes="${PROJECT}_separe-data"
+  local args="" volumes="${PROJECT}_separe-data"
   [[ "$INSTALL_DIR" == "$(local_dir)" ]] || args=" --dir $INSTALL_DIR"
   [[ ",$PROFILES," != *",postgres,"* && ",$PROFILES," != *",storage,"* ]] || volumes="$volumes, ${PROJECT}_postgres-data"
   [[ ",$PROFILES," != *",storage,"* ]] || volumes="$volumes, ${PROJECT}_s3-data"
@@ -2402,8 +2622,8 @@ summary_local() { # the end screen on this computer: where things are and how to
   say "  Stop:        cd $INSTALL_DIR && docker compose stop"
   say "  Start:       cd $INSTALL_DIR && docker compose start (it also starts with Docker, until you stop it)"
   say "  Check:       cd $INSTALL_DIR && docker compose exec separe separe-server doctor"
-  say "  Upgrade:     $cmd${args:+ -s --$args} (backs up the data first)"
-  say "  Uninstall:   $cmd -s -- --uninstall$args (keeps the data; --purge deletes it)"
+  say "  Upgrade:     $(upgrade_command) (backs up the data first)"
+  say "  Uninstall:   curl -fsSL $INSTALLER_URL | bash -s -- --uninstall$args (keeps the data; --purge deletes it)"
   say "  To a server: install Separe there, then restore a server backup of this one:"
   say "               $GUIDE_URL#move-from-this-computer-to-a-server"
   say "  Secret key:  SEPARE_SECRET_KEY in $INSTALL_DIR/.env. A restore of this instance's backups elsewhere needs it."
@@ -2503,6 +2723,7 @@ do_uninstall() {
       local used; used="$(env_get COMPOSE_PROFILES "$INSTALL_DIR/.env")"
       would "delete the volumes, the images $IMAGE and $PREVIOUS_IMAGE, the images of the services this install ran (COMPOSE_PROFILES=${used:-none}: $(profile_images "$used")) that no other container uses, $INSTALL_DIR, $BACKUP_DIR and $RESULT_FILE; Docker's build cache stays (docker builder prune)"
     else would "delete $INSTALL_DIR except .env (and docker-compose.override.yml); keep the volumes"; fi
+    remove_host_command
   elif [[ $purge == 1 ]]; then
     local vols; vols="$(compose_project_ids volumes)"
     [[ -z "$vols" ]] || run "Deleting the volumes" bash -c 'docker volume rm $1' _ "$(echo "$vols" | paste -sd' ' -)"
@@ -2519,6 +2740,7 @@ do_uninstall() {
     docker image prune -f --filter dangling=true --filter "label=com.docker.compose.project=$PROJECT" >>"$LOG_FILE" 2>&1 || true
     rm -rf "$INSTALL_DIR" "$INSTALL_DIR.previous" "$INSTALL_DIR.new" "$BACKUP_DIR" "$RESULT_FILE"
     ok "deleted the data, ${certs:+the certificates, }the images, $INSTALL_DIR and $BACKUP_DIR (Docker's build cache stays: docker builder prune)"
+    remove_host_command
   else
     local keep; keep="$(mktemp -d)"
     local f
@@ -2530,6 +2752,7 @@ do_uninstall() {
     for f in "$keep"/.env "$keep"/*; do [[ -f "$f" ]] && cp -p "$f" "$INSTALL_DIR"/; done
     rm -rf "$keep"
     ok "removed $INSTALL_DIR (kept .env); the volumes stay: $(compose_project_ids volumes | paste -sd' ' -)"
+    remove_host_command
   fi
   step_done
 
@@ -2545,6 +2768,114 @@ do_uninstall() {
     say "  Delete everything: run it with --purge."
   fi
   step_done
+}
+
+# ---------------------------------------------------------------- --rollback (TES-775)
+# Undoes the last upgrade with what it kept: the backup it made (the result file names it) and the image that ran before
+# it (<image>:previous). It restores the backup with that image, starts it and waits for /healthz. The folder keeps the
+# newer release, so the next upgrade backs up the rolled-back data first (TES-745). A retry after a failed rollback
+# reads the same backup and version from the failed run's result.
+
+json_field() { sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" <<<"$2" | head -n 1; } # json_field <key> <result>: a string
+
+do_rollback() {
+  STEPS=3
+  local env="$INSTALL_DIR/.env" last action backup prev forward
+  if [[ $DRY_RUN == 1 ]]; then printf '%sSepare installer: dry run of --rollback, nothing is changed.%s\n' "$BOLD" "$RESET"; fi
+  [[ -f "$env" ]] || die "No Separe install in $INSTALL_DIR (no .env)." "Pass --dir when it is installed elsewhere."
+  EXISTING=1
+  if [[ $LOCAL == 1 ]]; then MODE="local"; elif grep -qxF "$PROXY_MARKER" "$env" 2>/dev/null; then BEHIND_PROXY=1; MODE="behind-proxy"; fi
+  HOST_PORT="$(env_get SEPARE_HOST_PORT "$env")"; HOST_PORT="${HOST_PORT:-4400}"
+  PROFILES="$(env_get COMPOSE_PROFILES "$env")"
+  CURRENT_VERSION="$(source_version "$INSTALL_DIR")"
+  forward="$(upgrade_command)"
+  last="$(cat "$RESULT_FILE" 2>/dev/null || true)"
+  action="$(json_field action "$last")" backup="$(json_field backup "$last")" prev=""
+  case "$action" in
+    upgrade) prev="$(json_field previousVersion "$last")" ;;
+    rollback)
+      [[ "$last" == '{"ok":false,'* ]] || die "The last run of the installer rolled back already (to v$(json_field version "$last"))." "A rollback undoes only the last upgrade. To go forward again: $forward"
+      prev="$(json_field version "$last")" ;; # a failed rollback: try the same again
+    "") die "Nothing to roll back: $RESULT_FILE names no upgrade." "Roll back by hand: $GUIDE_URL#roll-back-an-upgrade" ;;
+    *) die "Nothing to roll back: the last run of the installer was not an upgrade but $action." "Roll back by hand: $GUIDE_URL#roll-back-an-upgrade" ;;
+  esac
+  # Kept from here on, so the result of a failed run still names them for the next try.
+  TARGET_VERSION="${prev:+v$prev}"
+  if [[ "$backup" == /data/* ]]; then ARCHIVE_BACKUP="$backup"; else VOLUME_BACKUP="$backup"; fi
+  [[ -n "$prev" && -n "$backup" ]] || die "Nothing to roll back: the last upgrade made no backup (the version stayed the same, or no container ran)." "Roll back by hand: $GUIDE_URL#roll-back-an-upgrade"
+  if [[ -n "$VOLUME_BACKUP" && ( ",$PROFILES," == *",postgres,"* || ",$PROFILES," == *",storage,"* ) ]]; then
+    die "The last upgrade archived the data volume and dumped Postgres apart from it; --rollback restores only server backup archives with Postgres." \
+      "Restore both by hand: $REPO_URL/blob/main/docs/self-hosting/deployment.md#upgrading-and-rolling-back"
+  fi
+
+  section "Checking the install"
+  if command -v docker >/dev/null 2>&1; then NEED_DOCKER=0; fi
+  detect_running
+  FROM_VERSION="${RUNNING_BEFORE:-$CURRENT_VERSION}"
+  if [[ "$RUNNING_BEFORE" == "$prev" ]]; then die "Separe v$prev runs already: nothing to roll back." "To go forward again: $forward"; fi
+  if [[ $NEED_DOCKER == 0 ]] && docker image inspect "$PREVIOUS_IMAGE" >/dev/null 2>&1; then ok "the previous image $PREVIOUS_IMAGE is there"
+  else fail_check "The previous image $PREVIOUS_IMAGE is not there." "Roll back by hand with the release v$prev: $GUIDE_URL#roll-back-an-upgrade"; fi
+  if [[ -n "$VOLUME_BACKUP" ]]; then
+    if [[ -f "$VOLUME_BACKUP" ]]; then ok "the volume archive $VOLUME_BACKUP"; else fail_check "The volume archive $VOLUME_BACKUP is gone." "Roll back by hand from a backup of your own: $GUIDE_URL#roll-back-an-upgrade"; fi
+  else
+    ok "the server backup archive $ARCHIVE_BACKUP (in the data volume; the restore checks it first)"
+  fi
+
+  section "Plan"
+  info "Roll the Separe in $INSTALL_DIR back from v${FROM_VERSION:-?} to v$prev:"
+  info "- stop Separe, and restore $backup: every change since the upgrade is lost (content, users, settings)"
+  info "- start the previous image $PREVIOUS_IMAGE and wait for /healthz on 127.0.0.1:$HOST_PORT"
+  info "The folder keeps the newer release. The next upgrade ($forward) backs up the rolled-back data first."
+  if [[ $DRY_RUN == 0 ]]; then
+    if [[ $INTERACTIVE == 1 ]]; then confirm "Roll back and lose every change since the upgrade?" n || declined
+    elif [[ $ASSUME_YES == 0 ]]; then usage_error "--rollback without a terminal needs --yes."; fi
+  fi
+
+  step "Stopping Separe"
+  if [[ $DRY_RUN == 1 ]]; then would "docker compose stop separe in $INSTALL_DIR"
+  else run "Stopping Separe" bash -c 'cd "$1" && docker compose stop separe' _ "$INSTALL_DIR"; ok "stopped"; fi
+  step_done
+
+  step "Restoring the backup"
+  local sudo="sudo " again
+  [[ $LOCAL == 0 ]] || sudo=""
+  again="Separe is stopped. Start the newer version again with: cd $INSTALL_DIR && ${sudo}docker compose start separe"
+  if [[ -n "$ARCHIVE_BACKUP" ]]; then
+    local pass=()
+    [[ -z "${SEPARE_BACKUP_PASSPHRASE:-}" ]] || pass=(-e SEPARE_BACKUP_PASSPHRASE)
+    if [[ $DRY_RUN == 1 ]]; then would "SEPARE_IMAGE=$PREVIOUS_IMAGE docker compose run --rm --no-deps separe backup server restore $ARCHIVE_BACKUP --yes (the databases, Postgres too; the replaced files stay in /data/pre-restore-<time>/)"
+    elif ! (cd "$INSTALL_DIR" && SEPARE_IMAGE="$PREVIOUS_IMAGE" docker compose run --rm --no-deps -T ${pass[@]+"${pass[@]}"} separe backup server restore "$ARCHIVE_BACKUP" --yes) >>"$LOG_FILE" 2>&1; then
+      printf '\n%s--- last lines of %s ---%s\n' "$DIM" "$LOG_FILE" "$RESET" >&2
+      tail -n 25 "$LOG_FILE" >&2 || true
+      die "Restoring $ARCHIVE_BACKUP failed." "An encrypted archive needs its passphrase: SEPARE_BACKUP_PASSPHRASE=… in front of the command. $again"
+    else ok "restored $ARCHIVE_BACKUP (the replaced files are in /data/pre-restore-<time>/)"; fi
+  else
+    if [[ $DRY_RUN == 1 ]]; then would "replace everything in the data volume with $VOLUME_BACKUP"
+    else
+      run "Restoring the data volume ($again)" bash -c 'cd "$1" && docker compose run --rm --no-deps -T --entrypoint sh separe -c "find /data -mindepth 1 -delete && tar xzf - -C /data" <"$2"' _ "$INSTALL_DIR" "$VOLUME_BACKUP"
+      ok "restored the data volume from $VOLUME_BACKUP"
+    fi
+  fi
+  step_done
+
+  step "Starting the previous image"
+  if [[ $DRY_RUN == 1 ]]; then
+    would "SEPARE_IMAGE=$PREVIOUS_IMAGE docker compose up -d --no-build separe, and wait up to ${HEALTH_TIMEOUT}s for http://127.0.0.1:$HOST_PORT/healthz"
+    step_done; printf '\n%sDry run: nothing was changed.%s\n' "$BOLD" "$RESET"; return 0
+  fi
+  run_long "Starting $PREVIOUS_IMAGE" bash -c 'cd "$1" && SEPARE_IMAGE="$2" docker compose up -d --no-build separe' _ "$INSTALL_DIR" "$PREVIOUS_IMAGE"
+  local body=""
+  body="$(healthz_wait)" || die "The previous version did not become healthy within ${HEALTH_TIMEOUT}s." "See: cd $INSTALL_DIR && docker compose logs separe"
+  RUNNING_VERSION="$(sed -n 's/.*"version":"\([^"]*\)".*/\1/p' <<<"$body")"
+  ok "Separe ${RUNNING_VERSION:-?} answers /healthz"
+  step_done
+
+  printf '\n%sSepare is rolled back.%s\n\n' "$BOLD$GREEN" "$RESET"
+  say "  Rolled back: v${FROM_VERSION:-?} to v${RUNNING_VERSION:-$prev}, with the data of $backup"
+  say "  Image:       $PREVIOUS_IMAGE runs until the next upgrade. A plain docker compose up -d would start the newer"
+  say "               image on the rolled-back data without a backup: upgrade with the installer instead."
+  say "  Go forward:  $forward (it backs up the rolled-back data first)"
+  say "  Log:         $LOG_FILE (result: $RESULT_FILE)"
 }
 
 # ---------------------------------------------------------------- the result, rollback and exit
@@ -2588,6 +2919,7 @@ rollback() {
     case "$v" in *caddy-data | *caddy-config) ;; *) docker volume rm "$v" >>"$LOG_FILE" 2>&1 || true ;; esac
   done
   rm -rf "$INSTALL_DIR" "$INSTALL_DIR.new" "$INSTALL_DIR.previous"
+  if [[ $HOST_COMMAND_CREATED == 1 ]]; then rm -f "$HOST_COMMAND_FILE"; fi
   ROLLED_BACK="removed $INSTALL_DIR, the containers and the data volume; kept Docker, swap, firewall and Caddy's certificates"
   [[ $LOCAL == 0 ]] || ROLLED_BACK="removed $INSTALL_DIR, the containers and the data volume; kept Docker"
   printf '  %s\n  Run the same command again once the cause is fixed.\n' "$ROLLED_BACK" >&2
@@ -2649,6 +2981,7 @@ main() {
     to_log "" "=== Separe installer $(date -u +%Y-%m-%dT%H:%M:%SZ): $* ==="
     trap 'on_error $LINENO' ERR
   fi
+  if [[ $ACTION == rollback ]]; then do_rollback; return 0; fi
   if [[ $ACTION != install ]]; then do_uninstall; return 0; fi
 
   read_existing
