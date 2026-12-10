@@ -1,6 +1,9 @@
 // Wall-clock time in an IANA time zone, without dependencies (automation schedules and delays, note reminders, the
 // email digest, cron in src/lib/cron.ts).
 
+/** An ISO time as server text reads it, to the minute: "2026-12-17 12:02 UTC" (emails, activity sentences, warnings). */
+export const utcMinute = (iso: string): string => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
+
 const FORMATS = new Map<string, Intl.DateTimeFormat>()
 function format(tz: string): Intl.DateTimeFormat {
   let f = FORMATS.get(tz)

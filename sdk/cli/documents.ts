@@ -5,10 +5,9 @@
 //   query     run a GROQ query; get  fetch documents by id. Remote (--url/--project/--token) or local, as the instance admin.
 // TES-705: create, patch, publish, unpublish and delete (./documents-write.ts), remote or local the same way.
 import { readFileSync } from 'node:fs'
-import { parseArgs } from './args.ts'
+import { parseArgs, refuseFlags, str, jsonArg } from './args.ts'
 import type { App } from '../../src/server/context.ts'
 import { CliError, printError } from './tty.ts'
-import { str, jsonArg } from './args.ts'
 import { apiTarget, loadSiteConfig, type CliApi } from './remote.ts'
 import { localServer } from './local-backend.ts'
 import { WRITE_SUBCOMMANDS, WRITE_FLAGS, WRITE_TOKEN_HINT, runWrite } from './documents-write.ts'
@@ -76,10 +75,7 @@ export async function documentsCli(argv: string[], print: (line: string) => void
   let api: CliApi | undefined
   const fail = (e: unknown) => { printError(e, { ...(deps.error ? { print: deps.error } : {}), json: !!v.json }); return 1 }
   try {
-    for (const [flag, subs] of Object.entries(WRITE_FLAGS)) {
-      const given = (v as Record<string, unknown>)[flag]
-      if (given !== undefined && given !== false && !subs.includes(sub)) throw new CliError(`separe documents ${sub} does not take --${flag}`, { code: 'bad_flag', hint: `--${flag} is for ${subs.map((s) => `documents ${s}`).join(', ')}; separe documents --help lists the flags` })
-    }
+    refuseFlags(v, 'documents', sub, WRITE_FLAGS)
     const cwd = deps.cwd ?? process.cwd()
     if (WRITE_SUBCOMMANDS.includes(sub)) {
       const name = str(v.dataset) ?? process.env.SEPARE_DATASET ?? 'production'

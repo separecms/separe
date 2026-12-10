@@ -191,7 +191,7 @@ export function PreviewLinkList({ links, settings, onChanged, showTarget, target
               {selected && onSelect && <Checkbox className="mt-1" checked={selected.has(l.id)} disabled={!open} onCheckedChange={(v) => onSelect(l.id, v === true)} aria-label={`Select the link ${l.label || l.target.title || l.id}`} />}
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className={cn('min-w-0 truncate text-sm font-medium', !l.label && 'text-muted-foreground')}>{l.label || 'No label'}</span>
+                  <span className={cn('min-w-0 truncate text-sm font-medium', !l.label && 'text-muted-foreground')} title={l.label || undefined}>{l.label || 'No label'}</span>
                   <PreviewStatusBadge link={l} />
                 </div>
                 {showTarget && (

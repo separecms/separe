@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # Preview links
@@ -26,6 +26,7 @@ To preview a draft on your own website instead, with its design, use [Visual edi
 - [What a link can read](#what-a-link-can-read)
 - [How a link is protected](#how-a-link-is-protected)
 - [Agents](#agents)
+- [The CLI](#the-cli)
 - [Preview links over HTTP](#preview-links-over-http)
 - [Activity](#activity)
 - [Limits](#limits)
@@ -209,6 +210,23 @@ https://cms.example.com/mcp?toolsets=core,content
 The settings are the section `previewLinks` of `get_settings` and `update_settings`.
 
 See [MCP tools: preview links](../reference/mcp-tools/content.md#preview-links).
+
+## The CLI
+
+The `separe` command makes, lists, extends and revokes links from a terminal or a script:
+
+```bash
+npx separe preview-links create --document editing-in-two-passes --label "Jana, legal" --days 7
+npx separe preview-links list --document editing-in-two-passes
+npx separe preview-links extend "$LINK_ID" --days 14
+npx separe preview-links revoke "$LINK_ID"
+```
+
+- `create` prints the link, its expiry and its id (`plk_…`). Copy the link then when the server has no `SEPARE_SECRET_KEY`.
+- The token needs `preview:share`: `--token`, `SEPARE_TOKEN` or `separe login`.
+- `--json` prints the server's answer, for scripts.
+
+Every flag: [CLI: preview-links](../reference/cli/content.md#preview-links).
 
 ## Preview links over HTTP
 

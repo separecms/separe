@@ -80,6 +80,11 @@ test('every action type reads as its own sentence, with and without details (TES
   assert.deepEqual(bad, [])
 })
 
+test('times in sentences read as text, never as an ISO string (TES-561)', () => {
+  const s = eventSummary('preview_link.created', { kind: 'document', expiresAt: '2026-12-17T12:02:06.659Z' }, { label: 'Edit in two passes' })
+  assert.match(s, /, valid until 2026-12-17 12:02 UTC$/)
+})
+
 test('plugin actions, unknown actions and categories (TES-716)', () => {
   assert.equal(eventSummary('plugin.seo.configure', { keys: ['a'] }, {}), 'Changed the options of the plugin seo')
   assert.equal(eventSummary('plugin.seo.llm', {}, {}), 'The plugin seo asked the AI model')

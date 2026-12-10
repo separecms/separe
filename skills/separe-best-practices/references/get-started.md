@@ -54,6 +54,7 @@ Which token for what (a person creates them in **Settings › API › Tokens** a
 | Live draft updates in the browser (Next.js `browserToken`) | A second **Viewer** token, draft mode only | `SEPARE_BROWSER_TOKEN` |
 | Submit website forms | Write-only token for the form types ([forms](forms.md)) | `SEPARE_FORMS_TOKEN` |
 | Change CORS origins with `npx separe cors add` | Admin (a stored login is not enough) | Only for that command, given by the person; never stored in the repository |
+| Show a draft or a release to someone without an account: `npx separe preview-links create --document <id> --label <for whom> --days 7` (also `list`, `extend <id> --days <n>`, `revoke <id>`; the `preview_links` module must be on) | **Editor** or up (`preview:share`) | The stored login, or a token given for that command. Hand the printed link over in the same answer: without `SEPARE_SECRET_KEY` on the server it is shown once ([Preview links](../../../docs/guides/preview-links.md#the-cli)) |
 | Pull or push the project's settings file with `npx separe project settings pull\|diff\|push` | Admin | Only for that command, given by the person. The file (`separe.settings.json`) holds no secret and may be committed; run `diff` and show it before `push` |
 
 Incorrect: a token in a file the browser loads.
