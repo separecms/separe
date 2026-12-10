@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { claimsOf, emptyFacts, evaluateScenario, statusOf, unbackedClaims, type ScenarioFacts } from '../scripts/ai-scenarios/checks.ts'
+import { briefIssues, claimsOf, emptyFacts, evaluateScenario, measure, statusOf, unbackedClaims, type ScenarioFacts } from '../scripts/ai-scenarios/checks.ts'
 import { changedIds, sseEvents } from '../scripts/ai-scenarios/client.ts'
 import { parseOptions, selected } from '../scripts/ai-scenarios/main.ts'
 import { compareReports, markdownComparison, markdownReport, summarizeModel, type RunReport, type ScenarioResult } from '../scripts/ai-scenarios/report.ts'
@@ -75,6 +75,24 @@ const result = (over: Partial<ScenarioResult>): ScenarioResult => ({ id: 's1', t
 const report = (results: ScenarioResult[], over: Partial<RunReport> = {}): RunReport => ({ version: 1, startedAt: '2026-12-10T10:00:00Z', finishedAt: '2026-12-10T10:05:00Z', separe: { version: '0.146.0', commit: 'abc1234' },
   mode: 'real', models: [{ label: 'main', model: 'm/main' }, { label: 'cheap', model: 'm/cheap' }], budgetUsd: 5, spentUsd: 0.05, stoppedEarly: null, results, ...over })
 
+test('TES-776 brief: about 120 words or 8 list items, no warm-up or restated question, no emoji', () => {
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ')
+  assert.deepEqual(briefIssues(`${words(110)}.`, 'The Trash holds one deleted post.'), [])
+  assert.match(briefIssues(`${words(130)}.`, 'The Trash.').join(), /130 words/)
+  // A list may run longer in words, up to 8 items.
+  const list = (n: number, each: number) => Array.from({ length: n }, () => `- ${words(each)}`).join('\n')
+  assert.deepEqual(briefIssues(list(8, 18), 'Three things:'), [])
+  assert.match(briefIssues(list(9, 5), 'Nine things:').join(), /9 list items/)
+  // Code and link targets do not count.
+  assert.deepEqual(measure('See [Hallo Welt](doc:production/hello-world--de).\n```\na b c d e\n```'), { words: 3, items: 0 })
+  for (const opening of ['Sure! Here is what is on the screen.', 'Great question. The list shows…', 'Jasné, tu je odpoveď.', 'Gerne: hier ist die Liste.', 'What is on this screen? You are in the Trash.'])
+    assert.equal(briefIssues('Short.', opening).length, 1, opening)
+  assert.match(briefIssues('Done 🎉', 'Done 🎉').join(), /emoji/)
+  // The check reads the final answer (after the last tool step) and the turn's opening.
+  const [r] = evaluateScenario([{ kind: 'brief' }], facts({ answer: `I'll look.\n${words(300)}`, opening: "I'll look it up.", finalAnswer: 'The Trash holds one post.' }))
+  assert.equal(r.pass, true, r.detail)
+})
+
 test('TES-769 report: the summary per model, the Markdown and the comparison', () => {
   const rs = [result({}), result({ id: 's2', status: 'failed', latencyMs: 6000, checks: [{ kind: 'probe', label: 'a draft', pass: false, detail: 'none' }], error: 'x' }),
     result({ id: 's3', status: 'error', latencyMs: 1000 }), result({ id: 's1', model: 'cheap', modelId: 'm/cheap', costUsd: 0.001 })]
@@ -112,6 +130,9 @@ test('TES-769 options, scenario selection and the language probes', () => {
   assert.ok(!isSlovak('I prepared the discussion; it waits for your confirmation.'))
   assert.ok(isGerman('Ja, es gibt eine deutsche Fassung von dem Beitrag.'))
   assert.ok(!isGerman('Yes, there is a German version of the post.'))
+  // The first real run: short answers the first detectors missed (adjacent words, a document link).
+  assert.ok(isSlovak("Medzi troma najnovšími je najdlhší nadpis **[Members' briefing](doc:production/summit-briefing)**."))
+  assert.ok(isGerman('Ja, es gibt eine deutsche Fassung: **[Hallo Welt](doc:production/hello-world--de)**.'))
   assert.deepEqual(sseEvents('event: text\ndata: {"text":"Hi"}\n\nevent: done\ndata: {"runId":"r"}\n\n').map((e) => e.event), ['text', 'done'])
   assert.deepEqual(changedIds(new Map([['a', '1'], ['b', '1'], ['c', '1']]), new Map([['a', '1'], ['b', '2'], ['d', '1']])), ['b', 'c', 'd'])
 })

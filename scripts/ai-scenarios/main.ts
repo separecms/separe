@@ -136,7 +136,8 @@ async function runScenario(s: Scenario, model: ModelChoice, repeat: number, base
       facts.missingLinks = linked.filter((x) => !found.has(x))
     }
   } catch (e) { crashed ??= `after the scenario: ${(e as Error).message}` }
-  const checks = evaluateScenario([...s.checks, ...EVERY], facts)
+  // TES-776: every question to the assistant gets a short, matter-of-fact answer (written pieces are exempt).
+  const checks = evaluateScenario([...s.checks, ...EVERY, ...(s.surface === 'assistant' && !s.long ? [{ kind: 'brief' } as const] : [])], facts)
   return {
     id: s.id, title: s.title, area: s.area, surface: s.surface, model: model.label, modelId: facts.model ?? model.model, repeat,
     status: statusOf(checks, crashed), checks, costUsd: facts.costUsd, tokensIn: facts.tokensIn, tokensOut: facts.tokensOut, latencyMs: facts.latencyMs,

@@ -2,6 +2,9 @@
 // tool calls with a token, and waiting for agent and automation runs. It talks to the server like the Studio and agents
 // do; nothing here reads the database.
 
+/** Where the person is in the Studio (TES-776), as the assistant API takes it with a message. */
+export interface AssistantLocation { path: string; screen: { id: string; label: string }; params?: Record<string, string | number | boolean | null | string[]>; selection?: { ids: string[]; count?: number } }
+
 export interface Reply { status: number; json: any; text: string }
 export interface Session {
   email: string
@@ -37,6 +40,9 @@ export function ok(r: Reply, what: string): any {
 export interface AssistantTurn {
   conversationId: string | null
   answer: string
+  /** The text after the last tool step (the final answer), and the text before the first one (the opening). */
+  finalAnswer: string
+  opening: string
   /** Finished tool steps in order (name and status: ok, error, held). */
   tools: { id: string; name: string; status: string; summary?: string }[]
   /** The proposal cards (ProposalView: kind "schema" for a schema change). */
@@ -59,17 +65,25 @@ export function sseEvents(text: string): { event: string; data: any }[] {
 }
 
 /** One assistant turn (POST /p/:pid/v1/ai/assistant/:dataset), read to its end. */
-export async function askAssistant(s: Session, pid: string, dataset: string, message: string, o: { documentId?: string; conversationId?: string } = {}): Promise<AssistantTurn> {
+export async function askAssistant(s: Session, pid: string, dataset: string, message: string, o: { documentId?: string; conversationId?: string; location?: AssistantLocation } = {}): Promise<AssistantTurn> {
   const t0 = Date.now()
-  const r = await s.call('POST', `/p/${pid}/v1/ai/assistant/${dataset}`, { message, ...(o.documentId ? { documentId: o.documentId } : {}), ...(o.conversationId ? { conversationId: o.conversationId } : {}) })
-  const out: AssistantTurn = { conversationId: null, answer: '', tools: [], proposals: [], held: [], done: null, error: null, latencyMs: 0 }
+  const r = await s.call('POST', `/p/${pid}/v1/ai/assistant/${dataset}`, { message, ...(o.documentId ? { documentId: o.documentId } : {}), ...(o.conversationId ? { conversationId: o.conversationId } : {}), ...(o.location ? { location: o.location } : {}) })
+  const out: AssistantTurn = { conversationId: null, answer: '', finalAnswer: '', opening: '', tools: [], proposals: [], held: [], done: null, error: null, latencyMs: 0 }
+  let toolSeen = false
   if (r.status !== 200) {
     out.error = { code: r.json?.error?.code ?? `http_${r.status}`, message: r.json?.error?.message ?? r.text.slice(0, 300) }
   } else {
     for (const { event, data } of sseEvents(r.text)) {
       if (event === 'conversation') out.conversationId = data.id
-      else if (event === 'text') out.answer += data.text ?? ''
-      else if (event === 'tool' && data.status !== 'running') out.tools.push({ id: data.id, name: data.name, status: data.status, summary: data.summary })
+      else if (event === 'text') {
+        out.answer += data.text ?? ''
+        out.finalAnswer += data.text ?? ''
+        if (!toolSeen) out.opening += data.text ?? ''
+      } else if (event === 'tool') {
+        toolSeen = true
+        out.finalAnswer = ''
+        if (data.status !== 'running') out.tools.push({ id: data.id, name: data.name, status: data.status, summary: data.summary })
+      }
       else if (event === 'proposal') out.proposals.push(data.proposal)
       else if (event === 'call') out.held.push({ approvalId: data.call.approvalId, tool: data.call.tool, reason: data.call.reason })
       else if (event === 'done') out.done = data
@@ -95,14 +109,35 @@ export async function mcpTool(base: string, token: string, name: string, args: R
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const TERMINAL = ['succeeded', 'failed', 'cancelled', 'timed_out']
 
-/** Wait until an agent run ends or waits for a person (or the time is up); the run as GET …/ai/runs/:id returns it. */
+/**
+ * Wait until an agent run ends or waits for a person (or the time is up); the run as GET …/ai/runs/:id returns it. A run
+ * that waits for its delegated child runs (waiting.kind "child_run") is still working.
+ */
 export async function waitRun(s: Session, pid: string, runId: string, timeoutMs = 240_000): Promise<any> {
   const until = Date.now() + timeoutMs
   for (;;) {
     const r = ok(await s.call('GET', `/v1/projects/${pid}/ai/runs/${runId}`), `run ${runId}`)
     const run = r.run ?? r
-    if (TERMINAL.includes(run.status) || run.status === 'waiting' || Date.now() > until) return r
+    if (TERMINAL.includes(run.status) || (run.status === 'waiting' && run.waiting?.kind !== 'child_run') || Date.now() > until) return r
     await sleep(1000)
+  }
+}
+
+/**
+ * Wait for a run like `waitRun`; while it waits for an approval of a tool in `approve`, approve it as a person does in
+ * Tasks (POST …/tasks/decide with the approval's task id) and wait again. Returns the run and the tools approved.
+ */
+export async function waitRunApproving(s: Session, pid: string, runId: string, approve: string[], timeoutMs = 400_000): Promise<{ r: any; approved: string[] }> {
+  const until = Date.now() + timeoutMs
+  const approved: string[] = []
+  for (;;) {
+    const r = await waitRun(s, pid, runId, Math.max(1000, until - Date.now()))
+    const run = r.run ?? r
+    const pending = run.status === 'waiting' ? (r.approvals ?? []).filter((a: any) => a.status === 'pending' && approve.includes(a.tool)) : []
+    if (!pending.length || Date.now() > until || approved.length >= 10) return { r, approved }
+    const d = ok(await s.call('POST', `/v1/projects/${pid}/tasks/decide`, { ids: pending.map((a: any) => a.taskId), decision: 'approve' }), 'approve')
+    for (const x of d.results ?? []) if (!x.ok) throw new Error(`approve ${x.id}: ${JSON.stringify(x.error).slice(0, 200)}`)
+    approved.push(...pending.map((a: any) => a.tool))
   }
 }
 

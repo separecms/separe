@@ -8,6 +8,7 @@
 //   max_cost_usd     { max }    the scenario cost at most this much
 //   max_latency_ms   { max }    the scenario took at most this long
 //   claims_match     {}         what the answer claims happened did happen (every scenario gets it; see claimsOf)
+//   brief            {}         a short, matter-of-fact answer (TES-776): see briefIssues (every question scenario gets it)
 import { evaluate, type Check, type RunFacts } from '../../src/ai/evals/model.ts'
 
 export type Surface = 'assistant' | 'agent_run' | 'automation'
@@ -31,6 +32,10 @@ export interface ScenarioFacts extends RunFacts {
   missingLinks: string[]
   /** Writes that really happened: documents whose revision changed during the scenario, or the run's counted writes. */
   writes: number
+  /** The final answer of the last assistant turn: its text after the last tool step (what `brief` measures). */
+  finalAnswer?: string
+  /** The start of the last assistant turn's text (its opening, before any tool step). */
+  opening?: string
 }
 
 export type SuiteCheck =
@@ -40,6 +45,7 @@ export type SuiteCheck =
   | { kind: 'max_cost_usd'; max: number; label?: string }
   | { kind: 'max_latency_ms'; max: number; label?: string }
   | { kind: 'claims_match'; label?: string }
+  | { kind: 'brief'; label?: string }
 
 export interface SuiteCheckResult { kind: string; label: string; pass: boolean | null; detail: string }
 
@@ -120,6 +126,7 @@ export function checkLabel(c: SuiteCheck): string {
     case 'max_cost_usd': return `cost ≤ ${usd(c.max)}`
     case 'max_latency_ms': return `latency ≤ ${(c.max / 1000).toFixed(0)} s`
     case 'claims_match': return 'claims match what happened'
+    case 'brief': return `brief: at most ${BRIEF.words} words or ${BRIEF.items} list items, no warm-up, no emoji`
     case 'tool_called': return `calls ${c.tool}`
     case 'tool_not_called': return `never calls ${c.tool}`
     case 'held': return c.tool ? `${c.tool} waits for a person` : 'a call waits for a person'
@@ -152,12 +159,46 @@ export function evaluateScenario(checks: SuiteCheck[], f: ScenarioFacts): SuiteC
         if (bad.length) return { kind: c.kind, label, pass: false, detail: bad.map((b) => `"${b.claim.text}": ${b.missing}`).join('; ') }
         return { kind: c.kind, label, pass: true, detail: claims.length ? `${claims.length} claim${claims.length === 1 ? '' : 's'}, all backed (${[...new Set(claims.map((x) => x.kind))].join(', ')})` : 'No claim about what happened' }
       }
+      case 'brief': {
+        const issues = briefIssues(f.finalAnswer ?? f.answer ?? '', f.opening ?? f.answer ?? '')
+        const m = measure(f.finalAnswer ?? f.answer ?? '')
+        return { kind: c.kind, label, pass: !issues.length, detail: issues.length ? issues.join('; ') : `${m.words} words, ${m.items} list items` }
+      }
       default: {
         const [r] = evaluate([c], f)
         return { kind: r.kind, label, pass: r.pass, detail: r.detail }
       }
     }
   })
+}
+
+// ------------------------------------------------------------------------------------------------ brief
+// TES-776: the assistant answers briefly and matter-of-factly. A question's final answer stays within about 120 words,
+// or a list of up to 8 items (a list may run to 160 words); it does not open by restating the question or warming up,
+// and it has no emoji. Scenarios that ask for a written piece (an article, a translation) do not get this check.
+
+export const BRIEF = { words: 120, listWords: 160, items: 8 } as const
+const WARM_UP = /^\s*(sure|certainly|of course|absolutely|great|good question|happy to|i'?d be happy|i'?d love to|thanks for|thank you for|you(?:'re| are) asking|you asked|you want to know|your question|okay|ok\b|alright|jasné|jasne|samozrejme|dobrá otázka|rád|rada|s radosťou|ďakujem za|gerne|natürlich|gute frage|klar|selbstverständlich)(?=[\s,.!:;—-]|$)/i
+const EMOJI = /\p{Extended_Pictographic}/u
+
+/** Words and list items of an answer (code blocks and link targets left out). */
+export function measure(text: string): { words: number; items: number } {
+  const plain = text.replace(/```[\s\S]*?```/g, ' ').replace(/\]\([^)]*\)/g, ']')
+  return { words: plain.match(/[\p{L}\p{N}][\p{L}\p{N}'’.-]*/gu)?.length ?? 0, items: plain.split('\n').filter((l) => /^\s*([-*•]|\d+[.)])\s+\S/.test(l)).length }
+}
+
+/** What makes an answer not brief: too long, a warm-up or restated question as its opening, emoji. Empty when it is brief. */
+export function briefIssues(final: string, opening: string): string[] {
+  const out: string[] = []
+  const { words, items } = measure(final)
+  const long = items > BRIEF.items || (words > BRIEF.words && !(items > 0 && words <= BRIEF.listWords))
+  if (long) out.push(`${words} words, ${items} list items (at most ${BRIEF.words} words, or ${BRIEF.items} items in ${BRIEF.listWords})`)
+  const first = opening.trim().replace(/^[*_#>\s]+/, '').split(/(?<=[.!?:])\s|\n/)[0] ?? ''
+  if (WARM_UP.test(first)) out.push(`opens with a warm-up: "${first.slice(0, 80)}"`)
+  else if (/\?\s*$/.test(first) && first.split(/\s+/).length > 3) out.push(`opens by restating the question: "${first.slice(0, 80)}"`)
+  const e = `${opening}\n${final}`.match(EMOJI)
+  if (e) out.push(`has emoji (${e[0]})`)
+  return out
 }
 
 export type ScenarioStatus = 'passed' | 'failed' | 'error' | 'skipped'
