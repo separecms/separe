@@ -91,7 +91,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     { id: 'tokens', label: 'Tokens', icon: KeyRound, hint: 'Instance tokens: service credentials that read every project or the server\'s operations', keywords: 'instance token tsi service credential api key monitoring read ops' }, // TES-475
     { id: 'approvals', label: 'Approvals', icon: Hand, hint: 'Agent calls on the whole server that wait for an instance admin', keywords: 'approve agent request held call ask before admin changes mcp policy' }, // TES-694
     { id: 'client-details', label: 'Client details', icon: Fingerprint, hint: 'Browser, system, device, country and a shortened or hashed IP of submissions, activity, sessions and token use', keywords: 'privacy gdpr ip address country geoip device browser user agent screen retention', module: 'client_details' }, // TES-700
-    { id: 'search-engines', label: 'Search engines', icon: SearchX, hint: 'Keep this server out of search engines (noindex and robots.txt); media files may be the exception', keywords: 'seo search crawlers index noindex robots robots.txt crawl x-robots-tag privacy' }, // TES-765
+    { id: 'search-engines', label: 'Search engines', icon: SearchX, hint: 'The administration is never indexed; choose whether images and share cards may appear in search', keywords: 'seo search crawlers index noindex robots robots.txt crawl x-robots-tag privacy' }, // TES-765
   ] },
   { id: 'services', label: 'Services', items: [
     { id: 'email', label: 'Email', icon: Mail, hint: 'How the server sends email, and whether organizations may use their own transport', keywords: 'smtp transport mail organizations' },

@@ -1,7 +1,7 @@
 // TES-765: Server admin › Search engines (src/server/search-engines.ts), for instance admins.
 //
-//   GET   /v1/instance/search-engines   the setting, the default, the header and the robots.txt it answers
-//   PATCH /v1/instance/search-engines   { noindex?, indexMedia?, dryRun? }
+//   GET   /v1/instance/search-engines   the setting, the default, what each kind of path answers and robots.txt
+//   PATCH /v1/instance/search-engines   { hideMedia?, dryRun? }
 //
 // MCP: get_settings / update_settings { scope: "instance", section: "searchEngines" } (these routes).
 import type { App } from '../context.ts'
@@ -18,7 +18,7 @@ export function registerSearchEngines(http: Http, app: App, h: Helpers) {
     h.instanceAdmin(c)
     const b = await h.body<Record<string, unknown>>(c)
     const r = updateSearchEngines(app, b, b.dryRun === true || h.bool(c.req.query('dryRun')))
-    if (!r.dryRun && r.changed) app.activity.record({ action: 'instance.search_engines_updated', actor: c.get('principal'), target: { type: 'search_engines', id: 'instance' }, details: { noindex: r.settings.noindex, indexMedia: r.settings.indexMedia } })
+    if (!r.dryRun && r.changed) app.activity.record({ action: 'instance.search_engines_updated', actor: c.get('principal'), target: { type: 'search_engines', id: 'instance' }, details: { hideMedia: r.settings.hideMedia } })
     return c.json(r)
   })
 }

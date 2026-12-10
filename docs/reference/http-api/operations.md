@@ -799,34 +799,34 @@ Response:
 
 ## Search engines
 
-Whether search engines may index this server. Instance admins only. MCP: `get_settings` and `update_settings` with `scope: "instance"` and `section: "searchEngines"`. Guide: [Security: Search engines](../../self-hosting/security.md#search-engines).
+What search engines may index on this server. Instance admins only. MCP: `get_settings` and `update_settings` with `scope: "instance"` and `section: "searchEngines"`. Guide: [Security: Search engines](../../self-hosting/security.md#search-engines).
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/v1/instance/search-engines` | `{ settings: { noindex, indexMedia }, default, source, header, robotsTxt }`. |
-| PATCH | `/v1/instance/search-engines` | `{ noindex?, indexMedia?, dryRun? }`. |
-| GET, HEAD | `/robots.txt` | Public, on every host. The robots file of the current setting. |
+| GET | `/v1/instance/search-engines` | `{ settings: { hideMedia }, default, source, paths, robotsTxt }`. |
+| PATCH | `/v1/instance/search-engines` | `{ hideMedia?, dryRun? }`. |
+| GET, HEAD | `/robots.txt` | Public, on every host. The same in both modes. |
 
-- **`noindex`** (default `true`): every response has `X-Robots-Tag: noindex, nofollow`, and `/robots.txt` answers:
-
-  ```text
-  User-agent: *
-  Disallow: /
-  ```
-
-- **`indexMedia`** (default `false`): the one exception. Public media files (`/images/`, `/thumbs/`, `/files/`, never `/files/private/`) have no header, and `/robots.txt` allows them:
+- **`paths`**: what each kind of path answers, `{ prefixes, header, crawlable }` for `administration` (always `noindex, nofollow`, not crawlable), `media` (images, thumbnails and share cards: no header, or `noindex` with `hideMedia`) and `files` (always `noindex`, crawlable).
+- **`hideMedia`** (default `false`): images, thumbnails and share cards get `X-Robots-Tag: noindex`. They stay crawlable, so link previews keep their images.
+- **`/robots.txt`** disallows the route groups of the administration and allows the public paths:
 
   ```text
   User-agent: *
+  Disallow: /files/private/
   Allow: /images/
   Allow: /thumbs/
   Allow: /files/
-  Disallow: /files/private/
-  Disallow: /
+  Allow: /plugins/
+  Disallow: /p/
+  Disallow: /mcp
+  Disallow: /oauth/
+  Disallow: /.well-known/
+  Disallow: /admin
+  Disallow: /v1/
   ```
 
-- **`noindex: false`**: no header, and `/robots.txt` allows everything. The `search_engines` [Health check](../../self-hosting/install-and-configure.md#doctor-checks) warns.
-- A route with its own `X-Robots-Tag` keeps it: preview links (`noindex, nofollow, noarchive`) and calendar feeds (`noindex`). With `noindex` on, the server adds what is missing, so a header never has fewer directives.
+- A route with its own `X-Robots-Tag` keeps it: preview links (`noindex, nofollow, noarchive`) and calendar feeds (`noindex`). The server adds what is missing, so a header never has fewer directives.
 - A change is recorded as `instance.search_engines_updated`. `dryRun` answers the result without storing it.
 - Errors: `422 invalid_search_engine_settings` with `details.field` and a hint; `401` and `403` for anyone but an instance admin.
 

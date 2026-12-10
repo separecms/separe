@@ -1,91 +1,102 @@
-// TES-765: the server stays out of search engines. X-Robots-Tag on every route group, /robots.txt in each mode, the
-// media exception, routes that keep their own stricter header, the setting over HTTP and MCP, the Health check, and
-// the denial for everyone but instance admins.
+// TES-765: the administration never enters a search index. X-Robots-Tag per kind of path (the administration always,
+// public files noindex, images, thumbs and share cards only with "Hide media from search engines"), a robots.txt
+// derived from the route groups that always lets link preview crawlers fetch the media and the share cards, routes
+// that keep their own stricter header, the setting over HTTP and MCP, and the denial for everyone but instance admins.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
 import { mergeRobotsTag, robotsTagFor, robotsTxt, SEARCH_ENGINES_KEY } from '../src/server/search-engines.ts'
-import { runDoctor } from '../src/setup/doctor.ts'
-import { describeCheck } from '../src/setup/doctor-checks.ts'
 
 const h = await securityHarness()
 test.after(() => h.cleanup())
 const set = (body: unknown) => h.call('PATCH', '/v1/instance/search-engines', { body })
-const reset = async () => assert.equal((await set({ noindex: true, indexMedia: false })).status, 200)
+const reset = async () => assert.equal((await set({ hideMedia: false })).status, 200)
 
-test('robots.txt and the header for each setting', () => {
-  assert.equal(robotsTxt({ noindex: true, indexMedia: false }), 'User-agent: *\nDisallow: /\n')
-  assert.equal(robotsTxt({ noindex: true, indexMedia: true }), 'User-agent: *\nAllow: /images/\nAllow: /thumbs/\nAllow: /files/\nDisallow: /files/private/\nDisallow: /\n')
-  assert.equal(robotsTxt({ noindex: false, indexMedia: false }), 'User-agent: *\nDisallow:\n')
-  assert.equal(robotsTagFor({ noindex: true, indexMedia: true }, '/images/p1/production/a.jpg'), null)
-  assert.equal(robotsTagFor({ noindex: true, indexMedia: true }, '/files/private/p1/production/a.pdf'), 'noindex, nofollow')
-  assert.equal(robotsTagFor({ noindex: true, indexMedia: true }, '/admin/'), 'noindex, nofollow')
-  assert.equal(robotsTagFor({ noindex: false, indexMedia: false }, '/admin/'), null)
+/** May a crawler fetch `path` under this robots.txt? Both readings: the longest rule wins (Allow on a tie), and the first
+ *  matching rule wins (older crawlers). They must agree. */
+function allowed(txt: string, path: string): boolean {
+  const rules = txt.split('\n').map((l) => /^(Allow|Disallow):\s*(.*)$/.exec(l)).filter((m) => m !== null).map((m) => ({ allow: m![1] === 'Allow', p: m![2] }))
+    .filter((r) => r.p !== '' && path.startsWith(r.p))
+  const first = rules[0]?.allow ?? true
+  const longest = rules.sort((a, b) => b.p.length - a.p.length || Number(b.allow) - Number(a.allow))[0]?.allow ?? true
+  assert.equal(first, longest, `${path}: the two readings of robots.txt agree`)
+  return longest
+}
+const MEDIA = ['/images/p1/production/a-1600x900.jpg', '/thumbs/p1/production/a.webp', '/plugins/og/p1/card/production/hello.jpg']
+const FILES = ['/files/p1/production/brochure.pdf']
+const OTHER_PUBLIC = ['/plugins/seo/p1/sitemap.xml', '/preview/tok', '/llms.txt']
+const ADMINISTRATION = ['/admin/', '/admin/login', '/admin/setup', '/v1/projects/p1', '/v1/auth/login', '/v1/auth/setup', '/oauth/authorize',
+  '/.well-known/oauth-authorization-server', '/mcp', '/p/p1/v1/data/query/production', '/files/private/p1/production/a.pdf']
+
+test('robots.txt allows every public path and disallows the administration; never "Disallow: /"', () => {
+  const txt = robotsTxt()
+  for (const p of [...MEDIA, ...FILES, ...OTHER_PUBLIC]) assert.equal(allowed(txt, p), true, `${p} stays fetchable (link previews)`)
+  for (const p of ADMINISTRATION) assert.equal(allowed(txt, p), false, `${p} is disallowed`)
+  assert.doesNotMatch(txt, /^Disallow: \/$/m)
+  assert.doesNotMatch(txt, /^Disallow: \/v1\/auth\/$/m, 'no prefix that another disallowed prefix covers')
+})
+
+test('the header per kind of path, in both modes', () => {
+  for (const hideMedia of [false, true]) {
+    const s = { hideMedia }
+    for (const p of ADMINISTRATION) assert.equal(robotsTagFor(s, p), 'noindex, nofollow', p)
+    for (const p of FILES) assert.equal(robotsTagFor(s, p), 'noindex', p)
+    for (const p of OTHER_PUBLIC) assert.equal(robotsTagFor(s, p), 'noindex, nofollow', p)
+    for (const p of MEDIA) assert.equal(robotsTagFor(s, p), hideMedia ? 'noindex' : null, p)
+  }
+  assert.equal(robotsTagFor({ hideMedia: false }, '/mcpx'), 'noindex, nofollow', 'not the administration, not media either')
   assert.equal(mergeRobotsTag('noindex', 'noindex, nofollow'), 'noindex, nofollow')
   assert.equal(mergeRobotsTag('noindex, nofollow, noarchive', 'noindex, nofollow'), 'noindex, nofollow, noarchive')
   assert.equal(mergeRobotsTag(null, 'noindex, nofollow'), 'noindex, nofollow')
 })
 
-test('by default every route group answers X-Robots-Tag: noindex, nofollow, and robots.txt disallows everything', async () => {
-  const paths: [string, string, { anonymous?: boolean }][] = [
+test('over HTTP: every administration route group answers noindex, nofollow; media none; files noindex; robots.txt on every host', async () => {
+  const admin: [string, string, { anonymous?: boolean }][] = [
     ['Studio', '/admin/', { anonymous: true }],
     ['API', `/v1/projects/${h.pid}`, {}],
     ['content API', `/p/${h.pid}/v1/data/query/production?query=${encodeURIComponent('count(*)')}`, { anonymous: true }],
     ['MCP', '/mcp', { anonymous: true }],
     ['OAuth', '/.well-known/oauth-authorization-server', { anonymous: true }],
     ['sign-in', '/v1/auth/me', { anonymous: true }],
-    ['assets', `/images/${h.pid}/production/missing.jpg`, { anonymous: true }],
-    ['health', '/healthz', { anonymous: true }],
-    ['unknown path (404)', '/no/such/page', { anonymous: true }],
+    ['private files', `/files/private/${h.pid}/production/x.pdf`, { anonymous: true }],
   ]
-  for (const [name, path, o] of paths) {
+  for (const [name, path, o] of admin) {
     const r = await h.call('GET', path, o)
     assert.equal(r.headers.get('x-robots-tag'), 'noindex, nofollow', `${name} ${path} (${r.status})`)
   }
+  for (const path of ['/healthz', '/no/such/page']) assert.equal((await h.call('GET', path, { anonymous: true })).headers.get('x-robots-tag'), 'noindex, nofollow', path)
+  assert.equal((await h.call('GET', `/images/${h.pid}/production/missing.jpg`, { anonymous: true })).headers.get('x-robots-tag'), null)
+  assert.equal((await h.call('GET', `/plugins/og/${h.pid}/card/production/missing.jpg`, { anonymous: true })).headers.get('x-robots-tag'), null)
+  assert.equal((await h.call('GET', `/files/${h.pid}/production/x.pdf`, { anonymous: true })).headers.get('x-robots-tag'), 'noindex')
   const robots = await h.call('GET', '/robots.txt', { anonymous: true })
   assert.equal(robots.status, 200)
   assert.match(robots.headers.get('content-type') ?? '', /^text\/plain/)
-  assert.equal(robots.text, 'User-agent: *\nDisallow: /\n')
+  assert.equal(robots.text, robotsTxt())
   assert.equal((await h.call('HEAD', '/robots.txt', { anonymous: true })).status, 200)
   // On a media host or a project host too: answered before the host checks.
-  assert.equal((await h.call('GET', 'http://media.example.test/robots.txt', { anonymous: true })).text, 'User-agent: *\nDisallow: /\n')
+  assert.equal((await h.call('GET', 'http://media.example.test/robots.txt', { anonymous: true })).text, robots.text)
 })
 
-test('the media exception: robots.txt allows the public asset paths, which lose the header; everything else keeps it', async () => {
-  const r = await set({ indexMedia: true })
-  assert.equal(r.status, 200, r.text)
-  assert.deepEqual(r.json.settings, { noindex: true, indexMedia: true })
-  assert.match((await h.call('GET', '/robots.txt', { anonymous: true })).text, /Allow: \/images\/\n.*Disallow: \/files\/private\/\nDisallow: \/\n$/s)
-  assert.equal((await h.call('GET', `/images/${h.pid}/production/missing.jpg`, { anonymous: true })).headers.get('x-robots-tag'), null)
-  assert.equal((await h.call('GET', `/files/private/${h.pid}/production/x.pdf`, { anonymous: true })).headers.get('x-robots-tag'), 'noindex, nofollow')
-  assert.equal((await h.call('GET', '/admin/', { anonymous: true })).headers.get('x-robots-tag'), 'noindex, nofollow')
-  await reset()
-})
-
-test('indexing allowed: no header, robots.txt allows everything, the Health check warns; routes keep their own noindex', async () => {
-  const dry = await set({ noindex: false, dryRun: true })
-  assert.equal(dry.json.dryRun, true); assert.equal(dry.json.robotsTxt, 'User-agent: *\nDisallow:\n')
-  assert.equal((await h.call('GET', '/admin/', { anonymous: true })).headers.get('x-robots-tag'), 'noindex, nofollow', 'a dry run changes nothing')
-  assert.equal((await set({ noindex: false })).status, 200)
-  assert.equal(h.app.admin.settings.get<{ noindex: boolean }>(SEARCH_ENGINES_KEY)?.noindex, false)
-  assert.equal((await h.call('GET', '/admin/', { anonymous: true })).headers.get('x-robots-tag'), null)
-  assert.equal((await h.call('GET', '/robots.txt', { anonymous: true })).text, 'User-agent: *\nDisallow:\n')
-  const report = await runDoctor({ app: h.app, where: 'server', offline: true, only: ['search_engines'] })
-  const c = report.checks.find((x: { id: string }) => x.id === 'search_engines')!
-  assert.equal(c.status, 'warn')
-  const d = describeCheck(c)
-  assert.equal(d.area, 'security'); assert.ok(d.why); assert.equal(d.docs, 'docs/self-hosting/security.md#search-engines')
-  assert.equal((d as { screen?: { path: string } }).screen?.path, '/instance/search-engines')
+test('Hide media from search engines: images, thumbs and share cards get noindex and stay crawlable; a dry run changes nothing', async () => {
+  const dry = await set({ hideMedia: true, dryRun: true })
+  assert.equal(dry.status, 200, dry.text)
+  assert.equal(dry.json.dryRun, true); assert.equal(dry.json.paths.media.header, 'noindex')
+  assert.equal((await h.call('GET', `/images/${h.pid}/production/missing.jpg`, { anonymous: true })).headers.get('x-robots-tag'), null, 'a dry run changes nothing')
+  const r = await set({ hideMedia: true })
+  assert.deepEqual(r.json.settings, { hideMedia: true })
+  assert.equal(h.app.admin.settings.get<{ hideMedia: boolean }>(SEARCH_ENGINES_KEY)?.hideMedia, true)
+  assert.equal((await h.call('GET', `/images/${h.pid}/production/missing.jpg`, { anonymous: true })).headers.get('x-robots-tag'), 'noindex')
+  assert.equal((await h.call('GET', `/plugins/og/${h.pid}/card/production/missing.jpg`, { anonymous: true })).headers.get('x-robots-tag'), 'noindex')
+  assert.equal((await h.call('GET', '/robots.txt', { anonymous: true })).text, robotsTxt(), 'robots.txt is the same in both modes')
   // The activity log names the change.
   const act = await h.call('GET', '/v1/instance/activity?action=instance.search_engines_updated')
   assert.ok(JSON.stringify(act.json).includes('instance.search_engines_updated'), act.text.slice(0, 300))
   await reset()
-  const ok = (await runDoctor({ app: h.app, where: 'server', offline: true, only: ['search_engines'] })).checks.find((x: { id: string }) => x.id === 'search_engines')!
-  assert.equal(ok.status, 'ok')
+  assert.equal(h.app.admin.settings.get(SEARCH_ENGINES_KEY) ?? null, null, 'the default is not stored')
 })
 
 test('validation: unknown fields and non-booleans are 422 invalid_search_engine_settings with a hint', async () => {
-  for (const body of [{ index: true }, { noindex: 'yes' }, [1]]) {
+  for (const body of [{ noindex: false }, { hideMedia: 'yes' }, [1]]) {
     const r = await set(body)
     assert.equal(r.status, 422, r.text)
     assert.equal(r.json.error.code, 'invalid_search_engine_settings'); assert.ok(r.json.error.hint)
@@ -101,22 +112,23 @@ test('MCP: get_settings / update_settings { scope: instance, section: searchEngi
     return JSON.parse(r.result.content[0].text)
   }
   const got = await tool('get_settings', { scope: 'instance', section: 'searchEngines' })
-  assert.deepEqual(got.settings, { noindex: true, indexMedia: false })
-  assert.equal(got.robotsTxt, 'User-agent: *\nDisallow: /\n')
-  const dry = await tool('update_settings', { scope: 'instance', section: 'searchEngines', value: { indexMedia: true }, dryRun: true })
+  assert.deepEqual(got.settings, { hideMedia: false })
+  assert.equal(got.robotsTxt, robotsTxt())
+  assert.equal(got.paths.administration.header, 'noindex, nofollow')
+  const dry = await tool('update_settings', { scope: 'instance', section: 'searchEngines', value: { hideMedia: true }, dryRun: true })
   assert.equal(dry.dryRun, true)
-  assert.notEqual(h.app.admin.settings.get<{ indexMedia: boolean }>(SEARCH_ENGINES_KEY)?.indexMedia, true)
-  await tool('update_settings', { scope: 'instance', section: 'searchEngines', value: { indexMedia: true } })
-  assert.equal(h.app.admin.settings.get<{ indexMedia: boolean }>(SEARCH_ENGINES_KEY)?.indexMedia, true)
+  assert.equal(h.app.admin.settings.get(SEARCH_ENGINES_KEY) ?? null, null)
+  await tool('update_settings', { scope: 'instance', section: 'searchEngines', value: { hideMedia: true } })
+  assert.equal(h.app.admin.settings.get<{ hideMedia: boolean }>(SEARCH_ENGINES_KEY)?.hideMedia, true)
   await reset()
 })
 
 test('only instance admins read or change the setting', async () => {
   const m = await h.member('admin@se.test', 'admin')
-  for (const [method, body] of [['GET', undefined], ['PATCH', { noindex: false }]] as const) {
+  for (const [method, body] of [['GET', undefined], ['PATCH', { hideMedia: true }]] as const) {
     assert.equal((await h.call(method, '/v1/instance/search-engines', { anonymous: true, body })).status, 401, `${method} anonymous`)
     assert.equal((await h.call(method, '/v1/instance/search-engines', { cookie: m.cookie, csrf: m.csrf, body })).status, 403, `${method} project admin`)
     assert.equal((await h.call(method, '/v1/instance/search-engines', { token: await h.token(['admin']), body })).status, 403, `${method} project token`)
   }
-  assert.notEqual(h.app.admin.settings.get<{ noindex: boolean }>(SEARCH_ENGINES_KEY)?.noindex, false)
+  assert.equal(h.app.admin.settings.get(SEARCH_ENGINES_KEY) ?? null, null)
 })

@@ -187,7 +187,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 502 | `embed_failed`, `geocode_failed` | oEmbed / geocoding upstream failure (timeout, bad response). |
 | 503 | `geocode_disabled` | Address search is off on this server (Server admin › Address search). |
 | 422 | `invalid_geocode_settings` | `PATCH /v1/instance/geocode` with a value that is not a setting: an unknown key, `enabled` that is not true or false, a `url` that is not a plain http(s) URL. `details.field` names it. |
-| 422 | `invalid_search_engine_settings` | `PATCH /v1/instance/search-engines` with an unknown key, or `noindex` or `indexMedia` that is not true or false. `details.field` names it. |
+| 422 | `invalid_search_engine_settings` | `PATCH /v1/instance/search-engines` with an unknown key, or `hideMedia` that is not true or false. `details.field` names it. |
 | 403 | `type_not_allowed` | A write to a type outside `types.write`, or a token or role granting types beyond your own scope. |
 | 422, 502, 503 | `agent_*` | AI action failures: see [Agents, AI actions and MCP](ai-and-mcp.md#agents-ai-actions-and-mcp). |
 | 429 | `rate_limited` | Too many failed logins (per client and email, per email, or per network across accounts: `details.scope: "network"`), a token over its rate limit, or too many embed / geocode requests (with `Retry-After`). |

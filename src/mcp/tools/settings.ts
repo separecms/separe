@@ -311,8 +311,8 @@ const INSTANCE: Record<string, Section> = {
     about: 'the default Meta app token for Instagram and Facebook embeds of every project: { metaToken } (null removes it)' },
   // TES-765: Server admin › Search engines.
   searchEngines: { read: '/v1/instance/search-engines', merge: '/v1/instance/search-engines', dryRun: true, group: 'instance',
-    about: 'whether search engines may index this server (the Studio, API, MCP, sign-in and media files, not the website): { noindex: true (default: X-Robots-Tag: noindex, nofollow on every response and a robots.txt that disallows everything) | false, ' +
-      'indexMedia: false (default) | true (the one exception: public media files under /images/, /thumbs/ and /files/ may be indexed) }. Reading returns settings, default, header and the robotsTxt the server answers. The Health check warns while noindex is false' },
+    about: 'search engines and this server: the administration (Studio, APIs, MCP, OAuth, sign-in) is always noindex and disallowed in robots.txt; public images, thumbs and share cards are indexable, public files noindex, all crawlable for link previews. ' +
+      '{ hideMedia: false (default) | true (images, thumbs and share cards get noindex too) }. Reading returns settings, paths (what each kind answers) and robotsTxt' },
 }
 
 const SCOPES: Record<Scope, Record<string, Section>> = { project: PROJECT, organization: ORGANIZATION, instance: INSTANCE }
