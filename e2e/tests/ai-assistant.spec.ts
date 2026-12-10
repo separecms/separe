@@ -110,6 +110,9 @@ async function signedIn(browser: Browser, viewport: { width: number; height: num
 const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
 const draftTitle = async (api: APIRequestContext) => (await (await api.get(`/p/${PID}/v1/data/doc/production/drafts.${DOC}`)).json()).documents?.[0]?.title
 
+/** The messages are scrolled to the end: the latest message is in view when the chat is shown again. */
+const scrolledToEnd = (page: Page) => page.getByTestId('assistant-messages').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 2)
+
 test('assistant: ask, see the tool step and the proposal, apply it to the draft; conversations with totals', async ({ browser }, info) => {
   const mobile = info.project.name === 'mobile'
   const { context, page } = await signedIn(browser, mobile ? { width: 375, height: 812 } : { width: 1440, height: 900 }, mobile)
@@ -188,9 +191,11 @@ test('assistant: ask, see the tool step and the proposal, apply it to the draft;
       await panel.getByTestId('assistant-maximize').click()
       await expect(panel).toHaveAttribute('data-maximized', 'true')
     }
+    await expect.poll(() => scrolledToEnd(page), { message: 'reopened on the latest message' }).toBe(true)
     await page.reload()
     await expect(page.getByTestId('assistant-panel')).toBeVisible()
     await expect(page.getByTestId('assistant-user-message').first()).toContainText('Can you improve the title?')
+    await expect.poll(() => scrolledToEnd(page), { message: 'a reload opens on the latest message' }).toBe(true)
     if (!mobile) await expect(page.getByTestId('assistant-panel')).toHaveAttribute('data-maximized', 'true')
     await page.getByTestId('assistant-close').click()
     await expect(page.getByTestId('assistant-panel')).toBeHidden()
