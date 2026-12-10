@@ -47,6 +47,7 @@ import { addUsage, chatTools, runLoop, zeroTotals, type HoldRequest, type LoopRe
 import { clearToolResult, historyBudgetChars, KEEP_TOOL_RESULTS, liveToolResults } from '../runtime/context.ts'
 import { ConversationStore, type Citation, type ContextNote, type Conversation, type HeldCall, type Message, type ProposalView, type StepView } from './store.ts'
 import { openDocument, schemaSummary, wrapData } from './prompt.ts'
+import { storedLocation, type AssistantLocation } from './location.ts'
 import { argsSummary } from './tools.ts'
 import { catalogText, DRY_RUN_SAFE, loadedOf, loadInto, offeredTools, toolbox, type Toolbox } from './toolsets.ts'
 
@@ -254,6 +255,8 @@ export function citationsOf(text: string, seen: Map<string, Citation>, defaultDa
 }
 
 export interface TurnInput { ctx: Ctx; conversationId?: string | null; message: string; documentId?: string | null; signal?: AbortSignal; requestId?: string | null
+  /** TES-776: where the person is in the Studio (parseLocation checked it): in the context of this message, stored with it. */
+  location?: AssistantLocation | null
   /** 2026-11-24: continue after the person ran or cancelled this held call (the Studio sends it once per click; no message). */
   continueAfter?: string | null }
 /** 2026-11-24: the message a continuation sends the model (stored with the conversation; the panel does not show it as the person's). */
@@ -302,9 +305,11 @@ export class AssistantService {
    * The compiled prompt and the tools of the assistant for this caller (the preview and the turn use the same function).
    * The tools are the registry's assistant tools the caller may run here (read_instruction joins when the catalog of
    * on-request instructions is not empty) and, 2026-11-24, the person's MCP tools: the core set and the toolsets the
-   * conversation loaded (`loaded`), with the rest listed in load_tools (src/ai/assistant/toolsets.ts).
+   * conversation loaded (`loaded`), with the rest listed in load_tools (src/ai/assistant/toolsets.ts). TES-776: the
+   * open document and the person's location go into the context of the newest message.
    */
-  prompt(ctx: Ctx, settings: ProjectAiSettings, documentId?: string | null, now: Date | null = new Date(), loaded: readonly string[] = []): AssistantPrompt {
+  prompt(ctx: Ctx, settings: ProjectAiSettings, open: { documentId?: string | null; location?: AssistantLocation | null } | null = {}, now: Date | null = new Date(), loaded: readonly string[] = []): AssistantPrompt {
+    const { documentId, location } = open ?? {}
     const agent = builtinAgent(this.app, ctx.project.id, 'assistant')
     const canPropose = can(ctx.access, 'content:write', ctx.ds.name)
     const knowledge = knowledgeSources(settings.knowledge.sources)
@@ -312,7 +317,7 @@ export class AssistantService {
     const own = surfaceTools(this.app, ctx.project, ctx.access, 'assistant').filter((t) => can(ctx.access, (t.perm ?? 'content:read') as never, ctx.ds.name))
     const base = { app: this.app, project: ctx.project, surface: 'assistant' as const, dataset: ctx.ds.name, agent, catalog: true,
       model: { text: `Content model (compact):\n${schemaSummary(this.app, ctx)}`, version: String(this.app.schemas.get(ctx.project.id).version ?? '') },
-      task: { type: doc?.type ?? null, locale: ctx.project.settings.i18n.defaultLanguage }, document: doc, now, user: promptUser(ctx.access) } // TES-551 (M4): the person's preferences
+      task: { type: doc?.type ?? null, locale: ctx.project.settings.i18n.defaultLanguage }, location: location ?? null, document: doc, now, user: promptUser(ctx.access) } // TES-551 (M4): the person's preferences
     // The catalog decides whether read_instruction is offered, and the platform rules mention it.
     const probe = compile({ ...base, platform: { text: '' } })
     const hasCatalog = probe.segments.some((x) => x.id === 'catalog')
@@ -372,13 +377,14 @@ export class AssistantService {
     const past = conv ? this.store.messages(conv.id) : []
     let loaded = loadedOf(past)
     const loadedBefore = loaded.join(',')
-    const p = this.prompt(ctx, settings, input.documentId, new Date(), loaded)
+    const p = this.prompt(ctx, settings, { documentId: input.documentId, location: input.location }, new Date(), loaded)
     const { agent } = p
     const created = !conv
     if (!conv) conv = this.store.create({ projectId: ctx.project.id, userId: user.id, agentId: agent.id, dataset: ctx.ds.name, title: text.replace(/\s+/g, ' ').slice(0, 80), documentId: input.documentId ?? null })
     yield { type: 'conversation', id: conv.id, title: conv.title, created }
 
-    if (!input.continueAfter) this.store.addMessage({ conversationId: conv.id, role: 'user', content: text, steps: [], proposals: [], citations: [], transcript: [], ...zeroTotals(), callIds: [], model: null, error: null })
+    const asked = storedLocation(input.location ?? null, input.documentId)
+    if (!input.continueAfter) this.store.addMessage({ conversationId: conv.id, role: 'user', content: text, steps: [], proposals: [], citations: [], transcript: [], ...zeroTotals(), callIds: [], model: null, error: null, location: asked })
     const messageId = `msg_${randomUUID().replace(/-/g, '').slice(0, 20)}`
     const run = this.runs.create({ projectId: ctx.project.id, dataset: ctx.ds.name, agentId: agent.id, agentVersion: agent.version, threadId: conv.id, trigger: 'studio',
       starter: principalKey(ctx.access.principal) ?? `user:${user.id}`, userId: user.id, task: text, autonomy: agent.autonomy, prefixVersion: p.compiled.prefixVersion })
@@ -563,7 +569,7 @@ export class AssistantService {
       target: { type: 'conversation', id: conv.id, label: 'Assistant conversation' }, outcome: error ? 'failed' : 'success',
       summary: `Asked ${agent.name}${steps.length ? ` (${steps.length} tool call${steps.length === 1 ? '' : 's'})` : ''}${proposals.length ? `, ${proposals.length} proposal${proposals.length === 1 ? '' : 's'}` : ''}${calls.length ? `, ${calls.length} call${calls.length === 1 ? '' : 's'} waiting for a click` : ''}${error ? `, failed: ${error.code}` : ''}`,
       details: { conversationId: conv.id, messageId, runId: run.id, agent: agent.slug, tools: [...new Set(steps.map((x) => x.tool))], toolCalls: steps.length, proposals: proposals.map((x) => ({ id: x.id, documentId: x.documentId, type: x.type })),
-        documentId: input.documentId ?? null, model, usage: totals, calls: callIds, ...(calls.length ? { held: calls } : {}), ...(loaded.length ? { toolsets: loaded } : {}), ...(context ? { context } : {}), ...(error ? { error: error.code } : {}) },
+        documentId: input.documentId ?? null, ...(asked ? { location: { screen: asked.screen.id, label: asked.screen.label, path: asked.path.split('?')[0] } } : {}), model, usage: totals, calls: callIds, ...(calls.length ? { held: calls } : {}), ...(loaded.length ? { toolsets: loaded } : {}), ...(context ? { context } : {}), ...(error ? { error: error.code } : {}) },
     })
     if (error) yield { type: 'error', ...error }
     yield { type: 'done', messageId: saved.id, runId: run.id, usage: totals, conversation: { inputTokens: after.inputTokens, outputTokens: after.outputTokens, cachedTokens: after.cachedTokens, costUsd: after.costUsd, messageCount: after.messageCount },

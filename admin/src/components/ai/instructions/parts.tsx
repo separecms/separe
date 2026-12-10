@@ -73,7 +73,7 @@ export function SourceChip({ s, to }: { s: PromptSource; to?: string | null }) {
     ? <Link to={to} className={cn(cls, 'hover:border-brand/40 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none')} data-testid="prompt-source">{body}</Link>
     : <span className={cls} data-testid="prompt-source">{body}</span>
 }
-const SOURCE_KIND: Record<string, string> = { platform: 'Separe', plugin: 'Plugin', schema: 'Schema', document: 'Document', clock: 'Clock' }
+const SOURCE_KIND: Record<string, string> = { platform: 'Separe', plugin: 'Plugin', schema: 'Schema', location: 'Location', document: 'Document', clock: 'Clock' }
 
 /**
  * Always-on characters of one prompt against the 24,000 budget. `before` (TES-551 review): the size before over-budget

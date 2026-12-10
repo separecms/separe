@@ -43,6 +43,7 @@ import { formatBytes } from '@/lib/format'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { SearchField } from '@/components/app/SearchField'
 import { clientRows, type ClientDetails } from '@/components/client-details/ClientSummary' // TES-700
+import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 
 const isTyping = () => { const el = document.activeElement as HTMLElement | null; return !!el && (/INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable) }
 
@@ -191,6 +192,8 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
   const memberName = useMemberName()
   const [search, setSearch] = useState('')
   const [sel, setSel] = useState<Set<string>>(new Set())
+  // TES-776: the form, the work queue and status (in the URL), the search, the open submission and the selected ones.
+  useAssistantLocation({ screen: 'submissions', label: `Submissions › ${typeDef.title ?? typeDef.name}`, selection: sel, params: { type: typeDef.name, search: search.trim(), submission: selected } })
   const [busy, setBusy] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
   // TES-364: the server filters (status, search) and pages; page and page size live in the URL.

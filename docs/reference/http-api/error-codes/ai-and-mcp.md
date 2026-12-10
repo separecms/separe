@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # Error codes: agents, AI and MCP
@@ -87,6 +87,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 422 | `llm_chat_unavailable` | None of the project's models supports chat with tool calling (the assistant needs one). |
 | 422 | `schema_change_invalid` | The assistant's or an agent's `propose_schema_change` describes a change that does not fit the schema (an unknown type or field, a field that exists, a kind that is not offered). |
 | 409 | `schema_proposal_stale` | Applying a schema proposal after a type it touches changed (`details: { types, baseVersion, version }`). Nothing is written. Ask the assistant again for the change on the current schema. |
+| 400 | `invalid_location` | An assistant message's `location` has the wrong shape, an unknown key or a value over its cap (`details.field` names it). Fix it as the hint says, or leave `location` out ([the assistant API](../ai.md#the-persons-location)). |
 | 409 | `call_continued` | Continuing an assistant conversation after a call it already continued after (`continueAfter`). Send a message to go on. |
 | 409 | `call_decided` | Running or cancelling an assistant call that already ran or was cancelled (also from another tab). Nothing to do; ask the assistant again for another change. |
 | 410 | `call_expired` | Running an assistant call older than 30 minutes. It did not run; ask the assistant to make the call again. |

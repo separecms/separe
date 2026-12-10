@@ -11,6 +11,7 @@ import type { Paging } from '../../lib/paging.ts'
 import { proposalStore, type StoredProposal } from '../proposals.ts'
 import type { SchemaCard } from '../schema-change.ts'
 import { parseJsonColumn, num } from '../../lib/json.ts'
+import type { StoredLocation } from './location.ts'
 
 type Row = Record<string, any>
 
@@ -82,6 +83,8 @@ export interface Message extends Totals {
   context?: ContextNote | null
   /** TES-551: the run that answered (assistant messages). */
   runId?: string | null
+  /** TES-776: where the person was in the Studio when they asked (their messages, when the client sent a location). */
+  location?: StoredLocation | null
 }
 
 const toConversation = (r: Row): Conversation => ({
@@ -97,7 +100,7 @@ const toMessage = (r: Row): Message => ({
   id: r.id, conversationId: r.conversation_id, seq: num(r.seq), role: r.role, content: r.content,
   steps: parseJsonColumn(r.steps, []), proposals: parseJsonColumn(r.proposals, []), citations: parseJsonColumn(r.citations, []), transcript: parseJsonColumn(r.transcript, []),
   inputTokens: num(r.input_tokens), outputTokens: num(r.output_tokens), cachedTokens: num(r.cached_tokens), costUsd: Math.round(num(r.cost_usd) * 1e6) / 1e6,
-  callIds: parseJsonColumn(r.call_ids, []), model: r.model ?? null, error: parseJsonColumn(r.error, null), createdAt: r.created_at, context: parseJsonColumn(r.context, null), runId: r.run_id ?? null,
+  callIds: parseJsonColumn(r.call_ids, []), model: r.model ?? null, error: parseJsonColumn(r.error, null), createdAt: r.created_at, context: parseJsonColumn(r.context, null), runId: r.run_id ?? null, location: parseJsonColumn(r.location, null),
 })
 /** TES-539: the sort keys of the conversation list (the paging contract; default the last activity, newest first). */
 export const CONVERSATION_SORTS = ['updated', 'created', 'messages', 'tokens', 'cost'] as const
@@ -173,11 +176,11 @@ export class ConversationStore {
     const now = nowIso()
     const id = m.id ?? `msg_${randomUUID().replace(/-/g, '').slice(0, 20)}`
     const seq = num((this.db.prepare('SELECT MAX(seq) AS s FROM ai_messages WHERE conversation_id = ?').get(m.conversationId) as Row | undefined)?.s) + 1
-    this.db.prepare(`INSERT INTO ai_messages (id, conversation_id, seq, role, content, steps, proposals, citations, transcript, input_tokens, output_tokens, cached_tokens, cost_usd, call_ids, model, error, context, run_id, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, m.conversationId, seq, m.role, m.content,
+    this.db.prepare(`INSERT INTO ai_messages (id, conversation_id, seq, role, content, steps, proposals, citations, transcript, input_tokens, output_tokens, cached_tokens, cost_usd, call_ids, model, error, context, run_id, location, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, m.conversationId, seq, m.role, m.content,
       m.steps.length ? JSON.stringify(m.steps) : null, m.proposals.length ? JSON.stringify(m.proposals) : null, m.citations.length ? JSON.stringify(m.citations) : null,
       m.transcript.length ? JSON.stringify(m.transcript) : null, m.inputTokens, m.outputTokens, m.cachedTokens, m.costUsd,
-      m.callIds.length ? JSON.stringify(m.callIds) : null, m.model, m.error ? JSON.stringify(m.error) : null, m.context ? JSON.stringify(m.context) : null, m.runId ?? null, now)
+      m.callIds.length ? JSON.stringify(m.callIds) : null, m.model, m.error ? JSON.stringify(m.error) : null, m.context ? JSON.stringify(m.context) : null, m.runId ?? null, m.location ? JSON.stringify(m.location) : null, now)
     this.db.prepare(`UPDATE ai_threads SET message_count = message_count + 1, input_tokens = input_tokens + ?, output_tokens = output_tokens + ?,
       cached_tokens = cached_tokens + ?, cost_usd = cost_usd + ?, model = COALESCE(?, model), updated_at = ? WHERE id = ?`)
       .run(m.inputTokens, m.outputTokens, m.cachedTokens, m.costUsd, m.model, now, m.conversationId)

@@ -31,6 +31,7 @@ import { invalidateDesk } from '@/components/structure/api'
 import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
 import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
+import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 
 type Tab = 'open' | 'published' | 'archived'
 const TAB_STATES: Record<Tab, ReleaseState[]> = { open: ['active', 'scheduled'], published: ['published'], archived: ['archived'] }
@@ -69,6 +70,7 @@ function ReleaseList() {
   const canWrite = p.can('content:write')
   const counts = useMemo(() => Object.fromEntries((Object.keys(TAB_STATES) as Tab[]).map((x) => [x, TAB_STATES[x].reduce((n, s) => n + (q.data?.counts[s] ?? 0), 0)])) as Record<Tab, number>, [q.data])
   const rows = q.data?.releases ?? []
+  useAssistantLocation({ screen: 'releases', label: 'Releases', params: { tab, releases: counts[tab] } }) // TES-776
   return (
     <Page>
         <PageHeader title="Releases"
@@ -130,6 +132,8 @@ function ReleaseDetail({ id }: { id: string }) {
   const [, setPersp] = usePerspective(p.pid, p.ds)
   const q = useQuery({ queryKey: releaseKeys.one(p.pid, p.ds, id), queryFn: () => rapi.get(id), retry: (n, e: any) => e?.status !== 404 && n < 2 })
   const report = useQuery({ queryKey: releaseKeys.report(p.pid, p.ds, id), queryFn: () => rapi.report(id), enabled: !!q.data && (q.data.state === 'active' || q.data.state === 'scheduled') })
+  // TES-776: one release: its id, title and state (the title is the release's own, so it is a param, not the label).
+  useAssistantLocation({ screen: 'release', label: 'Releases › Release', params: { release: id, title: q.data?.title, state: q.data?.state } })
   const [editing, setEditing] = useState(false)
   const [sharing, setSharing] = useState(false) // TES-561: preview links
   const [scheduling, setScheduling] = useState(false)

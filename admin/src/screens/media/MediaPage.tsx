@@ -42,6 +42,7 @@ import { toastError } from '@/lib/toast'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { OtherFilesView } from '@/components/media/other-files/OtherFiles' // TES-587
 import { formatBytes } from '@/lib/format'
+import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 
 const GRID = 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6'
 
@@ -106,6 +107,8 @@ export function MediaPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const anchor = useRef<number | null>(null)
   useEffect(() => { setSelected((s) => (s.size ? new Set([...s].filter((id) => assets.some((a) => a._id === id))) : s)) }, [assets])
+  // TES-776: the assistant knows the library's view (filters and the open file are in the URL) and the selected files.
+  useAssistantLocation({ screen: 'media', label: other ? 'Media › Other files' : 'Media', selection: selected, params: { view: mode, shown: other ? undefined : assets.length } })
   const toggle = (i: number, e: { shiftKey: boolean }) => {
     setSelected((cur) => {
       const next = new Set(cur)

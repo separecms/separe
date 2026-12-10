@@ -32,6 +32,7 @@ import { GROQ_FUNCTIONS, functionName } from '@/lib/groq-functions'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { QueryBuilder } from './QueryBuilder'
 import { decodeState, defaultState, encodeState, generate, type BuilderContext, type BuilderState } from './builder'
+import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 
 interface Run { result: unknown; serverMs: number | null; roundTripMs: number; cache: string | null; bytes: number; at: number; query: string; dataset: string; perspective: Perspective }
 type View = 'tree' | 'table' | 'json'
@@ -74,6 +75,9 @@ export function QueryPlayground() {
   const perspectiveDesc = PERSPECTIVES.find((x) => x.id === perspective)?.desc ?? `Release “${releasesQ.data?.find((r) => `release:${r.id}` === perspective)?.title ?? perspective.slice(8)}” over published: the site once it publishes`
   const [run, setRun] = useState<Run | null>(null)
   const [error, setError] = useState<unknown>(null)
+  // TES-776: the query as it is in the editor (not only as the URL had it), its params, the perspective and its error.
+  useAssistantLocation({ screen: 'query', label: 'Query', params: { query, params: paramText.trim(), perspective, mode,
+    error: error instanceof ApiError ? `${error.code}: ${error.message}` : undefined, lastRun: run ? `${run.serverMs ?? run.roundTripMs} ms, ${run.bytes} bytes` : undefined } })
   const [busy, setBusy] = useState(false)
   const [view, setView] = useState<View>('tree')
   const autoRan = useRef(false)

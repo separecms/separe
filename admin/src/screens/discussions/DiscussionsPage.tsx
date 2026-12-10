@@ -26,6 +26,7 @@ import { CategoriesDialog } from './Categories'
 import { CategoryBadge, DiscussionApi, People, StateIcons } from './parts'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { SearchField } from '@/components/app/SearchField'
+import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 
 const NONE = '__none'
 const ANY = '__any'
@@ -48,6 +49,7 @@ export function DiscussionsPage() {
   const counts = list.data?.counts
   const filtered = filter !== 'all' || !!category || !!q
   const rows = list.data?.discussions ?? []
+  useAssistantLocation({ screen: 'discussions', label: 'Discussions', params: { shown: list.data ? rows.length : undefined } }) // filter, category and search are in the URL
   return (
     <DiscussionApi pid={p.pid} ds={p.ds}>
       <Page data-testid="discussions-page">
