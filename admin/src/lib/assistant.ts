@@ -102,15 +102,32 @@ export type AssistantEvent =
 /** The document the editor has open: the panel shows it as a context chip and reloads it after an applied proposal. */
 export interface DocContext { id: string; type: string; typeTitle: string; title: string; reload: () => Promise<void> | void; flush: () => Promise<boolean> }
 
-/** Panel state: open (minimized to a floating button or not), wide or not, the conversation shown, and a message to send
- *  on open (⌘K "Ask …"). The host keeps it per person and project in this browser, so the chat survives navigation and
- *  reloads. */
-export interface AssistantPanelState { open: boolean; minimized: boolean; maximized: boolean; conversationId: string | null; draft?: string }
-export const ASSISTANT_CLOSED: AssistantPanelState = { open: false, minimized: false, maximized: false, conversationId: null }
+/** Panel state: open (the sheet, or minimized to a floating pill, or docked: a small button in the editor's bottom bar,
+ *  else on the top bar's Ask button), wide or not, the conversation shown, and a message to send on open (⌘K "Ask …").
+ *  `unread` counts the runs that ended (an answer, an error, a call held for the person, a stopped run) while the chat
+ *  was not in view; opening the chat resets it. `running` mirrors the panel's stream for the buttons outside the panel.
+ *  The host keeps it per person and project in this browser (all but `running` and `draft`), so the chat survives
+ *  navigation and reloads. */
+export interface AssistantPanelState {
+  open: boolean; minimized: boolean; maximized: boolean; conversationId: string | null; draft?: string
+  /** 2026-12-10: minimized further, into the editor's bottom bar (or the top bar's Ask button). Only with `minimized`. */
+  docked: boolean
+  unread: number
+  running: boolean
+}
+export const ASSISTANT_CLOSED: AssistantPanelState = { open: false, minimized: false, maximized: false, conversationId: null, docked: false, unread: 0, running: false }
 export const assistantStore = create<AssistantPanelState>(ASSISTANT_CLOSED)
 export const assistantDocStore = create<DocContext | null>(null)
+/** 2026-12-10: the editor bottom bars on screen (desk panes can show several). A docked assistant sits in the last one;
+ *  the floating pill never covers any of them. */
+export const assistantDockStore = create<HTMLElement[]>([])
+/** Whether the chat itself is on screen (the sheet), as opposed to closed, minimized or docked. */
+export const chatInView = (s: AssistantPanelState) => s.open && !s.minimized
 export const openAssistant = (o: { draft?: string; conversationId?: string | null } = {}) =>
-  assistantStore.set((s) => ({ ...s, open: true, minimized: false, ...(o.draft !== undefined ? { draft: o.draft } : {}), ...(o.conversationId !== undefined ? { conversationId: o.conversationId } : {}) }))
+  assistantStore.set((s) => ({ ...s, open: true, minimized: false, docked: false, ...(o.draft !== undefined ? { draft: o.draft } : {}), ...(o.conversationId !== undefined ? { conversationId: o.conversationId } : {}) }))
+/** The accessible name of a button that opens the chat: "Ask Ada, 2 unread replies". */
+export const assistantLabel = (label: string, unread: number, running = false) =>
+  [label, running ? 'answering' : null, unread ? `${unread} unread repl${unread === 1 ? 'y' : 'ies'}` : null].filter(Boolean).join(', ')
 
 const base = (pid: string) => `/p/${encodeURIComponent(pid)}/v1/ai/assistant`
 export const assistantKeys = {

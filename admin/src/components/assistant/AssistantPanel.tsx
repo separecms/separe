@@ -33,6 +33,7 @@ import { AssistantMarkdown } from './AssistantMarkdown'
 import { ProposalCard } from './ProposalCard'
 import { SchemaProposalCard } from './SchemaProposalCard'
 import { CallCard } from './CallCard'
+import { AssistantPill, useRunEnds } from './AssistantPill'
 import { qk } from '@/lib/queries'
 import { toastError } from '@/lib/toast'
 import { AnswerFeedback, useMyFeedback, type FeedbackValue } from '@/components/ai/AnswerFeedback'
@@ -104,12 +105,13 @@ export default function AssistantPanel({ status }: { status: AssistantStatus }) 
     return () => cancelAnimationFrame(frame)
   }, [turns, chatVisible])
   useEffect(() => () => abort.current?.abort(), [])
+  useRunEnds(streaming) // 2026-12-10: the spinner and the unread badge outside the panel
 
-  // Minimize keeps the chat (and a reply that is still streaming) in a floating button; Close hides that button too. Both
-  // keep the conversation: the next open shows it again, + starts a new one.
-  const close = () => assistantStore.set((s) => ({ ...s, open: false, minimized: false }))
+  // Minimize keeps the chat (and a reply that is still streaming) in a floating pill, which can be docked further
+  // (AssistantPill); Close hides it too. Both keep the conversation: the next open shows it again, + starts a new one.
+  const close = () => assistantStore.set((s) => ({ ...s, open: false, minimized: false, docked: false }))
   const minimize = () => assistantStore.set((s) => ({ ...s, minimized: true }))
-  const restore = () => assistantStore.set((s) => ({ ...s, minimized: false }))
+  const restore = () => assistantStore.set((s) => ({ ...s, minimized: false, docked: false }))
   const toggleMax = () => assistantStore.set((s) => ({ ...s, maximized: !s.maximized }))
   // A remembered conversation that no longer exists (deleted, or retention removed it) starts a new chat.
   useEffect(() => {
@@ -264,15 +266,7 @@ export default function AssistantPanel({ status }: { status: AssistantStatus }) 
 
   return (
     <>
-    {state.open && state.minimized && (
-      <div className="fixed right-4 bottom-4 z-50 flex items-center rounded-full border bg-background shadow-lg" data-testid="assistant-minimized">
-        <button type="button" onClick={restore} className="flex max-w-64 items-center gap-2 rounded-l-full py-2 pr-2 pl-3.5 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Open ${name}${title ? `: ${title}` : ''}`}>
-          {streaming ? <Loader2 className="size-4 shrink-0 animate-spin text-brand" aria-hidden /> : <Sparkles className="size-4 shrink-0 text-brand" aria-hidden />}
-          <span className="truncate">{title || name}</span>
-        </button>
-        <button type="button" onClick={close} className="mr-1 flex size-7 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" aria-label="Close the assistant"><X className="size-3.5" /></button>
-      </div>
-    )}
+    {state.open && state.minimized && !state.docked && <AssistantPill name={name} title={title} onRestore={restore} onClose={close} />}
     <Sheet open={state.open && !state.minimized} onOpenChange={(o) => { if (!o) minimize() }} modal={false}>
       <SheetContent side="right" showCloseButton={false} data-testid="assistant-panel" data-maximized={state.maximized || undefined}
         className={cn('gap-0 p-0 data-[side=right]:w-full',
