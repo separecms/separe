@@ -9,9 +9,11 @@
 // - Then bans (when the caller provides them), then the other rules in order. `block` ends the evaluation,
 //   `rate_limit` ends it only when the bucket is empty, `log` records and continues.
 // - Custom rules come before preset rules.
+// - TES-764: a `block` rule with `ban: { hits, windowSeconds, banSeconds }` also bans the client (CMS layer, which keeps
+//   bans) once it matched `hits` times within `windowSeconds`; the decision carries `ban` and the caller counts.
 
-import { UA_LISTS, PRESETS, LISTS_VERSION, CATEGORY_LIST, entryCategory, catalogueCategory } from './firewall-presets.js'
-export { UA_LISTS, PRESETS, LISTS_VERSION, CATEGORY_LIST, entryCategory, catalogueCategory }
+import { UA_LISTS, PRESETS, LISTS_VERSION, CATEGORY_LIST, PROBE_PATHS, PROBE_MATCH, entryCategory, catalogueCategory } from './firewall-presets.js'
+export { UA_LISTS, PRESETS, LISTS_VERSION, CATEGORY_LIST, PROBE_PATHS, PROBE_MATCH, entryCategory, catalogueCategory }
 
 export const FIREWALL_MODES = ['off', 'monitor', 'enforce']
 export const FIREWALL_ACTIONS = ['allow', 'block', 'rate_limit', 'log']
@@ -287,7 +289,7 @@ export function compileFirewall(config, { layer = 'cms', scope, lists = UA_LISTS
     const m = r.match || {}
     if (m.country?.length || m.not?.country?.length) usesCountry = true
     const rl = r.action === 'rate_limit' && r.rateLimit ? { capacity: Math.max(1, r.rateLimit.requests | 0), windowMs: Math.max(1, Number(r.rateLimit.windowSeconds) || 60) * 1000, by: r.rateLimit.by || 'ip' } : null
-    steps.push({ kind: 'rule', id: r.id, action: r.action, source: r.source, presetId: r.presetId, description: r.description || '', preds: compileMatch(m, lists), rate: rl })
+    steps.push({ kind: 'rule', id: r.id, action: r.action, source: r.source, presetId: r.presetId, description: r.description || '', preds: compileMatch(m, lists), rate: rl, ...(r.ban ? { ban: r.ban } : {}) })
   }
   for (const r of rules) if (r.action === 'allow') add(r)
   if (withBans) steps.push({ kind: 'ban', id: 'auto-ban' })
@@ -327,7 +329,7 @@ export function evaluateFirewall(program, req, state = {}) {
     }
     if (!matches(s, req)) continue
     if (s.action === 'allow') return { action: 'allow', ruleId: s.id, reason: s.description, logs }
-    if (s.action === 'block') return { action: 'block', ruleId: s.id, reason: s.description, logs }
+    if (s.action === 'block') return { action: 'block', ruleId: s.id, reason: s.description, logs, ...(s.ban ? { ban: s.ban } : {}) }
     if (s.action === 'log') { (logs ??= []).push(s.id); continue }
     if (s.action === 'rate_limit' && s.rate && state.buckets) {
       const t = state.buckets.take(`${state.prefix ?? ''}|${s.id}|${bucketKey(s, req)}`, s.rate.capacity, s.rate.windowMs, state.now)
@@ -366,7 +368,7 @@ export function explainFirewall(program, req, state = {}) {
         note: `Counts towards ${s.rate?.capacity} requests per ${s.rate ? s.rate.windowMs / 1000 : '?'} s per ${s.rate?.by}; answered 429 with Retry-After once used up` })
       continue
     }
-    decision = { action: s.action, ruleId: s.id, reason: s.description }
+    decision = { action: s.action, ruleId: s.id, reason: s.description, ...(s.ban ? { ban: s.ban, note: `Counts towards a ban: ${s.ban.hits} matches within ${s.ban.windowSeconds} s ban the client for ${s.ban.banSeconds} s` } : {}) }
   }
   if (!decision && limits.length) decision = limits[0]
   if (!decision && logs.length) decision = { action: 'log', ruleId: logs[0], reason: 'Matched a log rule' }
@@ -425,7 +427,7 @@ export function validateRule(r, at = 'rule', { country = true } = {}) {
   const errs = []
   const bad = (path, message) => errs.push({ path: `${at}${path}`, message })
   if (!r || typeof r !== 'object' || Array.isArray(r)) { bad('', 'must be an object'); return errs }
-  for (const k of Object.keys(r)) if (!['id', 'description', 'enabled', 'action', 'layer', 'match', 'rateLimit'].includes(k)) bad(`.${k}`, 'is not a rule field (id, description, enabled, action, layer, match, rateLimit)')
+  for (const k of Object.keys(r)) if (!['id', 'description', 'enabled', 'action', 'layer', 'match', 'rateLimit', 'ban'].includes(k)) bad(`.${k}`, 'is not a rule field (id, description, enabled, action, layer, match, rateLimit, ban)')
   if (typeof r.id !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(r.id)) bad('.id', 'must be 1-64 characters: lowercase letters, digits, - and _')
   if (r.description !== undefined && (typeof r.description !== 'string' || r.description.length > 200)) bad('.description', 'must be a string of at most 200 characters')
   if (r.enabled !== undefined && typeof r.enabled !== 'boolean') bad('.enabled', 'must be true or false')
@@ -441,6 +443,19 @@ export function validateRule(r, at = 'rule', { country = true } = {}) {
       for (const k of Object.keys(rl)) if (!['requests', 'windowSeconds', 'by'].includes(k)) bad(`.rateLimit.${k}`, 'is not a rate limit field (requests, windowSeconds, by)')
     }
   } else if (r.rateLimit !== undefined) bad('.rateLimit', 'is only allowed on rate_limit rules')
+  // TES-764: a block rule that also bans repeat offenders (bans exist on the CMS layer only).
+  if (r.ban !== undefined) {
+    const b = r.ban
+    if (r.action !== 'block') bad('.ban', 'is only allowed on block rules')
+    if ((r.layer || 'cms') !== 'cms') bad('.ban', 'only exists on the CMS layer (the website helper keeps no bans)')
+    if (!b || typeof b !== 'object' || Array.isArray(b)) bad('.ban', 'must be an object: { hits, windowSeconds, banSeconds }')
+    else {
+      for (const k of Object.keys(b)) if (!['hits', 'windowSeconds', 'banSeconds'].includes(k)) bad(`.ban.${k}`, 'is not a ban field (hits, windowSeconds, banSeconds)')
+      if (!Number.isInteger(b.hits) || b.hits < 1 || b.hits > 10_000) bad('.ban.hits', 'must be a whole number between 1 and 10000')
+      if (!Number.isInteger(b.windowSeconds) || b.windowSeconds < 5 || b.windowSeconds > 86_400) bad('.ban.windowSeconds', 'must be whole seconds between 5 and 86400')
+      if (!Number.isInteger(b.banSeconds) || b.banSeconds < 30 || b.banSeconds > 30 * 86_400) bad('.ban.banSeconds', 'must be whole seconds between 30 and 2592000 (30 days)')
+    }
+  }
   const m = r.match
   if (!m || typeof m !== 'object' || Array.isArray(m)) { bad('.match', 'must be an object with at least one condition'); return errs }
   const layer = r.layer || 'cms'

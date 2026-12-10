@@ -1,6 +1,6 @@
 // WS-W (TES-260): which project a request belongs to and its route group, from the path alone (no I/O, a handful of
 // string checks). Route groups are what firewall rules (and the analytics charts) talk about.
-import type { FirewallRouteGroup } from '../../sdk/firewall.js'
+import { PROBE_MATCH, compilePaths, type FirewallRouteGroup } from '../../sdk/firewall.js'
 
 export interface RouteInfo { pid: string | null; group: FirewallRouteGroup }
 
@@ -33,4 +33,19 @@ export function classifyPath(path: string, method: string): RouteInfo {
   if (path === '/admin' || path.startsWith('/admin/')) return { pid: null, group: 'studio' }
   if (path.startsWith('/v1/')) return { pid: null, group: 'management' }
   return { pid: null, group: 'other' }
+}
+
+const PROBE_GROUPS = new Set<string>(PROBE_MATCH.routeGroup)
+const PROBE_RE = compilePaths(PROBE_MATCH.path)
+/**
+ * TES-764: a request for a secret file or a script this server never serves (.env, .git/, *.php, …): the match of the
+ * "Secret-file probes" firewall preset (sdk/firewall-presets.js PROBE_MATCH), used by analytics to tag scanner traffic.
+ */
+export function isProbePath(path: string): boolean {
+  return !!PROBE_RE && PROBE_GROUPS.has(classifyPath(path, 'GET').group) && PROBE_RE.test(path)
+}
+
+/** TES-764: a path outside the API, the media, sign-in, MCP and the Studio (route group `other`): nothing Separe serves there but its few public pages. */
+export function isStrayPath(path: string): boolean {
+  return classifyPath(path, 'GET').group === 'other'
 }

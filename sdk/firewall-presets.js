@@ -86,6 +86,22 @@ export function entryCategory(list, pattern) {
 const SIGN_IN_PATHS = ['/v1/auth/login', '/v1/auth/setup', '/v1/auth/forgot-password', '/v1/auth/reset-password', '/v1/auth/accept-invite']
 
 /**
+ * TES-764: what vulnerability scanners probe for: secret files (.env, version control folders, cloud credentials),
+ * server-side scripts (Separe serves none) and admin paths of other software. Path patterns in the rule syntax (prefix
+ * match, `*` any characters, a trailing `$` anchors). They hold only outside Separe's own paths (`PROBE_MATCH`
+ * adds the route groups), so a document id or a file name can never match. One list: the "Secret-file probes" preset
+ * blocks and bans with it, and analytics tags matching requests as scanner traffic (src/firewall/classify.ts isProbePath).
+ */
+export const PROBE_PATHS = [
+  '/.env', '/*/.env', '/.git/', '/*/.git/', '/.git$', '/.svn/', '/.hg/', '/.aws/', '/*/.aws/', '/.ssh/', '/*/.ssh/',
+  '/.DS_Store', '/*/.DS_Store', '/.htaccess', '/.htpasswd', '/*.php$', '/*.php/', '/*.asp$', '/*.aspx$', '/*.jsp$', '/*.cgi$',
+  '/cgi-bin/', '/*/cgi-bin/', '/phpinfo', '/*/phpinfo', '/vendor/phpunit/', '/*/vendor/phpunit/', '/wp-admin', '/*/wp-admin',
+  '/wp-content/', '/*/wp-content/', '/wp-includes/', '/*/wp-includes/',
+]
+/** The match of a probe: one of PROBE_PATHS outside the API, the media paths and sign-in (route groups other and studio). */
+export const PROBE_MATCH = { routeGroup: ['other', 'studio'], path: PROBE_PATHS }
+
+/**
  * Presets: named rule sets you switch on as a whole. `scopes` says where they are offered (the sign-in endpoints
  * belong to the instance, not to a project). Rules carry `layer`: `cms` (the Separe API), `site` (the website,
  * evaluated by withSepareFirewall) or `both`. `tradeoff` is the one-line consequence the Studio shows on the card
@@ -153,6 +169,18 @@ export const PRESETS = {
       { id: 'sign-in-rate', action: 'rate_limit', layer: 'cms', description: 'Sign-in posts per IP', match: { method: ['POST'], path: SIGN_IN_PATHS }, rateLimit: { requests: 20, windowSeconds: 60, by: 'ip' } },
       { id: 'sign-in-tools', action: 'block', layer: 'cms', description: 'Sign-in posts from HTTP tools', match: { method: ['POST'], path: SIGN_IN_PATHS, userAgentList: ['tools'] } },
       { id: 'sign-in-empty-ua', action: 'block', layer: 'cms', description: 'Sign-in posts without a user agent', match: { method: ['POST'], path: SIGN_IN_PATHS, emptyUserAgent: true } },
+    ],
+  },
+  // TES-764: scanners ask for secret files in bursts; nothing is exposed (every probe is a 404), but the noise hides
+  // real errors. Three probes within five minutes ban the address for an hour (anonymous requests only).
+  'secret-file-probes': {
+    title: 'Secret-file probes',
+    description: 'Blocks anonymous requests for secret files and scripts this server never serves (.env, .git/, .aws/, *.php, /cgi-bin/, .DS_Store, …) and bans the address for an hour after three of them within five minutes. In monitor mode it only logs what it would block and ban.',
+    tradeoff: 'Separe serves none of these paths, so no visitor or website is affected. A banned address gets 403 on every anonymous request until the ban ends.',
+    tradeoffLevel: 'info',
+    scopes: ['instance'],
+    rules: [
+      { id: 'probes', action: 'block', layer: 'cms', description: 'Requests for secret files and scripts (scanner probes)', match: { principal: ['anonymous'], ...PROBE_MATCH }, ban: { hits: 3, windowSeconds: 300, banSeconds: 3600 } },
     ],
   },
 }

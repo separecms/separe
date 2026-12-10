@@ -22,6 +22,8 @@ interface Form {
   ip: string; notIp: string; country: string; userAgent: string; userAgentList: string[]; emptyUa: 'any' | 'empty' | 'present'
   path: string; notPath: string; routeGroup: string[]; method: string[]; principal: string[]; tokenId: string; missingHeaders: string
   requests: string; windowSeconds: string; by: 'ip' | 'principal' | 'global'
+  /** TES-764: ban repeat offenders (block rules on the CMS layer). */
+  ban: boolean; banHits: string; banWindow: string; banSeconds: string
 }
 
 function toForm(r: Rule | null): Form {
@@ -33,6 +35,7 @@ function toForm(r: Rule | null): Form {
     path: (m.path ?? []).join('\n'), notPath: (m.not?.path ?? []).join('\n'), routeGroup: m.routeGroup ?? [], method: m.method ?? [], principal: m.principal ?? [],
     tokenId: (m.tokenId ?? []).join('\n'), missingHeaders: (m.missingHeaders ?? []).join(', '),
     requests: String(r?.rateLimit?.requests ?? 60), windowSeconds: String(r?.rateLimit?.windowSeconds ?? 60), by: r?.rateLimit?.by ?? 'ip',
+    ban: !!r?.ban, banHits: String(r?.ban?.hits ?? 3), banWindow: String(r?.ban?.windowSeconds ?? 300), banSeconds: String(r?.ban?.banSeconds ?? 3600),
   }
 }
 
@@ -55,6 +58,7 @@ function fromForm(f: Form, original: Rule | null): Rule {
   if (!f.enabled) r.enabled = false
   if (f.layer !== 'cms') r.layer = f.layer
   if (f.action === 'rate_limit') r.rateLimit = { requests: Number(f.requests), windowSeconds: Number(f.windowSeconds), by: f.by }
+  if (f.action === 'block' && f.layer === 'cms' && f.ban) r.ban = { hits: Number(f.banHits), windowSeconds: Number(f.banWindow), banSeconds: Number(f.banSeconds) }
   return r
 }
 
@@ -94,13 +98,18 @@ export function RuleSheet({ open, onOpenChange, rule, existingIds, catalog, scop
 
   const built = useMemo(() => fromForm(f, rule), [f, rule])
   const errors = useMemo(() => {
-    const e: Partial<Record<'id' | 'match' | 'rate', string>> = {}
+    const e: Partial<Record<'id' | 'match' | 'rate' | 'ban', string>> = {}
     if (!ID_RE.test(f.id.trim())) e.id = 'Use 1-64 lowercase letters, digits, - or _ (starting with a letter or digit)'
     else if (existingIds.includes(f.id.trim()) && f.id.trim() !== rule?.id) e.id = 'Another rule already uses this id'
     if (!Object.keys(built.match).length) e.match = 'Add at least one condition. To match every request, use the path /'
     if (f.action === 'rate_limit') {
       const n = Number(f.requests), w = Number(f.windowSeconds)
       if (!Number.isInteger(n) || n < 1 || n > 100000 || !Number.isInteger(w) || w < 1 || w > 86400) e.rate = 'Requests 1-100000 per 1-86400 seconds'
+    }
+    if (built.ban) {
+      const { hits, windowSeconds, banSeconds } = built.ban
+      if (!Number.isInteger(hits) || hits < 1 || hits > 10000 || !Number.isInteger(windowSeconds) || windowSeconds < 5 || windowSeconds > 86400 || !Number.isInteger(banSeconds) || banSeconds < 30 || banSeconds > 2592000)
+        e.ban = '1-10000 matches within 5-86400 seconds; a ban of 30 seconds to 30 days'
     }
     return e
   }, [f, built, existingIds, rule])
@@ -188,6 +197,22 @@ export function RuleSheet({ open, onOpenChange, rule, existingIds, catalog, scop
                       </Field>
                     </div>
                     {errors.rate ? <p className="text-xs text-destructive">{errors.rate}</p> : <p className="text-xs text-muted-foreground">Excess requests get 429 with Retry-After. IPv6 clients are counted per /64.</p>}
+                  </div>
+                )}
+                {f.action === 'block' && cmsOnly && (
+                  <div className="space-y-3 rounded-lg border bg-muted/30 p-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <Label htmlFor="fw-ban" className="font-normal">Ban repeat offenders</Label>
+                      <Switch id="fw-ban" checked={f.ban} onCheckedChange={(v) => set('ban', v)} />
+                    </div>
+                    {f.ban && (
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        <Field label="Matches" htmlFor="fw-ban-hits"><Input id="fw-ban-hits" type="number" min={1} value={f.banHits} onChange={(e) => set('banHits', e.target.value)} /></Field>
+                        <Field label="Within seconds" htmlFor="fw-ban-win"><Input id="fw-ban-win" type="number" min={5} value={f.banWindow} onChange={(e) => set('banWindow', e.target.value)} /></Field>
+                        <Field label="Ban seconds" htmlFor="fw-ban-len" className="col-span-2 sm:col-span-1"><Input id="fw-ban-len" type="number" min={30} value={f.banSeconds} onChange={(e) => set('banSeconds', e.target.value)} /></Field>
+                      </div>
+                    )}
+                    {errors.ban ? <p className="text-xs text-destructive">{errors.ban}</p> : <p className="text-xs text-muted-foreground">Anonymous clients only, per IP (IPv6 per /64). In monitor mode the activity log says who would be banned.</p>}
                   </div>
                 )}
               </section>

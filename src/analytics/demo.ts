@@ -381,7 +381,11 @@ function demoDims(rnd: () => number, p: Profile, caller: Caller, q: QueryDef | n
     tag = q ? PAGE_TAG.get(q) ?? 'website.page' : route.endsWith('/resolve') ? 'website.routing' : route.includes('/data/doc/') ? 'website.preview' : null
     if (browser) { origin = WEBSITE; ua = pick(rnd, BROWSERS)[1] } else ua = 'separe-js/0.32.0 node/22.11.0'
   }
-  const source = caller.plugin ? 'plugin' : sourceOf({ path: route === '/mcp' ? '/mcp' : route, client, origin, selfOrigin: origin === STUDIO, internal: false, ua })
+  // TES-764: the unmatched requests are anonymous probes of addresses Separe never serves, tagged as scanner traffic
+  // like the collector tags them (hidden in Analytics by default, shown with "Show scanners").
+  const stray = route === '(unmatched)'
+  const source = caller.plugin ? 'plugin' : sourceOf({ path: route === '/mcp' ? '/mcp' : route, client, origin, selfOrigin: origin === STUDIO, internal: false, ua,
+    anonymous: stray && caller.kind === 'anonymous', stray })
   return { source, client, origin, tag, types, ua }
 }
 

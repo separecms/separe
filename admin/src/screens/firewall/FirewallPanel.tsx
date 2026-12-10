@@ -216,7 +216,7 @@ function Presets({ catalog, enabled, disabled, onChange }: { catalog: Catalog; e
                   <ul className="mt-2 space-y-1.5">
                     {p.rules.map((r) => (
                       <li key={r.id} className="flex flex-wrap items-center gap-1.5 text-xs">
-                        <Badge variant="outline" className={cn('h-5 px-1.5 text-[11px]', actionTone(r.action))}>{ACTION_LABEL[r.action]}{r.rateLimit ? ` ${r.rateLimit.requests}/${duration(r.rateLimit.windowSeconds)}` : ''}</Badge>
+                        <Badge variant="outline" className={cn('h-5 px-1.5 text-[11px]', actionTone(r.action))}>{ACTION_LABEL[r.action]}{r.rateLimit ? ` ${r.rateLimit.requests}/${duration(r.rateLimit.windowSeconds)}` : ''}{r.ban ? `, ban after ${r.ban.hits}` : ''}</Badge>
                         <span className="text-muted-foreground">{r.description}</span>
                       </li>
                     ))}
@@ -319,7 +319,7 @@ function RulesEditor({ rules, catalog, scope, disabled, onChange }: { rules: Rul
               <DragHandle handle={handle} disabled={disabled} label={`Drag rule ${r.id} to reorder`} />
               <div className="min-w-0 flex-1 space-y-1 py-0.5">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge variant="outline" className={cn('h-5 px-1.5 text-[11px]', actionTone(r.action))}>{ACTION_LABEL[r.action]}{r.rateLimit ? ` ${r.rateLimit.requests}/${duration(r.rateLimit.windowSeconds)}` : ''}</Badge>
+                  <Badge variant="outline" className={cn('h-5 px-1.5 text-[11px]', actionTone(r.action))}>{ACTION_LABEL[r.action]}{r.rateLimit ? ` ${r.rateLimit.requests}/${duration(r.rateLimit.windowSeconds)}` : ''}{r.ban ? `, ban after ${r.ban.hits}` : ''}</Badge>
                   <button type="button" className="min-w-0 rounded font-mono text-sm break-all hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none" onClick={() => setEditing({ index: i, rule: r })}>{r.id}</button>
                   {scope === 'project' && (r.layer ?? 'cms') !== 'cms' && <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal">{LAYER_LABEL[r.layer!]}</Badge>}
                   {r.enabled === false && <Badge variant="secondary" className="h-5 px-1.5 text-[11px]">Disabled</Badge>}

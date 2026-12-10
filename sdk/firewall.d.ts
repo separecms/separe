@@ -47,7 +47,11 @@ export interface FirewallRule {
   match: FirewallMatch
   /** rate_limit rules: a token bucket of `requests` per `windowSeconds` per `by` (default ip). */
   rateLimit?: { requests: number; windowSeconds: number; by?: 'ip' | 'principal' | 'global' }
+  /** block rules on the CMS layer: ban the client for `banSeconds` once the rule matched `hits` times within `windowSeconds`. */
+  ban?: FirewallBan
 }
+/** A rule's ban of repeat offenders (anonymous clients, by IPv4 address or IPv6 /64). */
+export interface FirewallBan { hits: number; windowSeconds: number; banSeconds: number }
 
 export interface FirewallConfig { mode?: FirewallMode; presets?: string[]; rules?: FirewallRule[] }
 
@@ -79,6 +83,8 @@ export interface FirewallDecision {
   windowSeconds?: number
   banned?: boolean
   logs?: string[] | null
+  /** The matching block rule bans repeat offenders (the caller counts the matches). */
+  ban?: FirewallBan
 }
 
 export interface CompiledStep { kind: 'rule' | 'ban'; id: string; action?: FirewallAction; source?: 'rule' | 'preset'; presetId?: string; description?: string }
@@ -108,7 +114,7 @@ export declare const FIREWALL_LAYERS: FirewallLayer[]
 export declare const PRINCIPAL_KINDS: FirewallPrincipalKind[]
 export declare const ROUTE_GROUPS: FirewallRouteGroup[]
 export declare const RATE_LIMIT_BY: ('ip' | 'principal' | 'global')[]
-export { UA_LISTS, PRESETS, LISTS_VERSION, CATEGORY_LIST, entryCategory, catalogueCategory } from './firewall-presets.js'
+export { UA_LISTS, PRESETS, LISTS_VERSION, CATEGORY_LIST, PROBE_PATHS, PROBE_MATCH, entryCategory, catalogueCategory } from './firewall-presets.js'
 export type { EntryCategory, FirewallPreset } from './firewall-presets.js'
 
 export declare function parseIp(input: string | null | undefined): ParsedIp | null
