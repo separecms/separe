@@ -3,7 +3,10 @@
 //                    and fields; one avatar and the count at phone width)
 //   FieldPresence    next to a field's label: who is in that field, and who changed it a moment ago
 //   ConflictNotice   under the header: both changed the same thing; this person's version was kept ("Use theirs")
-//   ListPresence     a row of a document list: who is in that document (lib/realtime/list-presence.ts)
+//   ListPresence     a row of a document list, a table row, a board or gallery card: who is in that document
+//                    (lib/realtime/list-presence.ts; TES-592: the full-width views too)
+//   BlockPresence    TES-592: a block of rich text: who is in it (its side panel: nested rich text, a table cell, a
+//                    callout's text), as a small avatar on the block's edge
 import { createContext, useContext } from 'react'
 import { Bot, Pencil, Users, X } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -14,6 +17,8 @@ import { cn } from '@/lib/utils'
 import { presenceName, type PresenceEntry } from '@/lib/realtime/presence'
 import { useListPresence } from '@/lib/realtime/list-presence'
 import { useProject } from '@/lib/project'
+import { inField, inItem, keyedPath, onePerPerson, topField } from '@/lib/realtime/presence-core'
+import { FormCtx } from '@/fields/context'
 
 /** Who changed a field a moment ago (a remote change or an agent's write). */
 export interface FieldChange { who: string; kind: string; at: number }
@@ -24,6 +29,8 @@ export interface PresenceValue {
   changed: Map<string, FieldChange>
   /** The label of a field (for the header popover). */
   label: (field: string) => string
+  /** TES-592: everyone else in the document, with the (keyed) path they are in: nested fields and blocks show them. */
+  others?: PresenceEntry[]
 }
 export const PresenceCtx = createContext<PresenceValue | null>(null)
 
@@ -35,7 +42,7 @@ export function EntryAvatar({ e, className }: { e: Pick<PresenceEntry, 'kind' | 
 }
 
 const where = (e: PresenceEntry, label: (f: string) => string) => {
-  const f = e.path ? e.path.split(/[.[]/)[0] : null
+  const f = topField(e.path)
   const verb = e.kind === 'agent' ? 'Editing' : e.state === 'editing' ? 'In' : 'Viewing'
   return f ? `${verb} ${label(f)}` : 'Viewing the document'
 }
@@ -44,7 +51,7 @@ const where = (e: PresenceEntry, label: (f: string) => string) => {
 export function PresenceAvatars({ others, label, compact }: { others: PresenceEntry[]; label: (f: string) => string; compact?: boolean }) {
   if (!others.length) return null
   // One avatar per person or agent (several tabs of one person count once).
-  const people = [...new Map(others.map((e) => [`${e.kind}:${e.id}:${e.self ? 'self' : ''}`, e])).values()]
+  const people = onePerPerson(others, true)
   const shown = people.slice(0, compact ? 1 : 3)
   const more = people.length - shown.length
   const names = people.map(presenceName)
@@ -78,20 +85,40 @@ export function PresenceAvatars({ others, label, compact }: { others: PresenceEn
   )
 }
 
-/** Next to a top-level field's label: who is in it, and who just changed it. */
-export function FieldPresence({ field }: { field: string }) {
+const NONE: PresenceEntry[] = []
+
+/** Others at a nested path (an index path of the form): the entries in that field, matched by item keys. */
+function useNestedPresence(path: string | undefined): PresenceEntry[] {
   const p = useContext(PresenceCtx)
+  const f = useContext(FormCtx) // none outside a form (a page's title)
+  if (!path || !p?.others?.length) return NONE
+  const top = topField(path)
+  // Most fields have nobody below their top-level field: no path to work out then.
+  if (!p.others.some((e) => e.path && e.path !== top && topField(e.path) === top)) return NONE
+  const at = keyedPath(f?.doc, path)
+  const locales = f?.locales.map((l) => l.id) ?? []
+  const here = p.others.filter((e) => inField(e.path, at, locales))
+  return here.length ? here : NONE
+}
+
+/**
+ * Next to a field's label: who is in it, and (top-level fields) who just changed it. `path` (TES-592): a nested field's
+ * own path (`seo.title`, `body[3].content`): only the people in that very field show there.
+ */
+export function FieldPresence({ field, path }: { field: string; path?: string }) {
+  const p = useContext(PresenceCtx)
+  const nested = useNestedPresence(path)
   if (!p) return null
-  const here = p.byField.get(field) ?? []
-  const change = p.changed.get(field)
+  const here = path ? nested : p.byField.get(field) ?? []
+  const change = path ? undefined : p.changed.get(field)
   if (!here.length && !change) return null
-  const people = [...new Map(here.map((e) => [`${e.kind}:${e.id}`, e])).values()]
+  const people = onePerPerson(here)
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
       {people.length > 0 && (
         <Tooltip>
           <TooltipTrigger asChild>
-            <span tabIndex={0} data-testid={`field-presence-${field}`} className="flex -space-x-1 rounded-full focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            <span tabIndex={0} data-testid={`field-presence-${field}`} data-nested={path ? '' : undefined} className="flex -space-x-1 rounded-full focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
               aria-label={`${people.map(presenceName).join(', ')} ${people.length === 1 ? 'is' : 'are'} in this field`}>
               {people.slice(0, 2).map((e) => <EntryAvatar key={`${e.kind}:${e.id}`} e={e} className="size-5 text-[8px] ring-2 ring-background" />)}
             </span>
@@ -141,6 +168,33 @@ export function ListPresence({ id, className }: { id: string; className?: string
         {people.slice(0, 2).map((e) => <EntryAvatar key={`${e.kind}:${e.id}`} e={e} className="size-5 text-[8px] ring-2 ring-background" />)}
       </span>
       {people.length > 2 && <span className="ml-0.5 text-[11px] text-muted-foreground tabular-nums" aria-hidden>+{people.length - 2}</span>}
+    </span>
+  )
+}
+
+/**
+ * TES-592: on a block of rich text (a block object: a toggle, columns, a callout, a table, a custom block): who else is
+ * in it, that is in its side panel or in rich text inside it. `field` is the rich text's path (an index path of the form),
+ * `blockKey` the block's key. Decorative for the editor's text flow: the names are its label and title.
+ */
+export function BlockPresence({ field, blockKey, className }: { field: string; blockKey: string; className?: string }) {
+  const p = useContext(PresenceCtx)
+  const f = useContext(FormCtx)
+  if (!p?.others?.length) return null
+  const top = topField(field)
+  if (!p.others.some((e) => e.path && topField(e.path) === top && e.path.includes(blockKey))) return null
+  const item = `${keyedPath(f?.doc, field)}[_key=="${blockKey}"]`
+  const here = p.others.filter((e) => inItem(e.path, item))
+  if (!here.length) return null
+  const people = onePerPerson(here)
+  const label = `${people.map(presenceName).join(', ')} ${people.length === 1 ? 'is' : 'are'} in this block`
+  return (
+    <span role="img" aria-label={label} title={label} data-testid="block-presence" data-count={people.length}
+      className={cn('pointer-events-auto flex items-center rounded-full bg-background p-px shadow-xs animate-in fade-in motion-reduce:animate-none', className)}>
+      <span className="flex -space-x-1">
+        {people.slice(0, 2).map((e) => <EntryAvatar key={`${e.kind}:${e.id}`} e={e} className="size-5 text-[8px] ring-2 ring-background" />)}
+      </span>
+      {people.length > 2 && <span className="mr-1 ml-0.5 text-[11px] text-muted-foreground tabular-nums" aria-hidden>+{people.length - 2}</span>}
     </span>
   )
 }

@@ -23,6 +23,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { CellEditor, CellFrame, CellValue, ToggleCell, isToggle } from './Cell'
 import { Checkbox } from '@/components/ui/checkbox'
 import type { ViewField } from './fields'
+import { ListPresence } from '@/components/realtime/Presence' // TES-592
 
 const TITLE_W = 280, COL_W = 180, MIN_W = 80, MAX_W = 640, NEST_INDENT = 16
 
@@ -190,6 +191,7 @@ export function TableView(props: TableProps) {
                     : <span className="-mr-0.5 w-5 shrink-0 pointer-coarse:w-8" aria-hidden />)}
                   {r.icon ? <span className="w-5 shrink-0 text-center text-[15px] leading-none" aria-hidden>{r.icon}</span> : <FileText className="mx-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
                   <Link to={props.hrefFor(r._id)} tabIndex={-1} className={cn('min-w-0 flex-1 truncate font-medium underline-offset-2 hover:underline', r.context && 'font-normal')}>{r.title || <span className="font-normal text-muted-foreground italic">Untitled</span>}</Link>
+                  <ListPresence id={r._id} />{/* TES-592: who is in it (the dataset's one subscription; the row follows its document) */}
                   <Button variant="outline" size="xs" asChild className="h-6 shrink-0 px-1.5 text-xs opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden">
                     <Link to={props.hrefFor(r._id)} tabIndex={-1} aria-label={`Open ${r.title || 'page'}`}><Maximize2 className="size-3" />Open</Link>
                   </Button>

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # Collaboration
@@ -25,8 +25,9 @@ Open a document. When someone else has it open, their avatar shows in the editor
 
 - Click the avatars for the list: each person or agent, and the field they are in ("In Title", "Viewing the document").
 - A small avatar next to a field's label shows who is in that field right now. On a Notion-style page it sits beside the title and above the body.
+- Fields inside other fields show it too: an SEO title, a field of a list item, a field of a block in rich text.
 - In rich text you see the others' carets: a line in their colour with their name, and their selection tinted in that colour. A caret is sent when it rests, about once a second while someone types.
-- Document lists show small avatars on the rows of documents someone else has open. Hover a row's avatars for the names.
+- Document lists and the full-width views (table, board, gallery) show small avatars on the documents someone else has open. Hover the avatars for the names.
 - Your own other tabs show as "You (another tab)" in the editor. Lists show only the others.
 - People leave the list when they close the document or the tab, and after 45 seconds without a sign of life (a lost connection).
 
@@ -62,6 +63,8 @@ Portable Text fields (the body of an article, a page) merge paragraph by paragra
 Changes from others appear in the open editor without moving your cursor.
 
 - You see where the others are: their caret, with their name above it, and the text they selected.
+- Rich text inside a block (a toggle's content, a column, a text field of a block) shows carets too. Open the block with **Edit**: the panel shows the others' carets in it.
+- A block someone is working in shows their avatar on its edge, also while the block is closed.
 - A caret stays in its paragraph while others edit elsewhere. When someone types faster than their text arrives, their caret waits at the end of what you have and moves on when the text comes.
 - A long text is saved paragraph by paragraph: only the paragraphs you changed go to the server. Two people in different paragraphs never send each other's text back.
 
@@ -110,8 +113,7 @@ Agents work through the same rules ([MCP tools](../reference/mcp-tools.md)):
 
 ## Limits
 
-- Carets show in rich text (Portable Text) only. In plain text fields you see who is in the field, not where.
-- A caret inside a block in a block (a table cell, a callout's text) is not shared. The field still shows who is in it.
+- Carets show in rich text (Portable Text) only. In plain text fields, a table cell or a callout's text you see who is in the field, not where.
 - A short text, or a change to most of a long one (a paste, a restore), is saved whole. The merge keeps both people's edits either way.
 - On SQLite the server is one process. On Postgres several processes see each other at once (`NOTIFY`).
 

@@ -6,24 +6,10 @@
 // throttled, so the others see it in their editor (components/realtime/Carets.tsx).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, getCsrf, studioHeaders } from '@/lib/api'
+import { topField, type PresenceEntry, type PresenceEvent, type PresenceSelection } from './presence-core'
 
-export interface PresenceEntry {
-  session: string
-  kind: 'user' | 'token' | 'agent'
-  id: string
-  name: string
-  path: string | null
-  state: 'viewing' | 'editing'
-  at: string
-  self?: boolean
-  /** The caret or selection in the Portable Text field at `path`. */
-  selection?: PresenceSelection
-}
-/** A point in Portable Text: block `_key`, span `_key` (none on a block object), offset in the span's text. */
-export interface SelectionPoint { block: string; child?: string; offset: number }
-export interface PresenceSelection { anchor: SelectionPoint; focus: SelectionPoint }
-/** `scope: "dataset"`: who is in a document this tab is not in (no paths), for document lists. */
-export interface PresenceEvent { type: 'presence'; scope?: 'dataset'; documentId: string; presence: PresenceEntry[]; at: string }
+// The shapes live with the pure helpers (presence-core.ts), so tests and pure modules can use them.
+export type { PresenceEntry, PresenceEvent, PresenceSelection, SelectionPoint } from './presence-core'
 
 const randomId = () => Array.from({ length: 16 }, () => 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]).join('')
 /** This tab's presence session (a new one per page load). */
@@ -42,8 +28,7 @@ export function emitWelcome() { for (const fn of reconnectListeners) { try { fn(
 const DEFAULT_HEARTBEAT_S = 15
 const DEFAULT_TTL_S = 45
 
-/** The top-level field of a field path (`seo.title` → `seo`, `body[_key=="a"]` → `body`). */
-export const topField = (path: string | null | undefined) => (path ? path.split(/[.[]/)[0] : null)
+export { topField } from './presence-core'
 /**
  * A path the server takes for presence: the strict field path of src/content/paths.ts (canonicalPath; TES-670), whose
  * first segment must be a field of the type. Segments may hold `-` after their first character (`title.pt-BR`).
@@ -57,8 +42,9 @@ const SELECTION_IDLE_MS = 1200
 const SELECTION_MAX_MS = 3000
 
 /**
- * Announce this tab in a document and follow who else is in it. `path` is the field this person is in (null: none);
- * `enabled` false stops announcing (a release version, a document that is not loaded yet).
+ * Announce this tab in a document and follow who else is in it. `path` is the field this person is in (null: none),
+ * with item keys (lib/realtime/presence-core.ts keyedPath; TES-592: nested fields too, such as `seo.title` or
+ * `body[_key=="a1"].content`); `enabled` false stops announcing (a release version, a document that is not loaded yet).
  */
 export function usePresence(pid: string, ds: string, documentId: string, path: string | null, enabled = true) {
   const [entries, setEntries] = useState<PresenceEntry[]>([])
@@ -80,7 +66,11 @@ export function usePresence(pid: string, ds: string, documentId: string, path: s
       clearTimeout(timer)
       try {
         const field = pathRef.current
-        const sel = selRef.current && field && topField(selRef.current.path) === field ? selRef.current : null
+        // TES-592: the caret goes with the field it is in: the same path, or, while the focus is on a whole top-level
+        // field, a caret anywhere in it. A caret left behind in another field (or in a block's rich text while the
+        // focus is on the block's other inputs) is not sent.
+        const cur = selRef.current
+        const sel = cur && field && (cur.path === field || (topField(field) === field && topField(cur.path) === field)) ? cur : null
         const p = sel ? sel.path : field
         const r = await api<{ presence: PresenceEntry[]; heartbeatSeconds?: number; ttlSeconds?: number }>(base, { body: { session: PRESENCE_SESSION, documentId, path: p, state: p ? 'editing' : 'viewing', ...(sel ? { selection: sel.selection } : {}) }, passive: true, tag: 'studio.editor.presence' })
         if (!alive) return

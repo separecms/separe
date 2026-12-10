@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # HTTP API: querying and live content
@@ -311,9 +311,10 @@ Who has a document open, and in which field. The Studio shows it as avatars in t
 
 - **POST `/p/:projectId/v1/data/presence/:dataset`**: Body `{ session, documentId, path?, state?, selection? }`.
   - `session`: a random id per browser tab or agent run, 8 to 64 letters, digits, `_` or `-`.
-  - `path`: the field the caller is in (`title`, `seo.title`, `body`, `body.en`), or none. It must start with a field of the document's type, at most 120 characters (others see it as "In <field>"): anything else is `400 bad_request`.
+  - `path`: the field the caller is in (`title`, `seo.title`, `body`, `body.en`, `body[_key=="a1"].text`), or none. It must start with a field of the document's type, at most 120 characters (others see it as "In <field>"): anything else is `400 bad_request`.
+  - The Studio names list items by `_key`, not by index, so everyone agrees on the place while a list moves. It sends nested paths too: a field of an object, of a list item, or of a block in rich text.
   - `state`: `viewing` (default) or `editing`.
-  - `selection`: the caret or selection inside the Portable Text field at `path` (see below). Only with a `path`; anything but keys and offsets is `400 bad_request`.
+  - `selection`: the caret or selection inside the Portable Text field at `path` (see below), also a nested one such as `body[_key=="t1"].body` (a toggle's content). Only with a `path`; anything but keys and offsets is `400 bad_request`.
   - Answer: `{ documentId, presence, heartbeatSeconds, ttlSeconds }`. Send it again every `heartbeatSeconds` (15) to stay listed.
   - `{ session, leave: true, documentId? }` leaves the document, or every document of the session: `{ left }`.
 - **GET `/p/:projectId/v1/data/presence/:dataset`**: `?documentId=` answers `{ documentId, presence }`. Without it: `{ documents: [{ documentId, type, presence }] }`, only documents the caller may read.
@@ -363,7 +364,7 @@ Without `session` the stream sends no presence events for documents. Closing the
 
 - entries without `path` (`null`) and without `selection`;
 - a new field or caret position is no news; someone arriving or leaving is (an empty `presence` list when the last one left);
-- the Studio reads `GET /data/presence/:dataset` when the stream (re)connects and every 30 seconds while a list is open, and applies the events in between.
+- the Studio reads `GET /data/presence/:dataset` when the stream (re)connects and every 30 seconds while a list or a view (table, board, gallery) is open, and applies the events in between. Each row follows its own document: an event re-renders only the rows of that document.
 
 ```json
 { "type": "presence", "scope": "dataset", "documentId": "post-1", "presence": [{ "session": "tab_…",

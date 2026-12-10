@@ -17,6 +17,7 @@ import type { ViewField } from './fields'
 import type { ListItem, ListViewProps } from './ListView'
 import { CARD_SIZES, NO_COVER, type CardSize } from './model'
 import { CommentCount } from '@/components/comments/CommentCount' // TES-521
+import { ListPresence } from '@/components/realtime/Presence' // TES-592
 
 export function GalleryView({ items, columns, cardSize, cover, loading, selected, hrefFor, iconOf, footer, empty, selecting }: {
   items: ListItem[]; columns: ViewField[]; cardSize?: CardSize | null; cover?: string | null; loading: boolean; selected?: string
@@ -61,6 +62,7 @@ export function GalleryView({ items, columns, cardSize, cover, loading, selected
                         className="min-w-0 flex-1 text-sm font-medium break-words outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring/60">
                         {r.title || <span className="font-normal text-muted-foreground italic">Untitled</span>}
                       </Link>}
+                  {!selecting && <ListPresence id={r.id} className="mt-0.5" />}{/* TES-592: who is in it */}
                   <CommentCount id={r.id} className="mt-1" />{/* TES-521 */}
                   {r.status && <span className="mt-1.5"><StatusBadge compact status={r.status} /></span>}
                 </div>
