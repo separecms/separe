@@ -167,7 +167,7 @@ export function Field({ field, value, onChange, path, top, level = 0, scope, tab
     if (cellOnly) return cell
     return (
       <PropertyRow path={path} icon={propertyIcon(field, pk)} nameFor={id} required={required} issues={issues} testId={`property-${field.name}`}
-        name={<>{fieldTitle(field)}{localized && <span className="ml-1.5 font-mono text-[10px] text-muted-foreground/80 uppercase" aria-label={`in ${f.locale}`}>{f.locale}</span>}{synced && syncLinked && <Link2 className="ml-1 inline size-3" aria-label="synced from the source" />}{top && <span className="ml-1.5 inline-flex align-middle"><FieldPresence field={field.name} /></span>}</>}>
+        name={<>{fieldTitle(field)}{localized && <span className="ml-1.5 font-mono text-[10px] text-muted-foreground/80 uppercase" aria-label={`in ${f.locale}`}>{f.locale}</span>}{synced && syncLinked && <Link2 className="ml-1 inline size-3" aria-label="synced from the source" />}<span className="ml-1.5 inline-flex align-middle empty:hidden"><FieldPresence field={field.name} path={top ? undefined : path} /></span></>}>
         {cell}
       </PropertyRow>
     )
@@ -185,7 +185,7 @@ export function Field({ field, value, onChange, path, top, level = 0, scope, tab
           </button>
         ) : <label htmlFor={id} className="text-sm font-medium">{fieldTitle(field)}</label>}
         {required && <span className="text-xs text-destructive animate-in fade-in" aria-label="required">*</span>}
-        {top && <FieldPresence field={field.name} />}
+        <FieldPresence field={field.name} path={top ? undefined : path} />{/* TES-592: nested fields show who is in them too */}
         {localized && (
           <Tooltip><TooltipTrigger asChild>
             <Badge variant="outline" className="h-5 gap-1 px-1.5 text-[10px] font-medium uppercase"><Globe className="size-3" />{f.locale}

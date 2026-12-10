@@ -1,6 +1,8 @@
 // TES-434: the Studio's merge rules for concurrent edits (admin/src/lib/realtime/merge.ts), the Portable Text patches
 // for an open editor (pt-patches.ts), and the field hash the Studio and the server must agree on (hash.ts mirrors
-// src/content/field-hash.ts). internal/realtime-design.md#the-sync-model has the rules.
+// src/content/field-hash.ts). internal/realtime-design.md#the-sync-model has the rules. TES-592: presence paths with
+// item keys (presence-core.ts) and the store behind the avatars in lists and views (list-presence-store.ts), measured with a
+// large view.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { merge3, mergeText } from '../admin/src/lib/realtime/merge.ts'
@@ -9,6 +11,9 @@ import { blockPatches, draftSavePatches, MAX_SAVE_IF_MATCH } from '../admin/src/
 import { parsePath, setPath, unsetPath, insertAt } from '../src/content/paths.ts'
 import { fieldHash as studioHash, canonicalJson as studioCanonical } from '../admin/src/lib/realtime/hash.ts'
 import { fieldHash as serverHash, canonicalJson as serverCanonical } from '../src/content/field-hash.ts'
+import { keyedPath, inField, inItem, topField } from '../admin/src/lib/realtime/presence-core.ts'
+import { createListPresenceStore } from '../admin/src/lib/realtime/list-presence-store.ts'
+import { canonicalPath } from '../src/content/paths.ts'
 
 const span = (key: string, text: string, marks: string[] = []) => ({ _type: 'span', _key: key, text, marks })
 const block = (key: string, ...children: ReturnType<typeof span>[]) => ({ _type: 'block', _key: key, style: 'normal', markDefs: [], children })
@@ -187,4 +192,79 @@ test('draftSavePatches: several long fields stay under the server\'s 100 ifMatch
   assert.ok(Object.keys(one.patch.set!).every((p) => p.startsWith('body[_key==')))
   assert.deepEqual(one.patch.unset, ['intro'])
   assert.equal(one.patch.ifMatch!.intro, studioHash(base.intro))
+})
+
+test('presence paths: indexes become item keys, so two editors agree on a nested field while the list moves', () => {
+  const doc = { title: 'T', seo: { title: 'S' }, body: [block('a1', span('a1s', 'x')), { _type: 'toggle', _key: 'tg', body: [block('n1', span('n1s', 'y'))] }, { _type: 'columns', _key: 'co', columns: [{ body: [] }, { body: [] }] }] }
+  assert.equal(keyedPath(doc, 'title'), 'title')
+  assert.equal(keyedPath(doc, 'seo.title'), 'seo.title')
+  assert.equal(keyedPath(doc, 'body[1].body'), 'body[_key=="tg"].body')
+  // Items without keys keep their index; a path the document does not hold yet keeps its segments.
+  assert.equal(keyedPath(doc, 'body[2].columns[1].body'), 'body[_key=="co"].columns[1].body')
+  assert.equal(keyedPath(doc, 'body[9].text'), 'body[9].text')
+  assert.equal(keyedPath(doc, 'body[_key=="tg"].body[0]'), 'body[_key=="tg"].body[_key=="n1"]')
+  assert.equal(keyedPath(null, 'body[0]'), 'body[0]')
+  // A localized field: the language segment stays.
+  assert.equal(keyedPath({ title: { 'pt-BR': 'x' } }, 'title.pt-BR'), 'title.pt-BR')
+  // Someone inserts a block above: the index path moves, the keyed path stays.
+  const moved = { ...doc, body: [block('z0', span('z0s', 'new')), ...doc.body] }
+  assert.equal(keyedPath(moved, 'body[2].body'), keyedPath(doc, 'body[1].body'))
+  // Every keyed path the Studio sends is one the server takes (strict grammar).
+  for (const p of ['body[_key=="tg"].body', 'body[_key=="co"].columns[1].body', 'seo.title']) assert.equal(canonicalPath(p, 120), p)
+  assert.equal(topField('body[_key=="tg"].body'), 'body')
+  // A field and its languages; an item and anything in it.
+  assert.ok(inField('seo.title', 'seo.title'))
+  assert.ok(inField('seo.title.en', 'seo.title', ['en', 'de']))
+  assert.ok(!inField('seo.title.en.x', 'seo.title', ['en']))
+  // A field inside the field is not a language: a toggle's content is not in the toggle's own field.
+  assert.ok(!inField('body[_key=="tg"].body', 'body[_key=="tg"]', ['en']))
+  assert.ok(!inField('seo.title.en', 'seo.title'))
+  assert.ok(!inField('seo.titles', 'seo.title'))
+  assert.ok(!inField(null, 'seo.title'))
+  assert.ok(inItem('body[_key=="tg"].body', 'body[_key=="tg"]'))
+  assert.ok(inItem('body[_key=="tg"]', 'body[_key=="tg"]'))
+  assert.ok(!inItem('body[_key=="tgx"].body', 'body[_key=="tg"]'))
+  assert.ok(!inItem('body', 'body[_key=="tg"]'))
+})
+
+test('list presence: an event wakes only the rows of its document; a re-read wakes only what changed (a view of 500 rows)', (t) => {
+  const store = createListPresenceStore()
+  const anna = { session: 's1', kind: 'user' as const, id: 'u1', name: 'Anna', path: null, state: 'viewing' as const, at: new Date().toISOString() }
+  const me = { ...anna, session: 's2', id: 'u0', name: 'Me', self: true }
+  store.reset('p', 'production')
+  const ROWS = 500
+  const woken = new Map<string, number>()
+  const stops = Array.from({ length: ROWS }, (_, i) => store.subscribe(`doc-${i}`, () => woken.set(`doc-${i}`, (woken.get(`doc-${i}`) ?? 0) + 1)))
+  assert.equal(store.size(), ROWS)
+  // One document: only its row is woken; the draft id is the same document; this person's own tabs do not count.
+  store.apply({ type: 'presence', scope: 'dataset', documentId: 'drafts.doc-7', presence: [anna, me], at: anna.at })
+  assert.deepEqual([...woken], [['doc-7', 1]])
+  const people = store.people('p', 'production', 'doc-7')
+  assert.deepEqual(people.map((e) => e.name), ['Anna'])
+  assert.equal(store.people('p', 'production', 'drafts.doc-7'), people, 'the same array: rows do not re-render')
+  assert.equal(store.people('p', 'other', 'doc-7').length, 0, 'another dataset shows nobody')
+  // The same people again (a heartbeat, another tab of Anna): nobody is woken.
+  store.apply({ type: 'presence', scope: 'dataset', documentId: 'doc-7', presence: [anna, { ...anna, session: 's3' }], at: anna.at })
+  assert.equal(woken.get('doc-7'), 1)
+  // A re-read with the same picture wakes nobody; one that drops doc-7 and adds doc-9 wakes those two.
+  woken.clear()
+  store.seed('p', 'production', [{ documentId: 'doc-7', presence: [anna] }])
+  assert.equal(woken.size, 0)
+  store.seed('p', 'production', [{ documentId: 'doc-9', presence: [anna] }])
+  assert.deepEqual([...woken.keys()].sort(), ['doc-7', 'doc-9'])
+  assert.equal(store.people('p', 'production', 'doc-7').length, 0)
+  // A re-read for a dataset the stream no longer follows is ignored.
+  store.seed('p', 'other', [{ documentId: 'doc-1', presence: [anna] }])
+  assert.equal(store.people('p', 'production', 'doc-1').length, 0)
+  // Measured: 2,000 events over the 500 rows (people come, then go, four rounds) wake one row each, in milliseconds.
+  woken.clear()
+  const t0 = performance.now()
+  for (let i = 0; i < 2000; i++) store.apply({ type: 'presence', scope: 'dataset', documentId: `doc-${i % ROWS}`, presence: Math.floor(i / ROWS) % 2 ? [] : [{ ...anna, id: `u${i}` }], at: anna.at })
+  const ms = performance.now() - t0
+  const wakes = [...woken.values()].reduce((a, b) => a + b, 0)
+  assert.equal(wakes, 2000, 'one wake per event, not one per row')
+  assert.ok(ms < 250, `${ms} ms`)
+  t.diagnostic(`2,000 presence events over ${ROWS} rows: ${wakes} row wakes (${ROWS * 2000} with one shared listener), ${ms.toFixed(1)} ms`)
+  for (const stop of stops) stop()
+  assert.equal(store.size(), 0)
 })
