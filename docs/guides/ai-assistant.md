@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # AI assistant
@@ -178,6 +178,7 @@ A **dry run** of a content or schema change runs without a card: "What would thi
 - Only tools whose dry run is known to change nothing: `create_document`, `edit_document`, `mutate`, `publish`, `unpublish`, `discard_draft`, `delete_document`, `run_document_actions`, `add_to_release`, `upsert_type` and `delete_type`.
 - Never when the fixed floor holds the call (deleting, people, tokens, admin, AI, the server, …), when it reaches outside Separe, or when it would destroy data. A dry run of `delete_document` waits for the click.
 - Every other dry run waits like the call itself: elsewhere a dry run may still send a test email (`update_settings` with `testTo`), connect to a server (`verify`) or start a background run (`start_ai_run`).
+- The card of a dry run that waits says **Dry run**. After you run it, the change itself needs another card.
 
 When the assistant makes such a call, the call is **held**:
 

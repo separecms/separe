@@ -512,11 +512,15 @@ export class AssistantService {
       const a = runApprovals(this.app.admin.db).hold({ projectId: ctx.project.id, runId: run.id, agentId: agent.id, dataset: typeof c.args.dataset === 'string' ? c.args.dataset : ctx.ds.name, tool: c.tool.name, args: c.args,
         callKey: `${run.id}:s${c.seq}`, summary: `${c.tool.title ?? c.tool.name}: ${argsSummary(c.args)}`, reason: c.reason, ttlMs: HELD_CALL_TTL_MS })
       if (a.status !== 'pending' || a.tool !== c.tool.name || a.argsHash !== hash) return { content: data({ error: 'call_conflict', message: 'This call could not be held. Make it again.' }), summary: 'Not run: conflict', isError: true }
+      // TES-769 (a real run): a held dry run of a delete read "Deletes data", and the person learned only from the
+      // answer that Run would not delete. The card says it is a dry run (its danger style stays: past the floor, a
+      // tool's dry run is not trusted to change nothing).
+      const dry = c.args.dryRun === true
       const view: HeldCall = { approvalId: a.id, tool: c.tool.name, title: c.tool.title ?? c.tool.name, reason: c.reason, args: cardArgs(c.tool, c.args),
-        destructive: dangerous(c), status: 'pending', expiresAt: a.expiresAt }
+        destructive: dangerous(c), ...(dry ? { dryRun: true as const } : {}), status: 'pending', expiresAt: a.expiresAt }
       held.set(a.id, { view, hash, tool: c.tool.name })
       pending.push({ type: 'call', stepId: c.stepId, call: view })
-      return { content: data({ status: 'waiting_for_person', call: a.id, message: `Not run yet: the person sees a card for ${c.tool.name} and runs it with a click, or cancels it. Tell them what waits for their click; do not call it again and do not claim it is done.` }),
+      return { content: data({ status: 'waiting_for_person', call: a.id, message: `Not run yet: the person sees a card for ${c.tool.name} and runs it with a click, or cancels it. Tell them what waits for their click; do not call it again and do not claim it is done.${dry ? ' It is a dry run: after Run, the real change still needs another call without dryRun (another card). Unless the person asked for a check first, make the real call instead.' : ''}` }),
         summary: 'Waiting for your click', held: view }
     }
     const loop = runLoop<AssistantEvent>({

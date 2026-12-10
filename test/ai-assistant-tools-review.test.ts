@@ -187,6 +187,12 @@ test('cards show every argument in full and mark dangerous calls; a call too lar
   assert.equal(cards[0].args.find((a: any) => a.name === 'description').value, long)
   assert.ok(cards[1].args.find((a: any) => a.name === 'value').value.includes('"k24": 24'), 'nested values are shown in full')
   assert.equal(cards[2].reason, 'delete')
+  assert.equal(cards[2].dryRun, undefined)
+  // TES-769: a held dry run of a delete is marked as one (the card says so; the danger style stays), and the model reads
+  // that the real change needs another call.
+  const dry = await holdCalls([{ name: 'delete_document', args: { ids: ['y'], dryRun: true } }])
+  assert.deepEqual([dry.cards[0].dryRun, dry.cards[0].destructive, dry.cards[0].reason], [true, true, 'delete'])
+  assert.match(JSON.stringify(fake.requests.at(-1)!.messages), /It is a dry run: after Run, the real change still needs another call/)
   fake.script = [() => ({ calls: [{ name: 'create_release', args: { title: 'Huge', description: 'H'.repeat(25_000) } }] }), () => ({ text: 'ok' })]
   const big = await ask({ message: 'big' })
   assert.deepEqual(big.cards, [])
