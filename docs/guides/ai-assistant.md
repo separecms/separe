@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # AI assistant
@@ -55,7 +55,31 @@ The chat stays with you while you move around the project.
 - **Make wider** (the arrows button, from 640 px): the panel takes most of the screen for long answers and schema cards. Click it again to make it narrow.
 - **Close** (×): hides the panel and the floating button. The conversation is kept, and the next open shows it again.
 
-The panel's state and the current conversation are remembered per person and project in this browser. The conversation itself is stored on the server, so it is in the ⟲ list on any device.
+### Move the floating button
+
+Drag the floating button anywhere on the screen, with a mouse, a finger or a pen. A click without moving still opens the chat.
+
+- **Keyboard:** with focus on the button, the arrow keys move it. Hold <kbd>Shift</kbd> for larger steps. A screen reader announces each move.
+- **Put it back:** double-click the grip on its left edge, or press <kbd>Home</kbd>.
+
+It stays inside the window, also when the window gets smaller. In the editor it never covers the bottom bar with **Publish**: it sits above the bar. This browser remembers where you put it.
+
+### Dock it
+
+The dock button on the floating button minimizes the chat further:
+
+- **In the editor:** a small ✦ button in the bottom bar, next to **Publish**.
+- **On other screens:** the **✦ Ask** button in the top bar.
+
+Click the docked button to open the chat again.
+
+### Unread replies
+
+A reply that ends while the chat is not on screen shows a number badge. It counts answers, errors, changes that wait for your **Run**, and stopped replies.
+
+The badge is on the floating button, on the docked button, or on **✦ Ask** when the panel is closed. It pulses once when the number changes, unless your system asks for reduced motion. Opening the chat clears it.
+
+The panel's state (open, minimized or docked), the unread count and the current conversation are remembered per person and project in this browser. The conversation itself is stored on the server, so it is in the ⟲ list on any device.
 
 The button and the palette entry appear only when you may use the assistant in this project ([governance](#turn-it-on-governance)). When you may not, this route says why:
 
