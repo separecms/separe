@@ -278,6 +278,11 @@ test('a dry run runs without a card only for content and schema checks; never pa
   const doc = app.store.load(app.dataset(app.project(pid), 'production'))
   assert.ok(doc.has('x') && !doc.has('drafts.x'), 'the dry runs saved nothing')
   assert.ok(!titles().includes('Dry?'))
+  // The model reads that the dry run left nothing to click, and the step says it was a dry run.
+  const dry = of(events, 'tool').find((e) => e.name === 'edit_document' && e.status === 'ok')!
+  assert.match(dry.summary, /^Dry run: /)
+  const toolMsg = (fake.requests.at(-1)!.messages as { role: string; content: string }[]).filter((m) => m.role === 'tool').find((m) => m.content.includes('This was a dry run'))
+  assert.ok(toolMsg && /nothing waits for the person's click/.test(toolMsg.content) && /without dryRun/.test(toolMsg.content))
 })
 
 test('a settings change that tests its transport (testTo, verify) is egress', async () => {

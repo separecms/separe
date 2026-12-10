@@ -233,7 +233,7 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
           }
           if (i.hold && args.dryRun === true && !supportsDryRun(tool)) out = fail('dry_run_unsupported', `${tool.name} has no dry run; call it without dryRun`, 'Not run: no dry run')
           else if (i.hold && egress && !tool.proposes) out = hold(d.kind === 'approval' && d.floor ? d.floor : 'egress')
-          else if (i.hold && dry) out = await runTool(tool, tc.arguments, i.ctx, { ...i.env, seq: step.seq, idempotencyKey: `${i.runId}:${step.seq}` }, artifacts(step.seq), i.taintTypes ?? new Set())
+          else if (i.hold && dry) out = dryRunDone(tool.name, d.kind === 'run', await runTool(tool, tc.arguments, i.ctx, { ...i.env, seq: step.seq, idempotencyKey: `${i.runId}:${step.seq}` }, artifacts(step.seq), i.taintTypes ?? new Set()))
           else if (d.kind !== 'run' && i.hold) out = hold(d.kind === 'approval' ? d.floor ?? 'policy' : 'write')
           else if (d.kind === 'approval') out = fail('approval_required', `${tool.name} needs a person's approval${d.floor ? ` (${d.floor.replace(/_/g, ' ')})` : ''}; this agent cannot ask for it here. Tell the person what to do instead.`, `Held: ${d.floor ?? 'approval'}`)
           else if (d.kind === 'propose') out = fail('proposal_only', `This agent proposes changes and does not run ${tool.name}; propose the change instead.`, 'Not run: proposals only')
@@ -276,6 +276,17 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
 /** TES-711: a call its tool refused before any decision (src/mcp/server.ts callRefusal), as the model reads it: code, message and hint. */
 export function refusedOut(name: string, e: SepareError): { content: string; summary: string; isError: true; chars: number } {
   return { content: wrapData(`tool:${name}`, JSON.stringify({ error: e.code, message: e.message, ...(e.hint ? { hint: e.hint } : {}) })), summary: `${e.code}: ${e.message}`.slice(0, 200), isError: true, chars: 0 }
+}
+
+/**
+ * A dry run the assistant made without the person's click: it changed nothing and leaves nothing to click, so the
+ * model reads that (outside the tool's data, as Separe's note) and does not tell the person a card waits for them.
+ * The step says it was a dry run.
+ */
+export function dryRunDone<T extends { content: string; summary: string; isError?: boolean }>(name: string, runsDirectly: boolean, out: T): T {
+  if (out.isError) return out
+  const next = runsDirectly ? `call ${name} again with the same arguments and without dryRun to make the change` : `call ${name} again with the same arguments and without dryRun: the person then sees a card and runs it with a click, or cancels it`
+  return { ...out, content: `${out.content}\n[Separe] This was a dry run: nothing changed, and nothing waits for the person's click. If the check is fine and the person wants it, ${next}. Never say a card or a Run button waits before that call.`, summary: `Dry run: ${out.summary}` }
 }
 
 /**
