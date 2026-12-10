@@ -7,6 +7,8 @@
 //               presets and day/month buckets), compare=previous|yearAgo or compareFrom/compareTo
 //   Dimensions  FILTER_DIMS, named like the activity log's (actor, actorKind); a trailing * on a tag is a prefix
 //               match; ms takes a range (ms=200..). LOG_ONLY_DIMS exist only in the request log.
+//               TES-767: ip takes an address, a CIDR range or a prefix* (src/lib/ip-filter.ts, shared with the security
+//               log), on the address as the request log stores it (settings.analytics.ip).
 //   Paging      page (1-based), pageSize (default 50, max 500), sort, order=asc|desc
 //
 // Filters are never silently ignored: a view that can apply a filter only to part of the range (or not at all) lists
@@ -15,16 +17,17 @@ import { readPaging, pageInfo, MAX_PAGE_SIZE, type Paging } from '../lib/paging.
 import { SepareError, badRequest } from '../lib/errors.ts'
 import { SOURCES, TAG_RE } from './dims.ts'
 import { likeEscape, LIKE_ESCAPE } from '../store/like.ts'
+import { checkIpValue, ipMatches, ipSqlTerm } from '../lib/ip-filter.ts' // TES-767
 import { NONE, filtersMatch, filtersOut as paramsOut, filtersSql, inRange, invalidFilterValue, numRange, parseCompare, parseFilters, parseTime, rangeHint, rangeSql, starPrefix, usedDims as used, type DimValues, type Filters, type SqlTerm } from '../lib/filters.ts'
 
 export { NONE }
 export type { DimValues }
 export const FILTER_DIMS = ['project', 'dataset', 'group', 'actorKind', 'actor', 'source', 'origin', 'client', 'tag', 'method', 'route', 'status', 'type', 'tool', 'cache', 'firewall',
-  'ms', 'fingerprint', 'requestId', 'error', 'q'] as const
+  'ms', 'fingerprint', 'requestId', 'error', 'ip', 'q'] as const
 export type FilterDim = typeof FILTER_DIMS[number]
 export type Dims = Filters<FilterDim>
 /** Dimensions only the request log has (the rollups do not keep them): views over the rollups report them as approximate. */
-export const LOG_ONLY_DIMS: readonly FilterDim[] = ['ms', 'fingerprint', 'requestId', 'error', 'q']
+export const LOG_ONLY_DIMS: readonly FilterDim[] = ['ms', 'fingerprint', 'requestId', 'error', 'ip', 'q']
 /** The bucket of values past the cardinality cap. */
 export const OTHER = '(other)'
 
@@ -43,7 +46,8 @@ function check(dim: FilterDim, v: string, ctx: { instance: boolean }): string {
     case 'actorKind': if (!(ACTOR_KINDS as readonly string[]).includes(v)) throw bad(`actorKind is one of ${ACTOR_KINDS.join(', ')}`); return v
     case 'source': if (!(SOURCES as readonly string[]).includes(v)) throw bad(`source is one of ${SOURCES.join(', ')}`); return v
     case 'method': { const m = v.toUpperCase(); if (!METHODS.includes(m)) throw bad(`method is one of ${METHODS.join(', ')}`); return m }
-    case 'status': if (!/^(?:[1-5]xx|\d{3}|error)$/.test(v)) throw bad('status is 2xx, 3xx, 4xx, 5xx, error (4xx and 5xx) or a status code such as 404'); return v
+    case 'status': return checkStatusValue(v)
+    case 'ip': return checkIpValue(v)
     case 'cache': if (!CACHE_VALUES.includes(v)) throw bad(`cache is one of ${CACHE_VALUES.join(', ')}`); return v
     case 'firewall': if (!(v in FIREWALL)) throw bad(`firewall is one of ${Object.keys(FIREWALL).join(', ')}; not.firewall=allowed is every request the firewall acted on`); return v
     case 'tag': if (v !== NONE && v !== OTHER && !TAG_RE.test(v.endsWith('*') ? v.slice(0, -1) || 'x' : v)) throw bad('A tag is 1 to 75 letters, digits, ".", "_" or "-"; end it with * for a prefix match (tag=website.blog*)'); return v
@@ -54,6 +58,27 @@ function check(dim: FilterDim, v: string, ctx: { instance: boolean }): string {
     case 'client': return v.toLowerCase()
     default: return v
   }
+}
+
+// TES-767: the status dimension, shared with the security log (src/security/filters.ts).
+/** A status filter value: 2xx … 5xx, error (4xx and 5xx) or a status code. */
+export function checkStatusValue(v: string): string {
+  if (!/^(?:[1-5]xx|\d{3}|error)$/.test(v)) throw invalidFilterValue('status', v, 'status is 2xx, 3xx, 4xx, 5xx, error (4xx and 5xx) or a status code such as 404')
+  return v
+}
+/** The SQL test of one status value. */
+export function statusSql(col: string, x: string): SqlTerm {
+  if (x === 'error') return { sql: `${col} >= 400`, nullSafe: true }
+  const m = /^([1-5])xx$/.exec(x)
+  if (m) return { sql: `(${col} >= ? AND ${col} < ?)`, args: [Number(m[1]) * 100, Number(m[1]) * 100 + 100], nullSafe: true }
+  return { sql: `${col} = ?`, args: [Number(x)], nullSafe: true }
+}
+/** The same test as a predicate. */
+export function statusMatches(status: unknown, x: string): boolean {
+  const s = Number(status)
+  if (x === 'error') return s >= 400
+  const m = /^([1-5])xx$/.exec(x)
+  return m ? Math.floor(s / 100) === Number(m[1]) : s === Number(x)
 }
 
 /**
@@ -109,12 +134,8 @@ export function dimSql(d: Dims, cols: ColumnMap, nullable: boolean): { w: string
   const empty = (c: string) => (nullable ? `(${c} IS NULL OR ${c} = '')` : `${c} = ''`)
   /** The dimensions that do not test their column for equality. */
   const term = (dim: FilterDim, col: string, x: string): SqlTerm | undefined => {
-    if (dim === 'status') {
-      if (x === 'error') return { sql: `${col} >= 400`, nullSafe: true }
-      const m = /^([1-5])xx$/.exec(x)
-      if (m) return { sql: `(${col} >= ? AND ${col} < ?)`, args: [Number(m[1]) * 100, Number(m[1]) * 100 + 100], nullSafe: true }
-      return { sql: `${col} = ?`, args: [Number(x)], nullSafe: true }
-    }
+    if (dim === 'status') return statusSql(col, x)
+    if (dim === 'ip') return ipSqlTerm(col, null, x)
     if (dim === 'cache') return x === '304' ? { sql: `${cols.status ?? 'status'} = ?`, args: [304], nullSafe: true } : undefined
     if (dim === 'firewall') { const s = FIREWALL[x]; return s === '' ? { sql: empty(col), nullSafe: true } : { sql: `${col} = ?`, args: [s] } }
     if (dim === 'type') return { sql: `(',' || coalesce(${col}, '') || ',') LIKE ? ${LIKE_ESCAPE}`, args: [`%,${esc(x)},%`], nullSafe: true }
@@ -142,7 +163,8 @@ export function rowMatches(row: Record<string, unknown>, d: Dims): boolean {
   }
   const one = (dim: FilterDim, x: string): boolean => {
     const v = val(dim)
-    if (dim === 'status') { const s = Number(row.status); if (x === 'error') return s >= 400; const m = /^([1-5])xx$/.exec(x); return m ? Math.floor(s / 100) === Number(m[1]) : s === Number(x) }
+    if (dim === 'status') return statusMatches(row.status, x)
+    if (dim === 'ip') return ipMatches(row.ip, x)
     if (dim === 'cache') return x === '304' ? row.status === 304 : row.cache === x
     if (dim === 'firewall') { const fw = (row.firewall as { action?: string } | null)?.action ?? ''; return fw === FIREWALL[x] }
     if (dim === 'type') return Array.isArray(v) && v.includes(x)

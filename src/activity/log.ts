@@ -44,6 +44,26 @@ export interface ActivityInput {
   ts?: string
 }
 
+/**
+ * TES-767: a sign-in attempt that names no account (an unknown address, an invalid link, a refused attempt): the
+ * activity log is keyed to people and cannot hold it, so only the security log (src/security/log.ts) gets it.
+ * `identifier` is what was typed; the security log keeps it only when it is a valid email address.
+ */
+export interface SignInAttempt {
+  action: 'auth.login_failed' | 'auth.magic_link_requested' | 'auth.password.reset_requested'
+  result: 'unknown_account' | 'account_disabled' | 'account_inactive' | 'rate_limited' | 'link_invalid'
+  method: string
+  identifier?: unknown
+  locked?: boolean
+}
+/** TES-767: where sign-in events and firewall bans go besides the activity log (the security log; set by the App). */
+export interface SecuritySink {
+  /** Every auth.* event (also when its category is not recorded), with the full client address. `id`: the audit row, or null. */
+  event(e: Omit<ActivityEvent, 'id'> & { id: string | null }, ip: string | null): void
+  attempt(a: SignInAttempt): void
+  ban(b: { scope: string; ip: string; reason: string; auto: boolean; createdAt: number; until: number }, change: 'ban' | 'unban'): void
+}
+
 /** Who acted, as services take it to record their events: an Access (the usual), a principal, or an explicit actor. */
 export type Actor = ActivityInput['actor']
 
@@ -104,7 +124,7 @@ export interface ContentEventInput extends ActivityInput {
 
 export const COALESCE_IDLE_MS = 10 * 60_000
 /** TES-485: recorded whatever a level's categories say (changes to what is logged, exports of the logs). */
-export const ALWAYS_RECORDED_ACTIONS = new Set(['activity.settings_updated', 'analytics.settings_updated', 'instance.logging_limits_updated', 'activity.exported', 'analytics.exported'])
+export const ALWAYS_RECORDED_ACTIONS = new Set(['activity.settings_updated', 'analytics.settings_updated', 'instance.logging_limits_updated', 'activity.exported', 'analytics.exported', 'security.exported', 'instance.security_log_updated'])
 
 export class ActivityLog {
   store: ActivityStore
@@ -131,6 +151,8 @@ export class ActivityLog {
   userLabel?: (id: string) => string | null
   /** TES-700: records the client of a new event made in a request (the client details module; set by the App). */
   clientHook?: (e: ActivityEvent) => void
+  /** TES-767: the security log (src/security/log.ts). */
+  security?: SecuritySink
   /** Documents whose edit event a later event closed: "<project>|<dataset>|<id>" → time (bulk events have no target). */
   #closed = new Map<string, string>()
   #last = 0
@@ -143,11 +165,16 @@ export class ActivityLog {
   record(e: ActivityInput): string | null {
     try {
       const ev = this.#build(e)
-      if (!this.#wanted(ev)) return null
+      const sec = this.security && ev.action.startsWith('auth.') ? this.security : null
+      if (!this.#wanted(ev)) {
+        if (sec) this.#secure(sec, { ...ev, id: null }, e)
+        return null
+      }
       const scope = callScope()
       if (scope) scope.events++
       const id = this.store.insert(ev)
       this.#emit({ ...ev, id } as ActivityEvent, 'created')
+      if (sec) this.#secure(sec, { ...ev, id }, e)
       return id
     } catch (err) {
       console.error('[separe activity] failed to record', e.action, (err as Error).message)
@@ -183,6 +210,15 @@ export class ActivityLog {
       console.error('[separe activity] failed to record', e.action, (err as Error).message)
       return null
     }
+  }
+
+  #secure(sec: SecuritySink, ev: Omit<ActivityEvent, 'id'> & { id: string | null }, e: ActivityInput) {
+    try { sec.event(ev, e.clientInfo === false ? null : e.ip ?? currentRequest().ip) } catch (err) { console.error('[separe security] failed to record', ev.action, (err as Error).message) }
+  }
+
+  /** TES-767: a sign-in attempt that names no account (the security log only; never throws, never waits). */
+  attempt(a: SignInAttempt) {
+    try { this.security?.attempt(a) } catch (err) { console.error('[separe security] failed to record', a.action, (err as Error).message) }
   }
 
   /** Any non-edit event on these documents closes their open edit events. */

@@ -25,6 +25,7 @@ import { openAppWithRestore } from './backups/studio-restore.ts' // TES-441
 import { dataops } from './dataops/service.ts' // WS-E
 import { analytics } from './analytics/index.ts' // WS-N
 import { firewall } from './firewall/index.ts' // WS-F: shared sync, lists updates
+import { startSecurityLog } from './security/log.ts' // TES-767
 import { startNotesJobs } from './notes/install.ts' // TES-586
 import { startReleaseScheduler } from './releases/scheduler.ts' // TES-010
 import { search } from './search/service.ts' // TES-432
@@ -82,6 +83,7 @@ export async function start(overrides: Partial<Config> = {}) {
   startTelemetryExport(app) // TES-551 (M5): the optional OTLP trace export of the AI log (off by default)
   emailService(app).start() // WS-N: email outbox (retries, retention)
   firewall(app).start() // WS-F (TES-269): shared buckets/bans sync, curated-list updates
+  startSecurityLog(app) // TES-767: hourly retention of the security log (default 7 days)
   startSiteAddressSync(app) // TES-396: a change by another process (CLI, a second server) takes effect within 10 s
   startSessionCleanup(app) // TES-429: hourly, sessions that ended more than a day ago
   startInstanceTokenRetention(app) // TES-528: daily, instance tokens revoked or expired more than 90 days ago

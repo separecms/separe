@@ -114,6 +114,20 @@ export function checkSignIn(app: App, user: User, s: SignInFacts): SignInCheck {
   return claimed ? out('new', true) : out('daily_limit')
 }
 
+/**
+ * TES-767: is this country new for the account? Only when the account signed in before from a known country (the
+ * last 200 sign-ins of the activity log): a first sign-in, or one without a country database, is never "new".
+ */
+export function isNewCountry(app: App, userId: string, country: string | null | undefined): boolean {
+  if (!country) return false
+  const seen = new Set<string>()
+  for (const e of app.activity.store.signIns(userId, { offset: 0, limit: 200 }).events) {
+    const c = e.action === 'auth.login' ? (e.details as { country?: unknown } | null)?.country : null
+    if (typeof c === 'string' && c) seen.add(c)
+  }
+  return seen.size > 0 && !seen.has(country)
+}
+
 /** The notice for a check that says so. Never throws; the transport's answer is not waited for. */
 export function sendNewSignInNotice(app: App, user: User, check: SignInCheck, s: { method: string; userAgent: string | null; country: string | null }) {
   const device = deviceText(s.userAgent) ?? 'an unknown device'

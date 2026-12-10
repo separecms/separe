@@ -1072,7 +1072,7 @@ export interface RequestQuery { since?: number; until?: number; fingerprint?: st
 /** TES-362: filter dimensions → columns of the request log and of the filterable rollups. */
 const REQUEST_COLS: ColumnMap = {
   project: 'project', dataset: 'dataset', group: 'grp', actorKind: 'principal', actor: 'actor', source: 'source', origin: 'origin', client: 'client', tag: 'tag', method: 'method', route: 'route',
-  status: 'status', type: 'types', tool: 'tool', cache: 'cache', firewall: 'fw_action', ms: 'ms', fingerprint: 'fp', requestId: 'rid', error: 'error',
+  status: 'status', type: 'types', tool: 'tool', cache: 'cache', firewall: 'fw_action', ms: 'ms', fingerprint: 'fp', requestId: 'rid', error: 'error', ip: 'ip',
   q: 'route|path|tag|actor_label|tool|ua|error|err_message|rid|error_id',
 }
 /** The filterable rollups keep neither ms, the fingerprint, the request id, the error code nor text (LOG_ONLY_DIMS). */

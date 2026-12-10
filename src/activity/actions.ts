@@ -494,6 +494,8 @@ const SUMMARIES = {
   'instance.plugin_options_updated': (_d, l) => `Changed the options of the plugin ${l}`,
   'instance.sessions_updated': (d) => `Changed the session settings${fields(d.fields)}`,
   'instance.sessions_reset': () => 'Reset the session settings',
+  'instance.security_log_updated': (d) => `Changed the security log settings${fields(d.changed)}`, // TES-767
+  'security.exported': (d) => `Exported ${d.view === 'traffic' ? 'Live traffic' : 'the sign-ins'} of the security log${d.format ? ` as ${String(d.format).toUpperCase()}` : ''}`,
   'instance.geocode_updated': (d) => `${d.enabled === false ? 'Turned off' : 'Changed'} address lookup (geocoding)`,
   'instance.embed_token_set': () => 'Set the server\'s Meta embed token',
   'instance.embed_token_removed': () => 'Removed the server\'s Meta embed token',

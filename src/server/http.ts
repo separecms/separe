@@ -63,6 +63,8 @@ import { registerAutomationAlerts } from './routes/automation-alerts.ts' // TES-
 import { registerMedia } from './routes/media.ts' // WS-P
 import { registerSkills } from './routes/skills.ts' // TES-270
 import { installAnalytics } from '../analytics/index.ts' // WS-N
+import { securityLog } from '../security/log.ts' // TES-767
+import { registerSecurity } from './routes/security.ts' // TES-767
 import { noteError, phase } from '../analytics/collector.ts' // TES-357
 import { requestIdMiddleware } from './request-id.ts' // TES-357
 import { registerAnalytics } from './routes/analytics.ts' // WS-N
@@ -360,6 +362,13 @@ export function createHttpApp(app: App) {
   http.use('*', (c, next) => { writePause(app); return next() })
   // WS-N: analytics is the outermost middleware (N/W contract): it times every request, including rejected ones.
   installAnalytics(app, http)
+  // TES-767: security-related traffic (firewall decisions, probes of secret paths, refused anonymous requests) into the
+  // security log, with the firewall module on. It reads the answer, so it sits outside the firewall and the routes.
+  http.use('*', async (c, next) => {
+    const started = performance.now()
+    await next()
+    securityLog(app).observe(c, started)
+  })
   // WS-Y (Y-04): bounded request bodies (SEPARE_MAX_BODY_MB; uploads and streaming imports have their own limits).
   http.use('*', bodyLimit(app.config))
   // TES-477: a write that changed who may read documents answers once their files have followed (src/media/follow.ts).
@@ -772,6 +781,7 @@ export function createHttpApp(app: App) {
   registerSavedViews(http, app, h) // TES-517 (B8): saved views of every kind (documents, calendar, activity and analytics filters)
   registerDashboards(http, app, h) // TES-518: the instance, organization and project dashboards
   registerFirewall(http, app, h) // WS-W: firewall settings, test console, events, bans, website snapshot
+  registerSecurity(http, app, h) // TES-767: Security › Sign-ins (core) and Live traffic (firewall module)
   registerTranslation(http, app, h) // WS-T: glossary, providers, bulk jobs, review
   registerReleases(http, app, h) // TES-010: releases, release versions, scheduled publishing
   registerHistory(http, app, h) // WS-R (TES-014): revision retention

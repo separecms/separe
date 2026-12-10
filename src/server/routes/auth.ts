@@ -36,7 +36,7 @@ import { sessionView } from '../../auth/sessions.ts' // TES-429
 import type { SessionRow } from '../../store/sqlite/admin-store.ts'
 import { magicLinkUsable, passwordSignInEnabled, requirePasswordSignIn, signInStatus } from '../../auth/sign-in-methods.ts' // TES-537
 import { DEVICE_COOKIE, DEVICE_MAX_AGE_S, DEVICE_PATH, NONCE_PATH, deviceCookieFor, knownDevice, passesNetworkLimit } from '../../auth/magic-link.ts' // TES-537
-import { checkSignIn, sendNewSignInNotice, type SignInCheck } from '../../auth/new-sign-in.ts' // 2026-12-01
+import { checkSignIn, isNewCountry, sendNewSignInNotice, type SignInCheck } from '../../auth/new-sign-in.ts' // 2026-12-01
 import { requestFacts } from '../../email/details.ts'
 import { moduleDisabled, moduleEnabled } from '../../modules.ts' // TES-537
 import { requireStepUp } from '../../auth/step-up.ts' // TES-537
@@ -66,6 +66,8 @@ export function startSession(app: App, h: Helpers, c: Context<Env>, user: User, 
   // before the session exists. A failure here never fails or slows the sign-in.
   const ua = c.req.header('user-agent') ?? null
   let check: SignInCheck | null = null
+  let newCountry = false // TES-767: Security › Sign-ins flags a country the account never signed in from
+  try { newCountry = isNewCountry(app, user.id, geoCountry(c)) } catch { newCountry = false }
   try { check = checkSignIn(app, user, { ip: clientIp(c), userAgent: ua, method, knownBrowser: knownDevice(app, getCookie(c, cookieName(c, DEVICE_COOKIE)), user.id) }) } catch (e) { console.error('[separe] new sign-in check', (e as Error).message) }
   const s = app.admin.createSession(user.id, { remember })
   app.identity.store.tagSession(s.cookie, clientIp(c), c.req.header('user-agent') ?? null)
@@ -78,7 +80,7 @@ export function startSession(app: App, h: Helpers, c: Context<Env>, user: User, 
   // TES-377: the session's public id links the sign-in to the session (its location and method in the sessions list).
   app.activity.record({ action: 'auth.login', actor: { kind: 'user', id: user.id, label: user.email }, target: { type: 'user', id: user.id },
     details: { method, session: sessionPublicId(sha256(s.cookie)), remember, ...signInContext(c),
-      ...(check?.newDevice ? { newDevice: true } : {}), ...(check?.newNetwork ? { newNetwork: true } : {}), ...(check?.notify ? { notice: true } : {}) } })
+      ...(check?.newDevice ? { newDevice: true } : {}), ...(check?.newNetwork ? { newNetwork: true } : {}), ...(newCountry ? { newCountry: true } : {}), ...(check?.notify ? { notice: true } : {}) } })
   if (check?.notify) { try { sendNewSignInNotice(app, user, check, { method, userAgent: ua, country: requestFacts().country }) } catch (e) { console.error('[separe] new sign-in notice', (e as Error).message) } }
   // TES-700: the session's country, kept as long as the client details module says (the sessions list shows it).
   captureClient(app, { kind: 'session', ref: sessionPublicId(sha256(s.cookie)), area: 'security', userId: user.id, countryOnly: true })
@@ -171,11 +173,15 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
     const network = networkKey(ip)
     const key = `${network}|${email}`
     if (!id.limits.login.allowed(key) || !id.limits.loginEmail.allowed(email)) {
+      app.activity.attempt({ action: 'auth.login_failed', result: 'rate_limited', method: 'password', identifier: email }) // TES-767: the security log only
       throw tooMany(c, Math.max(id.limits.login.retryAfter(key), id.limits.loginEmail.retryAfter(email)), 'Too many failed logins; try again in 15 minutes')
     }
     // TES-602: failed sign-ins of this network across every account, before the password hash (a refusal costs no scrypt).
     // A known browser of the account (signed in here before) still signs in.
-    if (!id.limits.loginNetwork.allowed(network) && !passesNetworkLimit(app, network, email, getCookie(c, cookieName(c, DEVICE_COOKIE)))) throw loginNetworkLimited(id.limits.loginNetwork.retryAfter(network))
+    if (!id.limits.loginNetwork.allowed(network) && !passesNetworkLimit(app, network, email, getCookie(c, cookieName(c, DEVICE_COOKIE)))) {
+      app.activity.attempt({ action: 'auth.login_failed', result: 'rate_limited', method: 'password', identifier: email }) // TES-767
+      throw loginNetworkLimited(id.limits.loginNetwork.retryAfter(network))
+    }
     const u = app.admin.userByEmail(email)
     const pw = String(b.password ?? '')
     const ok = u?.passwordHash ? await verifyPassword(pw, u.passwordHash) : (await verifyPassword(pw, await dummy()), false)
@@ -185,6 +191,8 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
       const locked = !id.limits.login.allowed(key) || !id.limits.loginEmail.allowed(email)
       if (u) app.activity.record({ action: 'auth.login_failed', actor: { kind: 'anonymous', id: null, label: null }, target: { type: 'user', id: u.id },
         details: { email: u.email, reason: ok ? `account ${u.status}` : 'password', method: 'password', ...(locked ? { locked: true } : {}), ...signInContext(c) } })
+      // TES-767: an address without an account is in the security log only (the same work, the same answer).
+      else app.activity.attempt({ action: 'auth.login_failed', result: 'unknown_account', method: 'password', identifier: email, locked })
       throw new SepareError(401, 'invalid_credentials', 'Wrong email or password')
     }
     id.limits.login.reset(key)
