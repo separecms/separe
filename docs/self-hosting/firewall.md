@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # Firewall and bot protection
@@ -19,6 +19,7 @@ It is off by default. Turn it on per project, or, as an instance admin, for the 
 - [Rules](#rules)
 - [Rate limits](#rate-limits)
 - [Auto-ban and bans](#auto-ban-and-bans)
+- [Live traffic](#live-traffic) (block a client from what you see)
 - [Test console](#test-console)
 - [Safety](#safety)
 - [On your website (Next.js)](#on-your-website-nextjs)
@@ -271,6 +272,93 @@ Ban or unban by hand:
 - under **Bans**, or from an event in **Activity**;
 - with `POST /v1/projects/:id/firewall/bans` and `DELETE …/bans?ip=`;
 - with `update_firewall` (`ban`, `unban`).
+
+To block a client you found in the logs, use **Block…** in [Live traffic](#live-traffic), Sign-ins or Analytics.
+
+## Live traffic
+
+**Server admin › Security › Live traffic** shows what the firewall sees as it happens. An instance admin opens it; it is part of this module and hidden while the module is off.
+
+It lists the security traffic of the [security log](security.md#sign-ins-and-live-traffic):
+
+- **Firewall decisions:** blocks, rate limits and the rules a monitor-mode firewall would have applied.
+- **Probes:** requests for secret paths that scanners try on every server (`/.env`, `/.git/config`, `/backup.sql`, `/phpinfo.php` and about forty more). Separe never serves them, so every such request is a probe.
+- **Refused requests:** `401` and `403` answers to anonymous clients.
+- **Bans:** an address banned or unbanned, by hand or by auto-ban.
+- **Sign-ins:** every attempt, the same events as Sign-ins.
+
+**All traffic** switches the list to every request in the [analytics](analytics.md) request log (it needs the analytics module).
+
+### What a row shows
+
+Each row has a type, shown by an icon and a word:
+
+- **Person:** a browser.
+- **Bot:** a crawler or a known bot, with its name and category.
+- **Agent:** an AI agent or an API client of an agent.
+- **Warning:** a probe, a refused request, a failed sign-in or a monitor-mode match.
+- **Blocked:** the firewall refused it.
+
+Then the method and path, the time, the address with its country and host name, the status, who it was, and how long it took. Repeats from one client within a minute are one row with a count (`12×`).
+
+Click a row for its details:
+
+- one plain sentence of what happened;
+- the request id, route group, project and dataset, referrer and origin, duration and size;
+- the query string, with secrets removed;
+- the address's counts (last hour, 24 hours, accounts tried), and whether it is banned now.
+
+### Live updates
+
+- **Live** is on by default. New events arrive over Server-Sent Events, never by polling each row.
+- The feed pauses while you point at the list or scroll down, and resumes when you leave. **Pause** stops it on purpose.
+- Turn **Live** off to see a period with its totals, chart and top lists (addresses, paths, rules, user agents).
+
+### Act on a client
+
+From a row's menu (**…**):
+
+- **Block…** opens the Block dialog.
+- **Allow** adds the address to the server's `allowed-clients` rule.
+- **See all from this address** filters the list.
+- **Look up the client** opens the client sheet: counts, network, host name, place, the accounts it tried, its user agents and its bans.
+
+The Block dialog:
+
+- **What:** the address, or its network (an IPv4 /24, an IPv6 /64).
+- **Where:** the whole server, or one project.
+- **How long:** 1 hour, 24 hours, 7 days, or permanent.
+  - A timed block is a ban: it ends on its own, and **Bans** lifts or extends it.
+  - Permanent adds the target to the scope's `blocked-clients` rule, under **Firewall › Rules**.
+- **Preview:** how many security events and logged requests the block would have matched in the last 24 hours, before you confirm.
+- **Mode:** when the firewall of that scope is off or in monitor mode, nothing is refused. The dialog offers to turn it on (enforce), to monitor only, or to leave it.
+
+Blocks never stop signed-in people or API tokens. A block that would lock you out is refused, like any firewall change ([Safety](#safety)).
+
+**Bans** (top right) lists the bans of every scope: target, reason, scope, when it ends and how many requests it refused. **Unblock** lifts one; **Extend 24 hours** bans it again from now.
+
+### Look up the owner
+
+**Look up the owner** in the client sheet asks a public registry who holds the network (RDAP, through `https://rdap.org`).
+
+- It runs only when an instance admin clicks it, and sends that address to the registry.
+- The answer is cached for a day per network.
+- Documentation and private ranges are in no registry: `404 rdap_not_found`. A registry that does not answer gives `502 rdap_unavailable`.
+
+Host names come from reverse DNS. They are cached for an hour, and the page never waits more than a moment for them. Turn **Look up host names** off under **Settings** to send no DNS queries at all.
+
+### For agents and scripts
+
+- MCP: `list_traffic`, `block_client` and `unblock_client` ([MCP: instance firewall](../reference/mcp-tools/instance.md#instance-firewall)). `block_client` takes `dryRun: true` and returns the preview.
+- CLI, on the server:
+
+  ```bash
+  separe firewall block 203.0.113.66 --duration 24h --reason "Password spraying" --dry-run
+  separe firewall bans
+  separe firewall unblock 203.0.113.66
+  ```
+
+- HTTP: `/v1/instance/firewall/traffic`, `/block`, `/unblock`, `/allow` and `/bans/all` ([HTTP: firewall](../reference/http-api/operations.md#firewall)).
 
 ## Test console
 

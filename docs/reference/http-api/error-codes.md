@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # HTTP API: error codes
@@ -20,7 +20,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - [Error codes: taxonomies, the calendar, corrections, feeds, templates and preview links](error-codes/content-features.md): taxonomies, the publishing calendar, corrections, feeds, templates and preview links.
 - [Error codes: comments, discussions and notes](error-codes/collaboration.md): comments, discussions and notes.
 - [Error codes: media, files and forms](error-codes/media-and-forms.md): forms and private files, transcripts, the media library and other files.
-- [Error codes: operations](error-codes/operations.md): backups, snapshots and data operations, server backups, the activity log, database statistics, the site address and email.
+- [Error codes: operations](error-codes/operations.md): backups, snapshots and data operations, server backups, the activity log, the security log and blocking, database statistics, the site address and email.
 - [Error codes: plugins, structure and clients](error-codes/plugins-and-clients.md): plugins, the desk structure, the CLI and API clients.
 
 ## Error codes
@@ -38,6 +38,7 @@ Every error a Separe server returns, by area. The `code` is stable: match on it,
 - [Backups, snapshots and data ops](error-codes/operations.md#backups-snapshots-and-data-ops): `empty_archive`, `invalid_archive`, `invalid_type`, `unsupported_archive`, `invalid_ndjson`, `duplicate_id`, `corrupt_asset`, `invalid_snapshot`, `target_exists`, `host_key_unconfirmed`, `host_key_mismatch`, `rclone_missing`, `ssh_key_invalid`, `ssh_key_unsupported`, `invalid_key`, `bad_schedule`, `secret_env_missing`, `secret_key_weak`, `secret_decrypt_failed`, `snapshot_decrypt_failed`, `invalid_migration`, `database_schema_unknown`, `migration_failed`, `migration_mismatch`
 - [Server backups](error-codes/operations.md#server-backup-error-codes): `invalid_backup_settings`, `passphrase_required`, `weak_passphrase`, `backup_running`, `backup_upload_failed`, `backup_copy_failed`, `backup_file_missing`, `backup_decrypt_failed`, `invalid_backup`, `zstd_unavailable`, `reauth_required`, `download_ticket_invalid`, `project_backups_disabled`, `server_running`, `archive_unreadable`, `restore_failed`, `backup_too_new`, `restore_rollback_failed`, `maintenance`, `people_only`, `confirmation_required`, `restore_running`, `restore_pending`, `restart_unavailable`, `backup_target_missing`, `no_pending_restore`, `no_restore`
 - [Activity](error-codes/operations.md#activity-error-codes): `logging_limit_exceeded`, `invalid_logging_limits`, `invalid_client_details`, `activity_export_disabled`, `too_many_saved_filters`, `invalid_activity_settings`, `archive_not_found`, `archive_missing`, `archive_verification_failed`
+- [Security log and blocking](error-codes/operations.md#security-log-error-codes): `invalid_security_settings`, `invalid_client_address`, `invalid_block_target`, `invalid_block`, `project_not_found`, `block_not_found`, `security_event_not_found`, `rdap_not_found`, `rdap_unavailable`
 - [Transcripts](error-codes/media-and-forms.md#transcripts): 
 - [Media](error-codes/media-and-forms.md#media-error-codes): `invalid_image_param`, `invalid_crop_mode`, `invalid_focal_point`, `unknown_image_preset`, `image_presets_only`, `overloaded`, `private_asset`, `private_file_exists`, `transcription_unavailable`, `transcription_too_large`, `transcription_unsupported_asset`, `transcription_unsupported_field`, `transcription_no_file`, `transcript_not_found`, `media_url_invalid`, `invalid_folder_name`, `asset_folder_not_found`, `asset_folder_exists`, `asset_folder_not_empty`, `too_many_folders`, `asset_folder_too_deep`, `asset_folder_cycle`
 - [Other files](error-codes/media-and-forms.md#other-files-error-codes): 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # MCP: settings
@@ -121,6 +121,7 @@ Scope `instance`:
 | `geocode` | yes | – | yes | – | `instance` |
 | `embeds` | yes | yes | yes | – | `instance` |
 | `clientDetails` | yes | – | yes | yes | `instance` |
+| `security` | yes | – | yes | – | `instance` |
 
 The value of each project section:
 
@@ -186,3 +187,4 @@ The value of each instance section:
 - **`geocode`**: `{ enabled?, url? }`, the address search of map fields ([Maps: address search](../../guides/maps.md#address-search)). `enabled: false` turns it off; `url` is a Nominatim-compatible search URL, `null` the public OpenStreetMap Nominatim.
 - **`embeds`**: `{ metaToken }`, the default Meta app token of every project.
 - **`clientDetails`**: the server's client details settings, the same value as the project section. Its `ip` and `retentionDays` are the most any organization or project may choose. Needs `confirm: true`.
+- **`security`**: `{ retentionDays?, reverseDns?, traffic? }`, the [security log](../../self-hosting/security.md#sign-ins-and-live-traffic) behind `list_sign_ins` and `list_traffic`. `retentionDays` is 1 to 90 (default 7; the events keep full client addresses); `reverseDns` looks up host names (default `true`); `traffic` records firewall decisions, probes, refused requests and bans while the firewall module is on (default `true`). `null` puts a value back to its default. `400 invalid_security_settings`.

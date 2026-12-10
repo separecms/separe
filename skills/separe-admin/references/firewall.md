@@ -20,6 +20,16 @@ Request rules, AI and bot presets, rate limits and bans for the project's API an
 - Curated user-agent lists: `update_firewall_lists` with a lists `document`, `dryRun: true` first to show the added and removed entries, then `confirm: true`. `reset: true` returns to the built-in lists. On the host: `npx separe-server firewall lists update --file lists.json --dry-run` ([Curated list updates](../../../docs/self-hosting/firewall.md#curated-list-updates)).
 - Public list sources and `SEPARE_FIREWALL_LISTS_URL` (none by default): `get_firewall { scope: "instance", listSources: true }`, then `update_firewall_lists { sources, confirm: true }` with the sources the user chose, then `update_firewall_lists { dryRun: true }` (the check; it downloads the sources: show the user the counts per list, a few added entries with their source and category, and what was skipped), and only after they agree `update_firewall_lists { checkId, confirm: true }`. `firewall_lists_check_expired` means check again; `listHistory: true` on `get_firewall` shows past checks and applies. Undo with `update_firewall_lists { reset: true }`. On the host: `npx separe-server firewall lists sources set ai-robots-txt` and `npx separe-server firewall lists update --from-sources --dry-run` ([Public list sources](../../../docs/self-hosting/firewall.md#public-list-sources)).
 
+## Sign-ins, live traffic and blocking a client (instance admins)
+
+For "who is trying to get in?", "is someone attacking us?" or "block this address" ([Sign-ins and live traffic](../../../docs/self-hosting/security.md#sign-ins-and-live-traffic), [Live traffic](../../../docs/self-hosting/firewall.md#live-traffic)):
+
+1. **Look**: `list_sign_ins { range: "24h", summary: true }` gives the totals and the top addresses, countries and accounts; `list_sign_ins { filters: { result: ["unknown_account", "locked"] } }` the events. `list_traffic` (firewall module) adds firewall decisions, probes of secret paths, refused requests and bans; `list_traffic { client: "203.0.113.66" }` is one address: its counts, the accounts it tried, its bans.
+2. **Block**: `block_client { target, duration: "24h", reason, dryRun: true }` first. Show the user the `preview` (what it would have matched in the last 24 hours) and say whether it is `effective`: when the firewall of the scope is off, nothing is refused until `mode: "enforce"` (or `"monitor"` to only record) turns it on; ask before turning it on. Then `confirm: true`. Prefer a timed ban (`1h`, `24h`, `7d`); `permanent` adds the target to the `blocked-clients` rule. Block a network (`203.0.113.0/24`) only when several addresses of it attack.
+3. **Undo**: `unblock_client { target, confirm: true }`. On the host: `npx separe firewall block|unblock|bans`.
+
+Blocks never stop signed-in people or tokens. Unknown accounts appear only in this log: sign-in answers are the same for every address. The log keeps full addresses for 7 days by default (`update_settings { scope: "instance", section: "security" }`, 1–90 days).
+
 ## Safety
 
 - `firewall_self_lockout` means the change would block an admin or this credential: add an allow rule for them first or narrow the rule. Never work around it.

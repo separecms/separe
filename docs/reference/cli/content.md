@@ -445,6 +445,12 @@ npx separe-server firewall lists sources
 # Or: set none
 npx separe-server firewall lists sources set ai-robots-txt,crawler-user-agents
 npx separe-server firewall lists update --from-sources --dry-run
+# Block a client on this server: see what it would match, then block it
+npx separe firewall block 203.0.113.66 --duration 24h --reason "Password spraying" --dry-run
+npx separe firewall block 203.0.113.0/24 --duration permanent
+# Every ban of every scope
+npx separe firewall bans
+npx separe firewall unblock 203.0.113.66
 ```
 
 - **`pull`**: writes the project's website rule snapshot, with presets expanded and lists inlined. It needs a read token and follows the [target order](../cli.md#target-order). A static or edge website bundles the file as `fallbackSnapshot` of [`withSepareFirewall`](../../self-hosting/firewall.md#bundled-snapshots-for-static-and-edge-sites).
@@ -456,6 +462,16 @@ npx separe-server firewall lists update --from-sources --dry-run
   - **`--from-sources`**: download the selected public sources, show the change per list and apply it.
   - **`--dry-run`**: validate and print the change without storing it.
 - **`lists sources`** and **`lists sources set`**: the [public list sources](../../self-hosting/firewall.md#public-list-sources) (ai.robots.txt, crawler-user-agents). Changes are in the instance audit log with the actor `cli`.
+- **`block <address|range>`**: stops a client on this server, like **Block…** in [Live traffic](../../self-hosting/firewall.md#live-traffic). It runs on the CMS host against its data directory. A running server picks up a permanent block within a minute; it sees a ban at once with `SEPARE_FIREWALL_SHARED=sqlite` ([Several processes on one host](../../self-hosting/firewall.md#several-processes-on-one-host)), and otherwise on its next start. Block from the Studio or the API to act on a running server at once. Over HTTP and MCP: `POST /v1/instance/firewall/block` and `block_client`.
+  - **`--duration 1h|24h|7d|permanent`**: default `24h`. A timed block is a ban; `permanent` adds the target to the scope's `blocked-clients` rule.
+  - **`--scope instance|<project id>`**: default `instance`, every project.
+  - **`--reason <text>`**: shown in **Bans** and the audit log.
+  - **`--mode enforce|monitor`**: turns the scope's firewall on when it is off. Without it, a block on an off firewall refuses nothing yet, and the command says so.
+  - **`--dry-run`**: prints what the block would have matched in the last 24 hours, and changes nothing.
+  - **`--json`**: the result as JSON.
+- **`unblock <address|range>`**: lifts the ban and the `blocked-clients` entry (`--scope`, `--dry-run`). Exit code 1 when nothing covers the target.
+- **`bans`**: every ban of every scope, with its reason, end and refused requests (`--json`).
+- Changes are in the instance audit log with the actor `cli`.
 
 ## automations
 

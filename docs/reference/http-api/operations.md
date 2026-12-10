@@ -13,6 +13,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - [Server backups](#server-backups)
 - [Site address](#site-address)
 - [Firewall](#firewall)
+- [Security log](#security-log) (Sign-ins, Live traffic, blocking)
 
 ## Caching and metrics
 
@@ -930,3 +931,101 @@ See [Firewall and bot protection](../../self-hosting/firewall.md). Project route
 - **GET `/v1/instance/firewall/lists/history`**: `{ entries: [{ id, at, action, actor: { kind, id, label }, details }] }` for `firewall.lists.check`, `.apply`, `.reset`, `.sources` and `.update`. `?limit=`: default 20, max 100.
 
 Blocked requests get `403 firewall_blocked` (`details.ruleId`), banned ones `403 firewall_banned` with `Retry-After`, rate-limited ones `429 firewall_rate_limited` with `Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`.
+
+## Security log
+
+The events behind **Server admin › Security › Sign-ins** and **Live traffic** ([Sign-ins and live traffic](../../self-hosting/security.md#sign-ins-and-live-traffic)). Every route needs an instance admin session; other callers get `401` or `403`. The traffic, block and ban routes belong to the firewall module (`404 module_disabled` while it is off).
+
+| Method | Path | Description |
+|---|---|---|
+| GET, PATCH | `/v1/instance/security/settings` | Retention, reverse DNS, traffic recording. |
+| GET | `/v1/instance/security/sign-ins` | A page of sign-in events. |
+| GET | `/v1/instance/security/sign-ins/summary` | Totals, timeline, top values. |
+| GET | `/v1/instance/security/sign-ins/facets` | The values of one dimension (`?dim=`). |
+| GET | `/v1/instance/security/sign-ins/export` | `?format=csv`, `ndjson` or `json`. |
+| GET | `/v1/instance/security/sign-ins/live` | Server-Sent Events. |
+| GET | `/v1/instance/security/events/:id` | One event. |
+| GET | `/v1/instance/security/clients/:ip` | One client address or range. |
+| GET | `/v1/instance/security/clients/:ip/rdap` | Who holds the network (RDAP). |
+| GET | `/v1/instance/firewall/traffic` | A page of security traffic. |
+| GET | `/v1/instance/firewall/traffic/summary`, `/facets`, `/export`, `/live` | As for sign-ins. |
+| POST | `/v1/instance/firewall/block` | Ban or block a client. |
+| POST | `/v1/instance/firewall/unblock` | Lift a ban or a block. |
+| POST | `/v1/instance/firewall/allow` | Add a client to the allowed-clients rule. |
+| GET | `/v1/instance/firewall/bans/all` | Every ban of every scope. |
+
+**Filters.** The lists, summaries, facets, exports and live streams take the same parameters:
+
+- `range` (`1h`, `24h`, `7d`, `30d`, `90d`, …) or `from` and `to`; `tz` for the chart's days.
+- Dimensions, comma-separated, each also as `not.<dim>`: `kind`, `hit`, `result`, `method`, `factor`, `action`, `user`, `account`, `ip`, `country`, `uaClass`, `userAgent`, `status`, `httpMethod`, `path`, `rule`, `scope`. `q` searches the account, address, path and user agent.
+- `ip` takes an address (`203.0.113.7`), a range (`203.0.113.0/24`, `2001:db8::/48`) or a prefix (`203.0.113.*`).
+- An unknown dimension or a bad value: `400 bad_request` with a hint.
+
+**Paging.** `page`, `pageSize` (default 50, at most 200), `order` (`desc`, the default, or `asc`). `hostNames=false` skips reverse DNS.
+
+**GET `/v1/instance/security/sign-ins`** answers:
+
+```text
+{
+  events: [{
+    id, time, lastTime, count, kind, action, hit, result, method, factor,
+    userId, userName?, account, ip, network, hostName, country, userAgent, uaClass,
+    ua: { browser, version, os, device, class, bot, label },
+    httpMethod, path, status, rule, scope, requestId, sessionId, details,
+    label, sentence
+  }],
+  page, pageSize, total, pages, sort, order, filters, range
+}
+```
+
+- `kind`: `sign_in`, `firewall`, `probe`, `denied`, `ban`. Sign-ins list `sign_in`; traffic lists the other four.
+- `hit`: `person`, `bot`, `agent`, `warning`, `blocked`.
+- `result` (sign-ins): `success`, `password`, `unknown_account`, `account_disabled`, `account_inactive`, `two_factor`, `locked`, `rate_limited`, `link_expired`, `link_used`, `link_invalid`, `other_browser`.
+- `count` and `lastTime`: repeats from one client within a minute fold into one event.
+- `details`: `remember`, `newDevice`, `newCountry` on sign-ins; `ms`, `bytes`, `group`, `dataset`, `query`, `referer`, `origin`, `reason` on traffic.
+
+**GET `…/summary`** answers `{ range, filters, totals, timeline: [{ time, <series>: n }], top: { ips, countries, accounts | paths, rules, userAgents, … } }`. Sign-in series: `signIns`, `failures`, `lockouts`, `unknownAccounts`; traffic series: the five `hit` values.
+
+**GET `/v1/instance/firewall/traffic?all=true`** lists every request of the analytics request log instead (the analytics module must be on, `503 analytics_unavailable` when it is not recording). Dimensions the request log does not keep are listed in `ignoredFilters`.
+
+**Live streams** (`…/live`) send `welcome`, then `event` for a new event and `update` when a folded event repeats, and `ping` as a heartbeat. At most a few streams per user (`429 too_many_connections`); a stream closes when the caller stops being an instance admin.
+
+**GET `/v1/instance/security/clients/:ip`** (`?account=` adds that account's other addresses):
+
+```text
+{
+  client: {
+    ip, network, hostName, reverseDns, country, city, region, asn,
+    counts: { lastHour, last24h, failed24h, failedLastHour, signIns24h, total, byKind },
+    firstSeen, lastSeen, network24h: { last24h, failed24h, accounts },
+    accounts, accountsTotal, account?: { address, ips, ipsTotal },
+    userAgents, lastDecision, firewall: { bans, rules, key, instanceMode }, retentionDays
+  }
+}
+```
+
+A value that is not an address or range: `400 invalid_client_address`.
+
+**GET `/v1/instance/security/clients/:ip/rdap`** asks `https://rdap.org` who holds the network, only when called, and caches the answer for a day: `{ ip, rdap: { network, name, handle, country, owner, abuse, range, registry, source, cached } }`. `404 rdap_not_found` for private and documentation ranges; `502 rdap_unavailable` when the registry does not answer.
+
+**POST `/v1/instance/firewall/block`**:
+
+```json
+{ "target": "203.0.113.66", "scope": "instance", "duration": "24h", "reason": "Password spraying", "mode": "enforce", "dryRun": true }
+```
+
+- `target`: an address or a range. An IPv6 address bans its /64. A bad target: `400 invalid_block_target`.
+- `scope`: `instance` (the default) or a project id (`404 project_not_found`).
+- `duration`: `1h`, `24h` (the default), `7d` or `permanent`. A timed block is a ban; `permanent` adds the target to the scope's `blocked-clients` rule. Other values: `400 invalid_block`.
+- `mode`: turns the scope's firewall to `enforce` or `monitor` when it is off or monitoring. Without it the mode stays, and the answer's `effective: false` and `warning` say that nothing is refused yet.
+- `dryRun: true` changes nothing and answers `200`; a real block answers `201`. Both carry `{ dryRun, plan, preview: { since, securityEvents, requests, … }, mode, effective, warning? }`: what the block would have matched in the last 24 hours.
+- A block that would lock out the caller is refused, as any firewall change ([Safety](../../self-hosting/firewall.md#safety)).
+- Recorded in Activity: `firewall.ban` for a ban, `firewall.update` for the rule or a mode change.
+
+**POST `/v1/instance/firewall/unblock`** takes `{ target, scope?, dryRun? }` and lifts the ban and removes the target from the `blocked-clients` rule. Nothing to lift: `404 block_not_found`. **POST `/v1/instance/firewall/allow`** takes `{ target, scope?, reason?, dryRun? }` and adds the target to the `allowed-clients` rule, which skips bans and the other rules; it lifts the target's ban too.
+
+**GET `/v1/instance/firewall/bans/all`** answers `{ bans: [{ scope, target, reason, auto, since, until, hits }] }`, newest first.
+
+**PATCH `/v1/instance/security/settings`** takes `{ retentionDays?, reverseDns?, traffic?, dryRun? }`: `retentionDays` 1 to 90 (default 7), the others `true` or `false` (default `true`); `null` puts a value back to its default. Invalid values: `400 invalid_security_settings`. Recorded in Activity as `instance.security_log_updated`.
+
+An event id that is gone (older than the retention): `404 security_event_not_found`.

@@ -18,7 +18,7 @@ const UA = {
   python: 'python-requests/2.32.3',
   curl: 'curl/8.7.1',
   gpt: 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)',
-  scanner: 'Mozilla/5.0 (compatible; Nmap Scripting Engine; https://nmap.org/book/nse.html)',
+  scanner: 'Mozilla/5.0 (compatible; PathScanner/2.1)',
 }
 
 /** The address the demo bans (password spraying), for the docs and tests. */
