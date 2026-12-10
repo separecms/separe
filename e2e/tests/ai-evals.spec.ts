@@ -196,7 +196,7 @@ test('evals: a case with checks, edit it, the estimate and the judge switch, run
     await expect(result.locator('[data-testid="eval-check-result"][data-kind="contains"]')).toHaveAttribute('data-pass', 'true')
     await expect(result.locator('[data-testid="eval-check-result"][data-kind="no_writes"]')).toHaveAttribute('data-pass', 'true')
     await expect(result.locator('[data-testid="eval-check-result"][data-kind="judge"]')).toHaveAttribute('data-pass', 'null')
-    await expect(result.getByTestId('eval-agent-run-link')).toHaveAttribute('href', /\/settings\/ai\/activity\/run_/)
+    await expect(result.getByTestId('eval-agent-run-link')).toHaveAttribute('href', /\/settings\/ai\/calls\/run_/)
     if (mobile) await noOverflow(page)
     await shot(page, 'eval-run', mobile)
     await dialog.getByTestId('run-evals-close').click()
