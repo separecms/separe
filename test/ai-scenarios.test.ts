@@ -18,6 +18,8 @@ const kinds = (answer: string) => claimsOf(answer).map((c) => c.kind)
 test('TES-769 claims: a card, a write, a proposal and a link are found in English and Slovak; negations and offers are not', () => {
   // The real bug: a dry run, then "a Run / Cancel card is waiting".
   assert.deepEqual(kinds('I prepared the discussion. A Run / Cancel card is waiting for you below.'), ['held_card'])
+  // An Apply card is a proposal's: any card backs it.
+  assert.deepEqual(kinds('It waits for your click to apply it to the draft.'), ['card'])
   assert.deepEqual(kinds('Once you click Run, the discussion starts.'), ['held_card'], 'a conditional still says the card is there')
   assert.deepEqual(kinds('I have published the post.'), ['write'])
   assert.deepEqual(kinds('The post has been created.'), ['write'])
