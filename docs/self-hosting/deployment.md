@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # Deployment
@@ -433,10 +433,10 @@ docker compose build separe
 docker compose run --rm --no-deps separe database migrations
 ```
 
-The one-off container opens the database read-only and migrates nothing. Do this between steps 3 and 4 of [Upgrading and rolling back](#upgrading-and-rolling-back), after you tagged the running image as `separe:previous`. The [install script](install-script.md#upgrade) builds and starts the new version in one run, so there this check is for after the upgrade:
+The one-off container opens the database read-only and migrates nothing. Do this between steps 3 and 4 of [Upgrading and rolling back](#upgrading-and-rolling-back), after you tagged the running image as `separe:previous`. The [install script](install-script.md#upgrade) builds and starts the new version in one run, so there this check is for after the upgrade, with its [host command](install-script.md#the-host-command):
 
 ```bash
-docker compose exec separe separe-server database migrations
+sudo separe-server database migrations
 ```
 
 After an upgrade across a squash, it says "Up to date: the baseline of <version>", and the server's log has one line that it stamped the database of the earlier release to that baseline.
@@ -476,7 +476,7 @@ A release may fold the migrations into a new baseline (a squash). Upgrades keep 
 
 The server checks for new releases at most once a day:
 
-- **Studio:** instance admins see a quiet dot on **Server admin**. **Server admin › Updates** lists the newer versions with their highlights, a security flag, the release notes link, and the exact steps for this installation (npm, git checkout or Docker; for an [install script](install-script.md#upgrade) install, running the script again). **Check now** checks again, at most once a minute. Editors never see it.
+- **Studio:** instance admins see a quiet dot on **Server admin**. **Server admin › Updates** lists the newer versions with their highlights, a security flag, the release notes link, and the exact steps for this installation (npm, git checkout or Docker). For an [install script](install-script.md#upgrade) install on a server, that is `sudo separe-server upgrade --version v<version>` with its [host command](install-script.md#the-host-command), or the script's `curl` line while the command is missing. **Check now** checks again, at most once a minute. Editors never see it.
 - **Agents and scripts:** [`GET /v1/instance/updates`](../reference/http-api/operations.md#instance-updates) (`?refresh=1` checks now) and the MCP tool [`get_instance_status { part: "updates" }`](../reference/mcp-tools/instance.md#instance-status), for instance admins only.
 - **`separe-server doctor`:** the `version` check warns when a newer release exists, and names the command.
 - **Email:** when a newer release has security fixes, every instance admin gets one email about it, once per release ([Security release](../reference/emails.md#security-release); each admin can turn it off in Account › Notifications, kind `server.security`).
@@ -1004,6 +1004,8 @@ docker compose start separe
 ### Upgrading and rolling back
 
 Migrations run on start and cannot be undone. So an upgrade starts with a backup, and keeps the old image. Read the [changelog](../../CHANGELOG.md) before upgrading.
+
+A server installed by the [install script](install-script.md) does all of this with its host command: `sudo separe-server upgrade`, and `sudo separe-server upgrade --rollback` to go back ([The host command](install-script.md#the-host-command)). The steps below are for a Compose setup by hand.
 
 1. Keep the running image:
 

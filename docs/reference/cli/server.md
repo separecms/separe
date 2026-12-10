@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # CLI: setting up and running a server
@@ -267,6 +267,10 @@ What it does:
 5. Records what `--rollback` needs in `<SEPARE_DATA_DIR>/upgrades/last.json`.
 
 It restarts the server only with `--restart <unit>`. In a Docker image or a git checkout, it changes nothing and prints the steps of the deployment guide instead.
+
+In the container of an [install script](../../self-hosting/install-script.md#upgrade) install, it prints the command to run on the host: `sudo separe-server upgrade --version v<version>` on a server with the [host command](../../self-hosting/install-script.md#the-host-command), else the script's `curl` line. `--rollback` there answers `upgrade_not_npm` with the host's `sudo separe-server upgrade --rollback`.
+
+On such a server, `separe-server` on the host is the host command: `sudo separe-server upgrade` runs the install script, and every other command runs in the container ([The host command](../../self-hosting/install-script.md#the-host-command)).
 
 | Flag | Meaning |
 |---|---|

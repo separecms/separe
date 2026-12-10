@@ -16,6 +16,7 @@ For agents outside the Studio, read [Agent policies, AI actions and Tasks](ai-ag
 **On this page**
 
 - [Open the assistant](#open-the-assistant)
+- [Where you are](#where-you-are)
 - [What it can do](#what-it-can-do)
 - [All of Separe: toolsets](#all-of-separe-toolsets)
 - [Proposals](#proposals)
@@ -38,7 +39,7 @@ For agents outside the Studio, read [Agent policies, AI actions and Tasks](ai-ag
 ## Open the assistant
 
 - **On every project screen:** click **✦ Ask** in the top bar. On a narrow screen it is the ✦ icon.
-- **In the editor:** the same button. The open document goes along as context. It shows as a chip above the message box, and the × on the chip leaves it out.
+- **In the editor:** the same button. The open document goes along as context ([Where you are](#where-you-are)).
 - **From the command palette:** press <kbd>⌘K</kbd> (<kbd>Ctrl K</kbd>) and pick **Ask <name>**. Or type a question and pick **Ask <name>: "…"** to start with that text.
 
 The panel opens on the right, full width on a phone.
@@ -55,13 +56,53 @@ The chat stays with you while you move around the project.
 - **Make wider** (the arrows button, from 640 px): the panel takes most of the screen for long answers and schema cards. Click it again to make it narrow.
 - **Close** (×): hides the panel and the floating button. The conversation is kept, and the next open shows it again.
 
-The panel's state and the current conversation are remembered per person and project in this browser. The conversation itself is stored on the server, so it is in the ⟲ list on any device.
+### Move the floating button
+
+Drag the floating button anywhere on the screen, with a mouse, a finger or a pen. A click without moving still opens the chat.
+
+- **Keyboard:** with focus on the button, the arrow keys move it. Hold <kbd>Shift</kbd> for larger steps. A screen reader announces each move.
+- **Put it back:** double-click the grip on its left edge, or press <kbd>Home</kbd>.
+
+It stays inside the window, also when the window gets smaller. In the editor it never covers the bottom bar with **Publish**: it sits above the bar. This browser remembers where you put it.
+
+### Dock it
+
+The dock button on the floating button minimizes the chat further:
+
+- **In the editor:** a small ✦ button in the bottom bar, next to **Publish**.
+- **On other screens:** the **✦ Ask** button in the top bar.
+
+Click the docked button to open the chat again.
+
+### Unread replies
+
+A reply that ends while the chat is not on screen shows a number badge. It counts answers, errors, changes that wait for your **Run**, and stopped replies.
+
+The badge is on the floating button, on the docked button, or on **✦ Ask** when the panel is closed. It pulses once when the number changes, unless your system asks for reduced motion. Opening the chat clears it.
+
+The panel's state (open, minimized or docked), the unread count and the current conversation are remembered per person and project in this browser. The conversation itself is stored on the server, so it is in the ⟲ list on any device.
 
 The button and the palette entry appear only when you may use the assistant in this project ([governance](#turn-it-on-governance)). When you may not, this route says why:
 
 ```http
 GET /p/:projectId/v1/ai/assistant/status
 ```
+
+## Where you are
+
+Every message tells the assistant where you are in the Studio, so "what is on this screen?" gets an answer about this screen.
+
+- **The screen:** its name and route, such as Trash, Media, Content › Posts or Settings › AI.
+- **The dataset and the screen's state:** the type, filters, search and sort of a list.
+- **What you selected:** the ids of the selected rows (the first 50) and how many there are.
+- **The open document**, in the editor.
+
+The chip above the message box shows it: the document when one is open (**Post · Welcome**), otherwise the screen (**Trash · production**, with **3 selected** when you selected rows).
+
+- Click × on the chip to send the next messages without any of it. The chip comes back when you open another screen or document.
+- Each message carries the place it was sent from. It replaces the place of earlier messages, so the assistant does not mix up an earlier page with the screen you are on now.
+- Without an open document, the assistant reads "No document is open".
+- The transcript shows where each question was asked ([Privacy, audit and retention](#privacy-audit-and-retention)).
 
 ## What it can do
 
@@ -445,10 +486,13 @@ The assistant's prompt comes from the same compiler as every AI surface ([How a 
 The newest message starts with a block marked `[Separe] Context for this message`:
 
 - auto instructions that match the open document's type;
+- **where you are**: the screen, its route, parameters and selection, marked as data, with the note that it replaces any earlier place and "No document is open" when none is ([Where you are](#where-you-are));
 - **the open document**, when you sent it, marked as data;
 - today's date in the project's time zone.
 
-The open document is not in the system prompt, so a new document does not break the provider's cache.
+Your place and the open document are not in the system prompt, so another screen or document does not break the provider's cache. Earlier messages go back to the model without their context block.
+
+**Short answers by default.** Separe's rules ask for answers that lead with the answer, in a few sentences or a short list, without a preamble or emoji. The assistant writes more when you ask for detail or for a written piece, such as an article or a translation ([Separe's rules](ai-instructions.md#separes-rules)).
 
 Project admins see the exact prompt, part by part, with the source and version of each part:
 
@@ -459,7 +503,7 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/ai/prompt/preview" \
   -d '{ "surface": "assistant", "dataset": "production", "documentId": "hello-world" }'
 ```
 
-`asUser` shows it as another member gets it. See [Preview the prompt](ai-instructions.md#preview-the-prompt). Agents call `preview_ai_prompt`.
+Add `location` to see the context of a message sent from a screen ([The person's location](../reference/http-api/ai.md#the-persons-location)). `asUser` shows it as another member gets it. See [Preview the prompt](ai-instructions.md#preview-the-prompt). Agents call `preview_ai_prompt`.
 
 ## Runs and steps
 
@@ -495,12 +539,12 @@ In the panel, the line above an answer sums up its run, for example **3 model ca
     ```
 
   - Agents use the MCP tools `list_ai_runs { kind: "conversation" }` and `list_ai_runs { id: "conv_…" }` (project admins).
-  - In the Studio, **Settings › AI › Activity** (project admins) and **Server admin › AI › Activity** (instance admins) list them under **Show › Conversations**. Each opens on its own page, `…/ai/activity/<id>`: the transcript with tool steps and proposals, who, when, the models, tokens and cost.
-- **Activity.** Each message is one activity event `ai.assistant_message`, with the tools called and the proposals made. It never contains the message text.
+  - In the Studio, **Settings › AI › Activity** (project admins) and **Server admin › AI › Activity** (instance admins) list them under **Show › Conversations**. Each opens on its own page, `…/ai/activity/<id>`: the transcript with tool steps and proposals, who, when, the models, tokens and cost. Under each question, **Asked on …** names the screen, the dataset and the open document (the route on hover).
+- **Activity.** Each message is one activity event `ai.assistant_message`, with the tools called, the proposals made and the screen it was sent from. It never contains the message text.
 - **AI log.** Every model call is in the [AI log](ai/projects.md#the-ai-log), with the conversation and message ids, tokens, cost, latency, and the request and response bodies. Only admins can read it.
 - **Totals.** Each answer and each conversation shows its tokens and cost in the panel.
 - **Deleting a conversation** deletes its messages, its proposals, and its runs with their steps, at once. Deleting a person deletes theirs the same way, with their preferences, their ratings and the instructions they proposed that nobody decided. Their rows in the AI log stay for the totals, anonymized and without bodies ([What AI stores](ai.md#what-ai-stores)).
-- **Your AI data.** Account › AI › **Download my AI data** gives you your preferences, proposals, ratings and conversations as JSON.
+- **Your AI data.** Account › AI › **Download my AI data** gives you your preferences, proposals, ratings and conversations as JSON, each question with the place it was asked.
 - **Retention.** A conversation without activity for `settings.ai.logRetentionDays` (default 90) is deleted with its messages and proposals. Runs older than that are deleted with their steps. A daily job does it, together with the AI log's retention, also when nobody uses the assistant.
 
 ## Limits

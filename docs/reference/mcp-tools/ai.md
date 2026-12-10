@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # MCP: AI tools
@@ -73,7 +73,7 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
 | `list_ai_instructions` | `content:read` (`status: "pending"`, `versions`: `admin`) | read-only | `id?`, `slug?`, `level?`, `dataset?`, `agent?`, `status?`, `versions?` |
 | `upsert_ai_instruction` | `admin` | idempotent | `id?`, `level?`, `dataset?`, `agent?`, `slug?`, `title?`, `description?`, `body?`, `activation?`, `appliesTo?`, `locked?`, `replaces?`, `enabled?`, `restoreVersion?`, `dryRun?` |
 | `delete_ai_instruction` (confirm) | `admin` | destructive, idempotent | `id`, `level?`, `reason?`, `dryRun?` |
-| `preview_ai_prompt` | `admin` | read-only | `surface?`, `agent?`, `dataset?`, `documentId?`, `asUser?`, `text?` |
+| `preview_ai_prompt` | `admin` | read-only | `surface?`, `agent?`, `dataset?`, `documentId?`, `location?`, `asUser?`, `text?` |
 | `list_ai_agents` | `content:read` | read-only | `agent?` |
 | `upsert_ai_agent` | `admin` | idempotent | `agent?`, `name?`, `slug?`, `description?`, `enabled?`, `role?`, `instructions?`, `tools?`, `scope?`, `autonomy?`, `requireApproval?`, `budget?`, `limits?`, `models?`, `dryRun?` |
 | `delete_ai_agent` (confirm) | `admin` | destructive, idempotent | `agent`, `dryRun?` |

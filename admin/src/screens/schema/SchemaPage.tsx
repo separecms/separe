@@ -37,6 +37,7 @@ import { useOwnerChange } from './owner'
 import { toastError } from '@/lib/toast'
 import { integrityApi, integrityKeys, kindsText, type IntegritySummary } from '@/lib/integrity'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
+import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 
 // The wizard (and the schema builder it bundles) loads when it is opened.
 const NewTypeWizard = lazy(() => import('./wizard/NewTypeWizard').then((m) => ({ default: m.NewTypeWizard })))
@@ -64,6 +65,8 @@ export function SchemaPage() {
   const [taxonomy, setTaxonomy] = useState(false)
   const [ai, setAi] = useState(false)
   const [extras, setExtras] = useState(false)
+  // TES-776: the open type and whether its builder is open (?edit=1).
+  useAssistantLocation({ screen: 'schema', label: typeName ? `Schema › ${p.schema.types.find((t) => t.name === typeName)?.title ?? typeName}` : 'Schema', params: { type: typeName, view: mode, owner: p.schemaOwner } })
   const openBuilder = (on: boolean, view?: 'data') => setSearch((sp) => { const n = new URLSearchParams(sp); if (on) n.set('edit', '1'); else n.delete('edit'); if (on && view) n.set('view', view); else n.delete('view'); return n }, { replace: !on })
   // TES-514: stored data the schema does not describe, per type (the whole project; needs schema:write).
   const integrity = useQuery({ queryKey: integrityKeys.summary(p.pid, p.schemaVersion), enabled: p.can('schema:write'), staleTime: 30_000, refetchOnWindowFocus: false, retry: false, queryFn: () => integrityApi(p.pid).summary() })

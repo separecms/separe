@@ -12,9 +12,9 @@ import { DatabaseSync } from 'node:sqlite'
 import { compareVersions, changeKind, normalizeVersion, isNewer } from '../src/lib/semver.ts'
 import { parseChangelog, parseNotesBody, summarizeNotes, entryTitle, notesSpan } from '../src/updates/notes.ts'
 import { checkForUpdates, resetUpdateCache, viewOf, parsePackument, DEFAULT_UPDATE_SOURCE } from '../src/updates/check.ts'
-import { detectInstall, upgradeSteps } from '../src/updates/install.ts'
+import { detectInstall, hostCommandLine, upgradeSteps } from '../src/updates/install.ts'
 import { updatesView } from '../src/server/routes/updates.ts'
-import { planUpgrade, npmInstallCommand, upgradeCli } from '../src/cli/upgrade.ts'
+import { planUpgrade, npmInstallCommand, renderPlan, upgradeCli } from '../src/cli/upgrade.ts'
 import { inProcess, withEnv } from './cli-helpers.ts'
 import { loadConfig } from '../src/config.ts'
 import { App } from '../src/server/context.ts'
@@ -234,7 +234,9 @@ describe('install detection', () => {
     assert.equal(local.dir, '/Users/me/my separe', 'a trailing slash goes')
     assert.equal(upgradeSteps(local, '0.31.0', cfg)[1], "cd '/Users/me/my separe' && docker compose exec separe separe-server doctor")
     const server = docker({ SEPARE_SERVER_IPS: '203.0.113.5', SEPARE_INSTALL_DIR: '/srv/separe' })
-    assert.deepEqual(upgradeSteps(server, '0.31.0', cfg), ['curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --version v0.31.0', 'cd /srv/separe && sudo docker compose exec separe separe-server doctor'])
+    // TES-775: the script upgrades the install in the folder it is told (--dir), not in /opt/separe.
+    assert.deepEqual(upgradeSteps(server, '0.31.0', cfg), ['curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --version v0.31.0 --dir /srv/separe', 'cd /srv/separe && sudo docker compose exec separe separe-server doctor'])
+    assert.equal(upgradeSteps(local, '0.31.0', cfg)[0], "curl -fsSL https://separe.dev/install.sh | bash -s -- --version v0.31.0 --dir '/Users/me/my separe'")
     // Unset, empty, relative or not an install of the script: no folder, the placeholder stays.
     for (const env of [{ SEPARE_INSTALLER: 'local' }, { SEPARE_INSTALLER: 'local', SEPARE_INSTALL_DIR: '' }, { SEPARE_INSTALLER: 'local', SEPARE_INSTALL_DIR: 'separe' }, { SEPARE_INSTALL_DIR: '/srv/separe' }] as Record<string, string>[]) {
       assert.equal(docker(env).dir, null, JSON.stringify(env))
@@ -242,6 +244,34 @@ describe('install detection', () => {
     assert.match(upgradeSteps(docker({ SEPARE_INSTALLER: 'local' }), '0.31.0', cfg)[1], /^cd <your install folder> && /)
     // Outside a container the variable means nothing: the running code knows its folder.
     assert.equal(detectInstall({ packageRoot: '/opt/x/node_modules/@separecms/server', exists: () => false, env: { SEPARE_INSTALL_DIR: '/elsewhere' } }).dir, '/opt/x')
+  })
+
+  test('TES-775: with the host command (SEPARE_HOST_COMMAND) the steps are sudo separe-server upgrade and doctor; without it the script\'s curl line', () => {
+    const docker = (env: Record<string, string>) => detectInstall({ packageRoot: '/app/node_modules/@separecms/server', exists: (p) => p === '/.dockerenv', env })
+    const cfg = { dataDir: '/data' }
+    const server = docker({ SEPARE_SERVER_IPS: '203.0.113.5', SEPARE_INSTALL_DIR: '/srv/separe', SEPARE_HOST_COMMAND: 'separe-server' })
+    assert.equal(server.hostCommand, 'separe-server')
+    assert.deepEqual(upgradeSteps(server, '0.31.0', cfg), ['sudo separe-server upgrade --version v0.31.0', 'sudo separe-server doctor'])
+    assert.deepEqual(upgradeSteps(server, 'v0.31.0', cfg), upgradeSteps(server, '0.31.0', cfg), 'one leading v')
+    // The one builder: any command, on the host.
+    assert.equal(hostCommandLine(server, 'upgrade --rollback'), 'sudo separe-server upgrade --rollback')
+    assert.equal(hostCommandLine({ ...server, hostCommand: undefined }, 'upgrade --rollback'), 'curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --rollback --dir /srv/separe')
+    assert.equal(hostCommandLine({ ...server, hostCommand: undefined, dir: null }, 'upgrade'), 'curl -fsSL https://separe.dev/install.sh | sudo bash -s --')
+    assert.equal(hostCommandLine({ ...server, hostCommand: undefined }, 'backup server list'), 'cd /srv/separe && sudo docker compose exec separe separe-server backup server list')
+    assert.equal(hostCommandLine({ method: 'npm', dir: '/opt/separe' }, 'doctor'), null, 'not an install of the script')
+    assert.equal(hostCommandLine({ method: 'docker', dir: null, installer: false }, 'doctor'), null)
+    // Read only on a server install of the script, and only a command name: a local install, a container the script did
+    // not make and anything that is not a plain name keep the curl line.
+    for (const env of [
+      { SEPARE_INSTALLER: 'local', SEPARE_HOST_COMMAND: 'separe-server' },
+      { SEPARE_HOST_COMMAND: 'separe-server' },
+      { SEPARE_SERVER_IPS: '203.0.113.5', SEPARE_HOST_COMMAND: 'rm -rf /' },
+      { SEPARE_SERVER_IPS: '203.0.113.5', SEPARE_HOST_COMMAND: '/usr/local/bin/separe-server' },
+      { SEPARE_SERVER_IPS: '203.0.113.5', SEPARE_HOST_COMMAND: '' },
+    ] as Record<string, string>[]) {
+      assert.equal(docker(env).hostCommand, undefined, JSON.stringify(env))
+    }
+    assert.match(upgradeSteps(docker({ SEPARE_SERVER_IPS: '203.0.113.5', SEPARE_HOST_COMMAND: '$(id)' }), '0.31.0', cfg)[0], /^curl -fsSL /)
   })
 })
 
@@ -295,6 +325,12 @@ describe('GET /v1/instance/updates and get_instance_status { part: "updates" }',
     const unknown = (await updatesView(app, { install: container({ SEPARE_SERVER_IPS: '203.0.113.5' }) })).install
     assert.deepEqual([unknown.dir, unknown.installer], [null, 'server'])
     assert.equal(unknown.steps[1], 'cd <your install folder> && sudo docker compose exec separe separe-server doctor')
+    assert.equal(unknown.hostCommand, null)
+    assert.equal(r.json.install.hostCommand, null)
+    // TES-775: the host command, when the script installed it, and the steps that use it.
+    const host = (await updatesView(app, { install: container({ SEPARE_SERVER_IPS: '203.0.113.5', SEPARE_INSTALL_DIR: '/srv/separe', SEPARE_HOST_COMMAND: 'separe-server' }) })).install
+    assert.deepEqual([host.installer, host.dir, host.hostCommand], ['server', '/srv/separe', 'separe-server'])
+    assert.deepEqual(host.steps, [`sudo separe-server upgrade --version v${next(current)}`, 'sudo separe-server doctor'])
     const limited = await call('GET', '/v1/instance/updates?refresh=1')
     assert.equal(limited.status, 429)
     assert.equal(limited.json.error.code, 'rate_limited')
@@ -334,6 +370,8 @@ describe('GET /v1/instance/updates and get_instance_status { part: "updates" }',
     const res = await rpc(pat.json.secret, 'tools/call', { name: 'get_instance_status', arguments: { part: 'updates' } })
     const body = JSON.parse(res.result.content[0].text).updates
     assert.ok(['ok', 'unavailable'].includes(body.status))
+    // TES-775: the agent reads the same install, the host command included (null outside an install by the script).
+    assert.deepEqual(Object.keys(body.install).sort(), ['dir', 'hostCommand', 'installer', 'method', 'steps'])
     const tok = await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'orbit-lantern-quiet-maple7', label: 'agent', permissions: ['admin'] } })
     assert.ok(!((await rpc(tok.json.secret, 'tools/list')).result.tools as { name: string }[]).some((t) => t.name === 'get_instance_status'))
   })
@@ -563,5 +601,18 @@ echo "$@" >> "${join(base, 'npm.log')}"
       assert.ok(plan.steps.length > 3)
       assert.ok(plan.steps.some((s) => s.includes(method === 'docker' ? 'docker compose' : 'git checkout v99.0.0')))
     }
+  })
+
+  test('TES-775: in the container of an install by the script, separe-server upgrade names the host command (or the curl line without it)', async () => {
+    const config = loadConfig({ dataDir: data })
+    const install = { method: 'docker' as const, dir: '/srv/separe', installer: true, hostCommand: 'separe-server' }
+    const plan = await planUpgrade({ to: '99.0.0', config, install, env: { SEPARE_UPDATE_CHECK: '0' } })
+    assert.deepEqual([plan.modifies, plan.installer, plan.steps], [false, 'server', ['sudo separe-server upgrade --version v99.0.0', 'sudo separe-server doctor']])
+    const text = renderPlan(plan, false)
+    assert.match(text, /upgrade it on the server, outside the container \(docs\/self-hosting\/install-script\.md#upgrade\):\n\n {2}sudo separe-server upgrade --version v99\.0\.0\n {2}sudo separe-server doctor/)
+    const fallback = await planUpgrade({ to: '99.0.0', config, install: { ...install, hostCommand: undefined }, env: { SEPARE_UPDATE_CHECK: '0' } })
+    assert.equal(fallback.steps[0], 'curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --version v99.0.0 --dir /srv/separe')
+    // --rollback in the container points at the host command.
+    await assert.rejects(planUpgrade({ rollback: true, config, install, env: { SEPARE_UPDATE_CHECK: '0' } }), (e: { code?: string; hint?: string }) => e.code === 'upgrade_not_npm' && e.hint === 'On the host: sudo separe-server upgrade --rollback (docs/self-hosting/install-script.md#roll-back-an-upgrade)')
   })
 })

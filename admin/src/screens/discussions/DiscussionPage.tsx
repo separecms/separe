@@ -29,6 +29,7 @@ import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { CategoryBadge, DiscussionApi, People, StateIcons } from './parts'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 
 const NONE = '__none'
 
@@ -37,6 +38,7 @@ export function DiscussionPage() {
   const { id = '' } = useParams()
   const q = useDiscussion(id)
   const back = p.to('discussions')
+  useAssistantLocation({ screen: 'discussion', label: 'Discussions › Discussion', params: { discussion: id, title: q.data?.title } })
   if (q.error) {
     const missing = q.error instanceof ApiError && q.error.status === 404
     return (

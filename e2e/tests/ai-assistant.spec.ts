@@ -9,6 +9,8 @@
 // and shows the stored outcome instead of an error.
 // 2026-11-24 (assistant tools): a change other than a document edit (here create_release) waits as a card; Run makes it
 // once with the person's access, Cancel never; the card shows the outcome (desktop and 375 px, keyboard for Cancel).
+// TES-776: every message carries where the person is: asked on Trash, the request to the model has the Trash location and
+// "No document is open"; asked in the editor, it has the editor's location and the document; the transcript keeps both.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import { existsSync, readFileSync } from 'node:fs'
@@ -25,6 +27,7 @@ let PID = ''
 let auth: { cookie: string; csrf: string } = { cookie: '', csrf: '' }
 const DOC = 'welcome-post'
 const requests: any[] = []
+const SLOW = /\bslowly\b/
 
 /** The mock model: read the open document, propose a title, then answer with a citation. "Create a release called X": a
  *  create_release call (held for the person's click), then an answer. */
@@ -34,7 +37,10 @@ function mockReply(body: any): unknown[] {
   const usage = { choices: [], usage: { prompt_tokens: 1200, completion_tokens: 40, cost: 0.0004 } }
   const lastUser = body.messages.map((m: any) => m.role).lastIndexOf('user')
   // After Run or Cancel the Studio continues the conversation with a message from Separe: answer with the outcome.
+  if (SLOW.test(String(body.messages[lastUser]?.content ?? ''))) return [chunk({ content: 'Here is my slow answer.' }, 'stop'), usage]
   if (String(body.messages[lastUser]?.content ?? '').startsWith('[Separe] The person')) return [chunk({ content: 'All set: I went on after your click.' }, 'stop'), usage]
+  // TES-776: "What is on this screen?" is answered from the location in the context block.
+  if (String(body.messages[lastUser]?.content ?? '').endsWith('What is on this screen?')) return [chunk({ content: 'You are on that screen.' }, 'stop'), usage]
   const release = /Create a release called (\w[\w ]*)/.exec(String(body.messages[lastUser]?.content ?? ''))
   if (release) {
     if (!body.messages.slice(lastUser).some((m: any) => m.role === 'tool')) {
@@ -55,7 +61,9 @@ test.beforeAll(async () => {
       const body = raw ? JSON.parse(raw) : {}
       requests.push(body)
       res.setHeader('content-type', 'text/event-stream')
-      res.end(mockReply(body).map((d) => `data: ${JSON.stringify(d)}\n\n`).join('') + 'data: [DONE]\n\n')
+      // "… slowly": the answer comes after a while, so the test can minimize the chat while it runs.
+      const last = String(body.messages?.filter((m: any) => m.role === 'user').at(-1)?.content ?? '')
+      setTimeout(() => res.end(mockReply(body).map((d) => `data: ${JSON.stringify(d)}\n\n`).join('') + 'data: [DONE]\n\n'), SLOW.test(last) ? 2500 : 0)
     })
   })
   await new Promise<void>((r) => mock.listen(0, '127.0.0.1', () => r()))
@@ -269,6 +277,216 @@ test('assistant: a change waits as a card; Run makes it once, Cancel never', asy
     if (mobile) await noOverflow(page)
   } finally {
     await api.dispose()
+    await context.close()
+  }
+})
+
+test('assistant: each message carries where the person is, the screen or the open document (TES-776)', async ({ browser }, info) => {
+  const mobile = info.project.name === 'mobile'
+  const { context, page } = await signedIn(browser, mobile ? { width: 375, height: 812 } : { width: 1440, height: 900 }, mobile)
+  const newest = () => { const m = (requests.at(-1).messages as { role: string; content: string }[]); return { user: m.filter((x) => x.role === 'user').at(-1)!.content, system: m[0].role === 'system' ? m[0].content : '' } }
+  const ask = async (panel: import('@playwright/test').Locator) => {
+    const before = requests.length
+    await panel.getByTestId('assistant-input').fill('What is on this screen?')
+    await panel.getByTestId('assistant-input').press('Enter')
+    await expect(panel.getByTestId('assistant-answer').last()).toContainText('You are on that screen.')
+    expect(requests.length).toBeGreaterThan(before)
+  }
+  try {
+    // Trash: the chip names the screen and the dataset; the request has the Trash location and no document.
+    await page.goto(`/admin/p/${PID}/production/trash`)
+    await expect(page.getByTestId('trash-page')).toBeVisible()
+    await page.locator(ASSISTANT_OPEN).click()
+    const panel = page.getByTestId('assistant-panel')
+    await expect(panel).toBeVisible()
+    await panel.getByTestId('assistant-new').click()
+    const chip = panel.getByTestId('assistant-context-chip')
+    await expect(chip).toHaveAttribute('data-kind', 'screen')
+    await expect(chip).toHaveAttribute('data-screen', 'trash')
+    await expect(chip).toContainText('Trash · production')
+    if (mobile) await noOverflow(page)
+    await ask(panel)
+    let sent = newest()
+    expect(sent.user).toContain('<separe_data source="location">')
+    expect(sent.user).toContain('Screen: Trash (trash)')
+    expect(sent.user).toMatch(/Path: \/p\/[^/]+\/production\/trash/)
+    expect(sent.user).toContain('dataset=production')
+    expect(sent.user).toContain('No document is open.')
+    expect(sent.user).not.toContain('<separe_data source="document:')
+    expect(sent.system).not.toContain('<separe_data source="location">')
+
+    // The editor (the same conversation): the chip shows the document; the request has the editor's location and the document.
+    await page.goto(`/admin/p/${PID}/production/content/post/${DOC}`)
+    await expect(page.getByTestId('editor-footer')).toBeVisible()
+    await expect(panel).toBeVisible()
+    await expect(chip).toHaveAttribute('data-kind', 'document')
+    await expect(chip).toContainText('Welcome')
+    await ask(panel)
+    sent = newest()
+    expect(sent.user).toContain('Screen: Post editor (editor)')
+    expect(sent.user).toContain(`<separe_data source="document:${DOC}">`)
+    expect(sent.user).not.toContain('No document is open.')
+    expect(sent.user.split('<separe_data source="location">')).toHaveLength(2) // the newest location only
+    if (mobile) await noOverflow(page)
+
+    // Removed: the next message goes without either.
+    await chip.getByRole('button').click()
+    await expect(chip).toHaveCount(0)
+    await ask(panel)
+    sent = newest()
+    expect(sent.user).not.toContain('<separe_data source="location">')
+    expect(sent.user).not.toContain(`<separe_data source="document:${DOC}">`)
+
+    // Stored with each question: the API and the transcript (Settings › AI › Activity) show where it was asked.
+    const api = await request.newContext({ baseURL: url, extraHTTPHeaders: { cookie: auth.cookie, 'x-csrf-token': auth.csrf } })
+    const conv = (await (await api.get(`/p/${PID}/v1/ai/assistant/conversations`)).json()).conversations[0]
+    const msgs = (await (await api.get(`/p/${PID}/v1/ai/assistant/conversations/${conv.id}`)).json()).messages as { role: string; location: { screen: { id: string }; documentId?: string } | null }[]
+    expect(msgs.filter((m) => m.role === 'user').map((m) => m.location?.screen.id ?? null)).toEqual(['trash', 'editor', null])
+    expect(msgs.filter((m) => m.role === 'user')[1].location?.documentId).toBe(DOC)
+    await api.dispose()
+    await page.goto(`/admin/p/${PID}/production/settings/ai/activity/${conv.id}?show=conversations`)
+    const where = page.getByTestId('ai-transcript-location')
+    await expect(where).toHaveCount(2)
+    await expect(where.first()).toContainText('Asked on Trash · production')
+    await expect(where.nth(1)).toContainText(`${DOC} open`)
+    if (mobile) await noOverflow(page)
+  } finally {
+    await context.close()
+  }
+})
+
+// 2026-12-10: the minimized assistant. The pill moves by drag and by keyboard, keeps its place over a reload, never
+// covers the editor's bottom bar (default place, a drag onto it, a smaller window); it docks next to Publish, or on the
+// top bar's Ask button where there is no editor; a reply that ends while the chat is not in view is an unread badge,
+// which opening the chat clears.
+test('assistant: the minimized pill moves, never covers Publish, docks, and counts unread replies', async ({ browser }, info) => {
+  const mobile = info.project.name === 'mobile'
+  const size = mobile ? { width: 375, height: 812 } : { width: 1280, height: 800 }
+  const { context, page } = await signedIn(browser, size, mobile)
+  type Box = { x: number; y: number; width: number; height: number }
+  const overlaps = (a: Box, b: Box) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+  const box = async (l: import('@playwright/test').Locator) => (await l.boundingBox())!
+  const pill = page.getByTestId('assistant-minimized')
+  const footer = page.getByTestId('editor-footer')
+  const clear = async () => {
+    // The bar first: the pill moves off it as soon as it is on screen.
+    const [f, pub] = [await box(footer), await box(page.getByTestId('publish-button'))]
+    await expect.poll(async () => overlaps(await box(pill), f), 'the pill covers the bottom bar').toBe(false)
+    const p = await box(pill)
+    expect(overlaps(p, pub), 'the pill covers Publish').toBe(false)
+    expect(overlaps(p, f), 'the pill covers the bottom bar').toBe(false)
+    const view = page.viewportSize()!
+    expect(p.x >= 0 && p.y >= 0 && p.x + p.width <= view.width && p.y + p.height <= view.height, 'the pill is inside the window').toBe(true)
+  }
+  const ask = page.locator(ASSISTANT_OPEN)
+  const panel = page.getByTestId('assistant-panel')
+  const askSlowly = async (text: string) => {
+    await panel.getByTestId('assistant-input').fill(`${text} slowly`)
+    await panel.getByTestId('assistant-input').press('Enter')
+    await panel.getByTestId('assistant-minimize').click()
+    await expect(pill.getByRole('button', { name: /answering/ })).toBeVisible() // the spinner while it runs
+  }
+  try {
+    await page.goto(`/admin/p/${PID}/production/content/post/${DOC}`)
+    await expect(footer).toBeVisible()
+    await ask.click()
+    await expect(panel).toBeVisible()
+    await panel.getByTestId('assistant-new').click()
+    await panel.getByTestId('assistant-minimize').click()
+    await expect(pill).toBeVisible()
+    await expect(pill).not.toHaveAttribute('data-moved')
+    // The default place: above the bottom bar, measured.
+    await clear()
+    if (mobile) await noOverflow(page)
+
+    // Drag from the grip: it moves, a reload keeps the place.
+    const before = await box(pill)
+    const grip = await box(pill.getByTestId('assistant-grip'))
+    const [dx, dy] = mobile ? [-120, -240] : [-400, -300]
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(grip.x + grip.width / 2 + dx / 2, grip.y + grip.height / 2 + dy / 2, { steps: 4 })
+    await page.mouse.move(grip.x + grip.width / 2 + dx, grip.y + grip.height / 2 + dy, { steps: 4 })
+    await page.mouse.up()
+    const moved = await box(pill)
+    expect(Math.abs(moved.x - (before.x + dx))).toBeLessThanOrEqual(2)
+    expect(Math.abs(moved.y - (before.y + dy))).toBeLessThanOrEqual(2)
+    await expect(pill).toHaveAttribute('data-moved', 'true')
+    await expect(panel).toBeHidden() // a drag is not a click on the pill
+    await page.reload()
+    await expect(footer).toBeVisible()
+    await expect(pill).toBeVisible()
+    const reloaded = await box(pill)
+    expect(Math.abs(reloaded.x - moved.x)).toBeLessThanOrEqual(2)
+    expect(Math.abs(reloaded.y - moved.y)).toBeLessThanOrEqual(2)
+
+    // Keyboard: arrows move it (Shift: larger steps), each move is announced; Home puts it back.
+    const open = pill.getByRole('button', { name: /^Open / })
+    await open.focus()
+    await page.keyboard.press('ArrowLeft')
+    expect(Math.round((await box(pill)).x)).toBe(Math.round(reloaded.x) - 16)
+    await page.keyboard.press('Shift+ArrowUp')
+    expect(Math.round((await box(pill)).y)).toBe(Math.round(reloaded.y) - 64)
+    await expect(pill.locator('[aria-live="polite"]')).toContainText('moved')
+    await expect(panel).toBeHidden()
+    await page.keyboard.press('Home')
+    await expect(pill).not.toHaveAttribute('data-moved')
+    await expect(pill.locator('[aria-live="polite"]')).toContainText('back in its place')
+    await clear()
+
+    // Dragged onto Publish, it stays above the bar; a smaller window keeps it clear too.
+    const pub = await box(page.getByTestId('publish-button'))
+    const g = await box(pill.getByTestId('assistant-grip'))
+    await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(pub.x + pub.width / 2, pub.y + pub.height / 2, { steps: 8 })
+    await page.mouse.up()
+    await clear()
+    await page.setViewportSize({ width: size.width, height: size.height - 200 })
+    await expect.poll(async () => (await box(pill)).y + (await box(pill)).height <= (await box(footer)).y).toBe(true)
+    await clear()
+    await page.setViewportSize(size)
+    if (mobile) await noOverflow(page)
+
+    // A reply that ends while minimized: badge 1 on the pill; docked next to Publish it keeps the badge; opening clears it.
+    await open.click()
+    await expect(panel).toBeVisible()
+    await askSlowly('Summarize this')
+    await expect(pill.getByTestId('assistant-unread')).toHaveText('1')
+    await expect(pill.getByRole('button', { name: /^Open .*1 unread reply$/ })).toBeVisible()
+    await pill.getByTestId('assistant-dock').click()
+    await expect(pill).toHaveCount(0)
+    const docked = footer.getByTestId('assistant-docked')
+    await expect(docked).toBeVisible()
+    await expect(docked).toBeFocused()
+    await expect(docked.getByTestId('assistant-unread')).toHaveText('1')
+    await expect(docked).toHaveAttribute('aria-label', 'Open Ada, 1 unread reply')
+    const [d, p2] = [await box(docked), await box(page.getByTestId('publish-button'))]
+    expect(d.x + d.width <= p2.x && Math.abs(d.y + d.height / 2 - (p2.y + p2.height / 2)) <= 2, 'docked right before Publish').toBe(true)
+    await expect(ask.getByTestId('assistant-unread')).toHaveCount(0) // the badge is on the docked button, once
+    await docked.click()
+    await expect(panel).toBeVisible()
+    await expect(panel.getByTestId('assistant-answer').last()).toContainText('Here is my slow answer.')
+    await panel.getByTestId('assistant-minimize').click()
+    await expect(pill.getByTestId('assistant-unread')).toHaveCount(0)
+
+    // No editor on screen: docked, the assistant is the top bar's Ask button, with the badge.
+    await pill.getByTestId('assistant-dock').click()
+    await page.goto(`/admin/p/${PID}/production/content/post`)
+    await expect(footer).toHaveCount(0)
+    await expect(ask).toHaveAttribute('data-assistant-target', 'true')
+    await ask.click()
+    await askSlowly('List the posts')
+    await expect(pill.getByTestId('assistant-dock')).toHaveAttribute('aria-label', 'Dock in the top bar')
+    await pill.getByTestId('assistant-dock').click()
+    await expect(ask).toBeFocused()
+    await expect(ask.getByTestId('assistant-unread')).toHaveText('1')
+    await expect(ask).toHaveAttribute('aria-label', 'Ask Ada, 1 unread reply')
+    if (mobile) await noOverflow(page)
+    await ask.click()
+    await expect(panel).toBeVisible()
+    await expect(ask.getByTestId('assistant-unread')).toHaveCount(0)
+  } finally {
     await context.close()
   }
 })

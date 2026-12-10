@@ -721,7 +721,12 @@ Each check belongs to one area of the server: `configuration`, `security`, `data
 
   # A checkout
   git checkout v<x.y.z> && npm ci && npm run build:admin
+
+  # Docker on a server, installed by the install script (its host command)
+  sudo separe-server upgrade --version v<x.y.z>
   ```
+
+  The warning names the command for this install, and Server admin › Health lists each step to copy. A Docker server without the host command gets the install script's `curl` line ([The host command](install-script.md#the-host-command)).
 
 ## Instance health over HTTP and MCP
 

@@ -12,6 +12,7 @@
 //     user       the person's own preferences (M4; only on the surfaces a person drives)                  session
 //   context (the newest user message, not the system prompt, so a new document does not break the cache)
 //     auto       auto instructions that match the document type, field or locale, and named ones
+//     location   where the person is in the Studio (TES-776), wrapped in <separe_data>; "No document is open" without one
 //     document   the open document, wrapped in <separe_data> (data, never instructions)
 //     now        today's date in the project's time zone
 //
@@ -28,12 +29,13 @@ import { MAX_ALWAYS_CHARS, MAX_MCP_CHARS, renderInstruction, renderedChars, toke
 import { instructionBySlug, resolveInstructions, type ResolveTask } from './instructions/resolve.ts'
 import { projectRows } from './instructions/service.ts'
 import { wrapData } from './assistant/prompt.ts'
+import { locationText, type AssistantLocation } from './assistant/location.ts'
 import { noteUse, userPreferences } from './memory.ts' // TES-551 (M4): the user segment, lastUsedAt
 
 export type SegmentId = 'platform' | 'locked' | 'agent' | 'inherited' | 'catalog' | 'model' | 'user'
-export type ContextId = 'auto' | 'document' | 'now'
+export type ContextId = 'auto' | 'location' | 'document' | 'now'
 export interface PromptSource {
-  level: 'platform' | 'plugin' | InstructionLevel | 'schema' | 'document' | 'clock'
+  level: 'platform' | 'plugin' | InstructionLevel | 'schema' | 'location' | 'document' | 'clock'
   id?: string | null; slug?: string; title?: string; version?: number | string | null; locked?: boolean
 }
 export interface PromptSegment { id: SegmentId; title: string; text: string; cache: 'stable' | 'session'; chars: number; tokensEst: number; sources: PromptSource[] }
@@ -76,6 +78,8 @@ export interface CompileInput {
   task?: ResolveTask
   /** Instruction slugs the task names ({{instruction:<slug>}} in saved actions): part of the context. */
   named?: Instruction[]
+  /** TES-776: where the person is in the Studio (the assistant): it replaces any earlier location of the conversation. */
+  location?: AssistantLocation | null
   /** The open document (the assistant). */
   document?: { id: string; type: string; title: string; status: string; json: string; rev?: string | null } | null
   /** Add today's date to the context (the assistant). */
@@ -149,6 +153,7 @@ export function compile(i: CompileInput): CompiledPrompt {
   const prefs = i.user && i.instructions !== 'none' ? userPreferences(i.app, i.user, i.surface) : []
   if (prefs.length) segments.push(measure({ id: 'user', title: 'Your preferences', text: block(USER_HEADING, prefs), cache: 'session', sources: prefs.map(sourceOf) }))
   noteUse(i.app, [...segments.filter((x) => x.id !== 'catalog').flatMap((x) => x.sources), ...context.flatMap((x) => x.sources)].filter((x) => x.slug && x.id).map((x) => String(x.id)))
+  if (i.location) context.push(measure({ id: 'location', title: `Location: ${i.location.screen.label}`, sources: [{ level: 'location', id: i.location.screen.id, title: i.location.screen.label }], text: locationText(i.location, !!i.document) }))
   if (i.document) {
     const d = i.document
     context.push(measure({ id: 'document', title: `Open document: ${d.title || d.id}`, sources: [{ level: 'document', id: d.id, title: d.title, version: d.rev ?? null }],

@@ -12,8 +12,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { instructionKeys, runsApi, type AiRunStep } from '@/lib/instructions'
-import { Link } from 'react-router'
-import { AlertCircle, ArrowUp, BrainCircuit, Check, ChevronRight, CircleSlash, FileText, History, Loader2, Maximize2, MessageSquarePlus, Minimize2, Minus, Pencil, ScrollText, Sparkles, Square, Trash2, Wrench, X } from 'lucide-react'
+import { Link, useLocation } from 'react-router'
+import { AlertCircle, ArrowUp, BrainCircuit, Check, ChevronRight, CircleSlash, FileText, History, Loader2, MapPin, Maximize2, MessageSquarePlus, Minimize2, Minus, Pencil, ScrollText, Sparkles, Square, Trash2, Wrench, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { describeError, ApiError } from '@/lib/api'
@@ -29,10 +29,12 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { confirmDialog } from '@/components/app/confirm'
 import { cn } from '@/lib/utils'
+import { assistantLocationStore, currentLocation } from '@/lib/assistant-location'
 import { AssistantMarkdown } from './AssistantMarkdown'
 import { ProposalCard } from './ProposalCard'
 import { SchemaProposalCard } from './SchemaProposalCard'
 import { CallCard } from './CallCard'
+import { AssistantPill, useRunEnds } from './AssistantPill'
 import { qk } from '@/lib/queries'
 import { toastError } from '@/lib/toast'
 import { AnswerFeedback, useMyFeedback, type FeedbackValue } from '@/components/ai/AnswerFeedback'
@@ -63,13 +65,18 @@ export default function AssistantPanel({ status }: { status: AssistantStatus }) 
   const qc = useQueryClient()
   const state = assistantStore.use()
   const doc = assistantDocStore.use()
+  // TES-776: where the person is (the route, and what the screens on it declare), sent with every message.
+  const route = useLocation()
+  const declared = assistantLocationStore.use()
+  const here = useMemo(() => currentLocation({ pathname: route.pathname, search: route.search, dataset: p.ds, declared }), [route.pathname, route.search, p.ds, declared])
   const aapi = useMemo(() => assistantApi(p.pid), [p.pid])
   const [view, setView] = useState<'chat' | 'list'>('chat')
   const [turns, setTurns] = useState<Turn[]>([])
   const [input, setInput] = useState('')
   const [streaming, setStreaming] = useState(false)
   const [totals, setTotals] = useState<Totals | null>(null)
-  const [withDoc, setWithDoc] = useState(true)
+  // The context chip: the open document, or the screen. Removed, the message goes without either.
+  const [withContext, setWithContext] = useState(true)
   const [secrets, setSecrets] = useState<Record<string, { path: string; value: string }[]>>({})
   const continueAfter = useRef<string | null>(null)
   const [busy, setBusy] = useState<{ id: string; kind: 'apply' | 'discard' | 'request' | 'run' | 'cancel' } | null>(null)
@@ -91,7 +98,7 @@ export default function AssistantPanel({ status }: { status: AssistantStatus }) 
       setTotals(conv.data.conversation)
     }
   }, [convId, conv.data, streaming])
-  useEffect(() => { setWithDoc(true) }, [doc?.id])
+  useEffect(() => { setWithContext(true) }, [doc?.id, route.pathname])
   useEffect(() => {
     if (state.open && state.draft !== undefined) { setInput(state.draft); assistantStore.set((s) => ({ ...s, draft: undefined })) }
   }, [state.open, state.draft])
@@ -104,12 +111,13 @@ export default function AssistantPanel({ status }: { status: AssistantStatus }) 
     return () => cancelAnimationFrame(frame)
   }, [turns, chatVisible])
   useEffect(() => () => abort.current?.abort(), [])
+  useRunEnds(streaming) // 2026-12-10: the spinner and the unread badge outside the panel
 
-  // Minimize keeps the chat (and a reply that is still streaming) in a floating button; Close hides that button too. Both
-  // keep the conversation: the next open shows it again, + starts a new one.
-  const close = () => assistantStore.set((s) => ({ ...s, open: false, minimized: false }))
+  // Minimize keeps the chat (and a reply that is still streaming) in a floating pill, which can be docked further
+  // (AssistantPill); Close hides it too. Both keep the conversation: the next open shows it again, + starts a new one.
+  const close = () => assistantStore.set((s) => ({ ...s, open: false, minimized: false, docked: false }))
   const minimize = () => assistantStore.set((s) => ({ ...s, minimized: true }))
-  const restore = () => assistantStore.set((s) => ({ ...s, minimized: false }))
+  const restore = () => assistantStore.set((s) => ({ ...s, minimized: false, docked: false }))
   const toggleMax = () => assistantStore.set((s) => ({ ...s, maximized: !s.maximized }))
   // A remembered conversation that no longer exists (deleted, or retention removed it) starts a new chat.
   useEffect(() => {
@@ -132,7 +140,7 @@ export default function AssistantPanel({ status }: { status: AssistantStatus }) 
       { key: `a${Date.now()}`, role: 'assistant', content: '', steps: [], proposals: [], citations: [], streaming: true }])
     let current = convId
     try {
-      await streamTurn(p.pid, p.ds, { message, conversationId: convId, documentId: withDoc && doc ? doc.id : null, ...(o.continueAfter ? { continueAfter: o.continueAfter } : {}) }, (e) => {
+      await streamTurn(p.pid, p.ds, { message, conversationId: convId, documentId: withContext && doc ? doc.id : null, ...(withContext ? { location: here } : {}), ...(o.continueAfter ? { continueAfter: o.continueAfter } : {}) }, (e) => {
         if (e.type === 'conversation') { current = e.id; loadedFor.current = e.id; if (e.created) assistantStore.set((s) => ({ ...s, conversationId: e.id })) }
         else if (e.type === 'text') patchAssistant((t) => ({ ...t, content: t.content + e.text }))
         else if (e.type === 'tool') patchAssistant((t) => {
@@ -264,15 +272,7 @@ export default function AssistantPanel({ status }: { status: AssistantStatus }) 
 
   return (
     <>
-    {state.open && state.minimized && (
-      <div className="fixed right-4 bottom-4 z-50 flex items-center rounded-full border bg-background shadow-lg" data-testid="assistant-minimized">
-        <button type="button" onClick={restore} className="flex max-w-64 items-center gap-2 rounded-l-full py-2 pr-2 pl-3.5 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" aria-label={`Open ${name}${title ? `: ${title}` : ''}`}>
-          {streaming ? <Loader2 className="size-4 shrink-0 animate-spin text-brand" aria-hidden /> : <Sparkles className="size-4 shrink-0 text-brand" aria-hidden />}
-          <span className="truncate">{title || name}</span>
-        </button>
-        <button type="button" onClick={close} className="mr-1 flex size-7 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" aria-label="Close the assistant"><X className="size-3.5" /></button>
-      </div>
-    )}
+    {state.open && state.minimized && !state.docked && <AssistantPill name={name} title={title} onRestore={restore} onClose={close} />}
     <Sheet open={state.open && !state.minimized} onOpenChange={(o) => { if (!o) minimize() }} modal={false}>
       <SheetContent side="right" showCloseButton={false} data-testid="assistant-panel" data-maximized={state.maximized || undefined}
         className={cn('gap-0 p-0 data-[side=right]:w-full',
@@ -308,7 +308,7 @@ export default function AssistantPanel({ status }: { status: AssistantStatus }) 
             <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3" aria-live="polite" aria-busy={streaming} data-testid="assistant-messages">
               {convId && conv.isLoading && !turns.length ? <div className="space-y-3" aria-label="Loading the conversation"><Skeleton className="ml-auto h-9 w-2/3" /><Skeleton className="h-20 w-full" /></div>
                 : convId && conv.error && !turns.length ? <Alert variant="destructive"><AlertCircle /><AlertTitle>Could not load the conversation</AlertTitle><AlertDescription>{describeError(conv.error).title}</AlertDescription></Alert>
-                : !turns.length ? <Welcome name={name} canPropose={status.canPropose} hasDoc={!!doc && withDoc} onPick={(s) => void send(s)} />
+                : !turns.length ? <Welcome name={name} canPropose={status.canPropose} hasDoc={!!doc && withContext} onPick={(s) => void send(s)} />
                 : (
                   <ol className="space-y-4">
                     {turns.map((t) => (
@@ -324,12 +324,14 @@ export default function AssistantPanel({ status }: { status: AssistantStatus }) 
             </div>
 
             <form onSubmit={onSubmit} className="shrink-0 border-t p-3">
-              {doc && withDoc && (
+              {withContext && (
                 <div className="mb-2 flex">
-                  <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border bg-muted/50 py-0.5 pr-0.5 pl-2 text-xs" data-testid="assistant-context-chip">
-                    <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                    <span className="truncate"><span className="text-muted-foreground">{doc.typeTitle} · </span>{doc.title || 'Untitled'}</span>
-                    <Button type="button" variant="ghost" size="icon-xs" className="size-5" aria-label={`Do not send “${doc.title || 'Untitled'}” as context`} onClick={() => setWithDoc(false)}><X className="size-3" /></Button>
+                  <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border bg-muted/50 py-0.5 pr-0.5 pl-2 text-xs" data-testid="assistant-context-chip" data-kind={doc ? 'document' : 'screen'} data-screen={here.screen.id}>
+                    {doc ? <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : <MapPin className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
+                    {doc
+                      ? <span className="truncate"><span className="text-muted-foreground">{doc.typeTitle} · </span>{doc.title || 'Untitled'}</span>
+                      : <span className="truncate">{here.screen.label}<span className="text-muted-foreground"> · {p.ds}{here.selection ? ` · ${here.selection.count} selected` : ''}</span></span>}
+                    <Button type="button" variant="ghost" size="icon-xs" className="size-5" aria-label={doc ? `Do not send “${doc.title || 'Untitled'}” and this screen as context` : `Do not send this screen (${here.screen.label}) as context`} title="Send this message without the context" onClick={() => setWithContext(false)}><X className="size-3" /></Button>
                   </span>
                 </div>
               )}

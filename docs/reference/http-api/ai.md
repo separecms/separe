@@ -557,7 +557,7 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
 - Proposals are for project admins: for other callers `GET /v1/projects/:pid/ai/instructions` leaves pending instructions out (`GET …/:id` answers `404`), and `proposal` of an accepted one is only `{ via, at, agent }`. `byLabel` is the proposer's name or `A member`, never an email address.
 - The host check also reads bare host names (`collector.example.net/in`), hidden dots (`evil[.]com`, `evil (dot) com`), `hxxps://` and full-width characters.
 
-**POST `/v1/projects/:pid/ai/prompt/preview`**: `{ surface?, agent?, dataset?, documentId?, asUser? }`. Calls no model. MCP: `preview_ai_prompt`.
+**POST `/v1/projects/:pid/ai/prompt/preview`**: `{ surface?, agent?, dataset?, documentId?, location?, asUser? }`. Calls no model. MCP: `preview_ai_prompt`.
 
 ```text
 {
@@ -568,7 +568,7 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
     tokensEst,
     sources: [{ level, id, slug, title, version, locked? }]
   }],
-  context: [{ id: "auto" | "document" | "now", title, text, chars, tokensEst, sources }],
+  context: [{ id: "auto" | "location" | "document" | "now", title, text, chars, tokensEst, sources }],
   tools: [{ name, title, group }],
   totals: { chars, tokensEst, alwaysChars, alwaysCharsBefore, limit },
   warnings, prefixVersion, system, chars,
@@ -582,6 +582,7 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
 - `hidden`: instructions the request reaches that are not in this prompt. `reason` is `replaced`, `switched_off` (`by` names the instruction that hides it), `disabled`, `pending`, `other_surface` or `no_match` (an auto instruction whose conditions the task does not match).
 - `surface`: `assistant` (the default), `agent_run`, `action`, `automation`, `translation`, `plugin` or `mcp`.
 - `agent`: an agent's id or slug. `agent_run` needs a custom agent (the `agents` module): its run's prompt and tools, as the runner compiles them. Without one, with a built-in agent or with `asUser`, `400 bad_request`.
+- `location` (assistant): where the person is, as a turn takes it ([The person's location](#the-persons-location)).
 - `asUser`: a user id or email address: the prompt as that member gets it. `404 not_found` for an unknown account and for one that is no member alike.
 - `warnings` may hold `ai_instructions_dropped`: always-on instructions left out over the budget.
 - `prefixVersion` changes when the cached part (the stable segments and the tool names) changes.
@@ -936,7 +937,8 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 | GET | `/v1/instance/ai/conversations/:id` | S | instance admin | One conversation of any project, read-only. Activity: `ai.conversation_viewed`. |
 
 - **POST `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/request`**: the proposal here is closed with `sentToTasks`. Activity: `ai.proposal_sent_to_tasks`.
-- **POST `/p/:pid/v1/ai/assistant/:dataset`**: one turn. The body is `{ message, conversationId?, documentId? }`. Without `conversationId`, a new conversation starts.
+- **POST `/p/:pid/v1/ai/assistant/:dataset`**: one turn. The body is `{ message, conversationId?, documentId?, location? }`. Without `conversationId`, a new conversation starts.
+  - `documentId` is the document open in the editor, `location` the screen the person is on ([The person's location](#the-persons-location)). Both are optional; the Studio sends them with every message unless the person removed the context chip.
   - The answer is `text/event-stream`, with the events `conversation`, `context`, `text`, `tool`, `proposal`, `call`, `error` and `done` ([shapes](../../guides/ai-assistant.md#for-developers-the-api)).
   - `call` is a tool call held for the person's click (its card); the step's `tool` event ends with `status: "held"`.
   - `{ conversationId, continueAfter: "<call id>" }` without a message continues after a call that ran, once (`409 call_continued`; a cancelled or pending call is `400`). A `message` that starts with `[Separe]` is `400 bad_request`.
@@ -945,9 +947,9 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
     - `403 ai_disabled`, `403 ai_forbidden`, `403 ai_assistant_disabled`;
     - `402 ai_budget_exceeded`, `409 llm_not_configured`, `422 llm_chat_unavailable`;
     - `404 not_found`: someone else's or an unknown conversation;
-    - `400 bad_request`, and `413 payload_too_large` over 8000 characters;
+    - `400 bad_request`, `400 invalid_location`, and `413 payload_too_large` over 8000 characters;
     - `429 rate_limited`: 20 messages a minute per person.
-  - Activity: `ai.assistant_message`, with tools and proposals, never the text.
+  - Activity: `ai.assistant_message`, with tools, proposals and `location: { screen, label, path }` (the route without its query), never the text.
 - **GET `/p/:pid/v1/ai/assistant/conversations/:id`**: one conversation.
 
   ```text
@@ -956,12 +958,13 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
     readOnly,
     messages: [{
       id, seq, role, content, steps, proposals, citations, inputTokens, outputTokens, cachedTokens, costUsd,
-      callIds, model, error, context, createdAt
+      callIds, model, error, context, location, createdAt
     }]
   }
   ```
 
   - `callIds` are the message's calls in the AI log.
+  - `location` is set on the person's messages sent with one: the location and the open `documentId`.
   - `conversation.summary` replaces messages up to `throughSeq` for the model. `context` is set on the message whose turn made a summary or left turns out: `{ kind: "summarized" | "dropped", turns, throughSeq, error? }`.
   - A proposal's `status` is `pending`, `applied`, `discarded` or `expired`, with `expiresAt`. A pending proposal past `expiresAt` reads as `expired`.
   - Other members get `404`.
@@ -1014,3 +1017,24 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
   - Without `all=1`, a token answers `403 forbidden`: only people have conversations of their own.
 
 Conversations without activity for `settings.ai.logRetentionDays` (default 90) are deleted with their messages and proposals, by a daily job.
+
+#### The person's location
+
+`location` says where the person is in the Studio when they send the message. Any client may send it.
+
+```text
+{
+  path: "/p/<project>/production/trash?type=post",
+  screen: { id: "trash", label: "Trash" },
+  params?: { dataset: "production", type: "post", q: "launch", sort: "-deletedAt" },
+  selection?: { ids: ["a1", "b2"], count: 2 }
+}
+```
+
+- `path`: the Studio route with its query, at most 512 characters, starting with `/`.
+- `screen.id`: a stable id such as `trash`, `content`, `media` or `settings.ai` (lowercase letters, digits, `.`, `_`, `-`; at most 64). `screen.label`: what the person reads, at most 120 characters.
+- `params`: at most 24 keys. A value is a string (at most 300 characters), a number, a boolean, `null` or a list of at most 20 strings.
+- `selection`: at most 50 ids of the selected rows; `count` is how many are selected in all (at least the number of ids).
+- The whole object is at most 8,000 characters as JSON. A wrong shape, an unknown key or a value over its cap is `400 invalid_location`, with `details.field`.
+
+The server adds it to the context of this message as data, never to the system prompt, so the cached prompt stays the same on every screen. The text says that this location replaces any earlier one in the conversation, and "No document is open." when no `documentId` came with it. The location is stored with the person's message (with `documentId`), so the transcript shows where each question was asked.

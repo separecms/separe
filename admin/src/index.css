@@ -330,6 +330,17 @@ html[data-see-as] .min-h-svh { min-height: var(--app-h); }
   0%, 35% { background-color: color-mix(in oklab, var(--primary) 16%, transparent); box-shadow: 0 0 0 6px color-mix(in oklab, var(--primary) 16%, transparent); }
   100% { background-color: transparent; box-shadow: 0 0 0 6px transparent; }
 }
+/* 2026-12-10: a count badge pulses once when its number changes (components/assistant/AssistantDock.tsx, keyed by the
+   count); never with reduced motion. */
+@keyframes count-badge-pulse {
+  0% { transform: scale(0.6); box-shadow: 0 0 0 0 color-mix(in oklab, var(--brand) 55%, transparent); }
+  45% { transform: scale(1.18); }
+  100% { transform: scale(1); box-shadow: 0 0 0 6px transparent; }
+}
+[data-count-badge] { animation: count-badge-pulse 0.6s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  [data-count-badge] { animation: none; }
+}
 /* feat/comment-attachments: the words an open comment thread quotes (components/comments/inline.tsx, the CSS Custom
    Highlight API: no element is added to the editor). Amber, readable in light and dark mode; the thread hovered or
    focused in the panel is stronger. */

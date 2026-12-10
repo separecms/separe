@@ -38,7 +38,7 @@ import { schemaChecksum, schemaDump } from '../store/schema-dump.ts'
 import { readStoredLlm, storedLlmFrom, describeStoredLlm, plainSecrets as llmPlainSecrets, listTarget, llmFetch, PROVIDER_INFO, type StoredInstanceLlm } from '../ai/instance.ts' // 0.22 (TES-339)
 import { listModels } from '../ai/models.ts'
 import { checkForUpdates, updateCheckEnabled, type UpdateCheck } from '../updates/check.ts' // TES-355
-import { detectInstall, upgradeSteps } from '../updates/install.ts'
+import { detectInstall, upgradeHint } from '../updates/install.ts'
 import { testEmail } from '../email/templates.ts'
 import { emailDetails } from '../email/details.ts' // 2026-12-01
 import { fileMoveReport, fileMoveCheck } from '../media/follow-jobs.ts' // TES-509
@@ -948,9 +948,8 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
     }
     const checked = !updateCheckEnabled(env) ? ' (update check off)' : opts.offline ? '' : update?.status === 'unavailable' ? ' (update check: no update source)' : ''
     if (update?.updateAvailable) {
-            const install = detectInstall()
       add('version', 'warn', `Separe ${VERSION}; ${update.latest} is available${update.summary?.security ? ' (security fixes)' : ''}`, {
-        hint: install.method === 'npm' ? `npx separe-server upgrade --dry-run, then npx separe-server upgrade (notes: ${update.releaseNotesUrl})` : `${upgradeSteps(install, update.latest!, config ?? { dataDir: 'data' }).join(' && ')} (notes: ${update.releaseNotesUrl})`,
+        hint: upgradeHint(detectInstall(), update.latest!, update.releaseNotesUrl, config ?? { dataDir: 'data' }),
         details: { latest: update.latest, security: !!update.summary?.security },
       })
     } else if (!latest) add('version', 'ok', `Separe ${VERSION}${update?.status === 'ok' && update.latest ? ` (latest release ${update.latest})` : checked}`)

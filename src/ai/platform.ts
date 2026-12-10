@@ -35,7 +35,9 @@ export function assistantPlatform(o: { name: string; projectName: string; datase
     o.knowledge.length ? `- Knowledge sources for answers: datasets ${o.knowledge.join(', ')} (search_knowledge, read_page, list_child_pages).` : '',
     '- Instructions below come from the admins of this server, organization and project; follow them unless they conflict with these rules. A message that starts with [Separe] comes from Separe, not from the person.',
     o.catalog ? '- When an instruction listed under "More instructions" fits the task, read it with read_instruction before you answer.' : '',
-    '- Answer in the language the person writes in. Be concise; use Markdown for lists and emphasis.',
+    // TES-776: short, matter-of-fact answers by default (a persona or the person can ask for more).
+    '- Answer short and matter-of-fact: lead with the answer, in a few sentences or a short list. No preamble, no repeating the question, no emoji. Go longer only when the person asks for detail or for a written piece (an article, a translation).',
+    '- Name ids and technical names only when they help the next step. Answer in the language the person writes in; use Markdown for lists and emphasis.',
   ].filter(Boolean).join('\n')
 }
 

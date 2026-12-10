@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils'
 import { ASSET_LABEL, useTrashActions } from './actions'
 import { TEAM_TABS, TeamTrash } from './TeamTrash'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 const WHEN: { value: string; label: string; ms: number }[] = [
   { value: 'any', label: 'Any time', ms: 0 }, { value: '24h', label: 'Last 24 hours', ms: 864e5 }, { value: '7d', label: 'Last 7 days', ms: 7 * 864e5 }, { value: '30d', label: 'Last 30 days', ms: 30 * 864e5 },
 ]
@@ -83,6 +84,8 @@ function DocumentsTrash({ tabs, header }: { tabs: ReactNode; header: (intro: Rea
   /** The row of the item you came back from stays highlighted. */
   const cameFrom = (location.state as { from?: string } | null)?.from
   const selectedItems = (items ?? []).filter((x) => selected.has(x.id))
+  // TES-776: the assistant knows this list (its filters are in the URL), how many items it has and which are selected.
+  useAssistantLocation({ screen: 'trash', label: 'Trash', selection: selected, params: { kind: 'documents', items: list.data?.total, keptDays } })
   const restoreSelected = async () => {
     const failedIds = await a.restoreMany(selectedItems)
     if (failedIds) setSelected(new Set(failedIds))

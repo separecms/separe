@@ -22,7 +22,8 @@ export interface InstanceUpdates {
   notes: 'ok' | 'unavailable' | 'none'
   currentDeprecated: string | null
   releaseNotesUrl: string | null
-  install: { method: 'npm' | 'git' | 'docker' | 'unknown'; dir: string | null; installer: 'server' | 'local' | null; steps: string[] }
+  /** `hostCommand` (TES-775): the command the install script put on the host (separe-server); the steps then use it. */
+  install: { method: 'npm' | 'git' | 'docker' | 'unknown'; dir: string | null; installer: 'server' | 'local' | null; hostCommand?: string | null; steps: string[] }
 }
 
 export const instanceUpdatesKey = ['instance-updates'] as const
