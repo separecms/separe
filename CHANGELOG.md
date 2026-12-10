@@ -4,6 +4,31 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.146.0] - 2026-12-10
+
+### Added
+- **Slow requests at a glance (TES-766):** a **Slow** chip in Analytics › Requests (the project's slow threshold), a **Duration** filter with presets, p50, p95 and max per endpoint sortable by p95, and a click on Overview's latency chart opens that moment's slow requests.
+- **Scanner traffic (TES-764):** probes for secret files and 404s of addresses Separe never serves are the `scanner` source, hidden with the Studio by default and kept out of **Errors**; the instance firewall preset **Secret-file probes** blocks them and bans after 3 hits, and any block rule can ban with `ban`.
+- **Server admin › Health, redesigned:** the server's state at a glance (healthy, needs attention, has problems), then what needs attention, each with why it matters, the screen that fixes it, its guide and the commands to copy. Passed and skipped checks are collapsed and grouped by area.
+- **Every health check has an `area`** and, when it warns or fails, `why`, `screen`, `links`, `call` and `commands`, in `separe-server doctor --json`, `GET /v1/instance/doctor` and MCP `get_instance_status { part: "health" }`.
+- **`separe preview-links`**: make, list, extend and revoke preview links from a terminal or a script.
+- **Server admin › Updates** names the real install folder of a server installed by the install script (`SEPARE_INSTALL_DIR` in `.env`).
+- **The table, board and gallery views show who has a document open**, with the same avatars as the document lists.
+- **Carets in rich text inside blocks**: a toggle's content, a column, a text field of a block. A block someone works in shows their avatar on its edge, and fields inside other fields show who is in them.
+- **Server admin › Security › Sign-ins**: every sign-in attempt on the server, unknown accounts included, with the address, client, method, result, a chart, top lists, filters in the URL and the address's history.
+- **Server admin › Security › Live traffic** (firewall module): firewall decisions, probes of secret paths, refused requests and bans as they happen; block a client from there, from Sign-ins or from Analytics, with a preview of what the block would match.
+- Agents: `list_sign_ins`, `list_traffic`, `block_client` and `unblock_client`; on the host, `separe firewall block | unblock | bans`.
+
+### Changed
+- **The agent token dialog under Account › Connections chooses projects and permissions like the OAuth consent screen**, with the same layout and wording.
+
+### Fixed
+- **The administration stays out of search engines (TES-765):** the Studio, the APIs, MCP and sign-in always answer `X-Robots-Tag: noindex, nofollow` and are disallowed in a `/robots.txt` built from the route groups; public files are `noindex`; images and share cards stay indexable, with a **Hide media from search engines** switch in Server admin › Search engines.
+- **The setup wizard says where this server's setup token really is**: the `.env` file, the environment, or the output of `npx`, systemd or Docker. A wrong token gets the same hint.
+- **The type builder adds one field per pick and never reuses a name.** A double click on a field kind added it twice, and a new field titled like an existing one took that field's name. The unsaved-change count now matches the save review.
+
+[Detailed notes for 0.146.0](docs/releases/0.146.0.md)
+
 ## [0.145.0] - 2026-12-10
 
 ### Changed
