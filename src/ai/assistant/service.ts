@@ -23,6 +23,7 @@ import { chainModelKeys } from '../instance.ts'
 import { knowledgeSources } from '../knowledge.ts'
 import { builtinAgent, type AgentProfile } from '../agents.ts'
 import { compile, compileLog, withContext, type CompiledPrompt } from '../compiler.ts'
+import { instancePersonas, personasAt, pickPersona, type Persona, type PersonaView } from '../personas.ts'
 import { promptUser } from '../memory.ts'
 import { assistantPlatform, instanceAssistantPlatform } from '../platform.ts'
 import { normalizeAiSettings } from '../settings.ts'
@@ -85,7 +86,7 @@ export const MAX_HELD_ARGS_CHARS = 20_000
 /** TES-551 (W-G2): what the panel shows above an answer before its steps are opened. */
 export interface RunSummary { status: string; modelCalls: number; toolCalls: number; failed: number; ms: number | null }
 export type AssistantEvent =
-  | { type: 'conversation'; id: string; title: string; created: boolean }
+  | { type: 'conversation'; id: string; title: string; created: boolean; persona: { id: string; name: string } }
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string; name: string; title?: string; args: string; status: 'running' | 'ok' | 'error' | 'held'; summary?: string }
   | { type: 'proposal'; proposal: ProposalView }
@@ -267,7 +268,9 @@ export interface TurnRequest { conversationId?: string | null; message: string; 
   /** 2026-11-24: continue after the person ran or cancelled this held call (the Studio sends it once per click; no message). */
   continueAfter?: string | null
   /** TES-769: false for an eval case's turn (an admin's eval run paces its cases; the person's messages per minute stay theirs). */
-  rateLimited?: boolean }
+  rateLimited?: boolean
+  /** TES-777: answer as this persona from this message on (stored on the conversation); left out: the conversation's, else the person's last choice, else the default. */
+  persona?: string | null }
 /** 2026-11-24: the message a continuation sends the model (stored with the conversation; the panel does not show it as the person's). */
 export const continuationText = (tool: string, id: string, ran: boolean) =>
   `[Separe] The person ${ran ? 'clicked Run on' : 'cancelled'} your call ${tool} (${id}); the outcome is above. Continue: tell the person what happened and finish what they asked. Make no other change they did not ask for.`
@@ -295,7 +298,9 @@ interface TurnScope {
   provider: LlmProvider
   /** Retention of the scope's conversations (at most every 10 minutes). */
   sweep(): void
-  prompt(open: { documentId?: string | null; location?: AssistantLocation | null }, loaded: readonly string[]): AssistantPrompt
+  prompt(open: { documentId?: string | null; location?: AssistantLocation | null }, loaded: readonly string[], persona: Persona): AssistantPrompt
+  /** TES-777: the personas a person picks from here (a project's, or the built-ins and the server's outside projects). */
+  personas(): PersonaView
   /** The tools as they run in this turn: the person with the assistant's tag (`own`: the assistant's own tools). */
   running(tag: AgentTag, loaded: () => readonly string[], own: Tool[]): { ctx: Ctx | null; box: Toolbox }
   /** Does the open document taint the turn (recorded on the run)? */
@@ -352,7 +357,7 @@ export class AssistantService {
    * conversation loaded (`loaded`), with the rest listed in load_tools (src/ai/assistant/toolsets.ts). TES-776: the
    * open document and the person's location go into the context of the newest message.
    */
-  prompt(ctx: Ctx, settings: ProjectAiSettings, open: { documentId?: string | null; location?: AssistantLocation | null } | null = {}, now: Date | null = new Date(), loaded: readonly string[] = []): AssistantPrompt {
+  prompt(ctx: Ctx, settings: ProjectAiSettings, open: { documentId?: string | null; location?: AssistantLocation | null } | null = {}, now: Date | null = new Date(), loaded: readonly string[] = [], persona: Persona | null = null): AssistantPrompt {
     const { documentId, location } = open ?? {}
     const agent = builtinAgent(this.app, ctx.project.id, 'assistant')
     const canPropose = can(ctx.access, 'content:write', ctx.ds.name)
@@ -361,7 +366,7 @@ export class AssistantService {
     const own = surfaceTools(this.app, ctx.project, ctx.access, 'assistant').filter((t) => can(ctx.access, (t.perm ?? 'content:read') as never, ctx.ds.name))
     const base = { app: this.app, project: ctx.project, surface: 'assistant' as const, dataset: ctx.ds.name, agent, catalog: true,
       model: { text: `Content model (compact):\n${schemaSummary(this.app, ctx)}`, version: String(this.app.schemas.get(ctx.project.id).version ?? '') },
-      task: { type: doc?.type ?? null, locale: ctx.project.settings.i18n.defaultLanguage }, location: location ?? null, document: doc, now, user: promptUser(ctx.access) } // TES-551 (M4): the person's preferences
+      task: { type: doc?.type ?? null, locale: ctx.project.settings.i18n.defaultLanguage }, location: location ?? null, document: doc, now, user: promptUser(ctx.access), persona } // TES-551 (M4): the person's preferences; TES-777: the persona
     // The catalog decides whether read_instruction is offered, and the platform rules mention it.
     const probe = compile({ ...base, platform: { text: '' } })
     const hasCatalog = probe.segments.some((x) => x.id === 'catalog')
@@ -399,7 +404,8 @@ export class AssistantService {
     return {
       kind: 'project', projectId: ctx.project.id, dataset: ctx.ds.name, user, actor: ctx.access, provider,
       sweep: () => { this.sweep(ctx.project.id) },
-      prompt: (open, loaded) => { const p = this.prompt(ctx, settings, open, new Date(), loaded); canPropose = p.canPropose; return p },
+      prompt: (open, loaded, persona) => { const p = this.prompt(ctx, settings, open, new Date(), loaded, persona); canPropose = p.canPropose; return p },
+      personas: () => personasAt(this.app, { projectId: ctx.project.id }),
       running: (tag, loaded, own) => {
         // 2026-11-24: the tools run as the assistant, an agent acting for the person (the tag on the principal): routes and
         // services see an AI agent (activity "<person> via AI", people-only actions refused), not the plain person.
@@ -446,7 +452,8 @@ export class AssistantService {
     return {
       kind: 'instance', projectId: null, dataset: '', user: person.user, actor: person, provider,
       sweep: () => { this.sweep(null) },
-      prompt: (open, loaded) => this.instancePrompt(person, role, agent, open, new Date(), loaded),
+      prompt: (open, loaded, persona) => this.instancePrompt(person, role, agent, open, new Date(), loaded, persona),
+      personas: () => instancePersonas(this.app),
       running: (tag, _loaded, own) => {
         const box = instanceToolbox(this.app, { ...person, agent: tag }, role)
         return { ctx: null, box: { ...box, own, mcp: box.mcp.map((t) => forAssistant(this.app, t)) } }
@@ -463,11 +470,11 @@ export class AssistantService {
    * TES-781: the instance-scope prompt (the preview and the turn): the instance rules for the person's role, the
    * instance's instructions and the person's preferences; load_tools and the role's tools.
    */
-  instancePrompt(person: Extract<Principal, { kind: 'user' }>, role: InstanceRole, agent: AgentProfile, open: { location?: AssistantLocation | null } | null = {}, now: Date | null = new Date(), loaded: readonly string[] = []): AssistantPrompt {
+  instancePrompt(person: Extract<Principal, { kind: 'user' }>, role: InstanceRole, agent: AgentProfile, open: { location?: AssistantLocation | null } | null = {}, now: Date | null = new Date(), loaded: readonly string[] = [], persona: Persona | null = null): AssistantPrompt {
     const box = instanceToolbox(this.app, person, role)
     box.mcp = box.mcp.map((t) => forAssistant(this.app, t))
     const base = { app: this.app, project: null, surface: 'assistant' as const, dataset: null, agent, catalog: true, model: null, task: {}, location: open?.location ?? null, document: null, now,
-      user: promptUser({ principal: person } as Access) }
+      user: promptUser({ principal: person } as Access), persona }
     const probe = compile({ ...base, platform: { text: '' } })
     const hasCatalog = probe.segments.some((x) => x.id === 'catalog')
     const tools = this.offered(box, loaded)
@@ -493,6 +500,13 @@ export class AssistantService {
       conv = this.store.get(input.conversationId)
       if (!conv || conv.userId !== user.id || conv.projectId !== scope.projectId) throw new SepareError(404, 'not_found', 'Conversation not found', { hint: 'Start a new conversation (leave conversationId out)' })
     }
+    // TES-777: the persona of this message: the one asked for (404/409 before anything runs), else the conversation's,
+    // the person's last choice, the default. It changes the prompt, the effort and the toolsets loaded first; never access.
+    // Stored on the conversation when the person picked it, now or as their last choice (a new conversation starts with
+    // it); a conversation without one follows the default.
+    const last = conv ? null : this.store.lastPersona(user.id, scope.projectId)
+    const persona = pickPersona(scope.personas(), { requested: input.persona, conversation: conv?.persona, last })
+    const chosen = input.persona || (!conv && last === persona.id) ? persona.id : null
     if (input.continueAfter) {
       // One continuation per decided call of this conversation: the model reads the outcome and answers the person.
       const a = runApprovals(this.app.admin.db).get(input.continueAfter)
@@ -506,23 +520,24 @@ export class AssistantService {
         if (this.store.messages(conv!.id).some((m) => m.role === 'user' && m.content === text)) return false
         // The rate-limit slot is taken inside the claim: a refused slot rolls the claim back, so no unanswered message stays.
         this.takeSlot(scope.actor)
-        this.store.addMessage({ conversationId: conv!.id, role: 'user', content: text, steps: [], proposals: [], citations: [], transcript: [], ...zeroTotals(), callIds: [], model: null, error: null })
+        this.store.addMessage({ conversationId: conv!.id, role: 'user', content: text, steps: [], proposals: [], citations: [], transcript: [], ...zeroTotals(), callIds: [], model: null, error: null, persona: persona.id })
         return true
       })
       if (!claimed) throw new SepareError(409, 'call_continued', 'The assistant already continued after this call', { hint: 'Send a message to go on' })
     } else if (input.rateLimited !== false) this.takeSlot(scope.actor)
     // 2026-11-24: the toolsets the conversation loaded so far (its newest load_tools step) are offered again.
     const past = conv ? this.store.messages(conv.id) : []
-    let loaded = loadedOf(past)
+    let loaded = [...new Set([...(persona.toolsets ?? []), ...loadedOf(past)])]
     const loadedBefore = loaded.join(',')
-    const p = scope.prompt({ documentId: input.documentId, location: input.location }, loaded)
+    const p = scope.prompt({ documentId: input.documentId, location: input.location }, loaded, persona)
     const { agent } = p
     const created = !conv
-    if (!conv) conv = this.store.create({ projectId: scope.projectId, userId: user.id, agentId: agent.id, dataset: scope.dataset, title: text.replace(/\s+/g, ' ').slice(0, 80), documentId: input.documentId ?? null })
-    yield { type: 'conversation', id: conv.id, title: conv.title, created }
+    if (!conv) conv = this.store.create({ projectId: scope.projectId, userId: user.id, agentId: agent.id, dataset: scope.dataset, title: text.replace(/\s+/g, ' ').slice(0, 80), documentId: input.documentId ?? null, persona: chosen })
+    else if (chosen && conv.persona !== chosen) this.store.setPersona(conv.id, chosen)
+    yield { type: 'conversation', id: conv.id, title: conv.title, created, persona: { id: persona.id, name: persona.name } }
 
     const asked = storedLocation(input.location ?? null, input.documentId)
-    if (!input.continueAfter) this.store.addMessage({ conversationId: conv.id, role: 'user', content: text, steps: [], proposals: [], citations: [], transcript: [], ...zeroTotals(), callIds: [], model: null, error: null, location: asked })
+    if (!input.continueAfter) this.store.addMessage({ conversationId: conv.id, role: 'user', content: text, steps: [], proposals: [], citations: [], transcript: [], ...zeroTotals(), callIds: [], model: null, error: null, location: asked, persona: persona.id })
     const messageId = `msg_${randomUUID().replace(/-/g, '').slice(0, 20)}`
     const starter = principalKey('principal' in scope.actor ? scope.actor.principal : scope.actor) ?? `user:${user.id}`
     const run = this.runs.create({ projectId: scope.projectId, dataset: scope.dataset, agentId: agent.id, agentVersion: agent.version, threadId: conv.id, trigger: 'studio',
@@ -671,7 +686,7 @@ export class AssistantService {
           pending.push({ type: 'proposal', proposal: view })
           return view
         } },
-      limits: agent.limits, autonomy: agent.autonomy, requireApproval: agent.requireApproval, signal: input.signal, cacheKey: scope.cacheKey,
+      limits: agent.limits, autonomy: agent.autonomy, requireApproval: agent.requireApproval, signal: input.signal, cacheKey: scope.cacheKey, ...(persona.effort ? { effort: persona.effort } : {}),
       tainted: inherited, taintTypes: scope.taintTypes,
       checkBudget, record: (r) => record(r), drain: () => pending.splice(0),
     })

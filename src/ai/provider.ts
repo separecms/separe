@@ -149,6 +149,8 @@ export interface ChatRequest {
   signal?: AbortSignal
   /** TES-551: groups requests that share a prefix (the project id): OpenAI's prompt_cache_key. */
   cacheKey?: string
+  /** TES-777: the reasoning effort of this request (the assistant's persona); providers without one ignore it. */
+  effort?: 'low' | 'medium' | 'high'
 }
 /** The system prompt as one string (providers without segments, the AI log). */
 export const systemString = (system: SystemSegment[]) => system.map((s) => s.text).filter(Boolean).join('\n\n')
@@ -273,7 +275,7 @@ export class AnthropicProvider implements LlmProvider {
   async *chat(req: ChatRequest): AsyncGenerator<ChatEvent> {
     const base = (this.#o.baseUrl || 'https://api.anthropic.com').replace(/\/$/, '')
     const fallbacks = (this.#o.fallbacks ?? true) && FALLBACK_MODELS.has(this.model) && base === 'https://api.anthropic.com'
-    const body = anthropicChatBody(req, { model: this.model, effort: this.#o.effort, fallbacks })
+    const body = anthropicChatBody(req, { model: this.model, effort: req.effort ?? this.#o.effort, fallbacks })
     const headers: Record<string, string> = { 'content-type': 'application/json', 'x-api-key': this.#o.apiKey, 'anthropic-version': '2026-10-21', accept: 'text/event-stream' }
     if (fallbacks) headers['anthropic-beta'] = 'server-side-fallback-2026-07-01'
     const res = await send(this.#o.fetch ?? fetch, `${base}/v1/messages`, { method: 'POST', headers, body: JSON.stringify(body), signal: req.signal }, this.#o)

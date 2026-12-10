@@ -103,6 +103,14 @@ House rules, brand voice and how to work here are **instructions**: every AI sur
 
 Read the current text first and keep what the user did not ask to change. Short, concrete rules work best. `422 ai_instructions_too_large`: the always-on text of a prompt would pass 24,000 characters; make reference material `on_request`. `409 ai_instruction_locked`: the server or organization locked that one. Every save is a version: `list_ai_instructions { id, versions: true }`, then `upsert_ai_instruction { id, restoreVersion }`. Instructions advise a model; permissions and approvals enforce.
 
+### Personas of the assistant
+
+A persona sets how the Studio assistant answers (Separe, the default; Short; Detailed; Technical; and the project's own); people pick one in the chat. It never changes what the assistant may do. Guide: [Personas](../../../docs/guides/ai-assistant.md#personas).
+
+- **Read**: `get_project_context` lists `personas { default, list }`; `get_settings { section: "ai.personas" }` adds what this level stores.
+- **Change**: `update_settings { section: "ai.personas", value, dryRun: true }`, then without `dryRun`. `value`: `personas` (this level's own `[{ id, name, description, effort?, toolsets?, starters? }]`, replaces the list), `enabled` (`{ "<persona>": false }` switches one off here; `null` inherits), `default`. `scope: "organization"` or `"instance"` for those levels (with `confirm: true`).
+- **Shape how one answers**: an instruction limited to it, `upsert_ai_instruction { …, appliesTo: { personas: ["<id>"] } }`.
+
 3. **Proposed instructions** (memory: only what a person accepts): agents and the assistant propose a note with `propose_instruction { title, body, reason, level? }`; it waits as `pending` and is in no prompt. `list_ai_instructions { status: "pending" }` lists them; `delete_ai_instruction { id, reason?, confirm: true }` rejects one. Accepting is a person's step in the Studio (Settings › AI › Instructions › Proposed): no tool accepts (`403 ai_proposal_needs_person`), so tell the user. Proposals with personal data or links to outside sites are refused (`422 ai_proposal_personal_data`, `ai_proposal_unknown_host`). Guide: [Proposed instructions](../../../docs/guides/ai-instructions.md#proposed-instructions).
 4. **Expiry and use**: `expiresAt` on an instruction (a date; null for never) takes it out of every prompt after that day. `lastUsedAt` in `list_ai_instructions` shows when it was last in a prompt: suggest deleting always-on ones nobody used for months.
 5. **A person's preferences** (level `user`) are theirs: with their personal credential, `list_my_ai_preferences` reads them and `delete_my_ai_preference` deletes one when they ask. To add one, propose it with `propose_instruction { level: "user" }`; they accept it in Account › AI.

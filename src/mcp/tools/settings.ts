@@ -67,6 +67,12 @@ const CLIENT_DETAILS_ABOUT = 'the client details module (TES-700): what Separe r
       'An area is off where any level turns it off; the instance\'s ip and retentionDays are the most an organization or project may choose (400 invalid_client_details with details.max). dryRun: true returns the settings in effect after the change without saving. ' +
       'Reading returns settings (this level), effective, cap, defaults and geoip { database, trustedProxy } (where a country comes from; neither: no country is recorded)'
 
+/** TES-777: the manual of the ai.personas section, the same at the project, organization and instance. */
+const PERSONAS_ABOUT = (level: string) => `the AI assistant's personas (how it answers; never what it may do) of ${level}. Reading: personas (every persona here, on or off: id, name, description, effort, toolsets, starters, source builtin | plugin | instance | organization | project, enabled, switchSource), default, and stored (this level's list, enabled and default). ` +
+  'Value (keys left out keep their value): personas ([{ id, name, description, icon?, effort?: low | medium | high, toolsets?, starters? }], this level\'s own, replaces the list; ids are lower-case, not a built-in\'s), ' +
+  'enabled ({ "<persona>": true | false | null }: a level turns off what the levels above leave on; an organization only turns off; separe is always on), default (a persona id that is on here, or null). ' +
+  'Built-ins: separe (the default), short, detailed, technical. To change how one answers, add an instruction with appliesTo.personas (upsert_instruction). dryRun: true returns preview and changed without saving; 404 persona_not_found, 409 persona_disabled (a default that is off), 400 invalid_persona'
+
 const PROJECT: Record<string, Section> = {
   project: { read: '', merge: '', dryRun: true, group: 'settings', out: (r) => ({ name: r.project?.name, settings: r.project?.settings }),
     about: 'name and settings (preview {url, secret, origins}, exposeSchema, defaultDataset, media, cache, history {groupWindowMinutes; retention, days and keepLast are read only here: set them in section retention}); value: { name?, settings? }, settings deep-merge (null clears a key, arrays replace). dryRun checks everything and returns the settings it would save without saving; a refused change saves nothing. ' +
@@ -143,6 +149,7 @@ const PROJECT: Record<string, Section> = {
       'assistant { enabled, name, persona }, knowledge { sources: [{ dataset, types? }] }, logRetentionDays (read only here: set it in section retention) }, effective (what is in effect for you, with the connections for admins) and usage (the budget\'s current period). ' +
       'The value is the settings keys; keys left out keep their value, assistant and knowledge merge one level. Project admins change roles, assistant and knowledge; enabled, models and budget need an instance admin (403 otherwise). ' +
       'ALWAYS dryRun first (400 invalid_ai_settings with details.field and a hint; returns preview and changed); check a new model set with test_ai before saving it' },
+  'ai.personas': { read: '/ai/personas', merge: '/ai/personas', module: 'ai', dryRun: true, group: 'ai', about: PERSONAS_ABOUT('this project') },
   // TES-388: the Meta app token for Instagram and Facebook embeds (write-only).
   embeds: { read: '/embed/settings', merge: '/embed/settings', dryRun: true, group: 'settings',
     about: 'social embeds: { metaToken } sets or removes (null) the Meta app token Instagram and Facebook embeds use ("<app id>|<client token>" of a Meta app with oEmbed Read, or an access token); stored encrypted and never returned. ' +
@@ -189,6 +196,7 @@ const ORGANIZATION: Record<string, Section> = {
     get: async (c) => { const r = await callApi(c.env.app, c.as(true), { method: 'GET', path: c.base }); return { modules: r.modules, stored: r.organization?.settings?.modules ?? {} } },
     set: (c, value) => callApi(c.env.app, c.as(), { method: 'PATCH', path: `${c.base}/modules`, body: { modules: value } }),
     about: `modules the organization turns off for its projects: { "<module>": false } (${MODULES.join(', ')}); true or null inherits the server's setting again. An organization cannot turn on a module the server keeps off. Reading lists every module with the level that decided (source: default, instance, organization)` },
+  'ai.personas': { read: '/ai/personas', merge: '/ai/personas', module: 'ai', dryRun: true, confirm: true, group: 'organizations', about: PERSONAS_ABOUT('the organization (its projects inherit them)') },
   // TES-700: the client details module, for the organization's projects.
   clientDetails: { read: '/client-details', merge: '/client-details', module: 'client_details', dryRun: true, group: 'organizations', about: CLIENT_DETAILS_ABOUT },
   // TES-677: the same value shape as the instance and project sections "plugins".
@@ -252,6 +260,7 @@ async function setInstanceAi(c: Ctx, value: Obj, mode: 'merge' | 'replace', extr
 }
 
 const INSTANCE: Record<string, Section> = {
+  'ai.personas': { read: '/v1/instance/ai/personas', merge: '/v1/instance/ai/personas', module: 'ai', dryRun: true, confirm: true, group: 'instance', about: PERSONAS_ABOUT('the server (every project and the assistant outside projects)') },
   ai: { module: 'ai', dryRun: true, confirm: true, group: 'instance', get: instanceAiView, set: setInstanceAi,
     about: 'the server\'s LLM (agent actions, AI automation steps, AI translation, plugins). Reading: source (stored; default = none), settings.providers, settings.models (the default chain: main first, then fallbacks), settings.purposes (a chain per purpose; a purpose left out uses the default chain), which keys are set (never the values), the chain in effect and effective.purposes (what each purpose uses). ' +
       'Value: providers ([{ id, kind: anthropic | openai | openrouter | openai-compatible, baseUrl? (required for openai-compatible), effort? (Anthropic), referer?, title? (OpenRouter), headers?: [names] }], replaces the list; [] turns AI off), models ([{ provider: <id>, model, vision?: true | false | null, priceInput?, priceOutput? }], main first, replaces the list) and secrets ({ <provider id>: { apiKey, headers: { <name>: <value> } } }; null removes one), ' +

@@ -30,6 +30,8 @@ export interface OrganizationSettings {
   defaultRole?: OrganizationRole | 'none'
   /** TES-446: false turns off personal agent access (personal agent tokens, OAuth connections) to the organization's projects. Default true. */
   personalAgentAccess?: boolean
+  /** TES-777: the assistant's personas of this organization: its own, what it turns off, its default (src/ai/personas.ts). */
+  personas?: { list?: unknown[]; enabled?: Record<string, boolean>; default?: string }
 }
 
 export interface Organization {

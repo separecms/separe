@@ -44,7 +44,7 @@ Read a section's manual first:
 - `mode: "replace"` sets the whole section, where the section has a replace.
 - `dryRun: true` previews the change, where the section has a dry run.
 - `force: true` confirms removing a language or a site that content still uses.
-- `confirm: true` is needed where a change applies at once to the whole server or organization: the sections `ai`, `email`, `sessions`, `signin` and `logging` in scope `instance`, and `email` in scope `organization`. A dry run needs no `confirm`.
+- `confirm: true` is needed where a change applies at once to the whole server or organization: the sections `ai`, `ai.personas`, `email`, `sessions`, `signin`, `logging` and `clientDetails` in scope `instance`, and `email` and `ai.personas` in scope `organization`. A dry run needs no `confirm`.
 
 **`scope`**
 
@@ -89,12 +89,13 @@ Scope `project`:
 | `analytics` | yes | – | – | `analytics` |
 | `email` | yes | – | yes | `email.manage` |
 | `ai` | yes | – | yes | `ai` |
+| `ai.personas` | yes | – | yes | `ai` |
 | `backups` | yes | – | – | `instance` |
 | `feeds` | yes | – | yes | `settings` |
 | `clientDetails` | yes | – | yes | `settings` |
 | `previewLinks` | yes | – | yes | `settings` |
 
-`translation`, `analytics`, `ai`, `feeds`, `clientDetails` and `previewLinks` exist while their module is on. The `get_settings` description lists the sections of every scope from the same table in the code. The firewall is `get_firewall` and `update_firewall`, in both scopes.
+`translation`, `analytics`, `ai`, `ai.personas`, `feeds`, `clientDetails` and `previewLinks` exist while their module is on (`ai.personas` in every scope). The `get_settings` description lists the sections of every scope from the same table in the code. The firewall is `get_firewall` and `update_firewall`, in both scopes.
 
 Scope `organization`:
 
@@ -105,12 +106,14 @@ Scope `organization`:
 | `modules` | yes | – | – | – | `organizations` |
 | `plugins` | yes | – | – | – | `organizations` |
 | `clientDetails` | yes | – | yes | – | `organizations` |
+| `ai.personas` | yes | – | yes | yes | `organizations` |
 
 Scope `instance`:
 
 | Section | Merge | Replace | Dry run | Confirm | Policy group |
 |---|---|---|---|---|---|
 | `ai` | yes | – | yes | yes | `instance` |
+| `ai.personas` | yes | – | yes | yes | `instance` |
 | `email` | yes | – | yes | yes | `instance` |
 | `sessions` | yes | – | yes | yes | `instance` |
 | `signin` | yes | – | yes | yes | `instance` |
@@ -156,6 +159,7 @@ The value of each project section:
 - **`analytics`**: `{ enabled, sampleRate, ip, logParams, logReads, logAgents, slowQueryMs, alerts }`. `retentionDays` is shown here and set in `retention`.
 - **`email`**: provider, sender and credentials (write-only). `verify: true` in the value checks the transport without sending; with `dryRun: true` it only checks.
 - **`ai`**: `{ enabled, models, budget, roles, assistant, knowledge, logRetentionDays }` ([AI](ai.md#ai)). Always dry-run first.
+- **`ai.personas`**: `{ personas?, enabled?, default? }`, the AI assistant's personas ([Personas](../http-api/ai.md#personas)): this level's own personas (the list replaces), `{ "<persona>": false }` to switch one off here (`null` inherits), and the default. Reading returns every persona here, the default and what the level stores. The same value in scope `organization` and `instance`.
 - **`backups`**: `{ enabled, reason? }`, the project's backups switch. Instance admins only ([Server backups](instance.md#server-backups)).
 - **`feeds`**: the website's RSS, Atom and JSON feeds ([Feeds](../../guides/feeds.md)). The value takes `types` (`{ "<type>": { enabled, limit, fullContent, title, description } }`), `formats`, `limit`, `fullContent`, `title`, `description`, `siteFeed`, `terms`, `authors`, `hub`, `servedFrom` and `sites` (per-site overrides; the list replaces). `null` clears a key.
   - Reading also returns `types` (each with `enabled`, `source`, `unavailable` and `reason`), `sites` (each site's feed URLs per format) and `websub` (pings sent and failed).
@@ -170,12 +174,14 @@ The value of each organization section:
 - **`email`**: the organization's email transport ([Organizations](instance.md#organizations)).
 - **`activity`**: `{ retentionDays, archiveEnabled, archiveMonths, categories }`, within the instance limits.
 - **`modules`**: `{ "<module>": false }` turns a module off for the organization's projects. `true` or `null` removes the entry, so the organization follows the server again. An organization cannot turn on a module the server keeps off; such a value is accepted and changes nothing. Reading returns `modules` (every module with `enabled` and `source`) and `stored`.
+- **`ai.personas`**: the organization's personas, the same value as the project section; an organization only switches personas off.
 - **`clientDetails`**: the client details settings for the organization's projects, the same value as the project section, within the server's cap.
 - **`plugins`**: `{ "<plugin>": false }` turns a plugin off for the organization's projects, with the same rules. Reading returns `stored`. Same as [`PATCH /v1/organizations/:oid/plugins`](../http-api/organizations.md#organizations).
 
 The value of each instance section:
 
 - **`ai`**: the server's LLM ([Storage, email and AI](instance.md#storage-email-and-ai)).
+- **`ai.personas`**: the server's personas (every project and the assistant outside projects), the same value as the project section.
 - **`email`**: the server's email transport ([Storage, email and AI](instance.md#storage-email-and-ai)). `organizations: false` makes every organization use it (their own transports are kept but not used), `true` allows them again.
 - **`sessions`**: `{ idleMinutes?, rememberDays?, maxDays?, stepUpMinutes? }`.
   - `idleMinutes`: 5 to 43200, default 720. `rememberDays`: 1 to 365, default 30. `maxDays`: 1 to 365, default 90.

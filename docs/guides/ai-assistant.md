@@ -19,6 +19,7 @@ For agents outside the Studio, read [Agent policies, AI actions and Tasks](ai-ag
 - [Where you are](#where-you-are)
 - [What it can do](#what-it-can-do)
 - [Outside projects](#outside-projects)
+- [Personas](#personas)
 - [All of Separe: toolsets](#all-of-separe-toolsets)
 - [Proposals](#proposals)
 - [Other changes: Run or Cancel](#other-changes-run-or-cancel)
@@ -172,6 +173,57 @@ Settings that can lock people out (sign-in methods, sessions, the firewall, the 
 Inside a project the assistant works on that project only. An instance admin asking it about the server is pointed to the assistant in Server admin.
 
 Your conversations outside projects are separate from each project's. The ⟲ button lists them. Instance admins see them in Server admin › AI › Activity.
+
+## Personas
+
+A persona sets how the assistant answers: short or detailed, plain or technical. Pick one under the message box: **Answer as: Separe**. It never changes what the assistant may do: the same access, and every change still waits for you.
+
+The built-in personas:
+
+- **Separe:** the default. Short and to the point.
+- **Short:** one or two sentences.
+- **Detailed:** explains the why and the how, with steps and an example.
+- **Technical:** ids, GROQ, HTTP routes and MCP tools. It starts with the schema tools loaded.
+
+How the choice works:
+
+- **Per conversation.** The persona is stored with the conversation.
+- **A switch applies from the next message.** The conversation shows where you switched.
+- **Your last choice is your default** for a new conversation.
+- **The empty chat** shows the persona's starter questions.
+
+Outside projects, you pick from the built-in personas and the server's own.
+
+### Manage personas
+
+Admins switch personas on and off, set the default and create their own:
+
+- **The server:** **Server admin › AI › Personas** (instance admins).
+- **An organization:** **Organization settings › AI instructions** (organization administrators).
+- **A project:** **Settings › AI › Personas** (project admins).
+
+The rules:
+
+- A level turns off what the levels above leave on. Off on the server is off everywhere.
+- **Separe** is always on, so there is always a working default.
+- The default of the most specific level wins. Each person's last choice wins over it.
+- A plugin can bring personas. They show only where the plugin is on.
+- Editors and other members pick a persona; they do not create one.
+
+A persona of your own has a name, an id, a one-line description, an effort, toolsets and starter questions:
+
+- **Description:** shown in the picker. The assistant follows it too.
+- **Effort:** low, medium or high, for models that support it (Anthropic). Leave it out for the model's default.
+- **Toolsets:** loaded from the first message, as if the assistant had called `load_tools`.
+- **Starters:** up to six suggestions for an empty chat.
+
+To shape how a persona answers in more detail, add an [instruction](ai-instructions.md) and limit it to the persona: **Where › Personas** in the instruction editor, or `appliesTo: { "personas": ["<id>"] }`. The instruction applies only while that persona is picked.
+
+For agents and scripts:
+
+- `update_settings` with section `ai.personas` at scope `project`, `organization` or `instance` (send `dryRun: true` first).
+- `get_project_context` lists the personas of a project and its default.
+- The HTTP routes are in the [AI reference](../reference/http-api/ai.md#personas).
 
 ## All of Separe: toolsets
 

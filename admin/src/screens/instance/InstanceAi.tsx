@@ -32,6 +32,7 @@ import { Section } from '@/screens/identity/Shell'
 import { KINDS, ModelRow, ProviderCard, providerName, type GivenSecrets, type ListState } from './InstanceAiEditors'
 import { InstanceAiProjects } from './InstanceAiProjects' // 0.37 (TES-374)
 import { InstanceAiProjectDetail } from './InstanceAiProjectDetail' // 0.38 (TES-383)
+import { PersonasView } from '@/components/ai/personas/PersonasView' // TES-777
 import { InstructionsView } from '@/components/ai/instructions/InstructionsView' // TES-551 (W-G2)
 import { TestResult } from '@/components/ai/TestResult'
 import { AiActivityView } from '@/components/ai/AiActivity'
@@ -79,6 +80,7 @@ const AI_PAGES: Record<string, { title: string; description: string; render: () 
   projects: { title: 'AI projects', description: 'Which projects may use AI, with which models, within which budget, and how long their AI log is kept. Open a project for all of its AI settings.', render: () => <InstanceAiProjects /> },
   // TES-551 (W-G2): the server's instructions, first in every project's prompts (locked ones as binding policy).
   instructions: { title: 'AI instructions', description: 'Instructions every project on this server follows, before its organization’s and its own: plain language, legal lines, what never to write. Lock one to make it binding policy that no project can replace.', render: () => <InstructionsView scope={{ kind: 'instance' }} canWrite /> },
+  personas: { title: 'AI personas', description: 'How the assistant answers, in every project and outside projects: Separe, Short, Detailed, Technical and the server’s own. Organizations and projects may switch them off and add their own.', render: () => <PersonasView scope={{ kind: 'instance' }} canWrite /> }, // TES-777
   activity: { title: 'AI activity', description: 'What AI did on this server: tokens and cost of every project over time, then every call to a language model and every assistant conversation. Filter by project; each call and conversation you open is recorded.',
     render: () => <AiActivityView scope={INSTANCE} activity={INSTANCE_PATHS.activity} kinds={['calls', 'conversations']} usage /> },
 }

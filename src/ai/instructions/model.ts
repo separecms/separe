@@ -42,7 +42,9 @@ export const DEFAULT_SURFACES: readonly Surface[] = SURFACES.filter((s) => s !==
 export const ORIGINS = ['person', 'agent', 'code', 'platform'] as const
 export type Origin = (typeof ORIGINS)[number]
 
-export interface AppliesTo { surfaces?: Surface[]; types?: string[]; fields?: string[]; locales?: string[] }
+/** TES-777: personas limits an instruction to the assistant while one of these personas is picked (src/ai/personas.ts). */
+export interface AppliesTo { surfaces?: Surface[]; types?: string[]; fields?: string[]; locales?: string[]; personas?: string[] }
+const PERSONA_ID = /^[a-z][a-z0-9-]{1,39}$/
 
 export interface Instruction {
   id: string
@@ -152,13 +154,13 @@ const strList = (field: string, v: unknown, max = 50): string[] => {
   return [...new Set(v.map((x) => (x as string).trim()))]
 }
 
-/** Check applies_to: known surfaces; types, fields and locales as lists of names. */
+/** Check applies_to: known surfaces; types, fields and locales as lists of names; personas as persona ids. */
 export function checkAppliesTo(v: unknown): AppliesTo {
   if (v === undefined || v === null) return {}
-  if (typeof v !== 'object' || Array.isArray(v)) throw invalid('appliesTo', 'must be { surfaces?, types?, fields?, locales? }', 'For example { "types": ["product"] } or { "surfaces": ["assistant", "mcp"] }')
+  if (typeof v !== 'object' || Array.isArray(v)) throw invalid('appliesTo', 'must be { surfaces?, types?, fields?, locales?, personas? }', 'For example { "types": ["product"] } or { "surfaces": ["assistant", "mcp"] }')
   const o = v as Record<string, unknown>
-  const extra = Object.keys(o).filter((k) => !['surfaces', 'types', 'fields', 'locales'].includes(k))
-  if (extra.length) throw invalid(`appliesTo.${extra[0]}`, 'unknown field (surfaces, types, fields, locales)')
+  const extra = Object.keys(o).filter((k) => !['surfaces', 'types', 'fields', 'locales', 'personas'].includes(k))
+  if (extra.length) throw invalid(`appliesTo.${extra[0]}`, 'unknown field (surfaces, types, fields, locales, personas)')
   const out: AppliesTo = {}
   if (o.surfaces !== undefined) {
     const s = strList('appliesTo.surfaces', o.surfaces)
@@ -167,6 +169,12 @@ export function checkAppliesTo(v: unknown): AppliesTo {
     if (s.length) out.surfaces = s as Surface[]
   }
   for (const k of ['types', 'fields', 'locales'] as const) if (o[k] !== undefined) { const l = strList(`appliesTo.${k}`, o[k]); if (l.length) out[k] = l }
+  if (o.personas !== undefined) {
+    const l = strList('appliesTo.personas', o.personas)
+    const bad = l.find((x) => !PERSONA_ID.test(x))
+    if (bad) throw invalid('appliesTo.personas', `${JSON.stringify(bad)} is not a persona id`, 'Persona ids are lower-case, like "short" or "seo-writer"; get_project_context lists them')
+    if (l.length) out.personas = l
+  }
   return out
 }
 
@@ -209,7 +217,7 @@ export function checkInstruction(level: InstructionLevel, body: Record<string, u
   if (level === 'user') {
     if (rep) throw invalid('replaces', 'your preferences add to the instructions of the admins; they cannot replace or switch one off', 'Leave replaces out')
     if (activation !== 'always') throw invalid('activation', 'your preferences are always on (activation always)', 'Leave activation out; limit one to some surfaces with appliesTo.surfaces')
-    if (appliesTo.types?.length || appliesTo.fields?.length || appliesTo.locales?.length) throw invalid('appliesTo', 'your preferences take only surfaces', 'For example { "surfaces": ["assistant"] }')
+    if (appliesTo.types?.length || appliesTo.fields?.length || appliesTo.locales?.length || appliesTo.personas?.length) throw invalid('appliesTo', 'your preferences take only surfaces', 'For example { "surfaces": ["assistant"] }')
     if (raw.length > MAX_USER_BODY) throw invalid('body', `is ${raw.length} characters; a preference has at most ${MAX_USER_BODY}`, 'Keep a preference to a sentence or two: "Answer in Slovak", "Short answers, bullet points"')
   }
   return { slug, title, description, body: raw, activation, appliesTo, locked, enabled, replaces: (rep as string | null | undefined) ?? null, expiresAt: checkExpiry('expiresAt' in body ? body.expiresAt : prev?.expiresAt ?? null) }

@@ -77,6 +77,8 @@ export interface Conversation extends Totals {
   summary: { text: string; throughSeq: number; at: string } | null
   /** TES-551 (M3): tool results of the turns through this message are replayed as a placeholder (compaction step 1). */
   clearedSeq: number | null
+  /** TES-777: the persona the assistant answers as (its id); null: the default of the scope. */
+  persona: string | null
 }
 export interface Message extends Totals {
   id: string; conversationId: string; seq: number; role: 'user' | 'assistant'; content: string
@@ -88,6 +90,8 @@ export interface Message extends Totals {
   runId?: string | null
   /** TES-776: where the person was in the Studio when they asked (their messages, when the client sent a location). */
   location?: StoredLocation | null
+  /** TES-777: the persona the person's message was sent with (the transcript marks a switch). */
+  persona?: string | null
 }
 
 const toConversation = (r: Row): Conversation => ({
@@ -96,6 +100,7 @@ const toConversation = (r: Row): Conversation => ({
   costUsd: Math.round(num(r.cost_usd) * 1e6) / 1e6, model: r.model ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
   summary: typeof r.summary === 'string' && r.summary ? { text: r.summary, throughSeq: num(r.summary_seq), at: r.summary_at ?? r.updated_at } : null,
   clearedSeq: r.cleared_seq === null || r.cleared_seq === undefined ? null : num(r.cleared_seq),
+  persona: r.persona ?? null,
 })
 /** A pending proposal past its expiry reads as expired (the row says so once someone tries it). */
 const viewOf = (p: ProposalView, now: string): ProposalView => (p.status === 'pending' && p.expiresAt && p.expiresAt < now ? { ...p, status: 'expired' } : p)
@@ -103,7 +108,7 @@ const toMessage = (r: Row): Message => ({
   id: r.id, conversationId: r.conversation_id, seq: num(r.seq), role: r.role, content: r.content,
   steps: parseJsonColumn(r.steps, []), proposals: parseJsonColumn(r.proposals, []), citations: parseJsonColumn(r.citations, []), transcript: parseJsonColumn(r.transcript, []),
   inputTokens: num(r.input_tokens), outputTokens: num(r.output_tokens), cachedTokens: num(r.cached_tokens), costUsd: Math.round(num(r.cost_usd) * 1e6) / 1e6,
-  callIds: parseJsonColumn(r.call_ids, []), model: r.model ?? null, error: parseJsonColumn(r.error, null), createdAt: r.created_at, context: parseJsonColumn(r.context, null), runId: r.run_id ?? null, location: parseJsonColumn(r.location, null),
+  callIds: parseJsonColumn(r.call_ids, []), model: r.model ?? null, error: parseJsonColumn(r.error, null), createdAt: r.created_at, context: parseJsonColumn(r.context, null), runId: r.run_id ?? null, location: parseJsonColumn(r.location, null), persona: r.persona ?? null,
 })
 /** TES-539: the sort keys of the conversation list (the paging contract; default the last activity, newest first). */
 export const CONVERSATION_SORTS = ['updated', 'created', 'messages', 'tokens', 'cost'] as const
@@ -122,12 +127,21 @@ export class ConversationStore {
   constructor(db: DatabaseSync) { this.db = db }
 
   /** TES-781: projectId null starts a conversation of the instance scope (dataset ''). */
-  create(c: { projectId: string | null; userId: string; dataset: string; title: string; documentId?: string | null; agentId?: string | null }): Conversation {
+  create(c: { projectId: string | null; userId: string; dataset: string; title: string; documentId?: string | null; agentId?: string | null; persona?: string | null }): Conversation {
     const now = nowIso()
     const id = `conv_${randomUUID().replace(/-/g, '').slice(0, 20)}`
-    this.db.prepare('INSERT INTO ai_threads (id, project_id, user_id, agent_id, dataset, title, document_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, c.projectId, c.userId, c.agentId ?? null, c.dataset, c.title.slice(0, 200), c.documentId ?? null, now, now)
+    this.db.prepare('INSERT INTO ai_threads (id, project_id, user_id, agent_id, dataset, title, document_id, persona, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, c.projectId, c.userId, c.agentId ?? null, c.dataset, c.title.slice(0, 200), c.documentId ?? null, c.persona ?? null, now, now)
     return this.get(id)!
+  }
+  /** TES-777: the persona of a conversation from its next message on. */
+  setPersona(id: string, persona: string) { this.db.prepare('UPDATE ai_threads SET persona = ? WHERE id = ?').run(persona, id) }
+  /** TES-777: the persona of the person's latest conversation in a scope (a project, or null for outside projects): their default for a new one. */
+  lastPersona(userId: string, projectId: string | null): string | null {
+    const r = (projectId === null
+      ? this.db.prepare('SELECT persona FROM ai_threads WHERE user_id = ? AND project_id IS NULL AND persona IS NOT NULL ORDER BY updated_at DESC, id DESC LIMIT 1').get(userId)
+      : this.db.prepare('SELECT persona FROM ai_threads WHERE user_id = ? AND project_id = ? AND persona IS NOT NULL ORDER BY updated_at DESC, id DESC LIMIT 1').get(userId, projectId)) as Row | undefined
+    return r?.persona ?? null
   }
   get(id: string): Conversation | null {
     const r = this.db.prepare('SELECT * FROM ai_threads WHERE id = ?').get(id) as Row | undefined
@@ -185,11 +199,11 @@ export class ConversationStore {
     const now = nowIso()
     const id = m.id ?? `msg_${randomUUID().replace(/-/g, '').slice(0, 20)}`
     const seq = num((this.db.prepare('SELECT MAX(seq) AS s FROM ai_messages WHERE conversation_id = ?').get(m.conversationId) as Row | undefined)?.s) + 1
-    this.db.prepare(`INSERT INTO ai_messages (id, conversation_id, seq, role, content, steps, proposals, citations, transcript, input_tokens, output_tokens, cached_tokens, cost_usd, call_ids, model, error, context, run_id, location, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, m.conversationId, seq, m.role, m.content,
+    this.db.prepare(`INSERT INTO ai_messages (id, conversation_id, seq, role, content, steps, proposals, citations, transcript, input_tokens, output_tokens, cached_tokens, cost_usd, call_ids, model, error, context, run_id, location, persona, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, m.conversationId, seq, m.role, m.content,
       m.steps.length ? JSON.stringify(m.steps) : null, m.proposals.length ? JSON.stringify(m.proposals) : null, m.citations.length ? JSON.stringify(m.citations) : null,
       m.transcript.length ? JSON.stringify(m.transcript) : null, m.inputTokens, m.outputTokens, m.cachedTokens, m.costUsd,
-      m.callIds.length ? JSON.stringify(m.callIds) : null, m.model, m.error ? JSON.stringify(m.error) : null, m.context ? JSON.stringify(m.context) : null, m.runId ?? null, m.location ? JSON.stringify(m.location) : null, now)
+      m.callIds.length ? JSON.stringify(m.callIds) : null, m.model, m.error ? JSON.stringify(m.error) : null, m.context ? JSON.stringify(m.context) : null, m.runId ?? null, m.location ? JSON.stringify(m.location) : null, m.persona ?? null, now)
     this.db.prepare(`UPDATE ai_threads SET message_count = message_count + 1, input_tokens = input_tokens + ?, output_tokens = output_tokens + ?,
       cached_tokens = cached_tokens + ?, cost_usd = cost_usd + ?, model = COALESCE(?, model), updated_at = ? WHERE id = ?`)
       .run(m.inputTokens, m.outputTokens, m.cachedTokens, m.costUsd, m.model, now, m.conversationId)

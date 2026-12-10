@@ -71,6 +71,8 @@ export interface LoopInput<E> {
   requireApproval?: string[]
   signal?: AbortSignal
   cacheKey?: string
+  /** TES-777: the reasoning effort of every model call (the assistant's persona). */
+  effort?: 'low' | 'medium' | 'high'
   /** Before every model call: throws when the budget is spent (the caller logs the refusal). */
   checkBudget(messages: ChatMessage[]): void
   /** Writes the AI log row of a model call; returns its id. */
@@ -157,7 +159,7 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
     let result: ChatResult | undefined
     let text = ''
     try {
-      for await (const ev of i.provider.chat!({ system: i.system, messages, tools: defs, maxTokens: i.limits.maxOutputTokens, signal: i.signal, cacheKey: i.cacheKey })) {
+      for await (const ev of i.provider.chat!({ system: i.system, messages, tools: defs, maxTokens: i.limits.maxOutputTokens, signal: i.signal, cacheKey: i.cacheKey, ...(i.effort ? { effort: i.effort } : {}) })) {
         if (ev.type === 'text') { text += ev.text; yield { type: 'text', text: ev.text } }
         else if (ev.type === 'done') result = ev.result
       }

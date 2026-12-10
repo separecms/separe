@@ -19,7 +19,13 @@ export interface AssistantStatus {
   canAudit: boolean
   reason?: { code: string; message: string; hint?: string }
   limits: { stepsPerTurn: number; messageChars: number; messagesPerMinute: number }
+  /** TES-777: the personas that are on here (the picker), the default of the place and this person's (their last choice, else the default). */
+  personas?: PersonaOption[]
+  defaultPersona?: string
+  persona?: string
 }
+/** TES-777: a persona the person picks in the chat (how the assistant answers; never what it may do). */
+export interface PersonaOption { id: string; name: string; description: string; icon: string | null; effort: 'low' | 'medium' | 'high' | null; starters: string[]; source: string }
 export interface Totals { inputTokens: number; outputTokens: number; cachedTokens: number; costUsd: number }
 /** One tool call of an answer. 2026-11-24: `title` is the tool's; a call that changes something waits for your click
  *  (status "held", `held` is its card); a load_tools step records the toolsets loaded after it. */
@@ -86,6 +92,8 @@ export interface Conversation extends Totals {
   createdAt: string; updatedAt: string; user?: { id: string; email: string; name: string }
   /** 0.43 (TES-378): the summary of the oldest turns (text only when one conversation is read). */
   summary?: { throughSeq: number; at: string; text?: string } | null
+  /** TES-777: the persona the person picked for it (null: it follows the default). */
+  persona?: string | null
 }
 export interface Message extends Totals {
   id: string; seq: number; role: 'user' | 'assistant'; content: string; steps: Step[]; proposals: Proposal[]; citations: Citation[]
@@ -94,11 +102,13 @@ export interface Message extends Totals {
   /** TES-551: the run of the assistant agent that answered (GET /v1/projects/:pid/ai/runs/:id has its steps). */
   runId?: string | null
   runSummary?: RunSummary | null
+  /** TES-777: the persona the person's message was sent with. */
+  persona?: string | null
 }
 /** TES-551 (W-G2): a run in one line (counts only), with the done event and each stored answer. */
 export interface RunSummary { status: string; modelCalls: number; toolCalls: number; failed: number; ms: number | null }
 export type AssistantEvent =
-  | { type: 'conversation'; id: string; title: string; created: boolean }
+  | { type: 'conversation'; id: string; title: string; created: boolean; /** TES-777 */ persona?: { id: string; name: string } }
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string; name: string; title?: string; args: string; status: Step['status']; summary?: string }
   | { type: 'call'; stepId: string; call: HeldCall }
@@ -187,7 +197,7 @@ export const assistantApi = (scope: AssistantScope) => ({
 })
 
 /** Sends one message and calls `onEvent` for each streamed event. Resolves when the stream ends. */
-export async function streamTurn(scope: AssistantScope, body: { message: string; conversationId?: string | null; documentId?: string | null; /** TES-776: where the person is */ location?: AssistantLocation; /** 2026-11-24: continue after this decided call */ continueAfter?: string }, onEvent: (e: AssistantEvent) => void, signal?: AbortSignal): Promise<void> {
+export async function streamTurn(scope: AssistantScope, body: { message: string; conversationId?: string | null; documentId?: string | null; /** TES-776: where the person is */ location?: AssistantLocation; /** 2026-11-24: continue after this decided call */ continueAfter?: string; /** TES-777: answer as this persona from this message on */ persona?: string }, onEvent: (e: AssistantEvent) => void, signal?: AbortSignal): Promise<void> {
   const path = turnPath(scope)
   let res: Response
   try {

@@ -470,7 +470,7 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
 {
   id, slug, title, description, body, level: "instance" | "organization" | "project" | "dataset" | "agent",
   scopeId, organizationId, projectId, dataset, agentId, agent?, activation: "always" | "auto" | "on_request",
-  appliesTo: { surfaces?, types?, fields?, locales? },
+  appliesTo: { surfaces?, types?, fields?, locales?, personas? },
   locked, replaces, enabled, status, origin: "person" | "code" | …, version, chars, tokensEst, createdBy,
   updatedBy, createdAt, updatedAt, state?, hiddenBy?, userId, lastUsedAt, expiresAt, expired,
   proposal: { by, byLabel, via, agent, runId, threadId, projectId, reason, at } | null
@@ -484,6 +484,7 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
 - **`slug`**: 1 to 48 lowercase letters, digits and `-`, unique in its scope. From the title when left out. It cannot change.
 - **`title`** 1 to 80 characters, **`description`** at most 500 (required for `on_request`), **`body`** Markdown, at most 8,000 characters (`on_request` 32,000).
 - **`appliesTo.surfaces`**: `assistant`, `agent_run`, `action`, `automation`, `translation`, `plugin`, `mcp`. Left out: every one but `automation`. An `auto` instruction needs `types`, `fields` or `locales`.
+- **`appliesTo.personas`**: persona ids ([Personas](#personas)): the instruction applies only while the assistant answers as one of them.
 - **`locked`**: instance and organization only. **`replaces`**: the slug of an inherited instruction. With `enabled: false` it switches that one off here.
 - **`origin`**: who saved it (`person`, `agent`, `platform`). The settings file's `ai.instructions` saves through these routes, so its instructions are edited like any other.
 - **`state`** (in lists): `active`, `replaced`, `switched_off`, `disabled` or `pending`, with `hiddenBy`.
@@ -579,7 +580,7 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
 ```
 
 - `dropped`: always-on instructions left out because the prompt was over the 24,000-character budget. `totals.alwaysChars` is the always-on size after dropping them, `totals.alwaysCharsBefore` the size before (equal when nothing was dropped).
-- `hidden`: instructions the request reaches that are not in this prompt. `reason` is `replaced`, `switched_off` (`by` names the instruction that hides it), `disabled`, `pending`, `other_surface` or `no_match` (an auto instruction whose conditions the task does not match).
+- `hidden`: instructions the request reaches that are not in this prompt. `reason` is `replaced`, `switched_off` (`by` names the instruction that hides it), `disabled`, `pending`, `other_surface`, `other_persona` (limited to personas that are not picked) or `no_match` (an auto instruction whose conditions the task does not match).
 - `surface`: `assistant` (the default), `agent_run`, `action`, `automation`, `translation`, `plugin` or `mcp`.
 - `agent`: an agent's id or slug. `agent_run` needs a custom agent (the `agents` module): its run's prompt and tools, as the runner compiles them. Without one, with a built-in agent or with `asUser`, `400 bad_request`.
 - `location` (assistant): where the person is, as a turn takes it ([The person's location](#the-persons-location)).
@@ -937,7 +938,8 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 | GET | `/v1/instance/ai/conversations/:id` | S | instance admin | One conversation, of any project or outside projects, read-only. Activity: `ai.conversation_viewed`. |
 
 - **POST `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/request`**: the proposal here is closed with `sentToTasks`. Activity: `ai.proposal_sent_to_tasks`.
-- **POST `/p/:pid/v1/ai/assistant/:dataset`**: one turn. The body is `{ message, conversationId?, documentId?, location? }`. Without `conversationId`, a new conversation starts.
+- **POST `/p/:pid/v1/ai/assistant/:dataset`**: one turn. The body is `{ message, conversationId?, documentId?, location?, persona? }`. Without `conversationId`, a new conversation starts.
+  - `persona` answers as this persona from this message on and stores it on the conversation ([Personas](#personas)). Without it: the conversation's persona, for a new conversation the person's last choice, else the default.
   - `documentId` is the document open in the editor, `location` the screen the person is on ([The person's location](#the-persons-location)). Both are optional; the Studio sends them with every message unless the person removed the context chip.
   - The answer is `text/event-stream`, with the events `conversation`, `context`, `text`, `tool`, `proposal`, `call`, `error` and `done` ([shapes](../../guides/ai-assistant.md#for-developers-the-api)).
   - `call` is a tool call held for the person's click (its card); the step's `tool` event ends with `status: "held"`.
@@ -948,6 +950,7 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
     - `402 ai_budget_exceeded`, `409 llm_not_configured`, `422 llm_chat_unavailable`;
     - `404 not_found`: someone else's or an unknown conversation;
     - `400 bad_request`, `400 invalid_location`, and `413 payload_too_large` over 8000 characters;
+    - `404 persona_not_found` and `409 persona_disabled` for a `persona` that is not here or is switched off;
     - `429 rate_limited`: 20 messages a minute per person.
   - Activity: `ai.assistant_message`, with tools, proposals and `location: { screen, label, path }` (the route without its query), never the text.
 - **GET `/p/:pid/v1/ai/assistant/conversations/:id`**: one conversation.
@@ -958,13 +961,14 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
     readOnly,
     messages: [{
       id, seq, role, content, steps, proposals, citations, inputTokens, outputTokens, cachedTokens, costUsd,
-      callIds, model, error, context, location, createdAt
+      callIds, model, error, context, location, persona, createdAt
     }]
   }
   ```
 
   - `callIds` are the message's calls in the AI log.
   - `location` is set on the person's messages sent with one: the location and the open `documentId`.
+  - `persona` is the persona the person's message was sent with; `conversation.persona` the one the person picked (`null`: it follows the default).
   - `conversation.summary` replaces messages up to `throughSeq` for the model. `context` is set on the message whose turn made a summary or left turns out: `{ kind: "summarized" | "dropped", turns, throughSeq, error? }`.
   - A proposal's `status` is `pending`, `applied`, `discarded` or `expired`, with `expiresAt`. A pending proposal past `expiresAt` reads as `expired`.
   - Other members get `404`.
@@ -973,8 +977,12 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 
   ```text
   { available, name, agentId, model?, canPropose, canAudit,
+    personas: [{ id, name, description, icon, effort, toolsets, starters, source, enabled, switchSource }],
+    defaultPersona, persona,
     limits: { stepsPerTurn, messageChars, messagesPerMinute }, reason?: { code, message, hint } }
   ```
+
+  `personas` are the personas that are on here, `defaultPersona` the default of the project, `persona` yours: your last choice, else the default.
 
   `reason.code` is `llm_not_configured`, `ai_disabled`, `ai_forbidden`, `ai_budget_exceeded`, `ai_assistant_disabled`, `llm_chat_unavailable` or `forbidden`.
 - **POST `/p/:pid/v1/ai/assistant/:dataset/calls/:id/run`**: Activity: `ai.call_approved` (`details.via: "assistant"`). The click on a held call ([guide](../../guides/ai-assistant.md#other-changes-run-or-cancel)).
@@ -1005,7 +1013,7 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
   {
     conversations: [{
       id, projectId, dataset, title, documentId, messageCount, inputTokens, outputTokens, cachedTokens,
-      costUsd, model, createdAt, updatedAt,
+      costUsd, model, persona, createdAt, updatedAt,
       summary: { throughSeq, at } | null
     }],
     page, pageSize, total, pages, sort, order
@@ -1025,7 +1033,7 @@ The same assistant on the screens outside projects (the project list, organizati
 | Method | Path | Auth | Permission | Description |
 |---|---|---|---|---|
 | GET | `/v1/ai/assistant/status` | S | signed in | Can **you** use the assistant outside projects. |
-| POST | `/v1/ai/assistant` | S | signed in | One turn, streamed: `{ message, conversationId?, location?, continueAfter? }`. |
+| POST | `/v1/ai/assistant` | S | signed in | One turn, streamed: `{ message, conversationId?, location?, continueAfter?, persona? }`. |
 | POST | `/v1/ai/assistant/calls/:id/run` | S | the person who asked, with every permission of the call | Run a held call of your conversation once: `{ conversationId }`. |
 | POST | `/v1/ai/assistant/calls/:id/cancel` | S | the person who asked | Cancel it: `{ conversationId }`. Activity: `ai.call_rejected`. |
 | GET | `/v1/ai/assistant/conversations?model=&from=&to=&q=` | S | yours | Your conversations outside projects, one [page](../http-api.md#paged-lists). |
@@ -1037,13 +1045,14 @@ The same assistant on the screens outside projects (the project list, organizati
 - **GET `/v1/ai/assistant/status`**:
 
   ```text
-  { available, scope: "instance", name, role, model?, canPropose: false, canAudit,
+  { available, scope: "instance", name, role, model?, canPropose: false, canAudit, personas, defaultPersona, persona,
     limits: { stepsPerTurn, messageChars, messagesPerMinute }, reason?: { code, message, hint } }
   ```
 
   - `role` is `instance_admin`, `organization_admin` (an administrator of some organization) or `member`. It decides the tools.
   - `reason.code` is `module_disabled` (the `ai` module is off on the server), `llm_not_configured` (no model in Server admin › AI) or `llm_chat_unavailable`.
   - `canAudit` is `true` for instance admins (`GET /v1/instance/ai/conversations`).
+  - `personas`: the built-in personas and the server's own that are on ([Personas](#personas)).
 - **POST `/v1/ai/assistant`**: the events and the checks of a project turn ([POST `/p/:pid/v1/ai/assistant/:dataset`](#ai-assistant)), without a dataset, documents or proposals. `documentId` is `400 bad_request`.
   - There is no budget outside projects. Each model call is in the AI log without a project (`projectId: null`), with feature `assistant`.
   - Activity: `ai.assistant_message` without a project, with `details.scope: "instance"`.
@@ -1057,6 +1066,42 @@ The same assistant on the screens outside projects (the project list, organizati
 - **POST `/v1/ai/assistant/calls/:id/run`**: the rules of the project route ([above](#ai-assistant)). A call of a project conversation is `404 call_not_found`.
 
 Inside a project, the project assistant does not change the server's settings: a tool call with `scope: "instance"` is `403 assistant_instance_scope`, with a hint to open the assistant in Server admin.
+
+#### Personas
+
+How the assistant answers: the built-ins `separe` (the default, always on), `short`, `detailed` and `technical`, the personas of plugins that are on, and the personas of the server, the organization and the project. Guide: [Personas](../../guides/ai-assistant.md#personas). Part of the `ai` module (`403 module_disabled` while it is off).
+
+| Method | Path | Auth | Permission | Description |
+|---|---|---|---|---|
+| GET | `/v1/instance/ai/personas` | S | instance admin | The server's personas. |
+| PATCH | `/v1/instance/ai/personas` | S | instance admin | Change them. Activity: `ai.personas_updated`. |
+| GET | `/v1/organizations/:oid/ai/personas` | S, T | who sees the organization | The organization's personas. |
+| PATCH | `/v1/organizations/:oid/ai/personas` | S, T | organization administrator | Change them. Activity: `ai.personas_updated`. |
+| GET | `/v1/projects/:pid/ai/personas` | S, T | `content:read` | The project's personas. |
+| PATCH | `/v1/projects/:pid/ai/personas` | S, T | `admin` | Change them. Activity: `ai.personas_updated`. |
+
+- **GET**:
+
+  ```text
+  {
+    level: "instance" | "organization" | "project",
+    personas: [{ id, name, description, icon, effort, toolsets, starters, source, plugin?, enabled, switchSource }],
+    default,
+    stored: { list: [persona], enabled: { "<persona>": true | false }, default: "<persona>" | null }
+  }
+  ```
+
+  - `personas`: every persona of this level, on or off, in order: built-in, plugin, server, organization, project. `source` says where it comes from, `switchSource` which level decided `enabled` (`default`, `instance`, `organization`, `project`).
+  - `default`: the default here (the most specific level that sets one that is on; else `separe`).
+  - `stored`: what this level stores.
+- **PATCH**: `{ personas?, enabled?, default?, dryRun? }`; keys left out keep their value.
+  - `personas`: this level's own, replacing the list (at most 20). Each is `{ id, name, description, icon?, effort?: "low" | "medium" | "high", toolsets?, starters? }`: an id of lowercase letters, digits and `-` that no other persona here has, up to 6 starters, toolsets from `get_project_context`.
+  - `enabled`: `{ "<persona>": true | false | null }`. A level turns off what the levels above leave on; `null` takes the level above again. An organization only turns off. `separe` cannot be switched off.
+  - `default`: a persona id or `null`.
+  - The answer is the GET shape with `changed`; with `dryRun: true` also `dryRun: true` and `preview` (what would be stored), and nothing is saved.
+  - Errors: `400 invalid_persona` (with `details.field`), `404 persona_not_found`, `409 persona_disabled` (a default that is off here).
+- A persona changes the prompt (its guidance, and the instructions with `appliesTo.personas` naming it), the effort of the model calls (Anthropic) and the toolsets loaded from the first message. It never changes access.
+- MCP: `update_settings` section `ai.personas` at scope `project`, `organization` or `instance`; `get_project_context` lists `personas: { default, list }`.
 
 #### The person's location
 

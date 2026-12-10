@@ -89,7 +89,7 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
   - `id`: one instruction. With `versions: true` its versions instead, newest first (at most 100), with their full content, for the admins of the instruction's level (`403 forbidden` otherwise).
 - **`upsert_ai_instruction`**: creates one (no `id`) or changes one (`id`). Every change is a new version. Call it with `dryRun: true` first: the save is checked, the budget included, and nothing is stored.
   - `activation`: `always`, `auto` (needs `appliesTo` types, fields or locales) or `on_request` (needs a `description` that says when it helps).
-  - `appliesTo`: `{ surfaces?, types?, fields?, locales? }`. Without `surfaces`, every surface but `automation`.
+  - `appliesTo`: `{ surfaces?, types?, fields?, locales?, personas? }`. Without `surfaces`, every surface but `automation`. `personas`: only while the assistant answers as one of these personas.
   - `locked`: instance and organization only. `replaces`: the slug of an inherited instruction; with `enabled: false` it switches that one off here.
   - `dataset` for level `dataset`, `agent` for level `agent` (`assistant` for its persona, `actions` for AI actions).
   - `restoreVersion` with `id` and nothing to change: saves that old version as a new one (the history keeps both).

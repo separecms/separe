@@ -9,6 +9,8 @@
 // 2026-11-24 (assistant tools): the assistant reaches the person's other tools too (load_tools); a call that changes
 // something waits as a card (CallCard) until the person clicks Run (it runs once, with their access) or Cancel.
 // TES-551 (M5): each finished answer (one with its server message id) has thumbs up / down (AnswerFeedback).
+// TES-777: "Answer as" picks the persona of the conversation (PersonaPicker): it applies from the next message, the
+// transcript marks the switch, the header names it and the empty chat shows its starters.
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { instructionKeys, runsApi, type AiRunStep } from '@/lib/instructions'
@@ -38,6 +40,7 @@ import { AssistantPill, useRunEnds } from './AssistantPill'
 import { qk } from '@/lib/queries'
 import { toastError } from '@/lib/toast'
 import { AnswerFeedback, useMyFeedback, type FeedbackValue } from '@/components/ai/AnswerFeedback'
+import { PersonaPicker } from './PersonaPicker'
 
 interface Turn {
   key: string; role: 'user' | 'assistant'; content: string; steps: Step[]; proposals: Proposal[]; citations: Citation[]
@@ -47,10 +50,12 @@ interface Turn {
   runSummary?: RunSummary | null
   /** TES-551 (M5): the stored answer (what a rating is for). */
   messageId?: string | null
+  /** TES-777: the persona the person's message was sent with. */
+  persona?: string | null
 }
 /** 2026-11-24: a message Separe sent for the person (the continuation after Run or Cancel): not shown as theirs. */
 const fromSepare = (m: Pick<Message, 'role' | 'content'>) => m.role === 'user' && m.content.startsWith('[Separe] ')
-const fromMessage = (m: Message): Turn => ({ key: m.id, role: m.role, content: m.content, steps: m.steps, proposals: m.proposals, citations: m.citations, error: m.error, usage: m.role === 'assistant' ? m : undefined, context: m.context, runId: m.runId ?? null, runSummary: m.runSummary ?? null, messageId: m.role === 'assistant' ? m.id : null })
+const fromMessage = (m: Message): Turn => ({ key: m.id, role: m.role, content: m.content, steps: m.steps, proposals: m.proposals, citations: m.citations, error: m.error, usage: m.role === 'assistant' ? m : undefined, context: m.context, runId: m.runId ?? null, runSummary: m.runSummary ?? null, messageId: m.role === 'assistant' ? m.id : null, persona: m.persona ?? null })
 
 const TOOL_LABEL: Record<string, string> = {
   get_schema: 'Read the content model', query: 'Queried content', get_documents: 'Read documents', search_documents: 'Searched documents', search_knowledge: 'Searched the knowledge base',
@@ -92,9 +97,17 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   const convId = state.conversationId
   const name = status.name
   const ratings = useMyFeedback(pid, instance ? null : convId) // ratings belong to a project's AI (Settings › AI)
+  // TES-777: the persona. `picked`: chosen here and not sent yet; `live`: what the last answer of this conversation used.
+  const personas = useMemo(() => status.personas ?? [], [status.personas])
+  const [picked, setPicked] = useState<string | null>(null)
+  const [live, setLive] = useState<string | null>(null)
 
   // The stored conversation (when one is picked and nothing is streaming into it).
   const conv = useQuery({ queryKey: assistantKeys.one(sid, convId ?? ''), queryFn: () => aapi.conversation(convId!), enabled: !!convId && !streaming, staleTime: 30_000, retry: false })
+  // A new conversation starts with the person's last choice; one without its own persona follows the default.
+  const personaId = picked ?? live ?? (convId ? conv.data?.conversation.persona ?? status.defaultPersona : status.persona) ?? 'separe'
+  const persona = personas.find((p) => p.id === personaId) ?? personas[0] ?? null
+  const personaName = (id: string | null | undefined) => personas.find((p) => p.id === id)?.name ?? id ?? ''
   const loadedFor = useRef<string | null>(null)
   useEffect(() => {
     if (!convId) { if (!streaming) { setTurns([]); setTotals(null); loadedFor.current = null } return }
@@ -129,8 +142,8 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   useEffect(() => {
     if (conv.error instanceof ApiError && conv.error.status === 404) { loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: null })) }
   }, [conv.error])
-  const newChat = () => { abort.current?.abort(); loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: null })); setTurns([]); setTotals(null); setView('chat'); setTimeout(() => textarea.current?.focus(), 0) }
-  const pick = (id: string) => { loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: id })); setView('chat') }
+  const newChat = () => { abort.current?.abort(); loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: null })); setTurns([]); setTotals(null); setPicked(null); setLive(null); setView('chat'); setTimeout(() => textarea.current?.focus(), 0) }
+  const pick = (id: string) => { loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: id })); setPicked(null); setLive(null); setView('chat') }
 
   const patchAssistant = (fn: (t: Turn) => Turn) => setTurns((ts) => ts.map((t, i) => (i === ts.length - 1 && t.role === 'assistant' ? fn(t) : t)))
 
@@ -142,12 +155,16 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
     setStreaming(true)
     const ac = new AbortController()
     abort.current = ac
-    setTurns((ts) => [...ts, ...(o.continueAfter ? [] : [{ key: `u${Date.now()}`, role: 'user' as const, content: message, steps: [], proposals: [], citations: [] }]),
+    setTurns((ts) => [...ts, ...(o.continueAfter ? [] : [{ key: `u${Date.now()}`, role: 'user' as const, content: message, steps: [], proposals: [], citations: [], persona: personaId }]),
       { key: `a${Date.now()}`, role: 'assistant', content: '', steps: [], proposals: [], citations: [], streaming: true }])
     let current = convId
     try {
-      await streamTurn(scope, { message, conversationId: convId, documentId: withContext && doc && !instance ? doc.id : null, ...(withContext ? { location: here } : {}), ...(o.continueAfter ? { continueAfter: o.continueAfter } : {}) }, (e) => {
-        if (e.type === 'conversation') { current = e.id; loadedFor.current = e.id; if (e.created) assistantStore.set((s) => ({ ...s, conversationId: e.id })) }
+      await streamTurn(scope, { message, conversationId: convId, documentId: withContext && doc && !instance ? doc.id : null, ...(withContext ? { location: here } : {}), ...(o.continueAfter ? { continueAfter: o.continueAfter } : {}), ...(picked ? { persona: picked } : {}) }, (e) => {
+        if (e.type === 'conversation') {
+          current = e.id; loadedFor.current = e.id
+          if (e.created) assistantStore.set((s) => ({ ...s, conversationId: e.id }))
+          if (e.persona) { setLive(e.persona.id); setPicked(null) } // the persona this answer uses
+        }
         else if (e.type === 'text') patchAssistant((t) => ({ ...t, content: t.content + e.text }))
         else if (e.type === 'tool') patchAssistant((t) => {
           const exists = t.steps.some((s) => s.id === e.id)
@@ -171,6 +188,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
       setStreaming(false)
       abort.current = null
       qc.invalidateQueries({ queryKey: assistantKeys.list(sid) })
+      qc.invalidateQueries({ queryKey: ['assistant-status', sid] }) // TES-777: the person's last persona is their next default
       if (current) qc.invalidateQueries({ queryKey: assistantKeys.one(sid, current) })
       setTimeout(() => textarea.current?.focus(), 0)
     }
@@ -293,6 +311,10 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
               <span className="truncate">{view === 'list' ? 'Conversations' : name}</span>
               {/* TES-781: which assistant this is: the server's (outside projects) or this project's. */}
               <Badge variant="outline" className="h-4 shrink-0 px-1 text-[10px] font-normal" data-testid="assistant-scope" data-scope={scope.kind} title={instance ? 'Outside projects: help with this server, your organizations and Separe' : 'In this project: its content and settings'}>{instance ? 'Server' : 'Project'}</Badge>
+              {/* TES-777: the persona it answers as, when there is a choice. */}
+              {view === 'chat' && status.available && persona && personas.length > 1 && (
+                <Badge variant="secondary" className="h-4 min-w-0 shrink px-1 text-[10px] font-normal" data-testid="assistant-persona" data-persona={persona.id} title={`Answers as ${persona.name}: ${persona.description}`}><span className="truncate">{persona.name}</span></Badge>
+              )}
             </SheetTitle>
             <SheetDescription className={cn('truncate text-xs', view === 'chat' && title ? '' : 'sr-only')}>{view === 'chat' && title ? title : instance ? `Chat with ${name}, the AI assistant of this server. It acts with your access, and every change waits for your click.` : `Chat with ${name}, the AI assistant. It acts with your access and proposes changes for you to apply.`}</SheetDescription>
           </div>
@@ -319,19 +341,27 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
               {convId && conv.isLoading && !turns.length ? <div className="space-y-3" aria-label="Loading the conversation"><Skeleton className="ml-auto h-9 w-2/3" /><Skeleton className="h-20 w-full" /></div>
                 : convId && conv.error && !turns.length ? <Alert variant="destructive"><AlertCircle /><AlertTitle>Could not load the conversation</AlertTitle><AlertDescription>{describeError(conv.error).title}</AlertDescription></Alert>
                 : !turns.length ? (instance
-                  ? <Welcome name={name} ideas={INSTANCE_IDEAS[status.role ?? 'member']} text="It answers from the Separe documentation and works with your access. Every change waits for your click on Run." onPick={(s) => void send(s)} />
-                  : <Welcome name={name} ideas={projectIdeas(status.canPropose, !!doc && withContext)} text="It works with your access and shows every step. Edits come as diffs to apply; other changes wait for your click on Run." onPick={(s) => void send(s)}
+                  ? <Welcome name={name} ideas={persona?.starters.length ? persona.starters : INSTANCE_IDEAS[status.role ?? 'member']} text="It answers from the Separe documentation and works with your access. Every change waits for your click on Run." onPick={(s) => void send(s)} />
+                  : <Welcome name={name} ideas={persona?.starters.length ? persona.starters : projectIdeas(status.canPropose, !!doc && withContext)} text="It works with your access and shows every step. Edits come as diffs to apply; other changes wait for your click on Run." onPick={(s) => void send(s)}
                       note={me?.user.isInstanceAdmin ? <>For server settings, open the assistant in <Link to="/instance" className="text-brand underline-offset-2 hover:underline">Server admin</Link>.</> : null} />)
                 : (
                   <ol className="space-y-4">
-                    {turns.map((t) => (
-                      <li key={t.key} className={cn('min-w-0', t.role === 'user' && 'flex justify-end')}>
+                    {turns.map((t, i) => {
+                      // TES-777: where the person switched the persona (their message carries the one it was sent with).
+                      const before = t.role === 'user' && t.persona ? turns.slice(0, i).reverse().find((x) => x.role === 'user' && x.persona)?.persona : undefined
+                      return (
+                      <li key={t.key} className={cn('min-w-0', t.role === 'user' && 'flex flex-col items-end gap-2')}>
+                        {before && before !== t.persona && (
+                          <div className="flex w-full items-center gap-2 text-[11px] text-muted-foreground" role="note" data-testid="assistant-persona-switch" data-persona={t.persona}>
+                            <span className="h-px flex-1 bg-border" aria-hidden /><span className="shrink-0">Now answering as {personaName(t.persona)}</span><span className="h-px flex-1 bg-border" aria-hidden />
+                          </div>
+                        )}
                         {t.role === 'user'
                           ? <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3 py-2 text-sm whitespace-pre-wrap text-primary-foreground" data-testid="assistant-user-message">{t.content}</div>
                           : <AssistantTurn turn={t} pid={pid} ds={ds} busy={busy} pathOf={pathOf} onDecide={decide} onRequest={request} onCall={decideCall} secrets={secrets}
                               rated={t.messageId ? ratings.byMessage.get(t.messageId) ?? null : null} onRated={(v) => t.messageId && ratings.set(t.messageId, v)} />}
                       </li>
-                    ))}
+                    )})}
                   </ol>
                 )}
             </div>
@@ -356,6 +386,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
                   : <Button type="submit" size="icon-sm" className="absolute right-2 bottom-2" aria-label="Send" disabled={!input.trim()} data-testid="assistant-send"><ArrowUp /></Button>}
               </div>
               <div className="mt-1.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+                {persona && <PersonaPicker personas={personas} value={persona.id} onChange={(id) => setPicked(id === (live ?? conv.data?.conversation.persona ?? null) ? null : id)} disabled={streaming} />}
                 <span className="truncate">{instance ? 'Nothing changes until you run it.' : status.canPropose ? 'Nothing changes until you apply or run it.' : 'Read-only: you cannot write in this dataset.'}</span>
                 {totals && (totals.inputTokens + totals.outputTokens > 0) && <span className="ml-auto shrink-0 tabular-nums" data-testid="assistant-totals" title="Tokens and cost of this conversation">{totalsLabel(totals)}</span>}
               </div>

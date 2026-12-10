@@ -177,6 +177,10 @@ The catalog of on-request instructions is listed where a model can read them: th
 
 Without `surfaces`, an instruction reaches every surface except `automation`. Tone rules distort labels and extracted data, so `ai.classify` and `ai.extract` only get instructions that list `automation` themselves.
 
+### Personas
+
+`appliesTo.personas` limits an instruction to the assistant while it answers as one of these [personas](ai-assistant.md#personas), for example `{ "personas": ["seo-writer"] }`. In the editor: **Personas**, under **Where**. On other surfaces, and while another persona is picked, the instruction is left out.
+
 ## Lock, replace and switch off
 
 Instructions add up. A project gets its server's and its organization's instructions next to its own. Three fields change that:
@@ -392,7 +396,7 @@ In the Studio, project admins open **Settings › AI › Instructions** and clic
 1. Pick the **Surface**, the **Dataset**, an **Open document** (the assistant) and, to see a member's view, **Preview as**. For **Agent runs**, pick the custom **Agent** instead. **Preview prompt** on a custom agent's page opens it there.
 2. Read the parts of the system prompt in order. Each names its sources (the level, the instruction and its version); a source opens its instruction. **Cached** marks the stable parts, and *End of the cached prefix* follows them.
 3. **With the newest message** shows the context block: auto instructions, the open document and today's date.
-4. **Not in this prompt** lists what the request reaches but leaves out, and why: over the budget, replaced, switched off, off, limited to other surfaces, or not matching the task.
+4. **Not in this prompt** lists what the request reaches but leaves out, and why: over the budget, replaced, switched off, off, limited to other surfaces or other personas, or not matching the task.
 5. **Copy prompt** copies the whole system prompt.
 
 Over the API:
@@ -427,7 +431,7 @@ The answer:
 - **`asUser`**: a member's user id or email address, to see the prompt as that member gets it. An unknown account and one that is no member both answer `404 not_found`, so the preview tells nothing about accounts elsewhere.
 - **`prefixVersion`**: a hash of the cached part. It changes when something that breaks the provider's cache changes.
 - The `mcp` surface adds `mcp: { chars, initialize, skills }`: how much reaches `initialize` and the on-request instructions MCP clients see.
-- **`dropped`** lists the always-on instructions left out over the budget. `totals.alwaysCharsBefore` is the always-on size before they were left out; the Studio's budget meter then shows it in red with how many characters were left out. **`hidden`** lists the others the request reaches but leaves out, each with a `reason`: `replaced`, `switched_off`, `disabled`, `pending`, `other_surface` or `no_match`.
+- **`dropped`** lists the always-on instructions left out over the budget. `totals.alwaysCharsBefore` is the always-on size before they were left out; the Studio's budget meter then shows it in red with how many characters were left out. **`hidden`** lists the others the request reaches but leaves out, each with a `reason`: `replaced`, `switched_off`, `disabled`, `pending`, `other_surface`, `other_persona` or `no_match`.
 
 The preview needs `admin` in the project. Agents call `preview_ai_prompt`.
 

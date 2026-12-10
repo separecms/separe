@@ -186,6 +186,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/projects\/:pid\/ai\/recipes\/:id\/install$/, "'ai.recipe_installed'"],
   [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset$/, "'ai.assistant_message'"], [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/proposals\/:id\/apply$/, "'ai.proposal_applied'"], [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/proposals\/:id\/discard$/, "'ai.proposal_discarded'"],
   [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/proposals\/:id\/request$/, "'ai.proposal_sent_to_tasks'"], // TES-456
+  [/^PATCH \/v1\/(instance|organizations\/:oid|projects\/:pid)\/ai\/personas$/, "'ai.personas_updated'"], // TES-777
   [/^POST \/v1\/ai\/assistant$/, "'ai.assistant_message'"], [/^POST \/v1\/ai\/assistant\/calls\/:id\/run$/, "'ai.call_approved'"], [/^POST \/v1\/ai\/assistant\/calls\/:id\/cancel$/, "'ai.call_rejected'"], // TES-781
   [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/calls\/:id\/run$/, "'ai.call_approved'"], [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/calls\/:id\/cancel$/, "'ai.call_rejected'"], // 2026-11-24: assistant tools
   [/^PATCH \/v1\/instance\/modules$/, "'instance.modules'"], [/^PATCH \/v1\/organizations\/:oid\/modules$/, "'organization.modules'"], [/^PATCH \/v1\/organizations\/:oid\/plugins$/, "'organization.plugins'"],

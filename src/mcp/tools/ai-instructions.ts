@@ -42,8 +42,8 @@ function prefixOf(tc: ToolContext, lv: unknown): string {
 }
 
 const appliesTo = {
-  type: 'object', description: 'When it applies: surfaces (default every one but automation), and for auto instructions the document types, fields and locales',
-  properties: { surfaces: { type: 'array', items: { type: 'string', enum: [...SURFACES] } }, types: { type: 'array', items: { type: 'string' } }, fields: { type: 'array', items: { type: 'string' } }, locales: { type: 'array', items: { type: 'string' } } },
+  type: 'object', description: 'When it applies: surfaces (default every one but automation), for auto instructions the document types, fields and locales, and personas: only while the assistant answers as one of these personas (ids from get_project_context)',
+  properties: { surfaces: { type: 'array', items: { type: 'string', enum: [...SURFACES] } }, types: { type: 'array', items: { type: 'string' } }, fields: { type: 'array', items: { type: 'string' } }, locales: { type: 'array', items: { type: 'string' } }, personas: { type: 'array', items: { type: 'string' } } },
   additionalProperties: false,
 }
 

@@ -83,6 +83,8 @@ const OWN_ROUTE: Record<string, string> = {
   previewLinks: 'PATCH /v1/projects/<project>/preview-links/settings { "defaultExpiryDays"?: 1–365, "maxExpiryDays"?: 1–365, "releases"?: true | false, "retentionDays"?: 1–365, "dryRun": true } (null takes the default again; MCP update_settings { section: "previewLinks" }); needs the preview_links module',
   // TES-725: the project dashboard's definition (admins, a dry run, an activity entry, every widget and its settings checked).
   dashboard: 'PUT /v1/dashboards/project/<project>/definition { "sections": [{ "title"?: "…", "widgets": [{ "widget": "recently-edited", "width": 6 }] }], "dryRun": true } replaces the dashboard; DELETE …/definition returns to the default (MCP update_settings { section: "dashboard" })',
+  // TES-777: the assistant's personas (admins, a dry run, an activity entry, every persona checked).
+  personas: 'PATCH /v1/projects/<project>/ai/personas { "personas"?: [{ "id": "seo-writer", "name": "SEO writer", "description": "…" }], "enabled"?: { "short": false }, "default"?: "seo-writer", "dryRun": true } (MCP update_settings { section: "ai.personas" })',
   sites: 'PUT /v1/projects/<project>/sites { "sites": [{ "id": "main", "name": "Main site", "url": "https://example.com" }], "dryRun": true } (the whole list; "force": true removes a site that is in use; MCP update_settings { section: "sites" })',
 }
 

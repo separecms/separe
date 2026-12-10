@@ -16,6 +16,7 @@ import { ago, fullDate } from '@/lib/time'
 import { changedLines, diffLines } from '@/lib/diff'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
 import { proposalsApi } from '@/lib/ai-memory'
+import { usePersonas } from '@/lib/personas'
 import { RunEvalsDialog } from '@/components/ai/evals/RunEvalsDialog'
 import {
   ACTIVATION_HINT, ACTIVATION_LABEL, LEVEL_LABEL, MAX_BODY, MAX_DESCRIPTION, MAX_ON_REQUEST_BODY, MAX_TITLE, SLUG_RE, SURFACE_LABEL, SURFACE_OPTIONS,
@@ -269,6 +270,9 @@ function Editor({ scope, target, viewOnly, project, related, levelOfScope, onDir
     return [...seen.values()]
   }, [related, level, prev?.id])
   const fieldOptions = project ? project.fieldsFor(d.types) : []
+  // TES-777: the personas of this scope (every level's own, on or off), for appliesTo.personas.
+  const personas = usePersonas(scope, !viewOnly || d.personas.length > 0)
+  const personaOptions: PickOption[] = useMemo(() => (personas.data?.personas ?? []).map((p) => ({ value: p.id, label: p.name })), [personas.data])
   const lockable = level === 'instance' || level === 'organization'
   const ro = viewOnly
   const rendered = renderedChars(d.title || 'Title', d.body)
@@ -373,6 +377,11 @@ function Editor({ scope, target, viewOnly, project, related, levelOfScope, onDir
                 ))}
               </div>
             )}
+          </Field>
+
+          <Field label="Personas" htmlFor={id('personas')} hint="Only while the assistant answers as one of these personas. Leave it empty for every persona.">
+            <MultiPicker id={id('personas')} label="Personas" values={d.personas} options={personaOptions} free={!personas.data} onChange={(v) => set('personas', v)} placeholder="Add a persona" disabled={ro}
+              invalid={personas.data ? d.personas.filter((x) => !personaOptions.some((o) => o.value === x)) : undefined} />
           </Field>
 
           <div className="grid gap-4 rounded-xl border p-4">

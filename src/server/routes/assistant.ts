@@ -1,6 +1,6 @@
 // 0.37 (A1, TES-373): the AI assistant (Studio side panel) and its conversations.
 //
-//   GET    /p/:pid/:ver/ai/assistant/status                    can the caller use it here (name, reason, canPropose, limits)
+//   GET    /p/:pid/:ver/ai/assistant/status                    can the caller use it here (name, reason, canPropose, limits, TES-777 personas)
 //   POST   /p/:pid/:ver/ai/assistant/:dataset                  one turn, streamed as SSE (conversation, context, text, tool, proposal, call, done, error); { continueAfter } continues after a decided call;
 //                                                               { location } says where the person is in the Studio (TES-776)
 //   POST   /p/:pid/:ver/ai/assistant/:dataset/proposals/:id/apply|discard   a proposal of the caller's conversation
@@ -14,7 +14,7 @@
 //
 // TES-781: the same assistant outside every project (the instance scope), for the person signed in:
 //
-//   GET    /v1/ai/assistant/status                             can the caller use it outside projects (name, role, reason, limits)
+//   GET    /v1/ai/assistant/status                             can the caller use it outside projects (name, role, reason, limits, personas)
 //   POST   /v1/ai/assistant                                    one turn, streamed as SSE (the same events and body, without documentId)
 //   POST   /v1/ai/assistant/calls/:id/run|cancel               a held tool call of the caller's instance conversation
 //   GET    /v1/ai/assistant/conversations                      the caller's instance conversations
@@ -33,6 +33,7 @@ import { CONVERSATION_SORTS, type Conversation } from '../../ai/assistant/store.
 import { parseLocation } from '../../ai/assistant/location.ts'
 import { readPaging, pageInfo, refuseOffsetPaging } from '../../lib/paging.ts' // TES-539
 import { builtinAgent } from '../../ai/agents.ts' // TES-551
+import { instancePersonas, personaRow, personasAt, pickPersona, type PersonaView } from '../../ai/personas.ts' // TES-777
 import { checkApiVersion, type Env, type Http, type Helpers } from './shared.ts'
 import { sseFrame } from '../sse.ts'
 
@@ -83,12 +84,22 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     return { conversation: row(cv, true, true), readOnly: !own, messages: messagesOf(cv.id) }
   }
 
+  /**
+   * TES-777: what the chat's picker shows: the personas that are on here, the default of the place and this person's
+   * (their last choice, else the default): a new conversation starts with it.
+   */
+  const personasOf = (view: PersonaView, userId: string | null, projectId: string | null) => ({
+    personas: view.personas.filter((p) => p.enabled).map(personaRow),
+    defaultPersona: view.default,
+    persona: pickPersona(view, { last: userId ? svc.store.lastPersona(userId, projectId) : null }).id,
+  })
+
   // ---------------------------------------------------------------------------------------------- status (TES-551: the prompt is POST /v1/projects/:pid/ai/prompt/preview)
   http.get('/p/:pid/:ver/ai/assistant/status', (c) => {
     const a = projectAccess(c)
     const ctx = ctxOf(c, a, c.req.query('dataset'))
     const agent = builtinAgent(app, a.projectId, 'assistant') // TES-551: the assistant agent
-    const base = { name: agent.name, agentId: agent.id, canPropose: can(a, 'content:write', ctx.ds.name), canAudit: can(a, 'admin'), limits: { stepsPerTurn: MAX_STEPS, messageChars: MAX_MESSAGE_CHARS, messagesPerMinute: svc.rateLimit } }
+    const base = { name: agent.name, agentId: agent.id, ...personasOf(personasAt(app, { projectId: a.projectId }), a.principal.kind === 'user' ? a.principal.user.id : null, a.projectId), canPropose: can(a, 'content:write', ctx.ds.name), canAudit: can(a, 'admin'), limits: { stepsPerTurn: MAX_STEPS, messageChars: MAX_MESSAGE_CHARS, messagesPerMinute: svc.rateLimit } }
     c.header('Cache-Control', 'private, no-store')
     const st = assistantStatus(app, a)
     return c.json(st.available ? { available: true, ...base, model: st.model } : { available: false, ...base, reason: st.reason })
@@ -141,14 +152,15 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
   /** The body of a turn, checked (both scopes; the instance scope has no open document). */
   const turnBody = async (c: Context<Env>, documents: boolean): Promise<Omit<TurnRequest, 'signal'>> => {
     const b = await h.body(c).catch(() => null)
-    if (!b || typeof b !== 'object') throw new SepareError(400, 'bad_request', `Send a JSON body { message, conversationId?, ${documents ? 'documentId?, ' : ''}location? }`)
+    if (!b || typeof b !== 'object') throw new SepareError(400, 'bad_request', `Send a JSON body { message, conversationId?, ${documents ? 'documentId?, ' : ''}location?, persona? }`)
     if (b.conversationId !== undefined && b.conversationId !== null && typeof b.conversationId !== 'string') throw new SepareError(400, 'bad_request', 'conversationId must be a string')
     if (b.documentId !== undefined && b.documentId !== null && (!documents || typeof b.documentId !== 'string')) {
       throw new SepareError(400, 'bad_request', documents ? 'documentId must be a string' : 'documentId belongs to a project\'s assistant', { hint: documents ? undefined : 'POST /p/<project>/v1/ai/assistant/<dataset> asks with an open document' })
     }
     if (b.continueAfter !== undefined && b.continueAfter !== null && typeof b.continueAfter !== 'string') throw new SepareError(400, 'bad_request', 'continueAfter must be a call id')
     const location = parseLocation(b.location) // TES-776: 400 invalid_location for a wrong shape, unknown keys or over a cap
-    return { conversationId: b.conversationId ?? null, message: typeof b.message === 'string' ? b.message : '', documentId: b.documentId ?? null, location,
+    if (b.persona !== undefined && b.persona !== null && typeof b.persona !== 'string') throw new SepareError(400, 'bad_request', 'persona must be a persona id', { hint: 'GET …/ai/assistant/status lists the personas' })
+    return { conversationId: b.conversationId ?? null, message: typeof b.message === 'string' ? b.message : '', documentId: b.documentId ?? null, location, persona: b.persona || null,
       continueAfter: typeof b.continueAfter === 'string' ? b.continueAfter : null, requestId: c.get('requestId') ?? null }
   }
   /** A turn as SSE: the checks (access, AI gate, rate limit, conversation) run before the first event, so their errors are plain JSON. */
@@ -264,7 +276,7 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     if (p.kind === 'anonymous') throw unauthorized()
     const st = instanceStatus(app, p)
     c.header('Cache-Control', 'private, no-store')
-    return c.json({ ...st, canPropose: false, canAudit: isSuperadmin(p), limits: { stepsPerTurn: MAX_STEPS, messageChars: MAX_MESSAGE_CHARS, messagesPerMinute: svc.rateLimit } })
+    return c.json({ ...st, ...personasOf(instancePersonas(app), p.kind === 'user' ? p.user.id : null, null), canPropose: false, canAudit: isSuperadmin(p), limits: { stepsPerTurn: MAX_STEPS, messageChars: MAX_MESSAGE_CHARS, messagesPerMinute: svc.rateLimit } })
   })
   http.get('/v1/ai/assistant/conversations', (c) => {
     const p = personAt(c)

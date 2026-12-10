@@ -104,8 +104,8 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   // admins); Agents has the built-in assistant and actions and the custom agents (the agents module), each custom agent
   // with its eval cases and eval runs; Activity has the usage (admin or analytics:read) on top of one list of runs (own
   // runs, all for admins), calls (admin or activity:read) and conversations (admin).
-  { id: 'ai', label: 'AI', icon: Sparkles, group: 'Project', module: 'ai', hint: 'Who may use AI, instructions, the assistant, the actions and custom agents with their evals, knowledge sources, and the activity: usage, runs, calls and conversations',
-    tabs: [{ id: 'settings', label: 'Settings' }, { id: 'instructions', label: 'Instructions' }, { id: 'agents', label: 'Agents' }, { id: 'activity', label: 'Activity' }] },
+  { id: 'ai', label: 'AI', icon: Sparkles, group: 'Project', module: 'ai', hint: 'Who may use AI, instructions, the assistant\'s personas, the assistant, the actions and custom agents with their evals, knowledge sources, and the activity: usage, runs, calls and conversations',
+    tabs: [{ id: 'settings', label: 'Settings' }, { id: 'instructions', label: 'Instructions' }, { id: 'personas', label: 'Personas' }, { id: 'agents', label: 'Agents' }, { id: 'activity', label: 'Activity' }] },
   { id: 'members', label: 'Members', icon: Users, group: 'Access', hint: 'People with access and their roles',
     // TES-483: profiles of the members (the profiles module); every member sees the tab and edits their own.
     tabs: [{ id: 'members', label: 'Members' }, { id: 'roles', label: 'Roles' }, { id: 'profiles', label: 'Profiles', module: 'profiles' }] },

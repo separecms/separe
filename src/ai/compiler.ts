@@ -9,6 +9,7 @@
 //     inherited  always-on instructions: instance → organization → project → dataset                     stable
 //     catalog    on-request instructions: slug, title and description (bodies via read_instruction)      stable
 //     model      the content model summary (the assistant)                                               stable
+//     persona    how the assistant answers: the picked persona's guidance (TES-777; none for Separe)     stable
 //     user       the person's own preferences (M4; only on the surfaces a person drives)                  session
 //   context (the newest user message, not the system prompt, so a new document does not break the cache)
 //     auto       auto instructions that match the document type, field or locale, and named ones
@@ -30,12 +31,13 @@ import { instructionBySlug, resolveInstructions, type ResolveTask } from './inst
 import { instanceRows, projectRows } from './instructions/service.ts'
 import { wrapData } from './assistant/prompt.ts'
 import { locationText, type AssistantLocation } from './assistant/location.ts'
+import { personaText, type Persona } from './personas.ts'
 import { noteUse, userPreferences } from './memory.ts' // TES-551 (M4): the user segment, lastUsedAt
 
-export type SegmentId = 'platform' | 'locked' | 'agent' | 'inherited' | 'catalog' | 'model' | 'user'
+export type SegmentId = 'platform' | 'locked' | 'agent' | 'inherited' | 'catalog' | 'model' | 'persona' | 'user'
 export type ContextId = 'auto' | 'location' | 'document' | 'now'
 export interface PromptSource {
-  level: 'platform' | 'plugin' | InstructionLevel | 'schema' | 'location' | 'document' | 'clock'
+  level: 'platform' | 'plugin' | InstructionLevel | 'schema' | 'location' | 'document' | 'clock' | 'persona'
   id?: string | null; slug?: string; title?: string; version?: number | string | null; locked?: boolean
 }
 export interface PromptSegment { id: SegmentId; title: string; text: string; cache: 'stable' | 'session'; chars: number; tokensEst: number; sources: PromptSource[] }
@@ -95,6 +97,8 @@ export interface CompileInput {
    * Only surfaces a person drives pass it (the assistant, AI actions, MCP for a person's credential); null: none.
    */
   user?: string | null
+  /** TES-777: the assistant's persona: its guidance becomes the `persona` segment, and instructions with appliesTo.personas follow it. */
+  persona?: Persona | null
 }
 
 const LEVEL_NAMES: Record<string, string> = { instance: 'server', organization: 'organization', project: 'project', dataset: 'dataset', agent: 'agent' }
@@ -121,7 +125,7 @@ export function compile(i: CompileInput): CompiledPrompt {
   let alwaysCharsBefore = 0
   if (i.instructions !== 'none') {
     const rows = i.project ? projectRows(i.app, i.project.id) : instanceRows(i.app)
-    const r = resolveInstructions(rows, { projectId: i.project?.id ?? '', organizationId: i.project?.organizationId ?? null, dataset: i.dataset, agentId: i.agent?.id ?? null }, i.surface, i.task ?? {})
+    const r = resolveInstructions(rows, { projectId: i.project?.id ?? '', organizationId: i.project?.organizationId ?? null, dataset: i.dataset, agentId: i.agent?.id ?? null }, i.surface, { ...i.task, ...(i.persona ? { persona: i.persona.id } : {}) })
     warnings.push(...r.warnings)
     hidden = r.hidden.map((h) => ({ ...sourceOf(h.instruction), reason: h.reason, ...(h.by ? { by: h.by } : {}) }))
     // The budget rule: higher levels and locked instructions first; the most specific always-on rows that no longer fit go.
@@ -150,6 +154,8 @@ export function compile(i: CompileInput): CompiledPrompt {
     if (task.length) context.push(measure({ id: 'auto', title: 'For this task', text: block(TASK_HEADING, task), sources: task.map(sourceOf) }))
   }
   if (i.model) segments.push(measure({ id: 'model', title: 'Content model', text: i.model.text, cache: 'stable', sources: [{ level: 'schema', id: i.project?.id ?? null, version: i.model.version }] }))
+  const persona = i.persona ? personaText(i.persona) : ''
+  if (persona) segments.push(measure({ id: 'persona', title: `Persona: ${i.persona!.name}`, text: persona, cache: 'stable', sources: [{ level: 'persona', id: i.persona!.id, title: i.persona!.name }] }))
   // TES-551 (M4): the person's preferences, last and session-cached (another person's prompt shares everything before it).
   const prefs = i.user && i.instructions !== 'none' ? userPreferences(i.app, i.user, i.surface) : []
   if (prefs.length) segments.push(measure({ id: 'user', title: 'Your preferences', text: block(USER_HEADING, prefs), cache: 'session', sources: prefs.map(sourceOf) }))

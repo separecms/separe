@@ -15,11 +15,11 @@ export interface ResolveScope {
   /** The agent whose instructions apply (null: none). */
   agentId: string | null
 }
-/** The task: the document type, the field (or fields) it writes, the locale. */
-export interface ResolveTask { type?: string | null; field?: string | null; fields?: string[]; locale?: string | null }
+/** The task: the document type, the field (or fields) it writes, the locale; TES-777: the assistant's persona. */
+export interface ResolveTask { type?: string | null; field?: string | null; fields?: string[]; locale?: string | null; persona?: string | null }
 
-/** TES-551 (M4): expired: past its expiresAt. */
-export type HiddenReason = 'replaced' | 'switched_off' | 'disabled' | 'other_surface' | 'no_match' | 'pending' | 'expired'
+/** TES-551 (M4): expired: past its expiresAt. TES-777: other_persona: limited to personas that are not picked. */
+export type HiddenReason = 'replaced' | 'switched_off' | 'disabled' | 'other_surface' | 'other_persona' | 'no_match' | 'pending' | 'expired'
 export interface Resolved {
   locked: Instruction[]
   /** always, not locked, not agent: instance → organization → project → dataset. */
@@ -93,6 +93,7 @@ export function resolveInstructions(rows: Instruction[], scope: ResolveScope, su
   const out: Resolved = { locked: [], inherited: [], agent: [], auto: [], catalog: [], hidden, warnings }
   for (const i of kept) {
     if (!reachesSurface(i, surface)) { out.hidden.push({ instruction: i, reason: 'other_surface' }); continue }
+    if (i.appliesTo.personas?.length && !(task.persona && i.appliesTo.personas.includes(task.persona))) { out.hidden.push({ instruction: i, reason: 'other_persona' }); continue }
     if (i.activation === 'on_request') out.catalog.push(i)
     else if (i.activation === 'auto') { if (matchesTask(i, task)) out.auto.push(i); else out.hidden.push({ instruction: i, reason: 'no_match' }) }
     else if (i.locked) out.locked.push(i)
