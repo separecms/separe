@@ -1,6 +1,6 @@
 Summary:
 - Evals test the assistant too, with new checks for proposals, calls that wait for a person and citations.
-- A dry run that waits for your click says "Dry run" on its card.
+- The assistant offers a Run card only for calls the person may make, and a waiting dry run says so on its card.
 
 ### Added
 
@@ -10,4 +10,7 @@ Summary:
 
 ### Fixed
 
+- **Assistant:** a call the person cannot make gets no card. A contributor who asked to publish saw a Run card that Run then refused; the step now reads "Not run: needs content:publish", and the assistant says what is missing.
 - **Assistant:** a dry run that waits for your click (for example `delete_document` with `dryRun: true`) says **Dry run** on its card, and the model reads that the change itself needs another card. The card read only "Deletes data", and the person learned from the answer alone that Run would not delete.
+- **Assistant:** a proposal card labels a nested field with the field titles down the path ("SEO › Meta description"), not the raw path segment.
+- **MCP:** `edit_document` on a linked field of a translation (translation sync) returns a `note` that the source's value replaced the change. An agent that wrote alt text into German translations was told the edits succeeded while the values were dropped.

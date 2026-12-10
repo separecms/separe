@@ -501,6 +501,11 @@ export class AssistantService {
     const hold = (c: HoldRequest) => {
       const data = (o: unknown) => wrapData(`tool:${c.tool.name}`, JSON.stringify(o))
       if (c.write && !p.canPropose) return { content: data({ error: 'read_only', message: `${c.tool.name} changes something, and this person can only read here. Explain what to change instead.` }), summary: 'Not run: read-only', isError: true }
+      // TES-769 (a real run): a contributor asked to publish, and run_document_actions with a publish action got a card
+      // that Run refuses. The permissions Run checks (decideCall) are checked here too, so no card offers what fails.
+      const dsName = typeof c.args.dataset === 'string' && c.args.dataset ? c.args.dataset : ctx.ds.name
+      const missing = callPermissions(c.tool, c.args, { destroys: c.destroys }).filter((perm) => !can(ctx.access, perm as never, dsName))
+      if (missing.length) return { content: data({ error: 'forbidden', message: `This person cannot make this call: it needs ${missing.join(', ')}. Do not offer it. Tell them what is missing and who can do it (an editor or admin), or propose a draft change instead.` }), summary: `Not run: needs ${missing.join(', ')}`, isError: true }
       const hash = argsHash(c.args)
       const again = [...held.values()].find((h) => h.tool === c.tool.name && h.hash === hash)
       if (again) return { content: data({ status: 'waiting_for_person', call: again.view.approvalId, message: 'This exact call already waits for the person. Do not repeat it.' }), summary: 'Already waiting for your click' }

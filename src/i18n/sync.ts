@@ -27,6 +27,20 @@ export function syncedFields(type: TypeDef | undefined, schema: SchemaIndex): st
   return type.fields.filter((f) => translateMode(f, schema) === 'copy' && !followers.has(f.name)).map((f) => f.name)
 }
 
+/**
+ * TES-769: the top-level fields among `paths` that a translation cannot keep: they follow its source (linked, not in
+ * `_syncUnlinked`), so a write to them is replaced by the source's value. Empty for a document that is not a translation.
+ */
+export function linkedFieldsOf(doc: Doc | undefined, type: TypeDef | undefined, schema: SchemaIndex, paths: string[]): string[] {
+  if (!doc || typeof doc._translationOf !== 'string' || baseOf(doc._id) === doc._translationOf) return []
+  const synced = syncedFields(type, schema)
+  const pairs = syncPairs(type)
+  const linked = new Set([...synced, ...synced.map((f) => pairs[f]).filter(Boolean)])
+  const unlinked = new Set(Array.isArray(doc._syncUnlinked) ? doc._syncUnlinked as string[] : [])
+  const top = [...new Set(paths.map((p) => p.split(/[.[]/)[0]))]
+  return top.filter((f) => linked.has(f) && !unlinked.has(f))
+}
+
 /** 0.44 (TES-424): array → its primary item's built-in field, which is synced (and unlinked) together with the array. */
 export function syncPairs(type: TypeDef | undefined): Record<string, string> {
   return Object.fromEntries(primaryFields(type).map((p) => [p.array, p.field]))

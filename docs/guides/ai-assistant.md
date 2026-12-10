@@ -192,6 +192,7 @@ When the assistant makes such a call, the call is **held**:
 Rules:
 
 - The assistant prefers proposals for document content: `propose_edit` and `propose_create` show you a diff first.
+- A card appears only for a call you could make yourself. When the call needs a permission you lack, for example a contributor asking to publish, there is no card; the step reads **Not run: needs content:publish**, and the assistant says what is missing and who can do it.
 - A card can be run for 30 minutes (**Run by 14:30**). After that it reads **Expired**.
 - Run checks again that you may make this call now: AI and the assistant are on for you, the tool is still yours (its module is on), every permission the call needs in the call's dataset, and the project is not read-only. A refused Run leaves the card open. The arguments are bound to the call; nothing the model says later changes them.
 - The call runs as the assistant: an AI agent acting for you. Actions that need a person signed in (`403 human_required`, such as granting instance admin rights) stay refused even after your click.
