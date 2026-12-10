@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # Roadmap
@@ -36,9 +36,15 @@ The SEO plugin, SEO insights and redirects cover per-page SEO, the site audit, a
 - **404 tracking:** pages that answer 404, from analytics, with a redirect suggested for each.
 - **Structured data coverage** per document type, with validation.
 
-### Preview links for clients
+### Accessibility checks for content
 
-Signed, expiring links to a draft or a release on the website, for people without a Studio account: a client approving a page, a lawyer reading a story. Agents create them too.
+The European Accessibility Act applies since June 2025. Separe checks the content it holds:
+
+- **Checks:** heading order, empty or vague link text, tables without headers, images without alt text, video without captions, and language marks in rich text and sections.
+- **Where:** in the editor as hints, in the SEO analysis and the site audit, and for agents as an MCP tool.
+- **Strictness:** warnings by default; a project can make them errors that block publishing.
+
+The rendered website still needs its own audit: Separe checks the content, not the templates.
 
 ## Later
 
@@ -51,13 +57,43 @@ Start a project, or add to one, from a use case such as task and project managem
 - **Yours to change:** everything a use case adds is ordinary schema and settings. Rename, extend or remove any part, or build your own tool on top, for example a task manager in the style of ActiveCollab.
 - **Optional:** a new project still starts empty, as today. A use case is something you pick, and agents can apply one with a dry run first.
 
+### Single sign-on and access for larger teams
+
+For organizations whose IT decides how people sign in and what each team may change:
+
+- **Single sign-on:** OpenID Connect per organization (Microsoft Entra ID, Google Workspace, Okta, Keycloak and others). People with the organization's email domain sign in through it and join with a default role. An organization can require it, with a break-glass owner so nobody is locked out.
+- **Write scopes:** a role, token or agent may change only some fields, some languages, or the documents a filter selects (one brand's pages, a broker's own listings). Fields outside the scope are read-only in the Studio.
+- **A review gate:** a document type can require an approval before it is published, on every publish path, by people or by agents the type allows.
+
+### Content branches
+
+Rework a large part of a project without touching what is live:
+
+- **A branch:** a copy of a dataset where a team or an agent redesigns, restructures, translates or migrates content.
+- **Compare:** a diff of the branch against its source, per document and per field, while both keep changing.
+- **Merge:** take the whole branch or chosen documents back, with conflicts shown and a dry run first.
+
+Agents get the same tools, so a large agent job is reviewed as one change before anything goes live.
+
+### More importers
+
+Move a project from another CMS in one command with a dry run first, as from [Sanity and WordPress](guides/migrating/README.md) today: Contentful, Strapi and Directus next, with the schema, the content, the assets and the references.
+
+### Upgrades and recovery you can rehearse
+
+For teams that run Separe in production:
+
+- **Upgrade check:** before an upgrade, a report of what the new version changes for this instance: migrations, breaking changes from the release notes, settings and plugins.
+- **Restore drill:** restore a backup into a scratch database on a schedule and check it, so a backup is known to work before it is needed.
+- **Upgrades without downtime** on Postgres.
+
 ### By kind of website
 
 From our research on what news publishers, real estate sites, agencies and company sites, and shops expect from a CMS:
 
 - **News:** live coverage (a composer for live blog entries, with pinned and key entries), wire and agency feeds, and archives of millions of articles.
 - **Real estate:** importing listings from a CRM or a portal feed, search facets with price and area ranges and map filters, virtual tours and 360° photos, and AI that reads photos.
-- **Agencies and company sites:** the Studio in the client's branding, duplicating a project for a new client, a link checker, accessibility checks for content, a monthly client report, and XLIFF for translation agencies.
+- **Agencies and company sites:** the Studio in the client's branding, duplicating a project for a new client, a link checker, a monthly client report, and XLIFF for translation agencies.
 - **Shops:** clickable points on images that link to products (lookbooks). Product content at scale has recipes today: [Commerce content](guides/commerce-content.md) and [AI product enrichment](guides/ai-product-enrichment.md).
 
 ### Website users and members
@@ -139,6 +175,11 @@ Self-hosting stays first-class and free.
 - **Digital asset management:** the media library growing into a DAM, with collections, rights and expiry, renditions, usage across projects, and asset workflows.
 - **E-commerce scope:** a built-in catalog and checkout, connectors to existing shops, or both; which sizes of shop Separe should serve.
 - **A database per organization:** one instance that serves several databases. Each organization can have its own SQLite file or Postgres database, for isolation, data residency (a region per client) and separate backups. Organizations can move between databases, and migrations, backups and Health cover every database.
+- **Several instances behind a load balancer:** Separe on Postgres served by more than one process, for high availability and for very busy sites.
+- **Visitor analytics:** privacy-friendly analytics of the website's visitors without cookies, next to the API analytics Separe has today.
+- **Newsletters:** sending to the subscribers that sign-up forms collect, with templates from content and an email provider.
+- **A plugin marketplace:** a registry of plugins with signed packages, install from the Studio and the CLI, and consent to a plugin's permissions when it is turned on.
+- **Integrations:** ready-made nodes for n8n, Make and Zapier on top of webhooks and automations.
 - **Version 1.0:** API stability guarantees, a long-term support policy and the deprecation process. 1.0 comes when the APIs above have settled.
 
 ## Tell us what you need
