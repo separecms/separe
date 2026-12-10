@@ -31,6 +31,7 @@ import { SecurityStore, type SecurityRow, type StoredEvent, toStored } from './s
 import { attemptedIdentifier, resultOf, splitMethod, type Hit } from './events.ts'
 import { securitySettings } from './settings.ts'
 import { isProbe } from './probes.ts'
+import { groupOf } from '../analytics/collector.ts'
 import { readUserAgent } from './ua.ts'
 import { securityRowMatches, type SecurityDims } from './filters.ts'
 import { viewEvent, type SecurityEvent } from './view.ts'
@@ -227,13 +228,16 @@ export class SecurityLog implements SecuritySink {
     const q = url.indexOf('?')
     const qs = q >= 0 ? url.slice(q + 1, q + 1 + 2000) : null
     const len = Number(c.res?.headers.get('content-length') ?? NaN)
-    const pid = /^\/v1\/projects\/([^/]+)/.exec(path)?.[1] ?? null
+    const route = c.req.routePath && c.req.routePath !== '*' ? c.req.routePath : path
+    let params: Record<string, string> = {}
+    try { params = c.req.param() as Record<string, string> } catch { params = {} }
+    const pid = params.pid ?? /^\/v1\/projects\/([^/]+)/.exec(path)?.[1] ?? null
     this.record({
-      kind, action, hit, httpMethod: c.req.method, path: redactPath(c.req.routePath && c.req.routePath !== '*' ? c.req.routePath : path, path), status, rule: fw?.ruleId ?? null, scope: pid, fold: true,
+      kind, action, hit, httpMethod: c.req.method, path: redactPath(route, path), status, rule: fw?.ruleId ?? null, scope: pid, fold: true,
       // Outside the request context (this runs after the routes): the client from the request itself.
       ip: clientIp(c), userAgent: c.req.header('user-agent') ?? null, country: geoCountry(c), requestId: (c.get('requestId') as string | undefined) ?? null,
       details: {
-        ms: Math.round((performance.now() - started) * 10) / 10, ...(Number.isFinite(len) ? { bytes: len } : {}), ...(qs ? { query: redactQuery(qs) } : {}),
+        ms: Math.round((performance.now() - started) * 10) / 10, ...(Number.isFinite(len) ? { bytes: len } : {}), group: groupOf(route), ...(params.dataset ? { dataset: params.dataset.slice(0, 64) } : {}), ...(qs ? { query: redactQuery(qs) } : {}),
         ...(c.req.header('referer') ? { referer: refererOrigin(c.req.header('referer') ?? null) } : {}), ...(c.req.header('origin') ? { origin: c.req.header('origin')!.slice(0, 200) } : {}),
         ...(fw?.reason ? { reason: fw.reason.slice(0, 300) } : {}), ...(principal && !anon ? { principal: principal.kind } : {}),
       },

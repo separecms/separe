@@ -12,13 +12,13 @@
 // ORG_SECTIONS (lib/organizations.ts), not from this registry, and go away when a second organization exists.
 import { useMemo } from 'react'
 import { useLocation } from 'react-router'
-import { Blocks, Bot, Hand, BrickWallShield, Building2, ChartNoAxesCombined, CircleArrowUp, Database, DatabaseBackup, Fingerprint, Globe, HardDrive, HeartPulse, History, KeyRound, LogIn, Mail, MapPin, TimerReset, UsersRound, type LucideIcon } from 'lucide-react'
+import { Activity, Blocks, Bot, Hand, UserCheck, BrickWallShield, Building2, ChartNoAxesCombined, CircleArrowUp, Database, DatabaseBackup, Fingerprint, Globe, HardDrive, HeartPulse, History, KeyRound, LogIn, Mail, MapPin, TimerReset, UsersRound, type LucideIcon } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { useInstanceModules } from '@/lib/modules'
 import { adminOrgPath, orgAccess, useOrganizations, useSingleOrganization, visibleOrgSections, type OrgSectionId } from '@/lib/organizations'
 import type { ModuleName } from '@/lib/types'
 
-export type AdminSection = 'users' | 'organizations' | 'activity' | 'health' | 'database' | 'storage' | 'analytics' | 'site' | 'updates' | 'modules' | 'plugins' | 'firewall' | 'sign-in' | 'sessions' | 'tokens' | 'approvals' | 'client-details' | 'email' | 'geocode' | 'ai' | 'backups'
+export type AdminSection = 'users' | 'organizations' | 'activity' | 'health' | 'database' | 'storage' | 'analytics' | 'site' | 'updates' | 'modules' | 'plugins' | 'firewall' | 'sign-ins' | 'traffic' | 'sign-in' | 'sessions' | 'tokens' | 'approvals' | 'client-details' | 'email' | 'geocode' | 'ai' | 'backups'
 
 /** A nested page of an item: /instance/<item>/<id>. */
 export interface AdminNavSub {
@@ -85,6 +85,9 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     { id: 'modules', label: 'Modules & plugins', icon: Blocks, hint: 'Turn parts of Separe on or off (AI, forms, automations, analytics…), and install, switch and configure plugins', keywords: 'features ai forms submissions automations analytics firewall translation extensions install plugin settings configure', also: ['plugins', 'plugin-settings'] },
   ] },
   { id: 'security', label: 'Security', items: [
+    // TES-767: the security log. Sign-ins is core; Live traffic belongs to the firewall module.
+    { id: 'sign-ins', label: 'Sign-ins', icon: UserCheck, hint: 'Every sign-in attempt: who, from where, with what, and how it ended', keywords: 'login attempts failed password brute force unknown account lockout two-factor ip address audit security log', wide: true },
+    { id: 'traffic', label: 'Live traffic', icon: Activity, hint: 'Firewall decisions, probes, refused requests and bans as they happen; block a client', keywords: 'live requests firewall block ban ip address probes bots attack scanner security log', module: 'firewall', wide: true },
     { id: 'firewall', label: 'Firewall', icon: BrickWallShield, hint: 'Rules for every request this server receives', keywords: 'block rate limit crawlers bots', module: 'firewall' },
     { id: 'sign-in', label: 'Sign-in methods', icon: LogIn, hint: 'How people sign in: email and password, and sign-in links by email (magic link)', keywords: 'login password magic link passwordless email link authentication providers' }, // TES-537
     { id: 'sessions', label: 'Sessions', icon: TimerReset, hint: 'How long people stay signed in: idle timeout, Remember me, maximum', keywords: 'timeout logout sign out remember me idle inactivity' }, // TES-429

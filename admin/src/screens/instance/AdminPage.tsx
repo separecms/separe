@@ -33,6 +33,8 @@ const SiteAddressPanel = named(() => import('@/screens/instance/SiteAddressPage'
 const SessionsPanel = named(() => import('@/screens/instance/SessionsPage'), 'SessionsPanel') // TES-429
 const GeocodePanel = named(() => import('@/screens/instance/GeocodePage'), 'GeocodePanel') // TES-655
 const ClientDetailsPanel = named(() => import('@/screens/instance/ClientDetailsPage'), 'ClientDetailsPanel') // TES-700
+const SignInsPanel = named(() => import('@/screens/security/SecurityPages'), 'SignInsPanel') // TES-767
+const LiveTrafficPanel = named(() => import('@/screens/security/SecurityPages'), 'LiveTrafficPanel') // TES-767
 const SignInMethodsPanel = named(() => import('@/screens/instance/SignInMethodsPage'), 'SignInMethodsPanel') // TES-537
 const InstanceTokensPanel = named(() => import('@/screens/instance/InstanceTokensPage'), 'InstanceTokensPanel') // TES-475
 const InstanceApprovalsPanel = named(() => import('@/screens/instance/InstanceApprovalsPage'), 'InstanceApprovalsPanel') // TES-694
@@ -57,6 +59,8 @@ const PANELS: Record<AdminSection, () => ReactNode> = {
   modules: () => <ModulesPanel />,
   plugins: () => <PluginsPanel />,
   firewall: () => <InstanceFirewallPanel />,
+  'sign-ins': () => <SignInsPanel />, // TES-767
+  traffic: () => <LiveTrafficPanel />, // TES-767
   'sign-in': () => <SignInMethodsPanel />,
   sessions: () => <SessionsPanel />,
   tokens: () => <InstanceTokensPanel />,

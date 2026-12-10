@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils'
 import { useAnalyticsSource } from './source'
 import { METHOD_CLS, SourceBadge, StatusCode, useFilters, useTabLink } from './shared'
 import { JsonView } from './JsonView'
+import { AddressMenu } from '@/screens/security/AddressMenu' // TES-767
 import { formatGroq } from '@separecms/groq-format' // the server's formatter (src/query/format.ts), shared with Queries
 import { PHASE_LABEL, curlFor, fetchFor, queryPairs, requestFilter, timeWithZone } from './request-utils'
 
@@ -225,7 +226,7 @@ function Overview({ d, queryPath }: { d: RequestDetail; queryPath: (fp: string) 
     ['Document types', r.types?.length ? <span key="ty" className="flex flex-wrap gap-1.5">{r.types.map((t) => <FilterLink key={t} dim="type" value={t} plain />)}</span> : '–'],
     ['Who', `${r.actorLabel ?? '–'} (${ACTOR_KIND_LABEL[r.actorKind] ?? r.actorKind})`],
     ['Actor id', r.actor ? <code key="a" className="font-mono text-xs">{r.actor}</code> : '–'],
-    ['Client IP', r.ip ?? 'not stored'],
+    ['Client IP', r.ip ? <AddressMenu key="ip" ip={r.ip} /> : 'not stored'], // TES-767: Open in Live traffic, Block…
     ['User agent', r.userAgent ?? '–'],
     ['Referer', r.referer ?? '–'],
     ['MCP tool', r.tool ?? '–'],

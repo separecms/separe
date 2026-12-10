@@ -29,7 +29,8 @@
 //   default, null for none), itemLabel ("requests" in "1–50 of 230 requests"), hidePager, dense, className, footer,
 //   selection (TES-468: { selected, onChange, label?, allLabel?, disabled? }: a checkbox column, "select all on this
 //   page" in the header, Shift-click for a range, selected rows highlighted), flush (no outer border, for a table that
-//   fills a card or a dialog section), testId (data-testid of the table's box).
+//   fills a card or a dialog section), testId (data-testid of the table's box), cards (TES-767: { render(row), below?
+//   'md' | 'lg' | 'xl' }: rows become cards while the table's box is narrower, e.g. on phones).
 //
 // Column<T>: { id, header, cell(row, i), sortable?, sortKey? (server sort key, default id), firstOrder? (desc),
 //   align? ('right' for numbers), showFrom? ('sm' … '5xl': hidden while the table is narrower; phones see the key

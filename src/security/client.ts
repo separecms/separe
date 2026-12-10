@@ -45,6 +45,14 @@ export async function hostName(app: App, ip: string): Promise<{ name: string | n
   rdnsCache.set(ip, { name, at: Date.now() })
   return { name, looked: true }
 }
+/** The cached host name of an address for a live stream (no wait): a miss starts the lookup for the next event. */
+export function cachedHostName(app: App, ip: string | null): string | null {
+  if (!ip || !securitySettings(app).reverseDns) return null
+  const hit = rdnsCache.get(ip)
+  if (hit && Date.now() - hit.at < RDNS.ttlMs) return hit.name
+  if (!hit) void hostName(app, ip)
+  return null
+}
 /** Host names of several addresses at once (a page of a list), at most `max` new lookups. */
 export async function hostNames(app: App, ips: string[], max = 50): Promise<Record<string, string | null>> {
   if (!securitySettings(app).reverseDns) return {}

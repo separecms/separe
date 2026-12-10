@@ -106,10 +106,11 @@ const split = (v: string | null) => (v ? v.split(',').map((x) => x.trim()).filte
 /** URL parameters that are not filters (paging, view options, the selected row). */
 export const VIEW_PARAMS = new Set(['page', 'pageSize', 'sort', 'order', 'sel', 'metrics', 'groupBy', 'interval', 'chart', 'live', 'section', 'failing', 'searchIn', 'months'])
 /**
- * Dimensions only the request log has (Requests, as a log or live): duration (a range, ms=200..), error code, request id
- * and query fingerprint. The same grammar as every other dimension; the rollups behind the other tabs do not keep them.
+ * Dimensions only the request log has (Requests, as a log or live): duration (a range, ms=200..), error code, request id,
+ * query fingerprint and (TES-767) the client address (ip=203.0.113.7, a range 203.0.113.0/24 or a prefix 203.0.113.*).
+ * The same grammar as every other dimension; the rollups behind the other tabs do not keep them.
  */
-export const REQUEST_DIMS = ['ms', 'error', 'requestId', 'fingerprint'] as const
+export const REQUEST_DIMS = ['ms', 'error', 'requestId', 'fingerprint', 'ip'] as const
 export type RequestDim = (typeof REQUEST_DIMS)[number]
 
 /** Filters from the URL. */

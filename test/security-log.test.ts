@@ -152,6 +152,9 @@ test('GET sign-ins: a page, the merged stream, filters, the summary, a client, a
   assert.ok(sum.json.totals.signIns >= 1 && sum.json.totals.unknownAccounts >= 6 && sum.json.totals.failures >= 1)
   assert.ok(sum.json.timeline.length >= 24 && sum.json.timeline.length <= 25)
   assert.equal(sum.json.top.ips[0].value, '198.51.100.20')
+  const fa = await h.call('GET', '/v1/instance/security/sign-ins/facets?dim=result&result=success')
+  assert.ok(fa.json.values.some((v: any) => v.value === 'unknown_account' && v.count >= 6)) // its own filter is left out
+  assert.equal((await h.call('GET', '/v1/instance/security/sign-ins/facets?dim=colour')).json.error.code, 'bad_request')
   const cl = await h.call('GET', '/v1/instance/security/clients/198.51.100.7?account=ana@sec.test')
   assert.equal(cl.status, 200)
   assert.equal(cl.json.client.hostName, 'scanner.example.net')
@@ -219,7 +222,7 @@ test('denials: anonymous 401, members and tokens 403, on every route', async () 
   const tok = await h.token(['content:read', 'firewall:write'])
   const routes: [string, string, unknown?][] = [
     ['GET', '/v1/instance/security/settings'], ['PATCH', '/v1/instance/security/settings', { retentionDays: 3 }], ['GET', '/v1/instance/security/sign-ins'],
-    ['GET', '/v1/instance/security/sign-ins/summary'], ['GET', '/v1/instance/security/sign-ins/export'], ['GET', '/v1/instance/security/sign-ins/live'],
+    ['GET', '/v1/instance/security/sign-ins/summary'], ['GET', '/v1/instance/security/sign-ins/facets?dim=ip'], ['GET', '/v1/instance/firewall/traffic/facets?dim=ip'], ['GET', '/v1/instance/security/sign-ins/export'], ['GET', '/v1/instance/security/sign-ins/live'],
     ['GET', '/v1/instance/security/clients/198.51.100.7'], ['GET', '/v1/instance/security/clients/198.51.100.7/rdap'], ['GET', '/v1/instance/security/events/sev_x'],
     ['GET', '/v1/instance/firewall/traffic'], ['GET', '/v1/instance/firewall/traffic/summary'], ['GET', '/v1/instance/firewall/traffic/live'], ['GET', '/v1/instance/firewall/bans/all'],
     ['POST', '/v1/instance/firewall/block', { target: '203.0.113.5' }], ['POST', '/v1/instance/firewall/unblock', { target: '203.0.113.5' }], ['POST', '/v1/instance/firewall/allow', { target: '203.0.113.5' }],

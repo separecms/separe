@@ -12,7 +12,7 @@ import { requireModule } from '../modules.ts'
 import type { RequestRow } from '../analytics/store.ts'
 import { SepareError } from '../lib/errors.ts'
 import { securityLog } from './log.ts'
-import { parseSecurityDims, securityFiltersOut, type SecurityDims } from './filters.ts'
+import { COLUMN, SECURITY_DIMS, parseSecurityDims, securityFiltersOut, type SecurityDim, type SecurityDims } from './filters.ts'
 import { BUCKET_STEPS, type SecurityQuery, type StoredEvent } from './store.ts'
 import { TRAFFIC_KINDS, type Hit } from './events.ts'
 import { viewEvent, type SecurityEvent } from './view.ts'
@@ -101,6 +101,19 @@ export function summarize(app: App, q: Record<string, string | undefined>, scree
     timeline: [...points].map(([b, v]) => ({ time: new Date(bucketTime(b, step)).toISOString(), ...v })),
     top: { ...top, userAgents: top.userAgents.map((u) => { const i = readUserAgent(u.value, lists); return { ...u, label: i.bot?.name ?? null, class: i.class } }) },
   }
+}
+
+/** The values of one dimension with the other filters applied (the suggestions of the Studio's filter menu). */
+export function facets(app: App, q: Record<string, string | undefined>, screen: Screen, dim: string, limit = 50) {
+  if (!(SECURITY_DIMS as readonly string[]).includes(dim) || dim === 'q') throw new SepareError(400, 'bad_request', `Unknown dimension ${dim}`, { hint: `dim is one of ${SECURITY_DIMS.filter((d) => d !== 'q').join(', ')}` })
+  const d = dim as Exclude<SecurityDim, 'q'>
+  const { dims, query } = readScope(q, screen)
+  const rest = { ...dims }
+  delete rest[d]
+  const log = securityLog(app)
+  log.flush()
+  const values = log.store.top({ ...query, dims: rest, kinds: d === 'kind' ? SCREEN_KINDS[screen] : query.kinds }, [{ name: 'v', col: COLUMN[d] }], Math.min(200, Math.max(1, limit))).v
+  return { dim, values: values.filter((v) => v.value !== null).map((v) => ({ value: String(v.value), count: v.count })) }
 }
 
 /** Every matching event (newest first) for an export, viewed. */

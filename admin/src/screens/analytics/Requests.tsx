@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils'
 import { useAnalyticsSource } from './source'
 import { ApproximateNote, DrillValue, METHOD_CLS, Ms, SourceBadge, StatusCode, useExport, useFilters, useTabLink } from './shared'
 import { GroupedRequests } from './Grouped'
+import { AddressMenu } from '@/screens/security/AddressMenu'
 import { LiveRequests } from './Live'
 
 /** The request table's columns; the live view uses them too. `time` shows the date when the rows span days. */
@@ -49,6 +50,7 @@ export function requestColumns(o: { instance: boolean; projectName?: (id: string
     { id: 'origin', header: 'Origin', showFrom: '4xl', cell: (r) => (r.origin ? <DrillValue dim="origin" value={r.origin} className="max-w-44" /> : <span className="text-muted-foreground">–</span>) },
     { id: 'tag', header: 'Tag', showFrom: '4xl', cell: (r) => (r.tag ? <DrillValue dim="tag" value={r.tag} className="max-w-40" /> : <span className="text-muted-foreground">–</span>) },
     { id: 'types', header: 'Types', showFrom: '5xl', cell: (r) => (r.types?.length ? <span className="flex max-w-40 min-w-0 gap-1 overflow-hidden">{r.types.slice(0, 2).map((t) => <DrillValue key={t} dim="type" value={t} className="shrink-0" />)}{r.types.length > 2 && <span className="text-xs text-muted-foreground">+{r.types.length - 2}</span>}</span> : <span className="text-muted-foreground">–</span>) },
+    { id: 'ip', header: 'Address', showFrom: '3xl', cell: (r) => (r.ip ? <IpCell ip={r.ip} /> : <span className="text-muted-foreground">–</span>) }, // TES-767
     { id: 'ms', header: 'Duration', align: 'right', sortable: o.sortable, cell: (r) => <Ms ms={r.ms} /> },
     { id: 'bytes', header: 'Size', align: 'right', showFrom: '2xl', sortable: o.sortable, cell: (r) => <span className="font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums">{r.bytes == null ? '–' : fmtBytes(r.bytes)}</span> },
     {
@@ -141,7 +143,13 @@ function RequestLog() {
   )
 }
 
-const EXTRA_LABEL: Record<RequestDim, string> = { ms: 'Duration', error: 'Error', requestId: 'Request id', fingerprint: 'Query' }
+const EXTRA_LABEL: Record<RequestDim, string> = { ms: 'Duration', error: 'Error', requestId: 'Request id', fingerprint: 'Query', ip: 'Address' }
+
+/** TES-767: a request's client address: filter by it, open it in Live traffic, block it. */
+function IpCell({ ip }: { ip: string }) {
+  const { set } = useFilters()
+  return <AddressMenu ip={ip} onFilter={() => set({ ip })} className="max-w-36" />
+}
 function ExtraChips() {
   const { params, set } = useFilters()
   const chips = REQUEST_DIMS.flatMap((k) => [{ k, key: k, not: false }, { k, key: `not.${k}`, not: true }]).filter((c) => params.get(c.key))
@@ -173,16 +181,16 @@ const msParam = (v: string): string | null => {
 function MoreFilters() {
   const { params, set } = useFilters()
   const [open, setOpen] = useState(false)
-  const read = () => ({ ms: (params.get('ms') ?? '').replace(/^(\d+)\.\.$/, '$1'), error: params.get('error') ?? '', requestId: params.get('requestId') ?? '' })
+  const read = () => ({ ms: (params.get('ms') ?? '').replace(/^(\d+)\.\.$/, '$1'), error: params.get('error') ?? '', requestId: params.get('requestId') ?? '', ip: params.get('ip') ?? '' })
   const [v, setV] = useState(read)
   useEffect(() => { if (open) setV(read()) }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const msBad = v.ms.trim() !== '' && msParam(v.ms) === null
   const apply = () => {
     if (msBad) return
-    set({ ms: v.ms.trim() ? msParam(v.ms) : null, error: v.error.trim() || null, requestId: v.requestId.trim() || null })
+    set({ ms: v.ms.trim() ? msParam(v.ms) : null, error: v.error.trim() || null, requestId: v.requestId.trim() || null, ip: v.ip.trim() || null })
     setOpen(false)
   }
-  const field = (k: 'ms' | 'error' | 'requestId', label: string, placeholder: string, o: { numeric?: boolean; hint?: string; invalid?: boolean } = {}) => (
+  const field = (k: 'ms' | 'error' | 'requestId' | 'ip', label: string, placeholder: string, o: { numeric?: boolean; hint?: string; invalid?: boolean } = {}) => (
     <div className="grid gap-1">
       <Label htmlFor={`rf-${k}`} className="text-xs">{label}</Label>
       <Input id={`rf-${k}`} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} placeholder={placeholder} inputMode={o.numeric ? 'decimal' : undefined} className="h-8 font-mono text-xs"
@@ -200,9 +208,10 @@ function MoreFilters() {
           {field('ms', 'Duration (ms)', '200', { numeric: true, invalid: msBad, hint: msBad ? 'A number (at least that many ms) or a range: 100..500, ..50' : '200 is at least 200 ms; 100..500 and ..50 are ranges.' })}
           {field('error', 'Error code', 'not_found')}
           {field('requestId', 'Request id', 'X-Request-Id')}
+          {field('ip', 'Client address', '203.0.113.7', { hint: 'An address, a range (203.0.113.0/24) or a prefix (203.0.113.*). Only where Analytics keeps full addresses.' })}
           <p className="text-xs text-muted-foreground">Status, method, endpoint, source, client, origin, tag and who are in the Filter menu above.</p>
           <div className="flex justify-end gap-2">
-            <Button type="button" size="sm" variant="ghost" onClick={() => setV({ ms: '', error: '', requestId: '' })}>Reset</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setV({ ms: '', error: '', requestId: '', ip: '' })}>Reset</Button>
             <Button type="submit" size="sm" disabled={msBad}>Apply</Button>
           </div>
         </form>

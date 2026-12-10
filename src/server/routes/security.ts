@@ -4,6 +4,7 @@
 //   PATCH /v1/instance/security/settings                 { retentionDays?, reverseDns?, traffic?, dryRun? }
 //   GET   /v1/instance/security/sign-ins                 a page of sign-in events (range, filters, page, pageSize)
 //   GET   /v1/instance/security/sign-ins/summary         totals, the timeline and the top values of the period
+//   GET   /v1/instance/security/sign-ins/facets?dim=     the values of one dimension with the other filters (suggestions)
 //   GET   /v1/instance/security/sign-ins/export          format=csv|ndjson|json
 //   GET   /v1/instance/security/sign-ins/live            Server-Sent Events (welcome, event, update, ping)
 //   GET   /v1/instance/security/events/:id               one event
@@ -13,6 +14,7 @@
 // With the firewall module on (src/modules.ts ROUTE_RULES gates /v1/instance/firewall/*):
 //   GET   /v1/instance/firewall/traffic                  security traffic (all=true: every request, from analytics)
 //   GET   /v1/instance/firewall/traffic/summary
+//   GET   /v1/instance/firewall/traffic/facets?dim=
 //   GET   /v1/instance/firewall/traffic/export
 //   GET   /v1/instance/firewall/traffic/live             (all=true: every request as it is logged)
 //   POST  /v1/instance/firewall/block                    { target, scope?, duration?, reason?, mode?, dryRun? }
@@ -30,8 +32,8 @@ import { requireModule } from '../../modules.ts'
 import { LIVE, type LiveSubscriber } from '../../analytics/live.ts'
 import { SECURITY, securityLog, type SecuritySubscriber } from '../../security/log.ts'
 import { securitySettings, patchSecuritySettings, saveSecuritySettings } from '../../security/settings.ts'
-import { listEvents, summarize, exportEvents, listAllTraffic, allTrafficDims, requestEvent, readScope, SCREEN_KINDS, type Screen } from '../../security/report.ts'
-import { clientAddress, clientDetail, rdapLookup } from '../../security/client.ts'
+import { facets, listEvents, summarize, exportEvents, listAllTraffic, allTrafficDims, requestEvent, readScope, SCREEN_KINDS, type Screen } from '../../security/report.ts'
+import { cachedHostName, clientAddress, clientDetail, rdapLookup } from '../../security/client.ts'
 import { viewEvent } from '../../security/view.ts'
 import { attemptedIdentifier } from '../../security/events.ts'
 import { allBans, allow, block, blockInput, unblock } from '../../security/block.ts'
@@ -68,6 +70,7 @@ export function registerSecurity(http: Http, app: App, h: Helpers) {
       return c.json(await listEvents(app, q, screen))
     })
     http.get(`${base}/summary`, (c) => { instanceAdmin(c); return c.json(summarize(app, c.req.query(), screen)) })
+    http.get(`${base}/facets`, (c) => { instanceAdmin(c); const q = c.req.query(); return c.json(facets(app, q, screen, q.dim ?? '', Number(q.limit) || 50)) })
     http.get(`${base}/export`, (c) => {
       instanceAdmin(c)
       const q = c.req.query()
@@ -139,12 +142,14 @@ export function registerSecurity(http: Http, app: App, h: Helpers) {
           const lists = log.lists()
           const { dims: adims } = allTrafficDims(q)
           const sub: LiveSubscriber = { project: null, scope: null, dims: adims, beat: sink.beat, close: sink.close,
-            send: (event, data) => { if (event === 'request') { const e = requestEvent(data as never, lists); sink.send('event', e, e.id) } } }
+            send: (event, data) => { if (event === 'request') { const e = requestEvent(data as never, lists); sink.send('event', { ...e, hostName: cachedHostName(app, e.ip) }, e.id) } } }
           const off = col.live.subscribe(sub)
           sink.send('welcome', welcome)
           return off
         }
-        const sub: SecuritySubscriber = { kinds, dims, send: sink.send, beat: sink.beat, close: sink.close }
+        // Host names from the reverse DNS cache (a miss is looked up for the next event; a stream never waits on DNS).
+        const send = (event: string, data: unknown, id?: string) => { const e = data as { ip?: string | null }; sink.send(event, e && typeof e === 'object' && 'ip' in e ? { ...e, hostName: cachedHostName(app, e.ip ?? null) } : data, id) }
+        const sub: SecuritySubscriber = { kinds, dims, send, beat: sink.beat, close: sink.close }
         const off = log.hub.subscribe(sub)
         log.flush()
         sink.send('welcome', welcome)

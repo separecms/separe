@@ -7,6 +7,8 @@ import { networkCidr } from '../lib/ip-filter.ts'
 
 export interface SecurityEvent extends StoredEvent {
   network: string | null
+  /** The account's name (or address) when the event names a user. */
+  userName?: string | null
   ua: UaInfo & { label: string }
   /** What happened, in one sentence ("Someone tried to sign in to an unknown account, ana@example.com"). */
   sentence: string
@@ -96,5 +98,5 @@ export function viewEvent(e: StoredEvent, o: { lists?: Record<string, string[]>;
   const info = readUserAgent(e.userAgent, o.lists)
   const ua = { ...info, label: uaLabel(info) }
   const name = e.userId && o.name ? o.name(e.userId) : null
-  return { ...e, network: networkCidr(e.ip), ua, label: eventLabel(e), sentence: eventSentence(e, ua, name) }
+  return { ...e, network: networkCidr(e.ip), ...(e.userId ? { userName: name } : {}), ua, label: eventLabel(e), sentence: eventSentence(e, ua, name) }
 }
