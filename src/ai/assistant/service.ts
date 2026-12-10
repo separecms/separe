@@ -9,8 +9,8 @@ import { runApprovedBy, isPerson } from '../provenance.ts' // TES-560
 import { randomUUID } from 'node:crypto'
 import type { App } from '../../server/context.ts'
 import type { Ctx } from '../../content/service.ts'
-import type { Access } from '../../auth/permissions.ts'
-import type { AgentTag } from '../../store/types.ts'
+import type { Access, Principal } from '../../auth/permissions.ts'
+import type { AgentTag, User } from '../../store/types.ts'
 import type { ChatMessage, ChatResult, LlmProvider, SystemSegment } from '../provider.ts'
 import type { Tool } from '../../mcp/registry.ts'
 import { can, inDatasetScope, principalKey } from '../../auth/permissions.ts'
@@ -23,8 +23,11 @@ import { chainModelKeys } from '../instance.ts'
 import { knowledgeSources } from '../knowledge.ts'
 import { builtinAgent, type AgentProfile } from '../agents.ts'
 import { compile, compileLog, withContext, type CompiledPrompt } from '../compiler.ts'
+import { instancePersonas, personasAt, pickPersona, type Persona, type PersonaView } from '../personas.ts'
 import { promptUser } from '../memory.ts'
-import { assistantPlatform } from '../platform.ts'
+import { assistantPlatform, instanceAssistantPlatform } from '../platform.ts'
+import { normalizeAiSettings } from '../settings.ts'
+import { instanceGate, instanceToolbox, type InstanceRole } from './instance.ts'
 import { proposalStore, PROPOSAL_TTL_MS } from '../proposals.ts'
 import { applySchemaProposal, schemaApplyBlock, schemaPlanOf, withoutImpact, SCHEMA_REQUEST_TTL_MS, type SchemaPlan } from '../schema-change.ts'
 import { callFacts, callPermissions, needsConfirm, supportsDryRun, surfaceTools } from '../../mcp/server.ts'
@@ -83,7 +86,7 @@ export const MAX_HELD_ARGS_CHARS = 20_000
 /** TES-551 (W-G2): what the panel shows above an answer before its steps are opened. */
 export interface RunSummary { status: string; modelCalls: number; toolCalls: number; failed: number; ms: number | null }
 export type AssistantEvent =
-  | { type: 'conversation'; id: string; title: string; created: boolean }
+  | { type: 'conversation'; id: string; title: string; created: boolean; persona: { id: string; name: string } }
   | { type: 'text'; text: string }
   | { type: 'tool'; id: string; name: string; title?: string; args: string; status: 'running' | 'ok' | 'error' | 'held'; summary?: string }
   | { type: 'proposal'; proposal: ProposalView }
@@ -254,13 +257,20 @@ export function citationsOf(text: string, seen: Map<string, Citation>, defaultDa
   return [...out.values()]
 }
 
-export interface TurnInput { ctx: Ctx; conversationId?: string | null; message: string; documentId?: string | null; signal?: AbortSignal; requestId?: string | null
+/** One turn in a project. */
+export interface TurnInput extends TurnRequest { ctx: Ctx }
+/** TES-781: one turn of the instance scope (outside projects): the person signed in to the Studio. */
+export interface InstanceTurnInput extends TurnRequest { principal: Principal | null | undefined }
+/** What a turn asks, in either scope. */
+export interface TurnRequest { conversationId?: string | null; message: string; documentId?: string | null; signal?: AbortSignal; requestId?: string | null
   /** TES-776: where the person is in the Studio (parseLocation checked it): in the context of this message, stored with it. */
   location?: AssistantLocation | null
   /** 2026-11-24: continue after the person ran or cancelled this held call (the Studio sends it once per click; no message). */
   continueAfter?: string | null
   /** TES-769: false for an eval case's turn (an admin's eval run paces its cases; the person's messages per minute stay theirs). */
-  rateLimited?: boolean }
+  rateLimited?: boolean
+  /** TES-777: answer as this persona from this message on (stored on the conversation); left out: the conversation's, else the person's last choice, else the default. */
+  persona?: string | null }
 /** 2026-11-24: the message a continuation sends the model (stored with the conversation; the panel does not show it as the person's). */
 export const continuationText = (tool: string, id: string, ran: boolean) =>
   `[Separe] The person ${ran ? 'clicked Run on' : 'cancelled'} your call ${tool} (${id}); the outcome is above. Continue: tell the person what happened and finish what they asked. Make no other change they did not ask for.`
@@ -270,6 +280,39 @@ export const continuationText = (tool: string, id: string, ran: boolean) =>
  * conversation's loaded toolsets) and the person's whole toolbox (2026-11-24).
  */
 export interface AssistantPrompt { compiled: CompiledPrompt; system: SystemSegment[]; tools: Tool[]; box: Toolbox; agent: AgentProfile; canPropose: boolean; knowledge: { dataset: string; types?: string[] }[] }
+
+/**
+ * TES-781: what a turn needs from where it runs: a project (the caller's access, the dataset, the project's AI
+ * settings and tools) or the instance outside projects (the person's role and the project-less tools). The turn itself
+ * (the history and its compaction, the loop, held calls, the AI log, the activity) is the same for both.
+ */
+interface TurnScope {
+  kind: 'project' | 'instance'
+  /** null: the instance scope. */
+  projectId: string | null
+  /** '' in the instance scope. */
+  dataset: string
+  user: User
+  /** Who asks: the rate limit, the AI log and the activity. */
+  actor: Access | Extract<Principal, { kind: 'user' }>
+  provider: LlmProvider
+  /** Retention of the scope's conversations (at most every 10 minutes). */
+  sweep(): void
+  prompt(open: { documentId?: string | null; location?: AssistantLocation | null }, loaded: readonly string[], persona: Persona): AssistantPrompt
+  /** TES-777: the personas a person picks from here (a project's, or the built-ins and the server's outside projects). */
+  personas(): PersonaView
+  /** The tools as they run in this turn: the person with the assistant's tag (`own`: the assistant's own tools). */
+  running(tag: AgentTag, loaded: () => readonly string[], own: Tool[]): { ctx: Ctx | null; box: Toolbox }
+  /** Does the open document taint the turn (recorded on the run)? */
+  openTaint(runId: string, documentId: string | null | undefined): boolean
+  /** The budget error before a model call, or null. */
+  overBudget(): SepareError | null
+  /** Why this person cannot be offered a card for the call, or null. */
+  holdRefusal(c: HoldRequest): { error: string; message: string; summary: string } | null
+  published?: (id: string, dataset?: string | null) => boolean
+  taintTypes: Set<string>
+  cacheKey: string
+}
 
 export class AssistantService {
   app: App
@@ -287,17 +330,21 @@ export class AssistantService {
   rateLimit = 20
 
   /** Messages per minute per person (429 with Retry-After when spent). */
-  takeSlot(access: Access) {
-    const d = this.limiter.take(`assistant:${principalKey(access.principal) ?? 'anonymous'}`, perMinute(this.rateLimit))
+  takeSlot(who: Access | Principal) {
+    const d = this.limiter.take(`assistant:${principalKey('principal' in who ? who.principal : who) ?? 'anonymous'}`, perMinute(this.rateLimit))
     if (!d.ok) throw new SepareError(429, 'rate_limited', `The assistant takes ${d.limit} messages per minute`, { details: { retryAfter: d.retryAfter }, headers: { 'Retry-After': String(d.retryAfter) }, hint: `Wait ${d.retryAfter}s and send the message again` })
   }
 
-  /** Retention: drops the project's conversations (and runs) older than settings.ai.logRetentionDays (at most every 10 minutes). */
-  sweep(projectId: string, force = false): number {
-    const last = this.#swept.get(projectId) ?? 0
+  /**
+   * Retention: drops the project's conversations (and runs) older than settings.ai.logRetentionDays (at most every 10
+   * minutes). TES-781: null sweeps the instance scope's, with the default retention.
+   */
+  sweep(projectId: string | null, force = false): number {
+    const key = projectId ?? ''
+    const last = this.#swept.get(key) ?? 0
     if (!force && Date.now() - last < 10 * 60_000) return 0
-    this.#swept.set(projectId, Date.now())
-    const days = projectAiSettings(this.app, projectId).logRetentionDays
+    this.#swept.set(key, Date.now())
+    const days = projectId ? projectAiSettings(this.app, projectId).logRetentionDays : normalizeAiSettings(undefined).logRetentionDays
     const before = new Date(Date.now() - days * 86_400_000).toISOString()
     this.runs.prune(projectId, before)
     return this.store.sweep(projectId, before)
@@ -310,7 +357,7 @@ export class AssistantService {
    * conversation loaded (`loaded`), with the rest listed in load_tools (src/ai/assistant/toolsets.ts). TES-776: the
    * open document and the person's location go into the context of the newest message.
    */
-  prompt(ctx: Ctx, settings: ProjectAiSettings, open: { documentId?: string | null; location?: AssistantLocation | null } | null = {}, now: Date | null = new Date(), loaded: readonly string[] = []): AssistantPrompt {
+  prompt(ctx: Ctx, settings: ProjectAiSettings, open: { documentId?: string | null; location?: AssistantLocation | null } | null = {}, now: Date | null = new Date(), loaded: readonly string[] = [], persona: Persona | null = null): AssistantPrompt {
     const { documentId, location } = open ?? {}
     const agent = builtinAgent(this.app, ctx.project.id, 'assistant')
     const canPropose = can(ctx.access, 'content:write', ctx.ds.name)
@@ -319,7 +366,7 @@ export class AssistantService {
     const own = surfaceTools(this.app, ctx.project, ctx.access, 'assistant').filter((t) => can(ctx.access, (t.perm ?? 'content:read') as never, ctx.ds.name))
     const base = { app: this.app, project: ctx.project, surface: 'assistant' as const, dataset: ctx.ds.name, agent, catalog: true,
       model: { text: `Content model (compact):\n${schemaSummary(this.app, ctx)}`, version: String(this.app.schemas.get(ctx.project.id).version ?? '') },
-      task: { type: doc?.type ?? null, locale: ctx.project.settings.i18n.defaultLanguage }, location: location ?? null, document: doc, now, user: promptUser(ctx.access) } // TES-551 (M4): the person's preferences
+      task: { type: doc?.type ?? null, locale: ctx.project.settings.i18n.defaultLanguage }, location: location ?? null, document: doc, now, user: promptUser(ctx.access), persona } // TES-551 (M4): the person's preferences; TES-777: the persona
     // The catalog decides whether read_instruction is offered, and the platform rules mention it.
     const probe = compile({ ...base, platform: { text: '' } })
     const hasCatalog = probe.segments.some((x) => x.id === 'catalog')
@@ -337,13 +384,109 @@ export class AssistantService {
     return offeredTools(box, loaded).map((t) => (t.name === 'load_tools' ? { ...t, description: `${t.description}\n\n${catalogText(box, loaded)}` } : t))
   }
 
-  /** One turn, streamed. Errors after the turn started are reported as an `error` event (and stored with the message). */
+  /** One turn in a project, streamed. Errors after the turn started are reported as an `error` event (and stored with the message). */
   async *turn(input: TurnInput): AsyncGenerator<AssistantEvent> {
-    const { ctx } = input
+    yield* this.#turn(this.#projectScope(input.ctx), input)
+  }
+
+  /** TES-781: one turn of the instance scope (outside every project), streamed like a project's. */
+  async *instanceTurn(input: InstanceTurnInput): AsyncGenerator<AssistantEvent> {
+    yield* this.#turn(this.#instanceScope(input.principal), input)
+  }
+
+  /** The project scope of a turn: the caller's access, dataset, project AI settings and the project's tools. */
+  #projectScope(ctx: Ctx): TurnScope {
     const { provider, settings } = assistantGate(this.app, ctx.access)
     const user = ctx.access.principal.kind === 'user' ? ctx.access.principal.user : null
     if (!user) throw new SepareError(403, 'forbidden', 'The assistant is a Studio feature for signed-in people')
     if (ctx.access.principal.kind === 'user' && ctx.access.principal.agent) throw new SepareError(403, 'forbidden', 'The assistant is a Studio feature for signed-in people', { hint: 'Agents use the MCP server with their own token' })
+    let canPropose = false
+    return {
+      kind: 'project', projectId: ctx.project.id, dataset: ctx.ds.name, user, actor: ctx.access, provider,
+      sweep: () => { this.sweep(ctx.project.id) },
+      prompt: (open, loaded, persona) => { const p = this.prompt(ctx, settings, open, new Date(), loaded, persona); canPropose = p.canPropose; return p },
+      personas: () => personasAt(this.app, { projectId: ctx.project.id }),
+      running: (tag, loaded, own) => {
+        // 2026-11-24: the tools run as the assistant, an agent acting for the person (the tag on the principal): routes and
+        // services see an AI agent (activity "<person> via AI", people-only actions refused), not the plain person.
+        const actx = asAssistant(ctx, tag)
+        const box: Toolbox = { ...toolbox(this.app, actx, own, loaded), own }
+        box.mcp = box.mcp.map((t) => forAssistant(this.app, t))
+        return { ctx: actx, box }
+      },
+      openTaint: (runId, documentId) => {
+        // TES-551 (M3, security review 3): the open document is in the prompt (the context block): one of a fully private
+        // type (a form submission) or unreviewed content a tainted run wrote taints the turn as a tool read would.
+        if (!documentId) return false
+        const raw = this.app.store.load(ctx.ds)
+        const base = documentId.replace(/^drafts\./, '')
+        const open = raw.get(`drafts.${base}`) ?? raw.get(base)
+        if (!open || !this.app.content.canRead(ctx, open)) return false
+        const { tracker } = trackReads(fullyPrivateTypes(this.app.schemas.get(ctx.project.id)), () => noteDoc(open))
+        if (!tracker.touched) return false
+        recordTaint(this.runs, runId, { tool: 'the open document', reason: 'private_content', type: tracker.touched })
+        return true
+      },
+      overBudget: () => overBudget(this.app, ctx.project.id, settings.budget),
+      holdRefusal: (c) => {
+        if (c.write && !canPropose) return { error: 'read_only', message: `${c.tool.name} changes something, and this person can only read here. Explain what to change instead.`, summary: 'Not run: read-only' }
+        // TES-769 (a real run): a contributor asked to publish, and run_document_actions with a publish action got a card
+        // that Run refuses. The permissions Run checks (decideCall) are checked here too, so no card offers what fails.
+        const dsName = typeof c.args.dataset === 'string' && c.args.dataset ? c.args.dataset : ctx.ds.name
+        const missing = callPermissions(c.tool, c.args, { destroys: c.destroys }).filter((perm) => !can(ctx.access, perm as never, dsName))
+        if (missing.length) return { error: 'forbidden', message: `This person cannot make this call: it needs ${missing.join(', ')}. Do not offer it. Tell them what is missing and who can do it (an editor or admin), or propose a draft change instead.`, summary: `Not run: needs ${missing.join(', ')}` }
+        return null
+      },
+      published: (id, dataset) => { const d = dataset && this.app.admin.dataset(ctx.project.id, dataset) ? this.app.dataset(ctx.project, dataset) : ctx.ds; return this.app.store.load(d).has(id) },
+      taintTypes: fullyPrivateTypes(this.app.schemas.get(ctx.project.id)),
+      cacheKey: ctx.project.id,
+    }
+  }
+
+  /**
+   * TES-781: the instance scope of a turn: the person signed in, the instance's model (Server admin › AI) and the
+   * project-less tools of their role (src/ai/assistant/instance.ts). No content, no proposals, no project budget.
+   */
+  #instanceScope(principal: Principal | null | undefined): TurnScope {
+    const { provider, agent, person, role } = instanceGate(this.app, principal)
+    return {
+      kind: 'instance', projectId: null, dataset: '', user: person.user, actor: person, provider,
+      sweep: () => { this.sweep(null) },
+      prompt: (open, loaded, persona) => this.instancePrompt(person, role, agent, open, new Date(), loaded, persona),
+      personas: () => instancePersonas(this.app),
+      running: (tag, _loaded, own) => {
+        const box = instanceToolbox(this.app, { ...person, agent: tag }, role)
+        return { ctx: null, box: { ...box, own, mcp: box.mcp.map((t) => forAssistant(this.app, t)) } }
+      },
+      openTaint: () => false,
+      overBudget: () => null,
+      holdRefusal: () => null,
+      taintTypes: new Set(),
+      cacheKey: 'instance',
+    }
+  }
+
+  /**
+   * TES-781: the instance-scope prompt (the preview and the turn): the instance rules for the person's role, the
+   * instance's instructions and the person's preferences; load_tools and the role's tools.
+   */
+  instancePrompt(person: Extract<Principal, { kind: 'user' }>, role: InstanceRole, agent: AgentProfile, open: { location?: AssistantLocation | null } | null = {}, now: Date | null = new Date(), loaded: readonly string[] = [], persona: Persona | null = null): AssistantPrompt {
+    const box = instanceToolbox(this.app, person, role)
+    box.mcp = box.mcp.map((t) => forAssistant(this.app, t))
+    const base = { app: this.app, project: null, surface: 'assistant' as const, dataset: null, agent, catalog: true, model: null, task: {}, location: open?.location ?? null, document: null, now,
+      user: promptUser({ principal: person } as Access), persona }
+    const probe = compile({ ...base, platform: { text: '' } })
+    const hasCatalog = probe.segments.some((x) => x.id === 'catalog')
+    const tools = this.offered(box, loaded)
+    const me = { id: person.user.id, name: person.user.name?.trim() || person.user.email, role: null }
+    const compiled = compile({ ...base, tools: tools.map((t) => ({ name: t.name, title: t.title, group: t.group })),
+      platform: { text: instanceAssistantPlatform({ name: agent.name, person: me, role, catalog: hasCatalog, loadTools: tools.some((t) => t.name === 'load_tools') }) } })
+    return { compiled, system: compiled.segments.map((x) => ({ id: x.id, text: x.text, cache: x.cache })), tools, box, agent, canPropose: false, knowledge: [] }
+  }
+
+  /** The turn in either scope (TES-781): the scope gives the access, the prompt, the tools and the checks. */
+  async *#turn(scope: TurnScope, input: TurnRequest): AsyncGenerator<AssistantEvent> {
+    const { user, provider } = scope
     let text = (input.message ?? '').trim()
     if (!input.continueAfter) {
       if (!text) throw new SepareError(400, 'bad_request', 'message is required', { hint: 'Send { "message": "…" }' })
@@ -351,12 +494,19 @@ export class AssistantService {
       // Messages from Separe start with [Separe]; the person's never do.
       if (/^\[separe\]/i.test(text)) throw new SepareError(400, 'bad_request', 'A message cannot start with [Separe]', { hint: 'Leave the [Separe] prefix out' })
     }
-    this.sweep(ctx.project.id)
+    scope.sweep()
     let conv: Conversation | null = null
     if (input.conversationId) {
       conv = this.store.get(input.conversationId)
-      if (!conv || conv.userId !== user.id || conv.projectId !== ctx.project.id) throw new SepareError(404, 'not_found', 'Conversation not found', { hint: 'Start a new conversation (leave conversationId out)' })
+      if (!conv || conv.userId !== user.id || conv.projectId !== scope.projectId) throw new SepareError(404, 'not_found', 'Conversation not found', { hint: 'Start a new conversation (leave conversationId out)' })
     }
+    // TES-777: the persona of this message: the one asked for (404/409 before anything runs), else the conversation's,
+    // the person's last choice, the default. It changes the prompt, the effort and the toolsets loaded first; never access.
+    // Stored on the conversation when the person picked it, now or as their last choice (a new conversation starts with
+    // it); a conversation without one follows the default.
+    const last = conv ? null : this.store.lastPersona(user.id, scope.projectId)
+    const persona = pickPersona(scope.personas(), { requested: input.persona, conversation: conv?.persona, last })
+    const chosen = input.persona || (!conv && last === persona.id) ? persona.id : null
     if (input.continueAfter) {
       // One continuation per decided call of this conversation: the model reads the outcome and answers the person.
       const a = runApprovals(this.app.admin.db).get(input.continueAfter)
@@ -369,48 +519,36 @@ export class AssistantService {
       const claimed = tx(this.app.admin.db, () => {
         if (this.store.messages(conv!.id).some((m) => m.role === 'user' && m.content === text)) return false
         // The rate-limit slot is taken inside the claim: a refused slot rolls the claim back, so no unanswered message stays.
-        this.takeSlot(ctx.access)
-        this.store.addMessage({ conversationId: conv!.id, role: 'user', content: text, steps: [], proposals: [], citations: [], transcript: [], ...zeroTotals(), callIds: [], model: null, error: null })
+        this.takeSlot(scope.actor)
+        this.store.addMessage({ conversationId: conv!.id, role: 'user', content: text, steps: [], proposals: [], citations: [], transcript: [], ...zeroTotals(), callIds: [], model: null, error: null, persona: persona.id })
         return true
       })
       if (!claimed) throw new SepareError(409, 'call_continued', 'The assistant already continued after this call', { hint: 'Send a message to go on' })
-    } else if (input.rateLimited !== false) this.takeSlot(ctx.access)
+    } else if (input.rateLimited !== false) this.takeSlot(scope.actor)
     // 2026-11-24: the toolsets the conversation loaded so far (its newest load_tools step) are offered again.
     const past = conv ? this.store.messages(conv.id) : []
-    let loaded = loadedOf(past)
+    let loaded = [...new Set([...(persona.toolsets ?? []), ...loadedOf(past)])]
     const loadedBefore = loaded.join(',')
-    const p = this.prompt(ctx, settings, { documentId: input.documentId, location: input.location }, new Date(), loaded)
+    const p = scope.prompt({ documentId: input.documentId, location: input.location }, loaded, persona)
     const { agent } = p
     const created = !conv
-    if (!conv) conv = this.store.create({ projectId: ctx.project.id, userId: user.id, agentId: agent.id, dataset: ctx.ds.name, title: text.replace(/\s+/g, ' ').slice(0, 80), documentId: input.documentId ?? null })
-    yield { type: 'conversation', id: conv.id, title: conv.title, created }
+    if (!conv) conv = this.store.create({ projectId: scope.projectId, userId: user.id, agentId: agent.id, dataset: scope.dataset, title: text.replace(/\s+/g, ' ').slice(0, 80), documentId: input.documentId ?? null, persona: chosen })
+    else if (chosen && conv.persona !== chosen) this.store.setPersona(conv.id, chosen)
+    yield { type: 'conversation', id: conv.id, title: conv.title, created, persona: { id: persona.id, name: persona.name } }
 
     const asked = storedLocation(input.location ?? null, input.documentId)
-    if (!input.continueAfter) this.store.addMessage({ conversationId: conv.id, role: 'user', content: text, steps: [], proposals: [], citations: [], transcript: [], ...zeroTotals(), callIds: [], model: null, error: null, location: asked })
+    if (!input.continueAfter) this.store.addMessage({ conversationId: conv.id, role: 'user', content: text, steps: [], proposals: [], citations: [], transcript: [], ...zeroTotals(), callIds: [], model: null, error: null, location: asked, persona: persona.id })
     const messageId = `msg_${randomUUID().replace(/-/g, '').slice(0, 20)}`
-    const run = this.runs.create({ projectId: ctx.project.id, dataset: ctx.ds.name, agentId: agent.id, agentVersion: agent.version, threadId: conv.id, trigger: 'studio',
-      starter: principalKey(ctx.access.principal) ?? `user:${user.id}`, userId: user.id, task: text, autonomy: agent.autonomy, prefixVersion: p.compiled.prefixVersion })
+    const starter = principalKey('principal' in scope.actor ? scope.actor.principal : scope.actor) ?? `user:${user.id}`
+    const run = this.runs.create({ projectId: scope.projectId, dataset: scope.dataset, agentId: agent.id, agentVersion: agent.version, threadId: conv.id, trigger: 'studio',
+      starter, userId: user.id, task: text, autonomy: agent.autonomy, prefixVersion: p.compiled.prefixVersion })
     // TES-551 (M3): a conversation that read untrusted input before stays tainted (its text is in the history).
     let inherited = !created && this.runs.threadTainted(conv.id)
     if (inherited) recordTaint(this.runs, run.id, { tool: 'conversation', reason: 'conversation' })
-    // TES-551 (M3, security review 3): the open document is in the prompt (the context block): one of a fully private
-    // type (a form submission) or unreviewed content a tainted run wrote taints the turn as a tool read would.
-    else if (input.documentId) {
-      const raw = this.app.store.load(ctx.ds)
-      const base = input.documentId.replace(/^drafts\./, '')
-      const open = raw.get(`drafts.${base}`) ?? raw.get(base)
-      if (open && this.app.content.canRead(ctx, open)) {
-        const { tracker } = trackReads(fullyPrivateTypes(this.app.schemas.get(ctx.project.id)), () => noteDoc(open))
-        if (tracker.touched) { recordTaint(this.runs, run.id, { tool: 'the open document', reason: 'private_content', type: tracker.touched }); inherited = true }
-      }
-    }
+    else inherited = scope.openTaint(run.id, input.documentId)
     const tag: AgentTag = { kind: 'llm', action: 'assistant', provider: provider.name, model: provider.model, userId: user.id, via: 'studio', label: `${user.name || user.email} via AI`,
       agentId: agent.id, agentName: agent.name, aiRunId: run.id }
-    // 2026-11-24: the tools run as the assistant, an agent acting for the person (the tag on the principal): routes and
-    // services see an AI agent (activity "<person> via AI", people-only actions refused), not the plain person.
-    const actx = asAssistant(ctx, tag)
-    const box: Toolbox = { ...toolbox(this.app, actx, p.box.own, () => loaded), own: p.box.own }
-    box.mcp = box.mcp.map((t) => forAssistant(this.app, t))
+    const { ctx: actx, box } = scope.running(tag, () => loaded, p.box.own)
     let tools = this.offered(box, loaded)
     const convId = conv.id
     const pending: AssistantEvent[] = []
@@ -420,10 +558,11 @@ export class AssistantService {
     const callIds: string[] = []
     const totals = zeroTotals()
     const systemText = systemString(p.system)
+    const who = 'principal' in scope.actor ? { access: scope.actor } : { principal: scope.actor }
     const record = (r: { started: number; messages: ChatMessage[]; result?: ChatResult; err?: SepareError; toolResults?: unknown[]; summary?: true; stepSeq?: number; prefixVersion?: string }) => {
       const status = r.err ? (r.err.code === 'agent_refused' ? 'refused' : r.err.code === 'ai_budget_exceeded' ? 'budget' : 'error') : r.result?.stopReason === 'refusal' ? 'refused' : 'ok'
       const id = recordAiUsage(this.app, {
-        projectId: ctx.project.id, access: ctx.access, principalLabel: tag.label, feature: 'assistant', dataset: ctx.ds.name, conversationId: convId, messageId,
+        projectId: scope.projectId, ...who, principalLabel: tag.label, feature: 'assistant', dataset: scope.dataset || null, conversationId: convId, messageId,
         agentId: agent.id, runId: run.id, stepSeq: r.stepSeq ?? null,
         provider: r.result?.provider ?? provider.name, connectionId: connectionOf(provider, r.result), modelRequested: provider.model, modelAnswered: r.result?.model ?? null,
         fallback: !!r.result?.fallbackFrom?.length, usage: r.result ? { ...r.result.usage, cachedTokens: r.result.usage.cachedInputTokens ?? 0 } : null,
@@ -440,7 +579,7 @@ export class AssistantService {
     }
     /** The budget is checked before every model call of the turn, not only at its start. */
     const checkBudget = (messages: ChatMessage[]) => {
-      const err = overBudget(this.app, ctx.project.id, settings.budget)
+      const err = scope.overBudget()
       if (!err) return
       record({ started: Date.now(), messages, err })
       throw err
@@ -506,12 +645,8 @@ export class AssistantService {
     // held in ai_run_approvals, bound to its tool and arguments, and shown as a card (the `call` event).
     const hold = (c: HoldRequest) => {
       const data = (o: unknown) => wrapData(`tool:${c.tool.name}`, JSON.stringify(o))
-      if (c.write && !p.canPropose) return { content: data({ error: 'read_only', message: `${c.tool.name} changes something, and this person can only read here. Explain what to change instead.` }), summary: 'Not run: read-only', isError: true }
-      // TES-769 (a real run): a contributor asked to publish, and run_document_actions with a publish action got a card
-      // that Run refuses. The permissions Run checks (decideCall) are checked here too, so no card offers what fails.
-      const dsName = typeof c.args.dataset === 'string' && c.args.dataset ? c.args.dataset : ctx.ds.name
-      const missing = callPermissions(c.tool, c.args, { destroys: c.destroys }).filter((perm) => !can(ctx.access, perm as never, dsName))
-      if (missing.length) return { content: data({ error: 'forbidden', message: `This person cannot make this call: it needs ${missing.join(', ')}. Do not offer it. Tell them what is missing and who can do it (an editor or admin), or propose a draft change instead.` }), summary: `Not run: needs ${missing.join(', ')}`, isError: true }
+      const refused = scope.holdRefusal(c)
+      if (refused) return { content: data({ error: refused.error, message: refused.message }), summary: refused.summary, isError: true }
       const hash = argsHash(c.args)
       const again = [...held.values()].find((h) => h.tool === c.tool.name && h.hash === hash)
       if (again) return { content: data({ status: 'waiting_for_person', call: again.view.approvalId, message: 'This exact call already waits for the person. Do not repeat it.' }), summary: 'Already waiting for your click' }
@@ -520,7 +655,7 @@ export class AssistantService {
       if (JSON.stringify(c.args).length > MAX_HELD_ARGS_CHARS) return { content: data({ error: 'call_too_large', message: `The arguments of ${c.tool.name} are over ${MAX_HELD_ARGS_CHARS} characters, too many for the person to check. Split the change into smaller calls.` }), summary: 'Not run: too large to show', isError: true }
       // Keyed by the step (the model's tool-call ids repeat across rounds with some providers), and checked: the card
       // and Run are always the same call.
-      const a = runApprovals(this.app.admin.db).hold({ projectId: ctx.project.id, runId: run.id, agentId: agent.id, dataset: typeof c.args.dataset === 'string' ? c.args.dataset : ctx.ds.name, tool: c.tool.name, args: c.args,
+      const a = runApprovals(this.app.admin.db).hold({ projectId: scope.projectId, runId: run.id, agentId: agent.id, dataset: typeof c.args.dataset === 'string' ? c.args.dataset : scope.dataset, tool: c.tool.name, args: c.args,
         callKey: `${run.id}:s${c.seq}`, summary: `${c.tool.title ?? c.tool.name}: ${argsSummary(c.args)}`, reason: c.reason, ttlMs: HELD_CALL_TTL_MS })
       if (a.status !== 'pending' || a.tool !== c.tool.name || a.argsHash !== hash) return { content: data({ error: 'call_conflict', message: 'This call could not be held. Make it again.' }), summary: 'Not run: conflict', isError: true }
       // TES-769 (a real run): a held dry run of a delete read "Deletes data", and the person learned only from the
@@ -536,12 +671,13 @@ export class AssistantService {
     }
     const loop = runLoop<AssistantEvent>({
       ctx: actx, runs: this.runs, runId: run.id, provider, system: p.system, history, message: input.continueAfter ? text : withContext(p.compiled, text), tools: () => tools, // a continuation is Separe's, not the person's message
-      hold, dryRunSafe: DRY_RUN_SAFE, published: (id, dataset) => { const d = dataset && this.app.admin.dataset(ctx.project.id, dataset) ? this.app.dataset(ctx.project, dataset) : ctx.ds; return this.app.store.load(d).has(id) },
+      hold, dryRunSafe: scope.kind === 'project' ? DRY_RUN_SAFE : undefined, published: scope.published,
       env: { surface: 'assistant', runId: run.id, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag, knowledge: p.knowledge, canPropose: p.canPropose,
         toolsets: { load: (names) => { const r = loadInto(box, loaded, names); loaded = r.loaded; tools = this.offered(box, loaded); return r } },
         cite: (c) => { seen.set(`${c.dataset}/${c.id}`, c) },
         propose: (x) => {
-          const stored = proposalStore(this.app.admin.db).add({ source: 'conversation', conversationId: convId, messageId, runId: run.id, projectId: ctx.project.id, dataset: ctx.ds.name,
+          if (!scope.projectId) throw new SepareError(400, 'bad_request', 'Proposals belong to a project', { hint: 'Open the project and ask its assistant' })
+          const stored = proposalStore(this.app.admin.db).add({ source: 'conversation', conversationId: convId, messageId, runId: run.id, projectId: scope.projectId, dataset: scope.dataset,
             owner: `user:${user.id}`, userId: user.id, documentId: x.documentId, actions: x.actions, tag, summary: x.view.summary, idempotencyKey: x.idempotencyKey,
             ...(x.schema ? { result: { kind: 'schema', schemaPlan: x.schema } } : {}),
             expiresAt: new Date(Date.now() + PROPOSAL_TTL_MS).toISOString() })
@@ -550,8 +686,8 @@ export class AssistantService {
           pending.push({ type: 'proposal', proposal: view })
           return view
         } },
-      limits: agent.limits, autonomy: agent.autonomy, requireApproval: agent.requireApproval, signal: input.signal, cacheKey: ctx.project.id,
-      tainted: inherited, taintTypes: fullyPrivateTypes(this.app.schemas.get(ctx.project.id)),
+      limits: agent.limits, autonomy: agent.autonomy, requireApproval: agent.requireApproval, signal: input.signal, cacheKey: scope.cacheKey, ...(persona.effort ? { effort: persona.effort } : {}),
+      tainted: inherited, taintTypes: scope.taintTypes,
       checkBudget, record: (r) => record(r), drain: () => pending.splice(0),
     })
     let r: IteratorResult<import('../runtime/loop.ts').LoopEvent<AssistantEvent>, LoopResult>
@@ -567,7 +703,7 @@ export class AssistantService {
     if (loaded.join(',') !== loadedBefore) { const last = [...steps].reverse().find((x) => x.tool === 'load_tools' && x.status === 'ok'); if (last) last.toolsets = [...loaded] }
     const calls = [...held.values()].map((h) => h.view.approvalId)
     const content = out.answer.join('\n\n').trim()
-    const citations = proposals.length || content ? citationsOf(content, seen, ctx.ds.name) : []
+    const citations = proposals.length || content ? citationsOf(content, seen, scope.dataset) : []
     // A transcript that ends in tool results or a tool call (error mid-turn) is closed so the next turn stays valid.
     const tail = transcript[transcript.length - 1]
     if (tail && (tail.role === 'tool' || (tail.role === 'assistant' && tail.toolCalls?.length))) transcript.splice(0)
@@ -576,10 +712,10 @@ export class AssistantService {
     this.runs.finish(run.id, error ? (error.code === 'client_closed' ? 'cancelled' : 'failed') : 'succeeded', { result: { messageId, proposals: proposals.map((x) => x.id), citations: citations.length, ...(calls.length ? { calls } : {}), ...(loaded.length ? { toolsets: loaded } : {}) }, error })
     const after = this.store.get(conv.id)!
     this.app.activity.record({
-      action: 'ai.assistant_message', category: 'agents', projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access,
+      action: 'ai.assistant_message', category: 'agents', projectId: scope.projectId, dataset: scope.dataset || null, actor: scope.actor,
       target: { type: 'conversation', id: conv.id, label: 'Assistant conversation' }, outcome: error ? 'failed' : 'success',
       summary: `Asked ${agent.name}${steps.length ? ` (${steps.length} tool call${steps.length === 1 ? '' : 's'})` : ''}${proposals.length ? `, ${proposals.length} proposal${proposals.length === 1 ? '' : 's'}` : ''}${calls.length ? `, ${calls.length} call${calls.length === 1 ? '' : 's'} waiting for a click` : ''}${error ? `, failed: ${error.code}` : ''}`,
-      details: { conversationId: conv.id, messageId, runId: run.id, agent: agent.slug, tools: [...new Set(steps.map((x) => x.tool))], toolCalls: steps.length, proposals: proposals.map((x) => ({ id: x.id, documentId: x.documentId, type: x.type })),
+      details: { conversationId: conv.id, messageId, runId: run.id, agent: agent.slug, scope: scope.kind, tools: [...new Set(steps.map((x) => x.tool))], toolCalls: steps.length, proposals: proposals.map((x) => ({ id: x.id, documentId: x.documentId, type: x.type })),
         documentId: input.documentId ?? null, ...(asked ? { location: { screen: asked.screen.id, label: asked.screen.label, path: asked.path.split('?')[0] } } : {}), model, usage: totals, calls: callIds, ...(calls.length ? { held: calls } : {}), ...(loaded.length ? { toolsets: loaded } : {}), ...(context ? { context } : {}), ...(error ? { error: error.code } : {}) },
     })
     if (error) yield { type: 'error', ...error }
@@ -694,15 +830,34 @@ export class AssistantService {
    * the person who asked decides: someone else's conversation is not found, and the model has no tool for it.
    */
   async decideCall(ctx: Ctx, conversationId: string, callId: string, decision: 'run' | 'cancel') {
-    const user = ctx.access.principal.kind === 'user' && !ctx.access.principal.agent ? ctx.access.principal.user : null
+    return this.#decideCall({ kind: 'project', ctx }, conversationId, callId, decision)
+  }
+
+  /**
+   * TES-781: the click on a held call of an instance-scope conversation. Run resolves the tool again from the person's
+   * role now (src/ai/assistant/instance.ts): a call their role no longer offers, or one forged into the request, is
+   * refused before anything runs.
+   */
+  async decideInstanceCall(principal: Principal | null | undefined, conversationId: string, callId: string, decision: 'run' | 'cancel') {
+    return this.#decideCall({ kind: 'instance', principal }, conversationId, callId, decision)
+  }
+
+  async #decideCall(where: { kind: 'project'; ctx: Ctx } | { kind: 'instance'; principal: Principal | null | undefined }, conversationId: string, callId: string, decision: 'run' | 'cancel') {
+    const ctx = where.kind === 'project' ? where.ctx : null
+    const principal = ctx ? ctx.access.principal : where.kind === 'instance' ? where.principal : null
+    const user = principal?.kind === 'user' && !principal.agent ? principal.user : null
     if (!user) throw new SepareError(403, 'human_required', 'Only the person who asked the assistant runs or cancels its calls', { hint: 'Click Run or Cancel on the card in the Studio' })
+    const person = principal as Extract<Principal, { kind: 'user' }>
+    const projectId = ctx?.project.id ?? null
+    const dataset = ctx?.ds.name ?? ''
+    const actor: Access | Principal = ctx ? ctx.access : person
     const conv = this.store.get(conversationId)
-    if (!conv || conv.userId !== user.id || conv.projectId !== ctx.project.id) throw new SepareError(404, 'not_found', 'Conversation not found', { hint: 'GET …/ai/assistant/conversations lists your conversations' })
+    if (!conv || conv.userId !== user.id || conv.projectId !== projectId) throw new SepareError(404, 'not_found', 'Conversation not found', { hint: 'GET …/ai/assistant/conversations lists your conversations' })
     const approvals = runApprovals(this.app.admin.db)
     const a = approvals.get(callId)
     const run = a ? this.runs.get(a.runId) : null
     const notFound = () => new SepareError(404, 'call_not_found', 'This call is not part of the conversation', { hint: 'Ask the assistant again' })
-    if (!a || !run || run.background || a.projectId !== ctx.project.id || run.threadId !== conv.id || run.userId !== user.id || (run.dataset ?? conv.dataset) !== ctx.ds.name) throw notFound()
+    if (!a || !run || run.background || a.projectId !== (projectId ?? '') || run.threadId !== conv.id || run.userId !== user.id || (run.dataset ?? conv.dataset) !== dataset) throw notFound()
     const msg = this.store.messages(conv.id).find((m) => m.runId === run.id && m.steps.some((x) => x.held?.approvalId === a.id))
     if (!msg) throw notFound()
     // Read and written in one transaction, so two decisions on cards of one answer never lose each other's update.
@@ -723,8 +878,8 @@ export class AssistantService {
     if (a.status !== 'pending') throw decided(a.status)
     const by = `user:${user.id}`
     const event = (action: 'ai.call_approved' | 'ai.call_rejected', outcome: 'success' | 'failed', extra: Record<string, unknown> = {}) => this.app.activity.record({
-      action, category: 'agents', projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access, outcome, target: { type: 'conversation', id: conv.id, label: 'Assistant conversation' },
-      summary: `${action === 'ai.call_approved' ? 'Ran' : 'Cancelled'} the assistant's call ${a.tool}`, details: { via: 'assistant', conversationId: conv.id, approvalId: a.id, runId: run.id, tool: a.tool, reason: a.reason, ...extra } })
+      action, category: 'agents', projectId, dataset: dataset || null, actor, outcome, target: { type: 'conversation', id: conv.id, label: 'Assistant conversation' },
+      summary: `${action === 'ai.call_approved' ? 'Ran' : 'Cancelled'} the assistant's call ${a.tool}`, details: { via: 'assistant', scope: where.kind, conversationId: conv.id, approvalId: a.id, runId: run.id, tool: a.tool, reason: a.reason, ...extra } })
     if (decision === 'cancel') {
       if (!approvals.decide(a.id, 'rejected', by, null)) throw decided(approvals.get(a.id)?.status ?? 'decided')
       const view = card({ status: 'cancelled', decidedAt: new Date().toISOString() }, `[Separe] The person cancelled your call ${a.tool} (${a.id}): it did not run. Do not make it again unless they ask.`)
@@ -733,37 +888,51 @@ export class AssistantService {
     }
     // Run: AI and the assistant are still on for this person, and they may make this exact call now (the tool, its
     // permissions, the dataset, a writable project), all checked before the approval is used.
-    assistantGate(this.app, ctx.access)
-    if (moduleEnabled(this.app, 'agents', ctx.project.id)) { const stopped = agentsStopped(this.app, ctx.project.id); if (stopped) throw stopped }
-    const agent = builtinAgent(this.app, ctx.project.id, 'assistant')
-    const tag: AgentTag = { kind: 'llm', action: 'assistant', userId: user.id, via: 'studio', label: `${user.name || user.email} via AI`, agentId: agent.id, agentName: agent.name, aiRunId: run.id }
-    const actx = asAssistant(ctx, tag)
-    const found = toolbox(this.app, actx, [], () => loadedOf(this.store.messages(conv.id))).mcp.find((t) => t.name === a.tool)
-    const tool = found ? forAssistant(this.app, found) : null
-    if (!tool) throw new SepareError(403, 'forbidden', `You cannot use ${a.tool} here (any more)`, { details: { tool: a.tool }, hint: 'Cancel the card; a project admin can give you the access it needs' })
+    const loaded = () => loadedOf(this.store.messages(conv.id))
+    let tool: Tool | null, agent: AgentProfile, tag: AgentTag, runCtx: Ctx | null = null, types = new Set<string>()
+    const tagOf = (ag: AgentProfile): AgentTag => ({ kind: 'llm', action: 'assistant', userId: user.id, via: 'studio', label: `${user.name || user.email} via AI`, agentId: ag.id, agentName: ag.name, aiRunId: run.id })
     const args = { ...a.args }
-    if (argsHash(args) !== a.argsHash) throw new SepareError(409, 'approval_mismatch', 'The stored call differs from the one that was held; it was not run', { hint: 'Ask the assistant again' })
-    // The call's own dataset decides (a discard there deletes when the document was never published there).
-    const dsName = typeof args.dataset === 'string' && args.dataset ? args.dataset : ctx.ds.name
-    if (!this.app.admin.dataset(ctx.project.id, dsName) || !inDatasetScope(ctx.access, dsName)) throw new SepareError(403, 'forbidden', `Missing permission: dataset:${dsName}`, { details: { required: `dataset:${dsName}` } })
-    const effects = callEffects((id) => this.app.store.load(this.app.dataset(ctx.project, dsName)).has(id), tool.name, args)
-    for (const perm of callPermissions(tool, args, { destroys: effects.destroys })) {
-      if (!can(ctx.access, perm as never, dsName)) throw new SepareError(403, 'forbidden', `Missing permission: ${perm}`, { details: { required: perm } })
+    if (ctx) {
+      assistantGate(this.app, ctx.access)
+      if (moduleEnabled(this.app, 'agents', ctx.project.id)) { const stopped = agentsStopped(this.app, ctx.project.id); if (stopped) throw stopped }
+      agent = builtinAgent(this.app, ctx.project.id, 'assistant')
+      tag = tagOf(agent)
+      runCtx = asAssistant(ctx, tag)
+      const found = toolbox(this.app, runCtx, [], loaded).mcp.find((t) => t.name === a.tool)
+      tool = found ? forAssistant(this.app, found) : null
+    } else {
+      const g = instanceGate(this.app, person)
+      agent = g.agent
+      tag = tagOf(agent)
+      const found = instanceToolbox(this.app, { ...person, agent: tag }, g.role).mcp.find((t) => t.name === a.tool)
+      tool = found ? forAssistant(this.app, found) : null
     }
-    if (!callFacts(tool, args).readOnly) assertWritable(this.app.admin, ctx.project.id)
+    if (!tool) throw new SepareError(403, 'forbidden', `You cannot use ${a.tool} here (any more)`, { details: { tool: a.tool }, hint: ctx ? 'Cancel the card; a project admin can give you the access it needs' : 'Cancel the card; an admin of this server or of the organization can do it' })
+    if (argsHash(args) !== a.argsHash) throw new SepareError(409, 'approval_mismatch', 'The stored call differs from the one that was held; it was not run', { hint: 'Ask the assistant again' })
+    if (ctx && runCtx) {
+      // The call's own dataset decides (a discard there deletes when the document was never published there).
+      const dsName = typeof args.dataset === 'string' && args.dataset ? args.dataset : ctx.ds.name
+      if (!this.app.admin.dataset(ctx.project.id, dsName) || !inDatasetScope(ctx.access, dsName)) throw new SepareError(403, 'forbidden', `Missing permission: dataset:${dsName}`, { details: { required: `dataset:${dsName}` } })
+      const effects = callEffects((id) => this.app.store.load(this.app.dataset(ctx.project, dsName)).has(id), tool.name, args)
+      for (const perm of callPermissions(tool, args, { destroys: effects.destroys })) {
+        if (!can(ctx.access, perm as never, dsName)) throw new SepareError(403, 'forbidden', `Missing permission: ${perm}`, { details: { required: perm } })
+      }
+      if (!callFacts(tool, args).readOnly) assertWritable(this.app.admin, ctx.project.id)
+      types = fullyPrivateTypes(this.app.schemas.get(ctx.project.id))
+    } else tool.check?.(args) // TES-781: the role's own limits (scope "instance", call_api's irreversible calls), checked again
     if (!approvals.decide(a.id, 'approved', by, null) || !approvals.use(a.id)) throw decided(approvals.get(a.id)?.status ?? 'decided')
     if (needsConfirm(tool, args)) args.confirm = true // the click is the confirmation
-    const env = { surface: 'assistant' as const, runId: run.id, seq: 0, idempotencyKey: `${run.id}:${a.id}`, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag, knowledge: [], canPropose: can(ctx.access, 'content:write', ctx.ds.name),
+    const env = { surface: 'assistant' as const, runId: run.id, seq: 0, idempotencyKey: `${run.id}:${a.id}`, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag, knowledge: [], canPropose: ctx ? can(ctx.access, 'content:write', ctx.ds.name) : false,
       cite: () => {}, propose: () => { throw new SepareError(400, 'bad_request', 'A held call does not make proposals') } }
     let result: string, failure: { code: string; message: string; hint?: string } | null = null, summary: string
     let secrets: { path: string; value: string }[] = []
+    const ran = tool
     try {
       // TES-560: the person approved this exact call: its writes count as their review of the content it carries.
       // Not under "see as": the review would be credited to the person being seen as (isPerson).
-      const call = () => runInAiCall({ runId: run.id, projectId: ctx.project.id, agentId: agent.id, floorApproved: true, writes: 0, tainted: this.runs.threadTainted(conv.id) }, () => tool.run(args, actx, env))
+      const call = () => runInAiCall({ runId: run.id, projectId, agentId: agent.id, floorApproved: true, writes: 0, tainted: this.runs.threadTainted(conv.id) }, () => ran.run(args, runCtx as Ctx, env))
       // TES-551 (M3): inside a read tracker; its result joins the conversation, so an untrusted one taints it.
-      const types = fullyPrivateTypes(this.app.schemas.get(ctx.project.id))
-      const { result: pending, tracker } = trackReads(types, async () => (isPerson(ctx.access) ? runApprovedBy({ userId: user.id, tag, heldAt: a.createdAt }, call) : call()))
+      const { result: pending, tracker } = trackReads(types, async () => (ctx && isPerson(ctx.access) ? runApprovedBy({ userId: user.id, tag, heldAt: a.createdAt }, call) : call()))
       const r = await pending
       const taint = taintOf(tool, r instanceof ToolOutput ? r.data : r, types, tracker.touched)
       if (taint) recordTaint(this.runs, run.id, taint)
@@ -812,7 +981,7 @@ export function pruneConversations(app: App): number {
   const svc = assistant(app)
   let deleted = 0
   for (const pid of svc.store.projectIds()) deleted += svc.sweep(pid, true)
-  return deleted
+  return deleted + svc.sweep(null, true) // TES-781: the instance scope's conversations
 }
 
 const services = new WeakMap<App, AssistantService>()
@@ -828,12 +997,14 @@ export function assistant(app: App): AssistantService {
  * errors as clients see them.
  */
 function forAssistant(app: App, t: Tool): Tool {
-  return { ...t, run: async (raw: unknown, ctx: Ctx, env) => {
+  return { ...t, run: async (raw: unknown, ctx: Ctx | null, env) => {
     const args: Record<string, unknown> = isObj(raw) ? { ...raw } : {}
     checkRequiredArgs(t, args)
     checkUnknownArgs(t, args)
     // A dry run stands in for the card only when the tool has one (as over MCP): otherwise the flag would be ignored.
     if (args.dryRun === true && !supportsDryRun(t)) throw new SepareError(400, 'dry_run_unsupported', `${t.name} has no dry run`, { hint: `Call ${t.name} without dryRun` })
+    // TES-781: the instance scope's tools take no project (the routes they call check the person's role there).
+    if (!ctx) return runAsClient(t, () => t.run(args, null as never, env))
     if (!callFacts(t, args).readOnly && args.dryRun !== true) assertWritable(app.admin, ctx.project.id)
     let c = ctx
     if (typeof args.dataset === 'string' && args.dataset && args.dataset !== ctx.ds.name) {
@@ -842,13 +1013,17 @@ function forAssistant(app: App, t: Tool): Tool {
       }
       c = { ...ctx, ds: app.dataset(ctx.project, args.dataset) }
     }
-    try { return await t.run(args, c, env) } catch (e) {
-      if (e instanceof SepareError) throw e
-      // Like an MCP tools/call: no SQL or paths in what the model reads (src/lib/errors.ts clientError).
-      const ce = clientError(e, `assistant tool ${t.name}`)
-      throw new SepareError(500, ce.code, ce.message, ce.hint ? { hint: ce.hint } : {})
-    }
+    return runAsClient(t, () => t.run(args, c, env))
   } }
+}
+
+/** A tool's errors as an MCP client sees them: no SQL or paths in what the model reads (src/lib/errors.ts clientError). */
+async function runAsClient(t: Tool, run: () => unknown): Promise<unknown> {
+  try { return await run() } catch (e) {
+    if (e instanceof SepareError) throw e
+    const ce = clientError(e, `assistant tool ${t.name}`)
+    throw new SepareError(500, ce.code, ce.message, ce.hint ? { hint: ce.hint } : {})
+  }
 }
 
 /**

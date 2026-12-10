@@ -104,8 +104,8 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   // the built-in assistant and actions and the custom agents (the agents module), each custom agent with its eval cases
   // and eval runs; Usage has the numbers and charts (admin or analytics:read); Calls lists the calls (admin or
   // activity:read), the conversations (admin) and the runs (own runs, all for admins). settings/ai/activity redirects.
-  { id: 'ai', label: 'AI', icon: Sparkles, group: 'Project', module: 'ai', hint: 'Who may use AI, instructions, the assistant, the actions and custom agents with their evals, knowledge sources, the usage, and the calls, conversations and runs',
-    tabs: [{ id: 'settings', label: 'Settings' }, { id: 'instructions', label: 'Instructions' }, { id: 'agents', label: 'Agents' }, { id: 'usage', label: 'Usage', when: (p) => p.can('analytics:read') }, { id: 'calls', label: 'Calls' }] },
+  { id: 'ai', label: 'AI', icon: Sparkles, group: 'Project', module: 'ai', hint: 'Who may use AI, instructions, the assistant\'s personas, the assistant, the actions and custom agents with their evals, knowledge sources, the usage, and the calls, conversations and runs',
+    tabs: [{ id: 'settings', label: 'Settings' }, { id: 'instructions', label: 'Instructions' }, { id: 'personas', label: 'Personas' }, { id: 'agents', label: 'Agents' }, { id: 'usage', label: 'Usage', when: (p) => p.can('analytics:read') }, { id: 'calls', label: 'Calls' }] },
   { id: 'members', label: 'Members', icon: Users, group: 'Access', hint: 'People with access and their roles',
     // TES-483: profiles of the members (the profiles module); every member sees the tab and edits their own.
     tabs: [{ id: 'members', label: 'Members' }, { id: 'roles', label: 'Roles' }, { id: 'profiles', label: 'Profiles', module: 'profiles' }] },

@@ -9,6 +9,7 @@ import { altTextPolicy, metadataMode, creditFromMetadata, deliverySettings, uplo
 import { imagePresets, transformSettings } from '../../media/presets.ts' // TES-543
 import type { App } from '../../server/context.ts'
 import { moduleStates, moduleEnabled } from '../../modules.ts' // 0.17 (WS-C): the project view of the modules
+import { personasAt } from '../../ai/personas.ts' // TES-777
 import type { Access } from '../../auth/permissions.ts'
 import { accessScope, can, inDatasetScope, roleOf, scopeReads, scopeWrites } from '../../auth/permissions.ts'
 import { privateTypes } from '../../content/visibility.ts'
@@ -392,6 +393,8 @@ registerToolProvider(({ app, project, access, credential, toolsets = new Set(['c
           policySummary: describePolicy(cred?.policy),
           tools: { loaded, requireApproval: approval, unavailable: denied },
           modules: { on: modules.filter((m) => m.enabled).map((m) => m.name), off: modules.filter((m) => !m.enabled).map((m) => m.name) },
+          // TES-777: the assistant's personas here (with the ai module): change them with update_settings section ai.personas.
+          ...(moduleEnabled(app, 'ai', project.id) ? { personas: ((v) => ({ default: v.default, list: v.personas.map((p) => ({ id: p.id, name: p.name, description: p.description, source: p.source, enabled: p.enabled })) }))(personasAt(app, { projectId: project.id })) } : {}),
           toolsets: { loaded: [...toolsets].filter((n) => !unknown.some((u) => u.name === n)), available,
             ...(unknown.length ? { unknown, valid: validToolsets(app), unknownHint: 'These names are not toolsets and list nothing: use the valid names (core, all, a toolset or a plugin\'s name) in ?toolsets= or the agent\'s toolsets.' } : {}),
             // TES-708: the real path for each surface (the assistant and custom agents have no call_tool).

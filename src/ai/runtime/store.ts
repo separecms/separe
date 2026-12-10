@@ -17,6 +17,7 @@ export type StepKind = 'model' | 'tool' | 'approval' | 'proposal' | 'compaction'
 export type StepStatus = 'running' | 'ok' | 'error' | 'skipped' | 'held'
 
 export interface Run {
+  /** TES-781: '' for a run of the instance-scope assistant (project_id NULL: no project). */
   id: string; projectId: string; dataset: string | null; agentId: string | null; agentVersion: number | null; threadId: string | null; parentRunId: string | null
   trigger: RunTrigger; automationRunId: string | null; starter: string; userId: string | null; identity: 'delegated' | 'own'
   task: string; input: unknown; autonomy: Autonomy; dryRun: boolean; status: RunStatus; waiting: { kind: string; id: string } | null; tainted: boolean
@@ -49,7 +50,7 @@ export const LEASE_MS = 10 * 60_000
 
 type Row = Record<string, unknown>
 const toRun = (r: Row): Run => ({
-  id: String(r.id), projectId: String(r.project_id), dataset: s(r.dataset), agentId: s(r.agent_id), agentVersion: r.agent_version === null || r.agent_version === undefined ? null : n(r.agent_version),
+  id: String(r.id), projectId: s(r.project_id) ?? '', dataset: s(r.dataset), agentId: s(r.agent_id), agentVersion: r.agent_version === null || r.agent_version === undefined ? null : n(r.agent_version),
   threadId: s(r.thread_id), parentRunId: s(r.parent_run_id), trigger: r.trigger as RunTrigger, automationRunId: s(r.automation_run_id), starter: String(r.starter), userId: s(r.user_id),
   identity: r.identity === 'own' ? 'own' : 'delegated', task: String(r.task ?? ''), input: parseJsonColumn(r.input, null), autonomy: r.autonomy as Autonomy, dryRun: n(r.dry_run) === 1,
   status: r.status as RunStatus, waiting: parseJsonColumn(r.waiting, null), tainted: n(r.tainted) === 1, steps: n(r.steps), toolCalls: n(r.tool_calls), tokensIn: n(r.tokens_in), tokensOut: n(r.tokens_out),
@@ -68,7 +69,8 @@ const toStep = (r: Row): RunStep => ({
 const leaseUntil = () => new Date(Date.now() + LEASE_MS).toISOString()
 
 export interface NewRun {
-  projectId: string; dataset?: string | null; agentId?: string | null; agentVersion?: number | null; threadId?: string | null; parentRunId?: string | null
+  /** TES-781: null for a turn of the instance-scope assistant. */
+  projectId: string | null; dataset?: string | null; agentId?: string | null; agentVersion?: number | null; threadId?: string | null; parentRunId?: string | null
   trigger: RunTrigger; automationRunId?: string | null; starter: string; userId?: string | null; task?: string; input?: unknown; autonomy: Autonomy; dryRun?: boolean
   prefixVersion?: string | null; budgetUsd?: number | null
   /** TES-551 (M3): the run starts tainted (an assistant turn of a conversation that read untrusted input before). */
@@ -195,9 +197,11 @@ export class RunStore {
     return ids.length
   }
 
-  /** Retention: runs of a project created before `before` (with their steps). */
-  prune(projectId: string, before: string): number {
-    const ids = (stmt(this.db, "SELECT id FROM ai_runs WHERE project_id = ? AND created_at < ? AND status NOT IN ('running', 'waiting', 'queued')").all(projectId, before) as Row[]).map((r) => String(r.id))
+  /** Retention: runs of a project (null: of the instance scope, TES-781) created before `before` (with their steps). */
+  prune(projectId: string | null, before: string): number {
+    const done = "created_at < ? AND status NOT IN ('running', 'waiting', 'queued')"
+    const ids = (projectId === null ? stmt(this.db, `SELECT id FROM ai_runs WHERE project_id IS NULL AND ${done}`).all(before)
+      : stmt(this.db, `SELECT id FROM ai_runs WHERE project_id = ? AND ${done}`).all(projectId, before) as Row[]).map((r) => String((r as Row).id))
     for (const id of ids) this.#delete(id)
     return ids.length
   }

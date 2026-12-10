@@ -46,7 +46,7 @@ import { useTheme } from './theme'
 import { paletteStore, runAutomationStore } from './CommandPalette'
 import { paletteAutomations, useAutomations } from '@/lib/automations' // TES-491
 import { openItemsImport } from '@/components/items/store' // TT
-import { openAssistant, useAssistantStatus } from '@/lib/assistant' // 0.37 (TES-373)
+import { INSTANCE_SCOPE, openAssistant, useAssistantScope, useAssistantStatus } from '@/lib/assistant' // 0.37 (TES-373)
 import { adminDestinations, useAdminNav } from '@/screens/instance/nav' // 0.37 (TES-376)
 import { instanceSettingsPath, useInstancePluginSettings, useProjectPluginSettings } from '@/lib/plugin-settings' // 2026-11-17
 import { adminOrgPath, orgSettingsPath, showOrgSwitcher, useCurrentOrg, useSingleOrganization } from '@/lib/organizations' // TES-416
@@ -196,7 +196,7 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
   }, [open, userId, p.pid, p.ds, p.schema, p.canReadType])
 
   const structure = useStructureDestinations(open)
-  const assist = useAssistantStatus(p.pid, p.ds, open) // 0.37 (TES-373): "Ask <assistant>" when this person may use it
+  const assist = useAssistantStatus(useAssistantScope(), open) // 0.37 (TES-373): "Ask <assistant>" when this person may use it
   const assistName = assist.data?.available ? assist.data.name : null
   const pluginSettings = useProjectPluginSettings(open ? p.pid : undefined).data?.plugins // the settings of the plugins that are on (Configure in Settings › Modules & plugins)
   const pluginTools = usePluginTools()
@@ -393,17 +393,22 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
 
   // Outside a project Help is a place of its own; inside one the project source brings its Help.
   const instanceHelp: Row[] = project ? [] : [{ value: 'go:help', label: 'Help', icon: BookOpen, hint: 'Guides and reference', kind: 'Page', keywords: 'documentation docs guides', run: () => go('/help') }]
+  // TES-781: outside a project, "Ask <assistant>" opens the assistant of the server (when this person may use it).
+  const outsideAssist = useAssistantStatus(INSTANCE_SCOPE, open && !project)
+  const outsideName = !project && outsideAssist.data?.available ? outsideAssist.data.name : null
+  const instanceAsk: Row[] = outsideName ? [{ value: 'action:assistant', label: `Ask ${outsideName}`, icon: Sparkles, hint: 'The AI assistant', kind: 'Assistant', keywords: 'ai assistant chat ask help server setup', run: () => run(() => openAssistant()) }] : []
+  const instanceAskDraft: Row[] = outsideName && q.length > 2 ? [{ value: 'action:assistant-ask', label: `Ask ${outsideName}: “${q.slice(0, 60)}”`, icon: Sparkles, kind: 'Assistant', run: () => run(() => openAssistant({ draft: q })) }] : []
   // Search: static destinations are ranked here; documents and Help docs come from the server.
   const found = typing ? {
     types: pick(project?.types ?? [], q, LIMITS.types),
     pages: pick([...(project?.pages ?? []), ...global.places, ...instanceHelp, ...global.admin, ...global.projects], q, LIMITS.pages),
-    actions: [...(project?.ask ?? []), ...pick([...(project?.actions ?? []), global.theme], q, LIMITS.actions)],
+    actions: [...(project?.ask ?? instanceAskDraft), ...pick([...(project?.actions ?? instanceAsk), global.theme], q, LIMITS.actions)],
   } : null
   // Empty: the project's places (with Server admin for instance admins), or, outside a project, every instance destination.
   const empty = project
     ? project.empty.map((g) => (g.heading === 'Go to' ? { ...g, rows: [...g.rows, ...global.adminHome] } : g))
     : [{ heading: 'Organization', rows: global.organization }, { heading: 'Go to', rows: [...global.personal, ...instanceHelp] },
-      { heading: 'Server admin', rows: [...global.adminHome, ...global.admin] }, { heading: 'Projects', rows: global.projects }, { heading: 'Actions', rows: [global.theme] }]
+      { heading: 'Server admin', rows: [...global.adminHome, ...global.admin] }, { heading: 'Projects', rows: global.projects }, { heading: 'Actions', rows: [...instanceAsk, global.theme] }]
 
   const docRows = project?.docs ?? []
   const submissionRows = project?.submissions ?? []

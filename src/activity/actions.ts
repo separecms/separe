@@ -156,6 +156,7 @@ const SUMMARIES = {
   'ai.agent_paused': (d, l) => `Turned off ${the('AI agent', l, 'an')}${str(d.code) ? `: ${String(d.code).replace(/_/g, ' ')}` : ''}`,
   'ai.agents_paused': (_d, l) => `Paused ${l ? `the ${l}` : 'the AI agents'}`,
   'ai.agents_resumed': (_d, l) => `Resumed ${l ? `the ${l}` : 'the AI agents'}`,
+  'ai.personas_updated': (_d, l) => `Changed ${l ? `the ${l}` : "the AI assistant's personas"}`,
   'ai.assistant_message': () => 'Asked the AI assistant',
   'ai.call_approved': (d) => `Approved an AI agent's call${str(d.tool) ? ` to ${d.tool}` : ''}`,
   'ai.call_rejected': (d) => `Rejected an AI agent's call${str(d.tool) ? ` to ${d.tool}` : ''}`,

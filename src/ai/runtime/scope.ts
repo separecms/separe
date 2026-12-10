@@ -11,7 +11,8 @@ import { SepareError } from '../../lib/errors.ts'
 
 export interface AiCallScope {
   runId: string
-  projectId: string
+  /** TES-781: null for a call of the instance-scope assistant (it writes no documents). */
+  projectId: string | null
   agentId: string
   /** A person approved this exact call (the floor's checkpoint is passed for it). */
   floorApproved: boolean

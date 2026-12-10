@@ -840,6 +840,19 @@ test('TES-551: layered instructions: an instance default, the project voice, a d
   assert.equal(sources('production', 'action').segs.agent, undefined, 'the persona is the assistant\'s only')
 })
 
+test('TES-777: the persona SEO writer of the project, with an instruction that applies only while it is picked', async () => {
+  const { compile } = await import('../src/ai/compiler.ts')
+  const { personasAt, pickPersona } = await import('../src/ai/personas.ts')
+  const view = personasAt(app, { projectId: pid })
+  assert.deepEqual(view.personas.map((p) => p.id), ['separe', 'short', 'detailed', 'technical', 'seo-writer'])
+  assert.equal(view.default, 'separe')
+  const seo = pickPersona(view, { requested: 'seo-writer' })
+  assert.equal(seo.starters?.length, 3)
+  const slugs = (persona: typeof seo) => compile({ app, project, surface: 'assistant', dataset: 'production', platform: { text: 'P' }, persona }).segments.flatMap((s) => s.sources.map((x) => x.slug ?? x.level))
+  assert.ok(slugs(seo).includes('seo-writer-brief'))
+  assert.ok(!slugs(pickPersona(view, {})).includes('seo-writer-brief'))
+})
+
 test('TES-551 (M2): one custom agent, off, with a small budget and limits, its own credential and instructions', async () => {
   const { getAgent } = await import('../src/ai/agents.ts')
   const { customView, agentCredential } = await import('../src/ai/custom-agents.ts')

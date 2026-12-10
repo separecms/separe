@@ -99,6 +99,7 @@ import { registerAiInstructions } from './routes/ai-instructions.ts' // TES-551:
 import { registerAiMemory } from './routes/ai-memory.ts' // TES-551 (M4): preferences, proposals
 import { registerAiEvals } from './routes/ai-evals.ts' // TES-551 (M5): feedback, evals, usage per agent, trace export
 import { registerAiAgents } from './routes/ai-agents.ts' // TES-551: agents, runs, approvals, revert, kill switches
+import { registerAiPersonas } from './routes/ai-personas.ts' // TES-777: the assistant's personas at the three levels
 import { registerOnboarding } from './routes/onboarding.ts' // WS-O: instance doctor, getting started checklist
 import { registerFileMoves } from './routes/file-moves.ts' // TES-509: file moves that wait (files follow their documents)
 import { registerUpdates } from './routes/updates.ts' // TES-355: the update check
@@ -805,6 +806,7 @@ export function createHttpApp(app: App) {
   registerProjectAi(http, app, h) // 0.37 (TES-372): AI governance per project and the AI log
   registerAiInstructions(http, app, h) // TES-551: instructions at every level, the prompt preview
   registerAiAgents(http, app, h) // TES-551: agents (custom agents with the agents module), runs, approvals, revert, kill switches
+  registerAiPersonas(http, app, h) // TES-777
   registerAiMemory(http, app, h) // TES-551 (M4): your AI preferences, proposed instructions and their review
   registerAiEvals(http, app, h) // TES-551 (M5): feedback on answers, eval cases and runs, usage per agent, the OTLP trace export
   registerModules(http, app, h) // 0.17 (WS-C): optional modules (instance switch)

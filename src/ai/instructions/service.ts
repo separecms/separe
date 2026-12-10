@@ -56,6 +56,11 @@ export function projectRows(app: App, projectId: string): Instruction[] {
   return [...rows.filter((r) => r.id !== d.row.id), d.row]
 }
 
+/** TES-781: what the instance-scope assistant inherits outside every project: the instance's own rows. */
+export function instanceRows(app: App): Instruction[] {
+  return instructionStore(app).ofLevel('instance')
+}
+
 /** The public shape of an instruction (the agent by slug as well as by id). */
 export function instructionView(i: Instruction, extra: Record<string, unknown> = {}) {
   const chars = renderedChars([i])

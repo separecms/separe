@@ -12,7 +12,7 @@ export type InstructionLevel = 'instance' | 'organization' | 'project' | 'datase
 export type Activation = 'always' | 'auto' | 'on_request'
 export type Surface = 'assistant' | 'agent_run' | 'action' | 'automation' | 'translation' | 'plugin' | 'mcp'
 export type InstructionState = 'active' | 'replaced' | 'switched_off' | 'disabled' | 'pending' | 'expired'
-export interface AppliesTo { surfaces?: Surface[]; types?: string[]; fields?: string[]; locales?: string[] }
+export interface AppliesTo { surfaces?: Surface[]; types?: string[]; fields?: string[]; locales?: string[]; personas?: string[] }
 
 export interface Instruction {
   id: string; slug: string; title: string; description: string; body: string
@@ -90,7 +90,7 @@ export function useInstructionList(s: InstructionScope, q: ListQuery = {}, enabl
 // ------------------------------------------------------------------------------------------------ the prompt preview
 export interface PromptSource { level: string; id?: string | null; slug?: string; title?: string; version?: number | string | null; locked?: boolean }
 export interface PromptPart { id: string; title: string; text: string; chars: number; tokensEst: number; cache?: 'stable' | 'session'; sources: PromptSource[] }
-export type HiddenReason = 'replaced' | 'switched_off' | 'disabled' | 'other_surface' | 'no_match' | 'pending' | 'expired'
+export type HiddenReason = 'replaced' | 'switched_off' | 'disabled' | 'other_surface' | 'other_persona' | 'no_match' | 'pending' | 'expired'
 export interface PromptPreview {
   surface: Surface; agent: { id: string; slug: string; name: string } | null
   segments: PromptPart[]; context: PromptPart[]; tools: { name: string; title?: string; group?: string }[]
@@ -169,7 +169,7 @@ export const PREVIEW_SURFACES: Surface[] = ['assistant', 'agent_run', 'action', 
 
 export const HIDDEN_REASON: Record<HiddenReason | 'dropped', string> = {
   replaced: 'replaced by a more specific instruction', switched_off: 'switched off here', disabled: 'turned off', pending: 'waiting for a person to accept it',
-  other_surface: 'limited to other surfaces', no_match: 'its conditions do not match this task', dropped: 'left out: the always-on instructions were over the 24,000-character budget',
+  other_surface: 'limited to other surfaces', other_persona: 'limited to personas that are not picked', no_match: 'its conditions do not match this task', dropped: 'left out: the always-on instructions were over the 24,000-character budget',
   expired: 'past its expiry date',
 }
 
@@ -193,6 +193,7 @@ export function versionText(v: Pick<InstructionVersion, 'title' | 'description' 
     ...(a.types?.length ? [`Types: ${a.types.join(', ')}`] : []),
     ...(a.fields?.length ? [`Fields: ${a.fields.join(', ')}`] : []),
     ...(a.locales?.length ? [`Languages: ${a.locales.join(', ')}`] : []),
+    ...(a.personas?.length ? [`Personas: ${a.personas.join(', ')}`] : []),
     `Surfaces: ${a.surfaces?.length ? a.surfaces.map((s) => SURFACE_LABEL[s] ?? s).join(', ') : 'Every surface (not automation labels)'}`,
     ...(v.locked ? ['Locked: yes'] : []),
     ...(v.replaces ? [`Replaces: ${v.replaces}`] : []),
@@ -208,15 +209,17 @@ export interface InstructionDraft {
   level: InstructionLevel; dataset: string; agent: string
   slug: string; slugTouched: boolean; title: string; description: string; body: string; activation: Activation
   types: string[]; fields: string[]; locales: string[]; surfaces: Surface[] | null
+  /** TES-777: only while the assistant answers as one of these personas (empty: every persona). */
+  personas: string[]
   locked: boolean; replaces: string | null; enabled: boolean
   /** TES-551 (M4): the expiry date (YYYY-MM-DD, the end of that day UTC), '' for none. */
   expiresAt: string
 }
 export function draftOf(i: Instruction | null, defaults: Partial<InstructionDraft> = {}): InstructionDraft {
-  if (!i) return { level: 'project', dataset: '', agent: '', slug: '', slugTouched: false, title: '', description: '', body: '', activation: 'always', types: [], fields: [], locales: [], surfaces: null, locked: false, replaces: null, enabled: true, expiresAt: '', ...defaults }
+  if (!i) return { level: 'project', dataset: '', agent: '', slug: '', slugTouched: false, title: '', description: '', body: '', activation: 'always', types: [], fields: [], locales: [], surfaces: null, personas: [], locked: false, replaces: null, enabled: true, expiresAt: '', ...defaults }
   return {
     level: i.level, dataset: i.dataset ?? '', agent: i.agent ?? i.agentId ?? '', slug: i.slug, slugTouched: true, title: i.title, description: i.description, body: i.body, activation: i.activation,
-    types: i.appliesTo.types ?? [], fields: i.appliesTo.fields ?? [], locales: i.appliesTo.locales ?? [], surfaces: i.appliesTo.surfaces?.length ? i.appliesTo.surfaces : null,
+    types: i.appliesTo.types ?? [], fields: i.appliesTo.fields ?? [], locales: i.appliesTo.locales ?? [], surfaces: i.appliesTo.surfaces?.length ? i.appliesTo.surfaces : null, personas: i.appliesTo.personas ?? [],
     locked: i.locked, replaces: i.replaces, enabled: i.enabled,
     // A pending proposal's own 30-day expiry is not the instruction's: accepting starts without one.
     expiresAt: i.status === 'pending' ? '' : i.expiresAt ? i.expiresAt.slice(0, 10) : '',
@@ -231,6 +234,7 @@ export function inputOf(d: InstructionDraft, creating: boolean, scope: Instructi
     if (d.locales.length) appliesTo.locales = d.locales
   }
   if (d.surfaces?.length) appliesTo.surfaces = d.surfaces
+  if (d.personas.length) appliesTo.personas = d.personas
   const where = creating && scope.kind === 'project'
     ? { level: d.level as 'project' | 'dataset' | 'agent', ...(d.level === 'dataset' ? { dataset: d.dataset } : {}), ...(d.level === 'agent' ? { agent: d.agent } : {}) }
     : {}

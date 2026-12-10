@@ -56,6 +56,7 @@ const NOT_IN_FILE: Record<string, string> = {
   forms: 'form settings are the top-level "forms" section of the file: { "<form type>": { "notify": …, "origins": … } }',
   ai: 'AI settings are the top-level "ai" section of the file',
   schemaOwner: 'the schema owner: PUT /v1/projects/<project>/schema/owner',
+  personas: 'the assistant\'s personas have their own route: PATCH /v1/projects/<project>/ai/personas (MCP update_settings section "ai.personas")', // TES-777
   // TES-684: a lock is a state with who and when, not a setting to copy; options.locked travels with the schema.
   typeLocks: 'type locks are the project\'s state (who locked a type and when): PUT /v1/projects/<project>/type-locks/<type>; to lock a type in code, set options.locked: true in the schema',
 }

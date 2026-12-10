@@ -42,6 +42,7 @@ const WebsitesSettings = named(() => import('./Websites'), 'WebsitesSettings') /
 const MediaSettingsPage = named(() => import('./MediaSettings'), 'MediaSettingsPage') // QQ
 const FeedsSettings = named(() => import('./Feeds'), 'FeedsSettings') // 0.99 (TES-557)
 const AiSettings = named(() => import('./AiSettings'), 'AiSettings') // 0.37 (TES-374)
+const AiPersonas = named(() => import('./AiPersonas'), 'AiPersonas') // TES-777
 const FirewallSettings = named(() => import('@/screens/firewall/FirewallSettings'), 'FirewallSettings') // 0.32: its own section (was Settings › Traffic › Firewall)
 const ProfilesSettings = named(() => import('./Profiles'), 'ProfilesSettings') // TES-483: Settings › Members › Profiles
 const MemberPage = named(() => import('./MemberPage'), 'MemberPage') // 2026-12-04: one member, with the profile
@@ -61,6 +62,7 @@ const SCREENS: Record<string, (sub?: string, item?: string) => React.ReactElemen
   media: () => <MediaSettingsPage />, // QQ
   feeds: () => <FeedsSettings />, // 0.99 (TES-557): the feeds module
   'ai/settings': () => <AiSettings tab="settings" />, // 0.37 (TES-374)
+  'ai/personas': () => <AiPersonas />, // TES-777: the assistant's personas
   'ai/instructions': (_sub, item) => <AiSettings tab="instructions" item={item} />, // TES-551 (W-G2); TES-626: …/instructions/prompt is the effective prompt
   'ai/agents': (_sub, item) => <AiSettings tab="agents" item={item} />, // TES-551 (M2): settings/ai/agents/<slug> is one custom agent (new: create one), with its evals
   'ai/usage': () => <AiSettings tab="usage" />, // what AI cost and did: tiles, charts, breakdowns

@@ -32,6 +32,7 @@ import { setTokenAgent } from '../ai/agent-link.ts' // TES-551 (M3): a token tha
 import { proposeInstruction } from '../ai/memory.ts' // TES-551 (M4): a proposed instruction waiting for review
 import { evalStore } from '../ai/evals/store.ts' // TES-551 (M5): an eval case of the custom agent
 import { instructionStore, saveInstruction, scopeIdOf, type InstructionScope } from '../ai/instructions/service.ts' // TES-551
+import { setPersonas, storedPersonas } from '../ai/personas.ts' // TES-777
 import type { Principal } from '../auth/permissions.ts'
 import type { ApiToken, Permission, User } from '../store/types.ts'
 import { DEMO_PREVIEW_SECRET, EXAMPLE_ORIGIN, exampleCommand, websiteTokens } from '../../sdk/cli/demo-website.ts' // TES-780: the demo's website (separe example)
@@ -1418,8 +1419,8 @@ export function seedProposal(app: App, projectId: string, token: ApiToken) {
 /**
  * TES-551: the demo's layered instructions: an instance default (it reaches every project of the demo server), the
  * project's voice, a rule for the staging dataset, the assistant's persona, an auto instruction for blog posts and an
- * on-request one (a skill the assistant and MCP agents read when they write a press release). Existing ones (a seed
- * run on a server that has them) are left as they are.
+ * on-request one (a skill the assistant and MCP agents read when they write a press release). TES-777: the persona
+ * SEO writer with an instruction limited to it. Existing ones (a seed run on a server that has them) are left as they are.
  */
 export function seedInstructions(app: App, projectId: string, owner: User, opts: { /** the instance default too (not for a demo next to real projects) */ instance?: boolean } = {}) {
   const editor = { actor: { kind: 'system', id: null, label: 'Demo seed' } as const, principal: { kind: 'user', user: owner } as Principal }
@@ -1436,6 +1437,13 @@ export function seedInstructions(app: App, projectId: string, owner: User, opts:
   if (app.admin.dataset(projectId, 'staging')) {
     add({ level: 'dataset', projectId, dataset: 'staging' }, { slug: 'staging-content', title: 'Staging content', body: 'This is the staging dataset: use placeholder prices (0.00 EUR) and start every new title with "[Test]" so test content is never mistaken for real content.' })
   }
+  // TES-777: a persona of the project, and an instruction that applies only while it is picked.
+  if (!storedPersonas(app, 'project', projectId).list.some((p) => p.id === 'seo-writer')) {
+    setPersonas(app, 'project', projectId, { personas: [...storedPersonas(app, 'project', projectId).list, { id: 'seo-writer', name: 'SEO writer', description: 'Writes posts to a brief, with a focus keyword and SEO fields',
+      starters: ['Write a post about our spring collection', 'Improve the SEO fields of the latest post', 'Suggest five headlines for a post about agents'] }] }, { toolsets: null })
+  }
+  add({ level: 'project', projectId }, { slug: 'seo-writer-brief', title: 'SEO writer brief', appliesTo: { personas: ['seo-writer'] },
+    body: 'Start from a brief: the reader, the focus keyword and the one thing to remember. Use the focus keyword in the title, the first paragraph and the SEO description. Fill the SEO title (at most 60 characters) and the SEO description (120 to 158 characters).' })
   add({ level: 'agent', projectId, agentId: builtinAgent(app, projectId, 'assistant').id }, { slug: 'persona', title: 'Persona',
     body: 'You help the editors of the Demo site (its blog posts, pages and media). Answer briefly and in plain English. Follow the editorial handbook (search the knowledge base) for style, SEO fields and publishing rules, and cite its pages. Suggest changes as drafts; never invent facts, prices or dates.' })
 }
