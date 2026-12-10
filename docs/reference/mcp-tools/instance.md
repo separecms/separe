@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # MCP: organizations and the instance
@@ -218,7 +218,7 @@ The instance settings (AI with its trace export, email, sessions, logging, backu
 
 The parts:
 
-- `health`: the checks of `separe doctor`, run by the server on itself without outbound calls. Same as [`GET /v1/instance/doctor?offline=1`](../http-api/operations.md#caching-and-metrics). Each check has `status` (`ok`, `warn`, `fail`, `skip`), a message and a one-line `hint`; `checks` narrows them. The email transport and the AI key are not verified here: use `update_settings` with `verify: true` in a dry run, and `test_ai { scope: "instance" }`. Fixes are host operations: report them to a person.
+- `health`: the checks of `separe doctor`, run by the server on itself without outbound calls. Same as [`GET /v1/instance/doctor?offline=1`](../http-api/operations.md#caching-and-metrics). Each check has `status` (`ok`, `warn`, `fail`, `skip`), its `area`, a message and a one-line `hint`; one that warns or fails also says `why` it matters, the Studio `screen` that fixes it and the `commands` to run ([The report](../../self-hosting/install-and-configure.md#the-report)). `checks` narrows them. The email transport and the AI key are not verified here: use `update_settings` with `verify: true` in a dry run, and `test_ai { scope: "instance" }`. Fixes are host operations: report them to a person.
 - `setup`: where the setup of the server stands, same as [`GET /v1/instance/setup`](../http-api/operations.md#site-address).
   - `checklist` is what is left, from the server's real state: `site_address`, `email`, `project` (the first one) and `backups`. Each item has `done`, a `detail`, the guide and the `tools` to use.
   - Do the open items: the site address (`call_api` `PUT /v1/instance/site-address`); `update_settings` with `scope: "instance"` and `section: "email"`, then `send_test_email`; `create_project`; `update_settings` with `scope: "instance"` and `section: "backups"`.

@@ -45,23 +45,18 @@ import { fileMoveReport, fileMoveCheck } from '../media/follow-jobs.ts' // TES-5
 import { search } from '../search/service.ts' // TES-432
 import { readDatasetSizes, estimateHeap, heapAdvice, heapLimitFromNodeOptions, type LimitSource } from './heap-estimate.ts' // TES-570
 
-export type CheckStatus = 'ok' | 'warn' | 'fail' | 'skip'
-export interface CheckResult {
-  id: string
-  title: string
-  status: CheckStatus
-  message: string
-  /** One-line fix, when something is wrong. */
-  hint?: string
-  details?: Record<string, unknown>
-  ms?: number
-}
+import { AREA_TITLES, CHECKS, DOCTOR_AREAS, describeCheck, isCheckId, type CheckResult, type CheckStatus, type DoctorArea } from './doctor-checks.ts'
+// The shape of a check and the list of checks live in ./doctor-checks.ts (shared with the HTTP answer, MCP and the Studio).
+export { DOCTOR_CHECKS, DOCTOR_AREAS, type CheckResult, type CheckStatus, type DoctorArea } from './doctor-checks.ts'
+
 export interface DoctorReport {
   ok: boolean
   version: string
   where: 'cli' | 'server'
   generatedAt: string
   summary: Record<CheckStatus, number>
+  /** The areas of the checks, in display order, with their titles. */
+  areas: { id: DoctorArea; title: string }[]
   checks: CheckResult[]
 }
 export interface DoctorOptions {
@@ -85,16 +80,7 @@ export interface DoctorOptions {
   now?: () => number
 }
 
-/** Every check id, in the order they run (docs/self-hosting/install-and-configure.md lists them). */
-export const DOCTOR_CHECKS = ['node', 'config', 'env_file', 'data_dir', 'secret_key', 'setup_token', 'database', 'migrations', 'postgres', 'search', 'media', 'file_moves', 'data_integrity', 'email', 'project_email', 'email_send', 'ai', 'public_url', 'project_hosts', 'clock', 'disk', 'memory', 'backups', 'server_backups', 'rclone', 'studio', 'network', 'geoip', 'version'] as const
-
 const ROOT = resolve(import.meta.dirname, '../..')
-const TITLES: Record<string, string> = {
-  node: 'Node.js version', config: 'Configuration', env_file: '.env file', data_dir: 'Data directory', secret_key: 'Secret key',
-  setup_token: 'Setup token', database: 'Database', migrations: 'Migrations', postgres: 'Postgres settings', search: 'Search', media: 'Media storage', file_moves: 'File visibility moves', data_integrity: 'Data integrity',
-  email: 'Email transport', project_email: 'Project email', email_send: 'Test email', ai: 'AI provider', public_url: 'Public URL', project_hosts: 'Project hosts', clock: 'Clock', disk: 'Disk space', memory: 'Memory',
-  backups: 'Backups', server_backups: 'Server backups', rclone: 'rclone', studio: 'Studio build', network: 'Network exposure', geoip: 'Country database', version: 'Version',
-}
 
 // ------------------------------------------------------------------------------------------------ database probe
 
@@ -196,6 +182,9 @@ export function looksLikePooler(u: URL): boolean {
   return u.port === '6432' || u.port === '6543' || /pooler|pgbouncer/i.test(u.hostname)
 }
 
+/** "1 project", "3 projects" (messages read as sentences, never "project(s)"). */
+const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
 const gib = (n: number) => `${(n / 1024 ** 3).toFixed(n < 10 * 1024 ** 3 ? 1 : 0)} GB`
 
 // TES-316 (C8): the probes `separe init` runs before it writes .env are these, so init and doctor test the same way.
@@ -251,7 +240,7 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
   const checks: CheckResult[] = []
   const want = (id: string) => !opts.only?.length || opts.only.includes(id)
   const add = (id: string, status: CheckStatus, message: string, extra: { hint?: string; details?: Record<string, unknown>; ms?: number } = {}) => {
-    if (want(id)) checks.push({ id, title: TITLES[id] ?? id, status, message, ...extra })
+    if (want(id)) checks.push({ id, title: isCheckId(id) ? CHECKS[id].title : id, status, message, ...extra })
   }
   const timed = async (id: string, fn: () => Promise<void> | void) => {
     if (!want(id)) return
@@ -418,7 +407,7 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
         const s = migrationStatus(rows, migrationsDir(db.kind === 'postgres' ? 'postgres' : 'sqlite'), db.kind === 'postgres' ? 'postgres' : 'sqlite', () => db.checksum())
         const details = { applied: s.applied.map((a) => a.name), pending: s.pending, squashes: s.squashes, unknown: s.unknown, baseline: s.baseline }
         const stamp = s.squashes.length ? `; stamped to the squashed baseline of ${s.squashes.map((q) => q.version).join(', ')} on the next start` : ''
-        if (s.unknown.length) add('migrations', 'fail', `The database records ${s.unknown.length} migration(s) this version does not have (${s.unknown.slice(0, 3).join(', ')}): it was made by Separe 0.68 or older, by a newer release, or by a build that is not a release`, { hint: 'The server does not start on it (database_schema_unknown). A database of a newer Separe: upgrade Separe to that release. A database of 0.68 or older: move it away and start again, then seed or import your content. `separe-server database migrations` lists them', details })
+        if (s.unknown.length) add('migrations', 'fail', `The database records ${count(s.unknown.length, 'migration')} this version does not have (${s.unknown.slice(0, 3).join(', ')}): it was made by Separe 0.68 or older, by a newer release, or by a build that is not a release`, { hint: 'The server does not start on it (database_schema_unknown). A database of a newer Separe: upgrade Separe to that release. A database of 0.68 or older: move it away and start again, then seed or import your content. `separe-server database migrations` lists them', details })
         else if (s.baseline === 'differs') add('migrations', 'fail', 'The database records only 000_baseline.sql, but its schema is not that baseline\'s: it was not made by a release, or it was changed outside the migrations', { hint: 'The server does not start on it (database_schema_unknown): start on a new database and import the content (export it with the version that made the database), or restore a server backup. `separe-server database migrations` shows the details', details })
         else if (s.state === 'unknown') add('migrations', 'fail', `The schema of the database is not the one its migrations describe, so it cannot be stamped to the squashed baseline of ${s.squashes[0]?.version}`, { hint: 'The server does not start on it (database_schema_unknown): it was changed outside the migrations. Restore a backup made by a release, or start on a new database and import your content. `separe-server database migrations` shows the details', details })
         // Pending is a warning, in the CLI and in Server admin › Health alike: the files are on disk (an upgrade without a
@@ -562,14 +551,18 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
         }
         const serious = found.filter((x) => x.serious)
         const details = { projects: found.slice(0, 50).map(({ serious: _serious, ...x }) => x) }
-        const kindsText = (k: Record<string, number | undefined>) => Object.entries(k).filter(([, n]) => n).map(([name, n]) => `${name} ${n}`).join(', ')
+        // "unknown_field 3" reads as "3 unknown fields".
+        const kindsText = (k: Record<string, number | undefined>) => Object.entries(k).filter(([, n]) => n).map(([name, n]) => count(n!, name.replace(/_/g, ' '))).join(', ')
         if (!serious.length) {
-          add('data_integrity', 'ok', `${scanned} stored document version(s) in ${projects.length} project(s) match their schema${found.length ? ` (${found.reduce((n, x) => n + x.issues, 0)} weak reference(s) to missing documents)` : ''}`, found.length ? { details } : {})
+          const weak = found.reduce((n, x) => n + x.issues, 0)
+          add('data_integrity', 'ok', `${count(scanned, 'stored document version')} in ${count(projects.length, 'project')} match their schema${found.length ? ` (${count(weak, 'weak reference')} to missing documents)` : ''}`, found.length ? { details } : {})
           return
         }
         const first = serious[0]
-        add('data_integrity', 'warn', `${serious.reduce((n, x) => n + x.affected, 0)} stored document version(s) hold data their schema does not describe: ${first.name} (${first.dataset}): ${first.affected} (${kindsText(first.kinds)})${serious.length > 1 ? `; also ${serious.slice(1, 4).map((x) => `${x.name} (${x.dataset}): ${x.affected}`).join(', ')}${serious.length > 4 ? ', …' : ''}` : ''}`, {
-          hint: `Nothing is lost and nothing is removed on its own. List them in the Studio (Schema › Data check) or with \`separe-server api GET /p/${first.id}/v1/data/integrity/<dataset>\`, then clean up what is not needed (POST …/clean with "dryRun": true first)`, details })
+        const total = serious.reduce((n, x) => n + x.affected, 0)
+        const also = serious.length > 1 ? `; also ${serious.slice(1, 4).map((x) => `${x.name} (${x.dataset}): ${x.affected}`).join(', ')}${serious.length > 4 ? ', …' : ''}` : ''
+        add('data_integrity', 'warn', `${count(total, 'stored document version')} ${total === 1 ? 'holds' : 'hold'} data their schema does not describe: ${first.name} (${first.dataset}): ${first.affected} (${kindsText(first.kinds)})${also}`, {
+          hint: `Nothing is lost and nothing is removed on its own. Review them in Schema › Data check of the project (or \`separe-server api GET /p/${first.id}/v1/data/integrity/<dataset>\`), then clean up what is not needed (POST …/clean with "dryRun": true first)`, details })
       } finally {
         try { opened?.admin.db.close() } catch { /* already closed */ }
       }
@@ -657,7 +650,7 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
       const names = (xs: { name: string }[]) => `${xs.slice(0, 3).map((x) => `"${x.name}"`).join(', ')}${xs.length > 3 ? ` and ${xs.length - 3} more` : ''}`
       if (broken.length) {
         const first = broken[0]
-        add('project_email', 'warn', `${broken.length} of ${statuses.length} project(s) cannot send: ${first.name}: ${first.s.message}${broken.length > 1 ? `; also ${names(broken.slice(1))}` : ''}`, { hint: first.s.hint ?? 'Open Settings › Email › Delivery of the project', details })
+        add('project_email', 'warn', `${broken.length} of ${count(statuses.length, 'project')} cannot send email. ${first.name}: ${first.s.message}${broken.length > 1 ? `; also ${names(broken.slice(1))}` : ''}`, { hint: first.s.hint ?? 'Open Settings › Email › Delivery of the project', details })
         return
       }
       const parts = [
@@ -666,7 +659,7 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
         offServer.length && `${offServer.length} keep${offServer.length === 1 ? 's' : ''} email on the server (${[...new Set(offServer.map((x) => providerName(x.s.provider)))].join(', ')})`,
       ].filter(Boolean)
       const warn = !local && offServer.length > 0
-      add('project_email', warn ? 'warn' : 'ok', `${statuses.length} project(s): ${parts.join(', ')}`, { details, ...(warn ? { hint: `Choose a provider in Settings › Email › Delivery of ${names(offServer)}, or configure the server transport` } : {}) })
+      add('project_email', warn ? 'warn' : 'ok', `${count(statuses.length, 'project')}: ${parts.join(', ')}`, { details, ...(warn ? { hint: `Choose a provider in Settings › Email › Delivery of ${names(offServer)}, or configure the server transport` } : {}) })
     })
   }
 
@@ -837,8 +830,8 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
           const covered = new Set(schedules.filter((s) => Number(s.enabled) === 1 || s.enabled === true).map((s) => String(s.project_id)))
           const missing = projects.filter((p) => !covered.has(String(p.id)))
           const failing = schedules.filter((s) => s.last_status && !['ok', 'success', 'succeeded', 'running'].includes(String(s.last_status)))
-          if (failing.length) add('backups', 'warn', `${failing.length} schedule(s) failed last time: ${String(failing[0].last_error ?? failing[0].last_status).slice(0, 120)}`, { hint: 'Open Settings › Data › Backups of the project, or `separe backup schedule list --project <id>`' })
-          else if (missing.length) add('backups', 'warn', `No snapshot schedule for ${missing.map((p) => `"${p.name}"`).slice(0, 4).join(', ')}${missing.length > 4 ? ` and ${missing.length - 4} more` : ''}`, { hint: 'Add one in Settings › Data › Backups, or `separe backup schedule add --project <id> --name nightly --cron "0 3 * * *" --target <target>` (docs/self-hosting/backups-and-migration.md)', details: { projects: missing.map((p) => p.id) } })
+          if (failing.length) add('backups', 'warn', `${count(failing.length, 'snapshot schedule')} failed on the last run: ${String(failing[0].last_error ?? failing[0].last_status).slice(0, 120)}`, { hint: 'Open Settings › Data › Backups of the project, or `separe backup schedule list --project <id>`', details: { projects: [...new Set(failing.map((s) => String(s.project_id)))] } })
+          else if (missing.length) add('backups', 'warn', `No snapshot schedule for ${missing.map((p) => `"${p.name}"`).slice(0, 4).join(', ')}${missing.length > 4 ? ` and ${missing.length - 4} more` : ''}`, { hint: 'Add one in Settings › Data › Backups, or `separe backup schedule add --project <id> --name nightly --cron "0 3 * * *" --target <target>` (docs/self-hosting/backups-and-migration.md)', details: { projects: missing.map((p) => String(p.id)), names: Object.fromEntries(missing.map((p) => [String(p.id), String(p.name)])) } })
           else add('backups', 'ok', `Every project has a snapshot schedule (${schedules.length})`)
         }
       } catch (e) { add('backups', 'skip', `Cannot read schedules: ${(e as Error).message}`) }
@@ -861,11 +854,11 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
           const hint = 'Server admin › Services › Backups, or `separe-server backup server create` (docs/self-hosting/server-backups.md)'
           let r: { status: CheckStatus; message: string; hint?: string }
           if (!last && frequency === 'off') r = { status: 'skip', message: 'Server backups have no schedule (project snapshots are checked under Backups)', hint: 'Choose a frequency in Server admin › Services › Backups › Settings' }
-          else if (!lastOk) r = { status: 'warn', message: last ? `No successful server backup yet; the last one failed: ${String(last.error ?? '').slice(0, 120)}` : 'No server backup yet', hint }
+          else if (!lastOk) r = { status: 'warn', message: last ? `No server backup has succeeded yet. The last one failed: ${String(last.error ?? '').slice(0, 120)}` : 'No server backup yet', hint }
           else {
             const ageH = (now() - Date.parse(String(lastOk.started_at))) / 36e5
             const age = ageH >= 48 ? `${Math.round(ageH / 24)} days` : `${Math.round(ageH)} hours`
-            if (last && last.status === 'error') r = { status: 'warn', message: `The last server backup failed: ${String(last.error ?? '').slice(0, 120)}; the last good one is ${age} old`, hint }
+            if (last && last.status === 'error') r = { status: 'warn', message: `The last server backup failed: ${String(last.error ?? '').slice(0, 120)}. The last good one is ${age} old`, hint }
             else if (hours && ageH > 2 * hours + 1) r = { status: 'warn', message: `The last server backup is ${age} old (schedule: ${frequency})`, hint: 'Check that the server runs and the schedule in Server admin › Services › Backups' }
             else if (!hours && ageH > 7 * 24) r = { status: 'warn', message: `The last server backup is ${age} old and no schedule is set`, hint: 'Choose a frequency in Server admin › Services › Backups › Settings' }
             else r = { status: 'ok', message: `Last server backup ${age} ago (schedule: ${frequency})` }
@@ -966,9 +959,9 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
   }
 
   db?.close()
-  const order = new Map<string, number>(DOCTOR_CHECKS.map((id, i) => [id, i]))
+  const order = new Map<string, number>(Object.keys(CHECKS).map((id, i) => [id, i]))
   checks.sort((a, b) => (order.get(a.id) ?? 99) - (order.get(b.id) ?? 99))
   const summary: Record<CheckStatus, number> = { ok: 0, warn: 0, fail: 0, skip: 0 }
   for (const c of checks) summary[c.status]++
-  return { ok: summary.fail === 0, version: VERSION, where, generatedAt: new Date(now()).toISOString(), summary, checks }
+  return { ok: summary.fail === 0, version: VERSION, where, generatedAt: new Date(now()).toISOString(), summary, areas: DOCTOR_AREAS.map((id) => ({ id, title: AREA_TITLES[id] })), checks: checks.map(describeCheck) }
 }

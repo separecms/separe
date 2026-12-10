@@ -61,7 +61,7 @@ export const INSTANCE_WIDGETS: DashboardWidgetDef[] = [
       const r = await ctx.call<{ ok: boolean; version: string; generatedAt: string; summary: Record<string, number>; checks?: Record<string, any>[] }>({ method: 'GET', path: '/v1/instance/doctor', query: { offline: '1', only: HEALTH_WIDGET_CHECKS.join(',') } })
       const problems = (r.checks ?? []).filter((c) => c.status === 'fail' || c.status === 'warn')
         .sort((a, b) => (a.status === b.status ? 0 : a.status === 'fail' ? -1 : 1))
-        .map((c) => ({ id: c.id, title: c.title, status: c.status, message: c.message, hint: c.hint ?? null }))
+        .map((c) => ({ id: c.id, title: c.title, area: c.area ?? null, status: c.status, message: c.message, hint: c.hint ?? null, screen: c.screen ?? null }))
       return { ok: r.ok, version: r.version, checkedAt: r.generatedAt, summary: r.summary, problems }
     },
   },

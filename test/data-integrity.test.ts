@@ -586,7 +586,7 @@ test('doctor: data_integrity warns with counts per project; ok when everything m
   const report = await runDoctor({ app: h.app, only: ['data_integrity'], offline: true })
   const c = report.checks[0]
   assert.deepEqual([c.id, c.title, c.status], ['data_integrity', 'Data integrity', 'warn'])
-  assert.match(c.message, /stored document version\(s\) hold data their schema does not describe: Security \(production\)/)
+  assert.match(c.message, /stored document versions? holds? data their schema does not describe: Security \(production\)/)
   assert.match(c.hint!, /Schema › Data check[\s\S]*separe-server api GET \/p\//)
   const p = (c.details as any).projects[0]
   assert.deepEqual([p.id, p.dataset, p.affected > 0, typeof p.kinds], [h.pid, 'production', true, 'object'])

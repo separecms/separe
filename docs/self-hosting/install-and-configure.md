@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # Install and configure
@@ -30,6 +30,7 @@ Related pages:
 - [separe doctor](#separe-doctor)
 - [Doctor checks](#doctor-checks)
 - [Instance health over HTTP and MCP](#instance-health-over-http-and-mcp)
+- [The report](#the-report)
 - [The Studio setup wizard](#the-studio-setup-wizard)
 - [New projects](../guides/projects.md#new-projects)
 - [Errors](#errors)
@@ -632,6 +633,8 @@ Flags:
 
 Secrets are never part of a report. Checks name variables, files and hosts, and database URLs are shown with the password replaced.
 
+Each check belongs to one area of the server: `configuration`, `security`, `database`, `storage`, `email`, `ai`, `network`, `backups` or `version`. Server admin › Health groups the checks by area; the JSON report has it as `area` ([The report](#the-report)).
+
 ### Setup
 
 - **`node`**: Node.js 24 or newer. *Fix:* install Node 24.
@@ -723,7 +726,10 @@ Secrets are never part of a report. Checks name variables, files and hosts, and 
 
 The server runs the same checks on itself:
 
-- **Studio:** instance admins open **Server admin › Health**. Failures are listed first, each with its fix and a copy button. *Skip network checks* runs them offline.
+- **Studio:** instance admins open **Server admin › Health**.
+  - **The status** at the top: *Healthy*, *Needs attention* (warnings) or *Has problems* (failures), with the count of each result, the version and when the checks ran. **Run again** runs them again; *Skip network checks* runs them offline.
+  - **Needs attention**: failures first, then warnings. Each one says what is wrong, why it matters and what to do, with a button to the Studio screen that fixes it when there is one, its guide, and the commands to copy under *On the command line*.
+  - **Passed checks** and **Skipped**: collapsed, grouped by area. A skipped check says why it did not run.
 - **HTTP:** instance admins, and [instance tokens](../guides/access-control/tokens.md#instance-tokens) with the scope `ops`; others get `401` or `403`. The response is the JSON report, with `where: "server"`.
 
   ```http
@@ -733,6 +739,32 @@ The server runs the same checks on itself:
 - **MCP:** the read-only tool `get_instance_status { part: "health", checks? }`, for personal agent tokens of instance admins and `ops` instance tokens. It runs the checks without outbound calls. The fixes are host operations, so an agent reports them to a person.
 
 Run by the server, `migrations` warns when anything is pending (an upgrade installed without a restart). `public_url` fetches the server's own public URL, which also tests DNS and the proxy from inside.
+
+### The report
+
+`separe-server doctor --json`, `GET /v1/instance/doctor` and MCP `get_instance_status { part: "health" }` answer the same report:
+
+```text
+{ ok, version, where, generatedAt, summary: { ok, warn, fail, skip },
+  areas: [{ id, title }],
+  checks: [{ id, title, area, status, message, hint?, why?, docs?, screen?, links?, call?, commands?, details?, ms? }] }
+```
+
+- **`ok`**: no check failed.
+- **`areas`**: the areas in display order, with their titles.
+- **`area`**: the part of the server the check is about.
+- **`status`**: `ok`, `warn`, `fail` or `skip`.
+- **`message`**: what the check found, in one sentence.
+- **`hint`**: what to do, in one line, when something is wrong.
+- **`why`**: why it matters, in one sentence. Only on warnings and failures.
+- **`docs`**: the guide, as a path in the docs, such as `docs/self-hosting/email.md`. The Studio opens it in Help.
+- **`screen`**: the Studio screen that fixes it, as `{ label, path }`, such as `{ "label": "Server admin › Email", "path": "/instance/email" }`. The path is under `/admin`. Only on warnings and failures, and only when such a screen exists.
+- **`links`**: one Studio screen for each affected item, such as each project without a backup schedule, as `{ label, path, note? }`.
+- **`call`**: a call of the HTTP API that fixes it, as `{ label, method, path }`. Today only `file_moves` has one (**Retry now**). It answers `{ message, status }`.
+- **`commands`**: the shell commands of the hint, to copy and run on the server.
+- **`details`**: the facts of each check, described under [Doctor checks](#doctor-checks).
+
+An agent reports `screen`, `commands` and `hint` to a person; the fixes are host operations or screens of the Studio.
 
 ## The Studio setup wizard
 
