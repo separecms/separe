@@ -12,6 +12,7 @@ import { KIND_LABEL } from '@/lib/ai'
 import { aiKeys, aiLogApi, featureLabel, FEATURES, STATUS_LABEL, type AiCallStatus, type AiQuery, type AiScope } from '@/lib/ai-governance'
 import { fmtMsRange, RANGES, utcToZoned, zonedToUtc } from '@/lib/analytics-filters'
 import { useUrlFilters, type UrlFilters, type UrlFilterSpec } from '@/lib/url-filters'
+import { useProjects } from '@/lib/queries'
 import { AddFilter, FilterChip, PeriodPicker, SearchInput, TextChip, type DimSource, type FilterDimDef } from '@/components/app/filter-bar'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -102,16 +103,21 @@ export function previousLabel(f: Pick<UrlFilters<string>, 'range'>): string {
 const without = (q: AiQuery, dims: string[]) => Object.fromEntries(Object.entries(q).filter(([k]) => !dims.some((d) => k === d || k === `not.${d}`)))
 const periodOf = (q: AiQuery) => Object.fromEntries(Object.entries(q).filter(([k]) => ['range', 'from', 'to', 'tz'].includes(k)))
 
-/** Names of the projects, people and agents of the period (the chips and the facets read them). */
+/**
+ * Names of the projects, people and agents (the rows, the chips and the facets read them): those of the period, and on
+ * the server every project, so a row shows its project's name before the facets answer.
+ */
 export function useAiLabels(scope: AiScope, query: AiQuery) {
   const dims = scope.kind === 'instance' ? ['project', 'user', 'agent'] : ['user', 'agent']
   const period = periodOf(query)
   const q = useQuery({ queryKey: [...aiKeys.scope(scope), 'labels', period], queryFn: () => aiLogApi(scope).facets(period, dims, 100), staleTime: 60_000, retry: false })
+  const projects = useProjects(scope.kind === 'instance')
   return useMemo(() => {
     const m = new Map<string, string>()
+    for (const p of projects.data ?? []) if (p.name) m.set(`project:${p.id}`, p.name)
     for (const [dim, list] of Object.entries(q.data?.facets ?? {})) for (const v of list) if (v.label) m.set(`${dim}:${v.value}`, v.label)
     return m
-  }, [q.data])
+  }, [q.data, projects.data])
 }
 
 /** A value of a dimension as people read it. */
@@ -156,7 +162,14 @@ export function AiFilterBar({ scope, filters, dims, search, quick, onRefresh, fe
   return (
     <div role="group" aria-label="Filters" className="space-y-2" data-testid="ai-filters">
       <div className="flex flex-wrap items-center gap-2">
-        <PeriodPicker value={f} ranges={AI_RANGES} onChange={(patch) => set(patch)} note="Charts count calendar days in UTC." />
+        {/* Below sm the page's actions and Refresh share the period's row; from sm they close the row. */}
+        <div className="flex w-full min-w-0 items-center gap-2 sm:contents">
+          <PeriodPicker value={f} ranges={AI_RANGES} onChange={(patch) => set(patch)} note="Charts count calendar days in UTC." />
+          <div className="ml-auto flex items-center gap-2 sm:order-last">
+            {actions}
+            {onRefresh && <Button variant="ghost" size="sm" onClick={onRefresh} disabled={fetching} aria-label="Refresh" title="Refresh" data-testid="ai-refresh"><RefreshCw className={cn(fetching && 'animate-spin')} /></Button>}
+          </div>
+        </div>
         {search && <SearchInput value={f.q} onChange={(q) => set({ q })} placeholder="Model, error, caller, id…" label="Search AI calls" />}
         <AddFilter source={source} value={(d) => f.dims[d as AiDim]} onApply={(d, v) => setDim(d as AiDim, v)} />
         {quick && QUICK.filter((x) => offered.includes(x.dim)).map((x) => {
@@ -168,10 +181,6 @@ export function AiFilterBar({ scope, filters, dims, search, quick, onRefresh, fe
             </Button>
           )
         })}
-        <div className="flex items-center gap-2 sm:ml-auto">
-          {actions}
-          {onRefresh && <Button variant="ghost" size="sm" onClick={onRefresh} disabled={fetching} aria-label="Refresh" title="Refresh" data-testid="ai-refresh"><RefreshCw className={cn(fetching && 'animate-spin')} /></Button>}
-        </div>
       </div>
       {any && (
         <div className="flex flex-wrap items-center gap-1.5" aria-label="Active filters" role="list" data-testid="ai-filter-chips">

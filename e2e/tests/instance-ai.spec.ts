@@ -194,7 +194,7 @@ test('Server admin › AI sub-pages: the default page, an unknown sub-page, ⌘K
   await expect(page.getByRole('heading', { name: 'AI', exact: true, level: 1 })).toBeVisible()
   if ((page.viewportSize()?.width ?? 1440) >= 1024) {
     await expect(page.getByTestId('admin-nav-ai-providers')).toHaveAttribute('aria-current', 'page')
-    for (const s of ['projects', 'instructions', 'activity']) await expect(page.getByTestId(`admin-nav-ai-${s}`)).toBeVisible()
+    for (const s of ['projects', 'instructions', 'usage', 'calls']) await expect(page.getByTestId(`admin-nav-ai-${s}`)).toBeVisible()
   } else {
     await expect(page.getByTestId('ai-subnav-providers')).toHaveAttribute('aria-current', 'page')
   }

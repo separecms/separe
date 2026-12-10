@@ -18,7 +18,7 @@ const shot = async (page: Page, name: string) => {
   const tall = await page.evaluate(() => Math.max(...[...document.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 4 && getComputedStyle(e).overflowY !== 'visible').map((e) => e.scrollHeight - e.clientHeight), 0))
   await page.setViewportSize({ width: size.width, height: Math.min(size.height + tall, 6000) })
   await page.waitForTimeout(300)
-  await page.screenshot({ path: join(SHOTS, `${name}-${size.width < 640 ? '375' : '1280'}.png`) })
+  await page.screenshot({ path: join(SHOTS, `${name}-${size.width}.png`) })
   await page.setViewportSize(size)
 }
 
