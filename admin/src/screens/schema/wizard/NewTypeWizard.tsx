@@ -12,7 +12,7 @@
 // last step then creates the type.
 // The draft → type JSON → code logic is src/schema/builder.ts (shared with the tests; agents send the same JSON to MCP
 // upsert_type). See internal/schema-builder.md for the full builder that reuses the field editors.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, CircleAlert, FileCode2, FileText, Inbox, Loader2, Lock, Plus, Unlock } from 'lucide-react'
@@ -166,6 +166,8 @@ export function NewTypeWizard({ open, onOpenChange }: { open: boolean; onOpenCha
     setShowProblems(false)
     setStep((s) => Math.min(s + 1, STEPS.length - 1))
   }
+  /** TES-758: Enter in the Title or the Name goes on, like Next (keyboard flow; not while an input method composes). */
+  const enterNext = (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); next() } }
   const create = async () => {
     if (!built) return
     setSaving(true)
@@ -208,13 +210,13 @@ export function NewTypeWizard({ open, onOpenChange }: { open: boolean; onOpenCha
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label htmlFor="wizard-title">Title</Label>
-                    <Input id="wizard-title" autoFocus value={draft.title} placeholder="Meeting notes" aria-invalid={showProblems && problems.some((x) => x.path === 'title') || undefined}
+                    <Input id="wizard-title" autoFocus value={draft.title} placeholder="Meeting notes" onKeyDown={enterNext} aria-invalid={showProblems && problems.some((x) => x.path === 'title') || undefined}
                       onChange={(e) => update({ title: e.target.value, ...(nameEdited ? {} : { name: camelName(e.target.value) }) })} />
                     <p className="text-xs text-muted-foreground">What editors see in Content.</p>
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="wizard-name">Name</Label>
-                    <Input id="wizard-name" value={draft.name} placeholder="meetingNotes" className="font-mono" aria-invalid={showProblems && problems.some((x) => x.path === 'name') || undefined}
+                    <Input id="wizard-name" value={draft.name} placeholder="meetingNotes" onKeyDown={enterNext} className="font-mono" aria-invalid={showProblems && problems.some((x) => x.path === 'name') || undefined}
                       onChange={(e) => { setNameEdited(true); update({ name: e.target.value.replace(/\s+/g, '') }) }} />
                     <p className="text-xs text-muted-foreground">The <code>_type</code> in the API and in queries. It cannot change later without a migration.</p>
                   </div>

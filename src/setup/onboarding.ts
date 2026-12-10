@@ -7,7 +7,7 @@ import type { Access } from '../auth/permissions.ts'
 import { can } from '../auth/permissions.ts'
 import type { Doc } from '../query/index.ts'
 import { agents } from '../agent/index.ts'
-import { providerName, type EmailDeliveryStatus } from '../email/status.ts'
+import { providerName, undeliveredText, type EmailDeliveryStatus } from '../email/status.ts'
 import { describeSchedule, serverBackups } from '../backups/service.ts'
 
 export interface ChecklistItem {
@@ -137,7 +137,7 @@ export function onboardingStatus(app: App, projectId: string, userId: string | n
       id: 'email', title: 'Send real email', adminOnly: true, tools: ['get_settings', 'update_settings', 'send_test_email'], href: 'settings/email/delivery', docs: 'self-hosting/email.md',
       description: 'Form notifications, automation emails and alerts go out through the project\'s email settings (SMTP or an email API).',
       done: email ? email.ok : mailer.delivers,
-      detail: email ? `${email.message}${accountNote}` : mailer.delivers ? `Sent with ${mailer.transport.name}` : `Emails stay on the server (${mailer.transport.name})`,
+      detail: email ? `${email.message}${accountNote}` : mailer.delivers ? `Sent with ${providerName(mailer.transport.name)}` : undeliveredText(mailer.transport.name),
       ...(email ? { email } : {}),
     },
     {

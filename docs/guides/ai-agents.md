@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # Agent policies, AI actions and Tasks
@@ -60,11 +60,11 @@ The agent starts with `list_projects` and `get_project_context`, and passes `pro
 
 In a website repository, give the connection a default project instead: `--scope project` reads `projectId` from `separe.config.*` ([Connect an agent: a repository's default project](../getting-started/connect-an-agent.md#2-a-repositorys-default-project)).
 
-A client without OAuth uses a personal agent token with the same choices:
+A client without OAuth uses a personal agent token with the same choices, laid out as on the consent screen:
 
 1. Open **Account › Connections › New agent token** (`/admin/account/connections`).
 2. Choose **All my projects**, or organizations with all or some of their projects.
-3. Choose the permissions: **At most these** (read and drafts by default), or **Same as my role in each project**.
+3. Choose the permissions: **At most these** (read and drafts by default), or **Same as my role in each project**. Each permission is said in words, with its code. The ones that change what is live or how the project runs say so.
 4. Choose an expiry and an agent policy.
 5. An instance admin whose token reaches the whole server (all projects) confirms it is them first, and every instance admin gets an email notice. The same goes for an OAuth connection an instance admin gives every project.
 6. Copy the `tsu_…` secret (shown once), or the ready Claude Code command:

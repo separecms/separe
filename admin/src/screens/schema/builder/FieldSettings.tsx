@@ -7,7 +7,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { CircleAlert, Lock, PencilLine, X } from 'lucide-react'
 import {
-  CONDITION_WORDS, FIELD_NAME_HINT, camelName, conditionValue, formReferenceOf, formReferencePatch, kindInfo, kindOf, linesToOptions, optionControls, optionLines, optionPatch, optionValue, renamePath, ruleOf, simpleCondition, titleFromName, withRule,
+  CONDITION_WORDS, FIELD_NAME_HINT, camelName, conditionValue, nameFromTitle, formReferenceOf, formReferencePatch, kindInfo, kindOf, linesToOptions, optionControls, optionLines, optionPatch, optionValue, renamePath, ruleOf, simpleCondition, titleFromName, withRule,
   type BuilderContext, type Draft, type DraftField, type Found, type Json, type OptionControl,
 } from '@separecms/type-editor'
 import { Button } from '@/components/ui/button'
@@ -231,8 +231,11 @@ function FieldForm({ draft, found, ctx, problems, readOnly, canLocalize, canRena
     update({ options: Object.keys(next).length ? next : undefined }, merge)
   }
   const setRule = (key: string, value: unknown, merge?: string) => update({ validation: withRule(f, key, value) }, merge)
-  const [nameEdited, setNameEdited] = useState(() => !!f.name && f.name !== camelName(String(f.title ?? '')))
-  useEffect(() => { setNameEdited(!!f.name && f.name !== camelName(String(f.title ?? ''))) }, [f._k]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The name follows the title until it is typed by hand. TES-758: the name a title gives is free in the field's list
+  // ("tags2" when "tags" is taken), so a new title never takes another field's name.
+  const follows = () => !f.name || f.name === nameFromTitle(found.list, f._k, String(f.title ?? '')) || f.name === camelName(String(f.title ?? ''))
+  const [nameEdited, setNameEdited] = useState(() => !follows())
+  useEffect(() => { setNameEdited(!follows()) }, [f._k]) // eslint-disable-line react-hooks/exhaustive-deps
   const saved = !!f._saved
   const path = saved ? renamePath(draft, f._k) : null
   const isForm = draft.def.form != null && typeof draft.def.form === 'object'
@@ -289,7 +292,7 @@ function FieldForm({ draft, found, ctx, problems, readOnly, canLocalize, canRena
       <fieldset disabled={readOnly} className="min-w-0 border-0 p-0 [&>section:first-child]:border-t-0">
         <Section title="Basics">
           <Row label="Title" htmlFor={`${id}-title`} hint="The label editors see.">
-            <Input id={`${id}-title`} value={String(f.title ?? '')} placeholder={f.name ? titleFromName(String(f.name)) : undefined} onChange={(e) => update({ title: e.target.value || undefined, ...(!saved && !nameEdited ? { name: camelName(e.target.value) || f.name } : {}) }, `title-${f._k}`)} />
+            <Input id={`${id}-title`} value={String(f.title ?? '')} placeholder={f.name ? titleFromName(String(f.name)) : undefined} onChange={(e) => update({ title: e.target.value || undefined, ...(!saved && !nameEdited ? { name: nameFromTitle(found.list, f._k, e.target.value) ?? f.name } : {}) }, `title-${f._k}`)} />
           </Row>
           <Row label="Name" htmlFor={`${id}-name`} hint={saved
             ? path ? `The key in the API${top ? '' : ` (${path})`}. Renaming a saved field moves its values in every document.` : 'The key in the API. Save the type first; then this field can be renamed with its values.'

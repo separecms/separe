@@ -122,9 +122,13 @@ test('build a type: palette, nesting, settings, undo, preview, review and save',
     await palette.locator('button[data-kind=image]').click()
     await expect(list.locator('[data-testid=builder-field]')).toHaveCount(2)
 
-    // An image and a reference to the type itself.
+    // An image and a reference to the type itself. TES-758: a double click on a kind adds one field, not one per click
+    // (the palette stays on screen while it closes).
     await add(page, 'photo', 'image')
-    await add(page, 'reference', 'reference')
+    await builder(page).getByRole('button', { name: 'Add field', exact: true }).click()
+    await page.getByTestId('field-palette').locator('button[data-kind=reference]').dblclick()
+    await expect(page.getByTestId('field-palette')).toBeHidden()
+    await expect(row(page, 'reference')).toHaveCount(1)
     await expect(builder(page).locator(':scope [data-testid=builder-field]')).toHaveCount(10)
 
     // Undo takes the reference away, redo brings it back; Move up from the keyboard menu reorders.
@@ -160,7 +164,11 @@ test('build a type: palette, nesting, settings, undo, preview, review and save',
     await panel.getByLabel('Options, one per line').fill('draft | Draft\nlive | Live')
     await done(page)
 
+    // TES-758: the bar counts what the review lists (five new fields: five changes in both).
+    const bar = (await page.getByTestId('builder-dirty').textContent())!.match(/^(\d+) unsaved/)![1]
+    expect(bar).toBe('5')
     const review = await save(page)
+    await expect(review).toContainText(`${bar} changes ·`)
     await expect(review).toContainText('person.status')
     await expect(review).toContainText('safe')
     expect(await overflowX(page)).toBeLessThanOrEqual(1)

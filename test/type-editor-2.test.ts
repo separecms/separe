@@ -440,3 +440,37 @@ test('0.93 (TES-482): mentions of pages and people and synced blocks in the page
   assert.deepEqual((page.fields as Json[])[1].of, [{ type: 'block' }])
   assert.deepEqual(syncedBlocksPatch({ name: 'x', type: 'document', fields: [{ name: 'title', type: 'string' }] }, ['snippet']), {}, 'no rich text field')
 })
+
+// TES-758: the bar under the builder counts what the save review lists (the server's diff on the same type), and a new
+// field's title gives a name that no other field of its list has.
+test('changeCount: the builder counts the changes the save review lists', async () => {
+  const { diffSchemas } = await import('../src/schema/diff.ts')
+  const { changeCount, nameFromTitle, removeField, reorderField, addField, updateField } = await import('../src/schema/type-editor.ts')
+  const saved: Json = { name: 'article', type: 'document', title: 'Article', fields: [
+    { name: 'title', type: 'string', title: 'Title' },
+    { name: 'body', type: 'text', title: 'Body' },
+    { name: 'tags', type: 'array', of: [{ type: 'string' }], options: { layout: 'tags' } },
+    { name: 'steps', type: 'array', title: 'Steps', of: [{ type: 'object', name: 'item', title: 'Item', fields: [{ name: 'title', type: 'string', title: 'Title' }] }] },
+  ] }
+  const review = (now: Json) => diffSchemas({ types: [saved] } as never, { types: [now] } as never).length
+  const same = (d: Draft, what: string) => { const now = toTypeDef(d); const n = changeCount(saved, now); assert.equal(n, review(now), what); return n }
+  const base = openDraft(saved)
+  const key = (name: string) => base.def.fields.find((f) => f.name === name)!._k
+  assert.equal(same(base, 'nothing changed'), 0)
+  // One field with a new title and a required rule: two changes in the review, and two in the bar (it counted one field).
+  assert.equal(same(updateField(base, key('body'), { title: 'Text', validation: { required: true } }), 'title and rule of one field'), 2)
+  same(updateField(base, base.def.fields[3].of![0].fields![0]._k, { title: 'Step' }), 'a field inside a list item')
+  same(removeField(base, key('tags')), 'a removed field')
+  same(addField(base, null, newField(PALETTE.find((k) => k.id === 'tags')!, base.def.fields, contextOf([], 'article'))), 'a new field')
+  same(reorderField(base, key('body'), 0), 'another order')
+  same(updateType(base, { title: 'Story', description: 'Long reads' }), 'two settings of the type')
+  same(updateType(base, featuredPatch(saved, { choice: 'title' })), 'a featured image option')
+
+  // A new field's title gives a name that is free in its own list (never another field's).
+  const list = base.def.fields
+  assert.equal(nameFromTitle(list, 'new', 'Tags'), 'tags2', 'tags is taken')
+  assert.equal(nameFromTitle(list, key('tags'), 'Tags'), 'tags', 'the field keeps its own name')
+  assert.equal(nameFromTitle(list, 'new', 'Body text'), 'bodyText')
+  assert.equal(nameFromTitle(list, 'new', '  '), undefined)
+  assert.equal(nameFromTitle(base.def.fields[3].of![0].fields!, 'new', 'Title'), 'title2', 'within its parent list')
+})

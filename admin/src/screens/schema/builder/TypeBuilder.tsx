@@ -16,7 +16,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ChevronDown, ChevronRight, CircleAlert, Code2, DatabaseZap, Eye, GitMerge, ListTree, Loader2, Lock, Redo2, RotateCcw, Save, Settings2, Sparkles, Undo2, Unlock, UsersRound } from 'lucide-react'
 import { toast } from 'sonner'
 import {
-  acceptProposed, addField, addSection, allFields, applyRename, asDraftField, contextOf, discardProposed, draftIssues, duplicateField, fieldsOf, findField, historyOf, historyPush, historyRedo,
+  acceptProposed, addField, addSection, allFields, applyRename, asDraftField, changeCount, contextOf, discardProposed, draftIssues, duplicateField, fieldsOf, findField, historyOf, historyPush, historyRedo,
   historyUndo, markSaved, mergeTypes, moveFieldTo, newField, openDraft, openDraftOver, paletteFor, proposedCount, removeField, removeSection, renamePath, replaceField, toTypeDef, uniqueName, updateField,
   updateSection, updateType, type Draft, type History, type Json, type PaletteItem,
 } from '@separecms/type-editor'
@@ -53,23 +53,6 @@ const stable = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof
 const MERGE_MS = 1500
 const OVERLAY = '[role=dialog], [role=alertdialog], [role=menu], [role=listbox], [data-radix-popper-content-wrapper]'
 type View = 'build' | 'settings' | 'preview' | 'code' | 'data'
-
-/**
- * How many things differ between the saved type and the draft: each field that was added, removed or changed, a new
- * order of the fields, and each setting of the type itself. The staged-changes bar shows it.
- */
-function changeCount(saved: Json | null, now: Json): number {
-  if (!saved) return 0
-  const fields = (t: Json) => (Array.isArray(t.fields) ? (t.fields as Json[]) : [])
-  let n = 0
-  for (const k of new Set([...Object.keys(saved), ...Object.keys(now)])) if (k !== 'fields' && stable(saved[k]) !== stable(now[k])) n++
-  const was = new Map(fields(saved).map((f) => [String(f.name), f])), is = new Map(fields(now).map((f) => [String(f.name), f]))
-  for (const [name, f] of is) { const old = was.get(name); if (!old || stable(old) !== stable(f)) n++ }
-  for (const name of was.keys()) if (!is.has(name)) n++
-  const kept = (m: Map<string, Json>, other: Map<string, Json>) => [...m.keys()].filter((k) => other.has(k)).join('\n')
-  if (kept(was, is) !== kept(is, was)) n++
-  return n
-}
 
 export interface BuilderProps {
   /** The saved type (undefined: a new type that is not saved yet). */
@@ -123,6 +106,7 @@ export function TypeBuilder({ type, initial, initialProposal, onClose, onSaved, 
   const fieldTypes = useMemo(() => new Map((registry.data?.fieldTypes ?? []).map((t) => [t.name, t])), [registry.data])
   const savedJson = useMemo(() => (type ? stable(type) : null), [type])
   const dirty = draft.isNew || stable(toTypeDef(draft)) !== savedJson
+  // TES-758: counted with the save review's own rules (one field with a new title and a new rule is two changes in both).
   const changes = useMemo(() => (dirty && !draft.isNew ? Math.max(1, changeCount((type as unknown as Json) ?? null, toTypeDef(draft))) : 0), [dirty, draft, type])
   const issues = useMemo(() => draftIssues(draft, ctx, { existingTypes: p.schema.types.map((t) => t.name) }), [draft, ctx, p.schema])
   const byField = useMemo(() => { const m = new Map<string, string[]>(); for (const i of issues) if (i.key) m.set(i.key, [...(m.get(i.key) ?? []), i.message]); return m }, [issues])
