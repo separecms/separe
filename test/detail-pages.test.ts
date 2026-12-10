@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  aiActivityKindOf, aiActivityList, changeText, conversationStats, detailHref, emailTimeline, changedFields, eventChanges, eventSentence, fieldLabel, issueFieldLabel, isActivityTab, searchWithout, sentenceText,
+  aiActivityKindOf, aiActivityList, aiActivityRedirect, changeText, conversationStats, detailHref, emailTimeline, changedFields, eventChanges, eventSentence, fieldLabel, issueFieldLabel, isActivityTab, searchWithout, sentenceText,
   type LabelSchema, type SentenceInput,
 } from '../admin/src/lib/detail-pages.ts'
 
@@ -146,8 +146,20 @@ test('changedFields: one row per field, the paths of one array field together', 
   ])
 })
 
-test('TES-626: an AI Activity detail page picks its kind by id prefix; the back link keeps the filters and names the list', () => {
+test('AI › Calls: a detail page picks its kind by id prefix; the back link keeps the filters and names the list', () => {
   assert.deepEqual(['run_1', 'aic_2', 'conv_3', 'aud_4', 'prompt'].map(aiActivityKindOf), ['runs', 'calls', 'conversations', null, null])
-  assert.equal(aiActivityList('/p/x/production/settings/ai/activity', '?days=7&show=runs', 'calls'), '/p/x/production/settings/ai/activity?days=7&show=calls')
-  assert.equal(aiActivityList('/instance/ai/activity/', '', 'conversations'), '/instance/ai/activity?show=conversations')
+  assert.equal(aiActivityList('/p/x/production/settings/ai/calls', '?range=7d&show=runs', 'calls'), '/p/x/production/settings/ai/calls?range=7d&show=calls')
+  assert.equal(aiActivityList('/instance/ai/calls/', '', 'conversations'), '/instance/ai/calls?show=conversations')
+})
+
+test('the former AI › Activity addresses: a detail to Calls, a list to Calls, the report to Usage; days become a preset', () => {
+  const ai = '/p/x/production/settings/ai'
+  assert.equal(aiActivityRedirect(ai, 'run_1', ''), `${ai}/calls/run_1`)
+  assert.equal(aiActivityRedirect('/instance/ai', 'aic_2', '?show=calls&project=p1'), '/instance/ai/calls/aic_2?show=calls&project=p1')
+  assert.equal(aiActivityRedirect(ai, '', '?show=conversations&days=7'), `${ai}/calls?show=conversations&range=7d`)
+  assert.equal(aiActivityRedirect(ai, '', '?conversation=conv_1&days=90'), `${ai}/calls?conversation=conv_1&range=90d`)
+  assert.equal(aiActivityRedirect('/instance/ai/', '', ''), '/instance/ai/usage')
+  assert.equal(aiActivityRedirect(ai, '', '?days=30'), `${ai}/usage`, 'thirty days is the default')
+  assert.equal(aiActivityRedirect(ai, '', '?days=14'), `${ai}/usage`, 'a length without a preset falls back to the default')
+  assert.equal(aiActivityRedirect(ai, '', '?days=7&from=2026-11-01'), `${ai}/usage?from=2026-11-01`)
 })

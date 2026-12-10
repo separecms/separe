@@ -1,4 +1,4 @@
-// TES-551 (M2): one AI run on its own page, Settings › AI › Activity › <run> (settings/ai/activity/<id>, TES-626): the task and its
+// TES-551 (M2): one AI run on its own page, Settings › AI › Calls › <run> (settings/ai/calls/<id>): the task and its
 // input, the agent's answer (Markdown; images are never loaded), the steps in order (model and tool calls, held calls,
 // proposals, with the AI log entry of each model call), the calls that wait for a person (they are decided in Tasks),
 // the documents it wrote, and its cost, tokens and budget. Cancel stops an active run; Revert undoes its writes after a
@@ -45,10 +45,10 @@ import { TimeAgo } from '@/components/app/TimeAgo'
 import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
 import { ApprovalBadge } from '@/components/agent/ApprovalQueue'
 
-export function RunPage({ id, activityPath }: { id: string; activityPath: string }) {
+export function RunPage({ id, listPath }: { id: string; listPath: string }) {
   const p = useProject()
   const { search } = useLocation()
-  const listTo = aiActivityList(activityPath, search, 'runs')
+  const listTo = aiActivityList(listPath, search, 'runs')
   const back = <BackLink to={listTo} testId="run-back">Runs</BackLink>
   const q = useQuery({ queryKey: aiAgentKeys.run(p.pid, id), queryFn: () => aiRunsApi(p.pid).get(id), retry: false })
   // TES-551: an active run's progress arrives over SSE (GET …/runs/:id/events); each change refetches the page once.
@@ -62,10 +62,10 @@ export function RunPage({ id, activityPath }: { id: string; activityPath: string
     )
   }
   if (!q.data) return <DetailSkeleton back={back} label="Loading the run" testId="run-page" cards={3} />
-  return <RunBody d={q.data} back={back} activityPath={activityPath} />
+  return <RunBody d={q.data} back={back} listPath={listPath} />
 }
 
-function RunBody({ d, back, activityPath }: { d: RunDetail; back: ReactNode; activityPath: string }) {
+function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPath: string }) {
   const p = useProject()
   const qc = useQueryClient()
   const members = useMemberNames()
@@ -95,11 +95,11 @@ function RunBody({ d, back, activityPath }: { d: RunDetail; back: ReactNode; act
     return () => { gone = true }
   }, [p.pid, r.id])
   const toEval = p.can('admin') && r.background && r.agent?.kind === 'custom' && !active
-  const runTo = (id: string) => p.to('settings', 'ai', 'activity', id)
+  const runTo = (id: string) => p.to('settings', 'ai', 'calls', id)
   const children = d.children ?? []
   const waitsFor = r.status === 'waiting' && r.waiting?.kind === 'child_run' ? children.find((c) => c.id === r.waiting!.id) ?? null : null
   const inTree = !!r.parentRunId || children.length > 0
-  const treeTo = d.tree ? `${aiActivityList(activityPath, '', 'runs')}&tree=${encodeURIComponent(d.tree.rootRunId)}` : null
+  const treeTo = d.tree ? `${aiActivityList(listPath, '', 'runs')}&tree=${encodeURIComponent(d.tree.rootRunId)}` : null
   return (
     <div className="@container space-y-6" data-testid="run-page" data-state="ready" data-id={r.id} data-status={r.status}>
       <DetailHeader back={back}
@@ -159,7 +159,7 @@ function RunBody({ d, back, activityPath }: { d: RunDetail; back: ReactNode; act
 
           <SectionCard title={<>Steps <span className="font-normal text-muted-foreground tabular-nums">{d.steps.length}</span></>} description="Every model call and tool call, in order. Saved as they happen, so a run resumes where it stopped." bodyClassName="px-0 py-0 sm:px-0">
             {d.steps.length === 0 ? <EmptyState size="compact" title={active ? 'No step yet' : 'No steps'} /> : (
-              <ol className="divide-y" data-testid="run-steps">{d.steps.map((s) => <StepRow key={s.seq} s={s} logTo={canLog && s.callId ? p.to('settings', 'ai', 'activity', s.callId) : null} />)}</ol>
+              <ol className="divide-y" data-testid="run-steps">{d.steps.map((s) => <StepRow key={s.seq} s={s} logTo={canLog && s.callId ? p.to('settings', 'ai', 'calls', s.callId) : null} />)}</ol>
             )}
           </SectionCard>
 

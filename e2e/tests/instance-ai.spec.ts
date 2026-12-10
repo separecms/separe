@@ -194,16 +194,16 @@ test('Server admin › AI sub-pages: the default page, an unknown sub-page, ⌘K
   await expect(page.getByRole('heading', { name: 'AI', exact: true, level: 1 })).toBeVisible()
   if ((page.viewportSize()?.width ?? 1440) >= 1024) {
     await expect(page.getByTestId('admin-nav-ai-providers')).toHaveAttribute('aria-current', 'page')
-    for (const s of ['projects', 'instructions', 'activity']) await expect(page.getByTestId(`admin-nav-ai-${s}`)).toBeVisible()
+    for (const s of ['projects', 'instructions', 'usage', 'calls']) await expect(page.getByTestId(`admin-nav-ai-${s}`)).toBeVisible()
   } else {
     await expect(page.getByTestId('ai-subnav-providers')).toHaveAttribute('aria-current', 'page')
   }
   await page.getByRole('button', { name: 'Search or jump to…' }).click()
   const palette = page.getByRole('dialog', { name: 'Command palette' })
-  // TES-626: the usage, the log and the conversations are one Activity page; "ai log" still finds it.
+  // The log and the conversations are the Calls page; "ai log" finds it.
   await palette.getByRole('combobox').fill('ai log')
-  await palette.getByRole('option', { name: /^Server admin › AI › Activity/ }).click()
-  await expect(page).toHaveURL(/\/admin\/instance\/ai\/activity$/)
-  await expect(page.getByRole('heading', { name: 'AI activity', level: 1 })).toBeVisible()
+  await palette.getByRole('option', { name: /^Server admin › AI › Calls/ }).click()
+  await expect(page).toHaveURL(/\/admin\/instance\/ai\/calls$/)
+  await expect(page.getByRole('heading', { name: 'AI calls', level: 1 })).toBeVisible()
   await noOverflow(page)
 })

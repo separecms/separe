@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # Server AI: projects, budgets and the AI log
@@ -258,36 +258,40 @@ Read the log:
 
 ```bash
 # The last week's failed and refused calls
-curl "$SEPARE/v1/projects/$PROJECT/ai/calls?days=7&status=error,refused" \
+curl "$SEPARE/v1/projects/$PROJECT/ai/calls?range=7d&status=error,refused" \
   -H "authorization: Bearer $TOKEN"
 
 # One call with its prompt and response (admins)
 curl "$SEPARE/v1/projects/$PROJECT/ai/calls/aic_01J…" \
   -H "authorization: Bearer $TOKEN"
 
-# Totals by day, model, feature, user and conversation
-curl "$SEPARE/v1/projects/$PROJECT/ai/usage?from=2026-11-01&to=2026-11-30" \
+# Totals by day, model, feature, user and conversation, against the month before
+curl "$SEPARE/v1/projects/$PROJECT/ai/usage?range=lastMonth&compare=previous" \
+  -H "authorization: Bearer $TOKEN"
+
+# The slow calls of the last 24 hours, slowest first
+curl "$SEPARE/v1/projects/$PROJECT/ai/calls?range=24h&latency=10000..&sort=latency" \
   -H "authorization: Bearer $TOKEN"
 ```
 
-Filters, for calls and usage:
+Filters, for calls and usage (all of them: [Filters of the AI log](../../reference/http-api/ai.md#filters-of-the-ai-log)):
 
-- **`days`** (default 30), or **`from`** and **`to`**: ISO dates or times. A date includes the whole day.
-- **`feature`**: `action`, `saved_action`, `assistant`, `translate`, `transcribe`, `automation`, `agent`, `plugin` for every plugin, or `plugin:<name>`. Comma-separated.
-- **`model`**.
+- **The period:** `days` (default 30), a preset in `range` (`24h`, `7d`, `30d`, `90d`, `1y`, `today`, `yesterday`, `thisMonth`, `lastMonth`), or `from` and `to`.
+- **`feature`**: `action`, `saved_action`, `assistant`, `translate`, `transcribe`, `automation`, `agent`, `plugin` for every plugin, or `plugin:<name>`.
+- **`model`**, **`provider`**, **`agent`** and **`status`**.
 - **`user`**: a user or token id, or part of the name.
-- **`status`**: comma-separated.
-- **`conversation`**.
-- **`run`**: an automation run id.
-- **`project`**: on the instance routes only.
+- **`cost`** and **`latency`**: ranges, such as `cost=0.05..` or `latency=..500`.
+- **`q`**: text in the call's metadata (ids, caller, model, error), never in prompts.
+- **`conversation`** and **`run`**.
+- **`project`**: on the instance routes only. `project=(none)` is the server's own calls.
 
-Calls are paged with `page` and `pageSize` (default 50, max 500).
+Comma-separated values are OR; `not.<dim>` leaves values out (`not.status=ok`). Calls are paged with `page` and `pageSize`, and sorted with `sort` (`time`, `cost`, `latency`, `tokens`) and `order`. `GET …/ai/calls/facets` lists the values of each filter with their number of calls.
 
 ## In the Studio
 
 The Studio has a screen for each part of AI governance. The assistant itself, the chat panel that members use in the editor, is described in [AI assistant](../ai-assistant.md).
 
-Instance admins work in **Server admin › AI**. It has four pages in the Server admin sidebar. On phones, they are a row of links under the title. Each page is also in ⌘K as *Server admin › AI › …*.
+Instance admins work in **Server admin › AI**. It has five pages in the Server admin sidebar. On phones, they are a row of links under the title. Each page is also in ⌘K as *Server admin › AI › …*.
 
 - **Providers** (`/admin/instance/ai`): the connections, keys, main model and fallbacks of the [set-up steps](../ai.md#set-it-up-in-the-studio), and **Use for**: the models of each [purpose](models.md#a-model-per-purpose).
 - **Projects** (`/admin/instance/ai/projects`): every project, with:
@@ -298,19 +302,29 @@ Instance admins work in **Server admin › AI**. It has four pages in the Server
 
   Search by name or id, and show only projects with AI on, off or over budget. A row opens [the project's AI page](#a-projects-ai-page). Below 1024 px, the rows stack.
 - **Instructions** (`/admin/instance/ai/instructions`): the server's [instructions](../ai-instructions.md#the-instructions-screens), with their state, versions and the **Locked** switch.
-- **Activity** (`/admin/instance/ai/activity`): one report of the AI of every project.
-  - **The usage** on top: cost and calls, tokens in and out, average latency, this period's cost and tokens per day, and the totals by model, feature, person or agent and project. Click a bar to filter.
-  - **Period, project, feature and model** above the usage filter the whole report: the usage and the list below. They are in the URL, so a filtered view can be shared.
-  - **Show** switches the list between **Calls** and **Conversations** (`?show=calls` or `?show=conversations`).
-  - **Calls** lists every call ([The AI log](#the-ai-log)): the time, project, who and which feature, the model requested → answered (with a *fallback* badge), tokens in / out (cached), cost, latency and status. Status and person filter the list.
-    - A row opens the call's page, `/admin/instance/ai/activity/<call-id>` (in a project, `settings/ai/activity/<call-id>`). It has the facts, the request (system prompt, each message, tools, options) and the response (the text or JSON output, tool calls, stop reason, and usage as the provider reported it).
+- **Usage** (`/admin/instance/ai/usage`): what AI cost and did on the whole server.
+  - **Tiles:** cost, calls, tokens in and out, and the average latency, each with its change against the period of the same length before (hover the change for the period).
+  - **Charts:** cost and tokens per hour for 72 hours or less, per day up to four months, and per week beyond. A long period starts at its first call, so empty weeks do not fill the chart.
+  - **Breakdowns** by model, feature, person or agent, and project: the top six, and **Show all** for the rest. Click a row to filter the page by it.
+  - **Prompt cache by agent:** each agent's share of input tokens served from the provider's cache, and its prompt prefix versions.
+  - **Calls** opens the Calls page with the same filters.
+- **Calls** (`/admin/instance/ai/calls`): the calls and the assistant conversations of every project. **Calls** and **Conversations** switch the list (`?show=calls` or `?show=conversations`).
+  - **Calls** lists every call ([The AI log](#the-ai-log)): the time, project (*Server* for the server's own calls), who and which feature, the model requested → answered (with a *fallback* badge), tokens in / out (cached), cost, latency and status. Sort by time, tokens, cost or latency, and page through.
+  - A row opens the call's page, `/admin/instance/ai/calls/<call-id>` (in a project, `settings/ai/calls/<call-id>`). It has the facts (the project, the agent run, the tokens with the share served from the prompt cache, cost and latency), the request (system prompt, each message, tools, options) and the response (the text or JSON output, tool calls, stop reason, and usage as the provider reported it).
     - **AI calls** at the top of the page goes back to the list with the same filters.
     - Each part has **Copy**, a **Truncated** note when the body was cut to 256 KB, and the raw body.
     - Opening a call is recorded (`ai.log_viewed`).
-  - **Conversations** lists every person's conversations with the assistant in every project, read-only. Person and title filter the list.
-    - A row opens the conversation's page, `/admin/instance/ai/activity/<id>`: the transcript with each message, the assistant's tool steps, its proposals (with their changes, and whether they were applied), and each turn's model, tokens and cost.
+  - **Conversations** lists every person's conversations with the assistant in every project, read-only. The period, a search in titles, and the project, person and model filter the list.
+    - A row opens the conversation's page, `/admin/instance/ai/calls/<id>`: the transcript with each message, the assistant's tool steps, its proposals (with their changes, and whether they were applied), and each turn's model, tokens and cost.
     - Opening one is recorded (`ai.conversation_viewed`).
     - A server without the assistant says so here.
+
+Usage and Calls share the filter bar, and the filters are in the URL, so a filtered view can be shared:
+
+- **The period:** the last 24 hours, 7, 30 or 90 days, a year, today, yesterday, this month, last month, or a custom range.
+- **Filter +** adds a filter: project, feature, model, provider, person or agent, status, cost or latency. The values come with their number of calls. Each filter is a chip; open it to change the values, or pick **Is not** to leave them out.
+- **Search** (Calls) looks in each call's model, caller, error and ids, never in prompts.
+- **Failed**, **Slow** (10 seconds or more) and **Expensive** (5 cents or more) are one-click filters on Calls.
 
 ### A project's AI page
 
@@ -330,10 +344,10 @@ Each card says who sets it: *Set by instance admins* or *Set by project admins*.
   - the current period's spend against the limit, with *Resets in …*;
   - the number of calls;
   - the last 30 days' cost, calls and tokens, with a cost-per-day chart;
-  - a link to the project's Activity.
+  - a link to the project's Usage.
 - **Agents and instructions:** whether the built-in `assistant` and `actions` agents are on, how many instructions the project has and inherits, and links to **Settings › AI › Instructions**, **Agents** and **Instructions › Effective prompt**, where they are changed ([The assistant agent](../ai-assistant.md#the-assistant-agent)).
 - **Knowledge sources:** the datasets (private ones are marked) and, per dataset, the document types the assistant may read besides the open dataset.
-- **AI log:** how many days the log is kept, the five latest calls (who, feature, model, cost, when, status), and links to the project's calls and its assistant conversations in **Settings › AI › Activity**.
+- **AI log:** how many days the log is kept, the five latest calls (who, feature, model, cost, when, status), and links to the project's calls and its assistant conversations in **Settings › AI › Calls**.
 
 One save bar at the bottom names the unsaved changes, and saves them together. **Undo** goes back to the saved settings.
 
@@ -344,16 +358,14 @@ In a project, **Settings › AI** (`/admin/p/<project>/<dataset>/settings/ai`) h
 - **Settings**;
 - **Instructions**: the project's [instructions](../ai-instructions.md#the-instructions-screens), its datasets' and its agents', and what it inherits. Project admins open the **Effective prompt** from it ([Preview the prompt](../ai-instructions.md#preview-the-prompt));
 - **Agents**: the built-in `assistant` and `actions` agents ([The assistant agent](../ai-assistant.md#the-assistant-agent)), and with the `agents` module the custom agents and the project's **Pause all agents** switch ([Custom AI agents](../custom-agents.md)). A custom agent's page has its **Evals**, for project admins ([AI feedback, evals and traces](../ai-evals.md));
-- **Activity**: what AI did in the project, in one report:
-  - **the usage** on top, for project admins and `analytics:read`, with **By agent**: each agent's calls, cost and prompt-cache use ([Cost and cache per agent](../ai-evals.md#cost-and-cache-per-agent));
-  - **Show** picks the list below it: **Runs** (the project's AI runs, your own or, for project admins, every run; [Runs page, cancel and revert](../custom-agents.md#runs-page-cancel-and-revert)), **Calls** (the AI log, for project admins and `activity:read`; prompts and responses are for admins only) or **Conversations** (for project admins);
-  - each run, call and conversation opens on its own page, `settings/ai/activity/<id>`.
+- **Usage**, for project admins and `analytics:read`: the server's Usage page for this project (tiles, charts and breakdowns), with the budget and **By agent**: each agent's calls, cost and prompt-cache use ([Cost and cache per agent](../ai-evals.md#cost-and-cache-per-agent));
+- **Calls**: the server's Calls page for this project. It switches between **Calls** (the AI log, for project admins and `activity:read`; prompts and responses are for admins only), **Conversations** (for project admins) and **Runs** (the project's AI runs, your own or, for project admins, every run; [Runs page, cancel and revert](../custom-agents.md#runs-page-cancel-and-revert)). Each opens on its own page, `settings/ai/calls/<id>`.
 
 The Settings tab first shows **the state**: AI on or off, the models and budget, and whether *you* may use AI here. If not, it says why, and for an exhausted budget, when it resumes.
 
 Below it is the same form as [the project's AI page](#a-projects-ai-page).
 
-- Project admins change the roles and the knowledge sources. Instructions and the agents have their own tabs.
+- Project admins change the roles and the knowledge sources. Instructions, the agents, the usage and the calls have their own tabs.
 - The cards set by instance admins (AI on or off, models, budget, log retention) are read-only for project admins. Members are told to ask an instance admin.
 - Instance admins edit everything here too, and get a link to the project's page in Server admin › AI › Projects.
 - Others see the page read-only.

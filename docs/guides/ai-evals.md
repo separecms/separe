@@ -27,7 +27,7 @@ Check that your AI agents keep doing the right thing when you change their instr
 <a id="feedback"></a>Rate an answer with a thumbs up or down, and add a note when it was wrong.
 
 - **In the assistant**: the thumbs under each answer. Only you rate the answers of your own conversation.
-- **On a run**: Settings › AI › Activity › a run. Its starter and project admins rate it.
+- **On a run**: Settings › AI › Calls › a run. Its starter and project admins rate it.
 - One rating per person and answer. Click the same thumb again to take it back.
 - A note has at most 1,000 characters.
 - Project admins read every rating, with the counts of up and down (MCP `list_ai_feedback`):
@@ -116,7 +116,7 @@ Every case runs twice: with the saved instructions and with your edited one in i
 
 ## Cost and cache per agent
 
-**Settings › AI › Activity › By agent** shows each agent of the project: the assistant, the actions agent and every custom agent. Calls without an agent, such as translation and plugins, are listed by feature.
+**Settings › AI › Usage › By agent** shows each agent of the project: the assistant, the actions agent and every custom agent. Calls without an agent, such as translation and plugins, are listed by feature.
 
 - Calls, failed calls, tokens in and out, and the cost.
 - Runs and the average cost of a run.

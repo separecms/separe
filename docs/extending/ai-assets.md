@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # AI Assets
@@ -51,7 +51,7 @@ Everything it writes goes on the image asset, so every field that uses the image
   - Studio: the image's **AI** tab, and **Suggest focal points** for the selected images in Media.
   - Agents: `ai_assets_suggest_hotspot`.
 - **Provider, limits, today's images and cost.**
-  - Studio: **AI assets › Provider**. Usage and cost over time are in **Settings › AI › Activity**, with the rest of the project's AI.
+  - Studio: **AI assets › Provider**. Usage and cost over time are in **Settings › AI › Usage**, with the rest of the project's AI.
   - Agents: `ai_assets_status`, and `get_ai_usage` for the period.
 
 Generated images are ordinary image assets. They go through the normal upload pipeline: content-hash dedupe, metadata stripping, dimensions, palette and LQIP. They are marked so you can find them later:
@@ -575,7 +575,7 @@ The audit log gets one entry per call: `plugin.ai-assets.generate`, `plugin.ai-a
 
 ### Usage
 
-Every image the provider makes, and every alt text, tag and focal point call, is a row of the project's [AI log](../guides/ai/projects.md#the-ai-log), as `plugin:ai-assets` with its model and cost (`ctx.llm.record` for the image provider). So **Settings › AI › Activity** is the one place for AI usage and cost (MCP `get_ai_usage`), and the project's AI budget counts the images too. The plugin keeps its own per-day counts only for the daily limit; `ai_assets_status` shows today's.
+Every image the provider makes, and every alt text, tag and focal point call, is a row of the project's [AI log](../guides/ai/projects.md#the-ai-log), as `plugin:ai-assets` with its model and cost (`ctx.llm.record` for the image provider). So **Settings › AI › Usage** is the one place for AI usage and cost (MCP `get_ai_usage`), and the project's AI budget counts the images too. The plugin keeps its own per-day counts only for the daily limit; `ai_assets_status` shows today's.
 
 ## Security and privacy
 
@@ -655,7 +655,7 @@ Mock prompts that contain `[[fail:policy]]` or `[[fail:auth]]` fail the way a re
 
 1. In the project, open **Settings › Modules & plugins**, choose **Configure** on the AI Assets row and open **Limits**.
 2. Set **Images per day**, for example 20, and **Images per request** to 2.
-3. For Gemini or Replicate, an instance admin sets **Cost per image (USD)** on the server's **Cost and size** page, so **Settings › AI › Activity** shows costs.
+3. For Gemini or Replicate, an instance admin sets **Cost per image (USD)** on the server's **Cost and size** page, so **Settings › AI › Usage** shows costs.
 4. To cap all AI spend of the project, images included, set the project's AI budget ([Budgets](../guides/ai/projects.md#budgets)).
 
 The same limit as an agent, after a dry run:
@@ -689,7 +689,7 @@ No. Keys are stored encrypted and never shown again, not even to admins.
 Generation and edits are refused until midnight UTC. Alt text and focal points do not count toward the limit.
 
 **Can a client project use its own image provider key?**
-No. The provider and its key are the server's, like the server's LLM. Each project's images and their cost show in its **Settings › AI › Activity**, so you can bill a client for its share.
+No. The provider and its key are the server's, like the server's LLM. Each project's images and their cost show in its **Settings › AI › Usage**, so you can bill a client for its share.
 
 ## Limitations
 

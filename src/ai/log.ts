@@ -11,6 +11,7 @@ import { currentRequest } from '../identity/request.ts'
 import { newId, nowIso } from '../lib/ids.ts'
 import { stmt } from '../store/sqlite/db.ts'
 import { likeEscape, LIKE_ESCAPE } from '../store/like.ts'
+import { NONE, filtersSql, invalidFilterValue, numRange, rangeHint, rangeSql, type FilterGrammar, type Filters, type SqlDim, type SqlTerm } from '../lib/filters.ts'
 import { readProjectAiSettings } from './settings.ts'
 import { parseJsonColumn } from '../lib/json.ts'
 
@@ -191,18 +192,76 @@ const toCall = (r: Row): AiCall => ({
   requestId: r.request_id ?? null, details: parseJsonColumn<Record<string, unknown> | null>(r.details, null), hasBody: !!num(r.has_body),
 })
 
+/**
+ * The dimensions of the AI log in the one filter grammar (src/lib/filters.ts): `<dim>=a,b`, `not.<dim>=…`, `(none)` for
+ * no value, number ranges `a..b` for cost (USD) and latency (ms), and `q` for text. `project` only on the instance
+ * routes: `(none)` there is the server's own calls (no project).
+ */
+export const AI_CALL_DIMS = ['project', 'feature', 'model', 'provider', 'user', 'agent', 'status', 'cost', 'latency', 'q'] as const
+export type AiCallDim = (typeof AI_CALL_DIMS)[number]
+/** The dimensions with values to suggest (facets); cost, latency and q take typed values. */
+export const AI_FACET_DIMS = ['project', 'feature', 'model', 'provider', 'user', 'agent', 'status'] as const
+export type AiFacetDim = (typeof AI_FACET_DIMS)[number]
+/** Sort keys of the call list (default `time`, newest first). */
+export const AI_CALL_SORTS = ['time', 'cost', 'latency', 'tokens'] as const
+export type AiCallSort = (typeof AI_CALL_SORTS)[number]
+
 /** Filters of the call list and the usage totals. `projectId` null = every project (instance views). */
 export interface AiCallFilter {
   projectId?: string | null
   from?: string | null
   to?: string | null
+  /** The dimension filters (feature, model, provider, user, agent, status, cost, latency, q; project on the instance). */
+  dims?: Filters<AiCallDim>
+  /** In-process shorthands of `dims` (one value each): `{ feature: 'translate' }`, `{ user: id }`. */
   feature?: string | null
-  model?: string | null
-  /** A user id, principal id or (substring of) a principal label. */
   user?: string | null
-  status?: string | null
   conversationId?: string | null
-  automationRunId?: string | null
+  /** An automation run or an agent run (run_…). */
+  runId?: string | null
+}
+/** The dimension filters of `f` with its shorthands folded in. */
+const dimsOf = (f: AiCallFilter): Filters<AiCallDim> => ({
+  ...f.dims,
+  ...(f.feature ? { feature: { in: [f.feature], not: [] } } : {}),
+  ...(f.user ? { user: { in: [f.user], not: [] } } : {}),
+})
+
+const nn = (col: string) => `COALESCE(${col}, '')`
+/** Where each dimension is in ai_calls, and the values tested in their own way (every term is true or false, never NULL). */
+const AI_DIM_SQL: Record<AiCallDim, SqlDim> = {
+  project: { col: 'c.project_id' },
+  feature: { col: 'c.feature', term: (v) => (v === 'plugin' ? { sql: "c.feature LIKE 'plugin:%'", nullSafe: true } : undefined) },
+  model: { col: 'COALESCE(c.model_answered, c.model_requested)', term: (v) => (v === NONE ? undefined
+    : { sql: `(${nn('c.model_answered')} = ? OR ${nn('c.model_requested')} = ? OR ${nn('c.connection_id')} || '/' || ${nn('c.model_answered')} = ?)`, args: [v, v, v], nullSafe: true }) },
+  provider: { col: 'c.provider' },
+  // A user id, principal id or (part of) the caller's label.
+  user: { col: 'COALESCE(c.user_id, c.principal_id)', term: (v) => (v === NONE ? undefined
+    : { sql: `(${nn('c.user_id')} = ? OR ${nn('c.principal_id')} = ? OR ${nn('c.principal_label')} LIKE ? ${LIKE_ESCAPE})`, args: [v, v, `%${likeEscape(v)}%`], nullSafe: true }) },
+  agent: { col: 'c.agent_id' },
+  status: { col: 'c.status' },
+  cost: { col: 'c.cost_usd', term: (v) => rangeOf('c.cost_usd', v) },
+  latency: { col: 'c.latency_ms', term: (v) => rangeOf('c.latency_ms', v) },
+  // Text in the call's metadata (never in the prompt or response: readers of the log without admin do not see those).
+  q: { col: 'c.id', term: (v) => {
+    const cols = ['c.id', 'c.feature', 'c.principal_label', 'c.model_answered', 'c.model_requested', 'c.provider', 'c.error_code', 'c.error_message', 'c.request_id', 'c.conversation_id', 'c.run_id']
+    return { sql: `(${cols.map((x) => `${nn(x)} LIKE ? ${LIKE_ESCAPE}`).join(' OR ')})`, args: cols.map(() => `%${likeEscape(v)}%`), nullSafe: true }
+  } },
+}
+/** A number range on a nullable column: a call without the value (an unknown cost) is outside every range. */
+const rangeOf = (col: string, v: string): SqlTerm => {
+  const t = rangeSql(col, numRange(v)!)
+  return { ...t, sql: `(${col} IS NOT NULL AND ${t.sql})`, nullSafe: true }
+}
+
+/** The grammar of the AI log's dimensions: statuses are a closed set, cost and latency are ranges. */
+export const AI_CALL_GRAMMAR: FilterGrammar<AiCallDim> = {
+  dims: AI_CALL_DIMS,
+  check(dim, v) {
+    if (dim === 'status' && !(AI_CALL_STATUSES as string[]).includes(v)) throw invalidFilterValue(dim, v, `status is one of ${AI_CALL_STATUSES.join(', ')} (comma-separated)`)
+    if ((dim === 'cost' || dim === 'latency') && !numRange(v)) throw invalidFilterValue(dim, v, rangeHint(dim, dim === 'cost' ? 'US dollars' : 'milliseconds'))
+    return v
+  },
 }
 
 function where(f: AiCallFilter): { sql: string; params: unknown[] } {
@@ -211,25 +270,61 @@ function where(f: AiCallFilter): { sql: string; params: unknown[] } {
   if (f.projectId) { w.push('c.project_id = ?'); p.push(f.projectId) }
   if (f.from) { w.push('c.ts >= ?'); p.push(f.from) }
   if (f.to) { w.push('c.ts <= ?'); p.push(f.to) }
-  if (f.feature) {
-    const list = f.feature.split(',').map((s) => s.trim()).filter(Boolean)
-    const parts = list.map((x) => (x === 'plugin' ? "c.feature LIKE 'plugin:%'" : 'c.feature = ?'))
-    w.push(`(${parts.join(' OR ')})`); p.push(...list.filter((x) => x !== 'plugin'))
-  }
-  if (f.model) { w.push('(c.model_answered = ? OR c.model_requested = ? OR c.connection_id || \'/\' || c.model_answered = ?)'); p.push(f.model, f.model, f.model) }
-  if (f.user) { w.push(`(c.user_id = ? OR c.principal_id = ? OR c.principal_label LIKE ? ${LIKE_ESCAPE})`); p.push(f.user, f.user, `%${likeEscape(f.user)}%`) }
-  if (f.status) { const list = f.status.split(',').filter(Boolean); w.push(`c.status IN (${list.map(() => '?').join(',')})`); p.push(...list) }
   if (f.conversationId) { w.push('c.conversation_id = ?'); p.push(f.conversationId) }
-  if (f.automationRunId) { w.push('c.automation_run_id = ?'); p.push(f.automationRunId) }
+  if (f.runId) { w.push('(c.run_id = ? OR c.automation_run_id = ?)'); p.push(f.runId, f.runId) }
+  const d = filtersSql(dimsOf(f), AI_CALL_DIMS, (dim) => AI_DIM_SQL[dim], { nullable: true })
+  w.push(...d.w); p.push(...d.a)
   return { sql: w.length ? `WHERE ${w.join(' AND ')}` : '', params: p }
 }
 
-export function listAiCalls(app: App, f: AiCallFilter, page: { page: number; pageSize: number }): { calls: AiCall[]; total: number; page: number; pageSize: number; pages: number } {
+/** ORDER BY of a sort: unknown values (no cost, no latency) last in both directions, then the newest first. */
+function orderBy(sort: AiCallSort, order: 'asc' | 'desc'): string {
+  const dir = order === 'asc' ? 'ASC' : 'DESC'
+  if (sort === 'cost') return `(c.cost_usd IS NULL) ASC, c.cost_usd ${dir}, c.ts DESC, c.id DESC`
+  if (sort === 'latency') return `(c.latency_ms IS NULL) ASC, c.latency_ms ${dir}, c.ts DESC, c.id DESC`
+  if (sort === 'tokens') return `(c.tokens_in + c.tokens_out) ${dir}, c.ts DESC, c.id DESC`
+  return `c.ts ${dir}, c.id ${dir}`
+}
+
+export function listAiCalls(app: App, f: AiCallFilter, page: { page: number; pageSize: number; sort?: AiCallSort; order?: 'asc' | 'desc' }): { calls: AiCall[]; total: number; page: number; pageSize: number; pages: number; sort: AiCallSort; order: 'asc' | 'desc' } {
   const { sql, params } = where(f)
+  const sort = page.sort ?? 'time'
+  const order = page.order ?? 'desc'
   const total = num((stmt(db(app), `SELECT COUNT(*) AS n FROM ai_calls c ${sql}`).get(...(params as never[])) as Row | undefined)?.n)
-  const rows = stmt(db(app), `SELECT c.*, CASE WHEN b.call_id IS NULL THEN 0 ELSE 1 END AS has_body FROM ai_calls c LEFT JOIN ai_call_bodies b ON b.call_id = c.id ${sql} ORDER BY c.ts DESC, c.id DESC LIMIT ? OFFSET ?`)
+  const rows = stmt(db(app), `SELECT c.*, CASE WHEN b.call_id IS NULL THEN 0 ELSE 1 END AS has_body FROM ai_calls c LEFT JOIN ai_call_bodies b ON b.call_id = c.id ${sql} ORDER BY ${orderBy(sort, order)} LIMIT ? OFFSET ?`)
     .all(...(params as never[]), page.pageSize, (page.page - 1) * page.pageSize) as Row[]
-  return { calls: rows.map(toCall), total, page: page.page, pageSize: page.pageSize, pages: Math.max(1, Math.ceil(total / page.pageSize)) }
+  return { calls: rows.map(toCall), total, page: page.page, pageSize: page.pageSize, pages: Math.max(1, Math.ceil(total / page.pageSize)), sort, order }
+}
+
+/** One suggested value of a dimension: the value to filter by, how it reads (projects, people, agents) and its calls. */
+export interface AiFacetValue { value: string; label: string | null; count: number; kind?: string | null }
+
+/**
+ * The values of the facet dimensions with their number of calls, each under the other filters (a dimension's own filter
+ * is left out, so more of its values can be picked). `(none)` stands for no value: the server's own calls (project),
+ * calls without a model, provider or agent.
+ */
+export function aiCallFacets(app: App, f: AiCallFilter, dims: readonly AiFacetDim[], limit: number): { facets: Partial<Record<AiFacetDim, AiFacetValue[]>>; total: number } {
+  const facets: Partial<Record<AiFacetDim, AiFacetValue[]>> = {}
+  const expr: Record<AiFacetDim, string> = {
+    project: nn('c.project_id'), feature: 'c.feature', model: "COALESCE(c.model_answered, c.model_requested, '')", provider: nn('c.provider'),
+    user: "COALESCE(c.user_id, c.principal_id, '')", agent: nn('c.agent_id'), status: 'c.status',
+  }
+  for (const dim of dims) {
+    const { sql, params } = where({ ...f, feature: null, user: null, dims: { ...dimsOf(f), [dim]: undefined } })
+    const extra = dim === 'user' ? ', MAX(c.principal_kind) AS kind, MAX(c.principal_label) AS label' : ''
+    const rows = stmt(db(app), `SELECT ${expr[dim]} AS k, COUNT(*) AS n${extra} FROM ai_calls c ${sql} GROUP BY ${expr[dim]} ORDER BY n DESC, k ASC LIMIT ${Math.max(1, Math.min(100, limit))}`).all(...(params as never[])) as Row[]
+    facets[dim] = rows.map((r) => {
+      const value = (r.k as string) || NONE
+      const label = value === NONE ? (dim === 'project' ? 'Server' : null)
+        : dim === 'project' ? app.admin.project(value)?.name ?? null
+        : dim === 'agent' ? ((stmt(db(app), 'SELECT name FROM ai_agents WHERE id = ?').get(value) as Row | undefined)?.name ?? null)
+        : dim === 'user' ? (r.label ?? null) : null
+      return { value, label, count: num(r.n), ...(dim === 'user' ? { kind: r.kind ?? null } : {}) }
+    })
+  }
+  const { sql, params } = where(f)
+  return { facets, total: num((stmt(db(app), `SELECT COUNT(*) AS n FROM ai_calls c ${sql}`).get(...(params as never[])) as Row | undefined)?.n) }
 }
 
 export function getAiCall(app: App, id: string): AiCall | null {
@@ -264,9 +359,24 @@ const totalsOf = (r: Row | undefined) => {
     avgLatencyMs: answered > 0 ? Math.round(num(r?.latency) / answered) : null }
 }
 
-/** Totals for a period: overall and by day, model, feature, user, conversation and project (instance views). */
-export function aiUsage(app: App, f: AiCallFilter) {
+/** A period of 72 hours or less also has its totals by hour (a day's bars say little about the last 24 hours). */
+const HOURLY_SPAN = 72 * 3_600_000
+
+/**
+ * Totals for a period: overall and by day, model, feature, user, conversation and project (instance views). `compare`
+ * (another period, usually the one of the same length before) adds that period's totals under the same filters, and
+ * a period of 72 hours or less adds `byHour`.
+ */
+export function aiUsage(app: App, f: AiCallFilter, opts: { compare?: { from: string; to: string; label: string } | null; now?: number } = {}) {
   const { sql, params } = where(f)
+  const span = f.from ? (f.to ? Date.parse(f.to) : opts.now ?? Date.now()) - Date.parse(f.from) : Infinity
+  const byHour = span <= HOURLY_SPAN
+    ? (stmt(db(app), `SELECT substr(c.ts, 1, 13) AS k, ${totalsSql} FROM ai_calls c ${sql} GROUP BY substr(c.ts, 1, 13) ORDER BY k`).all(...(params as never[])) as Row[]).map((r) => ({ hour: `${r.k}:00:00Z`, ...totalsOf(r) }))
+    : undefined
+  const prev = opts.compare ? where({ ...f, from: opts.compare.from, to: opts.compare.to }) : null
+  const previous = prev && opts.compare
+    ? { from: opts.compare.from, to: opts.compare.to, label: opts.compare.label, total: totalsOf(stmt(db(app), `SELECT ${totalsSql} FROM ai_calls c ${prev.sql}`).get(...(prev.params as never[])) as Row | undefined) }
+    : undefined
   const group = (expr: string, limit = 100) => (stmt(db(app), `SELECT ${expr} AS k, ${totalsSql} FROM ai_calls c ${sql} GROUP BY ${expr} ORDER BY usd DESC, calls DESC LIMIT ${limit}`).all(...(params as never[])) as Row[])
   const total = totalsOf(stmt(db(app), `SELECT ${totalsSql} FROM ai_calls c ${sql}`).get(...(params as never[])) as Row | undefined)
   const byDay = (stmt(db(app), `SELECT substr(c.ts, 1, 10) AS k, ${totalsSql} FROM ai_calls c ${sql} GROUP BY substr(c.ts, 1, 10) ORDER BY k`).all(...(params as never[])) as Row[])
@@ -281,7 +391,7 @@ export function aiUsage(app: App, f: AiCallFilter) {
     ${conv.sql ? `${conv.sql} AND` : 'WHERE'} c.conversation_id IS NOT NULL GROUP BY c.conversation_id ORDER BY last DESC LIMIT 100`).all(...(conv.params as never[])) as Row[])
     .map((r) => ({ conversationId: r.k as string, label: r.label ?? null, first: r.first, last: r.last, ...totalsOf(r) }))
   const byProject = f.projectId ? undefined : group('c.project_id', 500).map((r) => ({ projectId: r.k as string, name: app.admin.project(r.k)?.name ?? null, ...totalsOf(r) }))
-  return { total, cacheHitRatio: hitRatio(total.tokensCached, total.tokensIn), byDay, byModel, byFeature, byUser, byConversation, byAgent: agentUsage(app, f), ...(byProject ? { byProject } : {}) }
+  return { total, cacheHitRatio: hitRatio(total.tokensCached, total.tokensIn), ...(previous ? { previous } : {}), byDay, ...(byHour ? { byHour } : {}), byModel, byFeature, byUser, byConversation, byAgent: agentUsage(app, f), ...(byProject ? { byProject } : {}) }
 }
 
 /** TES-551 (M3): the share of input tokens the provider served from its prompt cache (null without input tokens). */

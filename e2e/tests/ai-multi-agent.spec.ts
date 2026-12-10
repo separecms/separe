@@ -122,7 +122,7 @@ test('a recipe installs a team; the editor in chief delegates and its run page s
     const runId = (await started.json()).run.id as string
     await expect.poll(async () => (await (await api.get(`/v1/projects/${PID}/ai/runs/${runId}`)).json()).run?.status, { timeout: 60_000 }).toBe('succeeded')
 
-    await page.goto(studio(`/settings/ai/activity/${runId}`))
+    await page.goto(studio(`/settings/ai/calls/${runId}`))
     const children = page.getByTestId('run-children')
     await expect(children.getByTestId('run-child')).toHaveCount(1)
     await expect(children.getByTestId('run-child')).toHaveAttribute('data-status', 'succeeded')

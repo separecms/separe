@@ -80,25 +80,33 @@ export interface AiCall {
   id: string; ts: string; projectId: string; organizationId: string | null; dataset: string | null
   principal: { kind: string; id: string | null; label: string | null; userId: string | null }
   feature: string; plugin: string | null; conversationId: string | null; messageId: string | null; automationRunId: string | null
+  /** TES-551: the agent, the run and the run's step that made the call (the assistant's turns are runs too). */
+  agentId?: string | null; runId?: string | null; stepSeq?: number | null
   provider: string | null; connectionId: string | null; modelRequested: string | null; modelAnswered: string | null; fallback: boolean
   tokens: { input: number; output: number; cached: number }; costUsd: number | null; latencyMs: number | null
   status: AiCallStatus; errorCode: string | null; errorMessage: string | null; requestId: string | null
   details: Record<string, unknown> | null; hasBody: boolean
 }
-export interface AiCallPage { calls: AiCall[]; total: number; page: number; pageSize: number; pages: number }
+export interface AiCallPage { calls: AiCall[]; total: number; page: number; pageSize: number; pages: number; sort?: AiCallSort; order?: 'asc' | 'desc' }
 export interface AiCallDetail { call: AiCall; body: { body: unknown; bytes: number; truncated: boolean } | null }
-
-/** The log and usage filters, as the URL and the API take them. */
-export interface AiLogFilters { days?: string; from?: string; to?: string; feature?: string; model?: string; user?: string; status?: string; project?: string; conversation?: string }
-export const AI_LOG_FILTER_KEYS: (keyof AiLogFilters)[] = ['days', 'from', 'to', 'feature', 'model', 'user', 'status', 'project', 'conversation']
+/** Sort keys of the call list (the server's AI_CALL_SORTS). */
+export type AiCallSort = 'time' | 'cost' | 'latency' | 'tokens'
+/** The query of the log, facet and usage routes: the period and the filters of the one filter grammar (components/ai/filters.tsx). */
+export type AiQuery = Record<string, string | number | undefined>
+/** One suggested value of a dimension (GET …/ai/calls/facets). */
+export interface AiFacetValue { value: string; label: string | null; count: number; kind?: string | null }
 
 export interface AiTotals { calls: number; tokensIn: number; tokensOut: number; tokensCached: number; costUsd: number; errors: number; refused: number; avgLatencyMs: number | null }
 export interface AiUsage {
   from: string | null; to: string | null; days: number | null
+  /** ?compare=previous: the totals of the period of the same length before, under the same filters. */
+  previous?: { from: string; to: string; label: string; total: AiTotals }
   /** Project usage: the budget's current period. */
   budget?: BudgetState
   total: AiTotals
   byDay: (AiTotals & { day: string })[]
+  /** A period of 72 hours or less: the totals per hour (`hour` is the hour's start, ISO). */
+  byHour?: (AiTotals & { hour: string })[]
   byModel: (AiTotals & { model: string | null })[]
   byFeature: (AiTotals & { feature: string })[]
   byUser: (AiTotals & { id: string | null; kind: string | null; label: string | null })[]
@@ -118,12 +126,14 @@ export const fmtRatio = (r: number | null | undefined) => (r === null || r === u
 export type AiScope = { kind: 'instance' } | { kind: 'project'; pid: string; dataset: string }
 
 const base = (s: AiScope) => (s.kind === 'instance' ? '/v1/instance/ai' : `/v1/projects/${s.pid}/ai`)
-const clean = (f: AiLogFilters & Record<string, unknown>) => Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined && v !== null && v !== ''))
+const clean = (f: Record<string, unknown>) => Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined && v !== null && v !== ''))
 
 export const aiLogApi = (s: AiScope) => ({
-  calls: (f: AiLogFilters, page: { page: number; pageSize: number }) => api<AiCallPage>(`${base(s)}/calls`, { query: { ...clean(f as AiLogFilters & Record<string, unknown>), ...page } }),
+  calls: (q: AiQuery, page: { page: number; pageSize: number; sort?: string; order?: 'asc' | 'desc' }) => api<AiCallPage>(`${base(s)}/calls`, { query: clean({ ...q, ...page }) }),
   call: (id: string) => api<AiCallDetail>(`${base(s)}/calls/${encodeURIComponent(id)}`),
-  usage: (f: AiLogFilters) => api<AiUsage>(`${base(s)}/usage`, { query: clean(f as AiLogFilters & Record<string, unknown>) }),
+  usage: (q: AiQuery) => api<AiUsage>(`${base(s)}/usage`, { query: clean(q) }),
+  /** The values of some dimensions with their calls under the other filters (the filter bar's suggestions and labels). */
+  facets: (q: AiQuery, dims: string[], limit = 50) => api<{ facets: Record<string, AiFacetValue[]>; total: number }>(`${base(s)}/calls/facets`, { query: clean({ ...q, dim: dims.join(','), limit }) }),
 })
 
 // ------------------------------------------------------------------------------------------------ conversations (A1)

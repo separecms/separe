@@ -251,7 +251,7 @@ test('thumbs on an assistant answer and on its run page', async ({ browser }, in
     // The run page of an assistant turn offers no eval case.
     const msgs = (await (await api.get(`/p/${PID}/v1/ai/assistant/conversations/${conv.id}`)).json()).messages as { role: string; runId?: string }[]
     const turnRun = msgs.find((m) => m.role === 'assistant' && m.runId)!.runId!
-    await page.goto(`/admin/p/${PID}/production/settings/ai/activity/${turnRun}`)
+    await page.goto(`/admin/p/${PID}/production/settings/ai/calls/${turnRun}`)
     await expect(page.getByTestId('run-page')).toHaveAttribute('data-state', 'ready')
     await expect(page.getByTestId('run-to-eval')).toHaveCount(0)
 
@@ -260,7 +260,7 @@ test('thumbs on an assistant answer and on its run page', async ({ browser }, in
     expect(started.status(), await started.text()).toBe(202)
     const runId = (await started.json()).run.id as string
     await expect.poll(async () => (await (await api.get(`/v1/projects/${PID}/ai/runs/${runId}`)).json()).run.status, { timeout: 20_000 }).toBe('succeeded')
-    await page.goto(`/admin/p/${PID}/production/settings/ai/activity/${runId}`)
+    await page.goto(`/admin/p/${PID}/production/settings/ai/calls/${runId}`)
     await expect(page.getByTestId('run-answer')).toContainText('Here is a short answer.')
     await expect(page.getByTestId('run-to-eval')).toHaveAttribute('href', `/admin/p/${PID}/production/settings/ai/agents/reporter?fromRun=${runId}`)
     const runThumbs = page.getByTestId('run-page').getByTestId('answer-feedback')

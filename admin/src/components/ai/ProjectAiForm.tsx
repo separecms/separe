@@ -148,7 +148,7 @@ export function ProjectAiForm({ view: v, ctx, audience }: { view: ProjectAiView;
             </div>
           </div>
           {ctx.canUsage && <Suspense fallback={<Skeleton className="h-40 rounded-lg" />}><AiUsageMini scope={scope} /></Suspense>}
-          {ctx.canUsage && <div><Button asChild size="sm" variant="outline"><Link to={projectLink('settings', 'ai', 'activity')} data-testid="ai-open-usage">Open the activity</Link></Button></div>}
+          {ctx.canUsage && <div><Button asChild size="sm" variant="outline"><Link to={projectLink('settings', 'ai', 'usage')} data-testid="ai-open-usage">Open the usage</Link></Button></div>}
         </div>
       </SectionCard>
 
@@ -162,8 +162,8 @@ export function ProjectAiForm({ view: v, ctx, audience }: { view: ProjectAiView;
           {ctx.canLog && <LatestCalls scope={scope} />}
           {(ctx.canLog || proj) && (
             <div className="flex flex-wrap gap-2">
-              {ctx.canLog && <Button asChild size="sm" variant="outline"><Link to={`${projectLink('settings', 'ai', 'activity')}?show=calls`} data-testid="ai-open-log"><ScrollText />Open the calls</Link></Button>}
-              {proj && <Button asChild size="sm" variant="outline"><Link to={`${projectLink('settings', 'ai', 'activity')}?show=conversations`} data-testid="ai-open-conversations"><MessagesSquare />Conversations</Link></Button>}
+              {ctx.canLog && <Button asChild size="sm" variant="outline"><Link to={`${projectLink('settings', 'ai', 'calls')}?show=calls`} data-testid="ai-open-log"><ScrollText />Open the calls</Link></Button>}
+              {proj && <Button asChild size="sm" variant="outline"><Link to={`${projectLink('settings', 'ai', 'calls')}?show=conversations`} data-testid="ai-open-conversations"><MessagesSquare />Conversations</Link></Button>}
             </div>
           )}
         </div>
@@ -324,7 +324,7 @@ function KnowledgeCard({ ctx, sources, onChange, disabled }: { ctx: AiProjectCtx
 
 /** The project's five latest AI calls, compact. */
 function LatestCalls({ scope }: { scope: AiScope }) {
-  const q = useQuery({ queryKey: [...aiKeys.scope(scope), 'latest'], queryFn: () => aiLogApi(scope).calls({ days: '90' }, { page: 1, pageSize: 5 }), retry: false, staleTime: 15_000 })
+  const q = useQuery({ queryKey: [...aiKeys.scope(scope), 'latest'], queryFn: () => aiLogApi(scope).calls({ range: '90d' }, { page: 1, pageSize: 5 }), retry: false, staleTime: 15_000 })
   if (q.isLoading) return <Skeleton className="h-28 rounded-lg" />
   if (q.error) return <p className="text-sm text-muted-foreground">The latest calls could not be loaded: {describeError(q.error).title}</p>
   const calls = q.data?.calls ?? []

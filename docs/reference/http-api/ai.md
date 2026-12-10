@@ -296,13 +296,43 @@ AI governance per project (`settings.ai`) and the log of every LLM call. Guide: 
 | GET | `/v1/projects/:pid/ai` | S, T | `content:read` | `{ settings, effective, usage }`. |
 | PATCH | `/v1/projects/:pid/ai` | S, T | `admin` or instance admin | Change any subset of the settings; `dryRun` (also `?dryRun=true`). |
 | POST | `/v1/projects/:pid/ai/test` | S, T | instance admin | One tiny call per model of the project's saved set, or of a draft `{ models }` (validated like `PATCH`; `null` = the instance chain), without saving. |
-| GET | `/v1/projects/:pid/ai/usage?days=&from=&to=&feature=&model=&user=&status=&conversation=&run=` | S, T | `admin`, `analytics:read` or instance admin | Totals for the period (default the last 30 days). |
-| GET | `/v1/projects/:pid/ai/calls?days=&from=&to=&feature=&model=&user=&status=&conversation=&run=&page=&pageSize=` | S, T | `admin`, `activity:read` or instance admin | The AI log, newest first. |
+| GET | `/v1/projects/:pid/ai/usage` | S, T | `admin`, `analytics:read` or instance admin | Totals for the period (default the last 30 days), under the [filters](#filters-of-the-ai-log). |
+| GET | `/v1/projects/:pid/ai/calls` | S, T | `admin`, `activity:read` or instance admin | The AI log under the [filters](#filters-of-the-ai-log), newest first unless sorted. |
+| GET | `/v1/projects/:pid/ai/calls/facets` | S, T | `admin`, `activity:read` or instance admin | The values of each dimension with their calls, under the other filters. |
 | GET | `/v1/projects/:pid/ai/calls/:id` | S, T | `admin` or instance admin | One call with its body. |
 | GET | `/v1/instance/ai/projects` | S | instance admin | Every project's AI state. |
-| GET | `/v1/instance/ai/calls` | S | instance admin | The AI log of every project (the project route's filters, plus `project=`). |
+| GET | `/v1/instance/ai/calls` | S | instance admin | The AI log of every project (the project route's filters, plus `project`). |
+| GET | `/v1/instance/ai/calls/facets` | S | instance admin | The facets of every project's calls, `project` included. |
 | GET | `/v1/instance/ai/calls/:id` | S | instance admin | One call of any project with its body. Activity: `ai.log_viewed`. |
 | GET | `/v1/instance/ai/usage` | S | instance admin | Totals of every project (the project route's shape without `budget`, plus `byProject: [{ projectId, name, … }]`). |
+
+#### Filters of the AI log
+
+The calls, the facets and the usage take the same query parameters. Dimensions combine with AND; comma-separated values of one dimension are OR.
+
+- **The period:** one of these, default the last 30 days.
+  - `days`: the last N days (1–3650).
+  - `range`: a preset, `24h`, `7d`, `30d`, `90d`, `1y`, `today`, `yesterday`, `thisMonth` or `lastMonth`. The calendar presets use `tz` (an IANA time zone, default UTC).
+  - `from` and `to`: ISO dates or times. A date in `to` includes the whole day.
+- **Dimensions:** `feature`, `model`, `provider`, `user`, `agent` and `status`, and `project` on the instance routes.
+  - `feature`: `action`, `saved_action`, `assistant`, `translate`, `automation`, `plugin` (every plugin) or `plugin:<name>`.
+  - `model` matches the model that answered or the one requested. `user` is a user id, a token id or part of the caller's name.
+  - `status`: `ok`, `error`, `refused` or `budget`.
+  - `project=(none)` is the server's own calls, outside any project.
+  - `not.<dim>` leaves values out: `not.status=ok` is every failed call.
+- **Ranges:** `cost` in US dollars and `latency` in milliseconds, as `a..b`, `a..` or `..b`. Calls without a known cost or latency are outside every range.
+
+  ```text
+  cost=0.05..        latency=10000..        cost=..0.001
+  ```
+
+- **Text:** `q` searches the call's metadata: id, feature, caller, model, provider, error, request, conversation and run ids. Never the prompt or the response.
+- **One conversation or run:** `conversation=<conv id>` and `run=<run id or automation run id>`.
+- **The list only:** `page`, `pageSize`, `sort` (`time`, `cost`, `latency` or `tokens`) and `order` (`desc` or `asc`). Calls without the sorted value come last.
+- **The usage only:** `compare=previous` adds `previous`, the totals of the period of the same length before.
+- **The facets only:** `dim` (comma-separated, default every dimension) and `limit` (values per dimension).
+
+Errors: `400 bad_request` with a `hint`: an unknown `status`, `range`, `sort`, `order` or dimension, a malformed cost or latency range, `from` after `to`, and `project` on a project route.
 
 - **GET `/v1/projects/:pid/ai`**: MCP: `get_settings { section: "ai" }`.
   - `settings`: `enabled`, `models`, `budget`, `roles`, `knowledge` (`sources`), `logRetentionDays` and `privateMedia`. The assistant's name and switch are its [agent](#instructions-agents-and-runs), and the persona and AI context are [instructions](../../guides/ai-instructions.md).
@@ -333,14 +363,16 @@ AI governance per project (`settings.ai`) and the log of every LLM call. Guide: 
   - `409 llm_not_configured` when no model has a connection.
   - `400 invalid_ai_settings`.
   - `403 forbidden` for anyone but an instance admin.
-- **GET `/v1/projects/:pid/ai/usage?days=&from=&to=&feature=&model=&user=&status=&conversation=&run=`**: MCP: `get_ai_usage`.
+- **GET `/v1/projects/:pid/ai/usage`**: MCP: `get_ai_usage`.
 
   ```text
   {
     projectId, from, to, days,
     budget: { period, start, resetsAt, spentUsd, calls, limitUsd, remainingUsd, over },
     total, cacheHitRatio,
+    previous: { from, to, label, total },
     byDay: [{ day, … }],
+    byHour: [{ hour, … }],
     byModel, byFeature,
     byUser: [{ id, kind, label, … }],
     byConversation,
@@ -351,11 +383,13 @@ AI governance per project (`settings.ai`) and the log of every LLM call. Guide: 
   }
   ```
 
+  - `previous`: only with `compare=previous`. The totals of the period of the same length just before, under the same filters.
+  - `byHour`: only for a period of 72 hours or less. `hour` is the UTC hour, `2026-12-10T09:00:00Z`.
   - `cacheHitRatio`: the provider's cached input tokens ÷ input tokens (`null` without input tokens). Providers that do not report cached tokens count as 0.
   - `byAgent`: the assistant, the AI actions agent and custom agents. `prefixVersions` are the hashes of the stable prompt and the tool definitions of their calls (`ai_calls.details.prefixVersion`), newest first. A new version with a lower ratio means an always-on instruction, the content model or a tool changed.
 
   Each group has `{ calls, tokensIn, tokensOut, tokensCached, costUsd, errors, refused, avgLatencyMs }`.
-- **GET `/v1/projects/:pid/ai/calls?days=&from=&to=&feature=&model=&user=&status=&conversation=&run=&page=&pageSize=`**: MCP: `list_ai_calls`.
+- **GET `/v1/projects/:pid/ai/calls`**: MCP: `list_ai_calls`.
 
   ```text
   {
@@ -368,13 +402,25 @@ AI governance per project (`settings.ai`) and the log of every LLM call. Guide: 
       costUsd, latencyMs, status: "ok" | "error" | "refused" | "budget", errorCode, errorMessage, requestId,
       details, hasBody
     }],
-    total, page, pageSize, pages
+    total, page, pageSize, pages, sort, order
   }
   ```
 
-  - `feature`: `action`, `saved_action`, `assistant`, `translate`, `automation`, `plugin` (every plugin) or `plugin:<name>`, comma-separated.
-  - `status`: comma-separated.
-  - `from` and `to`: ISO dates or times.
+- **GET `/v1/projects/:pid/ai/calls/facets`**: the values to filter by, with their calls under the other filters (a dimension's own filter is left out, so its other values stay visible).
+
+  ```text
+  {
+    facets: {
+      feature: [{ value, label, count }],
+      user: [{ value, label, count, kind }],
+      …
+    },
+    total
+  }
+  ```
+
+  - `label`: the project's name, the agent's name or the caller's label. The server's own calls have `value: "(none)"` and `label: "Server"`.
+  - `403 forbidden` without `admin` or `activity:read`; `401` without a session or token.
 - **GET `/v1/projects/:pid/ai/calls/:id`**: MCP: `list_ai_calls { id }`. Activity: `ai.log_viewed`.
 
   ```text
@@ -409,7 +455,7 @@ AI governance per project (`settings.ai`) and the log of every LLM call. Guide: 
 The failed and refused calls of the last 7 days:
 
 ```bash
-curl "$SEPARE/v1/projects/$PROJECT/ai/calls?days=7&status=error,refused" \
+curl "$SEPARE/v1/projects/$PROJECT/ai/calls?range=7d&status=error,refused" \
   -H "Authorization: Bearer $TOKEN" \
   | jq -c '.calls[] | {ts, feature, principal: .principal.label, errorCode}'
 ```
@@ -418,6 +464,14 @@ Output:
 
 ```json
 {"ts":"2026-11-14T09:12:03.120Z","feature":"action","principal":"Eva","errorCode":"ai_forbidden"}
+```
+
+The five most expensive calls of yesterday, without the assistant:
+
+```bash
+curl "$SEPARE/v1/projects/$PROJECT/ai/calls?range=yesterday&tz=Europe/Bratislava&not.feature=assistant&sort=cost&pageSize=5" \
+  -H "Authorization: Bearer $TOKEN" \
+  | jq -c '.calls[] | {feature, model: .modelAnswered, costUsd}'
 ```
 
 ### Instructions, agents and runs

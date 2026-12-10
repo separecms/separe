@@ -100,12 +100,12 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'media', label: 'Media', icon: Image, group: 'Project', hint: 'Image optimization, photo metadata, upload limits, alt text and the map style of map fields' }, // QQ; TES-517: Maps folded in
   // 0.99 (TES-557): RSS, Atom and JSON feeds of the website (the feeds module).
   { id: 'feeds', label: 'Feeds', icon: Rss, group: 'Project', module: 'feeds', hint: 'RSS, Atom and JSON feeds: which types have one, full text, term and author feeds, WebSub and the feed URLs' },
-  // 0.37 (TES-374): AI governance of the project. TES-626: four tabs. Instructions opens the effective prompt (project
-  // admins); Agents has the built-in assistant and actions and the custom agents (the agents module), each custom agent
-  // with its eval cases and eval runs; Activity has the usage (admin or analytics:read) on top of one list of runs (own
-  // runs, all for admins), calls (admin or activity:read) and conversations (admin).
-  { id: 'ai', label: 'AI', icon: Sparkles, group: 'Project', module: 'ai', hint: 'Who may use AI, instructions, the assistant, the actions and custom agents with their evals, knowledge sources, and the activity: usage, runs, calls and conversations',
-    tabs: [{ id: 'settings', label: 'Settings' }, { id: 'instructions', label: 'Instructions' }, { id: 'agents', label: 'Agents' }, { id: 'activity', label: 'Activity' }] },
+  // 0.37 (TES-374): AI governance of the project. Instructions opens the effective prompt (project admins); Agents has
+  // the built-in assistant and actions and the custom agents (the agents module), each custom agent with its eval cases
+  // and eval runs; Usage has the numbers and charts (admin or analytics:read); Calls lists the calls (admin or
+  // activity:read), the conversations (admin) and the runs (own runs, all for admins). settings/ai/activity redirects.
+  { id: 'ai', label: 'AI', icon: Sparkles, group: 'Project', module: 'ai', hint: 'Who may use AI, instructions, the assistant, the actions and custom agents with their evals, knowledge sources, the usage, and the calls, conversations and runs',
+    tabs: [{ id: 'settings', label: 'Settings' }, { id: 'instructions', label: 'Instructions' }, { id: 'agents', label: 'Agents' }, { id: 'usage', label: 'Usage', when: (p) => p.can('analytics:read') }, { id: 'calls', label: 'Calls' }] },
   { id: 'members', label: 'Members', icon: Users, group: 'Access', hint: 'People with access and their roles',
     // TES-483: profiles of the members (the profiles module); every member sees the tab and edits their own.
     tabs: [{ id: 'members', label: 'Members' }, { id: 'roles', label: 'Roles' }, { id: 'profiles', label: 'Profiles', module: 'profiles' }] },

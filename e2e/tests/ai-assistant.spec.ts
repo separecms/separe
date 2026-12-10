@@ -3,7 +3,7 @@
 // (the seeded server's Server admin › AI must stay untouched for instance-ai.spec.ts). Flow: open a document, open the panel
 // from the editor header, ask; the mock reads the document (a tool step), proposes a new title (a proposal card with a
 // diff), answers with a citation; Apply to draft updates the open form; the conversation list shows it with its totals,
-// and the admin audit screens (Server admin › AI › Activity, Settings › AI › Activity: conversations) show its transcript.
+// and the admin audit screens (Server admin › AI › Calls, Settings › AI › Calls: conversations) show its transcript.
 // TES-551 (W-G2): the steps (collapsed) open on the run's durable steps (GET …/ai/runs/:id: three model calls and two
 // tool calls); the proposal is applied in "another tab" (the API) first, so Apply in the panel gets 409 proposal_decided
 // and shows the stored outcome instead of an error.
@@ -209,15 +209,15 @@ test('assistant: ask, see the tool step and the proposal, apply it to the draft;
     await expect(page.getByTestId('assistant-panel')).toBeHidden()
     await expect(pill).toHaveCount(0)
 
-    // The audit screens (S1) list the conversation: Server admin › AI › Activity (every project) and the project's
-    // Settings › AI › Activity, showing conversations (TES-626); the transcript shows the applied proposal.
-    for (const path of ['/admin/instance/ai/activity?show=conversations', `/admin/p/${PID}/production/settings/ai/activity?show=conversations`]) {
+    // The audit screens (S1) list the conversation: Server admin › AI › Calls (every project) and the project's
+    // Settings › AI › Calls, showing conversations; the transcript shows the applied proposal.
+    for (const path of ['/admin/instance/ai/calls?show=conversations', `/admin/p/${PID}/production/settings/ai/calls?show=conversations`]) {
       await page.goto(path)
       const row = page.getByTestId('ai-conversation-row').filter({ hasText: 'Can you improve the title?' })
       await expect(row).toBeVisible()
       await row.click()
-      // 2026-11-16: the conversation opens on its own page (…/ai/activity/<id>), not a sheet.
-      await expect(page).toHaveURL(/\/ai\/activity\/conv_[^/?]+\?show=conversations$/)
+      // 2026-11-16: the conversation opens on its own page (…/ai/calls/<id>), not a sheet.
+      await expect(page).toHaveURL(/\/ai\/calls\/conv_[^/?]+\?show=conversations$/)
       const sheet = page.getByTestId('ai-conversation-page')
       await expect(sheet.getByTestId('ai-transcript-proposal')).toHaveAttribute('data-status', 'applied')
       await expect(sheet.getByTestId('ai-transcript-step')).toHaveCount(2)
@@ -337,14 +337,14 @@ test('assistant: each message carries where the person is, the screen or the ope
     expect(sent.user).not.toContain('<separe_data source="location">')
     expect(sent.user).not.toContain(`<separe_data source="document:${DOC}">`)
 
-    // Stored with each question: the API and the transcript (Settings › AI › Activity) show where it was asked.
+    // Stored with each question: the API and the transcript (Settings › AI › Calls) show where it was asked.
     const api = await request.newContext({ baseURL: url, extraHTTPHeaders: { cookie: auth.cookie, 'x-csrf-token': auth.csrf } })
     const conv = (await (await api.get(`/p/${PID}/v1/ai/assistant/conversations`)).json()).conversations[0]
     const msgs = (await (await api.get(`/p/${PID}/v1/ai/assistant/conversations/${conv.id}`)).json()).messages as { role: string; location: { screen: { id: string }; documentId?: string } | null }[]
     expect(msgs.filter((m) => m.role === 'user').map((m) => m.location?.screen.id ?? null)).toEqual(['trash', 'editor', null])
     expect(msgs.filter((m) => m.role === 'user')[1].location?.documentId).toBe(DOC)
     await api.dispose()
-    await page.goto(`/admin/p/${PID}/production/settings/ai/activity/${conv.id}?show=conversations`)
+    await page.goto(`/admin/p/${PID}/production/settings/ai/calls/${conv.id}?show=conversations`)
     const where = page.getByTestId('ai-transcript-location')
     await expect(where).toHaveCount(2)
     await expect(where.first()).toContainText('Asked on Trash · production')

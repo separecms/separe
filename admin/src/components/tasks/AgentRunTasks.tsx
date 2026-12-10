@@ -2,7 +2,7 @@
 //   ai_call      a tool call held by the agent's autonomy ("Ask a person first") or the fixed floor: approve = the run
 //                runs exactly these arguments as its next step (once), reject = it does not; both with an optional comment
 //   ai_proposal  a change an agent with autonomy Suggest proposed: approve = apply it to the draft, reject = discard it
-// Each links to its run (Settings › AI › Activity › <run>).
+// Each links to its run (Settings › AI › Calls › <run>).
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -79,7 +79,7 @@ export function AgentRunTasks() {
 function RunLink({ runId }: { runId: string | null }) {
   const p = useProject()
   if (!runId || !p.moduleOn('ai')) return null
-  return <Link to={p.to('settings', 'ai', 'activity', runId)} className="inline-flex items-center gap-1 underline-offset-4 hover:text-foreground hover:underline" data-testid="task-run-link"><ListTree className="size-3" aria-hidden />Its run</Link>
+  return <Link to={p.to('settings', 'ai', 'calls', runId)} className="inline-flex items-center gap-1 underline-offset-4 hover:text-foreground hover:underline" data-testid="task-run-link"><ListTree className="size-3" aria-hidden />Its run</Link>
 }
 
 function CallItem({ t, busy, onDecide }: { t: Task; busy: string | null; onDecide: (d: 'approve' | 'reject') => void }) {

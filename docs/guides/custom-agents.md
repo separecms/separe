@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # Custom AI agents and background runs
@@ -295,7 +295,7 @@ The assistant and the ✨ AI actions are not agent runs: the pauses do not stop 
 
 ## Runs page, cancel and revert
 
-**Settings › AI › Activity** lists runs with filters (agent, status, trigger, kind). People see their own runs; project admins see all. **Runs** on an agent's page opens the list filtered to that agent.
+**Settings › AI › Calls › Runs** lists runs with filters (agent, status, trigger, kind). People see their own runs; project admins see all. **Runs** on an agent's page opens the list filtered to that agent.
 
 A run's page shows:
 
@@ -363,7 +363,7 @@ Each compaction is a step of the run (`compaction`: `clear_tool_results` or `sum
 - **Rate a run**: thumbs up or down on its page, with a note. Admins read the ratings of the project.
 - **Turn into an eval case**: a run page fills in a new eval case from the run (its task, the tools it called, a check that it never published).
 - **Run evals**: **Evals** on the agent's page runs its cases as dry runs of the agent and checks what it did. Before you save a change to an instruction, **Run evals** in the editor compares the saved and the edited instruction.
-- **What it costs**: Settings › AI › Activity › By agent shows each agent's calls, cost and prompt-cache use.
+- **What it costs**: Settings › AI › Usage › By agent shows each agent's calls, cost and prompt-cache use.
 - **Memory**: an agent never changes its own instructions. It proposes one with `propose_instruction`, and a project admin accepts or rejects it ([Proposed instructions](ai-instructions.md#proposed-instructions)).
 
 See [AI feedback, evals and traces](ai-evals.md).

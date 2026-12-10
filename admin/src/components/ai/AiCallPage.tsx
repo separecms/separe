@@ -1,14 +1,15 @@
 // 2026-11-16 (owner): one AI call on a page of its own, replacing the call drawer of the AI log (0.37, TES-374):
-// Server admin › AI › Activity › <call> (/instance/ai/activity/<call-id>) and a project's Settings › AI › Activity › <call>
-// (/p/<pid>/<ds>/settings/ai/activity/<call-id>; TES-626). Who and where, the model (requested and answered, a fallback), tokens, cost,
-// latency and the error; the prompt (system prompt, each message, tools, options) and the response (text or JSON, tool
-// calls, stop reason, usage as the provider reported it), and the raw body. Reading a body is recorded server-side
-// (activity ai.log_viewed). The back link returns to the calls of Activity with their filters and page.
+// Server admin › AI › Calls › <call> (/instance/ai/calls/<call-id>) and a project's Settings › AI › Calls › <call>
+// (/p/<pid>/<ds>/settings/ai/calls/<call-id>). Who and where (the project, or Server for the server's own calls), the
+// agent run it belongs to, the model (requested and answered, a fallback), tokens with the prompt cache, cost, latency
+// and the error; the prompt (system prompt, each message, tools, options) and the response (text or JSON, tool calls,
+// stop reason, usage as the provider reported it), and the raw body. Reading a body is recorded server-side
+// (activity ai.log_viewed). The back link returns to AI › Calls with its filters and page.
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router'
 import { Bot, ChevronRight, Eye, FileWarning, MessagesSquare, SearchX } from 'lucide-react'
-import { aiKeys, aiLogApi, featureLabel, fmtUsd, type AiCall, type AiCallDetail, type AiScope } from '@/lib/ai-governance'
+import { aiKeys, aiLogApi, featureLabel, fmtRatio, fmtUsd, type AiCall, type AiCallDetail, type AiScope } from '@/lib/ai-governance'
 import { fmtFull, fmtMs, displayTz } from '@/lib/analytics-filters'
 import { ApiError } from '@/lib/api'
 import { aiActivityList } from '@/lib/detail-pages'
@@ -25,14 +26,14 @@ import { useProjects } from '@/lib/queries'
 import { TimeAgo } from '@/components/app/TimeAgo'
 
 /**
- * TES-626: where the Activity report of a scope lives (Server admin › AI › Activity or a project's Settings › AI ›
- * Activity): its list is `<activity>?show=…` and each run, call and conversation is `<activity>/<id>`.
+ * Where AI › Calls of a scope lives (Server admin › AI › Calls or a project's Settings › AI › Calls): its list is
+ * `<calls>?show=…` and each run, call and conversation is `<calls>/<id>`.
  */
-export interface AiPaths { activity: string }
+export interface AiPaths { calls: string }
 
 export function AiCallPage({ scope, id, paths }: { scope: AiScope; id: string; paths: AiPaths }) {
   const { search } = useLocation()
-  const listTo = aiActivityList(paths.activity, search, 'calls')
+  const listTo = aiActivityList(paths.calls, search, 'calls')
   const back = <BackLink to={listTo} testId="ai-call-back">AI calls</BackLink>
   const q = useQuery({ queryKey: [...aiKeys.scope(scope), 'call', id], queryFn: () => aiLogApi(scope).call(id), retry: false, staleTime: 60_000 })
   if (q.error) {
@@ -63,7 +64,7 @@ function CallBody({ d, back, scope, paths }: { d: AiCallDetail; back: ReactNode;
         badges={<><AiStatusBadge status={c.status} />{c.fallback && <Badge variant="outline" className="border-amber-500/40 font-normal text-amber-700 dark:text-amber-400">Fallback answered</Badge>}</>}
         subtitle={<>{model ? <span className="font-mono text-xs">{model}</span> : 'No model'} · <TimeAgo date={c.ts} title={`${fmtFull(c.ts)} (${displayTz()})`} /></>}
         actions={<>
-          {c.conversationId && <Button size="sm" variant="outline" asChild><Link to={`${paths.activity}/${encodeURIComponent(c.conversationId)}`} data-testid="ai-call-conversation"><MessagesSquare />Open the conversation</Link></Button>}
+          {c.conversationId && <Button size="sm" variant="outline" asChild><Link to={`${paths.calls}/${encodeURIComponent(c.conversationId)}`} data-testid="ai-call-conversation"><MessagesSquare />Open the conversation</Link></Button>}
           <CopyButton text={share} label="Copy link" size="sm" />
         </>} />
 
@@ -81,9 +82,10 @@ function CallBody({ d, back, scope, paths }: { d: AiCallDetail; back: ReactNode;
               <Fact label="When" wide><When iso={c.ts} exact={fmtFull(c.ts)} note={displayTz()} /></Fact>
               <Fact label="Who">{callWho(c)}<span className="block text-xs text-muted-foreground">{whoKind[c.principal.kind] ?? c.principal.kind}{c.principal.id && <> · <span className="font-mono">{c.principal.id}</span></>}</span></Fact>
               <Fact label="Feature">{featureLabel(c.feature)}{c.plugin && <span className="block font-mono text-xs text-muted-foreground">{c.plugin}</span>}</Fact>
-              {scope.kind === 'instance' && <Fact label="Project">{projectName ?? c.projectId}{projectName && <span className="block font-mono text-xs text-muted-foreground">{c.projectId}</span>}</Fact>}
+              {scope.kind === 'instance' && <Fact label="Project">{c.projectId ? <>{projectName ?? c.projectId}{projectName && <span className="block font-mono text-xs text-muted-foreground">{c.projectId}</span>}</> : 'Server'}</Fact>}
               {c.dataset && <Fact label="Dataset" mono>{c.dataset}</Fact>}
-              {c.conversationId && <Fact label="Conversation" mono><Link to={`${paths.activity}/${encodeURIComponent(c.conversationId)}`} className="underline-offset-4 hover:underline">{c.conversationId}</Link></Fact>}
+              {c.conversationId && <Fact label="Conversation" mono><Link to={`${paths.calls}/${encodeURIComponent(c.conversationId)}`} className="underline-offset-4 hover:underline">{c.conversationId}</Link></Fact>}
+              {c.runId && <Fact label="Agent run" mono>{scope.kind === 'project' ? <Link to={`${paths.calls}/${encodeURIComponent(c.runId)}`} className="underline-offset-4 hover:underline" data-testid="ai-call-run">{c.runId}</Link> : c.runId}{c.stepSeq != null && <span className="block font-sans text-xs text-muted-foreground">Step {c.stepSeq}</span>}</Fact>}
               {c.automationRunId && <Fact label="Automation run" mono>{c.automationRunId}</Fact>}
               {c.requestId && <Fact label="Request" mono>{c.requestId}</Fact>}
               <Fact label="Call id" mono>{c.id}</Fact>
@@ -94,7 +96,7 @@ function CallBody({ d, back, scope, paths }: { d: AiCallDetail; back: ReactNode;
           <SectionCard title="Model and usage" description="The model that answered, what it cost and how long it took.">
             <Facts>
               <Fact label="Model" wide><span className="font-mono text-xs">{model ?? '–'}</span>{c.modelRequested && c.modelAnswered && c.modelRequested !== c.modelAnswered && <span className="block text-xs text-muted-foreground">Requested <span className="font-mono">{c.modelRequested}</span></span>}<span className="block text-xs text-muted-foreground">{[c.provider, c.connectionId && `connection ${c.connectionId}`].filter(Boolean).join(' · ')}</span></Fact>
-              <Fact label="Tokens"><span className="tabular-nums">{c.tokens.input.toLocaleString('en')} in · {c.tokens.output.toLocaleString('en')} out</span>{c.tokens.cached > 0 && <span className="block text-xs text-muted-foreground tabular-nums">{c.tokens.cached.toLocaleString('en')} cached</span>}</Fact>
+              <Fact label="Tokens"><span className="tabular-nums">{c.tokens.input.toLocaleString('en')} in · {c.tokens.output.toLocaleString('en')} out</span>{c.tokens.cached > 0 && <span className="block text-xs text-muted-foreground tabular-nums">{c.tokens.cached.toLocaleString('en')} cached ({fmtRatio(c.tokens.input ? c.tokens.cached / c.tokens.input : null)} of input from the prompt cache)</span>}</Fact>
               <Fact label="Cost"><span className="tabular-nums">{fmtUsd(c.costUsd)}</span>{c.costUsd === null && <span className="block text-xs text-muted-foreground">No price known for this model (set one in Server admin › AI › Providers)</span>}</Fact>
               <Fact label="Latency"><span className="tabular-nums">{fmtMs(c.latencyMs)}</span></Fact>
               <Fact label="Status"><AiStatusBadge status={c.status} /></Fact>
