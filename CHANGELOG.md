@@ -4,6 +4,30 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.147.0] - 2026-12-10
+
+### Added
+- Evals test the assistant too, with new checks for proposals, calls that wait for a person and citations.
+- The assistant offers a Run card only for calls the person may make, and a waiting dry run says so on its card.
+- **Move and dock the minimized assistant.** Drag its floating button anywhere, or dock it next to Publish in the editor (on other screens, on the Ask button).
+- **Unread replies.** A reply that ends while the chat is not on screen shows a number badge until you open the chat.
+- The assistant knows which screen you are on: every message carries the screen, its filters and selection, and the open document; the transcript shows where each question was asked.
+- The assistant answers short and matter-of-fact by default: the answer first, no preamble or emoji, longer only when you ask.
+- **One command on the host for Docker servers:** the install script installs `/usr/local/bin/separe-server`. `sudo separe-server upgrade [--version vX.Y.Z]` runs the latest release's install script for the install, and every other `sudo separe-server <command>` runs in the container.
+- **Roll back an upgrade with one command:** `sudo separe-server upgrade --rollback` (or the script's `--rollback`) restores the backup of the last upgrade with the previous image.
+- Server admin › Updates, Health, `GET /v1/instance/updates`, `get_instance_status { part: "updates" }`, `separe-server doctor` and the script's end screen show `sudo separe-server upgrade --version vX.Y.Z`.
+- **`npx separe example`** sets up the demo's website (the Next.js example) next to any server with the demo project: it downloads the example of the server's release, creates its tokens, writes `.env.local` and starts it on `localhost:3000`, where Preview shows it.
+
+### Changed
+- The seed output and Preview's "the website is not running" message in the demo project show the command.
+
+### Fixed
+- The minimized assistant no longer covers the editor's Publish button.
+- The assistant no longer says a change waits for your click after only a dry run.
+- The assistant opens on the latest message of a conversation.
+
+[Detailed notes for 0.147.0](docs/releases/0.147.0.md)
+
 ## [0.146.0] - 2026-12-10
 
 ### Added

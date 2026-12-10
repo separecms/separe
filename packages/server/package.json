@@ -1,6 +1,6 @@
 {
   "name": "@separecms/server",
-  "version": "0.146.0",
+  "version": "0.147.0",
   "description": "Separe server: the agentic-first, self-hosted headless CMS (API, Studio, MCP server, migrations, first-party plugins). Run it with npx separe-server, npm create separe or the Docker image.",
   "keywords": [
     "separe",
@@ -51,7 +51,7 @@
   "dependencies": {
     "@hono/node-server": "^2.1.6",
     "hono": "^4.13.16",
-    "separe": "0.146.0",
+    "separe": "0.147.0",
     "sharp": "^0.35.5"
   },
   "engines": {

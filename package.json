@@ -1,6 +1,6 @@
 {
   "name": "separe",
-  "version": "0.146.0",
+  "version": "0.147.0",
   "description": "Separe: an agent-first headless CMS for websites of every kind. Dynamic schemas, multi-project, multi-user, media, MCP.",
   "author": "Jan Horecny",
   "type": "module",
