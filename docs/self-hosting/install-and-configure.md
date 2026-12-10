@@ -697,7 +697,7 @@ Each check belongs to one area of the server: `configuration`, `security`, `data
   - `details.projects[]` has `{ id, name, mode, provider, inherited, sandbox, last, failed24h, message }` for each project.
   - *Fix:* Settings › Email › Delivery of the named project, then send a test email there.
 - **`email_send`**: with `--send-test`, a real message is accepted. *Fix:* see `email`.
-- **`ai`**: the LLM's keys work (a free model list per provider). It checks the setting saved in Server admin › AI: the main provider and model and the number of fallbacks, with keys and header values masked (`…abcd`) in `details`. A custom endpoint without a model list is a warning. *Fix:* the key or base URL in Server admin › AI, then **Test connection** ([Server AI](../guides/ai/operations.md#doctor)).
+- **`ai`**: the LLM's keys work (a free call per provider: its model list, and for OpenRouter its `/key` endpoint). It checks the setting saved in Server admin › AI: the main provider and model and the number of fallbacks, with keys and header values masked (`…abcd`) in `details`. A custom endpoint without a model list is a warning. *Fix:* the key or base URL in Server admin › AI, then **Test connection** ([Server AI](../guides/ai/operations.md#doctor)).
 
 ### Network and version
 

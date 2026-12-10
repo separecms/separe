@@ -170,6 +170,7 @@ test('model lists: Anthropic, OpenAI and OpenRouter (image input, prices, key ch
   assert.deepEqual([sonnet.vision, sonnet.priceInput, sonnet.priceOutput, sonnet.contextLength, sonnet.structuredOutputs], [true, 3, 15, 1000000, true])
   assert.equal(or.json.models.find((m: any) => m.id === 'meta-llama/llama-4-text').vision, false)
   assert.equal(lastHit('/openrouter/api/v1/models').headers['http-referer'], 'https://www.example.com')
+  assert.equal(lastHit('/openrouter/api/v1/models').headers.authorization, undefined, 'the public list goes without the key (the keyed list can take half a minute)')
   const bad = await call('POST', '/v1/instance/ai/models', { body: { provider: { kind: 'openrouter', baseUrl: URLS.openrouter }, secrets: { apiKey: 'sk-or-wrong-0123456789' } } })
   assert.equal(bad.status, 422)
   assert.equal(bad.json.error.code, 'llm_models_unavailable')
@@ -446,4 +447,17 @@ test('test connection: a reasoning model cut off at the test token limit still p
   assert.equal(r.status, 200, r.text)
   const sent = lastHit('/openrouter/api/v1/chat/completions')
   assert.equal(sent.body.max_tokens, 1024, 'room for a model that reasons before it answers')
+})
+
+test('a model list cut off while it is read is a 422 with a hint, not a server error', async () => {
+  const { listModels } = await import('../src/ai/models.ts')
+  // Headers arrive, then the body fails (a timeout or a dropped connection while the body is read).
+  const cut = async () => new Response(new ReadableStream({ start(c) { c.error(new Error('aborted')) } }), { status: 200 })
+  await assert.rejects(listModels({ kind: 'openai', baseUrl: 'https://models.example.com/v1', apiKey: 'k' }, { fetch: cut, fresh: true }), (e: any) => {
+    assert.equal(e.status, 422)
+    assert.equal(e.code, 'llm_models_unavailable')
+    assert.match(e.message, /did not finish its answer: aborted/)
+    assert.ok(e.hint)
+    return true
+  })
 })

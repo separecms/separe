@@ -40,7 +40,11 @@ async function getJson(f: FetchLike, url: string, headers: Record<string, string
     if ((e as SepareError).code) throw e
     throw fail(0, `${new URL(url).host} is not reachable: ${(e as Error).message}`, null, 'Check the base URL and that this server can reach it')
   }
-  const text = await res.text()
+  let text: string
+  try { text = await res.text() } catch (e) {
+    // The answer started but stopped (a timeout or a dropped connection while the body was read): the same error as no answer.
+    throw fail(0, `${new URL(url).host} did not finish its answer: ${(e as Error).message}`, null, 'Try again in a minute; if it keeps failing, check the base URL and that this server can reach it')
+  }
   let json: any = null
   try { json = JSON.parse(text) } catch { /* not JSON */ }
   return { status: res.status, json, text }
@@ -99,7 +103,10 @@ export async function listModels(t: ListTarget, o: { fetch?: FetchLike; timeoutM
       if (k.status !== 200) throw rejected(t.kind, k.status, k.json, k.text)
       keyChecked = true
     }
-    const r = await getJson(f, `${base}/models`, headers, timeoutMs)
+    // OpenRouter: the public list, without the key. Asked with a key, it is filtered for that account and can take
+    // half a minute to come back; the key is already proven by /key above.
+    const listHeaders = t.kind === 'openrouter' ? Object.fromEntries(Object.entries(headers).filter(([k]) => k !== 'authorization')) : headers
+    const r = await getJson(f, `${base}/models`, listHeaders, timeoutMs)
     if (r.status !== 200) throw rejected(t.kind, r.status, r.json, r.text)
     if (t.kind !== 'openrouter') keyChecked = !!t.apiKey
     const data = Array.isArray(r.json?.data) ? r.json.data : Array.isArray(r.json?.models) ? r.json.models : []
