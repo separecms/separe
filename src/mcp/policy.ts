@@ -48,9 +48,9 @@ export const TOOL_GROUPS: { name: string; title: string; description: string }[]
   // WS-N: email. "email" covers both.
   { name: 'email.read', title: 'Read email', description: 'Email settings (never credentials), the email log, suppressions and the domain check (get_settings, list_email_messages, get_email_message; suppressions and the domain check through call_api).' },
   { name: 'email.manage', title: 'Manage email', description: 'Change email settings, send test emails, resend emails and manage suppressions (update_settings section email, send_test_email, set_email_suppression; resending through call_api).' },
-  { name: 'instance', title: 'Instance', description: 'List, invite and update users; optional modules. Instance admins only.' },
+  { name: 'instance', title: 'Instance', description: 'List, invite and update users; optional modules; the sign-in attempts of the security log (list_sign_ins). Instance admins only.' },
   { name: 'organizations', title: 'Organizations', description: 'Create projects in an organization, organization members and invitations, project transfers, usage and quotas, the organization email transport (create_project, get_organization, list_members, update_members, invite_members, list_roles, upsert_role and delete_role with scope "organization", get_settings and update_settings with scope "organization", create_organization for the superadmin; call_api /v1/organizations/<id>/… and POST /v1/projects/<id>/transfer).' }, // 0.18 (WS-O1)
-  { name: 'instance.firewall', title: 'Instance firewall', description: 'The instance firewall and the curated lists (get_firewall, update_firewall and test_firewall with scope "instance", get_firewall with listSources and listHistory, update_firewall_lists for the sources, the check and its apply). Covered by "instance". Instance admins only.' }, // WS-F
+  { name: 'instance.firewall', title: 'Instance firewall', description: 'The instance firewall and the curated lists (get_firewall, update_firewall and test_firewall with scope "instance", get_firewall with listSources and listHistory, update_firewall_lists for the sources, the check and its apply; Live traffic, client details and blocking: list_traffic, block_client, unblock_client). Covered by "instance". Instance admins only.' }, // WS-F
 ]
 const GROUP_NAMES = new Set(TOOL_GROUPS.map((g) => g.name))
 

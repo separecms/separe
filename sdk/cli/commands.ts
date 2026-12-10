@@ -130,8 +130,10 @@ export const CLI_COMMANDS: CliCommand[] = [
   { name: 'i18n', subcommands: ['extract'], help: [ // WS-I 0.15
     ['separe i18n extract [paths…] [--dry-run]', 'find t(\'key\', params, \'Fallback\') calls in code; list new, existing and unused keys; register the new ones'],
   ] },
-  { name: 'firewall', subcommands: ['pull', 'lists'], help: [
+  { name: 'firewall', subcommands: ['pull', 'lists', 'block', 'unblock', 'bans'], help: [
     ['separe firewall pull', 'website rule snapshot for withSepareFirewall [--url --project --token --out]'],
+    ['separe firewall block|unblock <address|range>', 'ban a client (--duration 1h|24h|7d) or block it for good (permanent); unblock lifts both [--scope --reason --dry-run]'],
+    ['separe firewall bans', 'every ban of every scope: target, reason, until, hits'],
     ['separe firewall lists [update]', 'curated user-agent lists: show, or update from --file / --from-sources / SEPARE_FIREWALL_LISTS_URL'],
     ['separe firewall lists sources [set]', 'public list sources (ai-robots-txt, crawler-user-agents): show, or choose with set <ids|none>'],
   ], client: { subcommands: ['pull'], help: [['separe firewall pull [--out separe.firewall.json]', 'website rule snapshot for withSepareFirewall']] } },

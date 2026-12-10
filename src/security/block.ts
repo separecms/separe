@@ -93,7 +93,7 @@ function saveSettings(app: App, scope: ScopeKey, patch: Record<string, unknown>,
     const req = currentRequest()
     assertNoLockout(fw.lockouts(scope, next, { ip: req.ip, userAgent: req.userAgent, principal: caller }))
   }
-  const by = caller.kind === 'user' ? caller.user.email : 'unknown'
+  const by = caller.kind === 'user' ? caller.user.email : caller.kind === 'anonymous' ? 'cli' : 'unknown'
   const saved = { ...next, updatedAt: new Date().toISOString(), updatedBy: by }
   if (scope === '*') fw.saveInstanceSettings(saved); else fw.saveProjectSettings(scope, saved)
   return saved
@@ -156,7 +156,7 @@ export function allow(app: App, i: BlockInput, caller: Principal) {
 }
 
 function record(app: App, caller: Principal, action: 'firewall.ban' | 'firewall.unban' | 'firewall.update', scope: ScopeKey, details: Record<string, unknown>) {
-  app.activity.record({ action, projectId: scope === '*' ? null : scope, ...(scope === '*' ? { target: { type: 'firewall', id: 'instance' } } : {}), actor: caller, details: { ...(scope === '*' ? { scope: 'instance' } : {}), via: 'security', ...details } })
+  app.activity.record({ action, projectId: scope === '*' ? null : scope, ...(scope === '*' ? { target: { type: 'firewall', id: 'instance' } } : {}), actor: caller.kind === 'anonymous' ? { kind: 'system', id: null, label: 'cli' } : caller, details: { ...(scope === '*' ? { scope: 'instance' } : {}), via: 'security', ...details } })
 }
 
 /** Every ban of every scope, newest first (the Bans panel of Live traffic). */

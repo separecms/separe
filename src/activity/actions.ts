@@ -207,6 +207,7 @@ const SUMMARIES = {
   'auth.step_up_remembered': (d) => `Confirmed it was them and chose not to be asked again for ${typeof d.minutes === 'number' ? `${d.minutes} minutes` : 'a while'} in this session`, // TES-693
   'auth.step_up_remember_ended': (d) => `Is asked to confirm sensitive changes again${REMEMBER_ENDS[String(d.reason)] ? ` (${REMEMBER_ENDS[String(d.reason)]})` : ''}`, // TES-693
   'auth.magic_link_sent': (d) => `Asked for a sign-in link${d.email ? ` for ${d.email}` : ''}`, // TES-537
+  'auth.magic_link_requested': (d) => `Asked for a sign-in link${d.email ? ` for ${d.email}` : ''}; none was sent (no active account)`, // TES-767: the security log only
   'auth.2fa.enabled': () => 'Turned on two-factor authentication',
   'auth.2fa.disabled': () => 'Turned off two-factor authentication',
   'auth.2fa.recovery_regenerated': () => 'Made new two-factor recovery codes',

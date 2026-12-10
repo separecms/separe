@@ -19,6 +19,7 @@ import './instance.ts' // WS-O: list_projects, plugins, instance administration
 import './media.ts' // WS-P
 import './analytics.ts' // WS-N: get_analytics_overview, list_analytics_queries, list_analytics_requests
 import './firewall.ts' // WS-W: get_firewall, update_firewall, test_firewall
+import './security.ts' // TES-767: list_sign_ins, list_traffic, block_client, unblock_client
 import './translation.ts' // WS-T: translation jobs, glossary, review
 import './localization.ts' // WS-K 0.5: UI dictionary, copy between locales, translation sync links, redirects
 import './releases.ts' // TES-010: releases and scheduled publishing

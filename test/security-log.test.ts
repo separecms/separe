@@ -279,3 +279,79 @@ test('with the firewall module off: Live traffic and blocking answer module_disa
   assert.equal((await h.call('GET', '/v1/instance/security/sign-ins')).status, 200)
   await h.call('PATCH', '/v1/instance/modules', { body: { modules: { firewall: true } } })
 })
+
+// ---------------------------------------------------------------- MCP
+test('MCP: list_sign_ins, list_traffic, block_client and unblock_client for instance admins; denied to everyone else; hidden with the module off', async () => {
+  const pat = (await h.call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'owner-password-1', label: 'security agent' } })).json.secret as string
+  assert.ok(pat)
+  const rpc = async (token: string, method: string, params?: unknown) => (await h.call('POST', '/mcp?toolsets=all', { token, headers: from('192.0.2.210', 'claude-code/2.0'), body: { jsonrpc: '2.0', id: 1, method, params } })).json
+  const call = async (token: string, name: string, args: Record<string, unknown> = {}) => {
+    const r = await rpc(token, 'tools/call', { name, arguments: args })
+    if (r.error) return { error: { code: `jsonrpc_${r.error.code}` }, data: null }
+    const parsed = JSON.parse(r.result.content[0].text)
+    return r.result.isError ? { error: parsed.error ?? parsed, data: null } : { error: null, data: parsed }
+  }
+  const NAMES = ['list_sign_ins', 'list_traffic', 'block_client', 'unblock_client']
+  const listed = (await rpc(pat, 'tools/list')).result.tools.filter((t: any) => NAMES.includes(t.name))
+  assert.deepEqual(listed.map((t: any) => t.name).sort(), [...NAMES].sort())
+  const ann = Object.fromEntries(listed.map((t: any) => [t.name, t.annotations]))
+  assert.equal(ann.list_sign_ins.readOnlyHint, true); assert.equal(ann.list_traffic.readOnlyHint, true)
+  assert.equal(ann.block_client.destructiveHint, true); assert.equal(ann.unblock_client.idempotentHint, true)
+  for (const t of listed) assert.ok(t.title && t.description.length > 120, t.name)
+
+  const s = await call(pat, 'list_sign_ins', { filters: { result: ['unknown_account'] }, pageSize: 5 })
+  assert.equal(s.error, null, JSON.stringify(s.error))
+  assert.ok(s.data.events.length && s.data.events.every((e: any) => e.result === 'unknown_account' && e.sentence))
+  const sum = await call(pat, 'list_sign_ins', { summary: true, exclude: { country: ['DE'] } })
+  assert.ok(sum.data.totals.unknownAccounts >= 1)
+  assert.equal((await call(pat, 'list_sign_ins', { filters: { colour: 'red' } })).error.code, 'bad_request')
+  const tr = await call(pat, 'list_traffic', { filters: { kind: 'probe' } })
+  assert.ok(tr.data.events.length && tr.data.events.every((e: any) => e.kind === 'probe'))
+  const cl = await call(pat, 'list_traffic', { client: '198.51.100.7' })
+  assert.ok(cl.data.client.counts.last24h >= 1)
+  assert.equal((await call(pat, 'block_client', { target: '192.0.2.99' })).error.code, 'confirmation_required')
+  const dry = await call(pat, 'block_client', { target: '192.0.2.99', duration: '1h', dryRun: true })
+  assert.equal(dry.error, null, JSON.stringify(dry.error)); assert.equal(dry.data.dryRun, true); assert.equal(typeof dry.data.preview.securityEvents, 'number')
+  const b = await call(pat, 'block_client', { target: '192.0.2.99', duration: '1h', reason: 'agent test', confirm: true })
+  assert.equal(b.error, null, JSON.stringify(b.error)); assert.equal(b.data.ban.ip, '192.0.2.99')
+  const u = await call(pat, 'unblock_client', { target: '192.0.2.99', confirm: true })
+  assert.equal(u.error, null, JSON.stringify(u.error)); assert.equal(u.data.plan.ban, true)
+
+  // Denied: project tokens, a project admin's personal token.
+  const projectAdmin = await h.token(['admin'])
+  assert.ok(!(await rpc(projectAdmin, 'tools/list')).result.tools.some((x: any) => NAMES.includes(x.name)))
+  const member = await h.member('sec-mcp@sec.test', 'admin')
+  const memberPat = (await h.call('POST', '/v1/auth/agent-tokens', { cookie: member.cookie, csrf: member.csrf, body: { currentPassword: 'member-password-1', label: 'member agent' } })).json.secret as string
+  assert.ok(!(await rpc(memberPat, 'tools/list')).result.tools.some((x: any) => NAMES.includes(x.name)))
+  assert.notEqual((await call(memberPat, 'list_sign_ins', {})).error, null)
+
+  // The module off: the firewall tools are gone, list_sign_ins stays.
+  await h.call('PATCH', '/v1/instance/modules', { body: { modules: { firewall: false } } })
+  const off = (await rpc(pat, 'tools/list')).result.tools.map((t: any) => t.name)
+  assert.ok(off.includes('list_sign_ins') && !off.includes('list_traffic') && !off.includes('block_client'))
+  await h.call('PATCH', '/v1/instance/modules', { body: { modules: { firewall: true } } })
+})
+
+// ---------------------------------------------------------------- CLI
+test('separe firewall block | bans | unblock on the data directory, with a dry run', async () => {
+  await import('../src/cli/local-server.ts')
+  const { firewallCli } = await import('../sdk/cli/firewall.ts')
+  const prev = process.env.SEPARE_DATA_DIR
+  process.env.SEPARE_DATA_DIR = h.dir
+  const out: string[] = []
+  const log = console.log, err = console.error
+  console.log = (...a: unknown[]) => { out.push(a.join(' ')) }
+  console.error = (...a: unknown[]) => { out.push(a.join(' ')) }
+  try {
+    assert.equal(await firewallCli(['block', '192.0.2.88', '--duration', '7d', '--reason', 'cli test', '--dry-run']), 0)
+    assert.match(out.join('\n'), /Dry run: would block 192\.0\.2\.88/)
+    assert.equal(await firewallCli(['block', '192.0.2.88', '--duration', '7d', '--reason', 'cli test']), 0)
+    out.length = 0
+    assert.equal(await firewallCli(['bans']), 0)
+    assert.match(out.join('\n'), /192\.0\.2\.88 .*cli test/)
+    assert.equal(await firewallCli(['unblock', '192.0.2.88']), 0)
+    assert.match(out.join('\n'), /Lifted the ban of 192\.0\.2\.88/)
+    assert.equal(await firewallCli(['block']), 1) // no target
+    assert.equal(await firewallCli(['block', 'nonsense']), 1)
+  } finally { console.log = log; console.error = err; if (prev === undefined) delete process.env.SEPARE_DATA_DIR; else process.env.SEPARE_DATA_DIR = prev }
+})

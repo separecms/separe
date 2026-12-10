@@ -135,6 +135,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/(projects\/:pid\/|organizations\/:oid\/|instance\/)?activity\/archive\/run$/, "'activity.archived'"],
   [/^PATCH \/v1\/(projects\/:pid\/|organizations\/:oid\/|instance\/)?activity\/settings$/, "'activity.settings_updated'"], [/^PUT \/v1\/instance\/logging$/, "'instance.logging_limits_updated'"],
   [/^PATCH \/v1\/(projects\/:pid\/|instance\/)?firewall$/, "'firewall.update'"], [/^POST \/v1\/projects\/:pid\/firewall\/bans$/, "'firewall.ban'"], [/^DELETE \/v1\/projects\/:pid\/firewall\/bans$/, "'firewall.unban'"],
+  [/^POST \/v1\/instance\/firewall\/(block|unblock|allow)$/, "'firewall.update'"], [/^PATCH \/v1\/instance\/security\/settings$/, "'instance.security_log_updated'"], // TES-767
   [/^POST \/v1\/instance\/firewall\/lists$/, "'firewall.lists.update'"], [/^PUT \/v1\/instance\/firewall\/lists\/sources$/, "'firewall.lists.sources'"], [/^POST \/v1\/instance\/firewall\/lists\/check$/, "'firewall.lists.check'"], [/^POST \/v1\/instance\/firewall\/lists\/apply$/, "'firewall.lists.apply'"],
   [/^POST \/p\/:pid\/:ver\/schedules\/:dataset$/, "'schedule.created'"], [/^DELETE \/p\/:pid\/:ver\/schedules\/:dataset\/:id$/, "'schedule.cancelled'"],
   [/^POST \/v1\/projects\/:pid\/history\/prune$/, "'history.pruned'"], [/^POST \/p\/:pid\/:ver\/trash\/:dataset\/restore$/, CONTENT], [/^POST \/p\/:pid\/:ver\/trash\/:dataset\/purge$/, "'document.purged'"],
@@ -258,6 +259,7 @@ const DATA_OUT: [RegExp, string][] = [
   [/^GET \/v1\/(projects\/:pid|organizations\/:oid)?\/?activity\/export$|^GET \/v1\/(projects\/:pid\/|organizations\/:oid\/|instance\/)?activity\/(export|archives\/:month)$/, "'activity.exported'"],
   [/^GET \/v1\/projects\/:pid\/export$/, "'dataops.export'"],
   [/^GET \/v1\/(projects\/:pid\/)?analytics\/export$/, "'analytics.exported'"],
+  [/^GET \/v1\/instance\/(security\/sign-ins|firewall\/traffic)\/export$/, "'security.exported'"], // TES-767
   [/^GET \/v1\/projects\/:pid\/snapshots\/:id\/download$/, "'snapshot.download'"],
   [/^GET \/p\/:pid\/:ver\/forms\/:dataset\/:type\/export$/, "'submissions.exported'"],
 ]
