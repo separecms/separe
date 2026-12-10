@@ -90,13 +90,17 @@ const SIGN_IN_PATHS = ['/v1/auth/login', '/v1/auth/setup', '/v1/auth/forgot-pass
  * server-side scripts (Separe serves none) and admin paths of other software. Path patterns in the rule syntax (prefix
  * match, `*` any characters, a trailing `$` anchors). They hold only outside Separe's own paths (`PROBE_MATCH`
  * adds the route groups), so a document id or a file name can never match. One list: the "Secret-file probes" preset
- * blocks and bans with it, and analytics tags matching requests as scanner traffic (src/firewall/classify.ts isProbePath).
+ * blocks and bans with it, analytics tags matching requests as scanner traffic, and the security log records them as
+ * probes (src/firewall/classify.ts isProbePath).
  */
 export const PROBE_PATHS = [
   '/.env', '/*/.env', '/.git/', '/*/.git/', '/.git$', '/.svn/', '/.hg/', '/.aws/', '/*/.aws/', '/.ssh/', '/*/.ssh/',
   '/.DS_Store', '/*/.DS_Store', '/.htaccess', '/.htpasswd', '/*.php$', '/*.php/', '/*.asp$', '/*.aspx$', '/*.jsp$', '/*.cgi$',
   '/cgi-bin/', '/*/cgi-bin/', '/phpinfo', '/*/phpinfo', '/vendor/phpunit/', '/*/vendor/phpunit/', '/wp-admin', '/*/wp-admin',
   '/wp-content/', '/*/wp-content/', '/wp-includes/', '/*/wp-includes/',
+  // TES-767: credentials, database dumps and admin tools (the security log records these as probes too).
+  '/.npmrc', '/.docker/', '/.kube/', '/.vscode/', '/.idea/', '/id_rsa', '/id_ed25519', '/*.sql$', '/*.sql.gz$', '/*.sql.zip$',
+  '/server-status$', '/actuator$', '/actuator/', '/phpmyadmin', '/*/phpmyadmin', '/adminer',
 ]
 /** The match of a probe: one of PROBE_PATHS outside the API, the media paths and sign-in (route groups other and studio). */
 export const PROBE_MATCH = { routeGroup: ['other', 'studio'], path: PROBE_PATHS }

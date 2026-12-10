@@ -1,10 +1,10 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # Error codes: operations
 
-The error codes of backups, snapshots and data operations, server backups, the activity log, database statistics, the site address and email.
+The error codes of backups, snapshots and data operations, server backups, the activity log, the security log and blocking, database statistics, the site address and email.
 
 Every code, with the page it is on, is listed on [Error codes](../error-codes.md). Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../../http-api.md) page.
 
@@ -13,6 +13,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 - [Backups, snapshots and data ops](#backups-snapshots-and-data-ops)
 - [Server backup error codes](#server-backup-error-codes)
 - [Activity error codes](#activity-error-codes)
+- [Security log error codes](#security-log-error-codes)
 - [Database statistics error codes](#database-statistics-error-codes)
 - [Site address error codes](#site-address-error-codes)
 - [Email error codes](#email-error-codes)
@@ -121,6 +122,22 @@ The result of a restore applied at a start (`last.code` in the status) can also 
 
 - **`invalid_client_details`**: An `ip` or `retentionDays` above the instance's (`details.field`, `details.max`). See [Client details](../../../guides/client-details.md#settings-at-three-levels).
 - **`archive_verification_failed`**: check the disk. The next run tries again.
+
+## Security log error codes
+
+Server admin › Security › Sign-ins and Live traffic, and blocking a client ([Security log](../operations.md#security-log)).
+
+| Status | Code | When it happens · what to do |
+|---|---|---|
+| 400 | `invalid_security_settings` | `PATCH /v1/instance/security/settings` with an unknown key or a bad value: `retentionDays` 1–90, `reverseDns` and `traffic` `true` or `false`. |
+| 400 | `invalid_client_address` | `GET …/clients/:ip` with a value that is not an address or a range. |
+| 400 | `invalid_block_target` | A block, unblock or allow `target` that is not an address or a range (`203.0.113.7`, `203.0.113.0/24`, `2001:db8::/48`). |
+| 400 | `invalid_block` | A block with a bad `duration` (`1h`, `24h`, `7d`, `permanent`), `scope`, `mode` or `reason` (at most 200 characters). `details.field` names it. |
+| 404 | `project_not_found` | The block's `scope` is not `instance` or an existing project id. |
+| 404 | `block_not_found` | Unblock: no ban and no `blocked-clients` entry for that target in the scope. `GET /v1/instance/firewall/bans/all` lists the bans. |
+| 404 | `security_event_not_found` | The event is gone: older than the log's retention, or a wrong id. |
+| 404 | `rdap_not_found` | No registry knows the address: private and documentation ranges are in none. |
+| 502 | `rdap_unavailable` | The registry (`https://rdap.org`) did not answer in time. Try again; the server needs outbound HTTPS. |
 
 ## Database statistics error codes
 

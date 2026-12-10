@@ -31,6 +31,7 @@ To report a vulnerability, see [SECURITY.md](../../SECURITY.md), which also desc
 - [Backups and data ops](#backups-and-data-ops)
 - [Plugins](#plugins)
 - [Firewall and bot protection](#firewall-and-bot-protection)
+- [Sign-ins and live traffic](#sign-ins-and-live-traffic) (the security log)
 - [Request logging](#request-logging)
 - [Known limitations](#known-limitations)
 
@@ -686,6 +687,69 @@ Turn it on again once you have fixed the rule, because off also lifts every ban 
 The firewall complements a CDN or WAF. It does not replace one.
 
 <a id="request-logging-and-debug-capture"></a>
+
+## Sign-ins and live traffic
+
+The **security log** records who tries to get in, and what the firewall does about it. Instance admins read it in **Server admin › Security**:
+
+- **Sign-ins** (always there): every sign-in attempt on this server.
+- **Live traffic** (the [firewall](firewall.md#live-traffic) module): firewall decisions, probes of secret paths, refused requests and bans, as they happen.
+
+### What is recorded
+
+Sign-in events, with or without the firewall:
+
+- **Attempts on accounts:** signed in, wrong password, two-factor code wrong, locked out, account disabled or not active, refused for too many attempts.
+- **Attempts on addresses that have no account:** the same results show as *Unknown account*. They exist only in this log, not in Activity.
+- **Sign-in links:** requested, expired, already used, invalid, opened in another browser.
+- **Password resets** that were requested.
+
+For each one:
+
+- the time, the result, the method (password, sign-in link, setup, invitation, reset) and the second factor;
+- the account, or the address that was tried;
+- the full client address, its country, and the user agent (read as browser, system, device, or a bot's name and category);
+- the session it created, and whether the device or the country is new for the account.
+
+With the firewall module on, the log also records traffic: firewall decisions (also in monitor mode), probes of secret paths, `401` and `403` answers to anonymous clients, and bans. To keep sign-ins only, turn off **Record traffic** under the **Settings** button of Live traffic.
+
+Repeats from one client within a minute are one event with a count, so a flood stays one row.
+
+### Privacy
+
+- **An attempted address is stored only when it is a valid email address.** Anything else typed into the sign-in form is dropped, because people type passwords into the wrong field.
+- **Never stored:** passwords, tokens, codes, sign-in link tickets, cookies.
+- **Paths and query strings:** stored as requested, with secrets replaced by `[redacted]`: route parameters that are secrets (tokens, tickets, signatures), secret parameters (`token`, `key`, …) and values that look like credentials.
+- **Same answers for every address.** A sign-in, a sign-in link request and a password reset answer the same, in the same time, whether the account exists or not. The log is the only place that tells them apart.
+
+The log keeps full client addresses. That is the point of it, so keep it short:
+
+- **Retention:** 7 days by default, 1 to 90. Older events are deleted every hour.
+- Set it in **Server admin › Security › Sign-ins › Settings**, or with MCP `update_settings` (`section: "security"`, `scope: "instance"`). It is an instance setting, not an environment variable.
+- [Analytics](analytics.md) and [Activity](../guides/activity.md) keep their own, truncated addresses by default.
+
+### Read it
+
+Both screens work the same way:
+
+- **Period, search and filters,** all in the URL: result, method, account or address, user, IP address or range (`203.0.113.0/24`, `203.0.113.*`), country, client type (browser, bot, AI, tool), user agent, status, path, rule. Click a value in a top list to filter by it; Alt-click to leave it out.
+- **Summary:** totals, a chart over the period, and the top addresses, countries, accounts and user agents (Sign-ins) or addresses, paths, rules and user agents (Live traffic).
+- **Events:** a paged list, or **Live**. On a phone, rows become cards.
+- **An event's details:** what happened in one sentence, the session (with **Revoke**), the firewall's decision, and the address's counts: events in the last hour and 24 hours, accounts it tried, other addresses that tried the account, first and last seen, banned now.
+- **Export:** CSV or JSON of exactly the view.
+
+From an event:
+
+- **Block…** the address or its network ([Live traffic](firewall.md#live-traffic) describes the dialog; with the firewall module off, the module must be turned on first).
+- **See all from this address**, **Look up the client**, **Open the user**, **Revoke the session**.
+
+**Analytics › Requests** shows each request's address too. Its menu filters by it, and, for instance admins with the firewall module on, opens it in Live traffic or blocks it. Analytics keeps addresses truncated by default (`203.0.113.0`), so the menu offers the network (`203.0.113.0/24`).
+
+### For agents
+
+- MCP `list_sign_ins` (core) and `list_traffic` (firewall module), with the same filters and an optional summary; `block_client` and `unblock_client` with `dryRun` ([MCP: instance firewall](../reference/mcp-tools/instance.md#instance-firewall)).
+- HTTP: `/v1/instance/security/…` and `/v1/instance/firewall/traffic` ([HTTP: security log](../reference/http-api/operations.md#security-log)).
+- Everything needs an instance admin. Other callers get `403`.
 
 ## Request logging
 

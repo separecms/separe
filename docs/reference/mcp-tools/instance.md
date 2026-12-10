@@ -196,7 +196,15 @@ Only personal agent tokens of instance admins, with `admin` and without an organ
 | `get_plugin_settings`, `update_plugin_settings` with `scope: "instance"` | see [Plugin settings](#modules-and-plugins) | `scope`, `plugin`, `section`, `values`, `dryRun?` |
 | `set_user_role` (confirm to remove) | destructive, idempotent | `id`, `scope`, `projectId?` or `organizationId?`, `role?` or `roleId?` |
 | `list_user_sign_ins` | read-only | `id`, `page?`, `pageSize?` |
+| `list_sign_ins` | read-only, idempotent | `range?`, `from?`, `to?`, `filters?`, `exclude?`, `summary?`, `page?`, `pageSize?` |
 | `list_ai_models` | read-only, open world | `provider`, `secrets?`, `q?`, `vision?`, `page?`, `pageSize?` |
+
+**`list_sign_ins`** is the security log's Sign-ins ([Sign-ins and live traffic](../../self-hosting/security.md#sign-ins-and-live-traffic)): every sign-in attempt on the server, unknown accounts included, newest first.
+
+- `filters` and `exclude` take the dimensions of the [HTTP filters](../http-api/operations.md#security-log) as arrays: `{ "result": ["unknown_account", "locked"], "ip": ["203.0.113.0/24"] }`. An unknown dimension is `400 bad_request` with the list.
+- Each event is brief: time, result, method, account, address, country, client, the sentence, and the count of folded repeats.
+- `summary: true` returns the totals, the timeline and the top addresses, countries, accounts and user agents instead.
+- `list_user_sign_ins` is the sessions of one user; `list_sign_ins` is every attempt, also on accounts that do not exist.
 
 Everything else at the instance (users, invitations and sessions, installing and testing plugins, the site address and project hosts, database maintenance, file moves) is `call_api` on `/v1/instance/…`, for the same instance admin credentials. The calls keep the route's checks and audit; `DELETE`, `PUT`, `PATCH` and the destructive `POST`s need `confirm: true` ([call_api](call-api.md#instance-routes)), and `dryRun: true` works where the route has a dry run. `describe_api { filter: "/v1/instance" }` lists the routes, and `describe_api { route }` gives the body, an example and the docs of one. The sections below name the route for each task.
 
@@ -415,3 +423,18 @@ The settings, the bans and the test console are `get_firewall`, `update_firewall
   - `confirm: true` alone: checks and applies in one go. `400 firewall_lists_url_missing` when no source is selected and no URL is configured.
   - `document`: a lists document (`force` accepts a version that is not newer than the active one); `dryRun` shows the entries added and removed.
   - `reset: true`: back to the built-in lists; `dryRun` shows the change.
+
+Live traffic and blocking ([Live traffic](../../self-hosting/firewall.md#live-traffic)):
+
+| Tool | Annotations | Arguments |
+|---|---|---|
+| `list_traffic` | read-only, idempotent | as `list_sign_ins`, and `all?`, `client?`, `account?` |
+| `block_client` (confirm unless `dryRun`) | destructive | `target`, `scope?`, `duration?`, `reason?`, `mode?`, `dryRun?` |
+| `unblock_client` (confirm unless `dryRun`) | destructive, idempotent | `target`, `scope?`, `dryRun?` |
+
+- **`list_traffic`**: firewall decisions, probes of secret paths, refused requests, bans and sign-ins, with the same filters as `list_sign_ins`.
+  - `all: true` lists every request of the analytics request log instead.
+  - `client: "203.0.113.66"` returns that client instead of a list: counts, network, host name, place, the accounts it tried, its user agents, its bans and the rules that name it. `account` adds the other addresses that tried that account.
+- **`block_client`**: `duration` `1h`, `24h` (the default) or `7d` bans the target; `permanent` adds it to the scope's `blocked-clients` rule. Call it with `dryRun: true` first: the answer has `preview` (what the block would have matched in the last 24 hours) and `effective`. When the scope's firewall is off, `effective` is `false` and nothing is refused until `mode: "enforce"` (or `"monitor"`) turns it on. Signed-in people and tokens are never refused.
+- **`unblock_client`**: lifts the ban and the `blocked-clients` entry. `404 block_not_found` when there is neither; `list_traffic { client }` shows what covers an address.
+- `scope` is `"instance"` (the default) or a project id.

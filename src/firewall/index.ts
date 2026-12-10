@@ -21,7 +21,7 @@ import { nowIso } from '../lib/ids.ts'
 import { SepareError, isSqliteBusy } from '../lib/errors.ts'
 import { moduleEnabled } from '../modules.ts' // 0.17 (WS-C)
 import {
-  compileFirewall, evaluateFirewall, explainFirewall, effectiveRules, uaPatterns, parseIp, ipKey, TokenBuckets, LISTS_VERSION, PRESETS, entryCategory,
+  compileFirewall, evaluateFirewall, explainFirewall, effectiveRules, uaPatterns, parseIp, ipKey, parseCidr, formatIp, TokenBuckets, LISTS_VERSION, PRESETS, entryCategory,
   type FirewallProgram, type FirewallRequest, type FirewallDecision, type FirewallPrincipalKind, type Explanation, type FirewallRule,
 } from '../../sdk/firewall.js'
 import { classifyPath, type RouteInfo } from './classify.ts'
@@ -51,7 +51,32 @@ interface Scope {
   program: FirewallProgram
   active: boolean
 }
-export interface Ban { scope: ScopeKey; ip: string; reason: string; auto: boolean; createdAt: number; until: number }
+/** `ip` is an address, an IPv6 /64, or (TES-767) a CIDR range. `hits`: requests it refused in this process. */
+export interface Ban { scope: ScopeKey; ip: string; reason: string; auto: boolean; createdAt: number; until: number; hits?: number }
+
+type Range = { v: 4; start: number; end: number } | { v: 6; start: bigint; end: bigint }
+/**
+ * TES-767: the key of a ban: an IPv4 address, an IPv6 /64 (ipKey), or a CIDR range in canonical form
+ * (203.0.113.0/24). A /32 is its address and an IPv6 /64 its ipKey, so one client never has two keys. Null: not an
+ * address or range.
+ */
+export function banKey(input: string): string | null {
+  const s = String(input ?? '').trim()
+  if (!s.includes('/')) { const p = parseIp(s); return p ? ipKey(p) : null }
+  const r = parseCidr(s) as Range | string
+  if (typeof r === 'string') return null
+  const bits = Number(s.split('/')[1])
+  const mapped = r.v === 4 && s.split('/')[0].includes(':')
+  const b = mapped ? bits - 96 : bits
+  if (r.v === 4 && b === 32) return formatIp({ v: 4, n: r.start })
+  if (r.v === 6 && b === 64) return ipKey({ v: 6, n: r.start })
+  return `${formatIp({ v: r.v, n: r.start } as never)}/${b}`
+}
+const rangeOf = (key: string): Range | null => {
+  if (!key.includes('/') || /\/64$/.test(key) && key.includes(':')) return null
+  const r = parseCidr(key) as Range | string
+  return typeof r === 'string' ? null : r
+}
 interface FirewallEvent {
   id: number; at: string; scope: ScopeKey; layer: 'cms' | 'site'; action: 'block' | 'rate_limit' | 'log' | 'allow' | 'ban'
   ruleId: string; reason?: string; monitor?: boolean; ip?: string; method?: string; path?: string; userAgent?: string; country?: string; count?: number
@@ -93,6 +118,8 @@ export class Firewall {
   /** Projects whose firewall is not off: when empty (and the instance is off) requests skip the firewall entirely. */
   #activePids = new Set<string>()
   #bans = new Map<ScopeKey, Map<string, Ban>>()
+  /** TES-767: the range bans of each scope (also in #bans under their key), tested after the exact key. */
+  #ranges = new Map<ScopeKey, Map<string, Range>>()
   #strikes = new Map<string, { n: number; start: number }>()
   #events = new Map<ScopeKey, { ring: FirewallEvent[]; next: number }>()
   #counters = new Map<ScopeKey, Map<string, Record<string, number>>>()
@@ -224,9 +251,14 @@ export class Firewall {
       const m = this.#bans.get(scope)
       if (!m?.size || req.principal !== 'anonymous') return null // bans stop anonymous traffic; signed-in users keep working
       const p = req._ip !== undefined ? req._ip : (req._ip = parseIp(req.ip))
-      const b = m.get(ipKey(p))
+      let b = m.get(ipKey(p))
+      if (!b && p) {
+        const rs = this.#ranges.get(scope)
+        if (rs?.size) for (const [k, r] of rs) { if (r.v === p.v && p.n >= r.start && p.n <= r.end) { b = m.get(k); if (b) break } }
+      }
       if (!b) return null
-      if (b.until <= Date.now()) { m.delete(b.ip); return null }
+      if (b.until <= Date.now()) { this.#drop(scope, b.ip); return null }
+      b.hits = (b.hits ?? 0) + 1
       return b
     }
   }
@@ -322,36 +354,64 @@ export class Firewall {
   #sweepStrikes(now: number) { for (const [k, s] of this.#strikes) if (now - s.start > 3600_000) this.#strikes.delete(k); if (this.#strikes.size > 100_000) this.#strikes.clear() }
 
   // ---------------------------------------------------------------- bans
-  /** Ban an address (or IPv6 /64) in a scope for `seconds`. */
+  /** One ban into the maps (a range also into #ranges); keeps the hit count of a ban it replaces. */
+  #put(b: Ban) {
+    let m = this.#bans.get(b.scope)
+    if (!m) { m = new Map(); this.#bans.set(b.scope, m) }
+    const prev = m.get(b.ip)
+    if (prev?.hits && b.hits === undefined) b.hits = prev.hits
+    m.set(b.ip, b)
+    const r = rangeOf(b.ip)
+    if (r) { let rs = this.#ranges.get(b.scope); if (!rs) { rs = new Map(); this.#ranges.set(b.scope, rs) } rs.set(b.ip, r) }
+    if (m.size > 50_000) for (const k of m.keys()) { this.#drop(b.scope, k); if (m.size <= 45_000) break }
+  }
+  #drop(scope: ScopeKey, key: string): boolean {
+    this.#ranges.get(scope)?.delete(key)
+    return this.#bans.get(scope)?.delete(key) ?? false
+  }
+
+  /** Ban an address, an IPv6 /64 or (TES-767) a CIDR range in a scope for `seconds`. */
   ban(scope: ScopeKey, ip: string, seconds: number, reason: string, opts: { auto?: boolean; persist?: boolean; /** the rule that banned (default auto-ban) */ ruleId?: string } = {}): Ban {
-    const p = parseIp(ip.replace(/\/64$/, ''))
-    const key = p ? ipKey(p) : ip
+    const key = banKey(ip) ?? ip
     const now = Date.now()
     const b: Ban = { scope, ip: key, reason, auto: !!opts.auto, createdAt: now, until: now + seconds * 1000 }
-    let m = this.#bans.get(scope)
-    if (!m) { m = new Map(); this.#bans.set(scope, m) }
-    m.set(key, b)
-    if (m.size > 50_000) for (const k of m.keys()) { m.delete(k); if (m.size <= 45_000) break }
+    this.#put(b)
     this.#push(scope, { at: new Date(now).toISOString(), scope, layer: 'cms', action: 'ban', ruleId: opts.ruleId ?? 'auto-ban', reason, ip: key, monitor: false })
     if (opts.persist !== false) this.#queue(b)
     this.shared?.queueBan(b)
+    this.app.activity.security?.ban(b, 'ban') // TES-767: the security log (never throws)
     return b
   }
   unban(scope: ScopeKey, ip: string): boolean {
-    const p = parseIp(ip.replace(/\/64$/, ''))
-    const key = p ? ipKey(p) : ip
-    const had = this.#bans.get(scope)?.delete(key) ?? false
+    const key = banKey(ip) ?? ip
+    const b = this.#bans.get(scope)?.get(key)
+    const had = this.#drop(scope, key)
     this.#queue({ delete: true, scope, ip: key })
     this.shared?.queueUnban(scope, key)
     for (const k of this.#strikes.keys()) if (k.startsWith(`${scope}|`) && k.endsWith(`|${key}`)) this.#strikes.delete(k)
+    if (b) this.app.activity.security?.ban(b, 'unban')
     return had
   }
   bans(scope: ScopeKey): Ban[] {
     const now = Date.now()
     const m = this.#bans.get(scope)
     if (!m) return []
-    for (const [k, b] of m) if (b.until <= now) m.delete(k)
+    for (const [k, b] of m) if (b.until <= now) this.#drop(scope, k)
     return [...m.values()].sort((a, b) => b.createdAt - a.createdAt)
+  }
+  /** TES-767: the scopes that hold bans (the instance is '*'). */
+  banScopes(): ScopeKey[] { return [...this.#bans.keys()] }
+  /** TES-767: the bans of a scope that cover an address (its own key, its /64, or a range that holds it). */
+  bansCovering(scope: ScopeKey, ip: string): Ban[] {
+    const p = parseIp(ip)
+    if (!p) return []
+    const now = Date.now()
+    return this.bans(scope).filter((b) => {
+      if (b.until <= now) return false
+      if (b.ip === ipKey(p)) return true
+      const r = rangeOf(b.ip)
+      return !!r && r.v === p.v && p.n >= r.start && p.n <= r.end
+    })
   }
   #queue(x: Ban | { delete: true; scope: ScopeKey; ip: string }) {
     this.#pendingBans.push(x)
@@ -388,11 +448,7 @@ export class Firewall {
   #loadBans() {
     try {
       const rows = stmt(this.app.admin.db, 'SELECT * FROM firewall_bans WHERE expires_at > ?').all(nowIso()) as { scope: string; ip: string; reason: string; auto: number; created_at: string; expires_at: string }[]
-      for (const r of rows) {
-        let m = this.#bans.get(r.scope)
-        if (!m) { m = new Map(); this.#bans.set(r.scope, m) }
-        m.set(r.ip, { scope: r.scope, ip: r.ip, reason: r.reason, auto: !!r.auto, createdAt: Date.parse(r.created_at), until: Date.parse(r.expires_at) })
-      }
+      for (const r of rows) this.#put({ scope: r.scope, ip: r.ip, reason: r.reason, auto: !!r.auto, createdAt: Date.parse(r.created_at), until: Date.parse(r.expires_at) })
     } catch { /* table missing on a database that has not migrated yet */ }
   }
 
@@ -740,13 +796,11 @@ export class Firewall {
     if (!this.shared || !(this.buckets instanceof SharedBuckets)) return false
     return this.shared.sync(this.buckets, {
       ban: (b: SharedBan) => {
-        let m = this.#bans.get(b.scope)
-        if (!m) { m = new Map(); this.#bans.set(b.scope, m) }
-        const known = m.get(b.ip)
-        m.set(b.ip, { ...b })
+        const known = this.#bans.get(b.scope)?.get(b.ip)
+        this.#put({ ...b })
         if (!known || known.createdAt !== b.createdAt) this.#push(b.scope, { at: new Date(b.createdAt).toISOString(), scope: b.scope, layer: 'cms', action: 'ban', ruleId: 'auto-ban', reason: b.reason, ip: b.ip, monitor: false })
       },
-      unban: (scope, ip) => { this.#bans.get(scope)?.delete(ip) },
+      unban: (scope, ip) => { this.#drop(scope, ip) },
       changed: (scope) => {
         if (scope === '#lists') this.reloadLists()
         else if (scope === '*') this.reloadInstance()

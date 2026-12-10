@@ -110,15 +110,26 @@ export interface DataTableProps<T> {
   flush?: boolean
   /** data-testid of the table's box. */
   testId?: string
+  /**
+   * TES-767: card mode. While the table's box is narrower than `below` (default md, 28rem: phones), each row is a card
+   * with `render(row)` as its content instead of a table row; links, clicks, the expanded detail, keyboard moves,
+   * loading, empty and error states and the pager work the same.
+   */
+  cards?: { render: (row: T, index: number) => ReactNode; below?: 'md' | 'lg' | 'xl' }
 }
+
+/** Card mode: [classes of the table box, classes of the card list] per breakpoint (literal for Tailwind). */
+const CARD_AT = { md: ['hidden @md:block', '@md:hidden'], lg: ['hidden @lg:block', '@lg:hidden'], xl: ['hidden @xl:block', '@xl:hidden'] } as const
 
 // Options of a select and items of a menu are portaled, but their clicks bubble through the React tree to the row.
 const interactive = (el: EventTarget | null) => el instanceof Element && !!el.closest('a,button,input,select,textarea,label,[role=checkbox],[role=menuitem],[role=option],[role=listbox],[data-no-row-click]')
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.getAttribute('role') === 'combobox')
 
 export function DataTable<T>(props: DataTableProps<T>) {
-  const { label, rows, rowKey, total, state, loading, fetching, error, onRetry, empty, selectedKey, renderExpanded, isExpanded, pageKeys, itemLabel, hidePager, dense, className, footer, selection, flush, testId } = props
+  const { label, rows, rowKey, total, state, loading, fetching, error, onRetry, empty, selectedKey, renderExpanded, isExpanded, pageKeys, itemLabel, hidePager, dense, className, footer, selection, flush, testId, cards } = props
+  const cardAt = cards ? CARD_AT[cards.below ?? 'md'] : null
   const box = useRef<HTMLDivElement>(null)
+  const cardsBox = useRef<HTMLUListElement>(null)
   const fade = useScrollFade<HTMLDivElement>() // TES-468: a table wider than its box fades at the edge with more columns
   const anchor = useRef<number | null>(null)
   const columns = selection ? [selectColumn(props, anchor), ...props.columns] : props.columns
@@ -139,7 +150,8 @@ export function DataTable<T>(props: DataTableProps<T>) {
   useEffect(() => { if (rows && active >= rows.length) setActive(0) }, [rows, active])
   useEffect(() => { anchor.current = null }, [rows]) // a Shift-click range starts again on new rows
 
-  const focusables = () => [...(box.current?.querySelectorAll<HTMLElement>('[data-row-focus]') ?? [])]
+  // The visible rows' focus targets (the table's, or the cards' in card mode).
+  const focusables = () => [...(box.current?.querySelectorAll<HTMLElement>('[data-row-focus]') ?? []), ...(cardsBox.current?.querySelectorAll<HTMLElement>('[data-row-focus]') ?? [])].filter((el) => el.offsetParent !== null)
   const move = (to: number) => {
     const all = focusables()
     const el = all[Math.max(0, Math.min(all.length - 1, to))]
@@ -165,7 +177,7 @@ export function DataTable<T>(props: DataTableProps<T>) {
     const on = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || document.querySelector('[role=dialog]')) return
       if (e.key !== 'j' && e.key !== 'k') return
-      if (box.current?.contains(document.activeElement)) return // the table's own handler moves
+      if (box.current?.contains(document.activeElement) || cardsBox.current?.contains(document.activeElement)) return // the list's own handler moves
       if (move(active)) e.preventDefault()
     }
     window.addEventListener('keydown', on)
@@ -179,7 +191,15 @@ export function DataTable<T>(props: DataTableProps<T>) {
 
   return (
     <div className={cn('@container min-w-0 space-y-2', className)} data-testid={testId}>
-      <div className={cn('relative overflow-hidden bg-card', !flush && 'rounded-xl border')}>
+      {cards && cardAt && (
+        <ul ref={cardsBox} aria-label={label} aria-busy={showSkeleton || fetching || undefined} onKeyDown={onKeyDown} className={cn('space-y-2', cardAt[1], fetching && rows && 'opacity-60 transition-opacity')} data-testid={testId ? `${testId}-cards` : undefined}>
+          {error ? <li className={cn('bg-card p-4', !flush && 'rounded-xl border')}><ErrorState error={error} onRetry={onRetry} /></li>
+            : showSkeleton ? Array.from({ length: 4 }, (_, i) => <li key={i} className="space-y-2 rounded-xl border bg-card p-3"><Skeleton className="h-4 w-2/3" /><Skeleton className="h-4 w-1/2" /></li>)
+            : !rows?.length ? <li className={cn('bg-card', !flush && 'rounded-xl border')}>{empty ?? <p className="px-4 py-10 text-center text-sm text-muted-foreground">Nothing to show.</p>}</li>
+            : rows.map((r, i) => <Card key={rowKey(r)} row={r} index={i} props={props} render={cards.render} tabStop={i === active} selected={selectedKey === rowKey(r)} expanded={!!renderExpanded && !!isExpanded?.(r)} onFocus={() => { setActive(i); props.onRowFocus?.(r) }} />)}
+        </ul>
+      )}
+      <div className={cn('relative overflow-hidden bg-card', !flush && 'rounded-xl border', cardAt?.[0])}>
         {fetching && rows && <div className="absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden" aria-hidden><div className="h-full w-full animate-pulse bg-primary/50 motion-reduce:animate-none" /></div>}
         <div ref={mergeRefs(box, fade)} data-slot="table-container" onKeyDown={onKeyDown} className={cn('relative w-full overflow-auto', maxHeight && 'sm:max-h-(--dt-max-h)')} style={maxHeight ? ({ '--dt-max-h': maxHeight } as React.CSSProperties) : undefined}>
           <table className="w-full border-separate border-spacing-0 text-sm" aria-label={label} aria-busy={showSkeleton || fetching || undefined} aria-rowcount={total !== undefined ? total + 1 : undefined}>
@@ -275,6 +295,30 @@ function selectColumn<T>(props: DataTableProps<T>, anchor: { current: number | n
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggle(i, e.shiftKey) }} onMouseDown={(e) => { if (e.shiftKey) e.preventDefault() }} />
     ) : null,
   }
+}
+
+/** A row as a card (card mode): the whole card is the link or the button; the expanded detail sits under it. */
+function Card<T>({ row, index, props, render, tabStop, selected, expanded, onFocus }: {
+  row: T; index: number; props: DataTableProps<T>; render: (row: T, index: number) => ReactNode; tabStop: boolean; selected: boolean; expanded: boolean; onFocus: () => void
+}) {
+  const { rowHref, onRowClick, rowLabel, rowProps, renderExpanded } = props
+  const to = rowHref?.(row)
+  const extra = rowProps?.(row, index) ?? {}
+  const data = Object.fromEntries(Object.entries(extra).filter(([k]) => k.startsWith('data-')))
+  const cls = cn('block w-full min-w-0 rounded-xl border bg-card p-3 text-left text-sm transition-colors hover:bg-muted/40 data-[state=selected]:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', extra.className)
+  const focus = { 'data-row-focus': '', tabIndex: tabStop ? 0 : -1, onFocus, 'aria-label': rowLabel?.(row), 'data-state': selected ? 'selected' : undefined }
+  const body = render(row, index)
+  return (
+    <li {...data}>
+      {to ? <Link to={to} className={cls} {...focus}>{body}</Link>
+        : onRowClick ? (
+          <div role="button" aria-expanded={renderExpanded ? expanded : undefined} className={cn(cls, 'cursor-pointer')} {...focus}
+            onClick={(e) => { if (!interactive(e.target) && !window.getSelection()?.toString()) onRowClick(row) }}
+            onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onRowClick(row) } }}>{body}</div>
+        ) : <div className={cls} data-state={selected ? 'selected' : undefined}>{body}</div>}
+      {expanded && renderExpanded && <div className="mt-1 rounded-xl border bg-muted/20 p-3">{renderExpanded(row)}</div>}
+    </li>
+  )
 }
 
 function Row<T>({ row, index, props, columns, colCls, padY, primaryIdx, tabStop, selected, expanded, onFocus }: {

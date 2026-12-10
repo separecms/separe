@@ -309,6 +309,9 @@ const INSTANCE: Record<string, Section> = {
       'A private address (a self-hosted Nominatim on the local network) works only where the operator allows private networks. Reading returns settings, effective (the URL in use) and default' },
   embeds: { read: '/v1/instance/embed/settings', merge: '/v1/instance/embed/settings', dryRun: true, group: 'instance',
     about: 'the default Meta app token for Instagram and Facebook embeds of every project: { metaToken } (null removes it)' },
+  // TES-767: the security log behind Server admin › Sign-ins and Live traffic.
+  security: { read: '/v1/instance/security/settings', merge: '/v1/instance/security/settings', dryRun: true, group: 'instance', out: (r) => r.settings,
+    about: 'the security log (list_sign_ins, list_traffic): { retentionDays: 1-90 (default 7; events keep full client addresses, deleted hourly after that), reverseDns: true | false (default true: look up host names of client addresses, cached an hour), traffic: true | false (default true: with the firewall module on, record firewall decisions, probes, refused requests and bans) }; null puts a value back to its default' },
   // TES-765: Server admin › Search engines.
   searchEngines: { read: '/v1/instance/search-engines', merge: '/v1/instance/search-engines', dryRun: true, group: 'instance',
     about: 'search engines and this server: the administration (Studio, APIs, MCP, OAuth, sign-in) is always noindex and disallowed in robots.txt; public images, thumbs and share cards are indexable, public files noindex, all crawlable for link previews. ' +

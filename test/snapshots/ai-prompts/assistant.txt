@@ -431,7 +431,7 @@ Document types:
  },
  {
   "name": "get_settings",
-  "description": "Settings by scope and section. scope \"project\" (default): project, sites, cors, i18n, redirects, history, retention, map, dashboard, modules, plugins, activity, email, embeds, backups, and while their module is on translation, analytics, ai, clientDetails, previewLinks, feeds. scope \"organization\": email, activity, modules, plugins, and while their module is on clientDetails. scope \"instance\" (instance admins): email, sessions, signin, logging, backups, modules, plugins, geocode, embeds, searchEngines, and while their module is on ai, clientDetails. No section: every section you may read, the larger ones as their keys only (read those by section). about: true returns the manual (keys, value shape, rules): read it before update_settings. Secrets are never returned.",
+  "description": "Settings by scope and section. scope \"project\" (default): project, sites, cors, i18n, redirects, history, retention, map, dashboard, modules, plugins, activity, email, embeds, backups, and while their module is on translation, analytics, ai, clientDetails, previewLinks, feeds. scope \"organization\": email, activity, modules, plugins, and while their module is on clientDetails. scope \"instance\" (instance admins): email, sessions, signin, logging, backups, modules, plugins, geocode, embeds, security, searchEngines, and while their module is on ai, clientDetails. No section: every section you may read, the larger ones as their keys only (read those by section). about: true returns the manual (keys, value shape, rules): read it before update_settings. Secrets are never returned.",
   "parameters": {
    "type": "object",
    "properties": {
@@ -472,6 +472,7 @@ Document types:
       "signin",
       "logging",
       "geocode",
+      "security",
       "searchEngines"
      ]
     },
@@ -1568,6 +1569,7 @@ Document types:
       "signin",
       "logging",
       "geocode",
+      "security",
       "searchEngines"
      ]
     },

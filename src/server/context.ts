@@ -27,6 +27,7 @@ import { aiAccessContext } from '../ai/access.ts' // 0.37 (TES-372)
 import { agentLinkProblem, linkedAccess, linkedAgent } from '../ai/agent-link.ts' // TES-551 (M3)
 import { recoverAccess } from '../auth/credential-recovery.ts' // TES-597
 import { installActivity } from '../activity/index.ts' // 0.34 (TES-365)
+import { installSecurityLog } from '../security/log.ts' // TES-767
 import type { ActivityLog } from '../activity/log.ts'
 import { PluginRuntime } from '../plugins/runtime.ts' // WS-A
 import { RouteService } from '../i18n/routeIndex.ts' // WS-K
@@ -191,6 +192,7 @@ export class App {
     this.identity.mailer.pipeline = (m, meta) => emailService(this).sendViaMailer(m, meta) // WS-N: account mail is logged too
     installInstanceEmail(this, { dev: devEmail }) // 0.19 (WS-Q): the transport configured in Server admin › Email
     installActivity(this) // 0.34 (TES-365): content and media events, IP privacy, plugin origin
+    installSecurityLog(this) // TES-767: sign-in events and firewall bans into the security log (src/security/log.ts)
     installCacheHooks(this) // WS-M: CDN purge on publish
     installFeedHooks(this) // 0.99 (TES-557): WebSub (only with the feeds module on and a hub set)
     installHashCleanup(this) // TES-548: deleted images drop their perceptual hash

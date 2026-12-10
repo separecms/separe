@@ -16,6 +16,7 @@ export { Dashboards, projectPlace } from '../dashboards/service.ts' // TES-725 (
 export { systemAccess } from '../dataops/core.ts'
 export { schemaJsonSchema } from '../schema/jsonschema.ts'
 export { firewall } from '../firewall/index.ts'
+export { block as blockClient, unblock as unblockClient, blockInput, allBans } from '../security/block.ts' // TES-767: separe firewall block | unblock | bans
 export { localProjectId } from './local.ts'
 // The engine: AGPL code the client CLI reaches only through localServer() or localEngine() (LICENSING.md).
 export { generateTypes } from '../schema/typegen.ts'

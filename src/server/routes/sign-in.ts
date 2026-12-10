@@ -71,15 +71,27 @@ export function registerSignIn(http: Http, app: App, h: Helpers) {
   http.post('/v1/auth/magic-link/verify', async (c) => {
     peopleOnly(c)
     c.header('Cache-Control', 'private, no-store')
-    if (!id.limits.ticket.take(`magic|${networkKey(clientIp(c))}`).ok) throw tooMany(c, 900, 'Too many attempts; try again later')
+    if (!id.limits.ticket.take(`magic|${networkKey(clientIp(c))}`).ok) {
+      app.activity.attempt({ action: 'auth.login_failed', result: 'rate_limited', method: 'magic_link' }) // TES-767
+      throw tooMany(c, 900, 'Too many attempts; try again later')
+    }
     const b = await h.body(c)
     // "Remember me" is chosen when the link is asked for; this step may confirm it again (never turn it on alone).
     const confirm = b.remember === undefined ? undefined : rememberOf(b.remember)
-    const r = useMagicLink(app, b.ticket, getCookie(c, cookieName(c, NONCE_COOKIE)), (f) => {
-      const u = app.admin.userById(f.userId)
-      if (u) app.activity.record({ action: 'auth.login_failed', actor: { kind: 'anonymous', id: null, label: null }, target: { type: 'user', id: u.id },
-        details: { email: u.email, reason: f.reason, method: 'magic_link', ...signInContext(c) } })
-    })
+    let named = false
+    let r: ReturnType<typeof useMagicLink>
+    try {
+      r = useMagicLink(app, b.ticket, getCookie(c, cookieName(c, NONCE_COOKIE)), (f) => {
+        named = true
+        const u = app.admin.userById(f.userId)
+        if (u) app.activity.record({ action: 'auth.login_failed', actor: { kind: 'anonymous', id: null, label: null }, target: { type: 'user', id: u.id },
+          details: { email: u.email, reason: f.reason, method: 'magic_link', ...signInContext(c) } })
+      })
+    } catch (e) {
+      // TES-767: a link that names nobody (unknown, mistyped) is in the security log only.
+      if (!named && e instanceof SepareError && e.code === 'magic_link_invalid') app.activity.attempt({ action: 'auth.login_failed', result: 'link_invalid', method: 'magic_link' })
+      throw e
+    }
     const remember = r.remember && confirm !== false
     deleteCookie(c, cookieName(c, NONCE_COOKIE), { path: NONCE_PATH })
     const { user } = r

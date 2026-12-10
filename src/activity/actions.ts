@@ -207,6 +207,7 @@ const SUMMARIES = {
   'auth.step_up_remembered': (d) => `Confirmed it was them and chose not to be asked again for ${typeof d.minutes === 'number' ? `${d.minutes} minutes` : 'a while'} in this session`, // TES-693
   'auth.step_up_remember_ended': (d) => `Is asked to confirm sensitive changes again${REMEMBER_ENDS[String(d.reason)] ? ` (${REMEMBER_ENDS[String(d.reason)]})` : ''}`, // TES-693
   'auth.magic_link_sent': (d) => `Asked for a sign-in link${d.email ? ` for ${d.email}` : ''}`, // TES-537
+  'auth.magic_link_requested': (d) => `Asked for a sign-in link${d.email ? ` for ${d.email}` : ''}; none was sent (no active account)`, // TES-767: the security log only
   'auth.2fa.enabled': () => 'Turned on two-factor authentication',
   'auth.2fa.disabled': () => 'Turned off two-factor authentication',
   'auth.2fa.recovery_regenerated': () => 'Made new two-factor recovery codes',
@@ -494,6 +495,8 @@ const SUMMARIES = {
   'instance.plugin_options_updated': (_d, l) => `Changed the options of the plugin ${l}`,
   'instance.sessions_updated': (d) => `Changed the session settings${fields(d.fields)}`,
   'instance.sessions_reset': () => 'Reset the session settings',
+  'instance.security_log_updated': (d) => `Changed the security log settings${fields(d.changed)}`, // TES-767
+  'security.exported': (d) => `Exported ${d.view === 'traffic' ? 'Live traffic' : 'the sign-ins'} of the security log${d.format ? ` as ${String(d.format).toUpperCase()}` : ''}`,
   'instance.geocode_updated': (d) => `${d.enabled === false ? 'Turned off' : 'Changed'} address lookup (geocoding)`,
   'instance.search_engines_updated': (d) => (d.hideMedia === true ? 'Hid the media from search engines' : 'Let search engines index the media'), // TES-765
   'instance.embed_token_set': () => 'Set the server\'s Meta embed token',

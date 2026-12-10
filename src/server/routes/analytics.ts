@@ -15,7 +15,7 @@ import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { SepareError, notFound } from '../../lib/errors.ts'
 import { instancePermissions } from '../../auth/permissions.ts'
-import { csvLine } from '../../lib/csv.ts'
+import { EXPORT_FORMATS, exportFormat, exportResponse as streamExport, flattenRow } from '../export-stream.ts' // TES-767
 import { analytics } from '../../analytics/index.ts'
 import { ANALYTICS_DEFAULTS, checkAnalyticsLimits, effectiveAnalytics, normalizeAnalyticsSettings, type AnalyticsSettings, type EffectiveAnalytics } from '../../analytics/settings.ts'
 import { QUERY_SORTS, agentReport, alertSummary, alertVisibleRules, breakdownFor, noteCubeCoverage, overview, queriesFor, queryDetail, routesFor, seriesFor, sortQueries, type QuerySort, type View } from '../../analytics/report.ts'
@@ -53,7 +53,6 @@ const ROUTE_SORT: Record<string, (x: any) => number | string | null> = {
 }
 const AGENT_SORT: Record<string, (x: any) => number | string | null> = { calls: (x) => x.calls, errors: (x) => x.errors, denied: (x) => x.denied, approvals: (x) => x.approvals, avgMs: (x) => x.avgMs ?? null, name: (x) => x.tool ?? x.label ?? x.credential }
 const EXPORT_VIEWS = ['requests', 'routes', 'queries', 'agents', 'explore', 'timeseries', 'usage', 'facets']
-const FORMATS: Record<string, { type: string; ext: string }> = { csv: { type: 'text/csv; charset=utf-8', ext: 'csv' }, ndjson: { type: 'application/x-ndjson', ext: 'ndjson' }, json: { type: 'application/json', ext: 'json' } }
 
 export function registerAnalytics(http: Http, app: App, h: Helpers) {
   const limits = () => loggingLimits(app.admin.db)
@@ -307,9 +306,7 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
   // ---------------------------------------------------------------------------------------------- exports (TES-363)
   function exportResponse(c: Context<Env>, rd: Reader, r: ResolvedRange, view: string, rows?: Record<string, unknown>[]): Response {
     const q = c.req.query()
-    const format = q.format || 'csv'
-    const f = FORMATS[format]
-    if (!f) throw new SepareError(400, 'bad_request', 'format must be csv, ndjson or json', { details: { format }, hint: 'csv opens in a spreadsheet; ndjson streams one JSON object per line; json is { filters, range, generatedAt, items }' })
+    const format = exportFormat(q.format)
     // TES-485: exports are recorded like activity exports (the request log holds IP addresses and user agents).
     app.activity.record({ action: 'analytics.exported', category: 'data', projectId: rd.instance ? null : rd.filter.project ?? null, actor: c.get('principal'),
       target: { type: 'analytics', id: view }, details: { view, format, filters: filtersOut(allDims(rd.filter)), range: { from: new Date(r.from).toISOString(), to: new Date(r.to).toISOString() } } })
@@ -333,39 +330,9 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
     }
     const project = rd.filter.project === null ? 'instance' : rd.filter.project || 'instance-traffic'
     const stamp = (t: number) => new Date(t).toISOString().slice(0, 16).replace(/[:]/g, '').replace('T', '-')
-    const name = `separe-${project}-${view}-${stamp(r.from)}_${stamp(r.to)}.${f.ext}`
-    const enc = new TextEncoder()
-    const meta = { filters: filtersOut(allDims(rd.filter)), range: rangeOut(r), view, approximate: rd.approx.list, generatedAt: new Date().toISOString() }
-    const it = (items as Iterable<Record<string, unknown>>)[Symbol.iterator]()
-    let first = true
-    let done = false
-    const stream = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        if (done) return
-        let chunk = ''
-        if (first && format === 'json') chunk += `{"filters":${JSON.stringify(meta.filters)},"range":${JSON.stringify(meta.range)},"view":${JSON.stringify(view)},"approximate":${JSON.stringify(meta.approximate)},"generatedAt":${JSON.stringify(meta.generatedAt)},"items":[`
-        for (let i = 0; i < 500; i++) {
-          const n = it.next()
-          if (n.done) { done = true; break }
-          if (format === 'csv') {
-            const row = flatten(n.value)
-            if (!header) header = Object.keys(row)
-            if (first) chunk += csvLine(header, Object.fromEntries(header.map((k) => [k, k])))
-            chunk += csvLine(header, row, { formulaSafe: true })
-          } else if (format === 'ndjson') chunk += JSON.stringify(n.value) + '\n'
-          else chunk += (first ? '' : ',') + JSON.stringify(n.value)
-          first = false
-        }
-        if (done) {
-          if (format === 'csv' && first && header) chunk += csvLine(header, Object.fromEntries(header.map((k) => [k, k])))
-          if (format === 'json') chunk += (first ? '' : '') + ']}'
-        }
-        if (chunk) controller.enqueue(enc.encode(chunk))
-        if (done) controller.close()
-      },
-      cancel() { done = true; try { it.return?.() } catch { /* closed */ } },
-    })
-    return new Response(stream, { status: 200, headers: { 'content-type': f.type, 'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'no-store', 'x-separe-export-view': view } })
+    // TES-767: the stream is src/server/export-stream.ts (shared with the security exports).
+    return streamExport({ format, items, header, filename: `separe-${project}-${view}-${stamp(r.from)}_${stamp(r.to)}.${EXPORT_FORMATS[format].ext}`, flatten,
+      meta: { filters: filtersOut(allDims(rd.filter)), range: rangeOut(r), view, approximate: rd.approx.list, generatedAt: new Date().toISOString() }, headers: { 'x-separe-export-view': view } })
   }
 
   for (const [name, fn] of Object.entries(handlers)) {
@@ -477,12 +444,7 @@ const REQUEST_COLUMNS = ['id', 'time', 'project', 'dataset', 'method', 'route', 
 
 /** One level of nested objects as "a.b" columns; arrays joined with ", " (CSV only). */
 function flatten(row: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(row)) {
-    if (Array.isArray(v)) out[k] = v.every((x) => typeof x !== 'object' || x === null) ? v.join(', ') : JSON.stringify(v)
-    else if (v && typeof v === 'object') for (const [k2, v2] of Object.entries(v)) out[`${k}.${k2}`] = Array.isArray(v2) ? v2.join(', ') : v2
-    else out[k] = v
-  }
+  const out = flattenRow(row)
   if ('firewall' in row && row.firewall === null) { out['firewall.action'] = null; out['firewall.rule'] = null; delete out.firewall }
   return out
 }

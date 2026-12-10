@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
 
-// WS-F (TES-269): `separe firewall pull | lists`.
+// WS-F (TES-269): `separe firewall pull | lists`; TES-767: `block | unblock | bans` (this server's data).
 //   separe firewall pull --url http://cms --project <id> [--token <read token>] [--out separe.firewall.json]
 //   separe firewall lists [show]
 //   separe firewall lists update [--file lists.json | --reset | --from-sources] [--dry-run] [--force]
 //   separe firewall lists sources [show | set <id,…|none>] (WS-R)
+//   separe firewall block <address|range> [--duration 1h|24h|7d|permanent] [--scope instance|<project>] [--reason …] [--mode enforce|monitor] [--dry-run]
+//   separe firewall unblock <address|range> [--scope instance|<project>] [--dry-run]
+//   separe firewall bans                    every ban of every scope, with its hits
 import { parseArgs } from './args.ts'
 import { resolve } from 'node:path'
 import { CliError, printError } from './tty.ts'
@@ -22,13 +25,20 @@ separe firewall lists update   update the curated lists on this server's databas
     [--from-sources]            download the selected public sources and merge them (--dry-run shows the diff)
     [--dry-run] [--force]       show the change only / accept a version that is not newer
 separe firewall lists sources  the public sources (ai-robots-txt, crawler-user-agents), the last check and apply
-separe firewall lists sources set <ids|none>   choose sources, comma separated: ai-robots-txt,crawler-user-agents`
+separe firewall lists sources set <ids|none>   choose sources, comma separated: ai-robots-txt,crawler-user-agents
+separe firewall block <address|range>   stop a client on this server: a ban (anonymous requests refused) or a permanent rule
+    [--duration 1h|24h|7d|permanent]    default 24h; permanent adds it to the blocked-clients rule of the scope
+    [--scope instance|<project id>]     default instance (every project)
+    [--reason <text>] [--mode enforce|monitor] [--dry-run]   --mode turns the scope's firewall on when it is off
+separe firewall unblock <address|range> [--scope …] [--dry-run]   lift the ban and the permanent block
+separe firewall bans           every ban of every scope: target, reason, until, hits`
 
 export async function firewallCli(argv: string[]): Promise<number> {
   const [sub, ...rest] = argv
   const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, strict: true, options: {
     url: { type: 'string' }, project: { type: 'string' }, token: { type: 'string' }, out: { type: 'string' }, config: { type: 'string' },
     file: { type: 'string' }, reset: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, force: { type: 'boolean' }, 'from-sources': { type: 'boolean' },
+    duration: { type: 'string' }, scope: { type: 'string' }, reason: { type: 'string' }, mode: { type: 'string' }, json: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   } })
   if (values.help) { console.log(HELP); return 0 }
@@ -50,6 +60,8 @@ export async function firewallCli(argv: string[]): Promise<number> {
       return 0
     } catch (e) { printError(e); return 1 }
   }
+
+  if (sub === 'block' || sub === 'unblock' || sub === 'bans') return blockCli(sub, positionals, values)
 
   if (sub === 'lists') {
     const action = positionals[0] ?? 'show'
@@ -124,4 +136,39 @@ function printCheck(c: Awaited<ReturnType<Fw['checkLists']>>) {
   if (c.custom) console.log(`  lists URL: ${c.custom.status}${c.custom.version ? ` (${c.custom.version})` : ''}`)
   for (const [name, d] of Object.entries(c.diff)) console.log(`  ${name}: +${d.added.length} -${d.removed.length}${d.added.length ? `  (added ${d.added.slice(0, 5).map((x) => x.pattern).join(', ')}${d.added.length > 5 ? ', …' : ''})` : ''}`)
   console.log(c.upToDate ? 'The lists are up to date' : `Check ${c.id}: ${Object.values(c.counts).reduce((n, x) => n + x.added + x.removed, 0)} changes`)
+}
+
+/** TES-767: block, unblock and list bans on this machine's data (the server's own code, like Server admin › Live traffic). */
+async function blockCli(sub: 'block' | 'unblock' | 'bans', positionals: string[], values: Record<string, unknown>): Promise<number> {
+  let server
+  try { server = localServer(`separe firewall ${sub}`) } catch (e) { printError(e); return 1 }
+  const { App, loadConfig, firewall, blockClient, unblockClient, blockInput, allBans } = server
+  const app = new App(loadConfig())
+  try {
+    if (sub === 'bans') {
+      const bans = allBans(app)
+      if (values.json) { console.log(JSON.stringify({ bans }, null, 2)); return 0 }
+      if (!bans.length) { console.log('No bans'); return 0 }
+      for (const b of bans) console.log(`${b.target.padEnd(24)} ${b.scope.padEnd(12)} until ${b.until}  ${String(b.hits).padStart(6)} hits  ${b.auto ? 'auto-ban' : 'manual'}: ${b.reason}`)
+      return 0
+    }
+    const target = positionals[0]
+    if (!target) { console.error(`Usage: separe firewall ${sub} <address|range> [--scope instance|<project>]${sub === 'block' ? ' [--duration 1h|24h|7d|permanent] [--reason …]' : ''} [--dry-run]`); return 1 }
+    const input = blockInput(app, { target, scope: values.scope, ...(sub === 'block' ? { duration: values.duration, reason: values.reason, mode: values.mode } : {}), dryRun: !!values['dry-run'] }, { duration: sub === 'block' })
+    const cli = { kind: 'anonymous' } as const // the server CLI: recorded as the system (cli)
+    const r = sub === 'block' ? blockClient(app, input, cli) : unblockClient(app, input, cli)
+    if (values.json) { console.log(JSON.stringify(r, null, 2)); return 0 }
+    if (sub === 'block') {
+      const b = r as ReturnType<typeof blockClient>
+      console.log(`${b.dryRun ? 'Dry run: would block' : 'Blocked'} ${b.plan.target} in ${b.plan.scope}${b.plan.until ? ` until ${b.plan.until}` : ' (blocked-clients rule)'}`)
+      console.log(`  last 24 hours: ${b.preview.securityEvents} security events${b.preview.requests !== null ? `, ${b.preview.requests} logged requests` : ''}`)
+      if ('warning' in b && b.warning) console.log(`  ${b.warning}`)
+    } else {
+      const u = r as ReturnType<typeof unblockClient>
+      console.log(`${u.dryRun ? 'Dry run: would lift' : 'Lifted'} ${[u.plan.ban ? 'the ban' : null, u.plan.rule ? 'the permanent block' : null].filter(Boolean).join(' and ')} of ${u.plan.target} in ${u.plan.scope}`)
+    }
+    if (!input.dryRun) { firewall(app).flushBans(); firewall(app).syncShared() }
+    if (!input.dryRun) console.log('A running server picks the change up within a minute (with SEPARE_FIREWALL_SHARED=sqlite at once; a ban by this command is otherwise read on its next start)')
+    return 0
+  } catch (e) { printError(e); return 1 }
 }

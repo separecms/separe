@@ -1155,6 +1155,24 @@ test('TES-700: client details: the module is on; submissions, activity entries a
   assert.equal(clientDetailsOf(app, 'token', [`api:${formsToken.id}`]).get(`api:${formsToken.id}`)?.country, 'NL')
 })
 
+test('TES-767: the security log: sign-ins with a new device and two-factor, unknown accounts, a lockout, probes, firewall decisions and a ban', async () => {
+  const { summarize, listEvents } = await import('../src/security/report.ts')
+  const { DEMO_BANNED_IP, DEMO_UNKNOWN_ACCOUNTS } = await import('../src/cli/seed/security.ts')
+  const week = { range: '7d', hostNames: 'false' }
+  const s = summarize(app, week, 'sign_ins')
+  assert.ok(s.totals.signIns >= 8 && s.totals.unknownAccounts >= DEMO_UNKNOWN_ACCOUNTS.length && s.totals.lockouts >= 1 && s.totals.failures >= 2, JSON.stringify(s.totals))
+  assert.equal(s.top.ips[0].value, DEMO_BANNED_IP)
+  const signIns = (await listEvents(app, { ...week, pageSize: '200' }, 'sign_ins')).events
+  assert.ok(signIns.some((e) => e.result === 'success' && e.details?.newDevice === true && e.details?.remember === true), 'a new device with Remember me')
+  assert.ok(signIns.some((e) => e.result === 'success' && e.factor === 'totp'), 'two-factor')
+  assert.ok(signIns.some((e) => e.result === 'link_expired'), 'an expired sign-in link')
+  assert.ok(signIns.filter((e) => e.result === 'unknown_account').every((e) => !e.userId && e.account && /@/.test(e.account)), 'unknown accounts: only email addresses')
+  const traffic = (await listEvents(app, { ...week, pageSize: '200' }, 'traffic')).events
+  for (const kind of ['probe', 'firewall', 'denied', 'ban']) assert.ok(traffic.some((e) => e.kind === kind), kind)
+  assert.ok(traffic.some((e) => e.kind === 'probe' && e.path === '/.env'))
+  assert.ok(firewall(app).bans('*').some((b) => b.ip === DEMO_BANNED_IP), 'the sprayer is banned')
+})
+
 test('members and profiles: Mira\'s page has her email, a private phone and emergency contact; the list exports', async () => {
   const http = createHttpApp(app)
   const res = await http.request('http://localhost:4400/v1/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: DEMO_ADMIN.email, password: DEMO_ADMIN.password }) })

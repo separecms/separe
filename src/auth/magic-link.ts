@@ -126,12 +126,15 @@ export function requestMagicLink(app: App, r: LinkRequest): void {
   const now = Date.now()
   const address = addressHash(email), ip = ipHash(r.ip)
   // No await between the checks and the insert: one process cannot interleave two requests here.
+  // TES-767: refused, unknown and inactive requests are in the security log only (a buffer push: no timing difference).
+  const refused = () => app.activity.attempt({ action: 'auth.magic_link_requested', result: 'rate_limited', method: 'magic_link', identifier: email })
   const ipWait = windowWait(app, "kind = 'sign_in' AND ip_hash = ?", [ip], IP_LIMITS, now) // TES-537: confirmation links have their own limits
-  if (ipWait) throw tooMany('from this network', ipWait)
+  if (ipWait) { refused(); throw tooMany('from this network', ipWait) }
   const pairWait = windowWait(app, "kind = 'sign_in' AND address_hash = ? AND ip_hash = ?", [address, ip], PAIR_LIMITS, now)
-  if (pairWait) throw tooMany('for this address from this network', pairWait)
+  if (pairWait) { refused(); throw tooMany('for this address from this network', pairWait) }
   const u = app.admin.userByEmail(email)
   let user = u && u.status === 'active' ? u : null
+  if (!user) app.activity.attempt({ action: 'auth.magic_link_requested', result: !u ? 'unknown_account' : u.status === 'disabled' ? 'account_disabled' : 'account_inactive', method: 'magic_link', identifier: email })
   // The sending cap: past it, nothing is sent unless this browser signed in to the account here before.
   if (user && windowWait(app, "kind = 'sign_in' AND address_hash = ? AND token_hash IS NOT NULL", [address], SEND_LIMITS, now) && !knownDevice(app, r.known, user.id)) user = null
   const ticket = user ? randomSecret(32) : null

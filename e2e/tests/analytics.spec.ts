@@ -89,6 +89,33 @@ test('analytics: the shared table pages on the server and keeps the page in the 
   await expect(page).toHaveURL(/order=asc/)
 })
 
+test('analytics: a request\'s address filters the log, opens in Live traffic and offers a block of its network (TES-767)', async ({ page }) => {
+  await page.goto(studio('/analytics/requests?range=7d&pageSize=25'))
+  const table = page.getByRole('table', { name: 'Requests' })
+  const menu = table.getByTestId('address-menu').first()
+  await expect(menu).toBeVisible()
+  const ip = (await menu.textContent())!.trim()
+  // Show only this address: the ip dimension of the request log, in the URL.
+  await menu.click()
+  await page.getByRole('menuitem', { name: 'Show only this address' }).click()
+  await expect(page).toHaveURL(new RegExp(`ip=${encodeURIComponent(ip).replace(/\./g, '\\.')}`))
+  await expect(table.locator('tbody tr[data-id]').first()).toBeVisible()
+  // The demo keeps addresses truncated, so the menu offers the network; Block… opens the shared dialog with it.
+  await table.getByTestId('address-menu').first().click()
+  await expect(page.getByRole('menuitem', { name: 'Block its network…' })).toBeVisible()
+  await page.getByRole('menuitem', { name: 'Block its network…' }).click()
+  const dialog = page.getByTestId('block-dialog')
+  await expect(dialog).toContainText(`${ip}/`)
+  await expect(dialog.getByTestId('block-preview')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  // Open in Live traffic: the network's last 24 hours there.
+  await table.getByTestId('address-menu').first().click()
+  await page.getByTestId('open-live-traffic').click()
+  await expect(page).toHaveURL(/\/instance\/traffic\?.*ip=/)
+  await expect(page.getByRole('heading', { name: 'Live traffic', level: 1 })).toBeVisible()
+  await expect(page.getByTestId('security-filters')).toContainText(`${ip}/`)
+})
+
 test('analytics: export downloads every row of exactly the view', async ({ page }) => {
   await page.goto(studio('/analytics/requests?range=7d&method=GET&status=2xx'))
   await expect(page.getByRole('table', { name: 'Requests' }).locator('tbody tr[data-id]').first()).toBeVisible()

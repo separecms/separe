@@ -20,6 +20,7 @@ import { analytics } from '../analytics/index.ts' // WS-N
 import { generateDemoHistory } from '../analytics/demo.ts' // WS-N
 import { contentSnapshot } from '../analytics/explore.ts' // 0.32: usage history
 import { generateDemoActivity } from '../activity/demo.ts' // 0.34 (TES-365)
+import { seedSecurityLog } from './seed/security.ts' // TES-767
 import { seedClientDetails } from '../client-details/record.ts' // TES-700
 import { MODULES, moduleEnabled, moduleStates, onlyModules, setInstanceModules, type ModuleName } from '../modules.ts' // 0.17 (WS-C)
 import { defaultAiSettings } from '../ai/settings.ts' // 0.37 (TES-372)
@@ -1225,6 +1226,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   // 0.34 (TES-365): an activity history (Studio editors, an MCP agent, an automation, a plugin, denied attempts, a bulk publish).
   const activityEvents = generateDemoActivity(app, { projectId: project.id, owner: { id: owner.id, email: owner.email }, agent: { id: agentTok.id, label: agentTok.label },
     readToken: { id: read.token.id, label: read.token.label } })
+  // TES-767: a week of the security log (Server admin › Security › Sign-ins and Live traffic) and one ban.
+  const securityEvents = seedSecurityLog(app, { owner: { id: owner.id, email: owner.email }, team: DEMO_TEAM.flatMap((p) => { const u = app.admin.userByEmail(p.email); return u ? [{ id: u.id, email: u.email, key: p.key }] : [] }) })
   // TES-700: the client of the last use of the agent's and the website's tokens (Settings › API › Tokens, Last used).
   const lastUse = new Date(Date.now() - 2 * 3_600_000).toISOString()
   seedClientDetails(app, { kind: 'token', ref: `api:${agentTok.id}`, area: 'security', projectId: project.id, at: lastUse, ip: '198.51.100.24', browser: 'Script', os: null, device: 'script', country: 'DE' })
@@ -1274,7 +1277,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     : `  Media:         drawn pictures; real photos and videos: separe seed --fetch-media\n`
 
   if (!opts.quiet) console.log(`
-Seeded project "${project.name}" (${project.id}) on ${app.database === 'postgres' ? 'Postgres' : 'SQLite'}.${requests ? `\n  Analytics:     ${requests.toLocaleString('en')} synthetic requests over six months, the last 31 days in detail (Analytics)` : ''}${activityEvents ? `\n  Activity:      ${activityEvents} demo events over 30 days (Activity)` : ''}
+Seeded project "${project.name}" (${project.id}) on ${app.database === 'postgres' ? 'Postgres' : 'SQLite'}.${requests ? `\n  Analytics:     ${requests.toLocaleString('en')} synthetic requests over six months, the last 31 days in detail (Analytics)` : ''}${activityEvents ? `\n  Activity:      ${activityEvents} demo events over 30 days (Activity)` : ''}\n  Security:      ${securityEvents} sign-in and traffic events over 7 days and a ban (Security › Sign-ins, Live traffic)
 ${password ? `  Admin login:   ${owner.email} / ${password}\n` : ''}${showcase && ownOrg ? `  Team (cannot sign in): ${DEMO_TEAM.length} demo people and ${DEMO_CLIENT_EDITOR.email}, with a random password\n` : ''}${showcase && !ownOrg ? `  Team (password "demo"): ${DEMO_TEAM.map((p) => `${p.email} (${p.role}${p.disabled ? ', disabled' : ''})`).join(', ')}, ${DEMO_CLIENT_EDITOR.email} (Client editor, an organization role)\n  Invited:       ${DEMO_INVITES.map((i) => `${i.email} (${i.role})`).join(', ')}, not accepted yet\n` : ''}${acmeLine}${password || acmeLine ? `  Local only:    the demo password "${DEMO_ADMIN.password}" is for local demos. Change it before this server is reachable from the internet.\n` : ''}${mediaLine}  Admin UI:      ${app.config.publicUrl}/admin/
   Query (public): ${app.config.publicUrl}/p/${project.id}/v1/data/query/production?query=*[_type=="post"]{title}
   Sites:         main (localhost:3000), blog (blog.localhost:3000) · languages en, de (/de)

@@ -124,7 +124,7 @@ test('every route file that streams server-sent events has its routes in STREAM_
   const dir = join(import.meta.dirname, '../src/server/routes')
   const streaming = readdirSync(dir).filter((f) => f.endsWith('.ts') && /sseStream\(|text\/event-stream/.test(readFileSync(join(dir, f), 'utf8'))).sort()
   // A new streaming route file adds its routes to STREAM_ROUTES (src/mcp/api.ts) and its name here.
-  assert.deepEqual(streaming, ['activity.ts', 'ai-agents.ts', 'analytics-live.ts', 'assistant.ts', 'live.ts'])
+  assert.deepEqual(streaming, ['activity.ts', 'ai-agents.ts', 'analytics-live.ts', 'assistant.ts', 'live.ts', 'security.ts'])
   const keys = Object.keys(STREAM_ROUTES)
   for (const word of ['/data/live/', '/activity/live', '/analytics/live', '/events', '/ai/assistant/']) assert.ok(keys.some((k) => k.includes(word)), word)
 })

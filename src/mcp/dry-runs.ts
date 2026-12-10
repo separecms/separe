@@ -28,6 +28,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'PATCH /v1/instance/client-details',
   'PATCH /v1/instance/email',
   'PATCH /v1/instance/firewall',
+  'PATCH /v1/instance/security/settings',
   'PATCH /v1/instance/search-engines', // TES-765
   'PATCH /v1/instance/sessions',
   'PATCH /v1/instance/sign-in-methods',
@@ -81,7 +82,10 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'POST /v1/instance/ai/instructions',
   'POST /v1/instance/ai/instructions/:id/restore',
   'POST /v1/instance/database/maintenance',
+  'POST /v1/instance/firewall/allow',
+  'POST /v1/instance/firewall/block',
   'POST /v1/instance/firewall/lists',
+  'POST /v1/instance/firewall/unblock',
   'POST /v1/instance/invitations',
   'POST /v1/instance/plugins/:name/install',
   'POST /v1/instance/plugins/:name/uninstall',

@@ -513,13 +513,15 @@ export class Identity {
   // ------------------------------------------------------------------ password reset
   /** Always resolves the same way; whether the account exists is never revealed. */
   requestReset(emailInput: string, ip: string): void {
-    if (!this.limits.forgotIp.take(networkKey(ip)).ok) throw new SepareError(429, 'rate_limited', 'Too many reset requests; try again later')
     const email = String(emailInput ?? '').trim().toLowerCase()
+    // TES-767: what the activity log cannot hold (no account, refused) goes to the security log only.
+    const attempt = (result: 'unknown_account' | 'account_disabled' | 'rate_limited') => this.activity.attempt({ action: 'auth.password.reset_requested', result, method: 'password_reset', identifier: email })
+    if (!this.limits.forgotIp.take(networkKey(ip)).ok) { attempt('rate_limited'); throw new SepareError(429, 'rate_limited', 'Too many reset requests; try again later') }
     if (!isEmail(email)) return
     // Per-address throttle also counts unknown addresses, so the response is identical either way.
-    if (!this.limits.forgotEmail.take(email).ok) return
+    if (!this.limits.forgotEmail.take(email).ok) { attempt('rate_limited'); return }
     const u = this.admin.userByEmail(email)
-    if (!u || u.status === 'disabled') return
+    if (!u || u.status === 'disabled') { attempt(u ? 'account_disabled' : 'unknown_account'); return }
     const ticket = this.store.createTicket(u.id, 'reset', RESET_TTL_MS)
     this.activity.record({ action: 'auth.password.reset_requested', actor: { kind: 'anonymous', id: null, label: null }, target: { type: 'user', id: u.id }, details: { email: u.email } })
     // Fire and forget: response timing must not depend on the mail transport.

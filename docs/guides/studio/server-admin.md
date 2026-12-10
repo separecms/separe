@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # Studio: Server admin
@@ -16,12 +16,12 @@ The tour of the other screens, and the list of these pages, is on [Studio](../st
 - **Organization**: The organization's sections, while the server has one organization ([One organization](../organizations.md#one-organization))
 - **Monitoring**: Activity, Health, Database, Storage, Analytics
 - **Platform**: Site address, Updates, Modules & plugins
-- **Security**: Firewall, Sign-in methods, Sessions, [Tokens](../access-control/tokens.md#instance-tokens), Approvals, Client details
+- **Security**: Sign-ins, Live traffic, Firewall, Sign-in methods, Sessions, [Tokens](../access-control/tokens.md#instance-tokens), Approvals, Client details
 - **Services**: Email, Address search, AI, Backups
 
 How it behaves:
 
-- **Which pages show**: Organizations shows on servers with organizations. The Organization group shows while the server has exactly one organization. Analytics, Firewall, Client details and AI show only while their module is on. A group with no page left is hidden.
+- **Which pages show**: Organizations shows on servers with organizations. The Organization group shows while the server has exactly one organization. Analytics, Live traffic, Firewall, Client details and AI show only while their module is on. A group with no page left is hidden.
 - **Addresses**: every page has its own address, `/admin/instance/<page>`, for example `/admin/instance/firewall`. A page with sub-pages lists them under its entry while it is open, at `/admin/instance/<page>/<sub-page>`.
 - **Collapse**: at the bottom of the sidebar, it shrinks the sidebar to icons. Hover or focus an icon for its name. The Studio remembers the choice in this browser.
 - **Where you are**: the sidebar starts with **Server admin**, *Administration of this server*, and a link back to the current organization (its name with an arrow). Below 1024 px the same line sits above the page.
@@ -70,6 +70,8 @@ The pages:
   - The Studio never upgrades the server itself. The steps run on the host ([Upgrading](../../self-hosting/deployment.md#upgrading)).
 - **Modules & plugins**: one page with two tabs. **Modules**: the optional modules, on or off for the whole instance. **Plugins**: each with its server switch and **Configure**. See [Server admin › Modules & plugins](#server-admin--modules--plugins) below and [Modules](../../self-hosting/modules.md).
 - **Analytics**: with the analytics module. Every request the server answered, across projects ([Instance analytics](../../self-hosting/analytics.md#instance-analytics)).
+- **Sign-ins**: every sign-in attempt on the server, also on addresses that have no account: who, from where, with what, and how it ended. Filters, top addresses and accounts, an event's details, and **Block…** ([Sign-ins and live traffic](../../self-hosting/security.md#sign-ins-and-live-traffic)).
+- **Live traffic**: with the firewall module. Firewall decisions, probes of secret paths, refused requests and bans as they happen; block a client in two clicks, and lift bans under **Bans** ([Live traffic](../../self-hosting/firewall.md#live-traffic)).
 - **Firewall**: with the firewall module. Rules for every request the server receives ([Firewall](../../self-hosting/firewall.md)).
 - **Sign-in methods**: how people sign in, with a password and with sign-in links by email (the magic link). It guards against turning off the last way in ([Sign-in methods](../sign-in-methods.md)).
 - **Sessions**: how long people stay signed in. That is the idle timeout without Remember me, the Remember-me lifetime and the maximum of every session. ([Sessions: Remember me and timeouts](../access-control/accounts.md#sessions-remember-me-and-timeouts)). Under **Confirm it's you**: whether the confirmation dialog offers **Don't ask again**, and for how long ([Don't ask again](../../self-hosting/security.md#dont-ask-again)).
