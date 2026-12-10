@@ -85,7 +85,7 @@ export const isCheckId = (id: string): id is CheckId => Object.hasOwn(CHECKS, id
 // ------------------------------------------------------------------------------------------------ acting on a result
 
 /** A `code` span or a whole hint that is a shell command. */
-const COMMAND = /^(sudo |npx |npm |node |separe(-server)? |git |docker |chmod |chown |mkdir |timedatectl |openssl |cat |ufw |systemctl |CREATE )/
+const COMMAND = /^(sudo |npx |npm |node |separe(-server)? |git |docker |chmod |chown |mkdir |timedatectl |openssl |cat |ufw |systemctl |curl |cd |sqlite3 |pg_dump |CREATE )/
 
 /** The shell commands of a hint: its `code` spans that are commands, or the whole hint when it is one (`chmod 600 .env`). */
 export function commandsOf(hint: string): string[] {
