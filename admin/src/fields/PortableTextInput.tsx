@@ -14,6 +14,7 @@ import { kindOf, memberTypeName, resolveFields, fieldTitle } from '@/lib/schema'
 import { markdownToBlocks, newKey } from '@/lib/pt'
 import { isLive, ptPatches } from '@/lib/realtime/pt-patches' // TES-434
 import { RemoteCarets, useRemoteCarets } from '@/components/realtime/Carets' // TES-434: the others' carets and selections
+import { keyedPath } from '@/lib/realtime/presence-core' // TES-592
 import type { MemberDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -186,7 +187,9 @@ export function PortableTextInput({ field, value, onChange, path, readOnly, vari
   const editingRef = useRef(f.editing)
   editingRef.current = f.editing
   useEffect(() => () => editingRef.current?.(path, false), [path, gen])
-  const carets = useRemoteCarets(path, blocks)
+  // TES-592: carets travel with item keys, so the editor of nested rich text (a toggle's content, a block's text field,
+  // an array item's body) and the same editor in another person's Studio agree on where it is.
+  const carets = useRemoteCarets(keyedPath(f.doc, path))
   const editorBody = (
     <>
       <EventListenerPlugin on={(e) => {
@@ -221,7 +224,7 @@ export function PortableTextInput({ field, value, onChange, path, readOnly, vari
   // selection shows the floating one (the block's kind, formatting, link, comment), "/" and the block handle insert
   // and arrange blocks, and the bar above the body opens writing mode.
   if (rich) return (
-    <div ref={rootRef} onKeyDownCapture={onKeyDownCapture} data-testid={page ? 'pt-page-editor' : 'pt-writing-editor'} className={page ? 'group/body' : undefined}>
+    <div ref={rootRef} onKeyDownCapture={onKeyDownCapture} data-testid={page ? 'pt-page-editor' : 'pt-writing-editor'} data-presence-path={path} className={page ? 'group/body' : undefined}>
       <EditorProvider key={gen} initialConfig={{ schemaDefinition, initialValue: blocks as any, readOnly, keyGenerator: () => newKey() }}>
         <PTLinksProvider config={linkConfig} readOnly={readOnly}>
         <ToggleHeadingsProvider>
@@ -242,7 +245,7 @@ export function PortableTextInput({ field, value, onChange, path, readOnly, vari
   )
 
   return (
-    <div ref={rootRef} onKeyDownCapture={onKeyDownCapture} className={cn('rounded-lg border bg-background shadow-xs focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30', issues.some((i) => i.level === 'error') && 'border-destructive/50')}>
+    <div ref={rootRef} onKeyDownCapture={onKeyDownCapture} data-presence-path={path} className={cn('rounded-lg border bg-background shadow-xs focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30', issues.some((i) => i.level === 'error') && 'border-destructive/50')}>
       <EditorProvider key={gen} initialConfig={{ schemaDefinition, initialValue: blocks as any, readOnly, keyGenerator: () => newKey() }}>
         <PTLinksProvider config={linkConfig} readOnly={readOnly}>
         <ToggleHeadingsProvider>
