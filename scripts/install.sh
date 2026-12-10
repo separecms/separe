@@ -1745,15 +1745,43 @@ dry_names_lines() { # COMPOSE_PROJECT_NAME and SEPARE_IMAGE, when the environmen
   return 0
 }
 
+# TES-750: the folder of this install, for Server admin › Updates: the container cannot see the host's folders, so the
+# upgrade command it shows names the folder only when .env does. A folder with a quote or a line break is left out (the
+# Studio then says <your install folder>).
+install_dir_ok() { [[ "$INSTALL_DIR" != *"'"* && "$INSTALL_DIR" != *$'\n'* && "$INSTALL_DIR" != *$'\r'* ]]; }
+install_dir_line() { printf "SEPARE_INSTALL_DIR='%s'" "$INSTALL_DIR"; }
+install_dir_comment() { printf '%s' "# The folder of this install on the host (Server admin › Updates shows it in the upgrade command; upgrades keep it current)."; }
+# record_install_dir <.env>: on an upgrade, add SEPARE_INSTALL_DIR to a .env without it, or correct it when the install
+# moved. Prints what it did; nothing else in the file changes, and the file keeps its owner and mode.
+record_install_dir() {
+  local env="$1" cur tmp
+  install_dir_ok || return 0
+  cur="$(env_get SEPARE_INSTALL_DIR "$env")"
+  [[ "$cur" != "$INSTALL_DIR" ]] || return 0
+  if [[ $DRY_RUN == 1 ]]; then
+    would "$([[ -n "$cur" ]] && printf 'change' || printf 'add') $(install_dir_line) in .env (Server admin › Updates shows the folder)"
+    return 0
+  fi
+  tmp="$(mktemp "$env.XXXXXX")"
+  if grep -q '^SEPARE_INSTALL_DIR=' "$env"; then
+    SEPARE_LINE="$(install_dir_line)" awk '/^SEPARE_INSTALL_DIR=/ { print ENVIRON["SEPARE_LINE"]; next } { print }' "$env" >"$tmp"
+  else
+    { cat "$env"; [[ -z "$(tail -c 1 "$env")" ]] || echo; echo; install_dir_comment; echo; install_dir_line; echo; } >"$tmp"
+  fi
+  cat "$tmp" >"$env" && rm -f "$tmp"
+  ok "$([[ -n "$cur" ]] && printf 'changed' || printf 'added') SEPARE_INSTALL_DIR in .env"
+}
+
 prepare_env() {
   local env="$INSTALL_DIR/.env" f
   if [[ $EXISTING == 1 ]]; then
     step "Keeping .env"
-    if [[ $DRY_RUN == 1 ]]; then would "keep $env and docker-compose.override.yml (if any)"; step_done; return 0; fi
+    if [[ $DRY_RUN == 1 ]]; then would "keep $env and docker-compose.override.yml (if any)"; record_install_dir "$env"; step_done; return 0; fi
     # Your files carried into the new tree; everything else in $INSTALL_DIR comes from the release.
     for f in .env docker-compose.override.yml docker-compose.override.yaml compose.override.yml compose.override.yaml; do
       if [[ -e "$INSTALL_DIR/$f" ]]; then cp -p "$INSTALL_DIR/$f" "$STAGING/$f" && ok "kept $f"; fi
     done
+    [[ ! -f "$STAGING/.env" ]] || record_install_dir "$STAGING/.env"
     step_done; return 0
   fi
   step "Writing .env"
@@ -1763,6 +1791,7 @@ prepare_env() {
       info "    $LOCAL_MARKER   (the mode, for upgrades, --uninstall and --purge)"
       info "    SEPARE_HOST_PORT=$HOST_PORT"
       info "    SEPARE_INSTALLER=local   (Server admin › Updates shows the upgrade command of this install)"
+      if install_dir_ok; then info "    $(install_dir_line)   (the folder, for that command)"; fi
       dry_names_lines
       info "    SEPARE_SECRET_KEY=<generated>"
       if [[ -n "$PROFILES" ]]; then info "    COMPOSE_PROFILES=$PROFILES   (no tls: no Caddy)"; else info "    (no COMPOSE_PROFILES: no Caddy)"; fi
@@ -1772,6 +1801,7 @@ prepare_env() {
       step_done; return 0
     fi
     info "    SEPARE_SERVER_IPS=\"<this server's IPv4> [<IPv6>]\""
+    if install_dir_ok; then info "    $(install_dir_line)   (the folder, for the upgrade command in Server admin › Updates)"; fi
     if [[ $BEHIND_PROXY == 1 ]]; then
       info "    $PROXY_MARKER   (the mode, for upgrades, --uninstall and --purge)"
       info "    SEPARE_HOST_PORT=$HOST_PORT"
@@ -1802,7 +1832,8 @@ prepare_env() {
     umask 077
     {
       echo "# Written by the Separe installer on $(date -u +%Y-%m-%d). All settings: docs/reference/configuration.md"
-      echo "# The installer never overwrites this file; edit it and run: docker compose up -d"
+      echo "# The installer never overwrites this file (an upgrade only keeps SEPARE_INSTALL_DIR current); edit it and run:"
+      echo "# docker compose up -d"
       echo "# The site address is a setting: change it in the Studio (Server admin › Site address) or with"
       echo "# docker compose exec separe separe-server site-address set <domain>. SEPARE_PUBLIC_URL here would pin it."
       echo
@@ -1810,6 +1841,7 @@ prepare_env() {
         echo "# This server's public addresses (the site address checks compare DNS records with them)."
         echo "SEPARE_SERVER_IPS=\"$SERVER_IPS\""
       fi
+      if install_dir_ok; then [[ -z "$SERVER_IPS" ]] || echo; install_dir_comment; echo; install_dir_line; echo; fi
       if [[ $BEHIND_PROXY == 1 ]]; then
         echo
         echo "# Installed with --behind-proxy: Separe runs no Caddy of its own. The web server of this server holds ports"

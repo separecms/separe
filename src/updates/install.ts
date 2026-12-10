@@ -9,7 +9,7 @@ import { env as vars, processEnvironment, type Config, type Environment } from '
 export type InstallMethod = 'npm' | 'git' | 'docker' | 'unknown'
 export interface InstallInfo {
   method: InstallMethod
-  /** npm: the directory with package.json and node_modules/@separecms/server; git: the checkout. */
+  /** npm: the directory with package.json and node_modules/@separecms/server; git: the checkout; Docker by the install script: SEPARE_INSTALL_DIR (the folder on the host), else null. */
   dir: string | null
   /** The @separecms/server package (or checkout) the running code comes from. */
   packageRoot: string
@@ -31,7 +31,11 @@ export function detectInstall(opts: { packageRoot?: string; exists?: (p: string)
   if (inContainer(exists)) {
     const e = opts.env ?? processEnvironment()
     const local = vars.str('SEPARE_INSTALLER', e) === 'local'
-    return { method: 'docker', dir: null, packageRoot, installer: local || vars.list('SEPARE_SERVER_IPS', e).length > 0, ...(local ? { local } : {}) }
+    const installer = local || vars.list('SEPARE_SERVER_IPS', e).length > 0
+    // TES-750: the container does not see the host's folders; the install script writes its folder into .env.
+    const hostDir = vars.str('SEPARE_INSTALL_DIR', e)?.trim()
+    const dir = installer && hostDir && hostDir.startsWith('/') && !/[\r\n]/.test(hostDir) ? hostDir.replace(/(.)\/+$/, '$1') : null
+    return { method: 'docker', dir, packageRoot, installer, ...(local ? { local } : {}) }
   }
   const marker = `${sep}node_modules${sep}@separecms${sep}server`
   const i = packageRoot.lastIndexOf(marker)
@@ -57,7 +61,7 @@ export function upgradeSteps(install: Pick<InstallInfo, 'method' | 'dir' | 'inst
   const v = version.replace(/^v/, '')
   const cd = install.dir ? [`cd ${shellQuote(install.dir)}`] : []
   // The install script backs up, keeps the previous image and rolls back on a failure (docs/self-hosting/install-script.md#upgrade).
-  // TES-750: the container does not know the folder on the host (--dir may have put it anywhere): a placeholder, never a guess.
+  // TES-750: the container knows the folder on the host only from SEPARE_INSTALL_DIR (--dir may have put it anywhere): else a placeholder, never a guess.
   if (install.method === 'docker' && install.local) return [`curl -fsSL https://separe.dev/install.sh | bash -s -- --version v${v}`, `cd ${install.dir ? shellQuote(install.dir) : '<your install folder>'} && docker compose exec separe separe-server doctor`]
   // TES-742: a server install's folder is unknown too (--dir moves it from /opt/separe).
   if (install.method === 'docker' && install.installer) return [`curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --version v${v}`, `cd ${install.dir ? shellQuote(install.dir) : '<your install folder>'} && sudo docker compose exec separe separe-server doctor`]

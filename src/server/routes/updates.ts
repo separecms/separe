@@ -4,21 +4,22 @@
 import type { Http, Helpers } from './shared.ts'
 import type { App } from '../context.ts'
 import { checkForUpdates, type UpdateCheck } from '../../updates/check.ts'
-import { detectInstall, upgradeSteps, type InstallMethod } from '../../updates/install.ts'
+import { detectInstall, upgradeSteps, type InstallInfo, type InstallMethod } from '../../updates/install.ts'
 
 interface UpdatesView extends UpdateCheck {
   /**
-   * `dir`: the npm install or the checkout (null in Docker: the container does not know the folder on the host).
+   * `dir`: the npm install or the checkout; in Docker the folder on the host when the install script wrote it into .env
+   * (SEPARE_INSTALL_DIR, TES-750), else null: the container does not know it.
    * `installer`: TES-745, the install script installed it, on a server or on a computer (null: another way).
    * `steps`: the commands to upgrade to the latest release, empty while no newer release exists.
    */
   install: { method: InstallMethod; dir: string | null; installer: 'server' | 'local' | null; steps: string[] }
 }
 
-/** The check plus how to upgrade this installation (the target is the latest version, or the running one). */
-async function updatesView(app: App, opts: { refresh?: boolean } = {}): Promise<UpdatesView> {
+/** The check plus how to upgrade this installation (the target is the latest version, or the running one). `install`: tests. */
+export async function updatesView(app: App, opts: { refresh?: boolean; install?: InstallInfo } = {}): Promise<UpdatesView> {
   const check = await checkForUpdates({ dataDir: app.config.dataDir, refresh: opts.refresh })
-  const install = detectInstall()
+  const install = opts.install ?? detectInstall()
   const installer = install.local ? 'local' : install.installer ? 'server' : null
   return { ...check, install: { method: install.method, dir: install.dir, installer, steps: check.updateAvailable ? upgradeSteps(install, check.latest!, app.config) : [] } }
 }

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # HTTP API: operations
@@ -146,7 +146,7 @@ Agents reach both routes with [`call_api`](../mcp-tools/call-api.md#call_api-and
   - `status: "off"` means `SEPARE_UPDATE_CHECK=0`.
   - `notes` counts the entries under **Security**, **Changed** and **Removed** of that release; `highlights` are up to five one-line entries, security fixes first.
   - `install.steps` are the shell commands that upgrade this installation to `latest`. The server never runs them. The list is empty while no newer release exists.
-  - `install.dir` is the npm install or the git checkout. It is `null` in Docker: the container does not know the folder on the host.
+  - `install.dir` is the npm install or the git checkout. In Docker it is the folder on the host from `SEPARE_INSTALL_DIR`, which the [install script](../../self-hosting/install-script.md#upgrade) writes into `.env`. Without it, `install.dir` is `null` and the steps say `cd <your install folder>`: the container does not know the folder.
   - `install.installer` is `server` or `local` for an install by the [install script](../../self-hosting/install-script.md#upgrade), by `SEPARE_SERVER_IPS` or `SEPARE_INSTALLER=local` in `.env`; `null` for any other install.
   - `401` without a session. `403 forbidden` for users who are not instance admins.
 

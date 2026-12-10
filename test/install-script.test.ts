@@ -6,7 +6,7 @@
 // checked on a test server and on a computer: docs/self-hosting/install-script.md.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
@@ -128,6 +128,54 @@ test('argument errors exit 2 with a message', () => {
     assert.equal(j.exitCode, 1)
     assert.equal(j.error, 'Run the installer as root.')
   }
+})
+
+test('TES-750: the install folder in .env: a new install writes it, an upgrade adds or corrects it, a quote leaves it out', () => {
+  // The dry runs name the line.
+  const fresh = join(tmp, 'folder-fresh')
+  const r = dryRun('--domain', 'cms.example.com', '--source', root, '--dir', fresh)
+  assert.equal(r.code, 0, r.out)
+  assert.ok(r.out.includes(`SEPARE_INSTALL_DIR='${fresh}'`), r.out)
+  const old = join(tmp, 'folder-upgrade')
+  mkdirSync(old, { recursive: true })
+  const oldEnv = 'COMPOSE_PROFILES=tls\nSEPARE_SERVER_IPS="203.0.113.7"\n'
+  writeFileSync(join(old, '.env'), oldEnv)
+  writeFileSync(join(old, 'package.json'), `{\n  "version": "${version}"\n}\n`)
+  const up = dryRun('--source', root, '--dir', old)
+  assert.equal(up.code, 0, up.out)
+  assert.ok(up.out.includes(`would add SEPARE_INSTALL_DIR='${old}' in .env`), up.out)
+  assert.equal(readFileSync(join(old, '.env'), 'utf8'), oldEnv, 'a dry run changes nothing')
+
+  // The functions themselves, on files (the installer's functions without its last line, main).
+  const lib = join(tmp, 'folder-lib.sh')
+  writeFileSync(lib, readFileSync(script, 'utf8').trimEnd().split('\n').slice(0, -1).join('\n') + '\n')
+  const drive = (code: string, ...args: string[]) => {
+    const x = spawnSync('bash', ['-c', `source "$1"; init_settings; init_colors; LOG_FILE=/dev/null; shift; ${code}`, 'driver', lib, ...args], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' }, timeout: 60_000 })
+    assert.equal(x.status, 0, x.stdout + x.stderr)
+    return x.stdout + x.stderr
+  }
+  // An upgrade of an install without the line: added at the end; nothing else changes, the mode stays 600.
+  const env = join(tmp, 'folder.env')
+  writeFileSync(env, 'COMPOSE_PROFILES=tls\nSEPARE_SECRET_KEY=abc', { mode: 0o600 })
+  assert.match(drive('INSTALL_DIR="$1"; DRY_RUN=0; record_install_dir "$2"', '/srv/my separe', env), /added SEPARE_INSTALL_DIR in \.env/)
+  const added = readFileSync(env, 'utf8')
+  assert.ok(added.startsWith('COMPOSE_PROFILES=tls\nSEPARE_SECRET_KEY=abc\n\n# The folder of this install'), added)
+  assert.ok(added.endsWith("\nSEPARE_INSTALL_DIR='/srv/my separe'\n"), added)
+  assert.equal(statSync(env).mode & 0o777, 0o600)
+  // The same folder again: untouched. A moved install: the line is corrected in place.
+  assert.equal(drive('INSTALL_DIR="$1"; DRY_RUN=0; record_install_dir "$2"', '/srv/my separe', env).includes('SEPARE_INSTALL_DIR'), false)
+  assert.equal(readFileSync(env, 'utf8'), added)
+  assert.match(drive('INSTALL_DIR="$1"; DRY_RUN=0; record_install_dir "$2"', '/opt/separe', env), /changed SEPARE_INSTALL_DIR in \.env/)
+  assert.equal(readFileSync(env, 'utf8'), added.replace("'/srv/my separe'", "'/opt/separe'"))
+  // A folder with a quote cannot be written as a value Compose reads back: left out.
+  drive('INSTALL_DIR="$1"; DRY_RUN=0; record_install_dir "$2"', "/srv/it's", env)
+  assert.equal(readFileSync(env, 'utf8'), added.replace("'/srv/my separe'", "'/opt/separe'"))
+
+  // A new install writes it into the .env it makes.
+  const staging = mkdtempSync(join(tmp, 'folder-new-'))
+  drive('INSTALL_DIR="$1"; STAGING="$2"; DRY_RUN=0; EXISTING=0; LOCAL=0; SERVER_IPS="203.0.113.7"; PROFILES=tls; prepare_env', '/opt/separe', staging)
+  const written = readFileSync(join(staging, '.env'), 'utf8')
+  assert.match(written, /^SEPARE_SERVER_IPS="203\.0\.113\.7"\n\n# The folder of this install on the host[^\n]*\nSEPARE_INSTALL_DIR='\/opt\/separe'\n/m)
 })
 
 test('dry run with a domain: the reachability round-trip, the .env without SEPARE_PUBLIC_URL, nothing written', () => {
@@ -831,7 +879,7 @@ test('on a Mac with Docker Desktop and no flags: this computer, ~/separe, the ne
   assert.match(r.out, /Separe listens on 127\.0\.0\.1:4401 \(4400 is in use\)/)
   assert.match(r.out, /outbound HTTPS: GitHub and the Docker registry are checked when it runs/)
   assert.ok(r.out.includes(`Install Separe v${version} in ${home}/separe on this computer: http://localhost:4401`), r.out)
-  for (const line of ['# separe-install: local', 'SEPARE_HOST_PORT=4401', 'SEPARE_INSTALLER=local', 'SEPARE_SECRET_KEY=<generated>', '(no COMPOSE_PROFILES: no Caddy)', 'SEPARE_TRUSTED_PROXIES=   (empty: no proxy in front of Separe)'])
+  for (const line of ['# separe-install: local', 'SEPARE_HOST_PORT=4401', 'SEPARE_INSTALLER=local', `SEPARE_INSTALL_DIR='${home}/separe'`, 'SEPARE_SECRET_KEY=<generated>', '(no COMPOSE_PROFILES: no Caddy)', 'SEPARE_TRUSTED_PROXIES=   (empty: no proxy in front of Separe)'])
     assert.ok(r.out.includes(line), line)
   assert.match(r.out, /\[1\/5\] Getting Separe/)
   assert.match(r.out, /would store the site address http:\/\/localhost:4401 in the database/)
