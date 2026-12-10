@@ -15,7 +15,7 @@
 //   PUT|DELETE      /v1/auth/ai/instructions/:id                     (writes: a signed-in person; delete: also their agent credentials)
 //   POST            /v1/auth/ai/instructions/:id/accept|reject       accept: a signed-in person only
 // HTTP-4 (0.121): one factory serves the four levels (below).
-//   POST            /v1/projects/:pid/ai/prompt/preview              { surface, agent?, dataset?, documentId?, asUser? } (admin)
+//   POST            /v1/projects/:pid/ai/prompt/preview              { surface, agent?, dataset?, documentId?, location?, asUser? } (admin)
 //
 // The agents, their runs and the kill switches: ./ai-agents.ts (TES-551 M2).
 //

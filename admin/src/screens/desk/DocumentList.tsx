@@ -56,6 +56,7 @@ import { UnsavedBar, Warnings } from '@/screens/pages/ViewNotices'
 import { useListWhere } from '@/screens/pages/listWhere'
 import { presetOf, sortPresets, type SortPreset } from '@/screens/pages/model'
 import { BulkBar, useBulkSelection } from '@/components/bulk/BulkActions' // TES-533
+import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 
 /** WS-J: a structure-driven list (desk pane): filter, several types, ordering, initial values for "+ New", pane-relative links. */
 export interface DeskListPane { title: string; icon?: string; spec: DocumentListSpec; types: TypeDef[]; hrefFor: (id: string) => string; backHref?: string; /** C14: opens the list full width (desktop). */ expandHref?: string }
@@ -188,6 +189,12 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
   const iconOf = (name: string) => (listTypes.length > 1 ? typeIcon(typeOf(name)) : Icon)
   // TES-533: select documents to act on them (publish, Trash, a release, a field, an AI instruction) or export them (TT).
   const sel = useBulkSelection(ids)
+  // TES-776: the assistant knows the list: its types, search, filters, sort and the selected documents. With a document
+  // open beside it, the editor names the screen and the list adds its params.
+  useAssistantLocation({ ...(selected ? {} : { screen: 'content', label: `Content › ${listTitle}` }), selection: sel.selecting ? sel.ordered : undefined, params: {
+    type: listTypes.length === 1 ? listTypes[0].name : listTypes.map((t) => t.name), search: debounced.trim(), sort: viewsMode ? viewSort : fixedSort,
+    language: i18n && langFilter !== 'all' ? langFilter : undefined, visibility: visFilter !== 'all' ? visFilter : undefined, listFilters: viewsMode && s.draft?.filter.length ? s.draft.filter.length : undefined,
+  } })
   const exportPicked = () => openItemsExport(sel.ordered, { label: `${sel.ordered.length} document${sel.ordered.length === 1 ? '' : 's'}`, documents: true })
   const selectingProps = sel.selecting ? { picked: sel.picked, toggle: sel.toggle, stop: sel.stop, selectAll: sel.selectAll, clear: () => sel.setPicked(new Set()) } : undefined
   const onSort = (id: string) => {

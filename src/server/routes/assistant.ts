@@ -1,7 +1,8 @@
 // 0.37 (A1, TES-373): the AI assistant (Studio side panel) and its conversations.
 //
 //   GET    /p/:pid/:ver/ai/assistant/status                    can the caller use it here (name, reason, canPropose, limits)
-//   POST   /p/:pid/:ver/ai/assistant/:dataset                  one turn, streamed as SSE (conversation, context, text, tool, proposal, call, done, error); { continueAfter } continues after a decided call
+//   POST   /p/:pid/:ver/ai/assistant/:dataset                  one turn, streamed as SSE (conversation, context, text, tool, proposal, call, done, error); { continueAfter } continues after a decided call;
+//                                                               { location } says where the person is in the Studio (TES-776)
 //   POST   /p/:pid/:ver/ai/assistant/:dataset/proposals/:id/apply|discard   a proposal of the caller's conversation
 //   POST   /p/:pid/:ver/ai/assistant/:dataset/proposals/:id/request         send a schema change to Tasks (TES-456)
 //   POST   /p/:pid/:ver/ai/assistant/:dataset/calls/:id/run|cancel          a held tool call of the caller's conversation (2026-11-24)
@@ -18,6 +19,7 @@ import { can } from '../../auth/permissions.ts'
 import { SepareError, unauthorized } from '../../lib/errors.ts'
 import { assistant, assistantStatus, MAX_STEPS, MAX_MESSAGE_CHARS, type AssistantEvent } from '../../ai/assistant/service.ts'
 import { CONVERSATION_SORTS, type Conversation } from '../../ai/assistant/store.ts'
+import { parseLocation } from '../../ai/assistant/location.ts'
 import { readPaging, pageInfo, refuseOffsetPaging } from '../../lib/paging.ts' // TES-539
 import { builtinAgent } from '../../ai/agents.ts' // TES-551
 import { checkApiVersion, type Env, type Http, type Helpers } from './shared.ts'
@@ -129,14 +131,15 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     const a = projectAccess(c)
     const ctx = ctxOf(c, a, c.req.param('dataset'))
     const b = await h.body(c).catch(() => null)
-    if (!b || typeof b !== 'object') throw new SepareError(400, 'bad_request', 'Send a JSON body { message, conversationId?, documentId? }')
+    if (!b || typeof b !== 'object') throw new SepareError(400, 'bad_request', 'Send a JSON body { message, conversationId?, documentId?, location? }')
     if (b.conversationId !== undefined && b.conversationId !== null && typeof b.conversationId !== 'string') throw new SepareError(400, 'bad_request', 'conversationId must be a string')
     if (b.documentId !== undefined && b.documentId !== null && typeof b.documentId !== 'string') throw new SepareError(400, 'bad_request', 'documentId must be a string')
     if (b.continueAfter !== undefined && b.continueAfter !== null && typeof b.continueAfter !== 'string') throw new SepareError(400, 'bad_request', 'continueAfter must be a call id')
+    const location = parseLocation(b.location) // TES-776: 400 invalid_location for a wrong shape, unknown keys or over a cap
     const abort = new AbortController()
     const onAbort = () => abort.abort()
     c.req.raw.signal?.addEventListener('abort', onAbort)
-    const it = svc.turn({ ctx, conversationId: b.conversationId ?? null, message: typeof b.message === 'string' ? b.message : '', documentId: b.documentId ?? null, continueAfter: typeof b.continueAfter === 'string' ? b.continueAfter : null, signal: abort.signal, requestId: c.get('requestId') ?? null })[Symbol.asyncIterator]()
+    const it = svc.turn({ ctx, conversationId: b.conversationId ?? null, message: typeof b.message === 'string' ? b.message : '', documentId: b.documentId ?? null, location, continueAfter: typeof b.continueAfter === 'string' ? b.continueAfter : null, signal: abort.signal, requestId: c.get('requestId') ?? null })[Symbol.asyncIterator]()
     // The checks (access, AI gate, rate limit, conversation) run before the first event: their errors are plain JSON.
     const first = await it.next()
     const stream = new ReadableStream<Uint8Array>({

@@ -5,6 +5,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { api, ApiError } from './api'
 import type { LlmTestResult } from './ai'
+import type { AssistantLocation } from './assistant-location'
 
 // ------------------------------------------------------------------------------------------------ settings
 /** 0.38 (TES-383): one model of a project's own set: a connection of Server admin › AI and any model it serves. */
@@ -148,6 +149,8 @@ export interface ConversationMessage {
   callIds: string[]; model: string | null; error: { code: string; message: string; hint?: string } | null; createdAt: string
   /** 0.43 (TES-378): the turn summarized or dropped the oldest turns to fit the context budget. */
   context?: { kind: 'summarized' | 'dropped' | 'cleared'; turns: number; throughSeq?: number; error?: string; cleared?: number } | null
+  /** TES-776: where the person was in the Studio when they asked (their messages), with the open document. */
+  location?: (AssistantLocation & { documentId?: string }) | null
 }
 export interface ConversationDetail { conversation: ConversationRow; readOnly: boolean; messages: ConversationMessage[] }
 export interface ConversationFilters { project?: string; user?: string; model?: string; from?: string; to?: string; q?: string }

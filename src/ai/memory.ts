@@ -17,7 +17,7 @@ import type { Access } from '../auth/permissions.ts'
 import { can, personOf, principalKey } from '../auth/permissions.ts'
 import { SepareError } from '../lib/errors.ts'
 import { nowIso } from '../lib/ids.ts'
-import { isObj } from '../lib/json.ts'
+import { isObj, parseJsonColumn } from '../lib/json.ts'
 import { stmt } from '../store/sqlite/db.ts'
 import { getAgent } from './agents.ts'
 import { ACTIVATIONS, MAX_TITLE, isExpired, slugOf, type Instruction, type ProposalInfo, type Surface } from './instructions/model.ts'
@@ -293,7 +293,9 @@ export function accountAiData(app: App, userId: string) {
     .map((r) => ({ projectId: r.project_id, target: r.target, rating: r.rating, comment: r.comment ?? null, createdAt: r.created_at, updatedAt: r.updated_at }))
   const threads = (stmt(db, 'SELECT id, project_id, dataset, title, created_at, updated_at FROM ai_threads WHERE user_id = ? ORDER BY created_at').all(userId) as Record<string, unknown>[]).map((t) => ({
     id: t.id, projectId: t.project_id, dataset: t.dataset, title: t.title, createdAt: t.created_at, updatedAt: t.updated_at,
-    messages: (stmt(db, 'SELECT role, content, created_at FROM ai_messages WHERE conversation_id = ? ORDER BY seq').all(String(t.id)) as Record<string, unknown>[]).map((m) => ({ role: m.role, content: m.content, createdAt: m.created_at })),
+    // TES-776: where the person asked each question, when the Studio sent it.
+    messages: (stmt(db, 'SELECT role, content, location, created_at FROM ai_messages WHERE conversation_id = ? ORDER BY seq').all(String(t.id)) as Record<string, unknown>[])
+      .map((m) => ({ role: m.role, content: m.content, ...(m.location ? { location: parseJsonColumn(m.location, null) } : {}), createdAt: m.created_at })),
   }))
   // The project instructions this person proposed (through the assistant, or an agent credential of theirs).
   const proposed = proposalsBy(app, userId).map(({ i }) => ({ id: i.id, projectId: i.projectId, level: i.level, slug: i.slug, title: i.title, body: i.body, status: i.status, proposedAt: i.proposal?.at ?? null, reason: i.proposal?.reason ?? null }))

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api, ApiError, getCsrf, studioHeaders } from './api'
 import { sseFrames } from './sse'
 import { create } from '@/components/app/store'
+import type { AssistantLocation } from './assistant-location'
 import { useOptionalProject } from './project'
 
 export interface AssistantStatus {
@@ -141,7 +142,7 @@ export const assistantApi = (pid: string) => ({
 })
 
 /** Sends one message and calls `onEvent` for each streamed event. Resolves when the stream ends. */
-export async function streamTurn(pid: string, ds: string, body: { message: string; conversationId?: string | null; documentId?: string | null; /** 2026-11-24: continue after this decided call */ continueAfter?: string }, onEvent: (e: AssistantEvent) => void, signal?: AbortSignal): Promise<void> {
+export async function streamTurn(pid: string, ds: string, body: { message: string; conversationId?: string | null; documentId?: string | null; /** TES-776: where the person is */ location?: AssistantLocation; /** 2026-11-24: continue after this decided call */ continueAfter?: string }, onEvent: (e: AssistantEvent) => void, signal?: AbortSignal): Promise<void> {
   const path = `${base(pid)}/${encodeURIComponent(ds)}`
   let res: Response
   try {

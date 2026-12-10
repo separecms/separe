@@ -9,6 +9,8 @@
 // and shows the stored outcome instead of an error.
 // 2026-11-24 (assistant tools): a change other than a document edit (here create_release) waits as a card; Run makes it
 // once with the person's access, Cancel never; the card shows the outcome (desktop and 375 px, keyboard for Cancel).
+// TES-776: every message carries where the person is: asked on Trash, the request to the model has the Trash location and
+// "No document is open"; asked in the editor, it has the editor's location and the document; the transcript keeps both.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import { existsSync, readFileSync } from 'node:fs'
@@ -35,6 +37,8 @@ function mockReply(body: any): unknown[] {
   const lastUser = body.messages.map((m: any) => m.role).lastIndexOf('user')
   // After Run or Cancel the Studio continues the conversation with a message from Separe: answer with the outcome.
   if (String(body.messages[lastUser]?.content ?? '').startsWith('[Separe] The person')) return [chunk({ content: 'All set: I went on after your click.' }, 'stop'), usage]
+  // TES-776: "What is on this screen?" is answered from the location in the context block.
+  if (String(body.messages[lastUser]?.content ?? '').endsWith('What is on this screen?')) return [chunk({ content: 'You are on that screen.' }, 'stop'), usage]
   const release = /Create a release called (\w[\w ]*)/.exec(String(body.messages[lastUser]?.content ?? ''))
   if (release) {
     if (!body.messages.slice(lastUser).some((m: any) => m.role === 'tool')) {
@@ -269,6 +273,80 @@ test('assistant: a change waits as a card; Run makes it once, Cancel never', asy
     if (mobile) await noOverflow(page)
   } finally {
     await api.dispose()
+    await context.close()
+  }
+})
+
+test('assistant: each message carries where the person is, the screen or the open document (TES-776)', async ({ browser }, info) => {
+  const mobile = info.project.name === 'mobile'
+  const { context, page } = await signedIn(browser, mobile ? { width: 375, height: 812 } : { width: 1440, height: 900 }, mobile)
+  const newest = () => { const m = (requests.at(-1).messages as { role: string; content: string }[]); return { user: m.filter((x) => x.role === 'user').at(-1)!.content, system: m[0].role === 'system' ? m[0].content : '' } }
+  const ask = async (panel: import('@playwright/test').Locator) => {
+    const before = requests.length
+    await panel.getByTestId('assistant-input').fill('What is on this screen?')
+    await panel.getByTestId('assistant-input').press('Enter')
+    await expect(panel.getByTestId('assistant-answer').last()).toContainText('You are on that screen.')
+    expect(requests.length).toBeGreaterThan(before)
+  }
+  try {
+    // Trash: the chip names the screen and the dataset; the request has the Trash location and no document.
+    await page.goto(`/admin/p/${PID}/production/trash`)
+    await expect(page.getByTestId('trash-page')).toBeVisible()
+    await page.locator(ASSISTANT_OPEN).click()
+    const panel = page.getByTestId('assistant-panel')
+    await expect(panel).toBeVisible()
+    await panel.getByTestId('assistant-new').click()
+    const chip = panel.getByTestId('assistant-context-chip')
+    await expect(chip).toHaveAttribute('data-kind', 'screen')
+    await expect(chip).toHaveAttribute('data-screen', 'trash')
+    await expect(chip).toContainText('Trash · production')
+    if (mobile) await noOverflow(page)
+    await ask(panel)
+    let sent = newest()
+    expect(sent.user).toContain('<separe_data source="location">')
+    expect(sent.user).toContain('Screen: Trash (trash)')
+    expect(sent.user).toMatch(/Path: \/p\/[^/]+\/production\/trash/)
+    expect(sent.user).toContain('dataset=production')
+    expect(sent.user).toContain('No document is open.')
+    expect(sent.user).not.toContain('<separe_data source="document:')
+    expect(sent.system).not.toContain('<separe_data source="location">')
+
+    // The editor (the same conversation): the chip shows the document; the request has the editor's location and the document.
+    await page.goto(`/admin/p/${PID}/production/content/post/${DOC}`)
+    await expect(page.getByTestId('editor-footer')).toBeVisible()
+    await expect(panel).toBeVisible()
+    await expect(chip).toHaveAttribute('data-kind', 'document')
+    await expect(chip).toContainText('Welcome')
+    await ask(panel)
+    sent = newest()
+    expect(sent.user).toContain('Screen: Post editor (editor)')
+    expect(sent.user).toContain(`<separe_data source="document:${DOC}">`)
+    expect(sent.user).not.toContain('No document is open.')
+    expect(sent.user.split('<separe_data source="location">')).toHaveLength(2) // the newest location only
+    if (mobile) await noOverflow(page)
+
+    // Removed: the next message goes without either.
+    await chip.getByRole('button').click()
+    await expect(chip).toHaveCount(0)
+    await ask(panel)
+    sent = newest()
+    expect(sent.user).not.toContain('<separe_data source="location">')
+    expect(sent.user).not.toContain(`<separe_data source="document:${DOC}">`)
+
+    // Stored with each question: the API and the transcript (Settings › AI › Activity) show where it was asked.
+    const api = await request.newContext({ baseURL: url, extraHTTPHeaders: { cookie: auth.cookie, 'x-csrf-token': auth.csrf } })
+    const conv = (await (await api.get(`/p/${PID}/v1/ai/assistant/conversations`)).json()).conversations[0]
+    const msgs = (await (await api.get(`/p/${PID}/v1/ai/assistant/conversations/${conv.id}`)).json()).messages as { role: string; location: { screen: { id: string }; documentId?: string } | null }[]
+    expect(msgs.filter((m) => m.role === 'user').map((m) => m.location?.screen.id ?? null)).toEqual(['trash', 'editor', null])
+    expect(msgs.filter((m) => m.role === 'user')[1].location?.documentId).toBe(DOC)
+    await api.dispose()
+    await page.goto(`/admin/p/${PID}/production/settings/ai/activity/${conv.id}?show=conversations`)
+    const where = page.getByTestId('ai-transcript-location')
+    await expect(where).toHaveCount(2)
+    await expect(where.first()).toContainText('Asked on Trash · production')
+    await expect(where.nth(1)).toContainText(`${DOC} open`)
+    if (mobile) await noOverflow(page)
+  } finally {
     await context.close()
   }
 })

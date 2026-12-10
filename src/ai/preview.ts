@@ -8,6 +8,7 @@ import { SepareError } from '../lib/errors.ts'
 import { projectAiSettings } from './access.ts'
 import { getAgent, builtinAgent, type AgentProfile } from './agents.ts'
 import { assistant } from './assistant/service.ts'
+import { parseLocation } from './assistant/location.ts'
 import { compile, mcpInstructions, systemText, type CompiledPrompt } from './compiler.ts'
 import { actionPlatform, classifyPlatform, translationPlatform } from './platform.ts'
 import { SURFACES, type Surface } from './instructions/model.ts'
@@ -18,7 +19,7 @@ import { agentRunPrompt, credentialMissing } from './runtime/runner.ts'
 import { agentRunTools } from '../mcp/server.ts'
 import type { Dataset, Project } from '../store/types.ts'
 
-export interface PreviewInput { surface?: unknown; agent?: unknown; dataset?: unknown; documentId?: unknown; asUser?: unknown }
+export interface PreviewInput { surface?: unknown; agent?: unknown; dataset?: unknown; documentId?: unknown; asUser?: unknown; /** TES-776: assistant: where the person is */ location?: unknown }
 
 const bad = (message: string, hint: string) => new SepareError(400, 'bad_request', message, { hint })
 
@@ -53,7 +54,7 @@ function previewOf(app: App, access: Access, input: PreviewInput) {
   const locale = project.settings.i18n.defaultLanguage
   if (surface === 'assistant') {
     if (agent && agent.kind !== 'assistant') throw bad(`${agent.slug} is not the assistant`, 'The assistant surface previews the assistant agent')
-    const p = assistant(app).prompt(ctx, projectAiSettings(app, project.id), typeof input.documentId === 'string' && input.documentId ? input.documentId : null)
+    const p = assistant(app).prompt(ctx, projectAiSettings(app, project.id), { documentId: typeof input.documentId === 'string' && input.documentId ? input.documentId : null, location: parseLocation(input.location) })
     compiled = as === access ? p.compiled : privateUser(p.compiled)
     tools = compiled.tools
   } else if (surface === 'mcp') {

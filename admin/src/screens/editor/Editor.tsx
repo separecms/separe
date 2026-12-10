@@ -69,6 +69,7 @@ import { SharePreviewDialog } from '@/components/preview-links/PreviewLinks' // 
 import { templatesFor } from '@/lib/templates'
 import { AgentAssistProvider, AgentDocMenu } from '@/components/agent/AgentAssist' // WS-D ✨ assist
 import { useAssistantDocument } from '@/components/assistant/AssistantHost' // 0.37 (TES-373)
+import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 import { browserZone, formatInZone, invalidateReleases, releaseKeys, releasesApi, usePerspective, useReleases } from '@/lib/releases' // TES-010
 import { DocumentScheduleDialog, ReleasePicker, ScheduleChip, VersionBanner, useDocReleases } from '@/components/releases/EditorReleases' // TES-010
 import { onLiveChange, onLiveEvent, type LiveChange } from '@/lib/live' // TES-008
@@ -733,6 +734,9 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   // 0.37 (TES-373): the AI assistant panel sees the open document (context chip) and reloads it after an applied proposal.
   useAssistantDocument(doc && info && !versionMode ? { id, type: typeDef.name, typeTitle: typeDef.title ?? typeDef.name, title: docTitle(typeDef, doc, effLocale),
     flush: autosave.flush, reload: async () => { invalidateLists(); await reload() } } : null)
+  // TES-776: the editor is the screen while it is open (the list beside it keeps its params); the document goes as above.
+  useAssistantLocation({ screen: 'editor', label: `${typeDef.title ?? typeDef.name} editor`, params: { type: typeDef.name, locale: effLocale,
+    release: relEntry?.release.id, history: historyOpen || undefined } })
   if (infoQ.error && !(versionMode && (infoQ.error as any)?.status === 404)) { // TES-010: a document that exists only in a release
     const notFound = (infoQ.error as any)?.status === 404
     if (notFound && typeDef.singleton) return (

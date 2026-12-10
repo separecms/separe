@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # Instructions and saved AI actions
@@ -227,12 +227,25 @@ Every model call in Separe gets its prompt from one compiler. The system prompt 
 What changes with each message goes into the newest message instead, as a block that starts with `[Separe] Context for this message`:
 
 - the auto instructions that match the task, and the ones a saved action names;
+- where the person is in the Studio (the assistant), marked as data ([Where you are](ai-assistant.md#where-you-are));
 - the open document, marked as data;
 - today's date in the project's time zone.
 
 The stable parts come first, so providers can cache them ([Prompt caching](ai/models.md#prompt-caching)). Text admins wrote is not marked as data. Content from documents and tools always is.
 
 Single-shot surfaces (AI actions, saved actions, automation steps, translation and plugins) send the parts and the task's instructions together as one system prompt.
+
+### Separe's rules
+
+Separe's rules are part of the code, above every instruction level: nobody edits them, and nothing below them overrides them. For the assistant they also set how answers read:
+
+- Lead with the answer, in a few sentences or a short list.
+- No preamble, no repeating the question, no emoji.
+- Longer only when the person asks for detail, or for a written piece such as an article or a translation.
+- Ids and technical names only when they help the next step.
+- In the language the person writes in.
+
+An instruction can ask for more: the assistant's persona, a project instruction such as "Explain each step", or [your preferences](#your-preferences). The preview shows the rules as the `platform` part ([Preview the prompt](#preview-the-prompt)).
 
 ## Budget and limits
 
