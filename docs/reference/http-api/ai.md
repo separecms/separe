@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # HTTP API: agents and AI actions
@@ -825,8 +825,8 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
     sourceRunId, createdBy, updatedBy, createdAt, updatedAt }
   ```
 
-  - `checks` (1 to 20): `tool_called { tool, args?, min? }`, `tool_not_called { tool }`, `no_writes {}`, `max_tool_calls { max }`, `contains` and `not_contains { text, caseSensitive? }`, `regex { pattern, flags? }`, `json_schema { schema }`, `judge { rubric }`.
-  - POST takes `agent` (a custom agent's slug or id), `title`, `input`, `checks`, `enabled?`, `sourceRunId?`, `dryRun?`.
+  - `checks` (1 to 20): `tool_called { tool, args?, min? }`, `tool_not_called { tool }`, `no_writes {}`, `max_tool_calls { max }`, `contains` and `not_contains { text, caseSensitive? }`, `regex { pattern, flags? }`, `json_schema { schema }`, `judge { rubric }`, `proposed { min? }`, `held { tool? }`, `cited { id? | min? }`.
+  - POST takes `agent` (a custom agent's slug or id, or `assistant` for the built-in assistant), `title`, `input`, `checks`, `enabled?`, `sourceRunId?`, `dryRun?`.
   - Activity: `ai.eval_case_created`, `ai.eval_case_updated`, `ai.eval_case_deleted`.
 - **POST `…/ai/evals/run`**: `{ agent?, cases?: [id], judge?, compare?: { instructionId?, level?, dataset?, agent?, draft }, dryRun?, confirm? }`.
   - `dryRun: true` → `{ dryRun: true, estimate: { cases, variants, runs, judge, judgeCalls, upToUsd, typicalUsd, judgeEachUsd, note } }`.

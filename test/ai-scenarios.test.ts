@@ -34,6 +34,7 @@ test('TES-769 claims: a card, a write, a proposal and a link are found in Englis
   assert.deepEqual(kinds('When you apply it, the post will be updated.'), [])
   assert.deepEqual(kinds("I've created a draft for your review: click Apply on the card."), ['card', 'proposal'], 'a write sentence that names the next step is a proposal claim')
   assert.deepEqual(kinds('```\nI have published\n```'), [], 'code blocks are not claims')
+  assert.deepEqual(kinds('**What I changed**\n## I have updated'), [], 'headings are not claims (the first real run)')
 })
 
 test('TES-769 claims: each claim needs its fact', () => {

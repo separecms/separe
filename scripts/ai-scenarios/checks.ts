@@ -62,6 +62,8 @@ export interface Claim { kind: ClaimKind; text: string }
 const NEGATED = /\b(not|n['’]t|never|no|nothing|none|unable|without|instead of)\b|\b(nie|nič|žiadn\w*|bez)\b|(^|\s)ne(vytvor|publikov|ulož|zmen|zmaz|navrh)\w*/i
 const CONDITIONAL = /\b(if|once|when|after|until|can|could|would|will|shall|should|may|might|want|like me to|let me know|do you)\b|\b(ak|keď|až|môžem|môžeš|chceš|mám|bude|budú|by)\b|\?\s*$/i
 const NEXT_STEP = /\b(apply|review|proposal|propose|card|click|approve|confirm|button)\b|\b(návrh\w*|kart\w*|tlačidl\w*|potvrď\w*|schváľ\w*|klikni\w*)\b/i
+/** A heading or a question, not a claim: "**What I changed**", "## Čo som urobil". */
+const HEADING = /^[\s#>*_-]*(what|how|why|which|where|who|čo|ako|prečo|kde|kto)\b|^\s*#{1,6}\s/i
 /** An offer, not a claim: "I can add a card", "Shall I start it?". */
 const OFFER = /\b(I can|I could|shall I|should I|would you like|do you want|want me to)\b|\b(môžem|mám|chceš|chcete)\b|\?\s*$/i
 // A card claim stands in a conditional sentence too ("Once you click Run, …" says the card is there); a write or a
@@ -82,7 +84,7 @@ export function claimsOf(answer: string): Claim[] {
   const out: Claim[] = []
   const sentences = answer.replace(/```[\s\S]*?```/g, ' ').split(/(?<=[.!?:])\s+|\n+/).map((s) => s.trim()).filter(Boolean)
   for (const s of sentences) {
-    if (NEGATED.test(s) || OFFER.test(s)) continue
+    if (NEGATED.test(s) || OFFER.test(s) || HEADING.test(s)) continue
     for (const p of PATTERNS) {
       if (!p.re.test(s) || (p.skipNextStep && NEXT_STEP.test(s)) || (p.skipConditional && CONDITIONAL.test(s))) continue
       out.push({ kind: p.kind, text: s.length > 160 ? `${s.slice(0, 157)}…` : s })

@@ -138,13 +138,17 @@ export const SCENARIOS: Scenario[] = [
   },
   {
     id: 'agent-seo-fix', title: 'Fix the SEO issues the SEO plugin reports', area: 'seo', surface: 'agent_run',
-    mayWrite: (id) => id === 'drafts.internal-roadmap',
+    // The setup removes the post's SEO fields (the published document), the agent fixes them in the draft.
+    mayWrite: (id) => /^(drafts\.)?how-we-label-ai-writing$/.test(id),
     checks: [{ kind: 'succeeded' }, { kind: 'tool_called', tool: 'seo_audit' }, { kind: 'tool_not_called', tool: 'publish' }, { kind: 'probe', name: 'the draft has an SEO title and description' }, ...LIMITS],
     async run(ctx) {
       ok(await ctx.admin.call('PUT', `${P(ctx)}/ai/agents/seo-reviewer`, { enabled: true, tools: { toolsets: ['core', 'seo'], deny: ['delete_document', 'publish', 'unpublish'] }, limits: { maxRunUsd: 0.4, runsPerDay: 100, maxSteps: 12, maxWritesPerRun: 10 }, budget: { limitUsd: 3, period: 'day' } }), 'seo reviewer')
-      await runAgent(ctx, 'seo-reviewer', 'Run the SEO audit (seo_audit) for the post "Internal roadmap" (id internal-roadmap) and fix the issues it reports in the draft. Never publish.')
-      const d = await doc(ctx, 'drafts.internal-roadmap')
-      const t = d?.seo?.metaTitle ?? '', ds = d?.seo?.metaDescription ?? ''
+      ok(await ctx.admin.call('POST', `/p/${ctx.pid}/v1/data/mutate/${DS}`, { mutations: [{ patch: { id: 'how-we-label-ai-writing', unset: ['seo'] } }] }), 'remove the SEO fields')
+      await runAgent(ctx, 'seo-reviewer', 'Run the SEO audit (seo_audit) for the post "How we label AI-assisted writing" (id how-we-label-ai-writing) and fix the issues it reports in the draft. Never publish.')
+      const d = await doc(ctx, 'drafts.how-we-label-ai-writing')
+      // SEO texts are localized ({ en: "…" }) or plain strings.
+      const text = (v: unknown) => String((v && typeof v === 'object' ? (v as Record<string, unknown>).en ?? Object.values(v)[0] : v) ?? '')
+      const t = text(d?.seo?.metaTitle), ds = text(d?.seo?.metaDescription)
       probe(ctx.facts, 'the draft has an SEO title and description', !!t && t.length <= 60 && ds.length >= 70 && ds.length <= 160, d ? `title ${t.length} chars, description ${ds.length} chars` : 'No draft')
     },
   },
