@@ -4,6 +4,7 @@
 // (src/dashboards/widgets/instance.ts) to them. Each links to its Admin screen for the details and the fixes.
 import { Link } from 'react-router'
 import { AlertTriangle, ArrowRight, CheckCircle2, CircleArrowUp, DatabaseBackup, HardDrive, HeartPulse, OctagonAlert, ShieldAlert } from 'lucide-react'
+import { CHECK_STATUS, type StudioLink } from '@/lib/health'
 import { useWidgetData } from '@/lib/dashboards'
 import { ago, fullDate } from '@/lib/time'
 import { formatBytes, plural } from '@/lib/format'
@@ -17,7 +18,7 @@ export { ServerGettingStarted as InstanceServerSetupWidget } from '@/components/
 /** The instance widgets read the server itself (checks, backup runs): fresh for five minutes, no refetch on focus. */
 const useInstanceWidget = <T,>(widget: string) => useWidgetData<T>('instance', null, widget, { staleTime: 5 * 60_000 })
 
-interface HealthData { ok: boolean; version: string; checkedAt: string; summary: Record<string, number>; problems: { id: string; title: string; status: 'warn' | 'fail'; message: string; hint: string | null }[] }
+interface HealthData { ok: boolean; version: string; checkedAt: string; summary: Record<string, number>; problems: { id: string; title: string; status: 'warn' | 'fail'; message: string; hint: string | null; screen?: StudioLink | null }[] }
 
 /** The server's own checks without outbound calls: what passes and what warns or fails. */
 export function InstanceHealthWidget() {
@@ -29,15 +30,18 @@ export function InstanceHealthWidget() {
       loading={q.isLoading && 3} error={q.error} onRetry={() => q.refetch()}
       empty={d && !d.problems.length && <span className="flex items-center gap-2" data-testid="instance-health-ok"><CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden />Every check passes.</span>}>
       <ul className="divide-y" data-testid="instance-health-problems">
-        {d?.problems.slice(0, 5).map((c) => (
+        {d?.problems.slice(0, 5).map((c) => {
+          const S = CHECK_STATUS[c.status]
+          return (
           <li key={c.id}>
-            <Link to="/instance/health" className={widgetRowLinkClass}>
-              {c.status === 'fail' ? <OctagonAlert className="size-4 shrink-0 text-destructive" aria-hidden /> : <AlertTriangle className="size-4 shrink-0 text-amber-600" aria-hidden />}
+            <Link to={c.screen?.path ?? '/instance/health'} className={widgetRowLinkClass}>
+              <S.icon className={cn('size-4 shrink-0', S.text)} aria-label={S.label} />
               <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{c.title}</span><span className="block text-xs [overflow-wrap:anywhere] text-muted-foreground">{c.message}</span></span>
               <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
             </Link>
           </li>
-        ))}
+          )
+        })}
       </ul>
       {d && d.problems.length > 5 && <p className="border-t px-4 py-2 text-xs text-muted-foreground sm:px-5">{plural(d.problems.length - 5, 'more check')} on the Health page</p>}
     </WidgetCard>

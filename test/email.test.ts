@@ -262,7 +262,7 @@ test('TES-298: delivery status from the project settings and the email log: chec
   assert.match(it.detail, /The Postmark settings are incomplete: postmark\.serverToken missing/)
   const d1 = await doctor()
   assert.equal(d1.status, 'warn')
-  assert.match(d1.message, /1 of \d+ project\(s\) cannot send: .*Postmark settings are incomplete/)
+  assert.match(d1.message, /1 of \d+ projects? cannot send email\. .*Postmark settings are incomplete/)
   // Configured, nothing sent yet: done. Analytics alerts describe the project's email, not the instance transport.
   await put({ provider: 'resend', from: 'Acme <hello@acme.test>', resend: { apiKey: 're_key_abcdefghijklmnop' } })
   it = await item()
@@ -283,7 +283,7 @@ test('TES-298: delivery status from the project settings and the email log: chec
   assert.deepEqual([view.ready, view.status.mode], [true, 'failing'])
   for (const d of [await doctor(), await cliDoctor()]) {
     assert.equal(d.status, 'warn', JSON.stringify(d))
-    assert.match(d.message, /cannot send: .*the last email failed: .*Invalid `from` field/)
+    assert.match(d.message, /cannot send email\. .*the last email failed: .*Invalid `from` field/)
     assert.equal((d.details as { projects: { id: string; mode: string }[] }).projects.find((x) => x.id === pid)!.mode, 'failing')
   }
   // Suppressed messages and account mail do not count; the next accepted email clears the failure.

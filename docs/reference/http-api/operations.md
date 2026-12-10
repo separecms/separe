@@ -92,9 +92,14 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - **GET `/v1/instance/doctor`**: no secrets. MCP: `get_instance_status { part: "health" }` (with `offline=1`).
 
   ```text
-  { ok, version, mode, where: "server", generatedAt, summary: { ok, warn, fail, skip },
-    checks: [{ id, title, status: "ok" | "warn" | "fail" | "skip", message, hint?, details?, ms? }] }
+  { ok, version, where: "server", generatedAt, summary: { ok, warn, fail, skip },
+    areas: [{ id, title }],
+    checks: [{ id, title, area, status: "ok" | "warn" | "fail" | "skip", message, hint?, why?, docs?,
+               screen?: { label, path }, links?: [{ label, path, note? }], call?: { label, method, path },
+               commands?: [<command>], details?, ms? }] }
   ```
+
+  - Each field of a check is explained in [The report](../../self-hosting/install-and-configure.md#the-report).
 
   - `?offline=1` skips outbound calls: SMTP and API key checks, the public URL, the time server and the S3 round trip.
   - `?only=database,email` runs some checks. Unknown ones are `400 unknown_check`.
@@ -177,8 +182,9 @@ The file moves that wait after a failure, and a retry now. Guide: [When a file m
   - `stillPublic: true`: a file of a document that became private is, or may be, still reachable at its public URL.
   - `error`: the last error of the storage.
 - **POST `/v1/instance/file-moves/retry`**: body `{ ids?: [<job id>], dryRun?: boolean }`. Without `ids`, every waiting move.
-  - `dryRun: true` answers `{ dryRun: true, retried: 0, done: 0, wouldRetry: [<job>] }` and changes nothing.
-  - A real call starts each move's retry schedule again, tries it at once and answers within about 20 seconds: `{ dryRun: false, retried, done, remaining: [<job>], hint? }`. `remaining` holds the moves that failed again (with `error`) or are still running.
+  - `dryRun: true` answers `{ dryRun: true, retried: 0, done: 0, message, status: "ok", wouldRetry: [<job>] }` and changes nothing.
+  - A real call starts each move's retry schedule again, tries it at once and answers within about 20 seconds: `{ dryRun: false, retried, done, message, status, remaining: [<job>], hint? }`. `remaining` holds the moves that failed again (with `error`) or are still running.
+  - `message` says what happened in one sentence, such as "1 file move finished"; `status` is `ok`, or `warn` while moves still wait. It is the `call` of the `file_moves` check.
   - Safe to repeat: a finished move is not done twice.
   - Recorded in the activity log as `visibility.files_retried`.
   - Errors: `404 file_move_not_found` (an id that is not waiting), `400 bad_request`, `403 forbidden` (also for an `ops` instance token).

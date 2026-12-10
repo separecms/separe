@@ -38,6 +38,13 @@ export function registerFileMoves(http: Http, app: App, h: Helpers) {
       })
     }
     const failing = r.remaining.some((j) => j.attempts > 0)
-    return c.json({ dryRun: r.dryRun, retried: r.retried, done: r.done, ...(r.dryRun ? { wouldRetry: r.jobs } : { remaining: r.remaining }), ...(failing ? { hint: FILE_MOVES_HINT } : {}) })
+    // 2026-12-10: `message` and `status`, the answer of a check's `call` (Server admin › Health shows them).
+    const moves = (n: number) => `${n} file move${n === 1 ? '' : 's'}`
+    const left = r.dryRun ? 0 : r.remaining.length
+    const message = r.dryRun ? (r.jobs.length ? `${moves(r.jobs.length)} would be retried` : 'No file moves are waiting')
+      : !r.retried ? 'No file moves are waiting'
+      : !left ? `${moves(r.done)} finished`
+      : `${moves(left)} ${left === 1 ? 'is' : 'are'} still waiting${r.remaining.find((j) => j.error)?.error ? `: ${r.remaining.find((j) => j.error)!.error}` : '. Run the checks again in a moment'}`
+    return c.json({ dryRun: r.dryRun, retried: r.retried, done: r.done, message, status: left ? 'warn' : 'ok', ...(r.dryRun ? { wouldRetry: r.jobs } : { remaining: r.remaining }), ...(failing ? { hint: FILE_MOVES_HINT } : {}) })
   })
 }
