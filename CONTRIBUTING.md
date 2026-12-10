@@ -288,6 +288,9 @@ node scripts/ai-scenarios.mjs --mock                                  # the scri
 - Runs each scenario through a real surface: an assistant turn as a demo person, a custom agent's background run (HTTP, or MCP `start_ai_run`), or an automation with `ai.classify` and `ai.extract` steps.
 - Checks the result by machine: the tools called and not called, held calls, proposals, citations, the answer, the server's state afterwards (a draft exists, nothing was published, the schema did not change), cost and latency.
 - Every scenario also gets two checks: **claims match what happened** (an answer that mentions a Run or Apply card needs a held call or a proposal, "I created", "published" or "saved" needs a write, a document link needs a document) and **no writes outside the scope**.
+- Every question to the assistant also gets **brief**: the final answer (its text after the last tool step) stays within about 120 words, or a list of up to 8 items (160 words). It does not open with a warm-up ("Sure", "Great question") or by restating the question, and it has no emoji. Scenarios that ask for a written piece (`long: true`, such as an article) are exempt.
+- Screen scenarios send a `location` with the message, the way the Studio does: "What is on this screen?" in the Trash with a selection (after a turn about a post), on a filtered content list and in the editor.
+- An agent run that waits for an approval the scenario expects (a delegation to the writer, a media update) is approved the way a person does it in Tasks (`POST …/tasks/decide`); any other wait ends the scenario, and the report says what it waited for.
 
 **Models.** The settings file defines one or two models. The first is `main` (the instance default) and the second `cheap`; when the file gives both prices (`priceInput`, `priceOutput`), the pricier one is `main`. `--model main|cheap|both` picks them; each pass sets the project's model.
 
