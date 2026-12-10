@@ -5,6 +5,8 @@
 // (test/activity-summaries.test.ts also scans the sources). A family whose events read alike shares one pattern
 // (family()); modules that word their own sentence (comments, discussions, notes, releases) pass `summary` and these
 // are what an event without one reads.
+import { utcMinute } from '../lib/time-zone.ts'
+
 type D = Record<string, any>
 /** A sentence from the event's details and its target's label (else its id; '' when it has neither). */
 export type Sentence = (d: D, label: string, target: { type?: string | null; id?: string | null; label?: string | null }) => string
@@ -350,7 +352,7 @@ const SUMMARIES = {
   // TES-561: preview links. The target's label is the shared document's or release's title; the link's own label
   // ("for whom") is in the details. The secret of the link is never part of an event.
   ...family('preview_link', {
-    created: (d, l) => `Shared a preview link of ${previewTarget(d, l)}${str(d.expiresAt) ? `, valid until ${d.expiresAt}` : ''}`,
+    created: (d, l) => `Shared a preview link of ${previewTarget(d, l)}${str(d.expiresAt) ? `, valid until ${utcMinute(str(d.expiresAt)!)}` : ''}`,
     updated: (d, l) => `Changed a preview link of ${previewTarget(d, l)}`,
     revoked: (d, l) => (d.reason === 'target_deleted' ? `Revoked the preview links of ${previewTarget(d, l)} (it was deleted)` : `Revoked a preview link of ${previewTarget(d, l)}`),
     settings_updated: () => 'Changed the preview link settings',

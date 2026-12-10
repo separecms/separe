@@ -13,6 +13,7 @@ import { compareVersions, changeKind, normalizeVersion, isNewer } from '../src/l
 import { parseChangelog, parseNotesBody, summarizeNotes, entryTitle, notesSpan } from '../src/updates/notes.ts'
 import { checkForUpdates, resetUpdateCache, viewOf, parsePackument, DEFAULT_UPDATE_SOURCE } from '../src/updates/check.ts'
 import { detectInstall, upgradeSteps } from '../src/updates/install.ts'
+import { updatesView } from '../src/server/routes/updates.ts'
 import { planUpgrade, npmInstallCommand, upgradeCli } from '../src/cli/upgrade.ts'
 import { inProcess, withEnv } from './cli-helpers.ts'
 import { loadConfig } from '../src/config.ts'
@@ -225,6 +226,23 @@ describe('install detection', () => {
     assert.equal(upgradeSteps({ ...local, dir: '/home/me/my separe' }, '0.31.0', cfg)[1], "cd '/home/me/my separe' && docker compose exec separe separe-server doctor")
     assert.ok(upgradeSteps({ method: 'git', dir: '/s' }, '0.31.0', { dataDir: '/d', databaseUrl: 'postgres://x' }).some((s) => s.startsWith('pg_dump')))
   })
+
+  test('TES-750: SEPARE_INSTALL_DIR, written by the install script, names the folder on the host', () => {
+    const docker = (env: Record<string, string>) => detectInstall({ packageRoot: '/app/node_modules/@separecms/server', exists: (p) => p === '/.dockerenv', env })
+    const cfg = { dataDir: '/data' }
+    const local = docker({ SEPARE_INSTALLER: 'local', SEPARE_INSTALL_DIR: '/Users/me/my separe/' })
+    assert.equal(local.dir, '/Users/me/my separe', 'a trailing slash goes')
+    assert.equal(upgradeSteps(local, '0.31.0', cfg)[1], "cd '/Users/me/my separe' && docker compose exec separe separe-server doctor")
+    const server = docker({ SEPARE_SERVER_IPS: '203.0.113.5', SEPARE_INSTALL_DIR: '/srv/separe' })
+    assert.deepEqual(upgradeSteps(server, '0.31.0', cfg), ['curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --version v0.31.0', 'cd /srv/separe && sudo docker compose exec separe separe-server doctor'])
+    // Unset, empty, relative or not an install of the script: no folder, the placeholder stays.
+    for (const env of [{ SEPARE_INSTALLER: 'local' }, { SEPARE_INSTALLER: 'local', SEPARE_INSTALL_DIR: '' }, { SEPARE_INSTALLER: 'local', SEPARE_INSTALL_DIR: 'separe' }, { SEPARE_INSTALL_DIR: '/srv/separe' }] as Record<string, string>[]) {
+      assert.equal(docker(env).dir, null, JSON.stringify(env))
+    }
+    assert.match(upgradeSteps(docker({ SEPARE_INSTALLER: 'local' }), '0.31.0', cfg)[1], /^cd <your install folder> && /)
+    // Outside a container the variable means nothing: the running code knows its folder.
+    assert.equal(detectInstall({ packageRoot: '/opt/x/node_modules/@separecms/server', exists: () => false, env: { SEPARE_INSTALL_DIR: '/elsewhere' } }).dir, '/opt/x')
+  })
 })
 
 // ------------------------------------------------------------------------------------------------ HTTP + MCP
@@ -269,6 +287,14 @@ describe('GET /v1/instance/updates and get_instance_status { part: "updates" }',
     assert.ok(['git', 'npm', 'docker', 'unknown'].includes(r.json.install.method))
     assert.ok(r.json.install.steps.length > 0)
     assert.equal(r.json.install.installer, null, 'TES-745: not an install of the script (a checkout outside a container)')
+    // TES-750: the answer of an install by the script carries the folder from SEPARE_INSTALL_DIR, and the steps use it.
+    const container = (env: Record<string, string>) => detectInstall({ packageRoot: '/app/node_modules/@separecms/server', exists: (p) => p === '/.dockerenv', env })
+    const known = (await updatesView(app, { install: container({ SEPARE_INSTALLER: 'local', SEPARE_INSTALL_DIR: '/Users/me/separe' }) })).install
+    assert.deepEqual([known.method, known.dir, known.installer], ['docker', '/Users/me/separe', 'local'])
+    assert.equal(known.steps[1], 'cd /Users/me/separe && docker compose exec separe separe-server doctor')
+    const unknown = (await updatesView(app, { install: container({ SEPARE_SERVER_IPS: '203.0.113.5' }) })).install
+    assert.deepEqual([unknown.dir, unknown.installer], [null, 'server'])
+    assert.equal(unknown.steps[1], 'cd <your install folder> && sudo docker compose exec separe separe-server doctor')
     const limited = await call('GET', '/v1/instance/updates?refresh=1')
     assert.equal(limited.status, 429)
     assert.equal(limited.json.error.code, 'rate_limited')

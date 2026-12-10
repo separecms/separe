@@ -69,6 +69,9 @@ export const CLI_COMMANDS: CliCommand[] = [
       ['separe media warm --document <id> | --assets <ids> | --all [--dataset <name>] [--dry-run] [--wait]', 'make the image sizes websites ask for before the first visitor (token with assets:write)'],
       ['separe media upload <file> [<file> …] [--alt <text>] [--title <text>] [--folder <path>] [--json]', 'upload files to the media library and print their asset ids (token with assets:write)'],
     ] } },
+  { name: 'preview-links', subcommands: ['list', 'create', 'extend', 'revoke'], help: [ // TES-561 (sdk/cli/preview-links.ts)
+    ['separe preview-links list|create|extend|revoke', 'links that show a draft or a release to someone without an account (the preview_links module; remote: --url --project --token, or local)'],
+  ], client: { help: [['separe preview-links list|create|extend|revoke', 'links that show a draft or a release to someone without an account (token with preview:share)']] } },
   { name: 'embeds', subcommands: ['refresh'], help: [['separe embeds refresh --project <id> [--older-than-days 30] [--dry-run]', 're-resolve stale embed previews (cron)']] }, // WS-G (TES-179)
   { name: 'typegen', help: [['separe typegen --project <id> [--url http://cms --token t] | --schema schema.json [--out types.ts] [--queries "src/**/*.ts"]', 'TypeScript types; flags default to SEPARE_PROJECT_ID, SEPARE_URL, SEPARE_READ_TOKEN']],
     client: { help: [['separe typegen [--url <server> --project <id>] [--out types.ts] [--queries "src/**/*.ts"]', 'TypeScript types of the schema deployed on the server (SEPARE_URL, SEPARE_PROJECT_ID, or separe.config.ts)']] } },
@@ -141,7 +144,7 @@ export const CLI_COMMANDS: CliCommand[] = [
 const OTHER_NAMES: Record<string, string> = {
   start: 'serve', server: 'serve', run: 'serve', dev: 'serve', setup: 'init', install: 'init', create: 'init', update: 'upgrade', check: 'doctor', status: 'doctor',
   user: 'users create', export: 'dataset export', import: 'dataset import',
-  promote: 'dataset promote', datasets: 'dataset list', snapshot: 'backup create', snapshots: 'backup list', backups: 'backup list',
+  promote: 'dataset promote', datasets: 'dataset list', preview: 'preview-links list', share: 'preview-links create', snapshot: 'backup create', snapshots: 'backup list', backups: 'backup list',
   targets: 'backup targets', schedule: 'backup schedule', migrations: 'database migrations',
   deploy: 'schema deploy', validate: 'documents validate', query: 'documents query', types: 'typegen', signin: 'login', signout: 'logout', auth: 'sign-in list', 'magic-link': 'sign-in list', // TES-537
 }

@@ -39,6 +39,19 @@ export function parseArgs<T extends ParseConfig>(config: T): ReturnType<typeof n
   }
 }
 
+/**
+ * TES-561: the one check for flags that only some subcommands take, before anything is called. `flags` maps each such
+ * flag to the subcommands that take it; a flag given to another subcommand is a CliError (`bad_flag`) whose hint names
+ * the subcommands that take it, or `hints[flag]` when that says more.
+ */
+export function refuseFlags(values: Record<string, unknown>, command: string, sub: string, flags: Record<string, readonly string[]>, hints: Record<string, string> = {}): void {
+  for (const [flag, subs] of Object.entries(flags)) {
+    const given = values[flag]
+    if (given === undefined || given === false || subs.includes(sub)) continue
+    throw new CliError(`separe ${command} ${sub} does not take --${flag}`, { code: 'bad_flag', hint: hints[flag] ?? `--${flag} is for ${subs.map((s) => `${command} ${s}`).join(', ')}; separe ${command} --help lists the flags` })
+  }
+}
+
 /** A non-empty string flag value, else undefined (parseArgs with `strict: false` can hand over booleans). */
 export const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined)
 

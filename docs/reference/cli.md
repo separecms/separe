@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # CLI reference
@@ -30,7 +30,7 @@ npx separe-server <command>   # the server's own commands
 ## Pages
 
 - [CLI: setting up and running a server](cli/server.md): `init`, `doctor`, `site-address`, `modules`, `sign-in`, `upgrade`, `serve`, `seed`, `users`, `tokens`, `cors` and `project`.
-- [CLI: content, schema and types](cli/content.md): `media`, `embeds`, `search`, `typegen`, `documents`, `api`, `schema` and `plugins`, `routes`, `firewall`, `automations` and `i18n`.
+- [CLI: content, schema and types](cli/content.md): `media`, `preview-links`, `embeds`, `search`, `typegen`, `documents`, `api`, `schema` and `plugins`, `routes`, `firewall`, `automations` and `i18n`.
 - [CLI: datasets, backups and the database](cli/data.md): `dataset`, `backup`, `migration`, `database` and `storage`.
 - [CLI: login, agent skills and MCP](cli/login-and-agents.md): `skills`, `login`, `logout` and `whoami`, `mcp configure` and `help`.
 
@@ -185,6 +185,7 @@ After [`separe login`](cli/login-and-agents.md#login), `SEPARE_TOKEN` can stay o
 | [`tokens list`, `tokens revoke`](cli/server.md#instance-tokens) | List or revoke instance tokens (`--instance`). | – |
 | [`cors list\|add\|remove`](cli/server.md#cors) | The browser origins allowed to call the API. | Yes |
 | [`project create\|list\|settings`](cli/server.md#project) | Create a project and list the projects; project settings as code. | `settings` |
+| [`preview-links list\|create\|extend\|revoke`](cli/content.md#preview-links) | Links that show a draft or a release to someone without an account. | Yes |
 | [`embeds refresh`](cli/content.md#embeds) | Re-resolve stale embed previews (for cron). | – |
 | [`media warm\|upload`](cli/content.md#media) | Make the image sizes websites ask for before the first visitor; upload files and print their asset ids. | Yes |
 | [`search reindex\|status`](cli/content.md#search) | Rebuild the full-text search index; show the index of each dataset. | – |
@@ -275,7 +276,7 @@ When a flag is missing, every command looks for its server, project and token in
 
 Which commands use the order:
 
-- **All five steps**: `schema`, `plugins list`, `typegen`, `routes pull`, `firewall pull`, `doctor` (remote checks), `automations`, `api`, `i18n`, `cors`, `documents` (all but `validate`) and `media`.
+- **All five steps**: `schema`, `plugins list`, `typegen`, `routes pull`, `firewall pull`, `doctor` (remote checks), `automations`, `api`, `i18n`, `cors`, `documents` (all but `validate`), `media` and `preview-links`.
 - **Remote only with `--url` and `--project`**: `dataset`, `backup` and `migration`. They never take the server from the config or `SEPARE_URL`, so a server's own environment cannot send a maintenance command to another server. The token comes from `--token`, `SEPARE_TOKEN` or the stored login.
 
 ### Errors

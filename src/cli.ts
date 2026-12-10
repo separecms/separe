@@ -168,6 +168,7 @@ switch (cmd) {
   case 'i18n': process.exit(await (await import('./cli/i18n.ts')).i18nCli(rest)) // WS-I 0.15: separe i18n extract
   case 'cors': process.exit(await (await import('../sdk/cli/cors.ts')).corsCli(rest)) // 0.17
   case 'media': process.exit(await (await import('../sdk/cli/media.ts')).mediaCli(rest)) // TES-707
+  case 'preview-links': process.exit(await (await import('../sdk/cli/preview-links.ts')).previewLinksCli(rest)) // TES-561
   case 'project': { // TES-535: settings as code (the client's part); TES-698: create and list on the server
     const sub = rest.find((a) => !a.startsWith('-'))
     if (sub === 'settings') process.exit(await (await import('../sdk/cli/project.ts')).projectCli(rest))
