@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # The demo project
@@ -141,28 +141,29 @@ The Demo site is the showcase of every feature. The checklist, with where to loo
 
 The Next.js example in the repository, [`examples/next-site`](../../examples/next-site), is the website of the Demo site. It shows every website feature of Separe on the seed's content, and it follows the seed: when the demo changes, the website changes with it. It looks like [separe.dev](https://separe.dev): the Cobalt Room brand, the Funnel and DM Mono fonts, light and dark (the switch in the header).
 
-**Preview needs it.** The Studio's **Preview** and **Presentation** show this website at `http://localhost:3000`. Until it runs there, Preview says that the website is not running. The npm packages do not contain the example: it is in the Separe repository.
+**Preview needs it.** The Studio's **Preview** and **Presentation** show this website at `http://localhost:3000`. Until it runs there, Preview says that the website is not running and shows the command below. The npm packages do not contain the example: it is in the Separe repository.
 
-Run it next to the demo:
+Set it up and start it with one command. The seed prints it with your project id:
 
-1. In the Separe checkout, build the client package the example installs, then seed and start the server with the demo config:
+```bash
+npx separe example --url http://localhost:4400 --project <id> --token <admin token>
+```
 
-   ```bash
-   node scripts/pack.mjs
-   export SEPARE_CONFIG=plugins/separe.config.mjs
-   npm run seed
-   npm start
-   ```
+It does five things:
 
-2. In a second terminal, in `examples/next-site`, install and start the website. Put the project id and the tokens from the seed output into `.env.local`.
+1. Downloads `examples/next-site` of the server's release from GitHub into `./separe-demo-website`.
+2. Pins `separe` in its `package.json` to the server's version.
+3. Creates the website's three tokens in the project: a read token, a browser token for live preview and a write-only forms token.
+4. Writes `.env.local` (mode 600; the tokens are not printed).
+5. Runs `npm install` and `npm run dev`.
 
-   ```bash
-   npm install
-   cp .env.example .env.local
-   npm run dev
-   ```
+Creating tokens needs a project admin. Pass an admin token with `--token`. Where the server is installed, leave `--token` out: the command uses this machine's data as the instance admin. Without an admin, pass the three tokens with `--read-token`, `--browser-token` and `--forms-token`. To see the plan first, add `--dry-run`. All the flags: [`separe example`](../reference/cli/server.md#example).
 
 The website is at `http://localhost:3000`, and the Journal at `http://blog.localhost:3000`.
+
+> **The Studio on https elsewhere.** Preview runs in your browser, so a Studio on another computer can show a website on `localhost:3000` of yours. A Studio on `https://` loads it in a frame: the browser can block the draft-mode cookie of a site that is not on https ([Visual editing: troubleshooting](../guides/visual-editing.md#troubleshooting)). The command checks that the server allows `http://localhost:3000` (CORS) and adds it when it can.
+
+**From a checkout of the repository.** To work on the example itself, run it from `examples/next-site` against a local demo. Build this checkout's client with `node scripts/pack.mjs`, seed and start the server with `SEPARE_CONFIG=plugins/separe.config.mjs`, copy `.env.example` to `.env.local` with the seed's project id and tokens, then run `npm install` and `npm run dev:local` ([the example's README](../../examples/next-site/README.md#in-the-separe-checkout)).
 
 Open `http://localhost:3000/demo`. It lists every feature with a link to where it appears on the site and to its Studio screen. In short:
 

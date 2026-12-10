@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # Visual editing
@@ -144,6 +144,8 @@ Each result carries:
 - the called `url`, never the token or the secret;
 - the site's `httpStatus`;
 - `response`, the first 200 characters of its answer.
+
+In the demo project, the result also has `demoWebsite.command`: the command that sets up and starts the demo's website ([The demo project](../getting-started/demo.md#the-website)). Preview shows it when the website on your computer is not running.
 
 The check needs `content:read`. Roles and tokens limited to some document types get `403 preview_not_allowed`, because a draft-mode token is signed for the call. The check changes nothing in Separe.
 

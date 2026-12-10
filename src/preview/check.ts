@@ -8,6 +8,7 @@ import { SepareError } from '../lib/errors.ts'
 import { limitsTypes } from '../auth/permissions.ts'
 import { guardedFetch, allowPrivateNetwork } from '../lib/outbound.ts'
 import { fillPreviewUrl, previewTargetConfigs, signPreviewToken } from './preview.ts'
+import { exampleCommand, hasDemoContentModel } from '../../sdk/cli/demo-website.ts' // TES-780
 
 export type PreviewCheckStatus = 'ok' | 'invalid_secret' | 'not_found' | 'method_not_allowed' | 'site_error' | 'unreachable' | 'blocked' | 'no_preview_url' | 'no_secret'
 
@@ -28,17 +29,18 @@ export interface PreviewCheck {
 }
 
 const DOCS = 'docs/guides/visual-editing.md#check-the-preview-connection'
+const DEMO_DOCS = 'docs/getting-started/demo.md#the-website'
 const TIMEOUT_MS = 8000
 
 /** What a status means for the person fixing it. `env` is where the site keeps the secret. */
-function explain(status: PreviewCheckStatus, label: string, httpStatus?: number, url?: string | null, notRunning?: boolean): { message: string; hint?: string } {
+function explain(status: PreviewCheckStatus, label: string, httpStatus?: number, url?: string | null, notRunning?: boolean, demo?: string): { message: string; hint?: string } {
   const env = 'SEPARE_PREVIEW_SECRET'
   if (status === 'unreachable' && notRunning) {
     let at = url ?? ''
     try { at = new URL(at).origin } catch { /* the URL as it is */ }
     return {
       message: `${label}: nothing answers at ${at}, so the website is not running`,
-      hint: 'Start the website (in the demo project: examples/next-site from the Separe repository, with npm run dev). The check runs on the Separe server\'s computer: a website on another computer can still work in your browser.',
+      hint: `Start the website${demo ? ` (the demo's website, the Next.js example: ${demo})` : ''}. The check runs on the Separe server's computer: a website on another computer can still work in your browser.`,
     }
   }
   switch (status) {
@@ -58,8 +60,8 @@ function explain(status: PreviewCheckStatus, label: string, httpStatus?: number,
   }
 }
 
-const result = (t: { site: string; label: string }, url: string | null, status: PreviewCheckStatus, extra: { httpStatus?: number; response?: string; notRunning?: boolean } = {}): PreviewCheck =>
-  ({ site: t.site, label: t.label, url, status, ...extra, ...explain(status, t.label, extra.httpStatus, url, extra.notRunning) })
+const result = (t: { site: string; label: string }, url: string | null, status: PreviewCheckStatus, extra: { httpStatus?: number; response?: string; notRunning?: boolean } = {}, demo?: string): PreviewCheck =>
+  ({ site: t.site, label: t.label, url, status, ...extra, ...explain(status, t.label, extra.httpStatus, url, extra.notRunning, demo) })
 
 /** A loopback host (localhost, *.localhost, 127.0.0.0/8, ::1). */
 function isLoopbackUrl(url: string): boolean {
@@ -94,14 +96,27 @@ async function excerpt(res: Response): Promise<string | undefined> {
 
 interface PreviewCheckOptions { site?: string; path?: string; fetch?: typeof guardedFetch }
 
+export interface PreviewCheckResult {
+  ok: boolean
+  checks: PreviewCheck[]
+  docs: string
+  /**
+   * TES-780: a project with the demo's content model: the command that starts its website (the Next.js example,
+   * `separe example`), which the Studio and agents offer when the website does not answer.
+   */
+  demoWebsite?: { command: string; docs: string }
+}
+
 /** Call each preview target's draft-mode route the way the Studio does and classify the answer. */
-export async function checkPreview(app: App, ctx: Ctx, opts: PreviewCheckOptions = {}): Promise<{ ok: boolean; checks: PreviewCheck[]; docs: string }> {
+export async function checkPreview(app: App, ctx: Ctx, opts: PreviewCheckOptions = {}): Promise<PreviewCheckResult> {
   // A token is minted for the call, so the same rule as POST …/preview/:dataset/token applies (WS-Y, Y-15).
   if (limitsTypes(ctx.access)) {
     throw new SepareError(403, 'preview_not_allowed', 'Draft mode on the website shows drafts of every document type; your role or token is limited to some types', {
       hint: 'Ask a project admin for a role without a type scope, or review the documents in the Studio',
     })
   }
+  const demo = hasDemoContentModel(app.schemas.get(ctx.project.id).documentTypes().map((t) => t.name)) ? exampleCommand(app.config.publicUrl, ctx.project.id) : undefined
+  const demoWebsite = demo ? { demoWebsite: { command: demo, docs: DEMO_DOCS } } : {}
   const path = typeof opts.path === 'string' && /^\/(?![/\\])/.test(opts.path) ? opts.path : '/'
   let targets = previewTargetConfigs(ctx.project.settings)
   try { const self = new URL(app.config.publicUrl).origin; targets = targets.filter((t) => t.origin !== self) } catch { /* no public URL */ }
@@ -111,7 +126,7 @@ export async function checkPreview(app: App, ctx: Ctx, opts: PreviewCheckOptions
   }
   if (!targets.length) {
     const none = { site: '', label: 'Preview' }
-    return { ok: false, checks: [result(none, null, 'no_preview_url')], docs: DOCS }
+    return { ok: false, checks: [result(none, null, 'no_preview_url')], docs: DOCS, ...demoWebsite }
   }
   const secret = ctx.project.settings.preview?.secret
   const doFetch = opts.fetch ?? guardedFetch
@@ -131,7 +146,7 @@ export async function checkPreview(app: App, ctx: Ctx, opts: PreviewCheckOptions
       }, allowPrivate)
     } catch (e) {
       if (e instanceof SepareError && e.code === 'private_address') return result(t, url, 'blocked')
-      return result(t, url, 'unreachable', { response: (e as Error)?.message?.slice(0, 200), ...(refused(e) && isLoopbackUrl(url) ? { notRunning: true } : {}) })
+      return result(t, url, 'unreachable', { response: (e as Error)?.message?.slice(0, 200), ...(refused(e) && isLoopbackUrl(url) ? { notRunning: true } : {}) }, demo)
     }
     const s = res.status
     if (s < 400) { res.body?.cancel().catch(() => {}); return result(t, url, 'ok', { httpStatus: s }) }
@@ -139,5 +154,5 @@ export async function checkPreview(app: App, ctx: Ctx, opts: PreviewCheckOptions
     const status: PreviewCheckStatus = s === 401 || s === 403 ? 'invalid_secret' : s === 404 ? 'not_found' : s === 405 ? 'method_not_allowed' : 'site_error'
     return result(t, url, status, { httpStatus: s, response })
   }))
-  return { ok: checks.every((c) => c.status === 'ok'), checks, docs: DOCS }
+  return { ok: checks.every((c) => c.status === 'ok'), checks, docs: DOCS, ...demoWebsite }
 }

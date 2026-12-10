@@ -103,14 +103,15 @@ function editorLead(c: PreviewCheck): string {
 
 /**
  * Presentation: the frame shows the website's raw answer, so the problem goes above it. TES-748: it leads with a sentence
- * an editor can act on (the website is not running, ask who runs it; in the demo, the example website); the developer
- * detail is under "Technical details", and only admins get the settings and the guide. Shown for a result that is not ok.
+ * an editor can act on (the website is not running, ask who runs it); the developer detail is under "Technical
+ * details", and only admins get the settings and the guide. Shown for a result that is not ok. TES-780: in the demo
+ * project (the server sends `demoWebsite`) with the website on this computer not running, it shows the command that starts it.
  */
 export function PreviewProblem({ result, pid, ds, settingsHref, docsHref, demoHref, running, onRetry, onDismiss }: {
   result: PreviewCheckResult; pid: string; ds: string
   /** Admins only: Settings › Websites, and the guide (developer docs) under the details. */
   settingsHref?: string; docsHref: string
-  /** The demo project's page in Help, offered when the website is on this computer (localhost). */
+  /** The demo project's page in Help ("The website"), next to the command that starts the demo's website. */
   demoHref?: string
   running: boolean; onRetry: () => void; onDismiss: () => void
 }) {
@@ -119,6 +120,7 @@ export function PreviewProblem({ result, pid, ds, settingsHref, docsHref, demoHr
   const hard = bad.some((c) => HARD.includes(c.status) || c.notRunning)
   const local = bad.some((c) => LOOPBACK.test(hostOf(c.url) ?? ''))
   const admin = !!settingsHref
+  const demo = local && bad.some((c) => c.notRunning) ? result.demoWebsite : undefined
   return (
     <Alert className={cn('relative max-h-[45svh] shrink-0 overflow-y-auto rounded-none border-x-0 border-t-0 pr-10 lg:max-h-[55%]', hard ? 'border-destructive/30 bg-destructive/5' : 'border-amber-500/40 bg-amber-500/5')} data-testid="preview-problem">
       {hard ? <CircleAlert className="text-destructive" /> : <TriangleAlert className="text-amber-600" />}
@@ -126,8 +128,17 @@ export function PreviewProblem({ result, pid, ds, settingsHref, docsHref, demoHr
       <AlertDescription className="min-w-0 space-y-3">
         <p>
           {admin ? 'Ask the person who runs the website to start it or set up previews, or check the preview settings.' : 'Ask the person who runs the website, or a project admin, to start it or set up previews.'}
-          {local && demoHref && <> In the demo project, Preview shows the example website, which runs separately: <Link className="font-medium text-foreground underline underline-offset-2" to={demoHref}>The demo website</Link>.</>}
         </p>
+        {demo && (
+          <div className="space-y-2" data-testid="preview-demo-website">
+            <p>This is the demo project: Preview shows the demo's website, the Next.js example, which runs on its own. Start it on your computer:</p>
+            <CodeBlock lang="bash" label="Terminal" code={demo.command} copyLabel="Copy command" />
+            <p className="text-xs text-muted-foreground">
+              It downloads the example, creates its tokens and starts it at localhost:3000. It needs an admin token (<code className="font-mono">--token</code>), or run it where the server is installed.
+              {demoHref && <> <Link className="font-medium text-foreground underline underline-offset-2" to={demoHref}>The demo website</Link></>}
+            </p>
+          </div>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" onClick={onRetry} disabled={running}>{running ? <Loader2 className="animate-spin" /> : <RotateCw />}Check again</Button>
           {settingsHref && <Button size="sm" variant="outline" asChild><Link to={settingsHref}>Preview settings</Link></Button>}

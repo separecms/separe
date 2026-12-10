@@ -16,6 +16,7 @@ registerToolProvider(({ app }): Tool[] => {
         '{ site, label, url, status, httpStatus?, response?, message, hint? }. status: ok, invalid_secret (the site\'s SEPARE_PREVIEW_SECRET differs from the project\'s preview secret, ' +
         'or its projectId/dataset do not match), not_found (wrong preview URL or no route), method_not_allowed (the route does not export POST), site_error, unreachable, ' +
         'blocked (private address, see SEPARE_ALLOW_PRIVATE_NETWORK), no_preview_url, no_secret. Use it when a preview shows "Invalid secret" or stays blank; the hint says what to change. ' +
+        'In the demo project, `demoWebsite.command` is the command that starts its website (the Next.js example, `npx separe example`): give it to the person when the website is not running. ' +
         'Changes nothing in Separe; the website may set its draft-mode cookie on the server\'s request only.',
       inputSchema: obj({ site: { type: 'string', description: 'Only this site (default: every site)' }, path: { type: 'string', description: 'Page path to redirect to (default /)' }, dataset }),
       run: (a, ctx) => checkPreview(app, ctx, { site: a.site, path: a.path }),

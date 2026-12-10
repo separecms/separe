@@ -175,6 +175,7 @@ switch (cmd) {
     process.exit(await (await import('./cli/project.ts')).projectServerCli(rest))
   }
   case 'api': process.exit(await (await import('../sdk/cli/api.ts')).apiCli(rest)) // TES-517: every route, remote or local
+  case 'example': process.exit(await (await import('../sdk/cli/example.ts')).exampleCli(rest)) // TES-780: the demo's website
   // 0.17: data ops grouped like Sanity's CLI (src/cli/dataops.ts)
   case 'dataset': process.exit(await (await import('./cli/dataops.ts')).dataopsCli('dataset', rest))
   case 'backup': process.exit(await (await import('./cli/dataops.ts')).dataopsCli('backup', rest))

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Typechecks examples/next-site against this checkout's client (the gate "next example"; CONTRIBUTING § The Next.js
-// example). The example depends on the packed client (`file:../../dist/separe`, built by scripts/pack.mjs), which can
-// be missing or stale; here `separe` and every subpath it exports (packages/separe/package.json) resolve to the
-// sources in sdk/ and plugins/ instead, so a change to the SDK's types that breaks the example fails at once.
+// example). The example depends on the published client (`separe` from npm; `npm run dev:local` there installs the
+// packed dist/separe instead), which is older than this checkout; here `separe` and every subpath it exports
+// (packages/separe/package.json) resolve to the sources in sdk/ and plugins/, so a change to the SDK's types that
+// breaks the example fails at once.
 // The full `next build` needs a running, seeded server: it is in the release checklist and e2e/tests/next-example.spec.ts.
 //
 //   node scripts/check-next-example.mjs            install the example's dependencies when missing, then typecheck

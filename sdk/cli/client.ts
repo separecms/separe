@@ -75,6 +75,7 @@ export async function runClient(argv: string[]): Promise<number> {
     case 'firewall': return (await import('./firewall.ts')).firewallCli(rest)
     case 'doctor': return (await import('./doctor-remote.ts')).remoteDoctorCli(rest)
     case 'api': return (await import('./api.ts')).apiCli(rest) // TES-517
+    case 'example': return (await import('./example.ts')).exampleCli(rest) // TES-780
   }
   printError(serverOnly(cmd))
   return 1

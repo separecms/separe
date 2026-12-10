@@ -33,7 +33,8 @@ import { proposeInstruction } from '../ai/memory.ts' // TES-551 (M4): a proposed
 import { evalStore } from '../ai/evals/store.ts' // TES-551 (M5): an eval case of the custom agent
 import { instructionStore, saveInstruction, scopeIdOf, type InstructionScope } from '../ai/instructions/service.ts' // TES-551
 import type { Principal } from '../auth/permissions.ts'
-import type { ApiToken, User } from '../store/types.ts'
+import type { ApiToken, Permission, User } from '../store/types.ts'
+import { DEMO_PREVIEW_SECRET, EXAMPLE_ORIGIN, exampleCommand, websiteTokens } from '../../sdk/cli/demo-website.ts' // TES-780: the demo's website (separe example)
 import { seedShowcase } from './seed/showcase.ts' // TES-431: the Demo site as the showcase
 import { seedCorrections, demoCorrections } from './seed/corrections.ts' // TES-567
 import { DEMO_TEAM, DEMO_INVITES, DEMO_ACME_PEOPLE, DEMO_CLIENT_EDITOR, seedAcmePeople, seedDemoOrganizationRoles, seedClientEditor, demoPasswordHash, demoPeopleWithoutLogin } from './seed/people.ts' // TES-492; feat/org-roles: the Client editor
@@ -861,7 +862,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   if (!ownOrg && moduleStates(app).every((m) => m.source === 'default')) setInstanceModules(app, onlyModules(opts.modules ?? MODULES), { replace: true })
   const project = app.admin.createProject({ name: 'Demo site', ownerId: owner.id, ...(ownOrg ? { organizationId: ownOrg.id } : {}) })
   // WS-C: two websites share the content.
-  app.admin.updateProject(project.id, { settings: { sites: DEMO_SITES, preview: { url: 'http://localhost:3000/api/draft-mode/enable?redirect={path}', secret: opts.previewSecret ?? 'change-me' } } }) // local demo: matches examples/next-site/.env.example
+  app.admin.updateProject(project.id, { settings: { sites: DEMO_SITES, preview: { url: `${EXAMPLE_ORIGIN}/api/draft-mode/enable?redirect={path}`, secret: opts.previewSecret ?? DEMO_PREVIEW_SECRET } } }) // local demo: matches examples/next-site/.env.example
   app.admin.updateProject(project.id, { settings: { i18n: DEMO_I18N } }) // WS-K (after the schema below is saved, the permalinks apply)
   // TES-543: named image presets (Settings › Media › Image presets). The demo keeps free parameters for everyone
   // (transforms.mode "any"): the example's images carry the editor's hotspot and crop, which a preset URL cannot.
@@ -1169,18 +1170,16 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   app.content.actions(ctx, [{ actionType: 'edit', id: 'connect-an-agent', patch: { set: { excerpt: 'Two commands and your agent can edit content.' } } }])
   // TES-550: what only the real media shows (a team gallery, a wide hero, video in landscape and portrait, five formats).
   const placed = media ? placeDemoMedia(app, ctx, media) : []
-  app.admin.addCors(project.id, 'http://localhost:3000', false)
+  app.admin.addCors(project.id, EXAMPLE_ORIGIN, false)
   const { secret, mcp, token: agentTok } = app.createAgentToken(project.id, 'Demo agent', owner.id)
   // WS-S (TES-217 R-01): tokens read private content only of the types their scope names (C15). The demo agent triages
   // the form submissions and follows the editorial handbook, so it may read both (and private posts); the Next.js read token
   // may not (the website never needs them).
   app.admin.setTokenTypes(project.id, agentTok.id, { read: ['*', ...DEMO_FORMS, 'handbook', 'task', 'post', 'guide'], write: null }) // TES-455: and private posts; TES-477: and the guide's private section
   seedProposal(app, project.id, agentTok) // TES-551 (M4): the Demo agent proposes a project note; it waits in Settings › AI › Instructions › Proposed
-  const read = app.admin.createToken({ projectId: project.id, label: 'Next.js read token', permissions: ['content:read'], createdBy: owner.id })
-  // TES-008: draft-mode live preview runs in the browser, so it gets its own read token (revocable on its own, never the server's).
-  const browser = app.admin.createToken({ projectId: project.id, label: 'Live preview (browser)', permissions: ['content:read'], createdBy: owner.id })
-  // WS-I: a write-only token for the Next.js forms (server actions).
-  const forms = app.admin.createToken({ projectId: project.id, label: 'Website forms (write-only)', permissions: ['content:create'], types: { read: ['*'], write: [...DEMO_FORMS] }, createdBy: owner.id })
+  // The website's tokens (the Next.js example's read, browser and write-only forms tokens): one definition with
+  // `separe example`, which creates the same ones over the API (sdk/cli/demo-website.ts).
+  const [read, browser, forms] = websiteTokens(DEMO_FORMS).map((t) => app.admin.createToken({ projectId: project.id, label: t.label, permissions: t.permissions as Permission[], ...(t.types ? { types: t.types } : {}), createdBy: owner.id }))
   // An integration token that exports the submissions (to a spreadsheet, a CRM or a mailing tool): it
   // reads production and may read the form types, but not the handbook. docs/getting-started/demo.md shows it.
   const exporter = app.admin.createToken({ projectId: project.id, label: 'Form export', permissions: ['content:read'], datasets: ['production'], types: { read: ['*', ...DEMO_FORMS], write: null }, createdBy: owner.id })
@@ -1281,6 +1280,7 @@ Seeded project "${project.name}" (${project.id}) on ${app.database === 'postgres
 ${password ? `  Admin login:   ${owner.email} / ${password}\n` : ''}${showcase && ownOrg ? `  Team (cannot sign in): ${DEMO_TEAM.length} demo people and ${DEMO_CLIENT_EDITOR.email}, with a random password\n` : ''}${showcase && !ownOrg ? `  Team (password "demo"): ${DEMO_TEAM.map((p) => `${p.email} (${p.role}${p.disabled ? ', disabled' : ''})`).join(', ')}, ${DEMO_CLIENT_EDITOR.email} (Client editor, an organization role)\n  Invited:       ${DEMO_INVITES.map((i) => `${i.email} (${i.role})`).join(', ')}, not accepted yet\n` : ''}${acmeLine}${password || acmeLine ? `  Local only:    the demo password "${DEMO_ADMIN.password}" is for local demos. Change it before this server is reachable from the internet.\n` : ''}${mediaLine}  Admin UI:      ${app.config.publicUrl}/admin/
   Query (public): ${app.config.publicUrl}/p/${project.id}/v1/data/query/production?query=*[_type=="post"]{title}
   Sites:         main (localhost:3000), blog (blog.localhost:3000) · languages en, de (/de)
+  Website:       ${exampleCommand(app.config.publicUrl, project.id)}   (the Next.js example on localhost:3000, which Preview shows: downloads it, creates its tokens, writes .env.local, starts it; needs an admin token or this machine's data)
   Agent token:   ${secret}   (Demo agent, drafts only: reads, writes drafts, uploads assets; no publishing or schema changes; reads the handbook and form submissions: ${DEMO_FORMS.join(', ')})
   Schema agent:  separe-server tokens create --project ${project.id} --role developer   (a token that also changes the schema, as the AI coding agents quickstart needs; prints its MCP command; --role admin for settings)
   Schema:        managed in code (owner "code"): upsert_type previews with dryRun; an admin hands it to the Studio and MCP with separe-server schema owner live --project ${project.id}

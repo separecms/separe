@@ -12,7 +12,7 @@ export interface PreviewToken { token: string; expiresAt: string; ttl: number; m
 /** 0.12.1: POST …/preview/:dataset/check (src/preview/check.ts). */
 export type PreviewCheckStatus = 'ok' | 'invalid_secret' | 'not_found' | 'method_not_allowed' | 'site_error' | 'unreachable' | 'blocked' | 'no_preview_url' | 'no_secret'
 export interface PreviewCheck { site: string; label: string; url: string | null; status: PreviewCheckStatus; httpStatus?: number; response?: string; /** TES-748 */ notRunning?: boolean; message: string; hint?: string }
-export interface PreviewCheckResult { ok: boolean; checks: PreviewCheck[]; docs: string }
+export interface PreviewCheckResult { ok: boolean; checks: PreviewCheck[]; docs: string; /** TES-780: the demo project's website command (npx separe example …) */ demoWebsite?: { command: string; docs: string } }
 
 export function previewApi(pid: string, ds: string) {
   const base = `/p/${encodeURIComponent(pid)}/v1/preview/${encodeURIComponent(ds)}`
