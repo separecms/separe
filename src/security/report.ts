@@ -89,8 +89,8 @@ export function summarize(app: App, q: Record<string, string | undefined>, scree
   const rows = log.store.timeline(query, step, s.expr)
   const points = new Map<string, Record<string, number>>()
   for (let t = Math.floor(range.from / (step * 1000)) * step * 1000; t < range.to; t += step * 1000) points.set(bucketText(t, step), Object.fromEntries(s.names.map((n) => [n, 0])))
-  for (const r of rows) { const p = points.get(r.bucket); if (p) p[r.series] = (p[r.series] ?? 0) + r.n }
-  const totals = log.store.totals(query, s.expr)
+  const totals: Record<string, number> = {} // from the timeline's rows: one scan less
+  for (const r of rows) { const p = points.get(r.bucket); if (p) p[r.series] = (p[r.series] ?? 0) + r.n; totals[r.series] = (totals[r.series] ?? 0) + r.n }
   const top = log.store.top(query, screen === 'sign_ins'
     ? [{ name: 'ips', col: 'ip', label: 'country' }, { name: 'countries', col: 'country' }, { name: 'accounts', col: 'identifier', label: 'user_id' }, { name: 'userAgents', col: 'user_agent' }, { name: 'results', col: 'result' }, { name: 'methods', col: 'method' }]
     : [{ name: 'ips', col: 'ip', label: 'country' }, { name: 'countries', col: 'country' }, { name: 'paths', col: 'path' }, { name: 'rules', col: 'rule' }, { name: 'userAgents', col: 'user_agent' }, { name: 'kinds', col: 'kind' }], 10)
@@ -99,7 +99,7 @@ export function summarize(app: App, q: Record<string, string | undefined>, scree
     range: rangeOut(range, { interval: step }), filters: securityFiltersOut(dims),
     totals: Object.fromEntries(s.names.map((n) => [n, totals[n] ?? 0])),
     timeline: [...points].map(([b, v]) => ({ time: new Date(bucketTime(b, step)).toISOString(), ...v })),
-    top: { ...top, userAgents: top.userAgents.map((u) => { const i = readUserAgent(u.value, lists); return { ...u, label: uaLabel(i), class: i.class } }) },
+    top: { ...top, userAgents: top.userAgents.map((u) => { const i = readUserAgent(u.value, lists); return { ...u, label: uaLabel(i), class: i.class } }) } as Record<string, { value: string | null; label?: string | null; count: number; class?: string }[]>,
   }
 }
 

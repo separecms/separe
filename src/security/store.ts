@@ -140,11 +140,6 @@ export class SecurityStore {
       .map((r) => ({ bucket: r.b, series: r.s, n: Number(r.n) }))
   }
 
-  /** Occurrences by an expression (the totals of a summary). */
-  totals(q: SecurityQuery, expr: string): Record<string, number> {
-    const { sql, a } = this.where(q)
-    return Object.fromEntries(this.#all(`SELECT ${expr} AS k, SUM(count) AS n FROM security_events ${sql} GROUP BY ${expr}`, ...a).map((r) => [String(r.k), Number(r.n)]))
-  }
 
   // ---------------------------------------------------------------------------------------------- one client
   /** A client address (or range, as an ipHex range): occurrences since times, first and last seen, the accounts it tried. */

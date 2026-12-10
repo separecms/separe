@@ -27,23 +27,32 @@ export function clientAddress(v: string): string {
 
 // ------------------------------------------------------------------------------------------------ reverse DNS
 const rdnsCache = new Map<string, { name: string | null; at: number }>()
-export const RDNS = { ttlMs: HOUR, timeoutMs: 1500, max: 10_000 }
+export const RDNS = { ttlMs: HOUR, timeoutMs: 1500, pageWaitMs: 300, max: 10_000 }
 /** A test seam: the resolver (node:dns by default). */
 export const rdnsResolver: { reverse: (ip: string) => Promise<string[]> } = { reverse }
 
+const rdnsInflight = new Map<string, Promise<string | null>>()
 /** The host name of an address (cached for an hour), or null: none, the lookup failed, or reverse DNS is off. */
 export async function hostName(app: App, ip: string): Promise<{ name: string | null; looked: boolean }> {
   if (!securitySettings(app).reverseDns) return { name: null, looked: false }
   const hit = rdnsCache.get(ip)
   if (hit && Date.now() - hit.at < RDNS.ttlMs) return { name: hit.name, looked: true }
-  let name: string | null = null
-  try {
-    const names = await Promise.race([rdnsResolver.reverse(ip), new Promise<string[]>((_, no) => setTimeout(() => no(new Error('timeout')), RDNS.timeoutMs).unref())])
-    name = names[0]?.slice(0, 253) ?? null
-  } catch { name = null }
-  if (rdnsCache.size >= RDNS.max) rdnsCache.clear()
-  rdnsCache.set(ip, { name, at: Date.now() })
-  return { name, looked: true }
+  let job = rdnsInflight.get(ip) // one lookup per address at a time
+  if (!job) {
+    job = (async () => {
+      let name: string | null = null
+      try {
+        const names = await Promise.race([rdnsResolver.reverse(ip), new Promise<string[]>((_, no) => setTimeout(() => no(new Error('timeout')), RDNS.timeoutMs).unref())])
+        name = names[0]?.slice(0, 253) ?? null
+      } catch { name = null }
+      if (rdnsCache.size >= RDNS.max) rdnsCache.clear()
+      rdnsCache.set(ip, { name, at: Date.now() })
+      rdnsInflight.delete(ip)
+      return name
+    })()
+    rdnsInflight.set(ip, job)
+  }
+  return { name: await job, looked: true }
 }
 /** The cached host name of an address for a live stream (no wait): a miss starts the lookup for the next event. */
 export function cachedHostName(app: App, ip: string | null): string | null {
@@ -53,13 +62,17 @@ export function cachedHostName(app: App, ip: string | null): string | null {
   if (!hit) void hostName(app, ip)
   return null
 }
-/** Host names of several addresses at once (a page of a list), at most `max` new lookups. */
-export async function hostNames(app: App, ips: string[], max = 50): Promise<Record<string, string | null>> {
+/**
+ * Host names of several addresses at once (a page of a list), at most `max` new lookups, waiting at most `waitMs`:
+ * a slow resolver never holds a page back; the names that are not back yet fill the cache for the next load.
+ */
+export async function hostNames(app: App, ips: string[], max = 50, waitMs = RDNS.pageWaitMs): Promise<Record<string, string | null>> {
   if (!securitySettings(app).reverseDns) return {}
   const uniq = [...new Set(ips.filter(Boolean))].slice(0, max)
   const out: Record<string, string | null> = {}
-  await Promise.all(uniq.map(async (ip) => { out[ip] = (await hostName(app, ip)).name }))
-  return out
+  const all = Promise.all(uniq.map(async (ip) => { out[ip] = (await hostName(app, ip)).name }))
+  await Promise.race([all, new Promise((done) => setTimeout(done, waitMs).unref())])
+  return { ...out }
 }
 
 // ------------------------------------------------------------------------------------------------ geo
