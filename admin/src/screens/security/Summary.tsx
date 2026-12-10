@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { securityApi, securityKeys, HITS, HIT_ORDER, type SecurityDim, type Summary, type TopValue } from '@/lib/security'
 import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
 import { ErrorState } from '@/components/app/common'
 import { C, Kpi, ListSkeleton, Panel, RankedBars } from '@/screens/analytics/shared'
 import { TimeChart, type Series } from '@/screens/analytics/charts'
@@ -11,7 +12,7 @@ import { countryName, useSecurityUi } from './parts'
 
 const SIGN_IN_SERIES: (Series & { dim?: { result: string } })[] = [
   { key: 'signIns', label: 'Signed in', color: C.aqua, dim: { result: 'success' } },
-  { key: 'failures', label: 'Failed', color: C.orange },
+  { key: 'failures', label: 'Other failures', color: C.orange }, // failed on an existing account: wrong password or code, disabled, links
   { key: 'lockouts', label: 'Locked out', color: C.critical, dim: { result: 'locked' } },
   { key: 'unknownAccounts', label: 'Unknown account', color: C.violet, dim: { result: 'unknown_account' } },
 ]
@@ -33,7 +34,7 @@ export function SecuritySummary() {
   const total = (k: string) => s?.totals[k] ?? 0
   return (
     <div className="space-y-3" data-testid="security-summary">
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4 xl:grid-cols-5">
+      <div className={cn('grid gap-2 sm:gap-3', screen === 'sign-ins' ? 'grid-cols-2 lg:grid-cols-4' : 'grid-cols-3 md:grid-cols-5')}>
         {screen === 'sign-ins'
           ? SIGN_IN_SERIES.map((x) => <Kpi key={x.key} label={x.label} value={total(x.key).toLocaleString('en')} loading={!s} onClick={x.dim ? () => filters.drill('result', x.dim!.result) : undefined} />)
           : HIT_ORDER.map((h) => { const H = HITS[h].icon; return <Kpi key={h} label={HITS[h].label} icon={<H className="size-3.5" aria-hidden />} value={total(h).toLocaleString('en')} loading={!s} onClick={() => filters.drill('hit', h)} /> })}

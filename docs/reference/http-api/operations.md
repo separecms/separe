@@ -984,7 +984,7 @@ The events behind **Server admin › Security › Sign-ins** and **Live traffic*
 - `count` and `lastTime`: repeats from one client within a minute fold into one event.
 - `details`: `remember`, `newDevice`, `newCountry` on sign-ins; `ms`, `bytes`, `group`, `dataset`, `query`, `referer`, `origin`, `reason` on traffic.
 
-**GET `…/summary`** answers `{ range, filters, totals, timeline: [{ time, <series>: n }], top: { ips, countries, accounts | paths, rules, userAgents, … } }`. Sign-in series: `signIns`, `failures`, `lockouts`, `unknownAccounts`; traffic series: the five `hit` values.
+**GET `…/summary`** answers `{ range, filters, totals, timeline: [{ time, <series>: n }], top: { ips, countries, accounts | paths, rules, userAgents, … } }`. Sign-in series: `signIns`, `failures` (every other failed result), `lockouts`, `unknownAccounts`; traffic series: the five `hit` values.
 
 **GET `/v1/instance/firewall/traffic?all=true`** lists every request of the analytics request log instead (the analytics module must be on, `503 analytics_unavailable` when it is not recording). Dimensions the request log does not keep are listed in `ignoredFilters`.
 
