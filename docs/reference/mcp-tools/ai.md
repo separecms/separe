@@ -28,9 +28,9 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
 
 | Tool | Permission | Annotations | Arguments |
 |---|---|---|---|
-| `get_ai_usage` | `analytics:read` | read-only | `by?`, period, filters |
+| `get_ai_usage` | `analytics:read` | read-only | `by?`, `compare?`, period, filters |
 | `test_ai` | `admin` (instance admin) | read-only, open-world | `scope?`, `models?` |
-| `list_ai_calls` | `activity:read` (`id`: `admin`) | read-only | `id?`, period, filters, `page?`, `pageSize?` |
+| `list_ai_calls` | `activity:read` (`id`: `admin`) | read-only | `id?`, period, filters, `sort?`, `order?`, `page?`, `pageSize?` |
 
 - **Settings**: the `ai` section of [`get_settings` / `update_settings`](settings.md#settings), as [`GET` and `PATCH …/ai`](../http-api/ai.md#project-ai-and-the-ai-log). Reading returns:
   - the settings: `enabled`, `models`, `budget`, `roles`, `knowledge`, `logRetentionDays` and `privateMedia`;
@@ -43,7 +43,16 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
   - `enabled`, `models`, `budget` and `logRetentionDays` need an instance admin's credential. Otherwise `403 forbidden` with a hint.
   - `models`: `null`, or `[{ provider, model, vision?, priceInput?, priceOutput? }]`, any model of a connection.
   - `budget`: `{ limitUsd, period: day | week | month }`. `0` is unlimited.
+- **Period and filters** of both AI log tools, as the [filters of the AI log](../http-api/ai.md#filters-of-the-ai-log):
+  - the period: `days`, `range` (`24h`, `7d`, `30d`, `90d`, `1y`, `today`, `yesterday`, `thisMonth`, `lastMonth`, with `tz`), or `from` and `to`;
+  - `feature`, `model`, `provider`, `user`, `agent` and `status`, comma-separated for OR;
+  - `cost` and `latency` ranges: `0.05..` (expensive), `10000..` (slow), `..500`;
+  - `q`: text in the call's metadata, never the prompt;
+  - `conversation` and `run`;
+  - `exclude`: values to leave out per dimension, `{ "status": ["ok"] }` for the failed calls.
 - **`get_ai_usage`**: calls, tokens and cost: `total`, `byDay`, `byModel`, `byFeature`, `byUser` and `byConversation`. Also `budget`: the budget period's spend against the limit, with `resetsAt`.
+  - `compare: "previous"` adds `previous`: the totals of the period of the same length before, under the same filters.
+  - A period of 72 hours or less adds `byHour`.
   - `by: "agent"`: the usage per agent instead (and per feature for calls without one), as [`GET …/ai/usage/agents`](../http-api/ai.md#feedback-evals-and-traces): calls, failed, tokens, `tokensCached`, `cacheRatio`, cost, runs, `avgRunUsd`; `cache.reported` says whether any provider reported cache use. Only the period arguments apply.
 - **`test_ai`** `{ scope?, models? }`: one tiny call per model, without saving. Returns `results[]` with each model's time and answer.
   - `scope: "project"` (the default): the project's set, or a draft `models` (`null` = the server's chain). As [`POST …/ai/test`](../http-api/ai.md#project-ai-and-the-ai-log).
@@ -51,7 +60,7 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
   - `409 llm_not_configured` when no model has a connection.
   - `422 llm_test_failed` when the main model fails. A failing fallback shows `ok: false`.
   - `403 forbidden` unless the credential is an instance admin's.
-- **`list_ai_calls`**: the AI log, newest first. Each call: principal, feature, conversation, automation run, provider and connection, models requested and answered, tokens, cost, latency, status and error. Refused and over-budget calls are included. No bodies.
+- **`list_ai_calls`**: the AI log, newest first, or by `sort` (`time`, `cost`, `latency`, `tokens`) and `order` (`desc`, `asc`). Each call: principal, feature, conversation, automation run, provider and connection, models requested and answered, tokens, cost, latency, status and error. Refused and over-budget calls are included. No bodies.
   - `id`: one call with its request and response (system prompt, messages, tool definitions, output, tool calls, stop reason, usage), capped at 256 KB. Project and instance admins only. Recorded as `ai.log_viewed`.
 
 ## Instructions, agents and runs

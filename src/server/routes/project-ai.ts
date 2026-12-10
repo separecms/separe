@@ -31,6 +31,7 @@ import { applyAiPatch, validateProjectModels, type ProjectAiSettings } from '../
 import { budgetState, budgetStates } from '../../ai/budget.ts'
 import { AI_CALL_DIMS, AI_CALL_GRAMMAR, AI_CALL_SORTS, AI_FACET_DIMS, aiCallFacets, aiUsage, getAiCall, getAiCallBody, listAiCalls, type AiCallFilter, type AiCallSort, type AiFacetDim } from '../../ai/log.ts'
 import { parseCompare, parseFilters } from '../../lib/filters.ts'
+import { parseRange } from '../../analytics/filters.ts'
 import { queryInt, type Env, type Http, type Helpers } from './shared.ts'
 import type { Ctx } from '../../content/service.ts'
 import { inDatasetScope } from '../../auth/permissions.ts'
@@ -42,7 +43,7 @@ import { builtinAgent } from '../../ai/agents.ts' // TES-551
 const DAY = 86_400_000
 
 /**
- * The period and filters of the log, facet and usage routes: ?from, ?to (ISO dates or times) or ?days; the dimensions of
+ * The period and filters of the log, facet and usage routes: ?from, ?to (ISO dates or times), ?range (+ ?tz) or ?days; the dimensions of
  * the one filter grammar (src/lib/filters.ts; AI_CALL_DIMS: feature, model, provider, user, agent, status, cost and
  * latency ranges, q, and project on the instance routes), each also as not.<dim>; conversation and run.
  */
@@ -54,9 +55,11 @@ function filterOf(c: Context<Env>, projectId: string | null, defDays: number): A
     if (!Number.isFinite(t)) throw new SepareError(400, 'bad_request', `${name} must be an ISO date or time`, { hint: `For example ${name}=2026-11-01 or ${name}=2026-11-14T08:00:00Z` })
     return new Date(t).toISOString()
   }
-  const days = q.from || q.to ? null : queryInt(q.days, { def: defDays, max: 3650, name: 'days' })
-  const from = iso(q.from, 'from') ?? (days ? new Date(Date.now() - days * DAY).toISOString() : null)
-  let to = iso(q.to, 'to')
+  // ?range= (the presets of Analytics and Security: 24h, 7d, 30d, 90d, 1y, today, yesterday, thisMonth, lastMonth; calendar ones in ?tz).
+  const preset = !q.from && !q.to && q.range ? parseRange({ range: q.range, tz: q.tz }) : null
+  const days = q.from || q.to || preset ? null : queryInt(q.days, { def: defDays, max: 3650, name: 'days' })
+  const from = iso(q.from, 'from') ?? (preset ? new Date(preset.from).toISOString() : days ? new Date(Date.now() - days * DAY).toISOString() : null)
+  let to = iso(q.to, 'to') ?? (preset && (preset.label === 'yesterday' || preset.label === 'lastMonth') ? new Date(preset.to - 1).toISOString() : null)
   if (to && /^\d{4}-\d{2}-\d{2}$/.test(q.to ?? '')) to = new Date(Date.parse(to) + DAY - 1).toISOString() // a date includes the whole day
   if (from && to && from > to) throw new SepareError(400, 'bad_request', 'from must be before to', { hint: 'For example from=2026-11-01&to=2026-11-30' })
   // A project's routes are that project: no project dimension there (not.project is an unknown dimension, project= is ignored).

@@ -49,12 +49,12 @@ export function StepStatusIcon({ status, className }: { status: StepStatus; clas
 }
 const DRY_LABEL = { ran: 'ran', simulated: 'simulated', skipped: 'mocked' } as const
 
-/** TES-551 (M2): an ai.agent step opens the AI run it started (Settings › AI › Activity › <run>). */
+/** TES-551 (M2): an ai.agent step opens the AI run it started (Settings › AI › Calls › <run>). */
 function AiRunLink({ s }: { s: StepRun }) {
   const p = useProject()
   const runId = s.type === 'ai.agent' && s.output && typeof s.output === 'object' ? (s.output as { runId?: unknown }).runId : undefined
   if (typeof runId !== 'string' || !p.moduleOn('ai')) return null
-  return <Button size="xs" variant="outline" asChild><Link to={p.to('settings', 'ai', 'activity', runId)} data-testid="step-ai-run">Open the AI run</Link></Button>
+  return <Button size="xs" variant="outline" asChild><Link to={p.to('settings', 'ai', 'calls', runId)} data-testid="step-ai-run">Open the AI run</Link></Button>
 }
 const clock = (iso: string) => new Date(iso).toLocaleTimeString(DATE_LOCALE, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 

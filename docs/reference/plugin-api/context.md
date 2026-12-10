@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # Plugin API: the plugin context, jobs and widgets
@@ -152,7 +152,7 @@ if (ctx.llm.available) {
   - It takes one slot of the caller's [AI action rate limit](../../guides/ai-agents.md#rate-limits-and-type-scopes) (`429 rate_limited`).
   - It is recorded as an audit entry `plugin.<name>.llm` with the model, usage and cost, but never the prompt.
 - **`usage(days?)`** returns calls, tokens and cost per day for the plugin in the project.
-- **`record({ kind, provider, model, costUsd?, count?, status? })`** reports a call the plugin made to another AI service, such as an image provider. It lands in the project's [AI log](../../guides/ai/projects.md#the-ai-log) as `plugin:<name>`, so Settings › AI › Activity shows it and the project's AI budget counts its cost. It needs a caller:
+- **`record({ kind, provider, model, costUsd?, count?, status? })`** reports a call the plugin made to another AI service, such as an image provider. It lands in the project's [AI log](../../guides/ai/projects.md#the-ai-log) as `plugin:<name>`, so Settings › AI › Usage shows it and the project's AI budget counts its cost. It needs a caller:
 
   ```js
   ctx.llm.record({ kind: 'image', provider: 'openai', model: 'gpt-image-1', count: 2, costUsd: 0.08 })

@@ -5,7 +5,7 @@
 // it before Create); an automation with a manual trigger and one ai.agent step runs it; the agent's publish call is
 // held (publishing is on the agent's default "ask a person first" list) and waits in Tasks › AI agents, where it is approved with
 // a comment; the run goes on,
-// publishes and answers; Settings › AI › Activity lists it, and its page shows the answer, the steps, the held call, the
+// publishes and answers; Settings › AI › Calls › Runs lists it, and its page shows the answer, the steps, the held call, the
 // document it wrote, and the revert plan (a published document needs the confirm box).
 // Screenshots go to $M2_SHOTS when it is set.
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -195,9 +195,9 @@ test('agents: create an agent, run it from an automation, approve its held call 
     const published = await (await api.get(`/p/${PID}/v1/data/doc/production/${doc}`)).json()
     expect(published.documents?.[0]?.title).toBe('Ready to go')
 
-    // Settings › AI › Activity (runs by default): the run, then its page.
-    await page.goto(studio('/settings/ai/activity'))
-    await expect(page.getByTestId('ai-activity')).toHaveAttribute('data-show', 'runs')
+    // Settings › AI › Calls › Runs: the run, then its page.
+    await page.goto(studio('/settings/ai/calls?show=runs'))
+    await expect(page.getByTestId('ai-calls')).toHaveAttribute('data-show', 'runs')
     const row = page.locator(`[data-testid="run-row"][data-agent="${slug}"]`)
     await expect(row).toHaveAttribute('data-status', 'succeeded')
     await expect(row).toContainText('Automation')

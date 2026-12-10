@@ -1,6 +1,6 @@
 // 2026-11-16 (owner): one assistant conversation on a page of its own, replacing the narrow transcript sheet (0.37,
-// TES-374): Server admin › AI › Activity › <conversation> (/instance/ai/activity/<id>) and a project's Settings › AI ›
-// Activity › <conversation> (/p/<pid>/<ds>/settings/ai/activity/<id>; TES-626). Read-only, for audit: who, where, when,
+// TES-374): Server admin › AI › Calls › <conversation> (/instance/ai/calls/<id>) and a project's Settings › AI ›
+// Calls › <conversation> (/p/<pid>/<ds>/settings/ai/calls/<id>). Read-only, for audit: who, where, when,
 // the models, tokens and cost, the turns, tool steps and proposals at a glance, the summary of earlier turns, and the
 // full transcript with each turn's tool steps, proposals (before → after), sources and usage. Opening it is recorded
 // server-side (ai.conversation_viewed). The back link keeps the list's filters and page.
@@ -23,7 +23,7 @@ import { TimeAgo } from '@/components/app/TimeAgo'
 
 export function AiConversationPage({ scope, id, paths }: { scope: AiScope; id: string; paths: AiPaths }) {
   const { search } = useLocation()
-  const listTo = aiActivityList(paths.activity, search, 'conversations')
+  const listTo = aiActivityList(paths.calls, search, 'conversations')
   const back = <BackLink to={listTo} testId="ai-conversation-back">Conversations</BackLink>
   const q = useQuery({ queryKey: [...aiKeys.scope(scope), 'conversation', id], queryFn: () => conversationsApi(scope).get(id), retry: false, staleTime: 60_000 })
   if (q.error) {
@@ -48,8 +48,8 @@ function Body({ d, back, scope, paths }: { d: ConversationDetail; back: ReactNod
   const share = `${window.location.origin}/admin${loc.pathname}${loc.search}`
   const s = conversationStats(d.messages)
   const models = s.models.length ? s.models : c.model ? [c.model] : []
-  const calls = `${paths.activity}?${new URLSearchParams({ show: 'calls', conversation: c.id, days: '90' })}`
-  const project = scope.kind === 'instance' ? c.projectName ?? c.projectId : null
+  const calls = `${paths.calls}?${new URLSearchParams({ show: 'calls', conversation: c.id, range: '90d' })}`
+  const project = scope.kind === 'instance' ? (c.projectId ? c.projectName ?? c.projectId : 'Server') : null
   return (
     <div className="@container space-y-6" data-testid="ai-conversation-page" data-state="ready" data-id={c.id}>
       <DetailHeader back={back}

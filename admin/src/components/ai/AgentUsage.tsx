@@ -1,5 +1,5 @@
-// TES-551 (M5): Settings › AI › Activity › By agent. The project's AI use per agent over the report's period (the
-// period filter at the top of Activity, in the URL): calls, failed
+// TES-551 (M5): Settings › AI › Usage › By agent. The project's AI use per agent over the report's period (the
+// period filter at the top of Usage, in the URL): calls, failed
 // calls, tokens in and out, cost, the average cost of a run, and (only when a provider reported prompt-cache use in the
 // period) the cached input tokens and the cache ratio. Calls without an agent (AI actions outside the actions agent,
 // translation, plugins, the eval judge) are grouped by their feature. A table from md up, stacked cards on phones.
@@ -13,15 +13,15 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { EmptyState, ErrorState, SectionCard } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import { pct } from '@/lib/format'
-import { useAiLogFilters } from './AiLog'
+import { periodQuery, useAiFilters } from './filters'
 
 const rowName = (r: AgentUsageRow) => (r.agent ? r.agent.name : featureLabel(r.feature ?? 'unknown'))
 const kindLabel = (r: AgentUsageRow) => (!r.agent ? 'Without an agent' : r.agent.kind === 'custom' ? 'Custom agent' : r.agent.kind === 'assistant' ? 'Built-in assistant' : r.agent.kind === 'actions' ? 'AI actions' : 'Agent')
 
 export function AgentUsage({ pid }: { pid: string }) {
   // The report's period (the filter bar above, whose Refresh also reloads this): one period for the whole page.
-  const { f } = useAiLogFilters()
-  const period = f.from || f.to ? { from: f.from, to: f.to } : { days: Number(f.days ?? 30) }
+  const { f } = useAiFilters({ kind: 'project', pid, dataset: '' })
+  const period = periodQuery(f)
   const q = useQuery({ queryKey: ['ai-usage-agents', pid, period], queryFn: () => agentUsageApi(pid, period), retry: false, staleTime: 30_000, placeholderData: (prev) => prev })
   const u = q.data
   return (

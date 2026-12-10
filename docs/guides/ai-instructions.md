@@ -541,7 +541,7 @@ Saved actions belong to a dataset: production and staging keep their own. A data
 3. The Studio saves pending edits, the model writes, and a dialog shows **Current** and **Suggested** side by side.
 4. Choose **Accept** (⌘↵) to write the draft, **Reject** to drop it, or **Regenerate** to ask again.
 
-Nothing is published. The run counts toward the project's AI budget, and shows in **Settings › AI › Activity** (the usage and the calls) as the feature `saved_action`.
+Nothing is published. The run counts toward the project's AI budget, and shows in **Settings › AI › Usage** and **Settings › AI › Calls** as the feature `saved_action`.
 
 To run one on many documents, select them in the document list and choose **Actions › Run AI action…** ([Bulk actions](studio/lists-and-views.md#bulk-actions)). The check before the run calls no model. The run writes each document's draft directly, without the Accept step, one document at a time. **Stop** ends it. Agents use `run_bulk_action` with `action: "runAction"` and `params.actionId` (at most 25 documents per run).
 

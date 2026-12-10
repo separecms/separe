@@ -539,7 +539,7 @@ In the panel, the line above an answer sums up its run, for example **3 model ca
     ```
 
   - Agents use the MCP tools `list_ai_runs { kind: "conversation" }` and `list_ai_runs { id: "conv_…" }` (project admins).
-  - In the Studio, **Settings › AI › Activity** (project admins) and **Server admin › AI › Activity** (instance admins) list them under **Show › Conversations**. Each opens on its own page, `…/ai/activity/<id>`: the transcript with tool steps and proposals, who, when, the models, tokens and cost. Under each question, **Asked on …** names the screen, the dataset and the open document (the route on hover).
+  - In the Studio, **Settings › AI › Calls** (project admins) and **Server admin › AI › Calls** (instance admins) list them under **Conversations**. Each opens on its own page, `…/ai/calls/<id>`: the transcript with tool steps and proposals, who, when, the models, tokens and cost. Under each question, **Asked on …** names the screen, the dataset and the open document (the route on hover).
 - **Activity.** Each message is one activity event `ai.assistant_message`, with the tools called, the proposals made and the screen it was sent from. It never contains the message text.
 - **AI log.** Every model call is in the [AI log](ai/projects.md#the-ai-log), with the conversation and message ids, tokens, cost, latency, and the request and response bodies. Only admins can read it.
 - **Totals.** Each answer and each conversation shows its tokens and cost in the panel.

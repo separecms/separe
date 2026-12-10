@@ -60,7 +60,7 @@ export function CustomAgentsSection() {
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-sm font-semibold">Custom agents <span className="font-normal text-muted-foreground tabular-nums">{custom.length}</span></h2>
         <span className="flex-1" />
-        <Button variant="ghost" size="sm" asChild><Link to={p.to('settings', 'ai', 'activity')} data-testid="agents-runs-link"><ListTree />Runs</Link></Button>
+        <Button variant="ghost" size="sm" asChild><Link to={`${p.to('settings', 'ai', 'calls')}?show=runs`} data-testid="agents-runs-link"><ListTree />Runs</Link></Button>
         {canWrite && <Button variant="outline" size="sm" onClick={() => setRecipes(true)} data-testid="agents-from-recipe"><Workflow />From a recipe</Button>}
         {canWrite && <Button variant="outline" size="sm" onClick={() => setFromTemplate(true)} data-testid="agents-from-template"><Copy />From a template</Button>}
         {canWrite && <Button size="sm" asChild><Link to={p.to('settings', 'ai', 'agents', 'new')} data-testid="agents-new"><Plus />New agent</Link></Button>}
@@ -158,7 +158,7 @@ export function RunAgentDialog({ agent, onClose }: { agent: AgentView | null; on
       void qc.invalidateQueries({ queryKey: aiAgentKeys.runs(p.pid) })
       toast.success(`${agent.name} started`, { description: dryRun ? 'A dry run: nothing is written.' : 'It works in the background; this page follows it.' })
       onClose(); setTask(''); setBudget(''); setDryRun(false)
-      navigate(p.to('settings', 'ai', 'activity', run.id))
+      navigate(p.to('settings', 'ai', 'calls', run.id))
     } catch (e) {
       if (e instanceof ApiError) setError(e); else toastError(e)
     } finally { setBusy(false) }

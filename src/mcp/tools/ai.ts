@@ -16,6 +16,8 @@ const PERIOD = {
 }
 const FILTERS = {
   ...PERIOD,
+  range: str('A period preset instead of days: 24h, 7d, 30d, 90d, 1y, today, yesterday, thisMonth or lastMonth (calendar ones in tz)'),
+  tz: str('The time zone of the calendar presets, e.g. Europe/Bratislava (default UTC)'),
   feature: str('action, assistant, translate, automation, plugin (every plugin) or plugin:<name>; comma-separated'),
   model: str('The model that answered (or was asked); comma-separated'), provider: str('The provider kind that answered: anthropic, openai, openrouter, openai-compatible; comma-separated'),
   user: str('A user id, token id or part of the caller\'s name; comma-separated'), agent: str('An AI agent id (the assistant, the actions agent or a custom agent); comma-separated'),

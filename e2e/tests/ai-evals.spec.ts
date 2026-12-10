@@ -6,7 +6,7 @@
 // edit it; Run evals shows the estimate, the judge switch re-estimates (one judge call), the run without the judge
 // passes (the rubric is not judged) and opens from Recent eval runs. The assistant's evals (TES-769) run from the
 // Agents tab and show the start of the answer. A run's "Turn into an eval case" link
-// (?fromRun= on the agent's page) prefills the sheet. Settings › AI › Activity › By agent lists the agent. Server admin › AI › Trace export: turning it on
+// (?fromRun= on the agent's page) prefills the sheet. Settings › AI › Usage › By agent lists the agent. Server admin › AI › Trace export: turning it on
 // without a URL is refused with the server's message, then a URL and a header are saved and a test span reaches the mock.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
@@ -286,8 +286,8 @@ test('evals from a run, and Activity › By agent', async ({ browser }, info) =>
     await sheet.getByTestId('eval-case-close').click()
     await expect(sheet).toBeHidden()
 
-    // Activity › By agent: the agent's calls and runs; the mock reports no prompt cache.
-    await page.goto(studio('/settings/ai/activity'))
+    // Usage › By agent: the agent's calls and runs; the mock reports no prompt cache.
+    await page.goto(studio('/settings/ai/usage'))
     const usage = page.getByTestId('agent-usage')
     await expect(usage).toHaveAttribute('data-state', 'ok', { timeout: 15_000 })
     await expect(usage.getByTestId('agent-usage-no-cache')).toBeVisible()
@@ -295,7 +295,7 @@ test('evals from a run, and Activity › By agent', async ({ browser }, info) =>
     await expect(row).toBeVisible()
     await expect(row).toContainText('Custom agent')
     // By agent follows the report's period (the filter bar on top).
-    await page.getByTestId('ai-log-period').click()
+    await page.getByTestId('period-picker').click()
     await page.getByRole('option', { name: 'Last 7 days' }).click()
     await expect(usage).toHaveAttribute('data-state', 'ok')
     await expect(row).toBeVisible()

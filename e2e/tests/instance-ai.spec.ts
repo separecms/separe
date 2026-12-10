@@ -200,10 +200,10 @@ test('Server admin › AI sub-pages: the default page, an unknown sub-page, ⌘K
   }
   await page.getByRole('button', { name: 'Search or jump to…' }).click()
   const palette = page.getByRole('dialog', { name: 'Command palette' })
-  // TES-626: the usage, the log and the conversations are one Activity page; "ai log" still finds it.
+  // The log and the conversations are the Calls page; "ai log" finds it.
   await palette.getByRole('combobox').fill('ai log')
-  await palette.getByRole('option', { name: /^Server admin › AI › Activity/ }).click()
-  await expect(page).toHaveURL(/\/admin\/instance\/ai\/activity$/)
-  await expect(page.getByRole('heading', { name: 'AI activity', level: 1 })).toBeVisible()
+  await palette.getByRole('option', { name: /^Server admin › AI › Calls/ }).click()
+  await expect(page).toHaveURL(/\/admin\/instance\/ai\/calls$/)
+  await expect(page.getByRole('heading', { name: 'AI calls', level: 1 })).toBeVisible()
   await noOverflow(page)
 })

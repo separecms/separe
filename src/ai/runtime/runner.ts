@@ -899,7 +899,7 @@ function notifyRun(app: App, run: Run, approval: RunApproval | null, tree: Run[]
     user, kind: 'agents.run', projectId: run.projectId, source: 'notification', ref: { runId: run.id }, key: `ai-run:${run.id}:${status}${approval ? `:${approval.id}` : ''}`,
     message: (to, manage) => agentRunEmail({ to, project: project.name, agent: agent?.name ?? 'An agent', status: status as 'waiting' | 'failed' | 'succeeded' | 'timed_out', error: run.error?.message ?? null,
       proposals, writes, delegatedBy, delegated: sum ? { runs: sum.runs, unfinished: sum.unfinished } : null,
-      url: projectUrl(app, run.projectId, run.dataset ?? project.settings.defaultDataset, status === 'waiting' ? 'tasks' : `settings/ai/activity/${encodeURIComponent(run.id)}`), brand: app.email.brand(run.projectId), manage }),
+      url: projectUrl(app, run.projectId, run.dataset ?? project.settings.defaultDataset, status === 'waiting' ? 'tasks' : `settings/ai/calls/${encodeURIComponent(run.id)}`), brand: app.email.brand(run.projectId), manage }),
   }))).catch((e) => console.error('[separe] agent run notice:', (e as Error).message))
 }
 

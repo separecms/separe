@@ -1,4 +1,4 @@
-// 0.37 (TES-374): project Settings › AI. TES-626: four tabs, nothing removed:
+// 0.37 (TES-374): project Settings › AI. Five tabs:
 //  - Settings: the state (on or off, decided by an instance admin, and who to ask), then the project's AI form shared with
 //    Server admin › AI › Projects › a project (components/ai/ProjectAiForm.tsx, 0.38 TES-383): access and roles, models, budget
 //    and usage, the assistant, knowledge sources and the AI log. Project admins edit roles, the assistant and knowledge;
@@ -8,11 +8,13 @@
 //  - Agents (TES-551 M2): the built-in assistant and actions and the custom agents (the agents module) with the project's
 //    kill switch; an agent opens on settings/ai/agents/<slug> (new: …/agents/new), with its eval cases and eval runs
 //    (TES-551 M5; ?evalRun=<id>, ?fromRun=<run id>).
-//  - Activity: the usage (by day, model, feature, person; cost and prompt cache per agent) on top, then one list of
-//    runs, calls or conversations (?show=runs|calls|conversations; components/ai/AiActivity). Each has its detail page,
-//    settings/ai/activity/<id> (run_, aic_ or conv_; components/ai/agents/RunPage, AiCallPage, AiConversationPage).
-// API: GET/PATCH /v1/projects/:pid/ai, …/ai/test, …/ai/usage, …/ai/calls[/:id], …/ai/runs[/:id]; A1: /p/:pid/v1/ai/assistant/prompt and conversations.
-import { useMemo, useState } from 'react'
+//  - Usage (admin or analytics:read): tiles against the period before, cost and tokens over time, the breakdowns, the
+//    budget, and cost and prompt cache per agent (components/ai/AiUsage), with the server's Server admin › AI › Usage.
+//  - Calls: one list of calls, conversations or runs (?show=calls|conversations|runs; components/ai/AiCalls). Each has its
+//    detail page, settings/ai/calls/<id> (aic_, conv_ or run_; components/ai/AiCallPage, AiConversationPage, agents/RunPage).
+//    The former settings/ai/activity[/<id>] redirects (SettingsPage).
+// API: GET/PATCH /v1/projects/:pid/ai, …/ai/test, …/ai/usage, …/ai/calls[/facets|/:id], …/ai/runs[/:id]; A1: /p/:pid/v1/ai/assistant/prompt and conversations.
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { CircleAlert, CircleCheck, Lock, SearchX, ServerCog } from 'lucide-react'
 import { useProject } from '@/lib/project'
@@ -27,7 +29,7 @@ import { ErrorState } from '@/components/app/common'
 import { BackLink, DetailHeader, DetailMissing } from '@/components/app/detail-page'
 import { AiCallPage, type AiPaths } from '@/components/ai/AiCallPage'
 import { AiConversationPage } from '@/components/ai/AiConversationPage'
-import { AiActivityView } from '@/components/ai/AiActivity'
+import { AiCallsView } from '@/components/ai/AiCalls'
 import { ProjectAiForm, type AiProjectCtx } from '@/components/ai/ProjectAiForm'
 import { InstructionsView } from '@/components/ai/instructions/InstructionsView'
 import { AgentsView } from '@/components/ai/instructions/AgentsView'
@@ -39,20 +41,22 @@ import { AgentEditorPage } from '@/components/ai/agents/AgentEditorPage'
 import { RunPage } from '@/components/ai/agents/RunPage'
 import { AssistantEvals } from '@/components/ai/evals/EvalsView'
 import { ReadOnlyNotice, SettingsHeader } from './shared'
+// The charts load with the tab that shows them.
+const AiUsageView = lazy(() => import('@/components/ai/AiUsage').then((m) => ({ default: m.AiUsageView })))
 
-export type AiTab = 'settings' | 'instructions' | 'agents' | 'activity'
+export type AiTab = 'settings' | 'instructions' | 'agents' | 'usage' | 'calls'
 
 export function AiSettings({ tab, item }: { tab: AiTab; item?: string }) {
   const p = useProject()
   const scope: AiScope = { kind: 'project', pid: p.pid, dataset: p.ds }
-  const activity = p.to('settings', 'ai', 'activity')
-  const paths: AiPaths = { activity }
-  if (item && tab === 'activity') {
+  const calls = p.to('settings', 'ai', 'calls')
+  const paths: AiPaths = { calls }
+  if (item && tab === 'calls') {
     const kind = aiActivityKindOf(item)
-    if (kind === 'runs') return <RunPage key={item} id={item} activityPath={activity} />
+    if (kind === 'runs') return <RunPage key={item} id={item} listPath={calls} />
     if (kind === 'calls') return <AiCallPage key={item} scope={scope} id={item} paths={paths} />
     if (kind === 'conversations') return <AiConversationPage key={item} scope={scope} id={item} paths={paths} />
-    return <UnknownActivity activity={activity} />
+    return <UnknownActivity calls={calls} />
   }
   if (item && tab === 'agents') return <AgentEditorPage key={item} id={item} />
   if (item && tab === 'instructions') return <PromptPage />
@@ -68,33 +72,48 @@ export function AiSettings({ tab, item }: { tab: AiTab; item?: string }) {
       </div>
     )
   }
-  if (tab === 'activity') return <ActivityTab />
+  if (tab === 'usage') return <UsageTab />
+  if (tab === 'calls') return <CallsTab />
   return <AiSettingsTab />
 }
 
-// ------------------------------------------------------------------------------------------------ the Activity tab
-/** The lists a person sees: their own runs (every run for admins), the calls (admin or activity:read), the conversations (admin). */
-function activityKinds(can: (perm: string) => boolean): AiActivityKind[] {
-  return ['runs', ...(can('admin') || can('activity:read') ? ['calls' as const] : []), ...(can('admin') ? ['conversations' as const] : [])]
+// ------------------------------------------------------------------------------------------------ Usage and Calls
+/** The lists a person sees: the calls (admin or activity:read), the conversations (admin), their own runs (every run for admins). */
+function callKinds(can: (perm: string) => boolean): AiActivityKind[] {
+  return [...(can('admin') || can('activity:read') ? ['calls' as const] : []), ...(can('admin') ? ['conversations' as const] : []), 'runs']
 }
-
-function ActivityTab() {
+function useCan() {
   const p = useProject()
   const { me } = useAuth()
   const instanceAdmin = !!me?.user.isInstanceAdmin
-  const can = (perm: string) => instanceAdmin || p.can(perm as Parameters<typeof p.can>[0])
+  return (perm: string) => instanceAdmin || p.can(perm as Parameters<typeof p.can>[0])
+}
+
+function UsageTab() {
+  const p = useProject()
   return (
     <div className="space-y-6">
-      <SettingsHeader title="AI activity" description="What AI did in this project: tokens and cost over time, then every agent run, model call and assistant conversation, each on its own page." />
-      <AiActivityView scope={{ kind: 'project', pid: p.pid, dataset: p.ds }} activity={p.to('settings', 'ai', 'activity')} kinds={activityKinds(can)} usage={can('admin') || can('analytics:read')} />
+      <SettingsHeader title="AI usage" description="What AI cost and did in this project: cost, calls, tokens and latency against the period before, over time, by model, feature, person or agent, and per agent with its prompt cache." />
+      <Suspense fallback={<Skeleton className="h-96 rounded-xl" />}><AiUsageView scope={{ kind: 'project', pid: p.pid, dataset: p.ds }} callsPath={p.to('settings', 'ai', 'calls')} /></Suspense>
     </div>
   )
 }
 
-function UnknownActivity({ activity }: { activity: string }) {
-  const back = <BackLink to={activity} testId="ai-activity-back">AI activity</BackLink>
+function CallsTab() {
+  const p = useProject()
+  const can = useCan()
   return (
-    <DetailMissing back={back} testId="ai-activity-unknown" missing icon={SearchX} heading="AI activity" title="Nothing here has this ID" backTo={activity} backLabel="Back to AI activity">
+    <div className="space-y-6">
+      <SettingsHeader title="AI calls" description="Every model call, assistant conversation and agent run of this project, each on its own page." />
+      <AiCallsView scope={{ kind: 'project', pid: p.pid, dataset: p.ds }} path={p.to('settings', 'ai', 'calls')} kinds={callKinds(can)} />
+    </div>
+  )
+}
+
+function UnknownActivity({ calls }: { calls: string }) {
+  const back = <BackLink to={calls} testId="ai-calls-back">AI calls</BackLink>
+  return (
+    <DetailMissing back={back} testId="ai-calls-unknown" missing icon={SearchX} heading="AI calls" title="Nothing here has this ID" backTo={calls} backLabel="Back to AI calls">
       Runs start with run_, AI calls with aic_ and conversations with conv_.
     </DetailMissing>
   )
@@ -155,7 +174,7 @@ function AiSettingsTab() {
   const q = useProjectAi(p.pid)
   return (
     <div className="space-y-6">
-      <SettingsHeader title="AI" description="Whether this project uses AI, which roles may use it, its models and budget, and what the assistant may read as knowledge. Instructions, the agents and the activity have their own tabs." />
+      <SettingsHeader title="AI" description="Whether this project uses AI, which roles may use it, its models and budget, and what the assistant may read as knowledge. Instructions, the agents, the usage and the calls have their own tabs." />
       <ReadOnlyNotice />
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
         : !q.data ? <div className="space-y-4" aria-busy="true"><Skeleton className="h-20 rounded-xl" /><Skeleton className="h-56 rounded-xl" /><Skeleton className="h-72 rounded-xl" /></div>

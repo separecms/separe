@@ -103,8 +103,10 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { id: 'providers', label: 'Providers', hint: 'Connections, keys, the main model and its fallbacks', keywords: 'llm key anthropic openai openrouter fallback' },
       { id: 'projects', label: 'Projects', hint: 'AI on or off per project, its own models, budget per day, week or month, and log retention', keywords: 'budget enable models governance' },
       { id: 'instructions', label: 'Instructions', hint: 'Instructions every project on this server follows: tone, legal lines, binding policy', keywords: 'instructions policy lock rules prompt house rules guidance' }, // TES-551 (W-G2)
-      // TES-626 (TES-651): usage, the AI log and the assistant's conversations as one report with a project filter.
-      { id: 'activity', label: 'Activity', hint: 'Tokens and cost over time, every AI call with its prompt and response, and the assistant conversations of every project', keywords: 'usage cost spend tokens charts log calls audit prompt response conversations assistant chat transcript', wide: true },
+      // The usage (numbers and charts) and the calls (the AI log and the assistant's conversations), each a page; the
+      // former Activity page's addresses redirect to them (InstanceAi.tsx).
+      { id: 'usage', label: 'Usage', hint: 'Cost, calls, tokens and latency over time, by model, feature, person or agent, and project', keywords: 'usage cost spend tokens charts budget latency cache trends activity', wide: true },
+      { id: 'calls', label: 'Calls', hint: 'Every AI call with its prompt and response, and the assistant conversations of every project', keywords: 'log calls audit prompt response conversations assistant chat transcript errors slow expensive activity', wide: true },
     ] },
     // TES-430: server backups and the hub for every project's backups.
     { id: 'backups', label: 'Backups', icon: DatabaseBackup, hint: 'Backups of the whole server and of every project', keywords: 'backup restore archive snapshot disaster recovery', subs: [

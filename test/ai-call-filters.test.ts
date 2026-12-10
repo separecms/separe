@@ -132,6 +132,21 @@ test('usage: compare=previous adds the previous period\'s totals; 72 hours or le
   assert.equal((await call('GET', `${AI}/usage?compare=lastweek`)).status, 400)
 })
 
+test('range: the period presets of the Studio (24h, 7d, …, yesterday) on the calls and the usage; unknown presets are a 400', async () => {
+  assert.equal((await call('GET', `${AI}/calls?range=24h`)).json.total, 4, 'the last 24 hours leave out the call of 30 hours ago')
+  assert.equal((await call('GET', `${AI}/calls?range=7d`)).json.total, 5)
+  const u = await call('GET', `${AI}/usage?range=24h&compare=previous`)
+  assert.equal(u.json.total.calls, 4)
+  assert.equal(u.json.previous.total.calls, 1)
+  assert.ok(Array.isArray(u.json.byHour))
+  const y = await call('GET', `${AI}/calls?range=yesterday&tz=UTC`)
+  assert.equal(y.status, 200, y.text)
+  assert.ok(y.json.total <= 5)
+  const bad = await call('GET', `${AI}/calls?range=fortnight`)
+  assert.equal(bad.status, 400, bad.text)
+  assert.ok(bad.json.error.hint, 'the error names the presets')
+})
+
 test('MCP: list_ai_calls and get_ai_usage take the new filters, exclude, sort and compare', async () => {
   const tok = await token(['admin'])
   const mcp = async (name: string, args: Record<string, unknown>) => {
@@ -143,4 +158,5 @@ test('MCP: list_ai_calls and get_ai_usage take the new filters, exclude, sort an
   assert.deepEqual(calls.calls.map((c: { id: string }) => c.id), [ids.pricey])
   const usage = await mcp('get_ai_usage', { days: 1, compare: 'previous', provider: 'openrouter' })
   assert.deepEqual([usage.total.calls, usage.previous.total.calls], [1, 1])
+  assert.equal((await mcp('list_ai_calls', { range: '24h' })).total, 4, 'the period presets too')
 })

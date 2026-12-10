@@ -1,6 +1,6 @@
 // 0.37 (TES-374): AI governance in the Studio.
-//  1. Desktop and 375 px, nothing saved: the AI sub-pages (Projects, Activity) open from the sub-page links; Activity
-//     (TES-626) has the usage on top and shows the calls or the conversations; the calls list and the call page render
+//  1. Desktop and 375 px, nothing saved: the AI sub-pages (Projects, Usage, Calls) open from the sub-page links; Usage
+//     has its tiles; Calls shows the calls or the conversations; the calls list and the call page render
 //     a call (the list and the call are intercepted): request (system prompt, messages), response (JSON, stop reason),
 //     the truncated marker, copy buttons; no horizontal scroll.
 //  2. 0.38 (TES-383), desktop and 375 px, nothing saved: Server admin › AI › Projects › a project: every card with its owner
@@ -10,7 +10,7 @@
 //     that is not one of the instance's models, reordered and tested) and a weekly budget; project Settings › AI ticks a role and writes the
 //     assistant's persona (TES-551: the assistant agent and its persona instruction); an editor (role not allowed) gets no ✨ while the admin does; an AI action lands in the log and
 //     its page shows the prompt and the mock's answer. Everything is restored in a finally block.
-//  4. 2026-11-16, desktop and 375 px: a call and a conversation (/instance/ai/activity/<id>)
+//  4. 2026-11-16, desktop and 375 px: a call and a conversation (/instance/ai/calls/<id>)
 //     open on pages of their own instead of sheets (intercepted): reload, the back link keeps the filters, not found.
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -48,17 +48,19 @@ test('AI sub-pages, the Log list and the call page (intercepted), without horizo
     await (await side.isVisible() ? side : page.getByTestId(`ai-subnav-${sub}`)).click()
     await expect(page).toHaveURL(new RegExp(`/admin/instance/ai/${sub}`))
   }
-  await link('activity')
-  await expect(page.getByRole('heading', { name: 'AI activity', level: 1 })).toBeVisible()
-  await expect(page.getByTestId('ai-usage')).toBeVisible()
-  await expect(page.getByTestId('ai-activity')).toHaveAttribute('data-show', 'calls')
-  // The list shows the conversations, then the calls again (the project filter stays above, with the usage).
-  await page.getByTestId('ai-activity-show-conversations').click()
-  await expect(page).toHaveURL(/\/admin\/instance\/ai\/activity\?show=conversations$/)
+  await link('usage')
+  await expect(page.getByRole('heading', { name: 'AI usage', level: 1 })).toBeVisible()
+  await expect(page.getByTestId('ai-usage-tiles')).toBeVisible()
+  await expect(page.getByTestId('ai-filters').getByTestId('period-picker')).toBeVisible()
+  await link('calls')
+  await expect(page.getByRole('heading', { name: 'AI calls', level: 1 })).toBeVisible()
+  await expect(page.getByTestId('ai-calls')).toHaveAttribute('data-show', 'calls')
+  // The list shows the conversations, then the calls again.
+  await page.getByTestId('ai-calls-show-conversations').click()
+  await expect(page).toHaveURL(/\/admin\/instance\/ai\/calls\?show=conversations$/)
   await expect(page.getByTestId('ai-conversations').or(page.getByText('No assistant on this server yet'))).toBeVisible()
-  await expect(page.getByTestId('ai-log-project')).toBeVisible()
-  await page.getByTestId('ai-activity-show-calls').click()
-  await expect(page.getByTestId('ai-activity')).toHaveAttribute('data-show', 'calls')
+  await page.getByTestId('ai-calls-show-calls').click()
+  await expect(page.getByTestId('ai-calls')).toHaveAttribute('data-show', 'calls')
 
   // The list: who, what, the model requested → answered (a fallback), cost and status.
   const row = page.getByTestId('ai-call-row')
@@ -69,7 +71,7 @@ test('AI sub-pages, the Log list and the call page (intercepted), without horizo
 
   // The call's page: facts, request, response, truncation; its own address.
   await row.click()
-  await expect(page).toHaveURL(/\/instance\/ai\/activity\/aic_e2e_call_1\?show=calls$/)
+  await expect(page).toHaveURL(/\/instance\/ai\/calls\/aic_e2e_call_1\?show=calls$/)
   const sheet = page.getByTestId('ai-call-page')
   await expect(sheet).toHaveAttribute('data-state', 'ready')
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -84,7 +86,7 @@ test('AI sub-pages, the Log list and the call page (intercepted), without horizo
   await expect(sheet.getByTestId('ai-call-system').getByRole('button', { name: 'Copy' })).toBeVisible()
   expect(await overflowX(page)).toBeLessThanOrEqual(1)
   await sheet.getByTestId('ai-call-back').click()
-  await expect(page).toHaveURL(/\/instance\/ai\/activity\?show=calls$/)
+  await expect(page).toHaveURL(/\/instance\/ai\/calls\?show=calls$/)
   await expect(row).toHaveCount(1)
 
   // Project Settings › AI: state, roles, the agents and instructions summary and knowledge, no horizontal scroll.
@@ -337,19 +339,19 @@ test('round trip: Server admin › AI › Projects, Settings › AI, an editor w
       }
     } finally { await ctx.close() }
 
-    // The project's AI calls (Settings › AI › Activity, TES-626) and the call's page with the real body.
-    await page.goto(studio('/settings/ai/activity?show=calls'))
+    // The project's AI calls (Settings › AI › Calls) and the call's page with the real body.
+    await page.goto(studio('/settings/ai/calls?show=calls'))
     const call = page.getByTestId('ai-call-row').first()
     await expect(call).toContainText('AI action')
     await expect(call).toContainText('e2e-gov-small')
     await call.click()
-    await expect(page).toHaveURL(/\/settings\/ai\/activity\/aic_[^/?]+\?show=calls$/)
+    await expect(page).toHaveURL(/\/settings\/ai\/calls\/aic_[^/?]+\?show=calls$/)
     const sheet = page.getByTestId('ai-call-page')
     await expect(sheet.getByTestId('ai-call-system')).toBeVisible()
     await expect(sheet.getByTestId('ai-call-response')).toContainText('Summary from e2e-gov-small')
     await expect(sheet).toContainText('420 in')
     await sheet.getByTestId('ai-call-back').click()
-    await expect(page).toHaveURL(/\/settings\/ai\/activity\?show=calls$/)
+    await expect(page).toHaveURL(/\/settings\/ai\/calls\?show=calls$/)
     // Opening it was recorded.
     await expect.poll(async () => JSON.stringify((await (await api.get(`/v1/projects/${PID}/activity?range=24h&pageSize=50`)).json()).events ?? []), { timeout: 10_000 }).toContain('ai.log_viewed')
   } finally {
@@ -382,9 +384,9 @@ test('a call and a conversation open on pages of their own: reload, back keeps t
   await page.route((u) => u.pathname === `/v1/instance/ai/conversations/${CONV.id}`, (r) => r.fulfill({ json: CONV_DETAIL }))
 
   // The AI calls, filtered: the row is a link to the call's address, with the filters.
-  await page.goto('/admin/instance/ai/activity?feature=action')
+  await page.goto('/admin/instance/ai/calls?feature=action')
   const row = page.getByTestId('ai-call-row')
-  await expect(row.getByRole('link')).toHaveAttribute('href', `/admin/instance/ai/activity/${CALL.id}?feature=action`)
+  await expect(row.getByRole('link')).toHaveAttribute('href', `/admin/instance/ai/calls/${CALL.id}?feature=action`)
   await row.click()
   const call = page.getByTestId('ai-call-page')
   await expect(call).toHaveAttribute('data-state', 'ready')
@@ -395,17 +397,17 @@ test('a call and a conversation open on pages of their own: reload, back keeps t
   await page.reload()
   await expect(call.getByTestId('ai-call-system')).toContainText('writing assistant of the e2e project')
   await call.getByTestId('ai-call-back').click()
-  await expect(page).toHaveURL(/\/instance\/ai\/activity\?feature=action&show=calls$/)
-  await expect(page.getByTestId('ai-log-feature')).toContainText('AI action')
-  await page.goto('/admin/instance/ai/activity/aic_no_such_call')
+  await expect(page).toHaveURL(/\/instance\/ai\/calls\?feature=action&show=calls$/)
+  await expect(page.getByTestId('filter-chip-feature')).toContainText('AI action')
+  await page.goto('/admin/instance/ai/calls/aic_no_such_call')
   await expect(page.getByTestId('ai-call-page')).toHaveAttribute('data-state', 'not-found')
   await page.getByRole('link', { name: 'Back to the AI calls' }).click()
-  await expect(page).toHaveURL(/\/instance\/ai\/activity\?show=calls$/)
+  await expect(page).toHaveURL(/\/instance\/ai\/calls\?show=calls$/)
 
   // The conversations, filtered by a search: the transcript with its steps and proposals, who, model, tokens and cost.
-  await page.goto('/admin/instance/ai/activity?show=conversations&q=e2e')
+  await page.goto('/admin/instance/ai/calls?show=conversations&q=e2e')
   await page.getByTestId('ai-conversation-row').click()
-  await expect(page).toHaveURL(new RegExp(`/instance/ai/activity/${CONV.id}\\?show=conversations&q=e2e$`))
+  await expect(page).toHaveURL(new RegExp(`/instance/ai/calls/${CONV.id}\\?show=conversations&q=e2e$`))
   const conv = page.getByTestId('ai-conversation-page')
   await expect(conv).toHaveAttribute('data-state', 'ready')
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -417,14 +419,14 @@ test('a call and a conversation open on pages of their own: reload, back keeps t
   await expect(conv.getByTestId('ai-conversation-facts')).toContainText('e2e/model-a')
   await expect(conv.getByTestId('ai-conversation-cost')).toHaveText('$0.0042')
   await expect(conv.getByTestId('ai-conversation-proposals')).toContainText('1 applied to the draft')
-  await expect(conv.getByTestId('ai-conversation-calls')).toHaveAttribute('href', /\/instance\/ai\/activity\?show=calls&conversation=conv_e2e_page_1/)
+  await expect(conv.getByTestId('ai-conversation-calls')).toHaveAttribute('href', /\/instance\/ai\/calls\?show=calls&conversation=conv_e2e_page_1/)
   expect(await overflowX(page)).toBeLessThanOrEqual(1)
   await page.reload()
   await expect(conv.getByTestId('ai-transcript-message')).toHaveCount(2)
   await conv.getByTestId('ai-conversation-back').click()
-  await expect(page).toHaveURL(/\/instance\/ai\/activity\?show=conversations&q=e2e$/)
+  await expect(page).toHaveURL(/\/instance\/ai\/calls\?show=conversations&q=e2e$/)
   await expect(page.getByRole('textbox', { name: 'Search conversations' })).toHaveValue('e2e')
   await page.unroute((u) => u.pathname === `/v1/instance/ai/conversations/${CONV.id}`)
-  await page.goto('/admin/instance/ai/activity/conv_no_such')
+  await page.goto('/admin/instance/ai/calls/conv_no_such')
   await expect(page.getByTestId('ai-conversation-page')).toHaveAttribute('data-state', /not-found|error/)
 })
