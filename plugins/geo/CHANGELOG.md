@@ -6,6 +6,11 @@ Until plugins got their own versions, changes shipped with Separe releases witho
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-12-10
+
+### Changed
+- **A path that is not a document page answers 404 from the route index.** The Markdown and JSON-LD routes look up `?path=` in the core's route index. A path the index resolves to no document, such as the home page, an archive or a redirect, is a 404 at once. It used to read every document of the routed types, once per language, before answering.
+
 ## [2.14.1] - 2026-12-08
 
 ### Fixed

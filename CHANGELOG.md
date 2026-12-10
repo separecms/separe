@@ -4,6 +4,25 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.145.0] - 2026-12-10
+
+### Changed
+- **The screen that asks you to connect an app reads as one card.** Each permission says what it allows first, with its scope code after it, and the risky ones say why in words (such as "Makes changes live").
+- The issues report reads only the documents that have issues, through an index (it read every document of the dataset: 10 ms at 50,000 documents, even with no issue).
+- A database view with rollups finds each row's related documents once per dataset version, for its filter, order and columns, and later pages and requests reuse them.
+- A published sitemap file is kept as its encoded bytes, as custom feeds are, instead of being encoded on every request.
+- A write no longer makes the next read build the dataset's views and query indexes again: they follow the documents the write changed (a lookup by slug right after a publish at 50,000 documents: under 0.2 ms instead of about 11 ms).
+
+### Fixed
+- The field list of the type builder and of **Add document type** shows every title and API name whole: the title on the first line, the name under it, the kind as an icon and a short word.
+- **A new field order alone saves.** Moving fields in the type builder (or `separe schema deploy`, `upsert_type`) no longer answers "No changes".
+- The type builder shows long field kinds and field titles whole, and offers only the options a field kind has.
+
+### Plugins
+- **AI visibility** (`geo`) 2.14.1 → 2.15.0 ([changelog](https://github.com/separecms/separe/blob/v0.145.0/plugins/geo/CHANGELOG.md))
+
+[Detailed notes for 0.145.0](docs/releases/0.145.0.md)
+
 ## [0.144.0] - 2026-12-09
 
 ### Added

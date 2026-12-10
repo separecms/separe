@@ -1,6 +1,6 @@
 {
   "name": "separe-plugin-geo",
-  "version": "2.14.1",
+  "version": "2.15.0",
   "description": "AI visibility (GEO) for Separe: the website's llms.txt and Markdown pages, AI crawler robots rules (training vs search), FAQ / how-to / author JSON-LD, citation-readiness checks and AI crawler hits.",
   "type": "module",
   "private": true,
