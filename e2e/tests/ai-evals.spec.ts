@@ -4,7 +4,8 @@
 // Flow: the Evals of a custom agent's page (Settings › AI › Agents › <agent>, TES-626): a new case for it (the dry run refuses a bad regular expression and marks
 // the check; it is removed), with three checks (changes nothing, the answer contains a text, an LLM judge rubric);
 // edit it; Run evals shows the estimate, the judge switch re-estimates (one judge call), the run without the judge
-// passes (the rubric is not judged) and opens from Recent eval runs. A run's "Turn into an eval case" link
+// passes (the rubric is not judged) and opens from Recent eval runs. The assistant's evals (TES-769) run from the
+// Agents tab and show the start of the answer. A run's "Turn into an eval case" link
 // (?fromRun= on the agent's page) prefills the sheet. Settings › AI › Activity › By agent lists the agent. Server admin › AI › Trace export: turning it on
 // without a URL is refused with the server's message, then a URL and a header are saved and a test span reaches the mock.
 import { spawn, type ChildProcess } from 'node:child_process'
@@ -219,6 +220,42 @@ test('evals: a case with checks, edit it, the estimate and the judge switch, run
     await expect(runSheet).toBeHidden()
     await expect(page).not.toHaveURL(/[?&]evalRun=/)
   } finally {
+    await context.close()
+  }
+})
+
+// TES-769: the assistant's evals on the Agents tab. A case is a message to the assistant; it runs as a turn of the
+// person who starts the run, and the result shows the start of the answer.
+test('evals of the assistant: a case, run it from the Agents tab, read the answer', async ({ browser }, info) => {
+  test.setTimeout(90_000)
+  const mobile = info.project.name === 'mobile'
+  const { context, page } = await signedIn(browser, mobile)
+  const api = await apiOf()
+  try {
+    const title = uid('Assistant case ')
+    const made = await api.post(`/v1/projects/${PID}/ai/evals/cases`, { data: { agent: 'assistant', title, input: { task: 'Is there anything to change in the newest post?' },
+      checks: [{ kind: 'contains', text: 'nothing to change' }, { kind: 'no_writes' }] } })
+    expect(made.status(), await made.text()).toBe(201)
+    await page.goto(studio('/settings/ai/agents'))
+    const section = page.getByTestId('assistant-evals')
+    await expect(section).toBeVisible()
+    await expect(section.getByTestId('eval-case-title-text').filter({ hasText: title })).toHaveCount(1)
+    await section.getByTestId('evals-run-all').click()
+    const dialog = page.getByTestId('run-evals-dialog')
+    await expect(dialog.getByTestId('run-evals-estimate')).toHaveAttribute('data-state', 'ok')
+    if (mobile) await noOverflow(page)
+    await dialog.getByTestId('run-evals-go').click()
+    const run = dialog.getByTestId('eval-run')
+    await expect(run).toHaveAttribute('data-status', 'succeeded', { timeout: 45_000 })
+    const result = run.getByTestId('eval-case-result').filter({ hasText: title }).getByTestId('eval-variant-result')
+    await expect(result).toHaveAttribute('data-status', 'passed')
+    await expect(result.getByTestId('eval-result-answer')).toContainText('nothing to change')
+    if (mobile) await noOverflow(page)
+    await shot(page, 'assistant-eval-run', mobile)
+    await dialog.getByTestId('run-evals-close').click()
+    await expect(dialog).toBeHidden()
+  } finally {
+    await api.dispose()
     await context.close()
   }
 })
