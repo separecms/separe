@@ -29,18 +29,34 @@ export const STOP_MARGIN_USD = 0.35
 
 export interface Options {
   model: 'main' | 'cheap' | 'both'; only: string[]; repeat: number; budget: number; out: string; aiSettings: string
-  mock: boolean; list: boolean; compare: [string, string] | null
+  mock: boolean; real: boolean; list: boolean; compare: [string, string] | null
+}
+
+/**
+ * The owner's rule (2026-12-10): real models cost real money, so a paid run is never routine and never by accident. A
+ * run needs --mock (the free stand-in) or --real with an explicit --budget; inside a test or the gates (NODE_TEST_CONTEXT,
+ * SEPARE_GATES_NICED, SEPARE_TEST_CACHE) --real is refused whatever the flags say.
+ */
+export const REAL_RUN_HELP = 'Real models cost money: a paid run needs --real and an explicit --budget <usd> (for example --real --budget 5). ' +
+  'Check a change with --mock (the scripted stand-in model, free) instead; --list and --compare need neither.'
+export function insideTests(env: NodeJS.ProcessEnv = process.env): boolean {
+  return !!(env.NODE_TEST_CONTEXT || env.SEPARE_GATES_NICED || env.SEPARE_TEST_CACHE)
 }
 
 /** The command line, checked. */
-export function parseOptions(argv: string[]): Options {
+export function parseOptions(argv: string[], env: NodeJS.ProcessEnv = process.env): Options {
   const { values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-    model: { type: 'string', default: 'both' }, only: { type: 'string' }, repeat: { type: 'string', default: '1' }, budget: { type: 'string', default: '5' },
+    model: { type: 'string', default: 'both' }, only: { type: 'string' }, repeat: { type: 'string', default: '1' }, budget: { type: 'string' }, real: { type: 'boolean', default: false },
     out: { type: 'string' }, 'ai-settings': { type: 'string' }, mock: { type: 'boolean', default: false }, list: { type: 'boolean', default: false }, compare: { type: 'boolean', default: false },
   } })
   const model = values.model as Options['model']
   if (!['main', 'cheap', 'both'].includes(model)) throw new Error('--model is main, cheap or both')
-  const repeat = Number(values.repeat), budget = Number(values.budget)
+  const repeat = Number(values.repeat), budget = Number(values.budget ?? 5)
+  const runs = !values.list && !values.compare
+  if (values.mock && values.real) throw new Error('--mock and --real exclude each other')
+  if (runs && !values.mock && !values.real) throw new Error(`No run started. ${REAL_RUN_HELP}`)
+  if (values.real && values.budget === undefined) throw new Error(`--real needs an explicit --budget. ${REAL_RUN_HELP}`)
+  if (values.real && insideTests(env)) throw new Error('--real is refused inside tests and the gates: they use only the stand-in model (--mock)')
   if (!Number.isInteger(repeat) || repeat < 1 || repeat > 10) throw new Error('--repeat is a whole number from 1 to 10')
   if (!(budget > 0 && budget <= 50)) throw new Error('--budget is a number of USD above 0 and at most 50')
   const only = values.only ? values.only.split(',').map((s) => s.trim()).filter(Boolean) : []
@@ -48,7 +64,7 @@ export function parseOptions(argv: string[]): Options {
   if (unknown.length) throw new Error(`Unknown scenario or area: ${unknown.join(', ')} (--list shows them)`)
   if (values.compare && positionals.length !== 2) throw new Error('--compare takes two report files: <before.json> <after.json>')
   return {
-    model, only, repeat, budget, mock: values.mock, list: values.list,
+    model, only, repeat, budget, mock: values.mock, real: values.real, list: values.list,
     out: resolve(values.out ?? join(homedir(), '.cache/separe/ai-scenarios')),
     aiSettings: resolve(values['ai-settings'] ?? join(homedir(), '.config/separe/demo-ai.json')),
     compare: values.compare ? [resolve(positionals[0]), resolve(positionals[1])] : null,

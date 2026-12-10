@@ -271,14 +271,21 @@ SEPARE_TEST_MAILPIT=1 npx playwright test magic-link-mailpit --project desktop
 
 ### AI scenarios with real models
 
-Unit tests and e2e specs answer with scripted models. How the assistant, custom agents and AI automation steps behave with a real model is checked by the **AI scenario suite**. It is never part of the gates: it calls real models and costs money. Run it by hand when you change prompts, tools, the agent loop or the assistant, and before a release with AI changes.
+Unit tests and e2e specs answer with scripted models. How the assistant, custom agents and AI automation steps behave with a real model is checked by the **AI scenario suite**.
+
+**Real models cost real money.** A real run is never routine:
+
+- It runs only on purpose: before a release with AI changes, or when a maintainer asks for one. Agree on the run and its budget first.
+- One real run per change: never run it again to check a fix. Check fixes with `--mock`, the scripted stand-in model, which is free. If a real run fails midway, report it; do not start it again.
+- The runner refuses to start without an explicit opt-in. `--real` needs an explicit `--budget`, and without `--real` or `--mock` nothing runs.
+- `--real` is refused inside tests and the gates (`NODE_TEST_CONTEXT`, `SEPARE_GATES_NICED`, `SEPARE_TEST_CACHE`). `npm test`, the gates and every test use only the stand-in.
 
 ```bash
 node scripts/ai-scenarios.mjs --list                                  # the scenarios, their area and surface
-node scripts/ai-scenarios.mjs                                         # every scenario, both models, budget 5 USD
-node scripts/ai-scenarios.mjs --model cheap --only assistant --repeat 3
+node scripts/ai-scenarios.mjs --mock                                  # every scenario on the stand-in model: free
+node scripts/ai-scenarios.mjs --mock --only assistant-screen          # check a fix, free
+node scripts/ai-scenarios.mjs --real --budget 5                       # paid: every scenario, both models
 node scripts/ai-scenarios.mjs --compare <before.json> <after.json>    # what changed between two runs
-node scripts/ai-scenarios.mjs --mock                                  # the scripted stand-in model: no cost
 ```
 
 **What it does.**
@@ -294,7 +301,7 @@ node scripts/ai-scenarios.mjs --mock                                  # the scri
 
 **Models.** The settings file defines one or two models. The first is `main` (the instance default) and the second `cheap`; when the file gives both prices (`priceInput`, `priceOutput`), the pricier one is `main`. `--model main|cheap|both` picks them; each pass sets the project's model.
 
-**Cost and the budget.** `--budget` (default 5 USD) becomes the project's AI budget, so the server refuses calls above it. The runner also stops before a scenario when the server's reported spend is within 0.35 USD of the cap. A full run of both models costs about 0.5 to 1.5 USD. The demo's scenarios cap each agent run at 0.40 USD.
+**Cost and the budget.** `--budget` (required with `--real`; at most 50 USD) becomes the project's AI budget, so the server refuses calls above it. The runner also stops before a scenario when the server's reported spend is within 0.35 USD of the cap. A full run of both models costs about 0.5 to 1.5 USD. The demo's scenarios cap each agent run at 0.40 USD.
 
 **Reports.** They go outside the repository, to `~/.cache/separe/ai-scenarios/` (`--out` changes it): `<time>.json` (every result), `<time>.md` (the summary per model, the table per scenario, the failures with their checks, tools and the start of the answer) and `<time>-<model>.md` per model. The exit code is 2 when a scenario broke (its setup, the server), else 0: failed checks are results, not errors.
 
