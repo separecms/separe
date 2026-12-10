@@ -27,6 +27,9 @@ export const CLI_COMMANDS: CliCommand[] = [
   ], client: { help: [['separe doctor [--url <server> --project <id> --token <token>] [--json]', 'check the way to the server: health, versions, project, a query']] } }, // WS-O; AA: --url
   { name: 'serve', help: [['separe serve', 'start the server (SQLite or Postgres, multi-project, multi-user)']] },
   { name: 'seed', help: [['separe seed [--fetch-media] [--media-cache <dir|off>] [--organization <name> [--refresh [--dry-run]]]', 'the Demo site: schema, content, images and settings for every feature (--fetch-media: real photos and videos from Pexels into the demo media cache first; --refresh: an organization\'s Demo site back to the current demo content, accounts untouched)']] },
+  // TES-780 (sdk/cli/example.ts): the demo's website next to any server
+  { name: 'example', help: [['separe example [dir] [--url <server> --project <id>] [--ref <tag> | --from <folder>] [--no-install] [--no-start] [--dry-run] [--json]', 'the demo\'s website: the Next.js example of the server\'s release, its tokens and .env.local, installed and started on localhost:3000 (Preview shows it)']],
+    client: { help: [['separe example [dir] [--url <server> --project <id>] [--ref <tag> | --from <folder>] [--no-install] [--no-start] [--dry-run] [--json]', 'the demo\'s website: the Next.js example of the server\'s release, its tokens and .env.local, installed and started on localhost:3000 (admin token)']] } },
   // TES-355 (src/cli/upgrade.ts): npm installs upgrade themselves with a backup first; Docker and git checkouts get the steps
   { name: 'upgrade', help: [['separe upgrade [--to <version|tgz>] [--dry-run] [--yes] [--rollback] [--restart <unit>] [--json]', 'upgrade an npm install: changelog span, database backup, npm install, verify; --rollback undoes it']] },
   { name: 'site-address', subcommands: ['show', 'check', 'set', 'base-domain'], help: [ // TES-396 (src/cli/site-address.ts)
@@ -148,7 +151,7 @@ const OTHER_NAMES: Record<string, string> = {
   user: 'users create', export: 'dataset export', import: 'dataset import',
   promote: 'dataset promote', datasets: 'dataset list', preview: 'preview-links list', share: 'preview-links create', snapshot: 'backup create', snapshots: 'backup list', backups: 'backup list',
   targets: 'backup targets', schedule: 'backup schedule', migrations: 'database migrations',
-  deploy: 'schema deploy', validate: 'documents validate', query: 'documents query', types: 'typegen', signin: 'login', signout: 'logout', auth: 'sign-in list', 'magic-link': 'sign-in list', // TES-537
+  deploy: 'schema deploy', validate: 'documents validate', query: 'documents query', types: 'typegen', signin: 'login', website: 'example', signout: 'logout', auth: 'sign-in list', 'magic-link': 'sign-in list', // TES-537
 }
 
 /** Edit distance (insert, delete, replace, swap of neighbours) between two short words. */

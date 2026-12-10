@@ -29,7 +29,7 @@ npx separe-server <command>   # the server's own commands
 
 ## Pages
 
-- [CLI: setting up and running a server](cli/server.md): `init`, `doctor`, `site-address`, `modules`, `sign-in`, `upgrade`, `serve`, `seed`, `users`, `tokens`, `cors` and `project`.
+- [CLI: setting up and running a server](cli/server.md): `init`, `doctor`, `site-address`, `modules`, `sign-in`, `upgrade`, `serve`, `seed`, `example`, `users`, `tokens`, `cors` and `project`.
 - [CLI: content, schema and types](cli/content.md): `media`, `preview-links`, `embeds`, `search`, `typegen`, `documents`, `api`, `schema` and `plugins`, `routes`, `firewall`, `automations` and `i18n`.
 - [CLI: datasets, backups and the database](cli/data.md): `dataset`, `backup`, `migration`, `database` and `storage`.
 - [CLI: login, agent skills and MCP](cli/login-and-agents.md): `skills`, `login`, `logout` and `whoami`, `mcp configure` and `help`.
@@ -180,6 +180,7 @@ After [`separe login`](cli/login-and-agents.md#login), `SEPARE_TOKEN` can stay o
 | [`upgrade`](cli/server.md#upgrade) | Upgrade an npm install, or roll the upgrade back. | – |
 | [`serve`](cli/server.md#serve) | Start the server. | – |
 | [`seed`](cli/server.md#seed) | Create the demo project with schema, content, images and tokens. | – |
+| [`example`](cli/server.md#example) | Set up and start the demo's website (the Next.js example) for a server's demo project. | Yes |
 | [`users create\|reset-link`](cli/server.md#users) | Create a user in the database; print a one-time link that sets a password. | – |
 | [`tokens create`](cli/server.md#tokens) | Create an API token, a personal agent token or an instance token and print the MCP connect command. | – |
 | [`tokens list`, `tokens revoke`](cli/server.md#instance-tokens) | List or revoke instance tokens (`--instance`). | – |

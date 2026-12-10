@@ -371,6 +371,8 @@ Seeded project "Demo site" (7cr5wa0e) on SQLite.
   Schema:        managed in code (owner "code"): upsert_type previews with dryRun; …
   Read token:    tsk_…   (for Next.js draft mode)
   …
+  Website:       npx separe example --url http://localhost:4400 --project 7cr5wa0e   (the Next.js example on localhost:3000, which Preview shows: …)
+  …
   Connect Claude Code with the Demo agent token (drafts only):
     claude mcp add --transport http separe http://localhost:4400/mcp --header "Authorization: Bearer tsk_…"
 ```
@@ -380,6 +382,7 @@ Seeded project "Demo site" (7cr5wa0e) on SQLite.
 - The password `demo` is for local demos only. Change it before the server is reachable from the internet.
 - On an instance where nobody chose the modules yet, the seed turns on every optional module.
 - Running `seed` again creates another Demo site, and says so with the ids of the earlier ones.
+- The **Website** line is the command that sets up and starts the demo's website, which Preview shows ([example](#example)).
 
 To start over, see [Reset and reseed](../../self-hosting/local.md#reset-and-reseed).
 
@@ -444,6 +447,69 @@ npx separe-server seed --fetch-media --media-cache ~/demo-media
 - It is safe to run again: files that match are kept, and a broken download continues where it stopped.
 - When a file fails, the seed goes on with the files that are there.
 - The files never go into a repository. Only the manifest is in git.
+
+## example
+
+Sets up the demo's website, the Next.js example, next to a server and starts it. Preview and Presentation in the Studio show it at `http://localhost:3000`. It is a client command: `npx separe example` works without the server package.
+
+```bash
+# The demo on a server, with an admin token of the project
+npx separe example --url https://cms.example.com --project 7cr5wa0e --token tsk_…
+# Where the server is installed: this machine's data, as the instance admin
+npx separe example --project 7cr5wa0e
+# What it would do
+npx separe example --url http://localhost:4400 --project 7cr5wa0e --dry-run
+```
+
+The steps:
+
+1. **Checks the project.** It reads the server's version (`/healthz`) and the project's schema. A project without the demo's content model stops with `example_not_demo`.
+2. **Gets the example.** It downloads the source archive of the server's release tag (`v<version>`) from `github.com/separecms/separe` and extracts only `examples/next-site` and the Blocks kit files it imports. The default folder is `./separe-demo-website`.
+3. **Pins the client.** `separe` in `package.json` becomes the server's exact version.
+4. **Creates three tokens** in the project, with the same permissions as the seed's:
+   - `SEPARE_READ_TOKEN` (*Next.js read token*): `content:read`.
+   - `SEPARE_BROWSER_TOKEN` (*Live preview (browser)*): `content:read`.
+   - `SEPARE_FORMS_TOKEN` (*Website forms (write-only)*): `content:create`, writes only the project's form types, reads nothing.
+5. **Allows the origin.** It adds `http://localhost:3000` to the project's CORS origins when it is missing.
+6. **Writes `.env.local`** with mode 600: `SEPARE_URL`, `SEPARE_PROJECT_ID`, `SEPARE_DATASET`, the three tokens, `SEPARE_PREVIEW_SECRET` (the project's preview secret) and `SEPARE_WEBHOOK_SECRET`. Tokens are never printed.
+7. **Starts it:** `npm install`, then `npm run dev`.
+
+Creating tokens and reading the preview secret need a project admin. The command finds one in this order:
+
+- an admin token given with `--token`, `SEPARE_TOKEN` or the `api` block of `separe.config.ts`;
+- local mode: without `--url`, where the server is installed, it acts as the instance admin;
+- with `--url` and no admin credential, this machine's data, when the server package is installed here, its data directory holds the project and its public URL is the `--url` server.
+
+A browser login (`separe login`) is never an admin. Without an admin, pass the tokens you have: `--read-token`, `--browser-token` and `--forms-token`. Then nothing is created, and the command only reads.
+
+The flags:
+
+- **`[dir]`**: the folder to create. Default `separe-demo-website`.
+- **`--url`, `--project`, `--token`, `--config`**: the server, as for every command ([Target order](../cli.md#target-order)).
+- **`--dataset <name>`**: the dataset the website reads. Default: the project's default dataset.
+- **`--ref <tag>`**: download this tag (or branch) of the repository instead of the server's release.
+- **`--from <folder>`**: copy the example from a local checkout's `examples/next-site` instead of downloading it.
+- **`--read-token`, `--browser-token`, `--forms-token`**: use these tokens instead of creating them.
+- **`--force`**: write into a folder that is not empty. Files of the example are replaced; other files stay.
+- **`--no-install`**: write the files only. **`--no-start`**: install, but do not start.
+- **`--dry-run`**: print the plan. Nothing is downloaded, created or written.
+- **`--json`**: the plan or the result as JSON on standard output; npm's output goes to standard error.
+
+**A remote Studio on https.** Preview runs in the browser, so a Studio on another computer shows the website on your `localhost:3000`. The command checks the sites' preview URLs and says when one is not `http://localhost:3000`. A Studio on `https://` loads the website in a cross-site frame, where the browser can block the draft-mode cookie of an http site ([Visual editing: troubleshooting](../../guides/visual-editing.md#troubleshooting)).
+
+The extraction is safe for an archive from anywhere: no path outside the folder, no symlinks or hard links, at most 2,000 files, 16 MB per file and 64 MB in all.
+
+Errors (exit code `1`, with a `hint`; `--json` prints `{ "error": { "code", "message", "hint" } }`):
+
+- **`example_not_demo`**: the project does not have the demo's content model. Run it for the Demo site (`separe-server seed`).
+- **`example_needs_admin`**: the credential cannot create tokens. Pass an admin token, run it where the server is installed, or pass the three tokens.
+- **`example_dir_not_empty`**: the folder has files. Pick another folder, or pass `--force`.
+- **`example_download_failed`**: GitHub did not answer with the archive (an unknown tag, or no network). Check `--ref`, or use `--from`.
+- **`example_not_found`**: the archive or folder has no `examples/next-site`.
+- **`example_install_failed`**: `npm install` failed. The example and its `.env.local` stay; fix the problem and run `npm install` there.
+- **`archive_invalid`**: the download is not a valid `.tar.gz`.
+- **`archive_unsafe`**: the archive has a path outside the folder, or a link.
+- **`archive_too_large`**: the archive is over a size limit.
 
 ## users
 

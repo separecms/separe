@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "next dev",
+    "dev:local": "npm install --no-save --no-audit --no-fund ../../dist/separe && next dev",
     "build": "next build",
     "start": "next start",
     "typegen": "separe typegen --queries 'lib/**/*.ts' --out lib/separe.types.ts",
@@ -17,7 +18,7 @@
     "next": "latest",
     "react": "latest",
     "react-dom": "latest",
-    "separe": "file:../../dist/separe",
+    "separe": "latest",
     "sugar-high": "2.6.4"
   },
   "devDependencies": {

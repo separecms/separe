@@ -407,7 +407,8 @@ The website preview behind the Studio's Preview menu and Presentation tool. Guid
   - `409 preview_secret_missing` without a preview secret. `403 preview_not_allowed` for roles and tokens limited to some document types.
 - **POST `/p/:projectId/v1/preview/:dataset/check`**: calls each site's draft-mode route from the server, the way Presentation does. MCP: `check_preview`. Guide: [Check the preview connection](../../guides/visual-editing.md#check-the-preview-connection).
   - Each call is a `POST` with a fresh draft-mode token as `secret` and `redirect=<path>`, with an 8 s timeout.
-  - It returns `{ ok, checks: [{ site, label, url, status, httpStatus?, response?, notRunning?, message, hint? }], docs }`.
+  - It returns `{ ok, checks: [{ site, label, url, status, httpStatus?, response?, notRunning?, message, hint? }], docs, demoWebsite? }`.
+  - `demoWebsite` (`{ command, docs }`) is there for a project with the demo's content model: the [`separe example`](../cli/server.md#example) command that starts the demo's website. The hint of a website that is not running names it.
   - `status` is `ok` (a redirect or `2xx`), `invalid_secret` (`401`/`403`), `not_found` (`404`), `method_not_allowed` (`405`), `site_error`, `unreachable`, `blocked` (a private address while `SEPARE_ALLOW_PRIVATE_NETWORK` is off), `no_preview_url` or `no_secret`.
   - `response` is the first 200 characters of the site's answer, as text.
   - `notRunning: true` comes with `unreachable` when a loopback address (`localhost`, `127.0.0.1`) refused the connection: nothing runs there, for example the demo's example website.

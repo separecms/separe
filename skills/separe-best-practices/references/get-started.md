@@ -16,6 +16,15 @@ Set up a website, app or plugin repository against a Separe server: install the 
 
 No server yet? Setting one up is a server task (`npm create separe` in an empty folder, [Quick start](../../../docs/getting-started/quick-start.md#1-run-separe)); the website never installs `@separecms/server`. Like `sanity init`, it asks for a starter schema: `--template clean` (the default: a `siteSettings` singleton with the site name and `seo: seoSite`, the SEO plugin's site defaults) or `--template blog` (also `post`, `page`, `author` and `category`, with `seo` on posts and pages). It writes the schema to `separe.config.ts` in the server folder and, with `--project`, deploys it to the new project. There are no other templates or site kinds: model the rest in code.
 
+**The demo's website.** When the user wants to see the demo project (`separe-server seed`) on a website, or Preview says the website is not running in the demo, run the command the seed printed. It sets up the Next.js example next to the server and starts it at `http://localhost:3000`:
+
+```bash
+npx separe example --url http://localhost:4400 --project <id> --token <admin token> --dry-run   # the plan
+npx separe example --url http://localhost:4400 --project <id> --token <admin token>
+```
+
+It creates the website's tokens, so it needs a project admin token (a `separe login` is never one), or run it without `--url` where the server is installed. Without an admin, pass the tokens with `--read-token`, `--browser-token` and `--forms-token`. Errors: `example_not_demo` (not the demo project), `example_needs_admin` ([`separe example`](../../../docs/reference/cli/server.md#example)).
+
 ## Install
 
 ```bash

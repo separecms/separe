@@ -8,13 +8,34 @@ It looks like [separe.dev](https://separe.dev): the Cobalt Room brand's tokens, 
 
 Guide: [Next.js](../../docs/guides/frameworks/nextjs.md). The demo project: [The demo project](../../docs/getting-started/demo.md).
 
-## Run it against the local demo
+## Run it
 
-In the Separe checkout (the repository root):
+Against a server with the demo project, one command sets it up and starts it:
+
+```bash
+npx separe example --url http://localhost:4400 --project <id> --token <admin token>
+```
+
+It downloads this folder from the server's release on GitHub, pins `separe` to the server's version, creates the three tokens below in the project, writes `.env.local` (mode 600) and runs `npm install` and `npm run dev` (http://localhost:3000). Where the server is installed, `--token` can go: the command uses this machine's data. The seed prints the command with the project id ([`separe example`](../../docs/reference/cli/server.md#example)).
+
+The Journal is the same app on another host: open `http://blog.localhost:3000`, or add `?site=blog` to any URL (remembered in a cookie).
+
+`.env.local` holds:
+
+- `SEPARE_URL`, `SEPARE_PROJECT_ID`, `SEPARE_DATASET`: the server and the demo project.
+- `SEPARE_READ_TOKEN`: the *Next.js read token* (draft mode, and the site search: it searches from the server with it, public documents only, limited per visitor in `lib/search-limit.ts`).
+- `SEPARE_BROWSER_TOKEN`: the *Live preview (browser)* token.
+- `SEPARE_FORMS_TOKEN`: the *Website forms (write-only)* token: creates submissions, reads nothing.
+- `SEPARE_PREVIEW_SECRET`: the project's preview secret (`change-me` in the demo).
+- `SEPARE_WEBHOOK_SECRET`: `demo-webhook-secret`, the secret of the demo's *Next.js revalidation* webhook.
+
+### In the Separe checkout
+
+Working on the example itself, run it from here against a local demo. In the repository root:
 
 ```bash
 npm install && npm run build:admin
-node scripts/pack.mjs          # builds the client package this example installs (dist/separe)
+node scripts/pack.mjs          # builds this checkout's client (dist/separe)
 SEPARE_CONFIG=plugins/separe.config.mjs npm run seed   # prints the project id and the tokens
 SEPARE_CONFIG=plugins/separe.config.mjs npm start      # the CMS on http://localhost:4400
 ```
@@ -25,23 +46,11 @@ Here, in `examples/next-site`:
 
 ```bash
 npm install
-cp .env.example .env.local     # fill in the values the seed printed (below)
-npm run dev                    # http://localhost:3000
+cp .env.example .env.local     # fill in the project id and the tokens the seed printed
+npm run dev:local              # http://localhost:3000, with this checkout's client
 ```
 
-The Journal is the same app on another host: open `http://blog.localhost:3000`, or add `?site=blog` to any URL (remembered in a cookie).
-
-`.env.local` takes these values from the seed output:
-
-- `SEPARE_PROJECT_ID`: the project id (`Seeded project "Demo site" (<id>)`).
-- `SEPARE_READ_TOKEN`: the *Read token* (draft mode, and the site search: it searches from the server with it, public documents only, limited per visitor in `lib/search-limit.ts`).
-- `SEPARE_BROWSER_TOKEN`: the *Browser token* (live preview in draft mode).
-- `SEPARE_FORMS_TOKEN`: the *Forms token* (write-only: creates submissions, reads nothing).
-- `SEPARE_PREVIEW_SECRET`: `change-me`, the demo's preview secret.
-
-After a new `npm run seed`, update the project id and the tokens. Nothing else changes.
-
-The example depends on the client as `"separe": "file:../../dist/separe"`, the folder `node scripts/pack.mjs` stages. npm links it, so after a change to the SDK, run `node scripts/pack.mjs` again; no reinstall. Once `separe` is on npm, the dependency becomes a version and the step goes away ([Ecosystem: npm packages](../../docs/getting-started/ecosystem.md#npm-packages)).
+The example depends on the published `separe` package. `npm run dev:local` installs the packed `dist/separe` over it first (without saving), so a change to the SDK shows after `node scripts/pack.mjs`; `npm run dev` uses the published one. After a new `npm run seed`, update the project id and the tokens.
 
 ## What is where
 
@@ -96,11 +105,11 @@ Against a freshly seeded project, `npm run schema:diff` reports no changes ([Con
 - **Visual editing:** in draft mode, `<VisualEditing />` outlines texts and images; a click opens the field in the Studio.
 - **Presentation:** the seed sets the preview URL, so **Presentation** in the Studio shows the site next to the editor.
 - **Live updates:** `<SepareLive />` refreshes open pages when content is published, and in draft mode when drafts change. The seed already allows `http://localhost:3000` as a CORS origin.
-- **Webhook revalidation:** the demo's *Next.js revalidation* webhook is off. Set `SEPARE_WEBHOOK_SECRET=demo-webhook-secret` in `.env.local` and switch it on in **Settings › API › Webhooks**.
+- **Webhook revalidation:** the demo's *Next.js revalidation* webhook is off. `.env.local` has its secret (`SEPARE_WEBHOOK_SECRET=demo-webhook-secret`); switch it on in **Settings › API › Webhooks**.
 
 ## Tests
 
-- `node scripts/check-next-example.mjs` (a gate) typechecks this app against the checkout's client.
+- `node scripts/check-next-example.mjs` (a gate) typechecks this app against the checkout's client (`sdk/` and `plugins/`), not the published one.
 - `e2e/tests/next-example.spec.ts` builds and starts it against a seeded server and checks the key pages, a form submission, the sitemap, `llms.txt`, redirects and draft mode ([CONTRIBUTING § The Next.js example](../../CONTRIBUTING.md#the-nextjs-example)).
 
 ## Agents

@@ -1,14 +1,15 @@
 // The Next.js example (examples/next-site) against a freshly seeded server: the real app, built with `next build` and
 // served with `next start`, so this checks what the owner's demo and a deployment run. It starts its own CMS (the
 // shared e2e server has extra languages and changed preview settings) and needs no network.
-// Desktop only (one Next build per run). It packs the client first when dist/separe is older than sdk/ (the example
-// depends on `file:../../dist/separe`) and installs the example's dependencies when they are missing.
+// Desktop only (one Next build per run). It packs the client first when dist/separe is older than sdk/, installs the
+// example's dependencies when they are missing, and links dist/separe in place of the published `separe` (as
+// `npm run dev:local` does), so the build checks this checkout's client.
 // It builds a copy of the example (e2e/.tmp/next-site, with the installed node_modules linked), never the example's own
 // folder: a developer's `next dev` there (the owner's on :3000) keeps its .next, next-env.d.ts and tsconfig.json, and
 // its generated route types, which tsconfig.json includes and which go stale when the app changes, cannot fail the build.
 import { test, expect, request, type APIRequestContext } from '@playwright/test'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { basename, join } from 'node:path'
 import { ROOT, TMP } from '../support/paths.ts'
@@ -71,6 +72,8 @@ test.beforeAll(async () => {
     sh(process.execPath, ['scripts/pack.mjs', '--json'], ROOT)
   }
   if (!existsSync(join(SITE, 'node_modules/next/package.json'))) sh('npm', ['ci', '--no-audit', '--no-fund'], SITE)
+  // TES-780: the example depends on the published client; build against this checkout's (a symlink to dist/separe).
+  if (!lstatSync(join(SITE, 'node_modules/separe'), { throwIfNoEntry: false })?.isSymbolicLink()) sh('npm', ['install', '--no-save', '--no-audit', '--no-fund', '../../dist/separe'], SITE)
 
   // A seeded CMS of its own.
   const out = join(TMP, 'next-cms.json')

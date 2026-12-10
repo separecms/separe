@@ -196,8 +196,9 @@ describe('packed tarballs', () => {
     // TES-518: 460 kB with the dashboard widget types. 0.94.1: 471 kB with the cache-tag type analysis (TES-607) and
     // the linear Portable Text scanners (TES-606); 500 kB still fails if the engine (about +200 kB) comes back.
     assert.ok(p.size < 500 * 1024, `separe packs to ${p.size} bytes (budget 500 kB)`)
-    // TES-607: 1.40 MB unpacked with the type analysis of separeFetch's cache tags.
-    assert.ok(p.unpackedSize < 1.5 * 1024 * 1024, `separe unpacks to ${p.unpackedSize} bytes (budget 1.5 MB)`)
+    // TES-607: 1.40 MB unpacked with the type analysis of separeFetch's cache tags. TES-780: 1.52 MB with `separe example`
+    // (its tar reader and the demo website's definition); 1.6 MB still fails if the engine comes back.
+    assert.ok(p.unpackedSize < 1.6 * 1024 * 1024, `separe unpacks to ${p.unpackedSize} bytes (budget 1.6 MB)`)
     for (const f of files) {
       assert.ok(inSeparePackage(f), `${f} does not belong in separe (sdk/, the client skills and the GEO and SEO Next.js helpers only)`)
       assert.ok(!/^(lib|src)\//.test(f), `server module in separe: ${f}`)

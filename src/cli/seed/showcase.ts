@@ -7,6 +7,7 @@
 // The Notion-style handbook (0.54) is seeded by ./handbook.ts after this module. What the demo shows is listed in docs/getting-started/demo.md ("What the demo shows"); test/demo-showcase.test.ts
 // checks one item per feature.
 import { readFileSync } from 'node:fs'
+import { DEMO_WEBHOOK_SECRET } from '../../../sdk/cli/demo-website.ts'
 import sharp from 'sharp'
 import type { App } from '../../server/context.ts'
 import type { Ctx } from '../../content/service.ts'
@@ -33,7 +34,7 @@ export const AI_WRITTEN_POST = 'how-we-label-ai-writing'
 
 export { DEMO_TEAM, DEMO_INVITES } from './people.ts'
 /** The webhook's signing secret (local demos only): the same value in examples/next-site/.env.local turns revalidation on. */
-export const DEMO_WEBHOOK_SECRET = 'demo-webhook-secret'
+export { DEMO_WEBHOOK_SECRET } // TES-780: defined with the demo's website (sdk/cli/demo-website.ts); separe example writes it into .env.local
 
 interface Input {
   ctx: Ctx
