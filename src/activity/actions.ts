@@ -495,6 +495,7 @@ const SUMMARIES = {
   'instance.sessions_updated': (d) => `Changed the session settings${fields(d.fields)}`,
   'instance.sessions_reset': () => 'Reset the session settings',
   'instance.geocode_updated': (d) => `${d.enabled === false ? 'Turned off' : 'Changed'} address lookup (geocoding)`,
+  'instance.search_engines_updated': (d) => (d.hideMedia === true ? 'Hid the media from search engines' : 'Let search engines index the media'), // TES-765
   'instance.embed_token_set': () => 'Set the server\'s Meta embed token',
   'instance.embed_token_removed': () => 'Removed the server\'s Meta embed token',
   'instance.site_address_changed': (d) => `Changed the site address${fromTo(d)}`,

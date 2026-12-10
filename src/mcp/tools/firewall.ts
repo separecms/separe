@@ -7,12 +7,13 @@ import { callApi } from '../dispatch.ts'
 import { can, type Principal } from '../../auth/permissions.ts'
 import { SepareError } from '../../lib/errors.ts'
 
-const RULE_HELP = 'A rule: { id, description?, enabled?, action: "allow"|"block"|"rate_limit"|"log", layer?: "cms"|"site"|"both", match: { ip?, country?, userAgent?, userAgentList?, emptyUserAgent?, path?, routeGroup?, method?, principal?, tokenId?, missingHeaders?, not? }, rateLimit?: { requests, windowSeconds, by: "ip"|"principal"|"global" } }. ' +
-  'Conditions are ANDed, list entries ORed. allow rules run first, then bans, then the rest in order (custom rules before presets).'
+const RULE_HELP = 'A rule: { id, description?, enabled?, action: "allow"|"block"|"rate_limit"|"log", layer?: "cms"|"site"|"both", match: { ip?, country?, userAgent?, userAgentList?, emptyUserAgent?, path?, routeGroup?, method?, principal?, tokenId?, missingHeaders?, not? }, rateLimit?: { requests, windowSeconds, by: "ip"|"principal"|"global" }, ban?: { hits, windowSeconds, banSeconds } }. ' +
+  'Conditions are ANDed, list entries ORed. allow rules run first, then bans, then the rest in order (custom rules before presets). ' +
+  'ban (cms block rules): ban anonymous clients blocked hits times in windowSeconds, for banSeconds.'
 
 const updateProps = {
   mode: { type: 'string', enum: ['off', 'monitor', 'enforce'] },
-  presets: { type: 'array', items: { type: 'string' }, description: 'Enabled preset ids (get_firewall lists them), e.g. ["ai-training", "protect-forms"]. ai-training blocks AI training crawlers, data providers and scrapers; ai-search blocks AI search crawlers and removes the site from ChatGPT, Claude and Perplexity citations' },
+  presets: { type: 'array', items: { type: 'string' }, description: 'Enabled preset ids (get_firewall lists them), e.g. ["ai-training", "protect-forms"]. ai-training blocks AI training crawlers, data providers and scrapers; ai-search blocks AI search crawlers and removes the site from ChatGPT, Claude and Perplexity citations; secret-file-probes (instance) blocks and bans probes of .env, .git/, *.php, …' },
   rules: { type: 'array', items: { type: 'object' }, description: 'All custom rules, in order' },
   autoBan: { type: 'object', description: '{ enabled, statuses: [401, 403, 429], threshold, windowSeconds, banSeconds, persist }' },
   ban: { type: 'array', items: { type: 'object', properties: { ip: { type: 'string' }, seconds: { type: 'integer' }, reason: { type: 'string' } }, required: ['ip'] }, description: 'Addresses to ban (IPv6: the /64)' },
@@ -97,7 +98,7 @@ registerScopedTools((env) => {
         'Bans: ban [{ip, seconds?, reason?}] and unban [ip]. Start with dryRun: true (validates and shows the result), test with test_firewall, then confirm: true. ' +
         'A change that would block the project owners or admins (their recent sessions) or this credential is refused with firewall_self_lockout. ' +
         'Prefer mode "monitor" first, read get_firewall events, then switch to "enforce". ' +
-        'scope "instance" (instance admins only) changes the instance firewall: its rules apply to every request and are CMS-layer only (no website layer); the preset protect-sign-in exists only there; ' +
+        'scope "instance" (instance admins only) changes the instance firewall: its rules apply to every request and are CMS-layer only (no website layer); the presets protect-sign-in and secret-file-probes exist only there; ' +
         'a change that would stop instance admins from signing in is refused with firewall_self_lockout. ' + RULE_HELP,
       inputSchema: toolHelpers.obj({ scope, ...updateProps }),
       run: (a) => update(runner(a).run, a),

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # Analytics
@@ -103,6 +103,7 @@ Every request also records where it came from. So you can tell the website from 
   - `plugin`: an in-process call by a plugin or automation job.
   - `website`: a browser on another origin. It is named by its browser family when it sends no client header.
   - `server`: an SDK, script or tool without an Origin.
+  - `scanner`: a probe for a secret file or a script this server never serves (`.env`, `.git/`, `.aws/`, `*.php`, `/cgi-bin/`, `.DS_Store`, …). Also an anonymous request for an address Separe never serves (outside the API, the media and the Studio), without an Origin and without a Separe client. The probe list is the one of the [Secret-file probes](firewall.md#presets) firewall preset.
   - `other`: crawlers, and browsers opening a URL directly.
 - **`types`**: the document types the request touched, at most 5. Examples: `post`, `page`.
   - The `_type` comparisons of a GROQ filter: `_type == "post"`, `_type in ["a", "b"]`, also with `$parameters`.
@@ -127,9 +128,11 @@ One filter bar sits above every tab. Everything in it is in the URL, so a link r
   - URL: `range`, or `from` and `to`, and `tz`.
 - **vs:** compare with the previous period of the same length, or the same period a year ago. Tiles, grouped request tables and the latency chart show the change. URL: `compare=previous|yearAgo`.
 - **Search:** text in the path, route, tag or error. On **Queries**, see the search scope there. `/` jumps to it. URL: `q`.
-- **Studio hidden / Studio shown:** the Studio's own requests (editors and admins clicking around) are left out by default, so every tab is about websites, apps and agents.
-  - The button shows them. The URL keeps it as `studio=show`.
-  - A `source=studio` filter always shows them, and one request's page opens whatever its source.
+- **Studio and scanners hidden:** two sources are left out by default, so every tab is about websites, apps and agents:
+  - the Studio's own requests (editors and admins clicking around);
+  - [scanner traffic](#where-requests-come-from): probes for secret files and 404s of addresses Separe never serves. They are not in **Errors** either, so real failures stand out.
+  - The menu on the button shows either again. The URL keeps it as `studio=show` and `scanner=show`.
+  - A source filter that names one (`source=scanner`) always shows it, and one request's page opens whatever its source.
   - The project dashboard's API card counts without the Studio too.
 - **Filter:** any dimension: source, origin, client, tag, endpoint (route template), method, status (class or exact code), document type, dataset, route group, actor kind, who (one user, token or agent), MCP tool, cache result, firewall action, and on the instance page, the project.
   - The menu suggests the values seen in the current period, with their counts. You can also type one. A tag ending in `*` matches a prefix: `website.blog*`.
@@ -191,15 +194,20 @@ Everyone with `analytics:read` sees them. Project admins change them.
 - On the first page, sorted by time, new requests come in every 15 seconds.
 - Every filter of the [filter bar](#the-filter-bar) applies (status, method, endpoint, source, client, origin, tag, who, …).
 - The status buttons above the table (2xx to 5xx, **Errors**) are shortcuts for `status`.
+- **Slow**, next to them, shows the requests at or above the slow threshold, slowest first. The threshold is the project's [`slowQueryMs`](#settings) (200 ms by default; the instance page uses the default), the same one **Queries** uses. Its tooltip says the threshold. URL: `ms=200..&sort=ms`.
 
-**More** adds the dimensions only the request log has. They are [filters](../reference/http-api/activity-and-analytics.md#filters) like any other, in the URL under the same names as in the API:
+The request log has dimensions of its own. They are [filters](../reference/http-api/activity-and-analytics.md#filters) like any other, in the URL under the same names as in the API.
 
-- **Duration (ms):** `ms`. Type `200` for at least 200 ms (`ms=200..`), or a range: `100..500`, `..50`.
-- **Error code** (`not_found`, `internal_error`, …): `error`.
-- **Request id** (or a request's **Related** tab): `requestId`.
-- **One query** (from a query's page): `fingerprint`.
+- **Duration**, in the **Filter** menu: `ms`.
+  - Presets: **≥ 100 ms** (`ms=100..`), **≥ 500 ms** (`ms=500..`) and **≥ 1 s** (`ms=1000..`).
+  - **Custom range:** at least, at most, or both, in milliseconds (`ms=100..500`, `ms=..50`).
+  - The chip reads "Duration ≥ 500 ms"; click it to change the range.
+- **More** has the others:
+  - **Error code** (`not_found`, `internal_error`, …): `error`.
+  - **Request id** (or a request's **Related** tab): `requestId`.
+  - **One query** (from a query's page): `fingerprint`.
 
-They show as chips next to **More**. Click one to remove it. Another tab drops them, because the rollups behind it do not keep them.
+Their chips sit with the other filters. Click one to change or remove it. Another tab drops them, because the rollups behind it do not keep them.
 
 Rows are dense: the time (with the date when the page spans days), status, method and the actual path with its query string, source, client, origin, tag, document types, duration, size and who sent it. Narrower screens keep the first columns.
 
@@ -226,7 +234,9 @@ A grouped view shows:
 
 - the totals of the period;
 - a chart of requests over time, stacked by the eight largest groups, with the rest as Other;
-- a table of every group: requests, errors, error rate, p50, p95, data sent and the cache hit ratio. With **vs** set, each cell also shows the change.
+- a table of every group: requests, errors, error rate, p50, p95, the slowest request (max), data sent and the cache hit ratio. With **vs** set, each cell also shows the change.
+
+Every column sorts. To find slow endpoints, group by **Endpoint** and sort by **p95**. Sorted by a latency column, a row opens that endpoint's requests slowest first.
 
 The group is in the URL:
 
@@ -301,7 +311,7 @@ To see the headers and bodies of a failing call, reproduce it yourself: **Copy a
 
 ## Reading a slow site
 
-1. Open **Overview** for the last 24 hours. If the p95 tile went up, the latency chart shows when.
+1. Open **Overview** for the last 24 hours. If the p95 tile went up, the latency chart shows when. Click a point of the chart to open the slow requests of that time bucket, or **Slow requests** above it for the whole period.
 2. Read the insights. `slow_query`, `expensive_query` and `low_cache_hit_ratio` point at queries. `server_errors` and `client_errors` point at failing routes.
 3. On **Queries**, choose **Most expensive** (runs × time). The top entries are where the server spends its time. A query with many runs and a low cache hit ratio usually has a parameter that changes on every request, or runs on a dataset that is written to constantly.
 4. Open the query. Its recommendations name what to change. **Who ran it** tells you which website, token or agent sends it. The latency chart shows whether it got slower after a deploy.
@@ -316,7 +326,7 @@ To see the headers and bodies of a failing call, reproduce it yourself: **Copy a
 On **Requests**, grouped by **Endpoint**:
 
 - A high p95 on `/images/:pid/:dataset/:file` means image transforms are being generated. They are cached afterwards.
-- 404s on `(unmatched)` are usually bots probing for other software.
+- 404s on `(unmatched)` from scanners are hidden with the [scanner source](#the-filter-bar). Show them with `scanner=show`, and block them with the [Secret-file probes](firewall.md#presets) preset.
 
 ## The query detail page
 

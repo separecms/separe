@@ -12,13 +12,13 @@
 // ORG_SECTIONS (lib/organizations.ts), not from this registry, and go away when a second organization exists.
 import { useMemo } from 'react'
 import { useLocation } from 'react-router'
-import { Blocks, Bot, Hand, BrickWallShield, Building2, ChartNoAxesCombined, CircleArrowUp, Database, DatabaseBackup, Fingerprint, Globe, HardDrive, HeartPulse, History, KeyRound, LogIn, Mail, MapPin, TimerReset, UsersRound, type LucideIcon } from 'lucide-react'
+import { Blocks, Bot, Hand, BrickWallShield, Building2, ChartNoAxesCombined, CircleArrowUp, Database, DatabaseBackup, Fingerprint, Globe, HardDrive, HeartPulse, History, KeyRound, LogIn, Mail, MapPin, SearchX, TimerReset, UsersRound, type LucideIcon } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { useInstanceModules } from '@/lib/modules'
 import { adminOrgPath, orgAccess, useOrganizations, useSingleOrganization, visibleOrgSections, type OrgSectionId } from '@/lib/organizations'
 import type { ModuleName } from '@/lib/types'
 
-export type AdminSection = 'users' | 'organizations' | 'activity' | 'health' | 'database' | 'storage' | 'analytics' | 'site' | 'updates' | 'modules' | 'plugins' | 'firewall' | 'sign-in' | 'sessions' | 'tokens' | 'approvals' | 'client-details' | 'email' | 'geocode' | 'ai' | 'backups'
+export type AdminSection = 'users' | 'organizations' | 'activity' | 'health' | 'database' | 'storage' | 'analytics' | 'site' | 'updates' | 'modules' | 'plugins' | 'firewall' | 'sign-in' | 'sessions' | 'tokens' | 'approvals' | 'client-details' | 'search-engines' | 'email' | 'geocode' | 'ai' | 'backups'
 
 /** A nested page of an item: /instance/<item>/<id>. */
 export interface AdminNavSub {
@@ -91,6 +91,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     { id: 'tokens', label: 'Tokens', icon: KeyRound, hint: 'Instance tokens: service credentials that read every project or the server\'s operations', keywords: 'instance token tsi service credential api key monitoring read ops' }, // TES-475
     { id: 'approvals', label: 'Approvals', icon: Hand, hint: 'Agent calls on the whole server that wait for an instance admin', keywords: 'approve agent request held call ask before admin changes mcp policy' }, // TES-694
     { id: 'client-details', label: 'Client details', icon: Fingerprint, hint: 'Browser, system, device, country and a shortened or hashed IP of submissions, activity, sessions and token use', keywords: 'privacy gdpr ip address country geoip device browser user agent screen retention', module: 'client_details' }, // TES-700
+    { id: 'search-engines', label: 'Search engines', icon: SearchX, hint: 'The administration is never indexed; choose whether images and share cards may appear in search', keywords: 'seo search crawlers index noindex robots robots.txt crawl x-robots-tag privacy' }, // TES-765
   ] },
   { id: 'services', label: 'Services', items: [
     { id: 'email', label: 'Email', icon: Mail, hint: 'How the server sends email, and whether organizations may use their own transport', keywords: 'smtp transport mail organizations' },

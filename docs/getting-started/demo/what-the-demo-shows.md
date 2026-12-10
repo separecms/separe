@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # What the demo shows
@@ -290,6 +290,8 @@ Try it: open **Submissions › Quote requests**, pick **In progress**, then sear
   - One run of the *Weekly snapshot* schedule. It shows the two sizes: its full size, and the little it added, because the files were already stored by the first one.
   - Click a row to open the snapshot's page: what it holds per dataset, who made it, its sizes and its activity.
 - **Analytics:** synthetic traffic over six months, the last 31 days in detail ([Analytics](../../self-hosting/analytics.md)).
+  - **Requests › Slow** lists real slow requests: image uploads and the export script's query.
+  - Scanners probing for `.env`, `.git/config` and `*.php` are tagged as scanner traffic and hidden by default. **Studio and scanners hidden › Show scanners** brings them back.
 
 ## Not in the demo
 

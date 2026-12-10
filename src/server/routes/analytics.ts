@@ -95,8 +95,11 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
     return { filter, settings, approx: new Approx(), instance: pid === null, people }
   }
   const viewOf = (rd: Reader, r: ResolvedRange): View => ({ c: col(), f: rd.filter, r, approx: rd.approx })
-  /** The fields every analytics read answers with. */
-  const common = (rd: Reader, r: ResolvedRange, resolution: string) => ({ filters: filtersOut(allDims(rd.filter)), range: rangeOut(r, { resolution }), resolution, approximate: rd.approx.list })
+  /**
+   * The fields every analytics read answers with. TES-766: slowQueryMs is the slow threshold that applies (the project's
+   * setting, the default on the instance analytics): slow requests are ms=<slowQueryMs>.. in every view.
+   */
+  const common = (rd: Reader, r: ResolvedRange, resolution: string) => ({ filters: filtersOut(allDims(rd.filter)), range: rangeOut(r, { resolution }), resolution, approximate: rd.approx.list, slowQueryMs: rd.settings.slowQueryMs })
   const allDims = (f: Filter) => ({ ...(f.dataset ? { dataset: { in: [f.dataset], not: [] } } : {}), ...(f.group ? { group: { in: [f.group], not: [] } } : {}), ...(f.actorKind ? { actorKind: { in: [f.actorKind], not: [] } } : {}), ...(f.dims ?? {}) })
 
   // ---------------------------------------------------------------------------------------------- the views (shared by the JSON routes and exports)
@@ -177,7 +180,7 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
       const x = views.queries(c, rd, r)
       const store = col().store()
       const stats = store.statsTable(r, col().opts.minuteStatsHours)
-      return c.json({ ...common(rd, r, x.resolution), slowQueryMs: rd.settings.slowQueryMs, items: x.items, page: x.page, pageSize: x.pageSize, total: x.total, pages: x.pages, sort: x.sort, order: x.order,
+      return c.json({ ...common(rd, r, x.resolution), items: x.items, page: x.page, pageSize: x.pageSize, total: x.total, pages: x.pages, sort: x.sort, order: x.order,
         totalMs: round(store.queryTotalMs(rd.filter, r, stats)) })
     },
     query: (c, pid) => {
@@ -256,7 +259,7 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
       col().flush()
       const q = c.req.query()
       const r = parseRange(q)
-      return c.json(exploreOf(c, rd, r, false))
+      return c.json({ ...exploreOf(c, rd, r, false), slowQueryMs: rd.settings.slowQueryMs })
     },
     // TES-363: usage per month and content per dataset.
     usage: (c, pid) => {

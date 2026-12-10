@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # Share images
@@ -327,6 +327,8 @@ The response:
 ```
 
 The `v` value is a hash of the template, the theme and the card's data. A changed card gets a new URL, so social networks fetch it again.
+
+Link preview crawlers may always fetch the cards: the server's `robots.txt` allows `/plugins/`. Search engines may index them like the images, unless **Hide media from search engines** is on ([Security: Search engines](../self-hosting/security.md#search-engines)).
 
 ## Agents
 

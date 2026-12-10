@@ -374,6 +374,7 @@ test('the iCal feed: a secret URL per person, with that person\'s access', async
   assert.equal(ics.status, 200, ics.text)
   assert.match(ics.headers.get('content-type') ?? '', /^text\/calendar/)
   assert.equal(ics.headers.get('cache-control'), 'private, no-store')
+  assert.equal(ics.headers.get('x-robots-tag'), 'noindex, nofollow', 'TES-765: its own noindex, with the server-wide nofollow')
   assert.match(ics.text, /^BEGIN:VCALENDAR\r\nVERSION:2\.0\r\n/)
   assert.match(ics.text, /SUMMARY:Planned: Planned news/)
   assert.match(ics.text, /SUMMARY:Release: Winter launch/)

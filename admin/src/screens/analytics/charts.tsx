@@ -8,12 +8,14 @@ import { cfg } from './shared'
 
 export interface Series { key: string; label: string; color: { light: string; dark: string }; /** a comparison series: a dashed line */ dashed?: boolean }
 
-export function TimeChart({ data, interval, kind, series, yFormat, axisFormat, timeFormat, height = 220, stacked, className, label }: {
+export function TimeChart({ data, interval, kind, series, yFormat, axisFormat, timeFormat, height = 220, stacked, className, label, onSelect }: {
   data: Record<string, unknown>[]; interval: number; kind: 'bar' | 'line' | 'area'; series: Series[]; yFormat?: (v: number) => string; axisFormat?: (v: number) => string; height?: number; stacked?: boolean; className?: string
   /** RR: custom time labels (axis: long = false; tooltip: long = true), e.g. months; every bucket is a tick. */
   timeFormat?: (t: number, long: boolean) => string
   /** Accessible name of the chart (the panel title). */
   label: string
+  /** TES-766: a click on a time bucket (its start, epoch ms), e.g. to open that bucket's requests. */
+  onSelect?: (t: number) => void
 }) {
   const config = cfg(Object.fromEntries(series.map((s) => [s.key, { label: s.label, color: s.color }])))
   // Axis labels: dates when the chart spans more than two days, times otherwise.
@@ -33,9 +35,10 @@ export function TimeChart({ data, interval, kind, series, yFormat, axisFormat, t
       </div>
     )} />} />
   const legend = series.length > 1 ? <ChartLegend content={<ChartLegendContent className="flex-wrap gap-x-4 gap-y-1" />} /> : null
-  const common = { data, margin: { top: 4, right: 4, left: 0, bottom: 0 }, accessibilityLayer: true }
+  const select = onSelect ? (s: { activeTooltipIndex?: unknown }) => { const t = Number(data[Number(s?.activeTooltipIndex)]?.t); if (Number.isFinite(t)) onSelect(t) } : undefined
+  const common = { data, margin: { top: 4, right: 4, left: 0, bottom: 0 }, accessibilityLayer: true, onClick: select }
   return (
-    <ChartContainer config={config} className={cn('aspect-auto w-full', className)} style={{ height }} role="img" aria-label={label}>
+    <ChartContainer config={config} className={cn('aspect-auto w-full', onSelect && 'cursor-pointer', className)} style={{ height }} role="img" aria-label={label}>
       {kind === 'bar' ? (
         <BarChart {...common} barCategoryGap={data.length > 60 ? 1 : 2}>
           {grid}{x}{y}{tooltip}{legend}

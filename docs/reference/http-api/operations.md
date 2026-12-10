@@ -4,7 +4,7 @@ updated: 2026-12-10
 
 # HTTP API: operations
 
-Caching, metrics, modules, storage and the database, server backups, the site address and the firewall.
+Caching, metrics, modules, storage and the database, server backups, the site address, search engines and the firewall.
 Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../http-api.md) page.
 
 **On this page**
@@ -12,6 +12,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - [Caching and metrics](#caching-and-metrics)
 - [Server backups](#server-backups)
 - [Site address](#site-address)
+- [Search engines](#search-engines)
 - [Firewall](#firewall)
 
 ## Caching and metrics
@@ -796,6 +797,39 @@ Response:
 - The answer never has the body, a header or an address. `Cache-Control: no-store`. Nothing is logged or stored. Rules in full: [Security: Reachability probe](../../self-hosting/security.md#reachability-probe).
 - Errors (`{ error: { code, message } }`): `400 bad_request`, `invalid_json` or `no_client_address`, `405 method_not_allowed`, `413 too_large`, `415 unsupported_media_type`, `422 invalid_host` or `invalid_token`, `429 rate_limited` (10 checks per client network in 10 minutes, with `Retry-After`), `503 probe_busy` (16 at once, or the rate-limit table is full; not charged).
 
+## Search engines
+
+What search engines may index on this server. Instance admins only. MCP: `get_settings` and `update_settings` with `scope: "instance"` and `section: "searchEngines"`. Guide: [Security: Search engines](../../self-hosting/security.md#search-engines).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/v1/instance/search-engines` | `{ settings: { hideMedia }, default, source, paths, robotsTxt }`. |
+| PATCH | `/v1/instance/search-engines` | `{ hideMedia?, dryRun? }`. |
+| GET, HEAD | `/robots.txt` | Public, on every host. The same in both modes. |
+
+- **`paths`**: what each kind of path answers, `{ prefixes, header, crawlable }` for `administration` (always `noindex, nofollow`, not crawlable), `media` (images, thumbnails and share cards: no header, or `noindex` with `hideMedia`) and `files` (always `noindex`, crawlable).
+- **`hideMedia`** (default `false`): images, thumbnails and share cards get `X-Robots-Tag: noindex`. They stay crawlable, so link previews keep their images.
+- **`/robots.txt`** disallows the route groups of the administration and allows the public paths:
+
+  ```text
+  User-agent: *
+  Disallow: /files/private/
+  Allow: /images/
+  Allow: /thumbs/
+  Allow: /files/
+  Allow: /plugins/
+  Disallow: /p/
+  Disallow: /mcp
+  Disallow: /oauth/
+  Disallow: /.well-known/
+  Disallow: /admin
+  Disallow: /v1/
+  ```
+
+- A route with its own `X-Robots-Tag` keeps it: preview links (`noindex, nofollow, noarchive`) and calendar feeds (`noindex`). The server adds what is missing, so a header never has fewer directives.
+- A change is recorded as `instance.search_engines_updated`. `dryRun` answers the result without storing it.
+- Errors: `422 invalid_search_engine_settings` with `details.field` and a hint; `401` and `403` for anyone but an instance admin.
+
 ## Firewall
 
 See [Firewall and bot protection](../../self-hosting/firewall.md). Project routes need `firewall:write` to change and `firewall:write` or `analytics:read` to read; the instance routes need an instance admin session.
@@ -887,7 +921,8 @@ See [Firewall and bot protection](../../self-hosting/firewall.md). Project route
   - It sends an `ETag`. `If-None-Match` answers `304`.
   - Anonymous callers get `401`.
 - **GET, PATCH `/v1/instance/firewall`**: the same shapes as the project firewall.
-  - Presets include `protect-sign-in`. Rules are `cms` only.
+  - Presets include `protect-sign-in` and `secret-file-probes`. Rules are `cms` only.
+  - A `block` rule may carry `ban: { hits, windowSeconds, banSeconds }` (project rules too): it bans an anonymous address after that many blocked requests ([Firewall: Rules](../../self-hosting/firewall.md#rules)).
   - `status.shared` adds the sync statistics of the shared backend: `backend`, `intervalMs`, `syncs`, `skipped`, `errors`, `lastSyncAt` and `lastSyncMs`.
 - **GET `/v1/instance/firewall/lists`**: the lists with `added`, `sources`, `sourceEntries` and `categories`.
 

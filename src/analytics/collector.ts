@@ -21,6 +21,7 @@ import { Alerts } from './alerts.ts'
 import { moduleEnabled } from '../modules.ts' // 0.17 (WS-C)
 import { redactPath, redactQuery, redactText, refererOrigin } from '../lib/redact.ts' // TES-357, TES-679
 import { MAX_TYPES, joinTypes, normalizeClient, originOf, queryTypes, sourceOf, tagOf, uaClient } from './dims.ts' // TES-361
+import { isProbePath, isStrayPath } from '../firewall/classify.ts' // TES-764: scanner traffic
 import { OTHER, ACTOR_KINDS as KINDS, ROUTE_GROUPS as GROUPS } from './filters.ts' // TES-362
 import { LiveHub } from './live.ts' // TES-363
 import { snapshotContent } from './explore.ts' // TES-363: the daily content snapshot for usage
@@ -226,7 +227,7 @@ export class Collector {
     const ref = origin ? null : c.req.header('referer') ?? null
     rec.origin = origin || ref ? this.#origin(origin, ref) : null
     rec.source = sourceOf({ path, client: rec.client, origin: rec.origin, selfOrigin: rec.origin !== null && this.#self(rec.origin, requestHost(c) ?? undefined), internal: rec.internal, ua,
-      tag: rec.tag, studioReferer: ref !== null && STUDIO_REFERER.test(ref) })
+      tag: rec.tag, studioReferer: ref !== null && STUDIO_REFERER.test(ref), probe: isProbePath(path), anonymous: rec.principal === 'anonymous', stray: route === '(unmatched)' && isStrayPath(path) })
     this.#count(rec)
     if (this.live.size) this.live.note(rec)
     // Raw log candidates: at most maxLogRate per project per flush window; sampling and privacy apply at flush.

@@ -19,9 +19,9 @@ const monthT = (key: string) => { const [y, m] = key.split('-').map(Number); ret
 
 export function UsageTab() {
   const src = useAnalyticsSource()
-  // Usage counts every source (the chart shows the Studio's share), so the default Studio hiding is not sent: it would
+  // Usage counts every source (the chart shows the Studio's share), so the default hidden sources are not sent: it would
   // only bring a "filter not applied" note on every visit. A source filter someone picked is sent, and noted.
-  const { queryWithStudio: query, params, set } = useFilters()
+  const { queryWithHidden: query, params, set } = useFilters()
   const months = SPANS.some(([k]) => k === params.get('months')) ? params.get('months')! : '13'
   // Calendar months: the period filter does not apply; the time zone and the other dimension filters do.
   const args = useMemo(() => { const q: ApiQuery = { ...query, months }; delete q.range; delete q.from; delete q.to; delete q.compare; return q }, [query, months])

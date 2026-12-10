@@ -18,8 +18,9 @@ import { TimeChart } from './charts'
 import type { Series } from './charts'
 
 const CHART_SERIES = 8
-/** What every group shows; the chart draws the first. */
-const METRICS: MetricId[] = ['requests', 'errors', 'errorRate', 'p50', 'p95', 'bytes', 'cacheHitRatio']
+/** What every group shows; the chart draws the first. TES-766: p50, p95 and the slowest request, each sortable. */
+const METRICS: MetricId[] = ['requests', 'errors', 'errorRate', 'p50', 'p95', 'maxMs', 'bytes', 'cacheHitRatio']
+const LATENCY: string[] = ['p50', 'p95', 'maxMs']
 const CHART: MetricId = 'requests'
 
 /** Chart and table of the requests grouped by one dimension. */
@@ -56,7 +57,7 @@ export function GroupedRequests({ by }: { by: Dim }) {
       cell: (r) => <span className={cn('block max-w-[20rem] min-w-0 truncate', DIM[g].mono && 'font-mono text-xs', !r.group[g] && 'text-muted-foreground')} title={r.group[g] || undefined}>{r.group[g] ? r.labels?.[g] ?? labelOf(g, r.group[g], src.projectName) : '(none)'}</span>,
     })),
     ...metrics.map((m, i): Column<ExploreRow> => ({
-      id: m, header: METRIC[m].short, title: METRIC[m].hint, align: 'right', sortable: true, showFrom: m === 'requests' || m === 'p95' ? undefined : m === 'errors' ? 'sm' : i >= 4 ? 'xl' : 'md',
+      id: m, header: METRIC[m].short, title: METRIC[m].hint, align: 'right', sortable: true, showFrom: m === 'requests' || m === 'p95' ? undefined : m === 'errors' || m === 'maxMs' ? 'sm' : i >= 6 ? 'xl' : 'md',
       cell: (r) => (
         <span className="inline-flex flex-col items-end">
           <span className={cn('tabular-nums', i === 0 && 'font-medium')}>{fmtMetric(m, r[m])}</span>
@@ -78,11 +79,13 @@ export function GroupedRequests({ by }: { by: Dim }) {
       </Panel>
       <DataTable label={`Requests by ${DIM[by].label.toLowerCase()}`} columns={cols} rows={d?.table.items} total={d?.table.total} rowKey={(r) => r.key} state={t}
         loading={q.isLoading} fetching={q.isFetching && !q.isLoading} itemLabel={plural} pageKeys
-        rowHref={(r) => link('requests', { groupBy: null, live: null, ...(r.group[by] && r.group[by] !== '(other)' ? { [by]: r.group[by], [`not.${by}`]: null } : {}) })}
+        rowHref={(r) => link('requests', { groupBy: null, live: null, ...(r.group[by] && r.group[by] !== '(other)' ? { [by]: r.group[by], [`not.${by}`]: null } : {}),
+          // Sorted by latency: the group's slowest requests first.
+          ...(LATENCY.includes(t.sort ?? '') ? { sort: 'ms', order: 'desc' } : { sort: null, order: null }) })}
         rowLabel={(r) => `${r.group[by] ? r.labels?.[by] ?? labelOf(by, r.group[by], src.projectName) : '(none)'}: ${fmtMetric('requests', r.requests)} requests`}
         rowProps={(r) => ({ 'data-group-value': r.group[by] ?? '' })}
         empty={<EmptyState icon={Layers} title={filtered ? 'Nothing matches these filters' : 'No requests in this period'} action={filtered ? <Button size="sm" variant="outline" onClick={() => clearAll()}>Clear filters</Button> : undefined}>Pick another period or group.</EmptyState>}
-        footer="A row opens the requests of that group." />
+        footer={LATENCY.includes(t.sort ?? '') ? 'A row opens the requests of that group, slowest first.' : 'A row opens the requests of that group.'} />
     </div>
   )
 }
@@ -103,7 +106,7 @@ function CompareCell({ m, cur, prev }: { m: MetricId; cur: number | null | undef
 
 function Totals({ metrics, totals, prev }: { metrics: MetricId[]; totals: Partial<Record<MetricId, number | null>>; prev?: Partial<Record<MetricId, number | null>> }) {
   return (
-    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-7" aria-label="Totals">
+    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4 2xl:grid-cols-8" aria-label="Totals">
       {metrics.map((m) => {
         const c = prev ? relChange(totals[m], prev[m]) : null
         return (

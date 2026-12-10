@@ -49,7 +49,7 @@ const pickMetrics = (m: Metrics, ms: MetricName[]) => Object.fromEntries(ms.map(
 
 /** Display names of the values of the small, fixed dimensions. */
 const NAMES: Partial<Record<FilterDim, Record<string, string>>> = {
-  source: { studio: 'Studio', website: 'Website', server: 'Server (SDK and scripts)', mcp: 'MCP (agents)', cli: 'CLI', plugin: 'Plugins and automations', other: 'Other' },
+  source: { studio: 'Studio', website: 'Website', server: 'Server (SDK and scripts)', mcp: 'MCP (agents)', cli: 'CLI', plugin: 'Plugins and automations', scanner: 'Scanners and probes', other: 'Other' },
   actorKind: { anonymous: 'Anonymous', token: 'API token', agent: 'Agent (MCP)', user: 'Studio user' },
   group: { query: 'Queries', documents: 'Documents', mutations: 'Writes', assets: 'Assets', mcp: 'MCP', forms: 'Forms', routing: 'Routing', schema: 'Schema', admin: 'Management API', auth: 'Sign-in', other: 'Other' },
   cache: { hit: 'Cache hit', miss: 'Cache miss', bypass: 'Not cached' },

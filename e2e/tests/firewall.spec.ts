@@ -125,3 +125,31 @@ test('instance firewall page: reachable from the user menu (Server admin › Fir
   await page.getByRole('button', { name: 'Run test' }).click()
   await expect(page.getByText(/^allowed/i).first()).toBeVisible()
 })
+
+test('TES-764: the Secret-file probes preset (instance) in monitor mode logs a would-be ban; a block rule can ban', async ({ page, api }) => {
+  test.skip(test.info().project.name === 'mobile', 'the instance firewall is shared: one project changes it')
+  const before = (await (await api.get('/v1/instance/firewall')).json()).firewall
+  try {
+    await api.patch('/v1/instance/firewall', { data: { mode: 'monitor' } })
+    await page.goto('/admin/instance/firewall')
+    await page.getByRole('switch', { name: 'Secret-file probes' }).click()
+    await page.getByRole('button', { name: 'Save changes' }).click()
+    await expect(page.getByRole('region', { name: 'Unsaved changes' })).toBeHidden()
+    expect((await (await api.get('/v1/instance/firewall')).json()).firewall.presets).toContain('secret-file-probes')
+    // Monitor mode: probes are logged, never blocked or banned (signed-in admins are exempt: an anonymous client).
+    const anon = await request.newContext({ baseURL: seeded.url, storageState: { cookies: [], origins: [] } })
+    for (let i = 0; i < 4; i++) expect((await anon.get('/.env')).status()).toBe(404)
+    await anon.dispose()
+    const events = (await (await api.get('/v1/instance/firewall/events?action=ban')).json()).events as { ruleId?: string; action: string; monitor?: boolean }[]
+    expect(events.some((e) => e.ruleId === 'secret-file-probes/probes' && e.monitor)).toBe(true)
+  } finally {
+    await api.patch('/v1/instance/firewall', { data: { mode: before.mode, presets: before.presets } })
+  }
+  // A project block rule offers the ban.
+  await page.goto(studio('/settings/firewall'))
+  await page.getByRole('tab', { name: /Rules/ }).click()
+  await page.getByRole('button', { name: 'Add rule' }).first().click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByLabel('Ban repeat offenders').click()
+  await expect(sheet.getByLabel('Matches')).toHaveValue('3')
+})

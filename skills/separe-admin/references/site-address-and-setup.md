@@ -12,6 +12,7 @@ The address of the server (its domain) and the first-run setup after the install
   - `email`: `update_settings` with `scope: "instance"`, section `email`, then `send_test_email`.
   - `project`: `create_project`.
   - `backups`: `update_settings` with `scope: "instance"`, section `backups` and a `frequency`.
+- Search engines: the administration (Studio, APIs, MCP, sign-in) is always `noindex` and disallowed in `robots.txt`; images, thumbnails and share cards may be indexed, public files are `noindex`, and all of them stay crawlable for link previews. `get_settings { scope: "instance", section: "searchEngines" }`; `update_settings` with `value: { hideMedia: true }` keeps the media out of image search too ([Search engines](../../../docs/self-hosting/security.md#search-engines)).
 - `active` and `steps` describe the Studio's first-run wizard. It only asks for the site address (step `site`). Close an open wizard only when the user says so:
 
   ```json

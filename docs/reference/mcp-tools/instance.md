@@ -200,7 +200,7 @@ Only personal agent tokens of instance admins, with `admin` and without an organ
 
 Everything else at the instance (users, invitations and sessions, installing and testing plugins, the site address and project hosts, database maintenance, file moves) is `call_api` on `/v1/instance/…`, for the same instance admin credentials. The calls keep the route's checks and audit; `DELETE`, `PUT`, `PATCH` and the destructive `POST`s need `confirm: true` ([call_api](call-api.md#instance-routes)), and `dryRun: true` works where the route has a dry run. `describe_api { filter: "/v1/instance" }` lists the routes, and `describe_api { route }` gives the body, an example and the docs of one. The sections below name the route for each task.
 
-The instance settings (AI with its trace export, email, sessions, logging, backups, modules, embeds) are sections of [`get_settings` / `update_settings`](settings.md#settings) with `scope: "instance"`. These tools also take `scope: "instance"`:
+The instance settings (AI with its trace export, email, sessions, logging, backups, modules, embeds, search engines) are sections of [`get_settings` / `update_settings`](settings.md#settings) with `scope: "instance"`. These tools also take `scope: "instance"`:
 
 - `test_ai` ([AI](ai.md#ai));
 - `get_firewall`, `update_firewall`, `test_firewall` ([Instance firewall](#instance-firewall));

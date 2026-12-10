@@ -54,8 +54,9 @@ test('core set: about 30 tools, the manuals are not in the descriptions, the res
   assert.ok(size < CORE_LIST_BUDGET, `the core tools/list stays under ${CORE_LIST_BUDGET} characters (${size})`)
   // Room for new core tools, counted without the page tree tools (they join only on such content models).
   const bare = JSON.stringify(core.filter((t) => !PAGE_CORE_TOOLS.includes(t.name))).length
-  // TES-561: 7,450 since the previewLinks section joined the section lists of get_settings and update_settings.
-  assert.ok(CORE_LIST_BUDGET - bare > 7_450, `room for new core tools (${CORE_LIST_BUDGET - bare} characters left without the page tree tools)`)
+  // TES-561: 7,450 since the previewLinks section joined the section lists of get_settings and update_settings;
+  // TES-765: 7,400 since the searchEngines section joined them.
+  assert.ok(CORE_LIST_BUDGET - bare > 7_400, `room for new core tools (${CORE_LIST_BUDGET - bare} characters left without the page tree tools)`)
   for (const t of core) assert.ok(JSON.stringify(t).length <= CORE_TOOL_MAX, `${t.name} is at most ${CORE_TOOL_MAX} characters (${JSON.stringify(t).length})`)
   for (const n of ['list_releases', 'create_release', 'add_to_release', 'get_asset', 'update_assets', 'decide_task']) assert.ok(!core.some((t) => t.name === n), `${n} moved to its toolset`)
   // They are one toolset away, and stay in the assistant's and custom agents' own core sets (decide_task is never theirs).
