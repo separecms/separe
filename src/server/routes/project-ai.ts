@@ -10,11 +10,13 @@
 //                                          content:publish)
 //   POST /v1/projects/:pid/ai/actions/:id/run  run on a document (content:write; dryRun returns a proposalId)
 // Instructions, agents and the prompt preview: src/server/routes/ai-instructions.ts.
-//   GET  /v1/projects/:pid/ai/usage        totals by day, model, feature, user, conversation (admin or analytics:read)
-//   GET  /v1/projects/:pid/ai/calls        the AI log (admin or activity:read): filters, paging
+//   GET  /v1/projects/:pid/ai/usage        totals by day (and hour), model, feature, user, conversation (admin or analytics:read);
+//                                          ?compare=previous adds the previous period's totals
+//   GET  /v1/projects/:pid/ai/calls        the AI log (admin or activity:read): the filter grammar of src/lib/filters.ts, sort, paging
+//   GET  /v1/projects/:pid/ai/calls/facets the values of each dimension with their calls (admin or activity:read)
 //   GET  /v1/projects/:pid/ai/calls/:id    one call with its request and response (project or instance admins; activity ai.log_viewed)
 //   GET  /v1/instance/ai/projects          every project's AI state and its budget period's spend (instance admin)
-//   GET  /v1/instance/ai/calls[/:id]       the AI log of every project (instance admin)
+//   GET  /v1/instance/ai/calls[/:id]       the AI log of every project (instance admin); …/calls/facets its values
 //   GET  /v1/instance/ai/usage             totals of every project (instance admin)
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
@@ -27,7 +29,8 @@ import { describeProjectModels, detectProjectVision, instanceConnections, instan
 import { aiStatus, isInstanceAdmin, projectAiSettings } from '../../ai/access.ts'
 import { applyAiPatch, validateProjectModels, type ProjectAiSettings } from '../../ai/settings.ts'
 import { budgetState, budgetStates } from '../../ai/budget.ts'
-import { AI_CALL_STATUSES, aiUsage, getAiCall, getAiCallBody, listAiCalls, type AiCallFilter } from '../../ai/log.ts'
+import { AI_CALL_DIMS, AI_CALL_GRAMMAR, AI_CALL_SORTS, AI_FACET_DIMS, aiCallFacets, aiUsage, getAiCall, getAiCallBody, listAiCalls, type AiCallFilter, type AiCallSort, type AiFacetDim } from '../../ai/log.ts'
+import { parseCompare, parseFilters } from '../../lib/filters.ts'
 import { queryInt, type Env, type Http, type Helpers } from './shared.ts'
 import type { Ctx } from '../../content/service.ts'
 import { inDatasetScope } from '../../auth/permissions.ts'
@@ -38,7 +41,11 @@ import { builtinAgent } from '../../ai/agents.ts' // TES-551
 
 const DAY = 86_400_000
 
-/** The period and filters of the log and usage routes (?from, ?to as ISO dates/times, or ?days; feature, model, user, status, conversation). */
+/**
+ * The period and filters of the log, facet and usage routes: ?from, ?to (ISO dates or times) or ?days; the dimensions of
+ * the one filter grammar (src/lib/filters.ts; AI_CALL_DIMS: feature, model, provider, user, agent, status, cost and
+ * latency ranges, q, and project on the instance routes), each also as not.<dim>; conversation and run.
+ */
 function filterOf(c: Context<Env>, projectId: string | null, defDays: number): AiCallFilter & { days: number | null } {
   const q = c.req.query()
   const iso = (v: string | undefined, name: string) => {
@@ -51,16 +58,38 @@ function filterOf(c: Context<Env>, projectId: string | null, defDays: number): A
   const from = iso(q.from, 'from') ?? (days ? new Date(Date.now() - days * DAY).toISOString() : null)
   let to = iso(q.to, 'to')
   if (to && /^\d{4}-\d{2}-\d{2}$/.test(q.to ?? '')) to = new Date(Date.parse(to) + DAY - 1).toISOString() // a date includes the whole day
-  if (q.status && q.status.split(',').some((s) => !(AI_CALL_STATUSES as string[]).includes(s))) {
-    throw new SepareError(400, 'bad_request', `status must be one of ${AI_CALL_STATUSES.join(', ')} (comma-separated)`)
-  }
-  return {
-    projectId: projectId ?? (q.project || null), from, to, days, feature: q.feature || null, model: q.model || null, user: q.user || null,
-    status: q.status || null, conversationId: q.conversation || null, automationRunId: q.run || null,
-  }
+  if (from && to && from > to) throw new SepareError(400, 'bad_request', 'from must be before to', { hint: 'For example from=2026-11-01&to=2026-11-30' })
+  // A project's routes are that project: no project dimension there (not.project is an unknown dimension, project= is ignored).
+  const grammar = projectId ? { ...AI_CALL_GRAMMAR, dims: AI_CALL_DIMS.filter((d) => d !== 'project') } : AI_CALL_GRAMMAR
+  return { projectId, from, to, days, dims: parseFilters(q, grammar), conversationId: q.conversation || null, runId: q.run || null }
 }
 
-const pageOf = (c: Context<Env>) => ({ page: queryInt(c.req.query('page'), { def: 1, max: 100_000, name: 'page' }), pageSize: queryInt(c.req.query('pageSize'), { def: 50, max: 500, name: 'pageSize' }) })
+const pageOf = (c: Context<Env>) => {
+  const q = c.req.query()
+  if (q.sort && !(AI_CALL_SORTS as readonly string[]).includes(q.sort)) throw new SepareError(400, 'bad_request', `sort must be one of ${AI_CALL_SORTS.join(', ')}`, { details: { sort: q.sort.slice(0, 40) }, hint: 'sort=time (default, newest first), cost, latency or tokens, with order=asc or desc' })
+  if (q.order && q.order !== 'asc' && q.order !== 'desc') throw new SepareError(400, 'bad_request', 'order must be asc or desc', { details: { order: q.order.slice(0, 40) }, hint: 'order=desc (default) or order=asc' })
+  return { page: queryInt(q.page, { def: 1, max: 100_000, name: 'page' }), pageSize: queryInt(q.pageSize, { def: 50, max: 500, name: 'pageSize' }),
+    sort: (q.sort || 'time') as AiCallSort, order: (q.order || 'desc') as 'asc' | 'desc' }
+}
+
+/** ?compare=previous: the period of the same length before (or compareFrom and compareTo); null without it. */
+function compareOf(c: Context<Env>, f: AiCallFilter): { from: string; to: string; label: string } | null {
+  const q = c.req.query()
+  if (!q.compare && !q.compareFrom && !q.compareTo) return null
+  const from = f.from ? Date.parse(f.from) : null
+  const r = parseCompare(q, from, f.to ? Date.parse(f.to) : Date.now())
+  return r ? { from: new Date(r.from).toISOString(), to: new Date(r.to).toISOString(), label: r.label } : null
+}
+
+/** ?dim=a,b: the facet dimensions to count (default all of them). */
+function facetDims(c: Context<Env>, instance: boolean): AiFacetDim[] {
+  const own = AI_FACET_DIMS.filter((d) => instance || d !== 'project')
+  const asked = (c.req.query('dim') ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+  const bad = asked.find((d) => !(own as string[]).includes(d))
+  if (bad) throw new SepareError(400, 'bad_request', `Unknown facet "${bad.slice(0, 40)}"`, { details: { dim: bad.slice(0, 40) }, hint: `Facets: ${own.join(', ')}` })
+  return asked.length ? asked as AiFacetDim[] : own
+}
+const facetLimit = (c: Context<Env>) => queryInt(c.req.query('limit'), { def: 50, max: 100, name: 'limit' })
 
 export function registerProjectAi(http: Http, app: App, h: Helpers) {
   const json = async (c: Context<Env>): Promise<Record<string, unknown>> => { const b = await h.body(c).catch(() => ({})); return isObj(b) ? b : {} }
@@ -176,7 +205,7 @@ export function registerProjectAi(http: Http, app: App, h: Helpers) {
     const f = filterOf(c, a.projectId, 30)
     const s = projectAiSettings(app, a.projectId)
     c.header('Cache-Control', 'private, no-store')
-    return c.json({ projectId: a.projectId, from: f.from, to: f.to, days: f.days, budget: budgetState(app, a.projectId, s.budget), ...aiUsage(app, f) })
+    return c.json({ projectId: a.projectId, from: f.from, to: f.to, days: f.days, budget: budgetState(app, a.projectId, s.budget), ...aiUsage(app, f, { compare: compareOf(c, f) }) })
   })
 
   /** The AI log: project admins, activity readers and instance admins. Bodies are on the detail route only. */
@@ -185,6 +214,14 @@ export function registerProjectAi(http: Http, app: App, h: Helpers) {
     if (!projectAdmin(a) && !can(a, 'activity:read') && !isInstanceAdmin(a)) throw forbidden('admin or activity:read')
     c.header('Cache-Control', 'private, no-store')
     return c.json(listAiCalls(app, filterOf(c, a.projectId, 30), pageOf(c)))
+  })
+
+  /** The values of the log's dimensions with their calls under the other filters (the Studio's filter suggestions). Before /calls/:id. */
+  http.get('/v1/projects/:pid/ai/calls/facets', (c) => {
+    const a = h.access(c, c.req.param('pid'))
+    if (!projectAdmin(a) && !can(a, 'activity:read') && !isInstanceAdmin(a)) throw forbidden('admin or activity:read')
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(aiCallFacets(app, filterOf(c, a.projectId, 30), facetDims(c, false), facetLimit(c)))
   })
 
   http.get('/v1/projects/:pid/ai/calls/:id', (c) => {
@@ -222,6 +259,12 @@ export function registerProjectAi(http: Http, app: App, h: Helpers) {
     return c.json(listAiCalls(app, filterOf(c, null, 30), pageOf(c)))
   })
 
+  http.get('/v1/instance/ai/calls/facets', (c) => {
+    h.instanceAdmin(c)
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(aiCallFacets(app, filterOf(c, null, 30), facetDims(c, true), facetLimit(c)))
+  })
+
   http.get('/v1/instance/ai/calls/:id', (c) => {
     h.instanceAdmin(c)
     const call = getAiCall(app, c.req.param('id'))
@@ -235,6 +278,6 @@ export function registerProjectAi(http: Http, app: App, h: Helpers) {
     h.instanceAdmin(c)
     const f = filterOf(c, null, 30)
     c.header('Cache-Control', 'private, no-store')
-    return c.json({ from: f.from, to: f.to, days: f.days, ...aiUsage(app, f) })
+    return c.json({ from: f.from, to: f.to, days: f.days, ...aiUsage(app, f, { compare: compareOf(c, f) }) })
   })
 }
