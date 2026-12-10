@@ -41,6 +41,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/instance\/firewall\/bans$/, "'firewall.ban'"], [/^DELETE \/v1\/instance\/firewall\/bans$/, "'firewall.unban'"],
   [/^POST \/v1\/organizations\/:oid\/invitations\/:id\/resend$/, "'organization.invite.resent'"], [/^POST \/v1\/instance\/email\/test$/, "'email.test_sent'"],
   [/^DELETE \/p\/:pid\/:ver\/ai\/assistant\/conversations\/:id$/, "'ai.conversation_deleted'"],
+  [/^DELETE \/v1\/ai\/assistant\/conversations\/:id$/, "'ai.conversation_deleted'"], // TES-781: the assistant outside projects
   [/^POST \/v1\/auth\/handoff$/, "'site_address_handoff'"], // TES-398: the sign-in records auth.login with method site_address_handoff
   [/^PATCH (\/v1\/profiles\/:uid|\/v1\/projects\/:pid\/profiles\/:uid)$/, "'profile.updated'"], [/^PUT \/v1\/profiles\/:uid\/avatar$/, "'profile.avatar_updated'"], [/^DELETE \/v1\/profiles\/:uid\/avatar$/, "'profile.avatar_removed'"], // TES-483
   // TES-501: the calendar. A move records schedule.rescheduled, release.rescheduled or calendar.rescheduled (a planned draft); a planned draft is a content write.
@@ -185,6 +186,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/projects\/:pid\/ai\/recipes\/:id\/install$/, "'ai.recipe_installed'"],
   [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset$/, "'ai.assistant_message'"], [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/proposals\/:id\/apply$/, "'ai.proposal_applied'"], [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/proposals\/:id\/discard$/, "'ai.proposal_discarded'"],
   [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/proposals\/:id\/request$/, "'ai.proposal_sent_to_tasks'"], // TES-456
+  [/^POST \/v1\/ai\/assistant$/, "'ai.assistant_message'"], [/^POST \/v1\/ai\/assistant\/calls\/:id\/run$/, "'ai.call_approved'"], [/^POST \/v1\/ai\/assistant\/calls\/:id\/cancel$/, "'ai.call_rejected'"], // TES-781
   [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/calls\/:id\/run$/, "'ai.call_approved'"], [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/calls\/:id\/cancel$/, "'ai.call_rejected'"], // 2026-11-24: assistant tools
   [/^PATCH \/v1\/instance\/modules$/, "'instance.modules'"], [/^PATCH \/v1\/organizations\/:oid\/modules$/, "'organization.modules'"], [/^PATCH \/v1\/organizations\/:oid\/plugins$/, "'organization.plugins'"],
   [/^POST \/v1\/projects\/:pid\/tasks\/(:id\/)?decide$/, "'agent_approval.rejected'"],
@@ -250,6 +252,7 @@ const EXEMPT: [RegExp, string][] = [
   [/^POST \/p\/:pid\/:ver\/email\/events\/:provider$/, 'provider delivery events (the email log)'],
   [/^POST \/v1\/instance\/ai\/(test|models)$|^POST \/v1\/projects\/:pid\/ai\/test$/, 'calls to the AI provider without a change; the AI log records AI calls'],
   [/^PATCH \/p\/:pid\/:ver\/ai\/assistant\/conversations\/:id$/, 'renames or pins the caller\'s own conversation'],
+  [/^PATCH \/v1\/ai\/assistant\/conversations\/:id$/, 'renames the caller\'s own conversation (TES-781: outside projects)'],
   [/^PUT \/v1\/projects\/:pid\/onboarding$|^PATCH \/v1\/instance\/setup$/, 'the Studio\'s onboarding and setup checklist state'],
   [/^POST \/v1\/instance\/site-address\/(check|check-outside)$/, 'a check (TES-399: from outside too)'],
   [/^POST \/v1\/reach-probe$/, 'TES-399: the reachability probe for other servers stores and logs nothing by design'],

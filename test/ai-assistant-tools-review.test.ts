@@ -284,8 +284,10 @@ test('a dry run runs without a card only for content and schema checks; never pa
   ] }), () => ({ text: 'ok' })]
   const { events, cards } = await ask({ message: 'what would these do?' })
   const done = of(events, 'tool').filter((e) => e.status !== 'running').map((e) => [e.name, e.status])
-  assert.deepEqual(done, [['load_tools', 'ok'], ['edit_document', 'ok'], ['delete_document', 'held'], ['update_settings', 'held'], ['start_ai_run', 'held'], ['create_release', 'error']])
-  assert.deepEqual(cards.map((c) => [c.tool, c.reason]), [['delete_document', 'delete'], ['update_settings', 'instance'], ['start_ai_run', 'ai']])
+  // TES-781: inside a project the server's settings are refused before any card (assistant_instance_scope).
+  assert.deepEqual(done, [['load_tools', 'ok'], ['edit_document', 'ok'], ['delete_document', 'held'], ['update_settings', 'error'], ['start_ai_run', 'held'], ['create_release', 'error']])
+  assert.match(of(events, 'tool').find((e) => e.name === 'update_settings' && e.status === 'error')!.summary, /server's settings/)
+  assert.deepEqual(cards.map((c) => [c.tool, c.reason]), [['delete_document', 'delete'], ['start_ai_run', 'ai']])
   assert.ok(cards.every((c) => c.destructive))
   const doc = app.store.load(app.dataset(app.project(pid), 'production'))
   assert.ok(doc.has('x') && !doc.has('drafts.x'), 'the dry runs saved nothing')
