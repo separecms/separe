@@ -56,12 +56,12 @@ function Detail({ c, firewallOn }: { c: ClientDetail; firewallOn: boolean }) {
     <>
       <Section title="Activity" note={`From the security log (kept ${c.retentionDays} day${c.retentionDays === 1 ? '' : 's'}).`}>
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <Num label="Last hour" value={c.counts.lastHour} />
-          <Num label="Last 24 hours" value={c.counts.last24h} />
+          <Num label="Events, last hour" value={c.counts.lastHour} />
+          <Num label="Events, 24 hours" value={c.counts.last24h} />
           <Num label="Failed sign-ins, 24 h" value={c.counts.failed24h} warn={c.counts.failed24h >= 5} />
-          <Num label="Sign-ins, 24 h" value={c.counts.signIns24h} />
+          <Num label="Sign-in attempts, 24 h" value={c.counts.signIns24h} />
           <Num label="Accounts tried" value={c.accountsTotal} warn={c.accountsTotal >= 3} />
-          {c.network24h && <Num label={`Network ${c.network}, 24 h`} value={c.network24h.last24h} />}
+          {c.network24h && <Num label="Its network, 24 h" value={c.network24h.last24h} />}
         </dl>
         <p className="mt-2 text-xs text-muted-foreground">First seen <TimeAgo date={c.firstSeen} fallback="never" />, last seen <TimeAgo date={c.lastSeen} fallback="never" />.</p>
       </Section>
@@ -181,7 +181,7 @@ function Row({ k, children }: { k: string; children: ReactNode }) {
 function Num({ label, value, warn }: { label: string; value: number; warn?: boolean }) {
   return (
     <div className="min-w-0 rounded-lg border p-2">
-      <dt className="truncate text-[11px] text-muted-foreground" title={label}>{label}</dt>
+      <dt className="line-clamp-2 break-words text-[11px] leading-tight text-muted-foreground" title={label}>{label}</dt>
       <dd className="text-lg font-semibold tabular-nums">{value.toLocaleString('en')}{warn && <span className="ml-1 text-xs font-normal text-amber-700 dark:text-amber-400">high</span>}</dd>
     </div>
   )

@@ -16,7 +16,7 @@ import { COLUMN, SECURITY_DIMS, parseSecurityDims, securityFiltersOut, type Secu
 import { BUCKET_STEPS, type SecurityQuery, type StoredEvent } from './store.ts'
 import { TRAFFIC_KINDS, type Hit } from './events.ts'
 import { viewEvent, type SecurityEvent } from './view.ts'
-import { readUserAgent } from './ua.ts'
+import { readUserAgent, uaLabel } from './ua.ts'
 import { hostNames } from './client.ts'
 
 export type Screen = 'sign_ins' | 'traffic'
@@ -99,7 +99,7 @@ export function summarize(app: App, q: Record<string, string | undefined>, scree
     range: rangeOut(range, { interval: step }), filters: securityFiltersOut(dims),
     totals: Object.fromEntries(s.names.map((n) => [n, totals[n] ?? 0])),
     timeline: [...points].map(([b, v]) => ({ time: new Date(bucketTime(b, step)).toISOString(), ...v })),
-    top: { ...top, userAgents: top.userAgents.map((u) => { const i = readUserAgent(u.value, lists); return { ...u, label: i.bot?.name ?? null, class: i.class } }) },
+    top: { ...top, userAgents: top.userAgents.map((u) => { const i = readUserAgent(u.value, lists); return { ...u, label: uaLabel(i), class: i.class } }) },
   }
 }
 

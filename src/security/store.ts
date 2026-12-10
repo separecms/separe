@@ -155,7 +155,7 @@ export class SecurityStore {
         SUM(CASE WHEN kind = 'sign_in' AND ts >= ? THEN count ELSE 0 END) AS sign_ins_day,
         SUM(CASE WHEN kind = 'sign_in' AND result IS NOT NULL AND result <> 'success' AND ts >= ? THEN count ELSE 0 END) AS failed_day,
         SUM(CASE WHEN kind = 'sign_in' AND result IS NOT NULL AND result <> 'success' AND ts >= ? THEN count ELSE 0 END) AS failed_hour
-      FROM security_events WHERE ${w}`, since.day, since.hour, since.day, since.day, since.hour, ...range)
+      FROM security_events WHERE ${w}`, since.hour, since.day, since.day, since.day, since.hour, ...range)
     const accounts = this.#all(`SELECT identifier AS v, MAX(user_id) AS u, SUM(count) AS n, MAX(last_ts) AS last FROM security_events WHERE ${w} AND identifier IS NOT NULL GROUP BY identifier ORDER BY n DESC LIMIT 20`, ...range)
     const accountsTotal = Number(this.#get(`SELECT COUNT(DISTINCT identifier) AS n FROM security_events WHERE ${w} AND identifier IS NOT NULL`, ...range)?.n ?? 0)
     const kinds = this.#all(`SELECT kind AS k, SUM(count) AS n FROM security_events WHERE ${w} GROUP BY kind`, ...range)

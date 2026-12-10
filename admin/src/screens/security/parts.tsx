@@ -79,12 +79,13 @@ export function Country({ code, className }: { code: string | null | undefined; 
 }
 
 /** An address: the address filters, the host name under it; the network and Alt-click in its title. */
-export function Address({ e, showHost = true }: { e: Pick<SecurityEvent, 'ip' | 'hostName' | 'network'>; showHost?: boolean }) {
+/** The address (a filter link), its country and its host name, in one cell. */
+export function Address({ e }: { e: Pick<SecurityEvent, 'ip' | 'hostName' | 'country'> }) {
   if (!e.ip) return <span className="text-muted-foreground">–</span>
   return (
     <span className="flex min-w-0 flex-col">
-      <Drill dim="ip" value={e.ip} className="max-w-44">{e.ip}</Drill>
-      {showHost && e.hostName && <span className="max-w-44 truncate text-[11px] text-muted-foreground" title={e.hostName}>{e.hostName}</span>}
+      <span className="flex min-w-0 items-baseline gap-1.5"><Drill dim="ip" value={e.ip} className="min-w-0 truncate">{e.ip}</Drill>{e.country && <span className="shrink-0 text-xs"><Country code={e.country} /></span>}</span>
+      {e.hostName && <span className="max-w-48 truncate font-mono text-[11px] text-muted-foreground" title={e.hostName}>{e.hostName}</span>}
     </span>
   )
 }

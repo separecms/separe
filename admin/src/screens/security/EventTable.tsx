@@ -59,7 +59,7 @@ function Flags({ e }: { e: SecurityEvent }) {
 }
 
 function Request({ e }: { e: SecurityEvent }) {
-  if (!e.path) return <span className="text-sm">{e.label}</span>
+  if (!e.path) return <span className="block truncate text-sm">{e.kind === 'sign_in' ? `Sign-in: ${e.label.toLowerCase()}` : e.label}</span>
   return (
     <span className="flex min-w-0 items-center gap-1.5" title={`${e.httpMethod ?? ''} ${e.path}`}>
       {e.httpMethod && <span className={cn('w-11 shrink-0 font-mono text-xs font-semibold', METHOD_CLS[e.httpMethod])}>{e.httpMethod}</span>}
@@ -67,10 +67,23 @@ function Request({ e }: { e: SecurityEvent }) {
     </span>
   )
 }
+/** The line under a request: what happened to it, the ban's reason, or how someone signed in. */
+function requestNote(e: SecurityEvent): string | null {
+  if (e.path) return e.label
+  if (e.kind === 'ban') return typeof e.details?.reason === 'string' ? e.details.reason : e.rule
+  if (e.kind === 'sign_in') return e.method ? methodLabel(e.method) : null
+  return null
+}
+
+/** How someone signed in, and with what. */
+function How({ e }: { e: SecurityEvent }) {
+  return <span className="block min-w-0 max-w-52"><Method e={e} /><ClientName e={e} /></span>
+}
 
 /** Who made a request: the account, the bot, the agent, or the client read from its user agent. */
 function Who({ e }: { e: SecurityEvent }) {
   if (e.userId || e.account) return <Account e={e} />
+  if (e.kind === 'ban') return <span className="block truncate text-xs">{e.details?.auto ? 'The firewall (automatic ban)' : 'An administrator'}</span>
   const actor = typeof e.details?.actor === 'string' ? e.details.actor : null
   return actor ? <span className="block truncate text-xs">{actor}</span> : <ClientName e={e} />
 }
@@ -81,25 +94,21 @@ export function eventColumns(screen: SecurityScreen, actions: (e: SecurityEvent)
   if (screen === 'sign-ins') {
     return [
       { id: 'time', header: 'Time', width: '7.5rem', cell: (e) => <When iso={e.time} count={e.count} last={e.lastTime} /> },
-      { id: 'result', header: 'Result', primary: true, cell: (e) => <span className="flex flex-wrap items-center gap-1"><ResultBadge e={e} /><Flags e={e} /></span> },
-      { id: 'method', header: 'Method', showFrom: 'xl', cell: (e) => <Method e={e} /> },
+      { id: 'result', header: 'Result', primary: true, cell: (e) => <span className="flex min-w-36 flex-wrap items-center gap-1"><ResultBadge e={e} /><Flags e={e} /></span> },
       { id: 'account', header: 'Account', cell: (e) => <span className="block max-w-56"><Account e={e} /></span> },
       { id: 'ip', header: 'Address', showFrom: 'lg', cell: (e) => <Address e={e} /> },
-      { id: 'country', header: 'Country', showFrom: '2xl', width: '4.5rem', cell: (e) => <Country code={e.country} /> },
-      { id: 'client', header: 'Client', showFrom: '3xl', cell: (e) => <span className="block max-w-48"><ClientName e={e} /></span> },
+      { id: 'how', header: 'Method and client', showFrom: '2xl', cell: (e) => <How e={e} /> },
       act,
     ]
   }
   return [
     { id: 'hit', header: 'Type', width: '6.5rem', cell: (e) => <HitBadge hit={e.hit} /> },
-    { id: 'country', header: 'Location', showFrom: '2xl', width: '5rem', cell: (e) => <Country code={e.country} /> },
-    { id: 'request', header: 'Request', primary: true, cell: (e) => <span className="block max-w-[14rem] @3xl:max-w-[22rem] @5xl:max-w-[32rem]"><Request e={e} /><span className="block truncate text-[11px] text-muted-foreground">{e.label}</span></span> },
+    { id: 'request', header: 'Request', primary: true, cell: (e) => { const note = requestNote(e); return <span className="block max-w-[13rem] @3xl:max-w-[16rem] @5xl:max-w-[19rem]"><Request e={e} />{note && <span className="block truncate text-[11px] text-muted-foreground">{note}</span>}</span> } },
     { id: 'time', header: 'Time', width: '7.5rem', cell: (e) => <When iso={e.time} count={e.count} last={e.lastTime} /> },
-    { id: 'ip', header: 'Address', showFrom: 'lg', cell: (e) => <Address e={e} showHost={false} /> },
-    { id: 'host', header: 'Host name', showFrom: '4xl', cell: (e) => (e.hostName ? <span className="block max-w-48 truncate font-mono text-[11px]" title={e.hostName}>{e.hostName}</span> : <span className="text-muted-foreground">–</span>) },
+    { id: 'ip', header: 'Address and location', showFrom: 'lg', cell: (e) => <Address e={e} /> },
     { id: 'status', header: 'Status', showFrom: 'md', width: '4rem', cell: (e) => (e.status ? <Drill dim="status" value={String(e.status)} className="no-underline hover:no-underline"><StatusCode status={e.status} /></Drill> : <span className="text-muted-foreground">–</span>) },
-    { id: 'who', header: 'Who', showFrom: 'xl', cell: (e) => <span className="block max-w-44"><Who e={e} /></span> },
-    { id: 'ms', header: 'Duration', showFrom: '3xl', align: 'right', cell: (e) => <Ms ms={typeof e.details?.ms === 'number' ? e.details.ms : null} /> },
+    { id: 'who', header: 'Who', showFrom: 'xl', cell: (e) => <span className="block max-w-36"><Who e={e} /></span> },
+    { id: 'ms', header: 'Duration', showFrom: '4xl', align: 'right', width: '5rem', cell: (e) => <Ms ms={typeof e.details?.ms === 'number' ? e.details.ms : null} /> },
     act,
   ]
 }
@@ -206,8 +215,8 @@ export function EventDetail({ e }: { e: SecurityEvent }) {
         <div className="rounded-lg border bg-card p-2.5" aria-label="This address">
           {c.isLoading ? <Skeleton className="h-10" /> : c.data && (
             <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs @lg:grid-cols-4">
-              <Stat k="Attempts, last hour" v={c.data.counts.lastHour} />
-              <Stat k="Attempts, 24 hours" v={c.data.counts.last24h} />
+              <Stat k="Events, last hour" v={c.data.counts.lastHour} />
+              <Stat k="Events, 24 hours" v={c.data.counts.last24h} />
               <Stat k="Accounts tried" v={c.data.accountsTotal} />
               {c.data.account ? <Stat k="Addresses on this account" v={c.data.account.ipsTotal} /> : <Stat k="Failed, 24 hours" v={c.data.counts.failed24h} />}
               <div className="col-span-2 @lg:col-span-4"><dt className="sr-only">Seen</dt><dd className="text-muted-foreground">First seen <TimeAgo date={c.data.firstSeen} fallback="never" />, last seen <TimeAgo date={c.data.lastSeen} fallback="never" />

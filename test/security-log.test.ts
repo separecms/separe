@@ -155,8 +155,12 @@ test('GET sign-ins: a page, the merged stream, filters, the summary, a client, a
   const fa = await h.call('GET', '/v1/instance/security/sign-ins/facets?dim=result&result=success')
   assert.ok(fa.json.values.some((v: any) => v.value === 'unknown_account' && v.count >= 6)) // its own filter is left out
   assert.equal((await h.call('GET', '/v1/instance/security/sign-ins/facets?dim=colour')).json.error.code, 'bad_request')
+  // An event three hours ago counts in 24 hours, not in the last hour.
+  const earlier = new Date(Date.now() - 3 * 3_600_000).toISOString()
+  log().store.write([{ id: 'sev_earlier', ts: earlier, lastTs: earlier, count: 5, kind: 'probe', action: 'probe', hit: 'warning', ip: '198.51.100.7', ipHex: ipHex('198.51.100.7') } as never], [])
   const cl = await h.call('GET', '/v1/instance/security/clients/198.51.100.7?account=ana@sec.test')
   assert.equal(cl.status, 200)
+  assert.equal(cl.json.client.counts.last24h - cl.json.client.counts.lastHour, 5, JSON.stringify(cl.json.client.counts))
   assert.equal(cl.json.client.hostName, 'scanner.example.net')
   assert.ok(cl.json.client.counts.last24h >= 3 && cl.json.client.accountsTotal >= 2)
   assert.ok(cl.json.client.account.ips.some((x: any) => x.ip === '198.51.100.7'))
