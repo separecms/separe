@@ -4,6 +4,16 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.149.0] - 2026-12-10
+
+### Added
+- AI › Activity is now two pages, **Usage** and **Calls**, in Server admin › AI and in a project's Settings › AI: tiles against the period before, charts by hour, day or week, breakdowns with Show all, and one filter bar in the URL.
+- The AI log takes more filters: period presets, provider, agent, cost and latency ranges, metadata search, `not.<dim>` and sorting; `GET …/ai/calls/facets` lists the values to filter by; the MCP tools take the same.
+- Personas of the AI assistant. Pick how it answers under the message box (**Answer as: Separe**, Short, Detailed, Technical or your own); the choice is per conversation, and your last choice is your default. A persona never changes what the assistant may do.
+- The AI assistant outside projects. **✦ Ask** opens on the project list, organization screens, Account and Server admin, on the server's model, with tools that follow your role: documentation for everyone, organization settings for their administrators, the server's settings for instance admins. Every change waits for your click on Run.
+
+[Detailed notes for 0.149.0](docs/releases/0.149.0.md)
+
 ## [0.148.0] - 2026-12-10
 
 ### Fixed

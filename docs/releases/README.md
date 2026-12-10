@@ -10,6 +10,7 @@ Before 1.0, a minor release (0.x.0) adds features and may change behaviour; a ch
 
 | Release | Date |
 |---|---|
+| [Separe 0.149.0](0.149.0.md) | 2026-12-10 |
 | [Separe 0.148.0](0.148.0.md) | 2026-12-10 |
 | [Separe 0.147.0](0.147.0.md) | 2026-12-10 |
 | [Separe 0.146.0](0.146.0.md) | 2026-12-10 |
