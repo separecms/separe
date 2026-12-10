@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # Security
@@ -20,6 +20,7 @@ To report a vulnerability, see [SECURITY.md](../../SECURITY.md), which also desc
 - [CSRF and origins](#csrf-and-origins)
 - [CORS](#cors)
 - [Security headers](#security-headers)
+- [Search engines](#search-engines)
 - [Agents and MCP](#agents-and-mcp)
 - [Asset URL privacy](#asset-url-privacy)
 - [Uploads and URL imports](#uploads-and-url-imports)
@@ -421,6 +422,35 @@ Details: [Access control: CORS](../guides/access-control/tokens.md#cors).
 - **`Strict-Transport-Security`** on everything, when the site address is https: `max-age=31536000` (one year, fixed). `includeSubDomains` and preload are left to your proxy, because they affect other hosts.
 
 **Errors do not leak internals.** Unexpected errors return `500 internal_error` with an `errorId`. The message and stack go to the server log only. The same holds for MCP tool results, resources and prompts, release errors, `release.failed` webhooks and embed refresh reports. SQL, Postgres and driver messages never reach them.
+
+## Search engines
+
+A Separe server is your CMS: the Studio, the API, MCP, sign-in and the media files. Your website runs elsewhere and has its own `robots.txt`. So by default the server asks search engines to stay away:
+
+- Every response has `X-Robots-Tag: noindex, nofollow`: the Studio, the API, MCP, OAuth, sign-in, the media files, errors and redirects.
+- `/robots.txt` answers on every host (the site address, media hosts and project hosts):
+
+  ```text
+  User-agent: *
+  Disallow: /
+  ```
+
+Change it in **Server admin › Search engines**.
+
+- **Keep out of search engines** (on by default). Turned off, the header goes away and `/robots.txt` allows everything. The `search_engines` check in **Server admin › Health** warns while it is off.
+- **Media files may be indexed** (off by default): the one exception. Public images and files (`/images/`, `/thumbs/`, `/files/`) lose the header, and `/robots.txt` allows those paths. Private files (`/files/private/`) never can be indexed.
+
+Turn on the media exception when your website's images load from this server and you want them in image search. Some social networks also read `robots.txt` before they fetch a share image. If share previews of your website lose their image, turn it on too.
+
+Routes with their own header keep it. Preview links send `noindex, nofollow, noarchive` and calendar feeds `noindex`, in every mode. With the default on, the server adds what is missing, so a header never has fewer directives. Hosted form pages also carry a `noindex` meta tag.
+
+Agents use `get_settings` and `update_settings` with `scope: "instance"` and `section: "searchEngines"`:
+
+```json
+{ "scope": "instance", "section": "searchEngines", "value": { "indexMedia": true } }
+```
+
+HTTP: `GET` and `PATCH /v1/instance/search-engines` ([reference](../reference/http-api/operations.md#search-engines)). The setting is stored with the server's settings and has no environment variable.
 
 ## Agents and MCP
 

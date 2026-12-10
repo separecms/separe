@@ -19,6 +19,8 @@ import { getPath as urlPath } from 'hono/utils/url'
 import { PROJECT_HOST_MEDIA, PROJECT_HOST_PATH, projectHostLabel } from '../setup/project-hosts.ts' // TES-417
 import { ASK_PATH, CHECK_PATH, askAnswer, checkTokenValid, hostOf, previousRedirect } from '../setup/site-address.ts' // TES-396
 import { registerSiteAddress } from './routes/site-address.ts' // TES-396
+import { registerSearchEngines } from './routes/search-engines.ts' // TES-765
+import { searchEnginesMiddleware } from './search-engines.ts' // TES-765
 import { registerReachProbe } from './routes/reach-probe.ts' // TES-399
 import { registerClientDetails } from './routes/client-details.ts' // TES-700
 import { safeEqual } from '../auth/crypto.ts'
@@ -320,6 +322,9 @@ export function createHttpApp(app: App) {
 
   // TES-357: X-Request-Id on every response (before analytics, which records the id).
   http.use('*', requestIdMiddleware())
+  // TES-765: /robots.txt on every host and X-Robots-Tag on every response (Server admin › Search engines). Outside
+  // everything else, so errors, redirects, maintenance answers and the Studio's files carry the header too.
+  http.use('*', searchEnginesMiddleware(app))
   // TES-396 (0.42): infrastructure answered on any host, before analytics, the firewall and authentication.
   //  - GET /internal/tls/ask?domain=: Caddy's on-demand TLS asks before it gets a certificate. Only direct requests from
   //    loopback or a private network without proxy headers get an answer; everything else is a plain 404.
@@ -800,6 +805,7 @@ export function createHttpApp(app: App) {
   registerFileMoves(http, app, h) // TES-509: GET /v1/instance/file-moves, POST /v1/instance/file-moves/retry
   registerUpdates(http, app, h) // TES-355: GET /v1/instance/updates
   registerSiteAddress(http, app, h) // TES-396: the site address and the first-run wizard's progress
+  registerSearchEngines(http, app, h) // TES-765: GET/PATCH /v1/instance/search-engines
   registerReachProbe(http, app) // TES-399: the reachability probe for other servers (module reach_probe)
   registerOrganizations(http, app, h) // 0.18 (WS-O1): organizations, members, tokens, quotas, usage, transfer
   registerMembersBulk(http, app, h) // feat/org-roles: organization roles, bulk role changes (bulk invitations: the invitation routes)

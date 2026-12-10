@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # MCP: settings
@@ -121,6 +121,7 @@ Scope `instance`:
 | `geocode` | yes | – | yes | – | `instance` |
 | `embeds` | yes | yes | yes | – | `instance` |
 | `clientDetails` | yes | – | yes | yes | `instance` |
+| `searchEngines` | yes | – | yes | – | `instance` |
 
 The value of each project section:
 
@@ -185,4 +186,5 @@ The value of each instance section:
 - **`modules`**: `{ "<module>": true | false }` changes those modules, and `null` puts one back to its default. `mode: "replace"` stores exactly the given map ([Modules and plugins](instance.md#modules-and-plugins)).
 - **`geocode`**: `{ enabled?, url? }`, the address search of map fields ([Maps: address search](../../guides/maps.md#address-search)). `enabled: false` turns it off; `url` is a Nominatim-compatible search URL, `null` the public OpenStreetMap Nominatim.
 - **`embeds`**: `{ metaToken }`, the default Meta app token of every project.
+- **`searchEngines`**: `{ noindex?, indexMedia? }`, whether search engines may index this server ([Security: Search engines](../../self-hosting/security.md#search-engines)). `noindex: true` (the default) sends `X-Robots-Tag: noindex, nofollow` and a Disallow-all `robots.txt`; `indexMedia: true` lets the public media files be indexed. Reading also returns `header` and the `robotsTxt` the server answers.
 - **`clientDetails`**: the server's client details settings, the same value as the project section. Its `ip` and `retentionDays` are the most any organization or project may choose. Needs `confirm: true`.

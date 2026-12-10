@@ -12,6 +12,7 @@ The address of the server (its domain) and the first-run setup after the install
   - `email`: `update_settings` with `scope: "instance"`, section `email`, then `send_test_email`.
   - `project`: `create_project`.
   - `backups`: `update_settings` with `scope: "instance"`, section `backups` and a `frequency`.
+- Search engines: the server sends `X-Robots-Tag: noindex, nofollow` and a Disallow-all `robots.txt` by default. `get_settings { scope: "instance", section: "searchEngines" }`; `update_settings` with `value: { indexMedia: true }` lets the public media files be indexed (when the website's images load from this server). Turn `noindex` off only when the user asks; the `search_engines` health check then warns ([Search engines](../../../docs/self-hosting/security.md#search-engines)).
 - `active` and `steps` describe the Studio's first-run wizard. It only asks for the site address (step `site`). Close an open wizard only when the user says so:
 
   ```json

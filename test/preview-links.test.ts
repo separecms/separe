@@ -257,7 +257,7 @@ test('the page: the draft, read-only, escaped, with the headers of a private pag
   assert.ok(r.text.includes(`<style nonce="${nonce}">`))
   assert.equal(r.headers.get('cache-control'), 'no-store')
   assert.equal(r.headers.get('referrer-policy'), 'no-referrer')
-  assert.match(r.headers.get('x-robots-tag')!, /noindex/)
+  assert.equal(r.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive') // TES-765: its own, stricter header stays whole
   assert.equal(r.headers.get('x-content-type-options'), 'nosniff')
   assert.match(r.text, /<meta name="robots" content="noindex/)
   assert.doesNotMatch(r.text, /<script|<form|<input|<button|<iframe| style="|onclick=/i, 'no script, no form, no inline style')

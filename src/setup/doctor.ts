@@ -6,6 +6,7 @@
 import { trustedProxies } from '../identity/request.ts' // TES-464
 import { readSiteAddress, siteAddressFromRows } from './site-address.ts' // TES-396
 import { settingFromRows } from '../store/settings.ts' // TES-517 (B4)
+import { SEARCH_ENGINES_KEY } from '../server/search-engines.ts' // TES-765
 import { existsSync, statSync, accessSync, constants, readFileSync, statfsSync } from 'node:fs'
 import { MmdbReader } from '../firewall/geoip.ts' // TES-695
 import { join, resolve, dirname } from 'node:path'
@@ -373,7 +374,7 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
       }
     }
     if (want('database')) await timed('database', openDb)
-    else if (['setup_token', 'migrations', 'postgres', 'search', 'file_moves', 'data_integrity', 'clock', 'memory', 'backups', 'server_backups', 'rclone', 'project_email', 'email', 'ai', 'project_hosts'].some(want)) openDb()
+    else if (['setup_token', 'migrations', 'postgres', 'search', 'file_moves', 'data_integrity', 'clock', 'memory', 'backups', 'server_backups', 'rclone', 'project_email', 'email', 'ai', 'project_hosts', 'search_engines'].some(want)) openDb()
   }
   const db = probe as DbProbe | null
   /** One instance setting of the `meta` table (undefined without a database, before the first migration, or when unset). */
@@ -932,6 +933,14 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
         add('geoip', 'warn', `SEPARE_GEOIP_DB (${path}) cannot be read: ${(e as Error).message}`, { hint: 'Point it at a country database in MaxMind format (.mmdb), e.g. dbip-country-lite.mmdb (docs/self-hosting/deployment.md#country-database)' })
       }
     }
+  }
+
+  // search_engines (TES-765): the instance setting of Server admin › Search engines. A warning while the whole server may
+  // be indexed (the Studio, sign-in, the API and file addresses in search results); media files alone are fine.
+  if (want('search_engines')) {
+    const s = setting<{ noindex?: boolean; indexMedia?: boolean }>(SEARCH_ENGINES_KEY)
+    if (s?.noindex === false) add('search_engines', 'warn', 'Search engines may index this server: its sign-in page, Studio, API and file addresses can show up in search results', { hint: 'Turn on Keep out of search engines in Server admin › Search engines (docs/self-hosting/security.md#search-engines)', details: { noindex: false, indexMedia: !!s.indexMedia } })
+    else add('search_engines', 'ok', s?.indexMedia ? 'Kept out of search engines; public media files may be indexed' : 'Kept out of search engines (X-Robots-Tag: noindex, nofollow; robots.txt disallows everything)', { details: { noindex: true, indexMedia: !!s?.indexMedia } })
   }
 
   // version

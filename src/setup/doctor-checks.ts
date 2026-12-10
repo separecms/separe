@@ -75,6 +75,7 @@ export const CHECKS = {
   studio: { title: 'Studio build', area: 'configuration', docs: `${GUIDE}#setup`, why: 'Without a build, /admin/ shows a hint page instead of the Studio.' },
   network: { title: 'Network exposure', area: 'network', docs: `${GUIDE}#network-and-version`, why: 'A server reached around its proxy, or one that does not see real client addresses, weakens rate limits and the firewall.' },
   geoip: { title: 'Country database', area: 'network', docs: 'docs/self-hosting/deployment.md#country-database', why: 'An old country database puts addresses that moved in the wrong country.' },
+  search_engines: { title: 'Search engines', area: 'security', docs: 'docs/self-hosting/security.md#search-engines', why: 'An indexed CMS puts its sign-in page, API and file addresses in search results; the website people should find runs elsewhere.' }, // TES-765
   version: { title: 'Version', area: 'version', docs: 'docs/self-hosting/deployment.md#upgrading', why: 'New releases bring fixes; install security fixes soon.' },
 } satisfies Record<string, CheckInfo>
 export type CheckId = keyof typeof CHECKS
@@ -119,6 +120,7 @@ function screensOf(c: CheckResult): Pick<CheckResult, 'screen' | 'links' | 'call
     case 'ai': return { screen: { label: 'Server admin › AI', path: '/instance/ai/providers' } }
     case 'public_url': case 'project_hosts': return { screen: { label: 'Server admin › Site address', path: '/instance/site' } }
     case 'migrations': return { screen: { label: 'Server admin › Database', path: '/instance/database' } }
+    case 'search_engines': return { screen: { label: 'Server admin › Search engines', path: '/instance/search-engines' } } // TES-765
     case 'media': return { screen: { label: 'Server admin › Storage', path: '/instance/storage' } }
     case 'file_moves': return { call: { label: 'Retry now', method: 'POST', path: '/v1/instance/file-moves/retry' } }
     case 'data_integrity': {
