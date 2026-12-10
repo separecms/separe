@@ -50,10 +50,17 @@ test('setup wizard: token, account, site address; the checklist on the dashboard
   await expect(page.getByRole('heading', { name: 'Setup token', level: 1 })).toBeVisible({ timeout: 30_000 })
   await expect(page).toHaveURL(/\/admin\/setup$/)
   await expect(page.getByText('Step 1 of 3')).toBeVisible()
+  // TES-758: the hint says where this server's token is. The test servers set SEPARE_SETUP_TOKEN in the environment
+  // (no .env file, no container): the variable is named, a file and Docker are not.
+  const hint = page.getByTestId('setup-token-hint')
+  expect(status.setup.tokenSource).toBe('env')
+  await expect(hint).toContainText('SEPARE_SETUP_TOKEN')
+  if (status.setup.runsIn === 'other') { await expect(hint).not.toContainText('.env'); await expect(hint).not.toContainText('docker') }
   await shot(page, info, '01-token')
   await page.getByLabel('Setup token').fill('not-the-token')
   await page.getByTestId('token-continue').click()
   await expect(page.getByRole('alert')).toContainText('Wrong setup token')
+  await expect(page.getByRole('alert')).toContainText('SEPARE_SETUP_TOKEN') // the same words as the hint
   await page.getByLabel('Setup token').fill(server.setupToken!)
   await page.getByTestId('token-continue').click()
 
@@ -98,6 +105,10 @@ test('setup wizard: token, account, site address; the checklist on the dashboard
   await expect(checklist.getByTestId('checklist-email').getByRole('link', { name: 'Set up email' })).toHaveAttribute('href', /\/admin\/instance\/email$/)
   await expect(checklist.getByTestId('checklist-backups').getByRole('link', { name: 'Set up' })).toHaveAttribute('href', /\/admin\/instance\/backups\/settings$/)
   await expect(checklist.getByTestId('checklist-site_address')).toHaveCount(0)
+  await expect(checklist.getByTestId('checklist-email')).not.toContainText('capture') // TES-758: plain words, not the transport's name
+  // TES-758: the checklist asks for the first project, so the projects list does not ask again in a card of its own.
+  await expect(page.getByTestId('first-project')).toHaveCount(0)
+  await expect(page.getByTestId('org-projects-empty')).toBeVisible()
   await shot(page, info, '04-checklist')
   // The wizard does not open again.
   await page.goto(`${server.url}/admin/`)

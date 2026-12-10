@@ -9,7 +9,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, CheckCircle2, ExternalLink, Eye, EyeOff, Globe, KeyRound, Loader2, ShieldCheck, UserRound } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ExternalLink, Eye, EyeOff, Globe, KeyRound, Loader2, ShieldCheck, UserRound } from 'lucide-react'
 import { api, setCsrf, ApiError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { passwordScore } from '@/lib/password'
@@ -25,6 +25,7 @@ import { BrandMark } from '@/components/app/Brand'
 import { ThemeToggle } from '@/components/app/theme'
 import { ErrorState } from '@/components/app/common'
 import { cn } from '@/lib/utils'
+import { withCode } from '@/components/app/code-text'
 import { FormError, StepFooter as Footer, useBusy } from '@/components/project-setup/parts'
 import { CheckResult, DnsRecords } from '@/screens/instance/SiteAddressParts'
 
@@ -32,7 +33,8 @@ type Step = 'token' | 'account' | 'site'
 const ORDER: Step[] = ['token', 'account', 'site']
 const TITLES: Record<Step, string> = { token: 'Setup token', account: 'Your account', site: 'Site address' }
 
-interface Status { needsSetup: boolean; email?: { transport: string; delivers: boolean }; setup?: { tokenSource: 'env' | 'log' } }
+/** TES-758: `setup.hint` says where this server's token is (the .env file, the environment or the log), with commands in backticks. */
+interface Status { needsSetup: boolean; email?: { transport: string; delivers: boolean }; setup?: { tokenSource: 'env' | 'file' | 'log'; runsIn: 'docker' | 'systemd' | 'other'; hint: string } }
 
 export function SetupWizard() {
   const { me, loading, status, refresh } = useAuth() as ReturnType<typeof useAuth> & { status?: Status }
@@ -144,6 +146,7 @@ function useStepActions(onNext: () => void | Promise<void>) {
 function TokenStep({ status, onDone }: { status: Status; onDone: (token: string) => void }) {
   const { busy, error, run } = useBusy()
   const [value, setValue] = useState('')
+  const hint = status.setup?.hint
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const t = value.trim()
@@ -155,11 +158,11 @@ function TokenStep({ status, onDone }: { status: Status; onDone: (token: string)
       <div className="space-y-2">
         <Label htmlFor="setupToken">Setup token</Label>
         <Input id="setupToken" name="setupToken" required autoFocus autoComplete="off" spellCheck={false} className="font-mono" placeholder="Paste the one-time token" value={value} onChange={(e) => setValue(e.target.value)} />
-        <p className="text-xs text-muted-foreground">{status.setup?.tokenSource === 'env'
-          ? <>It is <code className="font-mono">SEPARE_SETUP_TOKEN</code> in the server's <code className="font-mono">.env</code>.</>
-          : <>The installer showed it at the end. It is also in the server log: <code className="font-mono break-all">docker compose logs separe</code>.</>}</p>
+        {hint && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]" data-testid="setup-token-hint">{withCode(hint, 'font-mono')}</p>}
       </div>
-      <FormError error={error instanceof ApiError && error.code === 'invalid_setup_token' ? new ApiError(403, { code: error.code, message: 'Wrong setup token', hint: status.setup?.tokenSource === 'env' ? 'Copy SEPARE_SETUP_TOKEN from the .env file' : 'Copy it from the installer\'s end screen or the server log; restarting the server prints a new one' }) : error} />
+      {error instanceof ApiError && error.code === 'invalid_setup_token'
+        ? <Alert variant="destructive"><AlertTriangle /><AlertTitle>Wrong setup token</AlertTitle><AlertDescription className="[overflow-wrap:anywhere]">{hint ? withCode(`Copy it again. ${hint}`, 'font-mono') : 'Copy it again from where the server shows it.'}</AlertDescription></Alert>
+        : <FormError error={error} />}
       <Footer>
         <Button disabled={busy || !value.trim()} className="sm:min-w-36" data-testid="token-continue">{busy ? <Loader2 className="animate-spin" /> : <KeyRound />}Continue</Button>
       </Footer>

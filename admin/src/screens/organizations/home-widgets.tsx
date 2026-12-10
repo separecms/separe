@@ -17,6 +17,8 @@ import { AllArchived, FirstProject, ProjectList, ProjectsSkeleton, ShowArchived,
 import { ActorAvatar, actorName, OutcomeBadge } from '@/screens/activity/parts'
 import { formatQuotaValue, orgSettingsPath, type OrgOverview, type OrgProjectRef } from '@/lib/organizations'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { useAuth } from '@/lib/auth'
+import { useSetupStatus } from '@/lib/siteAddress'
 
 type Props = { ctx: DashboardContexts['organization'] }
 
@@ -25,6 +27,17 @@ export { ServerGettingStarted as ServerSetupWidget } from '@/components/onboardi
 
 const projectPath = (p: OrgProjectRef, tail = '') => `/p/${encodeURIComponent(p.id)}/${encodeURIComponent(p.dataset)}${tail}`
 export const newProjectPath = (oid: string) => `/new?org=${encodeURIComponent(oid)}`
+
+/**
+ * TES-758: the server's Getting started checklist (first on this dashboard for instance admins) asks for the first
+ * project while it is open and not hidden, so the projects widget does not say the same again in a card of its own.
+ */
+function useServerAsksForProject(): boolean {
+  const { me } = useAuth()
+  const admin = !!me?.user.isInstanceAdmin
+  const c = useSetupStatus(admin).data?.checklist
+  return admin && !!c && !c.dismissed && c.items.some((i) => i.id === 'project' && !i.done)
+}
 
 /** The organization's projects, one per row with its setup progress and health: the point of the page. */
 export function OrgProjectsWidget({ ctx: { overview: o } }: Props) {
@@ -40,6 +53,7 @@ export function OrgProjectsWidget({ ctx: { overview: o } }: Props) {
     return list.data?.projects.map((p) => ({ ...p, status: status.get(p.id) }))
   }, [list.data, o.projects.items])
   const archivedCount = list.data?.archivedCount ?? o.projects.archived
+  const serverAsks = useServerAsksForProject()
   const newHref = newProjectPath(oid)
   const h = o.projects.health
   const problems = h.warning + h.error
@@ -58,7 +72,10 @@ export function OrgProjectsWidget({ ctx: { overview: o } }: Props) {
         : !projects ? <ProjectsSkeleton grid />
         : projects.length ? <ProjectList projects={projects} setup />
         : archivedCount > 0 && !showArchived ? <AllArchived onShow={() => setShowArchived(true)} />
-        : o.can.createProject && !o.usage.projects ? <FirstProject href={newHref} />
+        : o.can.createProject && !o.usage.projects ? (serverAsks
+          ? <EmptyState icon={FolderKanban} variant="card" title="No projects yet" data-testid="org-projects-empty"
+              action={<Button variant="outline" asChild><Link to={newHref}><Plus />New project</Link></Button>} />
+          : <FirstProject href={newHref} />)
         : <EmptyState icon={FolderKanban} variant="card" title="No projects you can open here yet"
             action={o.can.createProject && <Button variant="outline" asChild><Link to={newHref}><Plus />New project</Link></Button>}>
             {o.usage.projects ? `${o.organization.name} has ${o.usage.projects} project${o.usage.projects === 1 ? '' : 's'}. A project admin can invite you to one.` : `A project admin can invite you to a project of ${o.organization.name}.`}

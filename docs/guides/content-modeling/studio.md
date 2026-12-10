@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # Build types in the Studio
@@ -18,7 +18,7 @@ The schema in code, every field type and deploying the schema are on [Content mo
 The Studio's wizard builds a type without code.
 
 1. Open **Schema** and click **Add document type**.
-2. Give it a title. The name follows it (`Meeting notes` → `meetingNotes`).
+2. Give it a title. The name follows it (`Meeting notes` → `meetingNotes`). Enter goes to the next step.
 3. Pick the kind:
    - **Collection**: many documents edited with a form (blog posts, products, events).
    - **Notion-style page**: pages with an icon, a cover, properties and a full-width body. Pages nest.
@@ -114,7 +114,7 @@ The builder takes the whole screen. Its header has four tabs:
 
 1. Click **Add field** below the list. To add a field to a tab, click the plus in the tab's header.
 2. Search the palette ("dropdown", "repeater", "photo") or scroll it. Each kind shows a sketch of its input.
-3. Pick a kind. Press Enter to take the first match.
+3. Pick a kind. Press Enter to take the first match. Each opening of the palette adds one field, so a double click adds one.
 
 ![The field palette with a sketch of each kind](../../images/studio-type-builder-palette.png)
 
@@ -124,7 +124,7 @@ The palette has text and numbers, choices, dates, media, relations, structure an
 
 Click a field. Its settings open in a panel on the right, or in a sheet over the screen on phones. Close it with the cross or Escape.
 
-- **Basics**: title, name, help text, placeholder.
+- **Basics**: title, name, help text, placeholder. The name of a new field follows its title until you type one. It is never the name of another field in the same list: a second `Tags` field becomes `tags2`.
 - **What the kind needs**: a select's options, the types a reference points at, a slug's source, the focal point of an image or of a gallery's images (on for a new image or gallery).
 - **Rules**: required, shortest and longest, smallest and largest, whole numbers, a pattern, unique.
 - **Default value**: what new documents start with.
@@ -157,7 +157,7 @@ The handle works from the keyboard too: Space, the arrow keys, Space. The field'
 
 - **Preview** shows the form editors get, with the real inputs. Type in it to try a condition. Nothing is saved.
 - Undo and redo are in the header (Ctrl+Z and Ctrl+Shift+Z, ⌘ on a Mac).
-- Nothing is saved while you work. A bar at the bottom counts your unsaved changes.
+- Nothing is saved while you work. A bar at the bottom counts your unsaved changes the way the review lists them: a field with a new title and a new rule is two changes.
 - **Review and save** (in that bar) asks the server first. You see each change marked safe or breaking, and how many documents it affects. Then you save.
 - **Discard** goes back to the saved type. Undo brings your changes back.
 

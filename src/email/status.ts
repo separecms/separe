@@ -50,6 +50,17 @@ const LABEL: Record<string, string> = {
 }
 export const providerName = (p: string) => LABEL[p] ?? p
 
+/**
+ * TES-758: where emails go while the transport delivers nothing, in plain words (never the transport's internal name,
+ * such as "capture"). `log`: where the dev inbox is shown (a project's Email log, or Server admin › Email).
+ */
+export function undeliveredText(provider: string, log = 'the Email log'): string {
+  return provider === 'capture' ? `Emails go to the dev inbox (${log}); nobody receives them`
+    : provider === 'log' ? 'Emails are written to the server log; nobody receives them'
+      : provider === 'memory' ? 'Emails are kept in memory (test transport); nobody receives them'
+        : 'Emails stay on the server; nobody receives them'
+}
+
 /** SQL (both databases) for the last outcome: `?` = project id. */
 export const LAST_OUTCOME_SQL = `SELECT id, status, source, provider, error, created_at FROM email_messages
   WHERE project_id = ? AND sensitive = 0 AND status <> 'suppressed' AND NOT (status = 'queued' AND error IS NULL)
@@ -98,10 +109,7 @@ export function emailDeliveryStatus(i: EmailStatusInput): EmailDeliveryStatus {
   if (missing.length) return out('not_configured', `The ${providerName(provider)} settings are incomplete: ${missing.join(', ')} missing`, `Fill in ${missing.join(', ')} in Settings › Email › Delivery`)
   if (i.problem) return out('not_configured', i.problem.message, i.problem.hint ?? settingsHint)
   if (!delivers) {
-    const where = provider === 'capture' ? 'Emails go to the dev inbox (the Email log); nobody receives them'
-      : provider === 'log' ? 'Emails are written to the server log; nobody receives them'
-        : provider === 'memory' ? 'Emails are kept in memory (test transport); nobody receives them'
-          : `Emails stay on the server (${provider}); nobody receives them`
+    const where = undeliveredText(provider)
     return out(provider === 'capture' ? 'dev_inbox' : provider === 'log' ? 'log' : 'memory', `${where}${inherited ? ` (${parent.label})` : ''}`,
       inherited ? `${settingsHint}, or configure the server transport (Server admin › Email)` : settingsHint)
   }

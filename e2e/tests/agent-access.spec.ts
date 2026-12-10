@@ -43,6 +43,10 @@ test('Account › Connections: a token shows the organizations it reaches; read 
   const dialog = page.getByRole('dialog', { name: 'New agent token' })
   await expect(dialog.getByRole('radio', { name: 'At most these' })).toBeChecked()
   await expect(dialog.getByRole('checkbox', { name: /content:publish/ })).not.toBeChecked()
+  // TES-758: the consent screen's choosers: where the token reaches, and each permission in words with its code and risk.
+  await expect(dialog.getByTestId('pat-reach').getByRole('radio', { name: /All my projects/ })).toBeChecked()
+  await expect(dialog.getByTestId('pat-perm-content:publish')).toContainText('Makes changes live')
+  await expect(dialog.getByTestId('pat-perm-content:read')).toContainText('Always included')
   await dialog.getByLabel('Name', { exact: true }).fill(label)
   expect(await noHorizontalScroll(page)).toBe(true)
   await dialog.getByRole('button', { name: 'Create token' }).click()

@@ -582,6 +582,7 @@ While an instance has no users, its Studio and `POST /v1/auth/setup` ask for a o
 - **Generated tokens** are 24 random bytes (32 characters). When `SEPARE_SETUP_TOKEN` is not set, the server makes a new one at every start while there are no users, and prints it in its log. That is the only place it appears.
 - **`SEPARE_SETUP_TOKEN`** is never printed. `separe init` writes a strong one when the admin is left to the Studio.
 - **A weak token** is shorter than 20 characters, has less than about 96 bits of entropy, uses fewer than 8 different characters, or is under 40 characters and contains a word like `setup`, `test` or `changeme`. On a public URL, the server refuses to start with one (`setup_token_weak`). On `localhost`, it starts with a loud warning.
+- **Where the Studio says to look** depends on how the server runs. A token from the `.env` file is named with its file. A token set in the environment is named as a variable (with Docker Compose, it comes from the `.env` file of the install folder). A generated token is in the server's output: `docker compose logs separe` in a container, `journalctl -u separe` under systemd, or the terminal or process manager that started `npx separe-server serve`.
 - The token stops working when the first admin exists. `separe doctor` reports a weak or still-unused token.
 
 To make your own:
@@ -809,7 +810,7 @@ For scripts:
 
 - `POST /v1/auth/setup` creates the first admin. It also accepts `projectName` (and `dataset`) to create the first project in the same call, and `wizard: true` to open the wizard's site address step.
 - `POST /v1/auth/setup/check` checks a token alone.
-- `GET /v1/auth/status` says where the token comes from: `setup.tokenSource` is `env` or `log`.
+- `GET /v1/auth/status` says where the token is: `setup.tokenSource` (`file`, `env` or `log`), `setup.runsIn` (`docker`, `systemd` or `other`) and `setup.hint`, the sentence the Studio shows. A wrong token (`403 invalid_setup_token`) carries the same hint.
 - `PATCH /v1/instance/setup` marks the site step and finishes the wizard. Without a wizard it answers `409 wizard_not_started`.
 
 ## New projects

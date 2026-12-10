@@ -18,14 +18,14 @@ import { cn } from '@/lib/utils'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { RadioGroup } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { CodeBlock, EmptyState, ErrorState, SecretOnce } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { PolicyEditor } from '@/components/agent/PolicyEditor'
 import { ConnectAgentSteps } from '@/components/agent/ConnectAgentDialog' // TES-517 (B13)
-import { ReachPicker, reachAll, reachInput, reachProjects, reachValid, type Reach } from '@/components/agent/ReachPicker'
+import { ChoiceOption, PERMISSION_IDS, PERMISSIONS, PermissionList, ReachChooser, reachAll, reachInput, reachProjects, reachValid, type Reach } from '@/components/agent/AccessChooser' // TES-758: the consent screen's choosers
 import { Section } from './Shell'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -33,30 +33,8 @@ import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
 import { useStepUpRetry } from '@/components/identity/StepUp' // TES-596 (review)
 import { ClientLine } from '@/components/client-details/ClientSummary' // TES-700
 
-const PERMS: [string, string][] = [
-  ['content:read', 'Read content, drafts, schema'],
-  ['content:write', 'Write drafts'],
-  ['content:publish', 'Publish, unpublish, delete'],
-  ['assets:write', 'Upload and edit media'],
-  ['schema:write', 'Change the content model'],
-  ['analytics:read', 'Read analytics'], // WS-N
-  ['activity:read', 'Read the activity log'], // 0.34 (TES-365)
-  ['discussions:read', 'Read discussions'], // TES-585
-  ['discussions:write', 'Post in discussions'], // TES-585
-  ['preview:share', 'Share preview links'], // TES-561
-  ['firewall:write', 'Change the firewall'], // TES-257
-  ['automations:read', 'Read automations and runs'], // TES-281
-  ['automations:write', 'Build and enable automations'], // TES-281
-  ['automations:run', 'Run, retry and cancel automations'], // TES-281
-  ['email:read', 'Read the email log and settings'], // WS-N
-  ['email:manage', 'Change email settings, send tests, resend'], // WS-N
-  ['files:manage', 'Manage files outside the media library'], // TES-587
-  ['dictionary:register', 'Add missing UI strings to the dictionary'], // WS-I 0.15
-  ['admin', 'Manage projects: settings, members, tokens, webhooks, backups'],
-]
-const PERM_LABEL = new Map(PERMS)
-/** Permissions that change what is live or how the project is run: shown in amber. */
-const STRONG = new Set(['content:publish', 'schema:write', 'firewall:write', 'automations:write', 'email:manage', 'files:manage', 'admin'])
+/** Permissions that change what is live or how the project is run: shown in amber (the ones the choosers mark with a word). */
+const STRONG = new Set(PERMISSION_IDS.filter((p) => PERMISSIONS[p].risk))
 /** Plain names of the common "ask first" entries of an agent policy (src/mcp/policy.ts); others show as they are. */
 const ASKS: Record<string, string> = { writes: 'anything', publish: 'what is published', 'content.publish': 'what is published', admin: 'project administration', 'admin.members': 'members', 'admin.tokens': 'tokens',
   instance: 'the server and its users', organizations: 'organizations and new projects', schema: 'the content model', 'ops.copy': 'copies to another server', 'ops.backups': 'backups' }
@@ -178,7 +156,7 @@ function AccessLists({ data, onEdit, onCreate }: { data: AgentAccess; onEdit: (t
                     <dd className="min-w-0">
                       <ul className="flex flex-wrap gap-1.5" data-testid="connected-app-permissions">
                         {g.permissions.map((perm) => (
-                          <li key={perm}><Badge variant={STRONG.has(perm) ? 'outline' : 'secondary'} className={cn('h-auto min-h-5 py-0.5 text-[11px] font-normal whitespace-normal', STRONG.has(perm) && 'border-amber-500/50 text-amber-700 dark:text-amber-400')} title={perm}>{PERM_LABEL.get(perm) ?? perm}</Badge></li>
+                          <li key={perm}><Badge variant={STRONG.has(perm) ? 'outline' : 'secondary'} className={cn('h-auto min-h-5 py-0.5 text-[11px] font-normal whitespace-normal', STRONG.has(perm) && 'border-amber-500/50 text-amber-700 dark:text-amber-400')} title={perm}>{PERMISSIONS[perm]?.label ?? perm}</Badge></li>
                         ))}
                       </ul>
                       <p className="mt-1.5 text-xs text-muted-foreground">Never more than your own role in each project.</p>
@@ -318,34 +296,32 @@ function TokenDialog({ data, state, onClose }: { data: AgentAccess; state: { mod
             {!oauth && (
               <>
                 <div className="space-y-2"><Label htmlFor="pat-label">Name</Label><Input id="pat-label" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={120} placeholder="Claude Code (laptop)" /></div>
-                <ReachPicker organizations={data.organizations} projects={data.projects} value={reach} onChange={setReach} idPrefix="pat"
+                <ReachChooser idPrefix="pat" organizations={data.organizations} projects={data.projects} value={reach} onChange={setReach}
                   allHint={data.instanceScope ? 'Every project on this server, including later ones, and the instance tools (with admin).' : undefined} />
-                <fieldset className="space-y-2">
-                  <legend className="mb-1 text-sm font-medium">Permissions</legend>
-                  <RadioGroup value={samePerms ? 'same' : 'custom'} onValueChange={(v) => setSamePerms(v === 'same')} className="gap-2">
-                    <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="custom" />At most these</label>
-                    <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="same" />Same as my role in each project</label>
-                  </RadioGroup>
+                <fieldset className="min-w-0" data-testid="pat-permissions">
+                  <legend className="mb-2.5 text-sm font-semibold">Permissions</legend>
+                  <p className="-mt-1 mb-2.5 text-sm text-muted-foreground">Recommended: drafts only. The agent writes drafts, and a person reviews and publishes them.</p>
+                  <div className="overflow-hidden rounded-lg border">
+                    <RadioGroup value={samePerms ? 'same' : 'custom'} onValueChange={(v) => setSamePerms(v === 'same')} className="gap-0 divide-y">
+                      <ChoiceOption id="pat-perms-custom" value="custom" title="At most these" hint="The agent never gets more than you have in a project." />
+                      <ChoiceOption id="pat-perms-same" value="same" title="Same as my role in each project" />
+                    </RadioGroup>
+                  </div>
                   {!samePerms && (
-                    <div className="grid gap-2 rounded-lg border p-3 sm:grid-cols-2">
-                      {PERMS.map(([perm, desc]) => (
-                        <label key={perm} className="flex items-start gap-2 text-sm">
-                          <Checkbox className="mt-0.5" disabled={perm === 'content:read'} checked={perm === 'content:read' || perms.includes(perm)} onCheckedChange={(v) => setPerms((x) => (v === true ? [...x, perm] : x.filter((y) => y !== perm)))} />
-                          <span><span className="block font-mono text-xs">{perm}</span><span className="block text-xs text-muted-foreground">{desc}</span></span>
-                        </label>
-                      ))}
-                      <p className="text-xs text-muted-foreground sm:col-span-2">Recommended: read and drafts. People review and publish.</p>
+                    <div className="mt-2.5">
+                      <PermissionList idPrefix="pat" perms={PERMISSION_IDS} checked={perms} onToggle={(perm, on) => setPerms((x) => (on ? [...new Set([...x, perm])] : x.filter((y) => y !== perm)))} />
                     </div>
                   )}
                 </fieldset>
-                <fieldset className="space-y-2" data-testid="pat-datasets">
-                  <legend className="mb-1 text-sm font-medium">Datasets</legend>
-                  <RadioGroup value={limitDs ? 'some' : 'all'} onValueChange={(v) => setLimitDs(v === 'some')} className="gap-2">
-                    <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="all" />Every dataset my role can use</label>
-                    <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="some" />Choose datasets per project</label>
+                <fieldset className="min-w-0" data-testid="pat-datasets">
+                  <legend className="mb-2.5 text-sm font-semibold">Datasets</legend>
+                  <div className="overflow-hidden rounded-lg border">
+                  <RadioGroup value={limitDs ? 'some' : 'all'} onValueChange={(v) => setLimitDs(v === 'some')} className="gap-0 divide-y">
+                    <ChoiceOption id="pat-datasets-all" value="all" title="Every dataset my role can use" />
+                    <ChoiceOption id="pat-datasets-some" value="some" title="Choose datasets per project" />
                   </RadioGroup>
                   {limitDs && (
-                    <div className="space-y-3 rounded-lg border p-3">
+                    <div className="space-y-3 border-t bg-muted/20 px-3.5 py-3">
                       {!scoped.length && <p className="text-sm text-muted-foreground">Pick at least one project first.</p>}
                       {scoped.map((p) => {
                         const chosen = dsByProject[p.id] ?? []
@@ -365,9 +341,10 @@ function TokenDialog({ data, state, onClose }: { data: AgentAccess; state: { mod
                           </div>
                         )
                       })}
-                      <p className="text-xs text-muted-foreground">A project with every dataset ticked is not limited{reach.all ? ', and neither are projects you join later' : ''}.</p>
+                      <p className="text-sm text-muted-foreground">A project with every dataset ticked is not limited{reach.all ? ', and neither are projects you join later' : ''}.</p>
                     </div>
                   )}
+                  </div>
                 </fieldset>
                 <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
                   <Label htmlFor="pat-private" className="flex-col items-start gap-0.5">

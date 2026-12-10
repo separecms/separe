@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # HTTP API: accounts and users
@@ -41,7 +41,10 @@ Credentials, errors, paging and the other conventions of every route are on the 
     signIn: { password, magicLink, recovery? }, setup? }
   ```
 
-  - `needsSetup`: `true` until the first user exists. Meanwhile `setup.tokenSource` says where the setup token is: `"env"` (`SEPARE_SETUP_TOKEN`) or `"log"` (printed on first start). The token is never returned.
+  - `needsSetup`: `true` until the first user exists. Meanwhile `setup` says where the setup token is, and the token itself is never returned:
+    - `tokenSource`: `"file"` (`SEPARE_SETUP_TOKEN` in the `.env` file the server loaded), `"env"` (set in the environment) or `"log"` (generated and printed at this start).
+    - `runsIn`: `"docker"`, `"systemd"` or `"other"`: where the server's output is read.
+    - `hint`: one sentence for people, commands in backticks. A `403 invalid_setup_token` answer carries the same `hint`.
   - `signIn.password`: email and password sign-in is on.
   - `signIn.magicLink`: a sign-in link can be asked for (the module is on and the server can send email).
   - `signIn.recovery`: `{ message, hint, command }`, only while password sign-in is off and email does not work. `command` is what an administrator runs on the server.
