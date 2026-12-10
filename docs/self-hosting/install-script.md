@@ -565,6 +565,7 @@ These are the steps on a server. On your computer it skips the swap, Docker, the
    - `SEPARE_TRUSTED_PROXIES=private`, so Caddy's forwarded client address, host and protocol count, and nobody else's ([Trusted proxies](security.md#trusted-proxies));
    - `SEPARE_SERVER_IPS`, the server's addresses for the site address checks;
    - `SEPARE_INSTALL_DIR`, the install folder, so Server admin › Updates shows the upgrade command in it ([Upgrade](#upgrade));
+   - `SEPARE_HOST_COMMAND=separe-server`, when it installs the [host command](#the-host-command), so Server admin › Updates shows `sudo separe-server upgrade`;
    - without a domain, `SEPARE_IP_CERTIFICATE`: Caddy gets an IP certificate for it. With a public IPv6 address on Linux, both addresses and `COMPOSE_FILE` with `docker-compose.host-tls.yml` ([IPv6](#ipv6));
    - `SEPARE_ACME_EMAIL` from `--email`, and `SEPARE_ACME_CA` with `--staging`;
    - with `--with storage`, also the Postgres and S3 passwords and URLs ([Storage: Docker Compose with Postgres and S3](storage.md#docker-compose-with-postgres-and-s3));
@@ -572,43 +573,55 @@ These are the steps on a server. On your computer it skips the swap, Docker, the
 
    With `--behind-proxy`: no `tls` profile and no certificate settings, but the line `# separe-install: behind-proxy` and `SEPARE_HOST_PORT`.
 
-   It writes no `SEPARE_PUBLIC_URL`. An existing `.env` is kept as it is, except for `SEPARE_INSTALL_DIR`: an upgrade adds it when it is missing, and corrects it when the folder changed. The Compose file sets `SEPARE_TRUSTED_PROXIES=private` when `.env` does not.
+   It writes no `SEPARE_PUBLIC_URL`. An existing `.env` is kept as it is, except for `SEPARE_INSTALL_DIR` and `SEPARE_HOST_COMMAND`: an upgrade adds them when they are missing, and corrects them when the folder or the host command changed. The Compose file sets `SEPARE_TRUSTED_PROXIES=private` when `.env` does not.
+
+   On a server it also writes the [host command](#the-host-command) `/usr/local/bin/separe-server`, on every install and upgrade.
 9. **Builds the image** with `docker compose build --pull separe`. On an upgrade the running version keeps serving during the build. A build that runs longer than `--build-timeout` (30 minutes) is stopped and the run fails.
 10. **Backs up,** on an upgrade to another version. See [Upgrade](#upgrade).
 11. **Stores the site address** in the database, on a new install: the domain, or `https://<server-ip>`. The Studio can change it later.
 12. **Starts Separe and Caddy** with `docker compose up -d` in `/opt/separe`. With Caddy on the host's network and `ufw` on, it allows ports 80 and 443 first ([IPv6](#ipv6)).
 13. **Checks the result:** waits up to five minutes for `/healthz`, then up to two and a half minutes for the certificate. A missing certificate names the cause from Caddy's log and ends as HTTPS pending, unless `--require-https`. Without a domain, it then tries the `sslip.io` name. With Caddy on the host's network, it also checks the IPv6 address's certificate and warns when it is not there yet.
 14. **With `--behind-proxy`, connects your web server:** prints the Caddy and nginx blocks and checks the domain through your web server ([The check through your web server](#the-check-through-your-web-server)).
-15. **Prints the end screen:** the Studio address, the setup token while no admin exists, where the secret key is, the `doctor` command and the log.
+15. **Prints the end screen:** the Studio address, the setup token while no admin exists, where the secret key is, the `doctor` and upgrade commands and the log.
 
 Every command's output goes to `/var/log/separe-install.log`. The terminal shows one line per step. The setup token is shown on screen and in the [result file](#the-result-file), never in the log.
 
-**A failed new install rolls back.** The script removes its containers, the data volume and `/opt/separe`, so the same command can run again. It keeps Docker, the swap file, the firewall and Caddy's certificates.
+**A failed new install rolls back.** The script removes its containers, the data volume, `/opt/separe` and the host command it wrote, so the same command can run again. It keeps Docker, the swap file, the firewall and Caddy's certificates.
 
 ## Upgrade
 
 Read the [changelog](../../CHANGELOG.md) between your version and the new one first. Before 1.0, a new minor version can change behaviour.
 
-1. Run the script again. It reads everything from `/opt/separe/.env`, so no flags are needed:
+1. Upgrade with the [host command](#the-host-command). It runs the script of the latest release for this install, which reads everything from `.env`:
 
    ```bash
-   curl -fsSL https://separe.dev/install.sh | sudo bash
+   sudo separe-server upgrade
    ```
 
-   Add `--version v<version>` to go to a specific release instead of the latest. An install that `--dir` put in another folder needs `--dir` again; the end of the install prints the command with it:
+   To go to a specific release instead of the latest:
 
    ```bash
-   curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --dir /srv/separe
+   sudo separe-server upgrade --version v<version>
    ```
+
+   Add `--dry-run` to see the plan first.
 
 2. Check the instance:
 
    ```bash
-   cd /opt/separe
-   sudo docker compose exec separe separe-server doctor
+   sudo separe-server doctor
    ```
 
-On your computer, run it without `sudo`. Add `--dir` when the install is not in `~/separe`:
+A server without the host command runs the script itself: an install made before the script installed the command, or a server where `separe-server` is another program ([Next to npm's separe-server](#next-to-npms-separe-server)). An install that `--dir` put in another folder needs `--dir` again:
+
+```bash
+curl -fsSL https://separe.dev/install.sh | sudo bash
+curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --version v<version> --dir /srv/separe
+```
+
+That run installs the host command, so the next upgrade can use it. The end screen of every run prints the upgrade command of this install.
+
+On your computer there is no host command. Run the script without `sudo`, and add `--dir` when the install is not in `~/separe`:
 
 ```bash
 curl -fsSL https://separe.dev/install.sh | bash
@@ -622,7 +635,8 @@ On an upgrade the script:
 - backs up the databases with a server backup archive while the old version still serves (`separe-server backup server create --upgrade`, **Before upgrade** in Server admin › Backups and in `backup server list`). It is on the [server backup](server-backups.md) targets, encrypted when encryption is on, and in the data volume: in `/data/backups/server/`, or in `/data/backups/upgrade/` when the Server disk target is off. Postgres is included. Media are not copied: an upgrade does not change them;
 - when that archive fails: dumps Postgres to `separe-postgres-<old version>-<time>.sql.gz` (with `--with storage` or `--with postgres`), stops Separe and archives the data volume to `/var/backups/separe/separe-data-<old version>-<time>.tar.gz` (on your computer: `~/.local/state/separe/backups/`). Media in the S3 volume is not copied;
 - starts the new version and waits for `/healthz`;
-- prints the end screen: the versions before and after, the backup it made, the previous image for a rollback and the `doctor` command.
+- installs or updates the [host command](#the-host-command);
+- prints the end screen: the versions before and after, the backup it made, the rollback command and the `doctor` command.
 
 The version the upgrade starts from is the one that runs: the script reads it from the container's `/healthz`. After a [rollback](#roll-back-an-upgrade) the folder already holds the newer release while the previous image runs, so the next run backs up again before the newer version migrates the database. When a container exists but does not answer, the script backs up as well.
 
@@ -630,7 +644,7 @@ An upgrade across a squash of the database migrations does not run them again: t
 
 Separe is down only while the new version starts (after a volume archive: from the archive to the new start), usually a few seconds.
 
-When the new version does not become healthy, the script stops and names the backup and the previous image, `separe:previous` ([Roll back an upgrade](#roll-back-an-upgrade)). The files of the previous release stay in `/opt/separe.previous` after such a failure. After an upgrade that succeeds, the script deletes that folder: the rollback needs only the image and the backup.
+When the new version does not become healthy, the script stops and names the backup, the previous image `separe:previous` and the rollback command ([Roll back an upgrade](#roll-back-an-upgrade)). The files of the previous release stay in `/opt/separe.previous` after such a failure. After an upgrade that succeeds, the script deletes that folder: the rollback needs only the image and the backup.
 
 Running the script again on the same version rebuilds and restarts only what changed, and makes no backup. It never downgrades: database migrations cannot be undone, so going back needs a backup ([Roll back an upgrade](#roll-back-an-upgrade)).
 
@@ -638,9 +652,87 @@ To change the domain, use the Studio (**Server admin › Site address**), not th
 
 Keep your own changes to the Compose setup in `docker-compose.override.yml`. Compose reads it on top of `docker-compose.yml`, and the script keeps it. With `COMPOSE_FILE` in `.env` ([IPv6](#ipv6)), add the override file to that list: Compose then reads only the files it names.
 
-The manual steps in [Deployment: Upgrading and rolling back](deployment.md#upgrading-and-rolling-back) work as well, because `/opt/separe` is a git checkout of the release tag. They skip the script's backup. **Server admin › Updates** (`GET /v1/instance/updates`) recognizes an install by the script by `SEPARE_SERVER_IPS` in `.env` on a server and `SEPARE_INSTALLER=local` on a computer, and says so in `install.installer` (`server` or `local`). When a newer release exists, it shows the script's command in `install.steps`; while Separe is up to date, the list is empty. The container does not see the folders of the host, so the script writes the install folder into `.env` as `SEPARE_INSTALL_DIR`. `install.dir` and the steps then name it. An install whose `.env` lacks the variable shows `cd <your install folder>` (`/opt/separe` on a server, `~/separe` on a computer, unless you chose another with `--dir`) until the next upgrade by the script adds it. A folder with a `'` or a line break is not written.
+The manual steps in [Deployment: Upgrading and rolling back](deployment.md#upgrading-and-rolling-back) work as well, because `/opt/separe` is a git checkout of the release tag. They skip the script's backup.
+
+### What Server admin › Updates shows
+
+**Server admin › Updates**, `GET /v1/instance/updates`, the MCP tool `get_instance_status { part: "updates" }` and `separe-server doctor` show the command for this install. They read it from `.env`:
+
+- `SEPARE_SERVER_IPS` (a server) or `SEPARE_INSTALLER=local` (a computer): an install by the script, in `install.installer` (`server` or `local`).
+- `SEPARE_HOST_COMMAND`: the host command, in `install.hostCommand`. The steps are then `sudo separe-server upgrade --version v<version>` and `sudo separe-server doctor`. Without it, they are the script's `curl` line and `docker compose exec`.
+- `SEPARE_INSTALL_DIR`: the install folder, in `install.dir`. The container does not see the folders of the host. Without it, the `curl` line has no `--dir`, and the `doctor` step says `cd <your install folder>` (`/opt/separe` on a server, `~/separe` on a computer, unless you chose another with `--dir`). A folder with a `'` or a line break is not written.
+
+The next upgrade by the script adds what is missing. While Separe is up to date, `install.steps` is empty.
+
+## The host command
+
+On a server, the script installs `/usr/local/bin/separe-server` (owned by root, mode `755`). It has the same name as the command of an npm install:
+
+- `sudo separe-server upgrade` runs the install script of the latest release for this install.
+- Every other command runs in the container, in the install folder. `sudo separe-server doctor` is `sudo docker compose exec separe separe-server doctor`.
+
+```bash
+sudo separe-server upgrade --dry-run
+sudo separe-server upgrade --version v<version>
+sudo separe-server upgrade --rollback
+sudo separe-server backup server list
+sudo separe-server doctor
+```
+
+`upgrade` takes `--version`, `--rollback`, `--dry-run`, `--yes`, `--json` and `--build-timeout`. It downloads `https://separe.dev/install.sh` and its `install.sh.sha256`, checks the SHA-256 and runs the script with `--dir` of this install. A file that does not match stops it before anything runs.
+
+The command keeps no copy of the script: every upgrade runs the newest one, with the newest upgrade steps. An install from a mirror (`SEPARE_INSTALL_REPO`) keeps the mirror.
+
+Every other command passes its arguments, its exit code and the terminal through. In a terminal you get a TTY in the container; in a pipe or a script you do not. The commands read `.env` of the install, so they need `sudo`.
+
+The script writes the command on every install and upgrade on a server. `--uninstall` and `--purge` remove it. There is none on your computer.
+
+### Next to npm's separe-server
+
+The npm package `@separecms/server` installs a command of the same name. The script never replaces a `separe-server` it did not write:
+
+- When `/usr/local/bin/separe-server`, or another `separe-server` on root's `PATH`, is another program, the script installs nothing. It says so on the screen and leaves `SEPARE_HOST_COMMAND` out of `.env`.
+- When the file serves another install by the script on the same server (another `--dir`), it is left to that install.
+
+Such a server upgrades with the `curl` line, and the screens show that line. The script recognizes its own file by the line `# separe-install: host command` in it.
 
 ## Roll back an upgrade
+
+Roll the last upgrade back with the host command:
+
+```bash
+sudo separe-server upgrade --rollback --dry-run
+sudo separe-server upgrade --rollback
+```
+
+Without the host command, run the script with `--rollback` (and `--dir` for another folder):
+
+```bash
+curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --rollback
+```
+
+It reads the [result file](#the-result-file) of the last upgrade. Then it:
+
+1. asks before it goes on, because every change since the upgrade is lost (without a terminal it needs `--yes`);
+2. stops Separe;
+3. restores the backup the upgrade made, with the previous image `separe:previous`;
+4. starts the previous image and waits for `/healthz`.
+
+An encrypted server backup archive needs the passphrase in the environment:
+
+```bash
+sudo SEPARE_BACKUP_PASSPHRASE=… separe-server upgrade --rollback
+```
+
+`--rollback` undoes only the last upgrade, once. A rollback that failed can run again. It refuses, and you follow the steps by hand, when:
+
+- the last run was not an upgrade, or that upgrade made no backup;
+- the previous image is gone;
+- the upgrade made a volume archive and Postgres runs in Compose.
+
+It takes only `--dir`, `--local`, `--server`, `--yes`, `--json` and `--dry-run`.
+
+### Roll back by hand
 
 1. Stop Separe:
 
@@ -679,10 +771,10 @@ On your computer, run these commands without `sudo`, in `~/separe`.
 
 ### Go forward again
 
-The folder still holds the newer release while the previous image runs. To upgrade again after you fixed the cause, run the script as for any [upgrade](#upgrade):
+The folder still holds the newer release while the previous image runs. To upgrade again after you fixed the cause, upgrade as always ([Upgrade](#upgrade)):
 
 ```bash
-curl -fsSL https://separe.dev/install.sh | sudo bash
+sudo separe-server upgrade
 ```
 
 The script reads the version from the running container, not from the folder. It tags the running previous image as `separe:previous` again, backs up the rolled-back database and then starts the newer release. A plain `docker compose up -d` would start the newer image on the rolled-back database without that backup.
@@ -732,7 +824,7 @@ Remove Separe and keep its data:
 curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --uninstall
 ```
 
-It removes the containers and the release in `/opt/separe`. It keeps:
+It removes the containers, the release in `/opt/separe` and the [host command](#the-host-command) of this install. It keeps:
 
 - `/opt/separe/.env` (with the secret key) and `docker-compose.override.yml`;
 - the data and Caddy's certificates in their Docker volumes;
@@ -898,6 +990,7 @@ More: [Common steps: Troubleshooting](providers/common-steps.md#troubleshooting)
 - **`--json`**: print the [result](#the-result-file) as JSON on stdout. Progress goes to stderr.
 - **`-y`, `--yes`**: ask nothing.
 - **`--dry-run`**: run the checks and print the plan; change nothing.
+- **`--rollback`**: undo the last upgrade with its backup and the previous image. See [Roll back an upgrade](#roll-back-an-upgrade).
 - **`--uninstall`**, **`--purge`**: see [Uninstall](#uninstall).
 - **`-h`, `--help`**: show the options.
 
@@ -926,7 +1019,7 @@ Exit codes:
 
 ## The result file
 
-Every install, upgrade and uninstall writes `/var/log/separe-install.json` (on your computer `~/.local/state/separe/install.json`, mode `600`), and `--json` prints the same on stdout. Agents and cloud-init read it instead of the screen. A dry run prints it with `--json` but writes no file, and `--purge` deletes the file.
+Every install, upgrade, rollback and uninstall writes `/var/log/separe-install.json` (on your computer `~/.local/state/separe/install.json`, mode `600`), and `--json` prints the same on stdout. Agents and cloud-init read it instead of the screen. A dry run prints it with `--json` but writes no file, and `--purge` deletes the file.
 
 ```json
 {
@@ -960,13 +1053,13 @@ Every install, upgrade and uninstall writes `/var/log/separe-install.json` (on y
 }
 ```
 
-- **`action`**: `install`, `upgrade`, `uninstall` or `purge`.
+- **`action`**: `install`, `upgrade`, `rollback`, `uninstall` or `purge`.
 - **`mode`**: `domain`, `ip` or `behind-proxy` on a server; `local` on your computer, with `url` `http://localhost:<port>` and `https` `none`; `npm` when you chose the npm path without Docker.
 - **`https`**: `ok`, `pending` (with `httpsCause` and `httpsHint`), `staging`, or `none` for a site address that is not `https`.
 - **`setupToken`**: the token while no admin exists, else `null`. With `SEPARE_SETUP_TOKEN` in `.env`, it says so instead of showing the value.
 - **`hostTls`**: Caddy runs on the host's network ([IPv6](#ipv6)).
 - **`behindProxy`**, **`upstream`**, **`proxyConfig`**: with `--behind-proxy`, `true`, the address your web server passes to (`127.0.0.1:4400`), and `{ "caddy": "…", "nginx": "…" }` with both blocks. Otherwise `false` and `null`.
-- **`previousVersion`**, **`backup`**: on an upgrade, the version it started from (the running one) and the backup it made: the server backup archive in the data volume, or the volume archive. `null` on a new install, and `backup` is `null` when no backup was needed.
+- **`previousVersion`**, **`backup`**: on an upgrade, the version it started from (the running one) and the backup it made: the server backup archive in the data volume, or the volume archive. `null` on a new install, and `backup` is `null` when no backup was needed. On a rollback, `version` is the version it went back to, `previousVersion` the one it left and `backup` the backup it restored.
 - **`rolledBack`**: what a failed new install removed.
 - **`error`**, **`hint`**: why a run failed.
 
@@ -982,6 +1075,7 @@ A wrong option writes no file. With `--json` it prints only:
 - **`/opt/separe/.env`**: the configuration, mode `600`. All settings: [Configuration](../reference/configuration.md). With `--behind-proxy` it holds the line `# separe-install: behind-proxy`: keep it.
 - **Docker volumes** `separe_separe-data` (content, users, uploads, the site address) and `separe_caddy-data` (certificates; not with `--behind-proxy`). With `--with storage`, also `separe_postgres-data` and `separe_s3-data`.
 - **`/var/backups/separe`**: the volume archives and Postgres dumps made before upgrades, when the server backup archive failed.
+- **`/usr/local/bin/separe-server`**: the [host command](#the-host-command), mode `755`.
 - **`/var/log/separe-install.log`**: the log of every run, mode `600`.
 - **`/var/log/separe-install.json`**: the result of the last run, mode `600`.
 - **Another `COMPOSE_PROJECT_NAME`**: each install keeps its own state, with the project name in it: `/var/log/separe-install-<project>.log` and `.json`, `/var/backups/separe-<project>` and the lock `/run/separe-install-<project>.lock`.

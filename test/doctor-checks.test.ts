@@ -7,6 +7,7 @@ import { resolve } from 'node:path'
 import { CHECKS, DOCTOR_AREAS, DOCTOR_CHECKS, commandsOf, describeCheck, type CheckResult } from '../src/setup/doctor-checks.ts'
 import { runDoctor } from '../src/setup/doctor.ts'
 import { markdownHeadings } from '../src/lib/markdown.ts'
+import { upgradeHint } from '../src/updates/install.ts'
 
 const ROOT = resolve(import.meta.dirname, '..')
 
@@ -29,6 +30,18 @@ test('the commands of a hint: its command spans, or the whole hint when it is on
   assert.deepEqual(commandsOf('Use `openssl rand -base64 32`. Changing it makes `SEPARE_SECRET_KEY` …'), ['openssl rand -base64 32'])
   assert.deepEqual(commandsOf('Separe needs Node.js 24 or newer (it runs TypeScript directly): https://nodejs.org'), [])
   assert.deepEqual(commandsOf('npx separe-server upgrade --dry-run, then npx separe-server upgrade (notes: x)'), [])
+})
+
+test('TES-775: the version check names the host command of an install by the script, and Health lists its steps to copy', () => {
+  const cfg = { dataDir: '/data' }
+  const notes = 'https://github.com/separecms/separe/releases/tag/v0.31.0'
+  const host = upgradeHint({ method: 'docker', dir: '/srv/separe', installer: true, hostCommand: 'separe-server' }, '0.31.0', notes, cfg)
+  assert.equal(host, `\`sudo separe-server upgrade --version v0.31.0\`, then \`sudo separe-server doctor\` (notes: ${notes})`)
+  assert.deepEqual(commandsOf(host), ['sudo separe-server upgrade --version v0.31.0', 'sudo separe-server doctor'])
+  // Without the host command: the script's curl line (with the folder) and docker compose exec.
+  const fallback = upgradeHint({ method: 'docker', dir: '/srv/separe', installer: true }, '0.31.0', notes, cfg)
+  assert.deepEqual(commandsOf(fallback), ['curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --version v0.31.0 --dir /srv/separe', 'cd /srv/separe && sudo docker compose exec separe separe-server doctor'])
+  assert.equal(upgradeHint({ method: 'npm', dir: '/opt/separe' }, '0.31.0', notes, cfg), `npx separe-server upgrade --dry-run, then npx separe-server upgrade (notes: ${notes})`)
 })
 
 test('a problem says why it matters and links the screen that fixes it; a pass does not', () => {

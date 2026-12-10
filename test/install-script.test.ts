@@ -10,6 +10,7 @@ import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
@@ -91,7 +92,9 @@ test('argument errors exit 2 with a message', () => {
     [['--dry-run', '--domain', 'cms.example.com', '--dir', 'relative'], /--dir must be an absolute path/],
     [['--dry-run', '--wait', 'soon'], /--wait must be a number of minutes/],
     [['--dry-run', '--ip', '1.2.3'], /--ip must be an IPv4 address/],
-    [['--uninstall', '--purge'], /--uninstall or --purge, not both/],
+    [['--uninstall', '--purge'], /Use one of --uninstall, --purge and --rollback, not two\./],
+    [['--purge', '--rollback'], /Use one of --uninstall, --purge and --rollback, not two\./],
+    [['--rollback', '--version', 'v1.0.0'], /--rollback takes only --dir, --local, --server, --yes, --json and --dry-run/],
     [['--uninstall', '--domain', 'cms.example.com'], /--uninstall takes only --dir, --local, --server, --yes, --json and --dry-run/],
     [['--purge', '--behind-proxy'], /--purge takes only --dir, --local, --server, --yes, --json and --dry-run/],
     [['--dry-run', '--local', '--server'], /Use --local or --server, not both/],
@@ -150,7 +153,8 @@ test('TES-750: the install folder in .env: a new install writes it, an upgrade a
   const lib = join(tmp, 'folder-lib.sh')
   writeFileSync(lib, readFileSync(script, 'utf8').trimEnd().split('\n').slice(0, -1).join('\n') + '\n')
   const drive = (code: string, ...args: string[]) => {
-    const x = spawnSync('bash', ['-c', `source "$1"; init_settings; init_colors; LOG_FILE=/dev/null; shift; ${code}`, 'driver', lib, ...args], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' }, timeout: 60_000 })
+    // TES-775: the host command goes to a temporary folder, never to /usr/local/bin.
+    const x = spawnSync('bash', ['-c', `source "$1"; init_settings; init_colors; LOG_FILE=/dev/null; HOST_COMMAND_FILE="$2"; shift 2; ${code}`, 'driver', lib, join(tmp, 'folder-bin', 'separe-server'), ...args], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' }, timeout: 60_000 })
     assert.equal(x.status, 0, x.stdout + x.stderr)
     return x.stdout + x.stderr
   }
@@ -1168,7 +1172,8 @@ test('the end screen of an upgrade names the backup, the way back, the database 
   assert.match(out, /Upgraded: {4}v0\.139\.0 to v0\.140\.0/)
   assert.match(out, /Backup: {6}\/data\/backups\/upgrade\/separe-20261208-120000-abcdef\.tar \(a server backup archive in the data volume; Server admin › Backups, "Before upgrade"\)/)
   assert.match(out, /Database: {4}The database \/data\/separe\.db: recognized the database of an earlier release .* stamped it to the baseline of 0\.140\.0; nothing changed in the data/)
-  assert.match(out, /Roll back: {3}the previous image is separe:previous: .*install-script\.md#roll-back-an-upgrade/)
+  assert.ok(out.includes(`Roll back:   curl -fsSL https://separe.dev/install.sh | bash -s -- --rollback --dir ${dir} (the previous image is separe:previous: `), out)
+  assert.match(out, /Roll back: .*install-script\.md#roll-back-an-upgrade\)/)
   assert.ok(out.includes(`Check:       cd ${dir} && docker compose exec separe separe-server doctor`), out)
   out = screen('EXISTING=1; UPGRADING=1; FROM_VERSION=0.139.0; RUNNING_VERSION=0.140.0; VOLUME_BACKUP=/home/sam/.local/state/separe/backups/separe-data-0.139.0-x.tar.gz')
   assert.match(out, /Backup: {6}\/home\/sam\/\.local\/state\/separe\/backups\/separe-data-0\.139\.0-x\.tar\.gz \(the data volume\)/)
@@ -1199,10 +1204,14 @@ function scriptLib() {
 }
 /** Runs bash code after sourcing the installer's functions and init_settings, with PATH starting at bin. */
 function withLib(code: string, bin?: string, env: Record<string, string> = {}, ...args: string[]) {
+  return withLibRun(code, bin, env, ...args).out
+}
+/** withLib with the exit code. TES-775: the host command goes to HOST_COMMAND_FILE (default: a temporary folder), never to /usr/local/bin. */
+function withLibRun(code: string, bin?: string, env: Record<string, string> = {}, ...args: string[]) {
   const path = [...(bin ? [bin] : []), '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':')
-  const r = spawnSync('bash', ['-c', `set -Eeuo pipefail; source "$1"; shift; init_settings; init_colors\n${code}`, 'lib', scriptLib(), ...args],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...hostEnv, ...env, PATH: path }, timeout: 30_000 })
-  return r.stdout + r.stderr
+  const r = spawnSync('bash', ['-c', `set -Eeuo pipefail; source "$1"; shift; init_settings; init_colors; HOST_COMMAND_FILE="$TEST_HOST_COMMAND_FILE"\n${code}`, 'lib', scriptLib(), ...args],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...hostEnv, TEST_HOST_COMMAND_FILE: join(tmp, 'host-bin', 'separe-server'), ...env, PATH: path }, timeout: 30_000 })
+  return { code: r.status, out: r.stdout + r.stderr }
 }
 
 test('other distributions: a server install with the Docker that is there; Docker is installed on Ubuntu and Debian only', () => {
@@ -1330,4 +1339,314 @@ test('ask sets the caller\'s variable whatever its name, and a closed terminal s
   assert.equal(r.status, 1)
   assert.match(r.stderr, /No answer: the terminal closed\./)
   assert.doesNotMatch(r.stdout, /got=/)
+})
+
+// ------------------------------------------------------------------------------------------------ TES-775: the host command
+// A server install gets /usr/local/bin/separe-server: `upgrade` runs the installer of the latest release (checked against
+// its SHA-256) with --dir of the install, every other command runs in the container. Here it is written into temporary
+// folders (HOST_COMMAND_FILE), and `docker` and `curl` are fakes on PATH: nothing is installed or downloaded.
+
+/** A server install in a temporary folder, its .env (mode 600) and where its host command goes. */
+function hostInstall(env = 'COMPOSE_PROFILES=tls\nSEPARE_SERVER_IPS="203.0.113.7"\n') {
+  const dir = mkdtempSync(join(tmp, 'host-install-'))
+  writeFileSync(join(dir, '.env'), env, { mode: 0o600 })
+  const file = join(mkdtempSync(join(tmp, 'host-bin-')), 'separe-server')
+  return { dir, env: join(dir, '.env'), file }
+}
+const writeHostCommand = (dir: string, file: string, bin?: string) =>
+  withLibRun('LOCAL=0; DRY_RUN=0; INSTALL_DIR="$1"; install_host_command "$1/.env"', bin, { TEST_HOST_COMMAND_FILE: file }, dir)
+
+test('TES-775: a server install gets the host command and the .env marker; a second run changes nothing', () => {
+  const { dir, env, file } = hostInstall()
+  const r = writeHostCommand(dir, file)
+  assert.equal(r.code, 0, r.out)
+  assert.match(r.out, /ok {4}host command .*separe-server: sudo separe-server upgrade, sudo separe-server doctor/)
+  assert.match(r.out, /added SEPARE_HOST_COMMAND in \.env/)
+  const body = readFileSync(file, 'utf8')
+  assert.equal(statSync(file).mode & 0o777, 0o755)
+  assert.ok(body.startsWith('#!/usr/bin/env bash\n'), body)
+  assert.match(body, /^# separe-install: host command$/m)
+  assert.ok(body.includes(`SEPARE_DIR='${dir}'\n`), body)
+  assert.ok(body.includes("INSTALLER_URL='https://separe.dev/install.sh'\n"), body)
+  assert.doesNotMatch(body, /SEPARE_INSTALL_REPO/, 'the default repository needs no line')
+  const marked = readFileSync(env, 'utf8')
+  assert.match(marked, /^COMPOSE_PROFILES=tls\nSEPARE_SERVER_IPS="203\.0\.113\.7"\n\n# The command on the host that upgrades[^\n]*\nSEPARE_HOST_COMMAND=separe-server\n$/)
+  assert.equal(statSync(env).mode & 0o777, 0o600, '.env keeps its mode')
+  // Every run rewrites the file; the .env line is there once.
+  assert.equal(writeHostCommand(dir, file).code, 0)
+  assert.equal(readFileSync(env, 'utf8'), marked)
+  assert.equal(readFileSync(file, 'utf8'), body)
+  // The generated script is clean bash, too.
+  if (spawnSync('shellcheck', ['--version']).status === 0) {
+    const sc = spawnSync('shellcheck', [file], { encoding: 'utf8' })
+    assert.equal(sc.status, 0, sc.stdout)
+  }
+  // A mirror (SEPARE_INSTALL_REPO) carries over to the upgrades.
+  const mirror = hostInstall()
+  assert.equal(withLibRun('LOCAL=0; DRY_RUN=0; INSTALL_DIR="$1"; install_host_command "$1/.env"', undefined, { TEST_HOST_COMMAND_FILE: mirror.file, SEPARE_INSTALL_REPO: 'https://git.example.com/me/separe' }, mirror.dir).code, 0)
+  assert.match(readFileSync(mirror.file, 'utf8'), /^export SEPARE_INSTALL_REPO='https:\/\/git\.example\.com\/me\/separe'$/m)
+  // On this computer: no host command and no marker.
+  const local = hostInstall('# separe-install: local\nSEPARE_INSTALLER=local\n')
+  const l = withLibRun('LOCAL=1; DRY_RUN=0; INSTALL_DIR="$1"; install_host_command "$1/.env"; echo done', undefined, { TEST_HOST_COMMAND_FILE: local.file }, local.dir)
+  assert.equal(l.code, 0, l.out)
+  assert.doesNotMatch(l.out, /host command/)
+  assert.equal(existsSync(local.file), false)
+  assert.equal(readFileSync(local.env, 'utf8'), '# separe-install: local\nSEPARE_INSTALLER=local\n')
+})
+
+test('TES-775: the host command never replaces another separe-server (npm\'s), nor one that serves another install', () => {
+  // A separe-server that is not the installer's in its place (the npm package installed there): left alone, no marker,
+  // and a marker from an earlier run goes.
+  const npm = hostInstall('COMPOSE_PROFILES=tls\n\n# The command on the host that upgrades and runs commands for this install (sudo separe-server upgrade); Server admin › Updates shows it. The installer keeps it current.\nSEPARE_HOST_COMMAND=separe-server\nSEPARE_SECRET_KEY=x\n')
+  writeFileSync(npm.file, '#!/usr/bin/env node\nconsole.log("npm")\n', { mode: 0o755 })
+  let r = writeHostCommand(npm.dir, npm.file)
+  assert.equal(r.code, 0, r.out)
+  assert.match(r.out, /No host command separe-server: .*separe-server is another program \(such as the npm package @separecms\/server\), and the installer leaves it as it is\. Upgrade with: curl -fsSL https:\/\/separe\.dev\/install\.sh \| sudo bash -s -- --dir /)
+  assert.match(r.out, /removed SEPARE_HOST_COMMAND from \.env/)
+  assert.equal(readFileSync(npm.file, 'utf8'), '#!/usr/bin/env node\nconsole.log("npm")\n')
+  assert.equal(readFileSync(npm.env, 'utf8'), 'COMPOSE_PROFILES=tls\n\nSEPARE_SECRET_KEY=x\n')
+  // One elsewhere on root's PATH (npm with the /usr prefix: /usr/bin) would be shadowed by /usr/local/bin: left alone too.
+  const onPath = hostInstall()
+  const bin = mkdtempSync(join(tmp, 'bin-npm-'))
+  writeFileSync(join(bin, 'separe-server'), '#!/bin/sh\necho npm\n', { mode: 0o755 })
+  r = writeHostCommand(onPath.dir, onPath.file, bin)
+  assert.ok(r.out.includes(`No host command separe-server: ${join(bin, 'separe-server')} is another program`), r.out)
+  assert.equal(existsSync(onPath.file), false)
+  assert.doesNotMatch(readFileSync(onPath.env, 'utf8'), /SEPARE_HOST_COMMAND/)
+  // The installer's command for another install that still exists: left to that install. For one that is gone: taken over.
+  const first = hostInstall()
+  assert.equal(writeHostCommand(first.dir, first.file).code, 0)
+  const second = hostInstall()
+  r = writeHostCommand(second.dir, first.file)
+  assert.ok(r.out.includes(`separe-server serves the install in ${first.dir}.`), r.out)
+  assert.ok(readFileSync(first.file, 'utf8').includes(`SEPARE_DIR='${first.dir}'`))
+  rmSync(first.dir, { recursive: true })
+  assert.match(writeHostCommand(second.dir, first.file).out, /ok {4}host command/)
+  assert.ok(readFileSync(first.file, 'utf8').includes(`SEPARE_DIR='${second.dir}'`))
+  // A folder with a quote cannot be written into the script: no host command.
+  assert.match(withLibRun('LOCAL=0; DRY_RUN=1; INSTALL_DIR="/srv/it\'s"; host_command_check; echo "$HOST_COMMAND_STATE: $HOST_COMMAND_WHY"').out, /skip: the install folder has a quote or a line break/)
+})
+
+/** A fake `docker` that logs every call (with SEPARE_IMAGE and the folder) to <bin>/docker.log, prints its arguments and exits with $DOCKER_EXIT. */
+function loggingDocker() {
+  const bin = mkdtempSync(join(tmp, 'bin-docker-'))
+  writeFileSync(join(bin, 'docker'), [
+    '#!/bin/bash',
+    `log="${join(bin, 'docker.log')}"`,
+    'printf "%s|%s|" "${SEPARE_IMAGE:-}" "$PWD" >>"$log"; for a in "$@"; do printf "[%s]" "$a" >>"$log"; done; echo >>"$log"',
+    'for a in "$@"; do printf "arg=[%s]\\n" "$a"; done',
+    'exit "${DOCKER_EXIT:-0}"',
+  ].join('\n') + '\n', { mode: 0o755 })
+  return bin
+}
+
+test('TES-775: every other command runs in the container, with its arguments, its exit code and no TTY in a pipe', () => {
+  const { dir, file } = hostInstall()
+  assert.equal(writeHostCommand(dir, file).code, 0)
+  const bin = loggingDocker()
+  const path = [bin, '/usr/bin', '/bin'].join(':')
+  const run = (args: string[], env: Record<string, string> = {}) => {
+    const r = spawnSync('bash', [file, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PATH: path, ...env }, timeout: 30_000 })
+    return { code: r.status, out: r.stdout, err: r.stderr }
+  }
+  let r = run(['site-address', 'set', 'cms.example.com', '--note', 'two words'], { DOCKER_EXIT: '7' })
+  assert.equal(r.code, 7, 'the exit code of the command in the container')
+  assert.equal(r.out, ['compose', 'exec', '-T', 'separe', 'separe-server', 'site-address', 'set', 'cms.example.com', '--note', 'two words'].map((a) => `arg=[${a}]\n`).join(''))
+  assert.ok(readFileSync(join(bin, 'docker.log'), 'utf8').startsWith(`|${dir}|`), 'docker compose runs in the install folder')
+  // --help names the host's own upgrade, then the container's help.
+  r = run(['--help'])
+  assert.equal(r.code, 0)
+  assert.match(r.out, /Host command of the Separe install in .*: sudo separe-server upgrade --help shows how to upgrade\./)
+  assert.match(r.out, /arg=\[separe-server\]\narg=\[--help\]/)
+  // A terminal gets a TTY in the container (no -T): through `script`, where it gives one.
+  const pty = process.platform === 'darwin' ? spawnSync('script', ['-q', '/dev/null', 'bash', file, 'doctor'], { encoding: 'utf8', env: { ...process.env, PATH: path }, timeout: 30_000 })
+    : spawnSync('script', ['-qec', `bash ${file} doctor`, '/dev/null'], { encoding: 'utf8', env: { ...process.env, PATH: path }, timeout: 30_000 })
+  if (pty.status === 0 && pty.stdout.includes('arg=')) assert.match(pty.stdout, /arg=\[exec\]\r?\narg=\[separe\]/, pty.stdout)
+  // A .env this user cannot read: the hint to use sudo. A folder that is gone: the hint to install again.
+  if (process.getuid?.() !== 0) {
+    const locked = hostInstall()
+    assert.equal(writeHostCommand(locked.dir, locked.file).code, 0)
+    spawnSync('chmod', ['000', locked.env])
+    const x = spawnSync('bash', [locked.file, 'doctor'], { encoding: 'utf8', env: { ...process.env, PATH: path } })
+    assert.equal(x.status, 1)
+    assert.match(x.stderr, /separe-server: .*\/\.env cannot be read: run it with sudo\.\n {2}sudo separe-server doctor/)
+  }
+  rmSync(dir, { recursive: true })
+  r = run(['doctor'])
+  assert.equal(r.code, 1)
+  assert.match(r.err, /No Separe install in .*\n {2}Install it again with the installer: curl -fsSL https:\/\/separe\.dev\/install\.sh \| sudo bash -s -- --dir /)
+})
+
+test('TES-775: upgrade runs the installer of the latest release for this install, only when its SHA-256 matches', () => {
+  const { dir, file } = hostInstall()
+  assert.equal(writeHostCommand(dir, file).code, 0)
+  // A fake curl: install.sh is a stub that prints its arguments; install.sh.sha256 its checksum (or FAKE_SUM).
+  const bin = mkdtempSync(join(tmp, 'bin-curl-'))
+  const installer = '#!/usr/bin/env bash\necho "installer: $*"\nexit 3\n'
+  const sum = createHash('sha256').update(installer).digest('hex')
+  writeFileSync(join(bin, 'installer.sh'), installer)
+  writeFileSync(join(bin, 'curl'), [
+    '#!/bin/bash',
+    'out=""; url=""; while [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift ;; --retry) shift ;; -*) ;; *) url="$1" ;; esac; shift; done',
+    `echo "$url" >>"${join(bin, 'curl.log')}"`,
+    `case "$url" in *.sha256) echo "\${FAKE_SUM:-${sum}}  install.sh" >"$out" ;; *) cp "${join(bin, 'installer.sh')}" "$out" ;; esac`,
+  ].join('\n') + '\n', { mode: 0o755 })
+  const run = (args: string[], env: Record<string, string> = {}) => {
+    const r = spawnSync('bash', [file, 'upgrade', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PATH: [bin, '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':'), ...env }, timeout: 30_000 })
+    return { code: r.status, out: r.stdout + r.stderr }
+  }
+  let r = run(['--to', 'v1.2.3', '--dry-run', '-y', '--json'])
+  assert.equal(r.code, 3, `the installer's exit code: ${r.out}`)
+  assert.equal(r.out, `installer: --dir ${dir} --version v1.2.3 --dry-run --yes --json\n`)
+  assert.deepEqual(readFileSync(join(bin, 'curl.log'), 'utf8').trim().split('\n'), ['https://separe.dev/install.sh', 'https://separe.dev/install.sh.sha256'])
+  assert.equal(run(['--rollback', '--dry-run']).out, `installer: --dir ${dir} --rollback --dry-run\n`)
+  assert.equal(run(['--version=v1.2.4', '--dry-run', '--build-timeout', '45']).out, `installer: --dir ${dir} --version v1.2.4 --dry-run --build-timeout 45\n`)
+  // A checksum that does not match: the installer does not run.
+  r = run(['--dry-run'], { FAKE_SUM: '0'.repeat(64) })
+  assert.equal(r.code, 1)
+  assert.match(r.out, /separe-server: The installer does not match its published SHA-256 \(got [0-9a-f]{64}, expected 0{64}\)\.\n {2}Run it again in a minute.*Nothing was changed\./)
+  assert.doesNotMatch(r.out, /installer:/)
+  // Options that do not belong to an upgrade, and missing values: exit 2.
+  for (const [args, message] of [[['--domain', 'x.example.com'], /Unknown option for upgrade: --domain/], [['--version'], /--version needs a value\./]] as const) {
+    r = run([...args])
+    assert.equal(r.code, 2, r.out)
+    assert.match(r.out, message)
+  }
+  assert.match(run(['--help']).out, /sudo separe-server upgrade --rollback \[--dry-run\] \[--yes\] \[--json\]/)
+  // A real upgrade needs root (a dry run does not).
+  if (process.getuid?.() !== 0) {
+    r = run(['--version', 'v1.2.3'])
+    assert.equal(r.code, 1)
+    assert.match(r.out, /separe-server: Upgrading needs root\.\n {2}sudo separe-server upgrade --version v1\.2\.3/)
+  }
+})
+
+test('TES-775: the end screen, --uninstall and --purge, and a failed new install use or remove the host command', () => {
+  const { dir, file } = hostInstall()
+  assert.equal(writeHostCommand(dir, file).code, 0)
+  const bin = fakeHost()
+  // With the host command: Check, Upgrade and Roll back name it.
+  const screen = withLib('LOCAL=0; MODE=domain; DRY_RUN=0; HOST_PORT=1; INSTALL_DIR="$1"; SITE_URL=https://cms.example.com; EXISTING=1; UPGRADING=1; FROM_VERSION=0.139.0; RUNNING_VERSION=0.140.0; ARCHIVE_BACKUP=/data/backups/x.tar; summary', bin, { TEST_HOST_COMMAND_FILE: file }, dir)
+  assert.match(screen, /Check: {7}sudo separe-server doctor \(every separe-server command runs in the container this way\)/)
+  assert.match(screen, /Upgrade: {5}sudo separe-server upgrade \(backs up the data first\)/)
+  assert.match(screen, /Roll back: {3}sudo separe-server upgrade --rollback \(the previous image is separe:previous: /)
+  // The dry runs of --uninstall and --purge say they remove it; a real removal takes only the installer's own file for
+  // this install.
+  for (const action of ['uninstall', 'purge']) {
+    const out = withLib(`LOCAL=0; DRY_RUN=1; IS_ROOT=1; ACTION=${action}; INSTALL_DIR="$1"; do_uninstall`, bin, { TEST_HOST_COMMAND_FILE: file }, dir)
+    assert.ok(out.includes(`would remove the host command ${file}`), out)
+  }
+  assert.equal(withLib('LOCAL=0; DRY_RUN=0; INSTALL_DIR="$1"; remove_host_command', bin, { TEST_HOST_COMMAND_FILE: file }, join(tmp, 'another-install')), '')
+  assert.ok(existsSync(file), 'another install\'s removal leaves it')
+  assert.match(withLib('LOCAL=0; DRY_RUN=0; INSTALL_DIR="$1"; remove_host_command', bin, { TEST_HOST_COMMAND_FILE: file }, dir), /removed the host command/)
+  assert.equal(existsSync(file), false)
+  writeFileSync(file, '#!/bin/sh\necho npm\n', { mode: 0o755 })
+  withLib('LOCAL=0; DRY_RUN=0; INSTALL_DIR="$1"; remove_host_command', bin, { TEST_HOST_COMMAND_FILE: file }, dir)
+  assert.ok(existsSync(file), 'never someone else\'s')
+  // A new install that fails removes the host command it wrote.
+  const fresh = hostInstall()
+  const out = withLib('LOCAL=0; DRY_RUN=0; LOG_FILE=/dev/null; ACTION=install; EXISTING=0; CHANGED=1; INSTALL_DIR="$1"; install_host_command "$1/.env" >/dev/null; [[ -f "$HOST_COMMAND_FILE" ]] && echo written; rollback 2>&1; [[ -e "$HOST_COMMAND_FILE" ]] || echo gone',
+    loggingDocker(), { TEST_HOST_COMMAND_FILE: fresh.file }, fresh.dir)
+  assert.match(out, /written[\s\S]*Rolling back the new install[\s\S]*gone/)
+})
+
+test('TES-775: the dry run of a server install or upgrade names the host command', () => {
+  // This machine's own /usr/local/bin/separe-server decides which of the two lines a dry run shows.
+  const hostLine = /would write the host command \/usr\/local\/bin\/separe-server \(mode 755\): sudo separe-server upgrade runs this installer for .*, and every other command runs in the container|No host command separe-server: /
+  const fresh = dryRun('--domain', 'cms.example.com', '--source', root, '--dir', join(tmp, 'host-fresh'))
+  assert.equal(fresh.code, 0, fresh.out)
+  assert.match(fresh.out, hostLine)
+  if (!existsSync('/usr/local/bin/separe-server')) assert.match(fresh.out, /would add SEPARE_HOST_COMMAND=separe-server in \.env \(Server admin › Updates shows sudo separe-server upgrade\)/)
+  const { dir } = hostInstall()
+  writeFileSync(join(dir, 'package.json'), `{\n  "version": "${version}"\n}\n`)
+  const up = dryRun('--source', root, '--dir', dir)
+  assert.equal(up.code, 0, up.out)
+  assert.match(up.out, hostLine)
+  // On this computer: none.
+  assert.doesNotMatch(runOn(fakeHost(), { HOME: newHome() }, '--dry-run', '--source', root).out, /host command|SEPARE_HOST_COMMAND/)
+})
+
+// --rollback undoes the last upgrade with the backup its result names and <image>:previous. On this computer (the result
+// file is in a temporary XDG_STATE_HOME), with a fake docker and a fake curl for /healthz.
+function rollbackHost(result: Record<string, unknown> | null, env = '# separe-install: local\nSEPARE_HOST_PORT=4410\n') {
+  const home = newHome()
+  const state = mkdtempSync(join(tmp, 'state-'))
+  const dir = join(home, 'separe')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, '.env'), env)
+  writeFileSync(join(dir, 'package.json'), '{\n  "version": "0.140.0"\n}\n')
+  mkdirSync(join(state, 'separe'), { recursive: true })
+  if (result) writeFileSync(join(state, 'separe', 'install.json'), JSON.stringify(result) + '\n')
+  const bin = fakeHost()
+  // docker logs every call; `compose up` marks that the previous image runs, and curl's /healthz then answers its version.
+  const up = join(bin, 'up')
+  const log = join(bin, 'docker.log')
+  writeFileSync(join(bin, 'docker'), [
+    '#!/bin/bash',
+    `printf "%s|" "\${SEPARE_IMAGE:-}" >>"${log}"; printf "[%s]" "$@" >>"${log}"; echo >>"${log}"`,
+    'case "$*" in',
+    '  "version --format {{.Server.Version}}") echo 29.2.1 ;;',
+    '  "compose version --short") echo 2.40.0 ;;',
+    '  "compose ps -aq separe") echo 0123456789ab ;;',
+    `  "compose up -d --no-build separe") touch "${up}" ;;`,
+    '  *) true ;;',
+    'esac',
+  ].join('\n') + '\n', { mode: 0o755 })
+  writeFileSync(join(bin, 'curl'), `#!/bin/sh\nif [ -e "${up}" ]; then echo '{"ok":true,"version":"0.139.0"}'; else echo '{"ok":true,"version":"0.140.0"}'; fi\n`, { mode: 0o755 })
+  const run = (...args: string[]) => runOn(bin, { HOME: home, XDG_STATE_HOME: state }, '--rollback', ...args)
+  return { run, log: () => (existsSync(log) ? readFileSync(log, 'utf8') : '') }
+}
+const upgradeResult = { ok: true, exitCode: 0, action: 'upgrade', dryRun: false, version: '0.140.0', previousVersion: '0.139.0', backup: '/data/backups/server/separe-20261210-120000-abc.tar', mode: 'local' }
+
+test('TES-775: --rollback restores the backup of the last upgrade with the previous image, and only once', () => {
+  const h = rollbackHost(upgradeResult)
+  const dry = h.run('--dry-run')
+  assert.equal(dry.code, 0, dry.out)
+  assert.match(dry.out, /dry run of --rollback, nothing is changed/)
+  assert.match(dry.out, /ok {4}the previous image separe:previous is there/)
+  assert.match(dry.out, /Roll the Separe in .* back from v0\.140\.0 to v0\.139\.0:/)
+  assert.match(dry.out, /would SEPARE_IMAGE=separe:previous docker compose run --rm --no-deps separe backup server restore \/data\/backups\/server\/separe-20261210-120000-abc\.tar --yes/)
+  assert.match(dry.out, /would SEPARE_IMAGE=separe:previous docker compose up -d --no-build separe, and wait up to 300s for http:\/\/127\.0\.0\.1:4410\/healthz/)
+  assert.match(dry.out, /Dry run: nothing was changed\./)
+  assert.doesNotMatch(h.log(), /\[compose\]\[(stop|run|up)\]/, 'a dry run changes nothing')
+  // Without a terminal it needs --yes.
+  const noYes = h.run()
+  assert.equal(noYes.code, 2, noYes.out)
+  assert.match(noYes.out, /--rollback without a terminal needs --yes\./)
+  // The rollback: stop, restore with the previous image, start it, check /healthz.
+  const r = h.run('--yes', '--json')
+  assert.equal(r.code, 0, r.out)
+  assert.deepEqual(h.log().split('\n').filter((l) => /\[compose\]\[(stop|run|up)\]/.test(l)), [
+    '|[compose][stop][separe]',
+    'separe:previous|[compose][run][--rm][--no-deps][-T][separe][backup][server][restore][/data/backups/server/separe-20261210-120000-abc.tar][--yes]',
+    'separe:previous|[compose][up][-d][--no-build][separe]',
+  ])
+  assert.match(r.stderr, /Rolled back: v0\.140\.0 to v0\.139\.0, with the data of \/data\/backups\/server\/separe-20261210-120000-abc\.tar/)
+  assert.match(r.stderr, /Go forward: {2}curl -fsSL https:\/\/separe\.dev\/install\.sh \| bash \(it backs up the rolled-back data first\)/)
+  const j = JSON.parse(r.stdout)
+  assert.deepEqual([j.ok, j.action, j.version, j.previousVersion, j.backup], [true, 'rollback', '0.139.0', '0.140.0', '/data/backups/server/separe-20261210-120000-abc.tar'])
+  // Once: the next --rollback says so and changes nothing.
+  const again = h.run('--yes')
+  assert.equal(again.code, 1)
+  assert.match(again.out, /The last run of the installer rolled back already \(to v0\.139\.0\)\./)
+})
+
+test('TES-775: --rollback refuses without an upgrade, without a backup, and for a volume archive with Postgres; a failed rollback can be tried again', () => {
+  let r = rollbackHost(null).run('--dry-run')
+  assert.equal(r.code, 1)
+  assert.match(r.out, /Nothing to roll back: .*install\.json names no upgrade\./)
+  r = rollbackHost({ ...upgradeResult, action: 'install' }).run('--dry-run')
+  assert.match(r.out, /Nothing to roll back: the last run of the installer was not an upgrade but install\./)
+  r = rollbackHost({ ...upgradeResult, backup: null }).run('--dry-run')
+  assert.match(r.out, /Nothing to roll back: the last upgrade made no backup/)
+  r = rollbackHost({ ...upgradeResult, backup: '/home/sam/.local/state/separe/backups/separe-data-0.139.0-x.tar.gz' }, '# separe-install: local\nCOMPOSE_PROFILES=postgres\n').run('--dry-run')
+  assert.equal(r.code, 1)
+  assert.match(r.out, /--rollback restores only server backup archives with Postgres/)
+  // A volume archive that is gone: the dry run reports the stop.
+  r = rollbackHost({ ...upgradeResult, backup: '/nowhere/separe-data-0.139.0-x.tar.gz' }).run('--dry-run')
+  assert.match(r.out, /stop {2}The volume archive \/nowhere\/separe-data-0\.139\.0-x\.tar\.gz is gone\./)
+  // A rollback that failed: its result keeps the backup and the version, so the same command tries again.
+  r = rollbackHost({ ok: false, exitCode: 1, action: 'rollback', version: '0.139.0', previousVersion: '0.140.0', backup: '/data/backups/server/a.tar' }).run('--dry-run')
+  assert.equal(r.code, 0, r.out)
+  assert.match(r.out, /back from v0\.140\.0 to v0\.139\.0/)
 })
