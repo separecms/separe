@@ -125,3 +125,35 @@ test('instance firewall page: reachable from the user menu (Server admin › Fir
   await page.getByRole('button', { name: 'Run test' }).click()
   await expect(page.getByText(/^allowed/i).first()).toBeVisible()
 })
+
+// TES-767: blocking a client (the API behind the Block dialog, block_client and `separe firewall block`): a dry run
+// counts what the block would have matched and changes nothing; the block lists in Live traffic › Bans with its reason;
+// unblock lifts it. A documentation address, never the tests' own.
+test('instance firewall: block a client with a dry run first, see it in Live traffic › Bans, unblock it', async ({ page, api }) => {
+  const target = '192.0.2.251'
+  const reason = uid('e2e block ')
+  const listed = async () => ((await (await api.get('/v1/instance/firewall/bans/all')).json()).bans as { target: string }[]).some((b) => b.target === target)
+  const dry = await api.post('/v1/instance/firewall/block', { data: { target, duration: '1h', reason, dryRun: true } })
+  expect(dry.status()).toBe(200)
+  const preview = await dry.json()
+  expect(preview.dryRun).toBe(true)
+  expect(typeof preview.preview.securityEvents).toBe('number')
+  expect(await listed()).toBe(false)
+  const bad = await api.post('/v1/instance/firewall/block', { data: { target: 'not-an-address', duration: '1h' } })
+  expect(bad.status()).toBe(400)
+  expect((await bad.json()).error.hint).toBeTruthy()
+
+  expect((await api.post('/v1/instance/firewall/block', { data: { target, duration: '1h', reason } })).status()).toBe(201)
+  try {
+    await page.goto('/admin/instance/firewall')
+    await (await adminNav(page)).getByTestId('admin-nav-traffic').click()
+    await expect(page.getByRole('heading', { name: 'Live traffic', level: 1 })).toBeVisible()
+    await page.getByTestId('open-bans').click()
+    const item = page.getByTestId('bans-sheet').locator(`[data-testid="ban-item"][data-target="${target}"]`)
+    await expect(item).toContainText(reason)
+    await expect(item).toContainText('The whole server')
+  } finally {
+    expect((await api.post('/v1/instance/firewall/unblock', { data: { target } })).ok()).toBeTruthy()
+  }
+  expect(await listed()).toBe(false)
+})

@@ -186,6 +186,16 @@ function v6Groups(ip: string): string[] | null {
 }
 /** Is this a whole IP address (not a truncated or hashed one)? */
 export const isIpAddress = (ip: string) => (V4.test(ip) && ip.split('.').every((x) => Number(x) <= 255)) || !!v6Groups(ip)
+/**
+ * The network a truncated address stands for, or null for a whole address. Analytics and Activity keep addresses
+ * truncated by default (src/lib/ip-privacy.ts): IPv4 `203.0.113.0` is its /24, IPv6 `2001:db8:1::` its /48. A real
+ * address can end in .0 too; blocking its /24 is then the cautious reading.
+ */
+export function truncatedNetwork(ip: string): string | null {
+  if (V4.test(ip) && ip.endsWith('.0')) return `${ip}/24`
+  if (/^[0-9a-f]{1,4}(:[0-9a-f]{1,4}){0,2}::$/i.test(ip)) return `${ip}/48`
+  return null
+}
 /** The network of an address, as the server groups it: IPv4 /24, IPv6 /64. */
 export function networkOf(ip: string): string | null {
   const m = V4.exec(ip)

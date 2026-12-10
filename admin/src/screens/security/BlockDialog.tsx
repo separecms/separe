@@ -76,7 +76,7 @@ export function BlockDialog({ target, open, onOpenChange }: { target: BlockTarge
           <fieldset className="grid gap-2">
             <legend className="mb-1 text-sm font-medium">What</legend>
             <RadioGroup value={which} onValueChange={(v) => setWhich(v as 'address' | 'network')} className="gap-2">
-              <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="address" /><span>This address <span className="font-mono text-xs">{target?.target}</span></span></label>
+              <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="address" /><span>{target?.target.includes('/') ? 'This network' : 'This address'} <span className="font-mono text-xs">{target?.target}</span></span></label>
               {target?.network && target.network !== target.target && (
                 <label className="flex items-center gap-2 text-sm"><RadioGroupItem value="network" /><span>Its network <span className="font-mono text-xs">{target.network}</span></span></label>
               )}
