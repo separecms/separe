@@ -186,6 +186,63 @@ test('analytics: Requests groups by tag, client and endpoint, and a group opens 
   await expect(page.getByRole('table', { name: 'Content per dataset' })).toContainText('production')
 })
 
+test('TES-766: Slow, the Duration filter, p95 and max per endpoint, and the latency chart open slow requests', async ({ page }) => {
+  await page.goto(studio('/analytics/requests?range=7d'))
+  const rows = page.getByRole('table', { name: 'Requests', exact: true }).locator('tbody tr[data-id]')
+  await expect(rows.first()).toBeVisible()
+  // Slow: the project's threshold (the demo keeps the default 200 ms), slowest first.
+  await page.getByTestId('slow-toggle').click()
+  await expect(page).toHaveURL(/ms=200\.\./)
+  await expect(page).toHaveURL(/sort=ms/)
+  await expect(page.getByTestId('filter-chip-ms')).toContainText('≥ 200 ms')
+  await expect(rows.first()).toBeVisible()
+  expect(await rows.evaluateAll((els) => els.every((e) => Number(e.getAttribute('data-ms')) >= 200))).toBe(true)
+  await page.getByTestId('slow-toggle').click()
+  await expect(page).not.toHaveURL(/ms=/)
+  // Duration from the Filter menu: a preset, then a custom range from the chip.
+  await page.getByTestId('add-filter').click()
+  await page.getByRole('option', { name: /^Duration/ }).click()
+  const editor = page.getByTestId('range-editor-ms')
+  await editor.getByText('≥ 1 s').click()
+  await editor.getByRole('button', { name: 'Apply' }).click()
+  await expect(page).toHaveURL(/ms=1000\.\./)
+  await expect(page.getByTestId('filter-chip-ms')).toContainText('Duration')
+  await expect(page.getByTestId('filter-chip-ms')).toContainText('≥ 1 s')
+  await page.getByTestId('filter-chip-ms').getByRole('button', { name: /^Edit filter/ }).click()
+  await page.getByTestId('range-editor-ms').getByText('Custom range').click()
+  await page.getByLabel('At least (ms)').fill('100')
+  await page.getByLabel('At most (ms)').fill('500')
+  await page.getByTestId('range-editor-ms').getByRole('button', { name: 'Apply' }).click()
+  await expect(page).toHaveURL(/ms=100\.\.500/)
+  // Grouped by endpoint: p50, p95 and max, sortable by p95.
+  await page.goto(studio('/analytics/requests?range=7d&groupBy=route&sort=p95'))
+  const byRoute = page.getByRole('table', { name: 'Requests by endpoint' })
+  await expect(byRoute.getByRole('columnheader', { name: /p95/ })).toBeVisible()
+  await expect(byRoute.getByRole('columnheader', { name: /Max/ })).toBeVisible()
+  await byRoute.locator('a[data-row-focus]').first().click()
+  await expect(page).toHaveURL(/sort=ms/)
+  // Overview: Slow requests above the latency chart.
+  await page.goto(studio('/analytics?range=7d'))
+  await page.getByTestId('latency-slow-requests').click()
+  await expect(page).toHaveURL(/\/analytics\/requests\?.*ms=200\.\./)
+})
+
+test('TES-764: scanners are hidden with the Studio, out of Errors, and the menu shows them', async ({ page }) => {
+  await page.goto(studio('/analytics/requests?range=7d&status=error'))
+  const rows = page.getByRole('table', { name: 'Requests', exact: true }).locator('tbody tr[data-id]')
+  await expect(rows.first()).toBeVisible()
+  expect(await rows.evaluateAll((els) => els.some((e) => e.getAttribute('data-source') === 'scanner'))).toBe(false)
+  await page.getByTestId('hidden-sources').click()
+  await expect(page.getByText('Scanner 404s are not in Errors while scanners are hidden.')).toBeVisible()
+  await page.getByTestId('show-scanner').click()
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/scanner=show/)
+  await expect.poll(() => rows.evaluateAll((els) => els.some((e) => e.getAttribute('data-source') === 'scanner'))).toBe(true)
+  // A source filter that names scanners shows them too.
+  await page.goto(studio('/analytics/requests?range=7d&source=scanner'))
+  await expect(rows.first()).toHaveAttribute('data-source', 'scanner')
+})
+
 test('analytics: settings page and the dashboard card', async ({ page }) => {
   await page.goto(studio('/analytics'))
   await page.getByTestId('analytics-page').getByRole('link', { name: 'Settings', exact: true }).click()

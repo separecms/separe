@@ -7,6 +7,9 @@
 //   <FilterChip source={dims} def={DEF} value={f.dims[id]} onChange={(v) => setDim(id, v)} />
 //   <ExportMenu label="Activity" href={(fmt) => url(fmt)} />
 //
+// TES-766: a dimension with `range` (the request log's duration) is a number range instead of a value set: presets
+// ("≥ 500 ms") and a custom minimum and maximum, one value in the API grammar (`500..`, `..50`, `100..500`).
+//
 // A DimSource describes the dimensions (label, hint, closed value sets, monospace, prefix matching), how values read
 // and where suggestions come from (facets of the current filters, with counts).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -21,6 +24,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Kbd } from '@/components/app/common'
@@ -38,6 +42,17 @@ export interface FilterDimDef {
   mono?: boolean
   /** A trailing * is a prefix match. */
   prefix?: boolean
+  /** TES-766: a number range (one value `min..max`) with presets, instead of a set of values. */
+  range?: RangeSpec
+}
+/** A number-range dimension: its unit, the presets (`{ value: '500..', label: '≥ 500 ms' }`) and how a value reads. */
+export interface RangeSpec { unit: string; presets: { value: string; label: string }[]; format: (v: string) => string }
+/** `min..max` from two typed bounds (either may be empty), or null when neither is a number or min > max. */
+export function rangeValue(min: string, max: string): string | null {
+  const a = min.trim(), b = max.trim()
+  const num = (x: string) => x === '' || /^\d+(\.\d+)?$/.test(x)
+  if ((!a && !b) || !num(a) || !num(b) || (a && b && Number(a) > Number(b))) return null
+  return `${a}..${b}`
 }
 /** `group` heads the suggestions it belongs to (groups in the order they come); `note` is a line under the value. */
 export interface FacetValue { value: string; label?: string; count: number; group?: string; note?: string }
@@ -54,14 +69,20 @@ export interface DimSource {
 /** A dimension filter as a chip: "Via is MCP, API", "Outcome is not Success"; click edits, × removes. */
 export function FilterChip({ source, def, value, onChange }: { source: DimSource; def: FilterDimDef; value: DimFilter; onChange: (v: DimFilter | null) => void }) {
   const [open, setOpen] = useState(false)
-  const label = (v: string) => source.label(def.id, v)
+  const label = (v: string) => (def.range ? def.range.format(v) : source.label(def.id, v))
   const parts: ReactNode[] = []
-  const list = (vals: string[]) => vals.slice(0, 2).map(label).join(', ') + (vals.length > 2 ? ` +${vals.length - 2}` : '')
-  // Code values (ids, actions) are monospace; names the source knows for them are not.
-  const mono = def.mono && [...value.in, ...value.not].every((v) => label(v) === v)
-  if (value.in.length) parts.push(<span key="in"><span className="text-muted-foreground">is </span><span className={cn('font-medium', mono && 'font-mono')}>{list(value.in)}</span></span>)
-  if (value.not.length) parts.push(<span key="not">{value.in.length ? <span className="text-muted-foreground">, </span> : null}<span className="text-muted-foreground">is not </span><span className={cn('font-medium line-through decoration-muted-foreground/60', mono && 'font-mono')}>{list(value.not)}</span></span>)
-  const text = `${def.label} ${value.in.length ? `is ${value.in.join(', ')}` : ''}${value.in.length && value.not.length ? ', ' : ''}${value.not.length ? `is not ${value.not.join(', ')}` : ''}`
+  if (def.range) { // "Duration ≥ 500 ms", "Duration not 100–500 ms"
+    if (value.in.length) parts.push(<span key="in" className="font-medium">{value.in.map(label).join(', ')}</span>)
+    if (value.not.length) parts.push(<span key="not"><span className="text-muted-foreground">{value.in.length ? ', ' : ''}not </span><span className="font-medium">{value.not.map(label).join(', ')}</span></span>)
+  } else {
+    const list = (vals: string[]) => vals.slice(0, 2).map(label).join(', ') + (vals.length > 2 ? ` +${vals.length - 2}` : '')
+    // Code values (ids, actions) are monospace; names the source knows for them are not.
+    const mono = def.mono && [...value.in, ...value.not].every((v) => label(v) === v)
+    if (value.in.length) parts.push(<span key="in"><span className="text-muted-foreground">is </span><span className={cn('font-medium', mono && 'font-mono')}>{list(value.in)}</span></span>)
+    if (value.not.length) parts.push(<span key="not">{value.in.length ? <span className="text-muted-foreground">, </span> : null}<span className="text-muted-foreground">is not </span><span className={cn('font-medium line-through decoration-muted-foreground/60', mono && 'font-mono')}>{list(value.not)}</span></span>)
+  }
+  const text = def.range ? `${def.label} ${[...value.in.map(label), ...value.not.map((v) => `not ${label(v)}`)].join(', ')}`
+    : `${def.label} ${value.in.length ? `is ${value.in.join(', ')}` : ''}${value.in.length && value.not.length ? ', ' : ''}${value.not.length ? `is not ${value.not.join(', ')}` : ''}`
   return (
     <span role="listitem" className="inline-flex h-7 max-w-full min-w-0 items-center rounded-md border bg-secondary text-xs" data-testid={`filter-chip-${def.id}`}>
       <Popover open={open} onOpenChange={setOpen}>
@@ -71,7 +92,8 @@ export function FilterChip({ source, def, value, onChange }: { source: DimSource
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" collisionPadding={16} className="w-[min(22rem,calc(100vw-2rem))] p-0">
-          <DimEditor source={source} def={def} value={value} onApply={(v) => { onChange(v); setOpen(false) }} />
+          {def.range ? <RangeEditor def={def} spec={def.range} value={value} onApply={(v) => { onChange(v); setOpen(false) }} />
+            : <DimEditor source={source} def={def} value={value} onApply={(v) => { onChange(v); setOpen(false) }} />}
         </PopoverContent>
       </Popover>
       <button type="button" className="flex h-full items-center rounded-r-md px-1.5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" aria-label={`Remove filter ${def.label}`} onClick={() => onChange(null)}><X className="size-3" /></button>
@@ -91,7 +113,8 @@ export function AddFilter({ source, value, onApply }: { source: DimSource; value
         <Button variant="outline" size="sm" data-testid="add-filter"><Filter className="opacity-60" />Filter<Plus className="size-3.5 opacity-60" /></Button>
       </PopoverTrigger>
       <PopoverContent align="start" collisionPadding={16} className="w-[min(22rem,calc(100vw-2rem))] p-0">
-        {def ? <DimEditor source={source} def={def} value={value(def.id) ?? { in: [], not: [] }} onBack={() => setDimSel(null)} onApply={(v) => { onApply(def.id, v); setOpen(false) }} /> : (
+        {def?.range ? <RangeEditor def={def} spec={def.range} value={value(def.id) ?? { in: [], not: [] }} onBack={() => setDimSel(null)} onApply={(v) => { onApply(def.id, v); setOpen(false) }} />
+          : def ? <DimEditor source={source} def={def} value={value(def.id) ?? { in: [], not: [] }} onBack={() => setDimSel(null)} onApply={(v) => { onApply(def.id, v); setOpen(false) }} /> : (
           <Command>
             <CommandInput placeholder="Filter by…" />
             <CommandList className="max-h-80">
@@ -191,6 +214,50 @@ export function DimEditor({ source, def, value, onApply, onBack }: { source: Dim
         </div>
       </div>
     </div>
+  )
+}
+
+/**
+ * TES-766: pick a number range: a preset (≥ 100 ms, ≥ 500 ms, ≥ 1 s) or a custom minimum and maximum. One range per
+ * filter (the API takes a list, the editor keeps it simple); Remove clears it.
+ */
+export function RangeEditor({ def, spec, value, onApply, onBack }: { def: FilterDimDef; spec: RangeSpec; value: DimFilter; onApply: (v: DimFilter | null) => void; onBack?: () => void }) {
+  const cur = value.in[0] ?? ''
+  const [choice, setChoice] = useState(() => (!cur ? spec.presets[0]?.value ?? 'custom' : spec.presets.some((p) => p.value === cur) ? cur : 'custom'))
+  const [lo, hi] = cur.includes('..') ? cur.split('..') : ['', '']
+  const [min, setMin] = useState(lo)
+  const [max, setMax] = useState(hi)
+  const custom = choice === 'custom'
+  const next = custom ? rangeValue(min, max) : choice
+  const bad = custom && (min.trim() !== '' || max.trim() !== '') && next === null
+  const apply = () => { if (next) onApply({ in: [next], not: [] }) }
+  return (
+    <form className="flex flex-col" onSubmit={(e) => { e.preventDefault(); apply() }} data-testid={`range-editor-${def.id}`}>
+      <div className="border-b px-3 py-2">
+        <p className="text-sm font-medium">{onBack && <button type="button" className="mr-1 text-muted-foreground hover:text-foreground" onClick={onBack} aria-label="Back to dimensions">‹</button>}{def.label}</p>
+        <p className="text-xs text-muted-foreground">{def.hint}</p>
+      </div>
+      <RadioGroup value={choice} onValueChange={setChoice} className="gap-0.5 p-2" aria-label={def.label}>
+        {[...spec.presets, { value: 'custom', label: 'Custom range' }].map((p) => (
+          <label key={p.value} className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm hover:bg-muted has-[[data-state=checked]]:bg-muted">
+            <RadioGroupItem value={p.value} />{p.label}
+          </label>
+        ))}
+      </RadioGroup>
+      {custom && (
+        <div className="grid grid-cols-2 gap-2 px-3 pb-2">
+          <div className="grid gap-1"><Label htmlFor={`range-${def.id}-min`} className="text-xs">At least ({spec.unit})</Label>
+            <Input id={`range-${def.id}-min`} value={min} onChange={(e) => setMin(e.target.value)} inputMode="decimal" placeholder="200" className="h-8 font-mono text-xs" aria-invalid={bad || undefined} autoFocus /></div>
+          <div className="grid gap-1"><Label htmlFor={`range-${def.id}-max`} className="text-xs">At most ({spec.unit})</Label>
+            <Input id={`range-${def.id}-max`} value={max} onChange={(e) => setMax(e.target.value)} inputMode="decimal" placeholder="Any" className="h-8 font-mono text-xs" aria-invalid={bad || undefined} /></div>
+          <p className={cn('col-span-2 text-xs', bad ? 'text-destructive' : 'text-muted-foreground')}>{bad ? 'Numbers only, and the minimum not above the maximum.' : 'Leave one side empty for an open range.'}</p>
+        </div>
+      )}
+      <div className="flex items-center justify-between gap-2 border-t px-3 py-2">
+        <Button type="button" size="sm" variant="ghost" onClick={() => onApply(null)} disabled={!value.in.length && !value.not.length}>Remove</Button>
+        <Button type="submit" size="sm" disabled={!next}>Apply</Button>
+      </div>
+    </form>
   )
 }
 

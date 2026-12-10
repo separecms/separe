@@ -7,7 +7,7 @@ import { AlertTriangle, ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react
 import type { ChartConfig } from '@/components/ui/chart'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
-import { DEFAULT_RANGE, DIM, DIMS, VIEW_PARAMS, dimValueLabel, filterQuery, readFilters, studioHidden, SOURCE_HINT, SOURCE_LABEL, type AnalyticsFilters, type Approximate, type ApiQuery, type Dim, type DimFilter, type ExportFormat, type ExportView, type RangeKey } from '@/lib/analytics'
+import { DEFAULT_RANGE, DIM, DIMS, VIEW_PARAMS, dimValueLabel, filterQuery, readFilters, hiddenSources, SOURCE_HINT, SOURCE_LABEL, type AnalyticsFilters, type Approximate, type ApiQuery, type Dim, type DimFilter, type ExportFormat, type ExportView, type RangeKey } from '@/lib/analytics'
 import { useOptionalAnalyticsSource } from './source'
 
 /** Keys a filter change resets (every table's page). */
@@ -22,8 +22,8 @@ export function useFilters() {
   const src = useOptionalAnalyticsSource()
   const f = useMemo(() => readFilters(params), [params])
   const query = useMemo<ApiQuery>(() => filterQuery(f, { instance: !!src?.instance }), [f, src?.instance])
-  /** The same filters without the default Studio hiding (one request's page opens whatever its source). */
-  const queryWithStudio = useMemo<ApiQuery>(() => filterQuery(f, { instance: !!src?.instance, withStudio: true }), [f, src?.instance])
+  /** The same filters without the default hidden sources (one request's page opens whatever its source). */
+  const queryWithHidden = useMemo<ApiQuery>(() => filterQuery(f, { instance: !!src?.instance, withHidden: true }), [f, src?.instance])
   const set = useCallback((patch: Record<string, string | undefined | null>) => setParams((p) => {
     const n = new URLSearchParams(p)
     for (const [k, v] of Object.entries(patch)) { if (v) n.set(k, v); else n.delete(k) }
@@ -40,7 +40,7 @@ export function useFilters() {
   const setRange = useCallback((r: { range: RangeKey } | { from: string; to: string }) => set('range' in r ? { range: r.range, from: null, to: null } : { range: null, from: r.from, to: r.to }), [set])
   /** Remove every dimension filter and the search (plus `extra`, in the same URL change: two changes in one tick would lose the first). */
   const clearAll = useCallback((extra: Record<string, string | null> = {}) => set({ ...Object.fromEntries([...DIMS.flatMap((d) => [[d.id, null], [`not.${d.id}`, null]]), ['q', null]]), ...extra }), [set])
-  return { f, query, queryWithStudio, params, set, setDim, drill, setRange, clearAll }
+  return { f, query, queryWithHidden, params, set, setDim, drill, setRange, clearAll }
 }
 export type FiltersApi = ReturnType<typeof useFilters>
 
@@ -99,6 +99,7 @@ const SOURCE_CLS: Record<string, string> = {
   studio: 'bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/30', website: 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30',
   server: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30', mcp: 'bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-500/30',
   cli: 'bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-500/30', plugin: 'bg-pink-500/10 text-pink-700 dark:text-pink-300 border-pink-500/30',
+  scanner: 'bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/30',
 }
 /** The request's source as a small badge (clickable to filter when `drill`). */
 export function SourceBadge({ source, drill }: { source: string | null | undefined; drill?: boolean }) {
@@ -110,9 +111,10 @@ export function SourceBadge({ source, drill }: { source: string | null | undefin
 /** Filters the server could apply to only part of the range: never silently ignored. */
 export function ApproximateNote({ items }: { items?: Approximate[] | null }) {
   const { f } = useFilters()
-  // TES-730: the Studio is hidden by default, and a view that can apply that only through the request log said so in
-  // amber on every visit. The default's caveat is a quiet line; a filter the person chose keeps the notice.
-  const byDefault = (a: Approximate) => a.filter === 'source' && studioHidden(f) && !f.dims.source?.in.length && !f.dims.source?.not.length
+  // TES-730: the Studio (and TES-764 scanners) are hidden by default, and a view that can apply that only through the
+  // request log said so in amber on every visit. The default's caveat is a quiet line; a filter the person chose keeps the notice.
+  const hidden = hiddenSources(f)
+  const byDefault = (a: Approximate) => a.filter === 'source' && hidden.length > 0 && !f.dims.source?.in.length && !f.dims.source?.not.length
   const chosen = (items ?? []).filter((a) => !byDefault(a))
   const quiet = (items ?? []).filter(byDefault)
   if (!chosen.length && !quiet.length) return null
@@ -127,7 +129,7 @@ export function ApproximateNote({ items }: { items?: Approximate[] | null }) {
           </div>
         </div>
       )}
-      {quiet.map((a) => <p key={a.reason} className="text-xs text-muted-foreground" data-testid="approximate-default">Studio hidden: {a.reason}.</p>)}
+      {quiet.map((a) => <p key={a.reason} className="text-xs text-muted-foreground" data-testid="approximate-default">{hiddenLabel(hidden)} hidden: {a.reason}.</p>)}
     </>
   )
 }
@@ -149,7 +151,9 @@ export const C = {
 /** Categorical series colors in order (for groups: sources, origins, …). */
 export const PALETTE = [C.blue, C.orange, C.aqua, C.violet, C.pink, C.olive, C.teal, C.slate]
 /** Sources always get the same color. */
-export const SOURCE_COLOR: Record<string, { light: string; dark: string }> = { studio: C.violet, website: C.blue, server: C.aqua, mcp: C.orange, cli: C.slate, plugin: C.pink, other: C.olive }
+export const SOURCE_COLOR: Record<string, { light: string; dark: string }> = { studio: C.violet, website: C.blue, server: C.aqua, mcp: C.orange, cli: C.slate, plugin: C.pink, scanner: C.critical, other: C.olive }
+/** "Studio", "Scanners", "Studio and scanners": the default-hidden sources as one phrase. */
+export const hiddenLabel = (list: readonly string[]) => list.map((s, i) => { const l = SOURCE_LABEL[s] ?? s; return i ? l.toLowerCase() : l }).join(' and ')
 export const cfg = (c: Record<string, { label: string; color: { light: string; dark: string } }>): ChartConfig =>
   Object.fromEntries(Object.entries(c).map(([k, v]) => [k, { label: v.label, theme: v.color }]))
 

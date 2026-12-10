@@ -2,14 +2,14 @@
 // shared filters (any dimension, any period, in a time zone), server paging and sorting in the shared table, the new
 // columns (source, client, origin, tag, document types), the request log's own dimensions (duration, error code,
 // request id, query; TES-517 B17: the same grammar as every filter, ?ms=200..&error=not_found) as chips, and the export
-// of every matching row.
+// of every matching row. TES-766: the Slow chip next to the status filter, and the duration in the Filter menu.
 // TES-517 (0.70): one tab for every view of the requests. "Group by" is Nothing (the log) or a dimension (endpoint,
 // source, origin, client, tag, document type, MCP tool, who, status, …: ./Grouped), and "Live" shows the log as it
 // arrives (./Live). Both are in the URL (?groupBy=route, ?live=1).
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ScrollText, SlidersHorizontal, X } from 'lucide-react'
-import { ACTOR_KIND_LABEL, analyticsKeys, DIM, DIMS, isDim, dayOf, fmtBytes, fmtClock, fmtDateTime, fmtFull, fmtMs, fmtMsRange, REQUEST_DIM_KEYS, REQUEST_DIMS, requestExtras, type Dim, type RequestDim, type RequestRow } from '@/lib/analytics'
+import { ScrollText, SlidersHorizontal, Timer, X } from 'lucide-react'
+import { ACTOR_KIND_LABEL, analyticsKeys, DIM, DIMS, isDim, dayOf, fmtBytes, fmtClock, fmtDateTime, fmtFull, fmtMs, REQUEST_DIM_KEYS, REQUEST_DIMS, requestExtras, type Dim, type RequestDim, type RequestRow } from '@/lib/analytics'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -17,6 +17,8 @@ import { Switch } from '@/components/ui/switch'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Toggle } from '@/components/ui/toggle'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { EmptyState, Kbd } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
 import { cn } from '@/lib/utils'
@@ -98,6 +100,7 @@ export function RequestsTab() {
         <ToggleGroup type="single" variant="outline" size="sm" value={quick} aria-label="Status" onValueChange={(v) => v && setDim('status', v === '*' ? null : { in: v.split(','), not: [] })}>
           {STATUS_QUICK.map(([k, l]) => <ToggleGroupItem key={k} value={k} className="px-2.5 text-xs">{l}</ToggleGroupItem>)}
         </ToggleGroup>
+        {!groupBy && <SlowToggle />}
         {!groupBy && <MoreFilters />}
         {!groupBy && <ExtraChips />}
         {!groupBy && (
@@ -132,7 +135,7 @@ function RequestLog() {
       <ApproximateNote items={q.data?.approximate} />
       <DataTable label="Requests" columns={requestColumns({ instance: src.instance, projectName: src.projectName, withDate, sortable: true })} rows={rows} total={q.data?.total} rowKey={(r) => String(r.id)} state={t}
         loading={q.isLoading} fetching={q.isFetching && !q.isLoading} error={q.error} onRetry={() => q.refetch()} itemLabel="requests" pageKeys dense
-        rowHref={(r) => link('requests', {}, String(r.id))} rowProps={(r) => ({ 'data-status': r.status, 'data-id': r.id })}
+        rowHref={(r) => link('requests', {}, String(r.id))} rowProps={(r) => ({ 'data-status': r.status, 'data-id': r.id, 'data-ms': Math.round(r.ms), 'data-source': r.source ?? '' })}
         rowLabel={(r) => `${r.method} ${r.path ?? r.route}, status ${r.status}, ${fmtMs(r.ms)}, ${fmtClock(r.time)}`}
         empty={<EmptyState icon={ScrollText} title={filtered ? 'No request matches these filters' : 'No requests in this period'} action={filtered ? <Button size="sm" variant="outline" onClick={clear}>Clear filters</Button> : undefined}>
           {filtered ? 'Widen the period or remove a filter.' : 'Requests to the API show up here within a few seconds.'}</EmptyState>}
@@ -141,17 +144,19 @@ function RequestLog() {
   )
 }
 
-const EXTRA_LABEL: Record<RequestDim, string> = { ms: 'Duration', error: 'Error', requestId: 'Request id', fingerprint: 'Query' }
+const EXTRA_LABEL: Record<Exclude<RequestDim, 'ms'>, string> = { error: 'Error', requestId: 'Request id', fingerprint: 'Query' }
 function ExtraChips() {
   const { params, set } = useFilters()
-  const chips = REQUEST_DIMS.flatMap((k) => [{ k, key: k, not: false }, { k, key: `not.${k}`, not: true }]).filter((c) => params.get(c.key))
+  // The duration is a chip of the filter bar (FilterBar requestLog: "Duration ≥ 500 ms").
+  const chips = REQUEST_DIMS.filter((k) => k !== 'ms').flatMap((k) => [{ k, key: k, not: false }, { k, key: `not.${k}`, not: true }]).filter((c) => params.get(c.key))
   if (!chips.length) return null
   return (
     <span className="flex flex-wrap items-center gap-1.5" aria-label="Request filters">
       {chips.map(({ k, key, not }) => {
         const v = params.get(key)!
-        const value = k === 'fingerprint' ? v.split(',').map((x) => `${x.slice(0, 8)}…`).join(', ') : k === 'ms' ? v.split(',').map(fmtMsRange).join(', ') : v
-        const label = `${not ? 'Not ' : ''}${not ? EXTRA_LABEL[k].toLowerCase() : EXTRA_LABEL[k]}`
+        const value = k === 'fingerprint' ? v.split(',').map((x) => `${x.slice(0, 8)}…`).join(', ') : v
+        const name = EXTRA_LABEL[k as Exclude<RequestDim, 'ms'>]
+        const label = `${not ? 'Not ' : ''}${not ? name.toLowerCase() : name}`
         return (
           <Button key={key} size="sm" variant="secondary" className="h-7 gap-1 px-2 font-normal" onClick={() => set({ [key]: null })} aria-label={`Remove filter ${label} ${value}`} data-testid={`request-chip-${k}`}>
             <span className="text-muted-foreground">{label}</span><span className="max-w-48 truncate font-mono text-xs">{value}</span><X className="size-3" />
@@ -162,32 +167,44 @@ function ExtraChips() {
   )
 }
 
-/** A duration as typed: "200" is at least 200 ms; "..50", "100..500" and "200.." are ranges as the API takes them. */
-const msParam = (v: string): string | null => {
-  const t = v.trim().replace(/\s+/g, '')
-  if (/^\d+$/.test(t)) return `${t}..`
-  return /^(\d+)?\.\.(\d+)?$/.test(t) && t !== '..' ? t : null
+/**
+ * TES-766: the Slow chip: the requests at or above the slow threshold (the project's slowQueryMs, the default on the
+ * instance analytics; the one the Queries tab uses). It sets ms=<threshold>.. and reads "Duration ≥ … ms" in the bar.
+ */
+function SlowToggle() {
+  const src = useAnalyticsSource()
+  const { params, set } = useFilters()
+  const q = useQuery({ queryKey: analyticsKeys.of(src.key, 'slow-threshold', {}), queryFn: () => src.api.slowMs(), staleTime: 5 * 60_000, retry: false })
+  const ms = q.data
+  const on = ms !== undefined && params.get('ms') === `${ms}..`
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Toggle variant="outline" size="sm" pressed={on} disabled={ms === undefined} onPressedChange={(p) => set({ ms: p && ms !== undefined ? `${ms}..` : null, 'not.ms': null, ...(p ? { sort: 'ms', order: 'desc' } : {}) })}
+          className="gap-1.5 px-2.5 text-xs" data-testid="slow-toggle" aria-label={ms === undefined ? 'Slow requests' : `Slow requests: ${ms} ms or longer`}>
+          <Timer className="size-3.5" />Slow
+        </Toggle>
+      </TooltipTrigger>
+      <TooltipContent>{ms === undefined ? 'Loading the slow threshold…' : `Requests that took ${ms} ms or longer, slowest first. The threshold is the slow query setting${src.instance ? ' (the default on the instance)' : ' of this project'}.`}</TooltipContent>
+    </Tooltip>
+  )
 }
 
-/** The request log's own dimensions: duration, error code, request id (one grammar: ?ms=200..&error=not_found&requestId=…). */
+/** The request log's own dimensions: error code and request id (one grammar: ?error=not_found&requestId=…). The duration is in the Filter menu. */
 function MoreFilters() {
   const { params, set } = useFilters()
   const [open, setOpen] = useState(false)
-  const read = () => ({ ms: (params.get('ms') ?? '').replace(/^(\d+)\.\.$/, '$1'), error: params.get('error') ?? '', requestId: params.get('requestId') ?? '' })
+  const read = () => ({ error: params.get('error') ?? '', requestId: params.get('requestId') ?? '' })
   const [v, setV] = useState(read)
   useEffect(() => { if (open) setV(read()) }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
-  const msBad = v.ms.trim() !== '' && msParam(v.ms) === null
   const apply = () => {
-    if (msBad) return
-    set({ ms: v.ms.trim() ? msParam(v.ms) : null, error: v.error.trim() || null, requestId: v.requestId.trim() || null })
+    set({ error: v.error.trim() || null, requestId: v.requestId.trim() || null })
     setOpen(false)
   }
-  const field = (k: 'ms' | 'error' | 'requestId', label: string, placeholder: string, o: { numeric?: boolean; hint?: string; invalid?: boolean } = {}) => (
+  const field = (k: 'error' | 'requestId', label: string, placeholder: string) => (
     <div className="grid gap-1">
       <Label htmlFor={`rf-${k}`} className="text-xs">{label}</Label>
-      <Input id={`rf-${k}`} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} placeholder={placeholder} inputMode={o.numeric ? 'decimal' : undefined} className="h-8 font-mono text-xs"
-        aria-invalid={o.invalid || undefined} aria-describedby={o.hint ? `rf-${k}-hint` : undefined} />
-      {o.hint && <p id={`rf-${k}-hint`} className={cn('text-xs', o.invalid ? 'text-destructive' : 'text-muted-foreground')}>{o.hint}</p>}
+      <Input id={`rf-${k}`} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} placeholder={placeholder} className="h-8 font-mono text-xs" />
     </div>
   )
   return (
@@ -197,13 +214,12 @@ function MoreFilters() {
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[min(20rem,calc(100vw-2rem))]">
         <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); apply() }}>
-          {field('ms', 'Duration (ms)', '200', { numeric: true, invalid: msBad, hint: msBad ? 'A number (at least that many ms) or a range: 100..500, ..50' : '200 is at least 200 ms; 100..500 and ..50 are ranges.' })}
           {field('error', 'Error code', 'not_found')}
           {field('requestId', 'Request id', 'X-Request-Id')}
-          <p className="text-xs text-muted-foreground">Status, method, endpoint, source, client, origin, tag and who are in the Filter menu above.</p>
+          <p className="text-xs text-muted-foreground">Duration, status, method, endpoint, source, client, origin, tag and who are in the Filter menu above.</p>
           <div className="flex justify-end gap-2">
-            <Button type="button" size="sm" variant="ghost" onClick={() => setV({ ms: '', error: '', requestId: '' })}>Reset</Button>
-            <Button type="submit" size="sm" disabled={msBad}>Apply</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setV({ error: '', requestId: '' })}>Reset</Button>
+            <Button type="submit" size="sm">Apply</Button>
           </div>
         </form>
       </PopoverContent>
