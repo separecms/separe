@@ -95,7 +95,14 @@ export default function AssistantPanel({ status }: { status: AssistantStatus }) 
   useEffect(() => {
     if (state.open && state.draft !== undefined) { setInput(state.draft); assistantStore.set((s) => ({ ...s, draft: undefined })) }
   }, [state.open, state.draft])
-  useEffect(() => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight }, [turns])
+  // The latest message is in view on every new turn and whenever the chat is shown again (opened, restored from
+  // minimized, back from the conversation list): the sheet mounts its content anew, so the scroll position starts at the top.
+  const chatVisible = state.open && !state.minimized && view === 'chat'
+  useEffect(() => {
+    if (!chatVisible) return
+    const frame = requestAnimationFrame(() => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight })
+    return () => cancelAnimationFrame(frame)
+  }, [turns, chatVisible])
   useEffect(() => () => abort.current?.abort(), [])
 
   // Minimize keeps the chat (and a reply that is still streaming) in a floating button; Close hides that button too. Both
