@@ -711,7 +711,7 @@ For each one:
 - the full client address, its country, and the user agent (read as browser, system, device, or a bot's name and category);
 - the session it created, and whether the device or the country is new for the account.
 
-With the firewall module on, the log also records traffic: firewall decisions (also in monitor mode), probes of secret paths, `401` and `403` answers to anonymous clients, and bans. Turn this off under **Settings › Record traffic** to keep sign-ins only.
+With the firewall module on, the log also records traffic: firewall decisions (also in monitor mode), probes of secret paths, `401` and `403` answers to anonymous clients, and bans. To keep sign-ins only, turn off **Record traffic** under the **Settings** button of Live traffic.
 
 Repeats from one client within a minute are one event with a count, so a flood stays one row.
 

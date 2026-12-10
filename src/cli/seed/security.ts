@@ -28,6 +28,10 @@ export const DEMO_UNKNOWN_ACCOUNTS = ['admin@example.com', 'root@example.com', '
 
 interface Ev extends Partial<SecurityRow> { ago: number; kind: string; action: string }
 
+/** Traffic actions are built like the recorder builds them (src/security/log.ts observe); they are not activity-log actions. */
+const fwAction = (a: 'block' | 'rate_limit' | 'monitor') => `firewall.${a}`
+const denied = (status: number) => `denied.${status}`
+
 export function seedSecurityLog(app: App, people: { owner: { id: string; email: string }; team: { id: string; email: string; key: string }[] }): number {
   const log = securityLog(app)
   const now = Date.now()
@@ -48,7 +52,7 @@ export function seedSecurityLog(app: App, people: { owner: { id: string; email: 
   if (mira) {
     signIn(3 * H, mira, '198.51.100.31', 'AT', UA.safariPhone, { factor: 'totp', details: { remember: true } })
     failed(3 * H + 2 * M, mira, mira.email, 'two_factor', '198.51.100.31', 'AT', UA.safariPhone, { factor: 'totp' })
-    ev.push({ ago: 30 * H, kind: 'sign_in', action: 'auth.magic_link_failed', hit: 'warning', result: 'link_expired', method: 'magic_link', userId: mira.id, identifier: mira.email, ip: '198.51.100.31', country: 'AT', userAgent: UA.safariPhone })
+    ev.push({ ago: 30 * H, kind: 'sign_in', action: 'auth.login_failed', hit: 'warning', result: 'link_expired', method: 'magic_link', userId: mira.id, identifier: mira.email, ip: '198.51.100.31', country: 'AT', userAgent: UA.safariPhone })
     signIn(29 * H, mira, '198.51.100.31', 'AT', UA.safariPhone, { method: 'magic_link' })
   }
   if (leo) {
@@ -63,8 +67,8 @@ export function seedSecurityLog(app: App, people: { owner: { id: string; email: 
     failed(2 * H - 14 * M, sam, sam.email, 'password', DEMO_BANNED_IP, 'RU', UA.python, { count: 9 })
     ev.push({ ago: 2 * H - 15 * M, kind: 'sign_in', action: 'auth.login_failed', hit: 'warning', result: 'locked', method: 'password', userId: sam.id, identifier: sam.email, ip: DEMO_BANNED_IP, country: 'RU', userAgent: UA.python, details: { locked: true } })
   }
-  ev.push({ ago: 2 * H - 16 * M, kind: 'firewall', action: 'firewall.rate_limit', hit: 'blocked', httpMethod: 'POST', path: '/v1/auth/login', status: 429, rule: 'protect-sign-in/sign-in-rate', userAgent: UA.python, ip: DEMO_BANNED_IP, country: 'RU', count: 41, details: { ms: 0.4, group: 'auth', reason: 'rate limit: 20 per 60 s by ip' } })
-  ev.push({ ago: 50 * M, kind: 'firewall', action: 'firewall.block', hit: 'blocked', httpMethod: 'POST', path: '/v1/auth/login', status: 403, rule: 'auto-ban', userAgent: UA.python, ip: DEMO_BANNED_IP, country: 'RU', count: 12, details: { ms: 0.2, group: 'auth', reason: 'banned' } })
+  ev.push({ ago: 2 * H - 16 * M, kind: 'firewall', action: fwAction('rate_limit'), hit: 'blocked', httpMethod: 'POST', path: '/v1/auth/login', status: 429, rule: 'protect-sign-in/sign-in-rate', userAgent: UA.python, ip: DEMO_BANNED_IP, country: 'RU', count: 41, details: { ms: 0.4, group: 'auth', reason: 'rate limit: 20 per 60 s by ip' } })
+  ev.push({ ago: 50 * M, kind: 'firewall', action: fwAction('block'), hit: 'blocked', httpMethod: 'POST', path: '/v1/auth/login', status: 403, rule: 'auto-ban', userAgent: UA.python, ip: DEMO_BANNED_IP, country: 'RU', count: 12, details: { ms: 0.2, group: 'auth', reason: 'banned' } })
   // Unknown addresses that asked for sign-in links and password resets (no link or mail was sent).
   ev.push({ ago: 7 * H, kind: 'sign_in', action: 'auth.magic_link_requested', hit: 'warning', result: 'unknown_account', method: 'magic_link', identifier: 'ceo@example.com', ip: '192.0.2.77', country: 'US', userAgent: UA.chromeMac })
   ev.push({ ago: 20 * H, kind: 'sign_in', action: 'auth.password.reset_requested', hit: 'warning', result: 'unknown_account', method: 'password_reset', identifier: 'billing@example.com', ip: '192.0.2.77', country: 'US', userAgent: UA.chromeMac })
@@ -74,9 +78,9 @@ export function seedSecurityLog(app: App, people: { owner: { id: string; email: 
     ev.push({ ago: 4 * H - i * M, kind: 'probe', action: 'probe', hit: 'warning', httpMethod: 'GET', path: p, status: 404, userAgent: UA.scanner, ip: '192.0.2.150', country: 'SG', count: 1 + (i % 2), details: { ms: 0.8, group: 'other' } })
   }
   ev.push({ ago: 26 * H, kind: 'probe', action: 'probe', hit: 'warning', httpMethod: 'GET', path: '/.env', status: 404, userAgent: UA.curl, ip: '2001:db8:beef::9', country: 'BR', details: { ms: 0.6, group: 'other' } })
-  ev.push({ ago: 40 * M, kind: 'denied', action: 'denied.401', hit: 'warning', httpMethod: 'GET', path: '/v1/projects/:pid/members', status: 401, userAgent: UA.curl, ip: '192.0.2.150', country: 'SG', count: 4, details: { ms: 1.1, group: 'admin' } })
-  ev.push({ ago: 90 * M, kind: 'firewall', action: 'firewall.block', hit: 'blocked', httpMethod: 'GET', path: '/p/:pid/:ver/data/query/:dataset', status: 403, rule: 'ai-training/ai-training', userAgent: UA.gpt, ip: '198.51.100.200', country: 'US', count: 18, details: { ms: 0.3, group: 'query', dataset: 'production' } })
-  ev.push({ ago: 6 * H, kind: 'firewall', action: 'firewall.monitor', hit: 'warning', httpMethod: 'POST', path: '/v1/auth/login', status: 401, rule: 'protect-sign-in/sign-in-tools', userAgent: UA.curl, ip: '192.0.2.31', country: 'GB', details: { ms: 0.5, group: 'auth', reason: 'monitor: an HTTP tool on sign-in' } })
+  ev.push({ ago: 40 * M, kind: 'denied', action: denied(401), hit: 'warning', httpMethod: 'GET', path: '/v1/projects/:pid/members', status: 401, userAgent: UA.curl, ip: '192.0.2.150', country: 'SG', count: 4, details: { ms: 1.1, group: 'admin' } })
+  ev.push({ ago: 90 * M, kind: 'firewall', action: fwAction('block'), hit: 'blocked', httpMethod: 'GET', path: '/p/:pid/:ver/data/query/:dataset', status: 403, rule: 'ai-training/ai-training', userAgent: UA.gpt, ip: '198.51.100.200', country: 'US', count: 18, details: { ms: 0.3, group: 'query', dataset: 'production' } })
+  ev.push({ ago: 6 * H, kind: 'firewall', action: fwAction('monitor'), hit: 'warning', httpMethod: 'POST', path: '/v1/auth/login', status: 401, rule: 'protect-sign-in/sign-in-tools', userAgent: UA.curl, ip: '192.0.2.31', country: 'GB', details: { ms: 0.5, group: 'auth', reason: 'monitor: an HTTP tool on sign-in' } })
 
   const rows: SecurityRow[] = ev.map((e) => {
     const ts = new Date(now - e.ago).toISOString()
