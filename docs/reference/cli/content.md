@@ -1,16 +1,17 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # CLI: content, schema and types
 
-The commands a website or plugin repository runs against a project: media, search, TypeScript types, documents, any API route, the schema and plugins, routing and firewall snapshots, automations and UI dictionaries.
+The commands a website or plugin repository runs against a project: media, preview links, search, TypeScript types, documents, any API route, the schema and plugins, routing and firewall snapshots, automations and UI dictionaries.
 
 How to run the CLI, the flags every command shares, the targets and the overview of every command are on the [CLI reference](../cli.md).
 
 **On this page**
 
 - [media](#media)
+- [preview-links](#preview-links)
 - [embeds](#embeds)
 - [search](#search)
 - [typegen](#typegen)
@@ -69,6 +70,39 @@ Rules:
 - There is no dry run.
 
 Over HTTP each file is `POST /p/:projectId/v1/assets/images/:dataset` or `…/files/:dataset`.
+
+## preview-links
+
+Links that show a draft, or a whole content release, to someone without an account, on a read-only page of the server ([Preview links](../../guides/preview-links.md)). The `preview_links` module must be on.
+
+```bash
+npx separe preview-links create --document editing-in-two-passes --label "Jana, legal" --days 7
+npx separe preview-links create --release "$RELEASE_ID" --days 3 --json
+npx separe preview-links list --document editing-in-two-passes --status active,expiring
+npx separe preview-links extend "$LINK_ID" --days 14
+npx separe preview-links revoke "$LINK_ID" --dry-run
+npx separe preview-links revoke "$LINK_ID"
+```
+
+- **`create --document <id> | --release <id>`**: make a link and print it, its expiry and its id. Without `SEPARE_SECRET_KEY` on the server the link is shown once: copy it then.
+- **`list`**: the links you may manage, with their status, what they show, the label, the expiry and the opens. The link itself is printed when the server keeps it and you may copy it.
+- **`extend <id>`**: a new expiry, counted from now. An expired link works again, at the same address.
+- **`revoke <id> [<id> …]`**: turn links off for good, up to 200, all or none.
+
+Flags:
+
+- **`--label <text>`** (`create`, `extend`): for whom the link is. Only your team sees it.
+- **`--days <n>`** or **`--expires-at <ISO time>`** (`create`, `extend`): the expiry, within the project's longest expiry (30 days unless changed). Without either, `create` uses the project's default (7 days).
+- **`--document <id>`**, **`--release <id>`** (`list`): the links of one document or release.
+- **`--status <list>`** (`list`): `active`, `expiring`, `expired`, `revoked`, `suspended`, separated by commas.
+- **`--search <text>`** (`list`): by label, title or maker.
+- **`--dataset <name>`** (`create`, `list`): another dataset than `production`.
+- **`--dry-run`** (`revoke`): show the links it would revoke, and change nothing.
+- **`--json`**: the server's answer: `{ link, url, shownOnce }` for `create`, the list of links for `list`, the link for `extend`, `{ revoked, links }` for `revoke`.
+
+`$LINK_ID` is the `plk_…` id that `create` and `list` print. A release id is in the Studio's **Releases** screen, or `GET /v1/projects/:projectId/releases`.
+
+The token needs `preview:share`: the role editor, developer or admin. Without `--url` the command works on this machine's data directory as the instance admin. Over HTTP the same is `/v1/projects/:projectId/preview-links` ([HTTP API: preview links](../http-api/documents.md#preview-links)).
 
 ## embeds
 

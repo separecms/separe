@@ -15,6 +15,7 @@ import type { App } from '../server/context.ts'
 import { SepareError, notFound } from '../lib/errors.ts'
 import { pageInfo } from '../lib/paging.ts' // TES-539
 import { nowIso } from '../lib/ids.ts'
+import { utcMinute } from '../lib/time-zone.ts'
 import { Mutex } from '../lib/mutex.ts'
 import { VERSION } from '../version.ts'
 import { sealSecret, openSecret, secretKeyMaterial } from '../lib/secrets.ts'
@@ -754,7 +755,7 @@ export class ServerBackups {
     else if (!this.passphrase(s)) w.push({ code: 'passphrase_unreadable', message: 'The stored passphrase cannot be decrypted (was SEPARE_SECRET_KEY changed?)', hint: 'Set the passphrase again' })
     if (this.runs.failingStreak() > 0) w.push({ code: 'failing', message: `The last ${this.runs.failingStreak()} server backup(s) failed`, hint: 'Open History for the error' })
     const interval = INTERVAL_MS[s.frequency]
-    if (interval && lastOk && Date.now() - Date.parse(lastOk.startedAt) > 2 * interval + 36e5) w.push({ code: 'stale', message: `The last successful server backup is from ${lastOk.startedAt.slice(0, 16).replace('T', ' ')} UTC`, hint: 'Check the schedule and History' })
+    if (interval && lastOk && Date.now() - Date.parse(lastOk.startedAt) > 2 * interval + 36e5) w.push({ code: 'stale', message: `The last successful server backup is from ${utcMinute(lastOk.startedAt)}`, hint: 'Check the schedule and History' })
     if (!lastOk) w.push({ code: 'never', message: 'No server backup yet', hint: 'Press Back up now' })
     else if (lastOk.verifyStatus === 'failed') w.push({ code: 'verify_failed', message: 'The latest archive failed verification', hint: 'Make a new backup and verify it' })
     if (s.localEnabled && !s.targets.some((t) => t.enabled)) w.push({ code: 'same_disk', message: 'Archives are only on the server disk: a lost server or disk loses them too', hint: 'Add a target off this server: S3, SFTP (e.g. a Hetzner Storage Box), FTP or rclone' })

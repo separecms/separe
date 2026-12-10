@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-10
 ---
 
 # Install script
@@ -99,7 +99,7 @@ On this computer the script:
 - never asks for root, and refuses to run under `sudo`: the files would then belong to root;
 - installs nothing: no Docker, no Caddy, no swap, no firewall rule;
 - publishes Separe on `127.0.0.1` only, so other machines on your network do not reach it;
-- writes the line `# separe-install: local` into `.env`, with `SEPARE_HOST_PORT`, `SEPARE_INSTALLER=local` (Server admin › Updates then shows this install's upgrade command) and an empty `SEPARE_TRUSTED_PROXIES` (nothing sits in front of Separe);
+- writes the line `# separe-install: local` into `.env`, with `SEPARE_HOST_PORT`, `SEPARE_INSTALLER=local` and `SEPARE_INSTALL_DIR` (Server admin › Updates then shows this install's upgrade command, in its folder) and an empty `SEPARE_TRUSTED_PROXIES` (nothing sits in front of Separe);
 - stores the site address `http://localhost:<port>`;
 - keeps its log, result, lock and backups in `~/.local/state/separe/` (or `$XDG_STATE_HOME/separe/`).
 
@@ -564,6 +564,7 @@ These are the steps on a server. On your computer it skips the swap, Docker, the
    - `COMPOSE_PROFILES=tls`, so every `docker compose` command includes Caddy;
    - `SEPARE_TRUSTED_PROXIES=private`, so Caddy's forwarded client address, host and protocol count, and nobody else's ([Trusted proxies](security.md#trusted-proxies));
    - `SEPARE_SERVER_IPS`, the server's addresses for the site address checks;
+   - `SEPARE_INSTALL_DIR`, the install folder, so Server admin › Updates shows the upgrade command in it ([Upgrade](#upgrade));
    - without a domain, `SEPARE_IP_CERTIFICATE`: Caddy gets an IP certificate for it. With a public IPv6 address on Linux, both addresses and `COMPOSE_FILE` with `docker-compose.host-tls.yml` ([IPv6](#ipv6));
    - `SEPARE_ACME_EMAIL` from `--email`, and `SEPARE_ACME_CA` with `--staging`;
    - with `--with storage`, also the Postgres and S3 passwords and URLs ([Storage: Docker Compose with Postgres and S3](storage.md#docker-compose-with-postgres-and-s3));
@@ -571,7 +572,7 @@ These are the steps on a server. On your computer it skips the swap, Docker, the
 
    With `--behind-proxy`: no `tls` profile and no certificate settings, but the line `# separe-install: behind-proxy` and `SEPARE_HOST_PORT`.
 
-   It writes no `SEPARE_PUBLIC_URL`. An existing `.env` is never changed: the Compose file sets `SEPARE_TRUSTED_PROXIES=private` when `.env` does not.
+   It writes no `SEPARE_PUBLIC_URL`. An existing `.env` is kept as it is, except for `SEPARE_INSTALL_DIR`: an upgrade adds it when it is missing, and corrects it when the folder changed. The Compose file sets `SEPARE_TRUSTED_PROXIES=private` when `.env` does not.
 9. **Builds the image** with `docker compose build --pull separe`. On an upgrade the running version keeps serving during the build. A build that runs longer than `--build-timeout` (30 minutes) is stopped and the run fails.
 10. **Backs up,** on an upgrade to another version. See [Upgrade](#upgrade).
 11. **Stores the site address** in the database, on a new install: the domain, or `https://<server-ip>`. The Studio can change it later.
@@ -615,7 +616,7 @@ curl -fsSL https://separe.dev/install.sh | bash
 
 On an upgrade the script:
 
-- keeps `.env` and `docker-compose.override.yml`, and replaces everything else in `/opt/separe` with the new release;
+- keeps `.env` and `docker-compose.override.yml`, and replaces everything else in `/opt/separe` with the new release. It adds `SEPARE_INSTALL_DIR` to `.env` when it is missing, and corrects it when the install moved;
 - tags the running image `separe:previous` (`<image>:previous` with another `SEPARE_IMAGE`);
 - builds the new image while the old version still serves;
 - backs up the databases with a server backup archive while the old version still serves (`separe-server backup server create --upgrade`, **Before upgrade** in Server admin › Backups and in `backup server list`). It is on the [server backup](server-backups.md) targets, encrypted when encryption is on, and in the data volume: in `/data/backups/server/`, or in `/data/backups/upgrade/` when the Server disk target is off. Postgres is included. Media are not copied: an upgrade does not change them;
@@ -637,7 +638,7 @@ To change the domain, use the Studio (**Server admin › Site address**), not th
 
 Keep your own changes to the Compose setup in `docker-compose.override.yml`. Compose reads it on top of `docker-compose.yml`, and the script keeps it. With `COMPOSE_FILE` in `.env` ([IPv6](#ipv6)), add the override file to that list: Compose then reads only the files it names.
 
-The manual steps in [Deployment: Upgrading and rolling back](deployment.md#upgrading-and-rolling-back) work as well, because `/opt/separe` is a git checkout of the release tag. They skip the script's backup. **Server admin › Updates** (`GET /v1/instance/updates`) recognizes an install by the script by `SEPARE_SERVER_IPS` in `.env` on a server and `SEPARE_INSTALLER=local` on a computer, and says so in `install.installer` (`server` or `local`). When a newer release exists, it shows the script's command in `install.steps`; while Separe is up to date, the list is empty. `install.dir` is empty in Docker: the container does not know the folder on the host, so the steps say `cd <your install folder>`: `/opt/separe` on a server and `~/separe` on a computer, unless you chose another with `--dir`.
+The manual steps in [Deployment: Upgrading and rolling back](deployment.md#upgrading-and-rolling-back) work as well, because `/opt/separe` is a git checkout of the release tag. They skip the script's backup. **Server admin › Updates** (`GET /v1/instance/updates`) recognizes an install by the script by `SEPARE_SERVER_IPS` in `.env` on a server and `SEPARE_INSTALLER=local` on a computer, and says so in `install.installer` (`server` or `local`). When a newer release exists, it shows the script's command in `install.steps`; while Separe is up to date, the list is empty. The container does not see the folders of the host, so the script writes the install folder into `.env` as `SEPARE_INSTALL_DIR`. `install.dir` and the steps then name it. An install whose `.env` lacks the variable shows `cd <your install folder>` (`/opt/separe` on a server, `~/separe` on a computer, unless you chose another with `--dir`) until the next upgrade by the script adds it. A folder with a `'` or a line break is not written.
 
 ## Roll back an upgrade
 

@@ -23,6 +23,8 @@ const METHOD: Record<InstanceUpdates['install']['method'], string> = {
   docker: 'Docker: keep the running image, back up the volume, rebuild from the release tag',
   unknown: 'Back up the database, install the new version, restart',
 }
+/** TES-750: an install by the install script upgrades by running the script again. */
+const INSTALLER = 'Install script: run it again. It backs up the data first and keeps the previous image for a rollback'
 
 function SecurityFlag({ security }: { security?: boolean | number }) {
   return security ? <Badge variant="destructive" className="gap-1" data-testid="flag-security"><ShieldAlert />Security fixes</Badge> : null
@@ -99,9 +101,14 @@ export function UpdatesPanel() {
                     {r.notes === 'unavailable' && <p>The release notes could not be read here; open them on GitHub.</p>}
                   </AlertDescription>
                 </Alert>
-                <SectionCard title="How to upgrade" description={METHOD[r.install.method]}>
+                <SectionCard title="How to upgrade" description={r.install.installer ? INSTALLER : METHOD[r.install.method]}>
                   <div className="space-y-3">
-                    <CodeBlock lang="bash" code={r.install.steps.join('\n')} label={`On the server${r.install.dir ? ` (${r.install.dir})` : ''}`} />
+                    <CodeBlock lang="bash" code={r.install.steps.join('\n')} label={`${r.install.installer === 'local' ? 'On this computer' : 'On the server'}${r.install.dir ? ` (${r.install.dir})` : ''}`} />
+                    {r.install.installer && !r.install.dir && (
+                      <p className="text-sm text-muted-foreground" data-testid="updates-install-folder">
+                        Replace <code className="font-mono text-xs">&lt;your install folder&gt;</code> with the folder of this install: <code className="font-mono text-xs break-all">{r.install.installer === 'local' ? '~/separe' : '/opt/separe'}</code> unless <code className="font-mono text-xs">--dir</code> chose another. The next upgrade by the install script writes it into <code className="font-mono text-xs">.env</code> as <code className="font-mono text-xs">SEPARE_INSTALL_DIR</code>, and this page then shows it.
+                      </p>
+                    )}
                     <p className="text-sm text-muted-foreground">
                       The Studio does not upgrade the server: a web process must not be able to rewrite its own code. Run the steps on the host.{' '}
                       <Link to="/help/self-hosting/deployment#upgrading" className="underline underline-offset-2 hover:text-foreground">Upgrading guide</Link>

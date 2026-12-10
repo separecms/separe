@@ -8,12 +8,17 @@
 // their extension, --kind to choose), printing the asset ids to reference. docs/reference/cli/content.md#media
 import { readFileSync } from 'node:fs'
 import { basename, extname, resolve } from 'node:path'
-import { parseArgs, str } from './args.ts'
+import { parseArgs, refuseFlags, str } from './args.ts'
 import type { App } from '../../src/server/context.ts'
 import { CliError, printError } from './tty.ts'
 import { apiTarget, loadSiteConfig, type CliApi } from './remote.ts'
 
 export const MEDIA_SUBCOMMANDS = ['warm', 'upload']
+/** The flags of one subcommand only (refuseFlags). */
+const MEDIA_FLAGS: Record<string, string[]> = {
+  alt: ['upload'], title: ['upload'], folder: ['upload'], kind: ['upload'],
+  document: ['warm'], assets: ['warm'], all: ['warm'], 'dry-run': ['warm'], wait: ['warm'],
+}
 
 const HELP = `Media
 
@@ -65,7 +70,7 @@ export async function mediaCli(argv: string[], print: (line: string) => void = (
   if (sub === 'upload') return upload(files, v, print, deps)
   let api: CliApi | undefined
   try {
-    for (const flag of ['alt', 'title', 'folder', 'kind'] as const) if (v[flag] !== undefined) throw new CliError(`separe media warm does not take --${flag}`, { code: 'bad_flag', hint: `--${flag} is for separe media upload` })
+    refuseFlags(v, 'media', sub, MEDIA_FLAGS)
     const picked = [str(v.document) ? 'document' : '', str(v.assets) ? 'assets' : '', v.all ? 'all' : ''].filter(Boolean)
     if (picked.length !== 1) throw new CliError('Say which images to warm: --document <id>, --assets <id,id,…> or --all', { code: 'bad_request', hint: 'separe media warm --all --dry-run counts the sizes of every published image of the dataset' })
     const dataset = encodeURIComponent(str(v.dataset) ?? process.env.SEPARE_DATASET ?? 'production')
@@ -115,9 +120,7 @@ async function upload(files: string[], v: Record<string, unknown>, print: (line:
   let api: CliApi | undefined
   const error = deps.error ? { print: deps.error } : {}
   try {
-    for (const flag of ['document', 'assets', 'all', 'dry-run', 'wait'] as const) {
-      if (v[flag] !== undefined) throw new CliError(`separe media upload does not take --${flag}`, { code: 'bad_flag', hint: flag === 'dry-run' ? 'An upload has no dry run: the same bytes uploaded twice give one asset' : `--${flag} is for separe media warm` })
-    }
+    refuseFlags(v, 'media', 'upload', MEDIA_FLAGS, { 'dry-run': 'An upload has no dry run: the same bytes uploaded twice give one asset' })
     if (!files.length) throw new CliError('Usage: separe media upload <file> [<file> …]', { code: 'bad_request', hint: 'Pass the files to upload, e.g. separe media upload hero.jpg brochure.pdf --alt "…"' })
     const kind = str(v.kind)
     if (kind && kind !== 'image' && kind !== 'file') throw new CliError(`--kind ${kind}: expected image or file`, { code: 'bad_flag', hint: 'Without --kind, images go by their extension (jpg, png, webp, avif, gif, svg) and the rest as files' })

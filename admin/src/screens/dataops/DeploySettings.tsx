@@ -65,10 +65,10 @@ function PromoteCard() {
       <h2 id="promote-h" className="sr-only">Promote dataset</h2>
       <SettingRow label="Promote dataset" description="Copies published documents and assets. Drafts in the target stay untouched unless you mirror everything.">
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <Select value={from} onValueChange={(v) => { setFrom(v); reset() }}><SelectTrigger className="w-40" aria-label="From dataset"><SelectValue /></SelectTrigger><SelectContent>{names.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select>
-            <ArrowRight className="size-4 text-muted-foreground" aria-hidden />
-            <Select value={to} onValueChange={(v) => { setTo(v); reset() }}><SelectTrigger className="w-40" aria-label="To dataset"><SelectValue /></SelectTrigger><SelectContent>{names.filter((n) => n !== from).map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select>
+          <div className="flex items-center gap-2">
+            <Select value={from} onValueChange={(v) => { setFrom(v); reset() }}><SelectTrigger className="min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label="From dataset"><SelectValue /></SelectTrigger><SelectContent>{names.map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select>
+            <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <Select value={to} onValueChange={(v) => { setTo(v); reset() }}><SelectTrigger className="min-w-0 flex-1 sm:w-40 sm:flex-none" aria-label="To dataset"><SelectValue /></SelectTrigger><SelectContent>{names.filter((n) => n !== from).map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select>
           </div>
           <div className="flex flex-wrap gap-6">
             <label className="flex items-center gap-2 text-sm"><Switch checked={deleteMissing} onCheckedChange={(v) => { setDeleteMissing(v); reset() }} />Remove published documents missing in {from}</label>

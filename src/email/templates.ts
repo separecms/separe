@@ -13,6 +13,7 @@
 //     at 320 px, links are http(s) or mailto only; the templates are English, left to right (no RTL variant)
 import type { EmailMessage } from './mailer.ts'
 import { escapeHtml } from '../lib/text.ts'
+import { utcMinute } from '../lib/time-zone.ts'
 
 /** WS-N: project branding for the built-in layout (src/email/settings.ts `branding`). */
 export interface Brand { name?: string | null; logoUrl?: string | null; accentColor?: string | null; footer?: string | null }
@@ -494,7 +495,7 @@ export function agentCallWaitingEmail(o: { to: string; organization: string | nu
     preheader: `“${o.tool}” waits for your decision.`,
     heading: 'An agent waits for your approval',
     paragraphs: [`${o.agent} asked to run “${o.tool}” in ${where}. Its connection asks a person before changes like this, so nothing has happened yet.`,
-      `Decide by ${utc(o.expiresAt)}. After that the request expires and the agent has to ask again.`],
+      `Decide by ${utcMinute(o.expiresAt)}. After that the request expires and the agent has to ask again.`],
     button: o.project ? { label: 'Open Tasks', url: o.url } : { label: 'Open Approvals', url: o.url },
     footer: o.project ? `You receive this because you may decide this request in ${o.project}.` : o.organization ? `You receive this because you administer ${o.organization}.` : 'You receive this because you administer this server.',
     ...(o.manage ? { manage: manageOf(o.manage, 'Turn off approval emails') } : {}),
@@ -612,7 +613,6 @@ export function quotaNearEmail(o: { to: string; organization: string; quota: str
 // ------------------------------------------------------------------------------------------------ TES-530 (0.77)
 
 /** A whole date and time in UTC, for deadlines and certificates ("2026-11-24 10:00 UTC"). */
-const utc = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
 
 /**
  * TES-530: the daily digest: the day's notifications of the kinds a person put into it, grouped as items (each with its
@@ -642,9 +642,9 @@ export function digestEmail(o: { to: string; server: string; /** shown as it is:
 export function webhookFailingEmail(o: { to: string; project: string; webhook: string; dataset: string; since: string; failures: number; lastStatus: number | null; disabled: boolean; url: string; brand?: Brand; manage?: Manage; details?: EmailDetail[] }): EmailMessage {
   return render(o.to, subjectOf(`Webhook failing for a day · ${o.project}`), 'webhooks.failing', {
     details: o.details,
-    preheader: `“${o.webhook}” has failed since ${utc(o.since)}.`,
+    preheader: `“${o.webhook}” has failed since ${utcMinute(o.since)}.`,
     heading: `“${o.webhook}” keeps failing`,
-    paragraphs: [`The webhook “${o.webhook}” of ${o.project} (dataset ${o.dataset}) has failed since ${utc(o.since)}: ${o.failures} attempt${o.failures === 1 ? '' : 's'} in a row${o.lastStatus ? `, the last one answered HTTP ${o.lastStatus}` : ''}.`,
+    paragraphs: [`The webhook “${o.webhook}” of ${o.project} (dataset ${o.dataset}) has failed since ${utcMinute(o.since)}: ${o.failures} attempt${o.failures === 1 ? '' : 's'} in a row${o.lastStatus ? `, the last one answered HTTP ${o.lastStatus}` : ''}.`,
       o.disabled ? 'Separe turned it off after 50 failures: its deliveries wait until someone fixes the receiver and switches it on again.' : 'Deliveries are retried for a while, then given up. The delivery log shows each attempt and its answer.',
       'Nothing more is sent about it until a delivery works again.'],
     button: { label: 'Open the deliveries', url: o.url },
@@ -658,10 +658,10 @@ export function webhookFailingEmail(o: { to: string; project: string; webhook: s
 export function approvalReminderEmail(o: { to: string; project: string; automation: string; title: string | null; dueAt: string; url: string; brand?: Brand; manage?: Manage; details?: EmailDetail[] }): EmailMessage {
   return render(o.to, subjectOf(`Approval due tomorrow: ${o.automation.slice(0, 80)} · ${o.project}`), 'tasks.approval.reminder', {
     details: o.details,
-    preheader: `“${o.automation}” times out at ${utc(o.dueAt)}.`,
+    preheader: `“${o.automation}” times out at ${utcMinute(o.dueAt)}.`,
     heading: 'An approval times out tomorrow',
     paragraphs: [o.title ? `The automation “${o.automation}” in ${o.project} still waits for a decision: ${o.title}` : `The automation “${o.automation}” in ${o.project} still waits for a decision. Open Tasks to see what it is about.`,
-      `Decide by ${utc(o.dueAt)}. After that the automation goes on as it was set up to. This is the only reminder.`],
+      `Decide by ${utcMinute(o.dueAt)}. After that the automation goes on as it was set up to. This is the only reminder.`],
     button: { label: 'Open Tasks', url: o.url },
     footer: `You receive this because the approval step names you or your role in ${o.project}, or nobody else may decide it.`,
     ...(o.manage ? { manage: manageOf(o.manage, 'Turn off approval emails') } : {}),
@@ -690,11 +690,11 @@ export function certificateExpiringEmail(o: { to: string; host: string; validTo:
   const when = o.days <= 0 ? 'has expired' : `expires in ${o.days} day${o.days === 1 ? '' : 's'}`
   return render(o.to, subjectOf(`Certificate ${when} · ${o.host}`), 'server.certificate', {
     details: o.details,
-    preheader: `The certificate of ${o.host} ${when} (${utc(o.validTo)}).`,
+    preheader: `The certificate of ${o.host} ${when} (${utcMinute(o.validTo)}).`,
     heading: `The certificate ${when}`,
-    paragraphs: [`The TLS certificate of ${o.host} ${o.days <= 0 ? 'expired' : 'is valid until'} ${utc(o.validTo)}. Caddy renews it about 30 days before it expires, so renewing has failed.`,
+    paragraphs: [`The TLS certificate of ${o.host} ${o.days <= 0 ? 'expired' : 'is valid until'} ${utcMinute(o.validTo)}. Caddy renews it about 30 days before it expires, so renewing has failed.`,
       'Check that the site address still points at this server and that ports 80 and 443 are open, then look at the Caddy logs (docker compose logs caddy). Browsers refuse the site once the certificate has expired.'],
-    rows: [{ label: 'Host', value: o.host }, { label: 'Valid until', value: utc(o.validTo) }],
+    rows: [{ label: 'Host', value: o.host }, { label: 'Valid until', value: utcMinute(o.validTo) }],
     button: { label: 'Open Server admin › Site address', url: o.url },
     footer: 'You receive this because you are an instance admin. It is sent once until the certificate is renewed.',
     ...(o.manage ? { manage: manageOf(o.manage, 'Turn off server alerts') } : {}),

@@ -70,6 +70,7 @@ export async function runClient(argv: string[]): Promise<number> {
     case 'documents': return (await import('./documents.ts')).documentsCli(rest)
     case 'cors': return (await import('./cors.ts')).corsCli(rest)
     case 'media': return (await import('./media.ts')).mediaCli(rest) // TES-707
+    case 'preview-links': return (await import('./preview-links.ts')).previewLinksCli(rest) // TES-561
     case 'project': return (await import('./project.ts')).projectCli(rest) // TES-535
     case 'firewall': return (await import('./firewall.ts')).firewallCli(rest)
     case 'doctor': return (await import('./doctor-remote.ts')).remoteDoctorCli(rest)
