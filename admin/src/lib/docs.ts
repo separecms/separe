@@ -22,6 +22,12 @@ export const useDocSearch = (q: string) => useQuery({
   queryFn: () => api<{ results: DocHit[] }>(`/v1/docs/search?q=${encodeURIComponent(q)}`).then((r) => r.results),
 })
 
+/** A docs reference from the server ("docs/self-hosting/email.md#dns") as its page in Help ("/help/self-hosting/email#dns"). */
+export function helpHref(ref: string): string {
+  const [file, anchor] = ref.replace(/^docs\//, '').split('#')
+  return `/help/${docSlug(file)}${anchor ? `#${anchor}` : ''}`
+}
+
 /** "guides/studio.md" → "guides/studio"; "../CHANGELOG.md" → "project/changelog"; "README.md" → "". */
 export function docSlug(path: string): string {
   if (path === 'README.md') return ''

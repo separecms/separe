@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # Error codes: general, content and delivery
@@ -81,7 +81,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 403 | `forbidden` | Missing permission; `details.required` names it (`content:publish`, `admin`, `owner`, `instance:admin`, `dataset:<name>`). Also a create with the id of a document the credential cannot read ("This credential may not write document <id>"), and a caller outside a public project on its delivery API ([Projects a caller cannot see](../../../self-hosting/security.md#projects-a-caller-cannot-see)). |
 | 403 | `csrf` | Cookie-authenticated write without a valid `X-CSRF-Token`. |
 | 403 | `cors` | Browser origin not in the project's CORS list, or a wildcard origin used with a token. |
-| 403 | `invalid_setup_token` | Wrong setup token. |
+| 403 | `invalid_setup_token` | Wrong setup token. The hint says where this server's token is. |
 | 403 | `cross_origin` | Sign-in, setup, invitation, reset or email-confirmation `POST` from another origin. |
 | 403 | `host_not_allowed` | `Host` header not allowed by `SEPARE_ALLOWED_HOSTS`. |
 | 403 | `instance_admin_required` | Backup targets that reach the server (`local`, `rclone`, `env:` references) set by a project admin; changing your own email address (`POST /v1/auth/email`) without being an instance admin. |
@@ -187,6 +187,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 502 | `embed_failed`, `geocode_failed` | oEmbed / geocoding upstream failure (timeout, bad response). |
 | 503 | `geocode_disabled` | Address search is off on this server (Server admin › Address search). |
 | 422 | `invalid_geocode_settings` | `PATCH /v1/instance/geocode` with a value that is not a setting: an unknown key, `enabled` that is not true or false, a `url` that is not a plain http(s) URL. `details.field` names it. |
+| 422 | `invalid_search_engine_settings` | `PATCH /v1/instance/search-engines` with an unknown key, or `hideMedia` that is not true or false. `details.field` names it. |
 | 403 | `type_not_allowed` | A write to a type outside `types.write`, or a token or role granting types beyond your own scope. |
 | 422, 502, 503 | `agent_*` | AI action failures: see [Agents, AI actions and MCP](ai-and-mcp.md#agents-ai-actions-and-mcp). |
 | 429 | `rate_limited` | Too many failed logins (per client and email, per email, or per network across accounts: `details.scope: "network"`), a token over its rate limit, or too many embed / geocode requests (with `Retry-After`). |

@@ -37,6 +37,9 @@ COPY src/schema/types.ts /app/src/schema/types.ts
 COPY src/forms/types.ts /app/src/forms/types.ts
 COPY src/editor/expand.ts /app/src/editor/expand.ts
 COPY src/schema/type-editor.ts /app/src/schema/type-editor.ts
+# TES-758: the type builder counts its changes with the save review's comparison.
+COPY src/schema/diff-type.ts /app/src/schema/diff-type.ts
+COPY src/schema/pagebuilder.ts /app/src/schema/pagebuilder.ts
 COPY src/content/pt-diff.ts /app/src/content/pt-diff.ts
 COPY src/schema/code.ts /app/src/schema/code.ts
 COPY src/lib/json.ts /app/src/lib/json.ts

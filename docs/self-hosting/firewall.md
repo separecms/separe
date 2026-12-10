@@ -114,6 +114,12 @@ Presets are curated rule sets that you switch on as a whole. The user-agent list
 - **`strict-anonymous-queries`** (instance, project): rate limits anonymous GROQ queries to 120 per minute, and other anonymous delivery reads to 600 per minute, per IP.
 - **`protect-forms`** (instance, project): limits anonymous form submissions to 10 per minute per IP, and refuses them without a user agent. On the website: POST requests to 20 per minute per IP.
 - **`protect-sign-in`** (instance): limits sign-in, setup and password-reset posts to 20 per minute per IP, on top of the per-account login throttle. It refuses them from HTTP tools, or without a user agent.
+- **`secret-file-probes`** (instance): blocks anonymous requests for secret files and for scripts Separe never serves, and bans an address after 3 of them in 5 minutes, for an hour. In [monitor mode](#modes) it only logs, and the event says it would ban. The paths:
+  - secret files and folders: `.env`, `.git/`, `.svn/`, `.hg/`, `.aws/`, `.ssh/`, `.DS_Store`, `.htaccess`, `.htpasswd`, also one folder deep (`/backup/.env`);
+  - scripts of other servers: `*.php`, `*.asp`, `*.aspx`, `*.jsp`, `*.cgi`, `/cgi-bin/`, `phpinfo`, `/vendor/phpunit/`;
+  - admin paths of other blog software: `/wp-admin`, `/wp-content/`, `/wp-includes/`.
+
+  It checks only addresses outside the API and the media, so a document or file with such a name is never blocked. [Analytics](analytics.md#where-requests-come-from) tags the same paths as the `scanner` source.
 
 Fetches that an assistant or agent makes because a person asked (ChatGPT-User, Claude-User, Perplexity-User, Google-Agent, …) are in no preset. The `ai-assistants` list is there for your own rules.
 
@@ -182,6 +188,7 @@ The fields:
   - `ip`: per address. IPv6 is counted per /64;
   - `principal`: per token or user. CMS only;
   - `global`: all matching requests together.
+- **`ban`** (`block` on the `cms` layer only): ban an address that this rule blocks `hits` times within `windowSeconds`, for `banSeconds`. For example `{ "hits": 3, "windowSeconds": 300, "banSeconds": 3600 }`. Limits: `hits` 1–10,000, `windowSeconds` 5–86,400, `banSeconds` 30 seconds to 30 days. Like [auto-ban](#auto-ban-and-bans), it counts and bans anonymous requests only. In monitor mode the event says it would ban.
 
 ### Conditions
 
@@ -266,6 +273,7 @@ Auto-ban works like fail2ban. An address that collects `threshold` counted respo
 - **IPv6** addresses are banned per /64.
 - **Storage.** Bans live in memory, with their expiry. `persist: true` also stores auto-bans in the database, written in the background, never on the request path. Manual bans are always stored. Expired bans are deleted from the database every hour, also while the module is off.
 - **The answer.** Banned requests get `403 firewall_banned`, with `Retry-After`.
+- **Rule bans.** Auto-ban counts responses. A block rule with [`ban`](#rules) counts its own matches, for paths no real client asks for: the `secret-file-probes` preset uses it. Its bans show under **Bans** with the rule id.
 
 Ban or unban by hand:
 
@@ -282,7 +290,7 @@ To block a client you found in the logs, use **Block…** in [Live traffic](#liv
 It lists the security traffic of the [security log](security.md#sign-ins-and-live-traffic):
 
 - **Firewall decisions:** blocks, rate limits and the rules a monitor-mode firewall would have applied.
-- **Probes:** requests for secret paths that scanners try on every server (`/.env`, `/.git/config`, `/backup.sql`, `/phpinfo.php` and about forty more). Separe never serves them, so every such request is a probe.
+- **Probes:** requests for secret files and scripts that scanners try on every server (`/.env`, `/.git/config`, `/backup.sql`, `*.php`, …). Separe never serves them, so every such request is a probe. The list is the one of the [Secret-file probes](#presets) preset, which also blocks and bans them; Live traffic records probes with or without it.
 - **Refused requests:** `401` and `403` answers to anonymous clients.
 - **Bans:** an address banned or unbanned, by hand or by auto-ban.
 - **Sign-ins:** every attempt, the same events as Sign-ins.

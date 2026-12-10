@@ -6,13 +6,15 @@
 //   client   `X-Separe-Client: <name>/<version>`, else the MCP clientInfo of the credential, else the User-Agent family;
 //            normalized to "<name>/<major>"
 //   origin   the Origin header, else the Referer's origin (scheme, host and port only)
-//   source   studio | website | server | mcp | cli | plugin | other
+//   source   studio | website | server | mcp | cli | plugin | scanner | other
+//            TES-764: scanner = a probe for a secret file or script (src/firewall/classify.ts isProbePath), or an
+//            anonymous request without Origin and without a Separe client for an address Separe never serves
 //   types    document types the request read or wrote (at most 5): the `_type` comparisons of a GROQ filter, and the
 //            `_type` of documents read by id or written
 import { SepareError } from '../lib/errors.ts'
 import { parse, type Node } from '../query/parser.ts'
 
-export const SOURCES = ['studio', 'website', 'server', 'mcp', 'cli', 'plugin', 'other'] as const
+export const SOURCES = ['studio', 'website', 'server', 'mcp', 'cli', 'plugin', 'scanner', 'other'] as const
 export type Source = typeof SOURCES[number]
 
 /** Sanity's request tag rule. */
@@ -106,15 +108,23 @@ export function originOf(origin: string | null | undefined, referer: string | nu
 const BROWSERS = new Set(['chrome', 'safari', 'firefox', 'edge', 'opera'])
 
 /**
- * The source of a request. `selfOrigin` means the origin is the CMS's own (where the Studio runs); `studioReferer`
+ * The source of a request. TES-764: probes for secret files and scripts, and anonymous requests for addresses Separe
+ * never serves (outside the API, the media and the Studio) without an Origin and without a Separe client, are
+ * `scanner`. `selfOrigin` means the origin is the CMS's own (where the Studio runs); `studioReferer`
  * that there was no Origin and the Referer is a Studio page (`/admin/…` on the CMS's own origin); `internal` marks
  * in-process dispatches by plugins and automations. Requests that cannot send `X-Separe-Client` (an EventSource, a
  * browser's simple request) still count as the Studio when they carry a `studio.*` tag from the CMS's own origin.
  */
-export function sourceOf(o: { path: string; client: string | null; origin: string | null; selfOrigin: boolean; internal: boolean; ua: string | null; tag?: string | null; studioReferer?: boolean }): Source {
+export function sourceOf(o: { path: string; client: string | null; origin: string | null; selfOrigin: boolean; internal: boolean; ua: string | null; tag?: string | null; studioReferer?: boolean
+  /**
+   * TES-764: the path is a probe (isProbePath); the caller is anonymous; `stray`: no route matched a path outside the
+   * API, the media and the Studio (a 404 of an address Separe never serves; isStrayPath).
+   */
+  probe?: boolean; anonymous?: boolean; stray?: boolean }): Source {
   if (o.internal) return 'plugin'
   if (o.path === '/mcp') return 'mcp'
   const name = clientName(o.client)
+  if (o.probe || (o.anonymous && o.stray && !o.origin && !name?.startsWith('separe-'))) return 'scanner'
   if (name === 'separe-studio') return 'studio'
   if (name === 'separe-cli') return 'cli'
   if (name === 'separe-plugin') return 'plugin'

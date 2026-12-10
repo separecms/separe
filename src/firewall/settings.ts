@@ -128,5 +128,6 @@ function normalizeRule(r: FirewallRule): FirewallRule {
   if (r.enabled === false) out.enabled = false
   if (r.layer && r.layer !== 'cms') out.layer = r.layer
   if (r.rateLimit) out.rateLimit = { requests: r.rateLimit.requests, windowSeconds: r.rateLimit.windowSeconds, by: r.rateLimit.by ?? 'ip' }
+  if (r.ban) out.ban = { hits: r.ban.hits, windowSeconds: r.ban.windowSeconds, banSeconds: r.ban.banSeconds } // TES-764
   return out
 }

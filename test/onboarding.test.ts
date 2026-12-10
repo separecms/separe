@@ -14,6 +14,8 @@ import { assessSecret, passwordScore, generateSetupToken, generateSecretKey, isL
 import { loadEnvFile, writeSecretFile, ensureGitignore, renderEnv, quoteEnv } from '../src/setup/env-file.ts'
 import { runDoctor, postgresBasics, collationAdvice, looksLikePooler, s3Target, PG_MIN_VERSION_NUM } from '../src/setup/doctor.ts'
 import { firstRunSetupToken } from '../src/main.ts'
+import { setupTokenWhere } from '../src/setup/wizard.ts'
+import { undeliveredText } from '../src/email/status.ts'
 import { configFromJson, validateConfig, parseS3Url, initCli } from '../src/cli/init.ts'
 import { dockerCompose, systemdUnit, caddyfile, nginxConf, deployFiles } from '../src/setup/deploy-files.ts'
 import { structureService } from '../src/structure/service.ts'
@@ -575,6 +577,12 @@ describe('instance doctor route, MCP tools, setup and the checklist', () => {
     const status = await call('GET', '/v1/auth/status', { anon: true })
     assert.equal(status.json.needsSetup, true)
     assert.equal(status.json.setup.tokenSource, 'log')
+    assert.ok(typeof status.json.setup.hint === 'string' && !status.json.setup.hint.includes('.env'), 'TES-758: a generated token is in the output, not in a .env file')
+    // TES-758: a wrong token says where the right one is, the same words as the wizard.
+    const wrong = await call('POST', '/v1/auth/setup/check', { anon: true, body: { setupToken: 'nope' } })
+    assert.equal(wrong.status, 403)
+    assert.equal(wrong.json.error.code, 'invalid_setup_token')
+    assert.equal(wrong.json.error.hint, status.json.setup.hint)
     const bad = await call('POST', '/v1/auth/setup', { anon: true, body: { setupToken: 'setup-onboarding', email: 'owner@ob.test', password: 'orbit-lantern-quiet-maple7', projectName: 'Site', dataset: 'No Spaces' } })
     assert.equal(bad.status, 400)
     assert.equal(bad.json.error.code, 'invalid_dataset')
@@ -779,4 +787,31 @@ test('doctor in a Docker install on a computer: the server in the container, nev
     const plain = (await runDoctor({ env: { SEPARE_PUBLIC_URL: 'http://localhost:4410', SEPARE_HOST_PORT: '4410' }, cwd, only: ['public_url'], container: false, where: 'cli', fetch: fetchStub })).checks[0]
     assert.match(plain.hint!, /separe serve/)
   } finally { rmSync(cwd, { recursive: true, force: true }) }
+})
+
+// TES-758: the setup wizard and the invalid_setup_token error say where this server's token is: the .env file the CLI
+// loaded, the environment (Docker Compose passes its .env this way), or the output of this start, read where it runs.
+test('setupTokenWhere: the token\'s source and where the output is, in true words', () => {
+  const none = () => null
+  const fromFile = setupTokenWhere({ env: { SEPARE_SETUP_TOKEN: 'x' }, container: false, fileOf: (k) => (k === 'SEPARE_SETUP_TOKEN' ? '.env' : null) })
+  assert.equal(fromFile.tokenSource, 'file')
+  assert.match(fromFile.hint, /`SEPARE_SETUP_TOKEN` in the server's `\.env` file/)
+  const fromEnv = setupTokenWhere({ env: { SEPARE_SETUP_TOKEN: 'x' }, container: false, fileOf: none })
+  assert.equal(fromEnv.tokenSource, 'env')
+  assert.doesNotMatch(fromEnv.hint, /\.env/, 'set in the environment, not in a file')
+  const compose = setupTokenWhere({ env: { SEPARE_SETUP_TOKEN: 'x' }, container: true, fileOf: none })
+  assert.deepEqual([compose.tokenSource, compose.runsIn], ['env', 'docker'])
+  assert.match(compose.hint, /Docker Compose/)
+  const docker = setupTokenWhere({ env: {}, container: true, fileOf: none })
+  assert.deepEqual([docker.tokenSource, docker.runsIn], ['log', 'docker'])
+  assert.match(docker.hint, /docker compose logs separe/)
+  const systemd = setupTokenWhere({ env: { INVOCATION_ID: 'abc' }, container: false, fileOf: none })
+  assert.equal(systemd.runsIn, 'systemd')
+  assert.match(systemd.hint, /journalctl/)
+  const plain = setupTokenWhere({ env: {}, container: false, fileOf: none })
+  assert.deepEqual([plain.tokenSource, plain.runsIn], ['log', 'other'])
+  assert.doesNotMatch(plain.hint, /docker|journalctl/i, 'npx and node installs are not told about Docker')
+  assert.match(plain.hint, /npx separe-server serve/)
+  // Emails that go nowhere are said in plain words, never by the transport's internal name.
+  for (const p of ['capture', 'log', 'memory', 'other']) assert.doesNotMatch(undeliveredText(p), /\(capture\)|\bcapture\b/)
 })

@@ -52,7 +52,8 @@ test('the list follows the Content structure; a nested type folds; the code is h
   await expect(sections.locator('[data-member]')).toHaveCount(0)
   await sections.getByRole('button', { name: 'Show the contents of Sections' }).click()
   const hero = sections.locator('[data-member]').first()
-  await expect(hero).toContainText('Item: Hero')
+  await expect(hero).toContainText('Hero')
+  await expect(hero).not.toContainText('Item:') // TES-758: no prefix ("Item: Item item" read badly); the dashed icon marks a kind of item
   await hero.getByRole('button', { name: /Show the fields of Hero/ }).click()
   await expect(hero.locator('[data-field=heading]')).toBeVisible()
   // Options are one click away instead of a wall of pills.
@@ -94,7 +95,7 @@ test('on a schema managed in code the wizard ends with the code to paste and wri
   await expect(wizard.getByTestId('wizard-problems')).toContainText('already exists')
   await wizard.getByLabel('Title').fill('Case study')
   await expect(wizard.getByLabel('Name')).toHaveValue('caseStudy')
-  await wizard.getByRole('button', { name: 'Next' }).click()
+  await wizard.getByLabel('Title').press('Enter') // TES-758: Enter in the Title goes on, like Next
   await wizard.getByText('Collection', { exact: true }).click()
   await wizard.getByRole('button', { name: 'Next' }).click()
   await wizard.getByRole('button', { name: 'Next' }).click()

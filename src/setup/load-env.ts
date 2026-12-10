@@ -6,7 +6,9 @@
 import { loadEnvFile } from './env-file.ts'
 import { loadSiteEnvFiles } from '../../sdk/cli/env-file.ts'
 import { readsSiteEnv } from '../../sdk/cli/commands.ts'
+import { rememberEnvFile } from './env-origin.ts'
 
 const cmd = process.argv[2] ?? 'help'
 export const loadedEnv = cmd === 'init' || cmd === 'help' || cmd === '--help' || cmd === '-h' ? null
   : readsSiteEnv(process.argv.slice(2)) ? loadSiteEnvFiles() : loadEnvFile()
+rememberEnvFile(loadedEnv) // TES-758: the setup wizard says whether its token came from this file

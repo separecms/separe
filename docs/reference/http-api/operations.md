@@ -4,7 +4,7 @@ updated: 2026-12-10
 
 # HTTP API: operations
 
-Caching, metrics, modules, storage and the database, server backups, the site address and the firewall.
+Caching, metrics, modules, storage and the database, server backups, the site address, search engines and the firewall.
 Credentials, errors, paging and the other conventions of every route are on the [HTTP API reference](../http-api.md) page.
 
 **On this page**
@@ -12,6 +12,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - [Caching and metrics](#caching-and-metrics)
 - [Server backups](#server-backups)
 - [Site address](#site-address)
+- [Search engines](#search-engines)
 - [Firewall](#firewall)
 - [Security log](#security-log) (Sign-ins, Live traffic, blocking)
 
@@ -93,9 +94,14 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - **GET `/v1/instance/doctor`**: no secrets. MCP: `get_instance_status { part: "health" }` (with `offline=1`).
 
   ```text
-  { ok, version, mode, where: "server", generatedAt, summary: { ok, warn, fail, skip },
-    checks: [{ id, title, status: "ok" | "warn" | "fail" | "skip", message, hint?, details?, ms? }] }
+  { ok, version, where: "server", generatedAt, summary: { ok, warn, fail, skip },
+    areas: [{ id, title }],
+    checks: [{ id, title, area, status: "ok" | "warn" | "fail" | "skip", message, hint?, why?, docs?,
+               screen?: { label, path }, links?: [{ label, path, note? }], call?: { label, method, path },
+               commands?: [<command>], details?, ms? }] }
   ```
+
+  - Each field of a check is explained in [The report](../../self-hosting/install-and-configure.md#the-report).
 
   - `?offline=1` skips outbound calls: SMTP and API key checks, the public URL, the time server and the S3 round trip.
   - `?only=database,email` runs some checks. Unknown ones are `400 unknown_check`.
@@ -178,8 +184,9 @@ The file moves that wait after a failure, and a retry now. Guide: [When a file m
   - `stillPublic: true`: a file of a document that became private is, or may be, still reachable at its public URL.
   - `error`: the last error of the storage.
 - **POST `/v1/instance/file-moves/retry`**: body `{ ids?: [<job id>], dryRun?: boolean }`. Without `ids`, every waiting move.
-  - `dryRun: true` answers `{ dryRun: true, retried: 0, done: 0, wouldRetry: [<job>] }` and changes nothing.
-  - A real call starts each move's retry schedule again, tries it at once and answers within about 20 seconds: `{ dryRun: false, retried, done, remaining: [<job>], hint? }`. `remaining` holds the moves that failed again (with `error`) or are still running.
+  - `dryRun: true` answers `{ dryRun: true, retried: 0, done: 0, message, status: "ok", wouldRetry: [<job>] }` and changes nothing.
+  - A real call starts each move's retry schedule again, tries it at once and answers within about 20 seconds: `{ dryRun: false, retried, done, message, status, remaining: [<job>], hint? }`. `remaining` holds the moves that failed again (with `error`) or are still running.
+  - `message` says what happened in one sentence, such as "1 file move finished"; `status` is `ok`, or `warn` while moves still wait. It is the `call` of the `file_moves` check.
   - Safe to repeat: a finished move is not done twice.
   - Recorded in the activity log as `visibility.files_retried`.
   - Errors: `404 file_move_not_found` (an id that is not waiting), `400 bad_request`, `403 forbidden` (also for an `ops` instance token).
@@ -791,6 +798,39 @@ Response:
 - The answer never has the body, a header or an address. `Cache-Control: no-store`. Nothing is logged or stored. Rules in full: [Security: Reachability probe](../../self-hosting/security.md#reachability-probe).
 - Errors (`{ error: { code, message } }`): `400 bad_request`, `invalid_json` or `no_client_address`, `405 method_not_allowed`, `413 too_large`, `415 unsupported_media_type`, `422 invalid_host` or `invalid_token`, `429 rate_limited` (10 checks per client network in 10 minutes, with `Retry-After`), `503 probe_busy` (16 at once, or the rate-limit table is full; not charged).
 
+## Search engines
+
+What search engines may index on this server. Instance admins only. MCP: `get_settings` and `update_settings` with `scope: "instance"` and `section: "searchEngines"`. Guide: [Security: Search engines](../../self-hosting/security.md#search-engines).
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/v1/instance/search-engines` | `{ settings: { hideMedia }, default, source, paths, robotsTxt }`. |
+| PATCH | `/v1/instance/search-engines` | `{ hideMedia?, dryRun? }`. |
+| GET, HEAD | `/robots.txt` | Public, on every host. The same in both modes. |
+
+- **`paths`**: what each kind of path answers, `{ prefixes, header, crawlable }` for `administration` (always `noindex, nofollow`, not crawlable), `media` (images, thumbnails and share cards: no header, or `noindex` with `hideMedia`) and `files` (always `noindex`, crawlable).
+- **`hideMedia`** (default `false`): images, thumbnails and share cards get `X-Robots-Tag: noindex`. They stay crawlable, so link previews keep their images.
+- **`/robots.txt`** disallows the route groups of the administration and allows the public paths:
+
+  ```text
+  User-agent: *
+  Disallow: /files/private/
+  Allow: /images/
+  Allow: /thumbs/
+  Allow: /files/
+  Allow: /plugins/
+  Disallow: /p/
+  Disallow: /mcp
+  Disallow: /oauth/
+  Disallow: /.well-known/
+  Disallow: /admin
+  Disallow: /v1/
+  ```
+
+- A route with its own `X-Robots-Tag` keeps it: preview links (`noindex, nofollow, noarchive`) and calendar feeds (`noindex`). The server adds what is missing, so a header never has fewer directives.
+- A change is recorded as `instance.search_engines_updated`. `dryRun` answers the result without storing it.
+- Errors: `422 invalid_search_engine_settings` with `details.field` and a hint; `401` and `403` for anyone but an instance admin.
+
 ## Firewall
 
 See [Firewall and bot protection](../../self-hosting/firewall.md). Project routes need `firewall:write` to change and `firewall:write` or `analytics:read` to read; the instance routes need an instance admin session.
@@ -882,7 +922,8 @@ See [Firewall and bot protection](../../self-hosting/firewall.md). Project route
   - It sends an `ETag`. `If-None-Match` answers `304`.
   - Anonymous callers get `401`.
 - **GET, PATCH `/v1/instance/firewall`**: the same shapes as the project firewall.
-  - Presets include `protect-sign-in`. Rules are `cms` only.
+  - Presets include `protect-sign-in` and `secret-file-probes`. Rules are `cms` only.
+  - A `block` rule may carry `ban: { hits, windowSeconds, banSeconds }` (project rules too): it bans an anonymous address after that many blocked requests ([Firewall: Rules](../../self-hosting/firewall.md#rules)).
   - `status.shared` adds the sync statistics of the shared backend: `backend`, `intervalMs`, `syncs`, `skipped`, `errors`, `lastSyncAt` and `lastSyncMs`.
 - **GET `/v1/instance/firewall/lists`**: the lists with `added`, `sources`, `sourceEntries` and `categories`.
 

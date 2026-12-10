@@ -64,6 +64,10 @@ export function OverviewTab({ go, alertsPath }: { go: Go; /** The project's aler
   const sourceSeries = ex?.seriesKeys.length ? ex.seriesKeys.map((s, i) => ({ key: `s_${s.key || 'none'}`, label: SOURCE_LABEL[s.key] ?? (s.key || '(none)'), color: SOURCE_COLOR[s.key] ?? PALETTE[i % PALETTE.length], raw: s.key })) : null
   const sourceData = sourceSeries ? ex!.points.map((p) => Object.fromEntries([['t', p.t], ...sourceSeries.map((s) => [s.key, p.values[s.raw]?.requests ?? 0])])) : null
   const cmpPoints = ts.data?.compare?.points
+  // TES-766: the slow requests (the slow threshold, slowest first) of the whole period, or of one clicked time bucket.
+  const slowMs = o?.settings.slowQueryMs
+  const slowLink = (t0?: number) => link('requests', { ms: `${slowMs}..`, 'not.ms': null, sort: 'ms', order: 'desc', groupBy: null, live: null,
+    ...(t0 !== undefined ? { range: null, from: new Date(t0).toISOString(), to: new Date(t0 + interval * 1000).toISOString() } : {}) })
   const series = points.map((x, i) => ({
     t: x.t, ok: x.s2 + x.s3, s4: x.s4, s5: x.s5, p50: x.p50, p95: x.p95, p99: x.p99, rate: x.requests ? Math.round(((x.s4 + x.s5) / x.requests) * 1000) / 10 : null,
     ...(cmpPoints?.[i] ? { p95c: cmpPoints[i].p95 } : {}),
@@ -98,8 +102,10 @@ export function OverviewTab({ go, alertsPath }: { go: Go; /** The project's aler
             series={[{ key: 's4', label: '4xx', color: C.warning }, { key: 's5', label: '5xx', color: C.critical }]} />}
         </Panel>
       </div>
-      <Panel title="Latency" description={cmpPoints ? 'p50, p95 and p99; the dashed line is p95 in the comparison period' : 'p50, p95 and p99 of the response time'}>
+      <Panel title="Latency" description={`${cmpPoints ? 'p50, p95 and p99; the dashed line is p95 in the comparison period' : 'p50, p95 and p99 of the response time'}. Click a point for its slow requests.`}
+        actions={slowMs !== undefined && <Button variant="ghost" size="xs" asChild><Link to={slowLink()} data-testid="latency-slow-requests">Slow requests<ArrowRight /></Link></Button>}>
         {ts.isLoading ? <Skeleton className="h-[200px]" /> : <TimeChart label="Latency percentiles over time" data={series} interval={interval} kind="line" height={200} yFormat={(v) => fmtMs(v)} axisFormat={msAxis}
+          onSelect={slowMs !== undefined ? (t0) => navigate(slowLink(t0)) : undefined}
           series={[{ key: 'p50', label: 'p50', color: C.aqua }, { key: 'p95', label: 'p95', color: C.orange }, { key: 'p99', label: 'p99', color: C.violet }, ...(cmpPoints ? [{ key: 'p95c', label: 'p95 before', color: C.slate, dashed: true }] : [])]} />}
       </Panel>
 

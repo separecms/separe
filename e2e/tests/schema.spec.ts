@@ -10,7 +10,7 @@ test('schema explorer: managed in code, fields with rules, the code; nothing to 
   await expect(page.getByText('separe schema deploy').first()).toBeVisible()
   const type = page.getByRole('region', { name: 'Post' })
   await expect(type.getByText('title', { exact: true })).toBeVisible()
-  await expect(type.getByText('required').first()).toBeVisible()
+  await expect(type.getByText('Required', { exact: true }).first()).toBeVisible() // TES-758: the builder's wording and case
   await type.getByTestId('type-menu').click() // TES-517: one primary action per type; the rest is in its menu
   await page.getByRole('menuitem', { name: 'Show code' }).click()
   await expect(type.getByTestId('type-code')).toContainText(/defineField\(\{\s+name: 'title'/)

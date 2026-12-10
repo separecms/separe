@@ -27,11 +27,11 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isConte
 export function RequestDetailPage({ id, listPath, detailPath, queryPath }: { id: number; listPath: string; detailPath: (id: number) => string; queryPath: (fp: string) => string }) {
   const src = useAnalyticsSource()
   const api = useMemo(() => requestsApi(src.api.base), [src.api.base])
-  const { queryWithStudio, params } = useFilters()
+  const { queryWithHidden, params } = useFilters()
   const loc = useLocation()
   const navigate = useNavigate()
   // One request opens whatever its source: the default "Studio hidden" would make a Studio request "not found".
-  const filter = useMemo(() => requestFilter(params, queryWithStudio), [params, queryWithStudio])
+  const filter = useMemo(() => requestFilter(params, queryWithHidden), [params, queryWithHidden])
   const q = useQuery({ queryKey: analyticsKeys.of(src.key, 'request', { id, filter }), queryFn: () => api.detail(id, filter), retry: false })
   const [tab, setTab] = useState('overview')
   useEffect(() => { setTab('overview') }, [id])

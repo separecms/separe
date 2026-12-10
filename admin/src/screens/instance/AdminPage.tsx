@@ -32,6 +32,7 @@ const UpdatesPanel = named(() => import('@/screens/instance/UpdatesPage'), 'Upda
 const SiteAddressPanel = named(() => import('@/screens/instance/SiteAddressPage'), 'SiteAddressPanel') // TES-396
 const SessionsPanel = named(() => import('@/screens/instance/SessionsPage'), 'SessionsPanel') // TES-429
 const GeocodePanel = named(() => import('@/screens/instance/GeocodePage'), 'GeocodePanel') // TES-655
+const SearchEnginesPanel = named(() => import('@/screens/instance/SearchEnginesPage'), 'SearchEnginesPanel') // TES-765
 const ClientDetailsPanel = named(() => import('@/screens/instance/ClientDetailsPage'), 'ClientDetailsPanel') // TES-700
 const SignInsPanel = named(() => import('@/screens/security/SecurityPages'), 'SignInsPanel') // TES-767
 const LiveTrafficPanel = named(() => import('@/screens/security/SecurityPages'), 'LiveTrafficPanel') // TES-767
@@ -66,6 +67,7 @@ const PANELS: Record<AdminSection, () => ReactNode> = {
   tokens: () => <InstanceTokensPanel />,
   approvals: () => <InstanceApprovalsPanel />, // TES-694
   'client-details': () => <ClientDetailsPanel />, // TES-700
+  'search-engines': () => <SearchEnginesPanel />, // TES-765
   email: () => <InstanceEmailPanel />,
   geocode: () => <GeocodePanel />,
   ai: () => <InstanceAiPanel />,

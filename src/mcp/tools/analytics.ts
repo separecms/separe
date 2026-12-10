@@ -16,11 +16,11 @@ const DIMS = FILTER_DIMS.filter((d) => d !== 'project') // a project's tools alw
 const FILTER_PROPS = {
   filters: objectArg('Only requests matching these dimensions, e.g. { "source": "website", "tag": "website.blog*", "status": ["4xx", "5xx"], "ms": "200.." }. A list (or a comma-separated string) is OR; ' +
     'different dimensions are AND (the same grammar as the activity log). Dimensions: dataset, group (route group), actorKind (anonymous, token, agent, user), actor (user, token or agent credential id), ' +
-    'source (studio, website, server, mcp, cli, plugin, other), origin (https://www.example.com), client (separe-js/0, chrome/131, claude-code/2), tag (request tag; a trailing * matches a prefix), method, route (template), ' +
+    'source (studio, website, server, mcp, cli, plugin, scanner: probes for secret files and scripts, and anonymous requests for missing paths without a known client; other), origin (https://www.example.com), client (separe-js/0, chrome/131, claude-code/2), tag (request tag; a trailing * matches a prefix), method, route (template), ' +
     'status (2xx, 4xx, 5xx, error or a code), type (document type), tool (MCP tool), cache (hit, miss, bypass, 304), firewall (allowed, blocked, limited, logged; exclude allowed for everything the firewall acted on); ' +
-    'request log only: ms (a range of milliseconds: "200.." at least 200, "..50" at most 50, "100..500"), fingerprint (query fingerprint), requestId (X-Request-Id), error (error code such as not_found), ' +
+    'request log only: ms (a range of milliseconds: "200.." at least 200, "..50" at most 50, "100..500"; slow requests: "<slowQueryMs>.." with the threshold every answer reports as slowQueryMs), fingerprint (query fingerprint), requestId (X-Request-Id), error (error code such as not_found), ' +
     'q (text in the route, path, tag, actor label, tool, user agent, error, request id or 5xx errorId). "(none)" matches requests without a value.'),
-  exclude: objectArg('Leave out requests matching these dimensions (the same names and values as filters), e.g. { "source": "studio" }'),
+  exclude: objectArg('Leave out requests matching these dimensions (the same names and values as filters), e.g. { "source": ["studio", "scanner"] } (what the Studio leaves out by default)'),
   from: str('Start of a custom range (ISO 8601 or epoch ms) instead of range'), to: str('End of a custom range (default now)'),
   tz: str('IANA time zone for calendar ranges and day buckets, e.g. Europe/Bratislava (default UTC)'),
   compare: str('Also return the period to compare with: previous (the same length before) or yearAgo', { enum: ['previous', 'yearAgo'] }),
@@ -93,7 +93,7 @@ registerToolProvider((tc): Tool[] => {
     }),
     apiTool(tc, {
       name: 'get_analytics_usage', toolset: 'analytics', title: 'Analytics usage', group: 'analytics', module: 'analytics', perm: 'analytics:read', ann: 'read',
-      description: 'This project\'s usage per month (like Sanity\'s Usage page): requests (and by source: studio, website, server, mcp, cli, plugin, other), the cached share (query cache hits and 304s), bytes out and MCP tool calls; ' +
+      description: 'This project\'s usage per month (like Sanity\'s Usage page): requests (and by source: studio, website, server, mcp, cli, plugin, scanner, other), the cached share (query cache hits and 304s), bytes out and MCP tool calls; ' +
         'plus documents, assets and asset bytes per dataset from a daily snapshot (the last snapshot of each month, and "current"). Answers "how much do we use?" and "how did it grow month over month?".',
       props: { months: int('Months including the current one (default 13, max 25)'), tz: str('IANA time zone for month boundaries (default UTC)'), dataset: DATASET },
       call: (a) => ({ method: 'GET', path: p('/usage'), query: { months: a.months, tz: a.tz, dataset: a.dataset } }),

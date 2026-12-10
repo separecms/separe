@@ -5,13 +5,14 @@ The address of the server (its domain) and the first-run setup after the install
 ## Where setup stands
 
 - `get_instance_status { part: "setup" }` returns `setup.checklist`: what is left, from the server's real state. Items: `site_address`, `email`, `project` (the first one) and `backups`, each with `done`, a one-line `detail` and the `tools` to use.
-- `get_instance_status { part: "health" }` runs the health checks of `separe doctor`, without outbound calls. Report failures first, each with its `hint`.
+- `get_instance_status { part: "health" }` runs the health checks of `separe doctor`, without outbound calls. Report failures first, then warnings, each with its `hint`, `why` it matters, the Studio `screen` that fixes it ("Server admin › Email") and its `commands`. Each check has an `area` (configuration, security, database, storage, email, ai, network, backups, version).
   - The `memory` check (`checks: ["memory"]`) compares the heap the datasets need with the server's heap limit. On a warning or a failure, give the person `details.setting` (`NODE_OPTIONS=--max-old-space-size=<MB>`) for the server's environment and a restart. No tool sets it, and the server never raises its heap itself ([Heap size and large datasets](../../../docs/self-hosting/performance-and-caching.md#heap-size-and-large-datasets)).
 - Do the open items in this order. Nothing is marked by hand: an item is done when the server is set up.
   - `site_address`: see below.
   - `email`: `update_settings` with `scope: "instance"`, section `email`, then `send_test_email`.
   - `project`: `create_project`.
   - `backups`: `update_settings` with `scope: "instance"`, section `backups` and a `frequency`.
+- Search engines: the administration (Studio, APIs, MCP, sign-in) is always `noindex` and disallowed in `robots.txt`; images, thumbnails and share cards may be indexed, public files are `noindex`, and all of them stay crawlable for link previews. `get_settings { scope: "instance", section: "searchEngines" }`; `update_settings` with `value: { hideMedia: true }` keeps the media out of image search too ([Search engines](../../../docs/self-hosting/security.md#search-engines)).
 - `active` and `steps` describe the Studio's first-run wizard. It only asks for the site address (step `site`). Close an open wizard only when the user says so:
 
   ```json

@@ -73,16 +73,16 @@ function Flags({ field, builtin }: { field: FieldDef; builtin?: BuiltinSource })
   const computed = field.type === 'rollup' || field.type === 'formula' || field.type === 'inverse'
   return (
     <span className="flex shrink-0 flex-wrap items-center gap-1.5">
-      {f.required && <span className={cn('rounded-md px-1.5 py-px text-[11px] font-medium', f.required === 'error' ? 'bg-foreground/[0.07] text-foreground' : 'bg-amber-500/10 text-amber-700 dark:text-amber-300')}>{f.required === 'error' ? 'required' : 'required (warning)'}</span>}
+      {f.required && <span className={cn('rounded-md px-1.5 py-px text-[11px] font-medium', f.required === 'error' ? 'bg-foreground/[0.07] text-foreground' : 'bg-amber-500/10 text-amber-700 dark:text-amber-300')}>{f.required === 'error' ? 'Required' : 'Required (warning)'}</span>}
       {f.rules.length > 0 && <span className="text-[11px] text-muted-foreground">{f.rules.join(' · ')}</span>}
-      {f.deprecated && <span className="rounded-md bg-destructive/10 px-1.5 py-px text-[11px] font-medium text-destructive">deprecated</span>}
+      {f.deprecated && <span className="rounded-md bg-destructive/10 px-1.5 py-px text-[11px] font-medium text-destructive">Deprecated</span>}
       {builtin && <Hint label={builtin.hint}><span className="inline-flex items-center gap-1 rounded-md border border-dashed px-1.5 py-px text-[11px] text-muted-foreground" data-testid="builtin-field"><Sparkles className="size-3" aria-hidden />{builtin.label}</span></Hint>}
       {plugin && <Hint label={`The ${plugin} plugin provides this field's type`}><span className="inline-flex items-center gap-1 rounded-md border border-dashed px-1.5 py-px text-[11px] text-muted-foreground"><Puzzle className="size-3" aria-hidden />{plugin}</span></Hint>}
       {f.localized && <Hint label="Localized: a value per language" className="text-muted-foreground"><Globe className="size-3.5" aria-hidden /></Hint>}
       {f.conditional && <Hint label="Conditional: shown, required or read-only only when a condition holds" className="text-muted-foreground"><Split className="size-3.5" aria-hidden /></Hint>}
       {/* TES-482 (N2): computed fields (rollups, formulas, inverse relations) store nothing; that is not a read-only setting. */}
       {computed
-        ? <Hint label="Computed when it is read: nothing is stored"><span className="rounded-md border border-dashed px-1.5 py-px text-[11px] text-muted-foreground" data-testid="computed-field">computed</span></Hint>
+        ? <Hint label="Computed when it is read: nothing is stored"><span className="rounded-md border border-dashed px-1.5 py-px text-[11px] text-muted-foreground" data-testid="computed-field">Computed</span></Hint>
         : f.readOnly && <Hint label="Read-only in the Studio" className="text-muted-foreground"><PenOff className="size-3.5" aria-hidden /></Hint>}
       {f.hidden && <Hint label="Hidden in the Studio" className="text-muted-foreground"><EyeOff className="size-3.5" aria-hidden /></Hint>}
     </span>
@@ -113,7 +113,8 @@ function Row({ node, depth }: { node: FieldNode; depth: number }) {
         <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-4 gap-y-1">
           <div className="min-w-0 flex-1 basis-44">
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-              <span className="text-sm font-medium [overflow-wrap:anywhere]">{node.member ? <><span className="font-normal text-muted-foreground">Item: </span>{title}</> : title}</span>
+              {/* TES-758: a kind of item is marked by its dashed icon and the list it is in ("Inside …"), not a prefix: "Item: Item item" read badly. */}
+              <span className="text-sm font-medium [overflow-wrap:anywhere]">{title}</span>
               {name && <code className="font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">{name}</code>}
             </div>
             {description && <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]" title={description}>{description}</p>}

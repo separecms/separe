@@ -26,7 +26,6 @@ import type { Draft } from '@separecms/type-editor'
 import { CodeBlock, EmptyState, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { useStructureState } from '@/components/structure/api'
-import { cn } from '@/lib/utils'
 import { TypeView } from './TypeView'
 import { FormCard, isFormTypeDef } from './FormCard'
 import { RawJson } from './RawJson'
@@ -211,8 +210,9 @@ function OwnerBanner() {
   // One compact row (Schema screen): who owns the schema, how to change it, and the switch for admins.
   return (
     <div>
-      <div role="note" data-testid="schema-owner" className={cn('flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-sm', live ? 'border-amber-500/40 bg-amber-500/5' : 'bg-muted/30')}>
-        {live ? <Unlock className="size-4 shrink-0 text-amber-600" aria-hidden /> : <Lock className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+      {/* TES-758: who owns the schema is a state, not a warning: the Studio's neutral note in both cases (as on the dashboard). */}
+      <div role="note" data-testid="schema-owner" data-owner={live ? 'live' : 'code'} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/30 px-3 py-2 text-sm">
+        {live ? <Unlock className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : <Lock className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
         <p className="min-w-0 flex-1 basis-64 text-muted-foreground">
           <span className="font-medium text-foreground">{live ? 'Edited live' : 'Managed in code'}</span>{' · '}
           {live

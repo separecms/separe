@@ -1,6 +1,7 @@
 // Type builder: the field palette. A searchable list of every kind of field with a sketch of its input; taxonomies and
 // reusable groups of the schema are kinds of their own. Enter adds the first match; the arrow keys move through the list.
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
+// One pick per opening (TES-758: a double click added a field twice).
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { PALETTE_CATEGORIES, searchPalette, type PaletteItem } from '@separecms/type-editor'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { KindPreview, paletteIcon } from './kinds'
@@ -16,7 +17,15 @@ export function Palette({ open, onOpenChange, items, onPick, into }: {
   const listRef = useRef<HTMLDivElement>(null)
   const found = useMemo(() => searchPalette(items, q), [items, q])
   const groups = PALETTE_CATEGORIES.map((c) => ({ ...c, items: found.filter((i) => i.category === c.id) })).filter((g) => g.items.length)
-  const pick = (item: PaletteItem) => { onPick(item); onOpenChange(false); setQ('') }
+  // TES-758: one field per opening. The dialog stays on screen while it closes, so a double click (or fast repeated
+  // clicks) on a kind used to add it again with each click; the next opening takes a pick again.
+  const picked = useRef(false)
+  useEffect(() => { if (open) picked.current = false }, [open])
+  const pick = (item: PaletteItem) => {
+    if (picked.current) return
+    picked.current = true
+    onPick(item); onOpenChange(false); setQ('')
+  }
   const buttons = () => [...(listRef.current?.querySelectorAll<HTMLButtonElement>('button[data-kind]') ?? [])]
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return

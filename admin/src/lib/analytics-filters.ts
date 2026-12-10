@@ -38,13 +38,21 @@ export interface DimDef {
   groupable?: boolean
 }
 
-export const SOURCES = ['studio', 'website', 'server', 'mcp', 'cli', 'plugin', 'other'] as const
+export const SOURCES = ['studio', 'website', 'server', 'mcp', 'cli', 'plugin', 'scanner', 'other'] as const
 export type Source = (typeof SOURCES)[number]
-export const SOURCE_LABEL: Record<string, string> = { studio: 'Studio', website: 'Website', server: 'Server / SDK', mcp: 'MCP (agents)', cli: 'CLI', plugin: 'Plugins', other: 'Other' }
+export const SOURCE_LABEL: Record<string, string> = { studio: 'Studio', website: 'Website', server: 'Server / SDK', mcp: 'MCP (agents)', cli: 'CLI', plugin: 'Plugins', scanner: 'Scanners', other: 'Other' }
 export const SOURCE_HINT: Record<string, string> = {
   studio: 'The Studio itself (client separe-studio)', website: 'A browser on another origin (your website)', server: 'SDKs and server-side code without an Origin header',
-  mcp: 'Agents through the /mcp endpoint', cli: 'The separe CLI', plugin: 'Plugins and automations inside the server', other: 'Everything else',
+  mcp: 'Agents through the /mcp endpoint', cli: 'The separe CLI', plugin: 'Plugins and automations inside the server',
+  scanner: 'Probes for secret files and scripts (.env, .git/, *.php), and anonymous requests for addresses Separe never serves', other: 'Everything else',
 }
+/**
+ * Sources every view leaves out until someone shows them (`<source>=show` in the URL): the Studio's own requests (0.32)
+ * and scanner traffic (TES-764), so the views and the Errors filter are about websites, apps and agents. An explicit
+ * source filter that names one of them always wins.
+ */
+export const HIDDEN_SOURCES = ['studio', 'scanner'] as const
+export type HiddenSource = (typeof HIDDEN_SOURCES)[number]
 export const GROUP_LABEL: Record<string, string> = {
   query: 'Queries', documents: 'Documents', mutations: 'Writes', assets: 'Images & files', mcp: 'MCP (agents)', forms: 'Forms', routing: 'Routing', schema: 'Schema', admin: 'Management API', auth: 'Sign-in', other: 'Other',
 }
@@ -53,7 +61,7 @@ export const ACTOR_KIND_LABEL: Record<string, string> = { anonymous: 'Anonymous 
 const opts = (r: Record<string, string>) => Object.entries(r).map(([value, label]) => ({ value, label }))
 
 export const DIMS: DimDef[] = [
-  { id: 'source', label: 'Source', plural: 'Sources', hint: 'What sent the request: Studio, website, server, MCP, CLI or a plugin', values: opts(SOURCE_LABEL), groupable: true },
+  { id: 'source', label: 'Source', plural: 'Sources', hint: 'What sent the request: Studio, website, server, MCP, CLI, a plugin or a scanner', values: opts(SOURCE_LABEL), groupable: true },
   { id: 'origin', label: 'Origin', plural: 'Origins', hint: 'The site the browser request came from (Origin or Referer, without the path)', mono: true, groupable: true },
   { id: 'client', label: 'Client', plural: 'Clients', hint: 'X-Separe-Client, the MCP client, or the browser / tool family', mono: true, groupable: true },
   { id: 'tag', label: 'Tag', plural: 'Tags', hint: 'The request tag (?tag= or X-Separe-Tag); end with * for a prefix: website.blog*', mono: true, prefix: true, groupable: true },
@@ -91,11 +99,8 @@ export interface AnalyticsFilters {
   /** Shorthands: the only included dataset / project (detail pages, playground links). */
   dataset?: string
   project?: string
-  /**
-   * 0.32 (owner): the Studio's own traffic is hidden by default (`studio=show` in the URL shows it), so the views are
-   * about websites, apps and agents. An explicit `source=studio` filter always wins.
-   */
-  studio: 'hide' | 'show'
+  /** The default-hidden sources shown anyway (`studio=show`, `scanner=show` in the URL; HIDDEN_SOURCES). */
+  shown: HiddenSource[]
 }
 /** Parameters of an analytics API call (filters plus paging and view options). */
 export type ApiQuery = Record<string, string | number | undefined>
@@ -125,22 +130,22 @@ export function readFilters(params: URLSearchParams): AnalyticsFilters {
     if (inc.length || exc.length) dims[d.id] = { in: inc, not: exc }
   }
   const one = (d: Dim) => (dims[d]?.in.length === 1 ? dims[d]!.in[0] : undefined)
-  return { range, from: range ? undefined : from, to: range ? undefined : to, tz: params.get('tz') || browserTz, compare: cmp === 'previous' || cmp === 'yearAgo' ? cmp : undefined, dims, q: params.get('q') || undefined, dataset: one('dataset'), project: one('project'), studio: params.get('studio') === 'show' ? 'show' : 'hide' }
+  return { range, from: range ? undefined : from, to: range ? undefined : to, tz: params.get('tz') || browserTz, compare: cmp === 'previous' || cmp === 'yearAgo' ? cmp : undefined, dims, q: params.get('q') || undefined, dataset: one('dataset'), project: one('project'), shown: HIDDEN_SOURCES.filter((h) => params.get(h) === 'show') }
 }
 
-/** Is the Studio's traffic left out of these filters (the default, unless `studio=show` or a `source=studio` filter)? */
-export const studioHidden = (f: AnalyticsFilters) => f.studio === 'hide' && !f.dims.source?.in.includes('studio')
+/** The sources these filters leave out by default (not shown with `<source>=show`, not named by a source filter). */
+export const hiddenSources = (f: AnalyticsFilters): HiddenSource[] => HIDDEN_SOURCES.filter((h) => !f.shown.includes(h) && !f.dims.source?.in.includes(h))
 
 /** The API parameters of the filters (every analytics endpoint takes the same ones). */
-export function filterQuery(f: AnalyticsFilters, opts: { instance?: boolean; /** ignore the default Studio hiding (one request's page) */ withStudio?: boolean } = {}): ApiQuery {
+export function filterQuery(f: AnalyticsFilters, opts: { instance?: boolean; /** ignore the default hidden sources (one request's page, usage) */ withHidden?: boolean } = {}): ApiQuery {
   const out: ApiQuery = f.range ? { range: f.range } : { from: f.from, to: f.to }
   out.tz = f.tz
   if (f.compare) out.compare = f.compare
-  const hide = !opts.withStudio && studioHidden(f)
+  const hide: string[] = opts.withHidden ? [] : hiddenSources(f)
   for (const d of DIMS) {
     if (d.instanceOnly && !opts.instance) continue
     const v = f.dims[d.id]
-    const not = d.id === 'source' && hide ? [...new Set([...(v?.not ?? []), 'studio'])] : v?.not ?? []
+    const not = d.id === 'source' && hide.length ? [...new Set([...(v?.not ?? []), ...hide])] : v?.not ?? []
     if (v?.in.length) out[d.id] = v.in.join(',')
     if (not.length) out[`not.${d.id}`] = not.join(',')
   }
@@ -156,11 +161,14 @@ export function requestExtras(params: URLSearchParams): ApiQuery {
 }
 /** The URL keys of the request log's own dimensions (to drop them when leaving Requests). */
 export const REQUEST_DIM_KEYS: string[] = REQUEST_DIMS.flatMap((k) => [k, `not.${k}`])
-/** A duration range as people read it: "≥ 200 ms", "≤ 50 ms", "100–500 ms". */
+/** A duration range as people read it: "≥ 200 ms", "≤ 50 ms", "100–500 ms", "≥ 1 s" (whole tenths of a second read in s). */
 export function fmtMsRange(v: string): string {
   const m = /^(\d+(?:\.\d+)?)?\.\.(\d+(?:\.\d+)?)?$/.exec(v)
   if (!m) return v
-  return m[1] && m[2] ? `${m[1]}–${m[2]} ms` : m[1] ? `≥ ${m[1]} ms` : `≤ ${m[2]} ms`
+  const secs = [m[1], m[2]].every((x) => !x || (Number(x) >= 1000 && Number(x) % 100 === 0))
+  const n = (x: string) => (secs ? String(Number(x) / 1000) : x)
+  const unit = secs ? 's' : 'ms'
+  return m[1] && m[2] ? `${n(m[1])}–${n(m[2])} ${unit}` : m[1] ? `≥ ${n(m[1])} ${unit}` : `≤ ${n(m[2])} ${unit}`
 }
 
 /** How many dimension values the filters hold (for "Clear all"). */

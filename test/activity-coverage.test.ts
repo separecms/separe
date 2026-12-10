@@ -79,7 +79,7 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/auth\/email$/, "'auth.email.change_requested'"], [/^POST \/v1\/auth\/confirm-email$/, "'auth.email.changed'"],
   [/^(DELETE \/v1\/auth\/sessions\/:sid|POST \/v1\/auth\/sessions\/revoke-others|POST \/v1\/instance\/users\/:id\/sessions\/revoke|DELETE \/v1\/instance\/users\/:id\/sessions\/:sid)$/, "'auth.session.revoked'"],
   [/^PATCH \/v1\/projects\/:pid\/feeds$/, "'feeds.settings_updated'"], // 0.99 (TES-557)
-  [/^PATCH \/v1\/instance\/sessions$/, "'instance.sessions_updated'"], [/^PATCH \/v1\/instance\/geocode$/, "'instance.geocode_updated'"], /* TES-655 */ [/^DELETE \/v1\/instance\/sessions$/, "'instance.sessions_reset'"],
+  [/^PATCH \/v1\/instance\/sessions$/, "'instance.sessions_updated'"], [/^PATCH \/v1\/instance\/geocode$/, "'instance.geocode_updated'"], /* TES-655 */ [/^PATCH \/v1\/instance\/search-engines$/, "'instance.search_engines_updated'"], /* TES-765 */ [/^DELETE \/v1\/instance\/sessions$/, "'instance.sessions_reset'"],
   [/^POST \/v1\/auth\/2fa\/enable$/, "'auth.2fa.enabled'"], [/^POST \/v1\/auth\/2fa\/disable$/, "'auth.2fa.disabled'"], [/^POST \/v1\/auth\/2fa\/recovery-codes$/, "'auth.2fa.recovery_regenerated'"],
   [/^DELETE \/v1\/instance\/users\/:id\/2fa$/, "'auth.2fa.reset'"],
   [/^(POST \/v1\/instance\/users|POST \/v1\/auth\/setup)$/, "'user.created'"], [/^(PATCH \/v1\/instance\/users\/:id|PATCH \/v1\/auth\/me)$/, "'user.updated'"], [/^DELETE \/v1\/instance\/users\/:id$/, "'user.deleted'"],

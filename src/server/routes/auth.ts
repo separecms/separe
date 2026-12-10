@@ -3,7 +3,6 @@
 import { nameUpdate } from '../../identity/names.ts'
 import { allowWhilePaused } from '../read-only.ts' // TES-460
 import type { Context } from 'hono'
-import { env } from '../../config.ts'
 import { skillsLlms } from '../../skills/index.ts' // TES-270
 import { instanceLlmsTxt, agentQuickstart } from './docs.ts'
 import { getCookie, deleteCookie, setCookie } from 'hono/cookie'
@@ -31,7 +30,7 @@ import { organizationRef, organizationsOf } from './organizations.ts' // 0.18 (W
 import { endSeeAs, seeAsView } from '../../identity/see-as.ts' // TES-493
 import { projectsForUser, projectsForPrincipal } from '../../organizations/access.ts' // 0.18 (WS-O1)
 import { normalizeNewProject, createNewProject } from '../../setup/project.ts'
-import { startWizard, wizardActive } from '../../setup/wizard.ts' // TES-396
+import { setupTokenWhere, startWizard, wizardActive } from '../../setup/wizard.ts' // TES-396, TES-758
 import { sessionView } from '../../auth/sessions.ts' // TES-429
 import type { SessionRow } from '../../store/sqlite/admin-store.ts'
 import { magicLinkUsable, passwordSignInEnabled, requirePasswordSignIn, signInStatus } from '../../auth/sign-in-methods.ts' // TES-537
@@ -125,10 +124,12 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
   http.get('/llms/ai-coding-agents.md', (c) => new Response(agentQuickstart(app.config.publicUrl), { headers: { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'public, max-age=300' } }))
 
   // ---------------------------------------------------------------- auth
+  // TES-758: the hint says where this server's token is (the .env file, the environment or the log), as the wizard does.
+  const wrongSetupToken = () => new SepareError(403, 'invalid_setup_token', 'Wrong setup token', { hint: setupTokenWhere().hint })
   http.get('/v1/auth/status', (c) => {
     const needsSetup = app.admin.userCount() === 0
-    // WS-O: where the setup wizard tells people to find the token (never the token itself).
-    const setup = needsSetup ? { tokenSource: env.isSet('SEPARE_SETUP_TOKEN') ? 'env' : 'log' } : undefined
+    // WS-O, TES-758: where the setup wizard tells people to find the token (never the token itself).
+    const setup = needsSetup ? setupTokenWhere() : undefined
     // TES-429: the session limits, for the sign-in form ("Remember me for 30 days").
     const l = app.admin.sessionLimits()
     const sessions = { idleMinutes: Math.round(l.idleMs / 60e3), rememberDays: Math.round(l.rememberMs / 864e5) }
@@ -140,14 +141,14 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
     const b = await body(c)
     if (app.admin.userCount() > 0) throw new SepareError(409, 'already_setup', 'Setup already completed', { hint: 'Sign in instead' })
     if (!id.limits.ticket.take(`setup|${networkKey(clientIp(c))}`).ok) throw tooMany(c, 900, 'Too many attempts; try again later')
-    if (!app.setupToken || !safeEqual(String(b.setupToken ?? ''), app.setupToken)) throw new SepareError(403, 'invalid_setup_token', 'Wrong setup token (printed in the server log on first boot)', { hint: 'The installer showed it at the end; or run: docker compose logs separe | grep -A2 "setup token"' })
+    if (!app.setupToken || !safeEqual(String(b.setupToken ?? ''), app.setupToken)) throw wrongSetupToken()
     return c.json({ ok: true })
   })
   http.post('/v1/auth/setup', async (c) => {
     const b = await body(c)
     if (app.admin.userCount() > 0) throw new SepareError(409, 'already_setup', 'Setup already completed')
     if (!id.limits.ticket.take(`setup|${networkKey(clientIp(c))}`).ok) throw tooMany(c, 900, 'Too many attempts; try again later')
-    if (!app.setupToken || !safeEqual(String(b.setupToken ?? ''), app.setupToken)) throw new SepareError(403, 'invalid_setup_token', 'Wrong setup token (printed in the server log on first boot)')
+    if (!app.setupToken || !safeEqual(String(b.setupToken ?? ''), app.setupToken)) throw wrongSetupToken()
     if (!isEmail(b.email)) throw badRequest('A valid email and a password of at least 10 characters are required')
     const remember = rememberOf(b.remember) // TES-429
     // The optional first project (a name and its first dataset, as POST /v1/projects), validated before the account

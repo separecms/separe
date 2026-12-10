@@ -12,7 +12,7 @@ import { attemptedIdentifier } from '../src/security/events.ts'
 import { parseSecurityDims, securityDimSql, securityRowMatches } from '../src/security/filters.ts'
 import { checkIpValue, cidrHexRange, ipHex, ipMatches, ipSqlTerm, networkCidr } from '../src/lib/ip-filter.ts'
 import { parseDims } from '../src/analytics/filters.ts'
-import { isProbe } from '../src/security/probes.ts'
+import { isProbePath as isProbe } from '../src/firewall/classify.ts'
 import { readUserAgent } from '../src/security/ua.ts'
 import { rdapFetcher, rdapLookup, rdnsResolver } from '../src/security/client.ts'
 import { firewall, banKey } from '../src/firewall/index.ts'
@@ -78,8 +78,8 @@ test('the privacy rule: only a valid email address is kept as the attempted acco
 })
 
 test('probes, user agents and ban keys', () => {
-  for (const p of ['/.env', '/.env.local', '/.git/config', '/.aws/credentials', '/phpinfo.php', '/backup.sql']) assert.ok(isProbe(p), p)
-  for (const p of ['/v1/auth/login', '/environment', '/p/x/v1/data/query/production', '/admin/']) assert.ok(!isProbe(p), p)
+  for (const p of ['/.env', '/.env.local', '/.git/config', '/.aws/credentials', '/phpinfo.php', '/backup.sql', '/.npmrc', '/actuator/env', '/phpmyadmin/']) assert.ok(isProbe(p), p)
+  for (const p of ['/v1/auth/login', '/environment', '/p/x/v1/data/query/production', '/admin/', '/actuators', '/docs/sql-guide']) assert.ok(!isProbe(p), p)
   const chrome = readUserAgent(CHROME)
   assert.equal(chrome.browser, 'Chrome'); assert.equal(chrome.version, '131'); assert.equal(chrome.class, 'browser'); assert.equal(chrome.bot, null)
   const gpt = readUserAgent('Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)')

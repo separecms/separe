@@ -12,6 +12,10 @@ import { SepareError } from '../lib/errors.ts'
 import { nowIso } from '../lib/ids.ts'
 import { serverBackups, describeSchedule } from '../backups/service.ts'
 import { siteAddressView } from './site-address.ts'
+import { providerName, undeliveredText } from '../email/status.ts'
+import { env, type Environment } from '../config.ts'
+import { inContainer } from '../updates/install.ts'
+import { envFileOf } from './env-origin.ts'
 
 export const WIZARD_KEY = 'instance.setup_wizard'
 export const WIZARD_STEPS = ['site'] as const
@@ -47,6 +51,29 @@ export const wizardStartedWithin = (app: App, ms: number): boolean => {
 /** Called by POST /v1/auth/setup: the Studio's first admin exists, the site address step follows. */
 export function startWizard(app: App) {
   if (!read(app)) write(app, { startedAt: nowIso(), steps: {}, completedAt: null })
+}
+
+/**
+ * TES-758: where the person setting up finds the setup token (never the token itself), for the wizard's first step
+ * (GET /v1/auth/status: setup) and the invalid_setup_token error. `tokenSource`: SEPARE_SETUP_TOKEN read from the .env
+ * file the CLI loaded (`file`, e.g. written by `separe init`), set in the environment (`env`: Docker Compose passes the
+ * install folder's .env this way), or generated and printed on this start (`log`). `runsIn` says where that output is.
+ */
+export interface SetupTokenWhere { tokenSource: 'env' | 'file' | 'log'; runsIn: 'docker' | 'systemd' | 'other'; hint: string }
+
+export function setupTokenWhere(o: { env?: Environment; container?: boolean; fileOf?: (key: string) => string | null } = {}): SetupTokenWhere {
+  const file = (o.fileOf ?? envFileOf)('SEPARE_SETUP_TOKEN')
+  const tokenSource = file ? 'file' : env.isSet('SEPARE_SETUP_TOKEN', o.env) ? 'env' : 'log'
+  const runsIn = (o.container ?? inContainer()) ? 'docker' : env.isSet('INVOCATION_ID', o.env) ? 'systemd' : 'other'
+  const again = 'Restarting the server prints a new one.'
+  const hint = tokenSource === 'file' ? `It is \`SEPARE_SETUP_TOKEN\` in the server's \`${file}\` file.`
+    : tokenSource === 'env' ? (runsIn === 'docker'
+      ? 'It is `SEPARE_SETUP_TOKEN` in the server\'s environment: with Docker Compose, in the `.env` file of the install folder.'
+      : 'It is `SEPARE_SETUP_TOKEN` in the environment the server was started with.')
+    : runsIn === 'docker' ? `The install script showed it at the end. It is also in the server log: \`docker compose logs separe\` in the install folder. ${again}`
+    : runsIn === 'systemd' ? `It is in the server log: \`journalctl -u separe\` (or the name of your service). ${again}`
+    : `It is in the output of the server, where it was started (\`npx separe-server serve\`, \`npm start\` or your process manager's log). ${again}`
+  return { tokenSource, runsIn, hint }
 }
 
 /** One item of the server's Getting started checklist (the shape of a project's checklist item, src/setup/onboarding.ts). */
@@ -89,7 +116,8 @@ export function setupChecklist(app: App, userId: string | null = null): SetupChe
       id: 'email', title: 'Send real email', href: '/instance/email', docs: 'self-hosting/email.md', tools: ['get_settings', 'update_settings', 'send_test_email'],
       description: 'Invitations, password resets and alerts need a transport: SMTP or an email API. Until then they stay on the server.',
       done: mailer.delivers,
-      detail: mailer.delivers ? `Sent with ${mailer.transport.name}` : `Emails are not delivered yet (${mailer.transport.name})`,
+      // TES-758: plain words, never the transport's internal name ("capture").
+      detail: mailer.delivers ? `Sent with ${providerName(mailer.transport.name)}` : `Not set up yet. ${undeliveredText(mailer.transport.name, 'Server admin › Email')}`,
     },
     {
       id: 'project', title: 'Create your first project', href: '/new', docs: 'self-hosting/install-and-configure.md', tools: ['create_project'],

@@ -23,6 +23,7 @@ import { CellValue, useCellWriter } from './Cell'
 import type { ViewField } from './fields'
 import { toastError } from '@/lib/toast'
 import { CommentCount, CommentCountsProvider } from '@/components/comments/CommentCount' // TES-521
+import { ListPresence } from '@/components/realtime/Presence' // TES-592
 
 const keyOf = (v: unknown) => JSON.stringify(v ?? null)
 /** The column under the pointer; the keyboard (no pointer) falls back to the most overlapped column. */
@@ -205,6 +206,7 @@ function Card({ row, columns, href, menu, overlay }: { row: ViewRow; columns: Vi
         onKeyDown={(e) => e.stopPropagation()}>
         {row.icon ? <span className="text-[15px] leading-5" aria-hidden>{row.icon}</span> : <FileText className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
         <span className="min-w-0 flex-1 break-words">{row.title || <span className="font-normal text-muted-foreground italic">Untitled</span>}</span>
+        {!overlay && <ListPresence id={row._id} className="mt-px" />}{/* TES-592: who is in it */}
         <CommentCount id={row._id} className="mt-0.5" />{/* TES-521 */}
       </Link>
       {shown.length > 0 && (

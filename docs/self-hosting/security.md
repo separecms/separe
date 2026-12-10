@@ -20,6 +20,7 @@ To report a vulnerability, see [SECURITY.md](../../SECURITY.md), which also desc
 - [CSRF and origins](#csrf-and-origins)
 - [CORS](#cors)
 - [Security headers](#security-headers)
+- [Search engines](#search-engines)
 - [Agents and MCP](#agents-and-mcp)
 - [Asset URL privacy](#asset-url-privacy)
 - [Uploads and URL imports](#uploads-and-url-imports)
@@ -422,6 +423,48 @@ Details: [Access control: CORS](../guides/access-control/tokens.md#cors).
 - **`Strict-Transport-Security`** on everything, when the site address is https: `max-age=31536000` (one year, fixed). `includeSubDomains` and preload are left to your proxy, because they affect other hosts.
 
 **Errors do not leak internals.** Unexpected errors return `500 internal_error` with an `errorId`. The message and stack go to the server log only. The same holds for MCP tool results, resources and prompts, release errors, `release.failed` webhooks and embed refresh reports. SQL, Postgres and driver messages never reach them.
+
+## Search engines
+
+Your website runs elsewhere and has its own `robots.txt`. This server keeps its administration out of search engines, and lets the media your website links to be found.
+
+What each kind of path gets:
+
+- **The administration** (the Studio, the APIs, MCP, OAuth, sign-in and setup, private files): always `X-Robots-Tag: noindex, nofollow`, and disallowed in `robots.txt`. This is not a setting.
+- **Images, thumbnails and share cards** (`/images/`, `/thumbs/`, [`/plugins/og/`](../guides/share-images.md)): crawlable, and search engines may index them, as on any image CDN.
+- **Public files** (`/files/`): crawlable, with `X-Robots-Tag: noindex`, so documents such as PDFs stay out of search results.
+- **Everything else** (other plugin routes, preview links, `llms.txt`, errors): crawlable, with `X-Robots-Tag: noindex, nofollow`.
+
+`/robots.txt` answers on every host (the site address, media hosts and project hosts). It disallows the administration and allows everything your website links to:
+
+```text
+User-agent: *
+Disallow: /files/private/
+Allow: /images/
+Allow: /thumbs/
+Allow: /files/
+Allow: /plugins/
+Disallow: /p/
+Disallow: /mcp
+Disallow: /oauth/
+Disallow: /.well-known/
+Disallow: /admin
+Disallow: /v1/
+```
+
+The disallowed paths come from the server's route groups, the same ones the [firewall](firewall.md#conditions) uses. Link preview crawlers (when someone shares a page in a chat or a social network) read `robots.txt` before they fetch the `og:image`, so previews always keep their images.
+
+**Hide media from search engines** in **Server admin › Search engines** (off by default) gives images, thumbnails and share cards `X-Robots-Tag: noindex` too. They stay crawlable, so link previews keep working, but they leave image search. `/robots.txt` is the same either way.
+
+Routes with their own header keep it. Preview links send `noindex, nofollow, noarchive` and calendar feeds `noindex`. The server adds what is missing, so a header never has fewer directives. Hosted form pages also carry a `noindex` meta tag.
+
+Agents use `get_settings` and `update_settings` with `scope: "instance"` and `section: "searchEngines"`:
+
+```json
+{ "scope": "instance", "section": "searchEngines", "value": { "hideMedia": true } }
+```
+
+HTTP: `GET` and `PATCH /v1/instance/search-engines` ([reference](../reference/http-api/operations.md#search-engines)). The setting is stored with the server's settings and has no environment variable. There is no health check for it: nothing can make the administration indexable.
 
 ## Agents and MCP
 

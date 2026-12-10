@@ -3,7 +3,9 @@
 // that crossed someone else's is merged (text) or kept with "Use theirs" (a real conflict); an agent's edit shows live
 // with its name at the field; Portable Text paragraphs edited by two writers merge; offline edits are kept and saved
 // when the connection is back. TES-434 leftovers: the other person's caret and selection in Portable Text, a long body
-// saved as a block patch, avatars in the document list, presence at a Notion-style page's title and body.
+// saved as a block patch, avatars in the document list, presence at a Notion-style page's title and body. TES-592:
+// avatars in the full-width table, board and gallery (none for a document the viewer may not read), who is in a block
+// of rich text, the caret in a toggle's content, and who is in a plain field inside a block.
 import { test, expect, uid, openDoc, createDoc, groq, PID, seeded, adminApi, studio } from '../support/fixtures.ts'
 import type { Browser, Page, Route } from '@playwright/test'
 
@@ -272,5 +274,100 @@ test('Notion-style page: who is in the title and in the body, with their caret',
   await expect(page.locator('[data-testid=pt-page-editor] [data-remote-caret]')).toHaveAttribute('data-remote-caret', editor.name, { timeout: 15_000 })
   await shot(page, 'realtime-page-presence')
   await noSideScroll(page)
+  await other.close()
+})
+
+// ------------------------------------------------------------------ TES-592
+test('full-width views: the table, the board and the gallery show who is in a document; never a document the viewer may not read', async ({ page, browser, api }) => {
+  const title = uid('View presence ')
+  const id = await createDoc(api, 'handbook', { title, body: [block('v1', 'A page someone has open.')] })
+  const other = await signIn(browser, editor.email)
+  await openDoc(other, 'handbook', id)
+  // The table (the handbook's "All pages", searched for this page).
+  await page.goto(studio('/content/handbook'))
+  await page.getByTestId('database-search').fill(title)
+  const row = page.getByTestId('view-table').locator(`[data-testid=view-row][data-id$="${id}"]`)
+  await expect(row.getByTestId('row-presence')).toHaveAttribute('aria-label', new RegExp(`${editor.name} is in this document`), { timeout: 20_000 })
+  await shot(page, 'realtime-table-presence')
+  await noSideScroll(page)
+  // The board.
+  await page.goto(studio('/content/handbook?view=by-state'))
+  await page.getByTestId('database-search').fill(title)
+  const card = page.getByTestId('view-board').locator(`[data-testid=board-card][data-id$="${id}"]`)
+  await expect(card.getByTestId('row-presence')).toHaveAttribute('data-count', '1', { timeout: 20_000 })
+  await noSideScroll(page)
+  // They move to a post: the board's avatar goes, and the posts' gallery shows them there.
+  await openDoc(other, 'post', 'connect-an-agent')
+  await expect(card.getByTestId('row-presence')).toHaveCount(0, { timeout: 30_000 })
+  await page.goto(studio('/content/post?view=post-covers'))
+  const cover = page.getByTestId('view-gallery').locator('[data-testid=gallery-card][data-id$="connect-an-agent"]')
+  await expect(cover.getByTestId('row-presence')).toHaveAttribute('aria-label', new RegExp(`${editor.name} is in this document`), { timeout: 20_000 })
+  await noSideScroll(page)
+
+  // The denial: someone who may read posts only. The editor goes back into the handbook page, the admin into the post.
+  const admin = await adminApi()
+  const role = await (await admin.post(`/v1/projects/${PID}/roles`, { data: { name: uid('Posts only '), permissions: ['content:read'], types: { read: ['post'], write: [] } } })).json()
+  const email = `${uid('pat-')}@example.com`
+  try {
+    expect((await admin.post('/v1/instance/users', { data: { email, name: uid('Pat Posts '), password: PASSWORD } })).status()).toBe(201)
+    expect((await admin.post(`/v1/projects/${PID}/members`, { data: { email, role: role.role.id } })).status()).toBeLessThan(300)
+    await openDoc(other, 'handbook', id)
+    await openDoc(page, 'post', 'connect-an-agent')
+    const pat = await signIn(browser, email)
+    await pat.goto(studio('/content/post?view=post-covers'))
+    const patCover = pat.getByTestId('view-gallery').locator('[data-testid=gallery-card][data-id$="connect-an-agent"]')
+    await expect(patCover.getByTestId('row-presence')).toBeVisible({ timeout: 20_000 }) // the admin, in a post Pat may read
+    const listed = await pat.evaluate(async (pid) => ((await (await fetch(`/p/${pid}/v1/data/presence/production`)).json()).documents as { documentId: string }[]).map((d) => d.documentId), PID)
+    expect(listed).not.toContain(id)
+    expect(await pat.getByTestId('row-presence').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''))).not.toContainEqual(expect.stringContaining(editor.name))
+    await pat.close()
+  } finally {
+    await admin.delete(`/v1/projects/${PID}/roles/${role.role.id}`)
+    await admin.dispose()
+  }
+  await other.close()
+})
+
+test('nested rich text: who is in a block, their caret in a toggle\'s content, and who is in a plain field of a block', async ({ page, browser, api }) => {
+  const id = await createDoc(api, 'handbook', { title: uid('Nested presence '), body: [
+    block('p1', 'A paragraph before the blocks.'),
+    { _type: 'toggle', _key: 'tg', title: 'More details', body: [block('n1', 'Inside the toggle, a sentence.')] },
+    { _type: 'callout', _key: 'co', tone: 'info', text: 'A callout with plain text.' },
+  ] })
+  await openDoc(page, 'handbook', id)
+  const other = await signIn(browser, editor.email)
+  await openDoc(other, 'handbook', id)
+  const edit = async (p: Page, key: string) => {
+    await p.locator(`[data-testid=pt-block][data-pt-key="${key}"]`).getByTestId('pt-block-toolbar').getByRole('button', { name: /^Edit/ }).click({ force: true })
+    const sheet = p.getByTestId('pt-block-sheet')
+    await expect(sheet).toBeVisible()
+    return sheet
+  }
+  // They write in the toggle's content (its side panel): the block shows them on its edge.
+  const theirs = await edit(other, 'tg')
+  await theirs.locator('[data-slate-editor="true"]').getByText('Inside the toggle, a sentence.').click()
+  const marker = page.locator('[data-testid=pt-block][data-pt-key="tg"]').getByTestId('block-presence')
+  await expect(marker).toHaveAttribute('aria-label', new RegExp(`${editor.name} is in this block`), { timeout: 15_000 })
+  // The admin opens the same panel: their caret is in the toggle's content, and stays there while they type.
+  const mine = await edit(page, 'tg')
+  const caret = mine.locator('[data-remote-caret]')
+  await expect(caret).toHaveAttribute('data-remote-caret', editor.name, { timeout: 15_000 })
+  await other.keyboard.type(' Typed inside.')
+  await expect(mine.locator('[data-slate-editor="true"]')).toContainText('Typed inside.', { timeout: 15_000 })
+  await expect(caret).toHaveCount(1)
+  await shot(page, 'realtime-nested-caret')
+  await noSideScroll(page)
+  // They go to the toggle's title (a plain input of the same block): the caret goes, the block still shows them.
+  await theirs.getByLabel('Title').click()
+  await expect(caret).toHaveCount(0, { timeout: 15_000 })
+  await page.keyboard.press('Escape')
+  await expect(marker).toBeVisible()
+  await other.keyboard.press('Escape')
+  // A plain text field inside a block: the callout's text shows them at that field only.
+  const theirCallout = await edit(other, 'co')
+  await theirCallout.getByRole('textbox', { name: 'Text' }).click()
+  const myCallout = await edit(page, 'co')
+  await expect(myCallout.locator('[data-testid=field-presence-text][data-nested]')).toHaveAttribute('aria-label', new RegExp(`${editor.name} is in this field`), { timeout: 15_000 })
+  await expect(myCallout.getByTestId('field-presence-tone')).toHaveCount(0)
   await other.close()
 })

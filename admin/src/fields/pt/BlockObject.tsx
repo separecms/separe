@@ -18,6 +18,7 @@ import { ArrowDown, ArrowUp, Code2, Copy, FileIcon, ImageIcon, Hash, Loader2, Ma
 import { ImageLightbox, assetLightboxImage } from '@/components/media/ImageLightbox'
 import { useDocumentComments } from '@/lib/comments' // feat/comment-attachments
 import { CommentMarker, useBlockThreads } from '@/components/comments/inline'
+import { BlockPresence } from '@/components/realtime/Presence' // TES-592
 import { assetUrl, baseId, kindOf, memberTitle, memberTypeName, namedType, resolveFields } from '@/lib/schema'
 import { display, mediaRef } from '@/lib/preview'
 import { isPrivateRef, useAssetHref, useRefUrl } from '@/lib/forms'
@@ -217,7 +218,8 @@ function BlockEditSheet({ target, members, basePath, onClose }: { target: Target
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription>Changes apply as you type.</SheetDescription>
         </SheetHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        {/* TES-592: presence knows the block someone is in, also in its inputs that have no field path of their own. */}
+        <div className="min-h-0 flex-1 overflow-y-auto p-4" data-path={path}>
           {open && member && (kind === 'image'
             ? <ImageInput field={{ ...member, name: 'image', options: { ...(member.options ?? {}) } }} value={node} path={path} id={`pt-${target.key}`} onChange={(v) => apply({ ...(v ?? {}) })} />
             : VALUE_BLOCK_KINDS.has(kind) && fieldEntry(kind)
@@ -314,6 +316,7 @@ export function BlockObject({ attributes, children, node, path, selected, readOn
         onDoubleClick={(e) => { if (!readOnly && !(e.target as HTMLElement).closest('button,a')) onEdit() }}>
         {body}
         {threads.length > 0 && <CommentMarker threads={threads} className="absolute -top-2.5 left-3" />}
+        {host && <BlockPresence field={host.basePath} blockKey={key} className="absolute -top-3 right-3 z-[2]" />}{/* TES-592: who is in it */}
         {readOnly && commentOn && (
           <div className="absolute top-2 right-2 z-[1] opacity-0 transition-opacity group-hover/pt-block:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
             <Button type="button" size="icon-sm" variant="outline" className="size-7 bg-background/95" aria-label={`Comment on ${title}`} title={`Comment on ${title}`} onClick={commentOn} data-testid="pt-block-comment"><MessageSquarePlus /></Button>

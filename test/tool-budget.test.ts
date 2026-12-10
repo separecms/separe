@@ -29,7 +29,7 @@ const TOOLSETS: Record<string, [number, number]> = {
   'email': [7, 8300],
   'analytics': [10, 25300],
   'ai': [28, 42900],
-  'admin': [32, 59800],
+  'admin': [32, 59900], // TES-767: update_settings names the instance section security
   'instance': [26, 37800],
   'organizations': [8, 9400],
   'geo': [7, 11900], // the bundled plugins, by their name
@@ -86,7 +86,7 @@ test('TES-715 (CON-2): one vocabulary of argument names (CONTRIBUTING § Agent t
   const LANGUAGE = ['locale', 'locales', 'language', 'languages', 'sourceLocale', 'targetLocale', 'targetLocales']
   // from and to are date ranges only.
   const DATE_RANGES = new Set(['list_assets', 'list_other_files', 'list_deleted_documents', 'list_calendar', 'list_activity', 'get_analytics_overview', 'query_analytics',
-    'list_analytics_queries', 'list_analytics_requests', 'get_ai_usage', 'list_ai_calls', 'list_ai_runs', 'get_server_backups'])
+    'list_analytics_queries', 'list_analytics_requests', 'get_ai_usage', 'list_ai_calls', 'list_ai_runs', 'get_server_backups', 'list_sign_ins', 'list_traffic'])
   // TES-715: limit is the size of one answer of a stream (next to cursor), or of an answer that has no next page; each
   // tool of the second kind is listed with the reason.
   const LIMITS: Record<string, string> = {

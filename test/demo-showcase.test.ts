@@ -23,6 +23,8 @@ import { automations } from '../src/automations/service.ts'
 import { templates } from '../src/templates/service.ts' // TES-482
 import { translation } from '../src/i18n/translation/index.ts'
 import { firewall } from '../src/firewall/index.ts'
+import { analytics } from '../src/analytics/index.ts' // TES-766, TES-764
+import { ANALYTICS_DEFAULTS } from '../src/analytics/settings.ts'
 import { dataops } from '../src/dataops/service.ts'
 import { withView } from '../src/dataops/snapshot-view.ts' // TES-736
 import { activityEvents } from './activity-helpers.ts'
@@ -441,6 +443,16 @@ test('website wiring: redirects, the revalidation webhook, firewall rules, a sna
   assert.ok(weekly.summary.assets > 0 && weekly.summary.bytes < weekly.summary.totalBytes!, JSON.stringify(weekly.summary))
   assert.ok(activityEvents(app, { projectId: pid, action: 'snapshot.create' }).some((e) => e.target?.id === manual.id), 'the manual snapshot has its creation in the activity log')
   if (app.plugins.plugins.has('geo')) assert.ok((app.plugins.options(project, 'geo').sites as { site: string; summary?: string }[]).some((s) => s.site === 'blog' && s.summary))
+})
+
+test('TES-766, TES-764: Analytics has slow requests for the Slow chip and scanner probes tagged as such', () => {
+  const db = analytics(app).store().db
+  const slowMs = (app.project(pid).settings.analytics as { slowQueryMs?: number } | undefined)?.slowQueryMs ?? ANALYTICS_DEFAULTS.slowQueryMs
+  const count = (sql: string, ...a: (string | number)[]) => (db.prepare(`SELECT count(*) AS n FROM requests WHERE project = ? AND ${sql}`).get(pid, ...a) as { n: number }).n
+  assert.ok(count('ms >= ?', slowMs) >= 10, `slow rows at or above ${slowMs} ms`)
+  assert.ok(count("source = 'scanner' AND status IN (403, 404)") >= 10, 'scanner probes, blocked or not found')
+  assert.equal(count("source = 'scanner' AND route != '(unmatched)'"), 0, 'only probes of addresses Separe never serves')
+  assert.ok(count("source = 'scanner' AND path = '/.env'") > 0)
 })
 
 test('media library: every generated file has a title, a description and tags', () => {

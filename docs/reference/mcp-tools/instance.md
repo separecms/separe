@@ -208,7 +208,7 @@ Only personal agent tokens of instance admins, with `admin` and without an organ
 
 Everything else at the instance (users, invitations and sessions, installing and testing plugins, the site address and project hosts, database maintenance, file moves) is `call_api` on `/v1/instance/…`, for the same instance admin credentials. The calls keep the route's checks and audit; `DELETE`, `PUT`, `PATCH` and the destructive `POST`s need `confirm: true` ([call_api](call-api.md#instance-routes)), and `dryRun: true` works where the route has a dry run. `describe_api { filter: "/v1/instance" }` lists the routes, and `describe_api { route }` gives the body, an example and the docs of one. The sections below name the route for each task.
 
-The instance settings (AI with its trace export, email, sessions, logging, backups, modules, embeds) are sections of [`get_settings` / `update_settings`](settings.md#settings) with `scope: "instance"`. These tools also take `scope: "instance"`:
+The instance settings (AI with its trace export, email, sessions, logging, backups, modules, embeds, search engines) are sections of [`get_settings` / `update_settings`](settings.md#settings) with `scope: "instance"`. These tools also take `scope: "instance"`:
 
 - `test_ai` ([AI](ai.md#ai));
 - `get_firewall`, `update_firewall`, `test_firewall` ([Instance firewall](#instance-firewall));
@@ -226,7 +226,7 @@ The instance settings (AI with its trace export, email, sessions, logging, backu
 
 The parts:
 
-- `health`: the checks of `separe doctor`, run by the server on itself without outbound calls. Same as [`GET /v1/instance/doctor?offline=1`](../http-api/operations.md#caching-and-metrics). Each check has `status` (`ok`, `warn`, `fail`, `skip`), a message and a one-line `hint`; `checks` narrows them. The email transport and the AI key are not verified here: use `update_settings` with `verify: true` in a dry run, and `test_ai { scope: "instance" }`. Fixes are host operations: report them to a person.
+- `health`: the checks of `separe doctor`, run by the server on itself without outbound calls. Same as [`GET /v1/instance/doctor?offline=1`](../http-api/operations.md#caching-and-metrics). Each check has `status` (`ok`, `warn`, `fail`, `skip`), its `area`, a message and a one-line `hint`; one that warns or fails also says `why` it matters, the Studio `screen` that fixes it and the `commands` to run ([The report](../../self-hosting/install-and-configure.md#the-report)). `checks` narrows them. The email transport and the AI key are not verified here: use `update_settings` with `verify: true` in a dry run, and `test_ai { scope: "instance" }`. Fixes are host operations: report them to a person.
 - `setup`: where the setup of the server stands, same as [`GET /v1/instance/setup`](../http-api/operations.md#site-address).
   - `checklist` is what is left, from the server's real state: `site_address`, `email`, `project` (the first one) and `backups`. Each item has `done`, a `detail`, the guide and the `tools` to use.
   - Do the open items: the site address (`call_api` `PUT /v1/instance/site-address`); `update_settings` with `scope: "instance"` and `section: "email"`, then `send_test_email`; `create_project`; `update_settings` with `scope: "instance"` and `section: "backups"`.

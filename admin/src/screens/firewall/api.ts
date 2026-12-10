@@ -27,6 +27,8 @@ export interface Rule {
   layer?: Layer
   match: Match
   rateLimit?: { requests: number; windowSeconds: number; by?: 'ip' | 'principal' | 'global' }
+  /** TES-764: block rules on the CMS layer ban an anonymous client after `hits` matches within `windowSeconds`. */
+  ban?: { hits: number; windowSeconds: number; banSeconds: number }
 }
 export interface AutoBan { enabled: boolean; statuses: number[]; threshold: number; windowSeconds: number; banSeconds: number; persist: boolean }
 export interface Settings { mode: Mode; presets: string[]; rules: Rule[]; autoBan: AutoBan; updatedAt?: string; updatedBy?: string }

@@ -16,7 +16,7 @@ export interface RangeInfo {
   tz?: string
 }
 /** 0.32: what every analytics response carries besides its data. */
-export interface ResponseMeta { range?: RangeInfo; filters?: Record<string, unknown>; resolution?: string; approximate?: Approximate[] }
+export interface ResponseMeta { range?: RangeInfo; filters?: Record<string, unknown>; resolution?: string; approximate?: Approximate[]; /** TES-766: the slow threshold that applies (ms) */ slowQueryMs?: number }
 export interface Breakdown { key: string; requests: number; errors: number; s5: number; avgMs: number | null; p50: number | null; p95: number | null; bytes: number; cacheHitRatio: number | null }
 export interface RouteStat { method: string; route: string; group: string; requests: number; errors: number; serverErrors: number; errorRate: number | null; avgMs: number | null; p50: number | null; p95: number | null; p99: number | null; maxMs: number | null; totalMs: number | null; bytes: number; avgBytes: number; cacheHitRatio: number | null }
 export interface QueryStat {
@@ -115,13 +115,14 @@ export const analyticsKeys = {
 
 // ------------------------------------------------------------------------------------------------ 0.32 views
 export interface Facet { value: string; /** display name (a project's name) */ label?: string; count: number; errors?: number; share?: number | null; p95?: number | null }
-export type MetricId = 'requests' | 'errors' | 'errorRate' | 'p50' | 'p95' | 'bytes' | 'cacheHitRatio'
+export type MetricId = 'requests' | 'errors' | 'errorRate' | 'p50' | 'p95' | 'maxMs' | 'bytes' | 'cacheHitRatio'
 export const METRICS: { id: MetricId; label: string; short: string; kind: 'count' | 'ratio' | 'ms' | 'bytes'; better: 'up' | 'down' | null; hint: string }[] = [
   { id: 'requests', label: 'Requests', short: 'Requests', kind: 'count', better: null, hint: 'Number of requests' },
   { id: 'errors', label: 'Errors (4xx + 5xx)', short: 'Errors', kind: 'count', better: 'down', hint: 'Responses with a 4xx or 5xx status' },
   { id: 'errorRate', label: 'Error rate', short: 'Error rate', kind: 'ratio', better: 'down', hint: 'Share of requests that failed' },
   { id: 'p50', label: 'p50 latency', short: 'p50', kind: 'ms', better: 'down', hint: 'Median response time' },
   { id: 'p95', label: 'p95 latency', short: 'p95', kind: 'ms', better: 'down', hint: 'One request in twenty takes this long or longer' },
+  { id: 'maxMs', label: 'Slowest request', short: 'Max', kind: 'ms', better: 'down', hint: 'The longest response time' }, // TES-766
   { id: 'bytes', label: 'Data sent', short: 'Data', kind: 'bytes', better: null, hint: 'Response bytes' },
   { id: 'cacheHitRatio', label: 'Cache hit ratio', short: 'Cache hits', kind: 'ratio', better: 'up', hint: 'Share of queries answered from the query cache' },
 ]
@@ -249,6 +250,8 @@ export function analyticsApi(base: string) {
     query: (fp: string, q: ApiQuery) => get<QueryDetail>(`/queries/${fp}`, q),
     requests: (q: PageQ) => get<Record<string, unknown>>('/requests', q).then((r) => ({ ...toPaged<RequestRow>(r, 'requests', q), latestId: (r.latestId as number | null) ?? null, range: r.range as RangeInfo | undefined })),
     alerts: (q: ApiQuery = {}) => get<AlertsReport>('/alerts', q),
+    /** TES-766: the slow threshold (the project's slowQueryMs; the default on the instance), from the smallest read. */
+    slowMs: () => get<ResponseMeta>('/timeseries', { range: '15m' }).then((r) => r.slowQueryMs ?? 200),
     facets: (dim: string, q: ApiQuery, limit = 20) => get<Record<string, unknown>>('/facets', { ...q, dim, limit }).then(toFacets),
     explore: ({ groupBy, metrics, ...rest }: ExploreQuery) =>
       get<Record<string, unknown>>('/explore', { ...(rest as ApiQuery), groupBy: groupBy.join(',') || undefined, metrics: metrics.join(',') }).then((r) => toExplore(r, { groupBy, metrics, page: rest.page as number | undefined, pageSize: rest.pageSize as number | undefined })),

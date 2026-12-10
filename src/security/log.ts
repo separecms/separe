@@ -30,7 +30,7 @@ import { redactPath, redactQuery, refererOrigin } from '../lib/redact.ts'
 import { SecurityStore, type SecurityRow, type StoredEvent, toStored } from './store.ts'
 import { attemptedIdentifier, resultOf, splitMethod, type Hit } from './events.ts'
 import { securitySettings } from './settings.ts'
-import { isProbe } from './probes.ts'
+import { classifyPath, isProbePath } from '../firewall/classify.ts'
 import { groupOf } from '../analytics/collector.ts'
 import { readUserAgent } from './ua.ts'
 import { securityRowMatches, type SecurityDims } from './filters.ts'
@@ -210,7 +210,7 @@ export class SecurityLog implements SecuritySink {
   observe(c: Context, started: number) {
     if (this.closed) return
     const path = c.req.path
-    if (path === '/healthz' || path.startsWith('/admin/') || path === '/admin') return
+    if (path === '/healthz') return
     const status = c.res?.status ?? 200
     const fw = c.get('firewall') as { action: string; ruleId: string; reason?: string } | undefined
     const principal = c.get('principal') as { kind: string; agent?: unknown } | undefined
@@ -221,7 +221,7 @@ export class SecurityLog implements SecuritySink {
       const monitor = fw.action === 'log' && fw.reason?.startsWith('monitor:')
       action = monitor ? 'firewall.monitor' : `firewall.${fw.action}`
       hit = fw.action === 'block' || fw.action === 'rate_limit' ? 'blocked' : 'warning'
-    } else if (isProbe(path)) { kind = 'probe'; action = 'probe' }
+    } else if (isProbePath(path)) { kind = 'probe'; action = 'probe' }
     else if (anon && (status === 401 || status === 403 || status === 429) && !path.startsWith('/v1/auth/')) { kind = 'denied'; action = `denied.${status}` }
     if (!kind || !this.recordsTraffic()) return // the cheap tests first: most requests are none of these
     const url = c.req.url
@@ -231,7 +231,7 @@ export class SecurityLog implements SecuritySink {
     const route = c.req.routePath && c.req.routePath !== '*' ? c.req.routePath : path
     let params: Record<string, string> = {}
     try { params = c.req.param() as Record<string, string> } catch { params = {} }
-    const pid = params.pid ?? /^\/v1\/projects\/([^/]+)/.exec(path)?.[1] ?? null
+    const pid = params.pid ?? classifyPath(path, c.req.method).pid // the one route-prefix table (src/firewall/classify.ts)
     this.record({
       kind, action, hit, httpMethod: c.req.method, path: redactPath(route, path), status, rule: fw?.ruleId ?? null, scope: pid, fold: true,
       // Outside the request context (this runs after the routes): the client from the request itself.

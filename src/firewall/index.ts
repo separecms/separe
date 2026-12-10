@@ -273,6 +273,7 @@ export class Firewall {
       if (d.logs) for (const id of d.logs) this.#record(scope.key, 'cms', 'log', id, req, { reason: 'Matched a log rule' })
       const monitor = scope.settings.mode === 'monitor' && (d.action === 'block' || d.action === 'rate_limit')
       if (d.action !== 'log') this.#record(scope.key, 'cms', d.action, d.ruleId, req, { reason: d.reason, monitor })
+      if (d.ban && req.principal === 'anonymous') this.#ruleBan(scope, d.ruleId, d.ban, req, monitor)
       const out: FirewallContextDecision = monitor
         ? { action: 'log', ruleId: d.ruleId, reason: `monitor: would ${d.action === 'block' ? 'block' : 'rate limit'}${d.reason ? ` (${d.reason})` : ''}` }
         : { action: d.action, ruleId: d.ruleId, ...(d.reason ? { reason: d.reason } : {}) }
@@ -321,16 +322,34 @@ export class Firewall {
       if (!scope || !ab?.enabled || !ab.statuses.includes(status)) continue
       const key = ipKey(parseIp(clientIp(c)))
       if (!key) continue
-      const sk = `${scope.key}|${key}`
-      const now = Date.now()
-      let s = this.#strikes.get(sk)
-      if (!s || now - s.start > ab.windowSeconds * 1000) { s = { n: 0, start: now }; this.#strikes.set(sk, s) }
-      if (++s.n >= ab.threshold) {
-        this.#strikes.delete(sk)
-        this.ban(scope.key, key, ab.banSeconds, `auto-ban: ${s.n} responses with status ${ab.statuses.join('/')} within ${ab.windowSeconds}s (last: ${status} on ${route.group})`, { auto: true, persist: ab.persist })
-      }
-      if (this.#strikes.size > 100_000) this.#sweepStrikes(now)
+      const n = this.#strike(`${scope.key}|${key}`, ab.threshold, ab.windowSeconds)
+      if (n) this.ban(scope.key, key, ab.banSeconds, `auto-ban: ${n} responses with status ${ab.statuses.join('/')} within ${ab.windowSeconds}s (last: ${status} on ${route.group})`, { auto: true, persist: ab.persist })
     }
+  }
+
+  /**
+   * TES-764: a block rule with `ban` (the "Secret-file probes" preset): count its matches per client; at `hits` within
+   * the window the client is banned in the rule's scope. In monitor mode nothing is banned: the event log says it would.
+   */
+  #ruleBan(scope: Scope, ruleId: string, b: { hits: number; windowSeconds: number; banSeconds: number }, req: FirewallRequest, monitor: boolean) {
+    const key = ipKey(req._ip !== undefined ? req._ip : (req._ip = parseIp(req.ip)))
+    if (!key) return
+    const n = this.#strike(`${scope.key}|rule:${ruleId}|${key}`, b.hits, b.windowSeconds)
+    if (!n) return
+    const reason = `${ruleId}: ${n} matches within ${b.windowSeconds}s`
+    if (monitor) this.#push(scope.key, { at: nowIso(), scope: scope.key, layer: 'cms', action: 'ban', ruleId, reason: `monitor: would ban for ${ttlText(b.banSeconds)} (${reason})`, ip: key, monitor: true })
+    else this.ban(scope.key, key, b.banSeconds, reason, { auto: true, ruleId })
+  }
+
+  /** One strike for `key`: the count when it reached `limit` within `windowSeconds` (the strikes start over), else 0. */
+  #strike(key: string, limit: number, windowSeconds: number): number {
+    const now = Date.now()
+    let s = this.#strikes.get(key)
+    if (!s || now - s.start > windowSeconds * 1000) { s = { n: 0, start: now }; this.#strikes.set(key, s) }
+    const n = ++s.n
+    if (n >= limit) this.#strikes.delete(key)
+    if (this.#strikes.size > 100_000) this.#sweepStrikes(now)
+    return n >= limit ? n : 0
   }
   #sweepStrikes(now: number) { for (const [k, s] of this.#strikes) if (now - s.start > 3600_000) this.#strikes.delete(k); if (this.#strikes.size > 100_000) this.#strikes.clear() }
 
@@ -352,12 +371,12 @@ export class Firewall {
   }
 
   /** Ban an address, an IPv6 /64 or (TES-767) a CIDR range in a scope for `seconds`. */
-  ban(scope: ScopeKey, ip: string, seconds: number, reason: string, opts: { auto?: boolean; persist?: boolean } = {}): Ban {
+  ban(scope: ScopeKey, ip: string, seconds: number, reason: string, opts: { auto?: boolean; persist?: boolean; /** the rule that banned (default auto-ban) */ ruleId?: string } = {}): Ban {
     const key = banKey(ip) ?? ip
     const now = Date.now()
     const b: Ban = { scope, ip: key, reason, auto: !!opts.auto, createdAt: now, until: now + seconds * 1000 }
     this.#put(b)
-    this.#push(scope, { at: new Date(now).toISOString(), scope, layer: 'cms', action: 'ban', ruleId: 'auto-ban', reason, ip: key, monitor: false })
+    this.#push(scope, { at: new Date(now).toISOString(), scope, layer: 'cms', action: 'ban', ruleId: opts.ruleId ?? 'auto-ban', reason, ip: key, monitor: false })
     if (opts.persist !== false) this.#queue(b)
     this.shared?.queueBan(b)
     this.app.activity.security?.ban(b, 'ban') // TES-767: the security log (never throws)
@@ -369,7 +388,7 @@ export class Firewall {
     const had = this.#drop(scope, key)
     this.#queue({ delete: true, scope, ip: key })
     this.shared?.queueUnban(scope, key)
-    for (const k of this.#strikes.keys()) if (k === `${scope}|${key}`) this.#strikes.delete(k)
+    for (const k of this.#strikes.keys()) if (k.startsWith(`${scope}|`) && k.endsWith(`|${key}`)) this.#strikes.delete(k)
     if (b) this.app.activity.security?.ban(b, 'unban')
     return had
   }

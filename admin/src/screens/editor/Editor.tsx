@@ -72,7 +72,8 @@ import { useAssistantDocument } from '@/components/assistant/AssistantHost' // 0
 import { browserZone, formatInZone, invalidateReleases, releaseKeys, releasesApi, usePerspective, useReleases } from '@/lib/releases' // TES-010
 import { DocumentScheduleDialog, ReleasePicker, ScheduleChip, VersionBanner, useDocReleases } from '@/components/releases/EditorReleases' // TES-010
 import { onLiveChange, onLiveEvent, type LiveChange } from '@/lib/live' // TES-008
-import { topField, usePresence } from '@/lib/realtime/presence' // TES-434
+import { presencePath, topField, usePresence } from '@/lib/realtime/presence' // TES-434
+import { keyedPath } from '@/lib/realtime/presence-core' // TES-592
 import { markLive } from '@/lib/realtime/pt-patches'
 import type { TextMode } from '@/lib/realtime/merge'
 import { ConflictNotice, PresenceAvatars, PresenceCtx, type FieldChange, type PresenceValue } from '@/components/realtime/Presence'
@@ -351,14 +352,23 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   }, [changedBy])
   // TES-434: presence: the field this person is in (the focused input's closest [data-path]), and who else is here.
   const [focusedPath, setFocusedPath] = useState<string | null>(null)
-  // Others see the top-level field (the server takes only fields of this type).
-  const presenceField = topField(historySp.get(WRITE_PARAM) ?? focusedPath)
-  const presenceQ = usePresence(p.pid, p.ds, baseId(id), presenceField && typeDef.fields.some((f) => f.name === presenceField) ? presenceField : null, !!doc)
-  const presenceValue = useMemo<PresenceValue>(() => ({ byField: presenceQ.byField, changed: changedBy, label: fieldLabel }), [presenceQ.byField, changedBy, fieldLabel])
+  // TES-592: others see the field itself, nested ones too (`seo.title`, `body[_key=="a1"].content`), with item keys
+  // instead of indexes; the top-level field when the path is too long for presence. The server takes only paths that
+  // start with a field of this type.
+  const presenceField = useMemo(() => {
+    const at = historySp.get(WRITE_PARAM) ?? focusedPath
+    const top = topField(at)
+    if (!at || !top || !typeDef.fields.some((f) => f.name === top)) return null
+    const keyed = keyedPath(doc, at)
+    return presencePath(keyed) ? keyed : top
+  }, [historySp, focusedPath, typeDef, doc])
+  const presenceQ = usePresence(p.pid, p.ds, baseId(id), presenceField, !!doc)
+  const presenceValue = useMemo<PresenceValue>(() => ({ byField: presenceQ.byField, changed: changedBy, label: fieldLabel, others: presenceQ.others }), [presenceQ.byField, presenceQ.others, changedBy, fieldLabel])
   const caretsValue = useMemo<CaretsValue>(() => ({ others: presenceQ.others, report: presenceQ.setSelection }), [presenceQ.others, presenceQ.setSelection])
   const onFormFocus = (e: React.FocusEvent<HTMLElement>) => {
-    const el = (e.target as HTMLElement).closest?.('[data-path]')
-    const path = el?.getAttribute('data-path') || null
+    // TES-592: an input may name its own place for presence (a Portable Text editor: its language; a block's side panel).
+    const el = (e.target as HTMLElement).closest?.('[data-presence-path],[data-path]')
+    const path = el?.getAttribute('data-presence-path') || el?.getAttribute('data-path') || null
     setFocusedPath(path && path.length <= 300 ? path : null)
   }
   const onFormBlur = (e: React.FocusEvent<HTMLElement>) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusedPath(null) }

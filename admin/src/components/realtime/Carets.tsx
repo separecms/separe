@@ -1,14 +1,14 @@
 // TES-434: other people's carets and selections inside Portable Text (internal/realtime-design.md#carets-and-selections).
 // The editor (Editor.tsx) provides CaretsCtx: who else is in the document (with their presence `selection`) and `report`,
 // which sends this person's own caret with the presence heartbeat. A Portable Text input calls useRemoteCarets with its
-// field path and value: it reports its selection (block and span keys plus offsets, so it survives edits elsewhere) and
-// gets decorations for the editor (registered with RemoteCarets inside it, `editor.registerDecorations`): a coloured caret
-// with the person's name, and a tint over a selected range. The editor keeps each one (by id) at its live position
+// field path (with item keys; TES-592: top-level and nested rich text alike): it reports its selection (block and span
+// keys plus offsets, so it survives edits elsewhere) and gets decorations for the editor (registered with RemoteCarets
+// inside it, `editor.registerDecorations`): a coloured caret with the person's name, and a tint over a selected range. The editor keeps each one (by id) at its live position
 // through edits until the person's next position arrives.
 // A remote point is checked against the text this person has: a block or span that is not there drops it, an offset
 // past the end of the span is clamped (their typing may not have arrived yet).
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type PropsWithChildren } from 'react'
-import { useEditor, type Decoration, type EditorSelection } from '@portabletext/editor'
+import { useEditor, useEditorSelector, type Decoration, type EditorSelection } from '@portabletext/editor'
 import { hue } from '@/fields/UserInput'
 import { cn } from '@/lib/utils'
 import { presenceName, type PresenceEntry, type PresenceSelection, type SelectionPoint } from '@/lib/realtime/presence'
@@ -79,22 +79,26 @@ function Caret({ name, color, children }: PropsWithChildren<{ name: string; colo
 /** The others' carets and selections in one Portable Text input, and the reporter of this person's own. */
 export interface RemoteSelections {
   entries: PresenceEntry[]
-  /** Changes when the input's text changes under a caret (block and span keys, text lengths). */
-  shape: string
 }
 
-/** Report this input's selection; the others' selections in it (RemoteCarets draws them inside the editor). */
-export function useRemoteCarets(path: string, blocks: Block[]): { remote: RemoteSelections; onSelection: (sel: EditorSelection) => void } {
+/**
+ * Report this input's selection; the others' selections in it (RemoteCarets draws them inside the editor). `path` is the
+ * input's field path with item keys (TES-592: nested rich text too, such as `body[_key=="a1"].body`), the same in every
+ * Studio that has the document open.
+ */
+export function useRemoteCarets(path: string): { remote: RemoteSelections; onSelection: (sel: EditorSelection) => void } {
   const ctx = useContext(CaretsCtx)
   const report = ctx?.report
   const onSelection = useCallback((sel: EditorSelection) => { report?.(path, toPresenceSelection(sel)) }, [report, path])
   const here = (ctx?.others ?? []).filter((e) => e.path === path && e.selection)
-  // A new object only when a caret moves or the text under one changes.
+  // A new object only when a caret moves.
   const sig = here.map((e) => `${e.session}:${e.kind}:${e.id}:${e.name}:${JSON.stringify(e.selection)}`).join('|')
-  const shape = here.length ? JSON.stringify(blocks.map((b) => [b?._key, b?.children?.map((c) => [c?._key, typeof c?.text === 'string' ? c.text.length : 0])])) : ''
-  const remote = useMemo(() => ({ entries: here, shape }), [sig, shape]) // eslint-disable-line react-hooks/exhaustive-deps
+  const remote = useMemo(() => ({ entries: here }), [sig]) // eslint-disable-line react-hooks/exhaustive-deps
   return { remote, onSelection }
 }
+
+/** The keys and text lengths of an editor's blocks: a caret is placed again when this changes under it. */
+const shapeOf = (blocks: Block[]) => JSON.stringify(blocks.map((b) => [b?._key, b?.children?.map((c) => [c?._key, typeof c?.text === 'string' ? c.text.length : 0])]))
 
 /** The editor decorations of the others' selections, checked against the text the editor holds now. */
 function decorationsFor(entries: PresenceEntry[], blocks: Block[]): Decoration[] {
@@ -123,12 +127,15 @@ function decorationsFor(entries: PresenceEntry[], blocks: Block[]): Decoration[]
  * Inside an EditorProvider: the others' carets and selections as registered decorations. They are placed against the
  * editor's own text once a remote change has reached it (a task later than the render that carried it), and placed
  * again when the text under them changes, so a caret that ran ahead of the text it typed lands where it belongs.
+ * TES-592: the text is the editor's own value, not the input's: an editor that has just mounted (nested rich text in
+ * a block's side panel remounts with each remote change) gets its blocks after the first render, and its carets then.
  */
 export function RemoteCarets({ remote }: { remote: RemoteSelections }) {
   const editor = useEditor()
   const reg = useRef<ReturnType<typeof editor.registerDecorations> | null>(null)
   const latest = useRef(remote)
   latest.current = remote
+  const shape = useEditorSelector(editor, (s) => (latest.current.entries.length ? shapeOf((s.context.value ?? []) as unknown as Block[]) : ''))
   const place = useCallback(() => {
     const blocks = (editor.getSnapshot().context.value ?? []) as unknown as Block[]
     reg.current?.update(decorationsFor(latest.current.entries, blocks))
@@ -142,6 +149,6 @@ export function RemoteCarets({ remote }: { remote: RemoteSelections }) {
   useEffect(() => {
     const t = setTimeout(place, 0)
     return () => clearTimeout(t)
-  }, [remote, place])
+  }, [remote, shape, place])
   return null
 }
