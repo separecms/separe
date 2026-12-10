@@ -69,6 +69,10 @@ async function startServer(): Promise<Server> {
   const exited = new Promise((r) => child.once('exit', r))
   const kill = () => { try { if (child.pid) process.kill(child.pid, 'SIGKILL') } catch { /* gone */ } }
   process.once('exit', kill)
+  // A stopped runner (Ctrl-C, a killed job) still ends its server and deletes its folder.
+  const abort = () => { kill(); rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); process.exit(130) }
+  process.once('SIGINT', abort)
+  process.once('SIGTERM', abort)
   const stop = async () => {
     try { if (child.pid) process.kill(child.pid, 'SIGTERM') } catch { /* gone */ }
     await Promise.race([exited, new Promise((r) => setTimeout(r, 5000))])
