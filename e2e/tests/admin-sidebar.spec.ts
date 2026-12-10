@@ -107,7 +107,7 @@ test('⌘K on a Server admin page lists every Server admin section and opens one
   await page.keyboard.press('ControlOrMeta+K')
   const palette = page.getByRole('dialog', { name: 'Command palette' })
   await expect(palette).toBeVisible()
-  // 0.37 (TES-374): "(?! ›)" skips the sub-pages (Server admin › AI › Activity).
+  // 0.37 (TES-374): "(?! ›)" skips the sub-pages (Server admin › AI › Usage).
   for (const s of ['Users', 'Health', 'Updates', 'Firewall', 'Sign-in methods', 'Sessions', 'Email', 'AI']) await expect(palette.getByRole('option', { name: new RegExp(`^Server admin › ${s}\\b(?! ›)`) }), s).toBeAttached()
   await palette.getByRole('combobox').fill('firewall')
   await palette.getByRole('option', { name: /^Server admin › Firewall/ }).click()

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # Server AI: providers and models
@@ -195,7 +195,7 @@ A request with images goes only to models that accept them, in the list's order.
 
 ## Costs
 
-Every call is in the [AI log](projects.md#the-ai-log) with its cost when it is known: AI actions, saved actions, the assistant, AI translation, automation steps and plugins. **Settings › AI › Activity** (`GET /v1/projects/:pid/ai/usage`, MCP `get_ai_usage`) has the one usage view on top: totals by day, model, feature, person and conversation. Plugins that call `ctx.llm` show as *Plugin · <name>*, for example *Plugin · AI assets*. A plugin that calls another AI service reports it with `ctx.llm.record`, so AI Assets' generated images are in the same view with their cost, and the project's budget counts them ([Plugin API: ctx.llm](../../reference/plugin-api/context.md#ctxllm)).
+Every call is in the [AI log](projects.md#the-ai-log) with its cost when it is known: AI actions, saved actions, the assistant, AI translation, automation steps and plugins. **Settings › AI › Usage** (`GET /v1/projects/:pid/ai/usage`, MCP `get_ai_usage`) is the one usage view: totals against the period before, cost and tokens over time, and the breakdowns by model, feature, person or agent. Plugins that call `ctx.llm` show as *Plugin · <name>*, for example *Plugin · AI assets*. A plugin that calls another AI service reports it with `ctx.llm.record`, so AI Assets' generated images are in the same view with their cost, and the project's budget counts them ([Plugin API: ctx.llm](../../reference/plugin-api/context.md#ctxllm)).
 
 The cost of a call comes from, in this order:
 
@@ -408,9 +408,9 @@ What each provider gets:
 - **OpenAI**: caches a stable prefix on its own from 1,024 tokens. Separe sends `prompt_cache_key` with the project id, so requests of one project share their cache.
 - **OpenRouter and OpenAI-compatible endpoints** (vLLM, Ollama, LM Studio, gateways): they cache a stable prefix on their own, or reuse it locally. Separe sends no extra parameter, because strict servers refuse unknown ones.
 
-Cached tokens show as `tokens.cached` in the [AI log](projects.md#the-ai-log), as `cachedTokens` in the assistant's totals, and per agent in Settings › AI › Activity › By agent ([Cost and cache per agent](../ai-evals.md#cost-and-cache-per-agent)). A person's own preferences come after the cached part, so they never break the cache of others. A run's `prefixVersion`, and the [prompt preview](../ai-instructions.md#preview-the-prompt), change when something that breaks the cache changes: an instruction, the content model or the tools.
+Cached tokens show as `tokens.cached` in the [AI log](projects.md#the-ai-log), as `cachedTokens` in the assistant's totals, and per agent in Settings › AI › Usage › By agent ([Cost and cache per agent](../ai-evals.md#cost-and-cache-per-agent)). A person's own preferences come after the cached part, so they never break the cache of others. A run's `prefixVersion`, and the [prompt preview](../ai-instructions.md#preview-the-prompt), change when something that breaks the cache changes: an instruction, the content model or the tools.
 
-**Is the cache working?** Every model call of the assistant and of agent runs records its prefix version in the AI log (`details.prefixVersion`): a hash of the stable system prompt and the tool definitions it sent. **Settings › AI › Activity** shows, per agent:
+**Is the cache working?** Every model call of the assistant and of agent runs records its prefix version in the AI log (`details.prefixVersion`): a hash of the stable system prompt and the tool definitions it sent. **Settings › AI › Usage** shows, per agent:
 
 - the cache-hit ratio: cached input tokens ÷ input tokens;
 - the prefix versions of the period, newest first, each with its own ratio.

@@ -1,6 +1,6 @@
 // TES-551 (M5): one eval run's results: the state and progress, a summary per variant (passed, failed, held, errors,
 // pass rate) and per case the checks with pass / fail / not judged and their detail, the agent run it made (a dry run,
-// on settings/ai/activity/<id>) and its cost. A comparison (the instruction editor's Run evals) shows the two variants side
+// on settings/ai/calls/<id>) and its cost. A comparison (the instruction editor's Run evals) shows the two variants side
 // by side: Saved (the saved instructions) and Edited (the edited instruction in place of the saved one).
 import { Link } from 'react-router'
 import { ArrowUpRight, Gavel, ScrollText } from 'lucide-react'
@@ -106,7 +106,7 @@ function VariantResult({ result: r, variant, compare, running }: { result?: Case
         <span className="flex-1" />
         {r && <span className="text-xs text-muted-foreground tabular-nums">{fmtUsd(r.costUsd)}</span>}
         {r?.runId && p && (
-          <Link to={p.to('settings', 'ai', 'activity', r.runId)} className="inline-flex items-center gap-1 rounded-sm text-xs text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50" data-testid="eval-agent-run-link">
+          <Link to={p.to('settings', 'ai', 'calls', r.runId)} className="inline-flex items-center gap-1 rounded-sm text-xs text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50" data-testid="eval-agent-run-link">
             Agent run<ArrowUpRight className="size-3" aria-hidden />
           </Link>
         )}

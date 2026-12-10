@@ -9,11 +9,13 @@
 //  - Test connection makes one tiny call per model and shows each model's time and answer, without saving; Save tests
 //    first and applies at once, without a restart.
 // API: GET|PUT|DELETE /v1/instance/ai, POST /v1/instance/ai/test, POST /v1/instance/ai/models.
-// 0.37 (TES-374): this is the Providers sub-page; Projects, Instructions (TES-551) and Activity are the others. TES-626 (the AI
-// report of TES-651): Activity is the usage of every project on top of one list of the AI calls or the assistant's
-// conversations (?show=calls|conversations), with a project filter (?project=) shared by the usage and the list.
+// 0.37 (TES-374): this is the Providers sub-page; Projects, Instructions (TES-551), Usage and Calls are the others. Usage
+// is what AI cost and did on the whole server (components/ai/AiUsage); Calls lists every call to a language model and
+// every assistant conversation (?show=calls|conversations; components/ai/AiCalls), each on its own page
+// (/instance/ai/calls/<id>). Both read the same filters from the URL (components/ai/filters), so a link from Usage to
+// Calls keeps them. Addresses of the former Activity page redirect (AdminPage, lib/detail-pages aiActivityRedirect).
 // TES-551 (M5): the Providers page ends with the trace export (components/ai/TraceExportCard).
-import { useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { Bot, CheckCircle2, ChevronDown, CircleX, Image as ImageIcon, Loader2, PlugZap, Plus, RotateCcw, Save, TriangleAlert } from 'lucide-react'
@@ -35,7 +37,7 @@ import { InstanceAiProjectDetail } from './InstanceAiProjectDetail' // 0.38 (TES
 import { PersonasView } from '@/components/ai/personas/PersonasView' // TES-777
 import { InstructionsView } from '@/components/ai/instructions/InstructionsView' // TES-551 (W-G2)
 import { TestResult } from '@/components/ai/TestResult'
-import { AiActivityView } from '@/components/ai/AiActivity'
+import { AiCallsView } from '@/components/ai/AiCalls'
 import { AiCallPage, type AiPaths } from '@/components/ai/AiCallPage'
 import { AiConversationPage } from '@/components/ai/AiConversationPage'
 import { aiActivityKindOf } from '@/lib/detail-pages'
@@ -45,20 +47,22 @@ import { pauseApi, pauseKey } from '@/lib/ai-agents'
 import { adminHref, useAdminSub } from './nav'
 import { toastError } from '@/lib/toast'
 import { AdminSubNav } from './AdminSubNav'
+// The charts load with the page that shows them.
+const AiUsageView = lazy(() => import('@/components/ai/AiUsage').then((m) => ({ default: m.AiUsageView })))
 
 const kindLabel = (k: string | null) => (k && KIND_LABEL[k]) ?? k ?? ''
 
 /**
  * 0.37 (TES-374): Server admin › AI has sub-pages (nav.ts `subs`): Providers (this page's form, the default), Projects,
- * Instructions and Activity (TES-626). The sidebar lists them under AI; below lg a strip of links does.
+ * Instructions, Usage and Calls. The sidebar lists them under AI; below lg a strip of links does.
  */
 export function InstanceAiPanel() {
   const sub = useAdminSub() ?? 'providers'
   const detail = decodeURIComponent(useLocation().pathname.split('/')[4] ?? '')
   // 0.38 (TES-383): /instance/ai/projects/<project>: everything about one project's AI on one page.
   if (sub === 'projects' && detail) return <InstanceAiProjectDetail pid={detail} />
-  // 2026-11-16, TES-626: /instance/ai/activity/<id>: one call (aic_…) or one conversation (conv_…).
-  if (sub === 'activity' && detail) {
+  // /instance/ai/calls/<id>: one call (aic_…) or one conversation (conv_…).
+  if (sub === 'calls' && detail) {
     const kind = aiActivityKindOf(detail)
     if (kind === 'conversations') return <AiConversationPage key={detail} scope={INSTANCE} id={detail} paths={INSTANCE_PATHS} />
     return <AiCallPage key={detail} scope={INSTANCE} id={detail} paths={INSTANCE_PATHS} />
@@ -74,15 +78,17 @@ export function InstanceAiPanel() {
 }
 
 const INSTANCE = { kind: 'instance' } as const
-const INSTANCE_PATHS: AiPaths = { activity: adminHref('ai', 'activity') }
+const INSTANCE_PATHS: AiPaths = { calls: adminHref('ai', 'calls') }
 const AI_PAGES: Record<string, { title: string; description: string; render: () => ReactNode }> = {
   providers: { title: 'AI', description: 'The language models this server uses for AI actions, the assistant, AI steps in automations, AI translation, saved AI actions and plugins such as AI Assets. Projects use them as chosen in AI › Projects; keys are never shown again.', render: () => <ProvidersPage /> },
   projects: { title: 'AI projects', description: 'Which projects may use AI, with which models, within which budget, and how long their AI log is kept. Open a project for all of its AI settings.', render: () => <InstanceAiProjects /> },
   // TES-551 (W-G2): the server's instructions, first in every project's prompts (locked ones as binding policy).
   instructions: { title: 'AI instructions', description: 'Instructions every project on this server follows, before its organization’s and its own: plain language, legal lines, what never to write. Lock one to make it binding policy that no project can replace.', render: () => <InstructionsView scope={{ kind: 'instance' }} canWrite /> },
   personas: { title: 'AI personas', description: 'How the assistant answers, in every project and outside projects: Separe, Short, Detailed, Technical and the server’s own. Organizations and projects may switch them off and add their own.', render: () => <PersonasView scope={{ kind: 'instance' }} canWrite /> }, // TES-777
-  activity: { title: 'AI activity', description: 'What AI did on this server: tokens and cost of every project over time, then every call to a language model and every assistant conversation. Filter by project; each call and conversation you open is recorded.',
-    render: () => <AiActivityView scope={INSTANCE} activity={INSTANCE_PATHS.activity} kinds={['calls', 'conversations']} usage /> },
+  usage: { title: 'AI usage', description: 'What AI cost and did on this server: cost, calls, tokens and latency against the period before, over time, and by model, feature, person or agent, and project.',
+    render: () => <Suspense fallback={<Skeleton className="h-96 rounded-xl" />}><AiUsageView scope={INSTANCE} callsPath={INSTANCE_PATHS.calls} /></Suspense> },
+  calls: { title: 'AI calls', description: 'Every call to a language model and every assistant conversation on this server, with their filters. Each call and conversation you open is recorded in the activity log.',
+    render: () => <AiCallsView scope={INSTANCE} path={INSTANCE_PATHS.calls} kinds={['calls', 'conversations']} /> },
 }
 
 

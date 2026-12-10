@@ -3,7 +3,8 @@
 // else in the navigation: no entry per plugin, no Maps (in Media), no Activity (a tab of the Activity page), and Email
 // is delivery only (the log is Insights › Email log).
 import { Suspense } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
+import { aiActivityRedirect } from '@/lib/detail-pages'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useProject } from '@/lib/project'
 import { cn } from '@/lib/utils'
@@ -64,7 +65,8 @@ const SCREENS: Record<string, (sub?: string, item?: string) => React.ReactElemen
   'ai/personas': () => <AiPersonas />, // TES-777: the assistant's personas
   'ai/instructions': (_sub, item) => <AiSettings tab="instructions" item={item} />, // TES-551 (W-G2); TES-626: …/instructions/prompt is the effective prompt
   'ai/agents': (_sub, item) => <AiSettings tab="agents" item={item} />, // TES-551 (M2): settings/ai/agents/<slug> is one custom agent (new: create one), with its evals
-  'ai/activity': (_sub, item) => <AiSettings tab="activity" item={item} />, // TES-626: usage, runs, calls and conversations; …/activity/<id> is one of them
+  'ai/usage': () => <AiSettings tab="usage" />, // what AI cost and did: tiles, charts, breakdowns
+  'ai/calls': (_sub, item) => <AiSettings tab="calls" item={item} />, // calls, conversations and runs; …/calls/<id> is one of them
   'members/members': (_sub, item) => (item ? <MemberPage key={item} uid={item} from="members" /> : <MembersSettings />), // settings/members/members/<user id>
   'members/roles': () => <RolesSettings />, // WS-C owns the screen
   'members/profiles': (_sub, item) => (item ? <MemberPage key={item} uid={item} from="profiles" /> : <ProfilesSettings />), // TES-483: settings/members/profiles/<user id>
@@ -86,12 +88,13 @@ const SCREENS: Record<string, (sub?: string, item?: string) => React.ReactElemen
 }
 
 /** Tabs whose third segment is an item page; the detail pages among them hide the tab strip. */
-const ITEM_TABS = new Set(['data/datasets', 'data/backups', 'ai/instructions', 'ai/activity', 'ai/agents', 'members/members', 'members/profiles'])
-const DETAIL_TABS = new Set(['data/datasets', 'data/backups', 'ai/instructions', 'ai/activity', 'ai/agents', 'members/members', 'members/profiles'])
+const ITEM_TABS = new Set(['data/datasets', 'data/backups', 'ai/instructions', 'ai/calls', 'ai/agents', 'members/members', 'members/profiles'])
+const DETAIL_TABS = new Set(['data/datasets', 'data/backups', 'ai/instructions', 'ai/calls', 'ai/agents', 'members/members', 'members/profiles'])
 
 export function SettingsPage() {
   const p = useProject()
   const { section, sub, item } = useParams()
+  const { search } = useLocation()
   const navigate = useNavigate()
   // The settings of the plugins that are on in this project (settings/plugin-settings/<plugin>), opened with Configure
   // in Modules & plugins. TES-517 (A3): they have no entries in this navigation; Modules & plugins is the current section.
@@ -104,6 +107,12 @@ export function SettingsPage() {
   const offModule = moduleOffAt(p, section, sub)
   if (offModule) return <div className="h-full overflow-y-auto"><div className="mx-auto max-w-2xl px-4 py-12"><ModuleOff module={offModule} /></div></div>
   if (!current && !(pluginPage && sub)) return <Navigate to={p.to('settings', pluginPage ? 'plugins' : 'general')} replace />
+  // The former Settings › AI › Activity: its report is Usage, its lists and their pages are Calls (lib/detail-pages).
+  // Without the Usage tab (no analytics:read) the report's address opens Calls.
+  if (current?.id === 'ai' && sub === 'activity') {
+    const to = aiActivityRedirect(p.to('settings', 'ai'), item ?? '', search)
+    return <Navigate to={current.tabs?.some((t) => t.id === 'usage') ? to : to.replace('/ai/usage', '/ai/calls')} replace />
+  }
   const tab = current?.tabs?.find((t) => t.id === sub) ?? current?.tabs?.[0]
   if (current?.tabs && sub && tab?.id !== sub) return <Navigate to={p.to('settings', current.id)} replace />
   const groups = SETTINGS_GROUPS.map((g) => ({ label: g, items: sections.filter((t) => t.group === g) })).filter((g) => g.items.length)

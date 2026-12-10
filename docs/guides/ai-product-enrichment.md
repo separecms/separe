@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-10
 ---
 
 # AI product enrichment
@@ -109,7 +109,7 @@ The automation picks products, asks a person to confirm the run with a cost esti
       "properties": {
         "costPerProductUsd": {
           "type": "number",
-          "description": "What one product cost in the pilot run (Settings › AI › Activity)."
+          "description": "What one product cost in the pilot run (Settings › AI › Usage)."
         }
       }
     }
@@ -206,7 +206,7 @@ A dry run estimates what the AI steps would cost, from the model's price and the
 3. **Divide** `aiEstimate.usd` by the number of products.
 4. **Start the real run** with that number as `costPerProductUsd`. The approval task shows the estimate for the whole batch, and an admin approves or rejects it.
 
-The estimate needs the model's price in **Server admin › AI** (OpenRouter fills it in). It counts four characters per token, so check it once against a pilot: run five products, then compare with the usage in **Settings › AI › Activity** ([Costs](ai/models.md#costs)) or `get_ai_usage`.
+The estimate needs the model's price in **Server admin › AI** (OpenRouter fills it in). It counts four characters per token, so check it once against a pilot: run five products, then compare with the usage in **Settings › AI › Usage** ([Costs](ai/models.md#costs)) or `get_ai_usage`.
 
 Two limits protect you on top of that:
 

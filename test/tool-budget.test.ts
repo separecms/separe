@@ -28,7 +28,7 @@ const TOOLSETS: Record<string, [number, number]> = {
   'automations': [12, 11400],
   'email': [7, 8300],
   'analytics': [10, 25300],
-  'ai': [28, 42900],
+  'ai': [28, 44600], // the AI log's filters on list_ai_calls and get_ai_usage (range, provider, agent, cost, latency, q, run, exclude, sort, compare): no new tool, descriptions shortened
   'admin': [32, 59900], // TES-767: update_settings names the instance section security
   'instance': [26, 37800],
   'organizations': [8, 9400],

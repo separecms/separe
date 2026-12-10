@@ -245,7 +245,7 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
         </>}
         subtitle={agent ? <>Version {agent.version} · updated <TimeAgo date={agent.updatedAt} /></> : 'A named agent with its own instructions, tools, role, autonomy and budget.'}
         actions={agent && <>
-          <Button variant="outline" size="sm" asChild><Link to={`${p.to('settings', 'ai', 'activity')}?agent=${encodeURIComponent(agent.slug)}`} data-testid="agent-runs"><ListTree />Runs</Link></Button>
+          <Button variant="outline" size="sm" asChild><Link to={`${p.to('settings', 'ai', 'calls')}?show=runs&agent=${encodeURIComponent(agent.slug)}`} data-testid="agent-runs"><ListTree />Runs</Link></Button>
           {p.can('admin') && <Button variant="outline" size="sm" asChild><Link to={`${p.to('settings', 'ai', 'instructions', 'prompt')}?surface=agent_run&agent=${encodeURIComponent(agent.slug)}`} data-testid="agent-preview-prompt"><Eye />Preview prompt</Link></Button>}
           <Button size="sm" variant="outline" onClick={() => setRunning(true)} disabled={!agent.enabled || dirty} title={!agent.enabled ? 'Turn the agent on to run it' : dirty ? 'Save your changes first' : undefined} data-testid="agent-run"><Play />Run</Button>
           {canWrite && <Button size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={remove} data-testid="agent-delete"><Trash2 />Delete</Button>}

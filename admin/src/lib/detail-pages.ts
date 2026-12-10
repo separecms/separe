@@ -29,8 +29,8 @@ export function searchWithout(search: string, keys: string[] = []): string {
 export const detailHref = (list: string, id: string, search = '') => `${list.replace(/\/+$/, '')}/${encodeURIComponent(id)}${searchWithout(search)}`
 
 /**
- * TES-626: Settings › AI › Activity and Server admin › AI › Activity list runs, calls and conversations under one
- * address (`?show=runs|calls|conversations`); a detail page lives at `<activity>/<id>` and its id prefix says what it is.
+ * AI › Calls (Settings › AI › Calls and Server admin › AI › Calls) lists runs, calls and conversations under one
+ * address (`?show=runs|calls|conversations`); a detail page lives at `<calls>/<id>` and its id prefix says what it is.
  * The back link of a detail page returns to the list it belongs to, with the filters it came with.
  */
 export type AiActivityKind = 'runs' | 'calls' | 'conversations'
@@ -39,6 +39,24 @@ export function aiActivityList(base: string, search: string, show: AiActivityKin
   const q = new URLSearchParams(search)
   q.set('show', show)
   return `${base.replace(/\/+$/, '')}?${q.toString()}`
+}
+
+/**
+ * Where an address of the former AI › Activity page goes (`<ai>/activity[/<id>][?…]`, both levels): a run, call or
+ * conversation to its page under AI › Calls; a list (`?show=`) to AI › Calls; the report itself to AI › Usage. The
+ * former period (`days=7`) becomes the preset of the same length when there is one.
+ */
+export function aiActivityRedirect(ai: string, rest: string, search: string): string {
+  const base = ai.replace(/\/+$/, '')
+  const q = new URLSearchParams(search)
+  const days = q.get('days')
+  q.delete('days')
+  const range = days ? ({ 1: '24h', 7: '7d', 30: '30d', 90: '90d', 365: '1y' } as Record<string, string>)[days] : undefined
+  if (range && range !== '30d' && !q.has('from') && !q.has('to')) q.set('range', range)
+  const id = rest.split('/').filter(Boolean)[0]
+  const page = id || q.has('show') || q.has('conversation') ? 'calls' : 'usage'
+  const s = q.toString()
+  return `${base}/${page}${id ? `/${encodeURIComponent(decodeURIComponent(id))}` : ''}${s ? `?${s}` : ''}`
 }
 
 /** The Activity page's tabs; any other segment after /activity/ is an event id (`aud_…`). */

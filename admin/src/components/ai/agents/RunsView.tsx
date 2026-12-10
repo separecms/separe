@@ -1,7 +1,7 @@
-// TES-551 (M2, an M1 leftover): the project's AI runs (Settings › AI › Activity, TES-626): background runs of custom
+// TES-551 (M2, an M1 leftover): the project's AI runs (Settings › AI › Calls › Runs): background runs of custom
 // agents and the assistant's turns. People see the runs they started; project admins see every run. Filters live in the
 // URL (agent, state, trigger, kind; "state" because "status" is the AI calls' filter on the same page); a row opens the
-// run's page (settings/ai/activity/<id>). The list refreshes while a run is active. TES-551 (M6): a run another agent
+// run's page (settings/ai/calls/<id>). The list refreshes while a run is active. TES-551 (M6): a run another agent
 // delegated to is marked and indented by its depth; ?tree=<run> shows one top-level run with every run below it.
 import { useMemo, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -57,7 +57,7 @@ function FilterSelect({ label, value, onChange, options, all, testId }: { label:
   )
 }
 
-export function RunsView({ activityPath }: { activityPath: string }) {
+export function RunsView({ listPath }: { listPath: string }) {
   const p = useProject()
   const { search } = useLocation()
   const [params, setParams] = useSearchParams()
@@ -131,7 +131,7 @@ export function RunsView({ activityPath }: { activityPath: string }) {
       </div>
       <LogList label="AI runs" columns={columns} rows={pageRows} total={rows?.length} rowKey={(r) => r.id} state={t} itemLabel="runs" dense pageKeys maxHeight={null}
         loading={q.isLoading} fetching={q.isFetching && !q.isLoading} error={q.error} onRetry={() => q.refetch()}
-        rowHref={(r) => detailHref(activityPath, r.id, search)} rowLabel={(r) => `${r.agent?.name ?? 'Agent'}, ${RUN_STATUS_LABEL[r.status]}, ${fmtDateTime(r.createdAt)}`}
+        rowHref={(r) => detailHref(listPath, r.id, search)} rowLabel={(r) => `${r.agent?.name ?? 'Agent'}, ${RUN_STATUS_LABEL[r.status]}, ${fmtDateTime(r.createdAt)}`}
         rowProps={(r) => ({ 'data-testid': 'run-row', 'data-id': r.id, 'data-status': r.status, 'data-agent': r.agent?.slug ?? '', className: cn(r.status === 'waiting' && r.waiting?.kind !== 'child_run' && 'bg-amber-500/[0.04]') })}
         empty={empty} />
       <p className="text-xs text-muted-foreground">Times in {displayTz()}. {p.can('admin') ? 'You see every run of the project.' : 'You see the runs you started.'} The newest 200 runs that match.</p>

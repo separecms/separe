@@ -6,7 +6,8 @@
 // TES-624: while the server has one organization, /instance/organization/<section>[/<sub>] is that organization's
 // section (AdminOrganization.tsx), in the Organization group of the sidebar.
 import { Suspense, type ReactNode } from 'react'
-import { Navigate, useParams } from 'react-router'
+import { Navigate, useLocation, useParams } from 'react-router'
+import { aiActivityRedirect } from '@/lib/detail-pages'
 import { ModuleOff } from '@/components/app/ModuleOff'
 import { named } from '@/lib/lazy'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -76,6 +77,7 @@ const PANELS: Record<AdminSection, () => ReactNode> = {
 
 export function AdminPage({ tab: fixed }: { tab?: AdminSection | 'organization' }) {
   const params = useParams()
+  const { search } = useLocation()
   const tab = fixed ?? params.section
   const nav = useAdminNav()
   if (!nav.admin) return <Navigate to="/projects" replace />
@@ -111,10 +113,11 @@ export function AdminPage({ tab: fixed }: { tab?: AdminSection | 'organization' 
     if ((known?.module && nav.modulesLoading) || (known?.organizations && nav.orgsLoading)) return null
     return nav.items.length ? <Navigate to={`/instance/${nav.items[0].id}`} replace /> : null
   }
-  // A sub-page the item does not have: its default page.
+  // A sub-page the item does not have: its default page. The former AI › Activity: Usage or Calls (lib/detail-pages).
   const sub = params['*']?.split('/')[0]
+  if (current?.id === 'ai' && sub === 'activity') return <Navigate to={aiActivityRedirect('/instance/ai', params['*']!.split('/').slice(1).join('/'), search)} replace />
   if (current?.subs?.length && sub && !current.subs.some((s) => s.id === sub)) return <Navigate to={`/instance/${current.id}`} replace />
-  // A sub-page may be wider than its item (Server admin › AI › Activity); the item's default page is its first sub-page.
+  // A sub-page may be wider than its item (Server admin › AI › Usage); the item's default page is its first sub-page.
   const page = current?.subs?.length ? current.subs.find((s) => s.id === sub) ?? current.subs[0] : null
   return (
     <InstanceShell wide={!!(page?.wide ?? known?.wide)} sidebar={<AdminSidebar />} sheetNav={(close) => <AdminNavList onNavigate={close} />}>

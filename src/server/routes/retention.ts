@@ -131,7 +131,7 @@ export function registerRetention(http: Http, app: App, h: Helpers) {
     if (ai?.settings) {
       const admin = !!ai.effective?.canConfigureInstance
       item({ id: 'ai', title: 'AI log and conversations', description: 'Every AI call with its prompt and response, and the assistant\'s conversations.', days: ai.settings.logRetentionDays, kept: days(ai.settings.logRetentionDays),
-        editable: admin, note: admin ? null : 'Set by instance admins', min: 7, max: 3650, setting: 'AI settings: logRetentionDays', href: 'settings/ai/activity?show=calls' })
+        editable: admin, note: admin ? null : 'Set by instance admins', min: 7, max: 3650, setting: 'AI settings: logRetentionDays', href: 'settings/ai/calls?show=calls' })
     }
     if (history?.settings) {
       const s = history.settings
