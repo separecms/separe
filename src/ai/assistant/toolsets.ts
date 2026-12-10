@@ -17,6 +17,7 @@ import type { Tool } from '../../mcp/registry.ts'
 import type { Ctx } from '../../content/service.ts'
 import type { App } from '../../server/context.ts'
 import { can } from '../../auth/permissions.ts'
+import { SepareError } from '../../lib/errors.ts'
 import { toolsetTitle } from '../../mcp/toolsets.ts'
 import { AGENT_CORE_EXTRA, CORE_TOOLS, assistantGroups, inToolsets, personTools } from '../../mcp/server.ts'
 
@@ -72,7 +73,7 @@ export const toolsetOf = (t: Tool): string => t.toolset
 export function toolbox(app: App, ctx: Ctx, own: Tool[], loaded: () => readonly string[] = () => []): Toolbox {
   const writer = can(ctx.access, 'content:write', ctx.ds.name)
   const mine = new Set(own.map((t) => t.name))
-  let box: Toolbox | null = null
+  let box: Toolbox | undefined
   const groups = () => {
     if (!box) return new Set<string>()
     const offered = offeredTools({ ...box, own: [] }, loaded())
@@ -80,8 +81,19 @@ export function toolbox(app: App, ctx: Ctx, own: Tool[], loaded: () => readonly 
   }
   const mcp = personTools(app, ctx.project, ctx.access, groups)
     .filter((t) => !mine.has(t.name) && can(ctx.access, (t.perm ?? 'content:read') as never, ctx.ds.name) && (writer || readTool(t)))
+    .map(projectOnly)
   const coreNames = new Set([...CORE_TOOLS, ...AGENT_CORE_EXTRA]) // TES-551 (M3): the assistant keeps release and asset tools in its core set
-  const core = new Set(mcp.filter((t) => coreNames.has(t.name) && !SUPERSEDED.has(t.name)).map((t) => t.name))
+  box = boxOf(own, mcp, new Set([...coreNames].filter((n) => !SUPERSEDED.has(n))))
+  return box
+}
+
+/**
+ * A toolbox from the assistant's own tools, the person's other tools and the names offered on every call: the tools
+ * outside the core set are listed by their toolset (the catalog load_tools describes). TES-781: the project toolbox
+ * above and the instance-scope one (src/ai/assistant/instance.ts) are built here.
+ */
+export function boxOf(own: Tool[], mcp: Tool[], coreNames: ReadonlySet<string>): Toolbox {
+  const core = new Set(mcp.filter((t) => coreNames.has(t.name)).map((t) => t.name))
   const by = new Map<string, Tool[]>()
   for (const t of mcp) {
     if (core.has(t.name)) continue
@@ -90,8 +102,25 @@ export function toolbox(app: App, ctx: Ctx, own: Tool[], loaded: () => readonly 
   }
   const catalog = [...by.entries()].map(([name, tools]) => ({ name, title: toolsetTitle(name), tools: tools.sort((a, b) => a.name.localeCompare(b.name)) }))
     .sort((a, b) => a.name.localeCompare(b.name))
-  box = { own, mcp, core, catalog }
-  return box
+  return { own, mcp, core, catalog }
+}
+
+/**
+ * TES-781: inside a project the assistant works on the project: a scoped tool (update_settings, get_firewall, …) with
+ * scope "instance" is refused before any card, also for an instance admin. The server's settings are the
+ * instance-scope assistant's (Server admin), with the instance rules for them.
+ */
+function projectOnly(t: Tool): Tool {
+  const props = (t.inputSchema as { properties?: Record<string, { enum?: unknown[] }> }).properties
+  if (!props?.scope?.enum?.includes('instance')) return t
+  const own = t.check
+  return { ...t, check: (a: Record<string, unknown>) => {
+    if (a?.scope === 'instance') {
+      throw new SepareError(403, 'assistant_instance_scope', 'Inside a project the assistant does not change the server\'s settings', { details: { tool: t.name, scope: 'instance' },
+        hint: 'For server settings, open the assistant in Server admin (outside the project): it explains them first and asks before each change' })
+    }
+    own?.(a)
+  } }
 }
 
 /** The MCP tools (outside the core set) one load_tools name stands for: a tool's own name, or an MCP toolset. */

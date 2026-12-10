@@ -4,8 +4,7 @@
 // knows where to sit; without a bar on screen the docked assistant is the top bar's Ask button.
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, Sparkles } from 'lucide-react'
-import { useProject } from '@/lib/project'
-import { assistantDockStore, assistantLabel, assistantStore, openAssistant, useAssistantStatus } from '@/lib/assistant'
+import { assistantDockStore, assistantLabel, assistantStore, openAssistant, useAssistantScope, useAssistantStatus } from '@/lib/assistant'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -30,8 +29,7 @@ export function AssistantIcon({ running, className }: { running: boolean; classN
 /** In the editor's bottom bar, before Publish: registers the bar, and shows the docked assistant in the last bar on
  *  screen (desk panes can show several editors). */
 export function AssistantDockButton() {
-  const p = useProject()
-  const status = useAssistantStatus(p.pid, p.ds)
+  const status = useAssistantStatus(useAssistantScope())
   const s = assistantStore.use()
   const bars = assistantDockStore.use()
   const anchor = useRef<HTMLSpanElement>(null)

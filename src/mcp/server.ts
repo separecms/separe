@@ -154,6 +154,13 @@ export function personTools(app: App, project: Project, access: Access, groups?:
   list = tools(app, project, access, fromAccess(app, access), undefined, limit).filter((t) => !NEVER_FOR_AGENTS.has(t.name) && !MCP_ONLY.has(t.name) && can(access, (t.perm ?? 'content:read') as never))
   return list
 }
+/**
+ * TES-781: the tools outside projects the instance-scope Studio assistant may offer a person: the global tools their
+ * credential (src/mcp/credential.ts fromStudioPerson) lists, with the module switches; NEVER_FOR_AGENTS left out.
+ */
+export function personGlobalTools(app: App, cred: McpCredential): GlobalTool[] {
+  return globalTools(app, cred).filter((t) => !NEVER_FOR_AGENTS.has(t.name) && !MCP_ONLY.has(t.name))
+}
 /** TES-711, TES-713: the call_api groups of the assistant: those of the write tools a conversation offers. */
 export const assistantGroups = (offered: Tool[]) => apiGroups(offered)
 /**

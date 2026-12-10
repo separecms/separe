@@ -1,5 +1,6 @@
 // 0.37 (A1, TES-373): Studio client for the AI assistant (side panel): status, conversations, proposals and one turn
 // streamed over SSE (fetch + ReadableStream, so the POST body and the CSRF header go along).
+import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api, ApiError, getCsrf, studioHeaders } from './api'
 import { sseFrames } from './sse'
@@ -10,6 +11,9 @@ import { useOptionalProject } from './project'
 export interface AssistantStatus {
   available: boolean
   name: string
+  /** TES-781: outside projects, "instance", with the person's role there (it decides the tools). */
+  scope?: 'project' | 'instance'
+  role?: 'instance_admin' | 'organization_admin' | 'member' | null
   model?: string
   canPropose: boolean
   canAudit: boolean
@@ -77,7 +81,8 @@ export interface Citation { id: string; dataset: string; type: string; title: st
 export const citationPath = (c: Citation) =>
   c.type === 'separe.imageAsset' || c.type === 'separe.fileAsset' ? c.path.replace(/\/content\/separe\.(?:image|file)Asset\//, '/media/') : c.path
 export interface Conversation extends Totals {
-  id: string; projectId: string; dataset: string; title: string; documentId: string | null; messageCount: number; model: string | null
+  /** TES-781: null (scope "instance") for a conversation outside every project. */
+  id: string; projectId: string | null; scope?: 'project' | 'instance'; dataset: string; title: string; documentId: string | null; messageCount: number; model: string | null
   createdAt: string; updatedAt: string; user?: { id: string; email: string; name: string }
   /** 0.43 (TES-378): the summary of the oldest turns (text only when one conversation is read). */
   summary?: { throughSeq: number; at: string; text?: string } | null
@@ -109,8 +114,8 @@ export interface DocContext { id: string; type: string; typeTitle: string; title
  *  else on the top bar's Ask button), wide or not, the conversation shown, and a message to send on open (⌘K "Ask …").
  *  `unread` counts the runs that ended (an answer, an error, a call held for the person, a stopped run) while the chat
  *  was not in view; opening the chat resets it. `running` mirrors the panel's stream for the buttons outside the panel.
- *  The host keeps it per person and project in this browser (all but `running` and `draft`), so the chat survives
- *  navigation and reloads. */
+ *  The host keeps it per person and project (TES-781: and outside projects) in this browser (all but `running` and
+ *  `draft`), so the chat survives navigation and reloads. */
 export interface AssistantPanelState {
   open: boolean; minimized: boolean; maximized: boolean; conversationId: string | null; draft?: string
   /** 2026-12-10: minimized further, into the editor's bottom bar (or the top bar's Ask button). Only with `minimized`. */
@@ -132,37 +137,58 @@ export const openAssistant = (o: { draft?: string; conversationId?: string | nul
 export const assistantLabel = (label: string, unread: number, running = false) =>
   [label, running ? 'answering' : null, unread ? `${unread} unread repl${unread === 1 ? 'y' : 'ies'}` : null].filter(Boolean).join(', ')
 
-const base = (pid: string) => `/p/${encodeURIComponent(pid)}/v1/ai/assistant`
+/**
+ * TES-781: where the assistant works. In a project (its dataset, its tools, proposals), or outside every project (the
+ * instance scope: the project list, organization screens, Account, Server admin), where its tools follow the person's
+ * role on the server. The same panel, conversations and cards in both.
+ */
+export type AssistantScope = { kind: 'project'; pid: string; ds: string } | { kind: 'instance' }
+export const INSTANCE_SCOPE: AssistantScope = { kind: 'instance' }
+/** The scope's id in query keys and the panel's saved state: the project id, or "instance". */
+export const scopeId = (s: AssistantScope) => (s.kind === 'project' ? s.pid : 'instance')
+const base = (s: AssistantScope) => (s.kind === 'project' ? `/p/${encodeURIComponent(s.pid)}/v1/ai/assistant` : '/v1/ai/assistant')
+/** Where a turn goes: the project's dataset, or the instance route. */
+const turnPath = (s: AssistantScope) => (s.kind === 'project' ? `${base(s)}/${encodeURIComponent(s.ds)}` : base(s))
 export const assistantKeys = {
-  status: (pid: string, ds: string) => ['assistant-status', pid, ds] as const,
-  list: (pid: string) => ['assistant-conversations', pid] as const,
-  one: (pid: string, id: string) => ['assistant-conversation', pid, id] as const,
+  status: (id: string, ds: string) => ['assistant-status', id, ds] as const,
+  list: (id: string) => ['assistant-conversations', id] as const,
+  one: (id: string, convId: string) => ['assistant-conversation', id, convId] as const,
 }
 
-export function useAssistantStatus(pid: string, ds: string, enabled = true) {
+/** The scope of the assistant here: the open project (and dataset), else the instance. */
+export function useAssistantScope(): AssistantScope {
+  const p = useOptionalProject()
+  const pid = p?.pid, ds = p?.ds
+  return useMemo(() => (pid && ds ? { kind: 'project', pid, ds } : INSTANCE_SCOPE), [pid, ds])
+}
+
+export function useAssistantStatus(scope: AssistantScope, enabled = true) {
   const aiOn = useOptionalProject()?.moduleOn('ai') ?? true // 0.54: no assistant (and no request) while the AI module is off
-  const q = useQuery({ queryKey: assistantKeys.status(pid, ds), queryFn: () => api<AssistantStatus>(`${base(pid)}/status`, { query: { dataset: ds } }), staleTime: 60_000, retry: false, enabled: enabled && aiOn })
-  return aiOn ? q : { ...q, data: undefined } // a status cached before the module went off must not show the assistant
+  const on = scope.kind === 'instance' || aiOn // outside projects the server says whether the module is on
+  const ds = scope.kind === 'project' ? scope.ds : ''
+  const q = useQuery({ queryKey: assistantKeys.status(scopeId(scope), ds), queryFn: () => api<AssistantStatus>(`${base(scope)}/status`, scope.kind === 'project' ? { query: { dataset: ds } } : {}),
+    staleTime: 60_000, retry: false, enabled: enabled && on })
+  return on ? q : { ...q, data: undefined } // a status cached before the module went off must not show the assistant
 }
 
-export const assistantApi = (pid: string) => ({
-  conversations: () => api<{ conversations: Conversation[]; total: number }>(`${base(pid)}/conversations`, { query: { pageSize: 100 } }),
-  conversation: (id: string) => api<{ conversation: Conversation; readOnly: boolean; messages: Message[] }>(`${base(pid)}/conversations/${encodeURIComponent(id)}`),
-  rename: (id: string, title: string) => api(`${base(pid)}/conversations/${encodeURIComponent(id)}`, { method: 'PATCH', body: { title } }),
-  remove: (id: string) => api(`${base(pid)}/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+export const assistantApi = (scope: AssistantScope) => ({
+  conversations: () => api<{ conversations: Conversation[]; total: number }>(`${base(scope)}/conversations`, { query: { pageSize: 100 } }),
+  conversation: (id: string) => api<{ conversation: Conversation; readOnly: boolean; messages: Message[] }>(`${base(scope)}/conversations/${encodeURIComponent(id)}`),
+  rename: (id: string, title: string) => api(`${base(scope)}/conversations/${encodeURIComponent(id)}`, { method: 'PATCH', body: { title } }),
+  remove: (id: string) => api(`${base(scope)}/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   /** TES-456: send a schema change you cannot apply to Tasks, for people with schema:write. */
   request: (ds: string, conversationId: string, proposalId: string) =>
-    api<{ ok: boolean; status: Proposal['status']; taskId: string }>(`${base(pid)}/${encodeURIComponent(ds)}/proposals/${encodeURIComponent(proposalId)}/request`, { body: { conversationId } }),
+    api<{ ok: boolean; status: Proposal['status']; taskId: string }>(`${base(scope)}/${encodeURIComponent(ds)}/proposals/${encodeURIComponent(proposalId)}/request`, { body: { conversationId } }),
   /** 2026-11-24: run (once, with your access) or cancel a held call of your conversation. */
-  decideCall: (ds: string, conversationId: string, callId: string, decision: 'run' | 'cancel') =>
-    api<{ ok: boolean; status: 'ran' | 'failed' | 'cancelled'; call: HeldCall; error?: { code: string; message: string; hint?: string }; /** shown once, never stored */ secrets?: { path: string; value: string }[] }>(`${base(pid)}/${encodeURIComponent(ds)}/calls/${encodeURIComponent(callId)}/${decision}`, { body: { conversationId } }),
+  decideCall: (conversationId: string, callId: string, decision: 'run' | 'cancel') =>
+    api<{ ok: boolean; status: 'ran' | 'failed' | 'cancelled'; call: HeldCall; error?: { code: string; message: string; hint?: string }; /** shown once, never stored */ secrets?: { path: string; value: string }[] }>(`${turnPath(scope)}/calls/${encodeURIComponent(callId)}/${decision}`, { body: { conversationId } }),
   decide: (ds: string, conversationId: string, proposalId: string, decision: 'apply' | 'discard', o: { force?: boolean } = {}) =>
-    api<{ ok: boolean; status: Proposal['status']; documentId?: string; type?: string; kind?: 'schema'; types?: string[]; schemaVersion?: number }>(`${base(pid)}/${encodeURIComponent(ds)}/proposals/${encodeURIComponent(proposalId)}/${decision}`, { body: { conversationId, ...(o.force ? { force: true } : {}) } }),
+    api<{ ok: boolean; status: Proposal['status']; documentId?: string; type?: string; kind?: 'schema'; types?: string[]; schemaVersion?: number }>(`${base(scope)}/${encodeURIComponent(ds)}/proposals/${encodeURIComponent(proposalId)}/${decision}`, { body: { conversationId, ...(o.force ? { force: true } : {}) } }),
 })
 
 /** Sends one message and calls `onEvent` for each streamed event. Resolves when the stream ends. */
-export async function streamTurn(pid: string, ds: string, body: { message: string; conversationId?: string | null; documentId?: string | null; /** TES-776: where the person is */ location?: AssistantLocation; /** 2026-11-24: continue after this decided call */ continueAfter?: string }, onEvent: (e: AssistantEvent) => void, signal?: AbortSignal): Promise<void> {
-  const path = `${base(pid)}/${encodeURIComponent(ds)}`
+export async function streamTurn(scope: AssistantScope, body: { message: string; conversationId?: string | null; documentId?: string | null; /** TES-776: where the person is */ location?: AssistantLocation; /** 2026-11-24: continue after this decided call */ continueAfter?: string }, onEvent: (e: AssistantEvent) => void, signal?: AbortSignal): Promise<void> {
+  const path = turnPath(scope)
   let res: Response
   try {
     res = await fetch(path, { method: 'POST', credentials: 'same-origin', signal,

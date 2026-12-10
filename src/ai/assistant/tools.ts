@@ -85,6 +85,31 @@ function searchDocumentsSchema(tc: ToolContext) {
 const sv = (v: unknown, n: string) => { if (typeof v !== 'string' || !v.trim()) throw new SepareError(400, 'bad_request', `${n} is required`); return v.trim() }
 
 /** The assistant's tools (the registry builds them per request; the runtime keeps those the caller may use). */
+/**
+ * 2026-11-24 (assistant tools): the assistant reaches every MCP tool the person may use; the core set is offered on
+ * every call, the rest is loaded here (src/ai/assistant/toolsets.ts). The service adds the person's catalog to the
+ * description. It changes nothing, so it runs without a card. TES-781: it needs no project (the instance-scope
+ * assistant offers it too: src/ai/assistant/instance.ts).
+ */
+export const LOAD_TOOLS: Tool = {
+  surfaces: ['assistant'], module: 'ai', perm: 'content:read', name: 'load_tools', toolset: 'content', title: 'Load tools', group: 'context', annotations: ANN.read, maxResultChars: 6_000,
+  description: 'Load more tools into this conversation: toolsets by name (collaboration, pages, data, releases, i18n, forms, media, automations, analytics, admin, …) or single tools by their name, from the list below. ' +
+    'They are offered from your next step on and stay loaded for the rest of the conversation. When a question needs a feature whose tools you do not have, load them first; never say a feature does not exist before you checked this list. ' +
+    'Load only what the task needs: when too many tools are loaded, the oldest toolsets are dropped.',
+  inputSchema: obj({ names: { type: 'array', minItems: 1, maxItems: 12, items: { type: 'string' }, description: 'Toolset names or tool names, e.g. ["collaboration", "list_redirects"]' } }, ['names']),
+  run: (a, _ctx, e) => {
+    const ts = envOf(e).toolsets
+    if (!ts) throw new SepareError(400, 'bad_request', 'This agent cannot load more tools here', { hint: 'Use the tools you have' })
+    const names = Array.isArray(a.names) ? a.names.filter((n: unknown): n is string => typeof n === 'string') : []
+    if (!names.length) throw new SepareError(400, 'bad_request', 'names is required', { hint: 'Pass toolset or tool names from the list in this tool\'s description' })
+    const r = ts.load(names)
+    const out = { loaded: r.added, newTools: r.tools, ...(r.unknown.length ? { unknown: r.unknown, hint: 'Use a toolset or tool name from the list in load_tools\' description' } : {}),
+      ...(r.dropped.length ? { unloaded: r.dropped } : {}), ...(r.tooLarge.length ? { tooLarge: r.tooLarge, tooLargeHint: 'This toolset has too many tools to load at once: load the tools you need by their names' } : {}),
+      toolsets: r.loaded }
+    return new ToolOutput(out, r.added.length ? `Loaded ${r.added.join(', ')} (${r.tools.length} new tool${r.tools.length === 1 ? '' : 's'})` : r.unknown.length ? `Unknown: ${r.unknown.join(', ')}` : 'Nothing new to load')
+  },
+}
+
 export function assistantTools(tc: ToolContext): Tool[] {
   const { app } = tc
   const base = { surfaces: ['assistant' as const], module: 'ai' as const, group: 'content.read', perm: 'content:read', annotations: ANN.read, maxResultChars: MAX_TOOL_RESULT_CHARS }
@@ -215,25 +240,7 @@ export function assistantTools(tc: ToolContext): Tool[] {
         } } },
       }, ['summary', 'changes']),
       run: (a, ctx, e) => proposeSchema(tc, ctx, envOf(e), a) },
-    // 2026-11-24 (assistant tools): the assistant reaches every MCP tool the person may use; the core set is offered on
-    // every call, the rest is loaded here (src/ai/assistant/toolsets.ts). The service adds the person's catalog to the
-    // description. It changes nothing in the project, so it runs without a card.
-    { ...base, name: 'load_tools', toolset: 'content', title: 'Load tools', group: 'context', annotations: ANN.read, maxResultChars: 6_000,
-      description: 'Load more tools into this conversation: toolsets by name (collaboration, pages, data, releases, i18n, forms, media, automations, analytics, admin, …) or single tools by their name, from the list below. ' +
-        'They are offered from your next step on and stay loaded for the rest of the conversation. When a question needs a feature whose tools you do not have, load them first; never say a feature does not exist before you checked this list. ' +
-        'Load only what the task needs: when too many tools are loaded, the oldest toolsets are dropped.',
-      inputSchema: obj({ names: { type: 'array', minItems: 1, maxItems: 12, items: { type: 'string' }, description: 'Toolset names or tool names, e.g. ["collaboration", "list_redirects"]' } }, ['names']),
-      run: (a, _ctx, e) => {
-        const ts = envOf(e).toolsets
-        if (!ts) throw new SepareError(400, 'bad_request', 'This agent cannot load more tools here', { hint: 'Use the tools you have' })
-        const names = Array.isArray(a.names) ? a.names.filter((n: unknown): n is string => typeof n === 'string') : []
-        if (!names.length) throw new SepareError(400, 'bad_request', 'names is required', { hint: 'Pass toolset or tool names from the list in this tool\'s description' })
-        const r = ts.load(names)
-        const out = { loaded: r.added, newTools: r.tools, ...(r.unknown.length ? { unknown: r.unknown, hint: 'Use a toolset or tool name from the list in load_tools\' description' } : {}),
-          ...(r.dropped.length ? { unloaded: r.dropped } : {}), ...(r.tooLarge.length ? { tooLarge: r.tooLarge, tooLargeHint: 'This toolset has too many tools to load at once: load the tools you need by their names' } : {}),
-          toolsets: r.loaded }
-        return new ToolOutput(out, r.added.length ? `Loaded ${r.added.join(', ')} (${r.tools.length} new tool${r.tools.length === 1 ? '' : 's'})` : r.unknown.length ? `Unknown: ${r.unknown.join(', ')}` : 'Nothing new to load')
-      } },
+    LOAD_TOOLS,
     // TES-551 (M3, design §9.3): a result over its tool's limit is stored whole as a run artifact; the model got its
     // head and the ref, and reads the rest here in pages. Only the run that stored it reads it, or a later turn of the
     // same person's same conversation (the head with the ref is in its history); to anyone else the ref does not exist.

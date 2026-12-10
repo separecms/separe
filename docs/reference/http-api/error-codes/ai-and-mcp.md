@@ -85,6 +85,8 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 422 | `run_as_agent_credential` | An automation's `runAs.credential` is an AI agent's credential. Run the agent with an `ai.agent` step. Automations saved with one are paused at start. |
 | 403 | `ai_assistant_disabled` | The AI assistant is off for the project (the `assistant` agent's `enabled`). |
 | 422 | `llm_chat_unavailable` | None of the project's models supports chat with tool calling (the assistant needs one). |
+| 403 | `assistant_irreversible` | Outside projects, the assistant's `call_api` was asked to delete or make another change that cannot be undone (a `DELETE`, a restore, purge, erase, wipe or reset path). |
+| 403 | `assistant_instance_scope` | Inside a project, the assistant's tool call asked for `scope: "instance"`: the project assistant does not change the server's settings. |
 | 422 | `schema_change_invalid` | The assistant's or an agent's `propose_schema_change` describes a change that does not fit the schema (an unknown type or field, a field that exists, a kind that is not offered). |
 | 409 | `schema_proposal_stale` | Applying a schema proposal after a type it touches changed (`details: { types, baseVersion, version }`). Nothing is written. Ask the assistant again for the change on the current schema. |
 | 400 | `invalid_location` | An assistant message's `location` has the wrong shape, an unknown key or a value over its cap (`details.field` names it). Fix it as the hint says, or leave `location` out ([the assistant API](../ai.md#the-persons-location)). |
@@ -152,6 +154,8 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`ai_budget_exceeded`** of a run: `details.scope` is `project`, `agent` (its period budget cannot cover the run's reservation; `details.spentUsd`, `reservedUsd`, `runUsd`) or `run` (the run spent its own budget).
 - **`ai_assistant_disabled`**: A project admin turns it on: `PUT /v1/projects/:pid/ai/agents/assistant { "enabled": true }` (MCP `upsert_ai_agent { agent: "assistant", enabled: true }`). Instance admins are exempt.
 - **`llm_chat_unavailable`**: Add an Anthropic, OpenAI, OpenRouter or OpenAI-compatible model in Server admin › AI.
+- **`assistant_irreversible`**: Tell the person where to do it in the Studio: Server admin (users, organizations, backups) or the organization's settings.
+- **`assistant_instance_scope`**: Open the assistant in Server admin (outside projects) for the server's settings.
 - **`human_required`**: Tell the user to decide it under **Tasks**.
 
 ## OAuth error codes

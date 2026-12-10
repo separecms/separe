@@ -68,7 +68,8 @@ export interface Citation { id: string; dataset: string; type: string; title: st
 export interface Totals { inputTokens: number; outputTokens: number; cachedTokens: number; costUsd: number }
 
 export interface Conversation extends Totals {
-  id: string; projectId: string; userId: string; dataset: string; title: string; documentId: string | null
+  /** TES-781: null for a conversation of the instance scope (outside every project; scope "instance"). */
+  id: string; projectId: string | null; scope: 'project' | 'instance'; userId: string; dataset: string; title: string; documentId: string | null
   /** TES-551: the agent that answers in this thread (the built-in assistant). */
   agentId: string | null
   messageCount: number; model: string | null; createdAt: string; updatedAt: string
@@ -90,7 +91,7 @@ export interface Message extends Totals {
 }
 
 const toConversation = (r: Row): Conversation => ({
-  id: r.id, projectId: r.project_id, userId: r.user_id, dataset: r.dataset, title: r.title, documentId: r.document_id ?? null, agentId: r.agent_id ?? null,
+  id: r.id, projectId: r.project_id ?? null, scope: r.project_id ? 'project' : 'instance', userId: r.user_id, dataset: r.dataset, title: r.title, documentId: r.document_id ?? null, agentId: r.agent_id ?? null,
   messageCount: num(r.message_count), inputTokens: num(r.input_tokens), outputTokens: num(r.output_tokens), cachedTokens: num(r.cached_tokens),
   costUsd: Math.round(num(r.cost_usd) * 1e6) / 1e6, model: r.model ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
   summary: typeof r.summary === 'string' && r.summary ? { text: r.summary, throughSeq: num(r.summary_seq), at: r.summary_at ?? r.updated_at } : null,
@@ -110,14 +111,18 @@ export type ConversationSort = typeof CONVERSATION_SORTS[number]
 const CONVERSATION_SORT_SQL: Record<ConversationSort, string> = { updated: 'updated_at', created: 'created_at', messages: 'message_count', tokens: '(input_tokens + output_tokens)', cost: 'cost_usd' }
 
 export interface ConversationFilter {
-  projectId?: string; userId?: string; model?: string; from?: string; to?: string; q?: string
+  /** A project's conversations; null: the instance scope's (TES-781); left out: every scope. */
+  projectId?: string | null; userId?: string; model?: string; from?: string; to?: string; q?: string
+  /** 'project': every project's conversations, none of the instance scope (with projectId left out). */
+  scope?: 'project'
 }
 
 export class ConversationStore {
   db: DatabaseSync
   constructor(db: DatabaseSync) { this.db = db }
 
-  create(c: { projectId: string; userId: string; dataset: string; title: string; documentId?: string | null; agentId?: string | null }): Conversation {
+  /** TES-781: projectId null starts a conversation of the instance scope (dataset ''). */
+  create(c: { projectId: string | null; userId: string; dataset: string; title: string; documentId?: string | null; agentId?: string | null }): Conversation {
     const now = nowIso()
     const id = `conv_${randomUUID().replace(/-/g, '').slice(0, 20)}`
     this.db.prepare('INSERT INTO ai_threads (id, project_id, user_id, agent_id, dataset, title, document_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
@@ -143,6 +148,8 @@ export class ConversationStore {
   list(f: ConversationFilter, page: Paging & { sort: ConversationSort }): { conversations: Conversation[]; total: number } {
     const where: string[] = [], params: unknown[] = []
     if (f.projectId) { where.push('project_id = ?'); params.push(f.projectId) }
+    else if (f.projectId === null) where.push('project_id IS NULL')
+    else if (f.scope === 'project') where.push('project_id IS NOT NULL')
     if (f.userId) { where.push('user_id = ?'); params.push(f.userId) }
     if (f.model) { where.push('model = ?'); params.push(f.model) }
     if (f.from) { where.push('updated_at >= ?'); params.push(f.from) }
@@ -216,14 +223,17 @@ export class ConversationStore {
     return null
   }
 
-  /** Retention: conversations of a project without activity since `before` (with their messages and proposals). Returns how many. */
-  sweep(projectId: string, before: string): number {
-    const ids = (this.db.prepare('SELECT id FROM ai_threads WHERE project_id = ? AND updated_at < ?').all(projectId, before) as Row[]).map((r) => String(r.id))
-    for (const id of ids) this.delete(id)
+  /** Retention: conversations of a project (null: of the instance scope) without activity since `before` (with their messages and proposals). Returns how many. */
+  sweep(projectId: string | null, before: string): number {
+    const ids = (projectId === null
+      ? this.db.prepare('SELECT id FROM ai_threads WHERE project_id IS NULL AND updated_at < ?').all(before)
+      : this.db.prepare('SELECT id FROM ai_threads WHERE project_id = ? AND updated_at < ?').all(projectId, before)) as Row[]
+    for (const id of ids.map((r) => String(r.id))) this.delete(id)
     return ids.length
   }
+
   /** Projects that have conversations or AI runs (the daily retention job prunes both). */
   projectIds(): string[] {
-    return (this.db.prepare('SELECT project_id FROM ai_threads UNION SELECT project_id FROM ai_runs').all() as Row[]).map((r) => String(r.project_id))
+    return (this.db.prepare('SELECT project_id FROM ai_threads WHERE project_id IS NOT NULL UNION SELECT project_id FROM ai_runs WHERE project_id IS NOT NULL').all() as Row[]).map((r) => String(r.project_id))
   }
 }

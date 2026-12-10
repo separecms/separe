@@ -21,6 +21,7 @@ export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number]
 export const APPROVAL_TTL_MS = 7 * 86_400_000
 
 export interface RunApproval {
+  /** TES-781: '' for a call the instance-scope assistant holds (project_id NULL). */
   id: string; projectId: string; runId: string; agentId: string | null; dataset: string; tool: string; args: Record<string, unknown>; argsHash: string
   callKey: string; summary: string; reason: string; status: ApprovalStatus; comment: string | null; decidedBy: string | null; decidedAt: string | null
   usedAt: string | null; createdAt: string; expiresAt: string
@@ -32,7 +33,7 @@ export const argsHash = (args: unknown) => createHash('sha256').update(stableStr
 type Row = Record<string, unknown>
 const s = (v: unknown) => (v === null || v === undefined ? null : String(v))
 const toApproval = (r: Row): RunApproval => ({
-  id: String(r.id), projectId: String(r.project_id), runId: String(r.run_id), agentId: s(r.agent_id), dataset: String(r.dataset), tool: String(r.tool),
+  id: String(r.id), projectId: s(r.project_id) ?? '', runId: String(r.run_id), agentId: s(r.agent_id), dataset: String(r.dataset), tool: String(r.tool),
   args: (() => { try { return JSON.parse(String(r.args)) as Record<string, unknown> } catch { return {} } })(), argsHash: String(r.args_hash), callKey: String(r.call_key),
   summary: String(r.summary ?? ''), reason: String(r.reason), status: r.status as ApprovalStatus, comment: s(r.comment), decidedBy: s(r.decided_by), decidedAt: s(r.decided_at),
   usedAt: s(r.used_at), createdAt: String(r.created_at), expiresAt: String(r.expires_at),
@@ -43,7 +44,7 @@ export class RunApprovalStore {
   constructor(db: DatabaseSync) { this.db = db }
 
   /** Hold a call (once per run and call key: a resumed step finds the one it made). */
-  hold(a: { projectId: string; runId: string; agentId: string | null; dataset: string; tool: string; args: Record<string, unknown>; callKey: string; summary: string; reason: string; ttlMs?: number }): RunApproval {
+  hold(a: { projectId: string | null; runId: string; agentId: string | null; dataset: string; tool: string; args: Record<string, unknown>; callKey: string; summary: string; reason: string; ttlMs?: number }): RunApproval {
     const again = this.byKey(a.runId, a.callKey)
     if (again) return again
     const id = `apr_${randomUUID().replace(/-/g, '').slice(0, 20)}`

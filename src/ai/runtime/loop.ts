@@ -52,7 +52,8 @@ export interface ModelCallRecord { started: number; messages: ChatMessage[]; res
   prefixVersion?: string }
 
 export interface LoopInput<E> {
-  ctx: Ctx
+  /** The project context the tools run in; null for the instance-scope assistant (TES-781), whose tools take none. */
+  ctx: Ctx | null
   runs: RunStore
   runId: string
   provider: LlmProvider
@@ -143,7 +144,7 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
     return [...history, { role: 'user', content: i.message }, ...tail]
   }
   /** TES-551 (M3): where a long result of step `seq` is stored (only when the model can read it back with read_result). */
-  const artifacts = (seq: number): ArtifactTarget => ({ runs: i.runs, runId: i.runId, projectId: i.ctx.project.id, seq, readable: byName.has('read_result') })
+  const artifacts = (seq: number): ArtifactTarget => ({ runs: i.runs, runId: i.runId, projectId: i.ctx?.project.id ?? '', seq, readable: !!i.ctx && byName.has('read_result') })
   /** One model call, streamed; a step of the run. */
   async function* call(): AsyncGenerator<LoopEvent<E>, { result: ChatResult; text: string; seq: number; started: number; messages: ChatMessage[]; prefixVersion: string }> {
     if (i.signal?.aborted) throw new SepareError(499, 'client_closed', 'The request was cancelled')
@@ -293,9 +294,10 @@ export function dryRunDone<T extends { content: string; summary: string; isError
  * Run one registry tool for the model: its result shaped to its limit and wrapped as data (stored whole as a run
  * artifact when it is longer and the model has read_result), or its error as data.
  */
-async function runTool(tool: Tool, args: Record<string, unknown>, ctx: Ctx, env: ToolRunEnv, store: ArtifactTarget, types: ReadonlySet<string>): Promise<{ content: string; summary: string; isError?: boolean; chars: number; ref?: string; data?: unknown; taint: TaintSource | null }> {
+async function runTool(tool: Tool, args: Record<string, unknown>, ctx: Ctx | null, env: ToolRunEnv, store: ArtifactTarget, types: ReadonlySet<string>): Promise<{ content: string; summary: string; isError?: boolean; chars: number; ref?: string; data?: unknown; taint: TaintSource | null }> {
   // TES-551 (M3, security review): the call runs inside a read tracker, so the run is tainted by what it read.
-  const { result, tracker } = trackReads(types, async () => tool.run(args, ctx, env))
+  // TES-781: the instance-scope tools (src/ai/assistant/instance.ts) run without a project context.
+  const { result, tracker } = trackReads(types, async () => tool.run(args, ctx as Ctx, env))
   try {
     const r = await result
     const taint = taintOf(tool, r instanceof ToolOutput ? r.data : r, types, tracker.touched)

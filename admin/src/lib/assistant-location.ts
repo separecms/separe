@@ -7,6 +7,8 @@
 import { useEffect, useState } from 'react'
 import { create } from '@/components/app/store'
 import { DASHBOARD_NAV, PROJECT_NAV, SETTINGS_SECTIONS } from './nav'
+import { ORG_SECTIONS } from './organizations'
+import { findAdminItem } from '@/screens/instance/nav'
 
 export type LocationValue = string | number | boolean | null | string[]
 /** The location as the server takes it (src/ai/assistant/location.ts has the caps). */
@@ -49,9 +51,38 @@ const humanize = (s: string) => s.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.
 const screenId = (s: string) => { const id = s.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').slice(0, 64); return /^[a-z]/.test(id) ? id : `screen-${id}`.slice(0, 64) }
 const cap = (v: string) => (v.length > MAX.value ? `${v.slice(0, MAX.value - 1)}…` : v)
 
-/** The screen of a Studio route (/p/:pid/:ds/<section>/…) from the navigation lists, for screens that declare nothing. */
+const joined = (ids: string[], labels: string[]) => ({ id: screenId(ids.join('.')), label: labels.join(' › ') })
+
+/** TES-781: the screens outside projects (Server admin, organizations, Account, the project list). */
+function outsideScreen(parts: string[]): { id: string; label: string } | null {
+  const [top, a, b, c] = parts
+  if (!top || top === 'projects') return { id: 'projects', label: 'Projects' }
+  if (top === 'new') return { id: 'new-project', label: 'New project' }
+  if (top === 'help') return { id: 'help', label: 'Help' }
+  if (top === 'account') return a ? joined(['account', a], ['Account', humanize(a)]) : { id: 'account', label: 'Account' }
+  if (top === 'instance') {
+    if (a === 'organization') {
+      const sec = ORG_SECTIONS.find((s) => s.id === (b ?? 'general'))
+      return joined(['server-admin', 'organization', ...(sec ? [sec.id] : [])], ['Server admin', 'Organization', ...(sec ? [sec.label] : [])])
+    }
+    const item = findAdminItem(a)
+    if (!item) return { id: 'server-admin', label: 'Server admin' }
+    const sub = item.subs?.find((s) => s.id === b)
+    return joined(['server-admin', item.id, ...(sub ? [sub.id] : [])], ['Server admin', item.label, ...(sub ? [sub.label] : [])])
+  }
+  if (top === 'organizations') {
+    if (!a) return { id: 'organizations', label: 'All organizations' }
+    if (b !== 'settings') return { id: 'organization', label: 'Organization' }
+    const sec = ORG_SECTIONS.find((s) => s.id === (c ?? 'general'))
+    return joined(['organization', 'settings', ...(sec ? [sec.id] : [])], ['Organization settings', ...(sec ? [sec.label] : [])])
+  }
+  return null
+}
+
+/** The screen of a Studio route (/p/:pid/:ds/<section>/…, or a screen outside projects) from the navigation lists, for screens that declare nothing. */
 export function routeScreen(pathname: string): { id: string; label: string } {
   const parts = pathname.split('/').filter(Boolean)
+  if (parts[0] !== 'p') { const out = outsideScreen(parts); if (out) return out }
   const [section, ...rest] = parts[0] === 'p' ? parts.slice(3) : parts
   if (!section) return { id: 'home', label: 'Project home' }
   if (section === 'settings') {
@@ -83,8 +114,8 @@ export function currentLocation(o: { pathname: string; search: string; dataset: 
   const top = list.filter((d) => d.screen).at(-1)?.screen
   const route = routeScreen(o.pathname)
   const screen = top ? { id: screenId(top.id), label: (top.label.trim() || route.label).slice(0, MAX.label) } : route
-  // The dataset first, then what the screens declared (they know better), then the URL's query.
-  const params: Record<string, LocationValue> = { dataset: o.dataset }
+  // The dataset first (none outside projects), then what the screens declared (they know better), then the URL's query.
+  const params: Record<string, LocationValue> = o.dataset ? { dataset: o.dataset } : {}
   const add = (k: string, v: LocationValue | undefined) => {
     if (k in params || !PARAM_KEY.test(k) || v === undefined || v === '' || (Array.isArray(v) && !v.length)) return
     if (Object.keys(params).length < MAX.params) params[k] = typeof v === 'string' ? cap(v) : Array.isArray(v) ? v.slice(0, MAX.list).map(cap) : v

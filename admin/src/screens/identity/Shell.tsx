@@ -6,6 +6,7 @@
 // set apart by a rule) for the administration of the whole server; the project bar has the same right-hand group.
 // Below lg the links move into the navigation sheet under "This organization" and "Server".
 // 0.37 (TES-376): Server admin brings a left sidebar (from lg up; in the sheet below), and every instance page has ⌘K.
+// TES-781: and the assistant, in the instance scope (its tools follow the person's role on the server).
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { FolderKanban, Menu, Search, Settings2, type LucideIcon } from 'lucide-react'
@@ -24,6 +25,7 @@ import { HelpButton, SERVER_ADMIN_LABEL, ServerAdminButton, ServerSheetGroup, Sh
 import { orgSettingsPath, showOrgSwitcher, useCurrentOrg, useSingleOrganization } from '@/lib/organizations'
 import { cn } from '@/lib/utils'
 import { PAGE_WIDTH } from '@/components/app/layout'
+import { AssistantButton, AssistantHost } from '@/components/assistant/AssistantHost' // TES-781
 
 /** TES-416: "Projects" opens the current organization's home; it stays current there and on All organizations (not in settings). */
 const projectsHome = (path: string) => path === '/projects' || path === '/organizations' || /^\/organizations\/[^/]+\/?$/.test(path)
@@ -83,6 +85,7 @@ export function InstanceShell({ children, bare, wide, orgId, sidebar, sheetNav }
         <div className="flex shrink-0 items-center gap-1">
           {/* 0.37 (TES-376): ⌘K on every instance page; TES-517 (B17): the same palette as inside a project. */}
           <Button variant="ghost" size="icon-sm" aria-label="Search or jump to…" title={`Search or jump to… (${modKey}K)`} onClick={() => paletteStore.set(true)}><Search /></Button>
+          <AssistantButton />{/* TES-781: the assistant outside projects (help with the server, organizations and Separe) */}
           <ThemeToggle />
           <HelpButton className="hidden lg:inline-flex" />
           <span className="hidden items-center lg:flex"><ServerAdminButton /></span>
@@ -112,6 +115,7 @@ export function InstanceShell({ children, bare, wide, orgId, sidebar, sheetNav }
         )
         : <main id="main" tabIndex={-1} className={cn('mx-auto space-y-8 px-4 py-8 outline-none sm:py-10', wide ? 'max-w-[110rem]' : PAGE_WIDTH)}>{children}</main>}
       <CommandPalette />
+      <AssistantHost />
     </div>
   )
 }

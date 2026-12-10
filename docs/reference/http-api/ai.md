@@ -933,8 +933,8 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 | GET | `/p/:pid/v1/ai/assistant/conversations/:id` | S, T | the owner, or `admin` | One conversation with its messages. |
 | PATCH | `/p/:pid/v1/ai/assistant/conversations/:id` | S | the owner | Rename: `{ title }` → `{ conversation }`. |
 | DELETE | `/p/:pid/v1/ai/assistant/conversations/:id` | S | the owner | Delete the conversation, its messages and proposals → `{ ok: true }`. |
-| GET | `/v1/instance/ai/conversations?project=&user=&model=&from=&to=&q=` | S | instance admin | Every project's conversations (the project list's rows with `user` and `projectName`), filtered by project, user id, last model and last activity. |
-| GET | `/v1/instance/ai/conversations/:id` | S | instance admin | One conversation of any project, read-only. Activity: `ai.conversation_viewed`. |
+| GET | `/v1/instance/ai/conversations?project=&scope=&user=&model=&from=&to=&q=` | S | instance admin | Every conversation on the server (the project list's rows with `user` and `projectName`), filtered by project, scope, user id, last model and last activity. `scope=instance` lists the conversations outside projects (`projectId` and `projectName` `null`), `scope=project` the others; another value, or `project` with `scope=instance`, is `400 bad_request`. |
+| GET | `/v1/instance/ai/conversations/:id` | S | instance admin | One conversation, of any project or outside projects, read-only. Activity: `ai.conversation_viewed`. |
 
 - **POST `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/request`**: the proposal here is closed with `sentToTasks`. Activity: `ai.proposal_sent_to_tasks`.
 - **POST `/p/:pid/v1/ai/assistant/:dataset`**: one turn. The body is `{ message, conversationId?, documentId?, location? }`. Without `conversationId`, a new conversation starts.
@@ -1017,6 +1017,46 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
   - Without `all=1`, a token answers `403 forbidden`: only people have conversations of their own.
 
 Conversations without activity for `settings.ai.logRetentionDays` (default 90) are deleted with their messages and proposals, by a daily job.
+
+#### The assistant outside projects
+
+The same assistant on the screens outside projects (the project list, organization screens, Account, Server admin). It runs on the server's model (Server admin › AI) and its tools follow the person's role on the server ([guide](../../guides/ai-assistant.md#outside-projects)).
+
+| Method | Path | Auth | Permission | Description |
+|---|---|---|---|---|
+| GET | `/v1/ai/assistant/status` | S | signed in | Can **you** use the assistant outside projects. |
+| POST | `/v1/ai/assistant` | S | signed in | One turn, streamed: `{ message, conversationId?, location?, continueAfter? }`. |
+| POST | `/v1/ai/assistant/calls/:id/run` | S | the person who asked, with every permission of the call | Run a held call of your conversation once: `{ conversationId }`. |
+| POST | `/v1/ai/assistant/calls/:id/cancel` | S | the person who asked | Cancel it: `{ conversationId }`. Activity: `ai.call_rejected`. |
+| GET | `/v1/ai/assistant/conversations?model=&from=&to=&q=` | S | yours | Your conversations outside projects, one [page](../http-api.md#paged-lists). |
+| GET | `/v1/ai/assistant/conversations/:id` | S | the owner | One conversation with its messages. |
+| PATCH | `/v1/ai/assistant/conversations/:id` | S | the owner | Rename: `{ title }` → `{ conversation }`. |
+| DELETE | `/v1/ai/assistant/conversations/:id` | S | the owner | Delete it → `{ ok: true }`. Activity: `ai.conversation_deleted`. |
+
+- Anonymous callers get `401 unauthorized`. API tokens and agent credentials get `403 forbidden`: the assistant is for signed-in people.
+- **GET `/v1/ai/assistant/status`**:
+
+  ```text
+  { available, scope: "instance", name, role, model?, canPropose: false, canAudit,
+    limits: { stepsPerTurn, messageChars, messagesPerMinute }, reason?: { code, message, hint } }
+  ```
+
+  - `role` is `instance_admin`, `organization_admin` (an administrator of some organization) or `member`. It decides the tools.
+  - `reason.code` is `module_disabled` (the `ai` module is off on the server), `llm_not_configured` (no model in Server admin › AI) or `llm_chat_unavailable`.
+  - `canAudit` is `true` for instance admins (`GET /v1/instance/ai/conversations`).
+- **POST `/v1/ai/assistant`**: the events and the checks of a project turn ([POST `/p/:pid/v1/ai/assistant/:dataset`](#ai-assistant)), without a dataset, documents or proposals. `documentId` is `400 bad_request`.
+  - There is no budget outside projects. Each model call is in the AI log without a project (`projectId: null`), with feature `assistant`.
+  - Activity: `ai.assistant_message` without a project, with `details.scope: "instance"`.
+- **The tools**, by role. Each tool calls the same route as for any request, with the person's access:
+  - Everyone: `whoami`, `search_docs`, `read_docs`, their projects and organizations, `search_everywhere`, `list_my_ai_preferences`, `list_approvals`.
+  - Organization administrators: the organization tools (settings with `scope: "organization"`, members, roles, invitations, activity, plugin settings, tokens to read, `create_project`, `call_api`) for the organizations they administer.
+  - Instance admins: every project-less tool, with the server's settings (`scope: "instance"`), modules, firewall, AI (secrets masked), site address, email, backups (list and create), updates (check), users, organizations and `get_instance_status`.
+  - Never offered: `delete_server_backup`, `revoke_token`, `create_token`, `delete_role`, `delete_my_ai_preference` and `decide_approval`. `call_api` refuses `DELETE` and restore, purge, erase, wipe and reset paths with `403 assistant_irreversible`.
+  - `scope: "instance"` from someone who is not an instance admin is `403 forbidden` before any card.
+  - Every change waits as a card ("suggest"); Run checks the call again with the person's current role.
+- **POST `/v1/ai/assistant/calls/:id/run`**: the rules of the project route ([above](#ai-assistant)). A call of a project conversation is `404 call_not_found`.
+
+Inside a project, the project assistant does not change the server's settings: a tool call with `scope: "instance"` is `403 assistant_instance_scope`, with a hint to open the assistant in Server admin.
 
 #### The person's location
 

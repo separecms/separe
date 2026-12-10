@@ -11,7 +11,7 @@ import { currentRequest } from '../identity/request.ts'
 import { newId, nowIso } from '../lib/ids.ts'
 import { stmt } from '../store/sqlite/db.ts'
 import { likeEscape, LIKE_ESCAPE } from '../store/like.ts'
-import { readProjectAiSettings } from './settings.ts'
+import { normalizeAiSettings, readProjectAiSettings } from './settings.ts'
 import { parseJsonColumn } from '../lib/json.ts'
 
 /** TES-517 (C5), TES-551: `saved_action` is a run of a saved AI action (src/ai/saved-actions.ts). TES-457: `transcribe` is speech to text (src/media/transcribe.ts). */
@@ -21,7 +21,8 @@ export const AI_CALL_STATUSES: AiCallStatus[] = ['ok', 'error', 'refused', 'budg
 
 /** One row of the AI log (the columns of decision 4b). Everything but projectId, feature and status is optional. */
 export interface AiCallRecord {
-  projectId: string
+  /** TES-781: null for a call of the instance-scope assistant (no project; Server admin › AI shows it as the server's). */
+  projectId: string | null
   /** The caller; the principal columns are taken from it (or from `principal`). */
   access?: Access | null
   /** The principal, when there is no Access (a string: an id of a system actor, e.g. "automation:<id>"). */
@@ -62,7 +63,8 @@ export interface AiCallRecord {
 }
 
 export interface AiCall {
-  id: string; ts: string; projectId: string; organizationId: string | null; dataset: string | null
+  /** TES-781: null for a call outside every project (the instance-scope assistant). */
+  id: string; ts: string; projectId: string | null; organizationId: string | null; dataset: string | null
   principal: { kind: string; id: string | null; label: string | null; userId: string | null }
   feature: string; plugin: string | null; conversationId: string | null; messageId: string | null; automationRunId: string | null
   /** TES-551 */
@@ -160,7 +162,7 @@ export function recordAiUsage(app: App, e: AiCallRecord): string {
     const cost = e.status === 'ok' || e.status === 'error' ? costOfUsage(u) : null
     const fallback = e.fallback ?? (!!e.modelAnswered && !!e.modelRequested && e.modelAnswered !== e.modelRequested && !e.modelAnswered.startsWith(e.modelRequested))
     const requestId = e.requestId === undefined ? currentRequest().meta?.().requestId ?? null : e.requestId
-    const organizationId = app.admin.project(e.projectId)?.organizationId ?? null
+    const organizationId = e.projectId ? app.admin.project(e.projectId)?.organizationId ?? null : null
     stmt(db(app), `INSERT INTO ai_calls (id, ts, project_id, organization_id, dataset, principal_kind, principal_id, principal_label, user_id, feature, plugin,
       conversation_id, message_id, automation_run_id, provider, connection_id, model_requested, model_answered, fallback, tokens_in, tokens_out, tokens_cached,
       cost_usd, latency_ms, status, error_code, error_message, request_id, details, agent_id, run_id, step_seq) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
@@ -181,7 +183,7 @@ export function recordAiUsage(app: App, e: AiCallRecord): string {
 
 // ------------------------------------------------------------------------------------------------ reading
 const toCall = (r: Row): AiCall => ({
-  id: r.id, ts: r.ts, projectId: r.project_id, organizationId: r.organization_id ?? null, dataset: r.dataset ?? null,
+  id: r.id, ts: r.ts, projectId: r.project_id ?? null, organizationId: r.organization_id ?? null, dataset: r.dataset ?? null,
   principal: { kind: r.principal_kind, id: r.principal_id ?? null, label: r.principal_label ?? null, userId: r.user_id ?? null },
   feature: r.feature, plugin: r.plugin ?? null, conversationId: r.conversation_id ?? null, messageId: r.message_id ?? null, automationRunId: r.automation_run_id ?? null,
   agentId: r.agent_id ?? null, runId: r.run_id ?? null, stepSeq: r.step_seq === null || r.step_seq === undefined ? null : Number(r.step_seq),
@@ -312,7 +314,8 @@ export function agentUsage(app: App, f: AiCallFilter) {
     m.set(v, e)
   }
   return rows.map((r) => {
-    const agent = stmt(db(app), 'SELECT slug, name, kind FROM ai_agents WHERE id = ?').get(r.k) as Row | undefined
+    // TES-781: the instance-scope assistant has no ai_agents row (its id is "assistant").
+    const agent = (stmt(db(app), 'SELECT slug, name, kind FROM ai_agents WHERE id = ?').get(r.k) as Row | undefined) ?? (r.k === 'assistant' ? { slug: 'assistant', name: 'Assistant', kind: 'assistant' } : undefined)
     const t = totalsOf(r)
     const versions = [...(prefixes.get(r.k)?.entries() ?? [])].map(([prefixVersion, e]) => ({ prefixVersion, ...e, cacheHitRatio: hitRatio(e.tokensCached, e.tokensIn) }))
       .sort((a, b) => (a.last < b.last ? 1 : -1)).slice(0, 10)
@@ -321,10 +324,16 @@ export function agentUsage(app: App, f: AiCallFilter) {
 }
 
 // ------------------------------------------------------------------------------------------------ retention
-/** Delete calls (and bodies) older than each project's settings.ai.logRetentionDays. Returns the rows deleted. */
+/**
+ * Delete calls (and bodies) older than each project's settings.ai.logRetentionDays. TES-781: the calls of the
+ * instance-scope assistant (no project) keep the default retention. Returns the rows deleted.
+ */
 export function pruneAiLog(app: App, now = Date.now()): number {
   let deleted = 0
-  const projects = (stmt(db(app), 'SELECT DISTINCT project_id FROM ai_calls').all() as Row[]).map((r) => r.project_id as string)
+  const projects = (stmt(db(app), 'SELECT DISTINCT project_id FROM ai_calls WHERE project_id IS NOT NULL').all() as Row[]).map((r) => r.project_id as string)
+  const instanceCutoff = new Date(now - normalizeAiSettings(undefined).logRetentionDays * 86_400_000).toISOString()
+  stmt(db(app), 'DELETE FROM ai_call_bodies WHERE project_id IS NULL AND ts < ?').run(instanceCutoff)
+  deleted += num(stmt(db(app), 'DELETE FROM ai_calls WHERE project_id IS NULL AND ts < ?').run(instanceCutoff).changes)
   for (const pid of projects) {
     const days = readProjectAiSettings(app, pid).logRetentionDays
     const cutoff = new Date(now - days * 86_400_000).toISOString()

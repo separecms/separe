@@ -4,14 +4,14 @@
 // dataset, type-scope, review-queue and activity code applies unchanged.
 import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
-import { expand, intersectScope, isScopedAccess, resolveAccess } from '../auth/permissions.ts'
+import { expand, intersectScope, isScopedAccess, isSuperadmin, resolveAccess } from '../auth/permissions.ts'
 import type { AgentPolicy, AgentTag, ApiToken, Project, User } from '../store/types.ts'
 import { datasetScope, orphanedInstanceScope, type CredentialScope, type PersonalToken } from '../agent/credentials.ts'
 import { activePart, credentialReach, partDenial, partUnavailable, personalAgentAccessAllowed, type OrganizationReach } from '../agent/reach.ts' // TES-446
 import type { SepareError } from '../lib/errors.ts'
 import { agents } from '../agent/index.ts'
 import { EMPTY_POLICY, storedPolicy } from './policy.ts'
-import { projectsForUser } from '../organizations/access.ts' // 0.18 (WS-O1)
+import { projectsForPrincipal, projectsForUser } from '../organizations/access.ts' // 0.18 (WS-O1)
 import type { OrganizationToken } from '../organizations/store.ts'
 import { instanceTokenReaches, instanceTokenStatus, type InstanceToken } from '../identity/instance-tokens.ts' // TES-475
 
@@ -259,6 +259,29 @@ export function fromPersonal(app: App, user: User, pat: PersonalToken, client: s
     organizationPrincipal,
     get organizationId() { if (pat.scope === 'instance') return null; const a = reach().filter((o) => o.status === 'active'); return a.length === 1 ? a[0].id : null },
     ref: { kind: 'personal', id: pat.id },
+  }
+}
+
+/**
+ * TES-781: the person signed in to the Studio, as the instance-scope assistant acts for them (an in-process call,
+ * kind "local"): `p` is their session principal with the assistant's tag. Their projects with their access in each,
+ * the organization routes as themselves (each route checks their role there), and the instance routes only for the
+ * instance admin. Nothing reaches further than the person's own session.
+ */
+export function fromStudioPerson(app: App, p: Extract<Principal, { kind: 'user' }>): McpCredential {
+  const projects = () => projectsForPrincipal(app, p).map((pr) => app.project(pr.id)).sort((a, b) => Number(!!a.archivedAt) - Number(!!b.archivedAt))
+  const admin = isSuperadmin(p)
+  return {
+    kind: 'local', id: `user:${p.user.id}`, label: p.user.name || p.user.email, user: p.user, client: null, policy: { ...EMPTY_POLICY },
+    get multi() { return projects().length !== 1 },
+    projects,
+    access: (pid) => { const a = app.identity.access(p, pid); return a.perms.size ? a : null },
+    defaultProjectId: () => null,
+    instancePrincipal: () => (admin ? p : null),
+    opsPrincipal: () => (admin ? p : null),
+    organizationPrincipal: () => p,
+    organizationId: null,
+    ref: { kind: 'personal', id: `user:${p.user.id}` },
   }
 }
 
