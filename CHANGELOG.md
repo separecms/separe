@@ -4,6 +4,13 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.148.0] - 2026-12-10
+
+### Fixed
+- The OpenRouter model list loads fast (the public list, without the key), and a provider that stops answering mid-list is a clear error instead of a server error.
+
+[Detailed notes for 0.148.0](docs/releases/0.148.0.md)
+
 ## [0.147.0] - 2026-12-10
 
 ### Added
