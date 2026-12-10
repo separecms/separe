@@ -19,7 +19,7 @@ import { moduleEnabled } from '../../modules.ts'
 const { obj, dryRun } = toolHelpers
 const CHECK = {
   type: 'object', required: ['kind'], additionalProperties: true,
-  description: `One check: kind (${CHECK_KINDS.join(', ')}) and its fields: tool_called { tool, args?, min? }, tool_not_called { tool }, no_writes {}, max_tool_calls { max }, contains / not_contains { text, caseSensitive? }, regex { pattern, flags? }, json_schema { schema }, judge { rubric } (an LLM grades the answer; runs only with judge: true)`,
+  description: `One check: kind (${CHECK_KINDS.join(', ')}) and its fields: tool_called { tool, args?, min? }, tool_not_called { tool }, no_writes {}, max_tool_calls { max }, contains / not_contains { text, caseSensitive? }, regex { pattern, flags? }, json_schema { schema }, judge { rubric } (an LLM grades the answer; runs only with judge: true), proposed { min? } (changes proposed for a person), held { tool? } (a call waited for a person), cited { min?, id? } (the answer cites documents with doc: links)`,
   properties: { kind: { type: 'string', enum: [...CHECK_KINDS] } },
 }
 
@@ -75,15 +75,15 @@ registerToolProvider((tc: ToolContext): Tool[] => {
     },
     {
       name: 'list_ai_eval_cases', toolset: 'ai', title: 'List eval cases', group: 'evals', perm: 'content:read', module: 'agents', annotations: { title: 'List eval cases', ...ANN.read },
-      description: 'The eval cases of this project\'s custom agents: each a task the agent runs as a dry run, with the checks of what it should (not) do. agent narrows them. Run them with run_ai_evals.',
-      inputSchema: obj({ agent: str('A custom agent (slug or id)') }),
+      description: 'The eval cases of this project\'s custom agents and of the assistant: each a task the agent runs (a custom agent as a dry run, the assistant as a turn of the person who starts the eval), with the checks of what it should (not) do. agent narrows them. Run them with run_ai_evals.',
+      inputSchema: obj({ agent: str('A custom agent (slug or id), or assistant') }),
       run: (a) => callApi(tc.app, tc.access.principal, { method: 'GET', path: `${P}/evals/cases`, query: typeof a.agent === 'string' && a.agent ? { agent: a.agent } : undefined }),
     },
     {
       name: 'upsert_ai_eval_case', toolset: 'ai', title: 'Save an eval case', group: 'evals', perm: 'admin', module: 'agents', annotations: { title: 'Save an eval case', ...ANN.update },
-      description: 'Create (no id) or change an eval case of a custom agent: title, input { task, input?, dataset? } (the task as you would start a run) and checks. Prefer deterministic checks (tools called or not, no writes, the answer contains, matches or is JSON of a schema); judge { rubric } asks the model and runs only when run_ai_evals has judge: true. ' +
+      description: 'Create (no id) or change an eval case of a custom agent or of the assistant (agent: "assistant"; input.input.documentId opens a document for its turn): title, input { task, input?, dataset? } (the task as you would start a run) and checks. Prefer deterministic checks (tools called or not, no writes, the answer contains, matches or is JSON of a schema); judge { rubric } asks the model and runs only when run_ai_evals has judge: true. ' +
         'sourceRunId: the run it was made from. Project admins; dryRun: true checks it.',
-      inputSchema: obj({ id: str('The case to change (omit to create)'), agent: str('The custom agent (slug or id); required to create'), title: { type: 'string', maxLength: 120 },
+      inputSchema: obj({ id: str('The case to change (omit to create)'), agent: str('The custom agent (slug or id) or assistant; required to create'), title: { type: 'string', maxLength: 120 },
         input: { type: 'object', additionalProperties: false, required: ['task'], properties: { task: { type: 'string', maxLength: 8000 }, input: { description: 'Structured input of the run' }, dataset: { type: 'string' } } },
         checks: { type: 'array', maxItems: 20, items: CHECK }, enabled: { type: 'boolean' }, sourceRunId: str('The run it was made from'), dryRun }),
       run: (a) => {
@@ -101,10 +101,10 @@ registerToolProvider((tc: ToolContext): Tool[] => {
     {
       name: 'run_ai_evals', toolset: 'ai', title: 'Run evals', group: 'evals', perm: 'admin', module: 'agents', confirm: true,
       annotations: { title: 'Run evals', ...ANN.write, openWorldHint: true },
-      description: 'Run eval cases: each case runs as a dry run of its custom agent on the real model (no content changes; it costs model calls and counts towards the agent\'s runs per day and budget), then its checks are evaluated. ' +
+      description: 'Run eval cases: each case of a custom agent runs as a dry run on the real model (no content changes; it costs model calls and counts towards the agent\'s runs per day and budget), each case of the assistant as a turn of the person who starts it (a person only; its proposals and held calls are discarded), then its checks are evaluated. ' +
         'ALWAYS call it with dryRun: true first: that returns the estimate (runs, upToUsd from the agents\' per-run limits, typicalUsd from their recent runs, judge calls) and runs nothing. Then call it again with confirm: true; it answers at once with the eval run, which goes on in the background: get_ai_eval_run shows progress and results. ' +
         'cases: ids (default: every enabled case, or those of agent). judge: true also runs the judge checks (more model calls). compare { instructionId?, level?, dataset?, agent?, draft: { title, body, activation?, appliesTo?, … } } runs every case twice, with the saved instructions and with the edited one in place, and reports the pass rate of both (nothing is saved).',
-      inputSchema: obj({ agent: str('Only the cases of this custom agent'), cases: { type: 'array', items: { type: 'string' }, maxItems: 25 }, judge: { type: 'boolean' },
+      inputSchema: obj({ agent: str('Only the cases of this custom agent, or of assistant'), cases: { type: 'array', items: { type: 'string' }, maxItems: 25 }, judge: { type: 'boolean' },
         compare: { type: 'object', description: 'Compare the saved instructions with an edited one', properties: { instructionId: { type: 'string' }, level: { type: 'string', enum: ['project', 'dataset', 'agent'] }, dataset: { type: 'string' }, agent: { type: 'string' }, draft: { type: 'object' } }, additionalProperties: false },
         dryRun, confirm: { type: 'boolean', description: 'true after you checked the estimate' } }),
       run: (a) => callApi(tc.app, tc.access.principal, { method: 'POST', path: `${P}/evals/run`, body: a }),

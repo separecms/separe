@@ -122,6 +122,12 @@ function VariantResult({ result: r, variant, compare, running }: { result?: Case
           ))}
         </ul>
       )}
+      {r?.answer && (
+        <details className="group/answer text-xs" data-testid="eval-result-answer">
+          <summary className="cursor-pointer rounded-sm text-muted-foreground outline-none select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">The answer</summary>
+          <p className="mt-1.5 max-h-48 overflow-auto rounded-md border bg-muted/40 px-2.5 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{r.answer}</p>
+        </details>
+      )}
     </div>
   )
 }

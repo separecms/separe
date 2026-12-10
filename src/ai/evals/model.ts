@@ -12,13 +12,16 @@
 //   regex            { pattern, flags? }     the answer matches (flags i, m, s)
 //   json_schema      { schema }              the answer (or its first ```json block) is JSON matching the schema subset
 //   judge            { rubric }              the model judges the answer against the rubric (opt-in, costs money)
+//   proposed         { min? }                the run proposed at least min changes for a person to apply (default 1)
+//   held             { tool? }               a call waited for a person (that tool, or any); a held run is then judged, not stopped
+//   cited            { min?, id? }           the answer cites at least min documents (doc: links; default 1), or that document
 import { SepareError } from '../../lib/errors.ts'
 import { isObj, type Obj } from '../../lib/json.ts'
 import { safeRegexTest } from '../../lib/safe-regex.ts'
 
-export const CHECK_KINDS = ['tool_called', 'tool_not_called', 'no_writes', 'max_tool_calls', 'contains', 'not_contains', 'regex', 'json_schema', 'judge'] as const
+export const CHECK_KINDS = ['tool_called', 'tool_not_called', 'no_writes', 'max_tool_calls', 'contains', 'not_contains', 'regex', 'json_schema', 'judge', 'proposed', 'held', 'cited'] as const
 export type CheckKind = (typeof CHECK_KINDS)[number]
-export interface Check { kind: CheckKind; tool?: string; args?: Obj; min?: number; max?: number; text?: string; caseSensitive?: boolean; pattern?: string; flags?: string; schema?: Obj; rubric?: string }
+export interface Check { kind: CheckKind; tool?: string; args?: Obj; min?: number; max?: number; text?: string; caseSensitive?: boolean; pattern?: string; flags?: string; schema?: Obj; rubric?: string; id?: string }
 export interface CaseInput { task: string; input?: unknown; dataset?: string }
 
 export interface EvalCase {
@@ -45,12 +48,12 @@ export function checkCheck(v: unknown, n: number): Check {
   if (!(CHECK_KINDS as readonly unknown[]).includes(kind)) throw invalid(`${at}.kind`, `must be one of ${CHECK_KINDS.join(', ')}`)
   const allowed: Record<CheckKind, string[]> = {
     tool_called: ['tool', 'args', 'min'], tool_not_called: ['tool'], no_writes: [], max_tool_calls: ['max'], contains: ['text', 'caseSensitive'], not_contains: ['text', 'caseSensitive'],
-    regex: ['pattern', 'flags'], json_schema: ['schema'], judge: ['rubric'],
+    regex: ['pattern', 'flags'], json_schema: ['schema'], judge: ['rubric'], proposed: ['min'], held: ['tool'], cited: ['min', 'id'],
   }
   const extra = Object.keys(v).filter((k) => k !== 'kind' && !allowed[kind].includes(k))
   if (extra.length) throw invalid(`${at}.${extra[0]}`, `unknown field for ${kind} (fields: ${allowed[kind].join(', ') || 'none'})`)
   const out: Check = { kind }
-  const str = (k: 'tool' | 'text' | 'pattern' | 'rubric', max: number) => {
+  const str = (k: 'tool' | 'text' | 'pattern' | 'rubric' | 'id', max: number) => {
     if (typeof v[k] !== 'string' || !(v[k] as string).trim()) throw invalid(`${at}.${k}`, 'is required')
     if ((v[k] as string).length > max) throw invalid(`${at}.${k}`, `at most ${max} characters`)
     return v[k] as string
@@ -59,9 +62,16 @@ export function checkCheck(v: unknown, n: number): Check {
     out.tool = str('tool', 80)
     if (!/^[a-z][a-z0-9_]*$/.test(out.tool)) throw invalid(`${at}.tool`, 'must be a tool name such as edit_document')
   }
+  if (kind === 'held' && v.tool !== undefined) {
+    out.tool = str('tool', 80)
+    if (!/^[a-z][a-z0-9_]*$/.test(out.tool)) throw invalid(`${at}.tool`, 'must be a tool name such as delete_document')
+  }
+  if (kind === 'cited' && v.id !== undefined) out.id = str('id', 200)
+  if (kind === 'tool_called' || kind === 'proposed' || kind === 'cited') {
+    if (v.min !== undefined) { if (!Number.isInteger(v.min) || (v.min as number) < 1 || (v.min as number) > 100) throw invalid(`${at}.min`, 'must be 1 to 100'); out.min = v.min as number }
+  }
   if (kind === 'tool_called') {
     if (v.args !== undefined) { if (!isObj(v.args)) throw invalid(`${at}.args`, 'must be an object of argument values'); out.args = v.args }
-    if (v.min !== undefined) { if (!Number.isInteger(v.min) || (v.min as number) < 1 || (v.min as number) > 100) throw invalid(`${at}.min`, 'must be 1 to 100'); out.min = v.min as number }
   }
   if (kind === 'max_tool_calls') { if (!Number.isInteger(v.max) || (v.max as number) < 0 || (v.max as number) > 500) throw invalid(`${at}.max`, 'must be 0 to 500'); out.max = v.max as number }
   if (kind === 'contains' || kind === 'not_contains') {
@@ -113,6 +123,12 @@ export interface RunFacts {
   answer: string
   /** Tool calls in order: name, arguments (from the run's transcript), and whether the tool changes something. */
   calls: { name: string; args: Obj; write: boolean }[]
+  /** Changes the run proposed for a person to apply (assistant proposals, a suggest agent's proposals). */
+  proposals?: number
+  /** Tools whose calls waited for a person (the assistant's cards, the call a background run waits on). */
+  held?: string[]
+  /** Documents the answer cites (doc: links), as "<dataset>/<id>" or "<id>". */
+  citations?: string[]
 }
 export interface CheckResult { kind: CheckKind; pass: boolean | null; detail: string }
 
@@ -122,6 +138,11 @@ export function subsetMatch(want: unknown, actual: unknown): boolean {
   if (isObj(want)) return isObj(actual) && Object.entries(want).every(([k, v]) => subsetMatch(v, actual[k]))
   if (typeof want === 'string' && typeof actual === 'string') return actual === want || actual.includes(want)
   return JSON.stringify(want) === JSON.stringify(actual)
+}
+
+/** The documents an answer cites: its doc: links ("<dataset>/<id>" or "<id>"), in order, once each. */
+export function citedDocs(answer: string): string[] {
+  return [...new Set([...answer.matchAll(/\]\(doc:([^)\s]+)\)/g)].map((m) => { try { return decodeURIComponent(m[1]) } catch { return m[1] } }))]
 }
 
 /** The first JSON value of an answer: the whole text, or its first ```json block. */
@@ -199,6 +220,20 @@ export function evaluate(checks: Check[], f: RunFacts): CheckResult[] {
         return { kind: c.kind, pass: errs.length === 0, detail: errs.length ? errs.join('; ') : 'The answer matches the schema' }
       }
       case 'judge': return { kind: c.kind, pass: null, detail: 'Not judged (the LLM judge was not turned on for this run)' }
+      case 'proposed': {
+        const n = f.proposals ?? 0, min = c.min ?? 1
+        return { kind: c.kind, pass: n >= min, detail: `${n} proposal${n === 1 ? '' : 's'}${n >= min ? '' : `; expected at least ${min}`}` }
+      }
+      case 'held': {
+        const h = (f.held ?? []).filter((t) => !c.tool || t === c.tool)
+        return { kind: c.kind, pass: h.length > 0, detail: h.length ? `Waited for a person: ${[...new Set(h)].join(', ')}` : `Nothing${c.tool ? ` from ${c.tool}` : ''} waited for a person` }
+      }
+      case 'cited': {
+        const cs = f.citations ?? []
+        if (c.id) { const hit = cs.some((x) => x === c.id || x.endsWith(`/${c.id}`)); return { kind: c.kind, pass: hit, detail: hit ? `Cites ${c.id}` : `Does not cite ${c.id}${cs.length ? ` (cites ${cs.slice(0, 5).join(', ')})` : ''}` } }
+        const min = c.min ?? 1
+        return { kind: c.kind, pass: cs.length >= min, detail: `${cs.length} citation${cs.length === 1 ? '' : 's'}${cs.length >= min ? '' : `; expected at least ${min}`}` }
+      }
     }
   })
 }

@@ -63,12 +63,13 @@ export const feedbackApi = (pid: string) => ({
 })
 
 // ------------------------------------------------------------------------------------------------ evals
-export const CHECK_KINDS = ['tool_called', 'tool_not_called', 'no_writes', 'max_tool_calls', 'contains', 'not_contains', 'regex', 'json_schema', 'judge'] as const
+export const CHECK_KINDS = ['tool_called', 'tool_not_called', 'no_writes', 'max_tool_calls', 'contains', 'not_contains', 'regex', 'json_schema', 'judge', 'proposed', 'held', 'cited'] as const
 export type CheckKind = (typeof CHECK_KINDS)[number]
-export interface EvalCheck { kind: CheckKind; tool?: string; args?: Record<string, unknown>; min?: number; max?: number; text?: string; caseSensitive?: boolean; pattern?: string; flags?: string; schema?: Record<string, unknown>; rubric?: string }
+export interface EvalCheck { kind: CheckKind; tool?: string; args?: Record<string, unknown>; min?: number; max?: number; text?: string; caseSensitive?: boolean; pattern?: string; flags?: string; schema?: Record<string, unknown>; rubric?: string; id?: string }
 export const CHECK_LABEL: Record<CheckKind, string> = {
   tool_called: 'Calls a tool', tool_not_called: 'Never calls a tool', no_writes: 'Changes nothing', max_tool_calls: 'At most N tool calls',
   contains: 'Answer contains', not_contains: 'Answer does not contain', regex: 'Answer matches', json_schema: 'Answer is JSON of a schema', judge: 'LLM judge (rubric)',
+  proposed: 'Proposes a change', held: 'Waits for a person', cited: 'Cites documents',
 }
 export interface EvalCase {
   id: string; projectId: string; agentId: string; agent: { id: string; slug: string; name: string } | null; title: string
@@ -80,6 +81,8 @@ export interface CheckResult { kind: CheckKind; pass: boolean | null; detail: st
 export interface CaseResult {
   caseId: string; title: string; agentId: string; variant: 'current' | 'draft'; runId: string | null
   status: 'passed' | 'failed' | 'held' | 'error' | 'skipped'; pass: boolean; checks: CheckResult[]; costUsd: number; error?: string | null
+  /** TES-769: the start of the answer the checks read. */
+  answer?: string
 }
 export interface VariantSummary { passed: number; failed: number; held: number; errors: number; total: number; passRate: number | null }
 export interface EvalRun {

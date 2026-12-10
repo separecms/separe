@@ -37,6 +37,7 @@ import { useOrganizations } from '@/lib/organizations'
 import { CustomAgentsSection } from '@/components/ai/agents/CustomAgents'
 import { AgentEditorPage } from '@/components/ai/agents/AgentEditorPage'
 import { RunPage } from '@/components/ai/agents/RunPage'
+import { AssistantEvals } from '@/components/ai/evals/EvalsView'
 import { ReadOnlyNotice, SettingsHeader } from './shared'
 
 export type AiTab = 'settings' | 'instructions' | 'agents' | 'activity'
@@ -63,6 +64,7 @@ export function AiSettings({ tab, item }: { tab: AiTab; item?: string }) {
         <ReadOnlyNotice />
         <CustomAgentsSection />
         <AgentsView previewTo={p.can('admin') ? (a) => `${p.to('settings', 'ai', 'instructions', 'prompt')}${a.kind === 'actions' ? '?surface=action' : ''}` : undefined} />
+        <AssistantEvals />
       </div>
     )
   }

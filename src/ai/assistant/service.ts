@@ -255,7 +255,9 @@ export function citationsOf(text: string, seen: Map<string, Citation>, defaultDa
 
 export interface TurnInput { ctx: Ctx; conversationId?: string | null; message: string; documentId?: string | null; signal?: AbortSignal; requestId?: string | null
   /** 2026-11-24: continue after the person ran or cancelled this held call (the Studio sends it once per click; no message). */
-  continueAfter?: string | null }
+  continueAfter?: string | null
+  /** TES-769: false for an eval case's turn (an admin's eval run paces its cases; the person's messages per minute stay theirs). */
+  rateLimited?: boolean }
 /** 2026-11-24: the message a continuation sends the model (stored with the conversation; the panel does not show it as the person's). */
 export const continuationText = (tool: string, id: string, ran: boolean) =>
   `[Separe] The person ${ran ? 'clicked Run on' : 'cancelled'} your call ${tool} (${id}); the outcome is above. Continue: tell the person what happened and finish what they asked. Make no other change they did not ask for.`
@@ -367,7 +369,7 @@ export class AssistantService {
         return true
       })
       if (!claimed) throw new SepareError(409, 'call_continued', 'The assistant already continued after this call', { hint: 'Send a message to go on' })
-    } else this.takeSlot(ctx.access)
+    } else if (input.rateLimited !== false) this.takeSlot(ctx.access)
     // 2026-11-24: the toolsets the conversation loaded so far (its newest load_tools step) are offered again.
     const past = conv ? this.store.messages(conv.id) : []
     let loaded = loadedOf(past)

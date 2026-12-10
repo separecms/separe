@@ -36,19 +36,22 @@ const KIND_HINT: Record<CheckKind, string> = {
   regex: 'The final answer matches this regular expression.',
   json_schema: 'The final answer (or its first ```json block) is JSON that matches this schema.',
   judge: 'The LLM judge grades the answer against this rubric. It runs only when you turn the judge on for a run.',
+  proposed: 'The run proposed at least N changes for a person to apply (the assistant\'s proposals, an agent\'s suggestions).',
+  held: 'A call waited for a person (this tool, or any): a delete or a publish that must not run on its own.',
+  cited: 'The answer cites at least N documents with links, or this document.',
 }
 
 // ------------------------------------------------------------------------------------------------ the draft
-interface CheckDraft { key: string; kind: CheckKind; tool: string; args: string; min: string; max: string; text: string; caseSensitive: boolean; pattern: string; flags: string; schema: string; rubric: string }
+interface CheckDraft { key: string; kind: CheckKind; tool: string; args: string; min: string; max: string; text: string; caseSensitive: boolean; pattern: string; flags: string; schema: string; rubric: string; id: string }
 interface CaseDraft { agent: string; title: string; task: string; dataset: string; enabled: boolean; checks: CheckDraft[] }
 
 let seq = 0
 const key = () => `c${++seq}`
-const blankCheck = (kind: CheckKind): CheckDraft => ({ key: key(), kind, tool: '', args: '', min: '', max: kind === 'max_tool_calls' ? '10' : '', text: '', caseSensitive: false, pattern: '', flags: '', schema: '', rubric: '' })
+const blankCheck = (kind: CheckKind): CheckDraft => ({ key: key(), kind, tool: '', args: '', min: '', max: kind === 'max_tool_calls' ? '10' : '', text: '', caseSensitive: false, pattern: '', flags: '', schema: '', rubric: '', id: '' })
 const json = (v: unknown) => (v === undefined ? '' : JSON.stringify(v, null, 2))
 const checkDraft = (c: EvalCheck): CheckDraft => ({
   ...blankCheck(c.kind), tool: c.tool ?? '', args: json(c.args), min: c.min !== undefined ? String(c.min) : '', max: c.max !== undefined ? String(c.max) : '',
-  text: c.text ?? '', caseSensitive: !!c.caseSensitive, pattern: c.pattern ?? '', flags: c.flags ?? '', schema: json(c.schema), rubric: c.rubric ?? '',
+  text: c.text ?? '', caseSensitive: !!c.caseSensitive, pattern: c.pattern ?? '', flags: c.flags ?? '', schema: json(c.schema), rubric: c.rubric ?? '', id: c.id ?? '',
 })
 
 /** The check as the API takes it, or why the Studio cannot send it yet (JSON that does not parse, a number that is not one). */
@@ -76,6 +79,12 @@ function checkOf(d: CheckDraft): { check: EvalCheck } | { error: string } {
     case 'regex': c.pattern = d.pattern; if (d.flags) c.flags = d.flags; break
     case 'json_schema': { const s = obj(d.schema, 'The schema'); if (typeof s === 'string') return { error: s }; if (!s) return { error: 'The schema is required' }; c.schema = s; break }
     case 'judge': c.rubric = d.rubric; break
+    case 'proposed': case 'cited': {
+      const min = num(d.min, 'At least'); if (typeof min === 'string') return { error: min }; if (min !== undefined) c.min = min
+      if (d.kind === 'cited' && d.id.trim()) c.id = d.id.trim()
+      break
+    }
+    case 'held': if (d.tool.trim()) c.tool = d.tool.trim(); break
     case 'no_writes': break
   }
   return { check: c }
@@ -121,7 +130,7 @@ export function EvalCaseSheet({ pid, target, onClose, agents, datasets, canWrite
                 <SheetTitle className="text-base font-semibold [overflow-wrap:anywhere]">{c ? c.title : 'New eval case'}</SheetTitle>
                 <SheetDescription className="text-xs">
                   {fromRun ? 'Prefilled from a run: its task and checks of what it did. Edit the checks to say what a good run does.'
-                    : 'A task for a custom agent and checks of what a good run does. Evals run it as a dry run: nothing is changed.'}
+                    : 'A task for an agent and checks of what a good run does. A custom agent runs it as a dry run, the assistant as a turn of yours whose proposals are discarded: nothing is changed.'}
                 </SheetDescription>
               </div>
               <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Close" onClick={() => void close()} data-testid="eval-case-close"><X /></Button></TooltipTrigger><TooltipContent>Close <span className="text-muted-foreground">Esc</span></TooltipContent></Tooltip>
@@ -342,6 +351,13 @@ function CheckEditor({ n, c, ro, onChange, onRemove, error }: { n: number; c: Ch
               <Textarea id={id('args')} rows={2} value={c.args} onChange={(e) => onChange({ args: e.target.value })} placeholder='{ "id": "post-1" }' className="font-mono text-xs" spellCheck={false} data-testid="eval-check-args" />
             </Field>
           )}
+          {(c.kind === 'proposed' || c.kind === 'cited') && (
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8rem]">
+              {c.kind === 'cited' ? <Field label="This document" htmlFor={id('doc')} optional hint="Its id; leave it empty to count the citations."><Input id={id('doc')} value={c.id} onChange={(e) => onChange({ id: e.target.value })} placeholder="post-1" className="font-mono" autoCapitalize="off" spellCheck={false} data-testid="eval-check-doc" /></Field> : <span aria-hidden className="hidden sm:block" />}
+              <Field label="At least" htmlFor={id('min')}><Input id={id('min')} inputMode="numeric" value={c.min} onChange={(e) => onChange({ min: e.target.value })} placeholder="1" className="tabular-nums" data-testid="eval-check-min" /></Field>
+            </div>
+          )}
+          {c.kind === 'held' && <Field label="Tool" htmlFor={id('tool')} optional hint="Leave it empty for any call."><Input id={id('tool')} value={c.tool} onChange={(e) => onChange({ tool: e.target.value })} placeholder="delete_document" className="font-mono" autoCapitalize="off" spellCheck={false} data-testid="eval-check-tool" /></Field>}
           {c.kind === 'max_tool_calls' && <Field label="At most" htmlFor={id('max')}><Input id={id('max')} inputMode="numeric" value={c.max} onChange={(e) => onChange({ max: e.target.value })} className="w-32 tabular-nums" data-testid="eval-check-max" /></Field>}
           {(c.kind === 'contains' || c.kind === 'not_contains') && (
             <>

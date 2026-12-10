@@ -3,6 +3,8 @@
 // New case and editing in a sheet (EvalCaseSheet), Run evals with the estimate first (RunEvalsDialog), and the recent
 // eval runs of its cases; one opens in a sheet with its results (?evalRun=<id>). ?fromRun=<runId> opens a new case
 // prefilled from that run (a run page's "Turn into an eval case"). Without `agent`: every agent's cases, grouped.
+// TES-769: the built-in assistant has eval cases too (AssistantEvals, below the built-in agents on Settings › AI › Agents);
+// its cases run as a turn of the person who starts the eval.
 // API: …/ai/evals/cases[/:id], …/cases/from-run, …/evals/run, …/evals/runs[/:id][/cancel] (lib/ai-memory.ts).
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
@@ -14,6 +16,7 @@ import { ApiError } from '@/lib/api'
 import { fmtUsd } from '@/lib/ai-governance'
 import { evalKeys, evalsApi, useEvalRun, type EvalCase, type EvalRunInput, type EvalRunRow } from '@/lib/ai-memory'
 import { useAgents, type AiAgent } from '@/lib/instructions'
+import { useAgentList } from '@/lib/ai-agents'
 import { toastError } from '@/lib/toast'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -37,7 +40,8 @@ export function EvalsView({ agent: only }: { agent?: { id: string; slug: string 
   const canWrite = p.can('admin') && !p.project.archivedAt
   const cases = useQuery({ queryKey: evalKeys.cases(p.pid), queryFn: () => evalsApi(p.pid).cases(), retry: false })
   const agentsQ = useAgents(p.pid)
-  const custom = useMemo(() => (agentsQ.data ?? []).filter((a) => a.kind === 'custom' && (!only || a.id === only.id)), [agentsQ.data, only?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The agents with eval cases: custom agents and the built-in assistant (TES-769).
+  const custom = useMemo(() => (agentsQ.data ?? []).filter((a) => (a.kind === 'custom' || a.kind === 'assistant') && (!only || a.id === only.id)), [agentsQ.data, only?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const [params, setParams] = useSearchParams()
   const [target, setTarget] = useState<CaseTarget | null>(null)
   const [runInput, setRunInput] = useState<{ input: EvalRunInput; title: string } | null>(null)
@@ -230,5 +234,25 @@ function EvalRunSheet({ pid, id, canWrite, onClose }: { pid: string; id: string 
         </div>
       </SheetContent>
     </Sheet>
+  )
+}
+
+/**
+ * TES-769: the built-in assistant's eval cases, below the built-in agents (project admins, the agents module on). A case
+ * runs as one assistant turn of the person who starts the eval: its proposals and held calls are checked, then discarded.
+ */
+export function AssistantEvals() {
+  const p = useProject()
+  const list = useAgentList(p.pid)
+  const assistant = (useAgents(p.pid).data ?? []).find((a) => a.kind === 'assistant')
+  if (!p.can('admin') || !list.data?.module.agents || !assistant) return null
+  return (
+    <section className="space-y-4 border-t pt-6" aria-labelledby="assistant-evals-title" data-testid="assistant-evals">
+      <div className="space-y-1">
+        <h2 id="assistant-evals-title" className="flex items-center gap-2 text-base font-semibold"><FlaskConical className="size-4 text-muted-foreground" aria-hidden />Evals of {assistant.name}</h2>
+        <p className="text-sm text-muted-foreground">Test the assistant before you change its instructions or models: a question and checks of a good answer (it cites the handbook, proposes a change, leaves a delete for your click). Each case runs as one turn of yours on the real model; its proposals and held calls are discarded, nothing is changed.</p>
+      </div>
+      <EvalsView agent={{ id: assistant.id, slug: assistant.slug }} />
+    </section>
   )
 }

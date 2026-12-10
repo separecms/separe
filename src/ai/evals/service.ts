@@ -21,13 +21,19 @@ import { evalStore, type DraftInfo, type EvalRun, type EvalVariant } from './sto
 const caseNotFound = (id: string) => new SepareError(404, 'ai_eval_case_not_found', `Eval case ${id} not found`, { hint: 'GET …/ai/evals/cases (MCP list_ai_eval_cases) lists them' })
 export const evalRunNotFound = (id: string) => new SepareError(404, 'ai_eval_run_not_found', `Eval run ${id} not found`, { hint: 'GET …/ai/evals/runs lists them' })
 
-/** The custom agent a case belongs to (built-in agents have no background runs to evaluate). */
-function customAgent(app: App, pid: string, ref: unknown): AgentProfile {
-  if (typeof ref !== 'string' || !ref) throw new SepareError(400, 'invalid_ai_eval_case', 'agent: the custom agent the case tests is required', { details: { field: 'agent' }, hint: 'Its slug or id (GET …/ai/agents lists them)' })
+/**
+ * The agent a case belongs to: a custom agent (its case runs as a dry run in the background) or, TES-769, the built-in
+ * assistant (its case runs as a turn of the person who starts the eval; it never writes without a click). The built-in
+ * actions agent has no runs of its own to evaluate.
+ */
+function evalAgent(app: App, pid: string, ref: unknown): AgentProfile {
+  if (typeof ref !== 'string' || !ref) throw new SepareError(400, 'invalid_ai_eval_case', 'agent: the agent the case tests is required', { details: { field: 'agent' }, hint: 'A custom agent\'s slug or id, or "assistant" (GET …/ai/agents lists them)' })
   const a = getAgent(app, pid, ref)
-  if (a.kind !== 'custom') throw new SepareError(422, 'ai_eval_agent_not_custom', `The built-in ${a.name} agent cannot be evaluated`, { hint: 'Evals run custom agents (the agents module) as dry runs; create one in Settings › AI › Agents' })
+  if (!evaluable(a)) throw new SepareError(422, 'ai_eval_agent_not_custom', `The built-in ${a.name} agent cannot be evaluated`, { hint: 'Evals run custom agents (the agents module) and the assistant; create an agent in Settings › AI › Agents' })
   return a
 }
+/** Custom agents and the built-in assistant have eval cases. */
+export const evaluable = (a: Pick<AgentProfile, 'kind' | 'slug'>) => a.kind === 'custom' || a.slug === 'assistant'
 
 export function caseView(app: App, c: EvalCase, agents?: Map<string, AgentProfile>) {
   const a = (agents ?? new Map(listAgents(app, c.projectId).map((x) => [x.id, x]))).get(c.agentId)
@@ -53,7 +59,7 @@ export function saveCase(app: App, access: Access, body: Obj, id: string | null,
   requireModule(app, 'agents', pid)
   const prev = id ? getCase(app, pid, id) : null
   const c = checkCase(body, prev)
-  const agent = body.agent !== undefined ? customAgent(app, pid, body.agent) : prev ? getAgent(app, pid, prev.agentId) : customAgent(app, pid, undefined)
+  const agent = body.agent !== undefined ? evalAgent(app, pid, body.agent) : prev ? getAgent(app, pid, prev.agentId) : evalAgent(app, pid, undefined)
   if (c.input.dataset && !app.admin.dataset(pid, c.input.dataset)) throw new SepareError(404, 'not_found', `Dataset ${c.input.dataset} not found`)
   if (!prev && evalStore(app).countCases(agent.id) >= MAX_CASES_PER_AGENT) throw new SepareError(409, 'ai_eval_case_limit', `An agent has at most ${MAX_CASES_PER_AGENT} eval cases`, { hint: 'Delete cases that no longer help' })
   const sourceRunId = !prev && typeof body.sourceRunId === 'string' && body.sourceRunId ? body.sourceRunId : prev?.sourceRunId ?? null
@@ -110,13 +116,13 @@ export function planEval(app: App, access: Access, input: StartInput): Plan {
     if (draft.row.level === 'agent') agentIds = [draft.row.agentId!]
   }
   let agentId: string | null = null
-  if (typeof input.agent === 'string' && input.agent) { const a = customAgent(app, pid, input.agent); agentId = a.id; agentIds = agentIds ? agentIds.filter((x) => x === a.id) : [a.id] }
+  if (typeof input.agent === 'string' && input.agent) { const a = evalAgent(app, pid, input.agent); agentId = a.id; agentIds = agentIds ? agentIds.filter((x) => x === a.id) : [a.id] }
   let cases: EvalCase[]
   if (Array.isArray(input.cases) && input.cases.length) {
     cases = input.cases.map((id) => getCase(app, pid, String(id)))
   } else {
     if (input.cases !== undefined && !Array.isArray(input.cases)) throw new SepareError(400, 'bad_request', 'cases must be a list of case ids')
-    const custom = new Set(listAgents(app, pid).filter((a) => a.kind === 'custom').map((a) => a.id))
+    const custom = new Set(listAgents(app, pid).filter(evaluable).map((a) => a.id))
     cases = store.cases(pid).filter((c) => c.enabled && custom.has(c.agentId) && (!agentIds || agentIds.includes(c.agentId)))
   }
   if (!cases.length) throw new SepareError(422, 'ai_eval_no_cases', 'No eval cases to run', { hint: draft ? 'Add eval cases to the agents this instruction reaches (Settings › AI › Agents › <agent> › Evals, MCP upsert_ai_eval_case)' : 'Add eval cases first (POST …/ai/evals/cases, MCP upsert_ai_eval_case)' })
@@ -160,13 +166,18 @@ export function estimate(app: App, pid: string, plan: Plan) {
   const agents = new Map(listAgents(app, pid).map((a) => [a.id, a]))
   let upTo = 0, typical = 0, typicalKnown = true
   const perAgent = new Map<string, number | null>()
+  const recentMax = new Map<string, number>()
   for (const c of plan.cases) {
     const a = agents.get(c.agentId)
-    upTo += (a?.limits.maxRunUsd ?? 0) * plan.variants.length
     if (!perAgent.has(c.agentId)) {
-      const r = stmt(db, `SELECT AVG(cost_usd) AS avg, COUNT(*) AS n FROM (SELECT cost_usd FROM ai_runs WHERE agent_id = ? AND state IS NOT NULL AND status = 'succeeded' ORDER BY created_at DESC LIMIT 20) recent`).get(c.agentId) as { avg: number | null; n: number }
+      // Background runs of a custom agent (they have a loop state); the assistant's turns (TES-769) have none.
+      const own = a?.kind === 'custom' ? 'AND state IS NOT NULL' : ''
+      const r = stmt(db, `SELECT AVG(cost_usd) AS avg, MAX(cost_usd) AS max, COUNT(*) AS n FROM (SELECT cost_usd FROM ai_runs WHERE agent_id = ? ${own} AND status = 'succeeded' ORDER BY created_at DESC LIMIT 20) recent`).get(c.agentId) as { avg: number | null; max: number | null; n: number }
       perAgent.set(c.agentId, Number(r.n) > 0 && r.avg !== null ? Number(r.avg) : null)
+      recentMax.set(c.agentId, Number(r.max ?? 0))
     }
+    // A custom agent's run is capped at its maxRunUsd; an assistant turn has no cap of its own: its costliest recent turn.
+    upTo += (a?.kind === 'custom' ? a.limits.maxRunUsd : recentMax.get(c.agentId) ?? 0) * plan.variants.length
     const t = perAgent.get(c.agentId)
     if (t === null || t === undefined) typicalKnown = false; else typical += t * plan.variants.length
   }
@@ -177,7 +188,7 @@ export function estimate(app: App, pid: string, plan: Plan) {
   return {
     cases: plan.cases.length, variants: plan.variants, runs: plan.cases.length * plan.variants.length, judge: plan.judge, judgeCalls,
     upToUsd: round(upTo + (judgeEach ?? 0) * judgeCalls), typicalUsd: typicalKnown ? round(typical + (judgeEach ?? 0) * judgeCalls) : null, judgeEachUsd: judgeEach === null ? null : round(judgeEach),
-    note: 'Each case runs once per variant as a dry run of its agent (no content changes), and counts towards the agent\'s runs per day and its budget. upToUsd is the agents\' per-run limit; typicalUsd comes from their recent runs.',
+    note: 'Each case runs once per variant: a custom agent\'s as a dry run (no content changes) that counts towards its runs per day and its budget, the assistant\'s as a turn of yours whose proposals and held calls are discarded. upToUsd is the agents\' per-run limit (for the assistant its costliest recent turn); typicalUsd comes from their recent runs.',
   }
 }
 
