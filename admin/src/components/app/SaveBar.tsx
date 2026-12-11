@@ -4,11 +4,12 @@
 //   variant "bar" (default): sticky at the bottom of the page, so Save stays in reach on a long form and on a phone.
 //   variant "inline": the same controls in a card's footer or at the end of a short form (small buttons).
 // Without `onSave` the Save button submits the form the bar sits in (so `required` and friends still apply).
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Loader2, RotateCcw, Save } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
+import { useShortcut } from '@/lib/hooks'
 import { modKey } from './common'
 
 export interface SaveBarProps {
@@ -42,21 +43,15 @@ export function SaveBar({ dirty, saving = false, onSave, onReset, label = 'Save'
   const can = dirty && !saving && !disabled
   const live = useRef({ can, onSave })
   live.current = { can, onSave }
-  useEffect(() => {
-    if (!shortcut || !dirty) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 's' || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return
-      const el = ref.current
-      // Under an open dialog the page is inert: the shortcut belongs to the dialog.
-      if (!el || el.closest('[inert], [aria-hidden="true"]')) return
-      e.preventDefault()
-      if (!live.current.can) return
-      if (live.current.onSave) live.current.onSave()
-      else el.closest('form')?.requestSubmit()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [shortcut, dirty])
+  useShortcut('form.save', (e) => { // TES-786: the registry's ⌘S
+    const el = ref.current
+    // Under an open dialog the page is inert: the shortcut belongs to the dialog.
+    if (!el || el.closest('[inert], [aria-hidden="true"]')) return
+    e.preventDefault()
+    if (!live.current.can) return
+    if (live.current.onSave) live.current.onSave()
+    else el.closest('form')?.requestSubmit()
+  }, shortcut && dirty)
   const inline = variant === 'inline'
   const size = inline ? 'sm' : 'default'
   return (

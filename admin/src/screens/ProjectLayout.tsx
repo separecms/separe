@@ -12,9 +12,11 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { ErrorState, Kbd, modKey } from '@/components/app/common'
+import { ErrorState } from '@/components/app/common'
 import { ThemeToggle } from '@/components/app/theme'
 import { CommandPalette, paletteStore } from '@/components/app/CommandPalette'
+import { GoToShortcuts } from '@/components/app/GoToShortcuts' // TES-786
+import { ShortcutKeys, ariaKeys } from '@/components/app/ShortcutKeys'
 import { AssistantButton, AssistantHost } from '@/components/assistant/AssistantHost' // 0.37 (TES-373)
 import { ItemsHost } from '@/components/items/ItemsHost' // TT: Export / Import of documents and media
 import { CsvHost } from '@/components/csv/CsvHost' // TES-489: Import CSV
@@ -148,6 +150,7 @@ export function ProjectLayout() {
           </div>
         </div>
         <CommandPalette />
+        <GoToShortcuts />{/* TES-786: G then a letter */}
         <ItemsHost />
         <CsvHost />
         <AssistantHost />{/* 0.37 (TES-373): the AI assistant panel */}
@@ -384,10 +387,10 @@ function Topbar() {
         <SiteSwitcher />
       </div>
       <div className="flex-1" />
-      <Button variant="outline" size="sm" className="hidden w-64 shrink-0 justify-start gap-2 text-muted-foreground xl:inline-flex" /* from xl: between 1024 and 1280 px the switchers need the room */ onClick={() => paletteStore.set(true)}>
-        <Search className="size-3.5" /><span className="flex-1 text-left font-normal">Search or jump to…</span><Kbd>{modKey}K</Kbd>
+      <Button variant="outline" size="sm" className="hidden w-64 shrink-0 justify-start gap-2 text-muted-foreground xl:inline-flex" /* from xl: between 1024 and 1280 px the switchers need the room */ aria-keyshortcuts={ariaKeys('palette')} onClick={() => paletteStore.set(true)}>
+        <Search className="size-3.5" /><span className="flex-1 text-left font-normal">Search or jump to…</span><ShortcutKeys id="palette" />
       </Button>
-      <Button variant="ghost" size="icon-sm" className="xl:hidden" aria-label="Search or jump to…" onClick={() => paletteStore.set(true)}><Search /></Button>
+      <Button variant="ghost" size="icon-sm" className="xl:hidden" aria-label="Search or jump to…" aria-keyshortcuts={ariaKeys('palette')} onClick={() => paletteStore.set(true)}><Search /></Button>
       <AssistantButton />{/* 2026-11-24: the assistant one click away on every project screen */}
       <CommentNotifications />{/* TES-521: mentions and replies (the comments module) */}
       <span className="hidden sm:inline-flex"><ThemeToggle /></span>

@@ -6,7 +6,9 @@
 // scope, on the server's model, with the tools of the person's role there. The scope comes from where it is mounted.
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useAuth } from '@/lib/auth'
-import { storage } from '@/lib/hooks'
+import { storage, useShortcut } from '@/lib/hooks'
+import { comboCaps, SHORTCUTS } from '@/lib/shortcuts'
+import { isMac } from '@/components/app/common'
 import { ASSISTANT_CLOSED, assistantDockStore, assistantDocStore, assistantLabel, assistantStore, chatInView, openAssistant, scopeId, useAssistantScope, useAssistantStatus, type AssistantPanelState, type AssistantScope, type AssistantStatus, type DocContext } from '@/lib/assistant'
 import { Button } from '@/components/ui/button'
 import { AssistantIcon, CountBadge } from './AssistantDock'
@@ -45,6 +47,12 @@ export function AssistantHost() {
   }, [key, state])
   // 2026-12-10: the chat on screen has nothing unread (whichever way it opened: the pill, the docked button, Ask, ⌘K).
   useEffect(() => { if (chatInView(state) && state.unread) assistantStore.set((s) => ({ ...s, unread: 0 })) }, [state])
+  // TES-786: ⌘J opens the chat, or closes it while it is on screen.
+  useShortcut('assistant', (e) => {
+    e.preventDefault()
+    if (chatInView(assistantStore.get())) assistantStore.set((s) => ({ ...s, open: false, minimized: false, docked: false }))
+    else openAssistant()
+  }, assistantShown(scope, status.data))
   if (!used || !assistantShown(scope, status.data)) return null
   return <Suspense fallback={null}><AssistantPanel status={status.data} scope={scope} /></Suspense>
 }
@@ -63,13 +71,14 @@ export function AssistantButton() {
   const running = here && s.running
   const unread = here ? s.unread : 0
   const label = assistantLabel(`Ask ${status.data.name}`, unread, running)
+  const keys = comboCaps(SHORTCUTS.assistant.keys[0], isMac).join(isMac ? '' : '+') // TES-786
   return (
     <>
-      <Button variant="ghost" size="sm" className="relative hidden shrink-0 gap-1.5 px-2 lg:inline-flex" aria-label={label} title={label} data-testid="assistant-open-topbar" data-scope={scope.kind} data-assistant-target={here && s.open ? true : undefined} onClick={() => openAssistant()}>
+      <Button variant="ghost" size="sm" className="relative hidden shrink-0 gap-1.5 px-2 lg:inline-flex" aria-label={label} aria-keyshortcuts="Meta+J Control+J" title={`${label} (${keys})`} data-testid="assistant-open-topbar" data-scope={scope.kind} data-assistant-target={here && s.open ? true : undefined} onClick={() => openAssistant()}>
         <AssistantIcon running={running} />Ask
         <CountBadge count={unread} />
       </Button>
-      <Button variant="ghost" size="icon-sm" className="relative lg:hidden" aria-label={label} data-testid="assistant-open-phone" data-scope={scope.kind} data-assistant-target={here && s.open ? true : undefined} onClick={() => openAssistant()}>
+      <Button variant="ghost" size="icon-sm" className="relative lg:hidden" aria-label={label} aria-keyshortcuts="Meta+J Control+J" data-testid="assistant-open-phone" data-scope={scope.kind} data-assistant-target={here && s.open ? true : undefined} onClick={() => openAssistant()}>
         <AssistantIcon running={running} />
         <CountBadge count={unread} />
       </Button>

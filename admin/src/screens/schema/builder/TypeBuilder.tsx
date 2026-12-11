@@ -22,7 +22,7 @@ import {
 } from '@separecms/type-editor'
 import { typeToCode } from '@separecms/schema-builder'
 import { useProject } from '@/lib/project'
-import { useHotkey, useMediaQuery } from '@/lib/hooks'
+import { useMediaQuery, useShortcut } from '@/lib/hooks'
 import { qk } from '@/lib/queries'
 import { ApiError, api } from '@/lib/api'
 import type { SchemaSaveResult, TypeDef } from '@/lib/types'
@@ -184,7 +184,7 @@ export function TypeBuilder({ type, initial, initialProposal, onClose, onSaved, 
     if (key) requestAnimationFrame(() => rootRef.current?.querySelector<HTMLElement>(`[data-key="${key}"] [data-row-main]`)?.focus())
   }
   // Escape closes the field panel, unless a dialog, a menu or a select is open (it closes that).
-  useHotkey('escape', (e) => {
+  useShortcut('schema.closeField', (e) => {
     if (e.defaultPrevented || (e.target instanceof Element && e.target.closest(OVERLAY)) || document.querySelector('[role=dialog][data-state=open], [role=alertdialog][data-state=open]')) return
     closePanel()
   }, wide && !!selected && view === 'build')

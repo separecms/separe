@@ -11,7 +11,7 @@ import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useState, 
 import { Link, useLocation } from 'react-router'
 import { ChevronLeft, Database as DatabaseIcon, PanelLeftClose, PanelLeftOpen, PanelsTopLeft, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
-import { useMediaQuery, useStoredState } from '@/lib/hooks'
+import { useMediaQuery, useShortcut, useStoredState } from '@/lib/hooks'
 import { typeIcon } from '@/lib/icons'
 import type { TypeDef } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Kbd, modKey } from '@/components/app/common'
+import { ShortcutKeys } from '@/components/app/ShortcutKeys'
 import { structureIcon } from '@/components/structure/icons'
 import { DeskNavCtx, type DeskCrumb, type DeskNav } from '@/components/structure/nav'
 import { DeskEditorCtx, type DeskEditorControl } from '@/components/structure/paneControls'
@@ -29,10 +29,9 @@ import { useTreeTrail } from '@/components/tree/EditorTree'
 import { usePageIcons } from './api'
 import { Database } from './Database'
 import { FlatPages } from './FlatPages'
-import { SIDEBAR, clampSidebar, isSidebarShortcut, sidebarKeys } from './layout'
+import { SIDEBAR, clampSidebar, sidebarKeys } from './layout'
 
 const PageTree = lazy(() => import('@/screens/tree/PageTree').then((m) => ({ default: m.PageTree })))
-const SHORTCUT = `${modKey === '⌘' ? '⌘' : 'Ctrl+'}\\`
 
 export interface PagesPane {
   title: string
@@ -62,11 +61,7 @@ export function PagesHome({ typeDef, selected, pane, nav, page }: { typeDef: Typ
 
   // ⌘\ / Ctrl+\ and the command palette toggle the sidebar (its sheet on phones).
   const toggle = useCallback(() => { if (wide) setHidden((h) => !h); else setSheet((o) => !o) }, [wide]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => { if (isSidebarShortcut(e)) { e.preventDefault(); toggle() } }
-    window.addEventListener('keydown', on)
-    return () => window.removeEventListener('keydown', on)
-  }, [toggle])
+  useShortcut('pages.sidebar', (e) => { e.preventDefault(); toggle() }) // TES-786: the registry's keys
   useEffect(() => { pagesSidebarStore.set({ hidden: wide ? hidden : !sheet, toggle }) }, [wide, hidden, sheet, toggle])
   useEffect(() => () => pagesSidebarStore.set(null), [])
 
@@ -131,7 +126,7 @@ function SidebarToggle({ wide, hidden, onToggle }: { wide: boolean; hidden: bool
     return (
       <Tooltip><TooltipTrigger asChild>
         <Button variant="ghost" size="icon-sm" className="-ml-1 shrink-0 text-muted-foreground" aria-label="Hide the page sidebar" aria-keyshortcuts="Meta+\ Control+\" onClick={onToggle} data-testid="pages-sidebar-toggle"><PanelLeftClose /></Button>
-      </TooltipTrigger><TooltipContent>Hide pages <Kbd className="ml-1">{SHORTCUT}</Kbd></TooltipContent></Tooltip>
+      </TooltipTrigger><TooltipContent>Hide pages <ShortcutKeys id="pages.sidebar" className="ml-1" /></TooltipContent></Tooltip>
     )
   }
   return (
@@ -140,7 +135,7 @@ function SidebarToggle({ wide, hidden, onToggle }: { wide: boolean; hidden: bool
         onClick={onToggle} data-testid={wide ? 'pages-sidebar-show' : 'pages-sidebar-open'}>
         {wide ? <PanelLeftOpen /> : <PanelsTopLeft />}<span className="max-[380px]:sr-only">Pages</span>
       </Button>
-    </TooltipTrigger><TooltipContent>Show pages <Kbd className="ml-1">{SHORTCUT}</Kbd></TooltipContent></Tooltip>
+    </TooltipTrigger><TooltipContent>Show pages <ShortcutKeys id="pages.sidebar" className="ml-1" /></TooltipContent></Tooltip>
   )
 }
 
@@ -160,7 +155,7 @@ function PagesSidebar({ typeDef, selected, pane, title, home, Icon, back, onColl
   )
   const collapse = closes
     ? <Button variant="ghost" size="icon-sm" className="-mr-1 shrink-0 text-muted-foreground" aria-label="Close" onClick={onCollapse} data-testid="pages-sheet-close"><X /></Button>
-    : <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" className="-mr-1 shrink-0 text-muted-foreground" aria-label="Hide the page sidebar" aria-keyshortcuts="Meta+\ Control+\" onClick={onCollapse} data-testid="pages-sidebar-hide"><PanelLeftClose /></Button></TooltipTrigger><TooltipContent>Hide pages <Kbd className="ml-1">{SHORTCUT}</Kbd></TooltipContent></Tooltip>
+    : <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" className="-mr-1 shrink-0 text-muted-foreground" aria-label="Hide the page sidebar" aria-keyshortcuts="Meta+\ Control+\" onClick={onCollapse} data-testid="pages-sidebar-hide"><PanelLeftClose /></Button></TooltipTrigger><TooltipContent>Hide pages <ShortcutKeys id="pages.sidebar" className="ml-1" /></TooltipContent></Tooltip>
   return typeDef.tree
     ? (
       <Suspense fallback={<div className="space-y-1.5 p-3">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-6" />)}</div>}>

@@ -4,6 +4,7 @@
 // toolbar (FilterChips), each with its own clear button, so nothing is hidden while the panel is closed.
 import { siteLocales } from '@/lib/sites'
 import { useState, type ReactNode } from 'react'
+import { useShortcut } from '@/lib/hooks'
 import { CalendarRange, Eye, Languages, ListFilter as ListFilterIcon, Lock, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { describeDateFilter, type DateFieldOption, type DateFilter } from '@/lib/datefilter'
@@ -24,7 +25,7 @@ function useListLocales() {
   return siteLocales(p.locales, site)
 }
 
-export function ListFilter({ sort, sorts, onSort, defaultSort, language, visibility, date, properties }: {
+export function ListFilter({ sort, sorts, onSort, defaultSort, language, visibility, date, properties, shortcut = false }: {
   sort: string
   sorts: { id: string; label: string }[]
   onSort: (id: string) => void
@@ -38,8 +39,11 @@ export function ListFilter({ sort, sorts, onSort, defaultSort, language, visibil
   date?: { value: DateFilter | null; options: DateFieldOption[]; onChange: (f: DateFilter | null) => void }
   /** C14: the open view's property filters (the view's filter rows; they belong to the view, Save view keeps them). */
   properties?: { count: number; render: (open: boolean) => ReactNode }
+  /** TES-786: F opens it (the page's main list). */
+  shortcut?: boolean
 }) {
   const [open, setOpen] = useState(false)
+  useShortcut('list.filter', (e) => { e.preventDefault(); setOpen(true) }, shortcut)
   const locales = useListLocales()
   const filters = (language && language.value !== 'all' ? 1 : 0) + (visibility && visibility.value !== 'all' ? 1 : 0) + (date?.value ? 1 : 0) + (properties?.count ?? 0)
   const changed = filters - (properties?.count ?? 0) + (sort !== defaultSort ? 1 : 0)
@@ -48,7 +52,7 @@ export function ListFilter({ sort, sorts, onSort, defaultSort, language, visibil
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className={cn('relative h-8 shrink-0 gap-1.5 px-2.5 @max-[18rem]/doctools:w-8 @max-[18rem]/doctools:px-0', filters > 0 && 'border-primary/50 text-primary')} aria-label={name} data-testid="doc-filter" data-filters={filters}>
+        <Button variant="outline" size="sm" className={cn('relative h-8 shrink-0 gap-1.5 px-2.5 @max-[18rem]/doctools:w-8 @max-[18rem]/doctools:px-0', filters > 0 && 'border-primary/50 text-primary')} aria-label={name} aria-keyshortcuts={shortcut ? 'F' : undefined} title={shortcut ? `${name} (F)` : undefined} data-testid="doc-filter" data-filters={filters}>
           <ListFilterIcon /><span className="@max-[18rem]/doctools:sr-only">Filter</span>
           {filters > 0 && <span className="rounded-full bg-primary px-1.5 text-[10px] leading-4 font-medium text-primary-foreground tabular-nums @max-[18rem]/doctools:absolute @max-[18rem]/doctools:-top-1.5 @max-[18rem]/doctools:-right-1.5" aria-hidden>{filters}</span>}
         </Button>

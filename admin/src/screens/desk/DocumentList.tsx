@@ -20,7 +20,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, CalendarRange, Code2, Eye, FileSpreadsheet, Filter as FilterIcon, Languages, ListChecks, Loader2, Lock, Maximize2, MoreHorizontal, Plus, Search, FileArchive, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { useDocPages, type ListSort, type ListSpec } from '@/lib/doclist'
-import { useDebounced, useHotkey, useMediaQuery } from '@/lib/hooks'
+import { useDebounced, useMediaQuery, useShortcut } from '@/lib/hooks'
 import { typeIcon } from '@/lib/icons'
 import type { TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
@@ -111,7 +111,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
     return s ? `${href}${href.includes('?') ? '&' : '?'}${s}` : href
   }
   const hrefFor = (id: string) => keep(pane ? pane.hrefFor(id) : p.to('content', typeDef.name, id))
-  useHotkey('/', (e) => { if (!/INPUT|TEXTAREA|SELECT/.test((document.activeElement as HTMLElement)?.tagName ?? '') && !(document.activeElement as HTMLElement)?.isContentEditable) { e.preventDefault(); searchRef.current?.focus() } })
+  useShortcut('search', (e) => { e.preventDefault(); searchRef.current?.focus() }) // TES-786: the registry's single-key rules
   const debounced = useDebounced(search, 250)
   const dateKind = dateOptions.find((o) => o.field === dateFilter?.field)?.kind ?? 'datetime'
   const date = dateFilter ? { filter: dateFilter, kind: dateKind } : null
@@ -195,6 +195,28 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
     type: listTypes.length === 1 ? listTypes[0].name : listTypes.map((t) => t.name), search: debounced.trim(), sort: viewsMode ? viewSort : fixedSort,
     language: i18n && langFilter !== 'all' ? langFilter : undefined, visibility: visFilter !== 'all' ? visFilter : undefined, listFilters: viewsMode && s.draft?.filter.length ? s.draft.filter.length : undefined,
   } })
+  // TES-786: J / K open the next and previous document (while selecting they move between the rows), X selects the
+  // focused row or the open document. Never while typing, in the editor's form or under a dialog (lib/hooks.ts).
+  const currentId = () => {
+    const el = document.activeElement instanceof Element ? document.activeElement.closest('[data-id]') : null
+    return (el && rootRef.current?.contains(el) ? el.getAttribute('data-id') : null) ?? selected ?? null
+  }
+  const step = (d: 1 | -1) => {
+    if (!ids.length || perSite) return
+    const i = ids.indexOf(currentId() ?? '')
+    const next = ids[i < 0 ? (d > 0 ? 0 : ids.length - 1) : Math.max(0, Math.min(ids.length - 1, i + d))]
+    rootRef.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(next)}"] [data-desk-item]`)?.focus()
+    if (!sel.selecting && next !== selected) navigate(hrefFor(next))
+  }
+  useShortcut('list.next', (e) => { e.preventDefault(); step(1) }, ids.length > 0)
+  useShortcut('list.prev', (e) => { e.preventDefault(); step(-1) }, ids.length > 0)
+  useShortcut('list.select', (e) => {
+    const id = currentId()
+    if (!id || perSite) return
+    e.preventDefault()
+    if (!sel.selecting) sel.start()
+    sel.toggle(id)
+  }, ids.length > 0)
   const exportPicked = () => openItemsExport(sel.ordered, { label: `${sel.ordered.length} document${sel.ordered.length === 1 ? '' : 's'}`, documents: true })
   const selectingProps = sel.selecting ? { picked: sel.picked, toggle: sel.toggle, stop: sel.stop, selectAll: sel.selectAll, clear: () => sel.setPicked(new Set()) } : undefined
   const onSort = (id: string) => {
@@ -276,7 +298,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
           {!search ? <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border px-1 text-[10px] text-muted-foreground">/</span>
             : <Button variant="ghost" size="icon-sm" className="absolute top-1/2 right-0.5 size-7 -translate-y-1/2 text-muted-foreground" aria-label="Clear search" onClick={() => { setSearch(''); searchRef.current?.focus() }}><X /></Button>}
         </div>
-        <ListFilter sort={viewsMode ? viewSort : fixedSort} sorts={sortChoices} onSort={onSort} defaultSort={viewsMode ? viewDefaultSort : paneOrdering ? 'structure' : 'updated'}
+        <ListFilter shortcut sort={viewsMode ? viewSort : fixedSort} sorts={sortChoices} onSort={onSort} defaultSort={viewsMode ? viewDefaultSort : paneOrdering ? 'structure' : 'updated'}
           language={i18n ? { value: langFilter, onChange: setLangFilter } : undefined}
           visibility={perDocument ? { value: visFilter, onChange: setVisFilter } : undefined}
           date={datable ? { value: dateFilter, options: dateOptions, onChange: setDateFilter } : undefined}

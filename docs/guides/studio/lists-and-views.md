@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Studio: lists and views
@@ -90,8 +90,8 @@ Days follow your browser's time zone. The active filter shows as a chip under th
 Act on many documents at once from the selection bar.
 
 1. Open **⋯ → Select documents…**. The rows (or gallery cards) turn into checkboxes. In the full-width view, the table has a checkbox in each title cell and **select all** in the header; the list and gallery layouts have **Select** in the toolbar.
-2. Tick documents. `Shift`-click selects the range from the last one you ticked. **Select all** (or `⌘A` / `Ctrl+A` in the list) selects every loaded row.
-3. Open **Actions** in the bar at the bottom and pick one:
+2. Tick documents. `Shift`-click selects the range from the last one you ticked. **Select all** (or `⌘A` / `Ctrl+A` in the list) selects every loaded row. In the document list, `X` selects or unselects the focused row (`J` and `K` move the focus).
+3. Open **Actions** in the bar at the bottom, or press `⌘K`: the palette lists the same actions first, under "N selected". Pick one:
    - **Publish** and **Unpublish**;
    - **Add to release…**: an active release, or **New release…** with a title;
    - **Set a field…**: a top-level text, number, yes/no, date, select or reference field, and its new value (or **Clear the field instead**). It changes the drafts;

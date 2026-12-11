@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ErrorState } from '@/components/app/common'
 import { cn } from '@/lib/utils'
-import { mergeRefs, useScrollFade } from '@/lib/hooks'
+import { mergeRefs, useScrollFade, useShortcut } from '@/lib/hooks'
 import { Pagination } from './Pagination'
 import type { SortOrder, TableState } from './use-table-state'
 
@@ -123,7 +123,6 @@ const CARD_AT = { md: ['hidden @md:block', '@md:hidden'], lg: ['hidden @lg:block
 
 // Options of a select and items of a menu are portaled, but their clicks bubble through the React tree to the row.
 const interactive = (el: EventTarget | null) => el instanceof Element && !!el.closest('a,button,input,select,textarea,label,[role=checkbox],[role=menuitem],[role=option],[role=listbox],[data-no-row-click]')
-const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.getAttribute('role') === 'combobox')
 
 export function DataTable<T>(props: DataTableProps<T>) {
   const { label, rows, rowKey, total, state, loading, fetching, error, onRetry, empty, selectedKey, renderExpanded, isExpanded, pageKeys, itemLabel, hidePager, dense, className, footer, selection, flush, testId, cards } = props
@@ -171,18 +170,14 @@ export function DataTable<T>(props: DataTableProps<T>) {
     else if (k === 'Home' && move(0)) e.preventDefault()
     else if (k === 'End' && move(focusables().length - 1)) e.preventDefault()
   }
-  // Page-wide j / k for the page's main list (not while typing or in a dialog).
-  useEffect(() => {
-    if (!pageKeys) return
-    const on = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || document.querySelector('[role=dialog]')) return
-      if (e.key !== 'j' && e.key !== 'k') return
-      if (box.current?.contains(document.activeElement) || cardsBox.current?.contains(document.activeElement)) return // the list's own handler moves
-      if (move(active)) e.preventDefault()
-    }
-    window.addEventListener('keydown', on)
-    return () => window.removeEventListener('keydown', on)
-  })
+  // Page-wide J / K for the page's main list: the first press focuses the current row, then the list's own handler moves
+  // (TES-786: the registry's keys; never while typing or under a dialog).
+  const pageKey = (e: KeyboardEvent) => {
+    if (box.current?.contains(document.activeElement) || cardsBox.current?.contains(document.activeElement)) return // the list's own handler moves
+    if (move(active)) e.preventDefault()
+  }
+  useShortcut('list.next', pageKey, !!pageKeys)
+  useShortcut('list.prev', pageKey, !!pageKeys)
 
   const colCls = (c: Column<T>) => cn(ALIGN[c.align ?? 'left'], c.showFrom && SHOW[c.showFrom], c.className)
   const primaryIdx = columns.findIndex((c) => c.primary) >= 0 ? columns.findIndex((c) => c.primary) : selection ? 1 : 0

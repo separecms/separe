@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type Ref, type RefCallback, type RefObject } from 'react'
+import { SHORTCUTS, isSingleKey, isTypingTarget, matchesCombo, parseCombo, type ShortcutId } from './shortcuts'
 
 export function useMediaQuery(q: string) {
   return useSyncExternalStore(
@@ -17,29 +18,55 @@ export function useStoredState<T>(key: string, initial: T) {
   return [v, setV] as const
 }
 
-/** Global keyboard shortcut. combo like 'mod+s', 'mod+enter', 'mod+k'. */
-export function useHotkey(combo: string, handler: (e: KeyboardEvent) => void, enabled = true) {
+/**
+ * Where single keys (J, X, /, `?`, G then C) stay quiet (TES-786): while typing (inputs, selects, the Portable Text
+ * editor and other contenteditable), inside the editor's form, and under an open dialog, menu or list box.
+ */
+export function singleKeyBlocked(e: KeyboardEvent): boolean {
+  const t = e.target
+  if (isTypingTarget(t) || isTypingTarget(document.activeElement)) return true
+  if (t instanceof Element && t.closest('[data-editor-form]')) return true
+  return !!document.querySelector('[role=dialog],[role=alertdialog],[role=menu],[role=listbox]')
+}
+
+/** The last two keys pressed (no modifiers), for sequences such as G then C. */
+const SEQUENCE_MS = 1500
+const keys: { prev: { key: string; at: number } | null; last: { key: string; at: number } | null; on: boolean } = { prev: null, last: null, on: false }
+function trackKeys() {
+  if (keys.on || typeof window === 'undefined') return
+  keys.on = true
+  window.addEventListener('keydown', (e) => {
+    keys.prev = keys.last
+    keys.last = e.metaKey || e.ctrlKey || e.altKey || e.repeat || singleKeyBlocked(e) ? null : { key: e.key.toLowerCase(), at: Date.now() }
+  }, true)
+}
+
+/**
+ * TES-786: a keyboard shortcut of the registry (lib/shortcuts.ts). The registry holds its keys; single keys and
+ * sequences never fire where `singleKeyBlocked` says; a shortcut another handler already took (defaultPrevented) is
+ * left alone.
+ */
+export function useShortcut(id: ShortcutId, handler: (e: KeyboardEvent) => void, enabled = true) {
   const ref = useRef(handler)
   ref.current = handler
   useEffect(() => {
     if (!enabled) return
-    const parts = combo.toLowerCase().split('+')
-    const key = parts.pop()!
-    const needMod = parts.includes('mod')
-    const needShift = parts.includes('shift')
-    const needAlt = parts.includes('alt') // 0.44: with Alt (⌥ on a Mac turns ⌥I into "ˆ"), letters match by their key code
+    trackKeys()
+    const combos = SHORTCUTS[id].keys.map(parseCombo)
     const on = (e: KeyboardEvent) => {
-      const k = e.key.toLowerCase()
-      const letter = needAlt && /^[a-z]$/.test(key) ? e.code === `Key${key.toUpperCase()}` : false
-      if (!letter && k !== key && !(key === 'enter' && k === 'enter')) return
-      if (needAlt && (!e.altKey || e.getModifierState?.('AltGraph'))) return // AltGr (Ctrl+Alt on Windows) types characters
-      if (needMod !== (e.metaKey || e.ctrlKey)) return
-      if (needShift !== e.shiftKey) return
-      ref.current(e)
+      if (e.defaultPrevented) return
+      for (const c of combos) {
+        if (!matchesCombo(e, c)) continue
+        if (c.sequence && !(keys.prev?.key === c.sequence && Date.now() - keys.prev.at < SEQUENCE_MS)) continue
+        if (isSingleKey(c) && singleKeyBlocked(e)) continue
+        if (c.sequence) keys.last = null // G C C is not two jumps
+        ref.current(e)
+        return
+      }
     }
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
-  }, [combo, enabled])
+  }, [id, enabled])
 }
 
 export function useDebounced<T>(value: T, ms = 250) {

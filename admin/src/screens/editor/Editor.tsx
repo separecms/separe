@@ -5,11 +5,11 @@ import { embargoFieldOf, useEmbargoAhead } from '@/lib/embargo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, CloudOff, LayoutTemplate, ArrowLeft, Braces, Code2, CalendarClock, Link2, MoreHorizontal, ScanSearch, Share2, Check, CircleAlert, Copy, FilePlus2, Globe, History, Languages, Layers2, Loader2, Lock, RefreshCw, RotateCcw, Trash2, Undo2, Upload, X, FileArchive } from 'lucide-react'
+import { AlertCircle, CloudOff, LayoutTemplate, ArrowLeft, Braces, Code2, CalendarClock, MoreHorizontal, ScanSearch, Check, CircleAlert, FilePlus2, History, Languages, Layers2, Loader2, RefreshCw, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { qk, useDocInfo } from '@/lib/queries'
-import { useHotkey, useMediaQuery, useNow, storage } from '@/lib/hooks'
+import { useMediaQuery, useNow, useShortcut, storage } from '@/lib/hooks'
 import { describeError, isOwnTransaction } from '@/lib/api'
 import { baseId, clone, featuredImageField, fieldTitle, hasLocalizedFields, kindOf, pathSegments } from '@/lib/schema'
 import { issueFieldLabel } from '@/lib/detail-pages'
@@ -28,8 +28,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/u
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DeskBackButton } from '@/components/structure/paneControls' // TES-415
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { EmptyState, ErrorState, Kbd, StatusBadge, modKey } from '@/components/app/common'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { EmptyState, ErrorState, StatusBadge, copy } from '@/components/app/common'
+import { ShortcutKeys } from '@/components/app/ShortcutKeys' // TES-786
+import { ActionItems } from '@/components/app/ActionItems' // TES-785
+import { useScreenActions, type ScreenAction } from '@/lib/actions' // TES-785
 import { confirmDialog } from '@/components/app/confirm'
 import { movedToTrash } from '@/lib/trash' // 0.40 (TES-387)
 import { DocumentAutomationDialog, DocumentAutomationItems, DocumentTasks, useDocumentAutomationDialog } from '@/components/automations/DocumentAutomations' // TES-281
@@ -68,6 +71,7 @@ import { SaveAsTemplateDialog, TemplateBanner } from '@/components/templates/Sav
 import { SharePreviewDialog } from '@/components/preview-links/PreviewLinks' // TES-561: preview links
 import { templatesFor } from '@/lib/templates'
 import { AgentAssistProvider, AgentDocMenu } from '@/components/agent/AgentAssist' // WS-D ✨ assist
+import { DocumentAiActions } from '@/components/agent/DocumentAiActions' // TES-785
 import { useAssistantDocument } from '@/components/assistant/AssistantHost' // 0.37 (TES-373)
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 import { AssistantDockButton } from '@/components/assistant/AssistantDock' // 2026-12-10: the docked assistant, next to Publish
@@ -604,12 +608,12 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     invalidateLists(); await reload()
   })
 
-  useHotkey('mod+s', (e) => { e.preventDefault(); autosave.flush().then((ok) => ok && toast.success('Saved')) })
+  useShortcut('editor.save', (e) => { e.preventDefault(); autosave.flush().then((ok) => ok && toast.success('Saved')) })
   // 0.44 (TES-420): Ctrl/⌘+Alt+I opens and closes the JSON tab, like Sanity's Inspect.
-  useHotkey('mod+alt+i', (e) => { e.preventDefault(); setViewOpen((v) => (v === JSON_VIEW ? null : JSON_VIEW)) })
+  useShortcut('editor.inspect', (e) => { e.preventDefault(); setViewOpen((v) => (v === JSON_VIEW ? null : JSON_VIEW)) })
   // 0.28 W1: ⌘↵ in a Portable Text editor opens writing mode instead (the editor stops the event); none while it is open.
   const writePath = useSearchParams()[0].get(WRITE_PARAM)
-  useHotkey('mod+enter', (e) => { e.preventDefault(); if (publishBlock) toast.warning(publishBlock); else if (!busy) publish() }, !writePath)
+  useShortcut('editor.publish', (e) => { e.preventDefault(); if (publishBlock) toast.warning(publishBlock); else if (!busy) publish() }, !writePath)
 
   const jumpTo = (path: string) => {
     setIssuesOpen(false)
@@ -730,6 +734,49 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     return remember // again on leaving, with the title as edited
   }, [loaded, privateDoc, id, typeDef.name, me?.user.id, p.pid, p.ds])
 
+  // ---------------------------------------------------------------- TES-785: the document's actions
+  // One list (lib/actions.ts) for the document menu and the ⌘K palette: the menu renders its groups, the palette lists
+  // what is not disabled first. On a phone the header's views are menu items; elsewhere they are header buttons and the
+  // palette alone lists them. Each keeps the permission check and confirm dialog it had.
+  const isTemplateDoc = doc?._template === true // TES-482
+  // TES-561: a preview link shows the draft to someone without an account (the preview_links module). Not for a version
+  // in a release (the release is shared from its own page), a template, or a private type (records, never shared).
+  const canSharePreview = !versionMode && !isTemplateDoc && p.moduleOn('preview_links') && p.can('preview:share') && !(typeDef.visibility === 'private' && typeDef.perDocumentVisibility !== true)
+  const menuTitle = doc ? docTitle(typeDef, doc, effLocale) : ''
+  const docLink = `${window.location.origin}/admin${p.to('content', typeDef.name, baseId(id))}`
+  const issueCount = errors.length + warnings.length
+  const inspect: ScreenAction = { id: 'document.inspect', testId: 'inspect-item', run: () => setViewOpen(JSON_VIEW) }
+  const viewList: ScreenAction[] = [
+    { id: 'document.addToRelease', label: canWrite && !versionMode ? undefined : 'Release', menuOnly: !canWrite || versionMode, meta: relEntry?.release?.title ?? 'Draft', testId: 'menu-release', afterMenu: true, run: () => setReleaseOpen(true) },
+    { id: 'document.validation', icon: errors.length ? AlertCircle : Check, iconClassName: errors.length ? 'text-destructive' : undefined, meta: issueCount ? String(issueCount) : undefined, testId: 'menu-validation', afterMenu: true, run: () => { revealErrors(); setIssuesOpen(true) } },
+    { id: 'document.history', testId: 'menu-history', run: openHistory },
+    { id: 'document.references', meta: info?.referencedBy.length ? String(info.referencedBy.length) : undefined, testId: 'menu-links', afterMenu: true, run: () => setRefsOpen(true) },
+    ...(phone ? [inspect] : []),
+  ]
+  const viewActions = phone ? viewList : viewList.map((a) => ({ ...a, paletteOnly: true }))
+  const publishingActions: ScreenAction[] = versionMode ? [] : [
+    { id: 'document.publish', label: scheduleAt ? (scheduledSame ? 'Scheduled' : scheduleChip ? 'Reschedule' : 'Schedule') : undefined, icon: scheduleAt ? CalendarClock : undefined, disabled: publishBlock || !!busy, paletteOnly: true, run: publish },
+    { id: 'document.unpublish', disabled: !info?.published || !canPublish, run: unpublish },
+    ...(scheduling ? [{ id: 'document.schedule', label: scheduleChip ? 'Reschedule…' : undefined, disabled: (!info?.draft && !info?.published) || !canPublish, testId: 'schedule-item', run: () => openSchedule(embargoAt) } satisfies ScreenAction] : []),
+    { id: 'document.discard', disabled: !(info?.draft && info?.published) || !canWrite, run: discard },
+  ]
+  const documentActions: ScreenAction[] = [
+    ...(!versionMode && !typeDef.singleton ? [{ id: 'document.duplicate', disabled: !canWrite, run: duplicate } satisfies ScreenAction] : []),
+    ...(!versionMode && !isTemplateDoc && templatesFor(p, typeDef) ? [{ id: 'document.saveTemplate', disabled: !canWrite, testId: 'save-as-template', afterMenu: true, run: () => setSaveTemplateOpen(true) } satisfies ScreenAction] : []),
+    ...(canSharePreview ? [{ id: 'document.sharePreview', disabled: !info?.draft && !info?.published, testId: 'share-preview', afterMenu: true, run: () => setSharePreviewOpen(true) } satisfies ScreenAction] : []),
+    ...(phone ? [] : [inspect]),
+    { id: 'document.export', testId: 'export-archive', run: async () => { await autosave.flush(); openItemsExport([id], { label: menuTitle ? `“${menuTitle}”` : 'this document', documents: true }) } },
+    { id: 'document.copyLink', paletteOnly: true, run: () => void copy(docLink, 'Link copied') },
+    { id: 'document.copyId', paletteOnly: true, run: () => void copy(baseId(id), 'Document ID copied') },
+    ...(comments.on && !versionMode ? [{ id: 'document.comments', label: comments.open ? 'Close comments' : undefined, paletteOnly: true, run: () => comments.setOpen(!comments.open) } satisfies ScreenAction] : []),
+  ]
+  const visibilityActions: ScreenAction[] = !versionMode && hasDocumentVisibility(typeDef) ? [
+    privateDoc ? { id: 'document.makePublic', disabled: !canPublish, testId: 'make-public', run: () => changeVisibility('public') } : { id: 'document.makePrivate', disabled: !canPublish, testId: 'make-private', run: () => changeVisibility('private') },
+    ...(inheritsVisibility(typeDef) && info?.visibilitySource === 'explicit' ? [{ id: 'document.resetVisibility', disabled: !canPublish, testId: 'reset-visibility', run: () => changeVisibility(null) } satisfies ScreenAction] : []),
+  ] : []
+  const deleteActions: ScreenAction[] = versionMode ? [] : [{ id: 'document.delete', disabled: !canPublish, run: remove }]
+  useScreenActions('editor', info && doc ? { kind: 'document', key: baseId(id), title: menuTitle || 'Untitled', actions: [...publishingActions, ...viewActions, ...documentActions, ...visibilityActions, ...deleteActions] } : null)
+
   // ---------------------------------------------------------------- states
   const TypeIcon = typeIcon(typeDef)
   // 0.37 (TES-373): the AI assistant panel sees the open document (context chip) and reloads it after an applied proposal.
@@ -762,10 +809,6 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const visibleFields = typeDef.fields.filter((f) => f.hidden !== true && f !== featured && (group === 'all' || f.group === group))
   const groupErrorCount = (g: string) => errors.filter((i) => { const top = typeDef.fields.find((f) => f.name === pathSegments(i.path)[0]); return g === 'all' || top?.group === g }).length
   const updatedAt = info.draft?._updatedAt ?? info.published?._updatedAt
-  const isTemplateDoc = doc?._template === true // TES-482
-  // TES-561: a preview link shows the draft to someone without an account (the preview_links module). Not for a version
-  // in a release (the release is shared from its own page), a template, or a private type (records, never shared).
-  const canSharePreview = !versionMode && !isTemplateDoc && p.moduleOn('preview_links') && p.can('preview:share') && !(typeDef.visibility === 'private' && typeDef.perDocumentVisibility !== true)
   return (
     <FormCtx.Provider value={formCtx}>
       <PresenceCtx.Provider value={presenceValue}>
@@ -773,6 +816,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
       <CommentsCtx.Provider value={versionMode ? null : comments.ctx}>
       <WritingModeCtx.Provider value={writingApi}>
       <AgentAssistProvider id={id} typeDef={typeDef} locale={effLocale} readOnly={!canWrite || versionMode} flush={autosave.flush} onApplied={async () => { invalidateLists(); await reload() }} openPanel={setPluginPanel}>
+      <DocumentAiActions id={id} type={typeDef.name} title={title} />{/* TES-785: AI actions and Delegate in the palette */}
       {historyOpen ? <HistoryView id={id} typeDef={typeDef} title={title} currentRev={info.draft?._rev ?? info.published?._rev} current={doc as Doc} canWrite={canWrite} onRestore={restore} onRestorePart={async (r, part) => { await restorePart(r, part) }} /> : (
       <div className="flex h-full min-w-0 flex-col" ref={setColumn}>
         {/* header */}
@@ -898,7 +942,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
                   </Button>
                 </span>
               </TooltipTrigger>
-              <TooltipContent className="max-w-64">{publishBlock || <span className="flex items-center gap-2">{scheduleAt ? `Publish ${formatInZone(scheduleAt)}` : minorChange && dates.updated ? 'Publish as a minor change (the updated date stays)' : 'Publish changes'} <Kbd className="border-primary-foreground/20 bg-transparent text-primary-foreground/80">{modKey}↵</Kbd></span>}</TooltipContent>
+              <TooltipContent className="max-w-64">{publishBlock || <span className="flex items-center gap-2">{scheduleAt ? `Publish ${formatInZone(scheduleAt)}` : minorChange && dates.updated ? 'Publish as a minor change (the updated date stays)' : 'Publish changes'} <ShortcutKeys id="editor.publish" /></span>}</TooltipContent>
             </Tooltip>
             )}
             <DropdownMenu>
@@ -910,27 +954,17 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
                     from the publishing actions, and Delete last on its own. */}
                 {phone && <>
                   <DropdownMenuLabel className={MENU_GROUP}>View</DropdownMenuLabel>
-                  <DropdownMenuItem onSelect={() => fromMenu(() => setReleaseOpen(true))} data-testid="menu-release"><Layers2 />Release<span className="ml-auto max-w-24 truncate text-xs text-muted-foreground">{relEntry?.release?.title ?? 'Draft'}</span></DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => fromMenu(() => { revealErrors(); setIssuesOpen(true) })} data-testid="menu-validation">{errors.length ? <AlertCircle className="text-destructive" /> : <Check />}Validation{errors.length + warnings.length > 0 && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{errors.length + warnings.length}</span>}</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={openHistory} data-testid="menu-history"><History />History</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => fromMenu(() => setRefsOpen(true))} data-testid="menu-links"><Link2 />Referenced by{info.referencedBy.length > 0 && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{info.referencedBy.length}</span>}</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setViewOpen(JSON_VIEW)} data-testid="inspect-item"><ScanSearch />Inspect</DropdownMenuItem>
+                  <ActionItems actions={viewActions} afterMenu={fromMenu} />
                   <DropdownMenuSeparator />
                 </>}
                 {!versionMode && <>
                   <DropdownMenuLabel className={MENU_GROUP}>Publishing</DropdownMenuLabel>
-                  <DropdownMenuItem disabled={!info.published || !canPublish} onSelect={unpublish}><Undo2 />Unpublish</DropdownMenuItem>
-                  {scheduling && <DropdownMenuItem disabled={(!info.draft && !info.published) || !canPublish} onSelect={() => openSchedule(embargoAt)} data-testid="schedule-item"><CalendarClock />{scheduleChip ? 'Reschedule…' : 'Schedule…'}</DropdownMenuItem>}
-                  <DropdownMenuItem disabled={!(info.draft && info.published) || !canWrite} onSelect={discard}><RotateCcw />Discard changes</DropdownMenuItem>
+                  <ActionItems actions={publishingActions} afterMenu={fromMenu} />
                   {dates.updated && <DropdownMenuCheckboxItem checked={minorChange} onCheckedChange={(v) => setMinorChange(v === true)} onSelect={(e) => e.preventDefault()} disabled={!canPublish || !!scheduleAt} data-testid="minor-change">Minor change (keep the updated date)</DropdownMenuCheckboxItem>}
                   <DropdownMenuSeparator />
                 </>}
                 <DropdownMenuLabel className={MENU_GROUP}>Document</DropdownMenuLabel>
-                {!versionMode && !typeDef.singleton && <DropdownMenuItem disabled={!canWrite} onSelect={duplicate}><Copy />Duplicate</DropdownMenuItem>}
-                {!versionMode && !isTemplateDoc && templatesFor(p, typeDef) && <DropdownMenuItem disabled={!canWrite} onSelect={() => fromMenu(() => setSaveTemplateOpen(true))} data-testid="save-as-template"><LayoutTemplate />Save as template…</DropdownMenuItem>}
-                {canSharePreview && <DropdownMenuItem disabled={!info.draft && !info.published} onSelect={() => fromMenu(() => setSharePreviewOpen(true))} data-testid="share-preview"><Share2 />Share preview…</DropdownMenuItem>}
-                {!phone && <DropdownMenuItem onSelect={() => setViewOpen(JSON_VIEW)} data-testid="inspect-item"><ScanSearch />Inspect<DropdownMenuShortcut>{modKey}⌥I</DropdownMenuShortcut></DropdownMenuItem>}
-                <DropdownMenuItem onSelect={async () => { await autosave.flush(); openItemsExport([id], { label: title ? `“${title}”` : 'this document', documents: true }) }} data-testid="export-archive"><FileArchive />Export…</DropdownMenuItem>
+                <ActionItems actions={documentActions} afterMenu={fromMenu} />
                 {!versionMode && <DocumentAutomationItems type={typeDef.name} disabled={!!busy} onPick={runAuto.open} />}{/* TES-281 */}
                 {!versionMode && <PluginDocumentActionItems disabled={!!busy} ctx={{ id, type: typeDef.name, typeDef, document: doc, dataset: p.ds, projectId: p.pid, flush: autosave.flush, reload: async () => { invalidateLists(); await reload() } }} />}
                 {!versionMode && hasDocumentVisibility(typeDef) && <>
@@ -940,13 +974,10 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
                       : info.visibilitySource === 'explicit' ? (inheritsVisibility(typeDef) ? 'Set on this page' : 'Set on this document')
                         : `Default of ${typeDef.title ?? typeDef.name}`} ({privateDoc ? 'private' : 'public'})
                   </DropdownMenuLabel>
-                  {privateDoc
-                    ? <DropdownMenuItem disabled={!canPublish} onSelect={() => changeVisibility('public')} data-testid="make-public"><Globe />Make public…</DropdownMenuItem>
-                    : <DropdownMenuItem disabled={!canPublish} onSelect={() => changeVisibility('private')} data-testid="make-private"><Lock />Make private…</DropdownMenuItem>}
-                  {inheritsVisibility(typeDef) && info.visibilitySource === 'explicit' && <DropdownMenuItem disabled={!canPublish} onSelect={() => changeVisibility(null)} data-testid="reset-visibility"><Undo2 />Reset to inherited…</DropdownMenuItem>}
+                  <ActionItems actions={visibilityActions} />
                 </>}
                 {!versionMode && <><DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" disabled={!canPublish} onSelect={remove}><Trash2 />Delete</DropdownMenuItem></>}
+                <ActionItems actions={deleteActions} /></>}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

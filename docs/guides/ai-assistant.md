@@ -47,6 +47,7 @@ For agents outside the Studio, read [Agent policies, AI actions and Tasks](ai-ag
 - **Outside projects:** the same button on the project list, organization screens, Account and Server admin opens the server's assistant ([Outside projects](#outside-projects)).
 - **In the editor:** the same button. The open document goes along as context ([Where you are](#where-you-are)).
 - **From the command palette:** press <kbd>⌘K</kbd> (<kbd>Ctrl K</kbd>) and pick **Ask <name>**. Or type a question and pick **Ask <name>: "…"** to start with that text.
+- **From the keyboard:** press <kbd>⌘J</kbd> (<kbd>Ctrl J</kbd>) anywhere the button shows. Press it again to close the chat.
 
 The chat opens as a window in the bottom corner, on the side where the floating button sits ([Move the floating button](#move-the-floating-button)). In the editor it sits above the bottom bar, so **Publish** stays in reach. On a phone it takes the whole screen.
 

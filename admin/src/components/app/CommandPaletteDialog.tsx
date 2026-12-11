@@ -6,7 +6,7 @@
 // source (account pages, organizations, every Server admin page, the person's projects, the theme, the Help docs) is always
 // on; the project source (documents, types, tools, settings, create, automations) is on inside a project. The
 // instance pages had a second palette (InstancePaletteDialog), which is gone.
-import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BookOpen, Building2, Compass, Database, FilePlus2, FileText, FolderKanban, Globe, History, Inbox, KeyRound, Keyboard, Layers2, Loader2,
@@ -17,10 +17,15 @@ import { RefImage } from '@/components/media/RefImage'
 import { toast } from 'sonner'
 import { Command, CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from '@/components/ui/command'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Kbd, modKey } from '@/components/app/common'
+import { Kbd } from '@/components/app/common'
 import { useOptionalProject, useProject } from '@/lib/project'
 import { useAuth } from '@/lib/auth'
-import { useDebounced } from '@/lib/hooks'
+import { useDebounced, useMediaQuery } from '@/lib/hooks'
+import { ACTIONS, actionKey, actionLabel, currentScreen, screenSources } from '@/lib/actions' // TES-785
+import type { ShortcutId } from '@/lib/shortcuts' // TES-786
+import { cn } from '@/lib/utils'
+import { ShortcutKeys } from './ShortcutKeys'
+import { DocumentPeekCard } from './DocumentPeek'
 import { documentTypes, baseId, isDraftId, namedType, thumb } from '@/lib/schema'
 import { display, mediaRef } from '@/lib/preview'
 import { paletteSearch, paletteIdQuery, paletteFormQuery, matchScore, highlightParts } from '@/lib/palette'
@@ -43,7 +48,7 @@ import { notesApi } from '@/lib/notes' // TES-586
 import { templatesApi, useAllTemplates } from '@/lib/templates' // TES-482 (N1)
 import type { TypeDef } from '@/lib/types'
 import { useTheme } from './theme'
-import { paletteStore, runAutomationStore } from './CommandPalette'
+import { paletteStore, runAutomationStore, shortcutsSheetStore } from './CommandPalette'
 import { paletteAutomations, useAutomations } from '@/lib/automations' // TES-491
 import { openItemsImport } from '@/components/items/store' // TT
 import { INSTANCE_SCOPE, openAssistant, useAssistantScope, useAssistantStatus } from '@/lib/assistant' // 0.37 (TES-373)
@@ -53,7 +58,10 @@ import { adminOrgPath, orgSettingsPath, showOrgSwitcher, useCurrentOrg, useSingl
 
 type Icon = ComponentType<{ className?: string }>
 /** One row: a place, an action or a search result. `kind` fills the right-hand column. */
-interface Row { value: string; label: string; icon: Icon; run: () => void; kind?: string; trail?: string; hint?: string; /** TES-432: a document's matched words in context */ snippet?: string; keywords?: string; aria?: string; /** 0.43 (TES-413): a document's media (thumbnail URL, or an asset reference: TES-452 private ones are signed) */ media?: string; mediaRef?: string; /** 0.54: a private type or a document of one (the lock) */ private?: boolean; /** TES-586: a note's emoji icon, shown in place of the icon */ emoji?: string }
+interface Row { value: string; label: string; icon: Icon; run: () => void; kind?: string; trail?: string; hint?: string; /** TES-432: a document's matched words in context */ snippet?: string; keywords?: string; aria?: string; /** 0.43 (TES-413): a document's media (thumbnail URL, or an asset reference: TES-452 private ones are signed) */ media?: string; mediaRef?: string; /** 0.54: a private type or a document of one (the lock) */ private?: boolean; /** TES-586: a note's emoji icon, shown in place of the icon */ emoji?: string
+  /** TES-786: the keys that do the same, shown at the right */ shortcut?: ShortcutId
+  /** TES-785: a document → previews (from 1024 px wide) */ doc?: { id: string; type: string }
+  /** TES-785: a screen action's registry id (data-action) */ action?: string; destructive?: boolean }
 interface PaletteDoc { _id: string; _type: string; title?: unknown; slug?: string | null; media?: unknown; _visibility?: unknown; /** TES-432 */ _highlights?: SearchHighlight[] }
 
 const HELP_LIMIT = 5
@@ -71,7 +79,7 @@ function Item({ row, q }: { row: Row; q: string }) {
   const p = useOptionalProject()
   const icon = row.emoji ? <span className="w-4 shrink-0 text-center text-sm leading-none" aria-hidden>{row.emoji}</span> : <I className="text-muted-foreground" />
   return (
-    <CommandItem value={row.value} onSelect={row.run} aria-label={row.aria} data-palette-row={row.value.split(':')[0]} className="h-9 gap-2.5 px-2.5">
+    <CommandItem value={row.value} onSelect={row.run} aria-label={row.aria} data-palette-row={row.value.split(':')[0]} data-action={row.action} className={cn('h-9 gap-2.5 px-2.5', row.destructive && 'text-destructive data-[selected=true]:text-destructive')}>
       {row.media
         ? <img src={thumb(row.media, 40)} alt="" className="size-5 shrink-0 rounded-sm border object-cover" data-testid="palette-media" />
         : row.mediaRef && p
@@ -87,15 +95,16 @@ function Item({ row, q }: { row: Row; q: string }) {
           ? <Snippet snippet={row.snippet} className="hidden min-w-0 text-xs text-muted-foreground sm:block" />
           : row.hint && <span className="hidden min-w-0 truncate text-xs text-muted-foreground sm:block">{row.hint}</span>}
       </span>
+      {row.shortcut && <ShortcutKeys id={row.shortcut} className="hidden pointer-fine:sm:flex" />}
       <CommandShortcut className="w-16 shrink-0 truncate text-right tracking-normal sm:w-32">{row.kind ?? ''}</CommandShortcut>
     </CommandItem>
   )
 }
 
-function Group({ heading, rows, q, children }: { heading: string; rows: Row[]; q: string; children?: ReactNode }) {
+function Group({ heading, rows, q, children, testId }: { heading: string; rows: Row[]; q: string; children?: ReactNode; testId?: string }) {
   if (!rows.length && !children) return null
   return (
-    <CommandGroup heading={heading} className="px-1.5 **:[[cmdk-group-heading]]:px-2.5">
+    <CommandGroup heading={heading} className="px-1.5 **:[[cmdk-group-heading]]:truncate **:[[cmdk-group-heading]]:px-2.5" data-testid={testId}>
       {rows.map((r) => <Item key={r.value} row={r} q={q} />)}
       {children}
     </CommandGroup>
@@ -268,8 +277,8 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
     }) })
     const admin_ = p.can('admin')
     const common: Row[] = [
-      ...(pagesSidebar ? [{ value: 'action:pages-sidebar', label: `${pagesSidebar.hidden ? 'Show' : 'Hide'} the page sidebar`, icon: pagesSidebar.hidden ? PanelLeftOpen : PanelLeftClose, hint: `${modKey === '⌘' ? '⌘' : 'Ctrl+'}\\`, kind: 'Pages', keywords: 'toggle sidebar pages tree focus full width', run: () => run(pagesSidebar.toggle) }] : []),
-      ...(assistName ? [{ value: 'action:assistant', label: `Ask ${assistName}`, icon: Sparkles, hint: 'The AI assistant', kind: 'Assistant', keywords: 'ai assistant chat ask help write', run: () => run(() => openAssistant()) }] : []),
+      ...(pagesSidebar ? [{ value: 'action:pages-sidebar', label: `${pagesSidebar.hidden ? 'Show' : 'Hide'} the page sidebar`, icon: pagesSidebar.hidden ? PanelLeftOpen : PanelLeftClose, shortcut: 'pages.sidebar' as const, kind: 'Pages', keywords: 'toggle sidebar pages tree focus full width', run: () => run(pagesSidebar.toggle) }] : []),
+      ...(assistName ? [{ value: 'action:assistant', label: `Ask ${assistName}`, icon: Sparkles, hint: 'The AI assistant', shortcut: 'assistant' as const, kind: 'Assistant', keywords: 'ai assistant chat ask help write', run: () => run(() => openAssistant()) }] : []),
       ...(admin_ ? [{ value: 'action:invite', label: 'Invite a member', icon: UserPlus, kind: 'Settings', keywords: 'people team user add', run: () => go(p.to('settings', 'members')) }] : []),
       ...(admin_ ? [{ value: 'action:website', label: 'Connect a website', icon: Globe, kind: 'Settings', keywords: 'site frontend preview nextjs url', run: () => go(p.to('settings', 'websites')) }] : []),
       ...(admin_ ? [{ value: 'action:token', label: 'New API token', icon: KeyRound, kind: 'Settings', keywords: 'create key secret agent mcp', run: () => go(p.to('settings', 'api', 'tokens')) }] : []),
@@ -290,7 +299,7 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
       { value: 'help:docs', label: 'Documentation', icon: BookOpen, kind: 'Help', run: () => go(p.to('help')) },
       { value: 'help:studio', label: 'Studio guide', icon: Compass, kind: 'Help', run: () => go(`${p.to('help')}/guides/studio`) },
       { value: 'help:agent', label: 'Connect an AI agent', icon: Sparkles, kind: 'Help', run: () => go(`${p.to('help')}/getting-started/connect-an-agent`) },
-      { value: 'help:keys', label: 'Keyboard shortcuts', icon: Keyboard, kind: 'Help', run: () => go(`${p.to('help')}/guides/studio#keyboard-shortcuts`) },
+      { value: 'help:keys', label: 'Keyboard shortcuts', icon: Keyboard, kind: 'Help', shortcut: 'shortcuts', keywords: 'keys hotkeys', run: () => { paletteStore.set(false); shortcutsSheetStore.set(true) } }, // TES-786: the sheet
       { value: 'help:changes', label: 'What\'s new', icon: History, kind: 'Help', run: () => go(`${p.to('help')}/${docSlug('../CHANGELOG.md')}`) },
     ]
     return { tools, goEmpty, help, settings, sections, desk, forms, types, create, common, more, helpLinks, automations }
@@ -302,13 +311,14 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
     const m = inSubmissions ? null : mediaRef(d.media) // 0.43 (TES-413): the featured image (or preview media) as the row's thumbnail
     return { value: `${inSubmissions ? 'submission' : 'doc'}:${id}`, label: title, icon: (inSubmissions ? Inbox : typeIcon(t)) as Icon, kind: t?.title ?? d._type, media: m?.url || undefined, mediaRef: m?.url ? undefined : m?.ref, private: isPrivateDocument(t, d), // TES-455: private documents too
       snippet: contextSnippet(d._highlights, title), // TES-432: where the words matched
+      doc: inSubmissions ? undefined : { id, type: d._type }, // TES-785: → previews it
       run: () => go(inSubmissions && isFormType(t) ? p.to('submissions', d._type, id) : p.to('content', d._type, id)) }
   }
   const docRows = docs.map((e) => docRow(e, false))
   const submissionRows = submissions.map((e) => docRow(e, true))
   const recentRows: Row[] = recent.map((d) => {
     const t = namedType(p.schema, d.type)
-    return { value: `recent:${d.id}`, label: d.title || 'Untitled', icon: typeIcon(t) as Icon, kind: t?.title ?? d.type, run: () => go(p.to('content', d.type, d.id)) }
+    return { value: `recent:${d.id}`, label: d.title || 'Untitled', icon: typeIcon(t) as Icon, kind: t?.title ?? d.type, doc: { id: d.id, type: d.type }, run: () => go(p.to('content', d.type, d.id)) }
   })
 
   const docsLoading = typing && !!(pq || fq) && (search !== debounced || (docsQ.isFetching && docsQ.isPlaceholderData) || docsQ.isLoading)
@@ -381,6 +391,23 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
   const run = (fn: () => unknown) => { paletteStore.set(false); fn() }
   const global = useGlobalRows(open, current?.pid, current?.organization?.id, go, run)
   const helpBase = project?.help ?? '/help'
+  const wide = useMediaQuery('(min-width: 1024px)')
+
+  // TES-785: the screen's actions (the open document, the selected rows: lib/actions.ts) come first. They run once the
+  // palette has closed and given the focus back, so a dialog or popover they open keeps it (as from the screen's menu).
+  const after = useRef<(() => void) | null>(null)
+  const later = (fn: () => void) => { after.current = fn; paletteStore.set(false) }
+  const sources = screenSources.use()
+  const screen = useMemo(() => (project ? currentScreen(sources) : []), [project, sources])
+  const contextGroups = screen.map((s) => ({
+    heading: s.kind === 'document' ? s.title || 'This document' : s.title,
+    rows: s.actions.map((a): Row => {
+      const def = ACTIONS[a.id]
+      return { value: `ctx:${s.kind}:${actionKey(a)}`, label: actionLabel(a), icon: (a.icon ?? def.icon) as Icon, kind: s.kind === 'document' ? 'Document' : 'Selection',
+        keywords: def.keywords, shortcut: def.shortcut, action: a.id, destructive: def.destructive, run: () => later(a.run) }
+    }),
+  }))
+  const CONTEXT_LIMIT = 8
 
   const helpQ = useDocSearch(typing && dq.length > 1 ? dq : '')
   const helpHits = typing && dq.length > 1 ? (helpQ.data ?? []).slice(0, HELP_LIMIT) : []
@@ -396,17 +423,19 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
   // TES-781: outside a project, "Ask <assistant>" opens the assistant of the server (when this person may use it).
   const outsideAssist = useAssistantStatus(INSTANCE_SCOPE, open && !project)
   const outsideName = !project && outsideAssist.data?.available ? outsideAssist.data.name : null
-  const instanceAsk: Row[] = outsideName ? [{ value: 'action:assistant', label: `Ask ${outsideName}`, icon: Sparkles, hint: 'The AI assistant', kind: 'Assistant', keywords: 'ai assistant chat ask help server setup', run: () => run(() => openAssistant()) }] : []
+  const instanceAsk: Row[] = outsideName ? [{ value: 'action:assistant', label: `Ask ${outsideName}`, icon: Sparkles, hint: 'The AI assistant', shortcut: 'assistant' as const, kind: 'Assistant', keywords: 'ai assistant chat ask help server setup', run: () => run(() => openAssistant()) }] : []
   const instanceAskDraft: Row[] = outsideName && q.length > 2 ? [{ value: 'action:assistant-ask', label: `Ask ${outsideName}: “${q.slice(0, 60)}”`, icon: Sparkles, kind: 'Assistant', run: () => run(() => openAssistant({ draft: q })) }] : []
   // Search: static destinations are ranked here; documents and Help docs come from the server.
   const found = typing ? {
+    context: contextGroups.map((g) => ({ ...g, rows: pick(g.rows, q, CONTEXT_LIMIT) })),
     types: pick(project?.types ?? [], q, LIMITS.types),
     pages: pick([...(project?.pages ?? []), ...global.places, ...instanceHelp, ...global.admin, ...global.projects], q, LIMITS.pages),
     actions: [...(project?.ask ?? instanceAskDraft), ...pick([...(project?.actions ?? instanceAsk), global.theme], q, LIMITS.actions)],
   } : null
   // Empty: the project's places (with Server admin for instance admins), or, outside a project, every instance destination.
   const empty = project
-    ? project.empty.map((g) => (g.heading === 'Go to' ? { ...g, rows: [...g.rows, ...global.adminHome] } : g))
+    ? [...contextGroups.map((g) => ({ ...g, rows: g.rows.slice(0, CONTEXT_LIMIT), context: true })),
+      ...project.empty.map((g) => (g.heading === 'Go to' ? { ...g, rows: [...g.rows, ...global.adminHome] } : g))]
     : [{ heading: 'Organization', rows: global.organization }, { heading: 'Go to', rows: [...global.personal, ...instanceHelp] },
       { heading: 'Server admin', rows: [...global.adminHome, ...global.admin] }, { heading: 'Projects', rows: global.projects }, { heading: 'Actions', rows: [...instanceAsk, global.theme] }]
 
@@ -415,7 +444,7 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
   const noteRows = project?.notes ?? []
   // The visible rows, in order: the selection follows the list as results arrive.
   const visible: Row[] = typing
-    ? [...found!.pages, ...found!.types, ...docRows, ...submissionRows, ...noteRows, ...found!.actions, ...helpRows]
+    ? [...found!.context.flatMap((g) => g.rows), ...found!.pages, ...found!.types, ...docRows, ...submissionRows, ...noteRows, ...found!.actions, ...helpRows]
     : empty.flatMap((g) => g.rows)
   const values = visible.map((r) => r.value)
   const firstValue = values[0] ?? ''
@@ -423,16 +452,32 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
   useEffect(() => { setSelected(firstValue) }, [values.join('\n')])
   const nothing = typing && !pending && visible.length === 0
 
+  // TES-785: → previews the selected document beside the list (from 1024 px wide, where there is room); ← closes it.
+  const [peek, setPeek] = useState(false)
+  const selectedRow = visible.find((r) => r.value === selected)
+  const peekDoc = peek && wide && project ? selectedRow?.doc : undefined
+  useEffect(() => { if (!open) setPeek(false) }, [open])
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!wide || !project) return
+    const input = e.target instanceof HTMLInputElement ? e.target : null
+    if (e.key === 'ArrowRight' && !peek && selectedRow?.doc && (!input || input.selectionStart === input.value.length)) { e.preventDefault(); setPeek(true) }
+    else if (e.key === 'ArrowLeft' && peek) { e.preventDefault(); setPeek(false) }
+  }
+
   return (
     <CommandDialog open={open} onOpenChange={(o) => paletteStore.set(o)} title="Command palette" description={project ? 'Jump to a document, type, page or action' : 'Jump to a page, a Server admin section or a project'}
-      className="top-2 max-w-[calc(100%-1rem)] gap-0 sm:top-[12vh] sm:max-w-[680px]">
-      <Command shouldFilter={false} loop value={selected} onValueChange={setSelected} className="rounded-xl!">
+      className={cn('top-2 max-w-[calc(100%-1rem)] gap-0 sm:top-[12vh] sm:max-w-[680px]', peekDoc && 'lg:max-w-[1000px]')}
+      onCloseAutoFocus={(e) => { const fn = after.current; if (fn) { after.current = null; e.preventDefault(); fn() } }}>
+      <Command shouldFilter={false} loop value={selected} onValueChange={setSelected} onKeyDown={onKeyDown} className="rounded-xl!">
         <CommandInput placeholder={project ? 'Search documents, pages, actions and help…' : 'Search pages, Server admin, projects and help…'} value={search} onValueChange={setSearch} aria-label="Search"
           wrapperClassName="p-2 pb-1.5" groupClassName="h-11! text-base" className="text-base sm:text-sm"
           end={pending ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Searching" /> : undefined} />
-        <CommandList className="max-h-[calc(100svh-8.5rem)] scroll-py-2 pb-1 sm:max-h-[min(62vh,560px)]" aria-busy={pending || undefined}>
+        <div className="flex min-h-0">
+        <CommandList className="max-h-[calc(100svh-8.5rem)] min-w-0 flex-1 scroll-py-2 pb-1 sm:max-h-[min(62vh,560px)]" aria-busy={pending || undefined}>
           {typing ? (
             <>
+              {/* TES-785: the open document's or the selection's actions first. */}
+              {found!.context.map((g) => <Group key={g.heading} heading={g.heading} rows={g.rows} q={q} testId="palette-context" />)}
               {/* TES-730: the Studio's own places first, then what the search finds in the content. */}
               <Group heading="Pages & settings" rows={found!.pages} q={q} />
               <Group heading="Types" rows={found!.types} q={q} />
@@ -459,11 +504,14 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
               {project?.docsError ? <p className="px-4 py-2 text-xs text-destructive" role="alert">Document search failed: {describeError(project.docsError).title}</p> : null}
               {project?.docsIndexing ? <p className="px-4 py-2 text-xs text-muted-foreground" role="status" data-testid="palette-indexing">The search index is being updated: some documents may be missing for a moment.</p> : null}
             </>
-          ) : empty.map((g) => <Group key={g.heading} heading={g.heading} rows={g.rows} q="" />)}
+          ) : empty.map((g) => <Group key={`${'context' in g ? 'ctx:' : ''}${g.heading}`} heading={g.heading} rows={g.rows} q="" testId={'context' in g ? 'palette-context' : undefined} />)}
         </CommandList>
+        {peekDoc && <aside className="w-[320px] shrink-0 overflow-y-auto border-l sm:max-h-[min(62vh,560px)]"><DocumentPeekCard id={peekDoc.id} type={peekDoc.type} title={selectedRow?.label} /></aside>}
+        </div>
         <div className="flex items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground pointer-coarse:hidden" data-testid="palette-footer">
           <span className="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd>navigate</span>
           <span className="flex items-center gap-1"><Kbd>↵</Kbd>open</span>
+          {wide && project && selectedRow?.doc && <span className="flex items-center gap-1" data-testid="palette-peek-hint"><Kbd>{peek ? '←' : '→'}</Kbd>{peek ? 'hide preview' : 'preview'}</span>}
           <span className="flex items-center gap-1"><Kbd>esc</Kbd>close</span>
           <span className="ml-auto hidden sm:inline">{!typing ? 'Type to search' : project ? 'Searching documents, pages and the docs' : 'Searching pages and the docs'}</span>
         </div>
