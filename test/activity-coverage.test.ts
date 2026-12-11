@@ -187,6 +187,10 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset$/, "'ai.assistant_message'"], [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/proposals\/:id\/apply$/, "'ai.proposal_applied'"], [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/proposals\/:id\/discard$/, "'ai.proposal_discarded'"],
   [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/proposals\/:id\/request$/, "'ai.proposal_sent_to_tasks'"], // TES-456
   [/^PATCH \/v1\/(instance|organizations\/:oid|projects\/:pid)\/ai\/personas$/, "'ai.personas_updated'"], // TES-777
+  // TES-770: "Remember this?" saves through saveInstruction (ai.instruction_created, or ai.instruction_proposed for a
+  // suggestion) and Undo through deleteInstruction (ai.instruction_deleted); a dismissed card is the person's own view state.
+  [/^POST (\/p\/:pid\/:ver\/ai\/assistant\/:dataset|\/v1\/ai\/assistant)\/memory$/, "'ai.instruction_created'"],
+  [/^POST (\/p\/:pid\/:ver\/ai\/assistant\/:dataset|\/v1\/ai\/assistant)\/memory\/:id\/undo$/, "'ai.instruction_deleted'"],
   [/^POST \/v1\/ai\/assistant$/, "'ai.assistant_message'"], [/^POST \/v1\/ai\/assistant\/calls\/:id\/run$/, "'ai.call_approved'"], [/^POST \/v1\/ai\/assistant\/calls\/:id\/cancel$/, "'ai.call_rejected'"], // TES-781
   [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/calls\/:id\/run$/, "'ai.call_approved'"], [/^POST \/p\/:pid\/:ver\/ai\/assistant\/:dataset\/calls\/:id\/cancel$/, "'ai.call_rejected'"], // 2026-11-24: assistant tools
   [/^PATCH \/v1\/instance\/modules$/, "'instance.modules'"], [/^PATCH \/v1\/organizations\/:oid\/modules$/, "'organization.modules'"], [/^PATCH \/v1\/organizations\/:oid\/plugins$/, "'organization.plugins'"],
@@ -214,6 +218,7 @@ const EXEMPT: [RegExp, string][] = [
   [/^POST \/v1\/projects\/:pid\/comments\/notifications\/read$/, 'TES-521: a person marks their own notifications read (their own view state)'],
   [/^POST \/p\/:pid\/:ver\/notes\/:dataset\/:id\/read$/, 'TES-586: a person marks their own notices about a note read when they open it (their own view state)'],
   [/^POST \/p\/:pid\/:ver\/comments\/:dataset\/counts$/, 'TES-538: a read with its ids in the body (long lists); it writes nothing'],
+  [/^(POST|DELETE) (\/p\/:pid\/:ver\/ai\/assistant\/:dataset|\/v1\/ai\/assistant)\/attachments(\/:id)?$/, 'TES-770: a person\'s private upload for their next assistant message (or its removal) before sending; the message that sends it records ai.assistant_message'],
   [/^(POST|DELETE) \/p\/:pid\/:ver\/comments\/:dataset\/attachments(\/:aid)?$/, 'feat/comment-attachments: a person\'s pending upload (or its removal) before sending; the comment write that sends it records comment.created or comment.edited with the number of files'],
   [/^(POST|DELETE) \/p\/:pid\/:ver\/comments\/:dataset\/:id\/reactions$/, 'feat/comment-attachments: an emoji reaction, shown on the comment with the person\'s name; it changes no text and notifies nobody'],
   [/^(POST|DELETE) \/v1\/projects\/:pid\/discussions\/attachments(\/:aid)?$/, 'TES-585: a person\'s pending upload (or its removal) before sending; the post that sends it records discussion.started, discussion.replied or discussion.post_edited with the number of files'],

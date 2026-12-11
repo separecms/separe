@@ -57,8 +57,8 @@ const SERVER: Rule[] = [
   { match: is('server-admin.users', 'server-admin.organizations'), ideas: () => ['Who signed up this week?', 'How do I invite someone?', 'Who are the instance admins?'] },
   { match: is('server-admin.ai'), ideas: () => ['Which models are set up?', 'What did AI cost this month?', 'How do I add a fallback model?'] },
   { match: is('server-admin.firewall', 'server-admin.traffic', 'server-admin.sign-ins', 'server-admin.security'), ideas: () => ['Is anyone probing this server?', 'Explain these firewall rules', 'Which sign-ins failed today?'] },
-  { match: is('server-admin.email'), ideas: () => ['Is email set up right?', 'How do I use my own SMTP server?'] },
-  { match: is('server-admin.modules'), ideas: () => ['Which modules are on?', 'What does each module do?'] },
+  { match: is('server-admin.email'), ideas: () => ['Is email set up right?', 'How do I use my own SMTP server?', 'Why did an email not arrive?'] },
+  { match: is('server-admin.modules'), ideas: () => ['Which modules are on?', 'What does each module do?', 'How do I turn a module off for one project?'] },
   { match: is('server-admin'), ideas: () => ['Is my server healthy?', 'Are my backups set up?', 'How do I upgrade Separe?'] },
 ]
 
