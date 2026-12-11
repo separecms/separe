@@ -190,7 +190,7 @@ export function PeekButton({ target, className, reveal = 'always' }: { target: P
   if (!p.canReadType(target.type)) return null
   return (
     <Tooltip><TooltipTrigger asChild>
-      <Button type="button" variant="ghost" size="icon-sm" aria-label={`Peek at ${target.title || 'the document'}`} aria-pressed={open} data-peek-key="" data-testid="peek-button"
+      <Button type="button" variant="ghost" size="icon-sm" aria-label="Peek" aria-pressed={open} data-peek-key="" data-testid="peek-button"
         className={cn('relative z-10 shrink-0 text-muted-foreground', reveal === 'hover' && !open && 'opacity-0 group-hover/peek:opacity-100 group-focus-within/peek:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100', open && 'text-foreground', className)}
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); togglePeek(target) }}>
         <Eye />

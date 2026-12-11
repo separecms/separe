@@ -108,13 +108,14 @@ test('the Undo stack: newest first, an entry runs once (button and ⌘Z take the
 })
 
 /** A DOM-free element: `closest` walks a parent chain of attribute bags. */
-function el(attrs: Record<string, string>, parent?: ReturnType<typeof el>) {
-  const node = {
+interface FakeEl { attrs: Record<string, string>; parent?: FakeEl; getAttribute(n: string): string | null; closest(sel: string): FakeEl | null }
+function el(attrs: Record<string, string>, parent?: FakeEl): FakeEl {
+  const node: FakeEl = {
     attrs, parent,
     getAttribute: (n: string) => attrs[n] ?? null,
-    closest(sel: string): typeof node | null {
+    closest(sel: string): FakeEl | null {
       const names = [...sel.matchAll(/\[([a-z-]+)\]/g)].map((m) => m[1])
-      for (let n: typeof node | undefined = node; n; n = n.parent) if (names.some((x) => x in n!.attrs)) return n
+      for (let n: FakeEl | undefined = node; n; n = n.parent) if (names.some((x) => x in n!.attrs)) return n
       return null
     },
   }
