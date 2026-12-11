@@ -8,7 +8,6 @@ import { Link } from 'react-router'
 import { ArrowLeft, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { useCalm } from './theme'
 
 /** 0.14: one content width for every page (dashboard, lists, settings, media), so screens line up when you switch. */
 export const PAGE_WIDTH = "max-w-6xl"
@@ -43,7 +42,6 @@ export function PageHeader({ title, description, actions, className, back, badge
   const inherited = useContext(HeadingLevel)
   const level = own ?? inherited
   const H = level === 2 ? 'h2' : 'h1'
-  const calm = useCalm() // TES-779: one line of description in the calm look, the whole text in its tooltip
   return (
     <header className={cn('flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between', bordered && 'border-b pb-6', className)}>
       <div className="min-w-0 flex-1 space-y-1">
@@ -52,7 +50,7 @@ export function PageHeader({ title, description, actions, className, back, badge
           {Icon && <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden data-page-header-icon="" />}
           <H className={cn('flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-semibold tracking-tight [overflow-wrap:anywhere]', level === 2 ? 'text-lg' : 'text-xl')}>{title}{badge}</H>
         </div>
-        {description && <div className="max-w-3xl text-sm text-muted-foreground" data-page-description="" title={calm && typeof description === 'string' ? description : undefined}>{description}</div>}
+        {description && <div className="max-w-3xl text-sm text-muted-foreground" data-page-description="">{description}</div>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}
     </header>

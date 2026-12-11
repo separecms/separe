@@ -184,7 +184,7 @@ What changes in Calm:
 - **The sidebar** shows the tools of your role, your pins and **More**, without section headings. Settings stays at the bottom.
 - **Collapse** is a handle on the sidebar's right edge.
 - **Counts**: only Tasks and the bell are pills. The other counts are quiet numbers.
-- **Pages**: one header recipe (no icon before the title, one line of description with the whole text in its tooltip), and surfaces instead of borders around cards.
+- **Pages**: one header recipe (no icon before the title, the description in full), and surfaces instead of borders around cards.
 - **Dashboard**: a dashboard managed in code shows a quiet **Managed in code** chip in its header. The chip opens the note and, for admins, **Edit in the Studio**.
 - **Settings and Server admin** get a search field ([Settings](studio/settings.md#find-a-setting)).
 - **Content**: the content root shows **Recently edited**, a type list opens wide until a document opens, the Structure folds into the breadcrumb, the lists have one toolbar with the view in the address, and the editor header has one **Document panels** menu ([Content in the Calm look](studio/lists-and-views.md#content-in-the-calm-look)).

@@ -210,9 +210,8 @@ html[data-calm] [data-app-sidebar] [data-nav] svg { width: 15px; height: 15px; o
 html[data-calm] [data-app-sidebar] [data-nav][aria-current=page] { color: var(--accent-text); background: var(--accent-tint); font-weight: 500; }
 html[data-calm] [data-app-sidebar] [data-nav][aria-current=page] svg { opacity: 1; }
 html[data-calm] [data-app-topbar] { border-bottom-color: transparent; }
-/* One header recipe: no icon before the title, one line of description (the whole text in its tooltip). */
+/* One header recipe: no icon before the title; the description wraps in full (text is never cut). */
 html[data-calm] [data-page-header-icon] { display: none; }
-html[data-calm] [data-page-description] { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 /* Cards: a surface step instead of a border; the rule under a card's title and the rows inside stay faint. Dashed
    boxes (drop zones, empty states) keep their outline. */
 html[data-calm] main .rounded-xl.border:not(.border-dashed):not([data-calm-keep]) { border-color: transparent; background: var(--surface-1); }
