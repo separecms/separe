@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Quickstart: AI coding agents
@@ -163,7 +163,7 @@ Tell the user:
 npx separe doctor --url <url>
 ```
 
-**The consent screen does not list the project.** The user is not a member of it. An administrator invites them, or they pick another project.
+**The consent screen does not list the project** (under **Where › Change**). The user is not a member of it. An administrator invites them, or they pick another project.
 
 **A tool answers `project_required`.** The connection reaches several projects and has no default. Pass `project`, or make the repository's project the default ([step 2](#2-sign-in-and-connect-mcp)).
 

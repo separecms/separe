@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 # Security
@@ -474,7 +474,7 @@ HTTP: `GET` and `PATCH /v1/instance/search-engines` ([reference](../reference/ht
 - **Agent writes are visible.** They are tagged in history, wait in the Studio's **Tasks** as drafts, and appear in the activity feed.
 - **AI actions write drafts only.** Their output is validated against the schema before it is stored.
 - **The MCP endpoint is stateless** and does not set cookies. Browser-originated calls must come from a CORS origin with **Allow credentials**.
-- **OAuth consent** requires a signed-in Studio user, who picks the project, datasets and permissions. `admin` is never grantable over OAuth.
+- **OAuth consent** requires a signed-in Studio user, who picks the projects, datasets and permissions. The answer needs the session's CSRF token. The screen shows whether the app is verified and where the browser returns before **Allow access**. Publishing, schema changes and `admin` are never chosen for the user, and an `admin` grant can ask before admin changes.
 - **Tool annotations** (`readOnlyHint`, `destructiveHint`) describe the real effect. Tools that change live content (publish, delete, schema, term and asset metadata changes) are destructive.
 - **Treat agent output as untrusted.** An agent that reads web pages can be prompt-injected. Keep agent tokens draft-only, and review before publishing.
 

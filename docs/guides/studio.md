@@ -34,10 +34,14 @@ The Studio is a React app (shadcn/ui, Tailwind, TanStack Query, `@portabletext/e
 
 ## Signing in
 
+These pages share one frame: the Separe logo and the theme menu at the top, one card in the middle, and the way back (**Back to sign in**) under the card.
+
 - **Setup**: A fresh instance. Paste the setup token from the server log and create the first admin, and optionally a project.
-- **Sign in**: Email and password, and **Remember me**. Ten failed attempts in 15 minutes lock the email for that client for a while.
-- **Accept invite**: Opened from an invite or reset link. You set your name and password, and **Remember me**.
-- **OAuth consent**: Opened by an MCP client such as claude.ai. You pick the project, datasets and permissions to grant.
+- **Sign in**: Email and password, and **Remember me**. Ten failed attempts in 15 minutes lock the email for that client for a while. After a wrong password the address stays and the password field is emptied for the next try. With [sign-in links](sign-in-methods.md) on, **Email me a sign-in link** is under the form.
+- **Two-factor authentication**: After the password, when the account has it on. Enter the code from your authenticator app, or choose **Lost your device? Use a recovery code**.
+- **Forgot password** and **Reset password**: A reset link by email, then a new password.
+- **Accept invite**: Opened from an invite link. You set your name and password, and **Remember me**.
+- **OAuth consent**: Opened by an MCP client such as claude.ai. The app and where it returns are on the left; what it may do (**Read only**, **Drafts, reviewed by a person**, **Drafts and publishing** or **Custom**) and where (projects and datasets, behind **Change**) are on the right ([Connect an agent](../getting-started/connect-an-agent.md#3-choose-what-the-agent-may-do)).
 
 ### Staying signed in
 
