@@ -119,6 +119,7 @@ Tags follow Separe: \`v${VERSION}\` here is generated from Separe \`v${VERSION}\
 
 - Bugs and ideas: [open an issue](https://github.com/${SOURCE_REPO}/issues/new/choose) in ${SOURCE_REPO}, where the skills are written.
 - Questions and feedback: [separe@separe.dev](mailto:separe@separe.dev).
+- News and releases: [@separecms on X](https://x.com/separecms).
 
 ## License
 

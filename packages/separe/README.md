@@ -51,6 +51,12 @@ Also `schema diff|pull|owner`, `plugins list`, `routes pull`, `firewall pull`, `
 
 Reference: [CLI](https://github.com/separecms/separe/blob/main/docs/reference/cli.md).
 
+## Links
+
+- [Website](https://separe.dev) and [documentation](https://separe.dev/docs)
+- [Source and issues](https://github.com/separecms/separe)
+- [News and releases on X](https://x.com/separecms)
+
 ## License
 
 [MIT](LICENSE) © 2026 Jan Horecny. The Separe server (`@separecms/server`) is under the AGPL-3.0; a website or plugin that uses this package can have any license ([License](https://github.com/separecms/separe/blob/main/docs/getting-started/license.md)).

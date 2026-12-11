@@ -24,6 +24,7 @@
   <a href="docs/getting-started/connect-an-agent.md">AI agents</a> ·
   <a href="docs/README.md">Documentation</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="https://x.com/separecms">X</a> ·
   <a href="mailto:separe@separe.dev">Contact</a>
 </p>
 
@@ -322,6 +323,7 @@ Contributions are welcome:
 
 - **Bugs and ideas:** [open an issue](https://github.com/separecms/separe/issues/new/choose).
 - **Questions and feedback:** [separe@separe.dev](mailto:separe@separe.dev).
+- **News and releases:** [@separecms on X](https://x.com/separecms).
 - **Security reports:** privately ([SECURITY.md](SECURITY.md)).
 
 [SUPPORT.md](SUPPORT.md) says what to include.
