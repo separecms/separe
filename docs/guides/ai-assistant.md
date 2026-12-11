@@ -212,19 +212,43 @@ The rules:
 - A plugin can bring personas. They show only where the plugin is on.
 - Editors and other members pick a persona; they do not create one.
 
-A persona of your own has a name, an id, a one-line description, an effort, toolsets and starter questions:
+### A persona's detail
 
-- **Description:** shown in the picker. The assistant follows it too.
-- **Effort:** low, medium or high, for models that support it (Anthropic). Leave it out for the model's default.
-- **Toolsets:** loaded from the first message, as if the assistant had called `load_tools`.
-- **Starters:** up to six suggestions for an empty chat.
+Click a persona in the list to open its detail. Everyone who sees the list can open it. It shows:
 
-To shape how a persona answers in more detail, add an [instruction](ai-instructions.md) and limit it to the persona: **Where › Personas** in the instruction editor, or `appliesTo: { "personas": ["<id>"] }`. The instruction applies only while that persona is picked.
+- **Where it is available**, with its switch, and whether it is the default (**Set as default**).
+- **What shapes its answers:** the built-in or plugin guidance (read-only), or the description of your own persona, and every instruction limited to it. Click an instruction to open it in **Instructions**. **Add an instruction** starts one that is already limited to the persona.
+- **Effort**, **Tools it loads first** and **Suggested questions**.
+
+Built-in and plugin personas are read-only. So are the personas of a level above: change them there. Your level's own personas have **Edit** and **Delete** in the detail.
+
+### Create or edit a persona
+
+Click **New persona**, or **Edit** in a persona's detail. A preview shows how the persona looks in the chat: the **Answer as** picker and the suggested questions.
+
+- **Name and description:** the description is one line under the name in the picker. The assistant reads it too.
+- **Id:** made from the name. Click **Change** to pick another one. Instructions and the API name the persona by its id, and it cannot change later.
+- **How it answers:** tone, length, structure, what to always or never do. The assistant follows it only while the persona is picked.
+- **Effort:** how long the model thinks before it answers. Low is fast, high takes longer and costs more. Only models that support it use this (Anthropic).
+- **Tools:** toolsets loaded with the first message, so answers that need them start faster. They never widen what the assistant may do.
+- **Suggested questions:** up to six clickable suggestions in an empty chat.
+
+How it answers is saved as an [instruction](ai-instructions.md):
+
+- One always-on instruction at the persona's level, with the slug `persona-<id>` and the title *How <name> answers*.
+- It is limited to the persona: `appliesTo: { "personas": ["<id>"] }`.
+- It keeps its versions in **Instructions**, like every instruction. Saving is checked first: when the text does not fit the always-on budget, the dialog says so and saves nothing.
+- Empty text deletes the instruction. Deleting the persona deletes it too.
+- If an agent proposed the text, it waits for an admin in **Instructions › Proposed**, and the dialog says so.
+
+Other instructions can be limited to the persona too: **Where › Personas** in the instruction editor. They apply only while that persona is picked.
 
 For agents and scripts:
 
 - `update_settings` with section `ai.personas` at scope `project`, `organization` or `instance` (send `dryRun: true` first).
-- `get_project_context` lists the personas of a project and its default.
+- `get_settings` with section `ai.personas` reads every persona of the level, with the guidance of the built-ins.
+- `get_project_context` lists the personas of a project and its default; with `{ tools: true }` it lists the toolsets.
+- The text of a persona: `upsert_ai_instruction` with the slug `persona-<id>`, `appliesTo: { "personas": ["<id>"] }` and the persona's level.
 - The HTTP routes are in the [AI reference](../reference/http-api/ai.md#personas).
 
 ## All of Separe: toolsets

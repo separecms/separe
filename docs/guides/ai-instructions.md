@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 # Instructions and saved AI actions
@@ -180,6 +180,8 @@ Without `surfaces`, an instruction reaches every surface except `automation`. To
 ### Personas
 
 `appliesTo.personas` limits an instruction to the assistant while it answers as one of these [personas](ai-assistant.md#personas), for example `{ "personas": ["seo-writer"] }`. In the editor: **Personas**, under **Where**. On other surfaces, and while another persona is picked, the instruction is left out.
+
+A persona's own text, **How it answers** in its editor, is an instruction too: the slug `persona-<id>` at the persona's level, limited to it ([Create or edit a persona](ai-assistant.md#create-or-edit-a-persona)). A persona's detail lists every instruction limited to it.
 
 ## Lock, replace and switch off
 

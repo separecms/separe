@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 # HTTP API: agents and AI actions
@@ -1139,22 +1139,24 @@ How the assistant answers: the built-ins `separe` (the default, always on), `sho
   ```text
   {
     level: "instance" | "organization" | "project",
-    personas: [{ id, name, description, icon, effort, toolsets, starters, source, plugin?, enabled, switchSource }],
+    personas: [{ id, name, description, icon, effort, toolsets, starters, source, plugin?, enabled, switchSource, guidance }],
     default,
     stored: { list: [persona], enabled: { "<persona>": true | false }, default: "<persona>" | null }
   }
   ```
 
   - `personas`: every persona of this level, on or off, in order: built-in, plugin, server, organization, project. `source` says where it comes from, `switchSource` which level decided `enabled` (`default`, `instance`, `organization`, `project`).
+  - `guidance`: the text a built-in or plugin persona adds to the prompt; `null` for your own personas and for `separe`.
   - `default`: the default here (the most specific level that sets one that is on; else `separe`).
   - `stored`: what this level stores.
 - **PATCH**: `{ personas?, enabled?, default?, dryRun? }`; keys left out keep their value.
-  - `personas`: this level's own, replacing the list (at most 20). Each is `{ id, name, description, icon?, effort?: "low" | "medium" | "high", toolsets?, starters? }`: an id of lowercase letters, digits and `-` that no other persona here has, up to 6 starters, toolsets from `get_project_context`.
+  - `personas`: this level's own, replacing the list (at most 20). Each is `{ id, name, description, icon?, effort?: "low" | "medium" | "high", toolsets?, starters? }`: an id of lowercase letters, digits and `-` that no other persona here has, up to 6 starters, at most 8 toolsets (the names `get_project_context { tools: true }` and `GET /v1/agent/tool-groups` list).
   - `enabled`: `{ "<persona>": true | false | null }`. A level turns off what the levels above leave on; `null` takes the level above again. An organization only turns off. `separe` cannot be switched off.
   - `default`: a persona id or `null`.
   - The answer is the GET shape with `changed`; with `dryRun: true` also `dryRun: true` and `preview` (what would be stored), and nothing is saved.
   - Errors: `400 invalid_persona` (with `details.field`), `404 persona_not_found`, `409 persona_disabled` (a default that is off here).
 - A persona changes the prompt (its guidance, and the instructions with `appliesTo.personas` naming it), the effort of the model calls (Anthropic) and the toolsets loaded from the first message. It never changes access.
+- The Studio keeps a persona's own text (**How it answers**) as the always-on instruction `persona-<id>` at the persona's level, limited to it. Write it with the [instruction routes](#instructions-agents-and-runs) (`appliesTo: { "personas": ["<id>"] }`).
 - MCP: `update_settings` section `ai.personas` at scope `project`, `organization` or `instance`; `get_project_context` lists `personas: { default, list }`.
 
 #### The person's location

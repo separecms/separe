@@ -1442,7 +1442,8 @@ export function seedInstructions(app: App, projectId: string, owner: User, opts:
     setPersonas(app, 'project', projectId, { personas: [...storedPersonas(app, 'project', projectId).list, { id: 'seo-writer', name: 'SEO writer', description: 'Writes posts to a brief, with a focus keyword and SEO fields',
       starters: ['Write a post about our spring collection', 'Improve the SEO fields of the latest post', 'Suggest five headlines for a post about agents'] }] }, { toolsets: null })
   }
-  add({ level: 'project', projectId }, { slug: 'seo-writer-brief', title: 'SEO writer brief', appliesTo: { personas: ['seo-writer'] },
+  // TES-782: "persona-<id>" is the persona's own instruction (How it answers, in the persona editor).
+  add({ level: 'project', projectId }, { slug: 'persona-seo-writer', title: 'How SEO writer answers', appliesTo: { personas: ['seo-writer'] },
     body: 'Start from a brief: the reader, the focus keyword and the one thing to remember. Use the focus keyword in the title, the first paragraph and the SEO description. Fill the SEO title (at most 60 characters) and the SEO description (120 to 158 characters).' })
   add({ level: 'agent', projectId, agentId: builtinAgent(app, projectId, 'assistant').id }, { slug: 'persona', title: 'Persona',
     body: 'You help the editors of the Demo site (its blog posts, pages and media). Answer briefly and in plain English. Follow the editorial handbook (search the knowledge base) for style, SEO fields and publishing rules, and cite its pages. Suggest changes as drafts; never invent facts, prices or dates.' })

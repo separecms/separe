@@ -849,8 +849,8 @@ test('TES-777: the persona SEO writer of the project, with an instruction that a
   const seo = pickPersona(view, { requested: 'seo-writer' })
   assert.equal(seo.starters?.length, 3)
   const slugs = (persona: typeof seo) => compile({ app, project, surface: 'assistant', dataset: 'production', platform: { text: 'P' }, persona }).segments.flatMap((s) => s.sources.map((x) => x.slug ?? x.level))
-  assert.ok(slugs(seo).includes('seo-writer-brief'))
-  assert.ok(!slugs(pickPersona(view, {})).includes('seo-writer-brief'))
+  assert.ok(slugs(seo).includes('persona-seo-writer'))
+  assert.ok(!slugs(pickPersona(view, {})).includes('persona-seo-writer'))
 })
 
 test('TES-551 (M2): one custom agent, off, with a small budget and limits, its own credential and instructions', async () => {

@@ -1,5 +1,6 @@
 // TES-777: the personas of the AI assistant at each level (src/ai/personas.ts). Reading lists every persona a level
-// sees (on or off, with where it comes from) and what the level stores; a write changes the level's own personas,
+// sees (on or off, with where it comes from and, TES-782, the built-in or plugin guidance) and what the level stores; a
+// write changes the level's own personas,
 // its switches and its default, with dryRun. Instance admins write the instance level, organization administrators
 // their organization's, project admins their project's; editors only pick in the chat. Part of the ai module. An AI
 // agent acting for an admin writes here too (update_settings section ai.personas, a card the person runs): a persona
@@ -22,7 +23,8 @@ export function registerAiPersonas(http: Http, app: App, h: Helpers) {
   const view = (level: PersonaLevel, id: string | null) => {
     const at: PersonaAt = level === 'project' ? { projectId: id! } : level === 'organization' ? { organizationId: id! } : {}
     const v = personasAt(app, at)
-    return { level, personas: v.personas.map(personaRow), default: v.default, stored: storedPersonas(app, level, id) }
+    // TES-782: the settings view also shows a built-in's or a plugin's guidance (its part of the prompt; own personas: null).
+    return { level, personas: v.personas.map((p) => ({ ...personaRow(p), guidance: p.guidance || null })), default: v.default, stored: storedPersonas(app, level, id) }
   }
   const write = async (c: Context<Env>, level: PersonaLevel, id: string | null, actor: Parameters<App['activity']['record']>[0]['actor']) => {
     const { dry, rest } = dryRunOf(c, await objectBody(h, c))
