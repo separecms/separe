@@ -1,6 +1,6 @@
 {
   "name": "create-separe",
-  "version": "0.151.0",
+  "version": "0.152.0",
   "description": "Set up a Separe CMS server: npm create separe (installs @separecms/server and runs its setup wizard).",
   "keywords": [
     "separe",

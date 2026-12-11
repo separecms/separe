@@ -1,6 +1,6 @@
 {
   "name": "separe",
-  "version": "0.151.0",
+  "version": "0.152.0",
   "description": "Separe client: the SDK and CLI for websites, frontends and plugins of the Separe headless CMS (createClient, GROQ, Next.js helpers, images, Portable Text, schema as code, typegen).",
   "keywords": [
     "separe",

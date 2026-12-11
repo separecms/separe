@@ -4,6 +4,30 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.152.0] - 2026-12-11
+
+### Added
+- AI in the editor's daily work: save an assistant chat as an AI action, continue an agent or automation run in the chat, and write a release's summary with AI.
+- Delegate documents to an agent from a list selection, a task or a failed schedule; a chip in the document header links to the active run.
+- The Calm look: a quieter Studio you switch on in the account menu's Appearance (Classic stays the default), with the tools of your role in the sidebar, everything else in a searchable More, and up to 7 pins.
+- Pins: keep documents, views, Structure places and tools in your sidebar, stored on the server per person and project; agents pin over MCP and HTTP (`kind: "pin"` of the saved views).
+- Settings and Server admin get a search field in the Calm look; Settings are grouped by task.
+- Content in the Calm look: the content root shows Recently edited, a type list opens wide until a document opens, and the Structure folds into the breadcrumb.
+- One toolbar for every Content list in Calm (Search, Filter, Display, the count, Copy link, ⋯), with the view, the search, the filters and the sort in the address.
+- The Calm editor header keeps a few controls and one Document panels menu; the ⋯ next to Publish keeps the publishing actions.
+- One list header for Tasks, Submissions, Activity, Media, the Trash, the AI runs and the email logs: search, Filter with chips, Display (sort, density, layout, Live, Refresh), a count and **Copy link to this view**; a selection swaps it for the bulk bar.
+- Every filter, the search and the sort of those lists are in the address, with the names of the list's API route, so a link opens the same view and an agent asks for it with the same parameters.
+- Tasks opens on **All**, every open task in one table; `GET …/tasks` and `list_tasks` search (`q`) and filter by document type, who asked and age; `GET …/ai/runs` and `list_ai_runs` search and sort by cost.
+- Peek at a document with `Space` (or the eye button on a row) in the document list, Tasks, a release and the Calendar: its status, main fields and last edit, with Open and Publish, without leaving the list.
+- Small changes show at once (a submission's status and assignee, board, page tree and Calendar moves, page renames, webhook switches) and go back with the reason when the server refuses them.
+- One Undo for every reversible action: the message's **Undo** button or `⌘Z`.
+
+### Changed
+- The Studio names things the way people do: field titles in Tasks and on the organization home, permission labels and plain policy sentences for agent tokens, organization and project names in approval requests.
+- A new project reads *Not set up* instead of *Healthy*, the organization home shows one row per document, and Server admin › Users has a Role column.
+
+[Detailed notes for 0.152.0](docs/releases/0.152.0.md)
+
 ## [0.151.0] - 2026-12-11
 
 ### Added
