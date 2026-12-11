@@ -4,12 +4,34 @@
 // anywhere on the element: a press that does not move still clicks the button under it. Arrow keys move it while focus is
 // inside (Shift: larger steps), Home or a double-click on the grip puts it back; each move is announced. The position
 // the person chose is kept per browser; where it shows can differ while something is in the way.
+// 2026-12-11: two snap places, the bottom-left and bottom-right corners. While it is dragged both show as outlines; let go
+// near one and it snaps there and stays in that corner when the window changes size. Anywhere else it stays where it
+// was let go. The side it is on (left or right half) tells the chat which corner to open in (floatingSide).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import { useStoredState } from './hooks'
+import { storage, useStoredState } from './hooks'
 
 /** Distances from the right and bottom edges of the viewport, in CSS pixels. */
 export interface Corner { right: number; bottom: number }
+/** A snap place: the bottom corner of that side. */
+export type Snap = 'left' | 'right'
+/** The kept position: a corner, or a free place. */
+export interface Placement extends Corner { snap?: Snap }
 interface Size { w: number; h: number }
+const SNAPS: Snap[] = ['left', 'right']
+/** Let go closer than this to a snap place, and it snaps. */
+const SNAP_RADIUS = 96
+
+/** The wanted corner of a snap place, before anything in the way moves it. */
+export function snapCorner(snap: Snap, size: Size, view: Size, margin: number): Corner {
+  return snap === 'right' ? { right: margin, bottom: margin } : { right: view.w - size.w - margin, bottom: margin }
+}
+
+/** The side a floating element kept under `storageKey` is on: its snap place, or the half of the window it is in. */
+export function floatingSide(storageKey: string): Snap {
+  const p = storage.get<Placement | null>(storageKey, null)
+  if (!p) return 'right'
+  return p.snap ?? (p.right > window.innerWidth / 2 ? 'left' : 'right')
+}
 
 /** The closest a floating element sits to the edge of the viewport, and the room it keeps around what it avoids. */
 const EDGE = 8
@@ -36,6 +58,13 @@ export function placeFloating(want: Corner, size: Size, view: Size, avoid: DOMRe
   return { right, bottom }
 }
 
+function measure(node: HTMLElement | null) {
+  return { size: node ? { w: node.offsetWidth, h: node.offsetHeight } : { w: 0, h: 0 }, view: { w: document.documentElement.clientWidth, h: window.innerHeight } }
+}
+
+/** A snap place as it shows while dragging: where, and the element's size. */
+export interface SnapTarget extends Corner { snap: Snap; width: number; height: number }
+
 export function useFloating({ storageKey, avoid, margin = 16, label }: {
   /** Where the chosen position is kept in this browser (lib/hooks storage). */
   storageKey: string
@@ -47,25 +76,28 @@ export function useFloating({ storageKey, avoid, margin = 16, label }: {
   label: string
 }) {
   const home: Corner = { right: margin, bottom: margin }
-  const [want, setWant] = useStoredState<Corner | null>(storageKey, null)
+  const [want, setWant] = useStoredState<Placement | null>(storageKey, null)
   const [pos, setPos] = useState<Corner>(want ?? home)
   const [dragging, setDragging] = useState(false)
+  /** While dragging: the snap places as they would show, and the one it would snap to if let go now. */
+  const [targets, setTargets] = useState<SnapTarget[]>([])
+  const [near, setNear] = useState<Snap | null>(null)
   const [announce, setAnnounce] = useState('')
   const el = useRef<HTMLElement | null>(null)
   const dragged = useRef(false)
   const avoidRef = useRef(avoid)
   avoidRef.current = avoid
 
-  const place = useCallback((w: Corner): Corner => {
-    const node = el.current
-    const size = node ? { w: node.offsetWidth, h: node.offsetHeight } : { w: 0, h: 0 }
-    return placeFloating(w, size, { w: document.documentElement.clientWidth, h: window.innerHeight }, avoidRef.current.filter((a) => a.isConnected).map((a) => a.getBoundingClientRect()))
-  }, [])
+  const place = useCallback((w: Placement): Corner => {
+    const { size, view } = measure(el.current)
+    const corner = w.snap ? snapCorner(w.snap, size, view, margin) : w
+    return placeFloating(corner, size, view, avoidRef.current.filter((a) => a.isConnected).map((a) => a.getBoundingClientRect()))
+  }, [margin])
   const wantRef = useRef(want)
   wantRef.current = want
   const layout = useCallback(() => {
     if (dragging) return
-    const next = place(wantRef.current ?? { right: margin, bottom: margin })
+    const next = place(wantRef.current ?? { right: margin, bottom: margin, snap: 'right' })
     setPos((p) => (p.right === next.right && p.bottom === next.bottom ? p : next))
   }, [dragging, margin, place])
 
@@ -80,7 +112,13 @@ export function useFloating({ storageKey, avoid, margin = 16, label }: {
 
   const say = (p: Corner) => setAnnounce(`${label} moved: ${p.right} pixels from the right edge, ${p.bottom} from the bottom.`)
   const commit = (w: Corner) => { const p = place(w); setWant(p); setPos(p); return p }
-  const reset = () => { setWant(null); setPos(place(home)); setAnnounce(`${label} is back in its place.`) }
+  const reset = () => { setWant(null); setPos(place({ ...home, snap: 'right' })); setAnnounce(`${label} is back in its place.`) }
+  /** The bottom-right corner is the default place, kept as no choice at all. */
+  const snapTo = (snap: Snap) => {
+    setWant(snap === 'right' ? null : { ...home, snap })
+    setPos(place({ ...home, snap }))
+    setAnnounce(`${label} snapped to the bottom-${snap} corner.`)
+  }
 
   const onPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
     if (e.button !== 0) return
@@ -90,6 +128,8 @@ export function useFloating({ storageKey, avoid, margin = 16, label }: {
     const sy = e.clientY
     const start = pos
     let last = start
+    let spots: SnapTarget[] = []
+    let close: Snap | null = null
     const move = (ev: PointerEvent) => {
       const dx = ev.clientX - sx
       const dy = ev.clientY - sy
@@ -97,17 +137,24 @@ export function useFloating({ storageKey, avoid, margin = 16, label }: {
         if (Math.hypot(dx, dy) < DRAG_START) return
         dragged.current = true
         setDragging(true)
+        spots = SNAPS.map((snap) => ({ snap, width: node.offsetWidth, height: node.offsetHeight, ...place({ right: 0, bottom: 0, snap }) }))
+        setTargets(spots)
         try { node.setPointerCapture(ev.pointerId) } catch { /* the pointer is gone */ }
       }
       last = place({ right: start.right - dx, bottom: start.bottom - dy })
       setPos(last)
+      const hit = spots.find((t) => Math.hypot(t.right - last.right, t.bottom - last.bottom) < SNAP_RADIUS)
+      close = hit?.snap ?? null
+      setNear(close)
     }
     const up = () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
       if (dragged.current) {
-        setWant(last); setDragging(false); say(last)
+        setDragging(false); setTargets([]); setNear(null)
+        if (close) snapTo(close)
+        else { setWant(last); say(last) }
         setTimeout(() => { dragged.current = false }, 0) // after the click this pointerup may cause
       }
     }
@@ -129,6 +176,9 @@ export function useFloating({ storageKey, avoid, margin = 16, label }: {
     ref: (node: HTMLElement | null) => { el.current = node },
     style: { right: pos.right, bottom: pos.bottom },
     dragging,
+    /** While dragging: the snap places (position: fixed, the element's size) and the one it would snap to now. */
+    targets,
+    near,
     /** Whether the person moved it from the default place. */
     moved: want !== null,
     reset,

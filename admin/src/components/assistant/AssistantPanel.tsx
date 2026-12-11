@@ -11,7 +11,7 @@
 // TES-551 (M5): each finished answer (one with its server message id) has thumbs up / down (AnswerFeedback).
 // TES-777: "Answer as" picks the persona of the conversation (PersonaPicker): it applies from the next message, the
 // transcript marks the switch, the header names it and the empty chat shows its starters.
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { instructionKeys, runsApi, type AiRunStep } from '@/lib/instructions'
 import { Link, useLocation } from 'react-router'
@@ -19,7 +19,7 @@ import { AlertCircle, ArrowUp, BrainCircuit, Check, ChevronRight, CircleSlash, F
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { describeError, ApiError } from '@/lib/api'
-import { assistantApi, assistantDocStore, citationPath, assistantKeys, assistantStore, scopeId, streamTurn, totalsLabel, type AssistantScope, type RunSummary, type AssistantStatus, type Citation, type ContextNote, type Conversation, type HeldCall, type Message, type Proposal, type Step, type Totals } from '@/lib/assistant'
+import { assistantApi, assistantDockStore, assistantDocStore, citationPath, assistantKeys, assistantStore, scopeId, streamTurn, totalsLabel, type AssistantScope, type RunSummary, type AssistantStatus, type Citation, type ContextNote, type Conversation, type HeldCall, type Message, type Proposal, type Step, type Totals } from '@/lib/assistant'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -36,7 +36,7 @@ import { AssistantMarkdown } from './AssistantMarkdown'
 import { ProposalCard } from './ProposalCard'
 import { SchemaProposalCard } from './SchemaProposalCard'
 import { CallCard } from './CallCard'
-import { AssistantPill, useRunEnds } from './AssistantPill'
+import { AssistantPill, assistantSide, useRunEnds } from './AssistantPill'
 import { qk } from '@/lib/queries'
 import { toastError } from '@/lib/toast'
 import { AnswerFeedback, useMyFeedback, type FeedbackValue } from '@/components/ai/AnswerFeedback'
@@ -138,6 +138,18 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   const minimize = () => assistantStore.set((s) => ({ ...s, minimized: true }))
   const restore = () => assistantStore.set((s) => ({ ...s, minimized: false, docked: false }))
   const toggleMax = () => assistantStore.set((s) => ({ ...s, maximized: !s.maximized }))
+  // 2026-12-11: from `sm` the chat is a window in the bottom corner of the side the minimized pill sits on, above the
+  // editor's bottom bar (Publish stays in reach); Expand makes it the tall side panel under the top bar. Phones: full screen.
+  const side = useMemo(() => (state.open ? assistantSide() : 'right'), [state.open, state.minimized])
+  const bars = assistantDockStore.use()
+  const [lift, setLift] = useState(0)
+  useLayoutEffect(() => {
+    if (!state.open || state.minimized) return
+    const measure = () => setLift(Math.max(0, ...bars.filter((b) => b.isConnected && b.offsetParent !== null).map((b) => Math.round(window.innerHeight - b.getBoundingClientRect().top))))
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [bars, state.open, state.minimized])
   // A remembered conversation that no longer exists (deleted, or retention removed it) starts a new chat.
   useEffect(() => {
     if (conv.error instanceof ApiError && conv.error.status === 404) { loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: null })) }
@@ -298,10 +310,13 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
     <>
     {state.open && state.minimized && !state.docked && <AssistantPill name={name} title={title} onRestore={restore} onClose={close} />}
     <Sheet open={state.open && !state.minimized} onOpenChange={(o) => { if (!o) minimize() }} modal={false}>
-      <SheetContent side="right" showCloseButton={false} data-testid="assistant-panel" data-maximized={state.maximized || undefined}
-        className={cn('gap-0 p-0 data-[side=right]:w-full',
-          // TES-730: from `sm` the panel starts under the top bar (3rem), so search, notifications and the account stay in reach.
-          'sm:data-[side=right]:top-12! sm:data-[side=right]:h-[calc(100%-3rem)]! sm:data-[side=right]:border-t', state.maximized ? 'data-[side=right]:sm:max-w-[min(64rem,85vw)]' : 'data-[side=right]:sm:max-w-md')}
+      <SheetContent side={side} showCloseButton={false} data-testid="assistant-panel" data-maximized={state.maximized || undefined} data-side-placed={side}
+        style={{ '--assistant-lift': `${lift}px` } as CSSProperties}
+        className={cn('w-full! gap-0 p-0', state.maximized
+          // TES-730: the expanded panel starts under the top bar (3rem), so search, notifications and the account stay in reach.
+          ? 'sm:top-12! sm:h-[calc(100%-3rem)]! sm:max-w-[min(64rem,85vw)]! sm:border-t'
+          : cn('sm:top-auto! sm:bottom-[calc(var(--assistant-lift)+1rem)]! sm:h-[min(42rem,calc(100dvh-5rem-var(--assistant-lift)))]! sm:w-[26rem]! sm:max-w-[calc(100vw-2rem)]!',
+            'sm:overflow-hidden sm:rounded-xl sm:border sm:shadow-2xl data-open:slide-in-from-bottom-4 data-closed:slide-out-to-bottom-4', side === 'left' ? 'sm:left-4!' : 'sm:right-4!'))}
         onInteractOutside={(e) => e.preventDefault()}
         onOpenAutoFocus={(e) => { e.preventDefault(); textarea.current?.focus() }}>
         <header className="flex h-12 shrink-0 items-center gap-1 border-b px-3">
@@ -325,8 +340,8 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
             <Button variant="ghost" size="icon-sm" aria-label="New conversation" onClick={newChat} disabled={streaming} data-testid="assistant-new"><MessageSquarePlus /></Button>
           </TooltipTrigger><TooltipContent>New conversation</TooltipContent></Tooltip>
           <Tooltip><TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-sm" className="hidden sm:inline-flex" aria-label={state.maximized ? 'Make narrower' : 'Make wider'} aria-pressed={state.maximized} onClick={toggleMax} data-testid="assistant-maximize">{state.maximized ? <Minimize2 /> : <Maximize2 />}</Button>
-          </TooltipTrigger><TooltipContent>{state.maximized ? 'Make narrower' : 'Make wider'}</TooltipContent></Tooltip>
+            <Button variant="ghost" size="icon-sm" className="hidden sm:inline-flex" aria-label={state.maximized ? 'Back to the chat window' : 'Expand to a side panel'} aria-pressed={state.maximized} onClick={toggleMax} data-testid="assistant-maximize">{state.maximized ? <Minimize2 /> : <Maximize2 />}</Button>
+          </TooltipTrigger><TooltipContent>{state.maximized ? 'Back to the chat window' : 'Expand to a side panel'}</TooltipContent></Tooltip>
           <Tooltip><TooltipTrigger asChild>
             <Button variant="ghost" size="icon-sm" aria-label="Minimize" onClick={minimize} data-testid="assistant-minimize"><Minus /></Button>
           </TooltipTrigger><TooltipContent>Minimize <span className="text-muted-foreground">Esc</span></TooltipContent></Tooltip>
