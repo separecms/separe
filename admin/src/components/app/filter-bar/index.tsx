@@ -291,9 +291,9 @@ export function SearchInput({ value, onChange, placeholder, label, className, sh
   useEffect(() => { if ((value ?? '') !== v.trim() && (value ?? '') !== q) setV(value ?? '') }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
   useShortcut('search', (e) => { e.preventDefault(); ref.current?.focus() }, shortcut) // TES-786
   return (
-    <SearchField className={className ?? 'min-w-0 flex-1 basis-full sm:max-w-xs sm:basis-48'} ref={ref} value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} inputClassName="h-8 pr-8" aria-label={label} aria-keyshortcuts="/">
+    <SearchField className={className ?? 'min-w-0 flex-1 basis-full sm:max-w-xs sm:basis-48'} ref={ref} value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} inputClassName="h-8 pr-8" aria-label={label} aria-keyshortcuts={shortcut ? "/" : undefined}>
       {v ? <button type="button" aria-label="Clear the search" onClick={() => { setV(''); onChange(null) }} className="absolute top-1/2 right-2 -translate-y-1/2 rounded-sm text-muted-foreground hover:text-foreground"><X className="size-3.5" /></button>
-        : <Kbd className="absolute top-1/2 right-2 hidden -translate-y-1/2 sm:inline-flex">/</Kbd>}
+        : shortcut && <Kbd className="absolute top-1/2 right-2 hidden -translate-y-1/2 sm:inline-flex">/</Kbd>}
     </SearchField>
   )
 }
@@ -324,9 +324,11 @@ const ymdLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).pad
 const fromYmd = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) }
 
 /** The period: presets (last 15 minutes … 12 months, calendar days and months) or a custom from/to, in a time zone. */
-export function PeriodPicker({ value: f, ranges, onChange, note, anyTime }: { value: PeriodValue; ranges: PeriodPreset[]; onChange: (patch: PeriodPatch) => void; note?: string
+export function PeriodPicker({ value: f, ranges, onChange, note, anyTime, compact }: { value: PeriodValue; ranges: PeriodPreset[]; onChange: (patch: PeriodPatch) => void; note?: string
   /** TES-798: a list's period can be Any time (no period: its default). */
-  anyTime?: boolean }) {
+  anyTime?: boolean
+  /** A narrow list (Submissions): the clock alone while it is Any time, and no time zone next to a period. */
+  compact?: boolean }) {
   const [open, setOpen] = useState(false)
   const [tz, setTz] = useState(f.tz)
   // The custom period as wall-clock dates and times in the chosen zone.
@@ -353,11 +355,11 @@ export function PeriodPicker({ value: f, ranges, onChange, note, anyTime }: { va
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="max-w-full min-w-0 justify-start" aria-label={`Period: ${label}, time zone ${f.tz}`} data-testid="period-picker">
+        <Button variant="outline" size={compact && any ? 'icon-sm' : 'sm'} className={cn('max-w-full min-w-0', !(compact && any) && 'justify-start')} aria-label={`Period: ${label}, time zone ${f.tz}`} title={compact ? `Period: ${label}` : undefined} data-testid="period-picker">
           <Clock className="opacity-60" />
-          <span className="truncate">{label}</span>
-          <span className="shrink-0 text-xs font-normal text-muted-foreground" title={f.tz}>{tzShort(f.tz)}</span>
-          <ChevronDown className="opacity-50" />
+          {!(compact && any) && <span className="truncate">{label}</span>}
+          {!compact && <span className="shrink-0 text-xs font-normal text-muted-foreground" title={f.tz}>{tzShort(f.tz)}</span>}
+          {!(compact && any) && <ChevronDown className="opacity-50" />}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" collisionPadding={16} className="w-auto max-w-[calc(100vw-2rem)] p-0">

@@ -358,7 +358,7 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
           </Tabs>
         </div>
         <ListHeader id="submissions" compact view={v} dims={spec.dims} facets={fieldFacets} search={{ placeholder: 'Search submissions…', label: 'Search submissions' }}
-          leading={<PeriodPicker value={period.value} ranges={LIST_RANGES} anyTime onChange={period.set} />}
+          leading={<PeriodPicker value={period.value} ranges={LIST_RANGES} anyTime compact onChange={period.set} />}
           sort={{ state: t, options: SORTS, defaultSort: due ? 'followUp' : 'received', defaultOrder: due ? 'asc' : 'desc' }} display={display}
           selection={canEdit ? { count: sel.size, total: rows.length, onSelectAll: () => setSel(new Set(rows.map((d) => d._id))), onClear: () => setSel(new Set()), testId: 'submissions-selection', actions: (<>
             <AssigneePicker compact value={undefined} label="Assign the selected submissions" onChange={(a) => assign([...sel], a)} />
@@ -428,7 +428,6 @@ function SubmissionRow({ d, typeDef, statuses, display, to, active, check, formT
         <span className="min-w-0 flex-1">
           <span className={cn('flex min-w-0 items-center gap-1.5 text-sm', isNew ? 'font-semibold' : 'font-medium text-foreground/90')}>
             {isNew && !calm && <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden data-testid="submission-unread-dot" />}
-            {isNew && <span className="sr-only">New: </span>}
             <span className="truncate">{h.title}</span>
             {m.test && <span className="shrink-0 rounded border px-1 text-[10px] font-medium text-muted-foreground">Test</span>}
             {formTitle && show('form') && <span className="shrink-0 rounded border px-1 text-[10px] font-normal text-muted-foreground" data-testid="submission-form">{formTitle}</span>}
@@ -490,10 +489,10 @@ function AllFormsList({ forms, selected }: { forms: FormSummary[]; selected?: st
         <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{mine ? 'Assigned to me' : 'All forms'}{total !== undefined && <span className="ml-2 font-normal text-muted-foreground tabular-nums">{total}</span>}</h2>
       </div>
       <div className="shrink-0 space-y-2 border-b px-2 pt-2 pb-2">
-        <ListHeader id="submissions-all" compact view={v} dims={spec.dims} search={{ placeholder: 'Search every form…', label: 'Search every form' }}
-          leading={<PeriodPicker value={period.value} ranges={LIST_RANGES} anyTime onChange={period.set} />}
+        <ListHeader id="submissions-all" compact view={v} dims={spec.dims} search={{ placeholder: 'Search…', label: 'Search every form' }}
+          leading={<PeriodPicker value={period.value} ranges={LIST_RANGES} anyTime compact onChange={period.set} />}
           sort={{ state: t, options: SORTS, defaultSort: due ? 'followUp' : 'received', defaultOrder: due ? 'asc' : 'desc' }} display={display}
-          count={total !== undefined ? `${total.toLocaleString()} ${total === 1 ? 'submission' : 'submissions'}` : undefined} countShort={total?.toLocaleString()} />
+          count={total !== undefined ? `${total.toLocaleString()} ${total === 1 ? 'submission' : 'submissions'}` : undefined} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {q.error ? <ErrorState className="m-3" error={q.error} onRetry={() => q.refetch()} />
@@ -511,7 +510,7 @@ function AllFormsList({ forms, selected }: { forms: FormSummary[]; selected?: st
                       <GroupHeading>{display.group === 'form' ? f.title : display.group === 'assignee' ? (d._submission?.assignee ? memberName(d._submission.assignee) : 'Unassigned')
                         : <>{f.title}<StatusPill status={statusOf(d)} statuses={f.statuses} locale={p.defaultLocale} /></>}</GroupHeading>
                     )}
-                    <SubmissionRow d={d} typeDef={types.get(d._type)!} statuses={f.statuses} display={display} to={href(d)} active={selected === d._id} formTitle={f.title} />
+                    <SubmissionRow d={d} typeDef={types.get(d._type)!} statuses={f.statuses} display={display} to={href(d)} active={selected === d._id} formTitle={display.group === 'form' ? undefined : f.title} />
                   </Fragment>
                 )
               })}

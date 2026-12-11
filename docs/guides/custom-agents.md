@@ -330,6 +330,7 @@ The assistant and the ✨ AI actions are not agent runs: the pauses do not stop 
 
 The list has the header of every list ([Lists and views](studio/lists-and-views.md#the-list-header)):
 
+- **The period** narrows it to runs started in a range: **Any time** (the default), a preset such as **Last 7 days**, or a custom range. It stays when you switch to **Calls** or **Conversations**. Agents pass it as `from` and `to` (`list_ai_runs`).
 - **Search** finds a run by its id, its task or its error.
 - **Filter** narrows it by agent, status, trigger and kind.
 - **Display** sorts it newest first or by cost, and switches the density.

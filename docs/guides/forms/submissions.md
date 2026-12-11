@@ -25,13 +25,31 @@ The generated Structure leaves form types out. A custom [Structure](../structure
 
 The Submissions screen has three columns:
 
-- **Left:** the forms with their counts. Each has a label such as *3 new* (named after the form's first status), then the total. Under a form, **Assigned to me** counts its open submissions assigned to you. **Create a form** is at the bottom while the schema is edited live.
-- **Middle:** the status tabs with their counts (**All** first), then the [list header](../studio/lists-and-views.md#the-list-header): search, **Filter** (**Assignee**: assigned to me, unassigned or assigned to anyone; **Follow-up**: due), **Display** (the sort: received, follow-up date or status) and **Copy link to this view**. Selecting submissions swaps the header for the bulk bar with **Assign…**, **Mark as…** and **Delete**. The export icon downloads CSV or JSON of the filtered list.
+- **Left:** **All forms** (with more than one form), then the forms with their counts. Each form has a label such as *3 new* (named after the form's first status), then the total. Under a form, **Assigned to me** counts its open submissions assigned to you. **Create a form** is at the bottom while the schema is edited live.
+- **Middle:** the status tabs with their counts (**All** first), then the [list header](../studio/lists-and-views.md#the-list-header):
+  - the period: **Any time**, a preset or a custom range of when it was received;
+  - search;
+  - **Filter**: **Assignee** (assigned to me, unassigned or assigned to anyone), **Follow-up** (due) and the form's own text and select fields, such as **Topics** or **Budget**, with the count of each value;
+  - **Display**: the sort (received, follow-up date or status), **Group by** (status or assignee) and **Properties** (the details, the excerpt, the received time, the status, the assignee, the follow-up date and the files);
+  - **Copy link to this view**.
+
+  Selecting submissions swaps the header for the bulk bar with **Assign…**, **Mark as…** and **Delete**. The export icon downloads CSV or JSON of the filtered list: the search, the period and the field filters too.
   - Each row shows who sent it, the page, the start of the message, the follow-up date, the assignee, the status and when it arrived.
   - New ones are bold with a dot. Test submissions carry a **Test** label.
+  - In the [Calm look](../studio.md#appearance-classic-or-calm), new ones are bold without the dot; the form's *new* label still counts them.
   - **Form settings** (the sliders icon) opens the form's settings page (`submissions/<form>/settings`). It has the endpoint and embed code, **Send a test submission**, the protections, the retention, the notifications and the statuses. **Edit settings** changes them, and **Edit fields** the fields while the schema is edited live. The back link returns to the list with its status tab.
 - **Right:** the submission. It has a status radio group, the assignee and the follow-up date, metadata (received, heading shown, page, site, origin, received via), field values, consent records, attachments with short-lived links and internal notes.
   - A reference field shows each linked document's title, with a link that opens it. A document deleted since shows **Deleted document**, and an unpublished one **Not published**, each with its id.
+
+### All forms
+
+**All forms** lists the submissions of every form you may read, newest first. Each row names its form. Use it to find a person who wrote to you without knowing which form they used.
+
+- The list header has the period, the search, **Filter** (status, assignee, follow-up) and **Display** (**Group by** form, status or assignee).
+- A row opens the submission on the right, as in its form's list.
+- Status changes, assigning and deleting several at once are in each form's own list.
+
+The address is `submissions/all-forms`, with the filters as parameters, so a link opens the same search.
 
 ### Work on submissions as a team
 
@@ -39,7 +57,7 @@ The Submissions screen is a work queue. Each submission can have someone who han
 
 - **Assignee.** Pick a project member under **Assignee**, or select several submissions and choose **Assign…**. Only members whose role may read the form can be assigned. They get an email with a link to the submission, never its content.
 - **Follow-up.** Set a date under **Follow up**. On that day the submission shows under **Follow-up due**, until it is resolved or marked as spam.
-- **Assigned to me.** The **Assignee** filter, and the link under each form on the left, list the open submissions assigned to you.
+- **Assigned to me.** The **Assignee** filter, and the link under each form on the left, list the open submissions assigned to you. In the Calm look, one **Assigned to me** view at the top of the left column lists them across every form (`submissions/all-forms?assignee=me`), in place of a link under each form.
 - **Notes.** Write what happened (*Called back, sends the specs tomorrow*). Notes stay with your team: the person who sent the form never sees them, and they are erased with the submission. You can delete your own notes; admins can delete any.
 
 Changing the assignee, the follow-up date or a note needs the same right as changing the status (`content:publish`). They are kept with the status in `_submission`, so queries see them:
@@ -83,12 +101,14 @@ The [demo project](../../getting-started/demo/what-the-demo-shows.md#forms) has 
 7. In a form's header, **Export** downloads CSV or JSON of the form's submissions (the open tab's status). **Form settings** opens the form's settings page: the endpoint, the protections, the retention and who is notified.
 8. In an open submission's header, **Export** downloads just that submission as CSV or JSON, and **Open in editor** opens it in Content under **Form submissions** › the form.
 9. Under a form, **Assigned to me** lists the submissions in progress: they are assigned to you, with follow-up dates. Add the filter **Follow-up** › **Follow-up due** for the overdue one and the one due today, and open *Peter Smith* to read its internal note.
+10. Open **Newsletter signups** and add the filter **Topics** › **Events**: each value shows how many signups picked it. Pick **Last 30 days** in the period.
+11. Open **All forms** and search for a sender's name: the rows come from several forms. In **Display**, group them by form.
 
 ### Agents and submissions
 
 To define and set up forms, see [Let an agent set up your form](../forms.md#let-an-agent-set-up-your-form). Agents with `content:read` that may read the form type also work on the submissions. Treat the output of these MCP tools as personal data.
 
-- `list_submissions`: summaries, or the newest submissions by type, status, assignee (`"me"`, `"none"`, `"any"` or a user id) and follow-up (`due: true`). Hashed IPs and user agents are left out. With the client details module, `_client` has the browser, system, device, country and screen size, never the address.
+- `list_submissions`: summaries, or the newest submissions by type, status, assignee (`"me"`, `"none"`, `"any"` or a user id), follow-up (`due: true`), the period (`from`, `to`) and the form's fields (`fields`, with `facets` for the counts). Without a type, `q` or another filter searches every form. Hashed IPs and user agents are left out. With the client details module, `_client` has the browser, system, device, country and screen size, never the address.
 - `update_submission_status`: the status, the assignee (a user id, a member's email address, `"me"` or `null`) and the follow-up date. Needs `content:publish`.
 - `add_submission_note`: an internal note. Needs `content:publish`.
 

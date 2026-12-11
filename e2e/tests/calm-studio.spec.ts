@@ -166,3 +166,23 @@ test('calm settings: grouped by task, with a search over sections and tabs', asy
     await expect(page).toHaveURL(/\/admin\/instance\/database$/)
   } finally { await page.context().close() }
 })
+
+// TES-800: Submissions in Calm: new rows are bold without a dot (the form's count stays), and one Assigned to me view
+// across the forms replaces the link under each form (the assignee filter, in the URL).
+test('calm Submissions: no unread dots; Assigned to me is one view across forms', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('separe.look', 'calm'))
+  await page.goto(studio('/submissions/quoteRequest'))
+  await expect(page.locator('html')).toHaveAttribute('data-calm')
+  const unread = page.locator('[data-testid="submission-row"][data-unread="true"]')
+  await expect(unread.first()).toBeVisible()
+  await expect(page.getByTestId('submission-unread-dot')).toHaveCount(0)
+  await expect(page.getByTestId('submissions-unread').first()).toBeVisible()
+  const mine = page.getByTestId('inbox-mine')
+  await expect(mine).toHaveCount(1)
+  await expect(mine).toHaveAttribute('href', /\/submissions\/all-forms\?assignee=me$/)
+  await mine.click()
+  await expect(page).toHaveURL(/\/submissions\/all-forms\?assignee=me/)
+  await expect(mine).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByTestId('filter-chip-assignee')).toContainText('Assigned to me')
+  await expect(page.getByTestId('submissions-all-forms').getByTestId('submission-row').first()).toBeVisible()
+})

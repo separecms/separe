@@ -44,7 +44,7 @@ The library has the Studio's [list header](../studio/lists-and-views.md#the-list
   - **Usage**: used in documents, or not used anywhere;
   - **Alt text**: images without alt text;
   - **Look-alikes**: [near-duplicates](#near-duplicates).
-- **Display:** the sort (upload date, name or size, either way) and the layout (**Grid**, **List** or the [Storage overview](#storage-overview)).
+- **Display:** the sort (upload date, name or size, either way) and the layout (**Grid**, **List** or the [Storage overview](#storage-overview)). In the **List** layout, **Group by** puts the loaded files under a heading per kind, usage or month uploaded, and **Properties** picks the columns: kind, size, dimensions, upload date and usage.
 - **The count** of matching files, and **Copy link to this view**.
 - **One entry per file.** The earlier [versions](#versions) of a replaced file are in its **Versions** tab. Over the API, `versions=all` (MCP `versions: "all"`) lists them too.
 - **Shareable views.** Filters, sort and view live in the URL, such as `/media?kind=pdf&date=30d&sort=size`.
@@ -113,7 +113,7 @@ The tree works with the keyboard:
 
 ### Pickers in fields
 
-The image and file pickers have a folder menu next to the search.
+The image and file pickers have a folder menu next to the library's list header: the search, **Filter** with chips, the sort in **Display** and the count. An image field's picker offers only images and vectors under **Kind**. The picker keeps its filters to itself: they are not in the address, and it has no **Copy link to this view**.
 
 - A picker opens at the folder you used last in that dataset.
 - **Upload new** puts the file into that folder.

@@ -762,7 +762,8 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
 
 **Runs.** Each assistant turn is a run of the assistant agent; custom agents run in the background (`background: true`). MCP: `list_ai_runs`, `start_ai_run`, `cancel_ai_run`, `revert_ai_run`.
 
-- **GET `/v1/projects/:pid/ai/runs?agent=&status=&trigger=&kind=&thread=&parent=&tree=&document=&active=&dataset=&q=&sort=&order=`**: `{ runs }`, at most 200, newest first: your own runs, or every run for project admins.
+- **GET `/v1/projects/:pid/ai/runs?agent=&status=&trigger=&kind=&thread=&parent=&tree=&document=&active=&dataset=&q=&from=&to=&sort=&order=`**: `{ runs }`, at most 200, newest first: your own runs, or every run for project admins.
+  - `from` and `to`: when the run started, as ISO 8601 dates or times (both ends included; a date alone in `to` includes that whole day, UTC). A value that is not a date, or `from` after `to`, answers `400 bad_request` with a hint. The Studio's runs list sets them with its period picker.
   - `agent`: an agent id or slug. `status`: `queued`, `running`, `waiting`, `succeeded`, `failed`, `cancelled` or `timed_out`. `trigger`: `studio`, `mcp`, `api`, `automation` or `schedule`. `kind`: `background` or `assistant`. `thread`: a conversation id.
   - `parent`: the runs a run [delegated to](../../guides/custom-agents.md#delegation). `tree`: a top-level run and every run below it.
   - `document`: the runs handed this document ([Delegate documents](../../guides/custom-agents.md#delegate-documents)). `active=1`: only queued, running and waiting runs. `dataset`: one dataset's runs.

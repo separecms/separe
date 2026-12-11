@@ -153,9 +153,18 @@ test('TES-649: the one Trash holds deleted notes and discussions too, each on it
     await discussionRow.getByTestId('team-trash-restore').click()
     await expect(discussionRow).toHaveCount(0)
     expect((await api.get(`/v1/projects/${PID}/discussions/${did}`)).status()).toBe(200)
+    // TES-799: each kind is a view with the list header: the search in the URL, the count, Group by in Display.
+    await expect(page.getByTestId('trash-discussions-header')).toBeVisible()
+    await page.getByTestId('list-display').click()
+    await page.getByTestId('list-display-group').click()
+    await page.getByRole('option', { name: 'Kind' }).click()
+    await page.keyboard.press('Escape')
+    await expect(page).toHaveURL(/group=kind/)
     // A search that finds nothing says so.
     await page.getByLabel('Search deleted items').fill(`nothing ${uid()}`)
+    await expect(page).toHaveURL(/q=nothing/)
     await expect(page.getByText('Nothing matches this search')).toBeVisible()
+    await expect(page.getByTestId('list-count')).toHaveText('0 items')
   } finally {
     await api.delete(`/p/${PID}/v1/notes/production/${nid}`)
     await api.delete(`/v1/projects/${PID}/discussions/${did}`)

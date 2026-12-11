@@ -335,11 +335,12 @@ One queue for everything that waits for a person: drafts agents wrote, tool call
 
   Agents see only their own tool calls. Automation steps appear only while the automations module is on: all of them with `automations:read`, otherwise the ones you may decide.
 
-- **POST `/v1/projects/:projectId/tasks/decide`**: the body is `{ ids, decision, comment?, input? }`.
-  - `ids`: 1 to 100 task ids. One id decides one task.
+- **POST `/v1/projects/:projectId/tasks/decide`**: the body is `{ ids, decision, comment?, input?, dryRun? }`.
+  - `ids`: 1 to 100 task ids. One id decides one task; a repeated id counts once.
   - `decision`: `approve`, `reject` or `cancel`.
   - `input` answers an automation step's form (`invalid_input` when it does not match).
-  - The answer is `{ results: [{ id, ok, task?, error? }] }`. Each task is decided on its own; one failure does not stop the others.
+  - `dryRun: true` (or `?dryRun=true`) decides nothing. Each result says what the decision would do (`outcome`, such as `The draft is published`) or carries the error it would answer. The Studio's bulk Approve and Reject show this before you confirm.
+  - The answer is `{ dryRun?, decision, ok, failed, results: [{ id, ok, task?, outcome?, error? }] }`. `ok` and `failed` count the results. Each task is decided on its own; one failure does not stop the others.
   - `error.status` is the HTTP status that task's failure has.
 
 A task:
@@ -394,6 +395,12 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/tasks/decide" \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{ "ids": ["review:production:hello-world"], "decision": "approve" }'
+
+# Check first: what rejecting two drafts would do (nothing changes)
+curl -X POST "$SEPARE/v1/projects/$PROJECT/tasks/decide" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "ids": ["review:production:a1", "review:production:a2"], "decision": "reject", "dryRun": true }'
 
 # Reject two drafts with a reason
 curl -X POST "$SEPARE/v1/projects/$PROJECT/tasks/decide" \

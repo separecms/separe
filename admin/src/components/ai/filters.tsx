@@ -10,7 +10,8 @@ import { useQuery } from '@tanstack/react-query'
 import { RefreshCw, X } from 'lucide-react'
 import { KIND_LABEL } from '@/lib/ai'
 import { aiKeys, aiLogApi, featureLabel, FEATURES, STATUS_LABEL, type AiCallStatus, type AiQuery, type AiScope } from '@/lib/ai-governance'
-import { fmtMsRange, RANGES } from '@/lib/analytics-filters'
+import { fmtMsRange } from '@/lib/analytics-filters'
+import { LIST_RANGES } from '@/lib/list-period'
 import { useUrlFilters, type UrlFilters, type UrlFilterSpec } from '@/lib/url-filters'
 import { useProjects } from '@/lib/queries'
 import { AddFilter, FilterChip, PeriodPicker, SearchInput, TextChip, type DimSource, type FilterDimDef } from '@/components/app/filter-bar'
@@ -22,7 +23,7 @@ export type AiDim = 'project' | 'feature' | 'model' | 'provider' | 'user' | 'age
 export const NONE = '(none)'
 
 /** The periods of the AI pages (the server takes the same ids as ?range=). */
-export const AI_RANGES = RANGES.filter((r) => ['24h', '7d', '30d', '90d', '1y', 'today', 'yesterday', 'thisMonth', 'lastMonth'].includes(r.id))
+export const AI_RANGES = LIST_RANGES // the same presets as the lists' period
 /** URL parameters that are not filters: changing them keeps the page (the list's paging and sort, the Calls page's list). */
 const VIEW = new Set(['page', 'pageSize', 'sort', 'order', 'show'])
 const DIMS_PROJECT: AiDim[] = ['feature', 'model', 'provider', 'user', 'agent', 'status', 'cost', 'latency']

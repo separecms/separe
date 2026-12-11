@@ -279,12 +279,12 @@ Of each document, the draft is imported when the archive has one. Files go throu
 
 The list screens have one header, with the same controls in the same places:
 
-- **Tasks** (the **All** view);
-- **Submissions**;
+- **Tasks**: **All** and each kind's tab;
+- **Submissions**: each form, **All forms** and, in Calm, **Assigned to me**;
 - **Activity**;
 - the email logs: **Email › Log**, **Server admin › Email** and **Organization settings › Email**;
-- **Media** (the library);
-- the **Trash**;
+- **Media** (the library) and the dialog that picks a file for a field;
+- the **Trash**: documents, comments, notes and discussions;
 - the AI runs: **Settings › AI › Calls › Runs**.
 
 The Content lists have their own toolbar in Classic ([Content](#content) above). In the Calm look they use this header too ([Content in the Calm look](#content-in-the-calm-look)).
@@ -293,16 +293,29 @@ Tabs above the header are views of the list, such as the statuses of **Submissio
 
 The controls, from left to right:
 
+- **The period**, where a list has one (Submissions, the AI runs): **Any time**, a preset such as **Last 7 days**, or a custom range. It is in the address with the filters.
 - **Search**: type to search. `/` puts the cursor in it.
 - **Filter**: pick a field, then one or more values. `F` opens the menu.
 - **Display**: how the list looks and updates:
   - the sort and its order (the same as clicking a column header);
+  - **Group by**, where a list has groups: the rows of the page under a heading per value, such as the kind of a task or the form of a submission;
+  - **Properties**: the columns or details the rows show. The title always shows;
+  - **Reset grouping and properties** goes back to the list's default;
   - the density of a table, **Comfortable** or **Compact**;
   - the layout, where a list has more than one (**Grid**, **List** and **Storage** in Media);
   - **Live**, where the list can stream new rows (Activity);
   - **Refresh**, and the screen's export where it has one.
 - **The count**: how many rows match, such as "312 emails".
-- **Copy link to this view** (the link icon).
+- **Copy link to this view** (the link icon). The file picker of a field has no link: it is a dialog.
+
+**Group by** and **Properties** are in these lists:
+
+- **Tasks › All**: group by kind, who asked or document type; show the kind, the document, who asked and the time.
+- **Submissions**: group by status or assignee (and by form in **All forms**); show the details, the excerpt, the received time, the status, the assignee, the follow-up date and the files.
+- **Media** in the **List** layout: group by kind, usage or the month it was uploaded; show the kind, the size, the dimensions, the upload date and the usage.
+- **Trash**: group by type or who deleted it (by kind in comments, notes and discussions); show the type, when it was deleted and how long it is kept.
+
+Grouping orders the rows of the page you see. `J` and `K`, `Shift`-click ranges and the bulk bar follow the grouped order.
 
 Each filter shows as a chip under the header:
 
@@ -314,7 +327,7 @@ Some fields take one value at a time, because the list can show one at a time, s
 
 ### Links to views
 
-The search, every filter, the view tab and the sort are in the address. A reload, the back button and a shared link open the same view.
+The search, every filter, the period, the view tab, the sort, the grouping (`group`) and the properties (`props`) are in the address. A reload, the back button and a shared link open the same view.
 
 **Copy link to this view** copies that address without the page number. It is also in the command palette (`⌘K`) while the list is open. Paste it in a chat or a ticket. Whoever opens it sees the same list, as far as their own access allows.
 
@@ -322,7 +335,7 @@ The density is not part of the link. It is how you like to read, so the Studio k
 
 ### Selection and bulk actions
 
-Where a list has bulk actions (Submissions, Media, the Trash), each row or tile has a checkbox:
+Where a list has bulk actions (Tasks, Submissions, Media, the Trash), each row or tile has a checkbox:
 
 - `J` and `K` move between rows. `X` selects or clears the row.
 - Shift-click selects a range.
@@ -340,9 +353,11 @@ While rows are selected, the bulk bar takes the place of the header's row:
 The parameters in the address are the list route's own, so an agent asks for the same view with `call_api` or the list's MCP tool. The AI runs, for example:
 
 ```text
-list_ai_runs { q: "newsletter", sort: "cost" }
-GET /v1/projects/<project>/ai/runs?q=newsletter&sort=cost
+list_ai_runs { q: "newsletter", sort: "cost", from: "2026-11-01" }
+GET /v1/projects/<project>/ai/runs?q=newsletter&sort=cost&from=2026-11-01
 ```
+
+The Studio sends the period as `from` and `to`. Grouping and properties change only how the Studio shows the rows, so the routes do not take them.
 
 ## Paged lists
 

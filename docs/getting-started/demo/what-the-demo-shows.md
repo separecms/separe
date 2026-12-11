@@ -254,7 +254,7 @@ Each form has a honeypot, a rate limit, a retention period and notification emai
 
 The submissions in progress are the project owner's work queue (`demo@example.com` on a new server): assigned to them, with follow-up dates (one overdue, one due today) and a few internal notes ([Work on submissions as a team](../../guides/forms/submissions.md#work-on-submissions-as-a-team)).
 
-Try it: open **Submissions › Quote requests**, pick **In progress**, then search for `tatra`. More: [Submissions in the demo](../../guides/forms/submissions.md#try-it-in-the-demo).
+Try it: open **Submissions › Quote requests**, pick **In progress**, then search for `tatra`. Open **Newsletter signups** and filter by **Topics** › **Events** (each value shows its count), or open **All forms** and search across the seven forms. More: [Submissions in the demo](../../guides/forms/submissions.md#try-it-in-the-demo).
 
 ## Website wiring
 

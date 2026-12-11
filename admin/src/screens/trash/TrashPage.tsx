@@ -171,7 +171,7 @@ function DocumentsTrash({ tabs, header }: { tabs: ReactNode; header: (intro: Rea
           {selectedItems.some(canRestore) && <Button size="sm" className="h-7" onClick={restoreSelected} disabled={!!busy}>{busy === 'bulk' ? <Loader2 className="animate-spin" /> : <RotateCcw />}Restore</Button>}
           {isAdmin && <Button size="sm" variant="destructive" className="h-7" onClick={() => purge(selectedItems)} disabled={!!busy}><Trash2 />Delete permanently</Button>}
         </>) }} />
-      <DataTable label="Trash" columns={display.columns(columns)} rows={items}
+      <DataTable label="Trash" testId="trash-list" columns={display.columns(columns)} rows={items}
         group={display.group ? { id: display.group, key: (it) => (display.group === 'type' ? it.type : it.deletedBy.label), label: (k) => (display.group === 'type' ? typeLabel(k) : k) } : undefined} total={list.data?.total} rowKey={(it) => it.id} state={t} loading={list.isLoading} fetching={list.isFetching}
         error={list.error} onRetry={() => list.refetch()} rowHref={itemHref} rowLabel={(it) => `Open ${it.title || 'Untitled'}`} selectedKey={cameFrom} itemLabel="items" pageKeys
         rowProps={(it) => ({ 'data-testid': 'trash-row', 'data-id': it.id })}

@@ -38,6 +38,22 @@ test('email: test email lands in the dev inbox and opens with preview and transc
   await page.getByRole('button', { name: 'Apply' }).click()
   await expect(page).toHaveURL(/source=test/)
   await expect(row).toBeVisible()
+  // TES-799: Template (the message's tag, with its count) and, for admins, Recipient (a part of an address).
+  await page.getByTestId('add-filter').click()
+  await page.getByRole('option', { name: /^Template/ }).click()
+  await page.getByRole('option', { name: /^test/ }).click()
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect(page).toHaveURL(/template=test/)
+  await expect(row).toBeVisible()
+  await page.getByTestId('add-filter').click()
+  await page.getByRole('option', { name: /^Recipient/ }).click()
+  await page.getByPlaceholder('Search or type a value').fill(to.split('@')[0])
+  await page.getByRole('option', { name: /^Add/ }).click()
+  await expect(page).toHaveURL(new RegExp(`to=${to.split('@')[0]}`))
+  await expect(page.getByTestId('email-list').locator('tr[data-email]')).toHaveCount(1)
+  await page.getByTestId('filter-chip-to').getByRole('button', { name: /^Remove filter/ }).click()
+  await page.getByTestId('filter-chip-template').getByRole('button', { name: /^Remove filter/ }).click()
+  await expect(page).not.toHaveURL(/template=|to=/)
 
   // The email's own page: headers, delivery, the HTML preview in a sandboxed iframe, plain text and the transcript.
   // TES-517 (B14): the log is the shared log list (a table); the row carries the id, and its footer says how long the log is kept.
