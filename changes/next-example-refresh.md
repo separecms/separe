@@ -16,7 +16,7 @@ Summary:
 - The post byline shows the authors' portraits together, the credits and the dates on their own line; the AI disclosure has an **AI** tag.
 - Social posts are cards with the author, the date and the link; gallery captions stay on the image inside an article; a four-image mosaic leaves no gap.
 - Labels with two facts use a hairline between them instead of a dot. Topic pills show a colour bar only for a topic with a colour.
-- `lib/separe.types.ts` is regenerated against the current demo schema.
+- `lib/separe.types.ts` covers the new and changed queries (`npm run typegen`, checked by `test/query-typegen.test.ts`).
 
 ### Fixed
 

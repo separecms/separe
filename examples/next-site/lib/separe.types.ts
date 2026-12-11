@@ -74,7 +74,7 @@ export interface SiteSettings extends DocumentBase {
     network: "instagram" | "linkedin" | "x" | "youtube" | "github"
     url: string
   } & { _type: "socialLink"; _key: string })>
-  seo?: SeoSite
+  seo?: unknown
 }
 
 /** People who write posts. */
@@ -209,44 +209,10 @@ export interface Post extends DocumentBase {
   } & { _type: "divider"; _key: string; _hidden?: boolean; _visibleFrom?: string; _visibleUntil?: string }) | (KitCallToAction & { _type: "kitCallToAction"; _key: string; _hidden?: boolean; _visibleFrom?: string; _visibleUntil?: string })>
   seo?: {
     _type?: "seo"
-    /** Shown as the search result title, exactly as written. Aim for 50–60 characters (about 580 px). Empty: the document title through the title template (on the homepage: the site name and tagline). */
     metaTitle?: string
-    /** The snippet under the title. Aim for 120–156 characters. Empty: the excerpt or the first paragraph (on the homepage: the site description). */
     metaDescription?: string
-    /** The search phrase this page should rank for. The SEO panel checks where it appears. */
-    focusKeyphrase?: string
-    /** Other phrasings that count as the keyphrase. */
-    synonyms?: Array<string>
-    /** Only when this page duplicates another one: the absolute URL of the original, per language. The page then leaves the sitemap. */
-    canonical?: string
-    /** Adds robots noindex and removes the page from the sitemap. */
+    ogImage?: SepareImage
     noIndex?: boolean
-    noFollow?: boolean
-    /** The page stays indexable but is not listed in sitemap.xml. */
-    excludeFromSitemap?: boolean
-    robots?: {
-      noArchive?: boolean
-      noImageIndex?: boolean
-      maxSnippet?: number
-      maxImagePreview?: "none" | "standard" | "large"
-    }
-    /** Empty: the meta title. */
-    ogTitle?: string
-    /** Empty: the meta description. */
-    ogDescription?: string
-    /** 1200 × 630 px for Facebook, LinkedIn and X. Empty: the main image, then the share image in the site settings. */
-    ogImage?: SepareImage & {
-      /** Describe the image for people who cannot see it. Empty: the media library's alt text. */
-      alt?: string
-    }
-    twitterCard?: "summary_large_image" | "summary"
-    /** Empty: the social image. */
-    twitterImage?: SepareImage & {
-      /** Describe the image for people who cannot see it. Empty: the media library's alt text. */
-      alt?: string
-    }
-    /** schema.org markup. Most values come from the document; the preset says which type to emit. */
-    jsonLd?: Array<(SeoJsonLd & { _type: "seoJsonLd"; _key: string })>
   }
   /** Notes for readers about what changed after publishing, newest first. Write what was wrong or what is new, in a sentence or two. */
   corrections?: Array<({
@@ -572,6 +538,14 @@ export interface Cta {
   href?: string
 }
 
+export interface Seo {
+  _type?: "seo"
+  metaTitle?: Localized<string>
+  metaDescription?: Localized<string>
+  ogImage?: SepareImage
+  noIndex?: boolean
+}
+
 /** A named object type, reused wherever SEO fields are needed (in code, spread a shared fields array instead). */
 export interface ShowcaseSeo {
   _type?: "showcaseSeo"
@@ -844,231 +818,6 @@ export interface PressRelease extends DocumentBase {
   contact?: string
 }
 
-/** Search and social metadata. Empty fields fall back to the document (title, excerpt, main image) and the site defaults in the site settings; the placeholders show what the page gets. The texts are per language; the indexing and sitemap settings are shared. */
-export interface Seo {
-  _type?: "seo"
-  /** Shown as the search result title, exactly as written. Aim for 50–60 characters (about 580 px). Empty: the document title through the title template (on the homepage: the site name and tagline). */
-  metaTitle?: Localized<string>
-  /** The snippet under the title. Aim for 120–156 characters. Empty: the excerpt or the first paragraph (on the homepage: the site description). */
-  metaDescription?: Localized<string>
-  /** The search phrase this page should rank for. The SEO panel checks where it appears. */
-  focusKeyphrase?: Localized<string>
-  /** Other phrasings that count as the keyphrase. */
-  synonyms?: Localized<Array<string>>
-  /** Only when this page duplicates another one: the absolute URL of the original, per language. The page then leaves the sitemap. */
-  canonical?: Localized<string>
-  /** Adds robots noindex and removes the page from the sitemap. */
-  noIndex?: boolean
-  noFollow?: boolean
-  /** The page stays indexable but is not listed in sitemap.xml. */
-  excludeFromSitemap?: boolean
-  robots?: {
-    noArchive?: boolean
-    noImageIndex?: boolean
-    maxSnippet?: number
-    maxImagePreview?: "none" | "standard" | "large"
-  }
-  /** Empty: the meta title. */
-  ogTitle?: Localized<string>
-  /** Empty: the meta description. */
-  ogDescription?: Localized<string>
-  /** 1200 × 630 px for Facebook, LinkedIn and X. Empty: the main image, then the share image in the site settings. */
-  ogImage?: SepareImage & {
-    /** Describe the image for people who cannot see it. Empty: the media library's alt text. */
-    alt?: Localized<string>
-  }
-  twitterCard?: "summary_large_image" | "summary"
-  /** Empty: the social image. */
-  twitterImage?: SepareImage & {
-    /** Describe the image for people who cannot see it. Empty: the media library's alt text. */
-    alt?: Localized<string>
-  }
-  /** schema.org markup. Most values come from the document; the preset says which type to emit. */
-  jsonLd?: Array<(SeoJsonLd & { _type: "seoJsonLd"; _key: string })>
-}
-
-export interface SeoJsonLd {
-  _type?: "seoJsonLd"
-  /** The schema.org type to emit; the fields below change with it. JobPosting, RealEstateListing, RealEstateAgent, NewsArticle, LiveBlogPosting and ProductGroup read the document's own fields (see the SEO guide). NewsArticle and LiveBlogPosting replace the AI visibility plugin's Article on this page. Article, FAQ and how-to markup come from the AI visibility plugin (geoFaq, geoHowTo, geoEntity); WebSite and Organization come with the homepage from the site settings. */
-  preset: "WebPage" | "Product" | "ProductGroup" | "LocalBusiness" | "Event" | "BreadcrumbList" | "NewsArticle" | "LiveBlogPosting" | "JobPosting" | "RealEstateListing" | "RealEstateAgent" | "Custom"
-  /** Empty: the document title. */
-  name?: string
-  /** Empty: the meta description. */
-  description?: string
-  sku?: string
-  /** ProductGroup: empty: the document's brand. */
-  brand?: string
-  /** RealEstateListing: empty: the document's price (none while its priceOnRequest is on). */
-  price?: number
-  /** Empty: the document's currency (salaryCurrency for a job). ProductGroup: the currency of variants without their own. */
-  priceCurrency?: string
-  /** The parent SKU that groups the variants. Required by Google. Empty: the document's productGroupID. */
-  productGroupID?: string
-  /** Empty: every property a variant sets (color, size, material, pattern, suggestedGender). */
-  variesBy?: Array<"color" | "size" | "material" | "pattern" | "suggestedGender">
-  /** Empty: the document's variants field. Each variant needs its own SKU or GTIN. */
-  variants?: Array<({
-    /** e.g. Organic cotton T-shirt, navy, M */
-    name?: string
-    /** Unique per variant (or set the GTIN). */
-    sku?: string
-    /** The barcode number (8, 12, 13 or 14 digits). */
-    gtin?: string
-    color?: string
-    size?: string
-    material?: string
-    pattern?: string
-    price?: number
-    /** Empty: the group's currency. */
-    priceCurrency?: string
-    availability?: "InStock" | "OutOfStock" | "PreOrder" | "Discontinued" | "LimitedAvailability" | "SoldOut"
-    /** The page that preselects this variant, if the website has one. */
-    url?: string
-  } & { _type: "seoProductVariant"; _key: string })>
-  /** From your reviews provider, e.g. 4.6. Empty: the document's aggregateRating. Google needs a rating count or a review count with it. */
-  ratingValue?: number
-  ratingCount?: number
-  reviewCount?: number
-  /** Empty: 5 (Google's default scale is 1 to 5). */
-  bestRating?: number
-  /** When the live coverage begins. Empty: the document's coverageStartTime. */
-  coverageStartTime?: string
-  /** When the live coverage ends. Empty: the document's coverageEndTime; leave empty while it runs. */
-  coverageEndTime?: string
-  /** The document's array of live updates (each with headline, text and time). Empty: liveUpdates. */
-  updatesField?: string
-  /** RealEstateListing: empty: from the document's status (available, reserved, under offer, sold, let). */
-  availability?: "InStock" | "OutOfStock" | "PreOrder" | "Discontinued" | "LimitedAvailability" | "SoldOut"
-  startDate?: string
-  endDate?: string
-  location?: string
-  /** Empty: the site URL (RealEstateAgent: the page URL). */
-  url?: string
-  /** RealEstateAgent: empty: the document's telephone or phone. */
-  telephone?: string
-  /** Empty: the document's email. */
-  email?: string
-  /** Empty: the document's address (a text, or an object with street, city, postalCode and country). */
-  address?: string
-  /** Empty: the document's city or locality. */
-  locality?: string
-  postalCode?: string
-  /** A two-letter ISO code. For a remote job: the country applicants must live in. Empty: the document's country. */
-  country?: string
-  /** A city or region, e.g. Bratislava. */
-  areaServed?: string
-  priceRange?: string
-  /** Empty: the document's datePosted, else publishedAt. */
-  datePosted?: string
-  /** The last day to apply. Empty: the document's validThrough. The SEO audit reports expired postings. */
-  validThrough?: string
-  /** Empty: the document's employmentType. */
-  employmentType?: Array<"FULL_TIME" | "PART_TIME" | "CONTRACTOR" | "TEMPORARY" | "INTERN" | "VOLUNTEER" | "PER_DIEM" | "OTHER">
-  /** Empty: the document's hiringOrganization, else the site identity (name and logo) from the site settings. */
-  organization?: string
-  /** Emits jobLocationType TELECOMMUTE instead of the job location; set the country applicants must live in. Empty: the document's remote. */
-  remote?: boolean
-  /** Empty: the document's salaryMin. */
-  salaryMin?: number
-  /** Empty: the document's salaryMax. */
-  salaryMax?: number
-  /** Empty: the document's salaryUnit. */
-  salaryUnit?: "HOUR" | "DAY" | "WEEK" | "MONTH" | "YEAR"
-  /** On when people apply on your site, not on another job board. */
-  directApply?: boolean
-  /** Your own id of the posting or listing. Empty: the document's externalId or reference. */
-  identifier?: string
-  /** Empty: the document's offer. */
-  offerType?: "sale" | "rent"
-  /** The schema.org type of the property. Empty: from the document's propertyType (apartment, house, land, commercial). */
-  propertyType?: "Apartment" | "House" | "SingleFamilyResidence" | "Room" | "Accommodation" | "Place"
-  /** Empty: the document's areaM2. */
-  floorSize?: number
-  /** Empty: the document's rooms. */
-  numberOfRooms?: number
-  /** Empty: the document's bedrooms. */
-  numberOfBedrooms?: number
-  /** Empty: the document's bathrooms. */
-  numberOfBathrooms?: number
-  /** A schema.org object or array, for the Custom preset. */
-  json?: string
-}
-
-/** Defaults for every page of the site: brand, title template, homepage description, share image. A page's own SEO fields win; the homepage title is the front page's meta title, else the site name and tagline. */
-export interface SeoSite {
-  _type?: "seoSite"
-  /** The brand Google shows next to results, in titles and in the WebSite and Organization markup. Empty: the settings document's own site name. */
-  siteName?: Localized<string>
-  /** An abbreviation or other name people use (WebSite alternateName). */
-  alternateName?: Localized<string>
-  /** The homepage title is "site name – tagline" unless the front page has its own meta title. Empty: the settings document's own tagline. */
-  tagline?: Localized<string>
-  kind?: "organization" | "person"
-  /** Square, at least 112 × 112 px, readable on white (Organization logo). For a person: a photo. */
-  logo?: SepareImage
-  /** Social and other profiles of the organization or person (LinkedIn, Wikipedia, GitHub…). */
-  sameAs?: Array<string>
-  /** Builds the titles nobody wrote by hand: {title}, {sep}, {siteName}, {tagline}. Empty: "{title} {sep} {siteName}". A page's meta title is used as is. */
-  titleTemplate?: string
-  separator?: "–" | "|" | "·" | "-" | ":"
-  /** What the site offers, in 120–156 characters. The homepage's meta description (unless the front page has one) and the social description of pages without one; ordinary pages never repeat it. */
-  description?: Localized<string>
-  robots?: {
-    /** large (the default) lets Google show big images in Discover. */
-    maxImagePreview?: "none" | "standard" | "large"
-    maxSnippet?: number
-  }
-  /** 1200 × 630 px for pages without their own image (Facebook, LinkedIn, X). */
-  image?: SepareImage
-  /** e.g. @acme (twitter:site). */
-  xHandle?: string
-  legalName?: string
-  email?: string
-  telephone?: string
-  /** The person who founded the organization (Organization founder). Not used when the site represents a person. */
-  founder?: {
-    name?: string
-    /** A page about the founder, e.g. their profile or about page. */
-    url?: string
-  }
-  /** Title template, archive title and share image per document type. */
-  types?: Array<(SeoSiteType & { _type: "seoSiteType"; _key: string })>
-  /** Title, description, share image and indexing of pages the app renders without a document (/contact, /search). The first entry for a route wins. */
-  pages?: Array<(SeoSitePage & { _type: "seoSitePage"; _key: string })>
-}
-
-export interface SeoSiteType {
-  _type?: "seoSiteType"
-  /** The type name, e.g. post. Only types with a permalink have pages. */
-  type: string
-  /** For this type's pages, e.g. "{title} {sep} Blog {sep} {siteName}". Empty: the site template. */
-  titleTemplate?: string
-  /** The list page (e.g. /blog) through the site template. Empty: the type's title. */
-  archiveTitle?: Localized<string>
-  archiveDescription?: Localized<string>
-  /** Pages of this type without their own image. 1200 × 630 px. */
-  image?: SepareImage
-  /** Empty: article for post, article, news and blog types, else website. */
-  ogType?: "website" | "article"
-  /** For tag or thank-you pages. A page's own setting wins. */
-  noIndex?: boolean
-  noIndexArchive?: boolean
-}
-
-export interface SeoSitePage {
-  _type?: "seoSitePage"
-  /** An app route from Settings › Languages & URLs › App routes (pathnames), e.g. /contact, or a path the app serves, e.g. /search. Without the language prefix. */
-  route: string
-  /** Shown as the search result title, exactly as written. Empty: the route name through the title template ("Contact – Acme"). */
-  title?: Localized<string>
-  /** Aim for 120–156 characters. Empty: the site description. */
-  description?: Localized<string>
-  /** 1200 × 630 px. Empty: the site share image. */
-  image?: SepareImage
-  /** Adds robots noindex and removes the page from the sitemap (a thank-you or search results page). */
-  noIndex?: boolean
-}
-
 /** A heading, a short text and one button, in a coloured panel. */
 export interface KitCallToAction {
   _type?: "kitCallToAction"
@@ -1099,54 +848,6 @@ export interface KitPricingTable {
     buttonLabel?: string
     link?: string
   } & { _type: "kitPlan"; _key: string })>
-}
-
-/** Questions and answers shown on the page and emitted as FAQPage JSON-LD for answer engines. */
-export interface GeoFaq {
-  _type?: "geoFaq"
-  /** Default: "Frequently asked questions" */
-  title?: string
-  items?: Array<({
-    /** Phrase it the way people ask it */
-    question: string
-    /** Answer first, in one or two sentences, then details */
-    answer?: Array<PortableTextBlock>
-  } & { _type: "geoFaqItem"; _key: string })>
-}
-
-/** Step-by-step instructions shown on the page and emitted as HowTo JSON-LD. */
-export interface GeoHowTo {
-  _type?: "geoHowTo"
-  /** e.g. "How to repot a cactus" */
-  name?: string
-  description?: string
-  /** ISO 8601 duration, e.g. PT30M */
-  totalTime?: string
-  steps?: Array<({
-    name?: string
-    text?: string
-    image?: SepareImage
-  } & { _type: "geoHowToStep"; _key: string })>
-}
-
-/** Who an author or publisher is, for Person / Organization JSON-LD. Add it to your author type as `entity`. */
-export interface GeoEntity {
-  _type?: "geoEntity"
-  kind?: "person" | "organization"
-  name?: string
-  jobTitle?: string
-  url?: string
-  /** LinkedIn, ORCID, Wikipedia, GitHub… (the strongest identity signal) */
-  sameAs?: Array<string>
-  knowsAbout?: Array<string>
-  image?: SepareImage
-}
-
-/** Per-page GEO settings. Add it to a page type as `{ name: 'geo', type: 'geoSettings' }` to see the switch in the editor; AI visibility › llms.txt sets the same value without it. */
-export interface GeoSettings {
-  _type?: "geoSettings"
-  /** The page stays out of llms.txt and llms-full.txt. It keeps its Markdown version and stays in search engines (use SEO noindex for that). */
-  exclude?: boolean
 }
 
 export type AllDocuments = SiteSettings | Author | Topic | Country | Category | Post | Page | Contact | Consultation | MetrologyOrder | Newsletter | JobApplication | EventRegistration | QuoteRequest | FieldShowcase | Handbook | Task | Snippet | Guide | Policy | PressRelease
@@ -2206,21 +1907,7 @@ export type PageResult = {
     embedTitle: null
     currency: string | null
   }> | null
-  product: {
-    priceCurrency: string | null
-    ratingValue: number | null
-    ratingCount: number | null
-    bestRating: number | null
-    variants: Array<{
-      _key: string
-      name: string | null
-      sku: string | null
-      size: string | null
-      color: string | null
-      price: number | null
-      availability: ("InStock" | "OutOfStock" | "PreOrder" | "Discontinued" | "LimitedAvailability" | "SoldOut") | null
-    }> | null
-  } | null
+  product: null
 } | null
 
 /** lib/queries.ts:64 TOP_PAGES */

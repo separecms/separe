@@ -19,6 +19,7 @@ export async function PageView({ route, page }: { route: ResolvedRoute; page: No
   const image = page.featuredImage?.asset ? page.featuredImage : null
   const form = PAGE_FORMS[page._id]
   const faq = faqJsonLd(page.sections)
+  const product = (page as { product?: ProductGroup | null }).product
   return (
     <>
       {faq && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: faq }} />}
@@ -33,7 +34,7 @@ export async function PageView({ route, page }: { route: ResolvedRoute; page: No
         </header>
       )}
       <Sections sections={page.sections} site={route.site} lang={route.lang} />
-      {page.product?.variants?.length ? <Product product={page.product} tag={route.tag} c={c} /> : null}
+      {product?.variants?.length ? <Product product={product} tag={route.tag} c={c} /> : null}
       <Subpages items={page.children} title={c('page.subpages')} />
       {form && (
         <section className="sec rails sec--alt form-sec">
@@ -44,7 +45,12 @@ export async function PageView({ route, page }: { route: ResolvedRoute; page: No
   )
 }
 
-type ProductGroup = NonNullable<NonNullable<PageResult>['product']>
+// The SEO plugin's structured data is a plugin field: the generated types (lib/separe.types.ts, made from the schema
+// without plugins) do not know it, so the projection's shape is written here.
+type ProductGroup = {
+  priceCurrency?: string | null; ratingValue?: number | null; ratingCount?: number | null; bestRating?: number | null
+  variants?: { _key: string; name?: string | null; sku?: string | null; size?: string | null; color?: string | null; price?: number | null; availability?: string | null }[] | null
+}
 
 /** The variants (size, colour, SKU, price, stock) and the rating of a ProductGroup, as a table. */
 function Product({ product, tag, c }: { product: ProductGroup; tag: string; c: Copy }) {
