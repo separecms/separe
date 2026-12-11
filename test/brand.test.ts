@@ -49,6 +49,50 @@ for (const [mode, selector] of [['light', ':root'], ['dark', '.dark']] as const)
   })
 }
 
+// TES-779: the calm Studio. index.css derives every step from three inputs and the contrast value with the same
+// percentages as brand/build.mjs (CALM_STEPS); calmTokens() mirrors CSS color-mix(in oklch) and its values match the
+// proposal's browser measurements; every text pair passes AA at standard and high contrast, and the input edge passes
+// 3:1 at high contrast.
+const calmCss = (selector: string) => {
+  const start = css.indexOf(`${selector} {`)
+  assert.ok(start >= 0, `${selector} block in index.css`)
+  return css.slice(start, css.indexOf('}', start))
+}
+test('brand: the calm inputs and derivations in index.css match brand/build.mjs', async () => {
+  const { STUDIO_CALM, CALM_STEPS, CALM_DARK_SURFACE_1 } = await import('../brand/build.mjs')
+  const light = calmCss('html[data-calm]'), dark = calmCss('html[data-calm].dark')
+  for (const [body, inp] of [[light, STUDIO_CALM.light], [dark, STUDIO_CALM.dark]] as const) {
+    for (const k of ['base', 'ink', 'accent'] as const) assert.match(body, new RegExp(`--calm-${k}: ${inp[k].toLowerCase()};`), `--calm-${k}`)
+  }
+  for (const [k, [from, pct, high, into]] of Object.entries(CALM_STEPS as Record<string, [string, number, number, string]>)) {
+    assert.ok(light.includes(`--${k}: color-mix(in oklch, var(--calm-${from}) calc(${pct}% + ${high}% * var(--calm-contrast)), var(--calm-${into}));`), `--${k}`)
+  }
+  assert.ok(dark.includes(`--surface-1: color-mix(in oklch, var(--calm-ink) calc(${CALM_DARK_SURFACE_1}% + 2.5% * var(--calm-contrast)), ${STUDIO_CALM.dark.sidebarBase.toLowerCase()});`))
+  assert.match(css, /html\[data-calm="high"\] \{ --calm-contrast: 1; \}/)
+  // Every calm rule is scoped to html[data-calm]: Classic is the CSS without them.
+  const calmPart = css.slice(css.indexOf('html[data-calm] {'), css.indexOf('/* Self-hosted brand fonts'))
+  for (const rule of calmPart.replace(/\/\*[\s\S]*?\*\//g, '').split('}').map((r) => r.trim()).filter(Boolean)) {
+    for (const sel of rule.slice(0, rule.indexOf('{')).split(',')) assert.match(sel.trim(), /^html\[data-calm/, sel.trim())
+  }
+})
+
+test('brand: the calm tokens, standard and high contrast, pass AA and match tokens.json', async () => {
+  const { calmTokens, calmAudit, mixOklch } = await import('../brand/build.mjs')
+  // The values the proposal measured in the browser (Chromium's color-mix).
+  assert.deepEqual(['surface-1', 'surface-2', 'line-2', 'text-2', 'text-3', 'accent-tint', 'accent-text'].map((k) => calmTokens('light', 0)[k]), ['#F8F8F9', '#F2F3F4', '#D8D9DE', '#464A5D', '#616576', '#E9EFFE', '#2734AD'])
+  assert.deepEqual(['surface-1', 'surface-2', 'line-2', 'text-2', 'text-3', 'accent-tint', 'accent-text'].map((k) => calmTokens('dark', 0)[k]), ['#100E0F', '#1B1819', '#2C2A2A', '#AAA7A8', '#8E8B8C', '#1C1E24', '#BCCAFC'])
+  assert.deepEqual(['surface-1', 'line-2', 'text-2', 'accent-tint'].map((k) => calmTokens('light', 1)[k]), ['#F1F1F3', '#868997', '#161A2F', '#D8E3FC'])
+  assert.equal(mixOklch('#000000', 0, '#FFFFFF'), '#FFFFFF')
+  for (const [mode, level] of [['light', 0], ['dark', 0], ['light', 1], ['dark', 1]] as const) {
+    const rows = calmAudit(mode, level) as { pair: string; ratio: number; min: number; pass: boolean }[]
+    assert.deepEqual(rows.filter((r) => !r.pass).map((r) => `${mode}/${level}: ${r.pair} ${r.ratio} < ${r.min}`), [])
+    assert.deepEqual(tokens.calm[`${mode}${level ? 'High' : ''}`], calmTokens(mode, level), 'brand/tokens.json is current (node brand/build.mjs)')
+  }
+  // The proposal's table: the active item and the sidebar labels.
+  assert.ok(contrast(calmTokens('light', 0)['accent-text'], calmTokens('light', 0)['accent-tint']) > 8)
+  assert.ok(contrast(calmTokens('dark', 0)['text-3'], calmTokens('dark', 0)['surface-1']) > 5.5)
+})
+
 test('brand: the Studio draws the generated mark', () => {
   const geo = readFileSync(new URL('admin/src/components/app/brand-geometry.ts', root), 'utf8')
   const svg = readFileSync(new URL('brand/mark.svg', root), 'utf8')

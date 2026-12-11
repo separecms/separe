@@ -58,6 +58,30 @@ export const STUDIO = {
   },
 }
 
+/**
+ * TES-779: the calm Studio (html[data-calm] in admin/src/index.css). Each theme is three inputs (base, ink, accent) and
+ * one contrast value (0 standard, 1 high); every surface, line and text step is mixed from them in OKLCH, so a new
+ * accent or the high-contrast setting needs no new table. CALM_STEPS: token → [input, % of it mixed into the other
+ * input, % added at high contrast, the other input]. The CSS is what the browser renders; calmTokens() mirrors CSS
+ * color-mix() so tokens.json carries the values and test/brand.test.ts checks the CSS and the contrast.
+ */
+export const STUDIO_CALM = {
+  light: { base: P.white, ink: P['ink-950'], accent: P['cobalt-600'] },
+  dark: { base: '#111113', ink: '#EDEDF0', accent: P['sky-300'], sidebarBase: '#0C0C0E' },
+}
+export const CALM_STEPS = {
+  'surface-1': ['ink', 2.5, 2.5, 'base'], // dark: CALM_DARK_SURFACE_1 % over sidebarBase
+  'surface-2': ['ink', 4.5, 3.5, 'base'],
+  'surface-3': ['ink', 7.5, 5, 'base'],
+  'line-1': ['ink', 7, 23, 'base'],
+  'line-2': ['ink', 14, 31, 'base'],
+  'text-2': ['ink', 72, 23, 'base'],
+  'text-3': ['ink', 60, 35, 'base'],
+  'accent-tint': ['accent', 9, 7, 'base'],
+  'accent-text': ['accent', 78, 0, 'ink'],
+}
+export const CALM_DARK_SURFACE_1 = 1.5
+
 /** CLI roles: [ANSI 16 SGR code, truecolor on dark terminals, truecolor on light]. sdk/cli/tty.ts uses these values.
  * Cobalt itself is too dark for text on a dark terminal (2.8 : 1 on black), so dark terminals get sky. */
 export const ANSI = {
@@ -192,6 +216,54 @@ export function ansi256(h) {
   }
   return best[1]
 }
+// OKLCH as CSS Color 4 mixes it (color-mix(in oklch, a p%, b)): shorter hue, and a hue is missing (powerless) when the
+// chroma is below 0.005, as Chromium decides it; then the other colour's hue is used (0 when neither has one, which
+// gives the dark greys their slight warmth).
+const toLinear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+const toGamma = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)
+function oklch(h) {
+  const [r, g, b] = hex2rgb(h).map((v) => toLinear(v / 255))
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), q = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * q, A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * q, B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * q
+  const C = Math.hypot(A, B)
+  return [L, C, C < 0.005 ? NaN : ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360]
+}
+function fromOklch([L, C, H]) {
+  const hr = ((Number.isNaN(H) ? 0 : H) * Math.PI) / 180, A = C * Math.cos(hr), B = C * Math.sin(hr)
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3, m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3, q = (L - 0.0894841775 * A - 1.291485548 * B) ** 3
+  const rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * q, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * q, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * q]
+  return '#' + rgb.map((v) => Math.round(Math.min(1, Math.max(0, toGamma(v))) * 255).toString(16).padStart(2, '0')).join('').toUpperCase()
+}
+/** CSS color-mix(in oklch, a p, b), p from 0 to 1. */
+export function mixOklch(a, p, b) {
+  const x = oklch(a), y = oklch(b)
+  let [h1, h2] = [x[2], y[2]]
+  if (Number.isNaN(h1)) h1 = h2
+  if (Number.isNaN(h2)) h2 = h1
+  let H = NaN
+  if (!Number.isNaN(h1)) { if (h2 - h1 > 180) h1 += 360; else if (h2 - h1 < -180) h2 += 360; H = (h1 * p + h2 * (1 - p)) % 360 }
+  return fromOklch([x[0] * p + y[0] * (1 - p), x[1] * p + y[1] * (1 - p), H])
+}
+/** The calm tokens of a theme (`contrast` 0 or 1): the steps, and the shadcn names the Studio uses mapped onto them. */
+export function calmTokens(mode, contrast = 0) {
+  const inp = STUDIO_CALM[mode]
+  const t = { 'surface-0': inp.base, 'text-1': inp.ink }
+  for (const [k, [from, pct, high, into]] of Object.entries(CALM_STEPS)) {
+    const dark1 = mode === 'dark' && k === 'surface-1'
+    t[k] = mixOklch(inp[from], ((dark1 ? CALM_DARK_SURFACE_1 : pct) + high * contrast) / 100, dark1 ? inp.sidebarBase : inp[into])
+  }
+  return { ...t, background: t['surface-0'], card: t['surface-0'], popover: t['surface-0'], foreground: t['text-1'], muted: t['surface-2'], secondary: t['surface-2'],
+    'muted-foreground': t['text-2'], border: t['line-1'], input: t['line-2'], accent: t['accent-tint'], 'accent-foreground': t['accent-text'], sidebar: t['surface-1'] }
+}
+/** The calm pairs: text 4.5 on every surface it sits on; the input edge 3 at high contrast (standard keeps Classic's). */
+export const CALM_PAIRS = [
+  ['text-1', 'surface-0', 4.5], ['text-1', 'surface-1', 4.5], ['text-1', 'surface-2', 4.5], ['text-1', 'surface-3', 4.5],
+  ['text-2', 'surface-0', 4.5], ['text-2', 'surface-1', 4.5], ['text-2', 'surface-2', 4.5], ['text-3', 'surface-0', 4.5], ['text-3', 'surface-1', 4.5],
+  ['accent-text', 'accent-tint', 4.5], ['accent-text', 'surface-0', 4.5], ['accent-text', 'surface-1', 4.5],
+]
+export const CALM_HIGH_PAIRS = [...CALM_PAIRS, ['line-2', 'surface-0', 3], ['line-2', 'surface-1', 3]]
+export const calmAudit = (mode, level) => { const t = calmTokens(mode, level); return (level ? CALM_HIGH_PAIRS : CALM_PAIRS).map(([a, b, min]) => { const r = contrast(t[a], t[b]); return { pair: `${a} on ${b}`, fg: t[a], bg: t[b], ratio: n(r), min, pass: r >= min } }) }
+
 /** WCAG 2.2: 4.5 for text, 3 for UI components and large text. */
 export const PAIRS = [
   ['foreground', 'background', 4.5], ['foreground', 'card', 4.5], ['muted-foreground', 'background', 4.5], ['muted-foreground', 'muted', 4.5],
@@ -251,6 +323,12 @@ export function tokens() {
     ansi: { note: 'ansi16 is the SGR foreground code; 256 when COLORTERM is not truecolor; truecolor when it is; NO_COLOR, TERM=dumb and non-TTY output turn colour off.', roles },
     terminal: { note: 'The mark in half blocks (terminalMark in brand/build.mjs), one colour: the brand role.', mark: terminalMark() },
     contrast: { light: audit(STUDIO.light), dark: audit(STUDIO.dark) },
+    calm: {
+      note: 'TES-779: the calm Studio (html[data-calm]). Three inputs per theme; every step mixed from them in OKLCH (CALM_STEPS), at standard and high contrast.',
+      inputs: STUDIO_CALM, steps: CALM_STEPS,
+      light: calmTokens('light', 0), dark: calmTokens('dark', 0), lightHigh: calmTokens('light', 1), darkHigh: calmTokens('dark', 1),
+      contrast: { light: calmAudit('light', 0), dark: calmAudit('dark', 0), lightHigh: calmAudit('light', 1), darkHigh: calmAudit('dark', 1) },
+    },
   }
 }
 
@@ -288,7 +366,8 @@ if (process.argv[1] === import.meta.filename) {
   await put(resolve(BRAND, 'favicon.ico'), ico(fav))
   await put(resolve(BRAND, 'og-image.png'), await sharp(Buffer.from(files['og-image.svg']), { density: 144 }).resize(1200, 630).png({ compressionLevel: 9 }).toBuffer())
 
-  const failures = ['light', 'dark'].flatMap((m) => t.contrast[m].filter((r) => !r.pass).map((r) => `${m}: ${r.pair} ${r.ratio} < ${r.min}`))
+  const failures = [...['light', 'dark'].flatMap((m) => t.contrast[m].filter((r) => !r.pass).map((r) => `${m}: ${r.pair} ${r.ratio} < ${r.min}`)),
+    ...Object.entries(t.calm.contrast).flatMap(([m, rows]) => rows.filter((r) => !r.pass).map((r) => `calm ${m}: ${r.pair} ${r.ratio} < ${r.min}`))]
   for (const f of failures) console.warn(`contrast ${f}`)
   console.log(`brand: wrote ${Object.keys(files).length} SVGs, ${out.length} raster files, tokens.json and the Studio geometry; ${failures.length} contrast failures`)
   if (failures.length) process.exitCode = 1
