@@ -41,6 +41,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { EmptyState, ErrorState } from '@/components/app/common'
 import { LineDiff } from '@/components/app/LineDiff'
 import { confirmDialog } from '@/components/app/confirm'
+import { SavedFromChat } from '@/components/ai/SavedFromChat'
 import { cn } from '@/lib/utils'
 import { ACTIVATION_ICON, ActivationBadge, LevelBadge, MultiPicker, StateBadge, type PickOption } from './parts'
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -282,6 +283,8 @@ function Editor({ scope, target, viewOnly, project, related, levelOfScope, onDir
     <>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6" data-testid="instruction-editor">
         {pending && prev && <ProposalBanner i={prev} />}
+        {/* TES-770: saved with "Remember" in an assistant chat: when, and a link to the chat (read-only for an admin). */}
+        {!pending && prev && <SavedFromChat i={prev} className="mb-4" audit={(t) => scope.kind === 'instance' ? `/instance/ai/calls/${encodeURIComponent(t)}` : scope.kind === 'project' ? `/p/${encodeURIComponent(scope.pid)}/${encodeURIComponent(project?.dataset || 'production')}/settings/ai/calls/${encodeURIComponent(t)}` : null} />}
         <fieldset disabled={ro} className="grid gap-6">
           {creating && levelOfScope === 'project' && project && (
             <Field label="Applies to" htmlFor={id('where')} hint="The project's instructions reach every dataset and agent; a dataset's or an agent's only that one.">
