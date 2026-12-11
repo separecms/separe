@@ -4,6 +4,20 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.151.0] - 2026-12-11
+
+### Added
+- The account menu has **My profile**, one click to your name, email and what others see.
+- The Next.js example renders all of the demo again: every field of the event, the product page's variants and rating, the *How did we do?* page and a Legal column in the footer.
+- The example's byline, AI disclosure, social posts, galleries and labels have a cleaner look in light and dark, at every width.
+- The command palette knows the screen: on an open document or selected rows, `⌘K` lists their actions first (Publish, Schedule, Add to release, Copy link, AI actions, Delegate to an agent, the bulk actions), and `→` previews a document.
+- One set of keyboard shortcuts across the Studio: `?` shows them all, `⌘J` opens the assistant, `G` then a letter goes to a screen, and `J`, `K`, `X`, `F` and `/` work in lists.
+
+### Fixed
+- The editor hides a field group (tab) that has no fields in it.
+
+[Detailed notes for 0.151.0](docs/releases/0.151.0.md)
+
 ## [0.150.0] - 2026-12-11
 
 ### Added
