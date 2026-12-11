@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-11
 ---
 
 # Separe documentation
@@ -100,7 +100,7 @@ The same pages are in three more places:
 | [Careers and job postings](guides/careers.md) | A `jobPosting` type, the application form, `JobPosting` JSON-LD from the SEO plugin's preset, closed postings offline, an hourly import from an ATS job board. |
 | [Content review dates](guides/content-review.md) | Owners and review dates on pages, views of what is due (`@today`, `@me`), GROQ for overdue pages, a task for the owner on the review day. |
 | [AI disclosure and human review](guides/ai-disclosure.md) | The `_ai` stamp on AI-written documents, `ai.requireHumanReview` on every publish path, the Studio's AI badge, `separe/ai-disclosure` and `digitalSourceType` (EU AI Act Article 50(4)). |
-| [Compliance](guides/compliance.md) | GDPR in forms (consent, retention, erasure) and in the logs, the services you turn on, accessibility (EAA), AI transparency (EU AI Act) today, and what is on the roadmap. |
+| [Compliance](guides/compliance.md) | GDPR in forms (consent, retention, erasure) and in the logs, the services you turn on, accessibility (EAA) and AI transparency (EU AI Act). |
 
 ## Frontends
 
@@ -354,7 +354,6 @@ The same pages are in three more places:
 
 | Page | What it covers |
 |---|---|
-| [Roadmap](roadmap.md) | Where Separe is going: database insights, search, SEO, preview links, website users, the form builder, payments, e-commerce, advanced AI and multi-agent workflows, Separe Cloud. |
 | [Changelog](../CHANGELOG.md) | What changed for you in each release, a few lines per version. |
 | [Releases](releases/README.md) | The detailed notes of every release: routes, MCP tools, error codes, settings and complete migration steps. |
 | [License](getting-started/license.md) | AGPL for the server and the Studio, MIT for the client; commercial websites, hosting for clients, closed-source plugins, your content, the commercial license, forks and the trademark. |

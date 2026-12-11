@@ -18,7 +18,7 @@ const PENDING = new Set([])
 // the Discussion tab and the comments section, TES-623; the forms Inbox is Submissions, TES-653; arranging dashboards,
 // TES-640; the commands migrate and import, TES-654). The release notes and the changelog are history and are never
 // edited, so their links to these stay; anywhere else such a link is broken.
-const REMOVED = new Set(['docs/self-hosting/file-mode.md', 'docs/reference/configuration.md#file-mode-separeconfigjson', 'docs/guides/seo-insights.md#moving-from-1x',
+const REMOVED = new Set(['docs/roadmap.md', 'docs/self-hosting/file-mode.md', 'docs/reference/configuration.md#file-mode-separeconfigjson', 'docs/guides/seo-insights.md#moving-from-1x',
   'docs/guides/comments.md#discussion-tab', 'docs/guides/comments.md#discussion-under-the-content',
   'docs/reference/http-api.md#forms-and-the-inbox', 'docs/guides/automations.md#triage-an-inbox-item',
   'docs/guides/dashboards.md#arrange-your-dashboard', 'docs/reference/cli.md#migrate', 'docs/reference/cli.md#import'])
