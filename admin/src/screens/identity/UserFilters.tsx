@@ -1,5 +1,5 @@
 // TES-505: Server admin › Users filters by project and organization (searchable multi-selects whose ids live in the URL) and
-// the Organizations cell (the count; its popover names the organizations with the person's role).
+// the Organizations cell (the count; its popover names the organizations with the person's role). TES-791: the Role cell.
 import { useState } from 'react'
 import { Building2, Check, ChevronsUpDown } from 'lucide-react'
 import type { UserRow } from '@/lib/identity'
@@ -7,6 +7,8 @@ import { ORG_ROLE_INFO } from '@/lib/organizations'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { roleTitle } from '@/components/identity/roles'
 import { cn } from '@/lib/utils'
 
 export interface FilterOption { id: string; name: string; hint?: string }
@@ -102,5 +104,43 @@ export function OrganizationsCell({ user }: { user: UserRow }) {
         </ul>
       </PopoverContent>
     </Popover>
+  )
+}
+
+const projects = (n: number) => `${n} ${n === 1 ? 'project' : 'projects'}`
+
+/**
+ * TES-791: what the person may do, in words: every role they hold, highest first ("Server admin", "Administrator of
+ * Acme", "Owner of 2 projects", "Editor of 1 project"). The cell shows the highest; the tooltip lists them all. Plain
+ * organization membership is the Organizations column's; it counts here only when it is all the person has.
+ */
+export function rolesOf(user: UserRow): string[] {
+  const out: string[] = []
+  if (user.isInstanceAdmin) out.push('Server admin')
+  for (const o of user.organizations ?? []) if (o.role === 'administrator') out.push(`Administrator of ${o.name}`)
+  for (const r of user.projectRoles ?? []) out.push(`${roleTitle(r.role)} of ${projects(r.count)}`)
+  for (const o of user.organizations ?? []) if (o.role === 'developer') out.push(`Developer of ${o.name}`)
+  if (!out.length) for (const o of user.organizations ?? []) out.push(`${ORG_ROLE_INFO[o.role]?.title ?? roleTitle(o.role)} of ${o.name}`)
+  return out
+}
+
+export function RoleCell({ user }: { user: UserRow }) {
+  const roles = rolesOf(user)
+  if (!roles.length) return <span className="text-muted-foreground" data-testid="user-role">No role</span>
+  const top = user.isInstanceAdmin ? 'Server admin'
+    : user.organizations?.find((o) => o.role === 'administrator') ? 'Organization administrator'
+    : user.projectRoles?.length ? roleTitle(user.projectRoles[0].role)
+    : user.organizations?.some((o) => o.role === 'developer') ? 'Organization developer' : 'Organization member'
+  const more = roles.length - 1
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} data-no-row-click data-testid="user-role" aria-label={`Roles: ${roles.join('; ')}`}
+          className="-mx-1 inline-flex max-w-full items-center gap-1 truncate rounded px-1 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+          <span className="truncate">{top}</span>{more > 0 && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">+{more}</span>}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" className="max-w-72"><ul className="space-y-0.5">{roles.map((r) => <li key={r}>{r}</li>)}</ul></TooltipContent>
+    </Tooltip>
   )
 }

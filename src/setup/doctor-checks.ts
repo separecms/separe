@@ -97,6 +97,12 @@ export function commandsOf(hint: string): string[] {
 const projectIds = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 const p = (id: string) => `/p/${encodeURIComponent(id)}`
 
+/**
+ * TES-791: where the backups of `count` projects are fixed: one project's own Settings › Data › Backups, or Server
+ * admin › Backups › Projects for several. The check's hint names the same screen as its button.
+ */
+export const backupsScreenLabel = (count: number) => (count === 1 ? 'Settings › Data › Backups' : 'Server admin › Backups › Projects')
+
 /** The Studio screens that fix a result that warns or fails, from its id and details. */
 function screensOf(c: CheckResult): Pick<CheckResult, 'screen' | 'links' | 'call'> {
   const d = c.details ?? {}
@@ -104,8 +110,8 @@ function screensOf(c: CheckResult): Pick<CheckResult, 'screen' | 'links' | 'call
     case 'backups': {
       const ids = projectIds(d.projects)
       const names = (d.names && typeof d.names === 'object' ? d.names : {}) as Record<string, string>
-      return ids.length === 1 ? { screen: { label: 'Settings › Data › Backups', path: `${p(ids[0])}/settings/data/backups` } }
-        : { screen: { label: 'Server admin › Backups › Projects', path: '/instance/backups/projects' }, links: ids.slice(0, 12).map((id) => ({ label: names[id] ?? id, path: `${p(id)}/settings/data/backups` })) }
+      return ids.length === 1 ? { screen: { label: backupsScreenLabel(1), path: `${p(ids[0])}/settings/data/backups` } }
+        : { screen: { label: backupsScreenLabel(ids.length), path: '/instance/backups/projects' }, links: ids.slice(0, 12).map((id) => ({ label: names[id] ?? id, path: `${p(id)}/settings/data/backups` })) }
     }
     case 'server_backups': return { screen: /schedule|media|copy/i.test(c.message) ? { label: 'Server admin › Backups › Settings', path: '/instance/backups/settings' } : { label: 'Server admin › Backups', path: '/instance/backups/server' } }
     case 'version': return { screen: { label: 'Server admin › Updates', path: '/instance/updates' } }

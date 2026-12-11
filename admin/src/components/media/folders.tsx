@@ -18,7 +18,6 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
-import { ErrorState } from '@/components/app/common'
 import { ROOT_FOLDER, mediaApi, useFolders, useInvalidateMedia, type AssetFolder, type FolderList } from './api'
 
 // ---------------------------------------------------------------- drag and drop
@@ -91,7 +90,7 @@ export function useMoveAssets() {
 // ---------------------------------------------------------------- the tree
 interface Row { value: string; folder?: AssetFolder; depth: number; label: string; count?: number; hasChildren: boolean }
 
-export function FolderTree({ value, onSelect, canWrite, actions, onNavigated, className, heading = true }: {
+export function FolderTree({ value, onSelect, canWrite, actions, onNavigated, className, heading = true, retry = true }: {
   /** The open folder ('' all files, ROOT_FOLDER the top level); null: none is highlighted (another view is open). */
   value: string | null
   onSelect: (folder: string) => void
@@ -102,6 +101,11 @@ export function FolderTree({ value, onSelect, canWrite, actions, onNavigated, cl
   className?: string
   /** TES-701: false in Media's pane, whose header has the title and New folder. */
   heading?: boolean
+  /**
+   * TES-791: offer Try again when the folders cannot load. False while the screen shows its own error for the same
+   * failure (one error box, not two); the screen's Try again reloads the folders too.
+   */
+  retry?: boolean
 }) {
   const { index, isLoading, error, refetch, data } = useFolderIndex()
   const move = useMoveAssets()
@@ -158,7 +162,13 @@ export function FolderTree({ value, onSelect, canWrite, actions, onNavigated, cl
     onDrop: (e: DragEvent) => { if (!isAssetDrag(e)) return; e.preventDefault(); setOver(null); void move(dropped(e), r.value, index) },
   })
 
-  if (error) return <ErrorState error={error} onRetry={() => refetch()} className="py-6" />
+  // TES-791: a quiet line, not a second error box beside the screen's own.
+  if (error) return (
+    <div className={cn('space-y-1 px-2 py-3 text-xs text-muted-foreground', className)} role="status" data-testid="folder-tree-error">
+      <p>Folders could not load.</p>
+      {retry && <Button size="xs" variant="ghost" className="-ml-2" onClick={() => refetch()} data-testid="folder-tree-retry">Try again</Button>}
+    </div>
+  )
   return (
     <div className={cn('space-y-2', className)} data-testid="folder-tree">
       {heading && (

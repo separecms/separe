@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { CHECKS, DOCTOR_AREAS, DOCTOR_CHECKS, commandsOf, describeCheck, type CheckResult } from '../src/setup/doctor-checks.ts'
+import { CHECKS, DOCTOR_AREAS, DOCTOR_CHECKS, backupsScreenLabel, commandsOf, describeCheck, type CheckResult } from '../src/setup/doctor-checks.ts'
 import { runDoctor } from '../src/setup/doctor.ts'
 import { markdownHeadings } from '../src/lib/markdown.ts'
 import { upgradeHint } from '../src/updates/install.ts'
@@ -41,7 +41,8 @@ test('TES-775: the version check names the host command of an install by the scr
   // Without the host command: the script's curl line (with the folder) and docker compose exec.
   const fallback = upgradeHint({ method: 'docker', dir: '/srv/separe', installer: true }, '0.31.0', notes, cfg)
   assert.deepEqual(commandsOf(fallback), ['curl -fsSL https://separe.dev/install.sh | sudo bash -s -- --version v0.31.0 --dir /srv/separe', 'cd /srv/separe && sudo docker compose exec separe separe-server doctor'])
-  assert.equal(upgradeHint({ method: 'npm', dir: '/opt/separe' }, '0.31.0', notes, cfg), `npx separe-server upgrade --dry-run, then npx separe-server upgrade (notes: ${notes})`)
+  assert.equal(upgradeHint({ method: 'npm', dir: '/opt/separe' }, '0.31.0', notes, cfg), `\`npx separe-server upgrade --dry-run\`, then \`npx separe-server upgrade\` (notes: ${notes})`)
+  assert.deepEqual(commandsOf(upgradeHint({ method: 'npm', dir: '/opt/separe' }, '0.31.0', notes, cfg)), ['npx separe-server upgrade --dry-run', 'npx separe-server upgrade'], 'TES-791: each step is a command to copy')
 })
 
 test('a problem says why it matters and links the screen that fixes it; a pass does not', () => {
@@ -54,6 +55,9 @@ test('a problem says why it matters and links the screen that fixes it; a pass d
   assert.deepEqual(d.links, [{ label: 'A', path: '/p/p1/settings/data/backups' }, { label: 'B', path: '/p/p2/settings/data/backups' }])
   assert.deepEqual(d.commands, ['separe backup schedule add --project <id>'])
   assert.equal(describeCheck({ ...warn, details: { projects: ['p1'] } }).screen?.path, '/p/p1/settings/data/backups')
+  // TES-791: the hint and the button name the same screen.
+  assert.equal(backupsScreenLabel(1), describeCheck({ ...warn, details: { projects: ['p1'] } }).screen?.label)
+  assert.equal(backupsScreenLabel(2), d.screen?.label)
   const ok = describeCheck({ id: 'backups', title: 'Backups', status: 'ok', message: 'Every project has a snapshot schedule (2)' })
   assert.equal(ok.area, 'backups')
   assert.equal(ok.why, undefined)

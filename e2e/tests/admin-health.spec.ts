@@ -58,19 +58,27 @@ test('a failing check comes first, with why it matters, the fix, its screen, the
     call: { label: 'Retry now', method: 'POST', path: '/v1/instance/file-moves/retry' }, commands: ['separe doctor --only media'],
   }
   const backups = {
-    id: 'backups', title: 'Backups', area: 'backups', status: 'warn', message: 'No snapshot schedule for "Demo site"',
-    hint: 'Add one in Settings › Data › Backups, or `separe backup schedule add --project <id> --name nightly --cron "0 3 * * *" --target <target>` (docs/self-hosting/backups-and-migration.md)',
+    id: 'backups', title: 'Backups', area: 'backups', status: 'warn', message: 'No snapshot schedule for "Demo site", "Shop"',
+    hint: 'Add one per project in Server admin › Backups › Projects, or `separe backup schedule add --project <id> --name nightly --cron "0 3 * * *" --target <target>` (docs/self-hosting/backups-and-migration.md)',
     why: 'Snapshot schedules keep recent copies of each project\'s content to restore from.', docs: 'docs/self-hosting/backups-and-migration.md',
     screen: { label: 'Server admin › Backups › Projects', path: '/instance/backups/projects' },
     commands: ['separe backup schedule add --project <id> --name nightly --cron "0 3 * * *" --target <target>'],
+  }
+  // TES-791: an upgrade is a chain of commands; the page shows it as numbered steps to copy.
+  const steps = ['cd /srv/separe', 'git fetch --tags && git checkout v0.152.0', 'npm ci', 'sudo systemctl restart separe']
+  const version = {
+    id: 'version', title: 'Version', area: 'version', status: 'warn', message: 'Separe 0.152.0 is available (security fixes)',
+    hint: `${steps.map((x) => `\`${x}\``).join(', then ')} (notes: https://separe.dev/changelog)`,
+    why: 'New releases bring fixes; install security fixes soon.', docs: 'docs/self-hosting/deployment.md#upgrading',
+    screen: { label: 'Server admin › Updates', path: '/instance/updates' }, commands: steps,
   }
   let fixed = false, posted = 0
   await page.route('**/v1/instance/doctor*', async (route) => {
     const res = await route.fetch()
     const report = await res.json()
-    const others = report.checks.filter((c: { id: string; status: string }) => c.id !== 'file_moves' && c.id !== 'backups' && c.status !== 'warn' && c.status !== 'fail')
-    report.checks = [...others, ...(fixed ? [{ ...failing, status: 'ok', message: 'No files are waiting to follow their document\'s visibility', why: undefined, call: undefined }] : [failing]), backups]
-    report.summary = { ok: others.filter((c: { status: string }) => c.status === 'ok').length + (fixed ? 1 : 0), warn: 1, fail: fixed ? 0 : 1, skip: others.filter((c: { status: string }) => c.status === 'skip').length }
+    const others = report.checks.filter((c: { id: string; status: string }) => !['file_moves', 'backups', 'version'].includes(c.id) && c.status !== 'warn' && c.status !== 'fail')
+    report.checks = [...others, ...(fixed ? [{ ...failing, status: 'ok', message: 'No files are waiting to follow their document\'s visibility', why: undefined, call: undefined }] : [failing]), backups, version]
+    report.summary = { ok: others.filter((c: { status: string }) => c.status === 'ok').length + (fixed ? 1 : 0), warn: 2, fail: fixed ? 0 : 1, skip: others.filter((c: { status: string }) => c.status === 'skip').length }
     report.ok = fixed
     await route.fulfill({ response: res, json: report })
   })
@@ -102,6 +110,16 @@ test('a failing check comes first, with why it matters, the fix, its screen, the
   await b.getByTestId('health-commands-toggle').click()
   await expect(b.getByTestId('health-command')).toContainText('--cron "0 3 * * *"')
   await expect(b.getByRole('button', { name: 'Copy command' })).toBeVisible()
+  await expect(b.getByTestId('health-what-to-do')).toContainText('Server admin › Backups › Projects') // the same screen as its button
+
+  // TES-791: the upgrade reads as a short sentence; the commands are numbered steps, each with its copy button.
+  const v = attention.locator('[data-check="version"]')
+  await expect(v.getByTestId('health-what-to-do')).toHaveText('What to do: open Server admin › Updates, or run these 4 steps on the server (notes: https://separe.dev/changelog).')
+  await expect(v.getByTestId('health-open')).toHaveAttribute('href', /\/instance\/updates$/)
+  await expect(v.getByTestId('health-steps')).toBeHidden()
+  await v.getByTestId('health-commands-toggle').click()
+  await expect(v.getByTestId('health-steps').getByTestId('health-command')).toHaveText(steps)
+  await expect(v.getByTestId('health-steps').getByRole('button', { name: 'Copy command' })).toHaveCount(4)
   expect(await overflowX(page)).toBeLessThanOrEqual(1)
 
   // The call, by keyboard: the server's message, then the checks run again.

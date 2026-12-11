@@ -257,6 +257,15 @@ test('user list: filter by project and organization, organization count and name
   assert.deepEqual(row('erin').organizations.map((x: any) => x.name), [alpha.name, 'Beta'].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase())))
   assert.equal(row('finn').organizationCount, 0)
   assert.deepEqual(row('finn').organizations, [])
+  // TES-791: and its project roles, highest first, for the Role column.
+  assert.deepEqual(row('dave').projectRoles, [{ role: 'editor', count: 1 }])
+  assert.deepEqual(row('erin').projectRoles, [{ role: 'viewer', count: 1 }])
+  assert.deepEqual(row('finn').projectRoles, [])
+  const third = await owner.call('POST', '/v1/projects', { name: 'Alpha docs', organizationId: alpha.id }) // the same organization: the counts below stay
+  assert.equal(third.status, 201, JSON.stringify(third.json))
+  assert.equal((await owner.call('POST', `/v1/projects/${third.json.project.id}/members`, { email: 'dave@filter.test', role: 'developer' })).status, 201)
+  assert.deepEqual((await list('')).users.find((u: any) => u.email === 'dave@filter.test').projectRoles, [{ role: 'developer', count: 1 }, { role: 'editor', count: 1 }])
+  assert.equal((await owner.call('DELETE', `/v1/projects/${third.json.project.id}/members/${ids.dave}`)).status, 200)
   // Sortable by the number of organizations.
   const byOrgs = await owner.call('GET', '/v1/instance/users?q=filter.test&sort=organizations&order=desc&page=1')
   assert.equal(byOrgs.status, 200, JSON.stringify(byOrgs.json))

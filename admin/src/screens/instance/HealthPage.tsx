@@ -60,6 +60,36 @@ function CommandRow({ command }: { command: string }) {
   )
 }
 
+/**
+ * TES-791: a hint that is a chain of shell commands ("`cd /srv/separe`, then `git fetch --tags`, then …", with an
+ * optional "(notes: …)" at the end) as numbered steps, so a person reads and copies one command at a time. Null when the
+ * hint is prose with commands in it.
+ */
+function stepsOf(hint: string | undefined, commands: string[]): { steps: string[]; note: string } | null {
+  if (!hint || commands.length < 2) return null
+  let text = hint.trim()
+  let note = ''
+  const tail = /\s*\(([^()`]*)\)\s*$/.exec(text)
+  if (tail) { note = tail[1].trim(); text = text.slice(0, tail.index) }
+  const parts = text.split(/,\s+then\s+/)
+  if (parts.length < 2) return null
+  const steps = parts.map((x) => /^`([^`]+)`$/.exec(x.trim())?.[1])
+  return steps.every((x): x is string => !!x && commands.includes(x)) ? { steps, note } : null
+}
+
+function CommandSteps({ steps }: { steps: string[] }) {
+  return (
+    <ol className="space-y-2" data-testid="health-steps">
+      {steps.map((x, i) => (
+        <li key={`${i}-${x}`} className="flex items-start gap-2">
+          <span className="w-4 shrink-0 pt-2 text-right text-xs text-muted-foreground tabular-nums" aria-hidden>{i + 1}.</span>
+          <div className="min-w-0 flex-1"><CommandRow command={x} /></div>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 // ------------------------------------------------------------------------------------------------ needs attention
 
 function AttentionItem({ c, areaTitle, call }: { c: HealthCheck; areaTitle: string; call: { run: (c: HealthCheck) => void; pending: string | null } }) {
@@ -67,6 +97,7 @@ function AttentionItem({ c, areaTitle, call }: { c: HealthCheck; areaTitle: stri
   const AreaIcon = areaIcon(c.area ?? '')
   const commands = c.commands ?? []
   const whole = !!c.hint && commands.length === 1 && commands[0] === c.hint // the whole hint is one command
+  const chain = stepsOf(c.hint, commands) // TES-791: a chain of commands reads as numbered steps
   const titleId = `health-${c.id}-title`
   return (
     <li className={cn('overflow-hidden rounded-xl border bg-card', c.status === 'fail' && 'border-destructive/40')} data-check={c.id} data-status={c.status} aria-labelledby={titleId}>
@@ -84,8 +115,11 @@ function AttentionItem({ c, areaTitle, call }: { c: HealthCheck; areaTitle: stri
       </div>
       {(c.hint || c.screen || c.call || c.docs || !!c.links?.length) && (
         <div className="space-y-3 border-t bg-muted/30 px-4 py-3 sm:pr-5 sm:pl-[4.25rem]" data-testid="health-fix">
-          {c.hint && <p className="text-sm break-words [overflow-wrap:anywhere]"><span className="font-medium">What to do: </span>{whole ? 'run this on the server.' : <HintText text={c.hint} commands={commands} />}</p>}
+          {c.hint && <p className="text-sm break-words [overflow-wrap:anywhere]" data-testid="health-what-to-do"><span className="font-medium">What to do: </span>{whole ? 'run this on the server.'
+            : chain ? <>{c.screen ? `open ${c.screen.label}, or run these ${chain.steps.length} steps on the server` : `run these ${chain.steps.length} steps on the server`}{chain.note && <> (<HintText text={chain.note} />)</>}.</>
+            : <HintText text={c.hint} commands={commands} />}</p>}
           {whole && <CommandRow command={commands[0]} />}
+          {chain && !c.screen && <CommandSteps steps={chain.steps} />}
           {(c.screen || c.call || c.docs) && (
             <div className="flex flex-wrap items-center gap-2">
               {c.call && <Button size="sm" onClick={() => call.run(c)} disabled={call.pending === c.id} data-testid="health-call"><RefreshCw className={cn(call.pending === c.id && 'animate-spin')} />{c.call.label}</Button>}
@@ -100,13 +134,13 @@ function AttentionItem({ c, areaTitle, call }: { c: HealthCheck; areaTitle: stri
               ))}
             </ul>
           )}
-          {!whole && commands.some((x) => x.length > LONG) && (
+          {!whole && (chain ? !!c.screen : commands.some((x) => x.length > LONG)) && (
             <Collapsible>
               <CollapsibleTrigger className="group -ml-1 inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50" data-testid="health-commands-toggle">
                 <ChevronRight className="size-3.5 transition-transform group-data-[state=open]:rotate-90" aria-hidden /><Terminal className="size-3.5" aria-hidden />
                 {c.screen ? 'Or on the command line' : 'On the command line'}
               </CollapsibleTrigger>
-              <CollapsibleContent className="space-y-2 pt-2">{commands.map((x) => <CommandRow key={x} command={x} />)}</CollapsibleContent>
+              <CollapsibleContent className="space-y-2 pt-2">{chain ? <CommandSteps steps={chain.steps} /> : commands.map((x) => <CommandRow key={x} command={x} />)}</CollapsibleContent>
             </Collapsible>
           )}
         </div>
