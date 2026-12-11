@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Mutations and actions
@@ -174,7 +174,8 @@ A release with two documents, published later:
 
 - Fields: `releaseId`, `patch: { set: { metadata: { … } } }`.
 - `set` may also use `"metadata.title"` style keys.
-- A scheduled release only takes `title` and `description` (`409 release_locked`).
+- `metadata.summary`: the release's [summary](../guides/releases.md#release-summary). Text, `{ text, draftedAt?, model?, unreadable? }` (a draft from `POST …/summary/draft`), or `null` to remove it. At most 8,000 characters (`422 summary_too_long`).
+- A scheduled release only takes `title`, `description` and `summary` (`409 release_locked`).
 
 **`sanity.action.release.publish`** publishes every version in one transaction. Permission: `content:publish`.
 

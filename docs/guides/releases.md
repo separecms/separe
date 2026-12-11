@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Releases and scheduled publishing
@@ -12,6 +12,7 @@ To publish one document at a later time, you do not need a release: read [Schedu
 
 - [Concepts](#concepts)
 - [In the Studio](#in-the-studio)
+- [Release summary](#release-summary)
 - [Working with releases over HTTP](#working-with-releases-over-http)
 - [Previewing a release: release perspectives](#previewing-a-release-release-perspectives)
 - [Publishing](#publishing)
@@ -76,6 +77,41 @@ What each screen does:
 - **Schedule dialog**: pick a date, a time and a time zone. The zone defaults to your browser's. The time is stored in UTC, and the zone is kept for display. Scheduled releases are locked: unschedule a release to edit it again.
 - **Scheduling one document**: **Schedule…** in the editor's publish menu publishes the draft or unpublishes the document at a time. A chip in the editor footer shows the pending schedule and cancels it.
 - **Document lists** show a small badge on documents that are in an open release or have a pending schedule.
+
+## Release summary
+
+A release can carry a short summary: what it adds, changes and removes. Reviewers read it on the release's page, and agents read it with `get_release`.
+
+1. Open the release.
+2. Under **Summary**, choose **Write summary**. The project's AI model drafts it from the release's versions: the documents it adds, changes and takes offline, with the notable field changes.
+3. Edit the text, then choose **Save summary**.
+
+Or choose **Write it yourself** to type it without AI. **Edit** changes a saved summary, **Write again with AI** drafts a new one, and **Remove** deletes it.
+
+- The draft reads the versions with your access. Versions you cannot read are counted, never named, and the text ends with a sentence that says how many.
+- Nothing is stored until you save. Saving needs `content:write`, and works on active and scheduled releases. Published and archived releases show their summary read-only.
+- **Write summary** needs AI in the project: the `ai` module, a model, AI use for your role, and the actions agent on ([Governance](ai.md)). Each draft is one model call on the project's budget.
+- The summary is at most 8,000 characters (`422 summary_too_long`). A release without documents has nothing to summarize (`422 release_empty`).
+
+Over HTTP, draft it:
+
+```http
+POST /p/<project>/v1/releases/<dataset>/<release>/summary/draft
+```
+
+The answer is `{ draft: { releaseId, text, unreadable, documents, moreDocuments, model, draftedAt } }`. Store the edited text with the release edit action:
+
+```json
+{
+  "actions": [{
+    "actionType": "sanity.action.release.edit",
+    "releaseId": "<release>",
+    "patch": { "set": { "metadata": { "summary": { "text": "…", "draftedAt": "…", "model": "…", "unreadable": 0 } } } }
+  }]
+}
+```
+
+`summary` may also be plain text, or `null` to remove it. The release then has `summary: { text, unreadable, draftedAt, draftedBy, model, updatedAt, updatedBy }`.
 
 ## Working with releases over HTTP
 
@@ -420,7 +456,8 @@ A typical agent flow:
 2. `add_to_release` with every document.
 3. `query` with the release perspective, to check what the site will look like.
 4. `validate_release`.
-5. Ask a person to publish. When the agent may publish, it calls `run_document_actions` with `sanity.action.release.publish` (`dryRun: true` first).
+5. Optionally `draft_release_summary`, then store the edited text with `run_document_actions` (`sanity.action.release.edit`, `metadata.summary`). See [Release summary](#release-summary).
+6. Ask a person to publish. When the agent may publish, it calls `run_document_actions` with `sanity.action.release.publish` (`dryRun: true` first).
 
 The `query` tool accepts `perspective: "release:<id>"` or `"<id>,drafts"`.
 

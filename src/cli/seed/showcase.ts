@@ -105,6 +105,8 @@ export async function seedShowcase(app: App, { ctx, owner, agentToken, assets, i
   const journal = app.store.load(ctx.ds).get('home-blog') as unknown as { sections: Record<string, unknown>[] }
   rel.putVersion(ctx, winter.id, 'home-blog', { patch: { set: { sections: journal.sections.map((s, i) => (i === 0 ? { ...s, heading: { en: 'The Separe Journal: winter edition' } } : s)) } } })
   rel.putVersion(ctx, winter.id, 'hello-world', { patch: { set: { excerpt: 'Our first post, written in Separe, now with a winter update.' } } })
+  // TES-770: its summary, for reviewers and agents (Write summary drafts one with AI; this one is written by hand).
+  rel.update(ctx, winter.id, { summary: 'Adds the post "Plan your winter content in one afternoon", gives the Journal\'s front page a winter heading, and updates the excerpt of "Hello world". Nothing is taken offline.' })
   rel.schedule(ctx, winter.id, { publishAt: at(14, 8), timezone: 'Europe/Bratislava' })
   // An open release without a date: the Services pages are being rewritten.
   const services = rel.create(ctx, { title: 'Services rewrite', description: 'New copy for the Services pages. Publish when Mira has reviewed it.' })

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 # Error codes: general, content and delivery
@@ -103,7 +103,8 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 409 | `revision_missing` | Revert needs a revision that no longer exists. |
 | 400–504 | automation codes | See [Automation errors](../automations-and-webhooks.md#automation-errors): every code the automation routes and runs return. |
 | 409 | `nothing_to_revert`, `schedule_state` | Revert with nothing to restore; cancelling a schedule that already ran. |
-| 422 | `release_empty` | Publishing a release without documents. |
+| 422 | `release_empty` | Publishing a release without documents, or drafting the summary of one. |
+| 422 | `summary_too_long` | A release summary over 8,000 characters (`sanity.action.release.edit`, `metadata.summary`). |
 | 422 | `release_invalid` | Scheduling a release that would not publish (`details` lists the documents and errors). |
 | 422 | `publish_at_required`, `publish_at_in_past`, `invalid_date`, `invalid_timezone` | Scheduling without a time, with a past time, a malformed date or an unknown IANA zone. |
 | 422 | `invalid_release_type`, `title_required`, `not_published`, `nothing_to_publish`, `invalid_version` | Bad release input; unpublishing an unpublished document, or starting a version from its published content; scheduling a publish without a draft. |

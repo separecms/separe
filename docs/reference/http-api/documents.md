@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-11
 ---
 
 # HTTP API: documents and publishing
@@ -872,6 +872,7 @@ Document schedules (one document, no release) stay on `/schedules`.
 |---|---|---|---|
 | GET | `/p/:projectId/v1/releases/:dataset` | `content:read` | `{ releases, counts }`, each release with `documentCount` and `perspective`. `?state=active,scheduled` filters. |
 | GET | `/p/:projectId/v1/releases/:dataset/:id` | `content:read` | The release with `documents: [{ id, type, action, rev, status: "new" \| "changed" \| "unpublish", outdated, title, published, hasDraft, previousRev, publishedRev, updatedAt }]`. |
+| POST | `/p/:projectId/v1/releases/:dataset/:id/summary/draft` | `content:read` + `ai:use` | Draft the release's [summary](../../guides/releases.md#release-summary) with the project's AI model. Nothing is stored. |
 | GET | `/p/:projectId/v1/releases/:dataset/:id/validation` | `content:read` | Publish report: `{ valid, documents: [{ id, type, action, valid, errors, warnings }], error? }`. Versions are validated with the other versions applied. |
 | GET | `/p/:projectId/v1/releases/:dataset/:id/documents/:docId` | `content:read` | One version: `{ document, published, draft, diff: [{ path, op, before, after }], validation, action, rev, baseRev }`. |
 | GET | `/p/:projectId/v1/releases/:dataset/documents/:docId` | `content:read` | The releases (any state) holding a version of the document, and its pending or failed schedules (the editor's release picker). |
@@ -881,6 +882,11 @@ Document schedules (one document, no release) stay on `/schedules`.
 | DELETE | `/p/:projectId/v1/schedules/:dataset/:id` | `content:publish` | Cancel a scheduled (or failed) schedule. |
 
 - **GET `/p/:projectId/v1/releases/:dataset`**: one [page](../http-api.md#paged-lists), with `sort` `created` (the default), `title`, `state`, `publishAt` or `publishedAt`. `counts` has the number of releases per state in the whole dataset.
+- **POST `/p/:projectId/v1/releases/:dataset/:id/summary/draft`**: `{ draft: { releaseId, text, unreadable, documents, moreDocuments, model, draftedAt } }`.
+  - It reads the versions with your access. `unreadable` counts the versions you cannot read; their content is never sent, and the text ends with a sentence that says how many.
+  - At most 60 documents go to the model (`moreDocuments` counts the rest), each with up to 10 changed fields.
+  - Store the edited text with `sanity.action.release.edit` (`metadata.summary`).
+  - Refusals: `422 release_empty`, `403 ai_forbidden`, `403 ai_disabled`, `403 ai_agent_disabled` (the actions agent is off), `402 ai_budget_exceeded`, `404 module_disabled` (the `ai` module is off), `502 agent_output_invalid`.
 - **GET `/p/:projectId/v1/schedules/:dataset`**: an unknown `state` is `400 bad_request`.
 - **POST `/p/:projectId/v1/schedules/:dataset`**: `publish` publishes the draft as it is at that time.
   - Types with `options.schedule: false` answer `422 scheduling_disabled` ([Type options](../schema/types.md#type-options)).
@@ -896,7 +902,8 @@ A release:
 ```text
 { id, title, description, releaseType, state: "active" | "scheduled" | "published" | "archived",
   publishAt, timezone, reverts, publishedAt, publishedBy, transactionId, archivedAt, error,
-  perspective, documentCount, createdBy, scheduledBy, createdAt, updatedAt }
+  perspective, documentCount, createdBy, scheduledBy, createdAt, updatedAt,
+  summary: { text, unreadable, draftedAt, draftedBy, model, updatedAt, updatedBy } | null }
 ```
 
 - `error` holds the last failed publish (`{ code, message, at, details? }`) until the release changes.

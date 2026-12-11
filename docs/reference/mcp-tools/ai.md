@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 # MCP: AI tools
@@ -87,8 +87,8 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
 | `upsert_ai_agent` | `admin` | idempotent | `agent?`, `name?`, `slug?`, `description?`, `enabled?`, `role?`, `instructions?`, `tools?`, `scope?`, `autonomy?`, `requireApproval?`, `budget?`, `limits?`, `models?`, `dryRun?` |
 | `delete_ai_agent` (confirm) | `admin` | destructive, idempotent | `agent`, `dryRun?` |
 | `set_ai_agents_paused` | `admin` | idempotent | `scope?` (`project`, `organization`, `instance`), `paused` |
-| `list_ai_runs` | `content:read` (conversations: `admin`) | read-only | `id?`, `agent?`, `status?`, `trigger?`, `kind?`, `thread?`, `parent?`, `tree?`; conversations: `instance?`, `projectId?`, `user?`, `model?`, `from?`, `to?`, `q?`, `page?`, `pageSize?`, `sort?`, `order?` |
-| `start_ai_run` | `content:read` + `ai:use` | write, [task](connecting.md#tasks) support | `agent`, `task`, `input?`, `dataset?`, `budgetUsd?`, `dryRun?` |
+| `list_ai_runs` | `content:read` (conversations: `admin`) | read-only | `id?`, `agent?`, `status?`, `trigger?`, `kind?`, `thread?`, `parent?`, `tree?`, `document?`, `active?`; conversations: `instance?`, `projectId?`, `user?`, `model?`, `from?`, `to?`, `q?`, `page?`, `pageSize?`, `sort?`, `order?` |
+| `start_ai_run` | `content:read` + `ai:use` | write, [task](connecting.md#tasks) support | `agent`, `task`, `input?`, `dataset?`, `budgetUsd?`, `dryRun?`, `documents?` |
 | `cancel_ai_run` | `content:read` | idempotent | `id` |
 | `revert_ai_run` (confirm) | `content:write` | destructive, idempotent | `id`, `published?`, `dryRun?` |
 
@@ -118,7 +118,7 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
   - **`upsert_ai_agent`** without `agent` creates a custom agent; with `agent` it changes one. Always call it with `dryRun: true` first. The fields are those of `POST /v1/projects/:pid/ai/agents` ([HTTP API](../http-api/ai.md#agents-and-ai-actions)). Errors: `invalid_ai_agent`, `ai_agent_slug_taken`, `ai_agent_exceeds_owner`, `ai_autonomy_not_allowed`, `self_modification`.
   - **`delete_ai_agent`**: the agent, its credential and its instructions; its active runs are cancelled.
   - **`set_ai_agents_paused`** (group `admin.agents`): the kill switch of every custom agent in the project, its organization or the server. The assistant and AI actions are not affected.
-  - **`start_ai_run`** (group `ai.runs`): starts a background run and returns at once (status `queued`). With protocol `2025-11-25` it runs as an MCP [task](connecting.md#tasks) when the call has `task`; with `2026-07-28` it answers a task handle when the client declares the Tasks extension. Errors: `ai_forbidden`, `ai_agent_exceeds_starter`, `ai_budget_exceeded` (`details.scope: "agent"`), `ai_run_limit`, `ai_agents_paused`, `ai_agent_disabled`.
+  - **`start_ai_run`** (group `ai.runs`): starts a background run and returns at once (status `queued`). With protocol `2025-11-25` it runs as an MCP [task](connecting.md#tasks) when the call has `task`; with `2026-07-28` it answers a task handle when the client declares the Tasks extension. `documents` hands the run up to 50 documents you can read; its task names them ([Delegate documents](../../guides/custom-agents.md#delegate-documents)). Errors: `ai_forbidden`, `ai_agent_exceeds_starter`, `ai_budget_exceeded` (`details.scope: "agent"`), `ai_run_limit`, `ai_agents_paused`, `ai_agent_disabled`, `document_not_found`, `too_many_documents`.
   - **`cancel_ai_run`**, **`revert_ai_run`** (group `ai.runs`): `revert_ai_run` with `dryRun: true` returns the plan per document (`restore`, `delete`, `conflict`, `needs_confirm`, `skipped`); `published: true` also puts published documents back.
   - Every tool of agents and runs is on the fixed floor for agents' own runs: an agent never manages agents, nor starts, cancels or reverts runs, without a person.
 - **`upsert_ai_agent`** of a built-in agent (group `admin.agents`): `name` (1 to 60 characters), `description` and `enabled`. Other fields of a built-in agent answer `422 ai_agent_setting_unavailable`.
@@ -126,7 +126,7 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
   - The assistant off answers `403 ai_assistant_disabled` in the Studio. Instance admins keep it.
   - The actions agent off makes AI actions, saved AI actions, bulk `runAction` and `ai.saved_action` answer `403 ai_agent_disabled` before any model call.
   - A custom agent off ends its queued and waiting runs and stops a working run before its next step. Turning one on makes you its owner.
-- **`list_ai_runs`** (group `ai.runs`): your own runs, or every run for project admins, newest first (at most 200). Each assistant turn is a run; custom agents run in the background (`kind: "background"`). Each has its status, steps, tool calls, tokens, cost, reserved budget, writes and `prefixVersion`. `thread`: one conversation's runs. `parent`: the runs a run [delegated to](../../guides/custom-agents.md#delegation); `tree`: a top-level run and every run below it.
+- **`list_ai_runs`** (group `ai.runs`): your own runs, or every run for project admins, newest first (at most 200). Each assistant turn is a run; custom agents run in the background (`kind: "background"`). Each has its status, steps, tool calls, tokens, cost, reserved budget, writes and `prefixVersion`. `thread`: one conversation's runs. `parent`: the runs a run [delegated to](../../guides/custom-agents.md#delegation); `tree`: a top-level run and every run below it. `document`: the runs handed that document; `active: true`: only queued, running and waiting runs.
   - `kind: "conversation"` (group `admin.audit`, project admins): the Studio [AI assistant](../../guides/ai-assistant.md)'s conversations instead, an audit list, one [page](../mcp-tools.md#paging) (`sort`: `updated`, the last activity, newest first by default; `created`, `messages`, `tokens` or `cost`): user, title, dataset, message count, tokens, cost, model and last activity. As [`GET …/ai/assistant/conversations?all=1`](../http-api/ai.md#ai-assistant). A conversation is a series of the assistant's runs: `thread: "<conv id>"` lists them.
   - With `instance: true` (instance admins) it covers every project; `projectId` narrows it (`project` is the connection's project argument).
   - Other credentials get `403 forbidden`, even for their own conversations (people read their own in the Studio).
@@ -184,12 +184,14 @@ The tools of [proposed instructions](../../guides/ai-instructions.md#proposed-in
 | `list_ai_actions` | `content:read` | read-only | `type?`, `path?`, `dataset?` |
 | `upsert_ai_action` | `content:write` | idempotent | `id?`, `title`, `prompt`, `type`, `target?`, `path?`, `fields?`, `visibility?`, `icon?`, `dataset?` |
 | `run_ai_action` | `content:write` | open-world | `id`, `documentId`, `locale?`, `input?`, `dryRun?`, `dataset?` |
+| `draft_ai_action` | `content:write` | read-only, open-world | `conversationId?`, `transcript?`, `type?`, `dataset?` |
 | `delete_ai_action` | `content:write` | destructive, idempotent | `id`, `dataset?` |
 
 - **`list_ai_actions`**: the shared actions and your own private ones, with their prompts. `type` and `path` (`""` = the document) narrow it.
 - **`upsert_ai_action`**: without `id` it creates one, with `id` it changes one. `target` is `field` (with `path`), `document` (with optional `fields`) or `arrayItem` (`path` = an array of objects). `visibility: "shared"` needs `content:publish`. The prompt's placeholders include `{{instruction:<slug>}}`, an instruction of the project. `prompt` is a sensitive argument: the audit log keeps its length.
 - **`run_ai_action`**: runs one on a document. `dryRun: true` returns `changes` (before and after) and writes nothing. Without it, the change goes to the draft; an agent token's drafts wait in Tasks. Listed only when the credential may use AI in the project (`ai:use`). `input` is sensitive. The answer has `savedAction: { id, title }`.
 - **`delete_ai_action`**: your own, or a shared one with `content:publish`.
+- **`draft_ai_action`**: drafts a saved action from a conversation with the project's model and saves nothing. `conversationId` (one of your own assistant conversations here) or `transcript` (your conversation as text; sensitive, the audit log keeps its length). Answers `{ draft, notes, tainted, model }`: review it, then `upsert_ai_action` with `draft`. `tainted: true` (always for a transcript) means the text may carry instructions nobody here wrote. Listed when the credential may use AI. See [Save a chat as an action](../../guides/ai-assistant.md#save-a-chat-as-an-action).
 - Errors: `ai_action_placeholder_invalid`, `ai_action_placeholder_denied`, `ai_action_input_required`, `ai_action_unknown_field`, `ai_action_unsupported_field`, `ai_action_wrong_type`, `ai_action_limit`, `ai_excluded`, and AI governance (`ai_forbidden`, `ai_disabled`, `ai_budget_exceeded`). See [Errors](../../guides/ai-instructions.md#errors).
 
 ## The assistant's tools
