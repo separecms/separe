@@ -58,8 +58,11 @@ const calmCss = (selector: string) => {
   assert.ok(start >= 0, `${selector} block in index.css`)
   return css.slice(start, css.indexOf('}', start))
 }
+/** brand/build.mjs has no types: a non-literal specifier keeps the typecheck from asking for a declaration file. */
+const BRAND_BUILD: string = '../brand/build.mjs'
+
 test('brand: the calm inputs and derivations in index.css match brand/build.mjs', async () => {
-  const { STUDIO_CALM, CALM_STEPS, CALM_DARK_SURFACE_1 } = await import('../brand/build.mjs')
+  const { STUDIO_CALM, CALM_STEPS, CALM_DARK_SURFACE_1 } = await import(BRAND_BUILD)
   const light = calmCss('html[data-calm]'), dark = calmCss('html[data-calm].dark')
   for (const [body, inp] of [[light, STUDIO_CALM.light], [dark, STUDIO_CALM.dark]] as const) {
     for (const k of ['base', 'ink', 'accent'] as const) assert.match(body, new RegExp(`--calm-${k}: ${inp[k].toLowerCase()};`), `--calm-${k}`)
@@ -77,7 +80,7 @@ test('brand: the calm inputs and derivations in index.css match brand/build.mjs'
 })
 
 test('brand: the calm tokens, standard and high contrast, pass AA and match tokens.json', async () => {
-  const { calmTokens, calmAudit, mixOklch } = await import('../brand/build.mjs')
+  const { calmTokens, calmAudit, mixOklch } = await import(BRAND_BUILD)
   // The values the proposal measured in the browser (Chromium's color-mix).
   assert.deepEqual(['surface-1', 'surface-2', 'line-2', 'text-2', 'text-3', 'accent-tint', 'accent-text'].map((k) => calmTokens('light', 0)[k]), ['#F8F8F9', '#F2F3F4', '#D8D9DE', '#464A5D', '#616576', '#E9EFFE', '#2734AD'])
   assert.deepEqual(['surface-1', 'surface-2', 'line-2', 'text-2', 'text-3', 'accent-tint', 'accent-text'].map((k) => calmTokens('dark', 0)[k]), ['#100E0F', '#1B1819', '#2C2A2A', '#AAA7A8', '#8E8B8C', '#1C1E24', '#BCCAFC'])
