@@ -3,7 +3,7 @@
 -- projects; no public route resolves them); this row says whose it is and where it belongs. Only its owner reads it,
 -- and it goes with its conversation (deleted, or removed by the AI retention). conversation_id and message_id are NULL
 -- while it waits to be sent (such rows are deleted after a day).
--- Twin: src/store/postgres/migrations/050_assistant_attachments.sql.
+-- Twin: src/store/sqlite/migrations/049_assistant_attachments.sql.
 CREATE TABLE ai_attachments (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
