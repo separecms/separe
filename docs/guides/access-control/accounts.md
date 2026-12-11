@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Accounts and sign-in
@@ -171,6 +171,7 @@ Instance admins open **Server admin › Users**. **Server admin** (the shield) i
 - **Search and filter**: by name or email. Filters: active, disabled, invited, instance admins, and **Project** and **Organization** (searchable, several at once).
   - Several projects match members of any of them; a project and an organization together match members of both.
   - The filters are in the address: share the link to share the filtered list.
+- **Role column**: the highest role the person holds: *Server admin*, *Organization administrator*, their highest project role, *Organization member*, or *No role*. **+2** means two more; hover or focus it for every role, such as *Owner of 2 projects* or *Editor of 1 project*.
 - **Organizations column**: how many organizations each person belongs to. Click the number for the names and roles. It sorts, like **Projects**.
 - **User page**: click a user to open their page at `/admin/instance/users/<user-id>`. **Users** at the top goes back to the list with the same search.
   - The header has the status, two-factor, the last sign-in and the number of projects, **See as this user** and an **Actions** menu.
