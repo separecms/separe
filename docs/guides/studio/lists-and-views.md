@@ -200,6 +200,7 @@ In the [Calm look](../studio.md#appearance-classic-or-calm), Content keeps the s
 
 - **The content root** shows **Recently edited** next to the Structure list: the documents changed last, of every type you can read. A row opens the document. The hint under it names `⌘K` to find any other one.
 - **A type list opens wide**: the type's view across the desk, as **Open full width** does in Classic. Opening a document brings the list back to its pane, next to the editor.
+- **The list's crumb opens it wide again**: with a document open, click the list's crumb in the editor's breadcrumb, such as *Blog posts*. The list keeps its view, search, filters and sort. The pane has no **Open full width** button. `Tab` reaches the crumb, and `⌘K` offers **Open the list full width**.
 - **The Structure folds into the breadcrumb** while a list is open: *Content › Content collections › Blog posts*. Click a crumb to show that pane beside the list. Click it again, or the pane's collapse button, to fold it back.
 - **Strips** show only when the panes do not fit.
 - **Saved-view tabs** have no icons, and their counts are plain numbers.
@@ -209,7 +210,7 @@ In the [Calm look](../studio.md#appearance-classic-or-calm), Content keeps the s
 - **Search**: `/` puts the cursor in it.
 - **Filter**: the language, the visibility, a date and the view's property filters. `F` opens it.
 - **Display**: the sort, then the open view's layout and properties (what **View settings** holds in Classic).
-- **The count**, such as "21 documents".
+- **The count**, such as "21 documents". In the pane it is the number alone, such as "21", and the pane's title has no count.
 - **Copy link to this view** (the link icon).
 - **⋯**: **How to get this list…**, **Select documents…**, **Add view**, the CSV export and import, and **Import…**.
 
@@ -237,7 +238,7 @@ The editor header keeps three to five controls: the language, the AI menu, prese
 
 The **Document panels** menu, in this order:
 
-- **Panels**: **History**, **Referenced by**, **Validation** (*No issues*, or the count), **Release** (the release or *Draft*), the plugin panels such as **SEO insights**, and **Website and sites** (the sites that show the document).
+- **Panels**: **History**, **Referenced by**, **Validation** (*No issues*, or the count), **Release** (the release or *Draft*), the plugin panels such as **SEO insights** (with their own count, where the plugin gives one), and **Website and sites** (the sites that show the document).
 - **Inspect**: the JSON and **How to get** (`⌘⌥I`).
 - **Document**: **Pin to the sidebar**, Duplicate, Save as template…, Share preview…, Export…, the type's automations and plugin actions.
 - The document's visibility, then **Delete**.
