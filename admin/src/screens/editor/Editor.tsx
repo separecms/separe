@@ -167,7 +167,14 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const localizable = useMemo(() => hasLocalizedFields(typeDef, p.schema), [typeDef, p.schema])
   const pickedLocale = p.locales.some((l) => l.id === locale) ? locale : p.defaultLocale
   const setLocale = (l: string) => { setLocaleState(l); storage.set('locale.' + p.pid, l) }
-  const groups = typeDef.groups ?? []
+  // 2026-12-11: a group (tab) with no field in it is not shown, as in Sanity: a schema that declares a group and leaves
+  // every field ungrouped showed an empty tab. Ungrouped fields are on "All fields"; a built-in featured image counts for
+  // the default group, where it is shown.
+  const groups = useMemo(() => {
+    const all = typeDef.groups ?? []
+    const featuredIn = featuredImageField(typeDef) ? (featuredImageField(typeDef)?.group ?? all.find((g) => g.default)?.name ?? all[0]?.name) : undefined
+    return all.filter((g) => g.name === featuredIn || typeDef.fields.some((f) => f.hidden !== true && f.group === g.name))
+  }, [typeDef])
   // 0.54 (TES-443): a Notion-style type opens on its page (the "all" tab, titled Page); its groups stay tabs.
   const pageMode = isDocumentMode(typeDef)
   const [group, setGroup] = useState(() => (pageMode ? 'all' : groups.find((g) => g.default)?.name ?? (groups.length ? groups[0].name : 'all')))
