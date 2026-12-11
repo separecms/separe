@@ -1,7 +1,6 @@
 // TES-788: Peek, the read-only card of a document opened with Space (or a row's hover button, PeekButton) in document
-// lists, Tasks, a release and the calendar. From 640 px wide it floats beside the list and leaves the focus in the
-// list: Space closes it, Esc too, J and K move along the list and the card follows the focused row. On a phone it is a
-// bottom sheet. Its actions (Open, Publish) come from the action registry (lib/actions.ts) and go to the ⌘K palette
+// lists, Tasks, a release and the calendar. It floats beside the list and leaves the focus in the list: Space closes
+// it, Esc too, J and K move along the list and the card follows the focused row (desktop first). Its actions (Open, Publish) come from the action registry (lib/actions.ts) and go to the ⌘K palette
 // too. One host per project (ProjectLayout); a list only marks its rows (lib/peek.ts).
 // TES-787: the host also preloads on intent: a pointer resting on, or the focus reaching, a peekable row (or an
 // element with `data-prefetch`) reads the document, a type's views or a release into the cache after a short delay,
@@ -14,7 +13,7 @@ import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { qk, useDocInfo } from '@/lib/queries'
 import { baseId } from '@/lib/schema'
-import { useMediaQuery, useShortcut } from '@/lib/hooks'
+import { useShortcut } from '@/lib/hooks'
 import { closePeek, openPeek, peekStore, peekTargetOf, togglePeek, type PeekTarget } from '@/lib/peek'
 import { prefetchKey, prefetchOf, spaceAction, type PrefetchSpec } from '@/lib/instant-core'
 import { useScreenActions, type ScreenAction } from '@/lib/actions'
@@ -26,7 +25,6 @@ import { errorReason } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DocumentPeekCard } from './DocumentPeek'
 import { ActionButtons } from './ActionItems'
@@ -65,7 +63,6 @@ function swallowSpaceUp() {
 export function PeekHost() {
   const p = useProject()
   const t = peekStore.use()
-  const wide = useMediaQuery('(min-width: 640px)')
   const { pathname } = useLocation()
   usePrefetchOnIntent()
 
@@ -84,12 +81,12 @@ export function PeekHost() {
     if (a.kind === 'open') openPeek(a.target)
     else closePeek()
   })
-  // Esc closes the floating card (the phone's sheet closes itself); a dialog or menu over it closes first.
+  // Esc closes the card; a dialog or menu over it closes first.
   useShortcut('peek.close', (e) => {
     if (document.querySelector('[role=dialog],[role=alertdialog],[role=menu],[role=listbox]')) return
     e.preventDefault()
     closePeek()
-  }, !!t && wide)
+  }, !!t)
   // J / K move along the list while the card is open; the card follows (the document list leaves them to this).
   const step = (d: 1 | -1) => (e: KeyboardEvent) => {
     const cur = peekStore.get()
@@ -104,8 +101,8 @@ export function PeekHost() {
     const target = peekTargetOf(next)
     if (target && p.canReadType(target.type)) openPeek(target)
   }
-  useShortcut('list.next', step(1), !!t && wide)
-  useShortcut('list.prev', step(-1), !!t && wide)
+  useShortcut('list.next', step(1), !!t)
+  useShortcut('list.prev', step(-1), !!t)
   // The card follows the focus along the list (Tab, arrow keys, a click on another row).
   useEffect(() => {
     if (!t) return
@@ -120,23 +117,12 @@ export function PeekHost() {
   const shown = t && p.canReadType(t.type) ? t : null
   const close = () => { const id = peekStore.get()?.id; closePeek(); if (id) focusRow(rowOf(id)) }
   if (!shown) return null
-  if (!wide) {
-    return (
-      <Sheet open onOpenChange={(o) => { if (!o) closePeek() }}>
-        <SheetContent side="bottom" className="max-h-[85dvh] gap-0 overflow-y-auto rounded-t-xl p-0" data-testid="peek-sheet">
-          <SheetTitle className="sr-only">Peek</SheetTitle>
-          <SheetDescription className="sr-only">A read-only look at the document. Open it to edit.</SheetDescription>
-          <PeekCard t={shown} />
-        </SheetContent>
-      </Sheet>
-    )
-  }
   return (
     <aside role="complementary" aria-label="Peek" data-testid="peek-panel"
       className="fixed top-16 right-3 z-40 flex max-h-[calc(100dvh-5rem)] w-[min(22rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-xl animate-in fade-in-0 slide-in-from-right-2">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b pr-1.5 pl-4 text-xs text-muted-foreground">
         <Eye className="size-3.5" aria-hidden /><span className="font-medium text-foreground">Peek</span>
-        <span className="ml-auto hidden items-center gap-1 lg:flex" aria-hidden><Kbd>Space</Kbd>or<Kbd>Esc</Kbd>closes · <Kbd>J</Kbd><Kbd>K</Kbd>move</span>
+        <span className="ml-auto hidden items-center gap-1 lg:flex" aria-hidden><Kbd>Space</Kbd>or<Kbd>Esc</Kbd>closes,<Kbd>J</Kbd><Kbd>K</Kbd>move</span>
         <Tooltip><TooltipTrigger asChild>
           <Button variant="ghost" size="icon-sm" className="ml-auto lg:ml-0" aria-label="Close the peek" onClick={close} data-testid="peek-close"><X /></Button>
         </TooltipTrigger><TooltipContent>Close (Space, Esc)</TooltipContent></Tooltip>

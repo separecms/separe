@@ -1,8 +1,8 @@
 // TES-788, TES-787: peek and an instant Studio. In the document list Space peeks at the focused row (J moves and the
 // peek follows, Space again and Esc close it), the eye button peeks at a row, Publish and Open work from the card, and a
-// viewer's card has no Publish; on a phone the peek is a sheet without horizontal scroll. A webhook switch flips at once
-// (before the server answers), Undo and ⌘Z switch it back, and a refused write flips it back with the server's hint.
-// Each worker works in a project of its own (desktop and phone).
+// viewer's card has no Publish. A webhook switch flips at once (before the server answers), Undo and ⌘Z switch it back,
+// and a refused write flips it back with the server's hint. Each worker works in a project of its own (desktop only:
+// the Studio is designed for desktop first).
 import { test, expect, uid, adminApi, seeded, type APIRequestContext } from '../support/fixtures.ts'
 import type { Browser, Locator, Page } from '@playwright/test'
 
@@ -44,13 +44,11 @@ test.afterAll(async () => {
 })
 
 const at = (path = '') => `/admin/p/${PID}/production${path}`
-const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 640
-const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
-const peek = (page: Page) => page.getByTestId(isPhone(page) ? 'peek-sheet' : 'peek-panel')
+const peek = (page: Page) => page.getByTestId('peek-panel')
 const rowOf = (page: Page, title: string) => page.getByTestId('doc-list').locator('[data-peek-id]').filter({ hasText: title })
-/** The eye button of a row: shown on hover with a mouse, always on a touch screen. */
-async function peekButton(page: Page, row: Locator) {
-  if (!isPhone(page)) await row.hover()
+/** The eye button of a row: shown while the pointer is on the row. */
+async function peekButton(row: Locator) {
+  await row.hover()
   return row.getByTestId('peek-button')
 }
 async function openList(page: Page) {
@@ -63,7 +61,6 @@ const published = async (id: string) => {
 }
 
 test('Space peeks at the focused row; J moves and the peek follows; Space and Esc close it', async ({ page }) => {
-  test.skip(isPhone(page), 'the keyboard path; phones use the eye button (next test)')
   await openList(page)
   const rows = page.getByTestId('doc-list').locator('[data-peek-id]')
   const titles = await rows.evaluateAll((els) => els.map((el) => el.getAttribute('data-peek-title')!))
@@ -92,11 +89,10 @@ test('Space peeks at the focused row; J moves and the peek follows; Space and Es
 test('the eye button peeks; Publish publishes the draft and Open opens the editor', async ({ page }) => {
   await openList(page)
   const row = rowOf(page, 'Beta post')
-  await (await peekButton(page, row)).click()
+  await (await peekButton(row)).click()
   const card = peek(page)
   await expect(card).toBeVisible()
   await expect(card.getByTestId('document-peek-title')).toHaveText('Beta post')
-  if (isPhone(page)) await noSideScroll(page)
   await card.getByTestId('peek-publish').click()
   await expect.poll(() => published('beta')).toBe('Beta post')
   // Nothing left to publish: the button stays, greyed out.
@@ -104,7 +100,7 @@ test('the eye button peeks; Publish publishes the draft and Open opens the edito
   await card.getByTestId('peek-open').click()
   await expect(page).toHaveURL(/\/content\/post\/beta(\?|$)/)
   await expect(page.getByTestId('editor-footer')).toBeVisible()
-  await expect(page.getByTestId(isPhone(page) ? 'peek-sheet' : 'peek-panel')).toHaveCount(0)
+  await expect(peek(page)).toHaveCount(0)
 })
 
 async function signIn(browser: Browser, email: string) {
@@ -119,7 +115,7 @@ test('a viewer peeks too, with Open and without Publish', async ({ browser }) =>
   const page = await signIn(browser, viewerEmail)
   try {
     await openList(page)
-    await (await peekButton(page, rowOf(page, 'Gamma post'))).click()
+    await (await peekButton(rowOf(page, 'Gamma post'))).click()
     const card = peek(page)
     await expect(card.getByTestId('document-peek-title')).toHaveText('Gamma post')
     await expect(card.getByTestId('peek-open')).toBeVisible()
@@ -134,7 +130,7 @@ test('a webhook switch flips at once; Undo and ⌘Z switch it back; a refusal fl
   const card = page.locator(`[data-testid="webhook-card"][data-hook="${HOOK}"]`)
   const toggle = card.getByRole('switch')
   await expect(toggle).toHaveAttribute('aria-checked', 'true')
-  const toastWith = (text: string) => page.locator('[data-sonner-toast]').filter({ has: page.getByText(text, { exact: true }) })
+  const toastWith = (text: string) => page.locator('[data-sonner-toast]:not([data-removed="true"])').filter({ has: page.getByText(text, { exact: true }) })
 
   // The server answers late: the switch and the card show the change before it does.
   let release!: () => void
@@ -156,7 +152,8 @@ test('a webhook switch flips at once; Undo and ⌘Z switch it back; a refusal fl
 
   // ⌘Z runs the same Undo while the message shows.
   await toggle.click()
-  await expect(toastWith('Webhook off')).toBeVisible()
+  await expect(toggle).toHaveAttribute('aria-checked', 'false')
+  await expect(toastWith('Webhook off').getByRole('button', { name: 'Undo' })).toBeVisible()
   await expect.poll(enabled).toBe(false)
   await page.keyboard.press('ControlOrMeta+z')
   await expect(toggle).toHaveAttribute('aria-checked', 'true')
@@ -173,5 +170,4 @@ test('a webhook switch flips at once; Undo and ⌘Z switch it back; a refusal fl
   await expect(toggle).toHaveAttribute('aria-checked', 'true')
   expect(await enabled()).toBe(true)
   await page.unroute(route)
-  if (isPhone(page)) await noSideScroll(page)
 })

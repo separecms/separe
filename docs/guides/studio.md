@@ -258,7 +258,7 @@ A peek shows a document without leaving the list you are in. It works in:
 To open it:
 
 - Focus a row (`J`, `K`, `Tab` or the arrow keys) and press `Space`.
-- Or point at a row and click the eye button on its right. On touch screens the button is always shown.
+- Or point at a row and click the eye button on its right.
 
 The card shows the title, the type, the status, when it was last edited, up to six short fields, its validation and how many documents reference it. It has two actions:
 
@@ -271,7 +271,7 @@ Keys while it is open:
 - `J` and `K` move to the next and previous row, and the peek follows.
 - `Esc` closes it.
 
-From 640 px wide the peek sits on the right of the screen and the list stays usable. On a phone it opens as a sheet from the bottom.
+The peek sits on the right of the screen, and the list stays usable while it is open.
 
 The peek reads the document with your access, like the editor. A type you may not read has no eye button, and `Space` does nothing on its rows.
 
