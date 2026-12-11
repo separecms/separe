@@ -8,7 +8,7 @@
 // (with the reason); the palette offers neither. The server checks every write again.
 import { useEffect, useRef } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { ArrowUpRight, Bot, CalendarClock, Check, Copy, FileArchive, Globe, Hash, History, Layers2, LayoutTemplate, Link2, Lock, MessageSquare, PencilLine, RotateCcw, ScanSearch, Send, Share2, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
+import { ArrowUpRight, Bot, CalendarClock, Check, Copy, FileArchive, Globe, Hash, History, Layers2, LayoutTemplate, Link2, Lock, MessageSquare, PencilLine, Pin, RotateCcw, ScanSearch, Send, Share2, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
 import { create } from '@/components/app/store'
 import type { ShortcutId } from './shortcuts'
 
@@ -50,7 +50,11 @@ export const ACTIONS = defs({
   'document.makePublic': { label: 'Make public…', icon: Globe, keywords: 'visibility public', mcp: 'run_document_actions' },
   'document.makePrivate': { label: 'Make private…', icon: Lock, keywords: 'visibility private hide', mcp: 'run_document_actions' },
   'document.resetVisibility': { label: 'Reset to inherited…', icon: Undo2, keywords: 'visibility inherit parent', mcp: 'run_document_actions' },
+  'document.pin': { label: 'Pin to the sidebar', icon: Pin, keywords: 'pin unpin sidebar favourite favorite bookmark keep', mcp: 'upsert_view' }, // TES-779 (the calm look)
   'document.delete': { label: 'Delete', icon: Trash2, destructive: true, keywords: 'remove trash', mcp: 'delete_document' },
+  // ---------------------------------------------------------------- the open place of Content: a view, a Structure list (TES-779)
+  'view.pin': { label: 'Pin this view', icon: Pin, keywords: 'pin unpin sidebar favourite favorite bookmark database view', mcp: 'upsert_view' },
+  'place.pin': { label: 'Pin this place', icon: Pin, keywords: 'pin unpin sidebar favourite favorite bookmark structure folder list', mcp: 'upsert_view' },
   // ---------------------------------------------------------------- the rows selected in a list (the selection bar)
   'selection.publish': { label: 'Publish', icon: Send, keywords: 'bulk live', mcp: 'run_bulk_action' },
   'selection.unpublish': { label: 'Unpublish', icon: Undo2, keywords: 'bulk take down', mcp: 'run_bulk_action' },
@@ -97,7 +101,8 @@ export const actionOffered = (a: ScreenAction) => !a.disabled && !a.menuOnly
 
 /** What a screen offers: the open document or a selection, with its actions. Sources with the same `key` are merged. */
 export interface ScreenSource {
-  kind: 'document' | 'selection'
+  /** TES-779: `place` is the open place of Content (a view of a type, a Structure list): its pin actions. */
+  kind: 'document' | 'selection' | 'place'
   /** The document's id, or a list's own key: sources of one document (the editor, its AI actions) merge. */
   key: string
   /** The palette's heading: the document's title, "3 selected". */

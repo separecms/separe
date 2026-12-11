@@ -31,6 +31,10 @@ import { openItemsImport } from '@/components/items/store' // TT
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { DeskEditorCtx, type DeskEditorControl } from '@/components/structure/paneControls'
 import { PANE_STRIP, planPanes } from './paneLayout'
+import { useScreenActions } from '@/lib/actions'
+import { usePinAction } from '@/lib/pins' // TES-779
+import { pinTarget } from '@/lib/calm-nav'
+import { useCalm } from '@/components/app/theme'
 import { PANE_WIDTH_LIMITS, PaneFrame, usePaneWidths } from '@/components/structure/PaneFrame' // TES-701: shared with Media's pane
 
 // TES-015: the editor (field inputs, history, agent assist) and the taxonomy tree load on demand, so a list pane
@@ -102,6 +106,12 @@ export function Desk() {
   const rest = last ? segs.slice(segsOf(last.path).length) : []
   if (last?.kind === 'document' && rest[0] === last.documentId) rest.shift()
   const pending = q.isFetching && (q.isPlaceholderData || !data)
+  // TES-779: pin the open Structure place (the deepest list below the root) to the calm sidebar: ⌘K's "Pin this place"
+  // (lib/actions.ts `place.pin`); each Structure item's ⋯ pins that item (StructurePane's pinFor, the calm look only).
+  const calm = useCalm()
+  const placePane = [...panes].reverse().find((x) => x.kind !== 'document' && segsOf(x.path).length > 0)
+  const placePin = usePinAction(p, 'place.pin', placePane && !pending ? pinTarget.place(segsOf(placePane.path)) : null, placePane?.title ?? '')
+  useScreenActions('place', placePin && placePane ? { kind: 'place', key: `place:${placePane.path}`, title: placePane.title, actions: [placePin] } : null)
   const docsPane = last?.kind === 'documents' ? last : undefined
   const openDocId = docsPane ? rest[0] : last?.kind === 'document' ? last.documentId : undefined
   const singleType = docsPane?.list.types.length === 1 ? docsPane.list.types[0] : undefined
@@ -138,6 +148,7 @@ export function Desk() {
         badge: undefined,
         node: <div data-pane-index={columns.length} className="h-full"><StructurePane title={i === 0 ? pane.title || 'Content' : pane.title} icon={i === 0 ? undefined : pane.icon} items={pane.items} selectedId={selectedId}
           focused={!next && !pending} hrefFor={(it) => (it.opens === 'tool' ? p.to('plugins', it.plugin, it.tool) : href(pane.path, it.id))} typeIcon={(t) => typeIcon(typeOf(t))}
+          pinFor={calm ? (it) => (it.opens === 'tool' && it.plugin && it.tool ? pinTarget.tool(`${it.plugin}/${it.tool}`) : it.opens && it.opens !== 'link' && it.opens !== 'tool' ? pinTarget.place([...segsOf(pane.path), it.id]) : null) : undefined}
           backHref={i > 0 ? href(panes[i - 1].path) : undefined} editHref={i === 0 && p.can('admin') ? p.to('settings', 'structure') : undefined}
           problems={i === 0 && p.can('admin') ? data?.warnings?.filter((w) => !!w.code).length ?? 0 : 0}
           actions={i === 0 && p.can('content:write') ? <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Import documents" onClick={openItemsImport} data-testid="content-import-archive"><FileArchive /></Button></TooltipTrigger><TooltipContent>Import documents and media (an export archive)</TooltipContent></Tooltip> : undefined} /></div>,

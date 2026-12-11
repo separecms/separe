@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { BrandMark } from '@/components/app/Brand'
 import { HomeLogo } from '@/components/app/HomeLogo'
-import { ThemeToggle } from '@/components/app/theme'
+import { ThemeToggle, useCalm } from '@/components/app/theme'
 import { UserMenu } from '@/components/app/UserMenu'
 import { SkipLink } from '@/components/app/SkipLink'
 import { OrgSwitcher } from '@/components/app/OrgSwitcher'
@@ -61,10 +61,11 @@ export function InstanceShell({ children, bare, wide, orgId, sidebar, sheetNav }
   // Below lg the page name stands in for the links (the organization switcher takes its place on phones).
   const pageName = current?.label ?? (isServerAdminPath(loc.pathname) ? SERVER_ADMIN_LABEL : loc.pathname.startsWith('/help') ? 'Help' : undefined)
   const close = () => setOpen(false)
+  const calm = useCalm() // TES-779
   return (
     <div className="min-h-svh bg-muted/20">
       <SkipLink />
-      <header className="sticky top-0 z-30 flex h-12 items-center gap-1 border-b bg-background px-3 sm:px-4">
+      <header className="sticky top-0 z-30 flex h-12 items-center gap-1 border-b bg-background px-3 sm:px-4" data-app-topbar="">
         <Button variant="ghost" size="icon-sm" className="lg:hidden" aria-label="Open navigation" onClick={() => setOpen(true)}><Menu /></Button>
         <HomeLogo className="mr-1 shrink-0 rounded-md px-1.5 py-1 hover:bg-accent sm:mr-2" />
         {/* The organization level: the switcher, then its links. */}
@@ -87,9 +88,10 @@ export function InstanceShell({ children, bare, wide, orgId, sidebar, sheetNav }
           {/* 0.37 (TES-376): ⌘K on every instance page; TES-517 (B17): the same palette as inside a project. */}
           <Button variant="ghost" size="icon-sm" aria-label="Search or jump to…" aria-keyshortcuts={ariaKeys('palette')} title={`Search or jump to… (${modKey}K)`} onClick={() => paletteStore.set(true)}><Search /></Button>
           <AssistantButton />{/* TES-781: the assistant outside projects (help with the server, organizations and Separe) */}
-          <ThemeToggle />
-          <HelpButton className="hidden lg:inline-flex" />
-          <span className="hidden items-center lg:flex"><ServerAdminButton /></span>
+          {/* TES-779 (calm): the theme, Help and Server admin are in the account menu. */}
+          {!calm && <ThemeToggle />}
+          {!calm && <HelpButton className="hidden lg:inline-flex" />}
+          {!calm && <span className="hidden items-center lg:flex"><ServerAdminButton /></span>}
           <UserMenu />
         </div>
       </header>

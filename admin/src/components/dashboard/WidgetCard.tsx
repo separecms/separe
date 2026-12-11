@@ -35,7 +35,7 @@ export function WidgetCard({ id, title, icon: Icon, hint, link, actions, loading
     <section aria-labelledby={heading} className={cn('min-w-0 overflow-hidden rounded-xl border bg-card', className)} data-testid={id}>
       <div className="flex min-w-0 items-start gap-3 border-b px-4 py-3 sm:px-5">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-          {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+          {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden data-calm-hide="" />}
           <h2 id={heading} className="text-sm font-semibold [overflow-wrap:anywhere]">{item?.title || title}</h2>
           {hint && <span className="min-w-0 text-xs text-muted-foreground">{hint}</span>}
         </div>

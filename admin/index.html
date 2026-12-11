@@ -20,7 +20,7 @@
       } }
     </script>
     <script>
-      try { var t = localStorage.getItem('separe.theme'); var d = t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; if (d) document.documentElement.classList.add('dark') } catch (e) {}
+      try { var t = localStorage.getItem('separe.theme'); var d = t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; if (d) document.documentElement.classList.add('dark'); if (localStorage.getItem('separe.look') === 'calm') document.documentElement.setAttribute('data-calm', localStorage.getItem('separe.contrast') === 'high' ? 'high' : '') } catch (e) {}
     </script>
   </head>
   <body>

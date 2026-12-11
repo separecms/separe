@@ -4,13 +4,39 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
 type Theme = 'system' | 'light' | 'dark'
-const Ctx = createContext<{ theme: Theme; resolved: 'light' | 'dark'; setTheme: (t: Theme) => void }>({ theme: 'system', resolved: 'light', setTheme: () => {} })
+/** TES-779: the Studio's look, per person (this browser): Classic (default) or Calm (html[data-calm] in index.css). */
+export type Look = 'classic' | 'calm'
+/** High contrast: the calm look's contrast value (html[data-calm="high"]). */
+export type Contrast = 'standard' | 'high'
+interface ThemeCtx {
+  theme: Theme; resolved: 'light' | 'dark'; setTheme: (t: Theme) => void
+  look: Look; setLook: (l: Look) => void
+  contrast: Contrast; setContrast: (c: Contrast) => void
+}
+const Ctx = createContext<ThemeCtx>({ theme: 'system', resolved: 'light', setTheme: () => {}, look: 'classic', setLook: () => {}, contrast: 'standard', setContrast: () => {} })
 export const useTheme = () => useContext(Ctx)
+/** Is the calm look on? (Navigation, the top bar and the settings read it; styles go through html[data-calm].) */
+export const useCalm = () => useContext(Ctx).look === 'calm'
 
-function read(): Theme { try { return (localStorage.getItem('separe.theme') as Theme) || 'system' } catch { return 'system' } }
+/** The keys in local storage (index.html reads them before the first paint, so nothing flashes). */
+export const THEME_KEY = 'separe.theme'
+export const LOOK_KEY = 'separe.look'
+export const CONTRAST_KEY = 'separe.contrast'
+const get = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
+const put = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v) } catch { /* private mode */ } }
+function read(): Theme { return (get(THEME_KEY) as Theme) || 'system' }
+
+/** html[data-calm]: "" for the calm look, "high" with high contrast; absent for Classic. */
+export function applyLook(look: Look, contrast: Contrast) {
+  const el = document.documentElement
+  if (look === 'calm') el.setAttribute('data-calm', contrast === 'high' ? 'high' : '')
+  else el.removeAttribute('data-calm')
+}
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(read)
+  const [look, setLookState] = useState<Look>(() => (get(LOOK_KEY) === 'calm' ? 'calm' : 'classic'))
+  const [contrast, setContrastState] = useState<Contrast>(() => (get(CONTRAST_KEY) === 'high' ? 'high' : 'standard'))
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
   useEffect(() => {
     const m = matchMedia('(prefers-color-scheme: dark)')
@@ -20,8 +46,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [])
   const resolved = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme
   useEffect(() => { document.documentElement.classList.toggle('dark', resolved === 'dark'); document.documentElement.style.colorScheme = resolved }, [resolved])
-  const setTheme = (t: Theme) => { setThemeState(t); try { if (t === 'system') localStorage.removeItem('separe.theme'); else localStorage.setItem('separe.theme', t) } catch { /* ignore */ } }
-  return <Ctx.Provider value={{ theme, resolved, setTheme }}>{children}</Ctx.Provider>
+  useEffect(() => applyLook(look, contrast), [look, contrast])
+  const setTheme = (t: Theme) => { setThemeState(t); put(THEME_KEY, t === 'system' ? null : t) }
+  const setLook = (l: Look) => { setLookState(l); put(LOOK_KEY, l === 'calm' ? 'calm' : null) }
+  const setContrast = (c: Contrast) => { setContrastState(c); put(CONTRAST_KEY, c === 'high' ? 'high' : null) }
+  return <Ctx.Provider value={{ theme, resolved, setTheme, look, setLook, contrast, setContrast }}>{children}</Ctx.Provider>
 }
 
 export function ThemeToggle() {

@@ -33,6 +33,8 @@ import { EmptyState, ErrorState, StatusBadge, copy } from '@/components/app/comm
 import { ShortcutKeys } from '@/components/app/ShortcutKeys' // TES-786
 import { ActionItems } from '@/components/app/ActionItems' // TES-785
 import { useScreenActions, type ScreenAction } from '@/lib/actions' // TES-785
+import { usePinAction } from '@/lib/pins' // TES-779
+import { pinTarget } from '@/lib/calm-nav'
 import { confirmDialog } from '@/components/app/confirm'
 import { movedToTrash } from '@/lib/trash' // 0.40 (TES-387)
 import { DocumentAutomationDialog, DocumentAutomationItems, DocumentTasks, useDocumentAutomationDialog } from '@/components/automations/DocumentAutomations' // TES-281
@@ -768,7 +770,10 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     ...(scheduling ? [{ id: 'document.schedule', label: scheduleChip ? 'Reschedule…' : undefined, disabled: (!info?.draft && !info?.published) || !canPublish, testId: 'schedule-item', run: () => openSchedule(embargoAt) } satisfies ScreenAction] : []),
     { id: 'document.discard', disabled: !(info?.draft && info?.published) || !canWrite, run: discard },
   ]
+  // TES-779: pin the document to the calm sidebar (only in the calm look; not a version in a release).
+  const pinAction = usePinAction(p, 'document.pin', !versionMode && info ? pinTarget.doc(typeDef.name, id) : null, menuTitle)
   const documentActions: ScreenAction[] = [
+    ...(pinAction ? [pinAction] : []),
     ...(!versionMode && !typeDef.singleton ? [{ id: 'document.duplicate', disabled: !canWrite, run: duplicate } satisfies ScreenAction] : []),
     ...(!versionMode && !isTemplateDoc && templatesFor(p, typeDef) ? [{ id: 'document.saveTemplate', disabled: !canWrite, testId: 'save-as-template', afterMenu: true, run: () => setSaveTemplateOpen(true) } satisfies ScreenAction] : []),
     ...(canSharePreview ? [{ id: 'document.sharePreview', disabled: !info?.draft && !info?.published, testId: 'share-preview', afterMenu: true, run: () => setSharePreviewOpen(true) } satisfies ScreenAction] : []),

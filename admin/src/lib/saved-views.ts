@@ -3,7 +3,7 @@
 // (activity, analytics). `scope` is project:<id> (documents, with the dataset), organization:<id> or instance.
 import { api } from './api'
 
-export type SavedViewKind = 'documents' | 'activity' | 'analytics'
+export type SavedViewKind = 'documents' | 'activity' | 'analytics' | 'pin' // TES-779: pin, lib/pins.ts
 
 export function savedViewsApi<V>(kind: SavedViewKind, at: { scope: string; dataset?: string }) {
   const base = `/v1/views/${kind}`

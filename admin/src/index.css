@@ -213,7 +213,8 @@ html[data-calm] main .rounded-xl.border .border-b, html[data-calm] main .rounded
 /* Fewer icons: none in page tabs, card titles or the settings navigation. */
 html[data-calm] [data-slot=tabs-list][data-variant=line] > [data-slot=tabs-trigger] > svg,
 html[data-calm] [data-section-card-title] > svg:first-child,
-html[data-calm] [data-settings-nav] a > svg { display: none; }
+html[data-calm] [data-settings-nav] a > svg,
+html[data-calm] [data-calm-hide] { display: none; }
 /* Only counts a person acts on are pills (Tasks, the bell); a count in a tab is a quiet number. */
 html[data-calm] [data-slot=tabs-trigger] [data-slot=badge] { background: transparent; border-color: transparent; color: var(--text-3); padding-inline: 0.125rem; }
 html[data-calm] [data-quiet-count] { background: transparent; border-color: transparent; color: var(--text-2); font-weight: 450; padding-inline: 0; }
