@@ -10,6 +10,10 @@
 //   than when it collapsed, so narrowing a list never re-opens an older pane under the cursor.
 // - 0.54 (TES-447): a flexible column with `focus` (a Notion-style pages home, which has its own sidebar) collapses
 //   every older pane to a strip, except the one the user expanded. Not remembered: leaving it restores the panes.
+// - TES-793 (the Calm look): `fold` panes (the structure left of a type list) fold into the breadcrumb instead: no pane
+//   and no strip, so the editor or the wide list gets their room. A crumb opens one (`expanded`); a folded pane that
+//   does not fit then folds again rather than becoming a strip. Strips are left for the list next to the editor, and
+//   only when it does not fit.
 // - The desk never scrolls sideways: when even the strips do not fit, the oldest strips fold into one "more" strip;
 //   below that the desk shows one pane at a time.
 
@@ -37,6 +41,8 @@ export interface PlanInput {
   sticky?: ReadonlyMap<string, number>
   /** The flexible column wants the room: every pane but the expanded one starts collapsed. */
   focus?: boolean
+  /** TES-793: panes that fold into the breadcrumb (no strip) unless expanded. */
+  fold?: ReadonlySet<string>
 }
 
 export interface PanePlan {
@@ -50,21 +56,28 @@ export interface PanePlan {
   widths: Record<string, number>
   /** Width left for the flexible column. */
   flex: number
+  /** TES-793: folded panes (collapsed too): not drawn, no strip. */
+  folded: string[]
   /** Whether that width was automatically collapsed (not by the user): the keys to remember for TES-350. */
   auto: Set<string>
 }
 
 export function planPanes(input: PlanInput): PanePlan {
-  const { width, panes, doc, extra = 0, userCollapsed = new Set<string>(), expanded = null, sticky = new Map<string, number>(), focus = false } = input
+  const { width, panes, doc, extra = 0, userCollapsed = new Set<string>(), expanded = null, sticky = new Map<string, number>(), focus = false, fold = new Set<string>() } = input
   const widths: Record<string, number> = Object.fromEntries(panes.map((p) => [p.key, p.width]))
   const collapsed = new Set<string>()
   const auto = new Set<string>()
   const hidden: string[] = []
-  const used = () => panes.reduce((n, p) => n + (hidden.includes(p.key) ? 0 : collapsed.has(p.key) ? PANE_STRIP : widths[p.key]), 0) + (hidden.length ? PANE_STRIP : 0)
+  const folded: string[] = []
+  const used = () => panes.reduce((n, p) => n + (hidden.includes(p.key) || folded.includes(p.key) ? 0 : collapsed.has(p.key) ? PANE_STRIP : widths[p.key]), 0) + (hidden.length ? PANE_STRIP : 0)
   const avail = () => width - used()
-  const plan = (mode: PanePlan['mode']): PanePlan => ({ mode, collapsed, hidden, widths, flex: Math.max(0, avail()), auto })
+  const plan = (mode: PanePlan['mode']): PanePlan => ({ mode, collapsed, hidden, folded, widths, flex: Math.max(0, avail()), auto })
+  // Folded panes fold from the first paint; a collapsed folded pane never becomes a strip.
+  const foldAll = () => { for (const p of panes) if (fold.has(p.key) && collapsed.has(p.key) && !folded.includes(p.key)) folded.push(p.key) }
+  for (const p of panes) if (fold.has(p.key) && p.key !== expanded) collapsed.add(p.key)
+  foldAll()
   // A focused column collapses the older panes from the first paint (before the desk is measured), so nothing shifts.
-  if (width <= 0) { if (focus) for (const p of panes) if (p.key !== expanded) collapsed.add(p.key); return plan('columns') }
+  if (width <= 0) { if (focus) for (const p of panes) if (p.key !== expanded) collapsed.add(p.key); foldAll(); return plan('columns') }
 
   const target = doc ? EDITOR_TARGET + extra : EMPTY_MIN
   const keep = doc ? EDITOR_KEEP + extra : EMPTY_MIN
@@ -87,16 +100,18 @@ export function planPanes(input: PlanInput): PanePlan {
   // and only then does the expanded pane collapse too.
   const open = expanded && widths[expanded] !== undefined && !collapsed.has(expanded) ? expanded : null
   if (open && avail() < floor) widths[open] = Math.max(PANE_MIN, widths[open] - (floor - avail()))
-  const fold = () => {
+  const foldStrips = () => {
+    foldAll()
     for (const p of panes) {
       if (avail() >= floor) break
-      if (!collapsed.has(p.key) || hidden.includes(p.key)) continue // an open (expanded) pane is never folded away
-      const strips = panes.filter((x) => collapsed.has(x.key) && !hidden.includes(x.key)).length
+      if (!collapsed.has(p.key) || hidden.includes(p.key) || folded.includes(p.key)) continue // an open (expanded) pane is never folded away
+      const strips = panes.filter((x) => collapsed.has(x.key) && !hidden.includes(x.key) && !folded.includes(x.key)).length
       if (strips + (hidden.length ? 1 : 0) < 2) break
       hidden.push(p.key)
     }
   }
-  fold()
-  if (open && avail() < floor) { collapse(open); fold() }
+  foldStrips()
+  if (open && avail() < floor) { collapse(open); foldStrips() }
+  foldAll()
   return plan(avail() >= floor || !panes.length ? 'columns' : 'single')
 }

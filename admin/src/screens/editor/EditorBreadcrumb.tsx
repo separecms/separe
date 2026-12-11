@@ -4,20 +4,37 @@
 // "…" menu, and the parent (the document type in Presentation) stays and truncates. Every crumb has a tooltip.
 // `after` (plugin badges) sits at the end of the trail line, so the title keeps its whole line; without a trail it
 // follows the title.
+// TES-793 (the Calm look): a crumb whose structure pane is folded into the breadcrumb shows that pane instead of
+// leaving the editor (StructureCrumb; the desk's DeskStructureCtx says which crumbs fold). Classic has no folded panes.
 import { Fragment, type ComponentType, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Breadcrumb, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { useStructureCrumbs } from '@/components/structure/paneControls'
 
 export interface EditorCrumb { title: string; href: string; icon?: ComponentType<{ className?: string }> | null }
 
 // Visibility by trail width: below 20rem "… › parent", from 20rem "first › … › parent".
 const NARROW = '@xs:hidden', WIDE = 'hidden @xs:inline-flex'
 
+/** TES-793: a crumb whose pane is folded: a button that shows the pane (and hides it again). */
+export function StructureCrumb({ title, href, icon: Icon, open, onToggle, className }: { title: string; href: string; icon?: ComponentType<{ className?: string }> | null; open: boolean; onToggle: () => void; className?: string }) {
+  return (
+    <Tooltip><TooltipTrigger asChild>
+      <button type="button" onClick={onToggle} aria-expanded={open} data-structure-crumb={href} data-testid="structure-crumb"
+        className={cn('flex min-w-0 max-w-48 items-center gap-1 rounded-sm transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none', open && 'text-foreground', className)}>
+        {Icon && <Icon className="size-3 shrink-0" />}<span className="truncate">{title}</span>
+      </button>
+    </TooltipTrigger><TooltipContent>{open ? `Hide ${title}` : `Show ${title} beside the list`}</TooltipContent></Tooltip>
+  )
+}
+
 function CrumbLink({ c, className }: { c: EditorCrumb; className?: string }) {
   const Icon = c.icon
+  const fold = useStructureCrumbs()?.crumb(c.href)
+  if (fold) return <BreadcrumbItem className={cn('min-w-0', className)}><StructureCrumb title={c.title} href={c.href} icon={Icon} open={fold.open} onToggle={fold.toggle} /></BreadcrumbItem>
   return (
     <BreadcrumbItem className={cn('min-w-0', className)}>
       <Tooltip><TooltipTrigger asChild>
@@ -28,6 +45,7 @@ function CrumbLink({ c, className }: { c: EditorCrumb; className?: string }) {
 }
 
 function CrumbMenu({ items, className }: { items: EditorCrumb[]; className?: string }) {
+  const structure = useStructureCrumbs()
   if (!items.length) return null
   return (
     <BreadcrumbItem className={cn('shrink-0', className)}>
@@ -38,7 +56,9 @@ function CrumbMenu({ items, className }: { items: EditorCrumb[]; className?: str
           </DropdownMenuTrigger>
         </TooltipTrigger><TooltipContent>{items.map((c) => c.title).join(' › ')}</TooltipContent></Tooltip>
         <DropdownMenuContent align="start" className="max-w-72">
-          {items.map((c, i) => { const Icon = c.icon; return (
+          {items.map((c, i) => { const Icon = c.icon; const fold = structure?.crumb(c.href); return fold ? (
+            <DropdownMenuItem key={c.href} onSelect={fold.toggle} style={{ paddingLeft: `${0.5 + i * 0.75}rem` }}>{Icon && <Icon />}<span className="truncate">{fold.open ? `Hide ${c.title}` : c.title}</span></DropdownMenuItem>
+          ) : (
             <DropdownMenuItem key={c.href} asChild>
               <Link to={c.href} style={{ paddingLeft: `${0.5 + i * 0.75}rem` }}>{Icon && <Icon />}<span className="truncate">{c.title}</span></Link>
             </DropdownMenuItem>

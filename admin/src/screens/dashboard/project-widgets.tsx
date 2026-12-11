@@ -4,7 +4,6 @@
 // Widgets with settings (recently edited: rows; API and activity: the period) get the schema's defaults from the
 // server, which its data provider applies the same. A helper widget (Tasks, Submissions, API, activity) renders nothing when
 // it has nothing to show or its request fails: it never blocks the dashboard. Quick links: ./quick-links.tsx.
-import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, ArrowRight, BarChart3, Clock, History, Inbox, ListChecks, Plus, Send } from 'lucide-react'
@@ -12,9 +11,10 @@ import { analyticsApi, analyticsKeys, fmtCount, fmtMs, fmtPct } from '@/lib/anal
 import { activityApi, activityKeys } from '@/lib/activity'
 import { useFormSummaries } from '@/lib/forms'
 import { useProject } from '@/lib/project'
-import { qk, useIssues } from '@/lib/queries'
-import { documentTypes, baseId, isDraftId } from '@/lib/schema'
-import { titleSelectExpr, display } from '@/lib/preview'
+import { useIssues } from '@/lib/queries'
+import { baseId } from '@/lib/schema'
+import { useRecentlyEdited } from '@/lib/recently-edited'
+import { display } from '@/lib/preview'
 import { typeIcon } from '@/lib/icons'
 import { ago, inTime } from '@/lib/time'
 import { PERIOD_LABEL, useWidgetData } from '@/lib/dashboards'
@@ -63,8 +63,6 @@ export function PublishBlockersWidget() {
   )
 }
 
-interface RecentRow { _id: string; _type: string; _updatedAt: string; title: unknown }
-
 type Settings = { settings?: Record<string, unknown> }
 const periodOf = (s: Record<string, unknown> | undefined, def: string) => (typeof s?.period === 'string' && PERIOD_LABEL[s.period] ? s.period : def)
 
@@ -72,27 +70,8 @@ const periodOf = (s: Record<string, unknown> | undefined, def: string) => (typeo
 export function RecentlyEditedWidget({ settings }: Settings) {
   const p = useProject()
   const only = Array.isArray(settings?.types) && settings.types.length ? new Set(settings.types as string[]) : null // TES-725: the placed widget's types
-  const types = documentTypes(p.schema).filter((t) => p.canReadType(t.name) && (!only || only.has(t.name))) // the person's type scope
   const RECENT = typeof settings?.limit === 'number' ? settings.limit : 8
-  const q = useQuery({
-    queryKey: [...qk.overview(p.pid, p.ds), p.schemaVersion, types.map((t) => t.name).join(','), RECENT],
-    queryFn: async (): Promise<RecentRow[]> => {
-      if (!types.length) return []
-      const run = (title: string) => p.papi.query<RecentRow[]>(p.ds, `*[_type in $types] | order(_updatedAt desc)[0...${RECENT * 2}]{_id, _type, _updatedAt, "title": ${title}}`, { types: types.map((t) => t.name), lang: p.defaultLocale }, 'raw', 'studio.dashboard.recent')
-      return (await run(titleSelectExpr(types)).catch(() => run('_id'))) ?? []
-    },
-  })
-  const recent = useMemo(() => {
-    const groups = new Map<string, { id: string; type: string; updatedAt: string; title: unknown; draft: boolean; pub: boolean }>()
-    for (const d of q.data ?? []) {
-      const id = baseId(d._id)
-      const g = groups.get(id) ?? { id, type: d._type, updatedAt: d._updatedAt, title: d.title, draft: false, pub: false }
-      if (isDraftId(d._id)) { g.draft = true; g.title = d.title } else g.pub = true
-      if (d._updatedAt > g.updatedAt) g.updatedAt = d._updatedAt
-      groups.set(id, g)
-    }
-    return [...groups.values()].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, RECENT)
-  }, [q.data, RECENT])
+  const { q, types, recent } = useRecentlyEdited(RECENT, only) // lib/recently-edited.ts: shared with the calm content root (TES-793)
   const empty = !types.length
     ? <EmptyState className="py-2" title="No content types yet" action={p.can('admin') && <Button size="sm" asChild><Link to={p.to('schema')}><Plus />Add a content type</Link></Button>}>{p.can('admin') ? 'Describe what editors fill in: pages, posts, products. An agent can do it for you too.' : 'An admin defines the content types first.'}</EmptyState>
     : !recent.length ? <EmptyState className="py-2" title="Nothing edited yet" action={<Button size="sm" variant="outline" asChild><Link to={p.to('content')}>Open content</Link></Button>}>New and changed documents show up here.</EmptyState>
