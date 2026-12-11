@@ -60,27 +60,31 @@ export const STUDIO = {
 
 /**
  * TES-779: the calm Studio (html[data-calm] in admin/src/index.css). Each theme is three inputs (base, ink, accent) and
- * one contrast value (0 standard, 1 high); every surface, line and text step is mixed from them in OKLCH, so a new
- * accent or the high-contrast setting needs no new table. CALM_STEPS: token → [input, % of it mixed into the other
- * input, % added at high contrast, the other input]. The CSS is what the browser renders; calmTokens() mirrors CSS
- * color-mix() so tokens.json carries the values and test/brand.test.ts checks the CSS and the contrast.
+ * one contrast value (0 standard, 1 high); every surface, line and text step is mixed from them in OKLab (not OKLCH:
+ * two near-greys have no hue, and an OKLCH mix then gave the dark greys a red cast), so a new accent or the
+ * high-contrast setting needs no new table. CALM_STEPS: token → [input, % of it mixed into the other input, % added at
+ * high contrast, the other input]; CALM_DARK sets the dark theme's own % where dark needs a larger step to show. The
+ * surfaces, lines and the accent tint stand out from the page at least as much as Classic's (CALM_NONTEXT). The CSS is
+ * what the browser renders; calmTokens() mirrors CSS color-mix() so tokens.json carries the values and
+ * test/brand.test.ts checks the CSS and the contrast.
  */
 export const STUDIO_CALM = {
   light: { base: P.white, ink: P['ink-950'], accent: P['cobalt-600'] },
   dark: { base: '#111113', ink: '#EDEDF0', accent: P['sky-300'], sidebarBase: '#0C0C0E' },
 }
 export const CALM_STEPS = {
-  'surface-1': ['ink', 2.5, 2.5, 'base'], // dark: CALM_DARK_SURFACE_1 % over sidebarBase
-  'surface-2': ['ink', 4.5, 3.5, 'base'],
-  'surface-3': ['ink', 7.5, 5, 'base'],
-  'line-1': ['ink', 7, 23, 'base'],
-  'line-2': ['ink', 14, 31, 'base'],
+  'surface-1': ['ink', 3, 2.5, 'base'], // dark: CALM_DARK['surface-1'] % over sidebarBase
+  'surface-2': ['ink', 5.5, 3.5, 'base'],
+  'surface-3': ['ink', 9, 5, 'base'],
+  'line-1': ['ink', 11, 23, 'base'],
+  'line-2': ['ink', 19, 31, 'base'],
   'text-2': ['ink', 72, 23, 'base'],
   'text-3': ['ink', 60, 35, 'base'],
-  'accent-tint': ['accent', 9, 7, 'base'],
+  'accent-tint': ['accent', 13, 7, 'base'],
   'accent-text': ['accent', 78, 0, 'ink'],
 }
-export const CALM_DARK_SURFACE_1 = 1.5
+/** The dark theme's own standard % (the high-contrast % of CALM_STEPS is added on top). */
+export const CALM_DARK = { 'surface-1': 0.5, 'surface-2': 10, 'surface-3': 13.5, 'line-1': 15, 'line-2': 22, 'accent-tint': 15 }
 
 /** CLI roles: [ANSI 16 SGR code, truecolor on dark terminals, truecolor on light]. sdk/cli/tty.ts uses these values.
  * Cobalt itself is too dark for text on a dark terminal (2.8 : 1 on black), so dark terminals get sky. */
@@ -216,41 +220,31 @@ export function ansi256(h) {
   }
   return best[1]
 }
-// OKLCH as CSS Color 4 mixes it (color-mix(in oklch, a p%, b)): shorter hue, and a hue is missing (powerless) when the
-// chroma is below 0.005, as Chromium decides it; then the other colour's hue is used (0 when neither has one, which
-// gives the dark greys their slight warmth).
+// OKLab as CSS Color 4 mixes it (color-mix(in oklab, a p%, b)): a straight line in L, a and b, so greys stay grey.
 const toLinear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
 const toGamma = (v) => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)
-function oklch(h) {
+function oklab(h) {
   const [r, g, b] = hex2rgb(h).map((v) => toLinear(v / 255))
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), q = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
-  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * q, A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * q, B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * q
-  const C = Math.hypot(A, B)
-  return [L, C, C < 0.005 ? NaN : ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360]
+  return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * q, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * q, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * q]
 }
-function fromOklch([L, C, H]) {
-  const hr = ((Number.isNaN(H) ? 0 : H) * Math.PI) / 180, A = C * Math.cos(hr), B = C * Math.sin(hr)
+function fromOklab([L, A, B]) {
   const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3, m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3, q = (L - 0.0894841775 * A - 1.291485548 * B) ** 3
   const rgb = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * q, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * q, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * q]
   return '#' + rgb.map((v) => Math.round(Math.min(1, Math.max(0, toGamma(v))) * 255).toString(16).padStart(2, '0')).join('').toUpperCase()
 }
-/** CSS color-mix(in oklch, a p, b), p from 0 to 1. */
-export function mixOklch(a, p, b) {
-  const x = oklch(a), y = oklch(b)
-  let [h1, h2] = [x[2], y[2]]
-  if (Number.isNaN(h1)) h1 = h2
-  if (Number.isNaN(h2)) h2 = h1
-  let H = NaN
-  if (!Number.isNaN(h1)) { if (h2 - h1 > 180) h1 += 360; else if (h2 - h1 < -180) h2 += 360; H = (h1 * p + h2 * (1 - p)) % 360 }
-  return fromOklch([x[0] * p + y[0] * (1 - p), x[1] * p + y[1] * (1 - p), H])
+/** CSS color-mix(in oklab, a p, b), p from 0 to 1. */
+export function mixOklab(a, p, b) {
+  const x = oklab(a), y = oklab(b)
+  return fromOklab(x.map((v, i) => v * p + y[i] * (1 - p)))
 }
 /** The calm tokens of a theme (`contrast` 0 or 1): the steps, and the shadcn names the Studio uses mapped onto them. */
 export function calmTokens(mode, contrast = 0) {
   const inp = STUDIO_CALM[mode]
   const t = { 'surface-0': inp.base, 'text-1': inp.ink }
   for (const [k, [from, pct, high, into]] of Object.entries(CALM_STEPS)) {
-    const dark1 = mode === 'dark' && k === 'surface-1'
-    t[k] = mixOklch(inp[from], ((dark1 ? CALM_DARK_SURFACE_1 : pct) + high * contrast) / 100, dark1 ? inp.sidebarBase : inp[into])
+    const own = mode === 'dark' ? CALM_DARK[k] ?? pct : pct
+    t[k] = mixOklab(inp[from], (own + high * contrast) / 100, mode === 'dark' && k === 'surface-1' ? inp.sidebarBase : inp[into])
   }
   return { ...t, background: t['surface-0'], card: t['surface-0'], popover: t['surface-0'], foreground: t['text-1'], muted: t['surface-2'], secondary: t['surface-2'],
     'muted-foreground': t['text-2'], border: t['line-1'], input: t['line-2'], accent: t['accent-tint'], 'accent-foreground': t['accent-text'], sidebar: t['surface-1'] }
@@ -261,6 +255,13 @@ export const CALM_PAIRS = [
   ['text-2', 'surface-0', 4.5], ['text-2', 'surface-1', 4.5], ['text-2', 'surface-2', 4.5], ['text-3', 'surface-0', 4.5], ['text-3', 'surface-1', 4.5],
   ['accent-text', 'accent-tint', 4.5], ['accent-text', 'surface-0', 4.5], ['accent-text', 'surface-1', 4.5],
 ]
+/** The calm surfaces, lines and accent tint against the page, each at least Classic's matching pair (calm, classic). */
+export const CALM_NONTEXT = [
+  [['surface-1', 'surface-0'], ['sidebar', 'background']], [['surface-2', 'surface-0'], ['muted', 'background']],
+  [['line-1', 'surface-0'], ['border', 'background']], [['line-2', 'surface-0'], ['input', 'background']],
+  [['accent-tint', 'surface-1'], ['sidebar-accent', 'sidebar']],
+]
+export const calmNontextAudit = (mode) => { const t = calmTokens(mode, 0), c = STUDIO[mode]; return CALM_NONTEXT.map(([[a, b], [x, y]]) => { const r = contrast(t[a], t[b]), min = contrast(c[x], c[y]); return { pair: `${a} on ${b}`, ratio: n(r), classic: n(min), pass: r >= min - 0.005 } }) }
 export const CALM_HIGH_PAIRS = [...CALM_PAIRS, ['line-2', 'surface-0', 3], ['line-2', 'surface-1', 3]]
 export const calmAudit = (mode, level) => { const t = calmTokens(mode, level); return (level ? CALM_HIGH_PAIRS : CALM_PAIRS).map(([a, b, min]) => { const r = contrast(t[a], t[b]); return { pair: `${a} on ${b}`, fg: t[a], bg: t[b], ratio: n(r), min, pass: r >= min } }) }
 

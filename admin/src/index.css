@@ -147,7 +147,7 @@
 /* TES-779: the calm Studio, a per-person look (Account menu › Appearance; components/app/theme.tsx sets
    html[data-calm], "high" for high contrast). Every calm rule sits under html[data-calm], so Classic is the CSS above,
    untouched. Three inputs per theme and one contrast value; every surface, line and text step is mixed from them in
-   OKLCH (brand/build.mjs STUDIO_CALM and CALM_STEPS; test/brand.test.ts checks this block and its contrast). The
+   OKLab (brand/build.mjs STUDIO_CALM and CALM_STEPS; test/brand.test.ts checks this block and its contrast). The
    shadcn names map onto the steps; primary actions, focus and the mark keep Classic's cobalt. */
 html[data-calm] {
     --calm-base: #ffffff;
@@ -155,16 +155,16 @@ html[data-calm] {
     --calm-accent: #2b3fd8;
     --calm-contrast: 0;
     --surface-0: var(--calm-base);
-    --surface-1: color-mix(in oklch, var(--calm-ink) calc(2.5% + 2.5% * var(--calm-contrast)), var(--calm-base));
-    --surface-2: color-mix(in oklch, var(--calm-ink) calc(4.5% + 3.5% * var(--calm-contrast)), var(--calm-base));
-    --surface-3: color-mix(in oklch, var(--calm-ink) calc(7.5% + 5% * var(--calm-contrast)), var(--calm-base));
-    --line-1: color-mix(in oklch, var(--calm-ink) calc(7% + 23% * var(--calm-contrast)), var(--calm-base));
-    --line-2: color-mix(in oklch, var(--calm-ink) calc(14% + 31% * var(--calm-contrast)), var(--calm-base));
+    --surface-1: color-mix(in oklab, var(--calm-ink) calc(3% + 2.5% * var(--calm-contrast)), var(--calm-base));
+    --surface-2: color-mix(in oklab, var(--calm-ink) calc(5.5% + 3.5% * var(--calm-contrast)), var(--calm-base));
+    --surface-3: color-mix(in oklab, var(--calm-ink) calc(9% + 5% * var(--calm-contrast)), var(--calm-base));
+    --line-1: color-mix(in oklab, var(--calm-ink) calc(11% + 23% * var(--calm-contrast)), var(--calm-base));
+    --line-2: color-mix(in oklab, var(--calm-ink) calc(19% + 31% * var(--calm-contrast)), var(--calm-base));
     --text-1: var(--calm-ink);
-    --text-2: color-mix(in oklch, var(--calm-ink) calc(72% + 23% * var(--calm-contrast)), var(--calm-base));
-    --text-3: color-mix(in oklch, var(--calm-ink) calc(60% + 35% * var(--calm-contrast)), var(--calm-base));
-    --accent-tint: color-mix(in oklch, var(--calm-accent) calc(9% + 7% * var(--calm-contrast)), var(--calm-base));
-    --accent-text: color-mix(in oklch, var(--calm-accent) calc(78% + 0% * var(--calm-contrast)), var(--calm-ink));
+    --text-2: color-mix(in oklab, var(--calm-ink) calc(72% + 23% * var(--calm-contrast)), var(--calm-base));
+    --text-3: color-mix(in oklab, var(--calm-ink) calc(60% + 35% * var(--calm-contrast)), var(--calm-base));
+    --accent-tint: color-mix(in oklab, var(--calm-accent) calc(13% + 7% * var(--calm-contrast)), var(--calm-base));
+    --accent-text: color-mix(in oklab, var(--calm-accent) calc(78% + 0% * var(--calm-contrast)), var(--calm-ink));
     --background: var(--surface-0);
     --foreground: var(--text-1);
     --card: var(--surface-0);
@@ -189,13 +189,20 @@ html[data-calm].dark {
     --calm-base: #111113;
     --calm-ink: #ededf0;
     --calm-accent: #afc0ff;
-    --surface-1: color-mix(in oklch, var(--calm-ink) calc(1.5% + 2.5% * var(--calm-contrast)), #0c0c0e);
+    --surface-1: color-mix(in oklab, var(--calm-ink) calc(0.5% + 2.5% * var(--calm-contrast)), #0c0c0e);
+    --surface-2: color-mix(in oklab, var(--calm-ink) calc(10% + 3.5% * var(--calm-contrast)), var(--calm-base));
+    --surface-3: color-mix(in oklab, var(--calm-ink) calc(13.5% + 5% * var(--calm-contrast)), var(--calm-base));
+    --line-1: color-mix(in oklab, var(--calm-ink) calc(15% + 23% * var(--calm-contrast)), var(--calm-base));
+    --line-2: color-mix(in oklab, var(--calm-ink) calc(22% + 31% * var(--calm-contrast)), var(--calm-base));
+    --accent-tint: color-mix(in oklab, var(--calm-accent) calc(15% + 7% * var(--calm-contrast)), var(--calm-base));
 }
 html[data-calm="high"] { --calm-contrast: 1; }
 
-/* The chrome. The sidebar sits one surface step down with no rule (the step is the edge); its items are quieter, with
-   15 px icons; the active item keeps the cobalt haze, quieter. The top bar sits on the page without its rule. */
+/* The chrome. In light the sidebar sits one surface step down with no rule (the step is the edge); in dark and at high
+   contrast that step is too small to see, so a line-1 rule marks it. Its items are quieter, with 15 px icons; the active
+   item keeps the cobalt haze, quieter. The top bar sits on the page without its rule. */
 html[data-calm] [data-app-sidebar] { border-right-color: transparent; background: var(--surface-1); }
+html[data-calm].dark [data-app-sidebar], html[data-calm="high"] [data-app-sidebar] { border-right-color: var(--line-1); }
 html[data-calm] [data-app-sidebar] .border-t { border-top-color: transparent; }
 html[data-calm] [data-app-sidebar] [data-nav] { color: var(--text-2); font-weight: 450; height: 1.875rem; }
 html[data-calm] [data-app-sidebar] [data-nav]:hover { color: var(--text-1); background: var(--surface-2); }
