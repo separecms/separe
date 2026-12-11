@@ -287,6 +287,7 @@ test('consent screen at 1280 × 800: who asks and the answer in view; Allow send
   await expect.poll(() => sent.length).toBe(3)
   expect(sent[2]).toEqual(sent[1])
   // Another app starts with the recommended choice.
+  await page.waitForURL('about:blank')
   await page.goto(await consentRequest(api, uid('E2E other app ')))
   await expect(page.getByTestId('consent-presets').getByRole('radio', { name: /Drafts, reviewed by a person/ })).toBeChecked()
   await page.unrouteAll({ behavior: 'ignoreErrors' })
