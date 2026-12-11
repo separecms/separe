@@ -277,7 +277,8 @@ test('consent screen at 1280 × 800: who asks and the answer in view; Allow send
   await expect.poll(() => sent.length).toBe(2)
   expect(sent[1]).toEqual({ organizations: '*', permissions: ['content:read', 'content:write', 'assets:write', 'content:publish'], datasets: null })
   // TES-805: the same app again: its last choice is preselected, nothing is sent without Allow, and Allow sends what the
-  // click on the preset sent.
+  // click on the preset sent. The choice is stored with the answer, before the screen goes on to the client.
+  await page.waitForURL('about:blank')
   await page.goto(location)
   await expect(page.getByTestId('consent-presets').getByRole('radio', { name: /Drafts and publishing/ })).toBeChecked()
   await expect(allow).toBeEnabled()
