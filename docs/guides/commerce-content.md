@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Commerce content
@@ -328,10 +328,10 @@ A product removed from the shop: unpublish its document, or let the storefront s
 
 ## What is not built in
 
-- **A shop connector:** a product picker field and catalog sync. Use the patterns above; shop webhooks are checked with the shop's signature. Connecting to an existing shop is on the [roadmap](../roadmap.md#e-commerce).
+- **A shop connector:** a product picker field and catalog sync. Use the patterns above; shop webhooks are checked with the shop's signature.
 - **Prices, stock and checkout** in the CMS. The shop owns them.
-- **Clickable points on images** that link to products (shoppable lookbooks). On the roadmap [by kind of website](../roadmap.md#by-kind-of-website).
-- **Content checks for accessibility** beyond alt text. On the roadmap; see [Compliance](compliance.md#accessibility-eaa).
+- **Clickable points on images** that link to products (shoppable lookbooks).
+- **Content checks for accessibility** beyond alt text; see [Compliance](compliance.md#accessibility-eaa).
 
 ## See also
 

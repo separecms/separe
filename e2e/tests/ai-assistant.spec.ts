@@ -448,6 +448,39 @@ test('assistant: the minimized pill moves, never covers Publish, docks, and coun
     await page.setViewportSize(size)
     if (mobile) await noOverflow(page)
 
+    // 2026-12-11: snap places. While dragged, both bottom corners show as outlines; let go near the left one and it snaps
+    // there, the chat window opens in that corner (above the bottom bar); Home puts the pill back in the right one.
+    {
+      const g2 = await box(pill.getByTestId('assistant-grip'))
+      const view = page.viewportSize()!
+      await page.mouse.move(g2.x + g2.width / 2, g2.y + g2.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(24, view.height - 24, { steps: 8 })
+      await expect(page.getByTestId('assistant-snap')).toHaveCount(2)
+      await expect(page.locator('[data-testid="assistant-snap"][data-near]')).toHaveAttribute('data-snap', 'left')
+      await page.mouse.up()
+      await expect(page.getByTestId('assistant-snap')).toHaveCount(0)
+      await expect(pill).toHaveAttribute('data-moved', 'true')
+      await expect.poll(async () => Math.round((await box(pill)).x)).toBe(16)
+      await clear()
+      await page.setViewportSize({ width: size.width - 100, height: size.height })
+      await expect.poll(async () => Math.round((await box(pill)).x), 'a snapped pill keeps its corner').toBe(16)
+      await page.setViewportSize(size)
+      await open.click()
+      await expect(panel).toHaveAttribute('data-side-placed', 'left')
+      if (!mobile) {
+        await expect.poll(async () => Math.round((await box(panel)).x), 'the chat window opens in the left corner (after its slide-in)').toBe(16)
+        const w = await box(panel)
+        expect(w.y + w.height, 'the chat window sits above the bottom bar').toBeLessThanOrEqual((await box(footer)).y)
+        expect(w.height, 'a window, not the full height').toBeLessThan(view.height - 100)
+      }
+      await panel.getByTestId('assistant-minimize').click()
+      await open.focus()
+      await page.keyboard.press('Home')
+      await expect(pill).not.toHaveAttribute('data-moved')
+      await clear()
+    }
+
     // A reply that ends while minimized: badge 1 on the pill; docked next to Publish it keeps the badge; opening clears it.
     await open.click()
     await expect(panel).toBeVisible()

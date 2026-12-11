@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Real estate websites
@@ -645,8 +645,6 @@ An automation run cannot import images. Import them by URL first, with **Import 
 - **Outbound portal feeds.** The website can render a feed route from a GROQ query.
 - **Search facets on fields.** The search API counts facets for type, language, site and taxonomy terms, not price bands or rooms ([Search](search.md#filters-and-facets)). Filter ranges with GROQ.
 - **"Only my listings" for brokers.** Roles scope datasets and types, not documents.
-
-The [roadmap](../roadmap.md#by-kind-of-website) lists listing imports, and search facets with ranges and map filters.
 
 ## See also
 

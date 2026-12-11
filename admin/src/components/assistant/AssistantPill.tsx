@@ -1,13 +1,15 @@
 // 2026-12-10: the minimized assistant. A floating pill the person can move anywhere (lib/floating.ts: drag, arrow keys,
 // double-click on the grip or Home puts it back) that never covers the editor's bottom bar; it opens the chat again,
 // docks it further (into the editor's bottom bar next to Publish, else onto the top bar's Ask button) or closes it.
+// 2026-12-11: while dragged, the two snap places (bottom-left, bottom-right) show as outlines; the one it would snap to
+// is highlighted.
 // useRunEnds feeds the store the panel's runs: `running` for the buttons outside the panel, and one unread reply for each
 // run that ends (an answer, an error, a call held for the person, a stopped run) while the chat is not in view.
 import { useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { GripVertical, PanelBottomClose, PanelTopClose, X } from 'lucide-react'
 import { assistantDockStore, assistantLabel, assistantStore, chatInView } from '@/lib/assistant'
-import { useFloating } from '@/lib/floating'
+import { floatingSide, useFloating } from '@/lib/floating'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { AssistantIcon, CountBadge } from './AssistantDock'
@@ -25,12 +27,16 @@ export function useRunEnds(streaming: boolean) {
   useEffect(() => () => assistantStore.set((s) => (s.running ? { ...s, running: false } : s)), [])
 }
 
+/** Where the pill's place is kept in this browser; its side is where the chat window opens. */
+const PILL_KEY = 'assistant.pill'
+export const assistantSide = () => floatingSide(PILL_KEY)
+
 const ICON_BUTTON = 'flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring'
 
 export function AssistantPill({ name, title, onRestore, onClose }: { name: string; title: string; onRestore: () => void; onClose: () => void }) {
   const s = assistantStore.use()
   const bars = assistantDockStore.use()
-  const f = useFloating({ storageKey: 'assistant.pill', avoid: bars, label: name })
+  const f = useFloating({ storageKey: PILL_KEY, avoid: bars, label: name })
   const hint = useId()
   const inBar = bars.length > 0
   const dock = () => {
@@ -40,6 +46,12 @@ export function AssistantPill({ name, title, onRestore, onClose }: { name: strin
   }
   // In a portal of its own, so it sits above the sheet while that slides out, and below a dialog opened later.
   return createPortal(
+    <>
+    {f.targets.map((t) => (
+      <div key={t.snap} aria-hidden data-testid="assistant-snap" data-snap={t.snap} data-near={f.near === t.snap || undefined}
+        style={{ right: t.right, bottom: t.bottom, width: t.width, height: t.height }}
+        className={cn('pointer-events-none fixed z-50 rounded-full border-2 border-dashed transition-colors duration-150 motion-reduce:transition-none', f.near === t.snap ? 'border-brand bg-brand/10' : 'border-muted-foreground/30 bg-muted/20')} />
+    ))}
     <div ref={f.ref} role="group" aria-label={`${name}, minimized`} style={f.style} data-testid="assistant-minimized" data-moved={f.moved || undefined} {...f.handlers}
       className={cn('fixed z-50 flex touch-none items-center rounded-full border bg-background shadow-lg select-none', f.dragging && 'cursor-grabbing shadow-xl')}>
       <span className={cn('flex h-9 w-5 shrink-0 items-center justify-end text-muted-foreground/70', f.dragging ? 'cursor-grabbing' : 'cursor-grab')} onDoubleClick={f.reset}
@@ -61,7 +73,8 @@ export function AssistantPill({ name, title, onRestore, onClose }: { name: strin
       <button type="button" onClick={onClose} className={cn(ICON_BUTTON, 'mr-1')} aria-label="Close the assistant"><X className="size-3.5" /></button>
       <span id={hint} className="sr-only">Arrow keys move it, Shift for larger steps, Home puts it back.</span>
       <span className="sr-only" aria-live="polite">{f.announce}</span>
-    </div>,
+    </div>
+    </>,
     document.body,
   )
 }

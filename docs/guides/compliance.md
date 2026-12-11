@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Compliance
@@ -9,7 +9,6 @@ What Separe does for a website's compliance work in the EU, and what stays with 
 - [Personal data (GDPR)](#personal-data-gdpr): forms, consent, retention and erasure, other logs, the services you turn on.
 - [Accessibility (EAA)](#accessibility-eaa): alt text, captions and transcripts, and what to audit on the website.
 - [AI transparency (EU AI Act)](#ai-transparency-eu-ai-act): the `_ai` stamp, human review before publishing, and the disclosure line on the website.
-- [On the roadmap](#on-the-roadmap).
 
 This page describes features, not legal duties. Check what applies to your site with your legal team.
 
@@ -141,12 +140,6 @@ Separe records which documents an AI agent wrote or changed and whether a person
 Images from the AI Assets plugin are recorded in the AI log. Mark them in the asset's description or credit when you publish them.
 
 Read [AI disclosure and human review](ai-disclosure.md) for what counts as an AI write and as a review, the Studio badge, the website helper and what Separe does not do.
-
-## On the roadmap
-
-From the public [roadmap](../roadmap.md):
-
-- **Accessibility checks for content**, for agencies and company sites ([By kind of website](../roadmap.md#by-kind-of-website)).
 
 ## See also
 

@@ -45,7 +45,7 @@ For agents outside the Studio, read [Agent policies, AI actions and Tasks](ai-ag
 - **In the editor:** the same button. The open document goes along as context ([Where you are](#where-you-are)).
 - **From the command palette:** press <kbd>⌘K</kbd> (<kbd>Ctrl K</kbd>) and pick **Ask <name>**. Or type a question and pick **Ask <name>: "…"** to start with that text.
 
-The panel opens on the right, full width on a phone.
+The chat opens as a window in the bottom corner, on the side where the floating button sits ([Move the floating button](#move-the-floating-button)). In the editor it sits above the bottom bar, so **Publish** stays in reach. On a phone it takes the whole screen.
 
 - <kbd>Enter</kbd> sends. <kbd>Shift Enter</kbd> starts a new line.
 - The ⟲ button lists your conversations: open, rename or delete one.
@@ -56,7 +56,7 @@ The panel opens on the right, full width on a phone.
 The chat stays with you while you move around the project.
 
 - **Minimize** (– or <kbd>Esc</kbd>): the panel becomes a floating button at the bottom right. A reply that is still coming keeps streaming, and the button shows a spinner. Click the button to bring the chat back.
-- **Make wider** (the arrows button, from 640 px): the panel takes most of the screen for long answers and schema cards. Click it again to make it narrow.
+- **Expand** (the arrows button, from 640 px): the window becomes a tall, wide panel under the top bar, for long answers and schema cards. Click it again to go back to the window.
 - **Close** (×): hides the panel and the floating button. The conversation is kept, and the next open shows it again.
 
 ### Move the floating button
@@ -65,6 +65,8 @@ Drag the floating button anywhere on the screen, with a mouse, a finger or a pen
 
 - **Keyboard:** with focus on the button, the arrow keys move it. Hold <kbd>Shift</kbd> for larger steps. A screen reader announces each move.
 - **Put it back:** double-click the grip on its left edge, or press <kbd>Home</kbd>.
+
+**Snap to a corner.** While you drag, the bottom-left and bottom-right corners show as outlines. Let go near one and the button snaps into that corner, and stays there when the window changes size. The chat then opens in that corner.
 
 It stays inside the window, also when the window gets smaller. In the editor it never covers the bottom bar with **Publish**: it sits above the bar. This browser remembers where you put it.
 
