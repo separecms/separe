@@ -9,7 +9,9 @@ import { cn } from '@/lib/utils'
 import { DataTable, type DataTableProps } from './data-table'
 
 export interface LogListProps<T> extends DataTableProps<T> {
-  /** The filters and actions above the list (search, selects, Refresh). */
+  /** TES-779: the list header above the list (components/app/list-header: search, Filter, Display, the menu). */
+  header?: ReactNode
+  /** The filters and actions above the list (search, selects, Refresh), when the log has no list header. */
   toolbar?: ReactNode
   /** A line between the toolbar and the list: the active scope ("Showing emails of run …"). */
   notice?: ReactNode
@@ -19,7 +21,7 @@ export interface LogListProps<T> extends DataTableProps<T> {
   wrapperClassName?: string
 }
 
-export function LogList<T>({ toolbar, notice, retention, testId, wrapperClassName, footer, ...table }: LogListProps<T>) {
+export function LogList<T>({ header, toolbar, notice, retention, testId, wrapperClassName, footer, ...table }: LogListProps<T>) {
   const kept = retention && (
     <span className="inline-flex items-center gap-1.5" data-testid="log-retention">
       <Timer className="size-3.5 shrink-0" aria-hidden />Kept for {retention.kept}
@@ -28,6 +30,7 @@ export function LogList<T>({ toolbar, notice, retention, testId, wrapperClassNam
   )
   return (
     <div className={cn('space-y-4', wrapperClassName)} data-testid={testId}>
+      {header}
       {toolbar && <div className="flex flex-wrap items-center gap-2">{toolbar}</div>}
       {notice}
       <DataTable {...table} footer={footer || kept ? <span className="flex flex-wrap items-center gap-x-4 gap-y-1">{kept}{footer}</span> : undefined} />

@@ -178,6 +178,20 @@ export function DataTable<T>(props: DataTableProps<T>) {
   }
   useShortcut('list.next', pageKey, !!pageKeys)
   useShortcut('list.prev', pageKey, !!pageKeys)
+  // TES-779: X selects or unselects the focused row (else the row J / K last reached) of the page's main list.
+  useShortcut('list.select', (e) => {
+    if (!selection || !rows?.length) return
+    const all = focusables()
+    const i = all.indexOf(document.activeElement as HTMLElement)
+    const at = i >= 0 ? i : active
+    const r = rows[at]
+    if (!r || selection.disabled?.(r)) return
+    e.preventDefault()
+    const next = new Set(selection.selected)
+    const k = rowKey(r)
+    if (next.has(k)) next.delete(k); else next.add(k)
+    selection.onChange(next)
+  }, !!pageKeys && !!selection)
 
   const colCls = (c: Column<T>) => cn(ALIGN[c.align ?? 'left'], c.showFrom && SHOW[c.showFrom], c.className)
   const primaryIdx = columns.findIndex((c) => c.primary) >= 0 ? columns.findIndex((c) => c.primary) : selection ? 1 : 0

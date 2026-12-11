@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Trash
@@ -25,7 +25,7 @@ Drafts, publishing and history are on [Drafts and publishing](../drafts-and-publ
 In the Studio:
 
 1. Open **Trash** in the sidebar.
-2. Find the document. Search by title or id, or filter by type, by who deleted it and by when.
+2. Find the document. Search by title or id, or use **Filter** for the type, who deleted it and when. **Display** sorts by when it was deleted, the title or the type. The list header is the same as on every list ([Lists and views](../studio/lists-and-views.md#the-list-header)), with **Copy link to this view**.
 3. Select it. It opens on [its own page](#the-item-page) with its last version, read-only.
 4. Choose **Restore**.
 
@@ -37,7 +37,7 @@ Restore brings the document back as it was:
 - A document that was never published comes back as a draft.
 - If you may not publish, it comes back as a draft.
 
-Choose **Restore as draft** to bring back only a draft. Select several items to restore them together.
+Choose **Restore as draft** to bring back only a draft. Select several items (`X` selects the focused row) to restore them together: the bulk bar takes the place of the list header, with **Restore** and, for admins, **Delete permanently**.
 
 When a document that had both versions comes back as a draft only (you chose **Restore as draft**, or you may not publish):
 

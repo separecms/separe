@@ -403,7 +403,7 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
     heading: s.kind === 'document' ? s.title || 'This document' : s.title,
     rows: s.actions.map((a): Row => {
       const def = ACTIONS[a.id]
-      return { value: `ctx:${s.kind}:${actionKey(a)}`, label: actionLabel(a), icon: (a.icon ?? def.icon) as Icon, kind: s.kind === 'document' ? 'Document' : 'Selection',
+      return { value: `ctx:${s.kind}:${actionKey(a)}`, label: actionLabel(a), icon: (a.icon ?? def.icon) as Icon, kind: s.kind === 'document' ? 'Document' : s.kind === 'list' ? 'List' : 'Selection',
         keywords: def.keywords, shortcut: def.shortcut, action: a.id, destructive: def.destructive, run: () => later(a.run) }
     }),
   }))

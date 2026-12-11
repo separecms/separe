@@ -20,7 +20,9 @@ export interface Task {
   details: Record<string, unknown>
 }
 export interface TaskList { tasks: Task[]; open: number }
-export interface TaskQuery { status?: 'open' | 'closed' | 'all'; kind?: TaskKind[]; dataset?: string; documentId?: string; mine?: boolean; limit?: number }
+export interface TaskQuery { status?: 'open' | 'closed' | 'all'; kind?: TaskKind[]; dataset?: string; documentId?: string; mine?: boolean; limit?: number
+  /** TES-779: the search and the filters of Tasks › All (the route's own names). */
+  q?: string; type?: string[]; requestedBy?: string[]; olderThanDays?: number; sort?: 'time' | 'kind' | 'status' | 'title'; order?: 'asc' | 'desc' }
 // 0.121: the Studio's lists show each task's whole record (the approval preview, a proposal's view): full=1.
 export type Decision = 'approve' | 'reject' | 'cancel'
 interface DecideResult { id: string; ok: boolean; task?: Task; error?: { status?: number; code?: string; message: string; hint?: string; details?: unknown } }
@@ -29,7 +31,8 @@ const enc = encodeURIComponent
 export function tasksApi(pid: string) {
   const base = `/v1/projects/${enc(pid)}/tasks`
   return {
-    list: (q: TaskQuery = {}) => api<TaskList>(base, { query: { status: q.status, kind: q.kind?.join(','), dataset: q.dataset, documentId: q.documentId, mine: q.mine ? 1 : undefined, pageSize: q.limit, full: 1 } }),
+    list: (q: TaskQuery = {}) => api<TaskList>(base, { query: { status: q.status, kind: q.kind?.join(','), dataset: q.dataset, documentId: q.documentId, mine: q.mine ? 1 : undefined, pageSize: q.limit, full: 1,
+      q: q.q || undefined, type: q.type?.join(',') || undefined, requestedBy: q.requestedBy?.join(',') || undefined, olderThanDays: q.olderThanDays, sort: q.sort, order: q.order } }),
     get: (id: string) => api<{ task: Task }>(`${base}/${enc(id)}`).then((r) => r.task),
     decideMany: (ids: string[], decision: Decision, extra: { comment?: string; input?: unknown } = {}) =>
       api<{ results: DecideResult[] }>(`${base}/decide`, { method: 'POST', body: { ids, decision, ...extra } }),

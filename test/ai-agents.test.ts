@@ -437,6 +437,48 @@ test('cancel: the starter or an admin; queued runs end at once', async () => {
   assert.equal(c.json.run.status, 'cancelled')
   assert.equal((await call('POST', `${R}/${s.json.run.id}/cancel`, as(editor))).json.error.code, 'ai_run_finished')
 })
+test('TES-779: the runs list searches the id, task and error and sorts by time or cost; a search finds no one else\'s runs; denials', async () => {
+  const tag = `zebra${Date.now().toString(36)}`
+  const cheap = (await start({ agent: 'writer', task: `${tag} cheap one` }, editor)).json.run.id as string
+  const dear = (await start({ agent: 'writer', task: `${tag} dear one` }, editor)).json.run.id as string
+  const other = (await start({ agent: 'writer', task: `${tag} of the admin` }, admin)).json.run.id as string
+  runner.runs.addUsage(cheap, { costUsd: 0.01 })
+  runner.runs.addUsage(dear, { costUsd: 0.5 })
+  const ids = (r: { json: { runs: { id: string }[] } }) => r.json.runs.map((x) => x.id)
+  // The search: words of the task (any case), or the run id; only the caller's own runs for a non-admin.
+  const mine = await call('GET', `${R}?q=${tag.toUpperCase()}`, as(editor))
+  assert.equal(mine.status, 200, mine.text)
+  assert.deepEqual(new Set(ids(mine)), new Set([cheap, dear]), 'the editor never finds the admin\'s run')
+  assert.deepEqual(ids(await call('GET', `${R}?q=${dear}`, as(editor))), [dear])
+  assert.deepEqual(ids(await call('GET', `${R}?q=${tag}%20cheap`, as(editor))), [cheap])
+  assert.deepEqual(ids(await call('GET', `${R}?q=${tag}_`, as(editor))), [], 'LIKE wildcards in the search are text')
+  assert.deepEqual(new Set(ids(await call('GET', `${R}?q=${tag}`))), new Set([cheap, dear, other]), 'an admin finds every run')
+  // The sort: by cost, highest first or (order=asc) lowest first; time newest first by default, oldest first with asc.
+  assert.deepEqual(ids(await call('GET', `${R}?q=${tag}&sort=cost`, as(editor))), [dear, cheap])
+  assert.deepEqual(ids(await call('GET', `${R}?q=${tag}&sort=cost&order=asc`, as(editor))), [cheap, dear])
+  const byTime = ids(await call('GET', `${R}?q=${tag}&sort=time&order=asc`))
+  assert.equal(byTime.indexOf(cheap) < byTime.indexOf(other), true)
+  // Bad values are machine-readable errors with a hint.
+  const bad = await call('GET', `${R}?sort=tokens`, as(editor))
+  assert.equal(bad.status, 400)
+  assert.equal(bad.json.error.code, 'bad_request')
+  assert.ok(bad.json.error.hint)
+  assert.equal((await call('GET', `${R}?order=up`, as(editor))).status, 400)
+  // Denials: anonymous callers and a write-only token (no content:read) get nothing.
+  assert.equal((await call('GET', `${R}?q=${tag}`, { anonymous: true })).status, 401)
+  const noRead = await h.token(['dictionary:register'])
+  assert.equal((await call('GET', `${R}?q=${tag}`, { token: noRead })).status, 403)
+  // MCP: list_ai_runs passes q, sort and order.
+  const tok = await h.token(['content:read', 'ai:use'])
+  const viaMcp = await mcp(tok, 'list_ai_runs', { q: tag, sort: 'cost', order: 'desc' }, 'core,ai')
+  assert.equal(viaMcp.json.result?.isError, false, JSON.stringify(viaMcp.json))
+  assert.deepEqual(viaMcp.json.result.structuredContent.runs, [], 'a token finds only its own runs')
+  const adminTok = await h.token(['admin'])
+  const all = await mcp(adminTok, 'list_ai_runs', { q: tag, sort: 'cost', order: 'desc' }, 'core,ai')
+  assert.deepEqual(all.json.result.structuredContent.runs.map((x: { id: string }) => x.id).slice(0, 2), [dear, cheap])
+  for (const id of [cheap, dear]) await call('POST', `${R}/${id}/cancel`, as(editor))
+  await call('POST', `${R}/${other}/cancel`, as(admin))
+})
 test('the write pipeline holds the floor on its own: inside an AI call scope a delete needs floorApproved', async () => {
   const { runInAiCall } = await import('../src/ai/runtime/scope.ts')
   assert.equal((await call('POST', `/p/${pid}/v1/data/mutate/production`, { body: { mutations: [{ createOrReplace: { _id: 'floor-x', _type: 'post', title: 'x' } }] } })).status, 200)

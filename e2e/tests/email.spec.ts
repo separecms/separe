@@ -32,8 +32,10 @@ test('email: test email lands in the dev inbox and opens with preview and transc
   await expect(row).toBeVisible()
 
   // Filters: the test email is under source "Test".
-  await page.getByRole('combobox', { name: 'Source' }).click() // not getByLabel: an email subject can contain "source"
-  await page.getByRole('option', { name: 'Test' }).click()
+  await page.getByTestId('add-filter').click() // TES-779: Filter › Source › Test
+  await page.getByRole('option', { name: /^Source/ }).click()
+  await page.getByRole('option', { name: /^Test/ }).click()
+  await page.getByRole('button', { name: 'Apply' }).click()
   await expect(page).toHaveURL(/source=test/)
   await expect(row).toBeVisible()
 

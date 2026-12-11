@@ -1,14 +1,13 @@
 // 0.34 (TES-365): the Activity filter bar, the 0.32 analytics filter bar's core bound to the activity filters: period
 // with a time zone, text search, dimension chips (include or exclude, values suggested from the facets of the other
-// filters), clear all, the view switch, live, refresh and export. All of it lives in the URL.
+// filters), clear all, the view switch, live, refresh and export. All of it lives in the URL. TES-779: laid out by the
+// one list header of every list screen.
 import { useMemo, type ReactNode } from 'react'
 import { useIsFetching, useQueryClient } from '@tanstack/react-query'
-import { RefreshCw } from 'lucide-react'
-import { ACT_DIM, ACT_DIMS, ACTIVITY_RANGES, actValueLabel, activityKeys, dimsFor, type ActDim } from '@/lib/activity'
+import { ACT_DIMS, ACTIVITY_RANGES, actValueLabel, activityKeys, dimsFor, type ActDim } from '@/lib/activity'
 import { SavedFilters } from '@/components/app/filter-bar/SavedFilters'
-import { AddFilter, ExportMenu, FilterChip, PeriodPicker, SearchInput, TextChip, type DimSource } from '@/components/app/filter-bar'
-import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+import { ExportMenu, PeriodPicker, type DimSource } from '@/components/app/filter-bar'
+import { ListHeader, type Density, type ListHeaderProps, type ListViewApi } from '@/components/app/list-header'
 import { useActivityFilters, useActivitySource } from './source'
 
 /** The activity dimensions as a filter-bar source. */
@@ -34,36 +33,29 @@ const savedQuery = (q: Record<string, unknown>) => Object.fromEntries(Object.ent
 /** Every filter parameter cleared, so a saved filter replaces what is set. */
 const cleared = () => ({ ...Object.fromEntries(ACT_DIMS.flatMap((d) => [[d.id, null], [`not.${d.id}`, null]])), q: null, range: null, from: null, to: null } as Record<string, string | null>)
 
-export function ActivityFilterBar({ actions, className }: { actions?: ReactNode; className?: string }) {
+/**
+ * TES-779: the activity's list header (components/app/list-header): the period first, the search, Filter with the
+ * dimension chips, Display (the density; the timeline is always newest first), live, saved filters, refresh, export and
+ * the list's menu with Copy link to this view.
+ */
+export function ActivityFilterBar({ density, live, count, className }: {
+  density?: { value: Density; onChange: (d: Density) => void }
+  live?: ListHeaderProps['live']
+  count?: ReactNode
+  className?: string
+}) {
   const src = useActivitySource()
   const { f, query, set, setDim, clearAll } = useActivityFilters()
   const qc = useQueryClient()
   const fetching = useIsFetching({ queryKey: activityKeys.all(src.key) })
   const source = useActivityDimSource()
-  const chips = source.dims.filter((d) => f.dims[d.id as ActDim])
-  const any = chips.length > 0 || !!f.q
+  const view: ListViewApi = useMemo(() => ({ q: f.q ?? '', dims: f.dims, setQ: (q) => set({ q }), setDim: (d, v) => setDim(d as ActDim, v), clearAll }), [f, set, setDim, clearAll])
   return (
-    <div role="group" aria-label="Filters" className={cn('space-y-2', className)} data-testid="activity-filters">
-      <div className="flex flex-wrap items-center gap-2">
-        {!f.archive && <PeriodPicker value={f} ranges={ACTIVITY_RANGES} onChange={(patch) => set(patch)} />}
-        <SearchInput value={f.q} onChange={(q) => set({ q })} placeholder="Summary, document, actor…" label="Search activity" />
-        <AddFilter source={source} value={(d) => f.dims[d as ActDim]} onApply={(d, v) => setDim(d as ActDim, v)} />
-        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
-          {actions}
-          {!f.archive && <SavedFilters kind="activity" scope={savedScope(src.scope, src.key)} current={savedQuery(query)} onApply={(q) => set({ ...cleared(), ...q })} />}
-          <Button variant="ghost" size="sm" onClick={() => qc.invalidateQueries({ queryKey: activityKeys.all(src.key) })} disabled={fetching > 0} aria-label="Refresh" title="Refresh">
-            <RefreshCw className={cn(fetching > 0 && 'animate-spin')} /><span className="hidden lg:inline">Refresh</span>
-          </Button>
-          <ExportMenu label={f.archive ? `Archived events of ${f.archive}` : 'Activity'} href={(fmt) => src.api.exportUrl(fmt, query)} />
-        </div>
-      </div>
-      {any && (
-        <div className="flex flex-wrap items-center gap-1.5" aria-label="Active filters" role="list">
-          {chips.map((d) => <FilterChip key={d.id} source={source} def={ACT_DIM[d.id as ActDim]} value={f.dims[d.id as ActDim]!} onChange={(v) => setDim(d.id as ActDim, v)} />)}
-          {f.q && <TextChip q={f.q} onClear={() => set({ q: null })} />}
-          <Button size="sm" variant="ghost" className="h-7 px-2 text-muted-foreground" onClick={() => clearAll()}>Clear all</Button>
-        </div>
-      )}
-    </div>
+    <ListHeader id="activity" className={className} view={view} source={source} search={{ placeholder: 'Summary, document, actor…', label: 'Search activity' }} density={density} count={count}
+      live={live} refresh={{ onRefresh: () => { void qc.invalidateQueries({ queryKey: activityKeys.all(src.key) }) }, fetching: fetching > 0 }}
+      displayExtra={<ExportMenu label={f.archive ? `Archived events of ${f.archive}` : 'Activity'} href={(fmt) => src.api.exportUrl(fmt, query)} />}
+      leading={!f.archive && <PeriodPicker value={f} ranges={ACTIVITY_RANGES} onChange={(patch) => set(patch)} />}
+      // The saved filters are the list's views menu.
+      actions={!f.archive && <SavedFilters kind="activity" scope={savedScope(src.scope, src.key)} current={savedQuery(query)} onApply={(q) => set({ ...cleared(), ...q })} />} />
   )
 }

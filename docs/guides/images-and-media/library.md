@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Media library: the library and uploads
@@ -34,17 +34,23 @@ export TOKEN=<token>
 
 **Media** in the Studio lists every file of the dataset, newest first, as a grid or a list. The list shows the name, kind, size, dimensions (or duration or pages), upload date and the number of documents that use the file.
 
-- **Filters:**
-  - search: file name, title, alt text, description, tags and id;
-  - kind chips with counts: Images, Vectors, PDFs, Documents, Video, Audio, Archives, Other;
-  - **Uploaded**: today, last 7 days, last 30 days, this year, or a custom range in the calendar;
-  - under **Filters**: used or unused, missing alt text, [near-duplicates](#near-duplicates), tags, uploader and exact file type.
-- **Sort** by newest, oldest, name or size.
+The library has the Studio's [list header](../studio/lists-and-views.md#the-list-header):
+
+- **Search:** file name, title, alt text, description, tags and id.
+- **Filter**, each with its counts:
+  - **Kind**: Images, Vectors, PDFs, Documents, Video, Audio, Archives, Other;
+  - **Uploaded**: today, last 7 days, last 30 days, this year. Its chip also has a calendar for a custom range;
+  - **Tag**, **Uploaded by** and **File type** (the exact MIME type);
+  - **Usage**: used in documents, or not used anywhere;
+  - **Alt text**: images without alt text;
+  - **Look-alikes**: [near-duplicates](#near-duplicates).
+- **Display:** the sort (upload date, name or size, either way) and the layout (**Grid**, **List** or the [Storage overview](#storage-overview)).
+- **The count** of matching files, and **Copy link to this view**.
 - **One entry per file.** The earlier [versions](#versions) of a replaced file are in its **Versions** tab. Over the API, `versions=all` (MCP `versions: "all"`) lists them too.
 - **Shareable views.** Filters, sort and view live in the URL, such as `/media?kind=pdf&date=30d&sort=size`.
 - **Paging.** Filtering and paging run on the server. More files load as you scroll.
 - **Select** with the checkbox on a tile, Ctrl/⌘-click or Space. Shift-click or Shift+arrow selects a range. Ctrl/⌘+A selects everything loaded. Esc clears.
-- **The selection bar** adds or removes tags, sets the credit and licence (**Credits**), downloads the originals as one ZIP, and deletes. Files still in use are listed and kept unless you choose **Delete anyway**. See [Bulk edits](#bulk-edits).
+- **The selection bar** takes the place of the header while files are selected. It adds or removes tags, sets the credit and licence (**Credits**), downloads the originals as one ZIP, and deletes. Files still in use are listed and kept unless you choose **Delete anyway**. See [Bulk edits](#bulk-edits).
 - **Keyboard and drop.** Arrow keys move between tiles, and Enter opens the detail. Drag files anywhere on the page to upload them.
 - **Live.** Files that another tab, another person or an agent uploads, edits or deletes appear without a reload: in the library, the asset detail, the pickers and image fields.
   - Unsaved edits in the open detail are kept, and a note says the asset changed elsewhere.
@@ -155,7 +161,7 @@ Agents use `list_asset_folders`, `update_asset_folder` (create, rename, move or 
 ## Storage overview
 
 1. Open **Media** in the Studio.
-2. Click the third view button, next to grid and list. The URL becomes `/media?view=storage`.
+2. Open **Display** and pick the **Storage** layout. The URL becomes `/media?view=storage`.
 
 The overview shows how much space the media takes and where it goes:
 

@@ -62,7 +62,7 @@ export function ConnectionsSettings() {
         </SettingRow>
         <SettingRow label="Review" description="Drafts written by agents, and tool calls that need approval, wait in the review queue. Tasks in the sidebar shows them when there are any.">
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" asChild><Link to={p.to('tasks')}>Open review queue</Link></Button>
+            <Button variant="outline" size="sm" asChild><Link to={`${p.to('tasks')}?tab=drafts`}>Open review queue</Link></Button>
             <Button variant="outline" size="sm" asChild><Link to={`${p.to('tasks')}?tab=requests`}>Approval requests</Link></Button>
           </div>
         </SettingRow>

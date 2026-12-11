@@ -5,6 +5,7 @@
 import { api } from './api'
 import { savedViewsApi } from './saved-views'
 import { actionLabel } from './identity'
+import { readDims } from './list-view'
 import { browserTz, RANGES, toPaged, type ApiQuery, type DimFilter, type Paged, type RangeKey } from './analytics-filters'
 
 // ------------------------------------------------------------------------------------------------ wire types
@@ -257,17 +258,12 @@ export interface ActivityFilters {
 }
 /** URL parameters that are view state, not filters. */
 export const ACT_VIEW_PARAMS = new Set(['page', 'pageSize', 'live'])
-const split = (v: string | null) => (v ? v.split(',').map((x) => x.trim()).filter((x, i, a) => x !== '' && a.indexOf(x) === i) : [])
 
 export function readActivityFilters(params: URLSearchParams): ActivityFilters {
   const r = params.get('range')
   const from = params.get('from') || undefined, to = params.get('to') || undefined
   const range = RANGES.some((x) => x.id === r) ? (r as RangeKey) : from ? null : ACTIVITY_DEFAULT_RANGE
-  const dims: ActivityFilters['dims'] = {}
-  for (const d of ACT_DIMS) {
-    const inc = split(params.get(d.id)), exc = split(params.get(`not.${d.id}`))
-    if (inc.length || exc.length) dims[d.id] = { in: inc, not: exc }
-  }
+  const dims = readDims(params, ACT_DIMS.map((d) => ({ id: d.id, exclude: true }))) as ActivityFilters['dims']
   const archive = params.get('archive')
   return { range, from: range ? undefined : from, to: range ? undefined : to, tz: params.get('tz') || browserTz, dims, q: params.get('q') || undefined, archive: archive && /^\d{4}-\d{2}$/.test(archive) ? archive : undefined }
 }

@@ -93,16 +93,22 @@ test('submissions: assign a submission to me, set a follow-up and add a note; it
   await expect(page.getByTestId('submission-note')).toContainText('Called back, sends the specs tomorrow')
   await expect.poll(async () => (await meta())?.notes).toEqual(['Called back, sends the specs tomorrow'])
 
-  // The list: "Assigned to me" and "Follow-up due" both find it.
+  // The list: "Assigned to me" and "Follow-up due" both find it. TES-779: they are filters of the list header, with chips.
   await page.goto(studio('/submissions/contact?assignee=me'))
   await page.getByRole('textbox', { name: 'Search submissions' }).fill(name)
-  await expect(page.getByRole('link', { name: new RegExp(`^${name}`) })).toBeVisible()
-  await page.getByTestId('submissions-queue').click()
+  const row = page.getByRole('link', { name: new RegExp(`^${name}`) })
+  await expect(row).toBeVisible()
+  await expect(page.getByTestId('filter-chip-assignee')).toContainText('Assigned to me')
+  await page.getByTestId('filter-chip-assignee').getByRole('button', { name: /^Edit filter/ }).click()
   await page.getByRole('option', { name: 'Unassigned' }).click()
-  await expect(page.getByRole('link', { name: new RegExp(`^${name}`) })).toHaveCount(0)
-  await page.getByTestId('submissions-queue').click()
+  await expect(page).toHaveURL(/assignee=none/)
+  await expect(row).toHaveCount(0)
+  await page.getByTestId('filter-chip-assignee').getByRole('button', { name: 'Remove filter Assignee' }).click()
+  await page.getByTestId('add-filter').click()
+  await page.getByRole('option', { name: /^Follow-up/ }).click()
   await page.getByRole('option', { name: 'Follow-up due' }).click()
-  await expect(page.getByRole('link', { name: new RegExp(`^${name}`) })).toBeVisible()
+  await expect(page).toHaveURL(/due=1/)
+  await expect(row).toBeVisible()
 })
 
 // TES-742: the demo's "Route quote requests" automation adds a note; the note names the automation, not "Former member".

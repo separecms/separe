@@ -175,7 +175,7 @@ function AccountLog() {
     <MailLog title="Account emails" description="Invitations, password resets, security notices, server notices, daily digests and test emails sent by the server in the last 30 days. Invitations to a project are in that project's email log."
       sources={LOG_SOURCES} queryKey={instanceEmailKeys.log} load={instanceEmailApi.log} detailBase="/instance/email" searchLabel="Search account emails"
       empty={{ title: 'No account emails yet', text: 'Invitations, password resets and test emails appear here with their status.' }}
-      testIds={{ root: 'instance-email-log', list: 'instance-email-list', status: 'instance-log-status' }} />
+      testIds={{ root: 'instance-email-log', list: 'instance-email-list' }} />
   )
 }
 

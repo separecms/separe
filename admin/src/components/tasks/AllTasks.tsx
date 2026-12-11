@@ -1,0 +1,88 @@
+// TES-779: Tasks › All, every open task in one list with the list header: search, Filter (kind, who asked, document
+// type, how long it has waited), Display (sort, density, Refresh), the count and Copy link to this view. The URL uses
+// the route's own names (GET …/tasks?q=&kind=&type=&requestedBy=&olderThanDays=&sort=&order=), the same as list_tasks.
+// A row opens the tab of its kind, where the task is decided with its preview.
+import { useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { ListChecks } from 'lucide-react'
+import { useProject } from '@/lib/project'
+import { tasksApi, taskKeys, type Task, type TaskKind } from '@/lib/tasks'
+import { ago, fullDate } from '@/lib/time'
+import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/app/common'
+import { DataTable, useTableState, type Column } from '@/components/app/data-table'
+import { ListHeader, useListDensity, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header'
+
+export const TASK_KIND_LABEL: Record<TaskKind, string> = {
+  draft_review: 'Agent draft', tool_call: 'Request', ai_call: 'AI agent call', ai_proposal: 'AI agent proposal', automation_step: 'Automation approval', schedule_failed: 'Failed schedule',
+}
+/** The tab of Tasks that decides a task of this kind. */
+export const TASK_KIND_TAB: Record<TaskKind, string> = {
+  draft_review: 'drafts', tool_call: 'requests', ai_call: 'agents', ai_proposal: 'agents', automation_step: 'automations', schedule_failed: 'schedules',
+}
+const AGES = [{ value: '1', label: 'A day or longer' }, { value: '7', label: 'A week or longer' }, { value: '30', label: 'A month or longer' }]
+const SORTS: ListSort[] = [{ id: 'time', label: 'Created', kind: 'time' }, { id: 'title', label: 'Title', kind: 'text', firstOrder: 'asc' }, { id: 'kind', label: 'Kind', kind: 'text', firstOrder: 'asc' }]
+
+/** `kinds`: the kinds this project has (the modules that are off have none); `open`: every open task, for the Filter's suggestions. */
+export function AllTasks({ kinds, open }: { kinds: TaskKind[]; open: Task[] | undefined }) {
+  const p = useProject()
+  const spec = useMemo(() => ({ dims: [
+    { id: 'kind', label: 'Kind', hint: 'Agent drafts, requests, AI agents, automations, failed schedules', values: kinds.map((k) => ({ value: k, label: TASK_KIND_LABEL[k] })) },
+    { id: 'requestedBy', label: 'Requested by', hint: 'The agent, token or person that asked' },
+    { id: 'type', label: 'Document type', hint: 'The type of the document the task is about', mono: true },
+    { id: 'olderThanDays', label: 'Waiting', hint: 'How long the task has waited', single: true, values: AGES },
+  ] }) satisfies ListViewSpec, [kinds])
+  const v = useListUrlState(spec)
+  const t = useTableState({ defaultSort: 'time', defaultPageSize: 500, resetOn: [v.query] })
+  const density = useListDensity('tasks', 'comfortable')
+  const vals = (id: string) => v.dims[id]?.in
+  const query = {
+    status: 'open' as const, limit: 500, q: v.q || undefined, kind: vals('kind') as TaskKind[] | undefined, type: vals('type'), requestedBy: vals('requestedBy'),
+    olderThanDays: vals('olderThanDays')?.[0] ? Number(vals('olderThanDays')![0]) : undefined, sort: t.sort as 'time' | 'title' | 'kind' | undefined, order: t.order,
+  }
+  const list = useQuery({ queryKey: [...taskKeys.all(p.pid), 'all', JSON.stringify(query)], queryFn: () => tasksApi(p.pid).list(query), refetchInterval: 30_000, placeholderData: (prev) => prev })
+  const rows = list.data?.tasks
+
+  // The Filter's suggestions: who asked and the document types among the open tasks, with their counts.
+  const facets = (dim: string) => {
+    if (!open || (dim !== 'requestedBy' && dim !== 'type')) return undefined
+    const m = new Map<string, { label: string; count: number }>()
+    for (const task of open) {
+      const key = dim === 'type' ? task.document?.type : task.requestedBy?.id
+      if (!key) continue
+      const e = m.get(key) ?? { label: dim === 'type' ? key : task.requestedBy!.label, count: 0 }
+      e.count++; m.set(key, e)
+    }
+    return [...m].sort((a, b) => b[1].count - a[1].count).map(([value, e]) => ({ value, label: e.label, count: e.count }))
+  }
+  const whoLabel = (id: string) => open?.find((x) => x.requestedBy?.id === id)?.requestedBy?.label ?? id
+  const filtered = !!(v.q || v.count)
+  // An automation step has its own address (highlighted in its view); the others open the view of their kind.
+  const tabHref = (task: Task) => (task.kind === 'automation_step' ? p.to('tasks', task.id) : `${p.to('tasks')}?tab=${TASK_KIND_TAB[task.kind]}`)
+
+  const columns: Column<Task>[] = [
+    { id: 'title', header: 'Task', primary: true, className: 'max-w-0', sortable: true, firstOrder: 'asc', cell: (task) => (
+      <span className="block min-w-0"><span className="block truncate font-medium">{task.title}</span>{task.summary && <span className="block truncate text-xs text-muted-foreground">{task.summary}</span>}</span>
+    ) },
+    { id: 'kind', header: 'Kind', width: '11rem', sortable: true, firstOrder: 'asc', className: 'text-muted-foreground', cell: (task) => TASK_KIND_LABEL[task.kind] },
+    { id: 'document', header: 'Document', width: '14rem', className: 'text-muted-foreground', cell: (task) => (task.document ? <span className="block max-w-[14rem] truncate" title={`${task.document.type} · ${task.document.id}`}>{task.document.title || task.document.id}</span> : '—') },
+    { id: 'requestedBy', header: 'Requested by', width: '11rem', className: 'text-muted-foreground', cell: (task) => <span className="block max-w-[11rem] truncate">{task.requestedBy?.label ?? '—'}</span> },
+    { id: 'time', header: 'Waiting since', width: '9rem', align: 'right', sortable: true, className: 'text-muted-foreground tabular-nums', cell: (task) => <span title={fullDate(task.createdAt)}>{ago(task.createdAt)}</span> },
+  ]
+
+  return (
+    <div className="space-y-3" data-testid="tasks-all">
+      <ListHeader id="tasks" view={v} dims={spec.dims} facets={facets} search={{ placeholder: 'Search title, document, who asked…', label: 'Search tasks' }}
+        valueLabel={(dim, value) => (dim === 'requestedBy' ? whoLabel(value) : dim === 'kind' ? TASK_KIND_LABEL[value as TaskKind] ?? value : AGES.find((a) => a.value === value)?.label ?? value)}
+        sort={{ state: t, options: SORTS, defaultSort: 'time' }} density={density}
+        refresh={{ onRefresh: () => { void list.refetch() }, fetching: list.isFetching }}
+        count={rows ? `${rows.length.toLocaleString()} ${rows.length === 1 ? 'task' : 'tasks'}` : undefined} />
+      <DataTable label="Open tasks" testId="tasks-all-list" rows={rows} rowKey={(task) => task.id} columns={columns} state={t} hidePager pageKeys dense={density.value === 'compact'}
+        loading={list.isLoading} fetching={list.isFetching} error={list.error} onRetry={() => list.refetch()} rowHref={tabHref} rowLabel={(task) => `Open ${task.title}`} itemLabel="tasks"
+        empty={filtered
+          ? <EmptyState icon={ListChecks} title="No matching tasks" action={<Button size="sm" variant="outline" onClick={() => v.clearAll()}>Clear filters</Button>}>Try another search or filter.</EmptyState>
+          : <EmptyState icon={ListChecks} title="Nothing waits for a person" variant="card">Drafts written by AI agents, held tool calls, automation approvals and failed schedules appear here.</EmptyState>} />
+    </div>
+  )
+}
+

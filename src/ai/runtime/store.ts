@@ -11,6 +11,8 @@ import { parseJsonColumn, str as s, num as n } from '../../lib/json.ts'
 import { LIKE_ESCAPE, likeEscape } from '../../store/like.ts' // TES-772: runs on a document
 
 export const RUN_TRIGGERS = ['studio', 'mcp', 'api', 'automation', 'schedule'] as const
+/** TES-779: the sorts of the runs list: newest first, or by what a run cost. */
+export const RUN_SORTS = ['time', 'cost'] as const
 export type RunTrigger = (typeof RUN_TRIGGERS)[number]
 export const RUN_STATUSES = ['queued', 'running', 'waiting', 'succeeded', 'failed', 'cancelled', 'timed_out'] as const
 export type RunStatus = (typeof RUN_STATUSES)[number]
@@ -107,9 +109,10 @@ export class RunStore {
     const r = stmt(this.db, 'SELECT * FROM ai_runs WHERE id = ?').get(id) as Row | undefined
     return r ? toRun(r) : null
   }
-  /** Runs of a project, newest first. */
+  /** Runs of a project, newest first (or by cost: `sort`). */
   list(projectId: string, f: { threadId?: string; status?: string; agentId?: string; trigger?: string; background?: boolean; starter?: string; limit?: number; parentRunId?: string; rootRunId?: string
-    /** TES-772: runs handed this document (a base id) */ document?: string; /** queued, running or waiting */ active?: boolean; dataset?: string } = {}): Run[] {
+    /** TES-772: runs handed this document (a base id) */ document?: string; /** queued, running or waiting */ active?: boolean; dataset?: string
+    /** TES-779: text in the run's id, task or error */ q?: string; /** TES-779: newest first (`time`) or by cost */ sort?: 'time' | 'cost'; order?: 'asc' | 'desc' } = {}): Run[] {
     const where = ['project_id = ?'], params: unknown[] = [projectId]
     if (f.dataset) { where.push('dataset = ?'); params.push(f.dataset) }
     if (f.threadId) { where.push('thread_id = ?'); params.push(f.threadId) }
@@ -123,7 +126,11 @@ export class RunStore {
     if (f.active) where.push("status IN ('queued','running','waiting')")
     // The JSON list holds quoted ids: a LIKE on the quoted id finds it (ids never contain quotes).
     if (f.document) { where.push(`documents LIKE ? ${LIKE_ESCAPE}`); params.push(`%${likeEscape(JSON.stringify(f.document))}%`) }
-    const rows = (this.db.prepare(`SELECT * FROM ai_runs WHERE ${where.join(' AND ')} ORDER BY created_at DESC, id DESC LIMIT ?`).all(...(params as never[]), Math.min(f.limit ?? 50, 500)) as Row[]).map(toRun)
+    const q = f.q?.trim()
+    if (q) { const like = `%${likeEscape(q.slice(0, 200))}%`; where.push(`(id LIKE ? ${LIKE_ESCAPE} OR task LIKE ? ${LIKE_ESCAPE} OR error LIKE ? ${LIKE_ESCAPE})`); params.push(like, like, like) }
+    const dir = f.order === 'asc' ? 'ASC' : 'DESC'
+    const order = f.sort === 'cost' ? `cost_usd ${dir}, created_at DESC, id DESC` : `created_at ${dir}, id ${dir}`
+    const rows = (this.db.prepare(`SELECT * FROM ai_runs WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ?`).all(...(params as never[]), Math.min(f.limit ?? 50, 500)) as Row[]).map(toRun)
     return f.document ? rows.filter((r) => r.documents.includes(f.document!)) : rows // exact (Postgres matches LIKE without case)
   }
 
