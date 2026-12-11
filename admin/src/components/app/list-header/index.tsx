@@ -19,6 +19,9 @@
 //
 // The Filter menu and its chips are the filter bar's (components/app/filter-bar), the one filter system Analytics,
 // Security and Activity use too; a dimension the list's API takes one value of is `single`.
+// TES-794: a list whose filters are not dimensions (the Content list: a view's filter rows, the language, the
+// visibility, a date) brings its own Filter button (`filter`) and the top of its Display (`displayStart`: the sort and
+// the view's layout and properties); the row, the count, Copy link and ⋯ stay the header's.
 import { Fragment, useCallback, useMemo, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import type { LucideIcon } from 'lucide-react'
@@ -115,6 +118,14 @@ export interface ListHeaderProps {
   refresh?: { onRefresh: () => void; fetching?: boolean }
   /** More of Display at its end (Export). */
   displayExtra?: ReactNode
+  /** The top of Display: a list's own sort and view settings (the Content list). */
+  displayStart?: ReactNode
+  /** Display shows as changed (a sort or view setting the list's own state knows about). */
+  displayChanged?: boolean
+  /** The pointer or the focus reaches Display (preload what it shows). */
+  onDisplayIntent?: () => void
+  /** The list's own Filter button, in place of the filter bar's (filters that are not dimensions). */
+  filter?: ReactNode
   /** Before the search (a period picker, a scope). */
   leading?: ReactNode
   /** The screen's own buttons after Display (a views menu: Saved). */
@@ -142,7 +153,7 @@ export interface ListHeaderProps {
 export const copyViewLink = (drop: string[] = []) => copy(viewLink(window.location.href, drop), 'Link to this view copied')
 
 export function ListHeader(props: ListHeaderProps) {
-  const { id, view, dims, search, sort, density, layout, live, refresh, displayExtra, leading, actions, count, menu, selection, chips, linkDrop, shortcuts = true, compact = false, className } = props
+  const { id, view, dims, search, sort, density, layout, live, refresh, displayExtra, displayStart, displayChanged, onDisplayIntent, filter, leading, actions, count, menu, selection, chips, linkDrop, shortcuts = true, compact = false, className } = props
   const defs: FilterDimDef[] = useMemo(() => props.source?.dims ?? (dims ?? []).map((d) => ({ ...d, noExclude: !d.exclude })), [props.source, dims])
   const facets = props.facets
   const valueLabel = props.valueLabel
@@ -161,7 +172,7 @@ export function ListHeader(props: ListHeaderProps) {
   // The palette offers it too while the list is on screen.
   useScreenActions(`list:${id}`, { kind: 'list', key: id, title: 'This list', actions: [copyAction] })
   const label = compact ? 'sr-only' : undefined
-  const hasDisplay = !!(sort || density || layout || live || refresh || displayExtra)
+  const hasDisplay = !!(sort || density || layout || live || refresh || displayExtra || displayStart)
   return (
     <div role="group" aria-label="List controls" className={cn('space-y-2', className)} data-testid={`${id}-header`}>
       {selection && selection.count > 0 ? (
@@ -172,8 +183,9 @@ export function ListHeader(props: ListHeaderProps) {
           {leading}
           {search && <SearchInput value={view.q || undefined} onChange={(q) => view.setQ(q)} placeholder={search.placeholder} label={search.label} shortcut={shortcuts}
             className={compact ? 'min-w-0 flex-1' : 'min-w-0 flex-1 basis-40 max-w-xs'} />}
-          {defs.length > 0 && <AddFilter source={source} value={(d) => view.dims[d] ?? undefined} onApply={(d, v) => view.setDim(d, v)} count={active.length || undefined} shortcut={shortcuts} labelClassName={label} />}
-          {hasDisplay && <DisplayMenu sort={sort} density={density} layout={layout} live={live} refresh={refresh} extra={displayExtra} compact={compact} />}
+          {filter}
+          {!filter && defs.length > 0 && <AddFilter source={source} value={(d) => view.dims[d] ?? undefined} onApply={(d, v) => view.setDim(d, v)} count={active.length || undefined} shortcut={shortcuts} labelClassName={label} />}
+          {hasDisplay && <DisplayMenu sort={sort} density={density} layout={layout} live={live} refresh={refresh} extra={displayExtra} start={displayStart} startChanged={displayChanged} onIntent={onDisplayIntent} compact={compact} />}
           {actions}
           <div className={cn('flex items-center gap-1', !compact && 'ml-auto')}>
             {count !== undefined && count !== null && count !== false && <span className={cn('px-1 text-sm whitespace-nowrap text-muted-foreground tabular-nums', compact && 'sr-only')} aria-live="polite" data-testid="list-count">{count}</span>}
@@ -208,19 +220,22 @@ export function ListHeader(props: ListHeaderProps) {
 }
 
 /** Display: the sort (field and order), the density, the layout, live updates, Refresh and the screen's extra (Export). */
-function DisplayMenu({ sort, density, layout, live, refresh, extra, compact }: Pick<ListHeaderProps, 'sort' | 'density' | 'layout' | 'live' | 'refresh' | 'compact'> & { extra?: ReactNode }) {
+function DisplayMenu({ sort, density, layout, live, refresh, extra, start, startChanged, onIntent, compact }: Pick<ListHeaderProps, 'sort' | 'density' | 'layout' | 'live' | 'refresh' | 'compact'> & { extra?: ReactNode; start?: ReactNode; startChanged?: boolean; onIntent?: () => void }) {
   const s = sort?.state
   const current = sort && s ? sort.options.find((o) => o.id === (s.sort ?? sort.defaultSort)) ?? sort.options[0] : undefined
-  const changed = !!sort && !!s && ((s.sort ?? sort.defaultSort) !== sort.defaultSort || s.order !== (sort.defaultOrder ?? 'desc'))
+  const sorted = !!sort && !!s && ((s.sort ?? sort.defaultSort) !== sort.defaultSort || s.order !== (sort.defaultOrder ?? 'desc'))
+  const changed = sorted || !!startChanged
   const orders = ORDER_LABEL[current?.kind ?? 'default']
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className={cn(changed && 'border-primary/50 text-primary')} aria-label={changed && current ? `Display: sorted by ${current.label}, ${s!.order === 'asc' ? orders[1] : orders[0]}` : 'Display'} data-testid="list-display">
+        <Button variant="outline" size="sm" className={cn(changed && 'border-primary/50 text-primary')} aria-label={sorted && current ? `Display: sorted by ${current.label}, ${s!.order === 'asc' ? orders[1] : orders[0]}` : changed ? 'Display (changed)' : 'Display'} data-testid="list-display"
+          onPointerEnter={onIntent} onFocus={onIntent}>
           <SlidersHorizontal className="opacity-60" /><span className={compact ? 'sr-only' : undefined}>Display</span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-[min(18rem,calc(100vw-1.5rem))] space-y-4 p-3" data-testid="list-display-panel">
+      <PopoverContent align="start" className="max-h-[min(36rem,var(--radix-popover-content-available-height))] w-[min(18rem,calc(100vw-1.5rem))] space-y-4 overflow-y-auto p-3" data-testid="list-display-panel">
+        {start}
         {sort && s && current && (
           <div className="space-y-1.5">
             <Label htmlFor="list-display-sort" className="text-xs font-medium text-muted-foreground">Sort by</Label>
@@ -253,7 +268,7 @@ function DisplayMenu({ sort, density, layout, live, refresh, extra, compact }: P
             </ToggleGroup>
           </div>
         )}
-        {changed && sort && s && <Button type="button" size="sm" variant="ghost" className="w-full justify-start text-muted-foreground" onClick={() => s.setSort(undefined, sort.defaultOrder ?? 'desc')} data-testid="list-display-reset"><X />Reset the sort</Button>}
+        {sorted && sort && s && <Button type="button" size="sm" variant="ghost" className="w-full justify-start text-muted-foreground" onClick={() => s.setSort(undefined, sort.defaultOrder ?? 'desc')} data-testid="list-display-reset"><X />Reset the sort</Button>}
         {(live || refresh || extra) && (sort || density || layout) && <Separator />}
         {live && (
           <div className="flex items-start justify-between gap-3 text-sm">

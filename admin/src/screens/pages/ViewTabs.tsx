@@ -103,7 +103,7 @@ export function ViewTabs({ s, compact, after, menuAdd }: {
               <div key={v.id} className={cn('group/tab -mb-px flex shrink-0 items-center border-b-2', active ? 'border-foreground' : 'border-transparent')}>
                 <button type="button" role="tab" aria-selected={active} onClick={() => s.select(v.id)} data-testid="view-tab" data-view={v.id} data-layout={active && draft ? draft.kind : v.kind}
                   className={cn('flex items-center gap-1.5 rounded-t-md px-2 text-sm outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring/50', compact ? 'h-8' : 'h-9', active ? 'font-medium text-foreground' : 'text-muted-foreground')}>
-                  <VIcon className="size-4" />{active && drafts[v.id] ? draft!.name : v.name}{active && dirty && <span className="sr-only"> (unsaved changes)</span>}
+                  <VIcon className="size-4" data-calm-hide="" />{active && drafts[v.id] ? draft!.name : v.name}{active && dirty && <span className="sr-only"> (unsaved changes)</span>}
                   {v.personal && <Tooltip><TooltipTrigger asChild><UserRound className="size-3.5 text-muted-foreground" aria-label="Personal view" data-testid="view-personal" /></TooltipTrigger><TooltipContent>Only you see this view</TooltipContent></Tooltip>}
                 </button>
                 {active && (

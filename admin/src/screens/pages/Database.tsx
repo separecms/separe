@@ -7,12 +7,29 @@
 // TES-487: personal views; "Save for me" keeps the current filters as one. TES-489: Export CSV downloads what the view
 // shows; Import CSV adds rows. TES-533: rows can be selected for bulk actions (components/bulk): the table's checkboxes,
 // and "Select" in the toolbar for the list and gallery layouts; the selection bar sits at the bottom.
+// TES-793, TES-794 (the Calm look): the desk's type list opens here until a document opens. The toolbar is the Content
+// list's one toolbar (screens/desk/content-list.tsx, as in the pane): Search, Filter (the language, the visibility, a
+// date and the view's filter rows), Display (the sort, the layout and the properties), the count, Copy link and ⋯ (How
+// to get, Select); the search, the filters and the sort are in the URL. Crumbs of folded structure panes show them; J
+// and K open the next and the previous document. Classic is unchanged.
 import { NewButton } from '@/components/templates/NewButton' // TES-482 (N1): New ▾ with templates
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ChevronRight, Code2, ListChecks, Loader2, Search } from 'lucide-react'
 import { useProject } from '@/lib/project'
-import { useDebounced } from '@/lib/hooks'
+import { useDebounced, useShortcut } from '@/lib/hooks'
+import { useCalm } from '@/components/app/theme' // TES-794
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { useStructureCrumbs } from '@/components/structure/paneControls'
+import { StructureCrumb } from '@/screens/editor/EditorBreadcrumb'
+import { ContentListToolbar, useContentListUrl, useSortPresets } from '@/screens/desk/content-list'
+import { FilterChips, ListFilter } from '@/screens/desk/ListFilter'
+import { FilterRows } from './ViewToolbarLazy'
+import { presetOf } from './model'
+import { dateFieldOptions, formatDateFilter, parseDateFilter, type DateFilter } from '@/lib/datefilter'
+import { isDocI18n } from '@/lib/sites'
+import { hasDocumentVisibility } from '@/lib/forms'
+import { peekOpen } from '@/lib/peek'
 import { typeIcon } from '@/lib/icons'
 import type { TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
@@ -43,7 +60,7 @@ export interface DatabaseProps {
   /** Buttons before the trail: the sidebar sheet on phones, "show sidebar" when it is collapsed. */
   lead?: ReactNode
   /** C14: a structure pane's filter, params and initial values (the desk list opened full width). */
-  pane?: { filter: string | null; params: Record<string, unknown>; siteTypes?: string[]; initialValues?: Record<string, unknown> }
+  pane?: { filter: string | null; params: Record<string, unknown>; siteTypes?: string[]; initialValues?: Record<string, unknown>; /** TES-794: the structure's own order (Calm: the default view starts from it, as in the pane). */ ordering?: { field: string; direction?: 'asc' | 'desc' }[] }
   /** Buttons at the header's end (the desk's "Back to the pane"). */
   actions?: ReactNode
 }
@@ -51,13 +68,27 @@ export interface DatabaseProps {
 export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane, actions }: DatabaseProps) {
   const p = useProject()
   const navigate = useNavigate()
-  const s = useViewState(typeDef, { initialValues: pane?.initialValues })
+  const calm = useCalm() // TES-794
+  const url = useContentListUrl()
+  // TES-794 (Calm): the language, the visibility and a date filter, as in the pane; the sort starts from the structure's order.
+  const dateOptions = useMemo(() => dateFieldOptions([typeDef]), [typeDef])
+  const [searchParams, setSearchParams] = useSearchParams()
+  const dateParam = searchParams.get('date')
+  const dateFilter = useMemo(() => { const f = calm ? parseDateFilter(dateParam) : null; return f && dateOptions.some((o) => o.field === f.field) ? f : null }, [calm, dateParam, dateOptions])
+  const date = dateFilter ? { filter: dateFilter, kind: dateOptions.find((o) => o.field === dateFilter.field)?.kind ?? 'datetime' } : null
+  const paneOrdering = calm && pane?.ordering?.length ? pane.ordering.map((o) => ({ field: o.field, direction: o.direction ?? 'asc' as const })) : null
+  const presets = useSortPresets(typeDef, { viewsMode: true, dates: dateOptions, paneOrdering })
+  const structureSort = presets.find((x) => x.id === 'structure')?.sort
+  const s = useViewState(typeDef, { initialValues: pane?.initialValues, url: calm, base: calm && structureSort ? { sort: structureSort } : undefined })
   const { view, draft, dirty, fields, canSave, viewsQ } = s
   const Icon = icon ? structureIcon(icon, typeIcon(typeDef)) : typeIcon(typeDef)
   const [accessOpen, setAccessOpen] = useState(false) // TES-484: How to get this view
   const [search, setSearch] = useState('')
-  const debounced = useDebounced(search, 250)
-  const list = useListWhere(p, typeDef, { search: debounced }, pane)
+  const debouncedLocal = useDebounced(search, 250)
+  const debounced = calm ? url.q : debouncedLocal
+  const i18n = calm && isDocI18n(typeDef)
+  const perDocument = calm && hasDocumentVisibility(typeDef)
+  const list = useListWhere(p, typeDef, calm ? { search: url.q, language: i18n ? url.language ?? 'all' : undefined, visibility: url.visibility ?? 'all', date } : { search: debounced }, pane)
   const kind = draft?.kind ?? 'table'
   const isBoard = kind === 'board'
   const b = useViewBody(s, list, kind)
@@ -77,6 +108,25 @@ export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane, ac
     s.createPage('').then((id) => navigate(hrefFor(id))).catch(() => {})
   }
   const trail = crumbs.slice(0, -1)
+  const structure = useStructureCrumbs() // TES-793: crumbs of folded structure panes show them
+  // TES-794 (Calm): the sort of Display, as in the pane (a view's own sort, or the structure's order for a default view).
+  const viewBase = view ? (view.default && structureSort ? structureSort : view.sort) : []
+  const viewSort = presetOf(draft?.sort ?? [], presets)
+  const viewDefaultSort = presetOf(viewBase, presets)
+  const sortChoices = viewSort === 'custom' ? [{ id: 'custom', label: 'Custom (this view)' }, ...presets] : presets
+  const onSort = (id: string) => { const pr = presets.find((x) => x.id === id); if (pr) s.change({ sort: pr.sort }); else if (id === viewDefaultSort) s.change({ sort: viewBase }) }
+  const setDate = (f: DateFilter | null) => setSearchParams((cur) => { const n = new URLSearchParams(cur); const v = formatDateFilter(f); if (v) n.set('date', v); else n.delete('date'); return n }, { replace: true })
+  // TES-786 (Calm): J and K open the next and the previous document, from the focused row (else the first or the last).
+  const step = (d: 1 | -1) => (e: KeyboardEvent) => {
+    if (peekOpen() || !rowIds.length) return
+    e.preventDefault()
+    const el = document.activeElement instanceof Element ? document.activeElement.closest('[data-id]') : null
+    const i = rowIds.indexOf(el?.getAttribute('data-id') ?? '')
+    const next = rowIds[i < 0 ? (d > 0 ? 0 : rowIds.length - 1) : Math.max(0, Math.min(rowIds.length - 1, i + d))]
+    navigate(hrefFor(next))
+  }
+  useShortcut('list.next', step(1), calm && rowIds.length > 0)
+  useShortcut('list.prev', step(-1), calm && rowIds.length > 0)
   const unit = typeDef.editor?.mode === 'document' ? 'page' : 'document'
   const empty = <p className="px-4 py-6 text-sm text-muted-foreground" data-testid="view-empty">{debounced.trim() ? `Nothing matches “${debounced.trim()}”.` : `No ${unit}s match this view.`}</p>
   return (
@@ -84,9 +134,10 @@ export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane, ac
       <div className="flex h-12 shrink-0 items-center gap-1.5 border-b px-3">
         {lead}
         <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1 text-sm text-muted-foreground">
-          {trail.map((c) => { const CIcon = c.icon ? structureIcon(c.icon) : null; return (
+          {trail.map((c) => { const CIcon = c.icon ? structureIcon(c.icon) : null; const fold = structure?.crumb(c.href); return (
             <span key={c.href} className="flex min-w-0 items-center gap-1 max-sm:hidden">
-              <Link to={c.href} className="flex min-w-0 items-center gap-1 truncate rounded px-1 hover:bg-accent hover:text-foreground">{CIcon && <CIcon className="size-3.5 shrink-0" />}<span className="truncate">{c.title}</span></Link>
+              {fold ? <StructureCrumb title={c.title} href={c.href} icon={CIcon} open={fold.open} onToggle={fold.toggle} className="rounded px-1 hover:bg-accent" />
+                : <Link to={c.href} className="flex min-w-0 items-center gap-1 truncate rounded px-1 hover:bg-accent hover:text-foreground">{CIcon && <CIcon className="size-3.5 shrink-0" />}<span className="truncate">{c.title}</span></Link>}
               <ChevronRight className="size-3.5 shrink-0" />
             </span>
           ) })}
@@ -106,7 +157,35 @@ export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane, ac
       {viewsQ.error ? <ErrorState className="m-4" error={viewsQ.error} onRetry={() => viewsQ.refetch()} /> : (
         <>
           <ViewTabs s={s} />
-          {view && draft && (
+          {calm && view && draft && (
+            <>
+              <ContentListToolbar search={kind === 'record' ? null : { value: url.q, onChange: (q) => url.write({ q }) }} clearAll={url.clearFilters}
+                filter={kind === 'record' ? null : (
+                  <ListFilter shortcut onClear={url.clearFilters}
+                    language={i18n ? { value: url.language ?? 'all', onChange: (v) => url.write({ language: v }) } : undefined}
+                    visibility={perDocument ? { value: url.visibility ?? 'all', onChange: (v) => url.write({ visibility: v }) } : undefined}
+                    date={dateOptions.length ? { value: dateFilter, options: dateOptions, onChange: setDate } : undefined}
+                    properties={{ count: draft.filter.length, render: (open) => <FilterRows draft={draft} fields={fields} lang={p.defaultLocale} onChange={s.change} open={open} /> }} />
+                )}
+                sort={{ value: viewSort, sorts: sortChoices, own: viewDefaultSort, onChange: onSort }}
+                view={{ s, shown: b.shownIds.filter((c) => !(isBoard && c === draft.groupBy)) }}
+                count={first && kind !== 'record' ? `${first.total.toLocaleString()} ${unit}${first.total === 1 ? '' : 's'}${kind === 'calendar' || kind === 'timeline' ? ' shown' : ''}` : undefined}
+                menu={<>
+                  {selectable && kind !== 'table' && <><DropdownMenuItem onSelect={() => (sel.selecting ? sel.stop() : sel.start())} data-testid="view-select"><ListChecks />{sel.selecting ? 'Stop selecting' : `Select ${unit}s…`}</DropdownMenuItem><DropdownMenuSeparator /></>}
+                  <DropdownMenuItem onSelect={() => setAccessOpen(true)} data-testid="view-access"><Code2 />How to get this view…</DropdownMenuItem>
+                </>} />
+              <FilterChips language={i18n && url.language ? { value: url.language, onClear: () => url.write({ language: null }) } : undefined}
+                visibility={perDocument && url.visibility ? { value: url.visibility, onClear: () => url.write({ visibility: null }) } : undefined}
+                date={dateFilter ? { value: dateFilter, options: dateOptions, onClear: () => setDate(null) } : undefined} />
+              {dirty && (
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 border-b px-2 py-1 sm:px-4" role="region" aria-label="Unsaved view">
+                  <span className="mr-auto px-1 text-xs text-muted-foreground">Unsaved view</span>
+                  <UnsavedBar s={s} invalid={b.invalid} />
+                </div>
+              )}
+            </>
+          )}
+          {!calm && view && draft && (
             <div className="flex shrink-0 flex-wrap items-center gap-0.5 border-b px-2 py-1 sm:px-4" data-testid="view-toolbar">
               <div className={kind === 'record' ? 'hidden' : 'relative mr-1 w-full max-w-56 min-w-32 flex-1 sm:flex-none'}>
                 {searching ? <Loader2 className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden />

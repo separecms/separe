@@ -11,6 +11,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import type { FilterRows as FilterRowsImpl, ViewSettingsProps } from './ViewToolbar'
 
 const load = () => import('./ViewToolbar')
+/** Loads the toolbar's code ahead of a click (the pointer or the focus reached a button that opens it). */
+export const preloadViewToolbar = () => void load()
 const Panel = lazy(() => load().then((m) => ({ default: m.ViewSettingsPanel })))
 const Rows = lazy(() => load().then((m) => ({ default: m.FilterRows })))
 
@@ -26,6 +28,11 @@ export function ViewSettings(props: ViewSettingsProps) {
       </PopoverContent>
     </Popover>
   )
+}
+
+/** TES-794 (the Calm look): the same settings inside the list's Display, under a heading of their own. */
+export function ViewSettingsBody(props: ViewSettingsProps) {
+  return <Suspense fallback={<SettingsSkeleton />}><div className="space-y-3 border-t pt-3" data-testid="view-settings-panel"><Panel {...props} /></div></Suspense>
 }
 
 /** The view's own filter rows in the list's Filter menu. */

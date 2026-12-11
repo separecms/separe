@@ -3,6 +3,9 @@
 // none), the open view (`?view=` in the URL), its unsaved definition and the actions on views. Saving a default view,
 // or adding a shared view while only the defaults exist, stores the defaults too, so no tab disappears.
 // TES-487: personal views (only their owner sees them; content:read is enough) come after the shared ones.
+// TES-794 (the Calm look, `url`): the open view's unsaved filters and sort live in the URL (`filter`, `sort`; the view
+// definition's names, lib/content-calm.ts), so a reload or a copied link shows the same view; the rest of an unsaved
+// change (layout, columns) stays in memory as in Classic.
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -18,7 +21,8 @@ import { toastError } from '@/lib/toast'
 import { downloadCsv } from '@/components/csv/store' // TES-489
 import { defOf, invalidateRows, linkedViewKey, newViewId, sameDef, savedIdOf, useDatabaseHeader, useViews, viewsApi, viewsKey, type ViewDef } from './api'
 import { columnsOf, fieldsForLayouts, viewFields } from './fields'
-import { LAYOUTS, newPageValues, type ViewLayout } from './model'
+import { LAYOUTS, newPageValues, type ViewFilter, type ViewLayout } from './model'
+import { parseFilter, parseSort, writeContentList } from '@/lib/content-calm'
 
 export interface ViewStateOptions {
   /**
@@ -36,6 +40,8 @@ export interface ViewStateOptions {
    */
   fixedView?: DocumentView
   readOnly?: boolean
+  /** TES-794: keep the open view's unsaved filters and sort in the URL. */
+  url?: boolean
 }
 
 export type ViewState = ReturnType<typeof useViewState>
@@ -55,14 +61,41 @@ export function useViewState(typeDef: TypeDef, opts: ViewStateOptions = {}) {
   const [params, setParams] = useSearchParams()
   const wanted = params.get('view')
   const view = opts.fixedView ?? views.find((v) => v.id === wanted) ?? views[0]
-  const select = (id: string) => setParams((cur) => { const n = new URLSearchParams(cur); n.set('view', id); return n }, { replace: true })
+  const url = !!opts.url && !opts.fixedView
+  /** TES-794: the URL's filters and sort belong to the open view; another view starts from its own. */
+  const dropUrl = (n: URLSearchParams) => (url ? writeContentList(n, { filter: null, sort: null }) : n)
+  const select = (id: string) => setParams((cur) => { const n = dropUrl(new URLSearchParams(cur)); n.set('view', id); return n }, { replace: true })
   /** The saved definition the view starts from (a default view takes the pane's base). */
   const baseOf = (v: DocumentView): ViewDef => (v.default && opts.base ? { ...defOf(v), ...opts.base } : defOf(v))
   const [drafts, setDrafts] = useState<Record<string, ViewDef>>({})
-  const draft = view ? drafts[view.id] ?? baseOf(view) : undefined
-  const dirty = !!view && !!drafts[view.id] && !sameDef(drafts[view.id], baseOf(view))
-  const change = (next: Partial<ViewDef>) => view && setDrafts((d) => ({ ...d, [view.id]: { ...(d[view.id] ?? baseOf(view)), ...next } }))
-  const reset = () => view && setDrafts((d) => { const n = { ...d }; delete n[view.id]; return n })
+  const urlFilter = url ? parseFilter(params.get('filter')) : null
+  const urlSort = url ? parseSort(params.get('sort')) : null
+  const fromUrl: Partial<ViewDef> = { ...(urlFilter ? { filter: urlFilter as ViewFilter[] } : {}), ...(urlSort ? { sort: urlSort } : {}) }
+  const changedHere = !!view && (!!drafts[view.id] || !!urlFilter || !!urlSort)
+  const draft = view ? (changedHere ? { ...(drafts[view.id] ?? baseOf(view)), ...fromUrl } : baseOf(view)) : undefined
+  const dirty = !!view && changedHere && !sameDef(draft!, baseOf(view))
+  const change = (next: Partial<ViewDef>) => {
+    if (!view) return
+    if (url && ('filter' in next || 'sort' in next)) {
+      const base = baseOf(view)
+      const same = (a: unknown, b: unknown) => JSON.stringify(a ?? []) === JSON.stringify(b ?? [])
+      // No sort reads "last edited first": written as that, so it still differs from a view with its own sort.
+      const sort = next.sort && !next.sort.length ? [{ field: '_updatedAt', dir: 'desc' as const }] : next.sort
+      setParams((cur) => writeContentList(cur, {
+        ...('filter' in next ? { filter: same(next.filter, base.filter) ? null : next.filter ?? [] } : {}),
+        ...('sort' in next ? { sort: same(next.sort, base.sort) ? null : sort ?? null } : {}),
+      }), { replace: true })
+      const { filter: _f, sort: _s, ...rest } = next
+      if (!Object.keys(rest).length) return
+      next = rest
+    }
+    setDrafts((d) => ({ ...d, [view.id]: { ...(d[view.id] ?? baseOf(view)), ...next } }))
+  }
+  const reset = () => {
+    if (!view) return
+    setDrafts((d) => { const n = { ...d }; delete n[view.id]; return n })
+    if (url && (urlFilter || urlSort)) setParams((cur) => dropUrl(new URLSearchParams(cur)), { replace: true })
+  }
   const canSave = !opts.readOnly && p.can('content:write') && p.canWriteType(type)
   const canKeep = (v?: DocumentView) => (v?.personal ? true : canSave)
   const ctx = useMemo(() => ({ schema: p.schema, locales: p.locales, defaultLocale: p.defaultLocale, types: p.schema.types.filter((t) => t.type === 'document' && p.canReadType(t.name)).map((t) => t.name) }), [p.schema, p.locales, p.defaultLocale]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -94,9 +127,9 @@ export function useViewState(typeDef: TypeDef, opts: ViewStateOptions = {}) {
     if (!view || !draft) return
     setBusy('save')
     try {
-      if (view.default) { await materialize({ id: view.id, def: draft }); select(savedIdOf(view)) }
-      else await vapi.put(view.id, { type, ...defOf(draft), personal: !!view.personal, position: view.position })
-      reset()
+      // reset() before select(): both write the URL in one go, and the later write wins (it drops the URL's filters too).
+      if (view.default) { await materialize({ id: view.id, def: draft }); reset(); select(savedIdOf(view)) }
+      else { await vapi.put(view.id, { type, ...defOf(draft), personal: !!view.personal, position: view.position }); reset() }
       await refreshViews()
       toast.success(`View “${draft.name}” saved`)
     } catch (e) { toastError(e) } finally { setBusy(null) }
@@ -196,7 +229,7 @@ export function useViewState(typeDef: TypeDef, opts: ViewStateOptions = {}) {
       await vapi.remove(v.id)
       setDrafts((d) => { const n = { ...d }; delete n[v.id]; return n })
       await refreshViews()
-      if (v.id === view?.id) setParams((cur) => { const n = new URLSearchParams(cur); n.delete('view'); return n }, { replace: true })
+      if (v.id === view?.id) setParams((cur) => { const n = dropUrl(new URLSearchParams(cur)); n.delete('view'); return n }, { replace: true })
     } catch (e) { toastError(e) }
   }
   /** Switch the open view's layout (unsaved until Save view): a board needs a field to group by. */
