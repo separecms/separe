@@ -2,7 +2,7 @@
 // for approval (an agent sees only its own), and automation approval steps. People decide drafts and tool calls in
 // the Studio; an agent may decide an automation step only when the step allows agents, and may cancel its own calls.
 import { registerToolProvider, toolHelpers, ANN, type Tool } from '../registry.ts'
-import { str, bool, strs, pagingProps } from './_api.ts'
+import { str, bool, int, strs, pagingProps } from './_api.ts'
 import { readPaging } from '../../lib/paging.ts' // TES-364
 import { decideTask, listTasks, TASK_KINDS, TASK_SORTS } from '../../agent/tasks.ts'
 
@@ -11,14 +11,12 @@ registerToolProvider((tc): Tool[] => {
   return [
     {
       name: 'list_tasks', toolset: 'collaboration', untrustedOutput: true, title: 'Tasks', group: 'reviews', perm: 'content:read', annotations: { title: 'Tasks', ...ANN.read },
-      description: 'The Tasks queue: agents\' drafts (draft_review), this credential\'s tool calls held for approval or decided (tool_call: status, result), automation approval steps (automation_step), ' +
-        'failed single-document schedules (schedule_failed; mine: yours), and AI agent runs\' held calls and proposals (ai_call, ai_proposal: people decide). Each has id, kind, status, title, document, canDecide. Default: open. ' +
-        'A call your policy holds returns status "approval_required" with its task id; check it here. q searches; type, requestedBy and olderThanDays narrow the list (the Studio\'s Tasks › All uses the same names).',
-      inputSchema: toolHelpers.obj({ status: str('open (default), closed or all', { enum: ['open', 'closed', 'all'] }), kind: strs('Only these kinds', { enum: [...TASK_KINDS] }),
-        dataset: str('Only this dataset'), documentId: str('Only tasks about this document (published id)'), mine: bool('Only tasks this credential created or may decide'),
-        full: bool('Also each held call\'s approval preview and each AI proposal\'s view (left out by default)'),
-        q: str('Words in the title, the summary, who asked or the document\'s title or id'), type: strs('Only tasks about documents of these types'),
-        requestedBy: strs('Only tasks these principals asked for (requestedBy.id of a task: an agent, a token, a person)'), olderThanDays: { type: 'integer', minimum: 0, maximum: 3650, description: 'Only tasks that have waited at least this many days' },
+      description: 'The Tasks queue: agent drafts (draft_review), your tool calls (tool_call), automation approvals (automation_step), failed schedules (schedule_failed), AI agents\' held calls and proposals (ai_call, ai_proposal). ' +
+        'Each: id, kind, status, title, document, canDecide. An "approval_required" answer names a task id to check here.',
+      inputSchema: toolHelpers.obj({ status: str('open (default), closed or all', { enum: ['open', 'closed', 'all'] }), kind: strs('Kinds', { enum: [...TASK_KINDS] }),
+        dataset: str('Dataset'), documentId: str('Published document id'), mine: bool('Created by you or yours to decide'),
+        full: bool('Add call previews and proposal views'),
+        q: str('Search title, summary, requester, document'), type: strs('Document types'), requestedBy: strs('Requester ids'), olderThanDays: int('Min. days waited'),
         ...pagingProps(TASK_SORTS, 100) }),
       run: (a, ctx) => listTasks(app, ctx.access, { status: a.status, kind: a.kind, dataset: a.dataset, documentId: a.documentId, mine: a.mine === true, full: a.full === true, page: readPaging(a, { sorts: TASK_SORTS, defaultSort: 'time', defaultPageSize: 100 }),
         q: typeof a.q === 'string' ? a.q.slice(0, 200) : undefined, type: a.type, requestedBy: a.requestedBy, olderThanDays: a.olderThanDays }),
