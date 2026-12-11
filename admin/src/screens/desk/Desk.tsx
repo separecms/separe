@@ -42,6 +42,7 @@ import { useCalm } from '@/components/app/theme'
 import { PANE_WIDTH_LIMITS, PaneFrame, usePaneWidths } from '@/components/structure/PaneFrame' // TES-701: shared with Media's pane
 import { deskPlan, keepListParams } from '@/lib/content-calm' // TES-793
 import { ContentRecent } from './ContentRecent'
+import { StatePanel } from '@/components/app/StateScreen' // TES-808
 
 // TES-015: the editor (field inputs, history, agent assist) and the taxonomy tree load on demand, so a list pane
 // renders without them; the skeletons below are the Suspense fallbacks.
@@ -222,11 +223,11 @@ export function Desk() {
       node: <DeskNavCtx.Provider value={nav}><Suspense fallback={<EditorSkeleton />}><Editor key={`${p.ds}:${openDocId}`} typeDef={editorType} id={openDocId} /></Suspense></DeskNavCtx.Provider>,
     })
   } else if (openDocId && docsPane && !singleType && docTypeQ.data === null) {
-    columns.push({ key: 'nf', kind: 'empty', href: '', title: 'Not found', node: <EmptyState className="h-full" icon={SearchX} title="Document not found" action={<Button variant="outline" asChild><Link to={href(docsPane.path)}>Back to {docsPane.title}</Link></Button>}>It may have been deleted.</EmptyState> })
+    columns.push({ key: 'nf', kind: 'empty', href: '', title: 'Not found', node: <StatePanel framed={false} className="h-full justify-center" data-state="not_found" icon={SearchX} title="Document not found" description="It may have been deleted, or the link is outdated." actions={<Button variant="outline" size="sm" asChild><Link to={href(docsPane.path)}>Back to {docsPane.title}</Link></Button>} /> })
   } else if (openDocId) {
     columns.push({ key: 'loading-doc', kind: 'loading', href: '', title: 'Loading', node: <EditorSkeleton /> })
   } else if (last?.kind === 'list' && (data.notFound || rest.length)) {
-    columns.push({ key: 'nf', kind: 'empty', href: '', title: 'Not found', node: <EmptyState className="h-full" icon={SearchX} title={`“${data.notFound ?? rest[0]}” is not in the desk`} action={<Button variant="outline" asChild><Link to={href(last.path)}>Back to {last.title || 'Content'}</Link></Button>}>The link may be outdated, or the item is hidden for your role or site.</EmptyState> })
+    columns.push({ key: 'nf', kind: 'empty', href: '', title: 'Not found', node: <StatePanel framed={false} className="h-full justify-center" data-state="not_found" icon={SearchX} title={`“${data.notFound ?? rest[0]}” is not in the desk`} description="The link may be outdated, or the item is hidden for your role or site." actions={<Button variant="outline" size="sm" asChild><Link to={href(last.path)}>Back to {last.title || 'Content'}</Link></Button>} /> })
   } else if (plan.recent) {
     columns.push({ key: 'recent', kind: 'empty', href: '', title: 'Recently edited', node: <ContentRecent /> }) // TES-793
   } else {

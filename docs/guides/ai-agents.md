@@ -507,7 +507,10 @@ A token's **type scope** (`types: { read, write }`) restricts which document typ
   - `state` is returned unchanged.
   - The authorization response includes `iss` to prevent mix-up attacks.
   - Errors for unknown clients or unregistered redirect URIs are shown as a page and never redirected.
-- **Read the consent screen.** Dynamically registered apps choose their own name. The consent screen warns about unverified apps and always shows where you will be sent back. Approve only connections you just started.
+- **Read the consent screen.**
+  - Dynamically registered apps choose their own name. The consent screen marks them as unverified, says when they registered themselves (*Registered itself 3 minutes ago*), and always shows where you will be sent back. Approve only connections you just started: an app that registered long before you clicked Connect deserves a second look.
+  - The choice you allowed an app last time is preselected the next time it asks, in the same browser. It is only a preselection: nothing is granted until you choose **Allow access**, and **Custom** is never remembered.
+  - Wrong account? **Not you? Sign out** keeps the request: sign in as the right person and it opens again.
 - **Disconnect** apps under **Account › Connections** (all your connections) or **Settings › API › Connections › Connected apps** (one project). Deleting the backing token under API tokens does the same.
 - **Personal agent tokens** (`tsu_…`) only work on `/mcp` and act as you, never with more than your role in each project. They can expire, and they stop working when your account is disabled. Treat them like passwords.
 - **Agents cannot raise their own rights.**

@@ -16,7 +16,8 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { toastError } from '@/lib/toast'
 import { TemplatesDialog } from './TemplatesDialog'
-import { unitOf, useTemplateActions } from './NewButton'
+import { useTemplateActions } from './NewButton'
+import { unitOf } from '@/lib/schema'
 
 export function SaveAsTemplateDialog({ typeDef, id, title, open, onOpenChange, hrefFor, flush }: {
   typeDef: TypeDef; id: string; title: string; open: boolean; onOpenChange: (open: boolean) => void; hrefFor: (id: string) => string

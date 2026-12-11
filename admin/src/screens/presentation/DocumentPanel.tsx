@@ -71,7 +71,7 @@ function PageDocuments({ docs, connected, onOpen }: { docs: PageDoc[]; connected
   return (
     <div className="flex h-full min-h-0 flex-col">
       <h2 className="border-b px-4 py-2.5 text-sm font-medium">On this page <span className="text-muted-foreground">· {docs.length}</span></h2>
-      {titlesQ.error && <ErrorState className="m-3" error={titlesQ.error} onRetry={() => titlesQ.refetch()} />}
+      {titlesQ.error && <ErrorState size="compact" className="m-3" error={titlesQ.error} onRetry={() => titlesQ.refetch()} />}
       <ul className="min-h-0 flex-1 overflow-y-auto p-2">
         {docs.map((d) => {
           const t = p.schema.types.find((x) => x.name === d.type)

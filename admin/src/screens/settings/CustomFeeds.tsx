@@ -370,7 +370,7 @@ function FeedDialog({ open, feed, view, sites, admin, onOpenChange, save, busy }
                 {pq.data && <span className="text-xs text-muted-foreground" data-testid="custom-feed-preview-count">The first {pq.data.shown} of {pq.data.total.toLocaleString()} items</span>}
               </div>
               {!ready ? <p className="text-sm text-muted-foreground">Name the feed and fill in every field to see its first items.</p>
-                : pq.error ? <Alert variant="destructive" data-testid="custom-feed-preview-error"><AlertTitle>{(pq.error as Error).message}</AlertTitle>{pq.error instanceof ApiError && pq.error.hint && <AlertDescription className="break-words">{pq.error.hint}</AlertDescription>}</Alert>
+                : pq.error ? <div data-testid="custom-feed-preview-error"><ErrorState size="compact" error={pq.error} onRetry={() => pq.refetch()} /></div>
                 : !pq.data ? <div aria-busy="true" aria-label="Loading the preview"><Skeleton className="h-32" /></div>
                 : pq.data.total === 0 ? <EmptyState size="compact" title="No items yet">Publish a document of this type to see it here.</EmptyState>
                 : (

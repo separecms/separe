@@ -34,6 +34,7 @@ import { PropertyInput } from '@/fields/properties'
 import { plural } from '@/lib/format'
 import { OptionalNote, noteToSend, type NoteDraft } from '@/components/corrections/Corrections' // TES-688
 import { DelegateDialog, useDelegateAgents } from '@/components/ai/agents/CustomAgents' // TES-772
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 /** TES-772: the documents one run may be handed (the server's MAX_RUN_DOCUMENTS). */
 const MAX_DELEGATE = 50
@@ -238,7 +239,7 @@ export function BulkDialog({ action, ids, types, hrefFor, onClose, onDone }: { a
                     <SelectItem value="__new">New release…</SelectItem>
                   </SelectContent>
                 </Select>
-                {releasesQ.error && <p className="text-xs text-destructive" role="alert">Could not load the releases: {describeError(releasesQ.error).title}</p>}
+                {releasesQ.error && <ErrorState size="compact" title="Could not load the releases" error={releasesQ.error} onRetry={() => releasesQ.refetch()} />}
                 {!releasesQ.isLoading && !releasesQ.error && !active.length && <p className="text-xs text-muted-foreground">No active releases yet. Create one here.</p>}
               </div>
               {release === '__new' && (
@@ -279,7 +280,7 @@ export function BulkDialog({ action, ids, types, hrefFor, onClose, onDone }: { a
                   <SelectTrigger id="bulk-action" className="w-full" data-testid="bulk-action"><SelectValue placeholder={insQ.isLoading ? 'Loading actions…' : 'Pick an action'} /></SelectTrigger>
                   <SelectContent>{(insQ.data?.actions ?? []).map((i) => <SelectItem key={i.id} value={i.id}>{i.title}{i.path ? ` · ${i.path}` : ''}</SelectItem>)}</SelectContent>
                 </Select>
-                {insQ.error && <p className="text-xs text-destructive" role="alert">Could not load the actions: {describeError(insQ.error).title}</p>}
+                {insQ.error && <ErrorState size="compact" title="Could not load the actions" error={insQ.error} onRetry={() => insQ.refetch()} />}
                 {insQ.data && !insQ.data.actions.length && <p className="text-xs text-muted-foreground">This type has no saved AI actions yet. Save one from a document's ✨ menu (Save an action…).</p>}
               </div>
               {ins?.needsInput && (

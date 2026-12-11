@@ -44,7 +44,7 @@ export function FailedSchedules() {
           <ToggleGroupItem value="mine" className="px-3 text-xs">Scheduled by me</ToggleGroupItem>
         </ToggleGroup>
       </div>
-      {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
+      {q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
         : q.isLoading ? <div className="space-y-2">{[0, 1].map((i) => <Skeleton key={i} className="h-20 rounded-lg" />)}</div>
         : !q.data!.tasks.length ? (
           <EmptyState icon={CalendarClock} title="No failed schedules" variant="card">

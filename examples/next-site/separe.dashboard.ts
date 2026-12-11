@@ -14,17 +14,14 @@ const TEAM_NOTE = [
 
 export default defineDashboard({
   sections: [
+    // Editor first: what waits for you, the newest edits, the team's note and new submissions; then the setup.
     section('Today', [
+      widget('tasks', { key: 'tasks', width: 6 }),
+      widget('recently-edited', { key: 'recent', width: 6, settings: { limit: 6 } }),
+      widget('text', { key: 'note', width: 6, title: 'Team note', settings: { text: TEAM_NOTE } }),
+      widget('submissions', { key: 'submissions', width: 6 }),
       widget('getting-started', { key: 'setup', width: 12 }),
       widget('publish-blockers', { key: 'blockers', width: 12 }),
-      widget('text', { key: 'note', width: 4, title: 'Team note', settings: { text: TEAM_NOTE } }),
-      widget('recently-edited', { key: 'recent', width: 4, settings: { limit: 6 } }),
-      widget('quick-links', {
-        key: 'links', width: 4,
-        settings: { links: [{ label: 'Blog posts', url: 'content/post' }, { label: 'Calendar', url: 'calendar' }, { label: 'Media', url: 'media' }, { label: 'The website', url: 'http://localhost:3000' }] },
-      }),
-      widget('tasks', { key: 'tasks', width: 6 }),
-      widget('submissions', { key: 'submissions', width: 6 }),
     ], { key: 'today' }),
     // The posts' saved views (Content › Posts › Views) as numbers, a chart, a list and a table, and the calendar.
     section('Blog', [

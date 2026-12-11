@@ -11,7 +11,6 @@ import { Link } from 'react-router'
 import { Loader2, type LucideIcon } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { ListPresence } from '@/components/realtime/Presence'
-import { describeError } from '@/lib/api'
 import { ago } from '@/lib/time'
 import type { TypeDef } from '@/lib/types'
 import type { DocRow } from '@/lib/queries'
@@ -30,6 +29,7 @@ import { Snippet } from '@/components/app/Snippet' // TES-432
 import { contextSnippet } from '@/lib/search'
 import { peekAttrs } from '@/lib/peek' // TES-788
 import { PeekButton } from '@/components/app/PeekHost'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 // TES-527: a list view's properties (the property renderers) load with the first list that shows them, so the desk's
 // plain rows paint without them; until then a row shows its second line.
@@ -211,7 +211,7 @@ export function LoadMore({ loaded, total, hasMore, loading, error, onLoad, as: A
   }
   return (
     <As className="col-span-full flex flex-col items-center gap-1.5 px-2 py-3">
-      {error ? <p className="text-center text-xs text-destructive" role="alert">Could not load more: {describeError(error).title}</p> : null}
+      {error ? <ErrorState size="compact" className="w-full max-w-md" title="Could not load more" error={error} /> : null}
       <Button ref={ref} variant="outline" size="sm" onClick={onLoad} disabled={loading} data-testid="load-more" aria-busy={loading}>
         {loading && <Loader2 className="animate-spin" />}{error ? 'Retry' : 'Load more'}
       </Button>

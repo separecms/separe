@@ -32,7 +32,7 @@ export TOKEN=<token>
 
 ## The library
 
-**Media** in the Studio lists every file of the dataset, newest first, as a grid or a list. The list shows the name, kind, size, dimensions (or duration or pages), upload date and the number of documents that use the file.
+**Media** in the Studio lists every file of the dataset, newest first, as a grid or a list. The list shows the name, kind, size, dimensions (or duration or pages), upload date and the number of documents that use the file. In the grid, a tile that documents use has a link badge with their number. In the Calm look the badge shows only while the pointer is on the tile or the focus is in it.
 
 The library has the Studio's [list header](../studio/lists-and-views.md#the-list-header):
 

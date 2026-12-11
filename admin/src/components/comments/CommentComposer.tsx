@@ -22,6 +22,7 @@ import { modKey } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import { CommentMarkdown } from './CommentMarkdown'
 import { PendingAttachments, type PendingFile } from './Attachments'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 const PEOPLE_QUERY = /(^|\s)@([^\s@<>]{0,40})$/
 const DOC_QUERY = /\[\[([^\]\n[]{0,60})$/
@@ -250,7 +251,7 @@ export function CommentComposer({ documentId, placeholder, submitLabel, initial 
                 </Option>
               ))
             : people.isLoading ? <Hint><Loader2 className="size-3.5 animate-spin" />Loading people…</Hint>
-              : people.error ? <Hint className="text-destructive">The people list could not be loaded.</Hint>
+              : people.error ? <ErrorState size="compact" framed={false} className="p-2" title="The people list could not be loaded" error={people.error} onRetry={() => people.refetch()} />
               : !matches.length ? <Hint>Nobody who can read this document matches.</Hint>
               : matches.map((x, i) => (
                 <Option key={x.id} id={`${listId}-${i}`} selected={i === active} onPick={() => pick(x)} onHover={() => setActive(i)}>

@@ -18,6 +18,7 @@ import { SelectGroup, SelectItem, SelectLabel, SelectSeparator } from '@/compone
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 export const roleTitle = (r: string) => r.charAt(0).toUpperCase() + r.slice(1)
 
@@ -183,8 +184,7 @@ export function BulkPreviewDialog({ open, onOpenChange, title, description, plan
         </AlertDialogHeader>
         {children}
         {err ? (
-          <Alert variant="destructive"><AlertTriangle /><AlertTitle>{err.title}</AlertTitle>{err.description && <AlertDescription>{err.description}</AlertDescription>}
-            {onRetry && <Button size="sm" variant="outline" className="mt-2 w-fit" onClick={onRetry}>Try again</Button>}</Alert>
+          <ErrorState size="compact" error={error} onRetry={onRetry} />
         ) : loading || !plans ? (
           <div className="space-y-2" aria-busy="true" aria-label="Loading the preview"><Skeleton className="h-9 rounded-lg" /><Skeleton className="h-9 rounded-lg" /><Skeleton className="h-9 rounded-lg" /></div>
         ) : (

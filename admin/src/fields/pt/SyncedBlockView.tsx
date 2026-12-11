@@ -5,7 +5,7 @@
 // 0.93: Unsync puts a copy of the original's blocks in the block's place (BlockObject's onUnsync), the page's own from then on.
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { ExternalLink, RefreshCw, Repeat2, Unlink } from 'lucide-react'
+import { ExternalLink, Repeat2, Unlink } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { api, ApiError } from '@/lib/api'
 import { docPath, linksKey } from '@/lib/links'
@@ -13,6 +13,7 @@ import type { Doc, FieldDef, TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { PortableTextView } from './WritingModePreview'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 const isPt = (f: FieldDef) => f.type === 'array' && (f.of ?? []).some((m) => m.type === 'block')
 
@@ -53,11 +54,10 @@ export default function SyncedBlockView({ value, onEdit, onUnsync, readOnly }: {
   if (doc.error || !doc.data) {
     const missing = doc.error instanceof ApiError && doc.error.status === 404
     return (
-      <div className={`${frame} flex flex-wrap items-center gap-3 p-3 pr-28`} data-testid="synced-block" data-state={missing ? 'missing' : 'error'}>
-        <Repeat2 className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground">{missing ? 'The original of this synced block was deleted, or you may not read it.' : 'The synced block could not be loaded.'}</p>
-        {!missing && <Button size="sm" variant="ghost" onClick={() => doc.refetch()}><RefreshCw />Retry</Button>}
-        {!readOnly && <Button size="sm" variant="outline" onClick={onEdit}>Choose another</Button>}
+      <div className={`${frame} p-3 pr-28`} data-testid="synced-block" data-state={missing ? 'missing' : 'error'}>
+        <ErrorState size="compact" framed={false} error={doc.error} title={missing ? 'The original of this synced block was deleted, or you may not read it' : 'The synced block could not be loaded'}
+          description={missing ? 'Choose another block, or remove this one.' : undefined} onRetry={missing ? undefined : () => doc.refetch()}
+          action={!readOnly && <Button size="xs" variant="outline" onClick={onEdit}>Choose another</Button>} />
       </div>
     )
   }

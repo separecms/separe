@@ -75,7 +75,7 @@ function LinkedViewInner({ view: id, onEdit, readOnly, own, page, onChangeOwn }:
   // A deleted view, a view of a type the reader cannot read, or a personal view of someone else: all 404, all alike.
   const missing = (q.error instanceof ApiError && q.error.status === 404) || (q.data && (!typeDef || !p.canReadType(typeDef.name)))
   if (missing) return <Unavailable onEdit={readOnly ? undefined : onEdit} />
-  if (q.error || !q.data || !typeDef) return <Frame testState="error"><ErrorState className="m-3" error={q.error} onRetry={() => q.refetch()} /></Frame>
+  if (q.error || !q.data || !typeDef) return <Frame testState="error"><ErrorState size="compact" className="m-3" error={q.error} onRetry={() => q.refetch()} /></Frame>
   return <LinkedViewBody view={q.data} typeDef={typeDef} onEdit={readOnly ? undefined : onEdit} own={own} page={page} onChangeOwn={readOnly ? undefined : onChangeOwn} />
 }
 

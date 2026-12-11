@@ -86,7 +86,7 @@ export function DocumentPeekCard({ id, type, title, testId = 'palette-peek', fie
       {info.isLoading ? (
         <div className="space-y-2" aria-busy><Skeleton className="h-5 w-3/4" /><Skeleton className="h-3 w-1/2" /><Skeleton className="h-24 w-full" /></div>
       ) : info.error ? (
-        fields ? <ErrorState error={info.error} onRetry={() => info.refetch()} /> : <p className="text-xs text-destructive" role="alert">{describeError(info.error).title}</p>
+        fields ? <ErrorState size="compact" error={info.error} onRetry={() => info.refetch()} /> : <p className="text-xs text-destructive" role="alert">{describeError(info.error).title}</p>
       ) : (
         <>
           <h3 className="line-clamp-2 text-base font-semibold leading-snug [overflow-wrap:anywhere]" data-testid={`${testId}-title`}>{name}</h3>

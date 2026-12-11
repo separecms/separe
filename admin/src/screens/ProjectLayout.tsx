@@ -12,7 +12,6 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { ErrorState } from '@/components/app/common'
 import { ThemeToggle, useCalm } from '@/components/app/theme'
 import { CalmNav } from '@/components/app/CalmNav' // TES-779
 import { sidebarCollapsedStore, toggleSidebar } from '@/lib/sidebar'
@@ -30,7 +29,7 @@ import { UserMenu } from '@/components/app/UserMenu'
 import { HelpButton, ServerAdminButton, ServerSheetGroup, SheetGroup } from '@/components/app/ServerNav' // 2026-11-22
 import { CommentNotifications } from '@/components/comments/CommentNotifications' // TES-521
 import { TOOL_HELP, docSlug } from '@/lib/docs'
-import { FullPageSpinner } from '@/App'
+import { FullPageLoading, ProjectLoadError, RouteBoundary } from '@/components/app/StateScreen' // TES-808
 import { cn } from '@/lib/utils'
 import { PluginsProvider } from '@/components/plugins/PluginsProvider' // WS-A
 import { toolPath } from '@/components/plugins/Slots' // WS-A
@@ -134,8 +133,12 @@ export function ProjectLayout() {
   const cspReload = !!info && needsCspReload(pid, info.project.settings)
   useEffect(() => { if (cspReload) reloadForCsp(pid) }, [cspReload, pid])
 
-  if (projectQ.error || schemaQ.error) return <div className="mx-auto max-w-lg p-8"><ErrorState error={projectQ.error ?? schemaQ.error} onRetry={() => { projectQ.refetch(); schemaQ.refetch() }} /><Button asChild variant="link" className="mt-4 px-0"><Link to="/projects">← All projects</Link></Button></div>
-  if (!info || !schemaQ.data || cspReload) return <FullPageSpinner />
+  // TES-808: the project could not open (the server is down or failed, no such project for this person, offline): one
+  // calm full-page state that retries by itself while the server is away. Offline, TanStack Query pauses the requests.
+  const loadError = projectQ.error ?? schemaQ.error
+  const offline = !info && (projectQ.fetchStatus === 'paused' || schemaQ.fetchStatus === 'paused')
+  if (loadError || offline) return <ProjectLoadError pid={pid} error={loadError} paused={offline} onRetry={() => Promise.all([projectQ.error || !info ? projectQ.refetch() : null, schemaQ.error || !schemaQ.data ? schemaQ.refetch() : null])} />
+  if (!info || !schemaQ.data || cspReload) return <FullPageLoading inline={false} />
   if (!dsParam) return <Navigate to={`/p/${pid}/${datasets.some((d) => d.name === lastDs) ? lastDs : defaultDs}`} replace />
   // A link without the dataset (/p/<project>/submissions/…, as in form notification emails) opens that screen in the default dataset.
   if (!datasets.some((d) => d.name === dsParam)) return <Navigate to={`/p/${pid}/${defaultDs}${PROJECT_SECTIONS.has(dsParam) ? loc.pathname.slice(`/p/${pid}`.length) + loc.search : ''}`} replace />
@@ -149,7 +152,7 @@ export function ProjectLayout() {
           {info.project.archivedAt && <ArchivedBanner />}
           <div className="flex min-h-0 flex-1">
             <Sidebar />
-            <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-clip outline-none"><Outlet /></main>
+            <main id="main" tabIndex={-1} className="min-h-0 min-w-0 flex-1 overflow-clip outline-none"><RouteBoundary shell><Outlet /></RouteBoundary></main>
           </div>
         </div>
         <CommandPalette />

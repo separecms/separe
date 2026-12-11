@@ -101,7 +101,7 @@ export function CommentsPanel({ documentId, anchorLabel, draft, onDraftDone, foc
               onSubmit={(body, files) => submitNew(body, draft, files)} onCancel={onDraftDone} />
           </div>
         )}
-        {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
+        {q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
           : q.isLoading ? <div className="space-y-3" aria-busy="true" aria-label="Loading comments">{[0, 1].map((i) => <Skeleton key={i} className="h-24 rounded-lg" />)}</div>
           : !all.length && !(tab === 'open' && draft) ? (
             <EmptyState size="compact" icon={tab === 'open' ? MessageSquare : CheckCircle2} title={tab === 'open' ? 'No open comments' : 'No resolved comments'} data-testid="comments-empty">

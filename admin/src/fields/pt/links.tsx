@@ -48,6 +48,7 @@ import { useForm } from '../context'
 import { usePhone } from '../properties/Picker'
 import { Avatar } from '../UserInput'
 import { ToolbarButton } from './format'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 // ---------------------------------------------------------------- what the field allows
 
@@ -345,7 +346,7 @@ export function MentionMenu({ trigger }: { trigger: '@' | '[[' }) {
           : 'max-h-80 w-[22rem] max-w-[calc(100vw-2rem)] rounded-lg animate-in fade-in-0 zoom-in-95')}
       style={phone ? undefined : { left: pos.left, ...(pos.up ? { bottom: window.innerHeight - pos.top } : { top: pos.top }) }}>
       {phone && <p className="px-2 pt-2 pb-1 text-sm font-medium">Mention {what}</p>}
-      {error ? <p className="px-2 py-3 text-center text-sm text-destructive" role="alert">Could not load the {things}.</p>
+      {error ? <ErrorState size="compact" framed={false} className="p-2" title={`Could not load the ${things}`} error={error} />
         : matches.length === 0 ? (loading
           ? <p className="flex items-center justify-center gap-2 px-2 py-3 text-sm text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Searching…</p>
           : <p className="px-2 py-3 text-center text-sm text-muted-foreground">{keyword.trim() ? <>No {things} match “{keyword.trim()}”</> : `No ${things} to mention yet.`}</p>)
@@ -515,7 +516,7 @@ export function PageSearch({ targets, onPick, autoFocus = true, className }: { t
       <CommandInput value={text} onValueChange={setText} placeholder={`Search ${label}…`} autoFocus={autoFocus} />
       <CommandList className="max-h-72">
         {search.isLoading ? <div className="flex justify-center p-4"><Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading" /></div>
-          : search.error ? <p className="p-3 text-sm text-destructive" role="alert">Could not load the pages.</p>
+          : search.error ? <ErrorState size="compact" framed={false} className="p-3" title="Could not load the pages" error={search.error} onRetry={() => search.refetch()} />
           : rows.length === 0 ? <p className="px-3 py-6 text-center text-sm text-muted-foreground">{q.trim() ? <>No pages match “{q.trim()}”</> : 'No pages to link yet.'}</p>
           : (
             <CommandGroup heading={q.trim() ? 'Pages' : 'Recent'}>

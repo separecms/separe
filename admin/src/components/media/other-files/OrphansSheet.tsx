@@ -51,7 +51,7 @@ export function OrphansSheet({ open, onOpenChange }: { open: boolean; onOpenChan
           <SheetDescription>Private stored files of this project that nothing uses any more: uploads whose form was refused, leftovers of failed writes. Library files are never included.</SheetDescription>
         </SheetHeader>
         <div className="space-y-4 p-4">
-          {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
+          {q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
             : !s ? <div className="space-y-2"><Skeleton className="h-16" /><Skeleton className="h-24" /></div>
             : s.status === 'unsupported' ? <Alert><AlertTitle>Not available on this storage</AlertTitle><AlertDescription>The media storage cannot list its files, so orphans cannot be found.</AlertDescription></Alert>
             : <>
