@@ -9,6 +9,9 @@
 // C14 (TES-517): every other one-type list is the type's views (DocumentList.tsx). Its "Expand" (`?full=1`, desktop,
 // no document open) shows the view full width in the flexible column (screens/pages/Database.tsx), with focus like a
 // pages home; opening a document returns the list to its pane next to the editor.
+// TES-793 (the Calm look; lib/content-calm.ts deskPlan decides, Classic is unchanged): the content root shows Recently
+// edited instead of an empty pane, a type list opens wide (the database view) until a document opens, and the structure
+// panes left of a list fold into the breadcrumb (no pane, no strip) until a crumb shows one.
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -29,13 +32,15 @@ import { FolderIcon, structureIcon } from '@/components/structure/icons'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { openItemsImport } from '@/components/items/store' // TT
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { DeskEditorCtx, type DeskEditorControl } from '@/components/structure/paneControls'
+import { DeskEditorCtx, DeskStructureCtx, type DeskEditorControl, type DeskStructureControl } from '@/components/structure/paneControls'
 import { PANE_STRIP, planPanes } from './paneLayout'
 import { useScreenActions } from '@/lib/actions'
 import { usePinAction } from '@/lib/pins' // TES-779
 import { pinTarget } from '@/lib/calm-nav'
 import { useCalm } from '@/components/app/theme'
 import { PANE_WIDTH_LIMITS, PaneFrame, usePaneWidths } from '@/components/structure/PaneFrame' // TES-701: shared with Media's pane
+import { deskPlan, keepListParams } from '@/lib/content-calm' // TES-793
+import { ContentRecent } from './ContentRecent'
 
 // TES-015: the editor (field inputs, history, agent assist) and the taxonomy tree load on demand, so a list pane
 // renders without them; the skeletons below are the Suspense fallbacks.
@@ -132,10 +137,16 @@ export function Desk() {
   // 0.54: the deepest pane is the plain list of a document-mode type: its home takes the list and editor columns.
   const pagesType = docsPane && singleType && !docsPane.list.filter ? typeOf(singleType) : undefined
   const pagesHome = pagesType?.type === 'document' && pagesType.editor?.mode === 'document' && !pagesType.taxonomy ? pagesType : undefined
-  // C14: a one-type list (not a tree, a taxonomy or a pages home) opened full width, while no document is open.
-  const fullType = docsPane && singleType && !openDocId && wide && query.get('full') === '1' ? typeOf(singleType) : undefined
-  const fullList = fullType?.type === 'document' && !fullType.taxonomy && !(fullType.tree && !docsPane?.list.filter) && !pagesHome ? fullType : undefined
-  const withView = (to: string) => (viewParam ? `${to}${to.includes('?') ? '&' : '?'}view=${encodeURIComponent(viewParam)}` : to)
+  // C14: a one-type list (not a tree, a taxonomy or a pages home) opened full width, while no document is open (Classic:
+  // `?full=1`; Calm: always, TES-793).
+  const viewsType = docsPane && singleType ? typeOf(singleType) : undefined
+  const viewsList = viewsType?.type === 'document' && !viewsType.taxonomy && !(viewsType.tree && !docsPane?.list.filter) && !pagesHome
+  const docTypes = (docsPane?.list.types ?? []).map(typeOf).filter((t): t is TypeDef => !!t && t.type === 'document')
+  const docList = !!docsPane && !pagesHome && docTypes.length > 0 && !(docTypes.length === 1 && (docTypes[0].taxonomy || docTypes[0].tree) && !docsPane.list.filter)
+  const atRoot = panes.length === 1 && last?.kind === 'list' && !rest.length && !data?.notFound && !pending
+  const plan = deskPlan({ calm, wide, atRoot, viewsList, docList, docOpen: !!openDocId, full: query.get('full') })
+  const fullList = plan.wideList ? viewsType : undefined
+  const withView = (to: string) => (calm ? keepListParams(to, query) : viewParam ? `${to}${to.includes('?') ? '&' : '?'}view=${encodeURIComponent(viewParam)}` : to)
 
   const columns: Column[] = []
   panes.forEach((pane, i) => {
@@ -164,7 +175,7 @@ export function Desk() {
           // 0.37 (K1): an unfiltered list of a tree type is its page tree.
           ? <Suspense fallback={<PaneSkeleton rows={8} />}><PageTree key={pane.path} typeDef={types[0]} selected={rest[0]} pane={{ title: pane.title, icon: pane.icon, hrefFor: (id) => href(pane.path, id), listHref: href(pane.path), backHref: href(panes[i - 1]?.path ?? '') }} /></Suspense>
           : types.length
-          ? <DocumentList key={pane.path} typeDef={types[0]} selected={rest[0]} pane={{ title: pane.title, icon: pane.icon, spec: pane.list, types, hrefFor: (id) => href(pane.path, id), backHref: href(panes[i - 1]?.path ?? ''), expandHref: `${href(pane.path)}?full=1` }} />
+          ? <DocumentList key={pane.path} typeDef={types[0]} selected={rest[0]} pane={{ title: pane.title, icon: pane.icon, spec: pane.list, types, hrefFor: (id) => href(pane.path, id), backHref: href(panes[i - 1]?.path ?? ''), expandHref: calm ? href(pane.path) : `${href(pane.path)}?full=1` }} />
           : <EmptyState className="h-full" icon={FileStack} title="No document types to show">This list's types are not in the schema or not readable for you.</EmptyState>}</div>,
       })
     }
@@ -194,8 +205,8 @@ export function Desk() {
       node: (
         <Suspense fallback={<EditorSkeleton />}>
           <Database typeDef={fullList} title={docsPane.title || fullList.title || fullList.name} icon={docsPane.icon} crumbs={nav.crumbs ?? []} hrefFor={(id) => withView(href(docsPane.path, id))}
-            pane={{ filter: docsPane.list.filter, params: docsPane.list.params, siteTypes: docsPane.list.siteTypes ?? [], initialValues: docsPane.list.initialValues }}
-            actions={<Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" className="text-muted-foreground" asChild><Link to={withView(href(docsPane.path))} aria-label="Back to the pane" data-testid="database-collapse"><Minimize2 /></Link></Button></TooltipTrigger><TooltipContent>Back to the list pane</TooltipContent></Tooltip>} />
+            pane={{ filter: docsPane.list.filter, params: docsPane.list.params, siteTypes: docsPane.list.siteTypes ?? [], initialValues: docsPane.list.initialValues, ordering: docsPane.list.ordering }}
+            actions={calm ? undefined : <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" className="text-muted-foreground" asChild><Link to={withView(href(docsPane.path))} aria-label="Back to the pane" data-testid="database-collapse"><Minimize2 /></Link></Button></TooltipTrigger><TooltipContent>Back to the list pane</TooltipContent></Tooltip>} />
         </Suspense>
       ),
     })
@@ -210,6 +221,8 @@ export function Desk() {
     columns.push({ key: 'loading-doc', kind: 'loading', href: '', title: 'Loading', node: <EditorSkeleton /> })
   } else if (last?.kind === 'list' && (data.notFound || rest.length)) {
     columns.push({ key: 'nf', kind: 'empty', href: '', title: 'Not found', node: <EmptyState className="h-full" icon={SearchX} title={`“${data.notFound ?? rest[0]}” is not in the desk`} action={<Button variant="outline" asChild><Link to={href(last.path)}>Back to {last.title || 'Content'}</Link></Button>}>The link may be outdated, or the item is hidden for your role or site.</EmptyState> })
+  } else if (plan.recent) {
+    columns.push({ key: 'recent', kind: 'empty', href: '', title: 'Recently edited', node: <ContentRecent /> }) // TES-793
   } else {
     columns.push({ key: 'empty', kind: 'empty', href: '', title: '', node: <EmptyState className="h-full" icon={last?.kind === 'documents' ? (structureIcon(last.icon, typeIcon(typeOf(singleType)))) : FolderIcon} title={last?.kind === 'documents' ? 'Select a document' : 'Select an item'}>{last?.kind === 'documents' ? 'Pick a document from the list, or create a new one.' : 'Choose an item on the left.'}</EmptyState> })
   }
@@ -233,8 +246,11 @@ export function Desk() {
     const visible = [...columns].reverse().find((c) => c.kind !== 'empty' || columns.length === 1) ?? columns[columns.length - 1]
     return <div className="h-full overflow-hidden"><ScreenTitle>Content</ScreenTitle>{visible.node}</div>
   }
-  return <PaneColumns columns={columns} settled={!!data && !pending} />
+  // TES-793: the structure panes left of the list fold into the breadcrumb.
+  const fold = plan.fold ? new Set(columns.filter((c) => c.kind === 'list').map((c) => c.key)) : NO_FOLD
+  return <PaneColumns columns={columns} settled={!!data && !pending} fold={fold} />
 }
+const NO_FOLD: ReadonlySet<string> = new Set()
 
 // ------------------------------------------------------------------ layout
 
@@ -246,7 +262,7 @@ const writeCollapsed = (keys: Set<string>) => { try { sessionStorage.setItem(SES
  * TES-415: the desktop desk. paneLayout.ts decides which panes are strips; this renders them, keeps a pane's content
  * mounted while it is a strip (its search and scroll survive), animates the widths and wires the collapse controls.
  */
-function PaneColumns({ columns, settled }: { columns: Column[]; settled: boolean }) {
+function PaneColumns({ columns, settled, fold }: { columns: Column[]; settled: boolean; fold: ReadonlySet<string> }) {
   const ref = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   const [widths, setWidths] = usePaneWidths()
@@ -297,7 +313,7 @@ function PaneColumns({ columns, settled }: { columns: Column[]; settled: boolean
   const lastExtra = useRef(0)
   if (editorExtra < lastExtra.current) sticky.current.clear()
   lastExtra.current = editorExtra
-  const plan = planPanes({ width, panes: fixed.map((c) => ({ key: c.key, width: w(c) })), doc: holds, extra: editorExtra, userCollapsed, expanded, sticky: sticky.current, focus: !!flex?.focus })
+  const plan = planPanes({ width, panes: fixed.map((c) => ({ key: c.key, width: w(c) })), doc: holds, extra: editorExtra, userCollapsed, expanded, sticky: sticky.current, focus: !!flex?.focus, fold })
   useLayoutEffect(() => {
     const m = sticky.current
     if (!holds) { m.clear(); return }
@@ -325,6 +341,11 @@ function PaneColumns({ columns, settled }: { columns: Column[]; settled: boolean
     setUserCollapsed((cur) => { if (!cur.has(key)) return cur; const next = new Set(cur); next.delete(key); return next })
     setExpanded(key)
   }
+  /** TES-793: a pane a crumb showed folds back into the breadcrumb; the focus returns to that crumb. */
+  const refold = (c: Column) => {
+    setExpanded((x) => (x === c.key ? null : x))
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-structure-crumb="${CSS.escape(c.href)}"]`)?.focus())
+  }
   const neighbour = fixed.at(-1)
   const single = plan.mode === 'single'
   const neighbourCollapsed = !!neighbour && plan.collapsed.has(neighbour.key)
@@ -334,7 +355,17 @@ function PaneColumns({ columns, settled }: { columns: Column[]; settled: boolean
       : neighbour && neighbourCollapsed ? { title: neighbour.title, href: neighbour.href, show: () => expand(neighbour.key) }
       : undefined,
   }), [neighbour?.key, neighbour?.title, neighbour?.href, single, neighbourCollapsed])
-  const flexNode = flex && <DeskEditorCtx.Provider value={editorCtx}>{flex.node}</DeskEditorCtx.Provider>
+  // TES-793: a crumb of a folded pane shows it (the focus moves into it) and hides it again (the focus stays on the crumb).
+  const foldedKey = plan.folded.join('\n')
+  const structureCtx = useMemo<DeskStructureControl>(() => ({
+    crumb: (href) => {
+      const c = fixed.find((x) => x.href === href && fold.has(x.key))
+      if (!c) return null
+      const open = !plan.folded.includes(c.key)
+      return { open, toggle: () => (open ? setExpanded((x) => (x === c.key ? null : x)) : expand(c.key)) }
+    },
+  }), [fixedKeys, foldedKey, fold]) // eslint-disable-line react-hooks/exhaustive-deps
+  const flexNode = flex && <DeskStructureCtx.Provider value={structureCtx}><DeskEditorCtx.Provider value={editorCtx}>{flex.node}</DeskEditorCtx.Provider></DeskStructureCtx.Provider>
 
   if (single) {
     return <div ref={measure} className="h-full min-w-0 overflow-hidden" data-testid="desk" data-desk-mode="single"><ScreenTitle>Content</ScreenTitle>{flexNode}</div>
@@ -346,11 +377,12 @@ function PaneColumns({ columns, settled }: { columns: Column[]; settled: boolean
       {hidden.length > 0 && <MorePanes columns={hidden} onExpand={expand} />}
       {fixed.map((c) => {
         if (plan.hidden.includes(c.key)) return <div key={c.key} hidden data-desk-pane={c.key}>{c.node}</div>
+        if (plan.folded.includes(c.key)) return <div key={c.key} hidden data-desk-pane={c.key} data-folded="">{c.node}</div>
         const isCollapsed = plan.collapsed.has(c.key)
         const cw = plan.widths[c.key] ?? w(c)
         return (
           <PaneFrame key={c.key} data-desk-pane={c.key} title={c.title} icon={structureIcon(c.icon, c.kind === 'documents' ? FileStack : FolderIcon)} badge={c.badge}
-            collapsed={isCollapsed} width={cw} animate={animate && !resizing} onExpand={() => expand(c.key)} onCollapse={() => collapse(c.key)}
+            collapsed={isCollapsed} width={cw} animate={animate && !resizing} onExpand={() => expand(c.key)} onCollapse={() => (fold.has(c.key) ? refold(c) : collapse(c.key))}
             resize={c.kind === 'list' || c.kind === 'documents' ? { limits: PANE_WIDTH_LIMITS[c.kind], onResizing: setResizing, onChange: (v) => setWidths((x) => ({ ...x, [c.kind]: v })) } : undefined}>
             {c.node}
           </PaneFrame>

@@ -126,6 +126,15 @@ export function PluginPanelButtons({ type, open, onToggle }: { type: string; ope
   )
 }
 
+/**
+ * TES-792 (the Calm look): the same panels as menu items of the editor's Document panels menu (the SEO panels and the
+ * rest; AI panels stay in the AI menu). The plugin API is unchanged: a panel is a toggle wherever it is listed.
+ */
+export function PluginPanelItems({ type, open, onToggle }: { type: string; open: string | null; onToggle: (key: string | null) => void }) {
+  const groups = usePanelGroups(type)
+  return <PluginPanelMenuItems panels={[...groups.seo, ...groups.other]} open={open} onToggle={onToggle} label={null} />
+}
+
 /** The open panel, docked to the right of the form (an overlay sheet on small screens). */
 export function PluginPanelAside({ open, onClose, id, typeDef, document, locale }: { open: string | null; onClose: () => void; id: string; typeDef: TypeDef; document: Record<string, any>; locale: string }) {
   const panels = usePluginDocumentPanels(typeDef.name)
@@ -219,7 +228,7 @@ function ViewTabBadge({ view, props }: { view: DocumentView & { plugin: string }
   const d = view.useBadge!(props)
   if (!d || typeof d.label !== 'string' || !d.label) return null
   return (
-    <span className={cn('rounded-md border px-1.5 text-xs leading-5 font-medium tabular-nums', BADGE_TONE[d.tone ?? 'default'] ?? BADGE_TONE.default)}
+    <span className={cn('rounded-md border px-1.5 text-xs leading-5 font-medium tabular-nums', BADGE_TONE[d.tone ?? 'default'] ?? BADGE_TONE.default)} data-quiet-count=""
       title={d.title} data-testid="view-tab-badge" data-badge={`${view.plugin}.${view.name}`}>{d.label}</span>
   )
 }

@@ -183,6 +183,7 @@ What changes in Calm:
 - **Pages**: one header recipe (no icon before the title, one line of description with the whole text in its tooltip), and surfaces instead of borders around cards.
 - **Dashboard**: a dashboard managed in code shows a quiet **Managed in code** chip in its header. The chip opens the note and, for admins, **Edit in the Studio**.
 - **Settings and Server admin** get a search field ([Settings](studio/settings.md#find-a-setting)).
+- **Content**: the content root shows **Recently edited**, a type list opens wide until a document opens, the Structure folds into the breadcrumb, the lists have one toolbar with the view in the address, and the editor header has one **Document panels** menu ([Content in the Calm look](studio/lists-and-views.md#content-in-the-calm-look)).
 
 The tools of each role in the Calm sidebar, fixed by permissions:
 
@@ -210,7 +211,7 @@ What you can pin, and where:
 - **A tool**: the pin button in **More**.
 - **A Structure place** (a folder or a list of Content): **Pin to the sidebar** in the item's ⋯ menu (on hover), or **Pin this place** in the command palette while it is open.
 - **A view of a type**: **Pin this view** in the view's ⋯ menu or the command palette.
-- **A document**: **Pin to the sidebar** in the editor's document menu or the command palette.
+- **A document**: **Pin to the sidebar** in the editor's **Document panels** menu (**⋯** in the header) or the command palette.
 
 The same entries say **Unpin** when the target is pinned. A pinned row has its own ⋯ menu: **Move up**, **Move down** and **Unpin**. A pin whose target is gone (deleted, or no longer open to you) leaves the sidebar and is listed in **More** under **Unavailable pins**, with **Remove**.
 

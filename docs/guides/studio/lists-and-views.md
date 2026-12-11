@@ -146,6 +146,7 @@ The path shows in small type above the document title, for example *Content › 
 - The title has a line of its own.
 - The document's tools sit on the right. They move to a row of their own when the title would get too narrow.
 - On a phone the header is one row. Release, validation, history, "Referenced by" and Inspect are the **View** group of the document menu (the **⋯** button next to **Publish**), and open the same panels.
+- In the Calm look the header keeps a few controls and one **Document panels** menu ([The editor in Calm](#the-editor-in-calm)).
 - A document of a private type shows a **Private** badge with a crossed-out eye on the title's line, centred with the title. Badges from plugins sit there too.
 
 ### How the Studio shows private types and datasets
@@ -193,6 +194,58 @@ The desk keeps the editor wide enough for its form, however deep the Structure i
 - Below 1024 px, the desk shows one pane at a time, with a back button in each header.
 - Width changes animate, except when your system asks for reduced motion.
 
+### Content in the Calm look
+
+In the [Calm look](../studio.md#appearance-classic-or-calm), Content keeps the same Structure, views and panels, laid out with fewer panes and controls in view. Classic stays as described above. From 1024 px:
+
+- **The content root** shows **Recently edited** next to the Structure list: the documents changed last, of every type you can read. A row opens the document. The hint under it names `⌘K` to find any other one.
+- **A type list opens wide**: the type's view across the desk, as **Open full width** does in Classic. Opening a document brings the list back to its pane, next to the editor.
+- **The Structure folds into the breadcrumb** while a list is open: *Content › Content collections › Blog posts*. Click a crumb to show that pane beside the list. Click it again, or the pane's collapse button, to fold it back.
+- **Strips** show only when the panes do not fit.
+- **Saved-view tabs** have no icons, and their counts are plain numbers.
+
+**One toolbar**, in the pane and wide, from left to right:
+
+- **Search**: `/` puts the cursor in it.
+- **Filter**: the language, the visibility, a date and the view's property filters. `F` opens it.
+- **Display**: the sort, then the open view's layout and properties (what **View settings** holds in Classic).
+- **The count**, such as "21 documents".
+- **Copy link to this view** (the link icon).
+- **⋯**: **How to get this list…**, **Select documents…**, **Add view**, the CSV export and import, and **Import…**.
+
+**The view is in the address.** The open view, the search, the filters and the sort are URL parameters. A reload, the back button and a copied link show the same list, and opening a document keeps them:
+
+```text
+/content/collections/post?view=all&q=summit&language=de&visibility=public&date=publishedAt:7d&sort=title:asc
+```
+
+- `view`: the saved view (as in Classic).
+- `q`: the search.
+- `language`: a language of a translated type, such as `de`.
+- `visibility`: `public` or `private`, for types with per-document visibility.
+- `date`: the date filter, as in Classic.
+- `sort`: the sort, when it is not the view's own: `field:asc` or `field:desc`, several separated by commas.
+- `filter`: the view's property filters, when they are not the view's own, as the JSON of the view definition's `filter`.
+
+A sort or a property filter in the address changes the open view without saving it: the **Unsaved view** bar offers **Save view**, as in Classic. Picking another view drops them.
+
+**Keyboard** in the wide list: `J` and `K` open the next and the previous document. The pane keeps its keys (`↑` `↓`, `J` `K`, `Space` to peek).
+
+#### The editor in Calm
+
+The editor header keeps three to five controls: the language, the AI menu, presence, comments, and **⋯**, the **Document panels** menu. **Release** and **Validation** come back into the header while they have something to say: the document is in a release, or it has errors or warnings.
+
+The **Document panels** menu, in this order:
+
+- **Panels**: **History**, **Referenced by**, **Validation** (*No issues*, or the count), **Release** (the release or *Draft*), the plugin panels such as **SEO insights**, and **Website and sites** (the sites that show the document).
+- **Inspect**: the JSON and **How to get** (`⌘⌥I`).
+- **Document**: **Pin to the sidebar**, Duplicate, Save as template…, Share preview…, Export…, the type's automations and plugin actions.
+- The document's visibility, then **Delete**.
+
+The **⋯** next to **Publish** keeps only the publishing actions: Unpublish, Schedule…, Discard changes and Minor change. The command palette (`⌘K`) lists every item of both menus, as in Classic.
+
+Plugin panels keep their API: each one is a menu item that opens the same panel beside the form ([Document panels](../../reference/plugin-api/studio.md#document-panels)).
+
 ## Export and import documents
 
 Any document or media file can travel to another project, on this server or another one. The export is the same archive (`.tar.gz`) as a dataset export, with only the selected documents and the media they use. Details: [Move documents to another project](../../self-hosting/backups-and-migration.md#move-documents-to-another-project).
@@ -233,7 +286,7 @@ The list screens have one header, with the same controls in the same places:
 - the **Trash**;
 - the AI runs: **Settings › AI › Calls › Runs**.
 
-The Content lists have their own toolbar ([Content](#content) above).
+The Content lists have their own toolbar in Classic ([Content](#content) above). In the Calm look they use this header too ([Content in the Calm look](#content-in-the-calm-look)).
 
 Tabs above the header are views of the list, such as the statuses of **Submissions** and the kinds of **Tasks**. **All** comes first, and each tab shows how many rows it has.
 

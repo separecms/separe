@@ -122,13 +122,14 @@ test('pin a Structure place from its ⋯, a document from its menu and ⌘K; unp
     await page.getByRole('option', { name: /Unpin this place/ }).click()
     await expect(page.getByTestId('nav-pinned')).toHaveCount(0)
 
-    // The editor's document menu pins the open document.
+    // The editor's document menu pins the open document (TES-792: in Calm the header's Document panels menu holds the
+    // document's actions; the footer's ⋯ keeps the publishing ones).
     const { result: id } = await (await page.request.get(`/p/${PID}/v1/data/query/production?query=${encodeURIComponent('*[_type=="post"][0]._id')}`)).json()
     await page.goto(studio(`/content/post/${id}`))
-    await page.getByTestId('publish-menu').click()
+    await page.getByTestId('editor-panels-menu').click()
     await page.locator('[data-action="document.pin"]').click()
     await expect(page.getByTestId('nav-pinned').getByRole('link')).toHaveCount(1)
-    await page.getByTestId('publish-menu').click()
+    await page.getByTestId('editor-panels-menu').click()
     await expect(page.locator('[data-action="document.pin"]')).toHaveText('Unpin from the sidebar')
     await page.keyboard.press('Escape')
   } finally { await clearPins(page); await page.context().close() }

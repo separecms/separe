@@ -12,6 +12,9 @@
 // loading and error states. A structure pane's filter and params narrow the rows (the rows route's `where`).
 // A pane listing several types, and the per-site rows of a per-site singleton, have no views: the same rows come from
 // the desk's list query (lib/doclist.ts).
+// TES-794 (the Calm look, lib/content-calm.ts): one toolbar in both widths (content-list.tsx: Search, Filter, Display,
+// the count, Copy link and ⋯), and the search, language, visibility, sort and the view's filters in the URL with the
+// view and the date. Classic keeps the toolbar and the state below as they were.
 import { NewButton } from '@/components/templates/NewButton' // TES-482 (N1): New ▾ with templates
 import { templatesFor } from '@/lib/templates'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -54,7 +57,10 @@ import { ListView, LoadMore, itemOfDocRow, type ListItem } from '@/screens/pages
 import { FilterRows, ViewSettings } from '@/screens/pages/ViewToolbarLazy' // TES-527: loaded on open
 import { UnsavedBar, Warnings } from '@/screens/pages/ViewNotices'
 import { useListWhere } from '@/screens/pages/listWhere'
-import { presetOf, sortPresets, type SortPreset } from '@/screens/pages/model'
+import { presetOf } from '@/screens/pages/model'
+import { useCalm } from '@/components/app/theme' // TES-794
+import { keepListParams } from '@/lib/content-calm'
+import { ContentListToolbar, presetSort, useContentListUrl, useSortPresets } from './content-list'
 import { BulkBar, useBulkSelection } from '@/components/bulk/BulkActions' // TES-533
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 import { peekOpen } from '@/lib/peek' // TES-788
@@ -62,18 +68,6 @@ import { peekOpen } from '@/lib/peek' // TES-788
 /** WS-J: a structure-driven list (desk pane): filter, several types, ordering, initial values for "+ New", pane-relative links. */
 export interface DeskListPane { title: string; icon?: string; spec: DocumentListSpec; types: TypeDef[]; hrefFor: (id: string) => string; backHref?: string; /** C14: opens the list full width (desktop). */ expandHref?: string }
 
-/** Field names that hold a title (lib/preview.ts TITLE_FIELDS), for the "Title" sort. */
-const TITLE_FIELDS = ['title', 'name', 'label', 'heading', 'siteName', 'headline']
-/** The field a type's "Title" sort orders by (the server's titleField): the editor's title, the preview's, a title-like field. */
-function titleSortField(t: TypeDef): string | null {
-  const ed = t.editor?.title
-  if (typeof ed === 'string' && ed) return ed
-  const sel = t.preview?.select?.title
-  if (sel && /^[A-Za-z_]\w*$/.test(sel) && t.fields.some((f) => f.name === sel)) return sel
-  return TITLE_FIELDS.find((n) => t.fields.some((f) => f.name === n)) ?? null
-}
-/** A field a view can sort by: a top-level field of the type or a system date. */
-const sortableField = (t: TypeDef, field: string) => ['_createdAt', '_updatedAt', '_id'].includes(field) || t.fields.some((f) => f.name === field)
 /** Pane width (px) from which a table or board view shows as itself instead of compact rows. */
 const WIDE = 640
 
@@ -87,9 +81,15 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
   /** C14: one type: the type's views. Several types (or per-site rows): the desk's list query, no views. */
   const viewsMode = listTypes.length === 1 && !perSite
   const i18n = isDocI18n(typeDef) // WS-C: document-level translations
-  const [langFilter, setLangFilter] = useState<string>('all')
+  const calm = useCalm() // TES-794: the list's view in the URL and the one toolbar
+  const url = useContentListUrl()
+  const [langLocal, setLangLocal] = useState<string>('all')
+  const langFilter = calm ? url.language ?? 'all' : langLocal
+  const setLangFilter = (v: string) => (calm ? url.write({ language: v }) : setLangLocal(v))
   // TES-455: lists of types with per-document visibility filter by it.
-  const [visFilter, setVisFilter] = useState<'all' | 'public' | 'private'>('all')
+  const [visLocal, setVisLocal] = useState<'all' | 'public' | 'private'>('all')
+  const visFilter = calm ? url.visibility ?? 'all' : visLocal
+  const setVisFilter = (v: 'all' | 'public' | 'private') => (calm ? url.write({ visibility: v }) : setVisLocal(v))
   const [accessOpen, setAccessOpen] = useState(false) // TES-484: How to get this list
   const [search, setSearch] = useState('')
   const [creating, setCreating] = useState(false)
@@ -105,6 +105,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
   const dateFilter = useMemo(() => { const f = parseDateFilter(dateParam); return f && dateOptions.some((o) => o.field === f.field) ? f : null }, [dateParam, dateOptions])
   const setDateFilter = (f: DateFilter | null) => setSearchParams((cur) => { const n = new URLSearchParams(cur); const v = formatDateFilter(f); if (v) n.set('date', v); else n.delete('date'); return n }, { replace: true })
   const keep = (href: string) => {
+    if (calm) return keepListParams(href, searchParams)
     const q = new URLSearchParams()
     if (dateParam && dateFilter) q.set('date', dateParam)
     if (viewParam && viewsMode) q.set('view', viewParam)
@@ -112,22 +113,19 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
     return s ? `${href}${href.includes('?') ? '&' : '?'}${s}` : href
   }
   const hrefFor = (id: string) => keep(pane ? pane.hrefFor(id) : p.to('content', typeDef.name, id))
-  useShortcut('search', (e) => { e.preventDefault(); searchRef.current?.focus() }) // TES-786: the registry's single-key rules
-  const debounced = useDebounced(search, 250)
+  useShortcut('search', (e) => { e.preventDefault(); searchRef.current?.focus() }, !calm) // TES-786: the registry's single-key rules (Calm: the list header's)
+  const debouncedLocal = useDebounced(search, 250)
+  const debounced = calm ? url.q : debouncedLocal
   const dateKind = dateOptions.find((o) => o.field === dateFilter?.field)?.kind ?? 'datetime'
   const date = dateFilter ? { filter: dateFilter, kind: dateKind } : null
 
   // ---------------------------------------------------------------- sort choices (the view's sort, or the list's)
   const paneOrdering = pane?.spec.ordering.length ? pane.spec.ordering.map((o) => ({ field: o.field, direction: o.direction ?? 'asc' as const })) : null
-  const presets = useMemo<SortPreset[]>(() => sortPresets({
-    titleField: viewsMode ? titleSortField(typeDef) : 'title', dates: dateOptions,
-    orderings: (viewsMode ? typeDef.orderings ?? [] : []).filter((o) => o.by.every((x) => sortableField(typeDef, x.field))).map((o) => ({ name: o.name, title: o.title, by: o.by })),
-    structure: paneOrdering && (!viewsMode || paneOrdering.every((o) => sortableField(typeDef, o.field))) ? paneOrdering : null,
-  }), [typeDef, dateOptions, viewsMode, JSON.stringify(paneOrdering)]) // eslint-disable-line react-hooks/exhaustive-deps
+  const presets = useSortPresets(typeDef, { viewsMode, dates: dateOptions, paneOrdering })
 
   // ---------------------------------------------------------------- views (one type)
   const structureSort = presets.find((x) => x.id === 'structure')?.sort
-  const s = useViewState(typeDef, { enabled: viewsMode, base: structureSort ? { sort: structureSort } : undefined, initialValues: pane?.spec.initialValues })
+  const s = useViewState(typeDef, { enabled: viewsMode, base: structureSort ? { sort: structureSort } : undefined, initialValues: pane?.spec.initialValues, url: calm })
   const list = useListWhere(p, typeDef, { search: debounced, language: i18n ? langFilter : undefined, visibility: visFilter, date }, pane ? { filter: pane.spec.filter, params: pane.spec.params, siteTypes: pane.spec.siteTypes ?? [] } : undefined)
   const rootRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
@@ -148,7 +146,10 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
   const viewDefaultSort = viewsMode ? presetOf(viewBase, presets) : ''
 
   // ---------------------------------------------------------------- several types: the desk's list query
-  const [fixedSort, setFixedSort] = useState(paneOrdering ? 'structure' : 'updated')
+  const fixedOwn = paneOrdering ? 'structure' : 'updated'
+  const [fixedLocal, setFixedLocal] = useState(fixedOwn)
+  const fixedSort = calm ? (url.sort ? presetOf(url.sort, presets) : fixedOwn) : fixedLocal
+  const setFixedSort = (id: string) => (calm ? url.write({ sort: presetSort(presets, id, fixedOwn) }) : setFixedLocal(id))
   const spec = useMemo<ListSpec>(() => pane
     ? { types: pane.types, filter: pane.spec.filter, params: pane.spec.params, siteTypes: pane.spec.siteTypes ?? [] }
     : { types: [typeDef], filter: null, params: { site: p.site ?? null }, siteTypes: p.site && isSiteScoped(typeDef) ? [typeDef.name] : [] }, [pane?.spec, pane?.types, typeDef, p.site]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -169,7 +170,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
   // TES-522: a view filtered by "This page" says so in ViewBody (it has rows only inside a page), not as an error.
   const rowsError = b.error instanceof ApiError && b.error.code === 'view_needs_page' ? null : b.error
   const error = viewsMode ? (s.viewsQ.error ?? rowsError) : (fq.error && !fq.data ? fq.error : null)
-  const searching = search.trim() !== debounced.trim() || (rowsQ.isFetching && rowsQ.isPlaceholderData)
+  const searching = (!calm && search.trim() !== debounced.trim()) || (rowsQ.isFetching && rowsQ.isPlaceholderData)
 
   const create = async (t: TypeDef = createTypes[0] ?? typeDef) => {
     setCreating(true)
@@ -254,7 +255,30 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
     <ViewSettings draft={s.draft} fields={s.fields} images={s.images} unavailable={s.unavailable} choices={s} recordFields={s.recordFields} shown={b.shownIds.filter((c) => !(kind === 'board' && c === s.draft?.groupBy))}
       onLayout={s.setLayout} onChange={s.change} onColumns={(columns) => s.change({ columns })} />
   ) : null
-  const expandHref = viewsMode && desktop && pane?.expandHref ? `${pane.expandHref}${(() => { const q = new URLSearchParams(); if (viewParam) q.set('view', viewParam); const x = q.toString(); return x ? `&${x}` : '' })()}` : undefined
+  const expandHref = viewsMode && desktop && pane?.expandHref ? (calm ? keepListParams(pane.expandHref, searchParams) : `${pane.expandHref}${(() => { const q = new URLSearchParams(); if (viewParam) q.set('view', viewParam); const x = q.toString(); return x ? `&${x}` : '' })()}`) : undefined
+
+  // The list's ⋯ (Classic: next to Filter; Calm: the list header's, with Copy link to this view).
+  const listMenu = (
+    <>
+      {i18n && <><DropdownMenuItem asChild><Link to={p.to('translations', 'status', typeDef.name)} data-testid="doc-list-translations"><Languages />Translation status</Link></DropdownMenuItem><DropdownMenuSeparator /></>}
+      {viewsMode && !s.viewsQ.error && <><AddViewSub s={s} /><DropdownMenuSeparator /></>}
+      <DropdownMenuItem disabled={!ids.length || perSite} onSelect={() => (sel.selecting ? sel.stop() : sel.start())} data-testid="doc-list-select"><ListChecks />{sel.selecting ? 'Stop selecting' : 'Select documents…'}</DropdownMenuItem>
+      {/* TES-489: every document of the type as CSV, and CSV rows into the type (one type per list). */}
+      {listTypes.length === 1 && <DropdownMenuItem onSelect={() => downloadCsv(p, { type: typeDef.name, viewId: `default.${typeDef.name}.table`, allFields: true, lang: p.defaultLocale }).catch(toastError)} data-testid="doc-list-export-csv"><FileSpreadsheet />Export CSV</DropdownMenuItem>}
+      {p.can('content:write') && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={openItemsImport}><FileArchive />Import…</DropdownMenuItem>
+        {listTypes.length === 1 && canWrite && !isFormType(typeDef) && !typeDef.singleton && <DropdownMenuItem onSelect={() => openCsvImport(typeDef.name)} data-testid="doc-list-import-csv"><FileSpreadsheet />Import CSV…</DropdownMenuItem>}</>}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onSelect={() => setAccessOpen(true)} data-testid="doc-list-access"><Code2 />How to get this list…</DropdownMenuItem>
+    </>
+  )
+  // TES-794: the Calm Filter button: without the sort (it is in Display), the filters in the URL, cleared in one write.
+  const filterButton = (
+    <ListFilter shortcut onClear={url.clearFilters}
+      language={i18n ? { value: langFilter, onChange: setLangFilter } : undefined}
+      visibility={perDocument ? { value: visFilter, onChange: setVisFilter } : undefined}
+      date={datable ? { value: dateFilter, options: dateOptions, onChange: setDateFilter } : undefined}
+      properties={viewsMode && s.draft ? { count: viewFilters, render: (open) => <FilterRows draft={s.draft!} fields={s.fields} lang={p.defaultLocale} onChange={s.change} open={open} /> } : undefined} />
+  )
 
   return (
     <div ref={rootRef} className="flex h-full flex-col" data-testid="desk-list" data-mode={viewsMode ? 'views' : 'fixed'} data-shown={viewsMode ? shown : 'rows'}>
@@ -292,8 +316,15 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
         <PaneCollapseButton />
       </div>
       <SubmissionsNote typeDef={typeDef} />
-      {tabs && <ViewTabs s={s} compact menuAdd after={viewSettings} />}
-      {/* TES-517 (A9): search, one Filter button (sort, language, visibility, date, the view's properties) and the list's menu: one row at every pane width (in a narrow pane Filter is its icon, so the search box keeps its room; TES-350). */}
+      {tabs && <ViewTabs s={s} compact menuAdd after={calm ? undefined : viewSettings} />}
+      {calm ? (
+        // TES-794: the one toolbar of a Content list (content-list.tsx), as in the wide list.
+        <ContentListToolbar compact search={{ value: url.q, onChange: (q) => url.write({ q }) }} filter={filterButton} menu={listMenu} clearAll={url.clearFilters}
+          sort={{ value: viewsMode ? viewSort : fixedSort, sorts: sortChoices, own: viewsMode ? viewDefaultSort : fixedOwn, onChange: onSort }}
+          view={viewsMode && !s.viewsQ.error && s.draft ? { s, shown: b.shownIds.filter((c) => !(kind === 'board' && c === s.draft?.groupBy)) } : null}
+          count={total !== undefined && !isPerSite(typeDef) ? `${total.toLocaleString()} document${total === 1 ? '' : 's'}` : undefined} />
+      ) : (
+      /* TES-517 (A9): search, one Filter button (sort, language, visibility, date, the view's properties) and the list's menu: one row at every pane width (in a narrow pane Filter is its icon, so the search box keeps its room; TES-350). */
       <div className="@container/doctools flex shrink-0 items-center gap-2 border-b p-2">
         <div className="relative min-w-0 flex-1">
           {searching ? <Loader2 className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" aria-hidden />
@@ -311,18 +342,11 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button variant="outline" size="icon-sm" aria-label="List actions" data-testid="doc-list-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
-            {i18n && <><DropdownMenuItem asChild><Link to={p.to('translations', 'status', typeDef.name)} data-testid="doc-list-translations"><Languages />Translation status</Link></DropdownMenuItem><DropdownMenuSeparator /></>}
-            {viewsMode && !s.viewsQ.error && <><AddViewSub s={s} /><DropdownMenuSeparator /></>}
-            <DropdownMenuItem disabled={!ids.length || perSite} onSelect={() => (sel.selecting ? sel.stop() : sel.start())} data-testid="doc-list-select"><ListChecks />{sel.selecting ? 'Stop selecting' : 'Select documents…'}</DropdownMenuItem>
-            {/* TES-489: every document of the type as CSV, and CSV rows into the type (one type per list). */}
-            {listTypes.length === 1 && <DropdownMenuItem onSelect={() => downloadCsv(p, { type: typeDef.name, viewId: `default.${typeDef.name}.table`, allFields: true, lang: p.defaultLocale }).catch(toastError)} data-testid="doc-list-export-csv"><FileSpreadsheet />Export CSV</DropdownMenuItem>}
-            {p.can('content:write') && <><DropdownMenuSeparator /><DropdownMenuItem onSelect={openItemsImport}><FileArchive />Import…</DropdownMenuItem>
-              {listTypes.length === 1 && canWrite && !isFormType(typeDef) && !typeDef.singleton && <DropdownMenuItem onSelect={() => openCsvImport(typeDef.name)} data-testid="doc-list-import-csv"><FileSpreadsheet />Import CSV…</DropdownMenuItem>}</>}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => setAccessOpen(true)} data-testid="doc-list-access"><Code2 />How to get this list…</DropdownMenuItem>
+            {listMenu}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      )}
       {viewsMode && s.dirty && (
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 border-b px-2 py-1" role="region" aria-label="Unsaved view">
           <span className="mr-auto px-1 text-xs text-muted-foreground">Unsaved view</span>

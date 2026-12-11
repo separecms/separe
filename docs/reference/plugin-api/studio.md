@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Plugin API: Studio plugins
@@ -145,7 +145,7 @@ Saving the plugin's options refreshes the Studio's plugin list, so the entries f
 documentPanels: [{ name, title, icon?, types?, component }]
 ```
 
-Each panel adds a toggle button to the editor header. The panel docks to the right of the form on wide screens, and overlays it on small ones. The component receives `{ id, document, typeDef, locale }` and re-renders as the editor types.
+Each panel adds a toggle button to the editor header (in the Calm look, an item of the header's **Document panels** menu). The panel docks to the right of the form on wide screens, and overlays it on small ones. The component receives `{ id, document, typeDef, locale }` and re-renders as the editor types.
 
 ### Tools
 

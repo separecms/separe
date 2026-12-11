@@ -20,6 +20,14 @@ export interface DeskEditorControl {
 }
 export const DeskEditorCtx = createContext<DeskEditorControl | null>(null)
 
+/**
+ * TES-793 (the Calm look): the structure panes left of a type list fold into the breadcrumb. A crumb whose pane is
+ * folded shows it on demand, and hides it again; `null` for a crumb with no folded pane (it stays a link).
+ */
+export interface DeskStructureControl { crumb: (href: string) => { open: boolean; toggle: () => void } | null }
+export const DeskStructureCtx = createContext<DeskStructureControl | null>(null)
+export const useStructureCrumbs = () => useContext(DeskStructureCtx)
+
 /** The collapse button at the end of a pane header (like the app sidebar's Collapse). */
 export function PaneCollapseButton() {
   const pane = useContext(DeskPaneCtx)

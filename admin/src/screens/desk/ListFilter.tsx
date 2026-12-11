@@ -2,6 +2,7 @@
 // sort, the language filter (types with document-level translations), the visibility filter (types with per-document
 // visibility) and the date filter. The button shows how many filters are on; the active ones are also chips under the
 // toolbar (FilterChips), each with its own clear button, so nothing is hidden while the panel is closed.
+// TES-794 (the Calm look): the sort is in the list's Display instead; without `sorts` the panel has no Sort by.
 import { siteLocales } from '@/lib/sites'
 import { useState, type ReactNode } from 'react'
 import { useShortcut } from '@/lib/hooks'
@@ -25,12 +26,13 @@ function useListLocales() {
   return siteLocales(p.locales, site)
 }
 
-export function ListFilter({ sort, sorts, onSort, defaultSort, language, visibility, date, properties, shortcut = false }: {
-  sort: string
-  sorts: { id: string; label: string }[]
-  onSort: (id: string) => void
+export function ListFilter({ sort = '', sorts, onSort = () => {}, defaultSort = '', language, visibility, date, properties, shortcut = false, onClear }: {
+  sort?: string
+  /** The sorts of Sort by (none: the list sorts in its Display). */
+  sorts?: { id: string; label: string }[]
+  onSort?: (id: string) => void
   /** The list's own order: another sort counts as a change the button shows. */
-  defaultSort: string
+  defaultSort?: string
   /** Set for types with document-level translations. */
   language?: { value: string; onChange: (v: string) => void }
   /** Set for types with per-document visibility. */
@@ -41,14 +43,17 @@ export function ListFilter({ sort, sorts, onSort, defaultSort, language, visibil
   properties?: { count: number; render: (open: boolean) => ReactNode }
   /** TES-786: F opens it (the page's main list). */
   shortcut?: boolean
+  /** Clears every filter at once (a list that keeps them in the URL writes it once). */
+  onClear?: () => void
 }) {
   const [open, setOpen] = useState(false)
   useShortcut('list.filter', (e) => { e.preventDefault(); setOpen(true) }, shortcut)
   const locales = useListLocales()
   const filters = (language && language.value !== 'all' ? 1 : 0) + (visibility && visibility.value !== 'all' ? 1 : 0) + (date?.value ? 1 : 0) + (properties?.count ?? 0)
-  const changed = filters - (properties?.count ?? 0) + (sort !== defaultSort ? 1 : 0)
-  const clear = () => { language?.onChange('all'); visibility?.onChange('all'); date?.onChange(null); onSort(defaultSort) }
-  const name = filters ? `Filter and sort: ${filters} filter${filters === 1 ? '' : 's'} on` : 'Filter and sort'
+  const changed = filters - (properties?.count ?? 0) + (sorts && sort !== defaultSort ? 1 : 0)
+  const clear = () => { if (onClear) { onClear(); return } language?.onChange('all'); visibility?.onChange('all'); date?.onChange(null); if (sorts) onSort(defaultSort) }
+  const what = sorts ? 'Filter and sort' : 'Filter'
+  const name = filters ? `${what}: ${filters} filter${filters === 1 ? '' : 's'} on` : what
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -58,13 +63,7 @@ export function ListFilter({ sort, sorts, onSort, defaultSort, language, visibil
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className={cn('max-h-[min(34rem,var(--radix-popover-content-available-height))] space-y-4 overflow-y-auto p-3', properties ? '@container w-[min(36rem,calc(100vw-1.5rem))]' : 'w-[min(18rem,calc(100vw-1.5rem))]')} data-testid="doc-filter-panel">
-        <div className="space-y-1.5">
-          <Label htmlFor="doc-filter-sort" className="text-xs font-medium text-muted-foreground">Sort by</Label>
-          <Select value={sort} onValueChange={onSort}>
-            <SelectTrigger id="doc-filter-sort" className="h-8 w-full" data-testid="doc-filter-sort"><SelectValue /></SelectTrigger>
-            <SelectContent>{sorts.map((s) => <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>)}</SelectContent>
-          </Select>
-        </div>
+        {sorts && <SortSelect value={sort} sorts={sorts} onChange={onSort} />}
         {language && (
           <div className="space-y-1.5">
             <Label htmlFor="doc-filter-language" className="text-xs font-medium text-muted-foreground">Language</Label>
@@ -94,9 +93,22 @@ export function ListFilter({ sort, sorts, onSort, defaultSort, language, visibil
             {properties.render(open)}
           </section>
         )}
-        {changed > 0 && <Button type="button" size="sm" variant="ghost" className="w-full justify-start text-muted-foreground" onClick={() => { clear(); setOpen(false) }} data-testid="doc-filter-clear"><X />Clear filters and sort</Button>}
+        {changed > 0 && <Button type="button" size="sm" variant="ghost" className="w-full justify-start text-muted-foreground" onClick={() => { clear(); setOpen(false) }} data-testid="doc-filter-clear"><X />{sorts ? 'Clear filters and sort' : 'Clear filters'}</Button>}
       </PopoverContent>
     </Popover>
+  )
+}
+
+/** Sort by: one of the list's sorts (the Filter panel in Classic, Display in Calm). */
+export function SortSelect({ value, sorts, onChange, id = 'doc-filter-sort' }: { value: string; sorts: { id: string; label: string }[]; onChange: (id: string) => void; id?: string }) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id} className="text-xs font-medium text-muted-foreground">Sort by</Label>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger id={id} className="h-8 w-full" data-testid={id}><SelectValue /></SelectTrigger>
+        <SelectContent>{sorts.map((s) => <SelectItem key={s.id} value={s.id}>{s.label}</SelectItem>)}</SelectContent>
+      </Select>
+    </div>
   )
 }
 
