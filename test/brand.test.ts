@@ -50,9 +50,9 @@ for (const [mode, selector] of [['light', ':root'], ['dark', '.dark']] as const)
 }
 
 // TES-779: the calm Studio. index.css derives every step from three inputs and the contrast value with the same
-// percentages as brand/build.mjs (CALM_STEPS); calmTokens() mirrors CSS color-mix(in oklch) and its values match the
-// proposal's browser measurements; every text pair passes AA at standard and high contrast, and the input edge passes
-// 3:1 at high contrast.
+// percentages as brand/build.mjs (CALM_STEPS, CALM_DARK); calmTokens() mirrors CSS color-mix(in oklab) and its values match
+// Chromium's; every text pair passes AA at standard and high contrast, the input edge passes 3:1 at high contrast, and
+// the surfaces, lines and accent tint stand out from the page at least as much as Classic's.
 const calmCss = (selector: string) => {
   const start = css.indexOf(`${selector} {`)
   assert.ok(start >= 0, `${selector} block in index.css`)
@@ -62,15 +62,19 @@ const calmCss = (selector: string) => {
 const BRAND_BUILD: string = '../brand/build.mjs'
 
 test('brand: the calm inputs and derivations in index.css match brand/build.mjs', async () => {
-  const { STUDIO_CALM, CALM_STEPS, CALM_DARK_SURFACE_1 } = await import(BRAND_BUILD)
+  const { STUDIO_CALM, CALM_STEPS, CALM_DARK } = await import(BRAND_BUILD)
   const light = calmCss('html[data-calm]'), dark = calmCss('html[data-calm].dark')
   for (const [body, inp] of [[light, STUDIO_CALM.light], [dark, STUDIO_CALM.dark]] as const) {
     for (const k of ['base', 'ink', 'accent'] as const) assert.match(body, new RegExp(`--calm-${k}: ${inp[k].toLowerCase()};`), `--calm-${k}`)
   }
   for (const [k, [from, pct, high, into]] of Object.entries(CALM_STEPS as Record<string, [string, number, number, string]>)) {
-    assert.ok(light.includes(`--${k}: color-mix(in oklch, var(--calm-${from}) calc(${pct}% + ${high}% * var(--calm-contrast)), var(--calm-${into}));`), `--${k}`)
+    assert.ok(light.includes(`--${k}: color-mix(in oklab, var(--calm-${from}) calc(${pct}% + ${high}% * var(--calm-contrast)), var(--calm-${into}));`), `--${k}`)
   }
-  assert.ok(dark.includes(`--surface-1: color-mix(in oklch, var(--calm-ink) calc(${CALM_DARK_SURFACE_1}% + 2.5% * var(--calm-contrast)), ${STUDIO_CALM.dark.sidebarBase.toLowerCase()});`))
+  for (const [k, pct] of Object.entries(CALM_DARK as Record<string, number>)) {
+    const [from, , high] = CALM_STEPS[k], into = k === 'surface-1' ? STUDIO_CALM.dark.sidebarBase.toLowerCase() : 'var(--calm-base)'
+    assert.ok(dark.includes(`--${k}: color-mix(in oklab, var(--calm-${from}) calc(${pct}% + ${high}% * var(--calm-contrast)), ${into});`), `dark --${k}`)
+  }
+  assert.doesNotMatch(css, /in oklch/, 'calm greys mix in OKLab: an OKLCH mix of two near-greys gives them a hue')
   assert.match(css, /html\[data-calm="high"\] \{ --calm-contrast: 1; \}/)
   // Every calm rule is scoped to html[data-calm]: Classic is the CSS without them.
   const calmPart = css.slice(css.indexOf('html[data-calm] {'), css.indexOf('/* Self-hosted brand fonts'))
@@ -80,19 +84,25 @@ test('brand: the calm inputs and derivations in index.css match brand/build.mjs'
 })
 
 test('brand: the calm tokens, standard and high contrast, pass AA and match tokens.json', async () => {
-  const { calmTokens, calmAudit, mixOklch } = await import(BRAND_BUILD)
-  // The values the proposal measured in the browser (Chromium's color-mix).
-  assert.deepEqual(['surface-1', 'surface-2', 'line-2', 'text-2', 'text-3', 'accent-tint', 'accent-text'].map((k) => calmTokens('light', 0)[k]), ['#F8F8F9', '#F2F3F4', '#D8D9DE', '#464A5D', '#616576', '#E9EFFE', '#2734AD'])
-  assert.deepEqual(['surface-1', 'surface-2', 'line-2', 'text-2', 'text-3', 'accent-tint', 'accent-text'].map((k) => calmTokens('dark', 0)[k]), ['#100E0F', '#1B1819', '#2C2A2A', '#AAA7A8', '#8E8B8C', '#1C1E24', '#BCCAFC'])
-  assert.deepEqual(['surface-1', 'line-2', 'text-2', 'accent-tint'].map((k) => calmTokens('light', 1)[k]), ['#F1F1F3', '#868997', '#161A2F', '#D8E3FC'])
-  assert.equal(mixOklch('#000000', 0, '#FFFFFF'), '#FFFFFF')
+  const { calmTokens, calmAudit, calmNontextAudit, mixOklab } = await import(BRAND_BUILD)
+  // The values Chromium's color-mix gives (measured in the Studio).
+  assert.deepEqual(['surface-1', 'surface-2', 'line-2', 'text-2', 'text-3', 'accent-tint', 'accent-text'].map((k) => calmTokens('light', 0)[k]), ['#F7F7F8', '#EFF0F2', '#CACCD2', '#464A5D', '#616576', '#E0E8FD', '#2435AD'])
+  assert.deepEqual(['surface-1', 'surface-2', 'line-2', 'text-2', 'text-3', 'accent-tint', 'accent-text'].map((k) => calmTokens('dark', 0)[k]), ['#0D0D0F', '#232325', '#3A3A3C', '#A8A8AB', '#8C8C8E', '#252730', '#BCCAFC'])
+  assert.deepEqual(['surface-1', 'line-2', 'text-2', 'accent-tint'].map((k) => calmTokens('light', 1)[k]), ['#EFF0F2', '#7A7D8C', '#161A2F', '#CFDBFB'])
+  assert.equal(mixOklab('#000000', 0, '#FFFFFF'), '#FFFFFF')
+  // Greys stay grey: no red or green cast in the dark steps.
+  for (const k of ['surface-1', 'surface-2', 'surface-3', 'line-1', 'line-2']) {
+    const [r, g] = [1, 3].map((i) => parseInt(calmTokens('dark', 0)[k].slice(i, i + 2), 16))
+    assert.ok(r <= g, `dark ${k} ${calmTokens('dark', 0)[k]} has no red cast`)
+  }
   for (const [mode, level] of [['light', 0], ['dark', 0], ['light', 1], ['dark', 1]] as const) {
     const rows = calmAudit(mode, level) as { pair: string; ratio: number; min: number; pass: boolean }[]
     assert.deepEqual(rows.filter((r) => !r.pass).map((r) => `${mode}/${level}: ${r.pair} ${r.ratio} < ${r.min}`), [])
+    if (!level) assert.deepEqual((calmNontextAudit(mode) as { pair: string; ratio: number; classic: number; pass: boolean }[]).filter((r) => !r.pass).map((r) => `${mode}: ${r.pair} ${r.ratio} < Classic ${r.classic}`), [])
     assert.deepEqual(tokens.calm[`${mode}${level ? 'High' : ''}`], calmTokens(mode, level), 'brand/tokens.json is current (node brand/build.mjs)')
   }
   // The proposal's table: the active item and the sidebar labels.
-  assert.ok(contrast(calmTokens('light', 0)['accent-text'], calmTokens('light', 0)['accent-tint']) > 8)
+  assert.ok(contrast(calmTokens('light', 0)['accent-text'], calmTokens('light', 0)['accent-tint']) > 7)
   assert.ok(contrast(calmTokens('dark', 0)['text-3'], calmTokens('dark', 0)['surface-1']) > 5.5)
 })
 
