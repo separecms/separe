@@ -8,3 +8,6 @@ import { withCode } from '@/components/app/code-text' // TES-686: hints name com
  * which calls it with the variables and the context after the error.
  */
 export const toastError = (e: unknown): void => { const d = describeError(e); toast.error(d.title, { description: d.description ? withCode(d.description) : undefined }) }
+
+/** TES-787: an error's message and hint as one toast description, under a title that says what failed. */
+export const errorReason = (e: unknown) => { const d = describeError(e); const s = [d.title, d.description].filter(Boolean).join(' — '); return s ? withCode(s) : undefined }

@@ -36,6 +36,7 @@ export const SHORTCUTS = defs({
   'shortcuts': { keys: ['?'], label: 'Show the keyboard shortcuts', area: 'General', where: 'anywhere' },
   'assistant': { keys: ['mod+j'], label: 'Open or close the AI assistant', area: 'General', where: 'anywhere' },
   'assistant.search': { keys: ['/', 'mod+f'], label: 'Search the conversations', area: 'General', where: 'the assistant\'s conversation list', custom: true },
+  'undo': { keys: ['mod+z'], label: 'Undo the last action while its Undo toast shows', area: 'General', where: 'anywhere but a text field, the editor\'s form or a dialog' },
   // ---------------------------------------------------------------- Go to (inside a project)
   'go.dashboard': { keys: ['g d'], label: 'Go to the Dashboard', area: 'Go to', where: 'in a project' },
   'go.content': { keys: ['g c'], label: 'Go to Content', area: 'Go to', where: 'in a project' },
@@ -49,6 +50,8 @@ export const SHORTCUTS = defs({
   'list.prev': { keys: ['k'], label: 'Previous item', area: 'Lists', where: 'lists, Submissions, an analytics request' },
   'list.select': { keys: ['x'], label: 'Select or unselect the item', area: 'Lists', where: 'document list, Submissions' },
   'list.filter': { keys: ['f'], label: 'Open the filter', area: 'Lists', where: 'document list' },
+  'list.peek': { keys: ['space'], label: 'Peek at the focused document; again to close it', area: 'Lists', where: 'document list, Tasks, a release, Calendar' },
+  'peek.close': { keys: ['escape'], label: 'Close the peek', area: 'Lists', where: 'an open peek' },
   'list.back': { keys: ['u', 'escape'], label: 'Back to the list', area: 'Lists', where: 'an analytics request' },
   'list.rows': { keys: ['arrowup', 'arrowdown', 'home', 'end'], label: 'Move between rows', area: 'Lists', where: 'a focused list or table', custom: true },
   'submissions.status': { keys: ['1…9'], label: 'Set the status of the open submission', area: 'Lists', where: 'Submissions', custom: true },

@@ -16,6 +16,7 @@ import { qk, useProjectMembers } from '@/lib/queries'
 import { ApiError } from '@/lib/api'
 import { ago, fullDate } from '@/lib/time'
 import { toastError } from '@/lib/toast'
+import { undoable } from '@/lib/undo'
 import { invalidateNotes, noteKeys, notesApi, NOTE_PAGE_FIELDS, NOTE_TYPEDEF, type NoteDetail, type NotePatch, type PersonRef } from '@/lib/notes'
 import { commentKeys } from '@/lib/comments'
 import type { Doc, TypeDef } from '@/lib/types'
@@ -134,7 +135,7 @@ export function NotePage() {
       await api.remove(note.id)
       await refresh()
       navigate(p.to('notes'))
-      toast.success('Note deleted', { description: note.title || undefined, duration: 8000, action: { label: 'Undo', onClick: () => void api.restore(note.id).then(() => { void refresh(); navigate(p.to('notes', note.id)) }, toastError) } })
+      undoable('Note deleted', { description: note.title || undefined, undone: 'Note restored', undo: async () => { await api.restore(note.id); void refresh(); navigate(p.to('notes', note.id)) } }) // TES-787
     } catch (e) { toastError(e) }
   }
 

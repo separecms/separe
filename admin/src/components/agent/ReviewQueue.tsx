@@ -19,6 +19,7 @@ import { confirmDialog } from '@/components/app/confirm'
 import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { PeekButton, peekAttrs } from '@/components/app/PeekHost' // TES-788: peek at the draft
 
 export function ReviewQueue({ q }: { q: UseQueryResult<ReviewItem[]> }) {
   const p = useProject()
@@ -68,7 +69,7 @@ export function ReviewQueue({ q }: { q: UseQueryResult<ReviewItem[]> }) {
       </div>
       <ul className="divide-y overflow-hidden rounded-xl border">
         {items.map((it) => (
-          <li key={it.id} className={cn('flex flex-wrap items-start gap-3 p-3 sm:flex-nowrap sm:items-center', selected.has(it.id) && 'bg-muted/40')}>{/* TES-730: on a phone the checkbox sits on the title's line and the title wraps */}
+          <li key={it.id} {...peekAttrs({ id: it.id, type: it.type, title: it.title })} className={cn('flex flex-wrap items-start gap-3 p-3 sm:flex-nowrap sm:items-center', selected.has(it.id) && 'bg-muted/40')}>{/* TES-730: on a phone the checkbox sits on the title's line and the title wraps */}
             <Checkbox className="max-sm:mt-0.5" checked={selected.has(it.id)} onCheckedChange={(v) => setSelected((s) => { const n = new Set(s); if (v === true) n.add(it.id); else n.delete(it.id); return n })} aria-label={`Select ${it.title || it.id}`} />
             <div className="min-w-0 flex-1 space-y-1">
               <div className="flex min-w-0 items-center gap-2">
@@ -86,6 +87,7 @@ export function ReviewQueue({ q }: { q: UseQueryResult<ReviewItem[]> }) {
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5 max-sm:w-full max-sm:justify-end">
+              <PeekButton target={{ id: it.id, type: it.type, title: it.title }} />{/* TES-788 */}
               <Button variant="ghost" size="sm" asChild><Link to={p.to('content', it.type, it.id)}><FilePen />Open</Link></Button>
               <Button variant="outline" size="sm" disabled={!canWrite || !!busy} onClick={() => act('reject', [it.id])}>{busy === 'reject' + it.id ? <Loader2 className="animate-spin" /> : <X />}Reject</Button>
               <Tooltip><TooltipTrigger asChild><span tabIndex={it.errors || !canPublish ? 0 : -1}>

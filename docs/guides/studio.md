@@ -246,6 +246,71 @@ Typing searches these places and the Help docs. Inside a project the same places
 
 Private types never appear before you type. These are form submissions and other types with `visibility: "private"`. They are not in Recent, not in Create and not shown as links. The document search runs on the server with your access, like every other read. A [custom role](access-control.md) sees only the types in its read scope, and private documents reach only people who may read them.
 
+### Peek
+
+A peek shows a document without leaving the list you are in. It works in:
+
+- the document list;
+- Tasks (agent drafts and failed schedules);
+- a release's documents;
+- the Calendar.
+
+To open it:
+
+- Focus a row (`J`, `K`, `Tab` or the arrow keys) and press `Space`.
+- Or point at a row and click the eye button on its right.
+
+The card shows the title, the type, the status, when it was last edited, up to six short fields, its validation and how many documents reference it. It has two actions:
+
+- **Open** opens the document in the editor.
+- **Publish** publishes the draft. It shows only when you may publish the type, and it is greyed out, with the reason, when there is nothing to publish or the draft has validation errors. Publishing runs the same checks as the editor.
+
+Keys while it is open:
+
+- `Space` on the same row closes it; on another row it shows that row.
+- `J` and `K` move to the next and previous row, and the peek follows.
+- `Esc` closes it.
+
+The peek sits on the right of the screen, and the list stays usable while it is open.
+
+The peek reads the document with your access, like the editor. A type you may not read has no eye button, and `Space` does nothing on its rows.
+
+### Undo and instant changes
+
+Small changes show at once, before the server answers:
+
+- a submission's status and assignee;
+- moving a card on a board, a page in the page tree or an entry on the Calendar;
+- renaming a page;
+- switching a webhook on or off.
+
+The server checks each change as usual. When it refuses one, the screen goes back to how it was and a message says what failed and why.
+
+After a change that can be reversed, the message offers **Undo** for about eight seconds. `⌘Z` runs the same Undo while the message shows, except in a text field, the editor's form or a dialog. Undo works for:
+
+- moving a document, page, note, discussion, comment or files to the Trash (they come back from the Trash);
+- a submission's status and assignee;
+- a board move, a page tree move, a page rename and a Calendar move;
+- resolving or reopening a comment thread;
+- a webhook switch;
+- deleting a step in the automation builder.
+
+Some actions have no Undo, because they cannot be taken back:
+
+- **Publishing.** Webhooks, deploy hooks and the website may already have used the published version. Unpublish or restore a revision from History instead.
+- **Deleting forever**, in the Trash or for submissions.
+- **Sending an email** and **AI runs**.
+
+### Preloading
+
+When you point at a row, or move the focus to it, the Studio reads what opens next after a short pause:
+
+- a document in a list, Tasks, a release or the Calendar;
+- a type's views in Content;
+- a release in the release list.
+
+Opening it then shows the content at once. Only what you may read is preloaded.
+
 ### Modules
 
 [Modules](../self-hosting/modules.md) are parts of Separe's core that you switch on or off. Plugins are extensions with their own versions and settings. Both are switched on one page with the same layout at every level: **Server admin › Modules & plugins** for the server, **Modules & plugins** in an organization's settings, and **Settings › Modules & plugins** in a project.
@@ -492,6 +557,7 @@ Single keys (`J`, `X`, `/`, `G` then a letter) never fire while you type:
 | `?` | anywhere | Show the keyboard shortcuts |
 | `⌘J` | anywhere | Open or close the [AI assistant](ai-assistant.md) |
 | `/`, `⌘F` | the assistant's conversation list | Search the conversations |
+| `⌘Z` | anywhere but a text field, the editor's form or a dialog | Undo the last action while its Undo toast shows |
 
 ### Go to
 
@@ -515,11 +581,13 @@ A screen you may not open has no shortcut.
 | `K` | lists, Submissions, an analytics request | Previous item |
 | `X` | document list, Submissions | Select or unselect the item |
 | `F` | document list | Open the filter |
+| `Space` | document list, Tasks, a release, Calendar | Peek at the focused document; again to close it |
+| `Esc` | an open peek | Close the peek |
 | `U`, `Esc` | an analytics request | Back to the list |
 | `↑`, `↓`, `Home`, `End` | a focused list or table | Move between rows |
 | `1`–`9` | Submissions | Set the status of the open submission |
 
-In the document list `J` and `K` open the next and previous document. While you select documents they move the focus instead, and `X` selects the focused one.
+In the document list `J` and `K` open the next and previous document. While you select documents they move the focus instead, and `X` selects the focused one. While a peek is open they move to the next or previous row and the peek follows it ([Peek](#peek)).
 
 ### Command palette
 

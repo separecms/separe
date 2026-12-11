@@ -13,7 +13,7 @@ import { singleKeyBlocked, useMediaQuery, useShortcut } from '@/lib/hooks'
 import { ago, fullDate } from '@/lib/time'
 import { namedType } from '@/lib/schema'
 import { display as displayValue, titleSelectExpr } from '@/lib/preview'
-import { formTypes, formsKey, label, patchCachedSubmissions, sized, submissionsKey, useAssetHref, useFormSummaries, useSubmission, useSubmissions, type FormStatus, type FormSummary, type Submission } from '@/lib/forms'
+import { formTypes, formsKey, label, sized, submissionsKey, updateSubmissions, useAssetHref, useFormSummaries, useSubmission, useSubmissions, type FormStatus, type FormSummary, type Submission, type SubmissionPatch } from '@/lib/forms'
 import { Pagination, useTableState } from '@/components/app/data-table'
 import type { AssetDoc, FieldDef, TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
@@ -210,28 +210,16 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
   const qs = (extra: Record<string, string | null>) => { const n = new URLSearchParams(sp); for (const [k, v] of Object.entries(extra)) v === null ? n.delete(k) : n.set(k, v); return n.toString() ? `?${n}` : '' }
   const open = (d: Submission) => navigate(p.to('submissions', typeDef.name, d._id) + qs({}))
 
-  const setStatus = async (ids: string[], value: string) => {
-    if (!ids.length) return
-    const key = submissionsKey(p.pid, p.ds, typeDef.name)
-    patchCachedSubmissions(qc, p.pid, p.ds, typeDef.name, ids, (d) => ({ ...d, _submission: { ...d._submission, status: value } }))
-    try {
-      await api(`${p.papi.base}/forms/${p.ds}/${typeDef.name}/submissions`, { method: 'PATCH', body: { ids, status: value } })
-      toast.success(ids.length === 1 ? `Marked as ${label(statuses.find((s) => s.value === value)?.title, p.defaultLocale, value)}` : `${ids.length} submissions updated`)
-      qc.invalidateQueries({ queryKey: formsKey(p.pid, p.ds) })
-      qc.invalidateQueries({ queryKey: key }) // counts per status
-    } catch (e) { qc.invalidateQueries({ queryKey: key }); toastError(e) }
-  }
+  // TES-787: status and assignee show at once (optimistic), roll back on a refusal, and offer Undo.
+  const setStatus = (ids: string[], value: string) => updateSubmissions(qc, p.papi, p.pid, p.ds, typeDef.name, ids, { status: value }, {
+    failed: ids.length === 1 ? 'Could not change the status' : 'Could not change the statuses', unsetStatus: statuses[0]?.value,
+    done: ids.length === 1 ? `Marked as ${label(statuses.find((s) => s.value === value)?.title, p.defaultLocale, value)}` : `${ids.length} submissions updated`,
+  })
   // TES-486: assign the selected submissions (or nobody).
-  const assign = async (ids: string[], assignee: string | null) => {
-    const key = submissionsKey(p.pid, p.ds, typeDef.name)
-    patchCachedSubmissions(qc, p.pid, p.ds, typeDef.name, ids, (d) => ({ ...d, _submission: { ...d._submission, assignee } }))
-    try {
-      await api(`${p.papi.base}/forms/${p.ds}/${typeDef.name}/submissions`, { method: 'PATCH', body: { ids, assignee } })
-      toast.success(assignee ? `Assigned ${ids.length === 1 ? '' : `${ids.length} submissions `}to ${memberName(assignee) === 'You' ? 'you' : memberName(assignee)}` : ids.length === 1 ? 'Unassigned' : `${ids.length} submissions unassigned`)
-      qc.invalidateQueries({ queryKey: formsKey(p.pid, p.ds) })
-      qc.invalidateQueries({ queryKey: key })
-    } catch (e) { qc.invalidateQueries({ queryKey: key }); toastError(e) }
-  }
+  const assign = (ids: string[], assignee: string | null) => updateSubmissions(qc, p.papi, p.pid, p.ds, typeDef.name, ids, { assignee }, {
+    failed: assignee ? 'Could not assign' : 'Could not unassign',
+    done: assignee ? `Assigned ${ids.length === 1 ? '' : `${ids.length} submissions `}to ${memberName(assignee) === 'You' ? 'you' : memberName(assignee)}` : ids.length === 1 ? 'Unassigned' : `${ids.length} submissions unassigned`,
+  })
   const remove = async (ids: string[]) => {
     if (!(await confirmDialog({ title: `Delete ${ids.length === 1 ? 'this submission' : `${ids.length} submissions`} permanently?`, destructive: true, confirmLabel: 'Delete permanently',
       description: 'The submission, its history and its private attachments are erased. This cannot be undone.' }))) return
@@ -384,13 +372,9 @@ function SubmissionDetail({ typeDef, id, summary }: { typeDef: TypeDef; id: stri
   const m = d._submission ?? {}
   const h = heading(typeDef, d)
   // Status, assignee and follow-up date (TES-486) go through the same PATCH; the list and the counts follow.
-  const update = async (patch: { status?: string; assignee?: string | null; followUp?: string | null }) => {
-    const key = submissionsKey(p.pid, p.ds, typeDef.name)
-    patchCachedSubmissions(qc, p.pid, p.ds, typeDef.name, [id], (x) => ({ ...x, _submission: { ...x._submission, ...patch } }))
-    try { await api(`${p.papi.base}/forms/${p.ds}/${typeDef.name}/submissions`, { method: 'PATCH', body: { ids: [id], ...patch } }); qc.invalidateQueries({ queryKey: formsKey(p.pid, p.ds) }); qc.invalidateQueries({ queryKey: key }) }
-    catch (e) { qc.invalidateQueries({ queryKey: key }); toastError(e) }
-  }
-  const setStatus = (value: string) => update({ status: value })
+  // TES-787: one optimistic write for the three (lib/forms.ts); status and assignee offer Undo.
+  const update = (patch: SubmissionPatch, failed: string, done?: string) => updateSubmissions(qc, p.papi, p.pid, p.ds, typeDef.name, [id], patch, { failed, done, unsetStatus: statuses[0]?.value })
+  const setStatus = (value: string) => update({ status: value }, 'Could not change the status', `Marked as ${label(statuses.find((s) => s.value === value)?.title, p.defaultLocale, value)}`)
   const notesBase = `${p.papi.base}/forms/${p.ds}/${typeDef.name}/submissions/${encodeURIComponent(id)}/notes`
   const addNote = async (text: string) => {
     try { await api(notesBase, { body: { text } }); await qc.invalidateQueries({ queryKey: submissionsKey(p.pid, p.ds, typeDef.name) }) } catch (e) { toastError(e); throw e }
@@ -445,8 +429,8 @@ function SubmissionDetail({ typeDef, id, summary }: { typeDef: TypeDef; id: stri
         <div className="mx-auto w-full max-w-3xl space-y-6 px-4 pt-5 pb-16 sm:px-8">
           <div className="flex flex-wrap items-end gap-3">
             <StatusPicker value={m.status} statuses={statuses} locale={p.defaultLocale} onChange={setStatus} disabled={!canEdit} />
-            <div className="space-y-1"><span className="block text-xs text-muted-foreground">Assignee</span><AssigneePicker value={m.assignee ?? null} onChange={(assignee) => update({ assignee })} disabled={!canEdit} /></div>
-            <div className="space-y-1"><span className="block text-xs text-muted-foreground">Follow up</span><FollowUpInput value={m.followUp ?? null} onChange={(followUp) => update({ followUp })} disabled={!canEdit} /></div>
+            <div className="space-y-1"><span className="block text-xs text-muted-foreground">Assignee</span><AssigneePicker value={m.assignee ?? null} onChange={(assignee) => update({ assignee }, assignee ? 'Could not assign' : 'Could not unassign', assignee ? 'Assigned' : 'Unassigned')} disabled={!canEdit} /></div>
+            <div className="space-y-1"><span className="block text-xs text-muted-foreground">Follow up</span><FollowUpInput value={m.followUp ?? null} onChange={(followUp) => update({ followUp }, 'Could not set the follow-up date')} disabled={!canEdit} /></div>
           </div>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border bg-muted/20 p-4 text-sm sm:gap-x-6">
             <Meta label="Received">{fullDate(m.receivedAt ?? d._createdAt)} <span className="text-muted-foreground">· {ago(m.receivedAt ?? d._createdAt)}</span></Meta>

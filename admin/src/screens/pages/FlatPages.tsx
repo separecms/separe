@@ -31,6 +31,9 @@ import { PageIcon } from './PageIcon'
 import { ListView, LoadMore, itemOfDocRow, type ListItem } from './ListView'
 import { TypeElsewhere } from '@/components/app/TypeElsewhere'
 import { toastError } from '@/lib/toast'
+import { optimistic } from '@/lib/optimistic' // TES-787
+import { mapCachedRows } from '@/lib/instant-core'
+import { movedToTrash } from '@/lib/trash'
 import { SearchField } from '@/components/app/SearchField'
 
 export function FlatPages({ typeDef, selected, pane, title, Icon, top, after, back, onCreated }: {
@@ -77,9 +80,17 @@ export function FlatPages({ typeDef, selected, pane, title, Icon, top, after, ba
     setRenaming(null)
     focusRow(id)
     if (value === null || value.trim() === old.trim() || (titled && !value.trim())) return
-    setBusy(id)
-    try { await renamePage(p, typeDef, id, value); await refresh() } catch (e) { fail(e) } finally { setBusy(null) }
+    await renameTo(id, old, value)
   }
+  // TES-787: the new title shows at once; a refusal puts the old one back and says why; Undo renames it back.
+  const renameTo = (id: string, from: string, to: string, undoing = false): Promise<unknown> => optimistic(qc, {
+    patches: [{ key: ['docs', p.pid, p.ds, type], update: (old) => mapCachedRows(old, id, (r) => ({ ...r, title: to })) }],
+    settle: [['structure', p.pid, p.ds]],
+    write: () => renamePage(p, typeDef, id, to),
+    failed: 'Could not rename the page', rethrow: undoing,
+    done: undoing ? undefined : 'Page renamed', description: `${from || 'Untitled'} → ${to || 'Untitled'}`,
+    undo: undoing ? undefined : () => renameTo(id, to, from, true), undone: 'Name restored',
+  })
   const duplicate = async (id: string) => {
     setBusy(id)
     try { const n = await duplicatePage(p, id); toast.success('Duplicated as a new draft'); await refresh(); navigate(pane.hrefFor(n)) } catch (e) { fail(e) } finally { setBusy(null) }
@@ -89,7 +100,7 @@ export function FlatPages({ typeDef, selected, pane, title, Icon, top, after, ba
     setBusy(id)
     try {
       await p.papi.actions(p.ds, [{ actionType: 'sanity.action.document.delete', publishedId: id }])
-      toast.success('Page deleted')
+      movedToTrash({ pid: p.pid, ds: p.ds, id, title: t || 'Untitled', what: 'Page', qc, onRestored: () => void refresh() }) // TES-787: with Undo
       if (selected === id) navigate(pane.listHref)
       await refresh()
     } catch (e) { fail(e) } finally { setBusy(null) }

@@ -24,6 +24,7 @@ import { confirmDialog } from '@/components/app/confirm'
 import { cn } from '@/lib/utils'
 import { ReadOnlyNotice, SettingsHeader } from './shared'
 import { toastError } from '@/lib/toast'
+import { optimistic } from '@/lib/optimistic' // TES-787
 import { TimeAgo } from '@/components/app/TimeAgo'
 
 const EVENTS = ['published', 'unpublished', 'deleted', 'submitted'] // WS-I: submitted = new form submission
@@ -76,6 +77,7 @@ export function WebhooksSettings() {
 
 function HookCard({ hook, onChanged }: { hook: Webhook; onChanged: () => void }) {
   const p = useProject()
+  const qc = useQueryClient()
   const [testing, setTesting] = useState(false)
   // TES-530: ?hook=<id> (the "webhook failing" email) opens that webhook's deliveries and scrolls to it.
   const [params] = useSearchParams()
@@ -87,7 +89,14 @@ function HookCard({ hook, onChanged }: { hook: Webhook; onChanged: () => void })
   const autoDisabled = !hook.enabled && hook.consecutiveFailures >= AUTO_DISABLE_FAILURES
   const headerCount = hook.headers?.length ?? 0
   const dsName = p.datasets.find((d) => d.id === hook.datasetId)?.name ?? hook.datasetId
-  const toggle = async (enabled: boolean) => { try { await p.papi.send(`/hooks/${hook.id}`, { method: 'PATCH', body: { enabled } }); onChanged() } catch (e) { toastError(e) } }
+  // TES-787: the switch flips at once; a refusal flips it back and says why; Undo flips it back.
+  const toggle = (enabled: boolean, undoing = false): Promise<unknown> => optimistic(qc, {
+    patches: [{ key: ['hooks', p.pid], update: (old: Webhook[] | undefined) => old?.map((h) => (h.id === hook.id ? { ...h, enabled } : h)) }],
+    write: () => p.papi.send(`/hooks/${hook.id}`, { method: 'PATCH', body: { enabled } }),
+    failed: enabled ? 'Could not switch the webhook on' : 'Could not switch the webhook off', rethrow: undoing,
+    done: undoing ? undefined : enabled ? 'Webhook on' : 'Webhook off', description: hook.name,
+    undo: undoing ? undefined : () => toggle(!enabled, true), undone: enabled ? 'Webhook off again' : 'Webhook on again',
+  })
   const test = async () => {
     setTesting(true)
     try {
@@ -123,7 +132,7 @@ function HookCard({ hook, onChanged }: { hook: Webhook; onChanged: () => void })
           {autoDisabled && <p className="text-sm text-destructive">Turned off after {AUTO_DISABLE_FAILURES} failed attempts in a row. Fix the receiver, check it with Send test, then switch the webhook on: queued deliveries go out again.</p>}
         </div>
         <div className="flex items-center gap-2">
-          <Switch checked={hook.enabled} onCheckedChange={toggle} aria-label={hook.enabled ? 'Disable webhook' : 'Enable webhook'} />
+          <Switch checked={hook.enabled} onCheckedChange={(v) => void toggle(v)} aria-label={hook.enabled ? 'Disable webhook' : 'Enable webhook'} />
           <Button variant="outline" size="sm" onClick={test} disabled={testing}>{testing ? <Loader2 className="animate-spin" /> : <Send />}Send test</Button>
           <Button variant="ghost" size="icon-sm" aria-label="Edit webhook" onClick={() => setEditing(true)}><Pencil /></Button>
           <Button variant="ghost" size="icon-sm" aria-label="Delete webhook" onClick={remove}><Trash2 /></Button>

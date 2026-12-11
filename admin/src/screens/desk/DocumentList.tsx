@@ -57,6 +57,7 @@ import { useListWhere } from '@/screens/pages/listWhere'
 import { presetOf, sortPresets, type SortPreset } from '@/screens/pages/model'
 import { BulkBar, useBulkSelection } from '@/components/bulk/BulkActions' // TES-533
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
+import { peekOpen } from '@/lib/peek' // TES-788
 
 /** WS-J: a structure-driven list (desk pane): filter, several types, ordering, initial values for "+ New", pane-relative links. */
 export interface DeskListPane { title: string; icon?: string; spec: DocumentListSpec; types: TypeDef[]; hrefFor: (id: string) => string; backHref?: string; /** C14: opens the list full width (desktop). */ expandHref?: string }
@@ -210,8 +211,9 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
     // Compared with the row we started from, not `selected` (it can lag a render behind the route after a quick J).
     if (!sel.selecting && next !== cur) navigate(hrefFor(next))
   }
-  useShortcut('list.next', (e) => { e.preventDefault(); step(1) }, ids.length > 0)
-  useShortcut('list.prev', (e) => { e.preventDefault(); step(-1) }, ids.length > 0)
+  // TES-788: while a peek is open, J and K move the peek along the rows instead (components/app/PeekHost.tsx).
+  useShortcut('list.next', (e) => { if (peekOpen()) return; e.preventDefault(); step(1) }, ids.length > 0)
+  useShortcut('list.prev', (e) => { if (peekOpen()) return; e.preventDefault(); step(-1) }, ids.length > 0)
   useShortcut('list.select', (e) => {
     const id = currentId()
     if (!id || perSite) return

@@ -14,14 +14,15 @@ import { usesPage, type ViewFilter } from '@/screens/pages/model' // TES-522
 import { useProject } from '@/lib/project'
 import { useAuth } from '@/lib/auth'
 import { useMediaQuery, useStoredState } from '@/lib/hooks'
-import { browserZone, invalidateReleases, useReleases } from '@/lib/releases'
+import { browserZone, invalidateReleases, releaseKeys, useReleases } from '@/lib/releases'
 import { documentTypes } from '@/lib/schema'
 import { toastError } from '@/lib/toast'
 import {
   CALENDAR_KINDS, CALENDAR_MODES, CALENDAR_STATUSES, FILTER_KEYS, FILTER_PARAM, KIND_LABEL, STATUS_LABEL, STATUS_TONE,
   calendarApi, calendarKeys, cleanFilter, dateIn, dayLabel, daysBetween, filterCount, invalidateCalendar, rangeLabel, rangeOf, shortDay, stepDate, timeIn, todayIn,
-  type CalendarEntry, type CalendarFilter, type CalendarMode,
+  type CalendarAnswer, type CalendarEntry, type CalendarFilter, type CalendarMode,
 } from '@/lib/calendar'
+import { optimistic } from '@/lib/optimistic' // TES-787
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -101,15 +102,18 @@ export function CalendarPage() {
   const hrefFor = (e: CalendarEntry) => (e.kind === 'release' && e.releaseId ? p.to('releases', e.releaseId) : e.type && e.documentId ? p.to('content', e.type, e.documentId) : p.to('calendar'))
 
   /**
-   * Move an entry: a dry run first (the server runs every check of the write behind it), then a confirmation for what
-   * changes when content goes live (a schedule, a release), then the move. Planned drafts move at once, like a board card.
+   * Move an entry. What changes when content goes live (a schedule, a release) gets a dry run first (the server runs
+   * every check of the write behind it) and a confirmation. TES-787: then the entry shows on its new day at once
+   * (planned drafts at once, like a board card); a refusal puts it back and says why; Undo moves it back to where it was.
    */
-  const move = async (e: CalendarEntry, to: string): Promise<boolean> => {
+  const move = async (e: CalendarEntry, to: string, undoing = false): Promise<boolean> => {
     if (to === e.date) return true
-    setMoving((s) => new Set(s).add(e.id))
-    try {
-      const dry = await capi.move(e.id, to, timezone, true)
-      if (e.kind !== 'planned') {
+    let date = to.slice(0, 10)
+    if (e.kind !== 'planned' && !undoing) {
+      setMoving((s) => new Set(s).add(e.id))
+      try {
+        const dry = await capi.move(e.id, to, timezone, true)
+        date = dry.date
         const at = (iso: string | null) => (iso ? `${shortDay(dateIn(iso, timezone))}, ${timeIn(iso, timezone)}` : 'no date')
         const what = e.kind === 'release' ? `the release “${e.title}”` : `the scheduled ${e.kind} of “${e.title}”`
         const ok = await confirmDialog({
@@ -118,15 +122,20 @@ export function CalendarPage() {
           confirmLabel: 'Move',
         })
         if (!ok) return false
-      }
-      await capi.move(e.id, to, timezone)
-      refresh()
-      toast.success(e.kind === 'planned' ? 'Planned date moved' : 'Rescheduled', { description: `${e.title} → ${dayLabel(dry.date)}` })
-      return true
-    } catch (err) {
-      toastError(err)
-      return false
-    } finally { setMoving((s) => { const n = new Set(s); n.delete(e.id); return n }) }
+      } catch (err) {
+        toastError(err)
+        return false
+      } finally { setMoving((s) => { const n = new Set(s); n.delete(e.id); return n }) }
+    }
+    const r = await optimistic(qc, {
+      patches: [{ key: calendarKeys.all(p.pid, p.ds), update: (old: CalendarAnswer | undefined) => (old?.entries ? { ...old, entries: old.entries.map((x) => (x.id === e.id ? { ...x, date } : x)) } : old) }],
+      settle: [releaseKeys.all(p.pid, p.ds), ['docs', p.pid, p.ds], ['structure', p.pid, p.ds]],
+      write: () => capi.move(e.id, to, timezone),
+      failed: `Could not move “${e.title}”`, rethrow: undoing,
+      done: undoing ? undefined : e.kind === 'planned' ? 'Planned date moved' : 'Rescheduled', description: `${e.title} → ${dayLabel(date)}`,
+      undo: undoing ? undefined : (res) => move({ ...e, date }, res.from ?? e.date, true), undone: 'Moved back',
+    })
+    return r !== undefined
   }
   const onDragStart = (ev: DragStartEvent) => setDragging((ev.active.data.current as { entry: CalendarEntry }).entry)
   const onDragEnd = (ev: DragEndEvent) => {
@@ -185,7 +194,7 @@ export function CalendarPage() {
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
         : q.isLoading ? <CalendarSkeleton mode={mode} phone={phone} />
         : (
-          <div className={cn(q.isPlaceholderData && 'opacity-60 transition-opacity')} aria-busy={q.isFetching}>
+          <div className={cn(q.isPlaceholderData && 'opacity-60 transition-opacity')} aria-busy={q.isFetching} data-peek-list="">{/* TES-788: J / K move a peek across the days */}
             <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragging(null)}>
               {mode === 'month' ? <MonthView {...layout} /> : mode === 'week' ? <WeekView {...layout} /> : <ListView {...layout} />}
               <DragOverlay dropAnimation={null}>{dragging && <div className="w-48"><EntryChip e={dragging} overlay {...layout} /></div>}</DragOverlay>

@@ -32,6 +32,8 @@ import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
 import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
+import { peekAttrs } from '@/lib/peek' // TES-788
+import { PeekButton } from '@/components/app/PeekHost'
 
 type Tab = 'open' | 'published' | 'archived'
 const TAB_STATES: Record<Tab, ReleaseState[]> = { open: ['active', 'scheduled'], published: ['published'], archived: ['archived'] }
@@ -93,7 +95,7 @@ function ReleaseList() {
           ) : (
             <ul className={cn('space-y-2', q.isPlaceholderData && 'opacity-60 transition-opacity')} data-testid="release-list">
               {rows.map((r) => (
-                <li key={r.id}>
+                <li key={r.id} data-prefetch={`release:${r.id}`}>{/* TES-787: read on hover or focus */}
                   <Link to={p.to('releases', r.id)} className="flex items-center gap-3 rounded-xl border bg-card p-3 transition-colors outline-none hover:bg-accent/50 focus-visible:ring-3 focus-visible:ring-ring/50 sm:p-4">
                     <div className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg border', r.state === 'scheduled' ? 'bg-violet-500/10 text-violet-700 dark:text-violet-300' : 'bg-muted/50 text-muted-foreground')}>
                       {r.state === 'scheduled' ? <CalendarClock className="size-4" /> : <Layers2 className="size-4" />}
@@ -263,15 +265,16 @@ function ReleaseDetail({ id }: { id: string }) {
               Open a document in <Link className="underline underline-offset-2" to={p.to('content')}>Content</Link> and choose <strong>Add to release</strong> in the editor header. Its draft becomes this release's version; the draft itself is not changed.
             </EmptyState>
           ) : (
-            <ul className="divide-y rounded-xl border" data-testid="release-documents">
+            <ul className="divide-y rounded-xl border" data-testid="release-documents" data-peek-list="">
               {r.documents.map((d) => {
                 const rep = report.data?.documents.find((x) => x.id === d.id)
                 const TIcon = typeIcon(p.schema.types.find((t) => t.name === d.type))
                 const expanded = open === d.id
                 return (
-                  <li key={d.id}>
-                    <button type="button" onClick={() => setOpen(expanded ? null : d.id)} aria-expanded={expanded}
-                      className="flex w-full items-center gap-3 px-3 py-2.5 text-left outline-none hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset">
+                  <li key={d.id} {...peekAttrs({ id: d.id, type: d.type, title: d.title })}>{/* TES-788: Space or the eye peeks at the document */}
+                    <div className="flex items-center pr-2">
+                    <button type="button" onClick={() => setOpen(expanded ? null : d.id)} aria-expanded={expanded} data-peek-key=""
+                      className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left outline-none hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset">
                       {expanded ? <ChevronDown className="size-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
                       <TIcon className="size-4 shrink-0 text-muted-foreground" />
                       <span className="min-w-0 flex-1">
@@ -282,6 +285,8 @@ function ReleaseDetail({ id }: { id: string }) {
                       <ChangeBadge status={d.status} />
                       {rep && (rep.valid ? <Check className="size-4 shrink-0 text-emerald-600" aria-label="Valid" /> : <span className="flex shrink-0 items-center gap-1 text-xs text-destructive"><AlertCircle className="size-4" aria-hidden />{rep.errors.length}<span className="sr-only"> errors</span></span>)}
                     </button>
+                    <PeekButton target={{ id: d.id, type: d.type, title: d.title }} />
+                    </div>
                     {expanded && <VersionPanel releaseId={r.id} doc={d} open={open_} canWrite={canWrite && r.state === 'active'} onOpen={() => openInEditor(d)}
                       errors={rep?.errors ?? []} onRemoved={() => { setOpen(null); refresh() }} />}
                   </li>

@@ -31,6 +31,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { EmptyState, ErrorState, Thumb, statusDot } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import { createDocument } from '@/screens/desk/actions'
+import { optimistic } from '@/lib/optimistic' // TES-787
+
+import { movedToTrash } from '@/lib/trash'
 import { invalidateDesk } from '@/components/structure/api'
 import { structureIcon } from '@/components/structure/icons'
 import { INDENT, dropNeighbours, projectDrop } from '@/components/tree/dnd'
@@ -47,6 +50,9 @@ import { PrivateIcon, isPrivate } from '@/components/app/Private'
 import { toastError } from '@/lib/toast'
 import { SearchField } from '@/components/app/SearchField'
 import { NewButton } from '@/components/templates/NewButton' // TES-482 (N1): New ▾ with templates
+
+/** TES-787: a page's place as the tree's move route takes it. */
+type MoveBody = { id: string; parent?: string | null; before?: string; after?: string }
 
 export interface PageTreePane { title: string; icon?: string; hrefFor: (id: string) => string; listHref: string; backHref?: string }
 
@@ -89,9 +95,12 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
   const Icon = pane.icon ? structureIcon(pane.icon, typeIcon(typeDef)) : typeIcon(typeDef)
   const listTitle = pane.title || typeDef.title || type
 
-  const [optimistic, setOptimistic] = useState<PageNode[] | null>(null)
-  useEffect(() => setOptimistic(null), [treeQ.data])
-  const nodes = optimistic ?? treeQ.data?.nodes ?? []
+  // TES-787: the tree as a write leaves it, shown until the tree is read again (moves and renames are optimistic).
+  const [preview, setPreview] = useState<PageNode[] | null>(null)
+  useEffect(() => setPreview(null), [treeQ.data])
+  const nodes = preview ?? treeQ.data?.nodes ?? []
+  const nodesRef = useRef(nodes)
+  nodesRef.current = nodes
   const idx = useMemo(() => indexPages(nodes), [nodes])
   const storeKey = `tree.collapsed.${p.pid}.${p.ds}.${type}${lang ? `.${lang}` : ''}${site ? `.${site}` : ''}`
   const [collapsedStored, setCollapsedState] = useState<Set<string>>(() => new Set(storage.get<string[]>(storeKey, [])))
@@ -142,12 +151,29 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
 
   // ---------------------------------------------------------------- writes
   const refresh = async () => { await invalidatePageTree(qc, p.pid, p.ds, type); invalidateDesk(qc, p.pid, p.ds) }
-  const fail = (e: unknown) => { toastError(e); setOptimistic(null) }
+  const fail = (e: unknown) => { toastError(e); setPreview(null) }
   const open = (id: string) => navigate(pane.hrefFor(id))
-  const move = async (body: { id: string; parent?: string | null; before?: string; after?: string }, preview?: PageNode[]) => {
-    if (preview) setOptimistic(preview)
-    setBusy(body.id)
-    try { await tapi.move(body); await refresh() } catch (e) { fail(e) } finally { setBusy(null) }
+  /** Where a page is now, as a move (Undo of a move puts it back there). */
+  const placeOf = (id: string): MoveBody | null => {
+    const n = idx.byId.get(id)
+    if (!n) return null
+    const sib = siblingsOf(n)
+    const i = sib.findIndex((x) => x.id === id)
+    return { id, parent: n.depth === 0 ? null : n.parent, ...(sib[i + 1] ? { before: sib[i + 1].id } : sib[i - 1] ? { after: sib[i - 1].id } : {}) }
+  }
+  // TES-787: a move shows at once (`shown`: the tree after it); a refusal puts the tree back and says why; Undo moves the
+  // page back where it was.
+  const move = (body: MoveBody, shown?: PageNode[], undoing = false): Promise<unknown> => {
+    const back = undoing ? null : placeOf(body.id)
+    const title = idx.byId.get(body.id)?.title || 'Untitled'
+    return optimistic(null, {
+      apply: () => { if (shown) setPreview(shown) },
+      rollback: () => setPreview(null),
+      write: async () => { await tapi.move(body); await refresh() },
+      failed: `Could not move “${title}”`, rethrow: undoing,
+      done: back ? 'Page moved' : undefined, description: title,
+      undo: back ? () => move(back, undefined, true) : undefined, undone: 'Page moved back',
+    })
   }
   const create = async (parent: string | null, title: string) => {
     if (titled && !title.trim()) return
@@ -167,9 +193,17 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
     if (!renamingRef.current) return
     setRenaming(null)
     if (title.trim() === n.title.trim() || (!title.trim() && titled)) return
-    setBusy(n.id)
-    try { await renamePage(p, typeDef, n.id, title, lang); await refresh() } catch (e) { fail(e) } finally { setBusy(null) }
+    await renameTo(n.id, n.title, title)
   }
+  // TES-787: the new title shows at once; a refusal puts the old one back and says why; Undo renames it back.
+  const renameTo = (id: string, from: string, to: string, undoing = false): Promise<unknown> => optimistic(null, {
+    apply: () => setPreview(nodesRef.current.map((x) => (x.id === id ? { ...x, title: to } : x))),
+    rollback: () => setPreview(null),
+    write: async () => { await renamePage(p, typeDef, id, to, lang); await refresh() },
+    failed: 'Could not rename the page', rethrow: undoing,
+    done: undoing ? undefined : 'Page renamed', description: `${from || 'Untitled'} → ${to || 'Untitled'}`,
+    undo: undoing ? undefined : () => renameTo(id, to, from, true), undone: 'Name restored',
+  })
   const duplicate = async (n: PageNode) => {
     setBusy(n.id)
     try { const id = await duplicatePage(p, n.id); toast.success('Duplicated as a new draft'); await refresh(); open(id) } catch (e) { fail(e) } finally { setBusy(null) }
@@ -183,7 +217,8 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
     try {
       if (!(await deletePage(p, type, n))) return
       setBusy(n.id)
-      toast.success(n.children ? `Page deleted · ${n.children} page${n.children === 1 ? '' : 's'} moved up` : 'Page deleted')
+      // TES-787: Undo restores it from the Trash (its child pages move back under it).
+      movedToTrash({ pid: p.pid, ds: p.ds, id: n.id, title: n.children ? `${n.title || 'Untitled'} · ${n.children} page${n.children === 1 ? '' : 's'} moved up` : n.title || 'Untitled', what: 'Page', qc, onRestored: () => void refresh() })
       if (selected === n.id) navigate(pane.listHref)
       await refresh()
     } catch (e) { fail(e) } finally { setBusy(null) }

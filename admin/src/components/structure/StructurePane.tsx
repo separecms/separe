@@ -132,7 +132,8 @@ export function StructurePane({ title, icon, items, selectedId, focused, hrefFor
           </>
           const row = item.opens === 'link'
             ? <a href={safeHref(item.url)} target="_blank" rel="noreferrer" className={cls} data-desk-item="" data-opens="link">{body}</a>
-            : <Link to={hrefFor(item)} className={cls} aria-current={selected ? 'page' : undefined} data-desk-item="" data-opens={item.opens ?? ''}>{body}</Link>
+            : <Link to={hrefFor(item)} className={cls} aria-current={selected ? 'page' : undefined} data-desk-item="" data-opens={item.opens ?? ''}
+                data-prefetch={item.type && item.opens === 'documents' ? `type:${item.type}` : undefined /* TES-787: the type's views, read on hover or focus */}>{body}</Link>
           return (
             <Fragment key={item.id || i}>
               {section && <div className="px-2 pt-3 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{section}</div>}

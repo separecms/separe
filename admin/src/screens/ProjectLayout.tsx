@@ -16,6 +16,7 @@ import { ErrorState } from '@/components/app/common'
 import { ThemeToggle } from '@/components/app/theme'
 import { CommandPalette, paletteStore } from '@/components/app/CommandPalette'
 import { GoToShortcuts } from '@/components/app/GoToShortcuts' // TES-786
+import { PeekHost } from '@/components/app/PeekHost' // TES-788
 import { ShortcutKeys, ariaKeys } from '@/components/app/ShortcutKeys'
 import { AssistantButton, AssistantHost } from '@/components/assistant/AssistantHost' // 0.37 (TES-373)
 import { ItemsHost } from '@/components/items/ItemsHost' // TT: Export / Import of documents and media
@@ -151,6 +152,7 @@ export function ProjectLayout() {
         </div>
         <CommandPalette />
         <GoToShortcuts />{/* TES-786: G then a letter */}
+        <PeekHost />{/* TES-788: Space peeks at a document; TES-787: preload on intent */}
         <ItemsHost />
         <CsvHost />
         <AssistantHost />{/* 0.37 (TES-373): the AI assistant panel */}

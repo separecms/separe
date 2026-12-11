@@ -16,6 +16,7 @@ import { EmptyState, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { PeekButton, peekAttrs } from '@/components/app/PeekHost' // TES-788
 
 export function FailedSchedules() {
   const p = useProject()
@@ -50,8 +51,8 @@ export function FailedSchedules() {
           </EmptyState>
         ) : (
           <ul className="space-y-2">
-            {q.data!.tasks.map((t) => (
-              <li key={t.id} className="rounded-lg border bg-card">
+            {q.data!.tasks.map((t) => { const peek = t.document?.type && t.document.dataset === p.ds ? { id: t.document.id, type: t.document.type, title: t.document.title, href: docPath(p.to, t.document.type, t.document.id) } : null; return (
+              <li key={t.id} className="rounded-lg border bg-card" {...(peek ? peekAttrs(peek) : {})}>{/* TES-788: Space or the eye peeks at the document */}
                 <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-start">
                   <div className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-muted"><CalendarX2 className="size-4" aria-hidden /></div>
                   <div className="min-w-0 flex-1 space-y-1">
@@ -63,12 +64,13 @@ export function FailedSchedules() {
                     <p className="text-xs text-muted-foreground">Scheduled by {t.requestedBy?.label ?? 'someone'} · failed <TimeAgo date={t.createdAt} /></p>
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-2">
+                    {peek && <PeekButton target={peek} />}
                     {calendarOn && <Button size="sm" variant="outline" asChild><Link to={p.to('calendar')}><CalendarClock />Calendar</Link></Button>}
                     {t.canDecide && <Button size="sm" variant="outline" disabled={!!busy} onClick={() => cancel(t)} data-testid="failed-schedule-cancel">{busy === t.id ? <Loader2 className="animate-spin" /> : <X />}Cancel schedule</Button>}
                   </div>
                 </div>
               </li>
-            ))}
+            ) })}
           </ul>
         )}
     </div>

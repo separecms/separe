@@ -21,7 +21,7 @@ import { optionWash } from '@/fields/properties/compact'
 import { invalidateRows, useViewRows, type ListWhere, type ViewDef } from './api'
 import { CellValue, useCellWriter } from './Cell'
 import type { ViewField } from './fields'
-import { toastError } from '@/lib/toast'
+import { optimistic } from '@/lib/optimistic' // TES-787
 import { CommentCount, CommentCountsProvider } from '@/components/comments/CommentCount' // TES-521
 import { ListPresence } from '@/components/realtime/Presence' // TES-592
 
@@ -74,18 +74,25 @@ export function BoardView(props: BoardProps) {
   const step = (k: string, d: -1 | 1) => { const i = groups?.findIndex((g) => keyOf(g.value) === k) ?? -1; const to = groups?.[i + d]; if (to) reorder(k, keyOf(to.value)) }
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 6 } }), useSensor(KeyboardSensor))
 
-  const move = async (row: ViewRow, to: ViewGroup) => {
+  // TES-787: the card shows in its new column at once; a refusal puts it back and says why; Undo moves it back.
+  const move = async (row: ViewRow, to: ViewGroup, undoing = false) => {
     if (!groupField) return
     const from = keyOf(row.group)
     if (from === keyOf(to.value)) return
-    setMoved((m) => ({ ...m, [row._id]: { to: keyOf(to.value), row: { ...row, group: to.value } } }))
-    try {
-      await write(row._id, groupField, to.value === null ? undefined : to.value)
-      await invalidateRows(qc, p.pid, p.ds, props.typeDef.name)
-      qc.invalidateQueries({ queryKey: ['docs', p.pid, p.ds, props.typeDef.name] })
-    } catch (e) {
-      toastError(e)
-    } finally { setMoved((m) => { const n = { ...m }; delete n[row._id]; return n }) }
+    const back = groups?.find((g) => keyOf(g.value) === from)
+    const settle = () => setMoved((m) => { const n = { ...m }; delete n[row._id]; return n })
+    await optimistic(null, {
+      apply: () => setMoved((m) => ({ ...m, [row._id]: { to: keyOf(to.value), row: { ...row, group: to.value } } })),
+      rollback: settle,
+      write: async () => {
+        await write(row._id, groupField, to.value === null ? undefined : to.value)
+        await invalidateRows(qc, p.pid, p.ds, props.typeDef.name)
+        qc.invalidateQueries({ queryKey: ['docs', p.pid, p.ds, props.typeDef.name] })
+      },
+      failed: `Could not move “${row.title || 'Untitled'}”`, rethrow: undoing,
+      done: undoing ? undefined : `Moved to ${to.title}`, description: row.title || 'Untitled',
+      undo: !undoing && back ? () => move({ ...row, group: to.value }, back, true) : undefined,
+    }).finally(settle)
   }
   const onDragStart = (e: DragStartEvent) => {
     const d = e.active.data.current as { row?: ViewRow; column?: string }
