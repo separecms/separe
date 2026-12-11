@@ -21,8 +21,7 @@ import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Checkbox } from '@/components/ui/checkbox'
-import { BrandMark } from '@/components/app/Brand'
-import { ThemeToggle } from '@/components/app/theme'
+import { AuthCard, AuthFrame } from '@/components/app/AuthFrame' // TES-804: the sign-in family's frame
 import { ErrorState } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import { withCode } from '@/components/app/code-text'
@@ -86,23 +85,15 @@ export function SetupWizard() {
 // ------------------------------------------------------------------------------------------------ frame
 
 function Shell({ children }: { children: ReactNode }) {
-  return (
-    <div className="relative min-h-svh bg-muted/30 px-4 py-8 sm:py-12">
-      <div className="absolute top-3 right-3"><ThemeToggle /></div>
-      <div className="mx-auto w-full max-w-2xl space-y-6">
-        <div className="flex justify-center"><BrandMark size="lg" /></div>
-        {children}
-      </div>
-    </div>
-  )
+  return <AuthFrame width="md">{children}</AuthFrame>
 }
 
 function Card({ step, children }: { step?: Step; children: ReactNode }) {
   const n = step ? ORDER.indexOf(step) + 1 : 0
   return (
-    <div className="rounded-xl border bg-card shadow-sm" data-testid={step ? `wizard-step-${step}` : undefined}>
+    <AuthCard data-testid={step ? `wizard-step-${step}` : undefined}>
       {step && (
-        <div className="border-b px-5 py-4 sm:px-8 sm:py-5">
+        <div className="border-b px-6 py-5 sm:px-8">
           <div className="flex items-center justify-between gap-3">
             <p className="text-xs font-medium text-muted-foreground">Step {n} of {ORDER.length}</p>
             <ol className="hidden items-center gap-1 sm:flex" aria-label="Setup steps">
@@ -110,22 +101,22 @@ function Card({ step, children }: { step?: Step; children: ReactNode }) {
             </ol>
           </div>
           <Progress value={(n / ORDER.length) * 100} className="mt-2 h-1 sm:hidden" aria-label={`Step ${n} of ${ORDER.length}`} />
-          <h1 className="mt-1.5 text-lg font-semibold tracking-tight">{TITLES[step]}</h1>
+          <h1 className="mt-1.5 text-xl leading-snug font-semibold tracking-tight">{TITLES[step]}</h1>
         </div>
       )}
-      <div className="px-5 py-5 sm:px-8 sm:py-6">{children}</div>
-    </div>
+      <div className="px-6 py-6 sm:px-8">{children}</div>
+    </AuthCard>
   )
 }
 
 function AlreadySetUp() {
   return (
     <Shell>
-      <div className="rounded-xl border bg-card p-6 text-sm shadow-sm sm:p-8">
-        <h1 className="text-lg font-semibold">This instance is set up</h1>
-        <p className="mt-1 text-muted-foreground">An administrator exists already. Sign in, or ask an administrator for an invitation.</p>
-        <Button asChild className="mt-6"><Link to="/login">Go to sign in</Link></Button>
-      </div>
+      <AuthCard className="p-6 text-sm sm:p-8">
+        <h1 className="text-xl leading-snug font-semibold tracking-tight">This instance is set up</h1>
+        <p className="mt-1.5 text-muted-foreground">An administrator exists already. Sign in, or ask an administrator for an invitation.</p>
+        <Button asChild size="lg" className="mt-6"><Link to="/login">Go to sign in</Link></Button>
+      </AuthCard>
     </Shell>
   )
 }

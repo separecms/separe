@@ -227,6 +227,10 @@ html[data-calm] [data-slot=tabs-trigger] [data-slot=badge] { background: transpa
 html[data-calm] [data-quiet-count] { background: transparent; border-color: transparent; color: var(--text-2); font-weight: 450; padding-inline: 0; }
 /* No decorative dots: a status chip says its state in its word and tint. Status dots on their own stay. */
 html[data-calm] [data-slot=badge] > span.rounded-full.size-1\.5:empty { display: none; }
+/* TES-804: the sign-in family's frame (components/app/AuthFrame.tsx): the page one surface step down, the card on the
+   base with a line and no shadow (the line is the edge in dark, where the step is small). */
+html[data-calm] [data-auth-frame] { background: var(--surface-1); }
+html[data-calm] [data-auth-card] { box-shadow: none; border-color: var(--line-1); background: var(--surface-0); }
 
 /* Self-hosted brand fonts (SIL OFL 1.1, licences next to the files in ./fonts): Funnel Display for page titles, DM Mono
    for code and IDs. The interface stays in Inter (brand/README.md, Typography). Latin and Latin Extended only; other

@@ -30,6 +30,15 @@ test('invite a member, accept the invitation, land in the project', async ({ pag
   const guest = await ctx.newPage()
   await guest.goto(url)
   await expect(guest.getByLabel('Email')).toHaveValue(email)
+  // TES-804: the sign-in family's frame; the address is read-only, not disabled, so a password manager saves the new
+  // password with it. The name field has the focus, and the way back sits under the card.
+  await expect(guest.getByRole('heading', { name: 'Create your account', level: 1 })).toBeVisible()
+  await expect(guest.getByLabel('Email')).toHaveAttribute('readonly', '')
+  await expect(guest.getByLabel('Email')).toHaveAttribute('autocomplete', 'username')
+  await expect(guest.getByLabel('Email')).toBeEnabled()
+  await expect(guest.getByLabel('Your name')).toBeFocused()
+  await expect(guest.getByLabel(/^Password/)).toHaveAttribute('autocomplete', 'new-password')
+  await expect(guest.getByTestId('auth-below')).toContainText('Back to sign in')
   await guest.getByLabel('Your name').fill('Invited Editor')
   await guest.getByLabel(/^Password/).fill('invited-password-1')
   await guest.getByLabel('Repeat password').fill('invited-password-1')
