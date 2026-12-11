@@ -5,7 +5,7 @@ Learning about new Separe releases and upgrading a server safely. Guide: [Upgrad
 ## Is there a new release?
 
 - `get_instance_status { part: "updates" }` (instance admins and ops instance tokens; toolset `instance`) returns the cached daily check: `current`, `latest`, `updateAvailable`, `versions` (newest first, each with `kind` (`major`, `minor` or `patch`), the release notes `url` and `notes` with highlights and the `security` count), `summary` across them (`security`, `highlights`), and `install` (`method` and the exact `steps` for this server). `refresh: true` checks now; within a minute of the last check it answers `429 rate_limited`: use the cached answer instead.
-- `status: "unavailable"` means no update source (the packages are not on npm yet, or the registry is unreachable). It is not a problem: say so in one line and move on. `status: "off"` means the admin set `SEPARE_UPDATE_CHECK=0`; respect it.
+- `status: "unavailable"` means no update source (not checked yet, or the registry is unreachable or answered with an error). It is not a problem: say so in one line and move on. `status: "off"` means the admin set `SEPARE_UPDATE_CHECK=0`; respect it.
 - The check is one anonymous request a day to the npm registry, with no instance id and no telemetry. Say this when the user asks what the server sends.
 
 ## Telling the user
@@ -19,7 +19,7 @@ Learning about new Separe releases and upgrading a server safely. Guide: [Upgrad
 The Studio and the MCP tools never upgrade the server: a web process must not rewrite its own code. Upgrades are host operations.
 
 - **npm install** (`install.method: "npm"`), on a host you can run commands on: `npx separe-server upgrade --dry-run --json` shows the plan (changelog span, backup path, `npm install` arguments, pending migrations). Show it, and run `npx separe-server upgrade --yes --json` only after the user agreed. It backs up the databases first (a server backup archive, "Before upgrade"; a plain copy when the archive fails) and stops when the backup fails. Then the server needs a restart (`--restart <unit>` when the user asks for it), and `npx separe-server doctor --json` afterwards.
-- A build that is not on npm yet: `--to ./separe-server-<version>.tgz`.
+- An unreleased build: `--to ./separe-server-<version>.tgz`.
 - **Database migrations** run when the new version starts, each in its own transaction, and keep the data (append-only). `npx separe-server database migrations --json` (read-only, works while the server runs; in Docker, run it inside the container) lists `applied` and `pending`; `state: "unknown"` (exit code 1) means the server will refuse the database: stop and tell the user, do not upgrade. The upgrade's own result says the same in `result.migrations` (`state`, `stamps`, `unknown`, `summary`). Until the restart, `doctor --only migrations` and Server admin › Health warn "Restart the server to apply N migration(s)": a warning, not a failure. A start that fails with `migration_failed` was rolled back: report the message and hint, and offer the backup taken before the upgrade ([Database migrations](../../../docs/self-hosting/deployment.md#database-migrations)).
 - **Rollback** (`npx separe-server upgrade --rollback --dry-run`, then `--rollback --yes`) is destructive: every change since the upgrade is lost. Only on the user's explicit request, with the server stopped.
 - **git checkout or Docker:** `npx separe-server upgrade` prints the steps and changes nothing; hand them to the user or run them only when asked, a backup first.

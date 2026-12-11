@@ -33,7 +33,7 @@ npm install separe
 
 `separe` is the client: every SDK entry point and the `separe` CLI, plain JavaScript with TypeScript types and no runtime dependencies, so no framework needs `transpilePackages`. It is MIT and holds no server code; the engine (GROQ evaluation, schema validation, the type generator) is in `@separecms/server` under the AGPL ([License](../../../docs/getting-started/license.md)). In a plugin repository install it as a dev dependency (`npm install --save-dev separe`).
 
-> Before the packages are on npm, the user builds them in a checkout of the Separe repository (`node scripts/pack.mjs`) and installs the tarball: `npm install /path/to/separe/dist/separe-<version>.tgz` ([Ecosystem: npm packages](../../../docs/getting-started/ecosystem.md#npm-packages)).
+> To try an unreleased build, build the packages in a checkout of the Separe repository (`node scripts/pack.mjs`) and install the tarball: `npm install /path/to/separe/dist/separe-<version>.tgz` ([Ecosystem: npm packages](../../../docs/getting-started/ecosystem.md#npm-packages)).
 
 Pin the version to the server's minor (`"separe": "~0.21.0"` for a 0.21 server). To upgrade Separe, read the [upgrade guide](../../../docs/self-hosting/deployment.md#upgrading).
 
