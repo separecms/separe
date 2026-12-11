@@ -23,3 +23,4 @@ Summary:
 - `/legal/privacy` and `/legal/terms` (pages of the page tree) answered 404: the policy route now hands a slug that is not a policy to the CMS route.
 - A subtopic without its own colour takes its parent's on the topic pills.
 - `/demo` counted sixteen section types and eight Journal posts; it now says seventeen, and eight posts on the Demo site and eleven on the Journal.
+- Switching the language logged *Encountered a script tag while rendering React component* and dropped the dark theme: the theme script is in the server's HTML only, and on the client a layout effect sets the theme (`components/ThemeBoot.tsx`).

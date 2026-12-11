@@ -11,7 +11,7 @@ import { siteMetadata } from '@/lib/seo'
 import { feedAlternates } from '@/lib/feeds'
 import { getCopy } from '@/lib/copy'
 import { SiteFooter } from '@/components/SiteFooter'
-import { THEME_BOOT } from '@/lib/theme'
+import { ThemeBoot } from '@/components/ThemeBoot'
 import { ScrollToTop } from '@/components/ScrollToTop'
 
 // The brand's fonts, self-hosted (SIL OFL 1.1, licences in app/fonts): Funnel Display for headlines, Funnel Sans for
@@ -44,8 +44,8 @@ export default async function RootLayout({ children, params }: { children: React
   return (
     <html {...htmlLang(language)} data-scroll-behavior="smooth" className={`${display.variable} ${sans.variable} ${mono.variable}`} suppressHydrationWarning>
       <head>
-        {/* The visitor's light or dark choice, before the first paint (lib/theme.ts). */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
+        {/* The visitor's light or dark choice, before the first paint (components/ThemeBoot.tsx). */}
+        <ThemeBoot />
       </head>
       <body>
         <a href="#main" className="skip">{c('nav.skip')}</a>
