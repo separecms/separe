@@ -225,13 +225,17 @@ Of each document, the draft is imported when the archive has one. Files go throu
 
 The list screens have one header, with the same controls in the same places:
 
+- **Tasks** (the **All** view);
 - **Submissions**;
 - **Activity**;
 - the email logs: **Email › Log**, **Server admin › Email** and **Organization settings › Email**;
+- **Media** (the library);
 - the **Trash**;
 - the AI runs: **Settings › AI › Calls › Runs**.
 
-Tabs above the header are views of the list, such as the statuses of **Submissions**. **All** comes first, and each tab shows how many rows it has.
+The Content lists have their own toolbar ([Content](#content) above).
+
+Tabs above the header are views of the list, such as the statuses of **Submissions** and the kinds of **Tasks**. **All** comes first, and each tab shows how many rows it has.
 
 The controls, from left to right:
 
@@ -240,6 +244,7 @@ The controls, from left to right:
 - **Display**: how the list looks and updates:
   - the sort and its order (the same as clicking a column header);
   - the density of a table, **Comfortable** or **Compact**;
+  - the layout, where a list has more than one (**Grid**, **List** and **Storage** in Media);
   - **Live**, where the list can stream new rows (Activity);
   - **Refresh**, and the screen's export where it has one.
 - **The count**: how many rows match, such as "312 emails".
@@ -263,7 +268,7 @@ The density is not part of the link. It is how you like to read, so the Studio k
 
 ### Selection and bulk actions
 
-Where a list has bulk actions (Submissions, the Trash), each row has a checkbox:
+Where a list has bulk actions (Submissions, Media, the Trash), each row or tile has a checkbox:
 
 - `J` and `K` move between rows. `X` selects or clears the row.
 - Shift-click selects a range.

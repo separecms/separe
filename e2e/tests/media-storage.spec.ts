@@ -32,7 +32,8 @@ test('Storage view: totals, kinds, growth, largest files, Show links and live up
   expect(act.ok(), await act.text()).toBeTruthy()
 
   await page.goto(`/admin/p/${pid}/production/media`)
-  await page.getByTestId('media-view-storage').click()
+  await page.getByTestId('list-display').click()
+  await page.getByTestId('list-layout-storage').click()
   await expect(page).toHaveURL(/view=storage/)
   const view = page.getByTestId('media-storage')
   await expect(view).toBeVisible()
@@ -59,18 +60,15 @@ test('Storage view: totals, kinds, growth, largest files, Show links and live up
   await page.getByTestId('storage-show-unused').click()
   await expect(page).not.toHaveURL(/view=storage/)
   await expect(page).toHaveURL(/usage=unused/)
-  await expect(page.getByRole('button', { name: 'Remove filter Unused' })).toBeVisible()
-  await expect(page.getByTestId('media-page')).toContainText('3 matching')
+  await expect(page.getByTestId('filter-chip-usage')).toContainText('Not used anywhere')
+  await expect(page.getByTestId('list-count')).toHaveText('3 files')
   // …and back to the overview, then to the images without alt text (a library facet).
   await page.goBack()
   await expect(page.getByTestId('media-storage')).toBeVisible()
   await page.getByTestId('storage-show-missing-alt').click()
   await expect(page).toHaveURL(/alt=missing/)
-  await expect(page.getByRole('button', { name: 'Remove filter Missing alt text' })).toBeVisible()
-  await expect(page.getByTestId('media-page')).toContainText('2 matching') // big-photo.png and late.png
-  await page.getByRole('button', { name: /^Filters/ }).click()
-  await expect(page.getByRole('menuitemcheckbox', { name: /Missing alt text/ })).toHaveAttribute('aria-checked', 'true')
-  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('list-count')).toHaveText('2 files') // big-photo.png and late.png
+  await expect(page.getByTestId('filter-chip-alt')).toContainText('Missing alt text')
   expect(await noHorizontalScroll(page)).toBe(true)
 })
 

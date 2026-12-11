@@ -579,8 +579,8 @@ A screen you may not open has no shortcut.
 | `/` | lists, Submissions, Help | Focus the search field |
 | `J` | lists, Submissions, an analytics request | Next item |
 | `K` | lists, Submissions, an analytics request | Previous item |
-| `X` | lists with a selection, Submissions | Select or unselect the item |
-| `F` | lists, Submissions | Open the filter |
+| `X` | document list, lists with a selection, Submissions | Select or unselect the item |
+| `F` | document list, the other lists, Submissions | Open the filter |
 | `Space` | document list, Tasks, a release, Calendar | Peek at the focused document; again to close it |
 | `Esc` | an open peek | Close the peek |
 | `U`, `Esc` | an analytics request | Back to the list |

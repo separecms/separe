@@ -91,11 +91,12 @@ test('near-duplicates: the upload warns, Review opens Similar images, the filter
   await page.getByTestId('media-upload-input').setInputFiles([{ name: 'other.png', mimeType: 'image/png', buffer: await picture(9).png().toBuffer() }])
   await expect(page.getByText('Uploaded other.png')).toBeVisible({ timeout: 15_000 })
 
-  await page.getByRole('button', { name: /^Filters/ }).click()
-  await page.getByRole('menuitemcheckbox', { name: /Near-duplicates/ }).click()
-  await page.keyboard.press('Escape')
+  // TES-779: Filter › Look-alikes › Near-duplicates (one value: it applies at once).
+  await page.getByTestId('add-filter').click()
+  await page.getByRole('option', { name: /^Look-alikes/ }).click()
+  await page.getByRole('option', { name: /^Near-duplicates/ }).click()
   await expect(page).toHaveURL(/duplicates=1/)
-  await expect(page.getByText('Near-duplicates').first()).toBeVisible()
+  await expect(page.getByTestId('filter-chip-duplicates')).toContainText('Near-duplicates')
   await expect(page.getByRole('button', { name: /^hero\.jpg/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /^hero-small\.jpg/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /^other\.png/ })).toHaveCount(0)

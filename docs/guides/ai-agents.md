@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 # Agent policies, AI actions and Tasks
@@ -354,6 +354,17 @@ The Anthropic provider calls the Messages API with structured outputs (`output_c
 **Tasks** is one queue for everything that waits for a person: drafts agents wrote, tool calls an agent policy holds, calls and proposals of custom agents' runs, approval steps of automations, and schedules that failed. It is in the sidebar while something waits for you. The sidebar entry counts the open tasks you may decide.
 
 ### The tabs
+
+The tabs are views of the queue. **All** comes first: every open task in one table, with the [list header](studio/lists-and-views.md#the-list-header):
+
+- **Search** the title, the summary, who asked and the document.
+- **Filter** by kind, by who asked (**Requested by**), by the document's type, and by how long the task has waited (**Waiting**).
+- **Display** has the sort, the density and **Refresh**.
+- A row opens the tab of its kind, where you decide it with its preview.
+
+The search and the filters are in the address, with the names of the [Tasks route](../reference/http-api/automations-and-webhooks.md#tasks) (`q`, `kind`, `type`, `requestedBy`, `olderThanDays`). An agent asks `list_tasks` for the same view.
+
+The other tabs, one per kind:
 
 - **Agent drafts** (kind `draft_review`): a draft written by a token or OAuth connection, directly or through `run_agent_action`. Each shows the agent, when it changed, which fields differ from the published version, validation errors, and whether a person has edited it since.
   - **Approve** publishes the draft (`content:publish`). Invalid drafts cannot be approved.
