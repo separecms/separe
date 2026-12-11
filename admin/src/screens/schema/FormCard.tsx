@@ -120,7 +120,7 @@ function FormCardOn({ type }: { type: TypeDef }) {
       <div className="space-y-2">
         <h3 className="text-sm font-medium">Endpoint and embed code</h3>
         {!saved ? <p className="text-sm text-muted-foreground">Save the schema to get the form's address and embed code.</p>
-          : detail.isError ? <ErrorState error={detail.error} onRetry={() => detail.refetch()} />
+          : detail.isError ? <ErrorState size="compact" error={detail.error} onRetry={() => detail.refetch()} />
           : !d ? <Skeleton className="h-24" />
           : <FormEmbed endpoint={d.endpoint} />}
       </div>

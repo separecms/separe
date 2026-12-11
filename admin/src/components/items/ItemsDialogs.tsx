@@ -107,7 +107,7 @@ function ExportDialog({ state, onClose }: { state: Extract<ItemsDialog, { mode: 
             </p>
           )}
         </div>
-        {error ? <ErrorState error={error} /> : null}
+        {error ? <ErrorState size="compact" error={error} /> : null}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button onClick={run} disabled={busy} data-testid="items-export-download">{busy ? <Loader2 className="animate-spin" /> : <Download />}Download archive</Button>
@@ -260,7 +260,7 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void })
             </div>
           )}
 
-          {error ? <ErrorState error={error} onRetry={file && !result ? () => analyse(file, { conflict, as, schema, settings }) : undefined} /> : null}
+          {error ? <ErrorState size="compact" error={error} onRetry={file && !result ? () => analyse(file, { conflict, as, schema, settings }) : undefined} /> : null}
           {loading && !plan && <div className="space-y-2" aria-busy="true" aria-label="Checking the file">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-10" />)}</div>}
           {shown && <Plan result={shown} done={!!result} loading={loading} onNavigate={onClose} />}
         </div>

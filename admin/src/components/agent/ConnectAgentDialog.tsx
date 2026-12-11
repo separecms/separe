@@ -20,6 +20,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Skeleton } from '@/components/ui/skeleton'
 import { accessKeys, accountConnection, agentAccessApi } from '@/lib/agent' // TES-446; TES-713: the toolsets
 import { cn } from '@/lib/utils'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 export const AGENT_PERMISSIONS = ['content:read', 'content:write', 'assets:write']
 
@@ -97,7 +98,7 @@ function ToolsetPicker({ url }: { url: string }) {
       <CollapsibleContent className="space-y-2 px-3 pb-3">
         <p className="text-xs text-muted-foreground">The agent lists the core tools and runs any other tool by its name. For a client that only uses listed tools, add toolsets to the URL; each tool is in one toolset.</p>
         {q.isPending ? <div className="flex flex-wrap gap-2" aria-label="Loading toolsets">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-8 w-24" />)}</div>
-          : q.isError ? <p className="text-xs text-destructive" role="alert">The toolsets could not be loaded. Close and open this section to try again.</p>
+          : q.isError ? <ErrorState size="compact" title="The toolsets could not be loaded" error={q.error} onRetry={() => q.refetch()} />
           : (
             <ToggleGroup type="multiple" variant="outline" size="sm" value={picked} onValueChange={setPicked} className="w-full flex-wrap" aria-label="Toolsets" data-testid="connect-toolset-options">
               {q.data.toolsets.map((t) => <ToggleGroupItem key={t.name} value={t.name} title={t.description} data-toolset={t.name}>{t.title}</ToggleGroupItem>)}

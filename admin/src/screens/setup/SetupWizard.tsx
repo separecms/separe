@@ -9,7 +9,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ExternalLink, Eye, EyeOff, Globe, KeyRound, Loader2, ShieldCheck, UserRound } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ExternalLink, Globe, KeyRound, Loader2, ShieldCheck, UserRound } from 'lucide-react'
 import { api, setCsrf, ApiError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { passwordScore } from '@/lib/password'
@@ -22,6 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Checkbox } from '@/components/ui/checkbox'
 import { AuthCard, AuthFrame } from '@/components/app/AuthFrame' // TES-804: the sign-in family's frame
+import { PasswordInput } from '@/components/app/PasswordInput' // TES-805
 import { ErrorState } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import { withCode } from '@/components/app/code-text'
@@ -179,7 +180,6 @@ function AccountStep({ token, onBack, onDone }: { token: string; onBack: () => v
   const { refresh } = useAuth()
   const qc = useQueryClient()
   const { busy, error, run } = useBusy()
-  const [show, setShow] = useState(false)
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
   const [password, setPassword] = useState('')
@@ -203,10 +203,7 @@ function AccountStep({ token, onBack, onDone }: { token: string; onBack: () => v
       </div>
       <div className="space-y-2">
         <Label htmlFor="password">Password</Label>
-        <div className="relative">
-          <Input id="password" name="password" type={show ? 'text' : 'password'} minLength={10} autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="pr-10" aria-describedby="password-meter" aria-invalid={weak || undefined} />
-          <Button type="button" variant="ghost" size="icon-sm" className="absolute top-1/2 right-1 -translate-y-1/2" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'}>{show ? <EyeOff /> : <Eye />}</Button>
-        </div>
+        <PasswordInput id="password" name="password" minLength={10} autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} aria-describedby="password-meter" aria-invalid={weak || undefined} />
         <div id="password-meter"><PasswordMeter value={password} context={[email, name]} /></div>
       </div>
       <FormError error={error instanceof ApiError && error.code === 'invalid_setup_token' ? new ApiError(403, { code: error.code, message: 'The setup token no longer works', hint: 'Go back and enter it again' }) : error} />

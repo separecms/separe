@@ -18,7 +18,8 @@ import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { TemplateIcon, TemplatePreview } from './preview'
-import { unitOf, useTemplateActions } from './NewButton'
+import { useTemplateActions } from './NewButton'
+import { unitOf } from '@/lib/schema'
 
 /** TES-482: the open view, whose New may use its own template (a change of the view, saved like its other settings). */
 export interface ViewTemplateControl { name: string; template: string | null; set: (template: string | null) => void }
@@ -100,7 +101,7 @@ export function TemplatesDialog({ typeDef, open, onOpenChange, select, onUse, on
           <DialogTitle className="flex items-center gap-2"><LayoutTemplate className="size-4 text-muted-foreground" />Templates · {typeTitle}</DialogTitle>
           <DialogDescription>A {unit} created from a template starts as a copy of it{typeDef.tree ? ', child pages included' : ''}. Templates are private: they never appear on the website, in lists or in search.</DialogDescription>
         </DialogHeader>
-        {q.error ? <ErrorState className="m-5" error={q.error} onRetry={() => q.refetch()} />
+        {q.error ? <ErrorState size="compact" className="m-5" error={q.error} onRetry={() => q.refetch()} />
           : q.isLoading ? (
             <div className="grid grid-cols-[minmax(0,1fr)] gap-4 p-5 sm:grid-cols-[15rem_minmax(0,1fr)]" aria-busy="true">
               <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-9" />)}</div>

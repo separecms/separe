@@ -49,7 +49,7 @@ export function FailedSchedules() {
             <ToggleGroupItem value="mine" className="px-3 text-xs">Scheduled by me</ToggleGroupItem>
           </ToggleGroup>
         )} />
-      {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
+      {q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
         : q.isLoading ? <div className="space-y-2">{[0, 1].map((i) => <Skeleton key={i} className="h-20 rounded-lg" />)}</div>
         : !shown.length && view.q ? <EmptyState icon={SearchX} title="Nothing matches the search" action={<Button size="sm" variant="outline" onClick={() => view.clearAll()}>Clear the search</Button>}>Try other words.</EmptyState>
         : !shown.length ? (

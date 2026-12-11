@@ -604,7 +604,7 @@ function VersionsTab({ scope, instruction: i, canRestore, members, dirty, onRest
       toast.success(`Version ${v.version} restored as version ${r.instruction.version}`)
     } catch (e) { toast.error(describeError(e).title, { description: describeError(e).description }) } finally { setBusy(false) }
   }
-  if (q.error) return <div className="p-4 sm:p-6"><ErrorState error={q.error} onRetry={() => q.refetch()} /></div>
+  if (q.error) return <div className="p-4 sm:p-6"><ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} /></div>
   if (q.isLoading) return <div className="space-y-3 p-4 sm:p-6" aria-busy="true"><Skeleton className="h-32 rounded-xl" /><Skeleton className="h-64 rounded-xl" /></div>
   if (!versions.length) return <div className="p-4 sm:p-6"><EmptyState variant="card" icon={History} title="No versions yet">Every save is a version.</EmptyState></div>
   return (

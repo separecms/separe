@@ -37,11 +37,11 @@ The Studio is a React app (shadcn/ui, Tailwind, TanStack Query, `@portabletext/e
 These pages share one frame: the Separe logo and the theme menu at the top, one card in the middle, and the way back (**Back to sign in**) under the card.
 
 - **Setup**: A fresh instance. Paste the setup token from the server log and create the first admin, and optionally a project.
-- **Sign in**: Email and password, and **Remember me**. Ten failed attempts in 15 minutes lock the email for that client for a while. After a wrong password the address stays and the password field is emptied for the next try. With [sign-in links](sign-in-methods.md) on, **Email me a sign-in link** is under the form.
+- **Sign in**: Email and password, and **Remember me**. The eye button in a password field (**Show password**) shows what you typed; it is on every password field of these pages. Ten failed attempts in 15 minutes lock the email for that client for a while. After a wrong password the address stays and the password field is emptied for the next try. With [sign-in links](sign-in-methods.md) on, **Email me a sign-in link** is under the form.
 - **Two-factor authentication**: After the password, when the account has it on. Enter the code from your authenticator app, or choose **Lost your device? Use a recovery code**.
 - **Forgot password** and **Reset password**: A reset link by email, then a new password.
 - **Accept invite**: Opened from an invite link. You set your name and password, and **Remember me**.
-- **OAuth consent**: Opened by an MCP client such as claude.ai. The app and where it returns are on the left; what it may do (**Read only**, **Drafts, reviewed by a person**, **Drafts and publishing** or **Custom**) and where (projects and datasets, behind **Change**) are on the right ([Connect an agent](../getting-started/connect-an-agent.md#3-choose-what-the-agent-may-do)).
+- **OAuth consent**: Opened by an MCP client such as claude.ai. The app and where it returns are on the left; what it may do (**Read only**, **Drafts, reviewed by a person**, **Drafts and publishing** or **Custom**) and where (projects and datasets, behind **Change**) are on the right ([Connect an agent](../getting-started/connect-an-agent.md#3-choose-what-the-agent-may-do)). **Not you? Sign out** signs you out and opens the same request again after you sign in.
 
 ### Staying signed in
 
@@ -184,7 +184,7 @@ What changes in Calm:
 - **The sidebar** shows the tools of your role, your pins and **More**, without section headings. Settings stays at the bottom.
 - **Collapse** is a handle on the sidebar's right edge.
 - **Counts**: only Tasks and the bell are pills. The other counts are quiet numbers.
-- **Pages**: one header recipe (no icon before the title, one line of description with the whole text in its tooltip), and surfaces instead of borders around cards.
+- **Pages**: one header recipe (no icon before the title, the description in full), and surfaces instead of borders around cards.
 - **Dashboard**: a dashboard managed in code shows a quiet **Managed in code** chip in its header. The chip opens the note and, for admins, **Edit in the Studio**.
 - **Settings and Server admin** get a search field ([Settings](studio/settings.md#find-a-setting)).
 - **Content**: the content root shows **Recently edited**, a type list opens wide until a document opens, the Structure folds into the breadcrumb, the lists have one toolbar with the view in the address, and the editor header has one **Document panels** menu ([Content in the Calm look](studio/lists-and-views.md#content-in-the-calm-look)).
@@ -310,6 +310,7 @@ Private types never appear before you type. These are form submissions and other
 A peek shows a document without leaving the list you are in. It works in:
 
 - the document list;
+- a database table, such as a list opened full width (`Space` only; the rows have no eye button);
 - Tasks (agent drafts and failed schedules);
 - a release's documents;
 - the Calendar.
@@ -388,6 +389,29 @@ To see a project's modules, read the project. Its `modules` list has `enabled` a
 GET /v1/projects/:projectId
 ```
 
+### When something goes wrong
+
+Every error and state screen has the same layout: a small icon, a title, one sentence that says what happened and what to do, and the next step as a button. Red is only the icon of something that broke.
+
+**The whole Studio.** When the project cannot open, the Studio shows one card in the frame of the sign-in pages:
+
+- **Cannot reach the server** or **The server ran into a problem**: the server is down, restarting or answered with an error. **Try again** loads the project again without reloading the page. While the page is visible, the Studio also tries again by itself after 5, 10, 20 and 40 seconds and then every minute, so it recovers when the server is back.
+- **You are offline**: the browser has no connection. The Studio goes on as soon as it is back.
+- **Project not found**: no project with that id, or one you are not a member of (the server answers both the same way). **All projects** lists the ones you can open.
+
+**Details** under the buttons shows the error code, the HTTP status, the server's request id, the address, the time and the Studio version. **Copy details** puts them on the clipboard for your administrator or a support request. The request id matches the `X-Request-Id` header and the server log.
+
+**A screen.** A screen whose list or panel cannot load shows the same state in its place, with **Try again** and **Details**. The rest of the Studio keeps working. Other states have their own words and next step:
+
+- **Page not found**: no screen at this address. **Go to the dashboard** or **Help**.
+- **This screen stopped working**: the Studio itself broke while drawing a screen. **Reload the screen** tries once more; going to another screen works as usual.
+- **The Studio was updated**: a part of the Studio could not download, usually because a newer version is on the server. **Reload the page**.
+- **Your role cannot open …**: names the permission it needs; ask a project owner or admin ([Permissions](../reference/permissions.md)).
+- **… is off**: the screen of a [module](#modules) that is off, with **Turn on** for those who can.
+- **Document not found** and **Release not found**: it was deleted, or the link is outdated.
+
+While the Studio loads, it shows the Separe mark, faded, and **Loading**.
+
 ## Organizations
 
 An **organization** groups projects and the people who work on them. Every project belongs to exactly one. Your organization role (**Administrator**, **Developer** or **Member**) is separate from your role in each project ([Permissions: organization roles](../reference/permissions.md#organization-roles)).
@@ -408,20 +432,21 @@ Open **Help** with the question mark on the right of the top bar, from the accou
 
 ## Dashboard
 
-**Dashboard**, at the top of the sidebar, is built from widgets. It follows your role: you see the widgets your permissions and the project's modules and plugins allow ([Dashboards](dashboards.md)). Each one is a card with a link to its full screen. A project admin can arrange it with **Edit dashboard**: sections, widgets, widths and settings, and the View, Query and Text widgets ([Arrange the project dashboard](dashboards.md#arrange-the-project-dashboard)). The built-in dashboard, in order:
+**Dashboard**, at the top of the sidebar, is built from widgets. It follows your role: you see the widgets your permissions and the project's modules and plugins allow ([Dashboards](dashboards.md)). Each one is a card with a link to its full screen. A project admin can arrange it with **Edit dashboard**: sections, widgets, widths and settings, and the View, Query and Text widgets ([Arrange the project dashboard](dashboards.md#arrange-the-project-dashboard)). The built-in dashboard puts what an editor needs first. In order:
 
-1. **Getting started**: the next setup step, with one button that does it. A new project lists every open step below it. Once half of the steps are done the card is compact: the other steps are behind **Show all steps** ([Getting started checklist](projects.md#getting-started-checklist)).
-2. A banner when documents cannot be published yet: a required field is empty, or a value no longer fits after a schema change. Each row names the document type and the field, and opens the document.
-3. **Recently edited**: the last eight documents with their status. **Open content** opens Content.
-4. **Quick links**: the project's shortcuts to its screens, other Studio pages and websites. Project admins change them in **Edit dashboard** ([Quick links](dashboards.md#quick-links)).
-5. **Tasks for you**, when something waits for you to decide.
-6. **Submissions**, when the project has forms: the number of new submissions and the three forms with the most new ones. **Open Submissions** shows the rest.
-7. **API, last 7 days**, with Analytics on and `analytics:read`: requests, error rate and p95 latency. **Open analytics** opens Analytics.
-8. **Recent activity**, with `activity:read`: the project's last five events. Each opens its detail on the [Activity](#activity) page.
-9. **Project health**, for project admins: what needs fixing, such as failing emails, webhooks or backups. Each issue opens the screen that fixes it.
-10. **Backups**, for project admins: the last snapshot, the next run and failing schedules. **Backups** opens Settings › Data › Backups.
-11. **Webhook deliveries**, for admins of a project with webhooks: the last deliveries of every webhook, such as a deploy hook. A delivery that waits for more changes says when it goes out; a failed one shows the receiver's status. **Webhooks** opens Settings › API › Webhooks ([Webhooks: see what was sent](webhooks.md#see-what-was-sent)).
-12. The widgets of plugins.
+1. **Tasks for you**, when something waits for you to decide.
+2. **Recently edited**: the last eight documents with their status. **Open content** opens Content.
+3. **Getting started**: the next setup step, with one button that does it. A new project lists every open step below it. Once half of the steps are done the card is compact: the other steps are behind **Show all steps** ([Getting started checklist](projects.md#getting-started-checklist)).
+4. A banner when documents cannot be published yet: a required field is empty, or a value no longer fits after a schema change. Each row names the document type and the field, and opens the document.
+5. **Submissions**, when the project has forms: the number of new submissions and the three forms with the most new ones. **Open Submissions** shows the rest.
+6. **API, last 7 days**, with Analytics on and `analytics:read`: requests, error rate and p95 latency. **Open analytics** opens Analytics.
+7. **Recent activity**, with `activity:read`: the project's last five events. Each opens its detail on the [Activity](#activity) page.
+8. **Project health**, for project admins: what needs fixing, such as failing emails, webhooks or backups. Each issue opens the screen that fixes it.
+9. **Backups**, for project admins: the last snapshot, the next run and failing schedules. **Backups** opens Settings › Data › Backups.
+10. **Webhook deliveries**, for admins of a project with webhooks: the last deliveries of every webhook, such as a deploy hook. A delivery that waits for more changes says when it goes out; a failed one shows the receiver's status. **Webhooks** opens Settings › API › Webhooks ([Webhooks: see what was sent](webhooks.md#see-what-was-sent)).
+11. The widgets of plugins.
+
+**Quick links**, the project's shortcuts to its screens, other Studio pages and websites, is not on the built-in dashboard: project admins add it in **Edit dashboard** ([Quick links](dashboards.md#quick-links)).
 
 On a desktop the built-in widgets fill two columns; **Getting started** and the banner take the full width. An arranged dashboard uses a grid of 12 columns, and each widget takes its width. On a phone the widgets are one column, in the dashboard's order.
 
@@ -636,17 +661,19 @@ A screen you may not open has no shortcut.
 | Shortcut | Where | Action |
 |---|---|---|
 | `/` | lists, Submissions, Help | Focus the search field |
-| `J` | lists, Submissions, an analytics request | Next item |
-| `K` | lists, Submissions, an analytics request | Previous item |
-| `X` | document list, lists with a selection, Submissions | Select or unselect the item |
+| `J` | lists, database table, Submissions, an analytics request | Next item |
+| `K` | lists, database table, Submissions, an analytics request | Previous item |
+| `X` | document list, database table, lists with a selection, Submissions | Select or unselect the item |
 | `F` | document list, the other lists, Submissions | Open the filter |
-| `Space` | document list, Tasks, a release, Calendar | Peek at the focused document; again to close it |
+| `Space` | document list, database table, Tasks, a release, Calendar | Peek at the focused document; again to close it |
 | `Esc` | an open peek | Close the peek |
 | `U`, `Esc` | an analytics request | Back to the list |
 | `↑`, `↓`, `Home`, `End` | a focused list or table | Move between rows |
 | `1`–`9` | Submissions | Set the status of the open submission |
 
 In the document list `J` and `K` open the next and previous document. While you select documents they move the focus instead, and `X` selects the focused one. While a peek is open they move to the next or previous row and the peek follows it ([Peek](#peek)).
+
+A database table, such as a list opened full width, has the same keys, but `J` and `K` move the focus between the rows, as `↑` and `↓` do. `↵` opens the focused document, `Space` peeks at it and `X` selects it. On a checkbox cell, `Space` ticks the box instead.
 
 ### Command palette
 
@@ -682,8 +709,8 @@ In the document list `J` and `K` open the next and previous document. While you 
 | `F2` | page sidebar row | Rename the page |
 | `→`, `←` | title cell of a table with Sub-pages | Expand or collapse the row |
 | `↑`, `↓`, `←`, `→` | database table | Move between cells |
-| `↵`, `F2` | database table | Edit the cell, or open the page from its title |
-| `Space` | database table, board card | Toggle a checkbox cell; pick up or drop a card (arrow keys move it) |
+| `↵`, `F2` | database table | Edit the cell; Enter on the title or a read-only cell opens the document |
+| `Space` | checkbox cell of a database table, board card | Tick a checkbox cell; pick up or drop a card (arrow keys move it) |
 
 ### Media
 

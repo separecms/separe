@@ -132,7 +132,7 @@ function Timeline({ revs, currentRev, selected, who, onSelect }: {
     return (revs.data ?? []).map((g) => ({ ...g, revisions: g.revisions.filter((r) => !(r.deleted && r.kind === 'publish' && live.has(r.rev))) }))
       .filter((g) => g.revisions.length > 0)
   }, [revs.data])
-  if (revs.error) return <ErrorState className="m-4" error={revs.error} onRetry={() => revs.refetch()} />
+  if (revs.error) return <ErrorState size="compact" className="m-4" error={revs.error} onRetry={() => revs.refetch()} />
   if (revs.isLoading) return <div className="space-y-3 p-4" aria-busy="true">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-14" />)}</div>
   if (!groups.length) return <EmptyState icon={History} title="No history yet">Revisions appear here once the document is saved.</EmptyState>
   return (
@@ -217,7 +217,7 @@ function Compare({ id, typeDef, rev, meta, currentRev, current, canWrite, who, o
       <div className="space-y-4 p-4" data-testid="history-compare" data-state={missing ? 'not-found' : 'error'}>
         {back}
         {missing ? <EmptyState icon={SearchX} title="Revision not found">This document has no revision <span className="font-mono">{rev}</span>. It may have been removed by the history retention.</EmptyState>
-          : <ErrorState error={snap.error} onRetry={() => snap.refetch()} />}
+          : <ErrorState size="compact" error={snap.error} onRetry={() => snap.refetch()} />}
       </div>
     )
   }

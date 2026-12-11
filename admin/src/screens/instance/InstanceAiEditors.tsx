@@ -2,7 +2,7 @@
 // lists its models) and the ordered model list (the main model, then fallbacks), with a model picker, "Accepts images"
 // and prices. State lives in InstanceAi.tsx; these components only render and report changes.
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, Check, CheckCircle2, ChevronsUpDown, CircleX, Image as ImageIcon, KeyRound, ListChecks, Loader2, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, CheckCircle2, ChevronsUpDown, CircleX, Image as ImageIcon, ListChecks, Loader2, Plus, Trash2 } from 'lucide-react'
 import { describeError } from '@/lib/api'
 import { fmtModelPrice } from '@/lib/ai-governance'
 import { KIND_LABEL, type InstanceAiView, type LlmConnection, type LlmKind, type LlmModelEntry, type ListedModel, type ModelListResult, type SecretState } from '@/lib/ai'
@@ -15,6 +15,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Field, SecretInput } from '@/screens/email/fields'
 import { cn } from '@/lib/utils'
 import { noAutofill } from '@/lib/autofill'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 export type GivenSecrets = Record<string, { apiKey?: string | null; headers?: Record<string, string | null> }>
 export type ListState = { status: 'loading' } | { status: 'ok'; data: ModelListResult } | { status: 'error'; error: unknown }
@@ -254,7 +255,7 @@ function ModelPicker({ value, placeholder, list, onLoad, onChange }: { value: st
           {!list || list.status === 'loading'
             ? <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Loading the models…</div>
             : list.status === 'error'
-              ? <div className="space-y-2 p-4 text-sm"><p className="flex items-center gap-1.5 font-medium text-destructive"><KeyRound className="size-4" />{describeError(list.error).title}</p><p className="text-muted-foreground">{describeError(list.error).description ?? 'Type the model id instead.'}</p><Button type="button" size="sm" variant="outline" onClick={onLoad}>Try again</Button></div>
+              ? <ErrorState size="compact" framed={false} className="p-4" error={list.error} description={describeError(list.error).description ?? 'Type the model id instead.'} onRetry={onLoad} />
               : (
                 <Command>
                   <CommandInput placeholder={`Search ${list.data.count} models…`} />

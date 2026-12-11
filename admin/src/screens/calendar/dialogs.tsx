@@ -189,7 +189,7 @@ export function FeedDialog({ open, onOpenChange, filter }: { open: boolean; onOp
         )}
         <div className="space-y-2 border-t pt-4">
           <h3 className="text-sm font-medium">Your feeds in this project</h3>
-          {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
+          {q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
             : q.isLoading ? <Skeleton className="h-12" />
             : !q.data?.length ? <p className="text-sm text-muted-foreground">None yet.</p>
             : (

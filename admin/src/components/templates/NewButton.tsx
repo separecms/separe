@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useProject } from '@/lib/project'
 import type { TypeDef } from '@/lib/types'
+import { unitOf } from '@/lib/schema'
 import { invalidateTemplates, templatesApi, templatesFor, useTemplates, type TemplateSummary } from '@/lib/templates'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -22,9 +23,8 @@ import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { TemplateIcon, TemplatePreview } from './preview'
 import { TemplatesDialog, type ViewTemplateControl } from './TemplatesDialog'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
-/** The word for one document of the type: "page" for Notion-style types. */
-export const unitOf = (t: TypeDef) => (t.editor?.mode === 'document' || t.tree ? 'page' : (t.title ?? t.name).toLowerCase())
 
 /** Create from templates, refresh what lists the type's documents, and open. */
 export function useTemplateActions(typeDef: TypeDef) {
@@ -115,7 +115,7 @@ export function NewButton({ typeDef, onBlank, onCreated, parent, preferred: pref
       {allowed && (q.isLoading ? (
         <div className="space-y-1 px-2 py-1.5" aria-busy="true">{[0, 1].map((i) => <Skeleton key={i} className="h-5" style={{ width: `${70 - i * 20}%` }} />)}</div>
       ) : q.error ? (
-        <p className="px-2 py-1.5 text-xs text-destructive">Templates could not be loaded.</p>
+        <ErrorState size="compact" framed={false} className="p-2" title="Templates could not be loaded" error={q.error} onRetry={() => q.refetch()} />
       ) : templates.length > 0 && (
         <>
           <DropdownMenuSeparator />

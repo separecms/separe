@@ -28,6 +28,7 @@ import { PrivateIcon, isPrivate } from '@/components/app/Private'
 import { toastError } from '@/lib/toast'
 import { useDebounced } from '@/lib/hooks'
 import { mergeReferenceOptions, referenceSearch } from '@/lib/search'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 /**
  * The options of a reference picker: the 200 most recently updated documents of the target types (one query and cache
@@ -55,7 +56,7 @@ function useRefOptions(types: TypeDef[], options: { filter?: string; filterParam
     queryFn: async () => (await f.papi.search<any>(f.ds, req!, 'studio.editor.reference-search')).hits.map((h) => h.document ?? { _id: h.id, _type: h.type, title: h.title }),
   })
   const rows: any[] = mergeReferenceOptions(listQ.data ?? [], req ? searchQ.data ?? [] : [])
-  return { text, setText, rows, loading: listQ.isLoading, error: listQ.error, searching: !!req && searchQ.isFetching }
+  return { text, setText, rows, loading: listQ.isLoading, error: listQ.error, retry: () => listQ.refetch(), searching: !!req && searchQ.isFetching }
 }
 
 function Preview({ media, type, pid, ds }: { media: unknown; type?: TypeDef; pid: string; ds: string }) {
@@ -236,7 +237,7 @@ export function CompactReferences({ field, value, onChange, id, readOnly, autoFo
           <CommandInput placeholder={`Search ${types.map((t) => (t.title ?? t.name).toLowerCase()).join(' or ') || 'documents'}…`} value={opts.text} onValueChange={opts.setText} />
           <CommandList>
             {opts.loading ? <div className="flex justify-center p-4"><Loader2 className="size-4 animate-spin text-muted-foreground" /></div>
-              : opts.error ? <p className="p-3 text-sm text-destructive">Could not load the documents.</p>
+              : opts.error ? <ErrorState size="compact" framed={false} className="p-3" title="Could not load the documents" error={opts.error} onRetry={opts.retry} />
               : <CommandEmpty>{opts.searching ? <Loader2 className="mx-auto size-4 animate-spin text-muted-foreground" aria-label="Searching" /> : 'No matching documents.'}</CommandEmpty>}
             <CommandGroup>
               {opts.rows.filter((d) => baseId(d._id) !== own).map((d) => {

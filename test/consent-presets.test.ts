@@ -3,7 +3,7 @@
 // screen before TES-804). The e2e spec agent-access.spec.ts checks the same request in a browser.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { approveBody, CONSENT_PRESETS, datasetChoice, datasetSummary, offeredPresets, offersCustom, presetOf, presetScopes, presetUsable, reachSummary } from '../admin/src/lib/consent.ts'
+import { approveBody, CONSENT_PRESETS, datasetChoice, datasetSummary, offeredPresets, offersCustom, presetOf, presetScopes, presetUsable, reachSummary, rememberedPreset, rememberPreset, REMEMBERED_PRESETS_MAX } from '../admin/src/lib/consent.ts'
 
 const ALL = ['content:read', 'content:write', 'content:publish', 'assets:write', 'schema:write', 'admin']
 const CONTRIBUTOR = ['content:read', 'content:write', 'assets:write', 'discussions:read', 'discussions:write']
@@ -125,4 +125,36 @@ test('the Where summary: projects and datasets in one line', () => {
   assert.equal(datasetSummary(false, {}), 'Every dataset my role can use')
   assert.equal(datasetSummary(true, { p1: ['production', 'staging'] }, 'p1'), 'production, staging')
   assert.equal(datasetSummary(true, {}), 'Chosen datasets per project')
+})
+
+// ------------------------------------------------------------------------------------------------ the last choice (TES-805)
+
+test('the last preset per app: a preselection that gives exactly what clicking the preset gives', () => {
+  const owner = set(...ALL)
+  let stored: unknown = {}
+  stored = rememberPreset(stored, 'client-a', 'publish')
+  stored = rememberPreset(stored, 'client-b', 'read')
+  assert.deepEqual(stored, { 'client-a': 'publish', 'client-b': 'read' })
+  // Restored for the same app only; another app gets the server's defaults (null: the screen keeps them).
+  assert.equal(rememberedPreset(stored, 'client-a', ALL, owner)?.id, 'publish')
+  assert.equal(rememberedPreset(stored, 'client-c', ALL, owner), null)
+  // The answer with the restored preset is the answer of a click on it: the same body, nothing more.
+  const restored = rememberedPreset(stored, 'client-a', ALL, owner)!
+  for (const role of [owner, set(...CONTRIBUTOR), set('content:read')]) {
+    assert.deepEqual(approveBody({ organizations: '*' }, presetScopes(restored, ALL), role, datasetChoice(false, [], {}), false),
+      approveBody({ organizations: '*' }, presetScopes(preset('publish'), ALL), role, datasetChoice(false, [], {}), false))
+  }
+  // Not offered by this request (the app asks for less now) or not allowed by the role: the defaults instead.
+  assert.equal(rememberedPreset(stored, 'client-a', ['content:read', 'content:write'], owner), null)
+  assert.equal(rememberedPreset(stored, 'client-a', ALL, set(...CONTRIBUTOR)), null)
+  // Custom forgets the app's entry; junk in storage is ignored.
+  assert.deepEqual(rememberPreset(stored, 'client-a', 'custom'), { 'client-b': 'read' })
+  for (const junk of [null, 'publish', ['publish'], { 'client-a': 5 }, { 'client-a': 'admin' }]) assert.equal(rememberedPreset(junk, 'client-a', ALL, owner), null)
+  assert.equal(rememberedPreset(JSON.parse('{"__proto__":"publish"}'), 'constructor', ALL, owner), null)
+  // At most 20 apps, the oldest goes first; choosing again moves an app to the end.
+  let many: Record<string, string> = {}
+  for (let i = 0; i < REMEMBERED_PRESETS_MAX + 5; i++) many = rememberPreset(many, `c${i}`, 'read')
+  assert.equal(Object.keys(many).length, REMEMBERED_PRESETS_MAX)
+  assert.equal(Object.keys(many)[0], 'c5')
+  assert.equal(Object.keys(rememberPreset(many, 'c5', 'drafts')).at(-1), 'c5')
 })

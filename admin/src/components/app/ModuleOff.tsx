@@ -7,7 +7,7 @@ import { useOptionalProject } from '@/lib/project'
 import { MODULE_TITLES } from '@/lib/modules'
 import type { ModuleName } from '@/lib/types'
 import { Button } from '@/components/ui/button'
-import { EmptyState } from './common'
+import { StatePanel } from './StateScreen'
 
 export function ModuleOff({ module, className }: { module: ModuleName; className?: string }) {
   const { me } = useAuth()
@@ -17,16 +17,17 @@ export function ModuleOff({ module, className }: { module: ModuleName; className
   const projectOff = !!p && p.moduleSource(module) === 'project'
   const org = !!p && p.moduleSource(module) === 'organization'
   const action = projectOff
-    ? p!.can('admin') && <Button asChild><Link to={`${p!.to('settings', 'plugins')}#modules`}>Turn on</Link></Button>
-    : !org && me?.user.isInstanceAdmin && <Button asChild><Link to="/instance/modules">Turn on</Link></Button>
+    ? p!.can('admin') && <Button asChild size="sm"><Link to={`${p!.to('settings', 'plugins')}#modules`}>Turn on</Link></Button>
+    : !org && me?.user.isInstanceAdmin && <Button asChild size="sm"><Link to="/instance/modules">Turn on</Link></Button>
+  // TES-808: the state family's layout; the way back to the dashboard for everyone, Turn on (last) for those who can.
   return (
-    <EmptyState icon={Blocks} title={`${title} is off`} variant="card" className={className} action={action || undefined}>
-      <span data-testid="module-off" data-module={module}>
-        {projectOff ? `${title} is a module of Separe, turned off for this project.`
+    <StatePanel icon={Blocks} title={`${title} is off`} className={className} data-state="module_off"
+      actions={(p || action) ? <>{p && <Button asChild variant="outline" size="sm"><Link to={p.to('dashboard')}>Go to the dashboard</Link></Button>}{action}</> : undefined}
+      description={<span data-testid="module-off" data-module={module}>
+        {projectOff ? `${title} is a module of Separe, turned off for this project.${p!.can('admin') ? '' : ' A project admin can turn it on in Settings › Modules & plugins.'}`
           : org ? `${title} is a module of Separe, not available to this project's organization. An organization administrator chooses its modules.`
           : `${title} is a module of Separe, off on this server.${me?.user.isInstanceAdmin ? '' : ' An instance admin can turn it on in Server admin › Modules & plugins.'}`}
-      </span>
-    </EmptyState>
+      </span>} />
   )
 }
 

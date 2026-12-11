@@ -46,7 +46,7 @@ export function SaveAsActionDialog({ open, onOpenChange, conversationId }: { ope
         {draft.isPending ? (
           <div className="space-y-3" aria-busy="true" aria-label="Drafting the action"><Skeleton className="h-9 w-full" /><Skeleton className="h-9 w-full" /><Skeleton className="h-32 w-full" /></div>
         ) : draft.error ? (
-          <ErrorState error={draft.error} onRetry={() => conversationId && draft.mutate(conversationId)} />
+          <ErrorState size="compact" error={draft.error} onRetry={() => conversationId && draft.mutate(conversationId)} />
         ) : !d || !typeDef || !target || !prefill ? (
           <Alert><Info /><AlertTitle>No document type to save it for</AlertTitle><AlertDescription>Saved actions work on document types you can edit and that AI is not turned off for.</AlertDescription></Alert>
         ) : (

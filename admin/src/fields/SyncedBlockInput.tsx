@@ -51,7 +51,7 @@ export function SyncedBlockInput({ field, value, onChange, id, readOnly }: Widge
       <Label htmlFor={id} className="flex items-center gap-2"><Repeat2 className="size-4 text-sky-600" aria-hidden />Original</Label>
       <p className="text-xs text-muted-foreground">The block shows the original's content. Edit the original once and every page that holds it changes.</p>
       <SearchField id={id} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search, or name a new original" disabled={readOnly} data-testid="synced-block-search" />
-      {list.error ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : list.isLoading ? (
+      {list.error ? <ErrorState size="compact" error={list.error} onRetry={() => list.refetch()} /> : list.isLoading ? (
         <div className="flex justify-center p-4"><Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading originals" /></div>
       ) : (
         <ul className="max-h-80 space-y-1 overflow-y-auto" aria-label="Originals">

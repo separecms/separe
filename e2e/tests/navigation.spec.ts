@@ -449,7 +449,10 @@ test.describe('admin area', () => {
   test('the old instance paths are gone', async ({ page }) => {
     await meWithProjects(page)
     await lastProject(page, null)
+    // TES-808: an unknown address says so (Page not found) instead of jumping to the start; Go to the Studio opens it.
     await page.goto('/admin/users')
+    await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible()
+    await page.getByRole('link', { name: 'Go to the Studio' }).click()
     await expect(page).toHaveURL(new RegExp(`/admin/p/${PID}/production/dashboard$`))
   })
 })

@@ -3,12 +3,12 @@
 // reference field or page property, a mention or a link in the text.
 import { useMemo, useState } from 'react'
 import { Link2, Loader2 } from 'lucide-react'
-import { describeError } from '@/lib/api'
 import { useBacklinks } from '@/lib/links'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { BacklinkRow } from './Backlinks'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 export function ReferencedBy({ id, ids, title, open: openProp, onOpenChange }: { id: string; /** Ids from the document's info (shown as the count until the backlinks arrive). */ ids: string[]; title?: string
   /** TES-517: the editor opens the panel from its document menu on a phone. */ open?: boolean; onOpenChange?: (o: boolean) => void }) {
@@ -30,7 +30,7 @@ export function ReferencedBy({ id, ids, title, open: openProp, onOpenChange }: {
           <p className="text-xs text-muted-foreground">{count ? 'Documents that link here, and how. A reference field of a published document blocks unpublish and delete; mentions and links in text do not.' : 'No other document points to this one.'}</p>
         </div>
         {q.isLoading ? <div className="flex justify-center p-4"><Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading" /></div>
-          : q.error ? <p className="p-3 text-sm text-destructive" role="alert">Could not load the list: {describeError(q.error).title}</p>
+          : q.error ? <ErrorState size="compact" framed={false} className="p-3" title="Could not load the list" error={q.error} onRetry={() => q.refetch()} />
           : list.length > 0 && (
             <div className="max-h-80 overflow-y-auto p-1.5">
               <ul aria-label="Documents that link here">{list.map((b) => <li key={b.id}><BacklinkRow b={b} title={title} showType /></li>)}</ul>

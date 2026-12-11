@@ -295,7 +295,7 @@ export function MediaPage() {
               ? assets.map((a, i) => (
                   <AssetTile key={a._id} asset={a} dataIndex={i} onDragStart={dragFrom(i)} tabIndex={i === Math.min(focusIdx, assets.length - 1) ? 0 : -1} onKeyDown={(e) => onItemKey(i, e)}
                     onClick={(e) => onItemClick(i, e)} checked={selected.has(a._id)} onCheck={(e) => { e.stopPropagation(); toggle(i, e) }} selecting={selecting} selected={a._id === openId}
-                    badge={a.usageCount === 0 ? undefined : <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-md bg-background/85 px-1.5 py-0.5 text-[10px] font-medium tabular-nums backdrop-blur-sm" title={`Used in ${a.usageCount} ${a.usageCount === 1 ? 'document' : 'documents'}`}><Link2 className="size-3" aria-hidden />{a.usageCount}<span className="sr-only">{a.usageCount === 1 ? ' document uses this file' : ' documents use this file'}</span></span>} />
+                    usage={a.usageCount} />
                 ))
               : <MediaTable assets={assets} display={display} selected={selected} focusIdx={focusIdx} onSelect={setSelected} onClick={onItemClick} onKey={onItemKey} onDragStart={dragFrom} />}
           </div>

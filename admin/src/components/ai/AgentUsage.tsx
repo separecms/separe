@@ -27,7 +27,7 @@ export function AgentUsage({ pid }: { pid: string }) {
   return (
     <SectionCard id="ai-usage-agents" title="By agent" description="Cost and prompt-cache use of each agent in the period above. Calls without an agent are grouped by feature.">
       <div data-testid="agent-usage" data-state={q.error ? 'error' : !u ? 'loading' : u.agents.length ? 'ok' : 'empty'} aria-busy={q.isFetching}>
-        {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
+        {q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
           : !u ? <div className="space-y-2" aria-label="Loading usage by agent"><Skeleton className="h-8" /><Skeleton className="h-8" /><Skeleton className="h-8" /></div>
           : u.agents.length === 0 ? <EmptyState size="compact" icon={Bot} title="No AI calls in this period" data-testid="agent-usage-empty">Usage per agent shows up as soon as an agent, the assistant or an AI feature calls a model.</EmptyState>
           : <Loaded u={u} />}

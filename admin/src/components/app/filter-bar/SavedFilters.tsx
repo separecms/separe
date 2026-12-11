@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 export function SavedFilters({ kind, scope, current, onApply }: {
   kind: SavedFilter['kind']
@@ -56,7 +57,7 @@ export function SavedFilters({ kind, scope, current, onApply }: {
         </div>
         <ul className="max-h-64 overflow-y-auto p-1" aria-label="Saved filters" data-testid="saved-filters-list">
           {list.isLoading && <li className="px-2 py-1.5 text-xs text-muted-foreground">Loading…</li>}
-          {list.error && <li className="px-2 py-1.5 text-xs text-destructive">Could not load saved filters.</li>}
+          {list.error && <li className="p-1"><ErrorState size="compact" framed={false} title="Could not load saved filters" error={list.error} onRetry={() => list.refetch()} /></li>}
           {!list.isLoading && !list.error && !filters.length && <li className="px-2 py-1.5 text-xs text-muted-foreground">None yet. Set filters, then save them below.</li>}
           {filters.map((f) => (
             <li key={f.id} className="flex items-center gap-1">

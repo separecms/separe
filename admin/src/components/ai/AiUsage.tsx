@@ -158,7 +158,7 @@ function useUsage(scope: AiScope, query: AiQuery) {
 export function AiUsageMini({ scope }: { scope: AiScope }) {
   const q = useQuery({ queryKey: [...aiKeys.scope(scope), 'usage-mini'], queryFn: () => aiLogApi(scope).usage({ range: '30d' }), retry: false, staleTime: 30_000 })
   const u = q.data
-  if (q.error) return <p className="text-sm text-muted-foreground">Usage could not be loaded.</p>
+  if (q.error) return <ErrorState size="compact" title="Usage could not be loaded" error={q.error} onRetry={() => q.refetch()} />
   return (
     <div className="space-y-3" data-testid="ai-usage-mini">
       <h3 className="text-xs font-medium text-muted-foreground">Last 30 days</h3>
@@ -195,7 +195,7 @@ export function AiUsageView({ scope, callsPath }: { scope: AiScope; /** AI › C
     <div className="space-y-4" data-testid="ai-usage" data-state={q.error ? 'error' : !u ? 'loading' : u.total.calls ? 'ok' : 'empty'}>
       <AiFilterBar scope={scope} filters={filters} dims={USAGE_DIMS} onRefresh={refresh} fetching={q.isFetching}
         actions={<Button size="sm" variant="outline" asChild><Link to={callsHref(callsPath, params)} data-testid="ai-usage-open-calls"><ScrollText />Calls<ArrowRight className="opacity-60" /></Link></Button>} />
-      {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : (
+      {q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} /> : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="ai-usage-tiles">
             <Kpi label="Cost" icon={<Coins className="size-3.5" />} value={fmtUsd(u?.total.costUsd ?? null)} loading={!u} trend="up-bad" changeTitle={vs}

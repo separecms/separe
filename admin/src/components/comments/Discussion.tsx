@@ -73,7 +73,7 @@ export function DiscussionSection({ documentId, onOpenPanel, className, numbered
           </Button>
         )}
       </div>
-      {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
+      {q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
         : q.isLoading ? <div className="space-y-3" aria-busy="true" aria-label="Loading comments">{[0, 1].map((i) => <Skeleton key={i} className="h-20 rounded-lg" />)}</div>
         : <>
             {!open.length && !resolved.length && <p className="text-sm text-muted-foreground" data-testid="discussion-empty">No comments yet. Ask a question or share a file; mention someone with @ to notify them.</p>}

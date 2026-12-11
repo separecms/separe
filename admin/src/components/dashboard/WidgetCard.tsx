@@ -46,7 +46,7 @@ export function WidgetCard({ id, title, icon: Icon, hint, link, actions, loading
           </span>
         )}
       </div>
-      {error ? <div className={pad}><ErrorState error={error} onRetry={onRetry} /></div>
+      {error ? <div className={pad}><ErrorState size="compact" error={error} onRetry={onRetry} /></div>
         : loading ? <div className="space-y-2 p-3" aria-busy="true">{Array.from({ length: loading === true ? 3 : loading }, (_, i) => <Skeleton key={i} className="h-10" />)}</div>
         : empty ? <div className={cn(pad, 'text-sm text-muted-foreground')}>{empty}</div>
         : flush ? children : <div className={pad}>{children}</div>}

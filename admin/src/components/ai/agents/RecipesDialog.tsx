@@ -41,7 +41,7 @@ export function RecipesDialog({ open, onClose }: { open: boolean; onClose: () =>
           <DialogTitle>Add agents from a recipe</DialogTitle>
           <DialogDescription>A recipe is a ready team of agents. Installing it adds the agents this project does not have, turned off, and its automation as a draft. Agents you have already stay as they are.</DialogDescription>
         </DialogHeader>
-        {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
+        {q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
           : !q.data ? <div className="space-y-2" aria-busy="true" aria-label="Loading recipes"><Skeleton className="h-28" /><Skeleton className="h-28" /></div>
           : q.data.length === 0 ? <EmptyState size="compact" icon={Bot} title="No recipes" />
           : (

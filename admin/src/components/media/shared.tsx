@@ -2,7 +2,7 @@
 import { uploadNote } from './AssetOptimization' // QQ
 import { useState, type DragEvent, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Archive, Check, Pause, Play, File as FileIcon, FileAudio, FileCode2, FileImage, FileSpreadsheet, FileText, FileVideo, ImageIcon, PenTool, Presentation, X, type LucideIcon } from 'lucide-react'
+import { Archive, Check, Link2, Pause, Play, File as FileIcon, FileAudio, FileCode2, FileImage, FileSpreadsheet, FileText, FileVideo, ImageIcon, PenTool, Presentation, X, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { qk } from '@/lib/queries'
@@ -16,6 +16,7 @@ import { formatBytes as formatLimit } from '@separecms/fields' // field limits i
 import type { LibraryAsset, SimilarAsset } from './api'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatBytes } from '@/lib/format'
+import { useCalm } from '@/components/app/theme' // TES-802
 
 export { KIND_LABELS, formatDuration, kindOf }
 export const isImage = (a: AssetDoc) => a._type === 'separe.imageAsset'
@@ -95,6 +96,11 @@ export interface AssetTileProps {
   onCheck?: (e: MouseEvent) => void
   selecting?: boolean
   badge?: ReactNode
+  /**
+   * How many documents use the file: a badge at the top right when some do. TES-802: in the Calm look it shows only
+   * while the pointer is on the tile or the focus is in it (and always on touch screens).
+   */
+  usage?: number
   /** Controls over the tile (outside the main button, so they are not nested interactive content). */
   overlay?: ReactNode
   tabIndex?: number
@@ -126,7 +132,8 @@ function AnimationBadge({ asset, playing, onToggle }: { asset: LibraryAsset | As
   )
 }
 
-export function AssetTile({ asset, selected, onClick, checked, onCheck, selecting, badge, overlay, tabIndex, onKeyDown, dataIndex, onDragStart }: AssetTileProps) {
+export function AssetTile({ asset, selected, onClick, checked, onCheck, selecting, badge, usage, overlay, tabIndex, onKeyDown, dataIndex, onDragStart }: AssetTileProps) {
+  const calm = useCalm()
   const kind = assetKind(asset)
   const m = (asset as LibraryAsset).metadata
   const KindIcon = KIND_ICONS[kind]
@@ -158,6 +165,13 @@ export function AssetTile({ asset, selected, onClick, checked, onCheck, selectin
           )}
           {kind !== 'image' && (isImage(asset) || m?.thumbnail) && (
             <span className="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-md bg-background/85 px-1.5 py-0.5 text-[10px] font-medium uppercase backdrop-blur-sm"><KindIcon className="size-3" />{asset.extension}</span>
+          )}
+          {!!usage && (
+            <span data-testid="asset-usage" title={`Used in ${usage} ${usage === 1 ? 'document' : 'documents'}`}
+              className={cn('absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-md bg-background/85 px-1.5 py-0.5 text-[10px] font-medium tabular-nums backdrop-blur-sm',
+                calm && 'opacity-0 transition-opacity group-focus-within/tile:opacity-100 group-hover/tile:opacity-100 motion-reduce:transition-none [@media(hover:none)]:opacity-100')}>
+              <Link2 className="size-3" aria-hidden />{usage}<span className="sr-only">{usage === 1 ? ' document uses this file' : ' documents use this file'}</span>
+            </span>
           )}
           {badge}
         </span>
