@@ -365,6 +365,28 @@ Studio code lives in `admin/src`: screens in `screens/<area>/`, shared app compo
 
 New screens are lazy routes: add a `lazy()` import and wrap the element in `page()` in `admin/src/App.tsx` (the comment above the routes shows the pattern). Lazy-load editor-only or chart code inside a screen the same way, with a skeleton as the `Suspense` fallback. Vendor chunks are configured in `admin/vite.config.ts`; never import a lazy screen statically from the shell. Lists of documents go through `lib/doclist.ts` (server-side paging, search and count), never `*[_type == $t]` without a slice.
 
+### Hands-on test of a Studio change
+
+E2e specs check that a screen works; they do not check that it looks right or reads well. Before you report a Studio change as done, look at each kind of view you touched.
+
+**Every view, every time:**
+
+- 1280 px and 375 px wide, in light and in dark. Never resize your own browser window: use an `<iframe>` of the width or a headless browser's viewport.
+- The empty, loading and error states (stop the server for the error).
+- Keyboard only: Tab order, a visible focus ring, Esc closes, nothing traps the focus.
+- No horizontal scroll at 375 px, no cut-off text, contrast readable in dark.
+
+**By view type:**
+
+- **List:** a long list and an empty one; search and a filter with no match; selection and the bulk bar; J and K; the row's menu.
+- **Table:** a wide table at 375 px (it scrolls inside its own box, the page does not); sorting; a long cell value; a column with no values.
+- **Board:** an empty column; a long card title; moving a card by mouse and by keyboard; many cards in one column.
+- **Editor:** a new and a published document; a validation error and how you reach it; a long title; every field type you changed; Save and Publish from the keyboard.
+- **Dialog or sheet:** it fits at 375 px with the keyboard open; the main action is last and has the focus where it should; a failing action shows the server's message and keeps what was typed.
+- **Settings:** the Save bar appears only after a change; leaving with unsaved changes; a value the server refuses; a person without the permission sees it read-only or not at all.
+
+Write down what you found and fixed in the report. Anything you leave is a `quality` item in the maintainers' todo list or an issue.
+
 ## Code conventions
 
 **Node type stripping.** The server runs TypeScript directly with Node's type stripping, so only *erasable* syntax is allowed (`erasableSyntaxOnly` in `tsconfig.json` enforces it):
