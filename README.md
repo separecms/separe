@@ -306,7 +306,7 @@ The documentation is also in the Studio under **Help**, and agents read it as MC
 
 ## Project status
 
-Separe is in **beta**. The release badge above names the current version. What each release added is in the [changelog](CHANGELOG.md), with [detailed notes](docs/releases/README.md) per version; the highlights and what comes next are in the [roadmap](docs/roadmap.md). Before 1.0, APIs and the schema format can change in any release; the changelog lists each change under Changed or Removed.
+Separe is in **beta**. The release badge above names the current version. What each release added is in the [changelog](CHANGELOG.md), with [detailed notes](docs/releases/README.md) per version. Before 1.0, APIs and the schema format can change in any release; the changelog lists each change under Changed or Removed.
 
 ## Contributing
 
