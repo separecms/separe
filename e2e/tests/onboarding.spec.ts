@@ -40,6 +40,9 @@ async function openProject(page: Page, path = '/dashboard') {
   await state
 }
 
+/** The next save of the person's welcome state (a reload before it lands would find the welcome still due). */
+const saved = (page: Page) => page.waitForResponse((r) => r.url().endsWith('/v1/auth/onboarding') && r.request().method() === 'PATCH')
+
 test('an editor: the welcome by role, the agent step skipped, the tour by keyboard, nothing again after a reload', async ({ browser, api }) => {
   const m = await newMember(api, 'editor')
   const page = await signIn(browser, m.email)
@@ -57,7 +60,9 @@ test('an editor: the welcome by role, the agent step skipped, the tour by keyboa
     await expect(dialog).toHaveAttribute('data-step', 'agent')
     await expect(dialog.getByTestId('welcome-agent-copy')).toContainText('An agent is an AI assistant') // the simpler copy for editors
     await expect(dialog.getByTestId('welcome-agent-status')).toHaveAttribute('data-state', 'waiting')
+    const done = saved(page)
     await dialog.getByTestId('welcome-agent-skip').click()
+    expect((await (await done).json()).agent.status).toBe('skipped')
     await expect(dialog).toHaveCount(0)
 
     // The tour: up to five stops; → and ← move, the focus stays on Next. A stop whose control is not on screen is left
@@ -81,10 +86,10 @@ test('an editor: the welcome by role, the agent step skipped, the tour by keyboa
     await expect(page.getByTestId('tour-ring')).toHaveAttribute('data-anchor', /^(nav-tasks|search)$/)
     await page.keyboard.press('ArrowRight')
     await expect(step.getByTestId('tour-next')).toHaveText('Done')
-    const saved = page.waitForResponse((r) => r.url().endsWith('/v1/auth/onboarding') && r.request().method() === 'PATCH')
+    const stored = saved(page)
     await page.keyboard.press('Enter')
     await expect(step).toHaveCount(0)
-    const state = await (await saved).json()
+    const state = await (await stored).json()
     expect(state.tour.status).toBe('done')
     expect(state.tour.seen).toEqual(expect.arrayContaining(ids))
 
@@ -118,12 +123,12 @@ test('the agent step turns "Connected" when the first MCP call arrives; Esc ends
 
     await expect(dialog.getByTestId('welcome-agent-status')).toHaveAttribute('data-state', 'connected', { timeout: 15_000 })
     await expect(dialog.getByTestId('welcome-agent-status')).toContainText('Connected')
-    const saved = page.waitForResponse((r) => r.url().endsWith('/v1/auth/onboarding') && r.request().method() === 'PATCH')
+    const stored = saved(page)
     await dialog.getByTestId('welcome-finish').click()
-    expect((await (await saved).json()).agent.status).toBe('connected')
+    expect((await (await stored).json()).agent.status).toBe('connected')
 
     await expect(page.getByTestId('tour-step')).toBeVisible()
-    const ended = page.waitForResponse((r) => r.url().endsWith('/v1/auth/onboarding') && r.request().method() === 'PATCH')
+    const ended = saved(page)
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('tour-step')).toHaveCount(0)
     await expect(page.getByTestId('tour-ring')).toHaveCount(0)
@@ -146,7 +151,9 @@ test('an admin: the admin welcome, replay from Help, and starting a member\'s we
     await expect(dialog).toHaveAttribute('data-welcome-role', 'admin')
     await expect(dialog.getByTestId('welcome-lead')).toContainText('You run this project')
     await expect(dialog.locator('[data-action="members"]')).toBeVisible()
+    const skipped = saved(page)
     await dialog.getByTestId('welcome-skip').click()
+    expect((await (await skipped).json()).welcome.status).toBe('skipped')
     await expect(dialog).toHaveCount(0)
     await expect(page.getByTestId('tour-step')).toHaveCount(0) // skipped: no tour
 
@@ -165,7 +172,9 @@ test('an admin: the admin welcome, replay from Help, and starting a member\'s we
 
     // The member has finished theirs.
     await openProject(theirs)
+    const theirSkip = saved(theirs)
     await theirs.getByTestId('welcome-dialog').getByTestId('welcome-skip').click()
+    await theirSkip
     await expect(theirs.getByTestId('welcome-dialog')).toHaveCount(0)
 
     // Settings › Members: the row's menu starts it over.
