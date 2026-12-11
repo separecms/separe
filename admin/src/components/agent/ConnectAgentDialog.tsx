@@ -7,7 +7,7 @@
 // mcpUrl() and mcpSnippets() are the connection snippets for a secret the Studio does not hold (organization tokens).
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { AlertTriangle, Bot, Check, ChevronDown, KeyRound } from 'lucide-react'
+import { AlertTriangle, Bot, Check, ChevronDown, ExternalLink, KeyRound } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { useOptionalProject } from '@/lib/project'
 import { Button } from '@/components/ui/button'
@@ -18,7 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Skeleton } from '@/components/ui/skeleton'
-import { accessKeys, accountConnection, agentAccessApi } from '@/lib/agent' // TES-446; TES-713: the toolsets
+import { AGENT_CLIENTS, accessKeys, accountConnection, agentAccessApi, agentClientSetup, type AgentClientId } from '@/lib/agent' // TES-446; TES-713: the toolsets; TES-778: by client
 import { cn } from '@/lib/utils'
 import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
@@ -73,6 +73,31 @@ export function ConnectAgentSteps({ projectId, className }: { projectId?: string
       </Tabs>
       <p className="text-xs text-muted-foreground">The first use opens Separe in your browser. You choose the projects and the permissions on the consent screen (read and drafts by default), and manage the connection under Account › Connections.</p>
       <ToolsetPicker url={c.url} />
+    </div>
+  )
+}
+
+/**
+ * TES-778: the same account connection, by client: pick Claude, Cursor, Codex, ChatGPT or another MCP client and get its
+ * exact snippet or one-click link (lib/agent.ts agentClientSetup). The welcome's "Connect your agent" step uses it;
+ * ConnectAgentDialog stays the full set of options (toolsets, robots).
+ */
+export function ConnectAgentClients({ projectId, className }: { projectId?: string; className?: string }) {
+  const [client, setClient] = useState<AgentClientId>('claude')
+  const setup = agentClientSetup(client, location.origin, projectId)
+  const local = location.hostname === 'localhost' || location.hostname === '127.0.0.1'
+  return (
+    <div className={cn('min-w-0 space-y-3', className)} data-testid="connect-clients">
+      <ToggleGroup type="single" variant="outline" size="sm" value={client} onValueChange={(v) => { if (v) setClient(v as AgentClientId) }} className="w-full flex-wrap" aria-label="Your AI client">
+        {AGENT_CLIENTS.map((x) => <ToggleGroupItem key={x.id} value={x.id} className="flex-1" data-client={x.id} aria-label={x.id === 'other' ? 'Other MCP client' : undefined}>{x.label}</ToggleGroupItem>)}
+      </ToggleGroup>
+      <div className="space-y-2" data-testid={`connect-client-${client}`}>
+        {setup.parts.map((part) => part.kind === 'link'
+          ? <Button key={part.label} asChild variant="outline" size="sm"><a href={part.href}><ExternalLink />{part.label}</a></Button>
+          : <CodeBlock key={part.label} label={part.label} code={part.code} lang={part.lang} />)}
+        <p className="text-xs text-muted-foreground">{setup.note}</p>
+        {setup.remote && local && <Alert><AlertTriangle /><AlertTitle>This needs a public HTTPS address</AlertTitle><AlertDescription>The client connects from its own servers. Deploy Separe or use a tunnel; Claude Code, Cursor and Codex work with localhost.</AlertDescription></Alert>}
+      </div>
     </div>
   )
 }

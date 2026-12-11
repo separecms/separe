@@ -5,6 +5,7 @@ import type { App } from '../context.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { runDoctor, DOCTOR_CHECKS } from '../../setup/doctor.ts'
 import { onboardingStatus, setDismissed } from '../../setup/onboarding.ts'
+import { resetWelcome, updateWelcome, welcomeState } from '../../setup/welcome.ts' // TES-778
 
 export function registerOnboarding(http: Http, app: App, h: Helpers) {
   // Instance admins (TES-475: and `ops` instance tokens): the report names paths, hosts and configuration problems (never secret values).
@@ -33,5 +34,32 @@ export function registerOnboarding(http: Http, app: App, h: Helpers) {
     if (typeof b.dismissed !== 'boolean') throw new SepareError(400, 'bad_request', 'dismissed must be true or false', { hint: 'PUT { "dismissed": true } hides the card; false shows it again' })
     setDismissed(app, a.projectId, userId, b.dismissed)
     return c.json(onboardingStatus(app, a.projectId, userId, a))
+  })
+
+  // TES-778: a person's first minutes (the welcome, the agent step, the tour), kept per person (src/setup/welcome.ts).
+  // The person's own state: a session or a credential that acts for them ("See as" is refused for /v1/auth/ routes).
+  http.get('/v1/auth/onboarding', (c) => {
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(welcomeState(app, h.userOf(c)))
+  })
+  http.patch('/v1/auth/onboarding', async (c) => c.json(updateWelcome(app, h.userOf(c), await h.body(c))))
+  // Start over: the welcome and the tour show again at the next visit.
+  http.delete('/v1/auth/onboarding', (c) => {
+    const u = h.userOf(c)
+    resetWelcome(app, u.id, u.id)
+    return c.json(welcomeState(app, u))
+  })
+  // A project admin starts a member's welcome over (Settings › Members, the row's menu).
+  http.delete('/v1/projects/:pid/members/:uid/onboarding', (c) => {
+    const a = h.access(c, c.req.param('pid')); h.need(a, 'admin')
+    const uid = c.req.param('uid')
+    const user = app.admin.userById(uid)
+    if (!user || !app.identity.grantFor(a.projectId, uid)) {
+      throw new SepareError(404, 'not_member', `User ${uid} is not a member of this project`, { details: { userId: uid }, hint: `GET /v1/projects/${a.projectId}/members lists the members and their ids` })
+    }
+    const by = a.principal.kind === 'user' ? a.principal.user.id : 'token'
+    resetWelcome(app, uid, by)
+    app.activity.record({ action: 'member.onboarding_reset', projectId: a.projectId, actor: a, target: { type: 'user', id: uid, label: user.email }, details: { email: user.email } })
+    return c.json({ ok: true, welcome: { due: true } })
   })
 }

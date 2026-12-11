@@ -262,6 +262,8 @@ const EXEMPT: [RegExp, string][] = [
   [/^PATCH \/p\/:pid\/:ver\/ai\/assistant\/conversations\/:id$/, 'renames or pins the caller\'s own conversation'],
   [/^PATCH \/v1\/ai\/assistant\/conversations\/:id$/, 'renames the caller\'s own conversation (TES-781: outside projects)'],
   [/^PUT \/v1\/projects\/:pid\/onboarding$|^PATCH \/v1\/instance\/setup$/, 'the Studio\'s onboarding and setup checklist state'],
+  [/^(PATCH|DELETE) \/v1\/auth\/onboarding$/, 'TES-778: the person\'s own welcome and tour state'],
+  [/^DELETE \/v1\/projects\/:pid\/members\/:uid\/onboarding$/, "'member.onboarding_reset'"],
   [/^POST \/v1\/instance\/site-address\/(check|check-outside)$/, 'a check (TES-399: from outside too)'],
   [/^POST \/v1\/reach-probe$/, 'TES-399: the reachability probe for other servers stores and logs nothing by design'],
 ]

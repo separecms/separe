@@ -23,6 +23,7 @@ import { sessionPublicId } from '../../store/sqlite/identity-store.ts'
 import { isEmail } from '../../email/mailer.ts'
 import { securityNoticeEmail } from '../../email/templates.ts'
 import { sessionsUrl } from '../../email/notices.ts' // TES-530
+import { welcomeOnInvite } from '../../setup/welcome.ts' // TES-778
 import { notificationSettings, updateNotificationSettings } from '../../email/notifications.ts' // TES-530
 import { type Env, type Http, type Helpers } from './shared.ts'
 import { VERSION } from '../../version.ts'
@@ -389,6 +390,7 @@ export function registerAuth(http: Http, app: App, h: Helpers) {
     const remember = rememberOf(b.remember) // TES-429
     const r = await id.acceptInvitation(ticket, { sessionUser, password: b.password, name: b.name, signIn: { password: passwordSignInEnabled(app), magicLink: magicLinkUsable(app) } }) // TES-537
     if (r) {
+      welcomeOnInvite(app, r.user.id) // TES-778: a newly invited member gets the welcome (unless they have seen it)
       const s = r.newSession ? startSession(app, h, c, r.user, 'invitation', remember) : null
       return c.json({ user: r.user, csrfToken: s?.csrf ?? (p.kind === 'user' ? p.csrf : undefined), projectId: r.projectId, organizationId: r.organizationId ?? null })
     }

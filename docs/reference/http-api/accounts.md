@@ -443,6 +443,35 @@ Session only (`S`): API tokens cannot use these. Actions that change credentials
   - Everything is checked before anything is saved. `400 bad_request` for an unknown field or kind, a kind the digest cannot hold, a value that is not `true` or `false`, or an hour out of range. `400 invalid_time_zone`.
   - Only the person's own session: tokens get `401`, and "See as" `403 see_as_account_protected`. Recorded as `user.notifications_updated`.
   - Agents: `call_api` on `GET` and `PATCH /v1/auth/notifications`, with a credential that acts for the person. A read-only one cannot change them.
+
+### Welcome and tour
+
+What a person has seen of the Studio's welcome, its "Connect your agent" step and the tour, stored per person on the server ([Your first minutes](../../guides/studio.md#your-first-minutes)). The person's own session, or a credential that acts for them. Project, organization and instance tokens act for nobody (`401`); "See as" gets `403 see_as_account_protected`.
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/v1/auth/onboarding` | Your state (below). |
+| PATCH | `/v1/auth/onboarding` | Records a step: `welcome`, `tour`, `agent`, `seen`. |
+| DELETE | `/v1/auth/onboarding` | Start over: the welcome and the tour show again at your next visit, on every device. Returns the state. |
+
+The state:
+
+```text
+{ due,
+  welcome: { status: "done" | "skipped" | null, at },
+  tour: { status: "done" | "skipped" | null, at, seen: [<step id>] },
+  agent: { status: "connected" | "skipped" | null, at },
+  resetAt }
+```
+
+- **`due`**: the Studio opens the welcome. True for an account created since the server first ran a version with the welcome, after a reset, and after accepting an invitation while the welcome was never finished or skipped. Accounts that existed before stay `false` until someone resets them.
+- **PATCH**:
+  - `welcome` and `tour` take `"done"` or `"skipped"`; `agent` takes `"connected"` or `"skipped"`; `null` puts a field back.
+  - `seen` adds tour step ids (`projects`, `content`, `ask`, `tasks`, `help`).
+  - A `welcome` value ends `due`.
+  - `400 bad_request` for an unknown field or value. Nothing is saved then.
+- A project admin starts a member's welcome over with [`DELETE /v1/projects/:projectId/members/:userId/onboarding`](projects.md#members).
+- Not recorded in the activity log: it is the person's own view state. A deleted account takes its row.
 - **GET `/v1/auth/sessions`**: each session:
 
   ```text
