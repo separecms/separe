@@ -3,7 +3,7 @@
 // lists, read back through the services an editor's Studio uses.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DEMO_ADMIN, DEMO_SITEMAP_OVERRIDE, DEMO_FEEDS, BLOCKS_KIT, CONNECT_AGENT_CTA } from '../src/cli/seed.ts'
@@ -82,6 +82,9 @@ test('content model: every field type, the page builder, taxonomies, page trees,
   for (const t of DEMO_FORMS) assert.deepEqual([schema.get(t)!.visibility, schema.get(t)!.form?.enabled], ['private', true], t)
   assert.deepEqual(app.admin.datasets(pid).map((d) => d.name).sort(), ['production', 'staging'])
   assert.equal(q(`count(*[_type in ${JSON.stringify(DEMO_FORMS)}])`, 'raw'), DEMO_SUBMISSIONS.length, 'form submissions in Submissions')
+  // TES-784: the Next.js example has an app route for every contact page the submissions name (/contact, /survey).
+  for (const page of new Set(DEMO_SUBMISSIONS.filter((s) => s.type === 'contact' && !s.page.startsWith('/blog/')).map((s) => s.page)))
+    assert.ok(existsSync(join(import.meta.dirname, `../examples/next-site/app/[site]/[lang]${page}/page.tsx`)), `the example serves ${page}`)
 })
 
 test('TES-566: the event registration form names its event (a reference field the event page fills in), checked on submit', async () => {

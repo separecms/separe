@@ -53,7 +53,16 @@ export const PAGE = defineQuery(`*[_id == $id && _type == "page"][0]{
   "featuredImage": featuredImage${IMAGE},
   "breadcrumbs": separe::ancestors(_id){ _id, "title": separe::locale(title, $lang), "href": separe::url(_id, $lang, $site) },
   "children": *[_type == "page" && parent._ref == ^._id && $site in _sites] | order(order asc){ _id, "title": separe::locale(title, $lang), "href": separe::url(_id, $lang, $site) },
-  "sections": ${SECTIONS}
+  "sections": ${SECTIONS},
+  // A product page (Field notebook): its variants and rating are kept once, in the ProductGroup item of the SEO plugin's
+  // structured data (SEO › Structured data). The page shows the same values that search engines read.
+  "product": seo.jsonLd[preset == "ProductGroup"][0]{ priceCurrency, ratingValue, ratingCount, bestRating,
+    variants[]{ _key, name, sku, size, color, price, availability } }
+}`)
+
+// The footer: the top-level pages of the site, for the pages the menu leaves out (Field notebook, Legal).
+export const TOP_PAGES = defineQuery(`*[_type == "page" && $site in _sites && !defined(parent)] | order(order asc){
+  _id, "title": separe::locale(title, $lang), "href": separe::url(_id, $lang, $site)
 }`)
 
 // ---------------------------------------------------------------- rich text: mentions and links to documents
@@ -72,7 +81,8 @@ const GUIDE_RICH_TEXT = `markDefs[]{..., _type == "link" && kind == "internal" =
       "title": coalesce(separe::locale(@->title, $lang), @->name), "href": separe::url(_ref, $lang), "guideSlug": select(@->_type == "guide" => @->slug.current) }}`
 
 // ---------------------------------------------------------------- posts (document-level translations)
-const TOPIC_PILLS = `"topics": topics[]->{ _id, "title": separe::locale(title, $lang), "href": separe::url(_id, $lang, $site), color }`
+// A subtopic takes its top-level topic's colour (only the four top-level topics have one in the demo).
+const TOPIC_PILLS = `"topics": topics[]->{ _id, "title": separe::locale(title, $lang), "href": separe::url(_id, $lang, $site), "color": coalesce(color, parent->color, parent->parent->color) }`
 const CATEGORY = `{ _id, "title": separe::locale(title, $lang), color }`
 
 // $id is the translation in the page language, or the source when the post is not translated (a fallback page).
@@ -189,8 +199,17 @@ export const GUIDE_PAGE = defineQuery(`*[_type == "guide" && _lang == $lang && s
 // ---------------------------------------------------------------- the event (the field showcase document)
 // The demo's "Content Summit 2026" (type fieldShowcase) uses every field type; app/[site]/[lang]/events/[slug] renders
 // the ones a website shows. Social posts project the stored snapshot without the provider's html.
+// The relations (the organiser, the call to action, related posts and pages, topics) resolve to this site's URLs.
 export const EVENT = defineQuery(`*[_type == "fieldShowcase" && slug.current == $slug][0]{
-  _id, title, summary, accent, eventDate, startsAt, opensAt, price, body, format,
+  _id, title, summary, accent, eventDate, startsAt, opensAt, price, body, format, features, website, email, hostCountry, audience,
+  "seo": seo{ title, description },
+  "ctaLabel": select(hasCta == true => ctaLabel),
+  "why": sections[_type == "textBlock"]{ _key, heading, text },
+  "sponsors": data.sponsors,
+  "organiser": author->{ _id, name, "href": separe::url(_id, $lang, $site) },
+  "cta": select(defined(cta) => { "label": cta.text, "href": separe::href(cta, $lang, $site) }),
+  "related": related[]->{ _id, "title": coalesce(separe::locale(title, $lang), title), "href": separe::url(_id, $lang, $site) },
+  ${TOPIC_PILLS},
   "cover": cover${IMAGE},
   "photos": photos[]${IMAGE},
   "brochure": brochure.asset->{ _id, url, originalFilename, size },

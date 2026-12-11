@@ -56,13 +56,15 @@ The example depends on the published `separe` package. `npm run dev:local` insta
 
 The app has one route for every CMS URL and a few app routes of its own. Each file says which Separe feature it uses.
 
-- **`app/[site]/[lang]/[[...path]]/page.tsx`:** every CMS URL through the route resolver: pages (page builder, page tree), posts, topics, authors (the public profile of the author's account and their posts), the archives with pages (`/blog/page/2`) and the front page. Metadata and JSON-LD from the SEO plugin.
+- **`app/[site]/[lang]/[[...path]]/page.tsx`:** every CMS URL through the route resolver: pages (page builder, page tree), posts, topics, authors (the public profile of the author's account and their posts), the archives with pages (`/blog/page/2`) and the front page. Metadata and JSON-LD from the SEO plugin. A page with a `ProductGroup` in its structured data (*Field notebook*) lists the variants and the rating.
 - **`app/[site]/[lang]/layout.tsx`:** `<html lang dir>`, the site metadata, the draft-mode bar, `<SepareLive />` and `<VisualEditing />`.
 - **`app/[site]/[lang]/guide/`:** the user guide, a translatable page tree, as docs pages with a sidebar.
-- **`app/[site]/[lang]/events/[slug]/`:** *Content Summit 2026*, the field showcase document, as an event page: video, audio with chapters, embed, code, social posts, a map, a PDF programme and the registration form.
+- **`app/[site]/[lang]/events/[slug]/`:** *Content Summit 2026*, the field showcase document, as an event page: video, audio with chapters, embed, code, social posts, a map, a PDF programme, the facts (amenities, audience, sponsors, seats), the organiser, related posts and pages, topics and the registration form.
 - **`app/[site]/[lang]/contact/`:** the contact form; `/de/kontakt` in German (`pathnames` in the CMS).
-- **`app/[site]/[lang]/legal/[slug]/`:** the policies (type `policy`), linked from the footer. The type is locked in the schema (`options.locked: true`): the Studio shows the policies read-only, and the website reads them like any content.
-- **`components/views/PostView.tsx`:** a post, with its corrections and updates under the article (`options.corrections`), labelled in the post's language.
+- **`app/[site]/[lang]/survey/`:** *How did we do?*, the contact form under a third heading, on the Demo site.
+- **`app/[site]/[lang]/legal/[slug]/`:** the policies (type `policy`). The type is locked in the schema (`options.locked: true`): the Studio shows the policies read-only, and the website reads them like any content. A slug that is not a policy goes to the CMS route, so the page tree's *Legal › Privacy policy* (`/legal/privacy`) still answers.
+- **`components/SiteFooter.tsx`:** the newsletter, the menu, the top-level pages the menu leaves out (*Field notebook*), and a Legal column with the *Legal* page and the policies.
+- **`components/views/PostView.tsx`:** a post: the byline with every author and credit, the AI disclosure under it, and its corrections and updates under the article (`options.corrections`), labelled in the post's language.
 - **`app/[site]/[lang]/demo/`:** what this demo shows.
 - **`app/sitemap.ts`, `app/robots.ts`, `app/llms.txt/`, `app/llms-full.txt/`, `app/geo-md/`:** sitemaps, robots, `llms.txt` and Markdown pages (`/blog/hello-world.md`) from the SEO and GEO plugins, one per site.
 - **`app/api/feed/`, `lib/feeds.ts`:** the feeds (`/feed.xml`, `/blog/feed.atom`, `/topics/<slug>/feed.json`, …; `next.config.ts` rewrites them here) and their autodiscovery links in the page metadata (the feeds module, Settings › Feeds).
@@ -79,7 +81,7 @@ The private types of the demo, the editorial handbook and the form submissions, 
 
 ## Forms
 
-The seven forms are defined in code in `lib/forms.ts` with `defineForm()` and deployed with the schema. `PAGE_FORMS` puts each one on the page the seed's submissions name: the quote request on *Services* and its pages, the consultation and the metrology order under *Services*, the job application (with a CV upload) on *Open positions*. The contact form is `/contact`, the event registration is on the event page and the newsletter signup is in every footer.
+The seven forms are defined in code in `lib/forms.ts` with `defineForm()` and deployed with the schema. `PAGE_FORMS` puts each one on the page the seed's submissions name: the quote request on *Services* and its pages, the consultation and the metrology order under *Services*, the job application (with a CV upload) on *Open positions*. The contact form is `/contact` (and `/survey` with the heading *How did we do?*), the event registration is on the event page and the newsletter signup is in every footer.
 
 `components/forms/Form.tsx` renders a form from its definition and checks it with `validateForm()` (the server's rules). `components/forms/actions.ts` submits it with the write-only forms token. Each form has a honeypot, stores the consent text and sends an idempotency key, so a double click creates one submission. Submissions land in the Studio's **Submissions**.
 

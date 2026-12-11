@@ -1,6 +1,7 @@
 // /legal/privacy-policy: the demo's policies (type `policy`). The type is locked in the schema (options.locked): a
 // published version is final and the Studio shows it read-only; the website reads it like any other content. An app
-// route like /contact; the footer links every policy.
+// route like /contact; the footer links every policy. The page tree has pages under /legal too (Legal › Privacy policy is
+// /legal/privacy): a slug that is not a policy goes to the CMS route, like any other URL.
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { appSwitcher, languageOf } from '@/lib/i18n'
@@ -8,6 +9,7 @@ import { cacheTag, fetchContent } from '@/lib/separe'
 import { POLICY } from '@/lib/queries'
 import { SiteHeader } from '@/components/SiteHeader'
 import { Body } from '@/components/Body'
+import RoutePage, { generateMetadata as routeMetadata } from '../../[[...path]]/page'
 
 type Params = { site: string; lang: string; slug: string }
 type Props = { params: Promise<Params> }
@@ -15,11 +17,16 @@ type Props = { params: Promise<Params> }
 // Rendered on the first request, then cached and regenerated like the CMS pages (cache tags, every five minutes).
 export const revalidate = 300
 
+/** The CMS URL of a slug that is not a policy: /legal/<slug> through the route resolver (a page, or the 404 page). */
+const cmsParams = ({ site, lang, slug }: Params) => ({ site, lang, path: ['legal', slug] })
+
 const load = ({ slug }: Params) => fetchContent({ query: POLICY, params: { slug }, tags: [cacheTag('type:policy')], requestTag: 'legal.policy' })
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const policy = await load(await params)
-  return policy ? { title: policy.title, description: policy.summary ?? undefined } : {}
+  const p = await params
+  const policy = await load(p)
+  if (!policy) return routeMetadata({ params: Promise.resolve(cmsParams(p)) })
+  return { title: policy.title, description: policy.summary ?? undefined }
 }
 
 export default async function PolicyPage({ params }: Props) {
@@ -27,7 +34,7 @@ export default async function PolicyPage({ params }: Props) {
   const language = languageOf(p.site, p.lang)
   if (!language) notFound()
   const policy = await load(p)
-  if (!policy) notFound()
+  if (!policy) return <RoutePage params={Promise.resolve(cmsParams(p))} />
   const effective = policy.effectiveFrom ? new Date(`${policy.effectiveFrom}T00:00:00Z`).toLocaleDateString(language.tag, { dateStyle: 'long', timeZone: 'UTC' }) : null
   return (
     <>

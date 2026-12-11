@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 # The demo project
@@ -167,18 +167,19 @@ The website is at `http://localhost:3000`, and the Journal at `http://blog.local
 
 Open `http://localhost:3000/demo`. It lists every feature with a link to where it appears on the site and to its Studio screen. In short:
 
-- **Pages:** every section type of the page builder, on *Home*, *About*, *Team*, *Careers*, *Services* and its pages, and the Journal's front page with an audio player and an embed (the hidden and the December section stay off; FAQ sections add FAQ structured data), the page tree with breadcrumbs (`/about/careers/open-positions`) and a 404 page.
+- **Pages:** every section type of the page builder, on *Home*, *About*, *Team*, *Careers*, *Services* and its pages, and the Journal's front page with an audio player and an embed (the hidden and the December section stay off; FAQ sections add FAQ structured data), the page tree with breadcrumbs (`/about/careers/open-positions`), the product page *Field notebook* with its variants and rating, and a 404 page.
 - **A plugin's components:** the Blocks kit pricing table on `/services/content-strategy` and its call to action at the end of *Connect an AI agent*, rendered with the plugin's own React components through `blockComponents()` and `<Sections>` from `separe/react` ([Custom blocks and sections](../extending/custom-blocks-and-sections.md#5-render-them-on-the-website)).
 - **Authors:** `/authors` and a page per author with the public profile of their account (picture, title, bio, links, tagline and what they write about) and their posts, co-authored ones with the other authors' names. Guest authors show the author document ([User profiles and author pages](../guides/profiles.md#author-pages)).
 - **Bylines:** *Scouting the summit venue* shows "By Mira Novak and Lena Brandt", "Photos: Sam Okafor" and an author box for each author ([Authors and bylines](../guides/content-modeling/fields.md#authors-and-bylines)).
-- **Blog:** an archive with pages, every article block on *Readable type for long articles* (code with syntax colours, a gallery, a table, a video, an embed), the three media posts (a photo story, a video guide and a podcast episode), authors, the primary category and topic pages. Scheduled posts and the *Winter edition* release are not on the site until they go live; draft mode previews them.
+- **Blog:** an archive with pages, every article block on *Readable type for long articles* (code with syntax colours, a gallery, a table, a video, an embed), the three media posts (a photo story, a video guide and a podcast episode), the members' briefing (paywalled) and the live blog, the AI disclosure on *How we label AI-assisted writing* (the Journal), authors, the primary category and topic pages. Scheduled posts and the *Winter edition* release are not on the site until they go live; draft mode previews them.
 - **Languages and sites:** `/de` with field-level and document-level translations, a language switcher, hreflang and the translated `/de/kontakt`; the Journal on its own host.
-- **User guide:** `/guide`, the translatable page tree as docs pages with a sidebar.
-- **Forms:** all seven, on the pages the submissions name: contact (`/contact`), consultation and metrology order (under *Services*), the newsletter (every footer), job application with a CV (*Open positions*), event registration (`/events/content-summit-2026`, which sends the event page as its `event` reference) and quote request (*Services* and its pages). Each submission lands in **Submissions**.
-- **Policies:** `/legal/privacy-policy`, `/legal/terms-of-use` and `/legal/cookie-policy`, linked from every footer. Their type is locked in the Studio.
+- **User guide:** `/guide`, the translatable page tree as docs pages with a sidebar; `/guide/page-layout` has the layout blocks.
+- **Forms:** all seven, on the pages the submissions name: contact (`/contact`, and `/survey` under the heading *How did we do?*), consultation and metrology order (under *Services*), the newsletter (every footer), job application with a CV (*Open positions*), event registration (`/events/content-summit-2026`, which sends the event page as its `event` reference) and quote request (*Services* and its pages). Each submission lands in **Submissions**.
+- **Policies:** `/legal/privacy-policy`, `/legal/terms-of-use` and `/legal/cookie-policy`, linked from every footer with the *Legal* page. Their type is locked in the Studio.
 - **Corrections:** *Hello world* (`/blog/hello-world`, and `/de/blog/hallo-welt` in German) and *Video on a fast website* list their corrections and updates under the article. The SEO plugin puts the correction into the Article's structured data, and the Markdown twin ends with it.
 - **Media:** responsive images with the editor's crop and hotspot, video (a video background, a video beside text, a video block), audio (*Hello world* read aloud, the podcast episode and the summit's jingle with chapters), the summit's PDF programme (a file field) and the price list.
-- **SEO and AI visibility:** metadata, share images and structured data from the SEO plugin, per language; sitemaps and `robots.txt`; `llms.txt` and every page as Markdown (`/blog/hello-world.md`); the managed redirects.
+- **SEO and AI visibility:** metadata, share images and structured data from the SEO plugin, per language; sitemaps, the Google News sitemap (`/news-sitemap.xml`) and `robots.txt`; `llms.txt` and every page as Markdown (`/blog/hello-world.md`); the managed redirects.
+- **Event:** `/events/content-summit-2026` renders every field of the field showcase: the media, the facts, the organiser, related posts and pages, topics and the registration form.
 - **Feeds:** RSS, Atom and JSON Feed at `/feed.xml`, `/blog/feed.xml`, `/topics/<slug>/feed.xml` and `/authors/<slug>/feed.xml` (and `.atom`, `.json`), with autodiscovery links in every page's head.
 - **Custom feeds:** `/feeds/posts-export.json` and `/feeds/posts-export.csv`, the blog posts as a data export.
 - **Editing:** draft mode with stega and the visual-editing overlay, the **Presentation** tool and live updates.

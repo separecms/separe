@@ -71,7 +71,7 @@ export async function AuthorView({ route, author }: { route: ResolvedRoute; auth
             {src && <img src={src} alt="" width={96} height={96} />}
             <div>
               <h1 className="h1">{author.name}{author.country?.flag && <span aria-label={author.country.title ?? undefined}> {author.country.flag}</span>}</h1>
-              {role && <p className="label">{role}{profile?.pronouns ? ` · ${profile.pronouns}` : ''}</p>}
+              {role && <p className="label eyebrow--split"><span>{role}</span>{profile?.pronouns && <span>{profile.pronouns}</span>}</p>}
             </div>
           </div>
           {profile?.tagline && <p className="lead">{profile.tagline}</p>}
