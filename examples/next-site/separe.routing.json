@@ -66,6 +66,14 @@
         "author": {
           "en": "/authors/{slug}",
           "de": "/authors/{slug}"
+        },
+        "fieldShowcase": {
+          "en": "/events/{slug}",
+          "de": "/events/{slug}"
+        },
+        "policy": {
+          "en": "/legal/{slug}",
+          "de": "/legal/{slug}"
         }
       },
       "pathnames": {
@@ -155,6 +163,14 @@
         "author": {
           "en": "/authors/{slug}",
           "de": "/authors/{slug}"
+        },
+        "fieldShowcase": {
+          "en": "/events/{slug}",
+          "de": "/events/{slug}"
+        },
+        "policy": {
+          "en": "/legal/{slug}",
+          "de": "/legal/{slug}"
         }
       },
       "pathnames": {

@@ -119,7 +119,7 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
           <AppearanceMenu />
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={logout}><LogOut />Log out</DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onSelect={() => void logout()}><LogOut />Log out</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

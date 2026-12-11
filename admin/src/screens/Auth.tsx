@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { AuthLayout } from '@/components/app/AuthFrame'
+import { PasswordInput } from '@/components/app/PasswordInput'
 import { FormError } from '@/components/project-setup/parts'
 import { BRAND } from '@/lib/brand'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -32,12 +33,14 @@ function useSubmit(fn: (fd: FormData) => Promise<void>) {
   return { busy, error, setError, onSubmit }
 }
 
-/** A labelled input of these forms (a little taller than the Studio's dense fields). */
-function Field({ label, hint, className, ...props }: { label: ReactNode; hint?: string } & React.ComponentProps<typeof Input>) {
+/** A labelled input of these forms (a little taller than the Studio's dense fields). TES-805: a password field has a show-password button. */
+function Field({ label, hint, className, type, ...props }: { label: ReactNode; hint?: string } & React.ComponentProps<typeof Input>) {
+  const id = props.id ?? props.name
+  const cls = ['h-10', className].filter(Boolean).join(' ')
   return (
     <div className="space-y-2">
-      <Label htmlFor={props.id ?? props.name}>{label}{hint && <span className="ml-1 font-normal text-muted-foreground">{hint}</span>}</Label>
-      <Input id={props.name} className={['h-10', className].filter(Boolean).join(' ')} {...props} />
+      <Label htmlFor={id}>{label}{hint && <span className="ml-1 font-normal text-muted-foreground">{hint}</span>}</Label>
+      {type === 'password' ? <PasswordInput {...props} id={id} className={cls} /> : <Input {...props} id={id} type={type} className={cls} />}
     </div>
   )
 }
@@ -227,8 +230,8 @@ export function Login() {
               <Field label="Email" name="email" type="email" autoComplete="username" required autoFocus placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
               <div className="space-y-2">
                 <Label htmlFor="password">Password</Label>
-                <Input ref={password} id="password" name="password" type="password" autoComplete="current-password" required className="h-10" aria-invalid={wrong || undefined} />
-                {/* After the field, so the Tab order is email, password, then this link. */}
+                <PasswordInput ref={password} id="password" name="password" autoComplete="current-password" required className="h-10" aria-invalid={wrong || undefined} />
+                {/* After the field, so the Tab order is email, password (and its show-password button), then this link. */}
                 <div className="flex justify-end"><Link to="/forgot" className="rounded-sm text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">Forgot password?</Link></div>
               </div>
               <RememberMe checked={remember} onChange={setRemember} />
