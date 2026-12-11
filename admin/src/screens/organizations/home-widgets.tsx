@@ -115,7 +115,7 @@ export function OrgAttentionWidget({ ctx: { overview: o } }: Props) {
             </Link>
           </li>
         ))}
-        {o.tasks.byProject.filter((b) => b.open > o.tasks.items.filter((t) => t.project.id === b.project.id).length).map((b) => (
+        {o.tasks.byProject.filter((b) => b.open > o.tasks.items.filter((t) => t.project.id === b.project.id).reduce((n, t) => n + (t.count ?? 1), 0)).map((b) => (
           <li key={`more-${b.project.id}`}>
             <Link to={projectPath(b.project, '/tasks')} className={cn(widgetRowLinkClass, 'py-2 text-xs text-muted-foreground hover:text-foreground')}>
               <span className="min-w-0 flex-1 truncate">All {b.open} open tasks in {b.project.name}</span><ArrowRight className="size-3.5 shrink-0" aria-hidden />

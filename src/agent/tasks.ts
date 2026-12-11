@@ -22,6 +22,7 @@ import { SepareError, badRequest, forbidden } from '../lib/errors.ts'
 import { agents } from './index.ts'
 import type { ApprovalRequest } from './credentials.ts'
 import { documentTitle } from '../schema/title.ts'
+import { fieldTitle, humanize } from '../schema/builtins.ts' // TES-791
 import { redact } from '../lib/redact.ts'
 import { assertWritable } from '../content/archive.ts'
 import { moduleEnabled } from '../modules.ts'
@@ -101,9 +102,11 @@ export function reviewItems(app: App, ctx: Ctx) {
     const type = schema.get(draft._type)
     const v = app.content.validateDocs(ctx, [draft], { forPublish: true })[0]
     const changed = published ? [...new Set([...Object.keys(draft), ...Object.keys(published)])].filter((k) => !k.startsWith('_') && JSON.stringify(draft[k]) !== JSON.stringify(published[k])) : Object.keys(draft).filter((k) => !k.startsWith('_'))
+    // TES-791: people read the fields by their schema titles ("Published at"); agents keep the keys in changedFields.
+    const titles = changed.map((k) => { const f = type?.fields?.find((x) => x.name === k); return f ? fieldTitle(f) : humanize(k) })
     items.push({
       id: p.documentId, type: draft._type as string, typeTitle: type?.title ?? draft._type, title: documentTitle(type, draft, locale) || documentTitle(type, published, locale),
-      status: published ? 'changed' : 'draft', changedFields: changed, errors: v.errors.length, warnings: v.warnings.length,
+      status: published ? 'changed' : 'draft', changedFields: changed, changedFieldTitles: titles, errors: v.errors.length, warnings: v.warnings.length,
       agent: p.agent, actor: p.actor, proposedBy: p.actorLabel, edits: p.edits, humanEdited: p.humanEdited, createdAt: p.createdAt, updatedAt: (draft._updatedAt as string) ?? p.updatedAt, rev: draft._rev,
     })
   }
@@ -122,7 +125,7 @@ function reviewTasks(app: App, access: Access, filter: TaskFilter): Task[] {
       if (filter.mine && it.actor !== access.author) continue
       out.push({
         id: `review:${ds.name}:${it.id}`, kind: 'draft_review', status: 'open', title: it.title || it.id,
-        summary: `${it.status === 'changed' ? 'Changed' : 'New'} ${it.typeTitle}${it.changedFields.length ? `: ${it.changedFields.slice(0, 5).join(', ')}` : ''}`,
+        summary: `${it.status === 'changed' ? 'Changed' : 'New'} ${it.typeTitle}${it.changedFieldTitles.length ? `: ${it.changedFieldTitles.slice(0, 5).join(', ')}${it.changedFieldTitles.length > 5 ? ` and ${it.changedFieldTitles.length - 5} more` : ''}` : ''}`,
         createdAt: it.createdAt, requestedBy: { kind: 'agent', id: it.actor ?? null, label: it.proposedBy },
         document: { id: it.id, type: it.type, dataset: ds.name, title: it.title },
         canDecide: can(access, 'content:publish', ds.name) && it.errors === 0, details: { ...it, dataset: ds.name },
