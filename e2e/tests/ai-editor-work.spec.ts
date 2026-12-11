@@ -5,7 +5,7 @@
 //    prompt) is reviewed in the action editor and created; it then lists for the type.
 //  - Delegate on a selection: two posts selected in the list, Actions › Delegate to an agent…: the agent picker, the
 //    documents it gets, the run starts with them; on its page, Continue in chat opens the assistant about the run.
-//  - Release summary: Write summary drafts it, the person edits it and saves it on the release.
+//  - Release summary: Draft with AI drafts it, the person edits it and saves it on the release.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import { existsSync, readFileSync } from 'node:fs'
@@ -188,7 +188,7 @@ test('delegate a selection to an agent, then continue its run in the chat', asyn
   }
 })
 
-test('release summary: Write summary drafts it, the person edits and saves it', async ({ browser }) => {
+test('release summary: Draft with AI drafts it, the person edits and saves it', async ({ browser }) => {
   const { context, page } = await signedIn(browser)
   const api = await apiOf()
   try {

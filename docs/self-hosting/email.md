@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Email
@@ -295,7 +295,7 @@ An SMTP host entered in Server admin › Email may be a private or loopback addr
 
 ### Account-email log and Send again
 
-Server admin › Email lists the account emails, the server notices and the daily digests (`GET /v1/instance/email/messages`, with the filters `status`, `source`, `q`, `to`, and `page` and `pageSize`). Filter by status and kind; the search and the filters are in the address. An email opens on its own page, `/admin/instance/email/<message-id>`, with the headers, the delivery timeline, the error with its hint, the attempts and the transcript. Agents read it with `list_email_messages` and `get_email_message` with `scope: "instance"`.
+Server admin › Email lists the account emails, the server notices and the daily digests (`GET /v1/instance/email/messages`, with the filters `status`, `source`, `q`, `to`, and `page` and `pageSize`). It has the [list header](../guides/studio/lists-and-views.md#the-list-header): search, **Filter** by status and kind, **Display** (the sort and **Refresh**) and **Copy link to this view**; the search, the filters and the sort are in the address. An email opens on its own page, `/admin/instance/email/<message-id>`, with the headers, the delivery timeline, the error with its hint, the attempts and the transcript. Agents read it with `list_email_messages` and `get_email_message` with `scope: "instance"`.
 
 Account emails carry sign-in links. So their body is shown only for the dev inbox and the server log. For delivered and failed emails, the detail says why it is hidden (`bodyHidden`).
 
@@ -485,7 +485,7 @@ Lifting the suspension lets new email through. Failed messages can be sent again
 Under the transport settings, **Organization settings › Email** lists the organization's own mail from the last 30 days: its invitations, its test emails, and the notices about it (a quota near its limit, an organization token about to expire). Each project's mail stays in that project's email log (Insights › Email log).
 
 - Organization administrators only: people, the `administrator` organization token, or an administrator's personal agent token. Members, developers and other organizations get nothing.
-- Filter by status and kind, search the subject or recipient, and open an email on its own page.
+- Filter by status and kind, search the subject or recipient, sort it, and open an email on its own page. The [list header](../guides/studio/lists-and-views.md#the-list-header) is the same as on every list.
 - An invitation carries a sign-in link. Its body is shown only while it was never delivered (the dev inbox), as in Server admin › Email, and never to an agent; for agents its recipients are masked.
 - `GET /v1/organizations/:oid/email/messages[/:id]` ([HTTP API](../reference/http-api/email.md#organization-email)), and for agents `list_email_messages` and `get_email_message` with `scope: "organization"`.
 
@@ -834,7 +834,7 @@ Use it on staging copies of a site, or while you build an automation.
 
 ## The email log
 
-**Email log** (Insights in the project's sidebar, `/admin/p/<projectId>/<dataset>/email`, with `email:read`) lists every email of the project, newest first. It is its own entry, not a tab of Activity, because it has its own permission. **Delivery settings** in its header opens Settings › Email. It has filters by status and source, and a search over subjects and recipients. A message's statuses:
+**Email log** (Insights in the project's sidebar, `/admin/p/<projectId>/<dataset>/email`, with `email:read`) lists every email of the project, newest first. It is its own entry, not a tab of Activity, because it has its own permission. **Delivery settings** in its header opens Settings › Email. Its [list header](../guides/studio/lists-and-views.md#the-list-header) has a search over subjects and recipients, **Filter** by status and source (several of each), **Display** (sort by sent time, subject, status, source or, for admins, recipient; the density; **Refresh**), the count and **Copy link to this view**. A message's statuses:
 
 - **`queued`**: Waiting for its first attempt or a retry (the next attempt time is shown).
 - **`sent`**: Accepted by the provider or the SMTP server.

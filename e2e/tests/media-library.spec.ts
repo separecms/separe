@@ -102,7 +102,7 @@ test('media: upload an SVG and a PDF; sanitized vector, PDF pages and first-page
   const body = await (await api.get(new URL(doc.url).pathname)).text()
   expect(body).not.toMatch(/script|onload/)
 
-  await page.getByRole('searchbox', { name: 'Search assets' }).fill(`report-${tag}`)
+  await page.getByRole('textbox', { name: 'Search assets' }).fill(`report-${tag}`)
   await page.getByRole('button', { name: new RegExp(`^report-${tag}\\.pdf`) }).click()
   const dialog = page.getByRole('dialog', { name: 'Asset details' })
   await expect(dialog.getByTestId('asset-facts')).toContainText('PDF')
@@ -113,14 +113,17 @@ test('media: upload an SVG and a PDF; sanitized vector, PDF pages and first-page
   await expect.poll(() => groq(api, '*[originalFilename == $n][0].metadata.thumbnail.width', 'raw', { n: `report-${tag}.pdf` }), { timeout: 15_000 }).toBeGreaterThan(0)
 })
 
-test('media: upload date filter, kind chips and list view', async ({ page, api }) => {
+test('media: upload date filter, kind filter and list view', async ({ page, api }) => {
   const name = `${uid('dated-')}.svg`
   await uploadSvg(api, name)
   await page.goto(studio('/media'))
-  await page.getByTestId('date-filter').click()
+  // TES-779: the upload date is a filter of the list header; its chip has the presets and the calendar.
+  await page.getByTestId('add-filter').click()
+  await page.getByRole('option', { name: /^Uploaded(?! by)/ }).click()
   await page.getByRole('option', { name: 'Last 7 days' }).click()
   await expect(page).toHaveURL(/date=7d/)
-  await page.getByRole('searchbox', { name: 'Search assets' }).fill(name)
+  await expect(page.getByTestId('date-filter')).toContainText('Last 7 days')
+  await page.getByRole('textbox', { name: 'Search assets' }).fill(name)
   await expect(page.getByRole('button', { name: new RegExp(`^${name}`) })).toBeVisible()
   // A range in the past matches nothing; the empty state offers to clear the filters.
   await page.goto(studio(`/media?date=custom&from=2001-01-01&to=2001-01-31&q=${name}`))
@@ -128,16 +131,24 @@ test('media: upload date filter, kind chips and list view', async ({ page, api }
   await expect(page.getByText('No matching files')).toBeVisible()
   await page.getByRole('button', { name: 'Clear filters' }).click()
   await expect(page.getByRole('button', { name: new RegExp(`^${name}`) })).toBeVisible()
-  // Kind chips filter on the server.
-  await page.getByRole('group', { name: 'Filter by kind' }).getByRole('button', { name: /^Vectors/ }).click()
+  // The kind filters on the server.
+  await page.getByTestId('add-filter').click()
+  await page.getByRole('option', { name: /^Kind/ }).click()
+  await page.getByRole('option', { name: /^Vectors/ }).click()
+  await page.getByRole('button', { name: 'Apply' }).click()
   await expect(page).toHaveURL(/kind=vector/)
-  // List view: columns, and the choice lives in the URL.
-  await page.getByRole('radio', { name: 'List view' }).click()
+  await expect(page.getByTestId('filter-chip-kind')).toContainText('Vectors')
+  // List view (in Display): columns, and the choice lives in the URL.
+  await page.getByTestId('list-display').click()
+  await page.getByTestId('list-layout-list').click()
+  await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/view=list/)
   const table = page.getByTestId('media-list')
   for (const col of ['Name', 'Kind', 'Size', 'Dimensions', 'Uploaded']) await expect(table.getByRole('columnheader', { name: col })).toBeVisible()
   await expect(table.getByRole('row').filter({ hasText: name })).toContainText('Vector')
-  await page.getByRole('radio', { name: 'Grid view' }).click()
+  await page.getByTestId('list-display').click()
+  await page.getByTestId('list-layout-grid').click()
+  await page.keyboard.press('Escape')
 })
 
 test('media: an animated GIF shows a badge, plays on hover, and has Play/Pause in the preview', async ({ page, api }) => {

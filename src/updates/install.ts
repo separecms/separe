@@ -85,7 +85,7 @@ export function hostCommandLine(install: ScriptInstall, args: string): string | 
  */
 export function upgradeHint(install: ScriptInstall, version: string, notesUrl: string | null, config: Pick<Config, 'dataDir' | 'databaseUrl'>): string {
   const notes = notesUrl ? ` (notes: ${notesUrl})` : ''
-  if (install.method === 'npm') return `npx separe-server upgrade --dry-run, then npx separe-server upgrade${notes}`
+  if (install.method === 'npm') return `\`npx separe-server upgrade --dry-run\`, then \`npx separe-server upgrade\`${notes}`
   return `${upgradeSteps(install, version, config).map((s) => `\`${s}\``).join(', then ')}${notes}`
 }
 

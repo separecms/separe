@@ -170,8 +170,37 @@ export function withCreator(requested: AgentPolicy, creator: AgentPolicy | null 
   return { requireApproval: [...new Set([...requested.requireApproval, ...creator!.requireApproval])] }
 }
 
-/** Short human-readable summary of a policy (Studio lists, audit details). */
+/**
+ * TES-791: a group in a sentence. `noun` follows "changes to" (a `writes:<group>` entry); `act` names using the whole
+ * group (a `<group>` entry). Groups not listed use their title. admin/src/lib/agent.ts (describePolicy) has the same words.
+ */
+const POLICY_WORDS: Record<string, { noun: string; act: string }> = {
+  admin: { noun: 'project administration', act: 'project administration' },
+  'admin.members': { noun: 'members', act: 'managing members' },
+  'admin.tokens': { noun: 'tokens', act: 'managing tokens' },
+  instance: { noun: 'the server', act: 'server administration' },
+  organizations: { noun: 'organizations', act: 'organization administration' },
+  'content.write': { noun: 'drafts', act: 'writing drafts' },
+  'content.publish': { noun: 'published content', act: 'publishing' },
+  schema: { noun: 'the content model', act: 'changing the content model' },
+  'ops.copy': { noun: 'copies to another server', act: 'copying to another server' },
+  'ops.backups': { noun: 'backups', act: 'backups and restores' },
+}
+const groupWords = (g: string) => POLICY_WORDS[g] ?? (() => { const t = TOOL_GROUPS.find((x) => x.name === g)?.title ?? g; const n = t.charAt(0).toLowerCase() + t.slice(1); return { noun: n, act: `using ${n}` } })()
+/** "a", "a and b", "a, b and c". */
+const listText = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+
+/** Short human-readable summary of a policy (Studio lists, audit details), in plain words, never group keys. */
 export function describePolicy(p: AgentPolicy | null | undefined): string {
   if (isEmptyPolicy(p)) return 'Runs every tool its role allows'
-  return `Asks a person before ${p!.requireApproval.map((e) => (e === WRITES ? 'every change' : e === '*' ? 'every tool' : e.startsWith(WRITES_OF) ? `${e.slice(WRITES_OF.length)} changes` : e)).join(', ')}`
+  const parts: string[] = []
+  const changes: string[] = []
+  for (const e of p!.requireApproval) {
+    if (e === WRITES) parts.push('every change')
+    else if (e === '*') parts.push('every tool')
+    else if (e.startsWith(WRITES_OF)) changes.push(groupWords(e.slice(WRITES_OF.length)).noun)
+    else parts.push(groupWords(e).act)
+  }
+  if (changes.length) parts.push(`changes to ${listText([...new Set(changes)])}`)
+  return `Asks a person before ${listText([...new Set(parts)])}`
 }

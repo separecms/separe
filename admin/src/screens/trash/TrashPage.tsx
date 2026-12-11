@@ -7,17 +7,16 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Bot, FileStack, Image as ImageIcon, Loader2, MoreHorizontal, RotateCcw, Trash2, X } from 'lucide-react'
+import { Bot, FileStack, Image as ImageIcon, Loader2, MoreHorizontal, RotateCcw, Trash2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { ago, fullDate } from '@/lib/time'
 import { humanize, namedType } from '@/lib/schema'
 import { trashApi, trashKey, type TrashItem } from '@/lib/trash'
-import { Page, PageHeader, EmptyState, Toolbar } from '@/components/app/common'
+import { Page, PageHeader, EmptyState } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
-import { SearchInput } from '@/components/app/filter-bar'
+import { ListHeader, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header' // TES-779
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
@@ -26,9 +25,15 @@ import { TEAM_TABS, TeamTrash } from './TeamTrash'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 const WHEN: { value: string; label: string; ms: number }[] = [
-  { value: 'any', label: 'Any time', ms: 0 }, { value: '24h', label: 'Last 24 hours', ms: 864e5 }, { value: '7d', label: 'Last 7 days', ms: 7 * 864e5 }, { value: '30d', label: 'Last 30 days', ms: 30 * 864e5 },
+  { value: '24h', label: 'Last 24 hours', ms: 864e5 }, { value: '7d', label: 'Last 7 days', ms: 7 * 864e5 }, { value: '30d', label: 'Last 30 days', ms: 30 * 864e5 },
 ]
-const ALL = '__all'
+/** TES-779: the Trash's view in the URL: the search, the types (several), who deleted it and when (one of each). */
+const TRASH_SPEC = { dims: [
+  { id: 'type', label: 'Type', hint: 'The document type, or Image or File for media' },
+  { id: 'by', label: 'Deleted by', hint: 'The person, agent or token that deleted it', single: true },
+  { id: 'when', label: 'Deleted', hint: 'How long ago it was deleted', single: true, values: WHEN.map(({ value, label }) => ({ value, label })) },
+] } satisfies ListViewSpec
+const SORTS: ListSort[] = [{ id: 'deletedAt', label: 'Deleted', kind: 'time' }, { id: 'title', label: 'Title', kind: 'text', firstOrder: 'asc' }, { id: 'type', label: 'Type', kind: 'text', firstOrder: 'asc' }]
 
 export function TrashPage() {
   const p = useProject()
@@ -57,15 +62,10 @@ function DocumentsTrash({ tabs, header }: { tabs: ReactNode; header: (intro: Rea
   const p = useProject()
   const navigate = useNavigate()
   const location = useLocation()
-  const [params, setParams] = useSearchParams()
-  const f = { q: params.get('q') ?? '', type: params.get('type') ?? '', deletedBy: params.get('by') ?? '', when: params.get('when') ?? 'any' }
-  const setF = (patch: Partial<Record<'q' | 'type' | 'by' | 'when', string | null>>) => setParams((cur) => {
-    const n = new URLSearchParams(cur)
-    for (const [k, v] of Object.entries(patch)) { if (!v || v === ALL || (k === 'when' && v === 'any')) n.delete(k); else n.set(k, v) }
-    n.delete('page')
-    return n
-  }, { replace: true })
-  const t = useTableState({ defaultSort: 'deletedAt', resetOn: f })
+  const [params] = useSearchParams()
+  const v = useListUrlState(TRASH_SPEC)
+  const f = { q: v.q, type: v.dims.type?.in.join(',') ?? '', deletedBy: v.dims.by?.in[0] ?? '', when: v.dims.when?.in[0] ?? 'any' }
+  const t = useTableState({ defaultSort: 'deletedAt', resetOn: v.query })
   const tapi = useMemo(() => trashApi(p.pid, p.ds), [p.pid, p.ds])
   const from = useMemo(() => { const w = WHEN.find((x) => x.value === f.when); return w?.ms ? new Date(Date.now() - w.ms).toISOString() : undefined }, [f.when])
   const list = useQuery({
@@ -146,50 +146,30 @@ function DocumentsTrash({ tabs, header }: { tabs: ReactNode; header: (intro: Rea
     },
   ]
 
-  const filtered = !!(f.q || f.type || f.deletedBy || f.when !== 'any')
+  const filtered = v.count > 0
+  const facets = list.data?.facets
+  const pageIds = (items ?? []).map((x) => x.id)
   return (
     <>
       {header(<>Deleted documents and media files of <span className="font-medium text-foreground">{p.ds}</span>. Restore brings them back with the same id, so references and URLs work again.{' '}
           {keptDays ? `Items are kept for ${keptDays} days, as long as revision history.` : keptDays === null ? 'Items are kept until someone deletes them permanently.' : ''}</>)}
       {tabs}
-      <Toolbar label="Filters">
-        <SearchInput value={f.q} onChange={(q) => setF({ q })} placeholder="Search by title or id" label="Search the Trash" />
-        <Select value={f.type || ALL} onValueChange={(v) => setF({ type: v })}>
-          <SelectTrigger size="sm" className="w-[calc(50%-0.25rem)] sm:w-44" aria-label="Type"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>All types</SelectItem>
-            {(list.data?.facets.types ?? []).map((x) => <SelectItem key={x.type} value={x.type}>{typeLabel(x.type)} ({x.count})</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={f.deletedBy || ALL} onValueChange={(v) => setF({ by: v })}>
-          <SelectTrigger size="sm" className="w-[calc(50%-0.25rem)] sm:w-44" aria-label="Deleted by"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>Deleted by anyone</SelectItem>
-            {(list.data?.facets.deletedBy ?? []).map((x) => <SelectItem key={x.id} value={x.id}>{x.label} ({x.count})</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={f.when} onValueChange={(v) => setF({ when: v })}>
-          <SelectTrigger size="sm" className="w-full sm:w-40" aria-label="Deleted when"><SelectValue /></SelectTrigger>
-          <SelectContent>{WHEN.map((w) => <SelectItem key={w.value} value={w.value}>{w.label}</SelectItem>)}</SelectContent>
-        </Select>
-        {filtered && <Button size="sm" variant="ghost" onClick={() => setParams(new URLSearchParams(), { replace: true })}><X />Clear</Button>}
-      </Toolbar>
-      {selectedItems.length > 0 && (
-        <div role="region" aria-label="Selection" className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 text-sm" data-testid="trash-selection">
-          <span className="font-medium">{selectedItems.length} selected</span>
-          <div className="ml-auto flex flex-wrap gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>Clear</Button>
-            {selectedItems.some(canRestore) && <Button size="sm" onClick={restoreSelected} disabled={!!busy}>{busy === 'bulk' ? <Loader2 className="animate-spin" /> : <RotateCcw />}Restore</Button>}
-            {isAdmin && <Button size="sm" variant="destructive" onClick={() => purge(selectedItems)} disabled={!!busy}><Trash2 />Delete permanently</Button>}
-          </div>
-        </div>
-      )}
+      {/* TES-779: the list header: search, Filter (type, deleted by, when) with chips, Display (the sort), the menu. */}
+      <ListHeader id="trash" view={v} dims={TRASH_SPEC.dims} search={{ placeholder: 'Search by title or id', label: 'Search the Trash' }}
+        facets={(dim) => (dim === 'type' ? facets?.types.map((x) => ({ value: x.type, label: typeLabel(x.type), count: x.count }))
+          : dim === 'by' ? facets?.deletedBy.map((x) => ({ value: x.id, label: x.label, count: x.count })) : undefined)}
+        sort={{ state: t, options: SORTS, defaultSort: 'deletedAt' }}
+        count={list.data ? `${list.data.total.toLocaleString()} ${list.data.total === 1 ? 'item' : 'items'}` : undefined}
+        selection={{ count: selectedItems.length, total: pageIds.length, onSelectAll: () => setSelected(new Set(pageIds)), onClear: () => setSelected(new Set()), testId: 'trash-selection', actions: (<>
+          {selectedItems.some(canRestore) && <Button size="sm" className="h-7" onClick={restoreSelected} disabled={!!busy}>{busy === 'bulk' ? <Loader2 className="animate-spin" /> : <RotateCcw />}Restore</Button>}
+          {isAdmin && <Button size="sm" variant="destructive" className="h-7" onClick={() => purge(selectedItems)} disabled={!!busy}><Trash2 />Delete permanently</Button>}
+        </>) }} />
       <DataTable label="Trash" columns={columns} rows={items} total={list.data?.total} rowKey={(it) => it.id} state={t} loading={list.isLoading} fetching={list.isFetching}
         error={list.error} onRetry={() => list.refetch()} rowHref={itemHref} rowLabel={(it) => `Open ${it.title || 'Untitled'}`} selectedKey={cameFrom} itemLabel="items" pageKeys
         rowProps={(it) => ({ 'data-testid': 'trash-row', 'data-id': it.id })}
         selection={{ selected, onChange: setSelected, label: (it) => `Select ${it.title || it.id}` }}
         empty={filtered
-          ? <EmptyState icon={Trash2} title="Nothing matches these filters" action={<Button size="sm" variant="outline" onClick={() => setParams(new URLSearchParams(), { replace: true })}>Clear filters</Button>} />
+          ? <EmptyState icon={Trash2} title="Nothing matches these filters" action={<Button size="sm" variant="outline" onClick={v.clearAll}>Clear filters</Button>} />
           : <EmptyState icon={Trash2} title="The Trash is empty">Deleted documents and media files appear here{keptDays ? ` for ${keptDays} days` : ''}, ready to restore.</EmptyState>} />
     </>
   )

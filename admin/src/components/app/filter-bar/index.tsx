@@ -44,6 +44,10 @@ export interface FilterDimDef {
   prefix?: boolean
   /** TES-766: a number range (one value `min..max`) with presets, instead of a set of values. */
   range?: RangeSpec
+  /** TES-779: the list takes one value: picking one applies it at once, nothing is left out. */
+  single?: boolean
+  /** TES-779: values cannot be left out (no "Is not"). */
+  noExclude?: boolean
 }
 /** A number-range dimension: its unit, the presets (`{ value: '500..', label: '≥ 500 ms' }`) and how a value reads. */
 export interface RangeSpec { unit: string; presets: { value: string; label: string }[]; format: (v: string) => string }
@@ -101,16 +105,24 @@ export function FilterChip({ source, def, value, onChange }: { source: DimSource
   )
 }
 
-/** "Filter +": pick a dimension, then its values. */
-export function AddFilter({ source, value, onApply }: { source: DimSource; value: (dim: string) => DimFilter | undefined; onApply: (dim: string, v: DimFilter | null) => void }) {
+/**
+ * "Filter +": pick a dimension, then its values. TES-779: `count` shows how many filters are on (the list header), and
+ * `shortcut` opens it with F (the page's main list).
+ */
+export function AddFilter({ source, value, onApply, count, shortcut = false, labelClassName }: { source: DimSource; value: (dim: string) => DimFilter | undefined; onApply: (dim: string, v: DimFilter | null) => void; count?: number; shortcut?: boolean; /** The word "Filter" (a narrow pane hides it). */ labelClassName?: string }) {
   const [open, setOpen] = useState(false)
   const [dim, setDimSel] = useState<string | null>(null)
   useEffect(() => { if (!open) setDimSel(null) }, [open])
+  useShortcut('list.filter', (e) => { e.preventDefault(); setOpen(true) }, shortcut)
   const def = source.dims.find((d) => d.id === dim)
+  const name = count ? `Filter: ${count} filter${count === 1 ? '' : 's'} on` : 'Filter'
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" data-testid="add-filter"><Filter className="opacity-60" />Filter<Plus className="size-3.5 opacity-60" /></Button>
+        <Button variant="outline" size="sm" className={cn(!!count && 'border-primary/50 text-primary')} aria-label={name} aria-keyshortcuts={shortcut ? 'F' : undefined} title={shortcut ? `${name} (F)` : undefined} data-testid="add-filter" data-filters={count ?? undefined}>
+          <Filter className="opacity-60" /><span className={labelClassName}>Filter</span>
+          {count ? <span className="rounded-full bg-primary px-1.5 text-[10px] leading-4 font-medium text-primary-foreground tabular-nums" aria-hidden>{count}</span> : <Plus className="size-3.5 opacity-60" />}
+        </Button>
       </PopoverTrigger>
       <PopoverContent align="start" collisionPadding={16} className="w-[min(22rem,calc(100vw-2rem))] p-0">
         {def?.range ? <RangeEditor def={def} spec={def.range} value={value(def.id) ?? { in: [], not: [] }} onBack={() => setDimSel(null)} onApply={(v) => { onApply(def.id, v); setOpen(false) }} />
@@ -154,7 +166,11 @@ export function DimEditor({ source, def, value, onApply, onBack }: { source: Dim
   const notes = new Map((facets.data ?? []).filter((x) => x.note).map((x) => [x.value, x.note!]))
   const groups = groupOf.size ? [...new Set([...(facets.data ?? []).map((x) => x.group ?? 'Other'), 'Other'])].map((g) => ({ g, vals: values.filter((v) => (groupOf.get(v) ?? 'Other') === g) })).filter((x) => x.vals.length) : null
   const switchMode = (m: 'in' | 'not') => { if (!m) return; setMode(m); setSel(new Set(m === 'in' ? value.in : value.not)) }
-  const toggle = (v: string) => setSel((s) => { const n = new Set(s); if (n.has(v)) n.delete(v); else n.add(v); return n })
+  // TES-779: a dimension the list takes one value of applies the value picked.
+  const toggle = (v: string) => (def.single ? onApply({ in: [v], not: [] }) : setSel((s) => { const n = new Set(s); if (n.has(v)) n.delete(v); else n.add(v); return n }))
+  const exclusion = !def.single && !def.noExclude
+  /** A typed value that is no suggestion can be added, unless the list takes one of a closed set. */
+  const free = !(def.values && (def.single || def.noExclude))
   const typed = text.trim()
   const item = (v: string) => {
     const name = v === '' ? '(none)' : names.get(v) ?? source.label(def.id, v)
@@ -182,17 +198,19 @@ export function DimEditor({ source, def, value, onApply, onBack }: { source: Dim
           <p className="text-sm font-medium">{onBack && <button type="button" className="mr-1 text-muted-foreground hover:text-foreground" onClick={onBack} aria-label="Back to dimensions">‹</button>}{def.label}</p>
           <p className="text-xs text-muted-foreground">{def.hint}</p>
         </div>
-        <ToggleGroup type="single" size="sm" variant="outline" value={mode} onValueChange={(m) => switchMode(m as 'in' | 'not')} aria-label="Match">
-          <ToggleGroupItem value="in" className="px-2 text-xs">Is</ToggleGroupItem>
-          <ToggleGroupItem value="not" className="px-2 text-xs">Is not</ToggleGroupItem>
-        </ToggleGroup>
+        {exclusion && (
+          <ToggleGroup type="single" size="sm" variant="outline" value={mode} onValueChange={(m) => switchMode(m as 'in' | 'not')} aria-label="Match">
+            <ToggleGroupItem value="in" className="px-2 text-xs">Is</ToggleGroupItem>
+            <ToggleGroupItem value="not" className="px-2 text-xs">Is not</ToggleGroupItem>
+          </ToggleGroup>
+        )}
       </div>
       <Command shouldFilter>
-        <CommandInput placeholder={def.prefix ? 'Value, or a prefix ending in *' : 'Search or type a value'} value={text} onValueChange={setText}
+        <CommandInput placeholder={def.prefix ? 'Value, or a prefix ending in *' : free ? 'Search or type a value' : 'Search the values'} value={text} onValueChange={setText}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); apply() } }} />
         <CommandList className="max-h-64">
-          <CommandEmpty>{facets.isLoading ? 'Loading values…' : typed ? 'No suggestion: press Add below.' : 'No values in this period.'}</CommandEmpty>
-          {typed && !values.includes(typed) && (
+          <CommandEmpty>{facets.isLoading ? 'Loading values…' : typed ? (free ? 'No suggestion: press Add below.' : 'No value matches.') : 'No values to suggest.'}</CommandEmpty>
+          {free && typed && !values.includes(typed) && (
             <CommandGroup>
               <CommandItem value={`__add ${typed}`} onSelect={() => { toggle(typed); setText('') }}><Plus className="size-3.5" />Add <span className="font-mono">{typed}</span>{def.prefix && typed.endsWith('*') && <span className="text-xs text-muted-foreground">(prefix)</span>}</CommandItem>
             </CommandGroup>
@@ -208,10 +226,12 @@ export function DimEditor({ source, def, value, onApply, onBack }: { source: Dim
       </Command>
       <div className="flex items-center justify-between gap-2 border-t px-3 py-2">
         <Button size="sm" variant="ghost" onClick={() => onApply(null)} disabled={!value.in.length && !value.not.length}>Remove</Button>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-muted-foreground tabular-nums">{sel.size ? `${sel.size} selected` : ''}</span>
-          <Button size="sm" onClick={apply} disabled={!sel.size && !typed && !value.in.length && !value.not.length}>Apply</Button>
-        </div>
+        {!def.single && (
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground tabular-nums">{sel.size ? `${sel.size} selected` : ''}</span>
+            <Button size="sm" onClick={apply} disabled={!sel.size && !typed && !value.in.length && !value.not.length}>Apply</Button>
+          </div>
+        )}
       </div>
     </div>
   )
@@ -263,15 +283,15 @@ export function RangeEditor({ def, spec, value, onApply, onBack }: { def: Filter
 
 // ------------------------------------------------------------------------------------------------ search
 /** A debounced search box (press / anywhere on the page to focus it). */
-export function SearchInput({ value, onChange, placeholder, label }: { value: string | undefined; onChange: (q: string | null) => void; placeholder: string; label: string }) {
+export function SearchInput({ value, onChange, placeholder, label, className, shortcut = true }: { value: string | undefined; onChange: (q: string | null) => void; placeholder: string; label: string; /** Sizes the box (default: a line of its own on phones, 12–20rem). */ className?: string; /** / focuses it (the page's main list). */ shortcut?: boolean }) {
   const [v, setV] = useState(value ?? '')
   const q = useDebounced(v.trim(), 350)
   const ref = useRef<HTMLInputElement>(null)
   useEffect(() => { if ((value ?? '') !== q) onChange(q || null) }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if ((value ?? '') !== v.trim() && (value ?? '') !== q) setV(value ?? '') }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
-  useShortcut('search', (e) => { e.preventDefault(); ref.current?.focus() }) // TES-786
+  useShortcut('search', (e) => { e.preventDefault(); ref.current?.focus() }, shortcut) // TES-786
   return (
-    <SearchField className="min-w-0 flex-1 basis-full sm:max-w-xs sm:basis-48" ref={ref} value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} inputClassName="h-8 pr-8" aria-label={label} aria-keyshortcuts="/">
+    <SearchField className={className ?? 'min-w-0 flex-1 basis-full sm:max-w-xs sm:basis-48'} ref={ref} value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} inputClassName="h-8 pr-8" aria-label={label} aria-keyshortcuts="/">
       {v ? <button type="button" aria-label="Clear the search" onClick={() => { setV(''); onChange(null) }} className="absolute top-1/2 right-2 -translate-y-1/2 rounded-sm text-muted-foreground hover:text-foreground"><X className="size-3.5" /></button>
         : <Kbd className="absolute top-1/2 right-2 hidden -translate-y-1/2 sm:inline-flex">/</Kbd>}
     </SearchField>

@@ -64,6 +64,8 @@ export const ACTIONS = defs({
   'selection.delegate': { label: 'Delegate to an agent…', icon: Bot, keywords: 'bulk ai agent run background delegate', mcp: 'start_ai_run' }, // TES-772
   'selection.export': { label: 'Export JSON', icon: FileArchive, keywords: 'bulk download archive' },
   'selection.trash': { label: 'Move to Trash…', icon: Trash2, destructive: true, keywords: 'bulk delete remove', mcp: 'run_bulk_action' },
+  // ---------------------------------------------------------------- the list on screen (TES-779: the list header's menu)
+  'list.copyLink': { label: 'Copy link to this view', icon: Link2, keywords: 'url address share filters search sort view' },
 })
 
 export type ActionId = keyof typeof ACTIONS
@@ -99,10 +101,10 @@ export const actionKey = (a: ScreenAction) => a.key ?? a.id
 export const actionLabel = (a: ScreenAction) => a.label ?? ACTIONS[a.id].label
 export const actionOffered = (a: ScreenAction) => !a.disabled && !a.menuOnly
 
-/** What a screen offers: the open document or a selection, with its actions. Sources with the same `key` are merged. */
+/** What a screen offers: the open document, a selection or (TES-779) the list on screen, with its actions. Sources with the same `key` are merged. */
 export interface ScreenSource {
   /** TES-779: `place` is the open place of Content (a view of a type, a Structure list): its pin actions. */
-  kind: 'document' | 'selection' | 'place'
+  kind: 'document' | 'selection' | 'list' | 'place'
   /** The document's id, or a list's own key: sources of one document (the editor, its AI actions) merge. */
   key: string
   /** The palette's heading: the document's title, "3 selected". */
@@ -114,6 +116,8 @@ const sources = create<Record<string, ScreenSource>>({})
 export const screenSources = sources
 
 const ORDER = new Map(Object.keys(ACTIONS).map((id, i) => [id, i]))
+/** The selection first, then the open document, then the list, then the place's pins. */
+const KIND_ORDER: Record<ScreenSource['kind'], number> = { selection: 0, document: 1, list: 2, place: 3 }
 
 /**
  * What the palette offers for the screen: the open document and the selections, selection first, sources of one
@@ -129,7 +133,7 @@ export function currentScreen(all: Record<string, ScreenSource>): ScreenSource[]
   return [...merged.values()]
     .map((s) => ({ ...s, actions: s.actions.filter(actionOffered).sort((a, b) => (ORDER.get(a.id) ?? 0) - (ORDER.get(b.id) ?? 0)) }))
     .filter((s) => s.actions.length > 0)
-    .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'selection' ? -1 : 1))
+    .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
 }
 
 /**

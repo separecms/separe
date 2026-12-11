@@ -27,18 +27,22 @@ export function dateLabel(f: MediaFilters): string {
   return DATE_PRESETS.find((d) => d.value === f.date)?.label ?? 'Any time'
 }
 
-export function DateFilter({ value, onChange }: { value: MediaFilters; onChange: (patch: Partial<MediaFilters>) => void }) {
+/** The upload date: presets and a calendar range. `chip`: as the date's chip of the media list header (TES-779). */
+export function DateFilter({ value, onChange, chip }: { value: MediaFilters; onChange: (patch: Partial<MediaFilters>) => void; chip?: boolean }) {
   const [open, setOpen] = useState(false)
   const wide = useMediaQuery('(min-width: 768px)')
   const range: DateRange | undefined = value.date === 'custom' ? { from: parseYmd(value.from), to: parseYmd(value.to) } : undefined
   const pick = (d: '' | DatePreset) => { onChange({ date: d, from: '', to: '' }); if (d !== 'custom') setOpen(false) }
-  return (
+  const trigger = chip
+    ? <button type="button" className="flex h-full min-w-0 items-center gap-1 rounded-l-md pr-1 pl-2 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" aria-label={`Edit filter: Uploaded ${dateLabel(value)}`} data-testid="date-filter">
+        <span className="shrink-0 text-muted-foreground">Uploaded</span><span className="min-w-0 truncate font-medium">{dateLabel(value)}</span>
+      </button>
+    : <Button size="sm" variant="outline" className={cn('gap-1.5', value.date && 'border-primary/50 bg-primary/5')} aria-label={`Uploaded: ${dateLabel(value)}`} data-testid="date-filter">
+        <CalendarDays />{value.date ? dateLabel(value) : 'Uploaded'}<ChevronDown className="opacity-50" />
+      </Button>
+  const popover = (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button size="sm" variant="outline" className={cn('gap-1.5', value.date && 'border-primary/50 bg-primary/5')} aria-label={`Uploaded: ${dateLabel(value)}`} data-testid="date-filter">
-          <CalendarDays />{value.date ? dateLabel(value) : 'Uploaded'}<ChevronDown className="opacity-50" />
-        </Button>
-      </PopoverTrigger>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
       <PopoverContent align="end" collisionPadding={16} className="w-auto max-w-[calc(100vw-2rem)] p-0">
         <div className="flex flex-col sm:flex-row">
           <div className="flex flex-row flex-wrap gap-1 border-b p-2 sm:w-40 sm:flex-col sm:flex-nowrap sm:border-r sm:border-b-0" role="listbox" aria-label="Upload date">
@@ -63,6 +67,13 @@ export function DateFilter({ value, onChange }: { value: MediaFilters; onChange:
         </div>
       </PopoverContent>
     </Popover>
+  )
+  if (!chip) return popover
+  return (
+    <span role="listitem" className="inline-flex h-7 max-w-full min-w-0 items-center rounded-md border bg-secondary text-xs" data-testid="filter-chip-date">
+      {popover}
+      <button type="button" className="flex h-full items-center rounded-r-md px-1.5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" aria-label="Remove filter Uploaded" onClick={() => onChange({ date: '', from: '', to: '' })}><X className="size-3" /></button>
+    </span>
   )
 }
 

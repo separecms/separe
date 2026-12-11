@@ -10,6 +10,7 @@ import type { ReactNode } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import type { AgentAccessOrg, OrganizationsInput } from '@/lib/agent'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Badge } from '@/components/ui/badge'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { cn } from '@/lib/utils'
 
@@ -51,6 +52,28 @@ export const PERMISSIONS: Record<string, { label: string; risk?: string }> = {
 }
 /** Every permission an agent connection can be limited to, in the order the choosers list them. */
 export const PERMISSION_IDS = Object.keys(PERMISSIONS)
+
+/**
+ * TES-791: what a connection or token may do, as the permissions' words (never the scope codes, which stay in the
+ * tooltip). The ones that change what is live or how the project runs are outlined and say so to screen readers.
+ */
+export function PermissionBadges({ perms, className, testId }: { perms: readonly string[]; className?: string; testId?: string }) {
+  return (
+    <ul className={cn('flex flex-wrap gap-1.5', className)} data-testid={testId}>
+      {perms.map((perm) => {
+        const p = PERMISSIONS[perm]
+        return (
+          <li key={perm}>
+            <Badge variant={p?.risk ? 'outline' : 'secondary'} title={p?.risk ? `${perm}: ${p.risk}` : perm} data-perm={perm}
+              className={cn('h-auto min-h-5 py-0.5 text-[11px] font-normal whitespace-normal', p?.risk && 'border-amber-500/50 text-amber-700 dark:text-amber-400')}>
+              {p?.label ?? perm}{p?.risk && <span className="sr-only"> ({p.risk})</span>}
+            </Badge>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
 
 /** One option row of a bordered radio group (a radio with its title and hint). */
 export function ChoiceOption({ value, title, hint, id }: { value: string; title: string; hint?: string; id: string }) {

@@ -72,7 +72,7 @@ test('activity: filters live in the URL, chips edit them and values filter on cl
   const title = uid('Filtered activity ')
   await createDoc(api, 'post', { title })
   await page.goto(studio(`/activity?q=${encodeURIComponent(title)}`))
-  await expect(page.getByRole('listitem').filter({ hasText: 'Text' })).toContainText(title)
+  await expect(page.getByRole('textbox', { name: 'Search activity' })).toHaveValue(title) // TES-779: the search is in the list header
   await expect(rows(page).first()).toContainText(title)
   for (const r of await rows(page).all()) await expect(r).toContainText(title)
   // A filter from the URL shows as a chip; a value excluded with the chip's editor goes to not.<dim>.
@@ -203,6 +203,7 @@ test('activity: export downloads the events of the current filters', async ({ pa
   await createDoc(api, 'post', { title })
   await page.goto(studio(`/activity?q=${encodeURIComponent(title)}`))
   await expect(rows(page).first()).toBeVisible()
+  await page.getByTestId('list-display').click() // TES-779: Export is in Display
   await page.getByTestId('export-menu').click()
   const [nd] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-ndjson').click()])
   const lines = (await (await nd.createReadStream()).toArray().then((b) => Buffer.concat(b).toString('utf8'))).trim().split('\n').filter(Boolean)

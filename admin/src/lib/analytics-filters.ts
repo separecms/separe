@@ -1,5 +1,6 @@
 // 0.32 (TES-362, TES-363): analytics filters (periods, time zone, comparison, dimensions), number and time formatting
 // in the chosen time zone, and the paged-list shape. Pure functions: the URL state hook is screens/analytics/shared.tsx.
+import { readDims, type DimFilter } from './list-view'
 import { formatBytes } from './format'
 
 // ------------------------------------------------------------------------------------------------ periods
@@ -84,7 +85,8 @@ export const isDim = (k: string): k is Dim => k in DIM
 export const dimValueLabel = (dim: Dim, value: string) => DIM[dim]?.values?.find((v) => v.value === value)?.label ?? (value === '' ? '(none)' : value)
 
 // ------------------------------------------------------------------------------------------------ filter state
-export interface DimFilter { in: string[]; not: string[] }
+// TES-779: one shape and one reader of dimension filters for every list (lib/list-view.ts).
+export type { DimFilter }
 export interface AnalyticsFilters {
   /** A preset, or null for a custom from/to. */
   range: RangeKey | null
@@ -106,7 +108,6 @@ export interface AnalyticsFilters {
 export type ApiQuery = Record<string, string | number | undefined>
 
 export const browserTz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' } })()
-const split = (v: string | null) => (v ? v.split(',').map((x) => x.trim()).filter((x, i, a) => x !== '' && a.indexOf(x) === i) : [])
 
 /** URL parameters that are not filters (paging, view options, the selected row). */
 export const VIEW_PARAMS = new Set(['page', 'pageSize', 'sort', 'order', 'sel', 'metrics', 'groupBy', 'interval', 'chart', 'live', 'section', 'failing', 'searchIn', 'months'])
@@ -124,11 +125,7 @@ export function readFilters(params: URLSearchParams): AnalyticsFilters {
   const from = params.get('from') || undefined, to = params.get('to') || undefined
   const range = RANGES.some((x) => x.id === r) ? (r as RangeKey) : from ? null : DEFAULT_RANGE
   const cmp = params.get('compare')
-  const dims: AnalyticsFilters['dims'] = {}
-  for (const d of DIMS) {
-    const inc = split(params.get(d.id)), exc = split(params.get(`not.${d.id}`))
-    if (inc.length || exc.length) dims[d.id] = { in: inc, not: exc }
-  }
+  const dims = readDims(params, DIMS.map((d) => ({ id: d.id, exclude: true }))) as AnalyticsFilters['dims']
   const one = (d: Dim) => (dims[d]?.in.length === 1 ? dims[d]!.in[0] : undefined)
   return { range, from: range ? undefined : from, to: range ? undefined : to, tz: params.get('tz') || browserTz, compare: cmp === 'previous' || cmp === 'yearAgo' ? cmp : undefined, dims, q: params.get('q') || undefined, dataset: one('dataset'), project: one('project'), shown: HIDDEN_SOURCES.filter((h) => params.get(h) === 'show') }
 }

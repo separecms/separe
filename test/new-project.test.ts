@@ -119,7 +119,8 @@ describe('POST /v1/projects, MCP create_project and the Projects home', () => {
     const p = list.find((x: { id: string }) => x.id === pid)
     assert.equal(p.status.next.id, 'content_model')
     assert.deepEqual(p.status.next.tools, ['get_schema', 'upsert_type'])
-    assert.equal(p.status.health.status, 'ok')
+    // TES-791: a project without a content model is not "Healthy": nothing fails, but it is not set up yet.
+    assert.equal(p.status.health.status, 'setup')
     assert.ok(p.status.total >= p.status.done)
     assert.equal((await call('GET', '/v1/projects')).json.projects[0].status, undefined, 'only on request')
     app.identity.store.setMember(pid, app.admin.userByEmail('editor@np.test')!.id, 'editor', null)

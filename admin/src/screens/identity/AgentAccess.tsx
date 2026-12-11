@@ -14,7 +14,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
-import { cn } from '@/lib/utils'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -25,7 +24,7 @@ import { CodeBlock, EmptyState, ErrorState, SecretOnce } from '@/components/app/
 import { confirmDialog } from '@/components/app/confirm'
 import { PolicyEditor } from '@/components/agent/PolicyEditor'
 import { ConnectAgentSteps } from '@/components/agent/ConnectAgentDialog' // TES-517 (B13)
-import { ChoiceOption, PERMISSION_IDS, PERMISSIONS, PermissionList, ReachChooser, reachAll, reachInput, reachProjects, reachValid, type Reach } from '@/components/agent/AccessChooser' // TES-758: the consent screen's choosers
+import { ChoiceOption, PERMISSION_IDS, PermissionBadges, PermissionList, ReachChooser, reachAll, reachInput, reachProjects, reachValid, type Reach } from '@/components/agent/AccessChooser' // TES-758: the consent screen's choosers
 import { Section } from './Shell'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -34,10 +33,7 @@ import { useStepUpRetry } from '@/components/identity/StepUp' // TES-596 (review
 import { ClientLine } from '@/components/client-details/ClientSummary' // TES-700
 
 /** Permissions that change what is live or how the project is run: shown in amber (the ones the choosers mark with a word). */
-const STRONG = new Set(PERMISSION_IDS.filter((p) => PERMISSIONS[p].risk))
 /** Plain names of the common "ask first" entries of an agent policy (src/mcp/policy.ts); others show as they are. */
-const ASKS: Record<string, string> = { writes: 'anything', publish: 'what is published', 'content.publish': 'what is published', admin: 'project administration', 'admin.members': 'members', 'admin.tokens': 'tokens',
-  instance: 'the server and its users', organizations: 'organizations and new projects', schema: 'the content model', 'ops.copy': 'copies to another server', 'ops.backups': 'backups' }
 const hostOf = (url: string) => { try { return new URL(url).host } catch { return null } }
 /** TES-446: the default for new tokens, like the consent screen: read and drafts (the contributor set). */
 const DRAFTS = ['content:read', 'content:write', 'assets:write']
@@ -154,16 +150,12 @@ function AccessLists({ data, onEdit, onCreate }: { data: AgentAccess; onEdit: (t
                     <dd className="min-w-0" data-testid="connected-app-reach">{grantScope(g, backing)}</dd>
                     <dt className="text-muted-foreground">May</dt>
                     <dd className="min-w-0">
-                      <ul className="flex flex-wrap gap-1.5" data-testid="connected-app-permissions">
-                        {g.permissions.map((perm) => (
-                          <li key={perm}><Badge variant={STRONG.has(perm) ? 'outline' : 'secondary'} className={cn('h-auto min-h-5 py-0.5 text-[11px] font-normal whitespace-normal', STRONG.has(perm) && 'border-amber-500/50 text-amber-700 dark:text-amber-400')} title={perm}>{PERMISSIONS[perm]?.label ?? perm}</Badge></li>
-                        ))}
-                      </ul>
+                      <PermissionBadges perms={g.permissions} testId="connected-app-permissions" />
                       <p className="mt-1.5 text-xs text-muted-foreground">Never more than your own role in each project.</p>
                     </dd>
                     <dt className="text-muted-foreground">Asks you first</dt>
                     <dd className="min-w-0 text-sm" data-testid="connected-app-approvals">{asks && backing
-                      ? <>Before changes to {backing.policy.requireApproval.map((e) => ASKS[e] ?? e).join(', ')}. <span className="text-muted-foreground">Those calls wait until you or another administrator approves them: in the project's Tasks, or in the Approvals of the organization or of Server admin when no project is involved.</span></>
+                      ? <>{backing.policySummary.replace(/^Asks a person before /, 'Before ')}. <span className="text-muted-foreground">Those calls wait until you or another administrator approves them: in the project's Tasks, or in the Approvals of the organization or of Server admin when no project is involved.</span></>
                       : <span className="text-muted-foreground">Nothing: it does what the permissions above allow.</span>}</dd>
                   </dl>
                 </li>
@@ -187,7 +179,8 @@ function AccessLists({ data, onEdit, onCreate }: { data: AgentAccess; onEdit: (t
                   <div className="flex flex-wrap items-center gap-2 text-sm font-medium">{t.label}<span className="font-mono text-xs font-normal text-muted-foreground">{t.prefix}…</span>
                     {t.expiresAt && <Badge variant="outline" className="h-5 text-[10px] font-normal" title={fullDate(t.expiresAt)}>expires {ago(t.expiresAt)}</Badge>}</div>
                   <OrgLines token={t} />
-                  <div className="text-xs text-muted-foreground">{t.permissions ? t.permissions.join(', ') : 'same permissions as you'}{datasetSummary(t, data)}</div>
+                  {t.permissions ? <PermissionBadges perms={t.permissions} testId="personal-token-permissions" /> : <div className="text-xs text-muted-foreground">Same permissions as you</div>}
+                  {datasetSummary(t, data) && <div className="text-xs text-muted-foreground">{datasetSummary(t, data)}</div>}
                   <div className="text-xs text-muted-foreground">{t.policySummary} · <TimeAgo date={t.lastUsedAt} prefix="used " fallback="never used" /></div>
                   <ClientLine client={t.lastUsedClient} className="flex" />
                 </div>
@@ -208,12 +201,12 @@ function AccessLists({ data, onEdit, onCreate }: { data: AgentAccess; onEdit: (t
   )
 }
 
-/** WS-G (TES-206): " · datasets: Site A: staging; others: production" for the token list. */
+/** WS-G (TES-206): "Datasets: Site A: staging; others: production" for the token list ('' without a dataset limit). */
 function datasetSummary(t: PersonalToken, data: AgentAccess): string {
   const name = (pid: string) => data.projects.find((p) => p.id === pid)?.name ?? pid
   const per = Object.entries(t.projectDatasets ?? {}).map(([pid, ds]) => `${name(pid)}: ${ds.join(', ')}`)
-  if (!per.length) return t.datasets ? ` · datasets: ${t.datasets.join(', ')}` : ''
-  return ` · datasets: ${per.join('; ')}${t.datasets ? `; others: ${t.datasets.join(', ')}` : ''}`
+  if (!per.length) return t.datasets ? `Datasets: ${t.datasets.join(', ')}` : ''
+  return `Datasets: ${per.join('; ')}${t.datasets ? `; others: ${t.datasets.join(', ')}` : ''}`
 }
 
 /** A token's reach as the picker's value (parts an organization revoked stay out). */
@@ -224,6 +217,7 @@ function reachOf(t: PersonalToken | null): Reach {
 
 function TokenDialog({ data, state, onClose }: { data: AgentAccess; state: { mode: 'create'; samePerms?: boolean } | { mode: 'edit'; token: PersonalToken }; onClose: () => void }) {
   const qc = useQueryClient()
+  const groups = useQuery({ queryKey: accessKeys.groups, queryFn: agentAccessApi.groups, staleTime: 5 * 60_000 }) // TES-791: the policy in words
   const cur = state.mode === 'edit' ? state.token : null
   const oauth = cur?.kind === 'oauth'
   const [label, setLabel] = useState(cur?.label ?? 'Claude Code')
@@ -365,7 +359,7 @@ function TokenDialog({ data, state, onClose }: { data: AgentAccess; state: { mod
               </>
             )}
             <div className="space-y-3 border-t pt-5">
-              <div><div className="text-sm font-medium">Agent policy</div><p className="text-sm text-muted-foreground">{describePolicy(policy)}</p></div>
+              <div><div className="text-sm font-medium">Agent policy</div><p className="text-sm text-muted-foreground" data-testid="pat-policy-summary">{describePolicy(policy, groups.data?.groups)}</p></div>
               <PolicyEditor value={policy} onChange={setPolicy} idPrefix={cur ? `pat-${cur.id}` : 'pat-new'} />
             </div>
             <DialogFooter className="sticky -bottom-6 -mx-6 -mb-6 border-t bg-popover px-6 py-4">

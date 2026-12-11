@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 # Install and configure
@@ -734,7 +734,7 @@ The server runs the same checks on itself:
 
 - **Studio:** instance admins open **Server admin › Health**.
   - **The status** at the top: *Healthy*, *Needs attention* (warnings) or *Has problems* (failures), with the count of each result, the version and when the checks ran. **Run again** runs them again; *Skip network checks* runs them offline.
-  - **Needs attention**: failures first, then warnings. Each one says what is wrong, why it matters and what to do, with a button to the Studio screen that fixes it when there is one, its guide, and the commands to copy under *On the command line*.
+  - **Needs attention**: failures first, then warnings. Each one says what is wrong, why it matters and what to do, with a button to the Studio screen that fixes it when there is one, its guide, and the commands to copy under *On the command line*. The advice names the same screen as the button. A fix of several commands, such as an upgrade, is a numbered list of steps, each with its own copy button.
   - **Passed checks** and **Skipped**: collapsed, grouped by area. A skipped check says why it did not run.
 - **HTTP:** instance admins, and [instance tokens](../guides/access-control/tokens.md#instance-tokens) with the scope `ops`; others get `401` or `403`. The response is the JSON report, with `where: "server"`.
 

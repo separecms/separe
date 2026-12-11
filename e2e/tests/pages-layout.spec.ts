@@ -92,7 +92,7 @@ test('desk: the structure pane collapses for a pages home, "‹ Content" brings 
     await expect(rootPane(page)).toBeVisible()
     await expect(rootPane(page)).not.toHaveAttribute('data-collapsed', /.*/)
     // The lock on the private type's structure item only.
-    const wikiItem = rootPane(page).getByRole('link', { name: 'Wiki', exact: true })
+    const wikiItem = rootPane(page).getByRole('link', { name: /^Wiki\s*\(private\)$/ })
     await expect(wikiItem.getByTestId('private-icon')).toBeVisible()
     await expect(rootPane(page).getByRole('link', { name: 'Posts', exact: true }).getByTestId('private-icon')).toHaveCount(0)
     // The dataset switcher: production is public (no lock); staging is private in the menu.
@@ -123,7 +123,7 @@ test('desk: the structure pane collapses for a pages home, "‹ Content" brings 
     await rootPane(page).getByRole('link', { name: 'Posts', exact: true }).click()
     await expect(page.getByTestId('pages-home')).toHaveCount(0)
     await expect(rootPane(page)).not.toHaveAttribute('data-collapsed', /.*/)
-    await rootPane(page).getByRole('link', { name: 'Wiki', exact: true }).click()
+    await rootPane(page).getByRole('link', { name: /^Wiki\s*\(private\)$/ }).click()
     await expect(rootPane(page)).toHaveAttribute('data-collapsed', 'true')
     await page.goto(content('post'))
     await expect(rootPane(page)).not.toHaveAttribute('data-collapsed', /.*/)

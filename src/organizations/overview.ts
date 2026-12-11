@@ -19,7 +19,7 @@ import { connectionAccess } from '../mcp/credential.ts' // TES-718
 import { can } from '../auth/permissions.ts'
 import { privateTypes } from '../content/visibility.ts' // C15
 import { onboardingStatus } from '../setup/onboarding.ts'
-import { listTasks } from '../agent/tasks.ts'
+import { listTasks, type Task } from '../agent/tasks.ts'
 import { formSummaries } from '../forms/submissions.ts'
 import { flushUsage, usageFor } from './usage.ts'
 import { moduleEnabled } from '../modules.ts'
@@ -29,7 +29,35 @@ export const OVERVIEW_PROJECT_LIMIT = 100
 const ACTIVITY_ROWS = 6
 const TASK_ROWS = 5
 
-export interface OverviewProjectStatus { done: number; total: number; members?: number; next: { id: string; title: string; description: string; href: string } | null; health?: { status: 'ok' | 'warning' | 'error'; issues: unknown[] } }
+/** TES-791: what a task needs from the person, for a row that stands for several tasks about one document. */
+const TASK_NEED: Record<Task['kind'], string> = {
+  draft_review: 'Agent draft to approve', tool_call: 'Agent call to approve', automation_step: 'Approval step',
+  schedule_failed: 'Failed schedule', ai_call: 'AI agent call to approve', ai_proposal: 'AI proposal to review',
+}
+export interface OverviewTaskRow { id: string; kind: Task['kind']; kinds: Task['kind'][]; count: number; title: string; summary: string; createdAt: string; document?: Task['document'] }
+
+/**
+ * TES-791: one row per document. Tasks about the same document (an agent's draft and an automation's approval step of
+ * it) become one row, named after the document, that says what each needs; the newest task gives its id and time.
+ * Tasks without a document stay one row each. `tasks` is newest first (listTasks' order).
+ */
+export function taskRowsOf(tasks: Task[]): OverviewTaskRow[] {
+  const groups = new Map<string, Task[]>()
+  for (const t of tasks) {
+    const key = t.document ? `doc:${t.document.dataset}:${t.document.id.replace(/^drafts\./, '')}` : `task:${t.id}`
+    const g = groups.get(key)
+    if (g) g.push(t); else groups.set(key, [t])
+  }
+  return [...groups.values()].map((g) => {
+    const [first] = g
+    const base = { id: first.id, kind: first.kind, kinds: [...new Set(g.map((t) => t.kind))], count: g.length, createdAt: first.createdAt, ...(first.document ? { document: first.document } : {}) }
+    if (g.length === 1) return { ...base, title: first.title, summary: first.summary }
+    const named = g.find((t) => t.document?.title && t.document.title !== t.document.id)?.document?.title
+    return { ...base, title: named ?? first.title, summary: [...new Set(g.map((t) => TASK_NEED[t.kind]))].join(' · ') }
+  })
+}
+
+export interface OverviewProjectStatus { done: number; total: number; members?: number; next: { id: string; title: string; description: string; href: string } | null; health?: { status: 'ok' | 'warning' | 'error' | 'setup'; issues: unknown[] } }
 
 export function organizationOverview(app: App, caller: OrgCaller, principal: Principal) {
   const orgs = app.identity.orgs
@@ -52,7 +80,7 @@ export function organizationOverview(app: App, caller: OrgCaller, principal: Pri
 
   // ---------------------------------------------------------------- projects: health and setup
   const items: { id: string; name: string; dataset: string; status?: OverviewProjectStatus }[] = []
-  let healthy = 0, warning = 0, failing = 0, setupComplete = 0, setupDone = 0, setupTotal = 0
+  let healthy = 0, warning = 0, failing = 0, notSetUp = 0, setupComplete = 0, setupDone = 0, setupTotal = 0
   for (const x of counted) {
     let status: OverviewProjectStatus | undefined
     try {
@@ -64,7 +92,7 @@ export function organizationOverview(app: App, caller: OrgCaller, principal: Pri
       setupDone += st.done
       setupTotal += st.total
       if (st.done >= st.total) setupComplete++
-      if (st.health) { if (st.health.status === 'ok') healthy++; else if (st.health.status === 'warning') warning++; else failing++ }
+      if (st.health) { if (st.health.status === 'ok') healthy++; else if (st.health.status === 'setup') notSetUp++; else if (st.health.status === 'warning') warning++; else failing++ }
     } catch { /* a broken project never breaks the home */ }
     items.push({ id: x.id, name: x.name, dataset: dsOf(x), ...(status ? { status } : {}) })
   }
@@ -112,7 +140,7 @@ export function organizationOverview(app: App, caller: OrgCaller, principal: Pri
   })
 
   // ---------------------------------------------------------------- open tasks and new submissions
-  const taskRows: { id: string; kind: string; title: string; summary: string; createdAt: string; project: ReturnType<typeof ref>; document?: unknown }[] = []
+  const taskRows: (OverviewTaskRow & { project: ReturnType<typeof ref> })[] = []
   const tasksBy: { project: ReturnType<typeof ref>; open: number }[] = []
   const submissionsBy: { project: ReturnType<typeof ref>; unread: number }[] = []
   for (const x of counted) {
@@ -122,7 +150,7 @@ export function organizationOverview(app: App, caller: OrgCaller, principal: Pri
       const open = listTasks(app, a, { status: 'open', limit: 500 }).tasks.filter((t) => t.canDecide)
       if (open.length) {
         tasksBy.push({ project: ref(x), open: open.length })
-        for (const t of open.slice(0, TASK_ROWS)) taskRows.push({ id: t.id, kind: t.kind, title: t.title, summary: t.summary, createdAt: t.createdAt, project: ref(x), ...(t.document ? { document: t.document } : {}) })
+        for (const row of taskRowsOf(open).slice(0, TASK_ROWS)) taskRows.push({ ...row, project: ref(x) })
       }
     } catch { /* tasks are a helper here */ }
     try {
@@ -151,7 +179,7 @@ export function organizationOverview(app: App, caller: OrgCaller, principal: Pri
     },
     projects: {
       total: projects.length, active: active.length, archived: projects.length - active.length,
-      health: { healthy, warning, error: failing, unknown: counted.length - healthy - warning - failing },
+      health: { healthy, warning, error: failing, setup: notSetUp, unknown: counted.length - healthy - warning - failing - notSetUp },
       setup: { complete: setupComplete, done: setupDone, total: setupTotal },
       items, partial: active.length > counted.length,
     },

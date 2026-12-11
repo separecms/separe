@@ -326,7 +326,15 @@ The assistant and the ✨ AI actions are not agent runs: the pauses do not stop 
 
 ## Runs page, cancel and revert
 
-**Settings › AI › Calls › Runs** lists runs with filters (agent, status, trigger, kind). People see their own runs; project admins see all. **Runs** on an agent's page opens the list filtered to that agent.
+**Settings › AI › Calls › Runs** lists runs. People see their own runs; project admins see all. **Runs** on an agent's page opens the list filtered to that agent.
+
+The list has the header of every list ([Lists and views](studio/lists-and-views.md#the-list-header)):
+
+- **Search** finds a run by its id, its task or its error.
+- **Filter** narrows it by agent, status, trigger and kind.
+- **Display** sorts it newest first or by cost, and switches the density.
+
+Over the API: `GET /v1/projects/<project>/ai/runs?q=&sort=cost` ([AI routes](../reference/http-api/ai.md)).
 
 A run's page shows:
 
@@ -568,7 +576,7 @@ External agents manage and start agents with these tools ([MCP tools](../referen
 The tools:
 
 - `list_ai_agents`, `upsert_ai_agent` (also its `enabled` switch), `delete_ai_agent`, `set_ai_agents_paused`;
-- `start_ai_run` (`documents` hands it documents), `list_ai_runs` (`id` for one run; `document` and `active` for the runs on a document), `cancel_ai_run`, `revert_ai_run`;
+- `start_ai_run` (`documents` hands it documents), `list_ai_runs` (`id` for one run; `document` and `active` for the runs on a document; `q` searches the id, task and error; `sort: "cost"` puts the dearest first), `cancel_ai_run`, `revert_ai_run`;
 - `list_tasks`, `decide_task` (people decide `ai_call` and `ai_proposal` tasks in the Studio).
 
 Saved AI actions are MCP prompts too: `prompts/list` lists them as `action_<id>`.

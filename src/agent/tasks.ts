@@ -22,6 +22,7 @@ import { SepareError, badRequest, forbidden } from '../lib/errors.ts'
 import { agents } from './index.ts'
 import type { ApprovalRequest } from './credentials.ts'
 import { documentTitle } from '../schema/title.ts'
+import { fieldTitle, humanize } from '../schema/builtins.ts' // TES-791
 import { redact } from '../lib/redact.ts'
 import { assertWritable } from '../content/archive.ts'
 import { moduleEnabled } from '../modules.ts'
@@ -67,6 +68,14 @@ export interface Task {
 }
 
 export interface TaskFilter { status?: TaskView; kind?: TaskKind[]; dataset?: string; documentId?: string; mine?: boolean; limit?: number
+  /** TES-779: words in the title, the summary, who asked or the document's title or id (case-insensitive). */
+  q?: string
+  /** TES-779: the document types of the tasks (tasks without a document drop out). */
+  type?: string[]
+  /** TES-779: who asked: the ids in `requestedBy.id` (an agent, a token, a person, an automation). */
+  requestedBy?: string[]
+  /** TES-779: only tasks created at least this many days ago. */
+  olderThanDays?: number
   /** 0.121: the whole record of each task; by default a list leaves out the approval preview and a proposal's view (GET of one task has them). */
   full?: boolean
   /** TES-364: one page, sorted (TASK_SORTS); the answer adds the paging fields. */
@@ -101,9 +110,11 @@ export function reviewItems(app: App, ctx: Ctx) {
     const type = schema.get(draft._type)
     const v = app.content.validateDocs(ctx, [draft], { forPublish: true })[0]
     const changed = published ? [...new Set([...Object.keys(draft), ...Object.keys(published)])].filter((k) => !k.startsWith('_') && JSON.stringify(draft[k]) !== JSON.stringify(published[k])) : Object.keys(draft).filter((k) => !k.startsWith('_'))
+    // TES-791: people read the fields by their schema titles ("Published at"); agents keep the keys in changedFields.
+    const titles = changed.map((k) => { const f = type?.fields?.find((x) => x.name === k); return f ? fieldTitle(f) : humanize(k) })
     items.push({
       id: p.documentId, type: draft._type as string, typeTitle: type?.title ?? draft._type, title: documentTitle(type, draft, locale) || documentTitle(type, published, locale),
-      status: published ? 'changed' : 'draft', changedFields: changed, errors: v.errors.length, warnings: v.warnings.length,
+      status: published ? 'changed' : 'draft', changedFields: changed, changedFieldTitles: titles, errors: v.errors.length, warnings: v.warnings.length,
       agent: p.agent, actor: p.actor, proposedBy: p.actorLabel, edits: p.edits, humanEdited: p.humanEdited, createdAt: p.createdAt, updatedAt: (draft._updatedAt as string) ?? p.updatedAt, rev: draft._rev,
     })
   }
@@ -122,7 +133,7 @@ function reviewTasks(app: App, access: Access, filter: TaskFilter): Task[] {
       if (filter.mine && it.actor !== access.author) continue
       out.push({
         id: `review:${ds.name}:${it.id}`, kind: 'draft_review', status: 'open', title: it.title || it.id,
-        summary: `${it.status === 'changed' ? 'Changed' : 'New'} ${it.typeTitle}${it.changedFields.length ? `: ${it.changedFields.slice(0, 5).join(', ')}` : ''}`,
+        summary: `${it.status === 'changed' ? 'Changed' : 'New'} ${it.typeTitle}${it.changedFieldTitles.length ? `: ${it.changedFieldTitles.slice(0, 5).join(', ')}${it.changedFieldTitles.length > 5 ? ` and ${it.changedFieldTitles.length - 5} more` : ''}` : ''}`,
         createdAt: it.createdAt, requestedBy: { kind: 'agent', id: it.actor ?? null, label: it.proposedBy },
         document: { id: it.id, type: it.type, dataset: ds.name, title: it.title },
         canDecide: can(access, 'content:publish', ds.name) && it.errors === 0, details: { ...it, dataset: ds.name },
@@ -509,9 +520,20 @@ async function decideAiProposal(app: App, access: Access, id: string, ref: strin
 }
 
 // ---------------------------------------------------------------- list, get, decide
+/** TES-779: the search and the filters of the list header (after the access checks: they only narrow what the caller sees). */
+function matches(t: Task, f: TaskFilter): boolean {
+  if (f.type?.length && (!t.document || !f.type.includes(t.document.type))) return false
+  if (f.requestedBy?.length && (!t.requestedBy?.id || !f.requestedBy.includes(t.requestedBy.id))) return false
+  if (f.olderThanDays !== undefined && Date.parse(t.createdAt) > Date.now() - f.olderThanDays * 864e5) return false
+  const q = f.q?.trim().toLowerCase()
+  if (q && ![t.title, t.summary, t.requestedBy?.label, t.document?.title, t.document?.id].some((x) => x?.toLowerCase().includes(q))) return false
+  return true
+}
+
 export function listTasks(app: App, access: Access, filter: TaskFilter = {}): { tasks: Task[]; open: number } & Partial<PageInfo> {
   if (filter.status && !TASK_VIEWS.includes(filter.status)) throw badRequest(`status must be one of ${TASK_VIEWS.join(', ')}`)
   for (const k of filter.kind ?? []) if (!TASK_KINDS.includes(k)) throw badRequest(`kind must be one of ${TASK_KINDS.join(', ')}`)
+  if (filter.olderThanDays !== undefined && (!Number.isInteger(filter.olderThanDays) || filter.olderThanDays < 0 || filter.olderThanDays > 3650)) throw badRequest('olderThanDays must be a whole number of days between 0 and 3650', undefined, 'olderThanDays=7 lists the tasks that have waited a week or longer')
   if (filter.dataset && !app.admin.dataset(access.projectId, filter.dataset)) throw new SepareError(404, 'not_found', `Dataset ${filter.dataset} not found`, { hint: 'Leave dataset out, or pass one of the project\'s datasets (get_project_context lists them)' })
   const want = (k: TaskKind) => !filter.kind?.length || filter.kind.includes(k)
   const tasks = [
@@ -521,7 +543,7 @@ export function listTasks(app: App, access: Access, filter: TaskFilter = {}): { 
     ...(want('schedule_failed') ? scheduleTasks(app, access, filter) : []),
     ...(want('ai_call') ? aiCallTasks(app, access, filter) : []), // TES-551 (M2)
     ...(want('ai_proposal') ? aiProposalTasks(app, access, filter) : []),
-  ].filter((t) => !filter.documentId || t.document?.id === filter.documentId).sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
+  ].filter((t) => (!filter.documentId || t.document?.id === filter.documentId) && matches(t, filter)).sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
   const limit = filter.limit ?? 100
   if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw badRequest('limit must be an integer between 1 and 500')
   const open = filter.status === 'open' || !filter.status ? tasks.length : tasks.filter((t) => t.status === 'open').length

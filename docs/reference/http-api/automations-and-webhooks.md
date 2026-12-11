@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # HTTP API: automations, tasks and webhooks
@@ -325,6 +325,11 @@ One queue for everything that waits for a person: drafts agents wrote, tool call
   - `kind`: a comma list of `draft_review`, `tool_call`, `automation_step`, `schedule_failed`, `ai_call` and `ai_proposal`;
   - `dataset`, and `documentId` (the published id);
   - `mine=1`: only tasks you created or may decide (for `schedule_failed`: the schedules you made);
+  - `q`: words in the title, the summary, who asked (`requestedBy.label`), or the document's title or id. Case does not matter;
+  - `type`: a comma list of document types. Tasks without a document drop out;
+  - `requestedBy`: a comma list of `requestedBy.id` values: the agents, tokens or people that asked;
+  - `olderThanDays`: only tasks that have waited at least this many days (`0` to `3650`; anything else is `400 bad_request`);
+  - `sort`: `time` (the default), `kind`, `status` or `title`, with `order`;
   - `full=1`: each task's whole record. Without it, `details` leaves out a held call's approval `preview` and an AI proposal's `view` (`GET …/tasks/:id` always has them);
   - [paging](../http-api.md#paged-lists): `pageSize` defaults to 100.
 
@@ -345,7 +350,7 @@ A task:
 ```
 
 - `status` is `open`, `approved`, `rejected`, `failed`, `cancelled` or `expired`.
-- `details` is the record of the kind: the draft's changed fields and validation counts, the request's tool, arguments and result, the automation task, or the failed schedule (`{ schedule, scheduledBy, mine }`).
+- `details` is the record of the kind: the draft's changed fields (`changedFields`, the keys, and `changedFieldTitles`, the field titles for people) and validation counts, the request's tool, arguments and result, the automation task, or the failed schedule (`{ schedule, scheduledBy, mine }`).
 - A `schedule_failed` task is a single-document schedule that could not run, for example because the draft no longer validates. It is open while the schedule is failed: moving it (it is pending again) or cancelling it closes the task. `requestedBy` is the person who scheduled it, and `summary` holds the error.
 
 Each kind of task, its id, and what approving, rejecting and cancelling it does:
@@ -380,6 +385,9 @@ Deciding a request or step that is no longer open: `409 task_closed`. Unknown id
 ```bash
 # What waits for me
 curl "$SEPARE/v1/projects/$PROJECT/tasks?mine=1" -H "Authorization: Bearer $TOKEN"
+
+# Agent drafts of posts that have waited a week or longer (the Studio's Tasks › All uses the same parameters)
+curl "$SEPARE/v1/projects/$PROJECT/tasks?kind=draft_review&type=post&olderThanDays=7" -H "Authorization: Bearer $TOKEN"
 
 # Approve an agent's draft: it is published
 curl -X POST "$SEPARE/v1/projects/$PROJECT/tasks/decide" \

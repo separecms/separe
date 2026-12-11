@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Activity log
@@ -53,6 +53,7 @@ The events are one paged grid, newest first, like a timeline. Each row has four 
 
 ### Controls
 
+- **The header** is the [list header](studio/lists-and-views.md#the-list-header) of every list, with the period first. It shows how many rows match and has **Copy link to this view**.
 - **Filters** live in the address. Set the period and time zone, a text search, and **Filter +** for every dimension of [Filters, period and paging](#filters-period-and-paging): Who, Actor kind, Action, Area, Channel, Outcome, Client, Dataset, Document type, Target kind, Target, IP address, and Project and Organization on the pages that span them. Each filter is **Is** or **Is not**.
 - **Saved** keeps the current filters under a name and applies them again. See [Saved filters](#saved-filters).
 - **Who** suggests people first, then agents and API tokens, each with its number of events. A person's number includes what agents did for them, and the line under the name says how many ("3 by agents for them", "Only agents acted for them"). So a person who never acted in the Studio, but whose agent did, is there too. Choosing a person shows what they did and what agents did for them; add **Actor kind is People** for their own actions only, or **Actor kind is Agents** for the agents' only.
@@ -66,6 +67,7 @@ The events are one paged grid, newest first, like a timeline. Each row has four 
   - **Technical ids**: the event, actor, person, request, target, revision and project ids, each with Copy.
   - **Related events**: the target's other events and what the same actor did around that time.
   - **Event JSON**: the event as the API returns it, as a tree or as raw text.
+- **Display** holds the density of the table, **Live**, **Refresh** and **Export**.
 - **Live** streams new events in. **Pause** holds them back, with a counter of the waiting events, and **Resume** adds them.
 - **Export** downloads the events of the current filters as CSV, NDJSON or JSON.
 - **Archive** lists the archived months, with **Download** and **Search this month** (the events of that month, read-only).
@@ -309,7 +311,7 @@ GET …/activity/facets?dim=actor
 Save the filters you use often, such as "Agents' failed writes this week", and apply them with one click.
 
 1. Set the filters, the search and the period.
-2. Open **Saved** in the filter bar.
+2. Open **Saved** in the list header.
 3. Type a name and click **Save**.
 
 Pick a saved filter to apply it. It replaces the filters you had, and the address changes with it, so you can still share the link. Analytics has the same **Saved** menu for its filters.

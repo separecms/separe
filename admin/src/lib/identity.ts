@@ -128,7 +128,9 @@ export interface AccountInfo { user: User; hasPassword: boolean; twoFactor: { en
 
 export interface UserRow extends User { twoFactor: boolean; projectCount: number; hasPassword: boolean
   /** TES-505: the organizations the person belongs to (sorted by name). */
-  organizationCount: number; organizations: { id: string; name: string; role: OrganizationRole }[] }
+  organizationCount: number; organizations: { id: string; name: string; role: OrganizationRole }[]
+  /** TES-791: how many projects the person holds with each role, highest role first (the Role column). */
+  projectRoles?: { role: Role; count: number }[] }
 export interface UserDetail {
   user: User; hasPassword: boolean; twoFactor: boolean; projects: { id: string; name: string; role: Role; roleId: string | null; roleName: string | null; roleSource?: RoleSource | null; organizationId?: string; joinedAt: string }[]; sessions: number
   /** TES-597: the personal agent tokens and connected apps the user holds (Sign out everywhere revokes them). */

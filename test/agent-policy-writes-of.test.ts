@@ -33,5 +33,12 @@ test('a policy accepts writes:<group> and refuses writes:<tool> and unknown grou
   assert.throws(() => normalizePolicy({ requireApproval: ['writes:get_settings'] }), /must name a tool group/)
   assert.throws(() => normalizePolicy({ requireApproval: ['writes:admin.nothing'] }), /unknown tool group|must name a tool group/)
   assert.throws(() => normalizePolicy({ requireApproval: ['writes:'] }), /not a tool or group name/)
-  assert.equal(describePolicy({ requireApproval: ['writes:admin', 'ops.copy'] }), 'Asks a person before admin changes, ops.copy')
+  // TES-791: plain words, never group keys.
+  assert.equal(describePolicy({ requireApproval: ['writes:admin', 'ops.copy'] }), 'Asks a person before copying to another server and changes to project administration')
+  assert.equal(describePolicy({ requireApproval: ['writes:admin.members', 'writes:admin.tokens', 'writes:instance', 'writes:organizations'] }),
+    'Asks a person before changes to members, tokens, the server and organizations')
+  assert.equal(describePolicy({ requireApproval: ['content.publish'] }), 'Asks a person before publishing')
+  assert.equal(describePolicy({ requireApproval: ['writes'] }), 'Asks a person before every change')
+  assert.equal(describePolicy({ requireApproval: ['analytics'] }), 'Asks a person before using analytics')
+  assert.equal(describePolicy({ requireApproval: [] }), 'Runs every tool its role allows')
 })

@@ -1,7 +1,7 @@
 // WS-I (TES-113): Submissions for form submissions: form types → (per form key) → list → detail.
 // Three panes on desktop (like the desk), one at a time on mobile. Keyboard: j/k move, x select, 1–9 set status, / search.
 // submissions/<form>/settings is the form's settings page (2026-11-16, it was a sheet).
-import { useDeferredValue, useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk } from '@/lib/queries'
@@ -19,7 +19,6 @@ import type { AssetDoc, FieldDef, TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
@@ -36,12 +35,12 @@ import { CopyButton } from '@/components/app/common'
 import { withCode } from '@/components/app/code-text'
 import { cn } from '@/lib/utils'
 import { saveBlob } from '@/lib/download'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Avatar } from '@/fields/UserInput'
 import { AssigneePicker, FollowUpChip, FollowUpInput, SubmissionNotes, useMemberName } from '@/components/forms/WorkQueue' // TES-486
 import { formatBytes } from '@/lib/format'
 import { TimeAgo } from '@/components/app/TimeAgo'
-import { SearchField } from '@/components/app/SearchField'
+import { ListHeader, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header' // TES-779
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { clientRows, type ClientDetails } from '@/components/client-details/ClientSummary' // TES-700
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 
@@ -179,28 +178,38 @@ function heading(t: TypeDef, d: Submission): { title: string; subtitle: string; 
   return { title, subtitle, excerpt: (long || rest).replace(/\s+/g, ' ').slice(0, 160) }
 }
 
+/**
+ * TES-779: the list's view in the URL. The status is a view (the tabs above the header: All first, plain counts; one at
+ * a time, as the API takes one); the list header holds the search and the filters: who it is assigned to (me, nobody,
+ * anyone) and whether a follow-up is due. The sort is useTableState's. The URL keys are the API's (status, assignee, due, q).
+ */
+const QUEUE_VALUES = [{ value: 'me', label: 'Assigned to me' }, { value: 'none', label: 'Unassigned' }, { value: 'any', label: 'Assigned to anyone' }]
+const SORTS: ListSort[] = [{ id: 'received', label: 'Received', kind: 'time' }, { id: 'followUp', label: 'Follow-up date', kind: 'time', firstOrder: 'asc' }, { id: 'status', label: 'Status', kind: 'text', firstOrder: 'asc' }]
+
 function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; typeDef: TypeDef; selected?: string }) {
   const p = useProject()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [sp, setSp] = useSearchParams()
-  const status = sp.get('status') ?? 'all'
-  // TES-486: the work queue filters (URL: ?assignee=me|none|any, ?due=1).
-  const queue = sp.get('due') ? 'due' : sp.get('assignee') ?? 'all'
-  const setQueue = (v: string) => setSp((s) => { const n = new URLSearchParams(s); n.delete('assignee'); n.delete('due'); if (v === 'due') n.set('due', '1'); else if (v !== 'all') n.set('assignee', v); return n })
+  const statuses = summary.statuses
+  const spec = useMemo(() => ({ dims: [
+    { id: 'assignee', label: 'Assignee', hint: 'Who works on it', single: true, values: QUEUE_VALUES },
+    { id: 'due', label: 'Follow-up', hint: 'A follow-up date that has come', single: true, values: [{ value: '1', label: 'Follow-up due' }] },
+  ] }) satisfies ListViewSpec, [])
+  const v = useListUrlState(spec)
+  const status = statuses.some((s) => s.value === sp.get('status')) ? sp.get('status')! : 'all'
+  const setStatusView = (value: string) => setSp((cur) => { const n = new URLSearchParams(cur); if (value === 'all') n.delete('status'); else n.set('status', value); n.delete('page'); return n }, { replace: true })
+  // TES-486: the work queue (URL: ?assignee=me|none|any, ?due=1); a due list reads best by its follow-up date.
+  const assignee = v.dims.assignee?.in[0]
+  const due = !!v.dims.due
   const memberName = useMemberName()
-  const [search, setSearch] = useState('')
   const [sel, setSel] = useState<Set<string>>(new Set())
   // TES-776: the form, the work queue and status (in the URL), the search, the open submission and the selected ones.
-  useAssistantLocation({ screen: 'submissions', label: `Submissions › ${typeDef.title ?? typeDef.name}`, selection: sel, params: { type: typeDef.name, search: search.trim(), submission: selected } })
+  useAssistantLocation({ screen: 'submissions', label: `Submissions › ${typeDef.title ?? typeDef.name}`, selection: sel, params: { type: typeDef.name, search: v.q, submission: selected } })
   const [busy, setBusy] = useState(false)
-  const searchRef = useRef<HTMLInputElement>(null)
-  // TES-364: the server filters (status, search) and pages; page and page size live in the URL.
-  const text = useDeferredValue(search.trim())
-  const t = useTableState({ defaultSort: 'received', resetOn: [typeDef.name, status, text, queue] })
-  const q = useSubmissions(p.papi, p.pid, p.ds, typeDef.name, { status: status === 'all' ? undefined : status, q: text || undefined, ...t.query,
-    ...(queue === 'due' ? { due: true, sort: 'followUp', order: 'asc' as const } : queue !== 'all' ? { assignee: queue } : {}) })
-  const statuses = summary.statuses
+  // TES-364: the server filters (status, search, queue), sorts and pages; page, page size and sort live in the URL.
+  const t = useTableState({ defaultSort: due ? 'followUp' : 'received', defaultOrder: due ? 'asc' : 'desc', resetOn: [typeDef.name, status, v.query] })
+  const q = useSubmissions(p.papi, p.pid, p.ds, typeDef.name, { status: status === 'all' ? undefined : status, q: v.q || undefined, ...t.query, ...(due ? { due: true } : {}), ...(assignee ? { assignee } : {}) })
   const statusOf = (d: Submission) => d._submission?.status ?? statuses[0]?.value
   const rows = q.data?.submissions ?? []
   const counts = q.data?.counts ?? {}
@@ -234,7 +243,7 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
   }
   const exportAs = async (format: 'csv' | 'json') => {
     try {
-      const params = new URLSearchParams({ format, ...(status !== 'all' ? { status } : {}) })
+      const params = new URLSearchParams({ format, ...(status !== 'all' ? { status } : {}), ...(assignee ? { assignee } : {}), ...(due ? { due: 'true' } : {}) })
       const res = await fetch(`${p.papi.base}/forms/${p.ds}/${typeDef.name}/export?${params}`, { credentials: 'same-origin', headers: studioHeaders('', 'studio.submissions.export') })
       if (!res.ok) throw new Error(`Export failed (${res.status})`)
       saveBlob(await res.blob(), `${typeDef.name}-${new Date().toISOString().slice(0, 10)}.${format}`)
@@ -247,7 +256,6 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
   useShortcut('list.next', (e) => { e.preventDefault(); const d = rows[Math.min(idx + 1, rows.length - 1)]; if (d) open(d) })
   useShortcut('list.prev', (e) => { e.preventDefault(); const d = rows[Math.max(idx - 1, 0)]; if (d) open(d) })
   useShortcut('list.select', (e) => { if (!selected) return; e.preventDefault(); setSel((s) => { const n = new Set(s); n.has(selected) ? n.delete(selected) : n.add(selected); return n }) })
-  useShortcut('search', (e) => { e.preventDefault(); searchRef.current?.focus() })
   const statusKey = useRef<(e: KeyboardEvent) => void>(() => {})
   statusKey.current = (e) => {
     const n = Number(e.key)
@@ -267,54 +275,41 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
         <DropdownMenu>
           <Tooltip><TooltipTrigger asChild><DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Export"><Download /></Button></DropdownMenuTrigger></TooltipTrigger><TooltipContent>Export</TooltipContent></Tooltip>
           <DropdownMenuContent align="end">
-            <DropdownMenuLabel className="text-xs text-muted-foreground">Export {status === 'all' ? 'all' : 'filtered'}</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Export {status === 'all' && !assignee && !due ? 'all' : 'filtered'}</DropdownMenuLabel>
             <DropdownMenuItem onSelect={() => exportAs('csv')}>CSV (Excel, Sheets)</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => exportAs('json')}>JSON</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
         <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" asChild><Link to={p.to('submissions', typeDef.name, 'settings') + qs({})} aria-label="Form settings" data-testid="form-settings-link"><Settings2 /></Link></Button></TooltipTrigger><TooltipContent>Form settings & snippets</TooltipContent></Tooltip>
       </div>
-      <div className="shrink-0 space-y-2 border-b p-2">
+      {/* TES-779: the status views, then the list header: search, Filter (assignee, follow-up) with chips, Display (the
+          sort) and Copy link; a selection swaps the header's row for the bulk bar. */}
+      <div className="shrink-0 space-y-2 border-b px-2 pt-1 pb-2">
         <div className="overflow-x-auto">
-          <Tabs value={status} onValueChange={(v) => setSp((s) => { const n = new URLSearchParams(s); v === 'all' ? n.delete('status') : n.set('status', v); return n })}>
-            <TabsList className="h-8">
-              <TabsTrigger value="all" className="text-xs">All <span className="ml-1 tabular-nums text-muted-foreground">{allCount}</span></TabsTrigger>
-              {statuses.map((s) => <TabsTrigger key={s.value} value={s.value} className="text-xs">{label(s.title, p.defaultLocale, s.value)}<span className="ml-1 tabular-nums text-muted-foreground">{count(s)}</span></TabsTrigger>)}
+          <Tabs value={status} onValueChange={setStatusView}>
+            <TabsList variant="line" className="h-8" aria-label="Status" data-testid="submissions-status-views">
+              <TabsTrigger value="all" className="text-xs">All <span className="ml-1 font-normal text-muted-foreground tabular-nums">{allCount}</span></TabsTrigger>
+              {statuses.map((s) => <TabsTrigger key={s.value} value={s.value} className="text-xs">{label(s.title, p.defaultLocale, s.value)}<span className="ml-1 font-normal text-muted-foreground tabular-nums">{count(s)}</span></TabsTrigger>)}
             </TabsList>
           </Tabs>
         </div>
-        <div className="flex gap-2">
-          <SearchField className="min-w-0 flex-1" ref={searchRef} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search submissions…" aria-label="Search submissions" inputClassName="h-8" />
-          <Select value={queue} onValueChange={setQueue}>
-            <SelectTrigger size="sm" className="w-auto max-w-40 shrink-0" aria-label="Show" data-testid="submissions-queue"><SelectValue /></SelectTrigger>
-            <SelectContent align="end">
-              <SelectItem value="all">Everyone's</SelectItem>
-              <SelectItem value="me">Assigned to me</SelectItem>
-              <SelectItem value="none">Unassigned</SelectItem>
-              <SelectItem value="due">Follow-up due</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+        <ListHeader id="submissions" compact view={v} dims={spec.dims} search={{ placeholder: 'Search submissions…', label: 'Search submissions' }}
+          sort={{ state: t, options: SORTS, defaultSort: due ? 'followUp' : 'received', defaultOrder: due ? 'asc' : 'desc' }}
+          selection={canEdit ? { count: sel.size, total: rows.length, onSelectAll: () => setSel(new Set(rows.map((d) => d._id))), onClear: () => setSel(new Set()), testId: 'submissions-selection', actions: (<>
+            <AssigneePicker compact value={undefined} label="Assign the selected submissions" onChange={(a) => assign([...sel], a)} />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button size="sm" variant="outline" className="h-7">Mark as…</Button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end">{statuses.map((s) => <DropdownMenuItem key={s.value} onSelect={() => setStatus([...sel], s.value)}><StatusPill status={s.value} statuses={statuses} locale={p.defaultLocale} /></DropdownMenuItem>)}</DropdownMenuContent>
+            </DropdownMenu>
+            <Button size="sm" variant="outline" className="h-7 text-destructive" onClick={() => remove([...sel])} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Trash2 />}Delete</Button>
+          </>) } : undefined} />
       </div>
-      {sel.size > 0 && canEdit && (
-        <div className="flex shrink-0 items-center gap-2 border-b bg-muted/40 px-3 py-1.5 text-sm">
-          <span className="font-medium tabular-nums">{sel.size} selected</span>
-          <div className="flex-1" />
-          <AssigneePicker compact value={undefined} label="Assign the selected submissions" onChange={(a) => assign([...sel], a)} />
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button size="sm" variant="outline" className="h-7">Mark as…</Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end">{statuses.map((s) => <DropdownMenuItem key={s.value} onSelect={() => setStatus([...sel], s.value)}><StatusPill status={s.value} statuses={statuses} locale={p.defaultLocale} /></DropdownMenuItem>)}</DropdownMenuContent>
-          </DropdownMenu>
-          <Button size="sm" variant="outline" className="h-7 text-destructive" onClick={() => remove([...sel])} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Trash2 />}Delete</Button>
-          <Button size="sm" variant="ghost" className="h-7" onClick={() => setSel(new Set())}>Clear</Button>
-        </div>
-      )}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {q.error ? <ErrorState className="m-3" error={q.error} onRetry={() => q.refetch()} />
           : q.isLoading ? <div className="space-y-1 p-2">{Array.from({ length: 8 }, (_, i) => <div key={i} className="flex items-center gap-3 p-2"><Skeleton className="size-4 rounded" /><div className="flex-1 space-y-1.5"><Skeleton className="h-3.5 w-3/5" /><Skeleton className="h-3 w-2/5" /></div></div>)}</div>
-          : rows.length === 0 ? (search ? <EmptyState icon={Search} title="No matches">Nothing matches “{search}”.</EmptyState>
-            : queue !== 'all' ? <EmptyState icon={InboxIcon} title="Nothing here">{queue === 'me' ? 'Nothing is assigned to you.' : queue === 'none' ? 'Every submission has someone on it.' : 'No follow-up is due.'} <button type="button" className="underline underline-offset-4" onClick={() => setQueue('all')}>Show everyone's</button></EmptyState>
-            : <EmptyState icon={InboxIcon} title={status === 'all' ? 'No submissions yet' : 'Nothing here'}>{status === 'all' ? 'New submissions from your website appear here. Open “Form settings” for the endpoint and snippets.' : 'No submissions with this status.'}</EmptyState>)
+          : rows.length === 0 ? (v.q ? <EmptyState icon={Search} title="No matches" action={<Button size="sm" variant="outline" onClick={v.clearAll}>Clear filters</Button>}>Nothing matches “{v.q}”.</EmptyState>
+            : assignee || due ? <EmptyState icon={InboxIcon} title="Nothing here" action={<Button size="sm" variant="outline" onClick={v.clearAll}>Show every submission</Button>}>{assignee === 'me' ? 'Nothing is assigned to you.' : assignee === 'none' ? 'Every submission has someone on it.' : assignee === 'any' ? 'Nothing is assigned yet.' : 'No follow-up is due.'}</EmptyState>
+            : <EmptyState icon={InboxIcon} title={status === 'all' ? 'No submissions yet' : 'Nothing here'} action={status === 'all' ? undefined : <Button size="sm" variant="outline" onClick={() => setStatusView('all')}>Show every status</Button>}>{status === 'all' ? 'New submissions from your website appear here. Open “Form settings” for the endpoint and snippets.' : 'No submissions with this status.'}</EmptyState>)
           : (
             <ul role="list" className={cn('p-1.5', q.isPlaceholderData && 'opacity-60 transition-opacity')}>
               {canEdit && <li className="flex items-center gap-3 px-2 pb-1"><Checkbox checked={allChecked} onCheckedChange={(v) => setSel(v === true ? new Set(rows.map((d) => d._id)) : new Set())} aria-label="Select all" /><span className="text-xs text-muted-foreground">Select all</span></li>}
