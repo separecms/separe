@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Studio: Settings and your account
@@ -16,7 +16,7 @@ The tour of the other screens, and the list of these pages, is on [Studio](../st
 
 ## Account
 
-**Account** (`/admin/account/<section>`) is your personal dashboard. Open it from the account menu (**Account settings**) or with `⌘K`. It uses the settings layout: the sections are listed on the left from 768 px up, and in an **Account /** picker on phones. `/admin/account` opens the Overview. On a server with one organization there is no Overview: `/admin/account` opens **Profile** ([One organization](../studio.md#one-organization)).
+**Account** (`/admin/account/<section>`) is your personal dashboard. Open it from the account menu (**Account settings**, or **My profile** for the Profile section) or with `⌘K`. It uses the settings layout: the sections are listed on the left from 768 px up, and in an **Account /** picker on phones. `/admin/account` opens the Overview. On a server with one organization there is no Overview: `/admin/account` opens **Profile** ([One organization](../studio.md#one-organization)).
 
 - **Overview** (servers with several organizations): who you are (name, email, the instance admin badge), status tiles and your places.
   - The tiles show two-factor authentication, active sessions and the last sign-in, your agent connections, and when you joined. Each opens its section.

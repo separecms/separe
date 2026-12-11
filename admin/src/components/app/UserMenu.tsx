@@ -2,7 +2,7 @@
 // 0.17: no duplicates of the organization's links (Users, Analytics and Firewall are in Server admin). 2026-11-22: Server admin
 // (superadmin) and Help are here as well as on the right of the bar, so they stay one click away when the bar collapses.
 import { useLocation, useNavigate } from 'react-router'
-import { ChevronDown, CircleHelp, LogOut, ShieldCheck, Sparkles, UserRound } from 'lucide-react'
+import { ChevronDown, CircleHelp, LogOut, Settings, ShieldCheck, Sparkles, UserRound } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { seeAsRoleLabel } from '@/lib/seeAs'
 import type { Me } from '@/lib/types'
@@ -73,7 +73,9 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <DropdownMenuItem onSelect={() => navigate('/account')}><UserRound />Account settings</DropdownMenuItem>
+          {/* 2026-12-11: the profile (name, email, what others see) one click away; the rest of the account behind Account settings. */}
+          <DropdownMenuItem onSelect={() => navigate('/account/profile')} data-testid="account-profile"><UserRound />My profile</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => navigate('/account')}><Settings />Account settings</DropdownMenuItem>
           {user.isInstanceAdmin && <DropdownMenuItem onSelect={() => navigate(SERVER_ADMIN_PATH)} data-testid="account-server-admin"><ShieldCheck />{SERVER_ADMIN_LABEL}</DropdownMenuItem>}
           <DropdownMenuItem onSelect={() => navigate(project ? project.to('help') : '/help')}><CircleHelp />Help</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => navigate('/help/project/changelog')}><Sparkles />What&rsquo;s new<WhatsNewVersion /></DropdownMenuItem>

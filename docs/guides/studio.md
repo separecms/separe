@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Studio
@@ -103,7 +103,7 @@ The top bar has two halves on every page, outside a project and inside one, so i
 - **Theme toggle**: light, dark or system.
 - **Help** (the question mark): opens [Help](#help). Inside a project it opens the page about the tool you are on.
 - **Server admin** (instance admins only): the outline button with a shield, after a divider. It opens [Server admin](studio/server-admin.md#server-admin), the administration of the whole server rather than of one organization. Its tooltip says *Administration of this server*.
-- **Account menu**: your avatar and name, or your email when no name is set. It opens Account settings, **Server admin** (instance admins), **Help**, What's new and Log out.
+- **Account menu**: your avatar and name, or your email when no name is set. It opens **My profile** (your name, email and what others see), Account settings, **Server admin** (instance admins), **Help**, What's new and Log out.
 
 **Below 1024 px**, the links move into the navigation sheet (the menu button at the left):
 
