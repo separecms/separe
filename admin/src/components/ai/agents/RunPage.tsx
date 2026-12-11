@@ -12,7 +12,7 @@ import { feedbackApi } from '@/lib/ai-memory'
 import { Link, useLocation } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Bot, ChevronRight, CircleAlert, CircleCheck, CircleX, CornerLeftUp, Cpu, FileDiff, FilePen, FilePlus2, FlaskConical, Hand, History, Loader2, Minimize2, OctagonX, SearchX, SkipForward, StickyNote, Undo2, Workflow, Wrench,
+  Bot, ChevronRight, CircleAlert,  CornerLeftUp, Cpu, FileDiff, FilePen, FilePlus2, FlaskConical, Hand, History, Loader2, Minimize2, OctagonX, SearchX, StickyNote, Undo2, Workflow, Wrench,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
@@ -36,6 +36,7 @@ import { CodeBlock, EmptyState, ErrorState, SectionCard } from '@/components/app
 import { BackLink, DetailHeader, DetailMissing, DetailSkeleton, FactList, FactRow, IdRow } from '@/components/app/detail-page'
 import { confirmDialog } from '@/components/app/confirm'
 import { AssistantMarkdown } from '@/components/assistant/AssistantMarkdown'
+import { STEP_STATUS } from '@/components/ai/StepCards' // TES-770: shared with the chat's step cards
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { RunStatusBadge } from './parts'
@@ -212,13 +213,6 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
 }
 
 const STEP_ICON = { model: Cpu, tool: Wrench, approval: Hand, proposal: FileDiff, compaction: Minimize2, note: StickyNote }
-const STEP_STATUS: Record<RunStepRow['status'], { label: string; cls: string; icon: typeof CircleCheck }> = {
-  running: { label: 'Running', cls: 'text-sky-700 dark:text-sky-300', icon: Loader2 },
-  ok: { label: 'Done', cls: 'text-emerald-700 dark:text-emerald-400', icon: CircleCheck },
-  error: { label: 'Failed', cls: 'text-red-700 dark:text-red-400', icon: CircleX },
-  skipped: { label: 'Skipped', cls: 'text-muted-foreground', icon: SkipForward },
-  held: { label: 'Held for a person', cls: 'text-amber-700 dark:text-amber-400', icon: Hand },
-}
 const KIND_LABEL = { model: 'Model call', tool: 'Tool call', approval: 'Approval', proposal: 'Proposal', compaction: 'Context compacted', note: 'Note' }
 
 function StepRow({ s, logTo }: { s: RunStepRow; logTo: string | null }) {
