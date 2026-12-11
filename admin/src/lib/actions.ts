@@ -56,6 +56,7 @@ export const ACTIONS = defs({
   // ---------------------------------------------------------------- the open place of Content: a view, a Structure list (TES-779)
   'view.pin': { label: 'Pin this view', icon: Pin, keywords: 'pin unpin sidebar favourite favorite bookmark database view', mcp: 'upsert_view' },
   'place.pin': { label: 'Pin this place', icon: Pin, keywords: 'pin unpin sidebar favourite favorite bookmark structure folder list', mcp: 'upsert_view' },
+  'place.openWide': { label: 'Open the list full width', icon: Maximize2, keywords: 'expand wide database view table columns full width close editor' }, // TES-803: the list beside the open document, wide (the Calm look)
   // ---------------------------------------------------------------- the rows selected in a list (the selection bar)
   'selection.publish': { label: 'Publish', icon: Send, keywords: 'bulk live', mcp: 'run_bulk_action' },
   'selection.unpublish': { label: 'Unpublish', icon: Undo2, keywords: 'bulk take down', mcp: 'run_bulk_action' },
@@ -67,7 +68,6 @@ export const ACTIONS = defs({
   'selection.trash': { label: 'Move to Trash…', icon: Trash2, destructive: true, keywords: 'bulk delete remove', mcp: 'run_bulk_action' },
   // ---------------------------------------------------------------- the list on screen (TES-779: the list header's menu)
   'list.copyLink': { label: 'Copy link to this view', icon: Link2, keywords: 'url address share filters search sort view' },
-  'list.openWide': { label: 'Open the list full width', icon: Maximize2, keywords: 'expand wide database view table columns full width close editor' }, // TES-803 (the Calm look)
 })
 
 export type ActionId = keyof typeof ACTIONS

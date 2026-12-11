@@ -151,7 +151,8 @@ export function Desk() {
   // TES-803 (Calm): with a document open, the list's crumb opens the list wide (keeping its view, search, filters and
   // sort); the pane has no "Open full width" button. ⌘K offers the same while the list is beside the editor.
   const wideHref = plan.wideCrumb && docsPane ? withView(href(docsPane.path)) : null
-  useScreenActions('list-wide', wideHref && docsPane ? { kind: 'list', key: `wide:${docsPane.path}`, title: docsPane.title || 'This list', actions: [{ id: 'list.openWide', run: () => navigate(wideHref) }] } : null)
+  // One palette group with the place's pin (the same source key merges them).
+  useScreenActions('list-wide', wideHref && docsPane ? { kind: 'place', key: `place:${docsPane.path}`, title: docsPane.title, actions: [{ id: 'place.openWide', run: () => navigate(wideHref) }] } : null)
 
   const columns: Column[] = []
   panes.forEach((pane, i) => {

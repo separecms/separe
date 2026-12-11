@@ -130,7 +130,8 @@ test('editor (Calm): a plugin panel shows its own count in the Document panels m
   const count = item.getByTestId('panel-count')
   await expect(count).toHaveText('3') // "Hello plugin world"
   await expect(count).toHaveAttribute('title', 'Words in the title')
-  expect(await count.evaluate((el) => getComputedStyle(el).borderStyle)).toBe('none') // quiet, like Validation's count
+  // Quiet, like Validation's count: no border, no fill.
+  expect(await count.evaluate((el) => [getComputedStyle(el).borderTopWidth, getComputedStyle(el).backgroundColor])).toEqual(['0px', 'rgba(0, 0, 0, 0)'])
   await item.click()
   await expect(page.getByTestId('words-panel')).toHaveText('3 words in the title.')
   // It follows unsaved edits.

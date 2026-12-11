@@ -68,7 +68,9 @@ test.describe('Calm', () => {
     // ⌘K offers the same while the list is beside the document.
     await page.keyboard.press('ControlOrMeta+k')
     await page.getByRole('dialog').getByRole('combobox').fill('full width')
-    await page.getByRole('option', { name: /Open the list full width/ }).click()
+    const option = page.getByRole('option', { name: /Open the list full width/ })
+    await expect(option).toHaveCount(1) // one group with the place's pin, under the list's title
+    await option.click()
     await expect(page).toHaveURL(new RegExp(`${LIST}\\?sort=title%3Aasc$`))
     await expect(flex(page).getByTestId('content-list-toolbar')).toBeVisible()
     await expect(pane).toHaveCount(0)

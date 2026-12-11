@@ -35,7 +35,7 @@ export interface DeskPlan {
   fold: boolean
   /**
    * TES-803: the list's own crumb in the editor's breadcrumb opens the list wide, and the list pane has no "Open full
-   * width" button (Classic keeps the button; the palette offers `list.openWide` while this is true).
+   * width" button (Classic keeps the button; the palette offers `place.openWide` while this is true).
    */
   wideCrumb: boolean
 }
