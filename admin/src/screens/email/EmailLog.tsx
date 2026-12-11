@@ -17,6 +17,7 @@ import { EmptyState } from '@/components/app/common'
 import { useTableState, type Column } from '@/components/app/data-table'
 import { LogList } from '@/components/app/LogList' // TES-517 (B14)
 import { ListHeader, useListDensity, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header' // TES-779
+import { ADDRESS_DIM, TEMPLATE_DIM, templateFacets } from '@/lib/email'
 import { cn } from '@/lib/utils'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { ToneBadge } from '@/components/app/ToneBadge'
@@ -50,7 +51,10 @@ export function EmailLog({ onConfigure }: { onConfigure?: () => void }) {
   const [params, setParams] = useSearchParams()
   const isInstanceAdmin = !!me?.user.isInstanceAdmin
   const scope: Scope = isInstanceAdmin && params.get('scope') === 'instance' ? 'instance' : 'project'
-  const v = useListUrlState(LOG_SPEC)
+  const recipients = scope === 'instance' || p.can('admin') // TES-604: searching and sorting by recipient is for admins
+  // TES-799: the template filter for everyone, the address filter for those who may search recipients.
+  const spec = useMemo(() => ({ dims: [...LOG_SPEC.dims, TEMPLATE_DIM, ...(recipients ? [ADDRESS_DIM] : [])] }) satisfies ListViewSpec, [recipients])
+  const v = useListUrlState(spec)
   const setScope = (s: Scope) => setParams((cur) => { const n = new URLSearchParams(cur); if (s === 'instance') n.set('scope', s); else n.delete('scope'); n.delete('page'); return n }, { replace: true })
   const runId = params.get('runId') ?? '', documentId = params.get('documentId') ?? ''
   const filter = useMemo(() => ({ ...v.query, runId, documentId }), [v.query, runId, documentId])
@@ -69,9 +73,8 @@ export function EmailLog({ onConfigure }: { onConfigure?: () => void }) {
   const filtered = v.count > 0 || !!(runId || documentId)
   const { search } = useLocation()
   const hrefOf = (id: string) => detailHref(p.to('email', 'log'), id, search)
-  const recipients = scope === 'instance' || p.can('admin') // TES-604: searching and sorting by recipient is for admins
   const showAll = () => setParams((cur) => { const n = new URLSearchParams(cur); n.delete('runId'); n.delete('documentId'); n.delete('page'); return n }, { replace: true })
-  const clearAll = () => setParams((cur) => { const n = clearListView(cur, LOG_SPEC); n.delete('runId'); n.delete('documentId'); return n }, { replace: true })
+  const clearAll = () => setParams((cur) => { const n = clearListView(cur, spec); n.delete('runId'); n.delete('documentId'); return n }, { replace: true })
 
   const columns: Column<EmailMessage>[] = [
     { id: 'email', header: 'Email', primary: true, className: 'w-full max-w-0', cell: (m) => (
@@ -101,8 +104,8 @@ export function EmailLog({ onConfigure }: { onConfigure?: () => void }) {
         retention={scope === 'project' && days ? { kept: `${days} day${days === 1 ? '' : 's'}`, to: p.can('admin') ? p.to('settings', 'retention') : null } : undefined}
         header={(
           // TES-779: the list header: search, Filter (status, source) with chips, Display (sort, density), the menu.
-          <ListHeader id="email-log" view={v} dims={LOG_SPEC.dims} density={density}
-            facets={(dim) => (dim === 'status' ? STATUS_VALUES.map((x) => ({ ...x, count: counts[x.value] ?? 0 })) : undefined)}
+          <ListHeader id="email-log" view={v} dims={spec.dims} density={density}
+            facets={(dim) => (dim === 'status' ? STATUS_VALUES.map((x) => ({ ...x, count: counts[x.value] ?? 0 })) : dim === 'template' ? templateFacets(list.data) : undefined)}
             search={{ placeholder: recipients ? 'Search subject or recipient' : 'Search subject or tag', label: 'Search emails' }}
             sort={{ state: t, options: recipients ? [...SORTS, TO_SORT] : SORTS, defaultSort: 'time' }}
             leading={isInstanceAdmin && (

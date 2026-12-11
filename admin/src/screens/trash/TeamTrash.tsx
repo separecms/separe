@@ -5,8 +5,9 @@
 // reply (TES-660) whoever may restore it. The rest leaves the Trash when it empties (Settings › Data retention).
 // Server: src/content/team-trash.ts.
 import { useMemo, useState, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { ListHeader, useListDisplay, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header'
+import type { ListDisplaySpec } from '@/lib/list-view'
 import { Loader2, MessageSquare, MessagesSquare, NotebookPen, RotateCcw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject, type ProjectCtxValue } from '@/lib/project'
@@ -15,9 +16,8 @@ import { namedType, humanize } from '@/lib/schema'
 import { teamTrashApi, trashKey, type TeamKind, type TeamTrashItem } from '@/lib/trash'
 import { commentKeys } from '@/lib/comments'
 import { toastError } from '@/lib/toast'
-import { EmptyState, Toolbar } from '@/components/app/common'
+import { EmptyState } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
-import { SearchInput } from '@/components/app/filter-bar'
 import { confirmDialog } from '@/components/app/confirm'
 import { Button } from '@/components/ui/button'
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -28,11 +28,19 @@ export const TEAM_TABS: { id: TeamKind; label: string; icon: typeof Trash2; show
   { id: 'discussions', label: 'Discussions', icon: MessagesSquare, shows: (p) => p.moduleOn('discussions') && p.can('discussions:read') },
 ]
 
-const WHAT: Record<TeamKind, { empty: string; intro: string; noun: string }> = {
-  comments: { empty: 'Comments you or others move to the Trash appear here, ready to restore.', intro: 'Comments you deleted (an admin: everyone\'s).', noun: 'comments' },
-  notes: { empty: 'Notes you delete appear here, ready to restore.', intro: 'Notes you deleted (an admin: also the shared ones).', noun: 'notes' },
-  discussions: { empty: 'Discussions and replies moved to the Trash appear here, ready to restore.', intro: 'Discussions and replies you deleted (an admin: everyone\'s). They belong to the project, so every dataset shows them.', noun: 'items' },
+const WHAT: Record<TeamKind, { empty: string; intro: string; noun: string; one: string }> = {
+  comments: { empty: 'Comments you or others move to the Trash appear here, ready to restore.', intro: 'Comments you deleted (an admin: everyone\'s).', noun: 'comments', one: 'comment' },
+  notes: { empty: 'Notes you delete appear here, ready to restore.', intro: 'Notes you deleted (an admin: also the shared ones).', noun: 'notes', one: 'note' },
+  discussions: { empty: 'Discussions and replies moved to the Trash appear here, ready to restore.', intro: 'Discussions and replies you deleted (an admin: everyone\'s). They belong to the project, so every dataset shows them.', noun: 'items', one: 'item' },
 }
+const TEAM_SPEC = { dims: [] } satisfies ListViewSpec
+// The route sorts by when it was deleted (newest or oldest first).
+const TEAM_SORTS: ListSort[] = [{ id: 'deletedAt', label: 'Deleted', kind: 'time' }]
+/** TES-797: Group by (a discussion and its replies are two kinds) and the columns (the item always shows). */
+const TEAM_DISPLAY = {
+  groups: [{ id: 'kind', label: 'Kind' }, { id: 'by', label: 'Deleted by' }],
+  properties: [{ id: 'deletedAt', label: 'Deleted' }, { id: 'expires', label: 'Kept until' }],
+} satisfies ListDisplaySpec
 const KIND_LABEL: Record<TeamTrashItem['kind'], string> = { comment: 'Comment', note: 'Note', discussion: 'Discussion', post: 'Reply' }
 /** What "Delete forever" asks before it deletes one of each kind. */
 const PURGE: Record<TeamTrashItem['kind'], { title: string; description: string }> = {
@@ -45,9 +53,10 @@ const PURGE: Record<TeamTrashItem['kind'], { title: string; description: string 
 export function TeamTrash({ kind, tabs, header }: { kind: TeamKind; tabs: ReactNode; header: (intro: ReactNode) => ReactNode }) {
   const p = useProject()
   const qc = useQueryClient()
-  const [params, setParams] = useSearchParams()
-  const q = params.get('q') ?? ''
-  const setQ = (v: string | null) => setParams((cur) => { const n = new URLSearchParams(cur); if (v) n.set('q', v); else n.delete('q'); n.delete('page'); return n }, { replace: true })
+  // TES-799: the list header of the documents' Trash: the search, Display (the order, Group by, the columns), the count.
+  const v = useListUrlState(TEAM_SPEC)
+  const q = v.q
+  const display = useListDisplay(TEAM_DISPLAY)
   const t = useTableState({ defaultSort: 'deletedAt', resetOn: { kind, q } })
   const api = useMemo(() => teamTrashApi(p.pid, p.ds), [p.pid, p.ds])
   const list = useQuery({
@@ -122,14 +131,16 @@ export function TeamTrash({ kind, tabs, header }: { kind: TeamKind; tabs: ReactN
     <>
       {header(WHAT[kind].intro)}
       {tabs}
-      <Toolbar label="Filters">
-        <SearchInput value={q} onChange={setQ} placeholder="Search by text or title" label={`Search deleted ${WHAT[kind].noun}`} />
-      </Toolbar>
-      <DataTable label={`Deleted ${WHAT[kind].noun}`} columns={columns} rows={list.data?.items} total={list.data?.total} rowKey={(it) => it.id} state={t}
+      <ListHeader id={`trash-${kind}`} view={v} search={{ placeholder: 'Search by text or title', label: `Search deleted ${WHAT[kind].noun}` }}
+        sort={{ state: t, options: TEAM_SORTS, defaultSort: 'deletedAt' }} display={display}
+        refresh={{ onRefresh: () => { void list.refetch() }, fetching: list.isFetching }}
+        count={list.data ? `${list.data.total.toLocaleString()} ${list.data.total === 1 ? WHAT[kind].one : WHAT[kind].noun}` : undefined} />
+      <DataTable label={`Deleted ${WHAT[kind].noun}`} columns={display.columns(columns)} rows={list.data?.items}
+        group={display.group ? { id: display.group, key: (it) => (display.group === 'kind' ? it.kind : it.deletedBy ?? ''), label: (k) => (display.group === 'kind' ? KIND_LABEL[k as TeamTrashItem['kind']] ?? k : k || 'Unknown') } : undefined} total={list.data?.total} rowKey={(it) => it.id} state={t}
         loading={list.isLoading} fetching={list.isFetching} error={list.error} onRetry={() => list.refetch()} itemLabel={WHAT[kind].noun} pageKeys testId="team-trash"
         rowProps={(it) => ({ 'data-testid': 'team-trash-row', 'data-id': it.id, 'data-kind': it.kind })}
         empty={q
-          ? <EmptyState icon={Trash2} title="Nothing matches this search" action={<Button size="sm" variant="outline" onClick={() => setQ('')}>Clear search</Button>} />
+          ? <EmptyState icon={Trash2} title="Nothing matches this search" action={<Button size="sm" variant="outline" onClick={() => v.setQ(null)}>Clear search</Button>} />
           : <EmptyState icon={Trash2} title="Nothing here">{WHAT[kind].empty}</EmptyState>} />
     </>
   )

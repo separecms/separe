@@ -1,7 +1,7 @@
 // Asset picker used by image/file fields (WS-P): server-side search, kind/accept/date filters and paging, upload-and-
 // select, and the full asset detail (with "Use this file") one click away. Props stay compatible with 0.2.
 // TES-546: a folder menu; the picker opens at the folder last used in this dataset and uploads into it.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, ImageIcon, Info, Library, Loader2, Upload } from 'lucide-react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { PluginBoundary } from '@/components/plugins/PluginBoundary'
@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { EmptyState, ErrorState } from '@/components/app/common'
 import { EMPTY_FILTERS, ROOT_FOLDER, useInvalidateMedia, useMediaList, type AssetKind, type MediaFilters } from './api'
 import { FolderPickerButton, useFolderIndex } from './folders'
-import { MediaToolbar } from './MediaToolbar'
+import { MediaListHeader } from './MediaListHeader'
 import { AssetDetailDialog } from './AssetDetailDialog'
 import { AssetTile, assetName, tooLarge, useUploader } from './shared'
 import { toast } from 'sonner'
@@ -52,6 +52,7 @@ export function AssetPickerDialog({ open, onOpenChange, kind, accept, onSelect, 
   // A folder that is gone falls back to every file.
   useEffect(() => { if (folderQuery.data && filters.folder && filters.folder !== ROOT_FOLDER && !folderQuery.index.byId.has(filters.folder)) { setFilters((f) => ({ ...f, folder: '' })); setLastFolder('') } }, [folderQuery.data, filters.folder]) // eslint-disable-line react-hooks/exhaustive-deps
   const setFolder = (folder: string) => { setFilters((f) => ({ ...f, folder })); setLastFolder(folder) }
+  const setFilterPatch = useCallback((patch: Partial<MediaFilters>) => setFilters((f) => ({ ...f, ...patch })), [])
   const uploadFolder = filters.folder && filters.folder !== ROOT_FOLDER ? filters.folder : undefined
   const [picked, setPicked] = useState<AssetDoc[]>([])
   const [info, setInfo] = useState<string | null>(null)
@@ -133,7 +134,8 @@ export function AssetPickerDialog({ open, onOpenChange, kind, accept, onSelect, 
         {/* Phones: the folder and Upload on one row, the search and filters full width below (not squeezed between them). */}
         <div className="flex flex-wrap items-start gap-2 sm:flex-nowrap">
           <FolderPickerButton value={filters.folder} onChange={setFolder} />
-          <div className="order-last min-w-0 basis-full sm:order-none sm:flex-1 sm:basis-0"><MediaToolbar value={filters} facets={list.data?.pages[0]?.facets} total={list.data?.pages[0]?.total} onChange={(patch) => setFilters((f) => ({ ...f, ...patch }))} lockedKinds={kind === 'image' ? IMAGE_KINDS : undefined} /></div>
+          {/* TES-797: the library's list header (search, Filter with chips, Display's sort, the count), the dialog's own state. */}
+          <div className="order-last min-w-0 basis-full sm:order-none sm:flex-1 sm:basis-0"><MediaListHeader dialog value={filters} facets={list.data?.pages[0]?.facets} total={list.data?.pages[0]?.total} onChange={setFilterPatch} lockedKinds={kind === 'image' ? IMAGE_KINDS : undefined} /></div>
           {p.can('assets:write') && <>
             <Button size="sm" onClick={() => fileInput.current?.click()} disabled={pending > 0} className="ml-auto shrink-0 sm:ml-0">{pending > 0 ? <Loader2 className="animate-spin" /> : <Upload />}Upload new</Button>
             <input ref={fileInput} type="file" hidden multiple={multiple} accept={effectiveAccept} onChange={(e) => { upload(e.target.files); e.target.value = '' }} />

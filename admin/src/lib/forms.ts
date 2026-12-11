@@ -139,14 +139,35 @@ export function useFormSummaries(papi: ProjectApi, pid: string, ds: string, enab
 /** TES-364: what the Submissions list asks the server for (status and search filter on the server; one page at a time). */
 export interface SubmissionQuery { status?: string; q?: string; page: number; pageSize: number; sort?: string; order: 'asc' | 'desc'
   /** TES-486: me, none, any or a user id; `due`: a follow-up date today or earlier. */
-  assignee?: string; due?: boolean }
-export interface SubmissionPage { total: number; submissions: Submission[]; counts?: Record<string, number> }
+  assignee?: string; due?: boolean
+  /** TES-799: received in this period (ISO 8601); the form's own text and select fields (`field.<name>=a,b`); facets: their value counts. */
+  from?: string; to?: string; fields?: Record<string, string[]>; facets?: boolean }
+export interface SubmissionPage { total: number; submissions: Submission[]; counts?: Record<string, number>
+  /** TES-799: per filter field, its values with counts (under the other filters), with facets=1. */
+  facets?: Record<string, { value: string; count: number }[]> }
+
+/** The API parameters of a submissions query (`field.<name>` per field filter). */
+export function submissionParams(query: Partial<SubmissionQuery>): Record<string, string | number | undefined> {
+  const { fields, facets, due, ...rest } = query
+  return {
+    ...rest, status: query.status || undefined, q: query.q || undefined, assignee: query.assignee || undefined, due: due ? 'true' : undefined, facets: facets ? 1 : undefined,
+    ...Object.fromEntries(Object.entries(fields ?? {}).filter(([, v]) => v.length).map(([k, v]) => [`field.${k}`, v.join(',')])),
+  }
+}
 
 /** One page of submissions of a type (newest first by default), with the total and the counts per status (after the search). */
 export function useSubmissions(papi: ProjectApi, pid: string, ds: string, type: string | undefined, query: SubmissionQuery) {
   return useQuery({
     queryKey: [...submissionsKey(pid, ds, type ?? ''), 'page', query], enabled: !!type, refetchInterval: 60_000, placeholderData: (prev) => prev,
-    queryFn: () => api<SubmissionPage>(`${papi.base}/forms/${ds}/${type}/submissions`, { query: { ...query, status: query.status || undefined, q: query.q || undefined, assignee: query.assignee || undefined, due: query.due ? 'true' : undefined } }),
+    queryFn: () => api<SubmissionPage>(`${papi.base}/forms/${ds}/${type}/submissions`, { query: submissionParams(query) }),
+  })
+}
+
+/** TES-799: one search across every form (GET …/forms/:dataset/submissions): each submission keeps its _type; forms counts the matches per form. */
+export function useAllSubmissions(papi: ProjectApi, pid: string, ds: string, query: Omit<SubmissionQuery, 'fields' | 'facets' | 'status'>, enabled = true) {
+  return useQuery({
+    queryKey: ['submissions', pid, ds, '*all', query], enabled, refetchInterval: 60_000, placeholderData: (prev) => prev,
+    queryFn: () => api<{ total: number; submissions: Submission[]; forms: Record<string, number> }>(`${papi.base}/forms/${ds}/submissions`, { query: submissionParams(query) }),
   })
 }
 

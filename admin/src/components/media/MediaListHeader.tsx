@@ -5,7 +5,7 @@
 // them to and from the header's dimensions. The upload date's chip is its own (DateFilter: presets and a calendar).
 import { useMemo, type ReactNode } from 'react'
 import { ChartPie, LayoutGrid, List, X } from 'lucide-react'
-import { ListHeader, type ListDim, type ListSort, type ListViewApi } from '@/components/app/list-header'
+import { ListHeader, type ListDim, type ListDisplay, type ListSort, type ListViewApi } from '@/components/app/list-header'
 import type { DimFilter } from '@/lib/list-view'
 import { ASSET_KINDS, DATE_PRESETS, NO_FILTERS, type AssetKind, type DatePreset, type Facets, type MediaFilters, type Sort } from './api'
 import { DateFilter, type MediaView } from './MediaToolbar'
@@ -34,16 +34,24 @@ const LAYOUTS = [{ id: 'grid', label: 'Grid', icon: LayoutGrid }, { id: 'list', 
 
 const one = (v: DimFilter | null) => v?.in[0] ?? ''
 
-export function MediaListHeader({ value, facets, total, onChange, view, onView, selection, className }: {
+export function MediaListHeader({ value, facets, total, onChange, view, onView, selection, display, lockedKinds, dialog, className }: {
   value: MediaFilters
   facets?: Facets
   total?: number
   onChange: (patch: Partial<MediaFilters>) => void
-  view: MediaView
-  onView: (v: MediaView) => void
-  selection: { count: number; total: number; onSelectAll: () => void; onClear: () => void; actions: ReactNode }
+  /** The layouts (the library page; the picker has none). */
+  view?: MediaView
+  onView?: (v: MediaView) => void
+  selection?: { count: number; total: number; onSelectAll: () => void; onClear: () => void; actions: ReactNode }
+  /** TES-797: the list layout's Group by and columns. */
+  display?: ListDisplay
+  /** The kinds a field takes (an image field: images and vectors): Kind offers only these. */
+  lockedKinds?: AssetKind[]
+  /** TES-797: in the asset picker (a dialog): its own filters, no page shortcuts and no Copy link. */
+  dialog?: boolean
   className?: string
 }) {
+  const dims = useMemo(() => (lockedKinds ? DIMS.map((d) => (d.id === 'kind' ? { ...d, values: d.values!.filter((x) => lockedKinds.includes(x.value as AssetKind)) } : d)) : DIMS), [lockedKinds])
   const api: ListViewApi = useMemo(() => {
     const dims: Partial<Record<string, DimFilter>> = {}
     const list = (xs: string[]) => (xs.length ? { in: xs, not: [] } : undefined)
@@ -84,7 +92,7 @@ export function MediaListHeader({ value, facets, total, onChange, view, onView, 
   const facetsOf = (dim: string) => {
     if (!facets) return undefined
     switch (dim) {
-      case 'kind': return ASSET_KINDS.filter((k) => facets.kinds[k] || value.kind.includes(k)).map((k) => ({ value: k, label: KIND_PLURAL[k], count: facets.kinds[k] ?? 0 }))
+      case 'kind': return ASSET_KINDS.filter((k) => (!lockedKinds || lockedKinds.includes(k)) && (facets.kinds[k] || value.kind.includes(k))).map((k) => ({ value: k, label: KIND_PLURAL[k], count: facets.kinds[k] ?? 0 }))
       case 'tag': return facets.tags.slice(0, 60).map((t) => ({ value: t.tag, count: t.count }))
       case 'uploader': return facets.uploaders.map((u) => ({ value: u.id, label: `${u.name}${u.kind === 'token' ? ' (token)' : ''}`, count: u.count }))
       case 'mime': return facets.mimeTypes.slice(0, 40).map((m) => ({ value: m.mime, count: m.count }))
@@ -95,10 +103,10 @@ export function MediaListHeader({ value, facets, total, onChange, view, onView, 
     return undefined
   }
   return (
-    <ListHeader id="media" className={className} view={api} dims={DIMS} facets={facetsOf} search={{ placeholder: 'Search name, title, alt text, tags…', label: 'Search assets' }}
+    <ListHeader id={dialog ? 'media-picker' : 'media'} className={className} view={api} dims={dims} facets={facetsOf} search={{ placeholder: 'Search name, title, alt text, tags…', label: 'Search assets' }}
       valueLabel={(dim, v) => (dim === 'uploader' ? facets?.uploaders.find((u) => u.id === v)?.name ?? v : DIMS.find((d) => d.id === dim)?.values?.find((x) => x.value === v)?.label ?? v)}
-      sort={{ state: sortState, options: SORTS, defaultSort: 'created' }}
-      layout={{ value: view, options: LAYOUTS, onChange: (v) => onView(v as MediaView) }}
+      sort={{ state: sortState, options: SORTS, defaultSort: 'created' }} display={display} shortcuts={!dialog} copyLink={!dialog}
+      layout={view && onView ? { value: view, options: LAYOUTS, onChange: (v) => onView(v as MediaView) } : undefined}
       count={total !== undefined ? `${total.toLocaleString()} ${total === 1 ? 'file' : 'files'}` : undefined}
       linkDrop={['asset']}
       renderChip={(dim) => (dim === 'date' ? <DateFilter value={value} onChange={onChange} chip /> : undefined)}
@@ -108,6 +116,6 @@ export function MediaListHeader({ value, facets, total, onChange, view, onView, 
           <button type="button" className="rounded-sm p-0.5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" aria-label="Remove filter Similar to one image" onClick={() => onChange({ similarTo: '' })}><X className="size-3" /></button>
         </span>
       ) : undefined}
-      selection={{ ...selection, testId: 'bulk-bar' }} />
+      selection={selection ? { ...selection, testId: 'bulk-bar' } : undefined} />
   )
 }

@@ -66,7 +66,14 @@ export interface EmailSuppression { address: string; reason: 'bounce' | 'complai
 export interface CheckStep { id: string; title: string; status: 'ok' | 'warn' | 'fail' | 'skipped'; message: string; hint?: string }
 export interface TestResult { ok: boolean; message: EmailMessage; transcript: string[]; error: EmailError | null; /** TES-692 */ steps?: CheckStep[] }
 export interface DomainCheck { domain: string; status: 'pass' | 'warn' | 'fail'; checks: { id: string; status: 'pass' | 'warn' | 'fail'; summary: string; records: string[]; hint?: string; selector?: string }[]; checkedAt: string }
-export interface LogPage { messages: EmailMessage[]; counts: Record<string, number>; /** TES-364: the paging fields */ total?: number; page?: number; pages?: number; pageSize?: number }
+export interface LogPage { messages: EmailMessage[]; counts: Record<string, number>; /** TES-364: the paging fields */ total?: number; page?: number; pages?: number; pageSize?: number
+  /** TES-799: the templates (tags) of the log's emails with their counts, for the Template filter. */
+  templates?: { template: string; count: number }[] }
+
+/** TES-799: the log's Template filter (`template=a,b`, the email's tag) and, for admins, the address filter (`to`, a part of an address). */
+export const TEMPLATE_DIM = { id: 'template', label: 'Template', hint: 'Which email it is: a notice, an invitation, a form’s confirmation', mono: true }
+export const ADDRESS_DIM = { id: 'to', label: 'Recipient', hint: 'An address or a part of one', single: true, mono: true }
+export const templateFacets = (page: LogPage | undefined) => page?.templates?.map((t) => ({ value: t.template, label: t.template, count: t.count }))
 
 /** `api` providers send over the provider's HTTP API and report delivery events. */
 export const PROVIDERS: { id: EmailProvider; label: string; description: string; api?: boolean }[] = [
