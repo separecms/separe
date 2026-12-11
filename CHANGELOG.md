@@ -4,6 +4,21 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.150.0] - 2026-12-11
+
+### Added
+- The assistant chat shows each tool step as a compact card (reads grouped, input and output on a click), numbered citations, and questions suggested for the screen and your role.
+- "Remember this?": the assistant offers to remember a preference, and you save it with a click, for you or (with the right role) for the project or the server; Undo and "Saved from a chat" included.
+- Attach images, PDFs and text files to a message, and search your conversations.
+- A detail for every AI persona. Click one in the list to see where it is available, its effort, tools and suggested questions, and what shapes its answers: the built-in guidance or your own text, and every instruction limited to it.
+
+### Changed
+- The assistant opens as a chat window in the bottom corner instead of a full-height panel; Expand still gives the tall panel.
+- The minimized assistant snaps to the bottom-left or bottom-right corner, and the chat opens on that side.
+- Creating and editing a persona is a dialog with plain-language help, toolsets as checkboxes, suggested questions as a list, a **How it answers** text and a live preview of the chat.
+
+[Detailed notes for 0.150.0](docs/releases/0.150.0.md)
+
 ## [0.149.0] - 2026-12-10
 
 ### Added
