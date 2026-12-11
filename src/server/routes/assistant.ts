@@ -39,6 +39,7 @@ import { assistant, assistantStatus, MAX_STEPS, MAX_MESSAGE_CHARS, type Assistan
 import { instanceStatus, personOf } from '../../ai/assistant/instance.ts'
 import { CONVERSATION_SORTS, type Conversation } from '../../ai/assistant/store.ts'
 import { parseLocation } from '../../ai/assistant/location.ts'
+import { parseRunRef } from '../../ai/assistant/run-context.ts' // TES-770
 import { readPaging, pageInfo, refuseOffsetPaging } from '../../lib/paging.ts' // TES-539
 import { builtinAgent } from '../../ai/agents.ts' // TES-551
 import { instancePersonas, personaRow, personasAt, pickPersona, type PersonaView } from '../../ai/personas.ts' // TES-777
@@ -215,16 +216,17 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
   /** The body of a turn, checked (both scopes; the instance scope has no open document). */
   const turnBody = async (c: Context<Env>, documents: boolean): Promise<Omit<TurnRequest, 'signal'>> => {
     const b = await h.body(c).catch(() => null)
-    if (!b || typeof b !== 'object') throw new SepareError(400, 'bad_request', `Send a JSON body { message, conversationId?, ${documents ? 'documentId?, ' : ''}location?, persona? }`)
+    if (!b || typeof b !== 'object') throw new SepareError(400, 'bad_request', `Send a JSON body { message, conversationId?, ${documents ? 'documentId?, ' : ''}location?, persona?, run? }`)
     if (b.conversationId !== undefined && b.conversationId !== null && typeof b.conversationId !== 'string') throw new SepareError(400, 'bad_request', 'conversationId must be a string')
     if (b.documentId !== undefined && b.documentId !== null && (!documents || typeof b.documentId !== 'string')) {
       throw new SepareError(400, 'bad_request', documents ? 'documentId must be a string' : 'documentId belongs to a project\'s assistant', { hint: documents ? undefined : 'POST /p/<project>/v1/ai/assistant/<dataset> asks with an open document' })
     }
     if (b.continueAfter !== undefined && b.continueAfter !== null && typeof b.continueAfter !== 'string') throw new SepareError(400, 'bad_request', 'continueAfter must be a call id')
     const location = parseLocation(b.location) // TES-776: 400 invalid_location for a wrong shape, unknown keys or over a cap
+    const run = parseRunRef(b.run) // TES-770: Continue in chat (400 invalid_run)
     if (b.persona !== undefined && b.persona !== null && typeof b.persona !== 'string') throw new SepareError(400, 'bad_request', 'persona must be a persona id', { hint: 'GET …/ai/assistant/status lists the personas' })
     return { conversationId: b.conversationId ?? null, message: typeof b.message === 'string' ? b.message : '', documentId: b.documentId ?? null, location, persona: b.persona || null, attachments: b.attachments ?? null,
-      continueAfter: typeof b.continueAfter === 'string' ? b.continueAfter : null, requestId: c.get('requestId') ?? null }
+      continueAfter: typeof b.continueAfter === 'string' ? b.continueAfter : null, requestId: c.get('requestId') ?? null, run }
   }
   /** A turn as SSE: the checks (access, AI gate, rate limit, conversation) run before the first event, so their errors are plain JSON. */
   const sseTurn = async (c: Context<Env>, start: (signal: AbortSignal) => AsyncGenerator<AssistantEvent>) => {

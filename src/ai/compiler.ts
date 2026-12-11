@@ -31,13 +31,14 @@ import { instructionBySlug, resolveInstructions, type ResolveTask } from './inst
 import { instanceRows, projectRows } from './instructions/service.ts'
 import { wrapData } from './assistant/prompt.ts'
 import { locationText, type AssistantLocation } from './assistant/location.ts'
+import { runContextText, type RunContext } from './assistant/run-text.ts' // TES-770
 import { personaText, type Persona } from './personas.ts'
 import { noteUse, userPreferences } from './memory.ts' // TES-551 (M4): the user segment, lastUsedAt
 
 export type SegmentId = 'platform' | 'locked' | 'agent' | 'inherited' | 'catalog' | 'model' | 'persona' | 'user'
-export type ContextId = 'auto' | 'location' | 'document' | 'now'
+export type ContextId = 'auto' | 'location' | 'document' | 'run' | 'now'
 export interface PromptSource {
-  level: 'platform' | 'plugin' | InstructionLevel | 'schema' | 'location' | 'document' | 'clock' | 'persona'
+  level: 'platform' | 'plugin' | InstructionLevel | 'schema' | 'location' | 'document' | 'run' | 'clock' | 'persona'
   id?: string | null; slug?: string; title?: string; version?: number | string | null; locked?: boolean
 }
 export interface PromptSegment { id: SegmentId; title: string; text: string; cache: 'stable' | 'session'; chars: number; tokensEst: number; sources: PromptSource[] }
@@ -85,6 +86,8 @@ export interface CompileInput {
   location?: AssistantLocation | null
   /** The open document (the assistant). */
   document?: { id: string; type: string; title: string; status: string; json: string; rev?: string | null } | null
+  /** TES-770: the run the person asks about ("Continue in chat" on an agent or automation run): src/ai/assistant/run-context.ts. */
+  run?: RunContext | null
   /** Add today's date to the context (the assistant). */
   now?: Date | null
   /** List the on-request catalog (surfaces that can read an instruction: the assistant, MCP). */
@@ -167,6 +170,7 @@ export function compile(i: CompileInput): CompiledPrompt {
       // Its title is content: inside the data block, like the document (TES-551 review). The type and id are the schema's.
       text: `The person has this document open in the editor (${d.status}): a ${d.type} document (id ${d.id}).\n${wrapData(`document:${d.id}`, `Title: ${d.title}\n${d.json}`)}` }))
   }
+  if (i.run) context.push(measure({ id: 'run', title: `Run: ${i.run.label}`, sources: [{ level: 'run', id: i.run.id, title: i.run.label }], text: runContextText(i.run) }))
   if (i.now) context.push(measure({ id: 'now', title: 'Today', text: todayLine(i.now, i.project?.settings.timeZone), sources: [{ level: 'clock' }] }))
   const tools = [...(i.tools ?? [])].sort((a, b) => a.name.localeCompare(b.name))
   const chars = segments.reduce((n, s) => n + s.chars, 0) + context.reduce((n, c) => n + c.chars, 0)
