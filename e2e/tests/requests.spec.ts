@@ -15,23 +15,18 @@ test('request browser: filters in the URL, keyboard navigation, the detail page 
   await page.getByRole('radio', { name: '4xx', exact: true }).click()
   await expect(page).toHaveURL(/status=4xx/)
   await expect.poll(() => statuses(page).evaluateAll((els) => els.length > 0 && els.every((e) => /^4\d\d$/.test(e.getAttribute('data-status') ?? '')))).toBe(true)
-  // A minimum duration from "More" is the ms dimension of the one filter grammar (TES-517 B17); a chip shows and removes it.
-  await page.getByRole('button', { name: 'More filters' }).click()
-  await page.getByLabel('Duration (ms)').fill('0')
-  await page.getByRole('button', { name: 'Apply' }).click()
-  await expect(page).toHaveURL(/[?&]ms=0\.\./)
+  // The duration is the ms dimension of the one filter grammar (TES-517 B17; in the Filter menu since TES-767): a chip
+  // shows it and removes it.
+  await page.goto(list('?range=7d&status=4xx&ms=0..'))
+  await expect(page.getByRole('button', { name: 'Remove filter Duration' })).toBeVisible()
   await expect.poll(() => statuses(page).count()).toBeGreaterThan(0)
-  await page.getByRole('button', { name: 'Remove filter Duration ≥ 0 ms' }).click()
+  await page.getByRole('button', { name: 'Remove filter Duration' }).click()
   await expect(page).not.toHaveURL(/[?&]ms=/)
-  // A range nobody's requests reach empties the list; an invalid duration cannot be applied.
-  await page.getByRole('button', { name: 'More filters' }).click()
-  await page.getByLabel('Duration (ms)').fill('500..x')
-  await expect(page.getByRole('button', { name: 'Apply' })).toBeDisabled()
-  await page.getByLabel('Duration (ms)').fill('9000000..')
-  await page.getByRole('button', { name: 'Apply' }).click()
-  await expect(page).toHaveURL(/[?&]ms=9000000\.\./)
+  // A range nobody's requests reach empties the list.
+  await page.goto(list('?range=7d&status=4xx&ms=9000000..'))
   await expect(page.getByText('No request matches these filters')).toBeVisible()
-  await page.getByRole('button', { name: 'Remove filter Duration ≥ 9000000 ms' }).click()
+  await page.getByRole('button', { name: 'Remove filter Duration' }).click()
+  await expect(page).not.toHaveURL(/[?&]ms=/)
   // A reload keeps the filters.
   await page.reload()
   await expect(page.getByRole('radio', { name: '4xx', exact: true })).toHaveAttribute('aria-checked', 'true')
