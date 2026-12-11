@@ -11,9 +11,13 @@
 // list's one toolbar (screens/desk/content-list.tsx, as in the pane): Search, Filter (the language, the visibility, a
 // date and the view's filter rows), Display (the sort, the layout and the properties), the count, Copy link and ⋯ (How
 // to get, Select); the search, the filters and the sort are in the URL. Crumbs of folded structure panes show them; J
-// and K open the next and the previous document. Classic is unchanged.
+// and K open the next and the previous document (the table: below). Classic is unchanged.
+// TES-803: the table keeps the document list's keys in both looks: J and K (or the arrows) move the focus between the
+// rows, Enter opens, Space peeks (the rows carry the peek attributes), X selects or deselects the focused row.
+// TES-807 (Calm): + New creates the document and opens it, and the list narrows beside the editor as for any document;
+// the table's and the board's own "+ New" rows stay for quick entry.
 import { NewButton } from '@/components/templates/NewButton' // TES-482 (N1): New ▾ with templates
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { ChevronRight, Code2, ListChecks, Loader2, Search } from 'lucide-react'
 import { useProject } from '@/lib/project'
@@ -49,6 +53,7 @@ import { useListWhere } from './listWhere'
 import { ListAccessSheet } from '@/components/access/ContentAccessPanel' // TES-484
 import { BulkBar, useBulkSelection } from '@/components/bulk/BulkActions' // TES-533
 import { openItemsExport } from '@/components/items/store'
+import { cellOf, stepRow } from './tableKeys' // TES-803
 
 export interface DatabaseProps {
   typeDef: TypeDef
@@ -101,9 +106,12 @@ export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane, ac
   const selectable = kind === 'table' || kind === 'list' || kind === 'gallery' // TES-522: the later layouts do not list rows to pick
   const selection = selectable ? { picked: sel.picked, toggle: sel.toggle, stop: sel.stop, selectAll: sel.selectAll, clear: () => sel.setPicked(new Set()), selecting: sel.selecting } : undefined
   const barOpen = selectable && (sel.selecting || sel.picked.size > 0)
-  /** "New": an inline row (table) or card (board); a list or gallery creates the document and opens it. */
+  /**
+   * "New": Classic adds an inline row (table) or card (board); a list or gallery, and every layout in Calm (TES-807),
+   * creates the document and opens it.
+   */
   const onNew = () => {
-    const inline = document.querySelector<HTMLElement>('[data-testid=view-new-row],[data-testid=board-new]')
+    const inline = calm ? null : document.querySelector<HTMLElement>('[data-testid=view-new-row],[data-testid=board-new]')
     if (inline && (kind === 'table' || kind === 'board')) { inline.click(); return }
     s.createPage('').then((id) => navigate(hrefFor(id))).catch(() => {})
   }
@@ -117,20 +125,37 @@ export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane, ac
   const onSort = (id: string) => { const pr = presets.find((x) => x.id === id); if (pr) s.change({ sort: pr.sort }); else if (id === viewDefaultSort) s.change({ sort: viewBase }) }
   const setDate = (f: DateFilter | null) => setSearchParams((cur) => { const n = new URLSearchParams(cur); const v = formatDateFilter(f); if (v) n.set('date', v); else n.delete('date'); return n }, { replace: true })
   // TES-786 (Calm): J and K open the next and the previous document, from the focused row (else the first or the last).
+  // TES-803: in the table (both looks) they move the focus between the rows instead, in the focused column; Enter opens.
+  // While a peek is open, the peek host moves it along the rows (components/app/PeekHost.tsx).
+  const rootRef = useRef<HTMLDivElement>(null)
+  const focused = () => { const el = document.activeElement instanceof Element ? document.activeElement : null; return el && rootRef.current?.contains(el) ? el : null }
   const step = (d: 1 | -1) => (e: KeyboardEvent) => {
     if (peekOpen() || !rowIds.length) return
     e.preventDefault()
-    const el = document.activeElement instanceof Element ? document.activeElement.closest('[data-id]') : null
-    const i = rowIds.indexOf(el?.getAttribute('data-id') ?? '')
+    if (kind === 'table') {
+      const cell = cellOf(focused()?.closest('[data-cell]')?.getAttribute('data-cell'))
+      const r = stepRow(cell?.r ?? null, rowIds.length, d)
+      if (r !== null) rootRef.current?.querySelector<HTMLElement>(`[data-testid=view-table] [data-cell="${r}:${cell?.c ?? 0}"]`)?.focus()
+      return
+    }
+    const i = rowIds.indexOf(focused()?.closest('[data-id]')?.getAttribute('data-id') ?? '')
     const next = rowIds[i < 0 ? (d > 0 ? 0 : rowIds.length - 1) : Math.max(0, Math.min(rowIds.length - 1, i + d))]
     navigate(hrefFor(next))
   }
-  useShortcut('list.next', step(1), calm && rowIds.length > 0)
-  useShortcut('list.prev', step(-1), calm && rowIds.length > 0)
+  useShortcut('list.next', step(1), (calm || kind === 'table') && rowIds.length > 0)
+  useShortcut('list.prev', step(-1), (calm || kind === 'table') && rowIds.length > 0)
+  // TES-803: X selects or deselects the focused row (a list or a gallery starts selecting first).
+  useShortcut('list.select', (e) => {
+    const id = focused()?.closest('[data-id]')?.getAttribute('data-id')
+    if (!id || !rowIds.includes(id)) return
+    e.preventDefault()
+    if (kind !== 'table' && !sel.selecting) sel.start()
+    sel.toggle(id)
+  }, selectable && rowIds.length > 0)
   const unit = typeDef.editor?.mode === 'document' ? 'page' : 'document'
   const empty = <p className="px-4 py-6 text-sm text-muted-foreground" data-testid="view-empty">{debounced.trim() ? `Nothing matches “${debounced.trim()}”.` : `No ${unit}s match this view.`}</p>
   return (
-    <div className="flex h-full min-w-0 flex-col" data-testid="pages-database" data-layout={kind}>
+    <div ref={rootRef} className="flex h-full min-w-0 flex-col" data-testid="pages-database" data-layout={kind}>
       <div className="flex h-12 shrink-0 items-center gap-1.5 border-b px-3">
         {lead}
         <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1 text-sm text-muted-foreground">

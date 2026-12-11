@@ -35,3 +35,9 @@ export function quickLinksOf(settings: Pick<ProjectSettings, 'dashboard'>, own?:
   const legacy = settings.dashboard?.quickLinks
   return Array.isArray(legacy) ? legacy : DEFAULT_QUICK_LINKS
 }
+
+/** TES-801: the project saved Quick links before TES-725; its default dashboard keeps the widget. */
+export function hasLegacyQuickLinks(settings: Pick<ProjectSettings, 'dashboard'>): boolean {
+  const legacy = settings.dashboard?.quickLinks
+  return Array.isArray(legacy) && legacy.length > 0
+}

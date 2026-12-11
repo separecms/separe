@@ -10,10 +10,11 @@
 //                 dashboard on All organizations.
 //   organization  the projects, what waits for the person, usage, activity (the server checklist first for the
 //                 superadmin: they land on an organization home after setup, not on All organizations).
-//   project       the setup checklist and the documents that cannot be published (both only while they matter), the
-//                 newest edits, the project's quick links, tasks waiting for the person (only when some do), new form
+//   project       editor first (TES-801): tasks waiting for the person (only when some do), the newest edits, the
+//                 setup checklist and the documents that cannot be published (both only while they matter), new form
 //                 submissions, API traffic, activity, for project admins the project's health and backups (TES-661),
-//                 and webhook deliveries (only with webhooks).
+//                 and webhook deliveries (only with webhooks). Quick links, View, Query and Text are in the catalogue
+//                 only (the edit mode adds them).
 // Plugin widgets of the scope follow the built-in ones.
 import type { DashboardScope, DashboardWidgetDef } from './types.ts'
 import { INSTANCE_WIDGETS } from './widgets/instance.ts'

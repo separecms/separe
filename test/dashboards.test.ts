@@ -68,7 +68,7 @@ test('a project dashboard: the built-in widgets in order, then the plugins\' one
   assert.deepEqual(Object.keys(r.json).sort(), ['dashboard', 'sections', 'widgets'])
   assert.deepEqual(r.json.sections.map((s: any) => [s.key, s.title, s.widgets.length]), [['main', null, r.json.widgets.length]], 'the default: one section')
   // The analytics module is off in this harness: API traffic is not there (forms is on: Submissions is).
-  assert.deepEqual(ids(r), ['getting-started', 'publish-blockers', 'recently-edited', 'quick-links', 'tasks', 'submissions', 'activity', 'health', 'backups', 'webhook-deliveries', ...PULSE])
+  assert.deepEqual(ids(r), ['tasks', 'recently-edited', 'getting-started', 'publish-blockers', 'submissions', 'activity', 'health', 'backups', 'webhook-deliveries', ...PULSE])
   const recent = r.json.widgets.find((w: any) => w.id === 'recently-edited')
   assert.deepEqual(recent.settings, { limit: 8 }, 'the schema defaults')
   assert.equal(recent.category, 'editorial')
@@ -80,14 +80,17 @@ test('a project dashboard: the built-in widgets in order, then the plugins\' one
   assert.equal(pulse.plugin, 'pulse')
   assert.deepEqual(pulse.settings, { limit: 3 })
   assert.equal(pulse.width, 6, 'a plugin\'s size "half" is 6 grid columns')
-  // The generic widgets need settings: they are in the catalogue, not on the default dashboard.
-  for (const id of ['view', 'query', 'text']) assert.ok(!ids(r).includes(id), id)
+  // The generic widgets need settings, and Quick links are off by default (TES-801): in the catalogue, not on the
+  // default dashboard, which starts with what an editor needs (Tasks for you, Recently edited).
+  for (const id of ['view', 'query', 'text', 'quick-links']) assert.ok(!ids(r).includes(id), id)
+  const catalog = await call('GET', `${P}/catalog`)
+  for (const id of ['view', 'query', 'text', 'quick-links']) assert.ok(catalog.json.widgets.some((w: any) => w.id === id && w.inDefault === false), id)
 })
 
 test('role-aware: an editor and a viewer see only the widgets their permissions allow', async () => {
   const e = await call('GET', P, as(editor))
   assert.equal(e.status, 200, e.text)
-  assert.deepEqual(ids(e), ['getting-started', 'publish-blockers', 'recently-edited', 'quick-links', 'tasks', 'submissions', 'pulse.count', 'pulse.writes', 'pulse.mints', 'pulse.mutates'])
+  assert.deepEqual(ids(e), ['tasks', 'recently-edited', 'getting-started', 'publish-blockers', 'submissions', 'pulse.count', 'pulse.writes', 'pulse.mints', 'pulse.mutates'])
   const v = await call('GET', P, as(viewer))
   assert.ok(!ids(v).includes('activity') && !ids(v).includes('webhook-deliveries') && !ids(v).includes('health') && !ids(v).includes('backups') && !ids(v).includes('pulse.admins'))
 })
@@ -169,11 +172,13 @@ test('quick links: the default links, a placed widget\'s own list, only safe lin
   const patch = await call('PATCH', `/v1/projects/${pid}`, { body: { settings: { dashboard: { quickLinks: links } } } })
   assert.equal(patch.status, 400, patch.text)
   assert.match(patch.json.error.hint, /\/v1\/dashboards\/project\/<project>\/definition/)
-  // A project saved before TES-725 keeps its links on the default dashboard.
+  // A project saved before TES-725 keeps its links on the default dashboard (TES-801: the widget stays on it too).
   app.admin.updateProject(pid, { settings: { dashboard: { quickLinks: links } } })
   try {
     assert.deepEqual((await call('GET', `${P}/widgets/quick-links/data`, as(viewer))).json.data.links, links)
-    assert.equal((await call('GET', P)).json.dashboard.custom, false)
+    const kept = await call('GET', P)
+    assert.equal(kept.json.dashboard.custom, false)
+    assert.deepEqual(ids(kept).slice(0, 6), ['tasks', 'recently-edited', 'getting-started', 'publish-blockers', 'submissions', 'quick-links'])
   } finally { app.admin.updateProject(pid, { settings: { dashboard: null } as never }) }
 })
 
