@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Publishing calendar
@@ -138,6 +138,10 @@ What happens depends on the entry:
 - **A planned draft** gets a new planned date. Needs `content:write` for the type.
 - **Published content** does not move. Change its published date in the editor.
 - **An embargo** does not move. Its time is the document's own date: change it in the editor.
+
+The entry shows on its new day at once. If the server refuses the move, it goes back and a message says why. **Undo** in the message, or `⌘Z`, moves it back to where it was ([Undo and instant changes](studio.md#undo-and-instant-changes)).
+
+Point at a document entry and click its eye button, or focus it and press `Space`, to [peek](studio.md#peek) at the document without leaving the calendar.
 
 The Studio asks the server first, as a dry run. When a check fails you see why, and nothing changes.
 

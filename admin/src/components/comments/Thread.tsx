@@ -7,11 +7,11 @@
 // lays its numbered replies out at full width with CommentItem on its own.
 import { Fragment, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Bot, CheckCircle2, ChevronDown, MessageSquareQuote, MoreHorizontal, Pencil, RotateCcw, Trash2, Unlink, UserRound, TextCursorInput } from 'lucide-react'
-import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { commentsApi, useCommentsApi, getActiveThread, setActiveThread, subscribeActiveThread, toEditable, type Comment, type CommentAnchor, type Thread } from '@/lib/comments'
 import { ago, fullDate } from '@/lib/time'
 import { toastError } from '@/lib/toast'
+import { undoable } from '@/lib/undo'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -81,7 +81,7 @@ export function ThreadCard({ thread, documentId, anchorLabel, onJump, onChanged,
     setBusy(true)
     try {
       await api.resolve(thread.id, !resolved)
-      toast.success(resolved ? 'Thread reopened' : 'Thread resolved', { action: { label: 'Undo', onClick: () => void api.resolve(thread.id, resolved).then(onChanged, toastError) } })
+      undoable(resolved ? 'Thread reopened' : 'Thread resolved', { undone: resolved ? 'Thread resolved again' : 'Thread reopened', undo: async () => { await api.resolve(thread.id, resolved); await onChanged() } }) // TES-787
       await onChanged()
     } catch (e) { toastError(e) } finally { setBusy(false) }
   }
@@ -149,7 +149,7 @@ export function CommentItem({ comment, onChanged, label, actions, reply }: { com
   const trashIt = async () => {
     try {
       await api.trash(comment.id)
-      toast.success('Comment moved to the Trash', { action: { label: 'Undo', onClick: () => void api.restore(comment.id).then(onChanged, toastError) } })
+      undoable('Comment moved to the Trash', { undone: 'Comment restored', undo: async () => { await api.restore(comment.id); await onChanged() } }) // TES-787
       await onChanged()
     } catch (e) { toastError(e) }
   }

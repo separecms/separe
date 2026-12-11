@@ -12,6 +12,7 @@ import { useProject } from '@/lib/project'
 import { dateGroup, invalidateNotes, noteKeys, notesApi, type Note, type Notebook } from '@/lib/notes'
 import { ago, fullDate } from '@/lib/time'
 import { toastError } from '@/lib/toast'
+import { undoable } from '@/lib/undo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -137,7 +138,7 @@ function NoteCard({ note: n, notebooks, onChanged }: { note: Note; notebooks: No
     try {
       await api.remove(n.id)
       await onChanged()
-      toast.success('Note deleted', { description: n.title || undefined, duration: 8000, action: { label: 'Undo', onClick: () => void api.restore(n.id).then(() => { toast.success('Note restored'); return onChanged() }, toastError) } })
+      undoable('Note deleted', { description: n.title || undefined, undone: 'Note restored', undo: async () => { await api.restore(n.id); await onChanged() } }) // TES-787
     } catch (e) { toastError(e) }
   }
   return (

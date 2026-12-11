@@ -21,6 +21,7 @@ import { mediaApi, useInvalidateMedia, type LibraryAsset, type ReplaceResult, ty
 import { assetName } from './shared'
 import { ensureThumbnail } from './thumbs'
 import { toastError } from '@/lib/toast'
+import { undoable } from '@/lib/undo'
 import { formatBytes } from '@/lib/format'
 
 export function UsageList({ docs, compact, onNavigate }: { docs: UsageDoc[]; compact?: boolean; onNavigate?: () => void }) {
@@ -170,9 +171,9 @@ export function DeleteAssetsDialog({ assets, usage, versions = 0, open, onOpenCh
       const trashed = assets.some((x) => deleted.includes(x._id) && !(x as { private?: boolean }).private)
       if (deleted.length && trashed) {
         if (deleted.length === 1) movedToTrash({ pid: p.pid, ds: p.ds, id: deleted[0], title: assetName(assets.find((x) => x._id === deleted[0])!), what: 'File', qc, onRestored: invalidate })
-        else toast.success(`${deleted.length} files moved to Trash`, { duration: 8000, action: { label: 'Undo', onClick: async () => {
-          try { const u = await trashApi(p.pid, p.ds).restoreMany(deleted); toast.success(`${u.restored} file${u.restored === 1 ? '' : 's'} restored`); invalidate(); qc.invalidateQueries({ queryKey: trashKey(p.pid, p.ds) }) } catch (e) { toastError(e) }
-        } } })
+        else undoable(`${deleted.length} files moved to Trash`, { undone: false, undo: async () => { // TES-787: the one Undo
+          const u = await trashApi(p.pid, p.ds).restoreMany(deleted); toast.success(`${u.restored} file${u.restored === 1 ? '' : 's'} restored`); invalidate(); qc.invalidateQueries({ queryKey: trashKey(p.pid, p.ds) })
+        } })
       } else if (deleted.length) toast.success(deleted.length === 1 ? 'Asset deleted' : `${deleted.length} assets deleted`)
       const gone = r.deletedVersions?.length ?? 0
       if (gone) toast.info(`${gone} earlier version${gone === 1 ? '' : 's'} deleted too`, { description: 'Deleting a file deletes the earlier versions in its Versions tab.' })

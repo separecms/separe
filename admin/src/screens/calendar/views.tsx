@@ -16,6 +16,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useProject } from '@/lib/project'
 import { releaseKeys, releasesApi, useReleases } from '@/lib/releases'
 import { useCommentCountOf } from '@/lib/comments'
+import { PeekButton, peekAttrs } from '@/components/app/PeekHost' // TES-788
+import type { PeekTarget } from '@/lib/peek'
 import { CommentCount } from '@/components/comments/CommentCount' // TES-538: the open threads, inside a view's CommentCountsProvider only
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -48,6 +50,9 @@ export interface LayoutProps {
 type EntryProps = Pick<LayoutProps, 'timezone' | 'hrefFor' | 'onMoveDialog' | 'moving'>
 
 const when = (e: CalendarEntry, tz: string) => (e.allDay ? 'All day' : timeIn(e.at, tz))
+/** TES-788: the document an entry stands for, to peek at (Space on its chip or row); releases have none. */
+const peekOf = (e: CalendarEntry, hrefFor: (e: CalendarEntry) => string): PeekTarget | null =>
+  e.kind !== 'release' && e.type && e.documentId ? { id: e.documentId, type: e.type, title: e.title, href: hrefFor(e) } : null
 
 /** "Today", "Yesterday", "In 3 days": how far a calendar day is from today in the calendar's time zone. */
 function relativeDay(date: string, tz: string): string {
@@ -164,8 +169,9 @@ export function EntryChip({ e, draggable = true, wide, overlay, ...p }: { e: Cal
   const doc = e.documentId ?? e.id
   const threads = useCommentCountOf(doc)?.open ?? 0
   const inRelease = useReleaseTitles(e.kind === 'release' ? [] : e.releases).map((r) => r.title).join(', ')
+  const peek = overlay ? null : peekOf(e, p.hrefFor)
   const chip = (
-    <button type="button" ref={overlay ? undefined : drag.setNodeRef} {...(can ? drag.listeners : {})}
+    <button type="button" ref={overlay ? undefined : drag.setNodeRef} {...(can ? drag.listeners : {})} {...(peek ? { ...peekAttrs(peek), 'data-peek-key': '' } : {})}
       aria-label={`${e.labels?.short ?? KIND_SHORT[e.kind]}: ${e.title}, ${shortDay(e.date)}${e.allDay ? '' : `, ${timeIn(e.at, p.timezone)}`}${inRelease ? `, in ${inRelease}` : ''}${e.can.reschedule ? '' : ', cannot be moved'}${threads ? `, ${threads} open comment thread${threads === 1 ? '' : 's'}` : ''}`}
       title={inRelease ? `In ${inRelease}` : undefined}
       data-testid="calendar-entry" data-entry={e.id} data-kind={e.kind} data-status={e.status} data-movable={e.can.reschedule || undefined}
@@ -332,8 +338,9 @@ function ListRow({ e, ...p }: { e: CalendarEntry } & LayoutProps) {
   const tone = STATUS_TONE[e.status]
   const Icon = KIND_ICON[e.kind]
   const s = STATUS_TONE[e.status]
+  const peek = peekOf(e, p.hrefFor)
   return (
-    <li className={cn('relative flex items-center gap-3 py-2 pr-2 pl-4', p.moving.has(e.id) && 'opacity-40')} data-testid="calendar-entry" data-entry={e.id} data-kind={e.kind} data-status={e.status} data-movable={e.can.reschedule || undefined}>
+    <li className={cn('relative flex items-center gap-3 py-2 pr-2 pl-4', p.moving.has(e.id) && 'opacity-40')} {...(peek ? peekAttrs(peek) : {})} data-testid="calendar-entry" data-entry={e.id} data-kind={e.kind} data-status={e.status} data-movable={e.can.reschedule || undefined}>
       <span className={cn('absolute inset-y-1.5 left-0 w-1 rounded-full', tone.bar)} aria-hidden />
       <span className="w-12 shrink-0 text-xs text-muted-foreground tabular-nums">{when(e, p.timezone)}</span>
       {e.status === 'failed' ? <AlertCircle className="size-4 shrink-0 text-destructive" aria-label="Failed" /> : <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
@@ -342,6 +349,7 @@ function ListRow({ e, ...p }: { e: CalendarEntry } & LayoutProps) {
         <div className="truncate text-xs text-muted-foreground">{KIND_SHORT[e.kind]}{e.typeTitle ? ` · ${e.typeTitle}` : ''}{e.lang ? ` · ${e.lang}` : ''}{e.kind === 'release' && e.documentCount !== undefined ? ` · ${e.documentCount} document${e.documentCount === 1 ? '' : 's'}` : ''}{inRelease ? ` · in ${inRelease}` : ''}</div>
       </div>
       <Badge variant="outline" className={cn('hidden gap-1.5 font-medium sm:inline-flex', s.chip)}><span className={cn('size-1.5 rounded-full', s.swatch)} />{STATUS_LABEL[e.status]}</Badge>
+      {peek && <PeekButton target={peek} />}
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for ${e.title}`} data-testid="calendar-entry-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-48">

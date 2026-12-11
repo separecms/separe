@@ -11,6 +11,7 @@ import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ago } from '@/lib/time'
 import { toastError } from '@/lib/toast'
+import { undoable } from '@/lib/undo'
 import { discussionKeys, discussionsApi, invalidateDiscussions, useDiscussion, useDiscussionCategories, type DiscussionView, type PostView } from '@/lib/discussions'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -203,7 +204,7 @@ function Aside({ d, onChanged }: { d: DiscussionView; onChanged: () => Promise<u
     setBusy('trash')
     try {
       await api.trash(d.id)
-      toast.success('Discussion moved to the Trash', { action: { label: 'Undo', onClick: () => void api.restore(d.id, p.ds).then(() => onChanged().then(() => navigate(p.to('discussions', d.id))), toastError) } })
+      undoable('Discussion moved to the Trash', { description: d.title || undefined, undone: 'Discussion restored', undo: async () => { await api.restore(d.id, p.ds); await onChanged(); navigate(p.to('discussions', d.id)) } }) // TES-787
       await onChanged()
       navigate(p.to('discussions'))
     } catch (e) { toastError(e) } finally { setBusy(null) }

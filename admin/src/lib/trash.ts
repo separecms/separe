@@ -2,7 +2,8 @@
 // TES-649: and the team's deleted things (comments, notes, discussions) with `kind` (src/content/team-trash.ts).
 import { toast } from 'sonner'
 import type { QueryClient } from '@tanstack/react-query'
-import { api, describeError, rememberOwnTransaction } from './api'
+import { api, rememberOwnTransaction } from './api'
+import { undoable } from './undo'
 import type { Doc } from './types'
 
 export interface TrashItem {
@@ -111,23 +112,16 @@ export const trashPreviewUrl = (pid: string, ds: string, id: string) => `/p/${pi
  */
 export function movedToTrash(o: { pid: string; ds: string; id: string; title?: string | null; qc?: QueryClient; onRestored?: () => void; what?: string }) {
   o.qc?.invalidateQueries({ queryKey: trashKey(o.pid, o.ds) })
-  toast.success('Moved to Trash', {
+  // TES-787: the one Undo (lib/undo.ts): the toast's button or ⌘Z.
+  undoable('Moved to Trash', {
     description: o.title || undefined,
-    duration: 8000,
-    action: {
-      label: 'Undo',
-      onClick: async () => {
-        try {
-          const r = await trashApi(o.pid, o.ds).restore(o.id)
-          const left = restoreWarning(r)
-          toast[left ? 'warning' : 'success'](r.restoredAs === 'draft' ? `${o.what ?? 'Document'} restored as a draft` : `${o.what ?? 'Document'} restored`, { description: left ?? (o.title || undefined), ...(left ? { duration: 12_000 } : {}) })
-          o.qc?.invalidateQueries({ queryKey: trashKey(o.pid, o.ds) })
-          o.onRestored?.()
-        } catch (e) {
-          const d = describeError(e)
-          toast.error(d.title, { description: d.description })
-        }
-      },
+    undone: false, // the restore says how it came back
+    undo: async () => {
+      const r = await trashApi(o.pid, o.ds).restore(o.id)
+      const left = restoreWarning(r)
+      toast[left ? 'warning' : 'success'](r.restoredAs === 'draft' ? `${o.what ?? 'Document'} restored as a draft` : `${o.what ?? 'Document'} restored`, { description: left ?? (o.title || undefined), ...(left ? { duration: 12_000 } : {}) })
+      o.qc?.invalidateQueries({ queryKey: trashKey(o.pid, o.ds) })
+      o.onRestored?.()
     },
   })
 }

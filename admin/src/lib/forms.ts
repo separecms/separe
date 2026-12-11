@@ -4,6 +4,8 @@ import { api, type ProjectApi } from './api'
 import type { Doc, SchemaDef, TypeDef } from './types'
 import { useOptionalProject } from './project'
 import { assetUrl, imageVariant } from './schema'
+import { optimistic } from './optimistic'
+import { groupByValue } from './instant-core'
 
 export interface FormStatus { value: string; title?: string | Record<string, string>; color?: string }
 /** The `form` block as the server reads it: the schema keys plus (0.17) the settings from the project (merged). */
@@ -156,14 +158,46 @@ export function useSubmission(papi: ProjectApi, pid: string, ds: string, type: s
   })
 }
 
-/** Apply a change to every cached list page and detail of a type (optimistic status changes). */
-export function patchCachedSubmissions(qc: QueryClient, pid: string, ds: string, type: string, ids: string[], patch: (d: Submission) => Submission) {
-  qc.setQueriesData({ queryKey: submissionsKey(pid, ds, type) }, (old: unknown) => {
-    if (!old || typeof old !== 'object') return old
-    if ('submissions' in old) return { ...old, submissions: (old as SubmissionPage).submissions.map((d) => (ids.includes(d._id) ? patch(d) : d)) }
-    if ('_id' in old && ids.includes((old as Submission)._id)) return patch(old as Submission)
-    return old
+/** The work-queue values one PATCH changes (TES-486). */
+export interface SubmissionPatch { status?: string; assignee?: string | null; followUp?: string | null }
+
+/** A cached list page or detail of a type with `patch` applied to the submissions `ids`. */
+function patchSubmissionsData(old: unknown, ids: string[], patch: SubmissionPatch): unknown {
+  if (!old || typeof old !== 'object') return old
+  const apply = (d: Submission): Submission => ({ ...d, _submission: { ...d._submission, ...patch } })
+  if ('submissions' in old) return { ...old, submissions: (old as SubmissionPage).submissions.map((d) => (ids.includes(d._id) ? apply(d) : d)) }
+  if ('_id' in old && ids.includes((old as Submission)._id)) return apply(old as Submission)
+  return old
+}
+
+/**
+ * TES-787: change the status, assignee or follow-up date of submissions. Every cached list page and detail shows it at
+ * once; a refusal puts them back and says why. With `done`, the toast offers Undo: each submission gets its own value
+ * back (`unset`: the status a submission without one shows).
+ */
+export async function updateSubmissions(qc: QueryClient, papi: ProjectApi, pid: string, ds: string, type: string, ids: string[], patch: SubmissionPatch, o: { failed: string; done?: string; unsetStatus?: string } = { failed: 'Could not update the submission' }) {
+  if (!ids.length) return
+  const key = submissionsKey(pid, ds, type)
+  const fields = Object.keys(patch) as (keyof SubmissionPatch)[]
+  // What each submission had, from the cache, for Undo.
+  const before = new Map<string, SubmissionPatch>()
+  for (const [, data] of qc.getQueriesData({ queryKey: key })) {
+    const list = data && typeof data === 'object' ? ('submissions' in data ? (data as SubmissionPage).submissions : '_id' in data ? [data as Submission] : []) : []
+    for (const d of list) {
+      if (!ids.includes(d._id) || before.has(d._id)) continue
+      const m = d._submission ?? {}
+      before.set(d._id, Object.fromEntries(fields.map((f) => [f, f === 'status' ? m.status ?? o.unsetStatus : m[f] ?? null])))
+    }
+  }
+  const plan = (ids: string[], patch: SubmissionPatch) => ({
+    patches: [{ key, update: (old: unknown) => patchSubmissionsData(old, ids, patch) }],
+    settle: [formsKey(pid, ds)],
+    write: () => api(`${papi.base}/forms/${ds}/${type}/submissions`, { method: 'PATCH', body: { ids, ...patch } }),
   })
+  const undo = o.done && before.size === ids.length ? async () => {
+    for (const g of groupByValue(ids, (id) => before.get(id)!)) await optimistic(qc, { ...plan(g.ids, g.value), failed: o.failed, rethrow: true })
+  } : undefined
+  await optimistic(qc, { ...plan(ids, patch), failed: o.failed, done: o.done, undo })
 }
 
 const privateUrlQuery = (base: string, ds: string, id: string | undefined, enabled: boolean) => ({

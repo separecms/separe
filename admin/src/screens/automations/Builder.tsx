@@ -10,6 +10,7 @@ import {
   PauseCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { undoable } from '@/lib/undo'
 import { useProject } from '@/lib/project'
 import { useDebounced, useMediaQuery, useShortcut } from '@/lib/hooks'
 import { ago } from '@/lib/time'
@@ -150,7 +151,7 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
     const before = draft
     setDraft((d) => removeStepFrom(d, sid, metas))
     if (selection.node === sid) closePanel()
-    toast.success(`Deleted “${s.title || sid}”`, { action: { label: 'Undo', onClick: () => setDraft(before) } })
+    undoable(`Deleted “${s.title || sid}”`, { undone: 'Step restored', undo: () => setDraft(before) }) // TES-787: the toast's Undo or ⌘Z
   }, [draft, metas, selection.node]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- test run (polled while active)

@@ -5,6 +5,7 @@ import { guardNavigator } from '@/lib/unsaved-guard'
 import { lazy, Suspense, useContext, useMemo, type ReactNode } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Toaster } from '@/components/ui/sonner'
+import { UndoShortcut } from '@/lib/undo'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ThemeProvider } from '@/components/app/theme'
 import { ConfirmHost } from '@/components/app/confirm'
@@ -213,6 +214,7 @@ export function App() {
               </Routes>
               </SeeAsFrame>
               <ConfirmHost />
+              <UndoShortcut />{/* TES-787: ⌘Z runs the Undo toast's inverse */}
               <MaintenanceOverlay />{/* TES-441: a server restore runs */}
             </AuthProvider>
             </GuardedNavigation>

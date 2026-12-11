@@ -8,7 +8,7 @@
 // (with the reason); the palette offers neither. The server checks every write again.
 import { useEffect, useRef } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { Bot, CalendarClock, Check, Copy, FileArchive, Globe, Hash, History, Layers2, LayoutTemplate, Link2, Lock, MessageSquare, PencilLine, RotateCcw, ScanSearch, Send, Share2, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
+import { ArrowUpRight, Bot, CalendarClock, Check, Copy, FileArchive, Globe, Hash, History, Layers2, LayoutTemplate, Link2, Lock, MessageSquare, PencilLine, RotateCcw, ScanSearch, Send, Share2, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
 import { create } from '@/components/app/store'
 import type { ShortcutId } from './shortcuts'
 
@@ -27,7 +27,8 @@ const defs = <T extends Record<string, ActionDef>>(d: T): { [K in keyof T]: Acti
 
 export const ACTIONS = defs({
   // The order is the palette's: the first ones show while nothing is typed.
-  // ---------------------------------------------------------------- one document (the editor)
+  // ---------------------------------------------------------------- one document (the editor, a peek)
+  'document.open': { label: 'Open', icon: ArrowUpRight, keywords: 'edit editor go', mcp: 'get_document' },
   'document.publish': { label: 'Publish', icon: Upload, shortcut: 'editor.publish', keywords: 'live release go', mcp: 'publish' },
   'document.schedule': { label: 'Schedule…', icon: CalendarClock, keywords: 'publish later date time', mcp: 'schedule_document' },
   'document.addToRelease': { label: 'Add to release…', icon: Layers2, keywords: 'release version bundle', mcp: 'add_to_release' },
