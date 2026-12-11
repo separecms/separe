@@ -7,6 +7,7 @@ import {
   type ActDim, type ActivityApi, type ActivityEvent, type ActivityScope,
 } from '@/lib/activity'
 import type { ApiQuery, DimFilter } from '@/lib/analytics-filters'
+import { drillDim } from '@/lib/list-view'
 
 export interface ActivitySource {
   /** Query-key scope: the project id, "org:<id>" or "instance". */
@@ -91,10 +92,7 @@ export function useActivityFilters() {
   }, { replace: true }), [setParams])
   const setDim = useCallback((dim: ActDim, v: DimFilter | null) => set({ [dim]: v?.in.length ? v.in.join(',') : null, [`not.${dim}`]: v?.not.length ? v.not.join(',') : null }), [set])
   /** Click-to-filter: narrow to one value (or exclude it with Alt). */
-  const drill = useCallback((dim: ActDim, value: string, exclude = false) => {
-    const cur = f.dims[dim] ?? { in: [], not: [] }
-    setDim(dim, exclude ? { in: cur.in.filter((x) => x !== value), not: [...new Set([...cur.not, value])] } : { in: [value], not: cur.not.filter((x) => x !== value) })
-  }, [f, setDim])
+  const drill = useCallback((dim: ActDim, value: string, exclude = false) => setDim(dim, drillDim(f.dims[dim], value, exclude)), [f, setDim])
   const clearAll = useCallback(() => set({ ...Object.fromEntries(ACT_DIMS.flatMap((d) => [[d.id, null], [`not.${d.id}`, null]])), q: null }), [set])
   return { f, query, params, set, setDim, drill, clearAll }
 }

@@ -2,10 +2,11 @@
 // dimension filters with exclusion (?result=password&not.country=DE: the server's one filter grammar, src/lib/filters.ts),
 // and a text search. Security › Sign-ins and Live traffic read their filters with it; Analytics and Activity keep their
 // own hooks (lib/analytics-filters.ts, screens/activity/source.tsx) for the parameters only they have (comparison,
-// Studio traffic, archives).
+// Studio traffic, archives). TES-779: the dimensions are read and written with lib/list-view.ts, like every list's.
 import { useCallback, useMemo } from 'react'
 import { useSearchParams } from 'react-router'
 import { browserTz, type ApiQuery, type DimFilter } from './analytics-filters'
+import { dimParams, drillDim, readDims } from './list-view'
 
 export interface UrlFilters<D extends string> {
   /** A preset, or null for a custom from/to. */
@@ -26,17 +27,11 @@ export interface UrlFilterSpec<D extends string> {
   viewParams?: ReadonlySet<string>
 }
 
-const split = (v: string | null) => (v ? v.split(',').map((x) => x.trim()).filter((x, i, a) => x !== '' && a.indexOf(x) === i) : [])
-
 export function readUrlFilters<D extends string>(params: URLSearchParams, spec: UrlFilterSpec<D>): UrlFilters<D> {
   const r = params.get('range')
   const from = params.get('from') || undefined, to = params.get('to') || undefined
   const range = spec.ranges.some((x) => x.id === r) ? r : from ? null : spec.defaultRange
-  const dims: UrlFilters<D>['dims'] = {}
-  for (const d of spec.dims) {
-    const inc = split(params.get(d)), exc = split(params.get(`not.${d}`))
-    if (inc.length || exc.length) dims[d] = { in: inc, not: exc }
-  }
+  const dims = readDims(params, spec.dims.map((id) => ({ id, exclude: true }))) as UrlFilters<D>['dims']
   return { range, from: range ? undefined : from, to: range ? undefined : to, tz: params.get('tz') || browserTz, dims, q: params.get('q') || undefined }
 }
 
@@ -44,10 +39,7 @@ export function readUrlFilters<D extends string>(params: URLSearchParams, spec: 
 export function urlFilterQuery<D extends string>(f: UrlFilters<D>): ApiQuery {
   const out: ApiQuery = f.range ? { range: f.range } : { from: f.from, to: f.to }
   out.tz = f.tz
-  for (const [d, v] of Object.entries(f.dims) as [D, DimFilter][]) {
-    if (v.in.length) out[d] = v.in.join(',')
-    if (v.not.length) out[`not.${d}`] = v.not.join(',')
-  }
+  Object.assign(out, dimParams(f.dims))
   if (f.q) out.q = f.q
   return out
 }
@@ -66,10 +58,7 @@ export function useUrlFilters<D extends string>(spec: UrlFilterSpec<D>) {
   }, { replace: true }), [setParams, spec])
   const setDim = useCallback((dim: D, v: DimFilter | null) => set({ [dim]: v?.in.length ? v.in.join(',') : null, [`not.${dim}`]: v?.not.length ? v.not.join(',') : null }), [set])
   /** Click to show only this value; Alt-click to leave it out. */
-  const drill = useCallback((dim: D, value: string, exclude = false) => {
-    const cur = f.dims[dim] ?? { in: [], not: [] }
-    setDim(dim, exclude ? { in: cur.in.filter((x) => x !== value), not: [...new Set([...cur.not, value])] } : { in: [value], not: cur.not.filter((x) => x !== value) })
-  }, [f, setDim])
+  const drill = useCallback((dim: D, value: string, exclude = false) => setDim(dim, drillDim(f.dims[dim], value, exclude)), [f, setDim])
   const clearAll = useCallback((extra: Record<string, string | null> = {}) => set({ ...Object.fromEntries(spec.dims.flatMap((d) => [[d, null], [`not.${d}`, null]])), q: null, ...extra }), [set, spec])
   return { f, query, params, set, setDim, drill, clearAll }
 }
