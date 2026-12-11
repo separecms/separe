@@ -17,6 +17,7 @@ import { ago, fullDate } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { LISTS_SOURCE_LABEL, type Counts, type DiffEntry, type FirewallApi, type ListsCheck, type ListsHistoryEntry, type ListsInfo, type ListSourcesInfo, type SharedInfo } from './api'
 import { EmptyState } from '@/components/app/common'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 const total = (c: Counts | undefined, k: 'added' | 'removed') => Object.values(c ?? {}).reduce((n, x) => n + x[k], 0)
 const changesText = (c: Counts | undefined) => {
@@ -98,7 +99,7 @@ export function ListsCard({ lists, shared, fw, canWrite, onChanged }: { lists: L
       <div className="space-y-2">
         <h3 className="text-sm font-medium">Sources</h3>
         {src.isLoading && <Skeleton className="h-28 rounded-lg" />}
-        {src.error && <p className="text-sm text-destructive" role="alert">Could not load the sources: {(src.error as Error).message} <Button variant="link" size="sm" className="h-auto p-0" onClick={() => src.refetch()}>Retry</Button></p>}
+        {src.error && <ErrorState size="compact" title="Could not load the sources" error={src.error} onRetry={() => src.refetch()} />}
         {src.data && (
           <ul className="space-y-2">
             {src.data.sources.map((s) => (

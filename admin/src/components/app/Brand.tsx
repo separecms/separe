@@ -6,11 +6,12 @@ import { BRAND } from '@/lib/brand'
 import { cn } from '@/lib/utils'
 import { MARK, WORDMARK } from './brand-geometry'
 
-export function Pictogram({ className, title }: { className?: string; title?: string }) {
+/** `muted` (TES-808): the mark in the muted ink instead of cobalt, for the quiet loading screen. */
+export function Pictogram({ className, title, muted }: { className?: string; title?: string; muted?: boolean }) {
   return (
     <svg viewBox="0 0 32 32" className={cn('size-6 shrink-0', className)} role={title ? 'img' : undefined} aria-hidden={title ? undefined : true} aria-label={title}>
-      <path d={MARK.band.d} fill="none" strokeWidth={MARK.band.width} strokeLinecap="round" className="stroke-mark" />
-      <circle cx={MARK.table.cx} cy={MARK.table.cy} r={MARK.table.r} className="fill-mark" />
+      <path d={MARK.band.d} fill="none" strokeWidth={MARK.band.width} strokeLinecap="round" className={muted ? 'stroke-muted-foreground' : 'stroke-mark'} />
+      <circle cx={MARK.table.cx} cy={MARK.table.cy} r={MARK.table.r} className={muted ? 'fill-muted-foreground' : 'fill-mark'} />
     </svg>
   )
 }

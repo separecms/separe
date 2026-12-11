@@ -6,9 +6,9 @@ import { Link } from 'react-router'
 import { useProject } from '@/lib/project'
 import { useAgentList, type AgentView } from '@/lib/ai-agents'
 import { Label } from '@/components/ui/label'
-import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 const NONE = '__none__'
 
@@ -32,9 +32,7 @@ export function AgentLinkField({ value, onChange, id, disabled }: { value: strin
       <Label htmlFor={id}>Acts as an AI agent</Label>
       {q.isLoading ? <Skeleton className="h-9 w-full" data-testid="token-agent-loading" aria-label="Loading the agents" />
         : q.error ? (
-          <p role="alert" className="flex flex-wrap items-center gap-x-2 text-sm text-destructive" data-testid="token-agent-error">
-            The agents could not be loaded.<Button type="button" variant="link" size="sm" className="h-auto p-0" onClick={() => q.refetch()}>Try again</Button>
-          </p>
+          <div data-testid="token-agent-error"><ErrorState size="compact" title="The agents could not be loaded" error={q.error} onRetry={() => q.refetch()} /></div>
         ) : !agents.length && !value ? (
           <p className="text-sm text-muted-foreground" data-testid="token-agent-empty">
             No custom agents yet. Create one in <Link to={p.to('settings', 'ai', 'agents')} className="font-medium text-foreground underline underline-offset-4">Settings › AI › Agents</Link> to link a token to it.

@@ -105,7 +105,7 @@ export function DocumentPicker({ types, value, onChange, label, lang, dataset, s
       </div>
       <CommandList className={inline ? 'max-h-56' : 'max-h-72'} data-testid="document-picker-list" aria-busy={searching || undefined}>
         {!defs.length ? <p className="p-3 text-sm text-muted-foreground">{types ? 'You cannot read documents of these types.' : 'No document type to pick from.'}</p>
-          : found.error ? <div className="p-2"><ErrorState error={found.error} onRetry={() => found.refetch()} /></div>
+          : found.error ? <div className="p-2"><ErrorState size="compact" error={found.error} onRetry={() => found.refetch()} /></div>
           : found.isLoading ? <div className="flex items-center gap-2 px-3 py-4 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />{q ? 'Searching…' : 'Loading…'}</div>
           : <>
             {showSpecial && (

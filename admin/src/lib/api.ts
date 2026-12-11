@@ -27,8 +27,11 @@ export class ApiError extends Error {
   code: string
   hint?: string
   details?: any
-  constructor(status: number, env: { code?: string; message?: string; hint?: string; details?: any } = {}) {
+  /** TES-808: the server's X-Request-Id for this answer (support details of the error screens). */
+  requestId?: string
+  constructor(status: number, env: { code?: string; message?: string; hint?: string; details?: any } = {}, requestId?: string) {
     super(env.message || `Request failed (${status})`)
+    this.requestId = requestId || undefined
     this.status = status
     this.code = env.code || 'error'
     this.hint = env.hint
@@ -72,7 +75,7 @@ export async function api<T = any>(path: string, opts: ApiOptions = {}): Promise
   let data: any = null
   if (text) { try { data = JSON.parse(text) } catch { data = { raw: text } } }
   if (!res.ok) {
-    const err = new ApiError(res.status, data?.error ?? { message: res.statusText })
+    const err = new ApiError(res.status, data?.error ?? { message: res.statusText }, res.headers.get('x-request-id') ?? undefined)
     if (res.status === 401 && (!path.startsWith('/v1/auth/') || path === '/v1/auth/session')) unauthorizedListeners.forEach((fn) => fn(err))
     if (res.status === 503 && err.code === 'maintenance') maintenanceListeners.forEach((fn) => fn(err))
     if (res.status === 403 && err.code === 'see_as_expired') seeAsEndedListeners.forEach((fn) => fn(err))

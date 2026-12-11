@@ -43,7 +43,7 @@ export function ClientSheet({ ip, account, onClose, onBlock, onSeeAll, firewallO
         </SheetHeader>
         <div className="space-y-5 p-4">
           {q.isLoading ? <div className="space-y-3">{[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-12" />)}</div>
-            : q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
+            : q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
             : c && <Detail c={c} firewallOn={firewallOn} />}
         </div>
       </SheetContent>

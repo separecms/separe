@@ -51,7 +51,7 @@ export function DatabaseViewInput({ value, onChange, id, readOnly }: WidgetProps
       <div className="space-y-1.5">
         <Label htmlFor={`${id}-view`}>View</Label>
         {!known ? <p className="text-sm text-muted-foreground">{current && viewQ.isLoading ? <><Loader2 className="mr-1.5 inline size-3.5 animate-spin" />Loading…</> : 'Choose a database first.'}</p>
-          : viewsQ.error ? <ErrorState error={viewsQ.error} onRetry={() => viewsQ.refetch()} />
+          : viewsQ.error ? <ErrorState size="compact" error={viewsQ.error} onRetry={() => viewsQ.refetch()} />
           : viewsQ.isLoading ? <p className="text-sm text-muted-foreground"><Loader2 className="mr-1.5 inline size-3.5 animate-spin" />Loading the views…</p>
           : (
             <Select value={shared.some((v) => v.id === current) ? current : ''} onValueChange={(v) => onChange({ ...value, _type: value?._type ?? 'databaseView', view: v })} disabled={readOnly}>

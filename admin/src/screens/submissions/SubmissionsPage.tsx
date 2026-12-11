@@ -488,7 +488,7 @@ function LinkedDocuments({ ids, field }: { ids: string[]; field: FieldDef }) {
     queryFn: () => p.papi.query<{ _id: string; _type: string; title: unknown }[]>(p.ds, `*[_id in $ids]{_id, _type, "title": ${titleSelectExpr(types)}}`,
       { ids: [...all, ...all.map((id) => `drafts.${id}`)], lang: p.defaultLocale }, 'raw', 'studio.submissions.references'),
   })
-  if (q.isError) return <p className="text-sm text-muted-foreground">Could not load the linked documents ({ids.join(', ')}).</p>
+  if (q.isError) return <ErrorState size="compact" title={`Could not load the linked documents (${ids.join(', ')})`} error={q.error} onRetry={() => q.refetch()} />
   const found = new Map((q.data ?? []).map((d) => [d._id, d]))
   return (
     <ul className="space-y-1.5">

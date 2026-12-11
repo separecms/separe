@@ -33,6 +33,7 @@ import { PluginTypesCard } from '@/components/plugins/PluginTypesCard'
 import { HealthCard, NetworkCard, PermissionsCard, PluginIconBox, ReadmeCard, WhatItAdds, AuthorLine, categoryLabel } from '@/components/plugins/PluginOverview'
 import type { ServerPlugin } from '@/components/plugins/types'
 import type { ModuleName } from '@/lib/types'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 /** The plugin's project settings pages (they show while it is on in the project). */
 const projectPages = (plugin: ServerPlugin) => (plugin.settings ?? []).filter((x) => x.scope === 'project')
@@ -229,7 +230,7 @@ function PluginPage({ plugin, studioError }: { plugin: ServerPlugin; studioError
         <Alert data-testid="plugin-instance-off"><AlertTriangle /><AlertTitle>Off for this server</AlertTitle>
           <AlertDescription>An instance admin turned it off in {me?.user.isInstanceAdmin ? <Link to={`/instance/plugins/${encodeURIComponent(plugin.name)}`} className="underline underline-offset-2">Server admin › Modules & plugins</Link> : 'Server admin › Modules & plugins'}, so no project can use it.</AlertDescription></Alert>
       )}
-      {studioError && plugin.enabled && <Alert variant="destructive"><AlertTriangle /><AlertTitle>The Studio part of this plugin failed to load</AlertTitle><AlertDescription className="font-mono text-xs break-all">{studioError}</AlertDescription></Alert>}
+      {studioError && plugin.enabled && <ErrorState size="compact" title="The Studio part of this plugin failed to load" description={<span className="font-mono text-xs break-all">{studioError}</span>} error={{ code: 'plugin_studio_load_failed', message: studioError }} />}
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="min-w-0 space-y-6">
           <SectionCard id="project-plugin-settings" title={<span className="flex items-center gap-2"><Settings2 className="size-4 text-muted-foreground" aria-hidden />Settings</span>}

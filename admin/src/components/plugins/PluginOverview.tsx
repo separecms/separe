@@ -14,6 +14,7 @@ import { ago } from '@/lib/time'
 import { listOf, PERMISSION_TEXT, STUDIO_SLOT_TEXT, type CatalogEntry, type PluginChangelog, type PluginChangelogEntry } from '@/lib/plugins'
 import { pluginIcon } from './PluginsProvider'
 import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 const DocMarkdown = lazy(() => import('@/screens/help/Markdown').then((m) => ({ default: m.DocMarkdown })))
 
@@ -286,9 +287,7 @@ export function HealthCard({ loadError, warnings, health }: { loadError?: { mess
       <div className="space-y-3" data-testid="plugin-health">
         {fine && <p className="text-sm text-muted-foreground">No problems reported.</p>}
         {loadError && (
-          <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
-            <p className="font-medium text-destructive">It failed to load</p><p className="break-words">{loadError.message}</p>{loadError.hint && <p className="text-muted-foreground">{loadError.hint}</p>}
-          </div>
+          <ErrorState size="compact" title="It failed to load" error={loadError} description={<><span className="block break-words">{loadError.message}</span>{loadError.hint && <span className="block">{loadError.hint}</span>}</>} />
         )}
         {warnings.length > 0 && (
           <ul className="space-y-1 text-sm text-amber-700 dark:text-amber-400" aria-label="Warnings">

@@ -140,7 +140,7 @@ export function AssetPickerDialog({ open, onOpenChange, kind, accept, onSelect, 
           </>}
         </div>
         <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
-          {list.error ? <ErrorState error={list.error} onRetry={() => list.refetch()} />
+          {list.error ? <ErrorState size="compact" error={list.error} onRetry={() => list.refetch()} />
             : list.isLoading ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">{Array.from({ length: 10 }, (_, i) => <Skeleton key={i} className="aspect-square rounded-xl" />)}</div>
             : assets.length === 0 ? <EmptyState icon={ImageIcon} title={filtered ? 'No matching files' : filters.folder ? 'Nothing in this folder' : 'Nothing here yet'}>{filtered ? 'Try another search or filter.' : filters.folder ? 'Pick another folder, or upload one here.' : 'Upload one to get started.'}</EmptyState>
             : (

@@ -15,6 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command'
 import { useProjectMembers } from '@/lib/queries'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 /** A member's display name; "You" for the person signed in. */
 export function useMemberName() {
@@ -54,7 +55,7 @@ export function AssigneePicker({ value, onChange, disabled, compact, label = 'As
           <CommandInput placeholder="Find a person…" />
           <CommandList className="max-h-72">
             {members.isLoading ? <div className="flex items-center gap-2 p-3 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Loading people…</div>
-              : members.error ? <p className="p-3 text-sm text-destructive" role="alert">Could not load the project's members.</p>
+              : members.error ? <ErrorState size="compact" framed={false} className="p-3" title="Could not load the project's members" error={members.error} onRetry={() => members.refetch()} />
               : <>
                 <CommandEmpty>Nobody matches.</CommandEmpty>
                 <CommandGroup>

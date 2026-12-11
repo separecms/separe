@@ -68,7 +68,7 @@ export function OrgProjectsWidget({ ctx: { overview: o } }: Props) {
         )}
         {(archivedCount > 0 || showArchived) && <ShowArchived checked={showArchived} onChange={setShowArchived} count={archivedCount} className="sm:ml-auto" />}
       </div>
-      {list.error ? <ErrorState error={list.error} onRetry={() => list.refetch()} />
+      {list.error ? <ErrorState size="compact" error={list.error} onRetry={() => list.refetch()} />
         : !projects ? <ProjectsSkeleton grid />
         : projects.length ? <ProjectList projects={projects} setup />
         : archivedCount > 0 && !showArchived ? <AllArchived onShow={() => setShowArchived(true)} />

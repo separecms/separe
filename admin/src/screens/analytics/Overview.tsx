@@ -162,6 +162,7 @@ export function OverviewTab({ go, alertsPath }: { go: Go; /** The project's aler
 
 /** The "Requests by source" panel without grouped statistics: why, and what still shows the traffic. */
 function NoGroupedData({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  if (error) return <ErrorState className="h-[240px] justify-center py-0" title="Requests by source could not be loaded" description="The totals above and the errors and latency charts still cover the period." error={error} onRetry={onRetry} />
   return (
     <EmptyState icon={BarChart3} variant="card" role="status" className="h-[240px] py-0" title={error ? 'Requests by source could not be loaded' : 'No requests grouped by source in this period'}
       action={!!error && <Button variant="outline" size="xs" onClick={onRetry}>Try again</Button>}>

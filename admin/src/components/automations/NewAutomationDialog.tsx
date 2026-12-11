@@ -67,7 +67,7 @@ export function NewAutomationDialog({ pid, open, onOpenChange, existing, onCreat
           </DialogHeader>
           <div className="space-y-1.5">
             <Label htmlFor={`${uid}-trigger`}>Trigger</Label>
-            {triggers.error ? <ErrorState error={triggers.error} onRetry={() => triggers.refetch()} /> : (
+            {triggers.error ? <ErrorState size="compact" error={triggers.error} onRetry={() => triggers.refetch()} /> : (
               <Select value={trigger} onValueChange={(v) => setTrigger(v as TriggerType)}>
                 <SelectTrigger id={`${uid}-trigger`} className="w-full" data-testid="new-automation-trigger"><SelectValue placeholder={triggers.isLoading ? 'Loading…' : 'Pick a trigger'} /></SelectTrigger>
                 <SelectContent>{(triggers.data ?? []).map((t) => <SelectItem key={t.type} value={t.type}>{t.title}</SelectItem>)}</SelectContent>

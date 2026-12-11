@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter, Navigate, Route, Routes, useLocation, UNSAFE_NavigationContext as NavigationContext } from 'react-router'
 import { guardNavigator } from '@/lib/unsaved-guard'
 import { lazy, Suspense, useContext, useMemo, type ReactNode } from 'react'
-import { Loader2 } from 'lucide-react'
+import { FullPageLoading, NotFoundScreen, RouteBoundary } from '@/components/app/StateScreen' // TES-808
 import { Toaster } from '@/components/ui/sonner'
 import { UndoShortcut } from '@/lib/undo'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -72,7 +72,7 @@ const ProjectAnalyticsPage = named(() => import('@/screens/analytics/AnalyticsPa
 const AdminPage = named(() => import('@/screens/instance/AdminPage'), 'AdminPage') // 0.17: users, health, analytics, firewall, email
 const OrgSettingsPage = named(() => import('@/screens/organizations/OrgSettingsPage'), 'OrgSettingsPage') // 0.18 (WS-O2)
 const HelpPage = lazy(() => import('@/screens/help/HelpPage').then((m) => ({ default: m.HelpPage })))
-const page = (el: ReactNode) => <Suspense fallback={<FullPageSpinner />}>{el}</Suspense>
+const page = (el: ReactNode) => <Suspense fallback={<FullPageLoading />}>{el}</Suspense>
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -105,7 +105,7 @@ function Landing() {
   const last = storage.get<string | null>('lastProject', null)
   const target = projects.find((p) => p.id === last) ?? (projects.length === 1 ? projects[0] : undefined)
   if (!target) return <Navigate to="/projects" replace />
-  if (needsDocumentLoad(target.id, target.settings)) { window.location.replace(`/admin/p/${target.id}`); return <FullPageSpinner /> }
+  if (needsDocumentLoad(target.id, target.settings)) { window.location.replace(`/admin/p/${target.id}`); return <FullPageLoading /> }
   return <Navigate to={`/p/${target.id}`} replace />
 }
 
@@ -115,9 +115,6 @@ function ProjectHome() {
   return <Navigate to={p.to('dashboard')} replace />
 }
 
-export function FullPageSpinner() {
-  return <div className="flex min-h-svh items-center justify-center text-muted-foreground"><Loader2 className="size-5 animate-spin" aria-label="Loading" /></div>
-}
 
 /**
  * TES-540: a signed-out visitor goes to the sign-in page, or to the setup wizard on a server without users, decided
@@ -131,7 +128,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
   const loc = useLocation()
   const from = loc.pathname + loc.search
   const state = useMemo(() => ({ from }), [from])
-  if (loading || (!me && statusLoading)) return <FullPageSpinner />
+  if (loading || (!me && statusLoading)) return <FullPageLoading />
   if (!me) return status?.needsSetup ? <Navigate to="/setup" replace /> : <Navigate to="/login" replace state={state} />
   return <>{children}</>
 }
@@ -145,6 +142,7 @@ export function App() {
             <GuardedNavigation>
             <AuthProvider>
               <SeeAsFrame>{/* TES-493: the bar of "See as another user" above every screen */}
+              <RouteBoundary>{/* TES-808: a crash in a screen shows a calm state, not a blank Studio */}
               <Routes>
                 <Route path="/login" element={page(<Login />)} />
                 <Route path="/sign-in/link" element={page(<MagicLinkPage />)} />
@@ -209,9 +207,11 @@ export function App() {
                   <Route path=":ds/query" element={page(<RequireTool id="query"><QueryPlaygroundPage /></RequireTool>)} />
                   <Route path=":ds/submissions/:type?/:id?" element={page(<RequireModule module="forms"><RequireTool id="submissions"><SubmissionsPage /></RequireTool></RequireModule>)} />{/* 0.54: the forms module */}
                   <Route path=":ds/help/*" element={page(<HelpPage inProject />)} />
+                  <Route path=":ds/*" element={<NotFoundScreen />} />{/* TES-808: no screen at this address */}
                 </Route>
-                <Route path="*" element={<Navigate to="/" replace />} />
+                <Route path="*" element={<RequireAuth><NotFoundScreen /></RequireAuth>} />
               </Routes>
+              </RouteBoundary>
               </SeeAsFrame>
               <ConfirmHost />
               <UndoShortcut />{/* TES-787: ⌘Z runs the Undo toast's inverse */}
