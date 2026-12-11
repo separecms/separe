@@ -333,6 +333,8 @@ URLs:
 - Pages: `/{path}`, nested by the page tree: `/about/careers/open-positions`.
 - Topics: `/topics/{slug}`, with an archive.
 - Authors: `/authors/{slug}`, with an archive (`/authors`).
+- The event (the field showcase): `/events/{slug}`, on the Demo site.
+- Policies: `/legal/{slug}`.
 - German: the same paths under `/de`, with each post's own German slug (`/de/blog/hallo-welt`). The contact page is `/de/kontakt`.
 
 More: [Multisite](../guides/multisite.md), [Localization](../guides/localization.md), [URLs and routing](../guides/urls-and-routing.md).

@@ -486,7 +486,7 @@ export const DEMO_FEEDS = { types: { post: { enabled: true, fullContent: true } 
     { name: 'id', path: '_id' }, { name: 'title', path: 'title' }, { name: 'url', path: '_url' }, { name: 'published', path: '_published' },
     { name: 'authors', path: '_authors' }, { name: 'categories', path: 'categories[]' }, { name: 'tags', path: 'tags[]' }, { name: 'image', path: 'mainImage' }, { name: 'excerpt', path: 'excerpt' },
   ] } } }
-export const DEMO_SITEMAP_OVERRIDE = { site: 'blog', sitemap: { types: [{ type: 'post', priority: 0.9, changefreq: 'daily' }, { type: 'topic', exclude: true }] } }
+export const DEMO_SITEMAP_OVERRIDE = { site: 'blog', sitemap: { types: [{ type: 'post', priority: 0.9, changefreq: 'daily' }, { type: 'topic', exclude: true }, { type: 'fieldShowcase', exclude: true }] } } // TES-790: the event page is on the main site only
 
 // WS-K: languages & URLs. A language added later (Settings › Languages & URLs) gets a /<lang> prefix.
 const DEMO_I18N = {
@@ -501,6 +501,10 @@ const DEMO_I18N = {
     page: { pattern: '/{path}', parentField: 'parent' },
     topic: { pattern: '/topics/{slug}', archive: true },
     author: { pattern: '/authors/{slug}', archive: true }, // TES-483: author pages (the profile and the author's posts)
+    // TES-790: the Next.js example's app routes for the event (the field showcase) and the policies, so Preview and
+    // Presentation open their pages and the sitemap lists them.
+    fieldShowcase: { pattern: '/events/{slug}' },
+    policy: { pattern: '/legal/{slug}' },
   },
   frontPage: 'home',
   // The Next.js example's contact page (an app route) is /de/kontakt in German.

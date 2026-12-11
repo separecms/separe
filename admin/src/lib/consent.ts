@@ -5,6 +5,7 @@
 //     still filters what is granted (`available`), exactly as the checkboxes did.
 //   - The answer: the body of POST /v1/oauth/requests/:id/approve, built the same way the screen always built it.
 //   - The summary of the collapsed "Where" row: the projects and datasets in one line.
+//   - TES-805: the preset last chosen for an app, preselected the next time it asks (never sent without Allow).
 
 export type PresetId = 'read' | 'drafts' | 'publish' | 'custom'
 
@@ -53,6 +54,33 @@ export function presetOf(checked: readonly string[], requested: readonly string[
 
 /** Custom is worth offering only when the client asked for more than reading. */
 export const offersCustom = (requested: readonly string[]) => requested.some((s) => s !== 'content:read')
+
+// ------------------------------------------------------------------------------------------------ the last choice
+
+/** How many apps keep their last preset (the oldest goes first). */
+export const REMEMBERED_PRESETS_MAX = 20
+
+const asMap = (stored: unknown) => new Map(stored && typeof stored === 'object' && !Array.isArray(stored)
+  ? Object.entries(stored as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string') : [])
+
+/**
+ * TES-805: the preset this app was given last time (stored by client id in this browser), when the request still offers
+ * it and the role can grant it. Only a preselection: the screen sends nothing until the person presses Allow, and
+ * choosing it gives exactly what clicking the preset gives.
+ */
+export function rememberedPreset(stored: unknown, clientId: string, requested: readonly string[], available: ReadonlySet<string>): ConsentPreset | null {
+  const id = asMap(stored).get(clientId)
+  const p = offeredPresets(requested).find((x) => x.id === id)
+  return p && presetUsable(p, available) ? p : null
+}
+
+/** The stored choices after Allow with `chosen` (Custom forgets the app's entry); the newest last, at most 20. */
+export function rememberPreset(stored: unknown, clientId: string, chosen: PresetId): Record<string, string> {
+  const map = asMap(stored)
+  map.delete(clientId)
+  if (chosen !== 'custom') map.set(clientId, chosen)
+  return Object.fromEntries([...map].slice(-REMEMBERED_PRESETS_MAX))
+}
 
 // ------------------------------------------------------------------------------------------------ the answer
 
