@@ -15,6 +15,8 @@ import { RUN_STATUS_LABEL, RUN_TRIGGER_LABEL, aiAgentKeys, aiRunsApi, fmtDuratio
 import { Badge } from '@/components/ui/badge'
 import { ListHeader, useListDensity, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header' // TES-779
 import { clearListView } from '@/lib/list-view'
+import { LIST_RANGES, useListPeriod } from '@/lib/list-period' // TES-798
+import { PeriodPicker } from '@/components/app/filter-bar'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/app/common'
 import { useTableState, type Column } from '@/components/app/data-table'
@@ -68,12 +70,13 @@ export function RunsView({ listPath }: { listPath: string }) {
   ] }) satisfies ListViewSpec, [agentValues, agentsOn])
   const v = useListUrlState(spec)
   const tree = params.get('tree') ?? undefined
-  const t = useTableState({ defaultSort: 'time', defaultPageSize: 50, resetOn: [v.query, tree] })
+  const period = useListPeriod() // TES-798: when the run started (Any time by default)
+  const t = useTableState({ defaultSort: 'time', defaultPageSize: 50, resetOn: [v.query, tree, period.query] })
   const one = (id: string) => v.dims[id]?.in[0]
-  const f = useMemo<RunQuery>(() => Object.fromEntries(Object.entries({ agent: one('agent'), status: one('state'), trigger: one('trigger'), kind: one('kind'), tree, q: v.q || undefined, sort: t.sort === 'time' ? undefined : t.sort, order: t.order === 'desc' ? undefined : t.order })
-    .filter(([, x]) => x)) as RunQuery, [v.dims, v.q, tree, t.sort, t.order]) // eslint-disable-line react-hooks/exhaustive-deps
-  const active = v.count + (tree ? 1 : 0)
-  const clearAll = () => setParams((cur) => { const n = clearListView(cur, spec); n.delete('tree'); return n }, { replace: true })
+  const f = useMemo<RunQuery>(() => Object.fromEntries(Object.entries({ agent: one('agent'), status: one('state'), trigger: one('trigger'), kind: one('kind'), tree, q: v.q || undefined, sort: t.sort === 'time' ? undefined : t.sort, order: t.order === 'desc' ? undefined : t.order, ...period.query })
+    .filter(([, x]) => x)) as RunQuery, [v.dims, v.q, tree, t.sort, t.order, period.query]) // eslint-disable-line react-hooks/exhaustive-deps
+  const active = v.count + (tree ? 1 : 0) + (period.active ? 1 : 0)
+  const clearAll = () => setParams((cur) => { const n = clearListView(cur, spec); for (const k of ['tree', 'range', 'from', 'to']) n.delete(k); return n }, { replace: true })
   const members = useMemberNames()
   const q = useQuery({
     queryKey: [...aiAgentKeys.runs(p.pid), f], queryFn: () => aiRunsApi(p.pid).list(f), placeholderData: (prev) => prev, retry: false,
@@ -121,6 +124,7 @@ export function RunsView({ listPath }: { listPath: string }) {
     <div className="space-y-4" data-testid="runs-view">
       {/* TES-779: the list header: search, Filter (agent, status, trigger, kind) with chips, Display (sort, density), the menu. */}
       <ListHeader id="runs" view={v} dims={spec.dims} density={density} search={{ placeholder: 'Search run id, task or error', label: 'Search runs' }}
+        leading={<PeriodPicker value={period.value} ranges={LIST_RANGES} anyTime onChange={period.set} />}
         sort={{ state: t, options: SORTS, defaultSort: 'time' }}
         refresh={{ onRefresh: () => { void q.refetch() }, fetching: q.isFetching }}
         count={rows ? `${rows.length.toLocaleString()} ${rows.length === 1 ? 'run' : 'runs'}` : undefined}

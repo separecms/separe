@@ -26,7 +26,7 @@ import { Fragment, useCallback, useMemo, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import type { LucideIcon } from 'lucide-react'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, Link2, Loader2, MoreHorizontal, RefreshCw, SlidersHorizontal, X } from 'lucide-react'
-import { activeFilterCount, clearListView, listViewQuery, readListView, viewLink, writeListView, type DimFilter, type ListDim, type ListViewSpec, type ListViewState } from '@/lib/list-view'
+import { activeFilterCount, clearListView, displayChanged, listViewQuery, readDisplay, readListView, viewLink, writeDisplay, writeListView, type DimFilter, type ListDim, type ListDisplaySpec, type ListDisplayState, type ListViewSpec, type ListViewState } from '@/lib/list-view'
 import { useStoredState } from '@/lib/hooks'
 import { useScreenActions, type ScreenAction } from '@/lib/actions'
 import { cn } from '@/lib/utils'
@@ -67,6 +67,26 @@ export function useListUrlState(spec: ListViewSpec) {
   return { q: state.q, dims: state.dims, state, query, count: activeFilterCount(state), params, setQ, setDim, clearAll } satisfies ListViewApi & Record<string, unknown>
 }
 export type ListUrlState = ReturnType<typeof useListUrlState>
+
+/**
+ * TES-797: Display's Group by and the properties a list shows, from and to the URL (`group`, `props`; lib/list-view.ts).
+ * `visible(id)` says whether a property (a column) shows; `columns(cols)` keeps the shown ones of a table's columns and
+ * the columns that are no property.
+ */
+export function useListDisplay(spec: ListDisplaySpec) {
+  const [params, setParams] = useSearchParams()
+  const state = useMemo(() => readDisplay(params, spec), [params, spec])
+  const set = useCallback((patch: Partial<ListDisplayState>) => setParams((cur) => writeDisplay(cur, patch, spec), { replace: true }), [setParams, spec])
+  const visible = useCallback((id: string) => !spec.properties?.some((p) => p.id === id) || state.shown.includes(id), [spec, state.shown])
+  return {
+    spec, group: state.group, shown: state.shown, changed: displayChanged(params, spec), visible,
+    setGroup: (group: string | null) => set({ group }),
+    setShown: (shown: string[]) => set({ shown }),
+    reset: () => set({ group: null, shown: (spec.properties ?? []).filter((p) => !p.hidden).map((p) => p.id) }),
+    columns: <C extends { id: string }>(cols: C[]) => cols.filter((c) => visible(c.id)),
+  }
+}
+export type ListDisplay = ReturnType<typeof useListDisplay>
 
 // ------------------------------------------------------------------------------------------------ display
 export type Density = 'comfortable' | 'compact'
@@ -112,6 +132,8 @@ export interface ListHeaderProps {
   density?: { value: Density; onChange: (d: Density) => void }
   /** The layouts in Display (grid, list). */
   layout?: { value: string; options: ListLayout[]; onChange: (id: string) => void }
+  /** TES-797: Group by and the shown properties in Display (useListDisplay). */
+  display?: ListDisplay
   /** Live updates in Display. */
   live?: { on: boolean; onChange: (on: boolean) => void; disabled?: boolean; hint?: string }
   /** Refresh in Display. */
@@ -149,6 +171,8 @@ export interface ListHeaderProps {
   linkDrop?: string[]
   /** F opens Filter and / focuses the search (the page's main list; default true). */
   shortcuts?: boolean
+  /** Copy link to this view (default true; false in a dialog, whose view is not the page's address). */
+  copyLink?: boolean
   /** A narrow pane: Filter and Display show their icons only. */
   compact?: boolean
   className?: string
@@ -158,7 +182,7 @@ export interface ListHeaderProps {
 export const copyViewLink = (drop: string[] = []) => copy(viewLink(window.location.href, drop), 'Link to this view copied')
 
 export function ListHeader(props: ListHeaderProps) {
-  const { id, view, dims, search, sort, density, layout, live, refresh, displayExtra, displayStart, displayChanged, onDisplayIntent, filter, leading, actions, count, countShort, menu, selection, chips, linkDrop, shortcuts = true, compact = false, className } = props
+  const { id, view, dims, search, sort, density, layout, display, live, refresh, displayExtra, displayStart, onDisplayIntent, filter, leading, actions, count, countShort, menu, selection, chips, linkDrop, shortcuts = true, copyLink = true, compact = false, className } = props
   const defs: FilterDimDef[] = useMemo(() => props.source?.dims ?? (dims ?? []).map((d) => ({ ...d, noExclude: !d.exclude })), [props.source, dims])
   const facets = props.facets
   const valueLabel = props.valueLabel
@@ -175,9 +199,9 @@ export function ListHeader(props: ListHeaderProps) {
   const filters = active.length + (view.q ? 1 : 0)
   const copyAction: ScreenAction = { id: 'list.copyLink', run: () => { void copyViewLink(linkDrop) }, testId: 'list-copy-link' }
   // The palette offers it too while the list is on screen.
-  useScreenActions(`list:${id}`, { kind: 'list', key: id, title: 'This list', actions: [copyAction] })
+  useScreenActions(`list:${id}`, { kind: 'list', key: id, title: 'This list', actions: copyLink ? [copyAction] : [] })
   const label = compact ? 'sr-only' : undefined
-  const hasDisplay = !!(sort || density || layout || live || refresh || displayExtra || displayStart)
+  const hasDisplay = !!(sort || density || layout || display || live || refresh || displayExtra || displayStart)
   return (
     <div role="group" aria-label="List controls" className={cn('space-y-2', className)} data-testid={`${id}-header`}>
       {selection && selection.count > 0 ? (
@@ -190,25 +214,26 @@ export function ListHeader(props: ListHeaderProps) {
             className={compact ? 'min-w-0 flex-1' : 'min-w-0 flex-1 basis-40 max-w-xs'} />}
           {filter}
           {!filter && defs.length > 0 && <AddFilter source={source} value={(d) => view.dims[d] ?? undefined} onApply={(d, v) => view.setDim(d, v)} count={active.length || undefined} shortcut={shortcuts} labelClassName={label} />}
-          {hasDisplay && <DisplayMenu sort={sort} density={density} layout={layout} live={live} refresh={refresh} extra={displayExtra} start={displayStart} startChanged={displayChanged} onIntent={onDisplayIntent} compact={compact} />}
+          {hasDisplay && <DisplayMenu sort={sort} density={density} layout={layout} display={display} live={live} refresh={refresh} extra={displayExtra} start={displayStart} startChanged={props.displayChanged} onIntent={onDisplayIntent} compact={compact} />}
           {actions}
           <div className={cn('flex items-center gap-1', !compact && 'ml-auto')}>
             {count !== undefined && count !== null && count !== false && (compact && countShort !== undefined && countShort !== null
               ? <span className="px-1 text-sm whitespace-nowrap text-muted-foreground tabular-nums" aria-live="polite" title={typeof count === 'string' ? count : undefined} data-testid="list-count"><span aria-hidden>{countShort}</span><span className="sr-only">{count}</span></span>
               : <span className={cn('px-1 text-sm whitespace-nowrap text-muted-foreground tabular-nums', compact && 'sr-only')} aria-live="polite" data-testid="list-count">{count}</span>)}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label="Copy link to this view" onClick={() => { void copyViewLink(linkDrop) }} data-testid="list-copy-link"><Link2 /></Button>
-              </TooltipTrigger>
-              <TooltipContent>Copy link to this view</TooltipContent>
-            </Tooltip>
+            {copyLink && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="icon-sm" aria-label="Copy link to this view" onClick={() => { void copyViewLink(linkDrop) }} data-testid="list-copy-link"><Link2 /></Button>
+                </TooltipTrigger>
+                <TooltipContent>Copy link to this view</TooltipContent>
+              </Tooltip>
+            )}
             {menu && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="More list actions" data-testid="list-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-60">
                   {menu}
-                  <DropdownMenuSeparator />
-                  <ActionItems actions={[copyAction]} />
+                  {copyLink && <><DropdownMenuSeparator /><ActionItems actions={[copyAction]} /></>}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
@@ -226,12 +251,14 @@ export function ListHeader(props: ListHeaderProps) {
   )
 }
 
+const NO_GROUP = '__none'
+
 /** Display: the sort (field and order), the density, the layout, live updates, Refresh and the screen's extra (Export). */
-function DisplayMenu({ sort, density, layout, live, refresh, extra, start, startChanged, onIntent, compact }: Pick<ListHeaderProps, 'sort' | 'density' | 'layout' | 'live' | 'refresh' | 'compact'> & { extra?: ReactNode; start?: ReactNode; startChanged?: boolean; onIntent?: () => void }) {
+function DisplayMenu({ sort, density, layout, display, live, refresh, extra, start, startChanged, onIntent, compact }: Pick<ListHeaderProps, 'sort' | 'density' | 'layout' | 'display' | 'live' | 'refresh' | 'compact'> & { extra?: ReactNode; start?: ReactNode; startChanged?: boolean; onIntent?: () => void }) {
   const s = sort?.state
   const current = sort && s ? sort.options.find((o) => o.id === (s.sort ?? sort.defaultSort)) ?? sort.options[0] : undefined
   const sorted = !!sort && !!s && ((s.sort ?? sort.defaultSort) !== sort.defaultSort || s.order !== (sort.defaultOrder ?? 'desc'))
-  const changed = sorted || !!startChanged
+  const changed = sorted || !!startChanged || !!display?.changed
   const orders = ORDER_LABEL[current?.kind ?? 'default']
   return (
     <Popover>
@@ -275,8 +302,29 @@ function DisplayMenu({ sort, density, layout, live, refresh, extra, start, start
             </ToggleGroup>
           </div>
         )}
+        {display && !!display.spec.groups?.length && (
+          <div className="space-y-1.5">
+            <Label htmlFor="list-display-group" className="text-xs font-medium text-muted-foreground">Group by</Label>
+            <Select value={display.group ?? NO_GROUP} onValueChange={(v) => display.setGroup(v === NO_GROUP ? null : v)}>
+              <SelectTrigger id="list-display-group" className="h-8 w-full" data-testid="list-display-group"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_GROUP}>No grouping</SelectItem>
+                {display.spec.groups.map((g) => <SelectItem key={g.id} value={g.id}>{g.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+        {display && !!display.spec.properties?.length && (
+          <div className="space-y-1.5">
+            <p id="list-display-props" className="text-xs font-medium text-muted-foreground">Properties</p>
+            <ToggleGroup type="multiple" variant="outline" size="sm" value={display.shown} onValueChange={display.setShown} aria-labelledby="list-display-props" className="flex w-full flex-wrap justify-start gap-1 *:rounded-md! *:border-l!" data-testid="list-display-props">
+              {display.spec.properties.map((p) => <ToggleGroupItem key={p.id} value={p.id} className="h-7 flex-none px-2 text-xs data-[state=on]:bg-primary/10 data-[state=on]:text-foreground" data-testid={`list-prop-${p.id}`}>{p.label}</ToggleGroupItem>)}
+            </ToggleGroup>
+          </div>
+        )}
         {sorted && sort && s && <Button type="button" size="sm" variant="ghost" className="w-full justify-start text-muted-foreground" onClick={() => s.setSort(undefined, sort.defaultOrder ?? 'desc')} data-testid="list-display-reset"><X />Reset the sort</Button>}
-        {(live || refresh || extra) && (sort || density || layout) && <Separator />}
+        {display?.changed && <Button type="button" size="sm" variant="ghost" className="w-full justify-start text-muted-foreground" onClick={display.reset} data-testid="list-display-reset-view"><X />Reset grouping and properties</Button>}
+        {(live || refresh || extra) && (sort || density || layout || display) && <Separator />}
         {live && (
           <div className="flex items-start justify-between gap-3 text-sm">
             <div className="space-y-0.5"><Label htmlFor="list-display-live" className="font-medium">Live</Label><p className="text-xs text-muted-foreground">{live.hint ?? 'New rows appear as they happen.'}</p></div>

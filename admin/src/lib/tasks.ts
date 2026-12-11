@@ -25,7 +25,7 @@ export interface TaskQuery { status?: 'open' | 'closed' | 'all'; kind?: TaskKind
   q?: string; type?: string[]; requestedBy?: string[]; olderThanDays?: number; sort?: 'time' | 'kind' | 'status' | 'title'; order?: 'asc' | 'desc' }
 // 0.121: the Studio's lists show each task's whole record (the approval preview, a proposal's view): full=1.
 export type Decision = 'approve' | 'reject' | 'cancel'
-interface DecideResult { id: string; ok: boolean; task?: Task; error?: { status?: number; code?: string; message: string; hint?: string; details?: unknown } }
+export interface DecideResult { id: string; ok: boolean; task?: Task; /** TES-796: a dry run's answer: what the decision would do. */ outcome?: string; error?: { status?: number; code?: string; message: string; hint?: string; details?: unknown } }
 
 const enc = encodeURIComponent
 export function tasksApi(pid: string) {
@@ -34,8 +34,9 @@ export function tasksApi(pid: string) {
     list: (q: TaskQuery = {}) => api<TaskList>(base, { query: { status: q.status, kind: q.kind?.join(','), dataset: q.dataset, documentId: q.documentId, mine: q.mine ? 1 : undefined, pageSize: q.limit, full: 1,
       q: q.q || undefined, type: q.type?.join(',') || undefined, requestedBy: q.requestedBy?.join(',') || undefined, olderThanDays: q.olderThanDays, sort: q.sort, order: q.order } }),
     get: (id: string) => api<{ task: Task }>(`${base}/${enc(id)}`).then((r) => r.task),
-    decideMany: (ids: string[], decision: Decision, extra: { comment?: string; input?: unknown } = {}) =>
-      api<{ results: DecideResult[] }>(`${base}/decide`, { method: 'POST', body: { ids, decision, ...extra } }),
+    /** TES-796: several tasks with one decision, each on its own; `dryRun` decides nothing and says what each would do. */
+    decideMany: (ids: string[], decision: Decision, extra: { comment?: string; input?: unknown; dryRun?: boolean } = {}) =>
+      api<{ results: DecideResult[]; ok: number; failed: number }>(`${base}/decide`, { method: 'POST', body: { ids, decision, ...extra } }),
     /** One task through the same route (TES-517: there is one decide route); a refused decision throws like a failed request. */
     decide: (id: string, decision: Decision, extra: { comment?: string; input?: unknown } = {}) =>
       api<{ results: DecideResult[] }>(`${base}/decide`, { method: 'POST', body: { ids: [id], decision, ...extra } }).then((r) => {

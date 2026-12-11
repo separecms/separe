@@ -2,8 +2,10 @@
 // agents (custom agents' held calls and proposals, components/tasks/AgentRunTasks). One frame (an intro, Waiting / All,
 // the loading, error and empty states, the list) and one card per request; each queue brings its API and its decisions.
 import type { ReactNode } from 'react'
-import { ChevronDown, type LucideIcon } from 'lucide-react'
+import { ChevronDown, SearchX, type LucideIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { TaskTabHeader, type useTaskTabView } from '@/components/tasks/TaskTabHeader'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { EmptyState, ErrorState } from '@/components/app/common'
@@ -26,25 +28,41 @@ export function ApprovalBadge({ status, cancelled }: { status: string; /** The l
 }
 
 /** `waiting` is the filter value of "Waiting" (`pending` or `open`). */
-export function ApprovalQueue<F extends string>({ intro, filter, waiting, onFilter, error, onRetry, loading, count, empty, testId, children }: {
+export function ApprovalQueue<F extends string>({ intro, filter, waiting, onFilter, error, onRetry, loading, count, empty, testId, header, children }: {
   intro: ReactNode; filter: F; waiting: F; onFilter: (f: F) => void
   error: unknown; onRetry: () => void; loading: boolean; count: number
   empty: { icon: LucideIcon; waiting: string; all: string; text: ReactNode; testId?: string }
-  testId?: string; children: ReactNode
+  testId?: string
+  /**
+   * TES-796: a Tasks tab shows the list header (components/tasks/TaskTabHeader): the search, Refresh, the count. `count`
+   * is then the rows after the search, and `total` the rows loaded.
+   */
+  header?: { id: string; view: ReturnType<typeof useTaskTabView>; noun: string; total: number; onRefresh: () => void; fetching: boolean; placeholder?: string }
+  children: ReactNode
 }) {
+  const show = (
+    <ToggleGroup type="single" size="sm" variant="outline" value={filter} onValueChange={(v) => v && onFilter(v as F)} aria-label="Show">
+      <ToggleGroupItem value={waiting} className="px-3 text-xs">Waiting</ToggleGroupItem>
+      <ToggleGroupItem value="all" className="px-3 text-xs">All</ToggleGroupItem>
+    </ToggleGroup>
+  )
+  const searched = !!header?.view.q && header.total > 0
   return (
     <div className="space-y-3" data-testid={testId}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">{intro}</p>
-        <ToggleGroup type="single" size="sm" variant="outline" value={filter} onValueChange={(v) => v && onFilter(v as F)} aria-label="Show">
-          <ToggleGroupItem value={waiting} className="px-3 text-xs">Waiting</ToggleGroupItem>
-          <ToggleGroupItem value="all" className="px-3 text-xs">All</ToggleGroupItem>
-        </ToggleGroup>
-      </div>
+      {header ? (
+        <TaskTabHeader id={header.id} view={header.view} intro={intro} show={show} noun={header.noun} placeholder={header.placeholder} count={loading ? undefined : count}
+          refresh={{ onRefresh: header.onRefresh, fetching: header.fetching }} />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">{intro}</p>
+          {show}
+        </div>
+      )}
       {error ? <ErrorState error={error} onRetry={onRetry} />
         : loading ? <div className="space-y-2" aria-busy="true">{[0, 1].map((i) => <Skeleton key={i} className="h-24 rounded-lg" />)}</div>
-        : !count ? (
-          <EmptyState icon={empty.icon} title={filter === waiting ? empty.waiting : empty.all} variant="card" data-testid={empty.testId}>{empty.text}</EmptyState>
+        : !count ? (searched
+          ? <EmptyState icon={SearchX} title="Nothing matches the search" action={<Button size="sm" variant="outline" onClick={() => header!.view.clearAll()}>Clear the search</Button>}>Try other words.</EmptyState>
+          : <EmptyState icon={empty.icon} title={filter === waiting ? empty.waiting : empty.all} variant="card" data-testid={empty.testId}>{empty.text}</EmptyState>
         ) : <ul className="space-y-2">{children}</ul>}
     </div>
   )

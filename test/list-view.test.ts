@@ -2,7 +2,7 @@
 // and filter dimensions with these helpers, so a reload or a shared link shows the same view.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { activeFilterCount, clearListView, dimParams, drillDim, listViewQuery, readDims, readListView, splitValues, viewLink, writeListView, type ListViewSpec } from '../admin/src/lib/list-view.ts'
+import { activeFilterCount, clearListView, dimParams, displayChanged, drillDim, groupRows, listViewQuery, readDims, readDisplay, readListView, splitValues, viewLink, writeDisplay, writeListView, type ListDisplaySpec, type ListViewSpec } from '../admin/src/lib/list-view.ts'
 
 const SPEC = {
   dims: [
@@ -92,4 +92,30 @@ test('the link to a view keeps the filters, search and sort, not the page or a d
   assert.equal(viewLink('https://cms.test/admin/p/x/trash?q=a&type=post&sort=title&order=asc&page=4'), 'https://cms.test/admin/p/x/trash?q=a&type=post&sort=title&order=asc')
   assert.equal(viewLink('https://cms.test/admin/media?kind=image&asset=img-1', ['asset']), 'https://cms.test/admin/media?kind=image')
   assert.equal(viewLink('https://cms.test/admin/tasks'), 'https://cms.test/admin/tasks')
+})
+
+// TES-797: Display's Group by and the shown properties, in the URL like the sort.
+const DISPLAY = {
+  groups: [{ id: 'status', label: 'Status' }, { id: 'form', label: 'Form' }],
+  properties: [{ id: 'status', label: 'Status' }, { id: 'assignee', label: 'Assignee' }, { id: 'page', label: 'Page', hidden: true }],
+} satisfies ListDisplaySpec
+
+test('display: the grouping and the shown properties read from and write to the URL; the default leaves no trace', () => {
+  assert.deepEqual(readDisplay(P(''), DISPLAY), { group: null, shown: ['status', 'assignee'] })
+  assert.deepEqual(readDisplay(P('group=form&props=page,status,nope'), DISPLAY), { group: 'form', shown: ['status', 'page'] }, 'the spec\'s order; unknown ids dropped')
+  assert.deepEqual(readDisplay(P('group=nope&props='), DISPLAY), { group: null, shown: [] }, 'an unknown grouping is none; an empty props shows none')
+  assert.equal(writeDisplay(P('q=a&page=3'), { group: 'status' }, DISPLAY).toString(), 'q=a&page=3&group=status', 'the page stays')
+  assert.equal(writeDisplay(P('group=status'), { group: null }, DISPLAY).toString(), '')
+  assert.equal(writeDisplay(P(''), { shown: ['assignee', 'page'] }, DISPLAY).toString(), 'props=assignee%2Cpage')
+  assert.equal(writeDisplay(P('props=page'), { shown: ['assignee', 'status'] }, DISPLAY).toString(), '', 'back to the default: no props')
+  assert.equal(displayChanged(P('sort=x'), DISPLAY), false)
+  assert.equal(displayChanged(P('props='), DISPLAY), true)
+  assert.equal(displayChanged(P('group=form'), DISPLAY), true)
+})
+
+test('display: rows group in the order each group first appears and keep their order inside it', () => {
+  const rows = [{ id: 1, s: 'b' }, { id: 2, s: 'a' }, { id: 3, s: 'b' }, { id: 4, s: 'c' }, { id: 5, s: 'a' }]
+  const g = groupRows(rows, (r) => r.s)
+  assert.deepEqual(g.groups.map((x) => [x.key, x.rows.map((r) => r.id)]), [['b', [1, 3]], ['a', [2, 5]], ['c', [4]]])
+  assert.deepEqual(g.rows.map((r) => r.id), [1, 3, 2, 5, 4])
 })

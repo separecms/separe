@@ -13,6 +13,7 @@ import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { ApprovalBadge, ApprovalCard, ApprovalQueue, CallArgs, HIDDEN_ARGS } from './ApprovalQueue'
+import { matchesSearch, useTaskTabView } from '@/components/tasks/TaskTabHeader'
 
 export function ApprovalRequests() {
   const p = useProject()
@@ -32,11 +33,14 @@ export function ApprovalRequests() {
       qc.invalidateQueries({ queryKey: ['docs', p.pid] })
     } catch (e) { toastError(e) } finally { setBusy(null) }
   }
+  const view = useTaskTabView() // TES-796: the tab's list header
+  const shown = (q.data?.approvals ?? []).filter((a) => matchesSearch(view.q, a.tool, a.credential.label, a.preview?.headline, a.preview?.title, a.summary))
   return (
     <ApprovalQueue intro="Agents whose policy says “Ask” queue these calls instead of running them." filter={filter} waiting="pending" onFilter={setFilter}
-      error={q.error} onRetry={() => q.refetch()} loading={q.isLoading} count={q.data?.approvals.length ?? 0}
+      error={q.error} onRetry={() => q.refetch()} loading={q.isLoading} count={shown.length}
+      header={{ id: 'tasks-requests', view, noun: 'request', total: q.data?.approvals.length ?? 0, onRefresh: () => { void q.refetch() }, fetching: q.isFetching, placeholder: 'Search tool, agent, what it does…' }}
       empty={{ icon: Hand, waiting: 'No requests waiting', all: 'No requests yet', text: 'When an agent calls a tool its policy marks as “Ask” (for example inviting members or publishing), the call waits here until a person approves or rejects it.' }}>
-      {q.data?.approvals.map((a) => <li key={a.id}><HeldCallCard a={a} busy={busy} onDecide={(v) => decide(a, v)} to={p.to} /></li>)}
+      {shown.map((a) => <li key={a.id}><HeldCallCard a={a} busy={busy} onDecide={(v) => decide(a, v)} to={p.to} /></li>)}
     </ApprovalQueue>
   )
 }

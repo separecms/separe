@@ -10,7 +10,7 @@ import { useQuery } from '@tanstack/react-query'
 import { RefreshCw, X } from 'lucide-react'
 import { KIND_LABEL } from '@/lib/ai'
 import { aiKeys, aiLogApi, featureLabel, FEATURES, STATUS_LABEL, type AiCallStatus, type AiQuery, type AiScope } from '@/lib/ai-governance'
-import { fmtMsRange, RANGES, utcToZoned, zonedToUtc } from '@/lib/analytics-filters'
+import { fmtMsRange, RANGES } from '@/lib/analytics-filters'
 import { useUrlFilters, type UrlFilters, type UrlFilterSpec } from '@/lib/url-filters'
 import { useProjects } from '@/lib/queries'
 import { AddFilter, FilterChip, PeriodPicker, SearchInput, TextChip, type DimSource, type FilterDimDef } from '@/components/app/filter-bar'
@@ -67,28 +67,8 @@ export function useAiFilters(scope: AiScope) {
 }
 export type AiFilters = ReturnType<typeof useAiFilters>
 
-const SPAN: Record<string, number> = { '24h': 86_400_000, '7d': 7 * 86_400_000, '30d': 30 * 86_400_000, '90d': 90 * 86_400_000, '1y': 365 * 86_400_000 }
-/**
- * The period as instants (epoch ms; to null = now), for the routes that take only from and to, and for the charts. `now`
- * is the current minute, so a query key built from it stays the same between renders.
- */
-export function periodBounds(f: Pick<UrlFilters<string>, 'range' | 'from' | 'to' | 'tz'>, now = Math.floor(Date.now() / 60_000) * 60_000): { from: number | null; to: number | null } {
-  if (!f.range) return { from: f.from ? Date.parse(f.from) : null, to: f.to ? Date.parse(f.to) : null }
-  if (SPAN[f.range]) return { from: now - SPAN[f.range], to: null }
-  const wall = utcToZoned(now, f.tz)
-  const today = zonedToUtc(`${wall.slice(0, 10)}T00:00`, f.tz)
-  const month = zonedToUtc(`${wall.slice(0, 7)}-01T00:00`, f.tz)
-  if (f.range === 'today') return { from: today, to: null }
-  if (f.range === 'yesterday') return { from: zonedToUtc(`${utcToZoned(today - 1, f.tz).slice(0, 10)}T00:00`, f.tz), to: today }
-  if (f.range === 'thisMonth') return { from: month, to: null }
-  if (f.range === 'lastMonth') return { from: zonedToUtc(`${utcToZoned(month - 1, f.tz).slice(0, 7)}-01T00:00`, f.tz), to: month }
-  return { from: null, to: null }
-}
-/** The period as ISO from/to (the conversations and the per-agent usage take only these). */
-export function periodQuery(f: Pick<UrlFilters<string>, 'range' | 'from' | 'to' | 'tz'>): { from?: string; to?: string } {
-  const b = periodBounds(f)
-  return { ...(b.from !== null ? { from: new Date(b.from).toISOString() } : {}), ...(b.to !== null ? { to: new Date(b.to).toISOString() } : {}) }
-}
+// The period as instants and as ISO from/to: shared with the lists (lib/list-period.ts, TES-798).
+export { periodBounds, periodQuery } from '@/lib/list-period'
 /** The period's words for comparisons: "the previous 30 days". */
 export function previousLabel(f: Pick<UrlFilters<string>, 'range'>): string {
   const p = AI_RANGES.find((r) => r.id === f.range)

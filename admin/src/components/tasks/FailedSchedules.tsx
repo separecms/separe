@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarClock, CalendarX2, Loader2, X } from 'lucide-react'
+import { CalendarClock, CalendarX2, Loader2, SearchX, X } from 'lucide-react'
+import { TaskTabHeader, matchesSearch, useTaskTabView } from './TaskTabHeader'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { tasksApi, taskKeys, type Task } from '@/lib/tasks'
@@ -35,24 +36,29 @@ export function FailedSchedules() {
     } catch (e) { toastError(e) } finally { setBusy(null) }
   }
   const calendarOn = p.moduleOn('calendar')
+  const view = useTaskTabView() // TES-796: the tab's list header
+  const shown = (q.data?.tasks ?? []).filter((t) => matchesSearch(view.q, t.title, t.summary, t.document?.title, t.requestedBy?.label))
   return (
     <div className="space-y-3" data-testid="failed-schedules">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">Scheduled publishes and unpublishes that could not run. Fix the document, then move the schedule or cancel it.</p>
-        <ToggleGroup type="single" size="sm" variant="outline" value={mine ? 'mine' : 'all'} onValueChange={(v) => v && setMine(v === 'mine')} aria-label="Show">
-          <ToggleGroupItem value="all" className="px-3 text-xs">All</ToggleGroupItem>
-          <ToggleGroupItem value="mine" className="px-3 text-xs">Scheduled by me</ToggleGroupItem>
-        </ToggleGroup>
-      </div>
+      <TaskTabHeader id="tasks-schedules" view={view} noun="failed schedule" count={q.isLoading ? undefined : shown.length} placeholder="Search document, error, who scheduled…"
+        refresh={{ onRefresh: () => { void q.refetch() }, fetching: q.isFetching }}
+        intro="Scheduled publishes and unpublishes that could not run. Fix the document, then move the schedule or cancel it."
+        show={(
+          <ToggleGroup type="single" size="sm" variant="outline" value={mine ? 'mine' : 'all'} onValueChange={(v) => v && setMine(v === 'mine')} aria-label="Show">
+            <ToggleGroupItem value="all" className="px-3 text-xs">All</ToggleGroupItem>
+            <ToggleGroupItem value="mine" className="px-3 text-xs">Scheduled by me</ToggleGroupItem>
+          </ToggleGroup>
+        )} />
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
         : q.isLoading ? <div className="space-y-2">{[0, 1].map((i) => <Skeleton key={i} className="h-20 rounded-lg" />)}</div>
-        : !q.data!.tasks.length ? (
+        : !shown.length && view.q ? <EmptyState icon={SearchX} title="Nothing matches the search" action={<Button size="sm" variant="outline" onClick={() => view.clearAll()}>Clear the search</Button>}>Try other words.</EmptyState>
+        : !shown.length ? (
           <EmptyState icon={CalendarClock} title="No failed schedules" variant="card">
             When a scheduled publish or unpublish cannot run, for example because the document no longer validates, it waits here for the person who scheduled it.
           </EmptyState>
         ) : (
           <ul className="space-y-2">
-            {q.data!.tasks.map((t) => { const peek = t.document?.type && t.document.dataset === p.ds ? { id: t.document.id, type: t.document.type, title: t.document.title, href: docPath(p.to, t.document.type, t.document.id) } : null; return (
+            {shown.map((t) => { const peek = t.document?.type && t.document.dataset === p.ds ? { id: t.document.id, type: t.document.type, title: t.document.title, href: docPath(p.to, t.document.type, t.document.id) } : null; return (
               <li key={t.id} className="rounded-lg border bg-card" {...(peek ? peekAttrs(peek) : {})}>{/* TES-788: Space or the eye peeks at the document */}
                 <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-start">
                   <div className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-muted"><CalendarX2 className="size-4" aria-hidden /></div>
