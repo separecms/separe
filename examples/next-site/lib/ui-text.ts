@@ -137,6 +137,33 @@ export const EN = {
   'search.page': 'Page {page} of {pages}',
   'search.pages': 'Result pages',
   'search.busy': 'Too many searches at once. Wait a moment and try again.',
+  // The legal column of the footer, the rest of the event page, the product panel and the survey page.
+  'footer.legal': 'Legal',
+  'event.why': 'Why attend',
+  'event.amenities': 'On site',
+  'event.amenity.wifi': 'Wi-Fi',
+  'event.amenity.catering': 'Catering',
+  'event.amenity.parking': 'Parking',
+  'event.amenity.recording': 'Talks recorded',
+  'event.seats': '{seats} seats',
+  'event.sponsors': 'Sponsors',
+  'event.organiser': 'Organised by {name}',
+  'event.contact': 'Contact',
+  'event.website': 'Event website',
+  'event.related': 'Read more',
+  'event.audience': 'For visitors from',
+  'product.title': 'Sizes and prices',
+  'product.variant': 'Variant',
+  'product.sku': 'SKU',
+  'product.price': 'Price',
+  'product.availability': 'Availability',
+  'product.InStock': 'In stock',
+  'product.OutOfStock': 'Sold out',
+  'product.PreOrder': 'Pre-order',
+  'product.rating': '{rating} out of {best}, from {count} ratings',
+  'survey.title': 'How did we do?',
+  'survey.lead': 'Tell us how your visit went: what worked, and what we should make easier.',
+  'blog.aiLabel': 'AI',
 }
 export type CopyKey = keyof typeof EN
 
@@ -186,6 +213,14 @@ export const DE: Partial<Record<CopyKey, string>> = {
   'search.label': 'Diese Website durchsuchen', 'search.submit': 'Suchen', 'search.results': '{count} Ergebnisse', 'search.none': 'Nichts passt zu „{q}“. Versuchen Sie ein anderes Wort.',
   'search.corrected': 'Ergebnisse für „{words}“', 'search.all': 'Alle', 'search.previous': 'Zurück', 'search.next': 'Weiter', 'search.page': 'Seite {page} von {pages}', 'search.pages': 'Ergebnisseiten',
   'search.busy': 'Zu viele Suchen auf einmal. Bitte warten Sie einen Moment.',
+  // TES-784
+  'footer.legal': 'Rechtliches', 'event.why': 'Warum teilnehmen', 'event.amenities': 'Vor Ort', 'event.amenity.wifi': 'WLAN', 'event.amenity.catering': 'Verpflegung',
+  'event.amenity.parking': 'Parkplätze', 'event.amenity.recording': 'Aufzeichnung der Vorträge', 'event.seats': '{seats} Plätze', 'event.sponsors': 'Sponsoren',
+  'event.organiser': 'Veranstaltet von {name}', 'event.contact': 'Kontakt', 'event.website': 'Website der Veranstaltung', 'event.related': 'Weiterlesen',
+  'event.audience': 'Für Gäste aus',
+  'product.title': 'Größen und Preise', 'product.variant': 'Variante', 'product.sku': 'Artikelnummer', 'product.price': 'Preis', 'product.availability': 'Verfügbarkeit',
+  'product.InStock': 'Auf Lager', 'product.OutOfStock': 'Ausverkauft', 'product.PreOrder': 'Vorbestellung', 'product.rating': '{rating} von {best}, aus {count} Bewertungen',
+  'survey.title': 'Wie war es?', 'survey.lead': 'Erzählen Sie uns von Ihrem Besuch: was gut lief und was wir einfacher machen sollten.', 'blog.aiLabel': 'KI',
 }
 
 /** Form field labels in German, by field name (the definitions in lib/forms.ts have the English ones). */

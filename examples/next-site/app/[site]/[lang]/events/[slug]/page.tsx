@@ -3,10 +3,14 @@
 // the page builder: a hero on the cover image, key facts, the speakers (with an author's portrait where a speaker is one),
 // the agenda as a timeline, a video field (<Video>) next to an embed, an audio field with chapters, a photo mosaic, a
 // quote, the venue on a map (point and polygon), a code field (<Code>), social posts (<SocialEmbed>), questions, a file
-// (the PDF programme) and the form, which sends this page's document as its `event` reference (a hidden input).
+// (the PDF programme), the relations (organiser, call to action, related posts and pages, topics) and the form, which
+// sends this page's document as its `event` reference (a hidden input). The title and description come from its own
+// SEO object (showcaseSeo); the hero button reads the document's call-to-action label when it has one.
+import Link from 'next/link'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { appSwitcher, languageOf, localePath } from '@/lib/i18n'
+import { stegaClean } from 'separe'
 import { cacheTag, fetchContent, fileUrl } from '@/lib/separe'
 import { EVENT } from '@/lib/queries'
 import { getCopy } from '@/lib/copy'
@@ -17,6 +21,8 @@ import { MapShape } from '@/components/MapShape'
 import { FormBlock } from '@/components/forms/FormBlock'
 import { Fill } from '@/components/sections/shared'
 import { Icon } from '@/components/brand/Icons'
+import { TopicPills } from '@/components/TopicPills'
+import type { CopyKey } from '@/lib/copy'
 
 type Params = { site: string; lang: string; slug: string }
 type Props = { params: Promise<Params> }
@@ -24,11 +30,11 @@ type Props = { params: Promise<Params> }
 // Rendered on the first request, then cached and regenerated like the CMS pages (cache tags, every five minutes).
 export const revalidate = 300
 
-const load = ({ lang, slug }: Params) => fetchContent({ query: EVENT, params: { lang, slug }, tags: [cacheTag('type:fieldShowcase'), cacheTag('type:author')], requestTag: 'events.event' })
+const load = ({ site, lang, slug }: Params) => fetchContent({ query: EVENT, params: { site, lang, slug }, tags: [cacheTag('type:fieldShowcase'), cacheTag('type:author')], requestTag: 'events.event' })
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const event = await load(await params)
-  return event ? { title: event.title, description: event.summary ?? undefined } : {}
+  return event ? { title: event.seo?.title ?? event.title, description: event.seo?.description ?? event.summary ?? undefined } : {}
 }
 
 export default async function EventPage({ params }: Props) {
@@ -44,6 +50,15 @@ export default async function EventPage({ params }: Props) {
   const programme = event.brochure && fileUrl(event.brochure)
   const price = event.ticket?.price ?? event.price
   const quote = event.quotes?.[0]
+  const regions = new Intl.DisplayNames([tag], { type: 'region' })
+  // Option values and country codes: stegaClean() first, since draft mode marks every string for the overlay.
+  const amenities = (event.features ?? []).map((f) => c(`event.amenity.${stegaClean(f)}` as CopyKey))
+  const audience = (event.audience ?? []).map((code) => { const cc = stegaClean(code); try { return regions.of(cc) ?? cc } catch { return cc } })
+  const sponsors = Array.isArray(event.sponsors) ? (event.sponsors as unknown[]).filter((x): x is string => typeof x === 'string') : []
+  // A post's title is a string, a page's is localized (separe::locale picks the language): both arrive as text.
+  const related = (event.related ?? []).flatMap((r) => (r?.href && typeof r.title === 'string' ? [{ _id: r._id, title: r.title, href: r.href }] : []))
+  const cta = typeof event.cta?.href === 'string' && typeof event.cta.label === 'string' ? { href: event.cta.href, label: event.cta.label } : null
+  const contact = event.email || event.website
   return (
     <>
       <SiteHeader site={p.site} lang={p.lang} switcher={appSwitcher(p.site, p.lang, `/events/${p.slug}`)} />
@@ -52,11 +67,11 @@ export default async function EventPage({ params }: Props) {
           <div className="hero__media"><Fill image={event.cover} width={2000} sizes="100vw" priority decorative /></div>
           <div className="hero__shade" />
           <div className="wrap">
-            <p className="eyebrow">{date}{event.venue?.address && ` · ${event.venue.address}`}</p>
+            <p className="eyebrow eyebrow--split"><span>{date}</span>{event.venue?.address && <span>{event.venue.address}</span>}</p>
             <h1 className="display">{event.title}</h1>
             {event.summary && <p className="lead">{event.summary}</p>}
             <div className="actions">
-              <a className="btn btn--primary btn--lg" href="#form-eventRegistration">{c('event.register', { title: event.title })}<Icon name="arrow" /></a>
+              <a className="btn btn--primary btn--lg" href="#form-eventRegistration">{event.ctaLabel ?? c('event.register', { title: event.title })}<Icon name="arrow" /></a>
               {programme && <a className="btn btn--ghost btn--lg" href={programme} download={event.brochure?.originalFilename ?? undefined}><Icon name="download" />{c('event.programme')}</a>}
             </div>
           </div>
@@ -64,12 +79,20 @@ export default async function EventPage({ params }: Props) {
 
         <section className="sec rails first" aria-label={c('event.facts')}>
           <div className="wrap">
-            <div className="prose"><Body value={event.body} /></div>
+            <div className="event-intro">
+              <div className="prose"><Body value={event.body} /></div>
+              {event.why?.map((w) => (
+                <div key={w._key} className="event-why"><h2 className="h3">{w.heading ?? c('event.why')}</h2>{w.text && <p>{w.text}</p>}</div>
+              ))}
+            </div>
             <dl className="facts">
               <div><dt>{c('event.date')}</dt><dd>{date}</dd></div>
               {(event.opensAt || time) && <div><dt>{c('event.doors')}</dt><dd>{event.opensAt ?? time}</dd></div>}
-              {event.details?.capacity != null && <div><dt>{c('event.capacity')}</dt><dd>{event.details.capacity}{event.details.room && ` · ${event.details.room}`}</dd></div>}
-              {price != null && <div><dt>{c('event.price')}</dt><dd>€{price}{event.ticket?.tier && ` · ${event.ticket.tier}`}</dd></div>}
+              {event.details?.capacity != null && <div><dt>{c('event.capacity')}</dt><dd>{event.details.capacity}{event.details.room && <span className="facts__sub">{event.details.room}</span>}</dd></div>}
+              {price != null && <div><dt>{c('event.price')}</dt><dd>€{price}{(event.ticket?.tier || event.ticket?.seats) && <span className="facts__sub">{[event.ticket?.tier, event.ticket?.seats && c('event.seats', { seats: event.ticket.seats })].filter(Boolean).join(', ')}</span>}</dd></div>}
+              {amenities.length > 0 && <div><dt>{c('event.amenities')}</dt><dd>{amenities.join(', ')}</dd></div>}
+              {audience.length > 0 && <div><dt>{c('event.audience')}</dt><dd>{audience.join(', ')}</dd></div>}
+              {sponsors.length > 0 && <div><dt>{c('event.sponsors')}</dt><dd>{sponsors.join(', ')}</dd></div>}
             </dl>
           </div>
         </section>
@@ -153,6 +176,30 @@ export default async function EventPage({ params }: Props) {
             <div className="wrap">
               <div className="sec-head"><h2 id="social" className="h2">{c('event.posts')}</h2></div>
               <div className="social-posts">{event.posts.map((post) => <Embed key={post._key} value={withoutNulls(post)} locale={tag} />)}</div>
+            </div>
+          </section>
+        )}
+
+        {(event.organiser || cta || related.length > 0 || contact || !!event.topics?.length) && (
+          <section className="sec rails sec--alt" aria-labelledby="more">
+            <div className="wrap event-more">
+              <div>
+                <h2 id="more" className="h2">{c('event.related')}</h2>
+                {event.organiser && <p className="event-more__by">{event.organiser.href
+                  ? <>{c('event.organiser', { name: '' })}<Link href={event.organiser.href}>{event.organiser.name}</Link></>
+                  : c('event.organiser', { name: event.organiser.name ?? '' })}</p>}
+                {cta && <Link className="link" href={cta.href}>{cta.label}<Icon name="arrow" /></Link>}
+                {contact && (
+                  <dl className="event-more__contact">
+                    {event.email && <div><dt className="label">{c('event.contact')}</dt><dd><a href={`mailto:${event.email}`}>{event.email}</a></dd></div>}
+                    {event.website && <div><dt className="label">{c('event.website')}</dt><dd><a href={event.website} rel="noopener noreferrer">{event.website.replace(/^https?:\/\//, '')}</a></dd></div>}
+                  </dl>
+                )}
+              </div>
+              <div>
+                {related.length > 0 && <ul className="related">{related.map((r) => <li key={r._id}><Link href={r.href}>{r.title}<Icon name="arrow" /></Link></li>)}</ul>}
+                <div className="event-more__topics"><TopicPills topics={event.topics} /></div>
+              </div>
             </div>
           </section>
         )}
