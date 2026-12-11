@@ -11,6 +11,7 @@ import { display, mediaRef, TITLE_FIELDS } from '@/lib/preview'
 import { typeIcon } from '@/lib/icons'
 import { ago, fullDate } from '@/lib/time'
 import { describeError } from '@/lib/api'
+import { humanize } from '@/lib/labels'
 import type { Doc, FieldDef, TypeDef } from '@/lib/types'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState, StatusBadge } from './common'
@@ -48,7 +49,7 @@ export function peekFields(t: TypeDef | undefined, doc: Doc, locale: string, ski
     if (seen.has(f.name) || f.hidden === true || f.name.startsWith('_') || !SHORT_TYPES.has(f.type)) continue
     seen.add(f.name)
     const value = shortValue(f, doc[f.name], locale)
-    if (value) out.push({ name: f.name, label: f.title ?? f.name, value })
+    if (value) out.push({ name: f.name, label: f.title ?? humanize(f.name), value })
   }
   return out
 }
