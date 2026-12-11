@@ -132,6 +132,11 @@ export interface ListHeaderProps {
   actions?: ReactNode
   /** How many rows match: "312 emails". */
   count?: ReactNode
+  /**
+   * TES-803: a narrow pane (`compact`) shows this instead, the number alone ("312"), with `count` as its tooltip and its
+   * screen reader text. Without it a compact header keeps the count for screen readers only.
+   */
+  countShort?: ReactNode
   /** The screen's own items of a ⋯ menu at the end of the row (shown only when given). */
   menu?: ReactNode
   /** Rows can be selected: a selection swaps the row for the bulk bar with these actions. */
@@ -153,7 +158,7 @@ export interface ListHeaderProps {
 export const copyViewLink = (drop: string[] = []) => copy(viewLink(window.location.href, drop), 'Link to this view copied')
 
 export function ListHeader(props: ListHeaderProps) {
-  const { id, view, dims, search, sort, density, layout, live, refresh, displayExtra, displayStart, displayChanged, onDisplayIntent, filter, leading, actions, count, menu, selection, chips, linkDrop, shortcuts = true, compact = false, className } = props
+  const { id, view, dims, search, sort, density, layout, live, refresh, displayExtra, displayStart, displayChanged, onDisplayIntent, filter, leading, actions, count, countShort, menu, selection, chips, linkDrop, shortcuts = true, compact = false, className } = props
   const defs: FilterDimDef[] = useMemo(() => props.source?.dims ?? (dims ?? []).map((d) => ({ ...d, noExclude: !d.exclude })), [props.source, dims])
   const facets = props.facets
   const valueLabel = props.valueLabel
@@ -188,7 +193,9 @@ export function ListHeader(props: ListHeaderProps) {
           {hasDisplay && <DisplayMenu sort={sort} density={density} layout={layout} live={live} refresh={refresh} extra={displayExtra} start={displayStart} startChanged={displayChanged} onIntent={onDisplayIntent} compact={compact} />}
           {actions}
           <div className={cn('flex items-center gap-1', !compact && 'ml-auto')}>
-            {count !== undefined && count !== null && count !== false && <span className={cn('px-1 text-sm whitespace-nowrap text-muted-foreground tabular-nums', compact && 'sr-only')} aria-live="polite" data-testid="list-count">{count}</span>}
+            {count !== undefined && count !== null && count !== false && (compact && countShort !== undefined && countShort !== null
+              ? <span className="px-1 text-sm whitespace-nowrap text-muted-foreground tabular-nums" aria-live="polite" title={typeof count === 'string' ? count : undefined} data-testid="list-count"><span aria-hidden>{countShort}</span><span className="sr-only">{count}</span></span>
+              : <span className={cn('px-1 text-sm whitespace-nowrap text-muted-foreground tabular-nums', compact && 'sr-only')} aria-live="polite" data-testid="list-count">{count}</span>)}
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button variant="ghost" size="icon-sm" aria-label="Copy link to this view" onClick={() => { void copyViewLink(linkDrop) }} data-testid="list-copy-link"><Link2 /></Button>

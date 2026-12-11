@@ -26,7 +26,7 @@ function useListLocales() {
   return siteLocales(p.locales, site)
 }
 
-export function ListFilter({ sort = '', sorts, onSort = () => {}, defaultSort = '', language, visibility, date, properties, shortcut = false, onClear }: {
+export function ListFilter({ sort = '', sorts, onSort = () => {}, defaultSort = '', language, visibility, date, properties, shortcut = false, onClear, compact = false }: {
   sort?: string
   /** The sorts of Sort by (none: the list sorts in its Display). */
   sorts?: { id: string; label: string }[]
@@ -45,6 +45,8 @@ export function ListFilter({ sort = '', sorts, onSort = () => {}, defaultSort = 
   shortcut?: boolean
   /** Clears every filter at once (a list that keeps them in the URL writes it once). */
   onClear?: () => void
+  /** TES-803: the icon alone at every width (the Calm pane's toolbar, which holds the count too). */
+  compact?: boolean
 }) {
   const [open, setOpen] = useState(false)
   useShortcut('list.filter', (e) => { e.preventDefault(); setOpen(true) }, shortcut)
@@ -57,9 +59,9 @@ export function ListFilter({ sort = '', sorts, onSort = () => {}, defaultSort = 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className={cn('relative h-8 shrink-0 gap-1.5 px-2.5 @max-[18rem]/doctools:w-8 @max-[18rem]/doctools:px-0', filters > 0 && 'border-primary/50 text-primary')} aria-label={name} aria-keyshortcuts={shortcut ? 'F' : undefined} title={shortcut ? `${name} (F)` : undefined} data-testid="doc-filter" data-filters={filters}>
-          <ListFilterIcon /><span className="@max-[18rem]/doctools:sr-only">Filter</span>
-          {filters > 0 && <span className="rounded-full bg-primary px-1.5 text-[10px] leading-4 font-medium text-primary-foreground tabular-nums @max-[18rem]/doctools:absolute @max-[18rem]/doctools:-top-1.5 @max-[18rem]/doctools:-right-1.5" aria-hidden>{filters}</span>}
+        <Button variant="outline" size="sm" className={cn('relative h-8 shrink-0 gap-1.5', compact ? 'w-8 px-0' : 'px-2.5 @max-[18rem]/doctools:w-8 @max-[18rem]/doctools:px-0', filters > 0 && 'border-primary/50 text-primary')} aria-label={name} aria-keyshortcuts={shortcut ? 'F' : undefined} title={shortcut ? `${name} (F)` : undefined} data-testid="doc-filter" data-filters={filters}>
+          <ListFilterIcon /><span className={compact ? 'sr-only' : '@max-[18rem]/doctools:sr-only'}>Filter</span>
+          {filters > 0 && <span className={cn('rounded-full bg-primary px-1.5 text-[10px] leading-4 font-medium text-primary-foreground tabular-nums', compact ? 'absolute -top-1.5 -right-1.5' : '@max-[18rem]/doctools:absolute @max-[18rem]/doctools:-top-1.5 @max-[18rem]/doctools:-right-1.5')} aria-hidden>{filters}</span>}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className={cn('max-h-[min(34rem,var(--radix-popover-content-available-height))] space-y-4 overflow-y-auto p-3', properties ? '@container w-[min(36rem,calc(100vw-1.5rem))]' : 'w-[min(18rem,calc(100vw-1.5rem))]')} data-testid="doc-filter-panel">

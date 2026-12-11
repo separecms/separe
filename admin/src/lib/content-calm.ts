@@ -4,7 +4,7 @@
 // `useCalm()` (components/app/theme.tsx); this file is pure (no imports), so test/content-calm.test.ts runs it under node.
 //
 //   deskPlan(…)           the desk: the content root's Recently edited, a type list wide until a document opens, the
-//                         structure folded into the breadcrumb
+//                         structure folded into the breadcrumb, the list's crumb that opens it wide (TES-803)
 //   readContentList(…)    the Content list's view in the URL: the search, the language, the visibility, the sort and
 //                         the view's own filters (with `view` and `date`, which both looks keep in the URL)
 //   editorPanels(…)       the editor header: what stays a button, what goes into the Document panels menu
@@ -33,11 +33,16 @@ export interface DeskPlan {
   wideList: boolean
   /** The structure panes left of the list fold into the breadcrumb: no pane, no strip, until a crumb opens one. */
   fold: boolean
+  /**
+   * TES-803: the list's own crumb in the editor's breadcrumb opens the list wide, and the list pane has no "Open full
+   * width" button (Classic keeps the button; the palette offers `list.openWide` while this is true).
+   */
+  wideCrumb: boolean
 }
 
 export function deskPlan(i: DeskPlanInput): DeskPlan {
-  if (!i.calm) return { recent: false, wideList: i.viewsList && !i.docOpen && i.wide && i.full === '1', fold: false }
-  return { recent: i.atRoot && i.wide, wideList: i.viewsList && !i.docOpen && i.wide, fold: i.wide && (i.docList || i.viewsList) }
+  if (!i.calm) return { recent: false, wideList: i.viewsList && !i.docOpen && i.wide && i.full === '1', fold: false, wideCrumb: false }
+  return { recent: i.atRoot && i.wide, wideList: i.viewsList && !i.docOpen && i.wide, fold: i.wide && (i.docList || i.viewsList), wideCrumb: i.wide && i.viewsList && i.docOpen }
 }
 
 // ------------------------------------------------------------------------------------------------ the list's URL (TES-794)

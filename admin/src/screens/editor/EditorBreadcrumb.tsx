@@ -6,8 +6,10 @@
 // follows the title.
 // TES-793 (the Calm look): a crumb whose structure pane is folded into the breadcrumb shows that pane instead of
 // leaving the editor (StructureCrumb; the desk's DeskStructureCtx says which crumbs fold). Classic has no folded panes.
+// TES-803: the crumb of the list beside the document opens that list wide, as the pane's "Open full width" does in Classic.
 import { Fragment, type ComponentType, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { Maximize2 } from 'lucide-react'
 import { Breadcrumb, BreadcrumbEllipsis, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -33,8 +35,21 @@ export function StructureCrumb({ title, href, icon: Icon, open, onToggle, classN
 
 function CrumbLink({ c, className }: { c: EditorCrumb; className?: string }) {
   const Icon = c.icon
-  const fold = useStructureCrumbs()?.crumb(c.href)
+  const structure = useStructureCrumbs()
+  const fold = structure?.crumb(c.href)
   if (fold) return <BreadcrumbItem className={cn('min-w-0', className)}><StructureCrumb title={c.title} href={c.href} icon={Icon} open={fold.open} onToggle={fold.toggle} /></BreadcrumbItem>
+  // TES-803: the crumb of the list beside the document opens the list wide (the expand icon shows on hover and focus).
+  const wide = structure?.wide(c.href)
+  if (wide) return (
+    <BreadcrumbItem className={cn('min-w-0', className)}>
+      <Tooltip><TooltipTrigger asChild>
+        <BreadcrumbLink asChild><Link to={wide} className="group/wide flex min-w-0 max-w-48 items-center gap-1 rounded-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none" data-testid="list-wide-crumb">
+          {Icon && <Icon className="size-3 shrink-0" />}<span className="truncate">{c.title}</span><span className="sr-only">, open full width</span>
+          <Maximize2 aria-hidden className="size-3 shrink-0 opacity-0 transition-opacity group-hover/wide:opacity-100 group-focus-visible/wide:opacity-100" />
+        </Link></BreadcrumbLink>
+      </TooltipTrigger><TooltipContent>Open {c.title} full width</TooltipContent></Tooltip>
+    </BreadcrumbItem>
+  )
   return (
     <BreadcrumbItem className={cn('min-w-0', className)}>
       <Tooltip><TooltipTrigger asChild>

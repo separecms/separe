@@ -11,7 +11,8 @@
 // pages home; opening a document returns the list to its pane next to the editor.
 // TES-793 (the Calm look; lib/content-calm.ts deskPlan decides, Classic is unchanged): the content root shows Recently
 // edited instead of an empty pane, a type list opens wide (the database view) until a document opens, and the structure
-// panes left of a list fold into the breadcrumb (no pane, no strip) until a crumb shows one.
+// panes left of a list fold into the breadcrumb (no pane, no strip) until a crumb shows one. TES-803: the list's own
+// crumb opens it wide again, in place of the pane's "Open full width" button.
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
@@ -147,6 +148,10 @@ export function Desk() {
   const plan = deskPlan({ calm, wide, atRoot, viewsList, docList, docOpen: !!openDocId, full: query.get('full') })
   const fullList = plan.wideList ? viewsType : undefined
   const withView = (to: string) => (calm ? keepListParams(to, query) : viewParam ? `${to}${to.includes('?') ? '&' : '?'}view=${encodeURIComponent(viewParam)}` : to)
+  // TES-803 (Calm): with a document open, the list's crumb opens the list wide (keeping its view, search, filters and
+  // sort); the pane has no "Open full width" button. ⌘K offers the same while the list is beside the editor.
+  const wideHref = plan.wideCrumb && docsPane ? withView(href(docsPane.path)) : null
+  useScreenActions('list-wide', wideHref && docsPane ? { kind: 'list', key: `wide:${docsPane.path}`, title: docsPane.title || 'This list', actions: [{ id: 'list.openWide', run: () => navigate(wideHref) }] } : null)
 
   const columns: Column[] = []
   panes.forEach((pane, i) => {
@@ -175,7 +180,7 @@ export function Desk() {
           // 0.37 (K1): an unfiltered list of a tree type is its page tree.
           ? <Suspense fallback={<PaneSkeleton rows={8} />}><PageTree key={pane.path} typeDef={types[0]} selected={rest[0]} pane={{ title: pane.title, icon: pane.icon, hrefFor: (id) => href(pane.path, id), listHref: href(pane.path), backHref: href(panes[i - 1]?.path ?? '') }} /></Suspense>
           : types.length
-          ? <DocumentList key={pane.path} typeDef={types[0]} selected={rest[0]} pane={{ title: pane.title, icon: pane.icon, spec: pane.list, types, hrefFor: (id) => href(pane.path, id), backHref: href(panes[i - 1]?.path ?? ''), expandHref: calm ? href(pane.path) : `${href(pane.path)}?full=1` }} />
+          ? <DocumentList key={pane.path} typeDef={types[0]} selected={rest[0]} pane={{ title: pane.title, icon: pane.icon, spec: pane.list, types, hrefFor: (id) => href(pane.path, id), backHref: href(panes[i - 1]?.path ?? ''), expandHref: calm ? undefined : `${href(pane.path)}?full=1` }} />
           : <EmptyState className="h-full" icon={FileStack} title="No document types to show">This list's types are not in the schema or not readable for you.</EmptyState>}</div>,
       })
     }
@@ -248,7 +253,7 @@ export function Desk() {
   }
   // TES-793: the structure panes left of the list fold into the breadcrumb.
   const fold = plan.fold ? new Set(columns.filter((c) => c.kind === 'list').map((c) => c.key)) : NO_FOLD
-  return <PaneColumns columns={columns} settled={!!data && !pending} fold={fold} />
+  return <PaneColumns columns={columns} settled={!!data && !pending} fold={fold} wideHref={wideHref} />
 }
 const NO_FOLD: ReadonlySet<string> = new Set()
 
@@ -262,7 +267,9 @@ const writeCollapsed = (keys: Set<string>) => { try { sessionStorage.setItem(SES
  * TES-415: the desktop desk. paneLayout.ts decides which panes are strips; this renders them, keeps a pane's content
  * mounted while it is a strip (its search and scroll survive), animates the widths and wires the collapse controls.
  */
-function PaneColumns({ columns, settled, fold }: { columns: Column[]; settled: boolean; fold: ReadonlySet<string> }) {
+function PaneColumns({ columns, settled, fold, wideHref }: { columns: Column[]; settled: boolean; fold: ReadonlySet<string>
+  /** TES-803: the wide list's link, for the crumb of the list beside the open document (Calm). */
+  wideHref: string | null }) {
   const ref = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   const [widths, setWidths] = usePaneWidths()
@@ -364,7 +371,8 @@ function PaneColumns({ columns, settled, fold }: { columns: Column[]; settled: b
       const open = !plan.folded.includes(c.key)
       return { open, toggle: () => (open ? setExpanded((x) => (x === c.key ? null : x)) : expand(c.key)) }
     },
-  }), [fixedKeys, foldedKey, fold]) // eslint-disable-line react-hooks/exhaustive-deps
+    wide: (href) => (wideHref && fixed.at(-1)?.kind === 'documents' && fixed.at(-1)?.href === href ? wideHref : null),
+  }), [fixedKeys, foldedKey, fold, wideHref]) // eslint-disable-line react-hooks/exhaustive-deps
   const flexNode = flex && <DeskStructureCtx.Provider value={structureCtx}><DeskEditorCtx.Provider value={editorCtx}>{flex.node}</DeskEditorCtx.Provider></DeskStructureCtx.Provider>
 
   if (single) {

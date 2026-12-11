@@ -9,24 +9,29 @@ import { planPanes, PANE_STRIP } from '../admin/src/screens/desk/paneLayout.ts'
 const desk = (x: Partial<DeskPlanInput>): DeskPlanInput => ({ calm: false, wide: true, atRoot: false, viewsList: false, docList: false, docOpen: false, full: null, ...x })
 
 test('Classic: the desk is as it was (full width only with ?full=1, no recent pane, nothing folded)', () => {
-  assert.deepEqual(deskPlan(desk({ atRoot: true })), { recent: false, wideList: false, fold: false })
-  assert.deepEqual(deskPlan(desk({ viewsList: true, docList: true })), { recent: false, wideList: false, fold: false })
+  assert.deepEqual(deskPlan(desk({ atRoot: true })), { recent: false, wideList: false, fold: false, wideCrumb: false })
+  assert.deepEqual(deskPlan(desk({ viewsList: true, docList: true })), { recent: false, wideList: false, fold: false, wideCrumb: false })
+  // TES-803: Classic keeps the pane's Open full width button; its crumb stays a plain link.
+  assert.equal(deskPlan(desk({ viewsList: true, docList: true, docOpen: true })).wideCrumb, false)
   assert.equal(deskPlan(desk({ viewsList: true, full: '1' })).wideList, true)
   assert.equal(deskPlan(desk({ viewsList: true, full: '1', docOpen: true })).wideList, false)
   assert.equal(deskPlan(desk({ viewsList: true, full: '1', wide: false })).wideList, false)
 })
 
 test('Calm: the root shows recent work, a type list opens wide until a document opens, the structure folds', () => {
-  assert.deepEqual(deskPlan(desk({ calm: true, atRoot: true })), { recent: true, wideList: false, fold: false })
-  assert.deepEqual(deskPlan(desk({ calm: true, viewsList: true, docList: true })), { recent: false, wideList: true, fold: true })
-  // A document opens: the list goes back to its pane beside the editor; the structure stays folded.
-  assert.deepEqual(deskPlan(desk({ calm: true, viewsList: true, docList: true, docOpen: true })), { recent: false, wideList: false, fold: true })
-  // A list of several types is a pane in both looks; its structure folds in Calm.
-  assert.deepEqual(deskPlan(desk({ calm: true, docList: true })), { recent: false, wideList: false, fold: true })
+  assert.deepEqual(deskPlan(desk({ calm: true, atRoot: true })), { recent: true, wideList: false, fold: false, wideCrumb: false })
+  assert.deepEqual(deskPlan(desk({ calm: true, viewsList: true, docList: true })), { recent: false, wideList: true, fold: true, wideCrumb: false })
+  // A document opens: the list goes back to its pane beside the editor; the structure stays folded, and (TES-803) the
+  // list's crumb opens it wide again in place of the pane's Open full width button.
+  assert.deepEqual(deskPlan(desk({ calm: true, viewsList: true, docList: true, docOpen: true })), { recent: false, wideList: false, fold: true, wideCrumb: true })
+  // A list of several types is a pane in both looks; its structure folds in Calm. It has no wide view, so no wide crumb.
+  assert.deepEqual(deskPlan(desk({ calm: true, docList: true })), { recent: false, wideList: false, fold: true, wideCrumb: false })
+  assert.equal(deskPlan(desk({ calm: true, docList: true, docOpen: true })).wideCrumb, false)
   // `full` means nothing in Calm.
   assert.equal(deskPlan(desk({ calm: true, viewsList: true, full: '0' })).wideList, true)
   // Phones keep one pane at a time.
-  assert.deepEqual(deskPlan(desk({ calm: true, wide: false, atRoot: true, viewsList: true })), { recent: false, wideList: false, fold: false })
+  assert.deepEqual(deskPlan(desk({ calm: true, wide: false, atRoot: true, viewsList: true })), { recent: false, wideList: false, fold: false, wideCrumb: false })
+  assert.equal(deskPlan(desk({ calm: true, wide: false, viewsList: true, docOpen: true })).wideCrumb, false)
 })
 
 test('folded panes take no room: no strip while the panes fit, a strip only for the list that does not', () => {

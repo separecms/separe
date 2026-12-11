@@ -14,7 +14,8 @@
 // the desk's list query (lib/doclist.ts).
 // TES-794 (the Calm look, lib/content-calm.ts): one toolbar in both widths (content-list.tsx: Search, Filter, Display,
 // the count, Copy link and ⋯), and the search, language, visibility, sort and the view's filters in the URL with the
-// view and the date. Classic keeps the toolbar and the state below as they were.
+// view and the date. Classic keeps the toolbar and the state below as they were. TES-803: in Calm the count sits in
+// the toolbar (not beside the title), and the header has no "Open full width" (the list's crumb opens it wide).
 import { NewButton } from '@/components/templates/NewButton' // TES-482 (N1): New ▾ with templates
 import { templatesFor } from '@/lib/templates'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -255,7 +256,8 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
     <ViewSettings draft={s.draft} fields={s.fields} images={s.images} unavailable={s.unavailable} choices={s} recordFields={s.recordFields} shown={b.shownIds.filter((c) => !(kind === 'board' && c === s.draft?.groupBy))}
       onLayout={s.setLayout} onChange={s.change} onColumns={(columns) => s.change({ columns })} />
   ) : null
-  const expandHref = viewsMode && desktop && pane?.expandHref ? (calm ? keepListParams(pane.expandHref, searchParams) : `${pane.expandHref}${(() => { const q = new URLSearchParams(); if (viewParam) q.set('view', viewParam); const x = q.toString(); return x ? `&${x}` : '' })()}`) : undefined
+  // Classic only: in Calm the list's crumb in the editor's breadcrumb opens it wide (TES-803, Desk.tsx).
+  const expandHref = viewsMode && desktop && pane?.expandHref ? `${pane.expandHref}${(() => { const q = new URLSearchParams(); if (viewParam) q.set('view', viewParam); const x = q.toString(); return x ? `&${x}` : '' })()}` : undefined
 
   // The list's ⋯ (Classic: next to Filter; Calm: the list header's, with Copy link to this view).
   const listMenu = (
@@ -273,7 +275,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
   )
   // TES-794: the Calm Filter button: without the sort (it is in Display), the filters in the URL, cleared in one write.
   const filterButton = (
-    <ListFilter shortcut onClear={url.clearFilters}
+    <ListFilter shortcut onClear={url.clearFilters} compact
       language={i18n ? { value: langFilter, onChange: setLangFilter } : undefined}
       visibility={perDocument ? { value: visFilter, onChange: setVisFilter } : undefined}
       date={datable ? { value: dateFilter, options: dateOptions, onChange: setDateFilter } : undefined}
@@ -286,7 +288,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
         <Button variant="ghost" size="icon-sm" asChild className="lg:hidden" aria-label="Back"><Link to={pane?.backHref ?? p.to('content')}><ArrowLeft /></Link></Button>
         <Icon className="size-4 shrink-0 text-muted-foreground" />
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <h2 className="min-w-0 truncate text-sm font-semibold">{listTitle}{total !== undefined && !isPerSite(typeDef) && <span className="ml-2 font-normal text-muted-foreground tabular-nums" data-testid="doc-count">{total.toLocaleString()}</span>}</h2>
+          <h2 className="min-w-0 truncate text-sm font-semibold">{listTitle}{!calm && total !== undefined && !isPerSite(typeDef) && <span className="ml-2 font-normal text-muted-foreground tabular-nums" data-testid="doc-count">{total.toLocaleString()}</span>}</h2>
           {isPrivate(typeDef) && <PrivateIcon />}
           <TypeLockIcon type={typeDef.name} />
           <TemporaryUnlockLabel type={typeDef.name} className="hidden truncate sm:inline" />
@@ -322,7 +324,8 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
         <ContentListToolbar compact search={{ value: url.q, onChange: (q) => url.write({ q }) }} filter={filterButton} menu={listMenu} clearAll={url.clearFilters}
           sort={{ value: viewsMode ? viewSort : fixedSort, sorts: sortChoices, own: viewsMode ? viewDefaultSort : fixedOwn, onChange: onSort }}
           view={viewsMode && !s.viewsQ.error && s.draft ? { s, shown: b.shownIds.filter((c) => !(kind === 'board' && c === s.draft?.groupBy)) } : null}
-          count={total !== undefined && !isPerSite(typeDef) ? `${total.toLocaleString()} document${total === 1 ? '' : 's'}` : undefined} />
+          count={total !== undefined && !isPerSite(typeDef) ? `${total.toLocaleString()} document${total === 1 ? '' : 's'}` : undefined}
+          countShort={total !== undefined && !isPerSite(typeDef) ? total.toLocaleString() : undefined} />
       ) : (
       /* TES-517 (A9): search, one Filter button (sort, language, visibility, date, the view's properties) and the list's menu: one row at every pane width (in a narrow pane Filter is its icon, so the search box keeps its room; TES-350). */
       <div className="@container/doctools flex shrink-0 items-center gap-2 border-b p-2">

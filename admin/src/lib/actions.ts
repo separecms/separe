@@ -8,7 +8,7 @@
 // (with the reason); the palette offers neither. The server checks every write again.
 import { useEffect, useRef } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { ArrowUpRight, Bot, CalendarClock, Check, Copy, FileArchive, Globe, Hash, History, Layers2, LayoutTemplate, Link2, Lock, MessageSquare, PencilLine, Pin, RotateCcw, ScanSearch, Send, Share2, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
+import { ArrowUpRight, Bot, CalendarClock, Check, Copy, FileArchive, Globe, Hash, History, Layers2, LayoutTemplate, Link2, Lock, Maximize2, MessageSquare, PencilLine, Pin, RotateCcw, ScanSearch, Send, Share2, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
 import { create } from '@/components/app/store'
 import type { ShortcutId } from './shortcuts'
 
@@ -67,6 +67,7 @@ export const ACTIONS = defs({
   'selection.trash': { label: 'Move to Trash…', icon: Trash2, destructive: true, keywords: 'bulk delete remove', mcp: 'run_bulk_action' },
   // ---------------------------------------------------------------- the list on screen (TES-779: the list header's menu)
   'list.copyLink': { label: 'Copy link to this view', icon: Link2, keywords: 'url address share filters search sort view' },
+  'list.openWide': { label: 'Open the list full width', icon: Maximize2, keywords: 'expand wide database view table columns full width close editor' }, // TES-803 (the Calm look)
 })
 
 export type ActionId = keyof typeof ACTIONS

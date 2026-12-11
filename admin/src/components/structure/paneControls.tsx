@@ -22,9 +22,14 @@ export const DeskEditorCtx = createContext<DeskEditorControl | null>(null)
 
 /**
  * TES-793 (the Calm look): the structure panes left of a type list fold into the breadcrumb. A crumb whose pane is
- * folded shows it on demand, and hides it again; `null` for a crumb with no folded pane (it stays a link).
+ * folded shows it on demand, and hides it again; `null` for a crumb with no folded pane (it stays a link). TES-803: the
+ * list's own crumb opens the list wide (the pane's "Open full width" button in Classic).
  */
-export interface DeskStructureControl { crumb: (href: string) => { open: boolean; toggle: () => void } | null }
+export interface DeskStructureControl {
+  crumb: (href: string) => { open: boolean; toggle: () => void } | null
+  /** TES-803: the link that opens the list of this crumb wide (the list beside the open document), else null. */
+  wide: (href: string) => string | null
+}
 export const DeskStructureCtx = createContext<DeskStructureControl | null>(null)
 export const useStructureCrumbs = () => useContext(DeskStructureCtx)
 
