@@ -2,8 +2,8 @@
 // consent screen (screens/oauth/Consent.tsx) and in the personal agent token dialog (Account › Connections):
 //   - ReachChooser: "All my projects" (every organization, now and later), or chosen organizations, each with all of its
 //     projects or a plain checklist of them, grouped by organization with the person's role there;
-//   - PermissionList: each permission in words first, its scope code in mono, and a word for the ones that change what
-//     is live or how the project runs (never colour alone);
+//   - PermissionList: each permission in words first, its scope code in mono, and a quiet word for the ones that change
+//     what is live or how the project runs (never colour alone; TES-804: muted text, the icon in the warning colour);
 //   - ChoiceOption: one row of a bordered radio group (the reach, the token's permissions, the datasets).
 // The reach (Reach, its helpers, what is valid) is what both send to the server: `organizations` ('*' or a list).
 import type { ReactNode } from 'react'
@@ -207,7 +207,7 @@ export function PermissionList({ perms, checked, onToggle, available, idPrefix, 
                   <code className="font-mono text-muted-foreground">{perm}</code>
                   {fixed && <span className="text-muted-foreground">Always included</span>}
                   {!has && <span className="text-muted-foreground">Not available with your role</span>}
-                  {has && p?.risk && <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-400"><TriangleAlert className="size-3.5 shrink-0" aria-hidden />{p.risk}</span>}
+                  {has && p?.risk && <span className="inline-flex items-center gap-1 text-muted-foreground"><TriangleAlert className="size-3.5 shrink-0 text-warning" aria-hidden />{p.risk}</span>}
                 </span>
               </span>
             </label>

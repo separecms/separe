@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Add Separe to an existing website
@@ -362,7 +362,7 @@ npx separe skills install                  # the client skills into .claude/skil
 npx separe login --mcp --skills
 ```
 
-Over MCP, the agent reads the schema and writes drafts with your permissions. Publishing, schema changes and admin are yours to tick on the consent screen ([Connect an agent](connect-an-agent.md#3-choose-what-the-agent-may-do)). To let the agent run the whole setup, point it at the [Quickstart for AI coding agents](ai-coding-agents.md).
+Over MCP, the agent reads the schema and writes drafts with your permissions. Publishing, schema changes and admin are yours to choose on the consent screen ([Connect an agent](connect-an-agent.md#3-choose-what-the-agent-may-do)). To let the agent run the whole setup, point it at the [Quickstart for AI coding agents](ai-coding-agents.md).
 
 ## 8. Checklist before going live
 

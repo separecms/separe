@@ -50,6 +50,10 @@ test('setup wizard: token, account, site address; the checklist on the dashboard
   await expect(page.getByRole('heading', { name: 'Setup token', level: 1 })).toBeVisible({ timeout: 30_000 })
   await expect(page).toHaveURL(/\/admin\/setup$/)
   await expect(page.getByText('Step 1 of 3')).toBeVisible()
+  // TES-804: the wizard sits in the sign-in family's frame (the lockup in the top bar), its step in one card.
+  await expect(page.locator('[data-auth-frame] header').getByRole('img', { name: 'Separe' })).toBeVisible()
+  await expect(page.getByTestId('wizard-step-token')).toHaveAttribute('data-auth-card')
+  await expect(page.getByLabel('Setup token')).toBeFocused()
   // TES-758: the hint says where this server's token is. The test servers set SEPARE_SETUP_TOKEN in the environment
   // (no .env file, no container): the variable is named, a file and Docker are not.
   const hint = page.getByTestId('setup-token-hint')

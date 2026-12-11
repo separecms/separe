@@ -3,29 +3,36 @@
 // 0.11: datasets are chosen per project (the agent token dialog's pattern), also for "All my projects".
 // TES-446: one connection spans organizations: all my projects (every organization, now and later), or chosen
 // organizations with all or some of their projects. Read and drafts are preselected; publishing and admin are ticked.
-// TES-755: one calm card: who asks, a compact notice about the app, then three labelled groups (projects, permissions,
-// datasets) with one border each, and the two answers. TES-758: the projects and permissions are the shared choosers of
-// components/agent/AccessChooser.tsx, which the agent token dialog (Account › Connections) uses too.
+// TES-758: the projects and permissions are the shared choosers of components/agent/AccessChooser.tsx, which the agent
+// token dialog (Account › Connections) uses too.
+// TES-804: one card in two columns on a desktop, in the sign-in family's frame (components/app/AuthFrame.tsx):
+//   - left, who asks: the app, the account it acts as, verified or not (information, not an alarm), where it returns to;
+//   - right, what it may do: plain-language presets (lib/consent.ts) with Custom for the scope checkboxes, then "Where"
+//     (projects, organizations, datasets) as a one-line summary that opens with Change;
+//   - the answer (Deny, Allow access and the line about disconnecting) sticks to the bottom of the window, so it is in
+//     view without scrolling at 1280 × 800 and stays in view while Custom or Where is open.
+// What Allow and Deny send is unchanged (lib/consent.ts approveBody and datasetChoice; test/consent-presets.test.ts).
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Bot, Check, CornerDownLeft, ExternalLink, Loader2, ShieldCheck, Terminal, TriangleAlert } from 'lucide-react'
-import { oauthApi } from '@/lib/agent'
+import { Check, CornerDownLeft, ExternalLink, Globe, Loader2, ShieldAlert, ShieldCheck, Terminal, TriangleAlert } from 'lucide-react'
+import { oauthApi, type ConsentInfo } from '@/lib/agent'
 import { ChoiceOption, PermissionList, ReachChooser, reachAll, reachInput, reachProjects, reachValid, type Reach } from '@/components/agent/AccessChooser' // TES-446, TES-755; TES-758: shared with the agent token dialog
+import { approveBody, datasetChoice, datasetSummary, offeredPresets, offersCustom, presetOf, presetScopes, presetUsable, reachSummary, type ConsentPreset, type PresetId } from '@/lib/consent'
 import { describeError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { RadioGroup } from '@/components/ui/radio-group'
-import { BrandMark } from '@/components/app/Brand'
-import { ThemeToggle } from '@/components/app/theme'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { AuthCard, AuthFrame, AuthLayout } from '@/components/app/AuthFrame'
 import { cn } from '@/lib/utils'
 import { useStepUpRetry } from '@/components/identity/StepUp' // TES-596 (review)
 import { isHttpUrl } from '@/lib/urls'
 
-const LEGEND = 'mb-2.5 text-sm font-semibold'
+const H2 = 'text-sm font-semibold'
 
 export function OAuthConsent() {
   const [params] = useSearchParams()
@@ -34,6 +41,8 @@ export function OAuthConsent() {
   const q = useQuery({ queryKey: ['oauth-request', requestId], queryFn: () => oauthApi.request(requestId), enabled: !!requestId, retry: false, refetchOnWindowFocus: false })
   const [reach, setReach] = useState<Reach>(reachAll)
   const [perms, setPerms] = useState<string[]>([])
+  const [custom, setCustom] = useState(false) // TES-804: Custom chosen (the checkboxes stay open even when they match a preset)
+  const [whereOpen, setWhereOpen] = useState(false) // TES-804: projects and datasets start as a summary
   const [limitDs, setLimitDs] = useState(false)
   const [dsByProject, setDsByProject] = useState<Record<string, string[]>>({})
   const [askAdmin, setAskAdmin] = useState(false) // opt-in
@@ -59,12 +68,6 @@ export function OAuthConsent() {
   const offered = useMemo(() => (info ? [...new Set(['content:read', ...info.requested])] : []), [info])
   const offerDatasets = scoped.some((p) => p.datasets.length > 1)
   const dsValid = !limitDs || scoped.every((p) => (dsByProject[p.id] ?? []).length > 0)
-  const datasetChoice = (): { datasets: string[] | null; projectDatasets?: Record<string, string[]> | null } => {
-    if (!limitDs) return { datasets: null }
-    const narrowed = scoped.filter((p) => (dsByProject[p.id] ?? []).length < p.datasets.length)
-    if (single) return { datasets: narrowed.length ? dsByProject[single.id] : null }
-    return { datasets: null, projectDatasets: narrowed.length ? Object.fromEntries(narrowed.map((p) => [p.id, dsByProject[p.id]])) : null }
-  }
 
   // TES-730: Back from the client's redirect restores this page from the browser's cache with its buttons still busy;
   // read the request again instead (it is answered now, so the page says so).
@@ -80,8 +83,7 @@ export function OAuthConsent() {
     setBusy(kind); setError(null)
     try {
       const target = single ? { projectId: single.id } : { organizations: reachInput(reach) }
-      const granted = perms.filter((x) => available.has(x))
-      const body = { ...target, permissions: granted, ...datasetChoice(), requireApproval: granted.includes('admin') ? askAdmin : undefined }
+      const body = approveBody(target, perms, available, datasetChoice(limitDs, scoped, dsByProject, single?.id), askAdmin)
       const r = kind === 'allow'
         ? await stepUp.run({ action: 'agent-access', title: `Give ${info?.client.name ?? 'this app'} instance-wide access?`, confirmLabel: 'Allow access',
           description: 'It acts as you, an instance admin, on every project of this server. Every instance admin gets an email notice.' }, (proof) => oauthApi.approve(requestId, { ...body, ...proof }))
@@ -92,146 +94,213 @@ export function OAuthConsent() {
   }
   const togglePerm = (perm: string, on: boolean) => setPerms((x) => (on ? [...new Set([...x, perm])] : x.filter((y) => y !== perm)))
 
+  if (!requestId) return <Problem title="Missing authorization request" message="Open this page from your MCP client's connect flow." />
+  if (q.error) return <Problem title={describeError(q.error).title} message={describeError(q.error).description ?? 'Start connecting again from your MCP client.'} />
+  if (!info) return <Loading />
+  if (!info.projects.length && !canStart) return <Problem title="No projects yet" message="You are not a member of any project on this server, so there is nothing to connect. Ask an admin to invite you to a project, then connect again." />
+
+  const presets = offeredPresets(info.requested)
+  const mode: PresetId = custom ? 'custom' : presetOf(perms, info.requested, shown)
+  const choose = (v: string) => {
+    if (v === 'custom') { setCustom(true); return }
+    const p = presets.find((x) => x.id === v)
+    if (p) { setCustom(false); setPerms(presetScopes(p, info.requested)) }
+  }
+  const where = canStart
+    ? 'No projects yet: every project you create or join later'
+    : `${reachSummary(reach, info.organizations, info.projects, info.instanceAdmin)} · ${datasetSummary(limitDs, dsByProject, single?.id)}`
+
   return (
-    <div className="relative flex min-h-svh flex-col items-center bg-muted/30 px-4 py-10 sm:justify-center sm:py-12">
-      <div className="absolute top-3 right-3"><ThemeToggle /></div>
-      <main className="w-full max-w-[30rem]">
-        <div className="mb-6 flex justify-center"><BrandMark /></div>
-        <div className="rounded-2xl border bg-card p-5 shadow-sm sm:p-8">
-          {!requestId ? <Problem title="Missing authorization request" message="Open this page from your MCP client's connect flow." />
-            : q.error ? <Problem title={describeError(q.error).title} message={describeError(q.error).description ?? 'Start connecting again from your MCP client.'} />
-            : !info ? <Loading />
-            : !info.projects.length && !canStart ? <Problem title="No projects yet" message="You are not a member of any project on this server, so there is nothing to connect. Ask an admin to invite you to a project, then connect again." />
-            : (
-              <form className="space-y-7" onSubmit={(e) => { e.preventDefault(); finish('allow') }} aria-labelledby="consent-title">
-                <header className="space-y-5">
-                  <div className="flex flex-col items-center gap-4 text-center">
-                    <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-muted text-muted-foreground" data-testid="consent-client-icon">
-                      {info.client.logoUri ? <img src={info.client.logoUri} alt="" className="size-full object-cover" /> : <Bot className="size-5" aria-hidden />}
-                    </div>
-                    <div className="min-w-0 space-y-1">
-                      <h1 id="consent-title" className="text-xl leading-snug font-semibold tracking-tight text-balance [overflow-wrap:anywhere]">{info.client.name} <span className="font-normal text-muted-foreground">wants access</span></h1>
-                      <p className="text-sm text-balance text-muted-foreground">to your Separe content as <span className="font-medium text-foreground [overflow-wrap:anywhere]">{me?.user.email}</span></p>
-                    </div>
+    <AuthFrame width="lg">
+      <form onSubmit={(e) => { e.preventDefault(); finish('allow') }} aria-labelledby="consent-title" data-testid="consent">
+        <AuthCard className="grid lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)]">
+          <ClientPanel info={info} email={me?.user.email} />
+
+          <div className="flex min-w-0 flex-col">
+            <div className="flex-1 space-y-7 p-6 sm:p-8">
+              <section aria-labelledby="consent-perms-title" data-testid="consent-permissions">
+                <h2 id="consent-perms-title" className={H2}>What it can do</h2>
+                <p className="mt-0.5 mb-3 text-sm text-muted-foreground">It never gets more than your role allows in a project.</p>
+                <RadioGroup value={mode} onValueChange={choose} aria-labelledby="consent-perms-title" className="gap-0 divide-y overflow-hidden rounded-lg border" data-testid="consent-presets">
+                  {presets.map((p) => <PresetOption key={p.id} preset={p} usable={presetUsable(p, shown)} checked={mode === p.id} />)}
+                  {offersCustom(info.requested) && (
+                    <OptionRow id="consent-preset-custom" value="custom" checked={mode === 'custom'} title="Custom" hint="Choose each permission, such as schema changes or managing the project." />
+                  )}
+                </RadioGroup>
+                {mode === 'custom' && (
+                  <div className="mt-3" data-testid="consent-custom">
+                    <PermissionList idPrefix="consent" perms={offered} checked={perms} onToggle={togglePerm} available={shown}
+                      after={(perm) => perm === 'admin' && (
+                        <label className="flex cursor-pointer items-start gap-3 border-t border-dashed bg-muted/30 py-3 pr-3.5 pl-10">
+                          <Checkbox className="mt-0.5" checked={askAdmin} onCheckedChange={(v) => setAskAdmin(v === true)} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-sm font-medium">Ask me before admin changes</span>
+                            <span className="mt-0.5 block text-sm text-muted-foreground">Changes to members, tokens, organizations, projects and instance users wait for an administrator's approval (in Tasks or Approvals), and you get an email. Off: the app does what your role allows. You can change this later under Account › Connections.</span>
+                          </span>
+                        </label>
+                      )} />
                   </div>
-                  <ul className={cn('space-y-2 rounded-lg px-3.5 py-3 text-sm', info.client.verifiedHost ? 'bg-muted/60' : 'bg-amber-500/10 dark:bg-amber-400/10')} data-testid="consent-client-notice">
-                    {info.client.verifiedHost
-                      ? <NoticeRow icon={<ShieldCheck className="text-emerald-600 dark:text-emerald-400" />}><span className="font-medium">Verified app</span> <span className="text-muted-foreground">from</span> <span className="font-medium [overflow-wrap:anywhere]">{info.client.verifiedHost}</span></NoticeRow>
-                      : <NoticeRow icon={<TriangleAlert className="text-amber-600 dark:text-amber-400" />}><span className="font-medium">Unverified app.</span> <span className="text-muted-foreground">It registered itself, so its name is not checked. Continue only if you started connecting it just now.</span></NoticeRow>}
-                    <NoticeRow icon={<CornerDownLeft className="text-muted-foreground" />}><span className="text-muted-foreground">Afterwards you return to</span> <span className="font-mono text-[13px] [overflow-wrap:anywhere]" data-testid="consent-return">{info.client.redirectHost}</span></NoticeRow>
-                    {/\/v1$/.test(info.resource) && <NoticeRow icon={<Terminal className="text-muted-foreground" />}><span className="text-muted-foreground">A command-line sign-in (<span className="font-mono text-[13px] text-foreground">separe login</span>): the access also works on the HTTP API of the projects you choose, for schema deploys, typegen and documents. It never includes administration.</span></NoticeRow>}
-                    {isHttpUrl(info.client.clientUri) && <NoticeRow icon={<ExternalLink className="text-muted-foreground" />}><a className="underline underline-offset-4 [overflow-wrap:anywhere] hover:text-foreground" href={info.client.clientUri} target="_blank" rel="noreferrer noopener">{info.client.clientUri}</a></NoticeRow>}
-                  </ul>
-                </header>
-
-                {canStart
-                  ? <section aria-labelledby="consent-start-title" data-testid="consent-no-projects">
-                      <h2 id="consent-start-title" className={LEGEND}>Projects</h2>
-                      <p className="text-sm text-muted-foreground"><span className="font-medium text-foreground">No projects yet.</span> This connection covers every project you create or join later{info.instanceAdmin ? ', with your instance admin role' : ''}. With <span className="font-medium text-foreground">Manage the project</span> (<span className="font-mono text-[13px]">admin</span>) ticked, the agent can create the first project for you.</p>
-                    </section>
-                  : <ReachChooser idPrefix="consent" organizations={info.organizations} projects={info.projects} value={reach} onChange={setReach}
-                      allHint={info.instanceAdmin ? 'Every project on this server, including later ones, with your instance admin role.' : undefined} />}
-
-                <fieldset className="min-w-0" aria-describedby="consent-perms-hint" data-testid="consent-permissions">
-                  <legend className={LEGEND}>Permissions</legend>
-                  <p id="consent-perms-hint" className="-mt-1 mb-2.5 text-sm text-muted-foreground">Recommended: drafts only. The app writes drafts, and a person reviews and publishes them.</p>
-                  <PermissionList idPrefix="consent" perms={offered} checked={perms} onToggle={togglePerm} available={shown}
-                    after={(perm) => perm === 'admin' && (
-                      <label className="flex cursor-pointer items-start gap-3 border-t border-dashed bg-muted/30 py-3 pr-3.5 pl-10">
-                        <Checkbox className="mt-0.5" checked={askAdmin} onCheckedChange={(v) => setAskAdmin(v === true)} />
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-medium">Ask me before admin changes</span>
-                          <span className="mt-0.5 block text-sm text-muted-foreground">Changes to members, tokens, organizations, projects and instance users wait for an administrator's approval (in Tasks or Approvals), and you get an email. Off: the app does what your role allows. You can change this later under Account › Connections.</span>
-                        </span>
-                      </label>
-                    )} />
-                </fieldset>
-
-                {reachOk && offerDatasets && (
-                  <fieldset className="min-w-0" data-testid="consent-datasets">
-                    <legend className={LEGEND}>Datasets</legend>
-                    <div className="overflow-hidden rounded-lg border">
-                      <RadioGroup value={limitDs ? 'some' : 'all'} onValueChange={(v) => setLimitDs(v === 'some')} className="gap-0 divide-y">
-                        <ChoiceOption id="consent-ds-all" value="all" title="Every dataset my role can use" />
-                        <ChoiceOption id="consent-ds-some" value="some" title={single ? 'Only these datasets' : 'Choose datasets per project'} />
-                      </RadioGroup>
-                      {limitDs && (
-                        <div className="space-y-3 border-t bg-muted/20 px-3.5 py-3">
-                          <div className="relative -mx-1 max-h-72 space-y-3 overflow-y-auto px-1 py-0.5">
-                            {scoped.map((p) => {
-                              const chosen = dsByProject[p.id] ?? []
-                              return (
-                                <div key={p.id} role="group" aria-labelledby={`consent-ds-${p.id}`} className="space-y-1.5">
-                                  {!single
-                                    ? <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1 text-sm"><span id={`consent-ds-${p.id}`} className="min-w-0 font-medium [overflow-wrap:anywhere]">{p.name}</span>
-                                        {!chosen.length && <span role="status" className="ml-auto shrink-0 text-destructive">Pick at least one</span>}</div>
-                                    : <span id={`consent-ds-${p.id}`} className="sr-only">{p.name}</span>}
-                                  <div className="flex flex-wrap gap-x-5 gap-y-2">
-                                    {p.datasets.map((d) => (
-                                      <label key={d.name} className="flex cursor-pointer items-center gap-2 text-sm">
-                                        <Checkbox checked={chosen.includes(d.name)} aria-label={`${p.name}: ${d.name}`}
-                                          onCheckedChange={(v) => setDsByProject((x) => ({ ...x, [p.id]: v === true ? [...new Set([...(x[p.id] ?? []), d.name])] : (x[p.id] ?? []).filter((y) => y !== d.name) }))} />
-                                        <span className="font-mono text-[13px]">{d.name}</span>
-                                      </label>
-                                    ))}
-                                  </div>
-                                </div>
-                              )
-                            })}
-                          </div>
-                          <p className="text-sm text-muted-foreground">A project with every dataset ticked is not limited{single ? '' : ', and neither are projects you join later'}. You can only grant datasets your role can use.</p>
-                        </div>
-                      )}
-                    </div>
-                  </fieldset>
                 )}
+              </section>
 
-                <div className="space-y-4">
-                  {error ? <Alert variant="destructive"><TriangleAlert /><AlertTitle>{describeError(error).title}</AlertTitle>{describeError(error).description && <AlertDescription>{describeError(error).description}</AlertDescription>}</Alert> : null}
-                  <div className="grid grid-cols-2 gap-3">
-                    <Button type="button" variant="outline" size="lg" disabled={!!busy} onClick={() => finish('deny')}>{busy === 'deny' && <Loader2 className="animate-spin" />}Deny</Button>
-                    <Button size="lg" disabled={!!busy || !reachOk || !dsValid}>{busy === 'allow' ? <Loader2 className="animate-spin" /> : <Check />}Allow access</Button>
+              <section aria-labelledby="consent-where-title" data-testid="consent-where">
+                <div className="flex items-start gap-3">
+                  <div className="min-w-0 flex-1">
+                    <h2 id="consent-where-title" className={H2}>Where</h2>
+                    <p className={cn('mt-0.5 text-sm [overflow-wrap:anywhere]', reachOk ? 'text-muted-foreground' : 'text-destructive')} data-testid="consent-where-summary">{where}</p>
                   </div>
-                  <p className="text-center text-sm text-muted-foreground">You can disconnect it any time under Account › Connections.</p>
+                  {!canStart && (
+                    <Button type="button" variant="outline" size="sm" aria-expanded={whereOpen} aria-controls="consent-where-panel" onClick={() => setWhereOpen(!whereOpen)} data-testid="consent-where-change">
+                      {whereOpen ? 'Done' : 'Change'}
+                    </Button>
+                  )}
                 </div>
-              </form>
-            )}
-        </div>
-      </main>
+                {canStart && (
+                  <p className="mt-3 text-sm text-muted-foreground" data-testid="consent-no-projects">This connection covers every project you create or join later{info.instanceAdmin ? ', with your instance admin role' : ''}. With <span className="font-medium text-foreground">Manage the project</span> (<span className="font-mono text-[13px]">admin</span>) ticked under Custom, the agent can create the first project for you.</p>
+                )}
+                {whereOpen && !canStart && (
+                  <div id="consent-where-panel" className="mt-4 space-y-6">
+                    <ReachChooser idPrefix="consent" organizations={info.organizations} projects={info.projects} value={reach} onChange={setReach}
+                      allHint={info.instanceAdmin ? 'Every project on this server, including later ones, with your instance admin role.' : undefined} />
+                    {reachOk && offerDatasets && (
+                      <fieldset className="min-w-0" data-testid="consent-datasets">
+                        <legend className="mb-2.5 text-sm font-semibold">Datasets</legend>
+                        <div className="overflow-hidden rounded-lg border">
+                          <RadioGroup value={limitDs ? 'some' : 'all'} onValueChange={(v) => setLimitDs(v === 'some')} className="gap-0 divide-y">
+                            <ChoiceOption id="consent-ds-all" value="all" title="Every dataset my role can use" />
+                            <ChoiceOption id="consent-ds-some" value="some" title={single ? 'Only these datasets' : 'Choose datasets per project'} />
+                          </RadioGroup>
+                          {limitDs && (
+                            <div className="space-y-3 border-t bg-muted/20 px-3.5 py-3">
+                              <div className="relative -mx-1 max-h-72 space-y-3 overflow-y-auto px-1 py-0.5">
+                                {scoped.map((p) => {
+                                  const chosen = dsByProject[p.id] ?? []
+                                  return (
+                                    <div key={p.id} role="group" aria-labelledby={`consent-ds-${p.id}`} className="space-y-1.5">
+                                      {!single
+                                        ? <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1 text-sm"><span id={`consent-ds-${p.id}`} className="min-w-0 font-medium [overflow-wrap:anywhere]">{p.name}</span>
+                                            {!chosen.length && <span role="status" className="ml-auto shrink-0 text-destructive">Pick at least one</span>}</div>
+                                        : <span id={`consent-ds-${p.id}`} className="sr-only">{p.name}</span>}
+                                      <div className="flex flex-wrap gap-x-5 gap-y-2">
+                                        {p.datasets.map((d) => (
+                                          <label key={d.name} className="flex cursor-pointer items-center gap-2 text-sm">
+                                            <Checkbox checked={chosen.includes(d.name)} aria-label={`${p.name}: ${d.name}`}
+                                              onCheckedChange={(v) => setDsByProject((x) => ({ ...x, [p.id]: v === true ? [...new Set([...(x[p.id] ?? []), d.name])] : (x[p.id] ?? []).filter((y) => y !== d.name) }))} />
+                                            <span className="font-mono text-[13px]">{d.name}</span>
+                                          </label>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )
+                                })}
+                              </div>
+                              <p className="text-sm text-muted-foreground">A project with every dataset ticked is not limited{single ? '' : ', and neither are projects you join later'}. You can only grant datasets your role can use.</p>
+                            </div>
+                          )}
+                        </div>
+                      </fieldset>
+                    )}
+                  </div>
+                )}
+              </section>
+            </div>
+
+            {/* The answer: in view at the bottom of the window while the column above scrolls with the page. */}
+            <div className="sticky bottom-0 z-10 space-y-3 rounded-b-xl border-t bg-card px-6 py-4 sm:px-8 lg:rounded-bl-none" data-testid="consent-actions">
+              {error ? <Alert variant="destructive"><TriangleAlert /><AlertTitle>{describeError(error).title}</AlertTitle>{describeError(error).description && <AlertDescription>{describeError(error).description}</AlertDescription>}</Alert> : null}
+              <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center">
+                <p className="text-sm text-muted-foreground sm:mr-auto" data-testid="consent-reassurance">You can disconnect it any time under Account › Connections.</p>
+                <div className="grid grid-cols-2 gap-3 sm:flex sm:shrink-0">
+                  <Button type="button" variant="outline" size="lg" className="sm:min-w-24" disabled={!!busy} onClick={() => finish('deny')}>{busy === 'deny' && <Loader2 className="animate-spin" />}Deny</Button>
+                  <Button size="lg" className="sm:min-w-36" disabled={!!busy || !reachOk || !dsValid} aria-busy={busy === 'allow' || undefined}>{busy === 'allow' ? <Loader2 className="animate-spin" /> : <Check />}Allow access</Button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </AuthCard>
+      </form>
       {stepUp.dialog}
+    </AuthFrame>
+  )
+}
+
+/** Who asks: the app, the account it acts as, verified or not, and where the answer goes. */
+function ClientPanel({ info, email }: { info: ConsentInfo; email?: string }) {
+  const c = info.client
+  const letter = (c.name.match(/[\p{L}\p{N}]/u)?.[0] ?? '?').toUpperCase()
+  return (
+    <section aria-label="The app" className="rounded-t-xl border-b bg-muted/40 p-6 sm:p-8 lg:rounded-tr-none lg:rounded-bl-xl lg:border-r lg:border-b-0" data-testid="consent-app">
+      {/* On a desktop, who asks stays in view while the other column scrolls (Custom, Where). */}
+      <div className="lg:sticky lg:top-6">
+        <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-background font-display text-xl font-semibold text-foreground" data-testid="consent-client-icon" data-calm-keep aria-hidden>
+          {c.logoUri ? <img src={c.logoUri} alt="" className="size-full object-cover" /> : letter}
+        </div>
+        <h1 id="consent-title" className="mt-5 text-2xl leading-tight font-semibold tracking-tight text-balance [overflow-wrap:anywhere]">{c.name} <span className="font-normal text-muted-foreground">wants access</span></h1>
+        <p className="mt-2 text-sm text-pretty text-muted-foreground">to your Separe content. It acts as <span className="font-medium text-foreground [overflow-wrap:anywhere]">{email}</span>.</p>
+        <dl className="mt-7 space-y-4 text-sm" data-testid="consent-client-notice">
+          {c.verifiedHost
+            ? <Fact icon={<ShieldCheck className="text-success" />} term="Verified app" testId="consent-verified">Published by <span className="font-medium text-foreground [overflow-wrap:anywhere]">{c.verifiedHost}</span></Fact>
+            : <Fact icon={<ShieldAlert className="text-warning" />} term="Unverified app" testId="consent-unverified">It registered itself, so its name is not checked. Continue only if you started connecting it just now.</Fact>}
+          <Fact icon={<CornerDownLeft />} term="Returns to"><span className="font-mono text-[13px] text-foreground [overflow-wrap:anywhere]" title={c.redirectUri} data-testid="consent-return">{c.redirectHost}</span></Fact>
+          {isHttpUrl(info.client.clientUri) && <Fact icon={<Globe />} term="Website"><a className="inline-flex items-center gap-1 rounded-sm text-foreground underline underline-offset-4 [overflow-wrap:anywhere]" href={info.client.clientUri} target="_blank" rel="noreferrer noopener">{info.client.clientUri}<ExternalLink className="size-3.5 shrink-0" aria-hidden /></a></Fact>}
+          {/\/v1$/.test(info.resource) && <Fact icon={<Terminal />} term="Command line" testId="consent-cli">A <span className="font-mono text-[13px] text-foreground">separe login</span> sign-in: the access also works on the HTTP API of the projects you choose, for schema deploys, typegen and documents. It never includes administration.</Fact>}
+        </dl>
+      </div>
+    </section>
+  )
+}
+
+function Fact({ icon, term, testId, children }: { icon: ReactNode; term: string; testId?: string; children: ReactNode }) {
+  return (
+    <div className="flex items-start gap-3" data-testid={testId}>
+      <span className="mt-0.5 shrink-0 text-muted-foreground [&_svg]:size-4" aria-hidden>{icon}</span>
+      <div className="min-w-0 flex-1">
+        <dt className="font-medium">{term}</dt>
+        <dd className="mt-0.5 text-muted-foreground">{children}</dd>
+      </div>
     </div>
   )
 }
 
-function NoticeRow({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+/** One row of the presets: a radio, its title and what it means. */
+function OptionRow({ id, value, title, hint, checked, disabled, badge, note }: { id: string; value: string; title: string; hint: string; checked: boolean; disabled?: boolean; badge?: ReactNode; note?: ReactNode }) {
   return (
-    <li className="flex items-start gap-2.5">
-      <span className="mt-0.5 shrink-0 [&_svg]:size-4" aria-hidden>{icon}</span>
-      <span className="min-w-0 flex-1">{children}</span>
-    </li>
+    <label htmlFor={id} className={cn('flex items-start gap-3 px-3.5 py-3 transition-colors', disabled ? 'opacity-55' : 'cursor-pointer hover:bg-muted/40', checked && 'bg-accent/40 hover:bg-accent/40')} data-testid={id}>
+      <RadioGroupItem id={id} value={value} disabled={disabled} className="mt-0.5" />
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">{title}{badge}</span>
+        <span className="mt-0.5 block text-sm text-muted-foreground">{hint}</span>
+        {note}
+      </span>
+    </label>
+  )
+}
+
+function PresetOption({ preset: p, usable, checked }: { preset: ConsentPreset; usable: boolean; checked: boolean }) {
+  return (
+    <OptionRow id={`consent-preset-${p.id}`} value={p.id} title={p.title} hint={p.hint} checked={checked} disabled={!usable}
+      badge={p.recommended && <Badge variant="secondary" className="font-normal">Recommended</Badge>}
+      note={!usable
+        ? <span className="mt-1 block text-xs text-muted-foreground">Not available with your role</span>
+        : p.risk && <span className="mt-1 flex items-center gap-1 text-xs text-muted-foreground"><TriangleAlert className="size-3.5 shrink-0 text-warning" aria-hidden />{p.risk}</span>} />
   )
 }
 
 function Loading() {
   return (
-    <div className="space-y-7" aria-busy="true" aria-label="Loading the request">
-      <div className="flex flex-col items-center gap-4"><Skeleton className="size-10 rounded-xl" /><Skeleton className="h-6 w-2/3" /><Skeleton className="h-4 w-1/2" /></div>
-      <Skeleton className="h-16 rounded-lg" />
-      <Skeleton className="h-28 rounded-lg" />
-      <Skeleton className="h-48 rounded-lg" />
-    </div>
+    <AuthFrame width="lg">
+      <AuthCard className="grid lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)]" aria-busy="true" aria-label="Loading the request">
+        <div className="space-y-4 border-b p-6 sm:p-8 lg:border-r lg:border-b-0"><Skeleton className="size-12 rounded-xl" /><Skeleton className="h-7 w-3/4" /><Skeleton className="h-4 w-2/3" /><Skeleton className="mt-6 h-24" /></div>
+        <div className="space-y-6 p-6 sm:p-8"><Skeleton className="h-4 w-32" /><Skeleton className="h-56 rounded-lg" /><Skeleton className="h-12 rounded-lg" /></div>
+      </AuthCard>
+    </AuthFrame>
   )
 }
 
 function Problem({ title, message }: { title: string; message: string }) {
   return (
-    <div className="flex flex-col items-center gap-4 py-2 text-center">
-      <div className="flex size-10 items-center justify-center rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400"><TriangleAlert className="size-5" aria-hidden /></div>
-      <div className="space-y-1.5">
-        <h1 className="text-lg leading-snug font-semibold tracking-tight text-balance">{title}</h1>
-        <p className="text-sm text-balance text-muted-foreground">{message}</p>
-      </div>
-      <Button variant="outline" asChild><a href="/admin/">Open the Studio</a></Button>
-    </div>
+    <AuthLayout title={title} subtitle={message} icon={<TriangleAlert />} tone="warning">
+      <Button variant="outline" size="lg" className="w-full" asChild><a href="/admin/">Open the Studio</a></Button>
+    </AuthLayout>
   )
 }

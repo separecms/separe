@@ -796,7 +796,7 @@ Agents reach organizations through MCP:
   - `create_project`, with `organizationId`;
   - the agent connections through `call_api` ([Connections](#connections)): administrators only; revoking and turning off need `confirm: true`.
 - `call_api` reaches `/v1/organizations/<the project's organization>/…` as the credential's person (or the organization token). Other organizations answer `403 path_not_allowed`. Project tokens cannot use these routes.
-- The policy group `organizations` covers these tools and routes. The "Ask before admin changes" preset holds its changes (`writes:organizations`); reading runs at once. An admin OAuth grant gets the same rule when the person ticks **Ask me before admin changes** on the consent screen (off by default).
+- The policy group `organizations` covers these tools and routes. The "Ask before admin changes" preset holds its changes (`writes:organizations`); reading runs at once. An admin OAuth grant gets the same rule when the person ticks **Ask me before admin changes** under **Custom** on the consent screen (off by default).
 
 For example, a `create_project` call:
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-11
 ---
 
 # Connect an agent
@@ -36,7 +36,7 @@ One connection is enough for all your work on that server. It reaches every proj
 
 **A server without projects** works too:
 
-1. An instance admin, or an organization's administrator or developer, connects with **All my projects** and ticks `admin`.
+1. An instance admin, or an organization's administrator or developer, connects with **All my projects** and ticks `admin` under **Custom**.
 2. The agent creates the first project with `create_project`. That tool and `list_organizations` are listed while the connection has no project.
 
 With "Ask me before admin changes", `create_project` waits in the organization's **Approvals** for an administrator ([Approvals outside projects](../guides/approvals.md#approvals-outside-projects)).
@@ -113,9 +113,21 @@ Without a default project, a connection that reaches several projects needs `pro
 
 ## 3. Choose what the agent may do
 
-The consent screen preselects **read and drafts**: read content, drafts and the schema, write drafts and upload assets. Publishing, schema changes and admin are never preselected; tick them yourself.
+The consent screen shows two things side by side:
 
-Each permission says what it allows first, with its scope code (such as `content:publish`) after it. The ones that change what is live or how the project runs carry a warning, such as **Makes changes live** on publishing.
+- **Left: who asks.** The app's name, the account it acts as, and whether the app is verified. An unverified app registered itself, so its name is not checked: continue only if you started connecting it just now. **Returns to** shows where your browser goes afterwards.
+- **Right: what it may do and where.** Your answer, **Deny** or **Allow access**, stays at the bottom of the window.
+
+Under **What it can do**, choose one of these:
+
+- **Read only**: reads content, drafts and the schema. Changes nothing.
+- **Drafts, reviewed by a person** (recommended, chosen for you): also writes drafts and uploads images and files. A person reviews and publishes them.
+- **Drafts and publishing**: also publishes, unpublishes and deletes documents. It says **Makes changes live**.
+- **Custom**: one checkbox per permission, for schema changes or managing the project (`admin`). Each permission says what it allows first, with its scope code (such as `content:publish`) after it. The ones that change what is live or how the project runs say so, such as **Makes changes live** on publishing.
+
+The screen offers only the permissions the app asked for, and the agent never gets more than your role allows in a project. Publishing, schema changes and admin are never chosen for you.
+
+**Where** shows the projects and datasets in one line, for example *All my projects · Every dataset my role can use*. Choose **Change** to pick organizations and projects, or to limit the datasets per project.
 
 Everything an agent writes as a draft waits in **Tasks › Agent drafts**. A person publishes or discards it there.
 
@@ -156,7 +168,7 @@ A client that cannot do OAuth but should act as you uses a **personal agent toke
 
 People often work in several organizations: an agency and its clients' own organizations, or a freelancer with several clients. One connection covers all of them.
 
-- On the consent screen choose **All my projects**, or **Choose organizations and projects** and pick organizations, each with all of its projects or some.
+- On the consent screen keep **All my projects**, or choose **Where › Change**, then **Choose organizations and projects**, and pick organizations, each with all of its projects or some.
 - `list_projects` shows the organization of each project. `list_organizations` lists every organization the connection reaches.
 - Each organization stays in control. Its administrators see the connections that reach it under **Organization settings › Tokens & connections**, and revoke one there. It keeps working in your other organizations.
 - A connection limited to some projects sees only those projects in the organization's data too (the overview, members, activity and usage). Organization-wide settings answer `403 limited_to_projects`.
