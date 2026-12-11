@@ -410,6 +410,27 @@ function checked(app: App, ctx: Ctx, body: Obj, prev: SavedAction | null) {
   return { title, prompt, type: type.name, path: target === 'document' ? '' : path, target, fields, visibility, icon }
 }
 
+/**
+ * TES-770 ("Save as action"): the document types a saved action can work on for this caller, with the top-level
+ * fields it can write (a field action's targets), for a draft's model and its checks.
+ */
+export function actionTypes(app: App, ctx: Ctx): { name: string; title: string; fields: { name: string; title: string; type: string }[] }[] {
+  const s = schemaApi(app, ctx)
+  const out: { name: string; title: string; fields: { name: string; title: string; type: string }[] }[] = []
+  for (const t of schemaOf(app, ctx).expanded.types as TypeDef[]) {
+    if (t.type !== 'document' || t.name.startsWith('separe.') || excluded(t) || !app.content.canReadType(ctx, t.name)) continue
+    const fields = (t.fields ?? []).filter((f) => !excluded(f) && ['text', 'value', 'image'].includes(fieldKind(s, f) ?? ''))
+    if (!writableFields(s, t).length && !fields.length) continue
+    out.push({ name: t.name, title: t.title || t.name, fields: fields.map((f) => ({ name: f.name, title: fieldTitle(f), type: f.type })) })
+  }
+  return out
+}
+
+/** TES-770: a drafted action checked like a save (the same rules and errors), without saving it. */
+export function checkAction(app: App, ctx: Ctx, body: Obj) {
+  return checked(app, ctx, body, null)
+}
+
 const record = (app: App, ctx: Ctx, action: ActivityAction, i: Pick<SavedAction, 'id' | 'title'>, details: Obj) =>
   app.activity.record({ action, projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access, target: { type: 'aiAction', id: i.id, label: i.title }, details })
 
