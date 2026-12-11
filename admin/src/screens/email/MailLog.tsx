@@ -1,26 +1,29 @@
 // TES-530 (0.77): the log of mail that belongs to no project: Server admin › Email (account emails and server notices) and
 // Organization settings › Email (the organization's own mail: invitations, test emails, quota and token notices). The
-// filters (status, kind, search) and the page live in the address, so the email's own page links back to the same list.
-// A row opens the email on its page (`detailBase`/<message-id>, ./EmailMessagePage). The list is the Studio's LogList,
-// like a project's email log (./EmailLog).
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useLocation, useSearchParams } from 'react-router'
+// filters (status, kind, search), the sort and the page live in the address, so the email's own page links back to the
+// same list. A row opens the email on its page (`detailBase`/<message-id>, ./EmailMessagePage). The list is the Studio's
+// LogList with the one list header (TES-779), like a project's email log (./EmailLog).
+import { useMemo, type ReactNode } from 'react'
+import { useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Inbox, Mail, RefreshCw } from 'lucide-react'
 import { STATUS_META, SOURCE_LABEL, mailKindOf, type EmailMessage, type EmailStatus, type LogPage } from '@/lib/email'
 import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { EmptyState } from '@/components/app/common'
 import { useTableState, type Column } from '@/components/app/data-table'
 import { LogList } from '@/components/app/LogList'
+import { ListHeader, useListDensity, useListView, type ListSort, type ListViewSpec } from '@/components/app/list-header'
 import { Section } from '@/screens/identity/Shell'
 import { detailHref } from '@/lib/detail-pages'
 import { cn } from '@/lib/utils'
 import { EmailStatusBadge } from './EmailLog'
 import { TimeAgo } from '@/components/app/TimeAgo'
-import { SearchField } from '@/components/app/SearchField'
 
 const LOG_STATUSES: EmailStatus[] = ['sent', 'captured', 'failed', 'queued']
+const SORTS: ListSort[] = [
+  { id: 'time', label: 'Sent', kind: 'time' }, { id: 'subject', label: 'Subject', kind: 'text', firstOrder: 'asc' },
+  { id: 'status', label: 'Status', kind: 'text', firstOrder: 'asc' }, { id: 'to', label: 'Recipient', kind: 'text', firstOrder: 'asc' },
+]
 
 export interface MailLogProps {
   title: ReactNode
@@ -32,30 +35,29 @@ export interface MailLogProps {
   /** The address of the log: an email opens at <detailBase>/<id>. */
   detailBase: string
   empty: { title: string; text: string }
-  /** data-testid of the section, the list and the status filter. */
-  testIds: { root: string; list: string; status: string }
+  /** data-testid of the section and the list; the list header's is `<list>-header`. */
+  testIds: { root: string; list: string }
   searchLabel: string
 }
 
 export function MailLog(p: MailLogProps) {
-  const [params, setParams] = useSearchParams()
   const { search } = useLocation()
-  const status = params.get('status') ?? ''
-  const source = params.get('source') ?? ''
-  const term = params.get('q') ?? ''
-  const [q, setQ] = useState(term)
-  const set = (k: string, v: string) => setParams((cur) => { const n = new URLSearchParams(cur); if (v) n.set(k, v); else n.delete(k); return n }, { replace: true })
-  useEffect(() => { const t = setTimeout(() => { if (q.trim() !== term) set('q', q.trim()) }, 300); return () => clearTimeout(t) }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
-  const filter = useMemo(() => ({ status, source, q: term }), [status, source, term])
+  const spec = useMemo(() => ({ dims: [
+    { id: 'status', label: 'Status', hint: 'Sent, kept in the dev inbox, failed or waiting', values: LOG_STATUSES.map((s) => ({ value: s, label: STATUS_META[s].label })) },
+    { id: 'source', label: 'Kind', hint: 'What the email is: an invitation, a password reset, a notice…', values: p.sources.map((s) => ({ value: s, label: SOURCE_LABEL[s] ?? s })) },
+  ] }) satisfies ListViewSpec, [p.sources])
+  const v = useListView(spec)
+  const filter = v.query
   const t = useTableState({ defaultSort: 'time', defaultPageSize: 25, resetOn: filter })
+  const density = useListDensity(p.testIds.list)
   const list = useQuery({
-    queryKey: [...p.queryKey(filter), t.page, t.pageSize],
-    queryFn: () => p.load({ ...Object.fromEntries(Object.entries(filter).filter(([, x]) => x)), pageSize: String(t.pageSize), page: String(t.page) }),
+    queryKey: [...p.queryKey(filter), t.query],
+    queryFn: () => p.load({ ...filter, pageSize: String(t.pageSize), page: String(t.page), sort: t.sort, order: t.order }),
     placeholderData: (prev) => prev,
     refetchInterval: 20_000,
   })
   const counts = list.data?.counts ?? {}
-  const filtered = !!(status || source || term)
+  const filtered = v.count > 0
   const columns: Column<EmailMessage>[] = [
     { id: 'email', header: 'Email', primary: true, className: 'w-full max-w-0', cell: (m) => (
       <div className="min-w-0 space-y-0.5 py-0.5">
@@ -64,36 +66,26 @@ export function MailLog(p: MailLogProps) {
         {m.error && <div className="truncate text-xs text-destructive">{m.error.message}</div>}
       </div>
     ) },
-    { id: 'time', header: 'Sent', align: 'right', width: '7rem', className: 'whitespace-nowrap text-muted-foreground', cell: (m) => <TimeAgo date={m.createdAt} /> },
+    { id: 'time', header: 'Sent', sortable: true, align: 'right', width: '7rem', className: 'whitespace-nowrap text-muted-foreground', cell: (m) => <TimeAgo date={m.createdAt} /> },
   ]
   return (
     <Section title={<span className="flex items-center gap-2"><Inbox className="size-4 text-muted-foreground" />{p.title}</span>} description={p.description}>
       <div data-testid={p.testIds.root}>
         <LogList testId={p.testIds.list} label={typeof p.title === 'string' ? p.title : 'Emails'} columns={columns} rows={list.data?.messages} total={list.data?.total} rowKey={(m) => m.id} state={t} itemLabel="emails" maxHeight={null} pageKeys
-          loading={list.isLoading} fetching={list.isFetching && !list.isLoading} error={list.error} onRetry={() => list.refetch()}
+          dense={density.value === 'compact'} loading={list.isLoading} fetching={list.isFetching && !list.isLoading} error={list.error} onRetry={() => list.refetch()}
           rowHref={(m) => detailHref(p.detailBase, m.id, search)} rowLabel={(m) => `${m.subject}, to ${m.to.join(', ')}, ${STATUS_META[m.status]?.label ?? m.status}`} rowProps={(m) => ({ 'data-email': m.id })}
-          toolbar={<>
-            <SearchField className="min-w-0 flex-1 basis-48" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search subject or recipient" aria-label={p.searchLabel} />
-            <Select value={status || 'all'} onValueChange={(x) => set('status', x === 'all' ? '' : x)}>
-              <SelectTrigger size="sm" className="w-[9.5rem]" aria-label="Status" data-testid={p.testIds.status}><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
-                {LOG_STATUSES.map((x) => <SelectItem key={x} value={x}>{STATUS_META[x].label}{counts[x] ? ` (${counts[x]})` : ''}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Select value={source || 'all'} onValueChange={(x) => set('source', x === 'all' ? '' : x)}>
-              <SelectTrigger size="sm" className="w-[9.5rem]" aria-label="Kind"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All kinds</SelectItem>
-                {p.sources.map((x) => <SelectItem key={x} value={x}>{SOURCE_LABEL[x] ?? x}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Button variant="ghost" size="sm" onClick={() => list.refetch()} aria-label="Refresh" disabled={list.isFetching}>
-              <RefreshCw className={cn(list.isFetching && 'animate-spin')} /><span className="hidden sm:inline">Refresh</span>
-            </Button>
-          </>}
+          header={(
+            <ListHeader id={p.testIds.list} view={v} dims={spec.dims} density={density} search={{ placeholder: 'Search subject or recipient', label: p.searchLabel }}
+              facets={(dim) => (dim === 'status' ? LOG_STATUSES.map((s) => ({ value: s, label: STATUS_META[s].label, count: counts[s] ?? 0 })) : undefined)}
+              sort={{ state: t, options: SORTS, defaultSort: 'time' }}
+              actions={(
+                <Button variant="ghost" size="sm" onClick={() => list.refetch()} aria-label="Refresh" disabled={list.isFetching}>
+                  <RefreshCw className={cn(list.isFetching && 'animate-spin')} /><span className="hidden sm:inline">Refresh</span>
+                </Button>
+              )} />
+          )}
           empty={(
-            <EmptyState icon={Mail} title={filtered ? 'No emails match these filters' : p.empty.title}>
+            <EmptyState icon={Mail} title={filtered ? 'No emails match these filters' : p.empty.title} action={filtered ? <Button variant="outline" size="sm" onClick={v.clearAll}>Clear filters</Button> : undefined}>
               {filtered ? 'Clear a filter to see more.' : p.empty.text}
             </EmptyState>
           )} />

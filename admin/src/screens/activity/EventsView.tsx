@@ -20,12 +20,14 @@ import { ActorAvatar, ActorContext, actorName, behalfName, CoalescedNote, Docume
 import { useEventHref } from './EventPage'
 import { useActivityFilters, useActivitySource } from './source'
 import { LiveControls } from '@/components/app/LiveControls'
+import { useListDensity } from '@/components/app/list-header'
 
 export function EventsView() {
   const src = useActivitySource()
   const { f, query, params, set, clearAll } = useActivityFilters()
   const liveOn = params.get('live') === '1' && !f.archive
   const t = useTableState({ defaultSort: 'time', resetOn: query })
+  const density = useListDensity('activity', 'compact') // TES-779: Display › Density
   // A timeline: always newest first (the grid has no other sort).
   // 0.121 (H): one row per request (an agent's tool call, the publish it made and a review it closed), the rest folded.
   const pageQuery = { ...t.query, sort: 'time', order: 'desc' as const, ...(f.archive ? {} : { group: 'request' }) }
@@ -56,7 +58,7 @@ export function EventsView() {
       : <EmptyState icon={History} title="No activity in this period" variant="card">Changes to content, media, schema, members, tokens and settings, by people, agents and automations, show up here.</EmptyState>
   return (
     <div className="space-y-3" data-testid="activity-events">
-      <ActivityFilterBar actions={<LiveToggle on={liveOn} disabled={!!f.archive} onChange={(v) => set({ live: v ? '1' : null })} />} />
+      <ActivityFilterBar density={density} actions={<LiveToggle on={liveOn} disabled={!!f.archive} onChange={(v) => set({ live: v ? '1' : null })} />} />
       {f.archive && (
         <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/5 px-3 py-2 text-sm" data-testid="archive-banner">
           <Archive className="size-4 shrink-0 text-sky-700 dark:text-sky-400" aria-hidden />
@@ -65,7 +67,7 @@ export function EventsView() {
         </div>
       )}
       {liveOn && <LiveBar mode={live.mode} paused={live.paused} waiting={live.waiting.length} count={live.events.length} onPause={live.pause} onResume={live.resume} page={t.page} onFirst={() => t.setPage(1)} />}
-      <DataTable label="Activity" columns={columns} rows={rows} total={list.data?.total} rowKey={(e) => e.id} state={t} itemLabel={f.archive ? 'events' : 'rows'} dense pageKeys maxHeight="calc(100svh - 14rem)"
+      <DataTable label="Activity" columns={columns} rows={rows} total={list.data?.total} rowKey={(e) => e.id} state={t} itemLabel={f.archive ? 'events' : 'rows'} dense={density.value === 'compact'} pageKeys maxHeight="calc(100svh - 14rem)"
         loading={list.isLoading} fetching={list.isFetching && !list.isLoading} error={list.error} onRetry={() => list.refetch()}
         onRowClick={open} rowLabel={(e) => `${e.outcome !== 'success' ? `${e.outcome}: ` : ''}${e.summary}, ${actorName(e)}${behalfName(e) ? ` for ${behalfName(e)}` : ''}, ${fmtDateTime(e.ts)}`}
         renderExpanded={(e) => <FoldedEvents e={e} />} isExpanded={(e) => !!e.folded?.length && expanded.has(e.id)}

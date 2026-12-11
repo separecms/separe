@@ -71,7 +71,7 @@ function OrgEmailSettings() {
             <MailLog title="Organization emails" description={<>Invitations to {org.name}, test emails and notices about it (quotas, expiring organization tokens) from the last 30 days. Each project's own mail is in that project's email log.</>}
               sources={ORG_LOG_SOURCES} queryKey={(f) => orgEmailKeys.log(oid, f)} load={(f) => orgEmailApi(oid).log(f)} detailBase={settingsPath('email')}
               searchLabel="Search organization emails" empty={{ title: 'No organization emails yet', text: 'Invitations and notices of this organization appear here with their status.' }}
-              testIds={{ root: 'org-email-log', list: 'org-email-list', status: 'org-log-status' }} />
+              testIds={{ root: 'org-email-log', list: 'org-email-list' }} />
           </>
         )}
     </>
