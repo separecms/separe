@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ComponentType } from 'react'
+import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -272,7 +272,8 @@ function ProjectNav({ collapsed = false, onNavigate }: { collapsed?: boolean; on
   // The section of the page you are on opens by itself (you can still collapse it while there).
   useEffect(() => { if (activeSection && !open[activeSection]) toggle(activeSection, true) }, [activeSection])
 
-  const item = (e: NavEntry & { quiet?: boolean }) => {
+  /** One row; `extra` sits in the row after the link (a calm pin's ⋯ menu). */
+  const item = (e: NavEntry & { quiet?: boolean }, extra?: ReactNode) => {
     const cls = cn('relative flex h-8 items-center gap-2.5 rounded-md text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
       collapsed ? 'w-8 justify-center' : 'w-full px-2.5', e.active ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')
     const { icon: Icon, badge, label, key } = e
@@ -285,10 +286,10 @@ function ProjectNav({ collapsed = false, onNavigate }: { collapsed?: boolean; on
         : <span className="ml-auto rounded-full bg-primary px-1.5 text-[10px] leading-4 font-semibold text-primary-foreground tabular-nums" aria-hidden data-testid={`nav-badge-${key}`}>{count}</span>)}
       {badge > 0 && <span className="sr-only">, {badge} {key === 'submissions' ? 'new' : key === 'discussions' ? 'unread' : 'waiting'}</span>}</>
     const link = <Link to={e.href} className={cls} aria-current={e.active ? 'page' : undefined} onClick={onNavigate} data-nav={key}>{body}</Link>
-    if (!collapsed) return <li key={key}>{link}</li>
+    if (!collapsed) return <li key={key} className={extra ? 'group/pin relative' : undefined}>{link}{extra}</li>
     return <li key={key}><Tooltip><TooltipTrigger asChild>{link}</TooltipTrigger><TooltipContent side="right">{label}{badge > 0 ? ` (${badge})` : ''}</TooltipContent></Tooltip></li>
   }
-  const list = (entries: NavEntry[], label?: string) => <ul className={cn('flex flex-col gap-0.5', collapsed && 'items-center')} aria-label={label}>{entries.map(item)}</ul>
+  const list = (entries: NavEntry[], label?: string) => <ul className={cn('flex flex-col gap-0.5', collapsed && 'items-center')} aria-label={label}>{entries.map((e) => item(e))}</ul>
   const dashboard: NavEntry = { key: DASHBOARD_NAV.id, href: `${base}/${DASHBOARD_NAV.id}`, label: DASHBOARD_NAV.label, icon: DASHBOARD_NAV.icon, active: section === DASHBOARD_NAV.id, badge: 0 }
   // TES-779: the calm look: the role's tools, the pins and More (components/app/CalmNav.tsx), in the sidebar's order.
   const hints = useMemo(() => new Map(PROJECT_NAV.map((t) => [t.id, t.hint])), [])

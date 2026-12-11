@@ -38,7 +38,8 @@ export function CalmNav({ collapsed, dashboard, tools, renderItem, onNavigate }:
   dashboard: CalmEntry
   /** Every tool the person may open (built-in in sidebar order, then plugins), with its count. */
   tools: CalmEntry[]
-  renderItem: (e: CalmEntry) => ReactNode
+  /** One sidebar row (an `li`); `extra` goes inside it, after the link. */
+  renderItem: (e: CalmEntry, extra?: ReactNode) => ReactNode
   onNavigate?: () => void
 }) {
   const p = useProject()
@@ -68,17 +69,14 @@ export function CalmNav({ collapsed, dashboard, tools, renderItem, onNavigate }:
 
   return (
     <div className={cn('flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto py-2', collapsed ? 'items-center px-2' : 'px-2.5')} data-testid="nav-tools" data-calm-nav="">
-      {list([dashboard, ...kept].map(renderItem), 'Tools')}
+      {list([dashboard, ...kept].map((e) => renderItem(e)), 'Tools')}
       {shownPins.length > 0 && (
         <div className="mt-3.5" role="group" aria-label="Pinned" data-testid="nav-pinned">
           {!collapsed && <div className="flex h-6 items-center px-2.5 text-[11.5px] font-medium text-muted-foreground">Pinned</div>}
-          {list(shownPins.map(({ pin, entry }, i) => collapsed ? renderItem(entry) : (
-            <li key={entry.key} className="group/pin relative">
-              {renderItem(entry)}
-              <PinMenu pin={pin} first={i === 0} last={i === shownPins.length - 1} onUnpin={() => actions.unpin.mutate({ id: pin.id, label: entry.label })}
-                onMove={(d) => actions.move.mutate({ id: pin.id, position: Math.max(0, pin.position + d) })} />
-            </li>
-          )))}
+          {list(shownPins.map(({ pin, entry }, i) => renderItem(entry, collapsed ? undefined : (
+            <PinMenu pin={pin} first={i === 0} last={i === shownPins.length - 1} onUnpin={() => actions.unpin.mutate({ id: pin.id, label: entry.label })}
+              onMove={(d) => actions.move.mutate({ id: pin.id, position: Math.max(0, pin.position + d) })} />
+          ))))}
         </div>
       )}
       <div className={cn('mt-3.5', collapsed && 'flex justify-center')}>

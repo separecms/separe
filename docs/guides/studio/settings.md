@@ -66,6 +66,26 @@ Three things are settings but live elsewhere:
 
 Related pages are tabs of one section (`/settings/<section>/<tab>`). On a computer or tablet, the groups are listed on the left. On phones, a **Settings /** picker at the top lists them. A section or tab of an [optional module](../studio.md#modules) (Feeds, AI, Client details, Firewall) shows only while the module is on.
 
+### Find a setting
+
+In the [Calm look](../studio.md#appearance-classic-or-calm), Settings groups its sections by task and has a search field above them.
+
+The groups:
+
+- **Project**: General, Websites, Languages & URLs, Structure.
+- **Content and AI**: Media, Feeds, AI.
+- **People and access**: Members, Preview links, API.
+- **Data and safety**: Data, Data retention, Client details, Firewall.
+- **Delivery and extensions**: Email, Modules & plugins.
+
+The search field:
+
+- It matches a section by its name and description, and a tab by its name. *Webhook* finds **API** and **API › Webhooks**.
+- While there is a query, the matches replace the groups.
+- **Enter** opens the first match. **Escape** clears the field.
+
+Roles that only read keep their read-only pages, in either look.
+
 The sections:
 
 - **General**: the project name, project ID and default dataset.

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Studio: the editor
@@ -373,7 +373,7 @@ The footer shows the status (*Draft*, *Changed*, *Published*), when the document
 The **⋯** menu next to Publish (**More document actions**) holds its items in labelled groups. On a phone **View** comes first: **Release**, **Validation**, **History**, **Referenced by** and **Inspect**, the header's tools. Then:
 
 - **Publishing**: Unpublish, Schedule… (Reschedule… while a schedule is pending), Discard changes and, for a type with an updated date, Minor change.
-- **Document**: Duplicate, Save as template…, Inspect (on wider screens), Export…, and the type's automations and plugin actions.
+- **Document**: **Pin to the sidebar** (the [Calm look](../studio.md#pins) only), Duplicate, Save as template…, Inspect (on wider screens), Export…, and the type's automations and plugin actions.
 - The document's visibility, then **Delete** last, on its own.
 
 What each one does:

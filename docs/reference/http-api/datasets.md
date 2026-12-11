@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # HTTP API: datasets and data operations
@@ -66,6 +66,7 @@ A saved view is a named definition of what a screen shows. One route set serves 
 
 - **`documents`**: table, board, list, gallery, calendar, timeline, map, chart and record views of a document type, the tabs of the Studio's document list ([Notion-style pages](../../guides/notion-style-pages/database-views.md#database-views)). Every document type has them.
 - **`activity`** and **`analytics`**: your saved filters of the [activity log](activity-and-analytics.md#activity) and of analytics.
+- **`pin`**: your pins of a project, the places in the Calm Studio's sidebar ([Pins](#pins)).
 
 MCP: `list_views`, `upsert_view` and `delete_view` with `kind`; for documents views also `query_view` and `export_csv`.
 
@@ -99,7 +100,7 @@ Delete a view:
 DELETE /v1/views/:kind/:id?scope=&dataset=&dryRun=
 ```
 
-- **`scope`**: `project:<id>` for `documents`. `project:<id>`, `organization:<id>` (activity only) or `instance` for `activity` and `analytics`.
+- **`scope`**: `project:<id>` for `documents` and `pin`. `project:<id>`, `organization:<id>` (activity only) or `instance` for `activity` and `analytics`.
 - **`dataset`**: `documents` only. Default: the project's default dataset.
 - **`type`**: `documents` only, on the list. One document type; its default views while it has no shared ones.
 - **`dryRun=true`** checks a save or a delete and stores nothing. `scope`, `dataset` and `dryRun` may also be in the body.
@@ -110,6 +111,41 @@ Permissions by kind:
 
 - **`documents`**: `content:read` to list and read. A shared view needs `content:write` on the type to save or delete; a personal view `content:read`, and only its owner sees it.
 - **`activity`**, **`analytics`**: signed in or a token. A filter is private to whoever saved it. Saving needs read access to that log: `activity:read` or `analytics:read` in the project, organization administrator, or instance admin. The list only returns filters of logs you can still read.
+- **`pin`**: a member of the project, signed in or with a token. A pin is private to whoever saved it: anyone else gets `404 view_not_found`, an anonymous caller `401`.
+
+#### Pins
+
+A pin keeps a place in the [Calm Studio's sidebar](../../guides/studio.md#pins). Pins are per person and project, at most 7, in their own order.
+
+Pin a target. The same target again answers the existing pin with `created: false`:
+
+```text
+POST /v1/views/pin?scope=project:<id>
+{ "target": "doc:post/hello-world", "label": "Hello world" }
+```
+
+The four target forms:
+
+- **`doc:<type>/<id>`**: a document you can read (a `drafts.` prefix is dropped).
+- **`view:<type>/<view id>`**: a saved view of a type you can read, or a default view (`default.<type>.table`).
+- **`place:<path>`**: a place of the Content structure, the path of its Studio address after `content/` (`place:blog/posts`).
+- **`tool:<id>`**: a Studio tool (`tool:media`), or a plugin's tool (`tool:<plugin>/<tool>`).
+
+The body:
+
+- **`target`**: required on create. A pin's target cannot change; pin the new one and delete the old.
+- **`label`**: optional, one line of at most 120 characters. Without one, the list shows the document's title, the view's id or the target.
+- **`dataset`**: for a document; default the project's default dataset.
+- **`position`**: optional, from 0; moving a pin renumbers the others.
+
+Move a pin with `PUT /v1/views/pin/:id` and `{ "position": 0 }`, and unpin with `DELETE /v1/views/pin/:id`. The `:id` may also be the pin's target, URL-encoded.
+
+The list answers `{ views: [{ id, target, kind, label, dataset?, position, available, createdAt, updatedAt }], limit }`. `kind` is `doc`, `view`, `place` or `tool`. `available` is `false` when the document or type is gone or no longer readable for you; the Studio offers such a pin for removal.
+
+Errors:
+
+- **`409 pin_limit`**: the 8th pin. Unpin one first.
+- **`422 pin_target_invalid`**: a target that is not one of the four forms, or a document or type you cannot read.
 
 The rows of a documents view stay under the dataset:
 

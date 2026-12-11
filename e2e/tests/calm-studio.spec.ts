@@ -1,0 +1,166 @@
+// TES-779: the calm look. Classic is the default; the account menu's Appearance switches to Calm and back (per person,
+// kept in this browser). In Calm the sidebar shows the role's tools, the pins and More; pins come from More, the
+// pinned rows, the Structure item's ⋯, the document menu and ⌘K; settings have a search. Desktop only.
+import { test, expect, seeded, studio, PID } from '../support/fixtures.ts'
+import type { Browser, Page } from '@playwright/test'
+
+const PINS = `/v1/views/pin?scope=project:${PID}`
+
+/** A signed-in page of another member, in the calm look (or Classic). */
+async function signIn(browser: Browser, email: string, look: 'calm' | 'classic' = 'calm'): Promise<Page> {
+  const { viewport } = test.info().project.use
+  const ctx = await browser.newContext({ baseURL: seeded.url, storageState: { cookies: [], origins: [] }, viewport })
+  if (look === 'calm') await ctx.addInitScript(() => localStorage.setItem('separe.look', 'calm'))
+  const r = await ctx.request.post('/v1/auth/login', { data: { email, password: 'demo' } })
+  expect(r.ok(), `sign in as ${email}`).toBeTruthy()
+  return ctx.newPage()
+}
+
+/** Remove every pin of the signed-in person in the demo project (pins are stored on the server). */
+async function clearPins(page: Page) {
+  const { csrfToken } = await (await page.request.get('/v1/auth/me')).json()
+  const { views } = await (await page.request.get(PINS)).json()
+  for (const v of views) expect((await page.request.delete(`/v1/views/pin/${v.id}?scope=project:${PID}`, { headers: { 'x-csrf-token': csrfToken } })).ok()).toBeTruthy()
+}
+
+test('Appearance switches to Calm and back; the choice is kept after a reload', async ({ page }) => {
+  await page.goto(studio('/dashboard'))
+  await expect(page.locator('html')).not.toHaveAttribute('data-calm')
+  await expect(page.getByTestId('nav-section-content')).toBeVisible() // Classic: the sectioned sidebar
+  await expect(page.getByTestId('topbar-help')).toBeVisible()
+
+  await page.getByRole('button', { name: /^Account menu for/ }).click()
+  await page.getByTestId('account-appearance').click()
+  await expect(page.getByTestId('appearance-high-contrast')).toHaveAttribute('data-disabled', '') // a setting of Calm
+  await page.getByTestId('appearance-calm').click()
+  await expect(page.locator('html')).toHaveAttribute('data-calm', '')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await page.getByRole('button', { name: /^Account menu for/ }).click()
+  await page.getByTestId('account-appearance').click()
+  await page.getByTestId('appearance-high-contrast').click()
+  await expect(page.locator('html')).toHaveAttribute('data-calm', 'high')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+
+  // The calm top bar: search, the bell and the account menu; Help and Server admin are in the account menu.
+  await expect(page.getByTestId('topbar-help')).toHaveCount(0)
+  await expect(page.getByTestId('server-admin-link')).toHaveCount(0)
+  await expect(page.getByTestId('nav-more')).toBeVisible()
+  await expect(page.getByTestId('nav-section-content')).toHaveCount(0)
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-calm', 'high')
+  // `?` still opens the keyboard shortcuts, which link to Help.
+  await page.locator('body').press('?')
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'Studio guide' })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // ⌘K switches back.
+  await page.keyboard.press('ControlOrMeta+k')
+  await page.getByRole('dialog').getByRole('combobox').fill('classic look')
+  await page.getByRole('option', { name: 'Switch to the Classic look' }).click()
+  await expect(page.locator('html')).not.toHaveAttribute('data-calm')
+  await expect(page.getByTestId('nav-section-content')).toBeVisible()
+  await page.reload()
+  await expect(page.locator('html')).not.toHaveAttribute('data-calm')
+})
+
+test("an editor's calm sidebar: Dashboard, Content, Media, Tasks, the pins and a searchable More", async ({ browser }) => {
+  const page = await signIn(browser, 'mira@example.com')
+  try {
+    await clearPins(page)
+    await page.goto(studio('/dashboard'))
+    const tools = page.getByTestId('nav-tools')
+    await expect(tools.locator('[data-nav]')).toHaveText([/^Dashboard/, /^Content/, /^Media/, /^Tasks/, /^More/])
+    // Only Tasks is a pill; other counts are quiet numbers in More.
+    await page.getByTestId('nav-more').click()
+    const more = page.getByTestId('nav-more-popover')
+    await expect(more.getByTestId('more-releases')).toBeVisible()
+    await expect(more.getByTestId('more-submissions')).toContainText(/\d+ new/)
+    await expect(more).toContainText('Everything is also in')
+    await more.getByTestId('nav-more-search').fill('calen')
+    await expect(more.locator('[data-more-link]')).toHaveText(['Calendar'])
+    await more.getByTestId('nav-more-search').fill('zzz')
+    await expect(more).toContainText('No tool matches')
+    await more.getByTestId('nav-more-search').fill('')
+    // Arrow keys move from the search into the list; Enter opens the tool.
+    await more.getByTestId('nav-more-search').press('ArrowDown')
+    await expect(more.locator('[data-more-link]').first()).toBeFocused()
+
+    // Pin Releases from More, open it from the sidebar, unpin it from its row.
+    await more.getByTestId('more-pin-releases').click()
+    await expect(page.getByTestId('nav-pinned')).toContainText('Releases')
+    await expect(more.getByTestId('more-pin-releases')).toHaveAttribute('aria-pressed', 'true')
+    await page.keyboard.press('Escape')
+    await page.getByTestId('nav-pinned').getByRole('link', { name: 'Releases' }).click()
+    await expect(page).toHaveURL(/\/releases$/)
+    await page.getByTestId('nav-pinned').getByRole('listitem').first().hover()
+    await page.getByTestId('pin-menu').click()
+    await page.getByTestId('pin-unpin').click()
+    await expect(page.getByTestId('nav-pinned')).toHaveCount(0)
+  } finally { await clearPins(page); await page.context().close() }
+})
+
+test('pin a Structure place from its ⋯, a document from its menu and ⌘K; unpin from the same menus', async ({ browser }) => {
+  const page = await signIn(browser, 'mira@example.com')
+  try {
+    await clearPins(page)
+    await page.goto(studio('/content'))
+    const row = page.locator('[data-desk-item][data-opens="documents"]').first()
+    const title = (await row.innerText()).trim()
+    await row.hover()
+    await row.locator('xpath=..').getByTestId('structure-item-menu').click()
+    await page.getByRole('menuitem', { name: 'Pin to the sidebar' }).click()
+    await expect(page.getByTestId('nav-pinned')).toContainText(title)
+
+    // ⌘K on the open list offers "Unpin this place" now.
+    await row.click()
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('dialog').getByRole('combobox').fill('unpin')
+    await page.getByRole('option', { name: /Unpin this place/ }).click()
+    await expect(page.getByTestId('nav-pinned')).toHaveCount(0)
+
+    // The editor's document menu pins the open document.
+    const { result: id } = await (await page.request.get(`/p/${PID}/v1/data/query/production?query=${encodeURIComponent('*[_type=="post"][0]._id')}`)).json()
+    await page.goto(studio(`/content/post/${id}`))
+    await page.getByTestId('publish-menu').click()
+    await page.locator('[data-action="document.pin"]').click()
+    await expect(page.getByTestId('nav-pinned').getByRole('link')).toHaveCount(1)
+    await page.getByTestId('publish-menu').click()
+    await expect(page.locator('[data-action="document.pin"]')).toHaveText('Unpin from the sidebar')
+    await page.keyboard.press('Escape')
+  } finally { await clearPins(page); await page.context().close() }
+})
+
+test('Classic has no pin entries in the Content menus', async ({ page }) => {
+  await page.goto(studio('/content'))
+  await page.locator('[data-desk-item]').first().hover()
+  await expect(page.getByTestId('structure-item-menu')).toHaveCount(0)
+})
+
+test('calm settings: grouped by task, with a search over sections and tabs', async ({ browser }) => {
+  const page = await signIn(browser, seeded.admin!.email)
+  try {
+    await page.goto(studio('/settings/general'))
+    const nav = page.getByRole('navigation', { name: 'Settings sections' })
+    await expect(nav.getByRole('heading', { level: 2 })).toHaveText(['Project', 'Content and AI', 'People and access', 'Data and safety', 'Delivery and extensions'])
+    await page.getByTestId('settings-search').fill('webhook')
+    await expect(page.getByTestId('settings-search-results').getByRole('link')).toHaveText(['API', 'API › Webhooks'])
+    await page.getByTestId('settings-search').press('ArrowDown') // nothing breaks; Enter opens the first match
+    await page.getByTestId('settings-search-results').getByRole('link', { name: 'API › Webhooks' }).click()
+    await expect(page).toHaveURL(/\/settings\/api\/webhooks$/)
+    await expect(page.getByTestId('settings-search')).toHaveValue('')
+    await page.getByTestId('settings-search').fill('no such setting')
+    await expect(nav).toContainText('No setting matches')
+    await page.getByTestId('settings-search').press('Escape')
+    await expect(nav.getByRole('heading', { level: 2 })).toHaveCount(5)
+
+    // Server admin: the same search over its pages and sub-pages.
+    await page.goto('/admin/instance/health')
+    await page.getByTestId('admin-nav-search').fill('vacuum')
+    await expect(page.getByTestId('admin-nav-search-results').getByRole('link')).toHaveText(['Database', 'Database › Maintenance'])
+    await page.getByTestId('admin-nav-search').press('Enter')
+    await expect(page).toHaveURL(/\/admin\/instance\/database$/)
+  } finally { await page.context().close() }
+})

@@ -103,7 +103,7 @@ The top bar has two halves on every page, outside a project and inside one, so i
 - **Theme toggle**: light, dark or system.
 - **Help** (the question mark): opens [Help](#help). Inside a project it opens the page about the tool you are on.
 - **Server admin** (instance admins only): the outline button with a shield, after a divider. It opens [Server admin](studio/server-admin.md#server-admin), the administration of the whole server rather than of one organization. Its tooltip says *Administration of this server*.
-- **Account menu**: your avatar and name, or your email when no name is set. It opens **My profile** (your name, email and what others see), Account settings, **Server admin** (instance admins), **Help**, What's new and Log out.
+- **Account menu**: your avatar and name, or your email when no name is set. It opens **My profile** (your name, email and what others see), Account settings, **Server admin** (instance admins), **Help**, What's new, **Appearance** ([Classic or Calm](#appearance-classic-or-calm)) and Log out.
 
 **Below 1024 px**, the links move into the navigation sheet (the menu button at the left):
 
@@ -160,7 +160,61 @@ How the sections behave:
 
 Tools of a [module](#modules) appear only while the module is on for the project.
 
-**Collapse**, at the bottom, shrinks the sidebar to icons. Names show on hover. The sections keep their order, separated by a line, with all their tools. The Studio remembers the choice in your browser.
+**Collapse**, at the bottom, shrinks the sidebar to icons. Names show on hover. The sections keep their order, separated by a line, with all their tools. The Studio remembers the choice in your browser. The command palette has it too: **Collapse the sidebar** or **Expand the sidebar**.
+
+### Appearance: Classic or Calm
+
+The Studio has two looks. **Classic** is the default and is described above. **Calm** is quieter: fewer tools in view, fewer borders and icons, and only the counts you act on as pills.
+
+To switch:
+
+1. Open the **Account menu** (your avatar).
+2. Choose **Appearance**.
+3. Pick **Classic** or **Calm**.
+
+**Appearance** also has the theme (**Light**, **Dark**, **System**) and **High contrast**, a setting of the Calm look. The choice is per person and kept in this browser, like the theme. The command palette has **Switch to the Calm look** and **Switch to the Classic look** too.
+
+What changes in Calm:
+
+- **The top bar** keeps search, the assistant, the bell and the Account menu. Below 1440 px the search is an icon; its tooltip names the shortcut. The theme, Help and Server admin are in the Account menu. Help also opens from `?` (the shortcuts sheet links to it) and from the command palette.
+- **The sidebar** shows the tools of your role, your pins and **More**, without section headings. Settings stays at the bottom.
+- **Collapse** is a handle on the sidebar's right edge.
+- **Counts**: only Tasks and the bell are pills. The other counts are quiet numbers.
+- **Pages**: one header recipe (no icon before the title, one line of description with the whole text in its tooltip), and surfaces instead of borders around cards.
+- **Dashboard**: a dashboard managed in code shows a quiet **Managed in code** chip in its header. The chip opens the note and, for admins, **Edit in the Studio**.
+- **Settings and Server admin** get a search field ([Settings](studio/settings.md#find-a-setting)).
+
+The tools of each role in the Calm sidebar, fixed by permissions:
+
+- **Editors, contributors and viewers**: Content, Media, Tasks.
+- **Developers** (`schema:write`): Content, Media, Tasks, Schema, Query.
+- **Admins**: Content, Media, Releases, Tasks, Activity.
+
+The usual rules still apply: a tool you may not open, or one of a module that is off, is not shown. Every other tool is in **More** and in the command palette.
+
+#### More
+
+**More**, below the pins, opens a list of the tools your sidebar leaves out:
+
+- grouped by section (Content, Work, Insights, Developer), plugin tools included;
+- a search field at the top (the arrow keys move into the list);
+- a count after a tool, such as *Submissions 16 new*;
+- a pin button on each tool.
+
+#### Pins
+
+Pin up to 7 places to keep them in your Calm sidebar, below the role's tools. A pin is per person and project, and is stored on the server, so it follows you to other browsers.
+
+What you can pin, and where:
+
+- **A tool**: the pin button in **More**.
+- **A Structure place** (a folder or a list of Content): **Pin to the sidebar** in the item's ⋯ menu (on hover), or **Pin this place** in the command palette while it is open.
+- **A view of a type**: **Pin this view** in the view's ⋯ menu or the command palette.
+- **A document**: **Pin to the sidebar** in the editor's document menu or the command palette.
+
+The same entries say **Unpin** when the target is pinned. A pinned row has its own ⋯ menu: **Move up**, **Move down** and **Unpin**. A pin whose target is gone (deleted, or no longer open to you) leaves the sidebar and is listed in **More** under **Unavailable pins**, with **Remove**.
+
+Agents pin and unpin over MCP and HTTP with the saved view kind `pin` ([Saved views](../reference/http-api/datasets.md#saved-views)).
 
 ### Small screens
 

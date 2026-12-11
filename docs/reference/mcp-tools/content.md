@@ -39,7 +39,7 @@ How tools are grouped, toolsets, results, errors and paging are on the [MCP tool
 | `get_discussion` | `id`, `people?`, `history?` | Discussions module: one discussion with its numbered posts. |
 | `list_mentionable_people` | `documentId`, `type?`, `q?`, `page?`, `pageSize?`, `dataset?` | The people you may [mention](#mentions-of-people) in a document. Needs `content:write`. |
 | `list_templates` | `type?`, `dataset?` | The [templates](#templates) of a type. Needs `content:write`. |
-| `list_views` | `kind?`, `type?`, `dataset?` | Saved views of a type, or your saved filters. |
+| `list_views` | `kind?`, `type?`, `dataset?` | Saved views of a type, your saved filters, or your pins. |
 | `query_view` | see below | The rows of a view, as you may read them. |
 | `export_csv` | `id`, `allFields?`, `perspective?`, `lang?`, `view?`, `page?`, `block?`, `linked?`, `dataset?` | The rows of a view as CSV text. |
 | `resolve_route` | `path`, `host?`, `site?`, `dataset?` | What is at a URL. |
@@ -93,10 +93,12 @@ Every tool in the table is read-only, except the two synced block tools and `lis
   - A personal agent token or an OAuth connection acts as its person: it also sees the team fields, and `me` is that person.
   - `content: true` adds the author archive: `linked` documents that name the person in a `user` field, and `documents` that name the person or reference a linked document.
   - `definition.fields` lists the project's custom profile fields with their `audience`.
-- **`list_views`**: saved views by `kind`: `documents` (the default), `activity` or `analytics`.
+- **`list_views`**: saved views by `kind`: `documents` (the default), `activity`, `analytics` or `pin`.
 - **`list_views`**, `kind: "documents"`: `{ views: [{ id, type, name, kind, columns, sort, filter, groupBy?, nested?, cover?, cardSize?, date?, endDate?, geo?, chart?, position, createdBy, updatedAt, default? }], header? }` in tab order. With `type`, `header` is the type's database header `{ cover?, description? }` (the same in every view). `kind` is the layout: `table`, `board`, `list`, `gallery`, `calendar`, `timeline`, `map`, `chart` or `record`. A type without saved views returns `default.<type>.table` and, when it has a groupable property, `default.<type>.board`. Without `type`: every saved view of the types you can read. See [Notion-style pages: views](../../guides/notion-style-pages/database-views.md#database-views).
 - **`list_views`**, other kinds: `activity` and `analytics` return your saved filters `{ views: [{ id, kind, scope, name, query }] }`.
+- **`list_views`**, `kind: "pin"`: your pins of the project, the places in the Calm Studio's sidebar: `{ views: [{ id, target, kind, label, dataset?, position, available }], limit }` in sidebar order. `available: false`: the target is gone or no longer readable for you.
 - **`upsert_view`** takes `kind` and the definition of that kind. Run it with `dryRun: true` first.
+- **`upsert_view`**, `kind: "pin"`: `{ kind: "pin", target, label?, position?, dataset?, id?, dryRun? }`. `target` is `doc:<type>/<id>`, `view:<type>/<view id>`, `place:<structure path>` or `tool:<id>` (`tool:<plugin>/<tool>`). The same target again returns the existing pin. With `id` (a pin's id or target) it moves or relabels that pin. At most 7 pins: the 8th is `pin_limit`. See [Pins](../http-api/datasets.md#pins).
   - `documents`: `{ id, type, name, layout?: "table" | "board" | "list" | "gallery" | "calendar" | "timeline" | "map" | "chart" | "record", columns?, sort?, filter?, groupBy?, nested?, cover?, cardSize?, date?, endDate?, geo?, chart?, template?, personal?, position?, dataset? }`. `template` is a template of the type that the view's **New** starts from ([Templates](#templates)). The stored view shows the layout as `kind`. Any document type, not only Notion-style ones.
     - A list shows the title and its `columns`; a gallery shows cards with the `cover` image field (`"none"`: no images; left out: the type's preview image) in `cardSize` `small`, `medium` (default) or `large`.
     - a `calendar` needs `date` (a top-level date or datetime field, or `_createdAt` / `_updatedAt`); a `timeline` needs `date` (the start) and takes `endDate`; a `map` needs `geo` (a geopoint field); a `chart` needs `chart: { by, sum?, type?: "bar" | "line" }` (`by`: a select or text field, a boolean, a reference or list of references, a list of strings, the status, or a date by month; `sum`: a number field); a `record` view fills in its `columns` (the type's own fields, not hidden, read-only or computed) and creating with it needs `content:write` (create documents with `create_document`).
@@ -210,9 +212,9 @@ The translation workflow read `list_translation_jobs` is in this group too ([Tra
 | `clean_up_document_data` | `content:write` | Resolve data integrity issues. Destructive. Group `content.publish` when it can change published versions. |
 | `restore_deleted_document` | `content:write` | Bring Trash items back. Group `content.publish`, or `content.write` with `as: "draft"`. |
 | `add_correction` | `content:write`; `content:publish` with `publish` | A note for readers in a document's corrections log. Group `content.publish` with `publish: true`. |
-| `upsert_view` | by kind: `content:write` for a shared documents view, `content:read` for a personal one; `activity:read` or `analytics:read` for a filter | Create or replace a saved view. See the arguments below. |
+| `upsert_view` | by kind: `content:write` for a shared documents view, `content:read` for a personal one; `activity:read` or `analytics:read` for a filter; a project member for a pin | Create or replace a saved view. See the arguments below. |
 | `create_template` | `content:write` on the type | Save a copy of a page as a [template](#templates). |
-| `delete_view` (confirm) | as `upsert_view`; a personal view or a filter: its owner | Delete a saved view. Default views cannot be deleted. |
+| `delete_view` (confirm) | as `upsert_view`; a personal view, a filter or a pin: its owner | Delete a saved view. Default views cannot be deleted. |
 | `update_profile` | the person, or `admin` for a member | Profiles module: change a profile. |
 | `add_comment` | comment access | Comments module: a thread or a reply ([Comments](collaboration.md#comments)). |
 | `edit_comment` | the author | Comments module: change your own comment. |
@@ -237,7 +239,7 @@ The translation workflow read `list_translation_jobs` is in this group too ([Tra
 | `import_archive` (confirm) | `content:write`; `admin` for `schema` and `settings` | Import a `.tar.gz` (a Separe or Sanity export) into one dataset. |
 | `import_notion` (confirm) | `content:write` | Import a Notion export (`.zip`) into one dataset. |
 
-- **`delete_view`** `{ kind?, id, dryRun?, dataset? }`: run it with `dryRun: true` first, then with `confirm: true`.
+- **`delete_view`** `{ kind?, id, dryRun?, dataset? }`: run it with `dryRun: true` first, then with `confirm: true`. With `kind: "pin"`, `id` may be the pin's id or its target.
 - **`update_profile`** `{ user?, displayName?, title?, bio?, pronouns?, links?, visibility?, public?, slug?, fields?, dataset?, dryRun? }`: returns `{ changed, dryRun, profile }`. Account fields: the person only. Project part (`public`, `slug`, `fields`): the person and project admins. With `user` other than `me` the call is in group `admin.members`.
 - **`reschedule_calendar_entry`**: group `content.publish` for a schedule or a release. Arguments: [Publishing calendar](collaboration.md#publishing-calendar).
 - **`add_correction`** `{ id, kind, text, date?, publish?, dryRun?, dataset? }`: adds a note to the top of the document's [corrections log](../../guides/drafts-and-publishing.md#corrections-and-updates). Only types with `options.corrections` (`get_schema` lists them under *Corrections logs*).
