@@ -8,6 +8,7 @@ import { SepareError, unauthorized } from '../../lib/errors.ts'
 import { releases, type ReleaseState } from '../../releases/service.ts'
 import { type Env, type Http, type Helpers } from './shared.ts'
 import { readPaging, MAX_PAGE_SIZE, pageArray } from '../../lib/paging.ts' // TES-364
+import { draftReleaseSummary } from '../../ai/release-summary.ts' // TES-770
 
 /** TES-364: sort keys of the release list. */
 const RELEASE_SORTS = ['created', 'title', 'state', 'publishAt', 'publishedAt'] as const
@@ -51,6 +52,9 @@ export function registerReleases(http: Http, app: App, h: Helpers) {
   r.get('/releases/:dataset/:id/validation', (c) => c.json(svc.validate(pctx(c), c.req.param('id'))))
 
   r.get('/releases/:dataset/:id/documents/:docId', (c) => c.json(svc.version(pctx(c), c.req.param('id'), c.req.param('docId'))))
+  // TES-770: "Write summary": the AI drafts what the release adds, changes and removes (content:read and ai:use; not
+  // stored: sanity.action.release.edit with metadata.summary stores the edited text).
+  r.post('/releases/:dataset/:id/summary/draft', async (c) => c.json({ draft: await draftReleaseSummary(app, pctx(c), c.req.param('id')) }))
   // 0.17: release and version writes are actions (POST /data/actions/:dataset, src/releases/actions.ts).
 
   // Single-document schedules.

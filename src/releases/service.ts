@@ -20,7 +20,7 @@ import { newTxId, nowIso } from '../lib/ids.ts'
 import { isObj, clone, type Obj } from '../lib/json.ts'
 import { can, expand, limitsReads, reportedTypes, UNRESTRICTED, type Access, assertCan } from '../auth/permissions.ts'
 import { privacyOf, isPrivateDoc } from '../content/visibility.ts'
-import { ReleaseStore, type DocumentSchedule, type Release, type ReleaseError, type ReleaseState, type ReleaseType, type ReleaseVersion } from './store.ts'
+import { ReleaseStore, type DocumentSchedule, type Release, type ReleaseError, type ReleaseState, type ReleaseSummary, type ReleaseType, type ReleaseVersion } from './store.ts'
 import { RELEASE_ID } from './perspective.ts'
 import { diffDocuments } from './diff.ts'
 import { assertWritable } from '../content/archive.ts' // WS-G: archived projects are read-only
@@ -38,7 +38,7 @@ import { documentTitle } from '../schema/title.ts'
 import { stampOf } from '../ai/provenance.ts' // TES-560
 import type { ActivityAction } from '../activity/actions.ts'
 
-export type { Release, ReleaseVersion, DocumentSchedule, ReleaseState, ReleaseType }
+export type { Release, ReleaseVersion, DocumentSchedule, ReleaseState, ReleaseType, ReleaseSummary }
 
 /** TES-291: versions per bulk call (consecutive version actions on one release, add_to_release). */
 export const MAX_BULK_VERSIONS = 500
@@ -47,6 +47,66 @@ const TYPES: ReleaseType[] = ['asap', 'scheduled', 'undecided']
 const RESERVED = new Set(['membership', 'documents', 'schedules'])
 const OPEN: ReleaseState[] = ['active', 'scheduled']
 const SCHEDULER = 'system:scheduler'
+
+/** TES-770: the longest stored summary (characters). */
+export const MAX_SUMMARY_CHARS = 8000
+/** TES-770: a summary as a write sends it: its text, or the text with what its draft said (POST …/summary/draft). */
+export type SummaryInput = string | null | { text: string; draftedAt?: string | null; model?: string | null; unreadable?: number }
+/** TES-770: one document of a release as the summary reads it: what the release does to it and its notable field changes. */
+export interface SummaryDocument {
+  id: string; type: string; typeTitle: string; title: string
+  change: 'added' | 'changed' | 'removed'
+  fields: { path: string; label: string; op: 'added' | 'removed' | 'changed'; before?: string; after?: string }[]
+  /** Changed fields left out of `fields` (the most notable come first: top-level text, then the rest). */
+  moreFields: number
+}
+/** TES-770: what a release does, as the summary reads it (the reader's access): documents it could not read are only counted. */
+export interface SummaryFacts {
+  release: { id: string; title: string; description: string; state: ReleaseState; releaseType: ReleaseType; publishAt: string | null }
+  documents: SummaryDocument[]
+  /** Versions the reader cannot read (their type or a private document), or that did not load: counted, never named. */
+  unreadable: number
+  /** Readable documents left out because the release has more than MAX_SUMMARY_DOCUMENTS. */
+  moreDocuments: number
+}
+/** TES-770: documents a summary reads, and fields per document. */
+export const MAX_SUMMARY_DOCUMENTS = 60
+const MAX_SUMMARY_FIELDS = 10
+const SUMMARY_VALUE_CHARS = 240
+
+/** TES-770: a field value for the summary, as one short line (Portable Text as its text). */
+function shortValue(v: unknown): string {
+  const blocks = Array.isArray(v) && v.length > 0 && v.every((b) => isObj(b) && b._type === 'block')
+  const text = typeof v === 'string' ? v
+    : blocks ? (v as Obj[]).map((b) => ((b.children as Obj[] | undefined) ?? []).map((c) => String(c.text ?? '')).join('')).join(' ')
+    : JSON.stringify(v)
+  const one = String(text ?? '').replace(/\s+/g, ' ').trim()
+  return one.length > SUMMARY_VALUE_CHARS ? `${one.slice(0, SUMMARY_VALUE_CHARS - 1)}…` : one
+}
+
+/** TES-770: the stored summary of a write (null or an empty text removes it). */
+function summaryOf(input: SummaryInput, prev: ReleaseSummary | null, author: string): ReleaseSummary | null {
+  if (input === null) return null
+  const o = typeof input === 'string' ? { text: input } : isObj(input) ? input : null
+  if (!o || typeof o.text !== 'string') {
+    throw new SepareError(400, 'bad_request', 'summary must be a text, null, or { text, draftedAt?, model?, unreadable? }', {
+      hint: `Send the summary text (at most ${MAX_SUMMARY_CHARS} characters), or null to remove it. Draft one with POST …/releases/<dataset>/<id>/summary/draft (MCP draft_release_summary).` })
+  }
+  const text = o.text.trim()
+  if (!text) return null
+  if (text.length > MAX_SUMMARY_CHARS) throw new SepareError(422, 'summary_too_long', `A release summary holds at most ${MAX_SUMMARY_CHARS} characters`, { details: { length: text.length, max: MAX_SUMMARY_CHARS }, hint: 'Shorten the summary' })
+  const drafted = typeof o.draftedAt === 'string' && !Number.isNaN(Date.parse(o.draftedAt))
+  const unreadable = Number.isInteger(o.unreadable) && Number(o.unreadable) >= 0 ? Number(o.unreadable) : 0
+  return {
+    text,
+    // A draft's facts come with it; an edit without them keeps those of the draft it edits.
+    unreadable: drafted ? unreadable : prev?.unreadable ?? 0,
+    draftedAt: drafted ? new Date(o.draftedAt as string).toISOString() : prev?.draftedAt ?? null,
+    draftedBy: drafted ? author : prev?.draftedBy ?? null,
+    model: drafted ? (typeof o.model === 'string' ? o.model.slice(0, 200) : null) : prev?.model ?? null,
+    updatedAt: nowIso(), updatedBy: author,
+  }
+}
 
 const services = new WeakMap<App, ReleaseService>()
 /** The app's release service (created on first use; installs the perspective hooks). */
@@ -250,6 +310,52 @@ class ReleaseService {
     }
   }
 
+  /**
+   * TES-770: what the release adds, changes and removes, for its summary: each readable version against the published
+   * document (the most notable field changes, values cut short), and how many versions the reader cannot read. Read
+   * with the caller's access, like get().
+   */
+  summaryFacts(ctx: Ctx, id: string): SummaryFacts {
+    this.#need(ctx, 'content:read')
+    const r = this.#release(ctx, id)
+    const all = this.store.versions(ctx.ds.id, id)
+    const versions = this.#visible(ctx, all)
+    const raw = this.app.store.load(ctx.ds)
+    const schema = this.app.schemas.get(ctx.project.id)
+    const locale = ctx.project.settings.i18n.defaultLanguage
+    let unreadable = all.length - versions.length
+    const documents: SummaryDocument[] = []
+    for (const v of versions.slice(0, MAX_SUMMARY_DOCUMENTS)) {
+      try {
+        const type = schema.get(v.type)
+        const pub = this.#readableDoc(ctx, raw.get(v.documentId))
+        const doc = v.action === 'unpublish' ? null : this.#overlayDoc(ctx.ds, v)
+        const change: SummaryDocument['change'] = v.action === 'unpublish' ? 'removed' : pub ? 'changed' : 'added'
+        const label = (path: string) => {
+          const top = path.split(/[.[]/)[0]
+          const f = type?.fields?.find((x) => x.name === top)
+          const title = f ? (f.title || f.name) : top
+          return path === top ? title : `${title} (${path})`
+        }
+        const diff = change === 'removed' ? [] : diffDocuments(pub ?? null, doc).filter((c) => !c.path.startsWith('_'))
+        // Top-level text first (titles, excerpts), then the rest in document order.
+        const rank = (c: { path: string; before?: unknown; after?: unknown }) => (!/[.[]/.test(c.path) && (typeof c.after === 'string' || typeof c.before === 'string') ? 0 : 1)
+        const sorted = diff.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).map((x) => x.c)
+        documents.push({
+          id: v.documentId, type: v.type, typeTitle: type?.title || v.type, title: documentTitle(type, doc ?? pub, locale, { max: 200 }),
+          change,
+          fields: sorted.slice(0, MAX_SUMMARY_FIELDS).map((c) => ({ path: c.path, label: label(c.path), op: c.op,
+            ...(c.before !== undefined ? { before: shortValue(c.before) } : {}), ...(c.after !== undefined ? { after: shortValue(c.after) } : {}) })),
+          moreFields: Math.max(0, sorted.length - MAX_SUMMARY_FIELDS),
+        })
+      } catch { unreadable++ } // a version that does not load is counted, like one the reader cannot see
+    }
+    return {
+      release: { id: r.id, title: r.title, description: r.description, state: r.state, releaseType: r.releaseType, publishAt: r.publishAt },
+      documents, unreadable, moreDocuments: Math.max(0, versions.length - MAX_SUMMARY_DOCUMENTS),
+    }
+  }
+
   /** Releases and schedules of one document (the editor's release picker). */
   documentReleases(ctx: Ctx, documentId: string) {
     this.#need(ctx, 'content:read')
@@ -310,7 +416,7 @@ class ReleaseService {
     return this.view(r, 0)
   }
 
-  update(ctx: Ctx, id: string, patch: { title?: string; description?: string; releaseType?: ReleaseType; publishAt?: string | null; timezone?: string | null }) {
+  update(ctx: Ctx, id: string, patch: { title?: string; description?: string; releaseType?: ReleaseType; publishAt?: string | null; timezone?: string | null; summary?: SummaryInput }) {
     this.#need(ctx, 'content:write')
     const r = this.#release(ctx, id)
     const changesSchedule = patch.releaseType !== undefined || patch.publishAt !== undefined || patch.timezone !== undefined
@@ -326,6 +432,7 @@ class ReleaseService {
     }
     if (patch.publishAt !== undefined && (next.releaseType ?? r.releaseType) === 'scheduled') next.publishAt = patch.publishAt === null ? null : isoTime(patch.publishAt, 'publishAt')
     if (patch.timezone !== undefined) next.timezone = zone(patch.timezone)
+    if (patch.summary !== undefined) next.summary = summaryOf(patch.summary, r.summary, ctx.access.author)
     this.store.update(ctx.ds.id, id, next)
     const out = this.store.release(ctx.ds.id, id)!
     this.#audit(ctx, 'release.updated', out, { fields: Object.keys(next) })
