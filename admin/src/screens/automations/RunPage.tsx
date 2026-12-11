@@ -17,6 +17,7 @@ import { RunActions, RunStatusBadge, StepTimeline, WaitingNotice, runHref } from
 import { triggerIcon } from '@/components/automations/meta'
 import { useDocType } from '@/components/structure/api'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { ContinueInChatButton } from '@/components/assistant/ContinueInChat' // TES-770
 
 /** Where the back link goes: the project's run history when the run was opened from it (?view=runs), else the automation's Runs tab. */
 function useBack(automationId: string, title?: string) {
@@ -102,7 +103,10 @@ function RunBody({ run, title }: { run: Run; title?: string }) {
               {' '}· version {run.version} · started <TimeAgo date={run.startedAt} />
             </p>
           </div>
-          {canRun && <div className="flex shrink-0 flex-wrap items-center gap-2"><RunActions pid={p.pid} run={run} onNewRun={(id) => navigate(runHref(p.to, { id, automationId: run.automationId }, search))} /></div>}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <ContinueInChatButton run={{ kind: 'automation', id: run.id, label: `${title ?? run.automationId} run` }} />
+            {canRun && <RunActions pid={p.pid} run={run} onNewRun={(id) => navigate(runHref(p.to, { id, automationId: run.automationId }, search))} />}
+          </div>
         </div>
       </header>
 

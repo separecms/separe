@@ -116,7 +116,7 @@ What `npm run seed` creates, the logins and how to reset the demo are on [The de
   The Studio shows it read-only, with a **Managed in code** notice. **Edit in the Studio** on the notice hands it to live editing, and then **Edit dashboard** rearranges it ([Arrange the project dashboard](../../guides/dashboards.md#arrange-the-project-dashboard)); `separe schema owner code --dashboard` hands it back. Sign in as an editor and the technical widgets are gone, and so is the notice. **All organizations** shows the instance dashboard to the superadmin: server health, backups, disk and storage, and updates ([Dashboards](../../guides/dashboards.md)).
 - **Drafts:** *Connect an AI agent* has an unpublished change to its excerpt ([Drafts and publishing](../../guides/drafts-and-publishing.md)).
 - **Releases:** **Releases** has two:
-  - *Winter edition*: a new post, a new hero on the Journal's front page and a changed excerpt, scheduled two weeks after the seed at 09:00 Bratislava time;
+  - *Winter edition*: a new post, a new hero on the Journal's front page and a changed excerpt, scheduled two weeks after the seed at 09:00 Bratislava time. Its **Summary** says what it adds and changes; with AI set up, **Write again with AI** drafts a new one ([Release summary](../../guides/releases.md#release-summary));
   - *Services rewrite*: open, without a date, with new copy for *Web design*.
 - **Preview links:** four [preview links](../../guides/preview-links.md), in **Settings › Preview links** (choose **All links** to see the ended ones):
   - the draft post *Edit in two passes*, shared by Mira with a freelance copy editor for a week;

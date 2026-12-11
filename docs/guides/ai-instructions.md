@@ -537,6 +537,8 @@ A saved AI action is a prompt saved for a document type: for one field, for the 
 
 The action shows in the ✨ menu of that field (or the document) for every document of the type.
 
+A good assistant chat can become an action too: **Save as action** in the chat's header drafts one from the conversation for you to review ([Save a chat as an action](ai-assistant.md#save-a-chat-as-an-action)).
+
 Saved actions belong to a dataset: production and staging keep their own. A dataset holds up to 200.
 
 ### Run an action

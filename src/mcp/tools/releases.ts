@@ -4,6 +4,7 @@ import { registerToolProvider, toolHelpers, ANN, type Tool } from '../registry.t
 import { str, strs, objectArg } from './_api.ts'
 import { releases, MAX_BULK_VERSIONS } from '../../releases/service.ts'
 import { CORRECTION_KINDS, CORRECTION_TEXT_MAX } from '../../schema/corrections.ts' // TES-688
+import { draftReleaseSummary } from '../../ai/release-summary.ts' // TES-770
 
 const ds = toolHelpers.dataset
 const dry = toolHelpers.dryRun
@@ -54,6 +55,14 @@ registerToolProvider((tc): Tool[] => {
       'Check whether a release can publish: every version validated as published content with the other versions applied (references between them resolve), plus reference integrity and URL conflicts.',
       { id: str('Release id') }, ['id'],
       (a, ctx) => svc.validate(ctx, a.id)),
+    // TES-770: the release's summary, drafted by the project's model from what the release does (read with your access).
+    t('draft_release_summary', 'Draft a release summary', 'content.read', 'content:read', 'read',
+      'Draft the summary of a release with the project\'s AI model: what it adds, changes and removes, with the notable field changes, from its versions read with your access. ' +
+      'Versions you cannot read are counted (unreadable) and the text says so in plain words; their content is never used. Nothing is stored and each call is a model call (ai:use, the AI budget). ' +
+      'Review and edit the text, then store it with run_document_actions: sanity.action.release.edit { releaseId, patch: { set: { metadata: { summary: { text, draftedAt, model, unreadable } } } } } (content:write; an active or scheduled release). get_release shows the stored summary.',
+      { id: str('Release id') }, ['id'],
+      (a, ctx) => draftReleaseSummary(tc.app, ctx, a.id),
+      { module: 'ai', annotations: { title: 'Draft a release summary', ...ANN.read, idempotentHint: false, openWorldHint: true } }),
     t('schedule_document', 'Schedule publish/unpublish', 'content.publish', 'content:publish', 'write',
       'Publish (the draft as it is at that time) or unpublish one document at a given time, without a release. Use it for a future published date (options.dates.published): set the date on the draft, then schedule the publish at that time. ' +
       'Types with options.schedule false refuse it (422 scheduling_disabled); get_schema shows "no scheduling". A publish before the draft\'s embargo (options.embargo) is refused (409 embargoed, details.until): schedule it at or after that time. ' +

@@ -16,7 +16,13 @@ export interface Release {
   publishAt: string | null; timezone: string | null; reverts: string | null
   publishedAt: string | null; publishedBy: string | null; transactionId: string | null; archivedAt: string | null
   error: ReleaseError | null; perspective: string; documentCount?: number; createdBy: string; createdAt: string; updatedAt: string
+  /** TES-770: the release's summary (written or drafted with AI and edited), or null. */
+  summary?: ReleaseSummary | null
 }
+/** TES-770: the stored summary: its text, and who drafted it with which model (null when written by hand). */
+export interface ReleaseSummary { text: string; unreadable: number; draftedAt: string | null; draftedBy: string | null; model: string | null; updatedAt: string; updatedBy: string }
+/** TES-770: a draft from POST …/summary/draft (not stored). */
+export interface SummaryDraft { releaseId: string; text: string; unreadable: number; documents: number; moreDocuments: number; model: string | null; draftedAt: string }
 export interface ReleaseDoc {
   id: string; type: string; action: 'upsert' | 'unpublish'; rev: string; status: 'new' | 'changed' | 'unpublish'
   published: boolean; hasDraft: boolean; outdated: boolean; title: string; updatedAt: string
@@ -30,6 +36,9 @@ export interface Version {
 export interface ReleaseReport { valid: boolean; documents: { id: string; type: string; action: string; valid: boolean; errors: ValidationIssue[]; warnings: ValidationIssue[] }[]; error?: { code: string; message: string } }
 export interface DocSchedule { id: string; documentId: string; action: 'publish' | 'unpublish'; runAt: string; timezone: string | null; state: 'scheduled' | 'done' | 'failed' | 'cancelled'; error: ReleaseError | null }
 export interface Membership { documents: Record<string, { releaseId: string; title: string; state: ReleaseState; publishAt: string | null; action: string }[]>; schedules: Record<string, { id: string; action: string; runAt: string }[]> }
+
+/** TES-770: what update() stores as the summary: text (kept draft facts), the draft's facts with the text, or null to remove it. */
+export type SummaryInput = string | null | { text: string; draftedAt?: string; model?: string | null; unreadable?: number }
 
 export const releaseKeys = {
   all: (pid: string, ds: string) => ['releases', pid, ds] as const,
@@ -54,7 +63,7 @@ export function releasesApi(pid: string, ds: string) {
   const act = <T>(action: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
     api<Acted<T>>(`/p/${pid}/v1/data/actions/${encodeURIComponent(ds)}`, { method: 'POST', body: { actions: [action], ...extra } }).then((r) => r.releases[0])
   const release = (actionType: string, releaseId: string, extra: Record<string, unknown> = {}) => act<Release>({ actionType, releaseId, ...extra })
-  const meta = (v: { title?: string; description?: string; releaseType?: ReleaseType; publishAt?: string | null; timezone?: string | null }) => {
+  const meta = (v: { title?: string; description?: string; releaseType?: ReleaseType; publishAt?: string | null; timezone?: string | null; summary?: SummaryInput }) => {
     const { publishAt, ...rest } = v
     return { ...rest, ...(publishAt !== undefined ? { intendedPublishAt: publishAt } : {}) }
   }
@@ -66,7 +75,9 @@ export function releasesApi(pid: string, ds: string) {
       api<{ releases: Release[]; total: number; counts: Partial<Record<ReleaseState, number>> }>(base, { query: q }),
     get: (id: string) => api<Release & { documents: ReleaseDoc[] }>(one(id)),
     create: (body: { title: string; description?: string; releaseType?: ReleaseType; publishAt?: string | null; timezone?: string | null }) => act<Release>({ actionType: 'sanity.action.release.create', metadata: meta(body) }),
-    update: (id: string, body: Partial<Pick<Release, 'title' | 'description' | 'releaseType' | 'publishAt' | 'timezone'>>) => release('sanity.action.release.edit', id, { patch: { set: { metadata: meta(body) } } }),
+    update: (id: string, body: Partial<Pick<Release, 'title' | 'description' | 'releaseType' | 'publishAt' | 'timezone'>> & { summary?: SummaryInput }) => release('sanity.action.release.edit', id, { patch: { set: { metadata: meta(body) } } }),
+    /** TES-770: a summary drafted with the project's AI model (nothing stored; save it with update({ summary })). */
+    draftSummary: (id: string) => api<{ draft: SummaryDraft }>(`${one(id)}/summary/draft`, { method: 'POST', body: {} }).then((r) => r.draft),
     remove: (id: string) => release('sanity.action.release.delete', id),
     report: (id: string) => api<ReleaseReport>(`${one(id)}/validation`),
     version: (id: string, d: string) => api<Version>(doc(id, d)),

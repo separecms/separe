@@ -14,7 +14,7 @@
  */
 export const TOOL_VERBS = [
   'get', 'list', 'create', 'update', 'set', 'upsert', 'delete',
-  'add', 'block', 'call', 'cancel', 'check', 'clean', 'copy', 'decide', 'decode', 'describe', 'discard', 'edit',
+  'add', 'block', 'call', 'cancel', 'check', 'clean', 'copy', 'decide', 'decode', 'describe', 'discard', 'draft', 'edit', // TES-770: draft (text for a person to review, nothing stored)
   'export', 'geocode', 'import', 'invite', 'merge', 'move', 'preview', 'promote', 'propose',
   'prune', 'purge', 'query', 'react', 'read', 'refresh', 'register', 'rename', 'replace', 'reply', 'reschedule',
   'resolve', 'restore', 'retry', 'review', 'revert', 'revoke', 'rotate', 'run', 'schedule', 'search', 'send', 'start', 'submit', 'sync',

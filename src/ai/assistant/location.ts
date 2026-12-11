@@ -18,8 +18,8 @@ export interface AssistantLocation {
   /** The selected rows: up to MAX_SELECTED ids and how many are selected in all. */
   selection?: { ids: string[]; count: number }
 }
-/** The location as stored with the person's message: also the document that was open, when one was. */
-export type StoredLocation = AssistantLocation & { documentId?: string }
+/** The location as stored with the person's message: also the document that was open, and (TES-770) the run it was about. */
+export type StoredLocation = AssistantLocation & { documentId?: string; run?: { kind: string; id: string; label: string } }
 
 export const LOCATION_LIMITS = { path: 512, screenId: 64, label: 120, params: 24, paramKey: 40, value: 300, list: 20, selected: 50, id: 200, json: 8_000 } as const
 const KEYS = ['path', 'screen', 'params', 'selection'] as const
@@ -104,5 +104,5 @@ export function locationText(loc: AssistantLocation, documentOpen: boolean): str
 }
 
 /** What is stored with the person's message (and shown in the transcript): the location and the open document. */
-export const storedLocation = (loc: AssistantLocation | null, documentId: string | null | undefined): StoredLocation | null =>
-  loc ? { ...loc, ...(documentId ? { documentId } : {}) } : null
+export const storedLocation = (loc: AssistantLocation | null, documentId: string | null | undefined, run?: { kind: string; id: string; label: string } | null): StoredLocation | null =>
+  loc ? { ...loc, ...(documentId ? { documentId } : {}), ...(run ? { run: { kind: run.kind, id: run.id, label: run.label } } : {}) } : null

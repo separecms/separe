@@ -63,6 +63,10 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 403 | `ai_agents_paused` | A kill switch pauses every agent run of the server, the organization or the project (`details.level`). Runs end; no run starts. |
 | 403 | `ai_agent_exceeds_owner` | A custom agent's role or scope would reach more than your own access (`details.beyond`). |
 | 403 | `ai_agent_exceeds_starter` | The agent can do more than whoever starts the run (`details.beyond`), at the start or later (the run then fails). |
+| 404 | `document_not_found` | A run's `documents` names one that does not exist or that you cannot read (`details.id`). Nothing starts. |
+| 422 | `too_many_documents` | A run's `documents` has more than 50 ids. |
+| 422 | `conversation_empty` | `POST …/ai/actions/draft` (MCP `draft_ai_action`) with a conversation that has no messages yet. |
+| 400 | `invalid_run` | An assistant turn's `run` is not `{ kind: "agent" \| "automation", id }`, or it was sent to the assistant outside projects. |
 | 403 | `ai_agent_exceeds_parent` | `delegate_to_agent`: the other agent can do more than the agent that delegates (`details.beyond`), at the start or later (the delegated run then fails). |
 | 422 | `ai_delegation_limit` | `delegate_to_agent`: a delegation limit stops it (`details.limit`: `depth`, `children` or `tree`; `details.max`). |
 | 404 | `ai_agent_template_not_found` | No agent template with that id or slug in the organization (or the copy's template was deleted). |
@@ -162,6 +166,9 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`ai_excluded`**: Remove the option, or pick another field.
 - **`ai_agents_paused`**: Whoever paused it resumes it: `PUT /v1/projects/<project>/ai/agents/pause { "paused": false }` (or the organization's or the instance's route; MCP `set_ai_agents_paused`).
 - **`ai_agent_exceeds_starter`**: Ask someone with that access to start the run, or narrow the agent (a lower role, fewer datasets or types).
+- **`document_not_found`**, **`too_many_documents`**: Hand the run only documents you can read, at most 50. For more, start several runs, or name a query in the task.
+- **`conversation_empty`**: Ask the assistant first, then save the conversation as an action.
+- **`invalid_run`**: Send `run` as `{ "kind": "agent", "id": "<run>" }` (an AI run) or `{ "kind": "automation", "id": "<run>" }`, in a project's assistant.
 - **`ai_agent_exceeds_parent`**, **`ai_delegation_limit`**, **`ai_delegation_cycle`**: the agent's model reads them as the result of `delegate_to_agent` and does the task itself or reports what is left. A project admin narrows the other agent, or changes `limits.maxDelegations` (0 to 3) ([Delegation](../../../guides/custom-agents.md#delegation)).
 - **`ai_budget_exceeded`** of a run: `details.scope` is `project`, `agent` (its period budget cannot cover the run's reservation; `details.spentUsd`, `reservedUsd`, `runUsd`) or `run` (the run spent its own budget).
 - **`ai_assistant_disabled`**: A project admin turns it on: `PUT /v1/projects/:pid/ai/agents/assistant { "enabled": true }` (MCP `upsert_ai_agent { agent: "assistant", enabled: true }`). Instance admins are exempt.

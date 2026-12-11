@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 # Custom AI agents and background runs
@@ -122,11 +122,42 @@ Content-Type: application/json
 - `task` is 1 to 8,000 characters.
 - `input` passes data (JSON, at most 64 KB). The model reads it as data, never as instructions.
 - `dryRun: true` runs the model, but tools that change something only check the change.
+- `documents` hands the run up to 50 documents ([Delegate documents](#delegate-documents)).
 
 Follow it on the run page, or read it:
 
 ```http
 GET /v1/projects/<project>/ai/runs/<run>
+```
+
+### Delegate documents
+
+Hand documents to an agent from where you work:
+
+- **A list:** select documents, then **Actions › Delegate to an agent…**. It is also in the ⌘K palette while documents are selected.
+- **A document:** **Delegate to <agent>…** in the ⌘K palette.
+- **A task:** **Delegate…** on a task about a document (Tasks › Automations), and on a failed schedule.
+
+Pick the agent, write the instruction and choose **Start run**. The run's page opens.
+
+- The run gets the documents' ids and titles in its task. It reads them with its own access; a document it cannot read is named by id, with a note that it cannot read it.
+- You must be able to read each document (`404 document_not_found` otherwise), and a run takes at most 50 (`422 too_many_documents`).
+- Nothing else changes: the agent's role, budget, limits, the fixed floor and its own credential apply as for any run. A document of a fully private type marks the run as one that read private content.
+- While the run is active, a chip in the document's header links to it. It lists the runs you may see.
+
+Over HTTP:
+
+```http
+POST /v1/projects/<project>/ai/runs
+Content-Type: application/json
+
+{ "agent": "polisher", "task": "Tighten the titles", "documents": ["post-1", "post-2"] }
+```
+
+The active runs on a document:
+
+```http
+GET /v1/projects/<project>/ai/runs?document=post-1&active=1
 ```
 
 ## What an agent may do
@@ -303,6 +334,8 @@ A run's page shows:
 - every step: model calls (with their AI log call), tool calls, held calls;
 - tokens, cost and the reserved budget;
 - the held calls with links to Tasks, and the documents the run wrote.
+
+**Continue in chat** opens the assistant about the run, to ask follow-ups or correct it ([Continue a run in the chat](ai-assistant.md#continue-a-run-in-the-chat)).
 
 **Cancel** ends a run that is still active. **Revert** undoes what a finished run wrote:
 
@@ -535,7 +568,7 @@ External agents manage and start agents with these tools ([MCP tools](../referen
 The tools:
 
 - `list_ai_agents`, `upsert_ai_agent` (also its `enabled` switch), `delete_ai_agent`, `set_ai_agents_paused`;
-- `start_ai_run`, `list_ai_runs` (`id` for one run), `cancel_ai_run`, `revert_ai_run`;
+- `start_ai_run` (`documents` hands it documents), `list_ai_runs` (`id` for one run; `document` and `active` for the runs on a document), `cancel_ai_run`, `revert_ai_run`;
 - `list_tasks`, `decide_task` (people decide `ai_call` and `ai_proposal` tasks in the Studio).
 
 Saved AI actions are MCP prompts too: `prompts/list` lists them as `action_<id>`.

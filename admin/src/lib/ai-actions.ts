@@ -41,7 +41,14 @@ export const actionsApi = (pid: string, dataset: string) => ({
   remove: (id: string) => api<{ deleted: boolean }>(`${base(pid)}/${encodeURIComponent(id)}`, { method: 'DELETE', query: { dataset } }),
   run: (id: string, body: { documentId: string; locale?: string; input?: string }) =>
     api<ActionRun>(`${base(pid)}/${encodeURIComponent(id)}/run`, { method: 'POST', body: { ...body, dataset, dryRun: true } }),
+  /** TES-770: "Save as action": a saved action drafted from one of your assistant conversations (nothing is saved). */
+  draft: (body: { conversationId: string; type?: string }) => api<ActionDraft>(`${base(pid)}/draft`, { method: 'POST', body: { ...body, dataset } }),
 })
+/** TES-770: a drafted action (POST …/ai/actions/draft): the fields to review, what Separe changed, and whether the chat read untrusted input. */
+export interface ActionDraft {
+  draft: { title: string; type: string; target: 'document' | 'field'; path: string; fields: null; prompt: string; icon: string; visibility: 'private' }
+  notes: string[]; tainted: boolean; model: string | null
+}
 
 /** The actions of a type in the dataset (every path; filter by path in the caller). */
 export function useActions(pid: string, dataset: string, type: string | null, enabled = true) {

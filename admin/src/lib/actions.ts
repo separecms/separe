@@ -57,6 +57,7 @@ export const ACTIONS = defs({
   'selection.addToRelease': { label: 'Add to release…', icon: Layers2, keywords: 'bulk release', mcp: 'run_bulk_action' },
   'selection.setField': { label: 'Set a field…', icon: PencilLine, keywords: 'bulk edit value change', mcp: 'run_bulk_action' },
   'selection.runAiAction': { label: 'Run AI action…', icon: Sparkles, keywords: 'bulk ai action prompt', mcp: 'run_bulk_action' },
+  'selection.delegate': { label: 'Delegate to an agent…', icon: Bot, keywords: 'bulk ai agent run background delegate', mcp: 'start_ai_run' }, // TES-772
   'selection.export': { label: 'Export JSON', icon: FileArchive, keywords: 'bulk download archive' },
   'selection.trash': { label: 'Move to Trash…', icon: Trash2, destructive: true, keywords: 'bulk delete remove', mcp: 'run_bulk_action' },
 })

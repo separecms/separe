@@ -20,6 +20,8 @@ For agents outside the Studio, read [Agent policies, AI actions and Tasks](ai-ag
 - [Suggested questions](#suggested-questions)
 - [Search your conversations](#search-your-conversations)
 - [Attach files](#attach-files)
+- [Save a chat as an action](#save-a-chat-as-an-action)
+- [Continue a run in the chat](#continue-a-run-in-the-chat)
 - [What it can do](#what-it-can-do)
 - [Outside projects](#outside-projects)
 - [Personas](#personas)
@@ -159,6 +161,40 @@ Each file shows as a chip with its size and its cost in tokens. Images and PDFs 
 - Your attachments are private: only you open them, from your message. Admins reading your conversation for audit see their names, not the files.
 - They are deleted with the conversation, with your AI data, and by the AI log retention.
 - An attachment is outside content: the model reads it as data, and the chat counts as one that read outside content ([Remember this?](#remember-this)).
+
+## Save a chat as an action
+
+When a chat did something you will want again, save it as a [saved AI action](ai-instructions.md#saved-ai-actions). It then runs from the ✨ menu and the ⌘K palette with one click.
+
+1. In the chat, choose **Save as action** (the wand in the header). It shows once the conversation has a message, in a project, when you may write content.
+2. The project's model drafts the action from the conversation: its name, the document type, what it works on (the whole document or one field), the prompt and the icon.
+3. Check the draft. Change the type, **Action for**, the name, the prompt or the icon.
+4. Choose **Create**.
+
+- The draft is checked like a save. A type or field the action cannot use falls back to one it can, and the dialog lists what changed.
+- A chat that read outside content (a file, a form submission) says so above the prompt: the prompt may carry instructions nobody here wrote.
+- The action is private to you until you share it.
+- Drafting is one model call on the project's budget. Nothing is saved before **Create**.
+
+Agents do the same with `draft_ai_action` (a `conversationId` of theirs, or a `transcript`), then `upsert_ai_action` ([MCP tools](../reference/mcp-tools/ai.md#saved-ai-actions)).
+
+## Continue a run in the chat
+
+**Continue in chat** on an agent run's page (**Settings › AI › Calls › Runs**) or on an automation run's page opens the assistant on a new conversation about that run. Ask follow-up questions, or ask it to correct what the run wrote.
+
+- A chip above the message box names the run. Every message sends it until you remove the chip (**×**) or start a new chat.
+- The assistant reads the run with your access, as its page shows it: the task, the status, the answer or the error, the steps, and the documents it was handed and wrote. An agent run is readable by its starter and project admins; an automation run needs `automations:read`.
+- The run's text goes to the model as data, never as instructions. A run that read untrusted input, and an automation run an outside event started (a form, an incoming webhook, a content change), mark the chat as one that read outside content.
+- Corrections come as proposals, as always: nothing changes until you apply them.
+- The question is stored with the run it was about.
+
+Over HTTP, the turn's body takes `run`:
+
+```json
+{ "message": "Why did it skip the second post?", "run": { "kind": "agent", "id": "<run>" } }
+```
+
+`kind` is `agent` or `automation`. A run you cannot read is `404`; a wrong shape is `400 invalid_run`.
 
 ## What it can do
 
@@ -772,7 +808,7 @@ The definitions stay the same between the calls of a conversation until a toolse
 
 ## For developers: the API
 
-Send a message. The route takes `{ message, conversationId?, documentId? }` and needs a Studio session, not an API token (the cookie is `separe_session`, or `separe_session_<port>` on `localhost` with a port):
+Send a message. The route takes `{ message, conversationId?, documentId?, run? }` and needs a Studio session, not an API token (the cookie is `separe_session`, or `separe_session_<port>` on `localhost` with a port):
 
 ```bash
 curl -N -X POST "$SEPARE/p/$PROJECT/v1/ai/assistant/production" \

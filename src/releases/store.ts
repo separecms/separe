@@ -30,8 +30,20 @@ export interface Release {
   createdBy: string
   /** TES-530: who scheduled it last (null until scheduled, and for rows from before) */
   scheduledBy: string | null
+  /** TES-770: what the release adds, changes and removes, in words (drafted by the AI or written by hand); null: none. */
+  summary: ReleaseSummary | null
   createdAt: string
   updatedAt: string
+}
+
+/** TES-770: a release's stored summary. */
+export interface ReleaseSummary {
+  text: string
+  /** Versions the summary could not read when it was drafted (the drafter's access, or a version that failed to load). */
+  unreadable: number
+  /** When the AI drafted it, who asked and with which model (null: written by hand). */
+  draftedAt: string | null; draftedBy: string | null; model: string | null
+  updatedAt: string; updatedBy: string
 }
 
 export interface ReleaseVersion {
@@ -71,7 +83,7 @@ const json = <T>(s: string | null): T | null => (s ? JSON.parse(s) as T : null)
 const toRelease = (r: Row): Release => ({
   id: r.id, projectId: r.project_id, datasetId: r.dataset_id, title: r.title, description: r.description, releaseType: r.release_type, state: r.state,
   publishAt: r.publish_at ?? null, timezone: r.timezone ?? null, reverts: r.reverts ?? null, publishedAt: r.published_at ?? null, publishedBy: r.published_by ?? null,
-  transactionId: r.transaction_id ?? null, archivedAt: r.archived_at ?? null, error: json(r.error), createdBy: r.created_by, scheduledBy: r.scheduled_by ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
+  transactionId: r.transaction_id ?? null, archivedAt: r.archived_at ?? null, error: json(r.error), createdBy: r.created_by, scheduledBy: r.scheduled_by ?? null, summary: json(r.summary ?? null), createdAt: r.created_at, updatedAt: r.updated_at,
 })
 const toVersion = (r: Row): ReleaseVersion => ({
   releaseId: r.release_id, documentId: r.document_id, action: r.action, type: r.doc_type, document: json(r.doc), rev: r.rev, baseRev: r.base_rev ?? null,
@@ -126,7 +138,7 @@ export class ReleaseStore {
     return out
   }
 
-  create(r: Omit<Release, 'scheduledBy' | 'publishedAt' | 'publishedBy' | 'transactionId' | 'archivedAt' | 'error' | 'createdAt' | 'updatedAt'>): Release {
+  create(r: Omit<Release, 'scheduledBy' | 'summary' | 'publishedAt' | 'publishedBy' | 'transactionId' | 'archivedAt' | 'error' | 'createdAt' | 'updatedAt'>): Release {
     const now = nowIso()
     this.#run(`INSERT INTO releases (dataset_id,id,project_id,title,description,release_type,state,publish_at,timezone,reverts,created_by,created_at,updated_at)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, r.datasetId, r.id, r.projectId, r.title, r.description, r.releaseType, r.state, r.publishAt, r.timezone, r.reverts, r.createdBy, now, now)
@@ -134,16 +146,16 @@ export class ReleaseStore {
     return this.release(r.datasetId, r.id)!
   }
 
-  update(datasetId: string, id: string, patch: Partial<Pick<Release, 'title' | 'description' | 'releaseType' | 'state' | 'publishAt' | 'timezone' | 'publishedAt' | 'publishedBy' | 'transactionId' | 'archivedAt' | 'error' | 'scheduledBy'>>,
+  update(datasetId: string, id: string, patch: Partial<Pick<Release, 'title' | 'description' | 'releaseType' | 'state' | 'publishAt' | 'timezone' | 'publishedAt' | 'publishedBy' | 'transactionId' | 'archivedAt' | 'error' | 'scheduledBy' | 'summary'>>,
     expect?: ReleaseState[]): boolean {
     const cols: Record<string, string> = { title: 'title', description: 'description', releaseType: 'release_type', state: 'state', publishAt: 'publish_at', timezone: 'timezone',
-      publishedAt: 'published_at', publishedBy: 'published_by', transactionId: 'transaction_id', archivedAt: 'archived_at', error: 'error', scheduledBy: 'scheduled_by' }
+      publishedAt: 'published_at', publishedBy: 'published_by', transactionId: 'transaction_id', archivedAt: 'archived_at', error: 'error', scheduledBy: 'scheduled_by', summary: 'summary' }
     const sets: string[] = []
     const vals: unknown[] = []
     for (const [k, v] of Object.entries(patch)) {
       if (v === undefined || !cols[k]) continue
       sets.push(`${cols[k]} = ?`)
-      vals.push(k === 'error' ? (v ? JSON.stringify(v) : null) : v)
+      vals.push(k === 'error' || k === 'summary' ? (v ? JSON.stringify(v) : null) : v)
     }
     sets.push('updated_at = ?')
     vals.push(nowIso())

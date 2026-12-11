@@ -225,6 +225,8 @@ test('releases, a scheduled release and a single-document schedule', () => {
   const rows = Array.isArray(list) ? list : list.releases ?? []
   assert.ok(rows.some((r) => r.state === 'scheduled'), 'a scheduled release')
   assert.ok(rows.some((r) => r.state === 'active'), 'an open release')
+  // TES-770: the Winter edition carries a summary.
+  assert.match((rows as { title?: string; summary?: { text: string } | null }[]).find((r) => r.title === 'Winter edition')?.summary?.text ?? '', /Plan your winter content/)
   const schedules = releases(app).listSchedules(ctx, { documentId: 'questions-before-a-redesign' })
   assert.equal(schedules.length, 1)
   assert.ok(Date.parse(schedules[0].runAt) > Date.now(), 'in the future')

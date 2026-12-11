@@ -34,6 +34,7 @@ import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 import { peekAttrs } from '@/lib/peek' // TES-788
 import { PeekButton } from '@/components/app/PeekHost'
+import { ReleaseSummarySection } from '@/components/releases/ReleaseSummary' // TES-770
 
 type Tab = 'open' | 'published' | 'archived'
 const TAB_STATES: Record<Tab, ReleaseState[]> = { open: ['active', 'scheduled'], published: ['published'], archived: ['archived'] }
@@ -257,6 +258,8 @@ function ReleaseDetail({ id }: { id: string }) {
             <span>{report.isLoading ? 'Validating the release…' : valid ? (r.documents.length === 1 ? 'Ready to publish: its document is valid.' : `Ready to publish: all ${r.documents.length} documents are valid together.`) : report.data?.error ? report.data.error.message : `${invalidCount} of ${r.documents.length} document${r.documents.length === 1 ? '' : 's'} would not publish.`}</span>
           </div>
         )}
+
+        <ReleaseSummarySection release={r} editable={open_ && canWrite} onSaved={refresh} />
 
         <section aria-labelledby="rel-docs" className="space-y-2">
           <h2 id="rel-docs" className="text-sm font-medium">Documents <span className="font-normal text-muted-foreground tabular-nums">{r.documents.length}</span></h2>

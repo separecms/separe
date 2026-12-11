@@ -7,8 +7,8 @@
 //   GET             /v1/projects/:pid/ai/agents/:id                   content:read (custom: with its spend in the budget period)
 //   PUT             /v1/projects/:pid/ai/agents/:id                   admin (built-in: name, description, enabled; custom: every field) (dryRun); { enabled } is one agent's kill switch
 //   DELETE          /v1/projects/:pid/ai/agents/:id                   admin, custom agents (?dryRun=true)
-//   GET             /v1/projects/:pid/ai/runs                         ?agent= &status= &trigger= &thread= &kind=background|assistant &parent= &tree= (the starter's own, or every run for admins)
-//   POST            /v1/projects/:pid/ai/runs                         agents module  { agent, task, input?, dataset?, dryRun?, budgetUsd? } → 202
+//   GET             /v1/projects/:pid/ai/runs                         ?agent= &status= &trigger= &thread= &kind=background|assistant &parent= &tree= &document= &active=1 &dataset= (the starter's own, or every run for admins)
+//   POST            /v1/projects/:pid/ai/runs                         agents module  { agent, task, input?, documents?, dataset?, dryRun?, budgetUsd? } → 202
 //   GET             /v1/projects/:pid/ai/runs/:id                     the starter or admins: steps, held calls, writes, the runs it delegated to (TES-551 M6)
 //   GET             /v1/projects/:pid/ai/runs/:id/events              the starter or admins: progress as SSE (welcome, step, run, end; Last-Event-ID resumes)
 //   POST            /v1/projects/:pid/ai/runs/:id/cancel              the starter or admins
@@ -258,7 +258,9 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const background = !moduleEnabled(app, 'agents', a.projectId) ? false : q.kind === 'background' ? true : q.kind === 'assistant' ? false : undefined
     const limit = Math.min(Math.max(Number(q.limit ?? 200) || 200, 1), 500)
     const list = runs().list(a.projectId, { threadId: q.thread || undefined, status: q.status || undefined, agentId, trigger: q.trigger || undefined, background, limit,
-      parentRunId: q.parent || undefined, rootRunId: q.tree || undefined, ...(can(a, 'admin') ? {} : { starter: principalKey(a.principal) ?? '-' }) })
+      parentRunId: q.parent || undefined, rootRunId: q.tree || undefined, ...(can(a, 'admin') ? {} : { starter: principalKey(a.principal) ?? '-' }),
+      // TES-772: the runs handed a document (the editor's run chip: document=<id>&active=1)
+      document: q.document ? q.document.replace(/^drafts\./, '') : undefined, active: q.active === '1' || q.active === 'true', dataset: q.dataset || undefined })
       .filter((r) => mayRead(a, r.starter))
     nocache(c)
     const names = new Map(agents.map((x) => [x.id, x]))
@@ -267,7 +269,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
   http.post('/v1/projects/:pid/ai/runs', async (c) => {
     const a = projectAccess(c); h.need(a, 'content:read')
     const b = await body(c)
-    const run = runner().startRun(a, { agent: String(b.agent ?? ''), task: String(b.task ?? ''), input: b.input, dataset: typeof b.dataset === 'string' ? b.dataset : undefined,
+    const run = runner().startRun(a, { agent: String(b.agent ?? ''), task: String(b.task ?? ''), input: b.input, documents: b.documents, dataset: typeof b.dataset === 'string' ? b.dataset : undefined,
       dryRun: b.dryRun === true, budgetUsd: b.budgetUsd as number | undefined, trigger: callScope() ? 'mcp' : a.principal.kind === 'user' ? 'studio' : 'api' })
     return c.json({ run: listView(run, new Map(listAgents(app, a.projectId).map((x) => [x.id, x]))) }, 202)
   })

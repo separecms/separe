@@ -17,6 +17,7 @@ import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { PeekButton, peekAttrs } from '@/components/app/PeekHost' // TES-788
+import { DelegateButton } from '@/components/ai/agents/CustomAgents' // TES-772
 
 export function FailedSchedules() {
   const p = useProject()
@@ -65,6 +66,7 @@ export function FailedSchedules() {
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-2">
                     {peek && <PeekButton target={peek} />}
+                    {t.document?.id && <DelegateButton documents={[{ id: t.document.id, title: t.document.title ?? '' }]} initialTask={`Fix this document so its scheduled change can run. What failed: ${t.summary ?? t.title}\n`} />}
                     {calendarOn && <Button size="sm" variant="outline" asChild><Link to={p.to('calendar')}><CalendarClock />Calendar</Link></Button>}
                     {t.canDecide && <Button size="sm" variant="outline" disabled={!!busy} onClick={() => cancel(t)} data-testid="failed-schedule-cancel">{busy === t.id ? <Loader2 className="animate-spin" /> : <X />}Cancel schedule</Button>}
                   </div>

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-11
 ---
 
 # MCP: content tools
@@ -46,6 +46,7 @@ How tools are grouped, toolsets, results, errors and paging are on the [MCP tool
 | `get_document_urls` | `id`, `site?`, `preview?`, `lang?`, `includeToken?`, `dataset?` | The URLs of a document. |
 | `get_release` | `id`, `documentId?`, `dataset?` | The release and its documents. |
 | `validate_release` | `id`, `dataset?` | The publish report of a release. |
+| `draft_release_summary` | `id`, `dataset?` | A draft of the release's summary, by the project's AI model. Open world. |
 | `list_schedules` | `documentId?`, `state?`, `dataset?` | Single-document schedules. |
 | `get_dataset` | `dataset?`, `detail?` | The dataset's detail. |
 | `export_dataset` | see below | Counts and a download URL for a `.tar.gz` export. |
@@ -149,6 +150,7 @@ Every tool in the table is read-only, except the two synced block tools and `lis
 - **`resolve_route`**: a document, archive, root or app route, a redirect, or `404` ([Resolving URLs](../../guides/urls-and-routing.md#6-resolving-urls)).
 - **`get_release`**: with `documentId`, that version with the published and draft documents, a field `diff` and validation.
 - **`validate_release`**: every version validated with the others applied, plus reference integrity and URL conflicts.
+- **`draft_release_summary`** (toolset `releases`, `ai` module, `ai:use`): `{ releaseId, text, unreadable, documents, moreDocuments, model, draftedAt }`. Read-only and not idempotent: each call is a model call on the project's budget. Versions you cannot read are counted in `unreadable` and named nowhere. Store the edited text with `run_document_actions` (`sanity.action.release.edit`, `metadata.summary`). `get_release` returns the stored `summary`. See [Release summary](../../guides/releases.md#release-summary).
 - **`get_dataset`** `{ dataset?, detail? }`: the same answer as [`GET …/datasets/:name`](../http-api/datasets.md#dataset-details). `access` and `operations` are summaries; `detail: true` returns them whole.
   - `dataset` (id, visibility, created, default), `urls` and a `client` snippet.
   - `documents` (published, drafts, versions in open releases, and `types`, largest first), `assets` (count and bytes), `history` (revisions, transactions, retention), `lastWrite` and `storage`.

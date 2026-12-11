@@ -19,7 +19,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { instructionKeys, runsApi, type AiRunStep } from '@/lib/instructions'
 import { Link, useLocation } from 'react-router'
-import { AlertCircle, ArrowUp, BookOpen, Bookmark, BrainCircuit, Check, ChevronRight, CircleSlash, FileText, History, Loader2, MapPin, Maximize2, MessageSquarePlus, Minimize2, Minus, Pencil, ScrollText, Search, SearchX, Sparkles, Square, Trash2, Upload, X } from 'lucide-react'
+import { AlertCircle, ArrowUp, BookOpen, Bookmark, Bot, BrainCircuit, Check, ChevronRight, CircleSlash, FileText, History, Loader2, MapPin, Maximize2, MessageSquarePlus, Minimize2, Minus, Pencil, ScrollText, Search, SearchX, Sparkles, Square, Trash2, Upload, WandSparkles, Workflow, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { describeError, ApiError } from '@/lib/api'
@@ -52,6 +52,7 @@ import { suggestionsFor } from '@/lib/assistant-suggestions'
 import { useOptionalProject } from '@/lib/project'
 import { preferencesKey } from '@/lib/ai-memory'
 import { fmtTokens, fmtUsd } from '@/lib/ai-governance'
+import { SaveAsActionDialog } from './SaveAsAction'
 
 interface Turn {
   key: string; role: 'user' | 'assistant'; content: string; steps: Step[]; proposals: Proposal[]; citations: Citation[]
@@ -115,6 +116,10 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   const [dragging, setDragging] = useState(false)
   const project = useOptionalProject()
   const [memBusy, setMemBusy] = useState<string | null>(null)
+  // TES-770: "Continue in chat": the run these messages are about (removable); "Save as action": its dialog.
+  const aboutRun = state.run ?? null
+  const [saveAsAction, setSaveAsAction] = useState(false)
+  const canSaveAction = !instance && !!project?.can('content:write')
 
   // The stored conversation (when one is picked and nothing is streaming into it).
   const conv = useQuery({ queryKey: assistantKeys.one(sid, convId ?? ''), queryFn: () => aapi.conversation(convId!), enabled: !!convId && !streaming, staleTime: 30_000, retry: false })
@@ -169,7 +174,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   useEffect(() => {
     if (conv.error instanceof ApiError && conv.error.status === 404) { loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: null })) }
   }, [conv.error])
-  const newChat = () => { abort.current?.abort(); loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: null })); setTurns([]); setTotals(null); setTainted(false); setPicked(null); setLive(null); setView('chat'); setTimeout(() => textarea.current?.focus(), 0) }
+  const newChat = () => { abort.current?.abort(); loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: null, run: null })); setTurns([]); setTotals(null); setTainted(false); setPicked(null); setLive(null); setView('chat'); setTimeout(() => textarea.current?.focus(), 0) }
   const pick = (id: string) => { loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: id })); setPicked(null); setLive(null); setView('chat') }
 
   const patchAssistant = (fn: (t: Turn) => Turn) => setTurns((ts) => ts.map((t, i) => (i === ts.length - 1 && t.role === 'assistant' ? fn(t) : t)))
@@ -187,7 +192,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
       { key: `a${Date.now()}`, role: 'assistant', content: '', steps: [], proposals: [], citations: [], streaming: true }])
     let current = convId
     try {
-      await streamTurn(scope, { message, conversationId: convId, documentId: withContext && doc && !instance ? doc.id : null, ...(withContext ? { location: here } : {}), ...(o.continueAfter ? { continueAfter: o.continueAfter } : {}), ...(picked ? { persona: picked } : {}), ...(sentFiles.length ? { attachments: sentFiles.map((a) => a.id) } : {}) }, (e) => {
+      await streamTurn(scope, { message, conversationId: convId, documentId: withContext && doc && !instance ? doc.id : null, ...(withContext ? { location: here } : {}), ...(o.continueAfter ? { continueAfter: o.continueAfter } : {}), ...(picked ? { persona: picked } : {}), ...(sentFiles.length ? { attachments: sentFiles.map((a) => a.id) } : {}), ...(aboutRun && !instance ? { run: { kind: aboutRun.kind, id: aboutRun.id } } : {}) }, (e) => {
         if (e.type === 'conversation') {
           current = e.id; loadedFor.current = e.id
           if (e.created) assistantStore.set((s) => ({ ...s, conversationId: e.id }))
@@ -403,6 +408,11 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
           <Tooltip><TooltipTrigger asChild>
             <Button variant={view === 'list' ? 'secondary' : 'ghost'} size="icon-sm" aria-label="Conversations" aria-pressed={view === 'list'} onClick={() => setView(view === 'list' ? 'chat' : 'list')} data-testid="assistant-history"><History /></Button>
           </TooltipTrigger><TooltipContent>Conversations</TooltipContent></Tooltip>
+          {view === 'chat' && status.available && canSaveAction && convId && turns.length > 0 && (
+            <Tooltip><TooltipTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label="Save as action" onClick={() => setSaveAsAction(true)} disabled={streaming} data-testid="assistant-save-action"><WandSparkles /></Button>
+            </TooltipTrigger><TooltipContent>Save as action</TooltipContent></Tooltip>
+          )}
           <Tooltip><TooltipTrigger asChild>
             <Button variant="ghost" size="icon-sm" aria-label="New conversation" onClick={newChat} disabled={streaming} data-testid="assistant-new"><MessageSquarePlus /></Button>
           </TooltipTrigger><TooltipContent>New conversation</TooltipContent></Tooltip>
@@ -453,6 +463,15 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
               onDragOver={(e) => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); setDragging(true) } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false) }} onDrop={onDrop}>
               {dragging && <div className="pointer-events-none absolute inset-1 z-10 flex items-center justify-center gap-2 rounded-lg border-2 border-dashed border-brand/60 bg-background/90 text-xs font-medium text-brand" data-testid="assistant-drop"><Upload className="size-4" aria-hidden />Drop {rules.words} to attach</div>}
               <AttachmentChips items={files.items} onRemove={files.remove} />
+              {aboutRun && !instance && (
+                <div className="mb-2 flex">
+                  <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border bg-muted/50 py-0.5 pr-0.5 pl-2 text-xs" data-testid="assistant-run-chip" data-kind={aboutRun.kind} data-run={aboutRun.id}>
+                    {aboutRun.kind === 'agent' ? <Bot className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : <Workflow className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
+                    <span className="truncate"><span className="text-muted-foreground">About · </span>{aboutRun.label}</span>
+                    <Button type="button" variant="ghost" size="icon-xs" className="size-5" aria-label={`Stop asking about ${aboutRun.label}`} title="Send the next messages without the run" onClick={() => assistantStore.set((s) => ({ ...s, run: null }))}><X className="size-3" /></Button>
+                  </span>
+                </div>
+              )}
               {withContext && (
                 <div className="mb-2 flex">
                   <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border bg-muted/50 py-0.5 pr-0.5 pl-2 text-xs" data-testid="assistant-context-chip" data-kind={doc ? 'document' : 'screen'} data-screen={here.screen.id}>
@@ -482,6 +501,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
         )}
       </SheetContent>
     </Sheet>
+    {canSaveAction && <SaveAsActionDialog open={saveAsAction} onOpenChange={setSaveAsAction} conversationId={convId} />}
     </>
   )
 }

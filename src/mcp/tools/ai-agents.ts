@@ -100,6 +100,7 @@ registerToolProvider((tc: ToolContext): Tool[] => {
         agent: str('An agent id or slug'), status: { type: 'string', enum: [...RUN_STATUSES] }, trigger: { type: 'string', enum: [...RUN_TRIGGERS] },
         kind: str('background or assistant (runs), or conversation (the assistant\'s conversations; project admins)', { enum: ['background', 'assistant', 'conversation'] }), thread: str('A conversation id: its runs'),
         parent: str('A run id: the runs it delegated to'), tree: str('A top-level run id: it and every run below it'),
+        document: str('A document id: the runs handed it (start_ai_run documents)'), active: bool('Only queued, running or waiting runs'),
         instance: bool('Conversations of every project (instance admins)'), projectId: str('With instance: only this project'), user: str('A user id'),
         model: str('The last model'), from: str('Last activity from (ISO 8601)'), to: str('Last activity until (ISO 8601)'),
         q: str('Words in the title or a message'), ...pagingProps(CONVERSATION_SORTS, 20, 200),
@@ -111,7 +112,7 @@ registerToolProvider((tc: ToolContext): Tool[] => {
           auditor(tc)
           return { method: 'GET', path: a.instance ? `/v1/instance/ai/conversations/${enc(a.id)}` : `/p/${pid}/v1/ai/assistant/conversations/${enc(a.id)}` }
         }
-        if (a.kind !== 'conversation') return { method: 'GET', path: `/v1/projects/${pid}/ai/runs`, query: { agent: a.agent, status: a.status, trigger: a.trigger, kind: a.kind, thread: a.thread, parent: a.parent, tree: a.tree } }
+        if (a.kind !== 'conversation') return { method: 'GET', path: `/v1/projects/${pid}/ai/runs`, query: { agent: a.agent, status: a.status, trigger: a.trigger, kind: a.kind, thread: a.thread, parent: a.parent, tree: a.tree, document: a.document, active: a.active ? '1' : undefined } }
         auditor(tc)
         const query = { user: a.user, model: a.model, from: a.from, to: a.to, q: a.q, ...pagingQuery(a), pageSize: a.pageSize ?? 20 }
         return a.instance ? { method: 'GET', path: '/v1/instance/ai/conversations', query: { ...query, project: a.projectId } }
@@ -122,8 +123,10 @@ registerToolProvider((tc: ToolContext): Tool[] => {
       name: 'start_ai_run', toolset: 'ai', title: 'Start an AI agent run', group: 'ai.runs', module: 'agents', perm: 'content:read', ann: 'write',
       description: 'Start a background run of a custom agent: it works on task (and input, wrapped as data) in dataset with its own credential, its tools, autonomy and limits, and returns at once (status queued); follow it with list_ai_runs { id }. ' +
         'You need ai:use, and the agent must not be able to do more than you (403 ai_agent_exceeds_starter). The run reserves its budget (budgetUsd, at most the agent\'s limits.maxRunUsd) inside the agent\'s budget (402 ai_budget_exceeded, details.scope agent) and counts toward its runs per day (429 ai_run_limit). ' +
-        'Calls that wait for a person show in Tasks (kind ai_call). dryRun: true runs the model but every change is only checked (it still costs model calls). An agent\'s own credential cannot start runs.',
+        'Calls that wait for a person show in Tasks (kind ai_call). dryRun: true runs the model but every change is only checked (it still costs model calls). An agent\'s own credential cannot start runs. ' +
+        'documents hands it documents of the dataset as context (ids; you must be able to read each, 404 document_not_found otherwise): its task names them and it reads them with its own access; list_ai_runs { document, active: true } finds the runs working on one.',
       props: { agent: str('The custom agent (id or slug)'), task: str('What to do, 1 to 8,000 characters', { maxLength: 8000 }), input: { type: 'object', description: 'Data for the task (JSON, at most 64 KB; the model sees it as data)' },
+        documents: { type: 'array', items: { type: 'string' }, maxItems: 50, description: 'Documents to work on (ids in the dataset, at most 50): the run gets them as context' },
         dataset: str('Dataset (default: the project default)'), budgetUsd: { type: 'number', description: 'At most this much for this run (USD)' }, dryRun: bool('Only check changes; nothing is saved') },
       required: ['agent', 'task'],
       call: (a) => ({ method: 'POST', path: `/v1/projects/${pid}/ai/runs`, body: a }),

@@ -9,6 +9,7 @@
 //   POST /v1/projects/:pid/ai/actions, PUT|DELETE …/actions/:id  create, change, delete (content:write; shared ones
 //                                          content:publish)
 //   POST /v1/projects/:pid/ai/actions/:id/run  run on a document (content:write; dryRun returns a proposalId)
+//   POST /v1/projects/:pid/ai/actions/draft  TES-770: draft one from your assistant conversation or a transcript (content:write, ai:use; not saved)
 // Instructions, agents and the prompt preview: src/server/routes/ai-instructions.ts.
 //   GET  /v1/projects/:pid/ai/usage        totals by day (and hour), model, feature, user, conversation (admin or analytics:read);
 //                                          ?compare=previous adds the previous period's totals
@@ -38,6 +39,7 @@ import { inDatasetScope } from '../../auth/permissions.ts'
 import { unauthorized } from '../../lib/errors.ts'
 import { guardRetention } from './retention.ts' // TES-517 (B14)
 import { deleteAction, listActions, runAction, saveAction } from '../../ai/saved-actions.ts' // TES-517 (C5), TES-551
+import { draftAction } from '../../ai/action-draft.ts' // TES-770: Save as action
 import { builtinAgent } from '../../ai/agents.ts' // TES-551
 
 const DAY = 86_400_000
@@ -188,6 +190,11 @@ export function registerProjectAi(http: Http, app: App, h: Helpers) {
   http.post('/v1/projects/:pid/ai/actions', async (c) => {
     const b = await json(c)
     return c.json(saveAction(app, ictx(c, 'content:write', b.dataset), b, null), 201)
+  })
+  // TES-770: "Save as action": a draft from a conversation (src/ai/action-draft.ts); saving is POST …/ai/actions.
+  http.post('/v1/projects/:pid/ai/actions/draft', async (c) => {
+    const b = await json(c)
+    return c.json(await draftAction(app, ictx(c, 'content:write', b.dataset), b))
   })
   http.put('/v1/projects/:pid/ai/actions/:id', async (c) => {
     const b = await json(c)

@@ -22,6 +22,7 @@ import { cn } from '@/lib/utils'
 import { SchemaFields, type JsonSchema } from './SchemaForm'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { ToneBadge } from '@/components/app/ToneBadge'
+import { DelegateButton } from '@/components/ai/agents/CustomAgents' // TES-772
 
 export type Decision = TaskDecision['decision']
 interface Member { id: string; name?: string; email?: string }
@@ -104,6 +105,8 @@ export function TaskCard({ task, doc, automationTitle, members, canDecide, onDec
       {open && (
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
           {!canDecide && <span className="mr-auto text-xs text-muted-foreground">You are not an assignee of this task.</span>}
+          {task.documentId && <DelegateButton documents={[{ id: task.documentId, title: doc ? display(doc.title, p.defaultLocale) || '' : '' }]}
+            initialTask={`Prepare the document for this task, so a person can decide it: “${task.title}”.${task.description ? ` ${task.description}` : ''}\n`} />}
           <Button size="sm" variant="outline" disabled={!canDecide} onClick={() => onDecide(task, 'rejected')} data-testid="task-reject"><X />Reject</Button>
           <Button size="sm" disabled={!canDecide} onClick={() => onDecide(task, 'approved')} data-testid="task-approve"><Check />Approve</Button>
         </div>

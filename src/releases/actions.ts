@@ -140,7 +140,7 @@ function metadataInput(m: unknown): Obj {
   if (typeof m !== 'object' || Array.isArray(m)) throw new SepareError(400, 'bad_request', 'metadata must be an object', { hint: '{ "title": "Spring", "releaseType": "scheduled", "intendedPublishAt": "2026-12-01T09:00:00Z" }' })
   const x = m as Obj
   const out: Obj = {}
-  for (const k of ['title', 'description', 'releaseType', 'timezone'] as const) if (k in x) out[k] = x[k]
+  for (const k of ['title', 'description', 'releaseType', 'timezone', 'summary'] as const) if (k in x) out[k] = x[k] // TES-770: summary
   if ('intendedPublishAt' in x) out.publishAt = x.intendedPublishAt
   return out
 }

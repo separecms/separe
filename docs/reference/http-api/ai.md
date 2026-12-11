@@ -762,9 +762,10 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
 
 **Runs.** Each assistant turn is a run of the assistant agent; custom agents run in the background (`background: true`). MCP: `list_ai_runs`, `start_ai_run`, `cancel_ai_run`, `revert_ai_run`.
 
-- **GET `/v1/projects/:pid/ai/runs?agent=&status=&trigger=&kind=&thread=&parent=&tree=`**: `{ runs }`, at most 200, newest first: your own runs, or every run for project admins.
+- **GET `/v1/projects/:pid/ai/runs?agent=&status=&trigger=&kind=&thread=&parent=&tree=&document=&active=&dataset=`**: `{ runs }`, at most 200, newest first: your own runs, or every run for project admins.
   - `agent`: an agent id or slug. `status`: `queued`, `running`, `waiting`, `succeeded`, `failed`, `cancelled` or `timed_out`. `trigger`: `studio`, `mcp`, `api`, `automation` or `schedule`. `kind`: `background` or `assistant`. `thread`: a conversation id.
   - `parent`: the runs a run [delegated to](../../guides/custom-agents.md#delegation). `tree`: a top-level run and every run below it.
+  - `document`: the runs handed this document ([Delegate documents](../../guides/custom-agents.md#delegate-documents)). `active=1`: only queued, running and waiting runs. `dataset`: one dataset's runs.
   - While the `agents` module is off, background runs are not listed.
 
   ```text
@@ -774,7 +775,7 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
     agentVersion, threadId, parentRunId, rootRunId, depth, trigger, starter, userId, autonomy, status,
     waiting: { kind: "approval" | "child_run", id } | null,
     tainted, steps, toolCalls, tokensIn, tokensOut, tokensCached, costUsd, budgetUsd, reservedUsd, writes,
-    activeMs, dryRun, attempts, prefixVersion, error, createdAt, startedAt, finishedAt, background
+    activeMs, dryRun, attempts, prefixVersion, error, createdAt, startedAt, finishedAt, background, documents
   }
   ```
 
@@ -787,9 +788,12 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
     "input": { "since": "2026-11-16" },
     "dataset": "production",
     "budgetUsd": 0.2,
-    "dryRun": false
+    "dryRun": false,
+    "documents": ["post-1", "post-2"]
   }
   ```
+
+  - `documents` (optional): up to 50 document ids handed to the run. You must be able to read each (`404 document_not_found`); more than 50 is `422 too_many_documents`. The run's task names them with their titles, read with the agent's access. A fully private type among them marks the run as tainted.
 
   - You need `ai:use`, and the agent must not be able to do more than you (`403 ai_agent_exceeds_starter`). Both are checked again before every step of the run.
   - `budgetUsd` (at most the agent's `limits.maxRunUsd`) is reserved inside the agent's budget for its period. A start that does not fit answers `402 ai_budget_exceeded` with `details.scope: "agent"`; reservations are counted in one transaction, so parallel starts never pass the budget.
@@ -945,6 +949,10 @@ Prompts saved per document type and field, run on one document at a time. Guide:
 - **POST `/v1/projects/:pid/ai/actions`** (`content:write`): `{ title, prompt, type, target?, path?, fields?, visibility?, icon? }`. Answers `201` with the action. `visibility: "shared"` needs `content:publish`.
 - **PUT `/v1/projects/:pid/ai/actions/:id`** (`content:write`): the same fields. Someone else's shared action needs `content:publish`; someone else's private one answers `404`.
 - **DELETE `/v1/projects/:pid/ai/actions/:id`** (`content:write`): `{ deleted: true, id }`.
+- **POST `/v1/projects/:pid/ai/actions/draft`** (`content:write` and `ai:use`): "Save as action". `{ conversationId? | transcript?, type? }` → `{ draft: { title, type, target, path, fields, prompt, icon, visibility }, notes, tainted, model }`.
+  - `conversationId`: one of your own assistant conversations in this project (someone else's is `404`). `transcript`: the conversation as text (agents), always `tainted: true`.
+  - The draft is checked like a save; `notes` say what fell back (a type or field the action cannot use). Nothing is saved: create it with `POST …/ai/actions`.
+  - `422 conversation_empty`, `422 ai_excluded` (no type can have actions), `403 ai_agent_disabled` (the actions agent is off). In the AI log the call's feature is `saved_action` with `purpose: "draft"`.
 - **POST `/v1/projects/:pid/ai/actions/:id/run`** (`content:write` and `ai:use`):
 
   ```text
@@ -997,7 +1005,8 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 | GET | `/v1/instance/ai/conversations/:id` | S | instance admin | One conversation, of any project or outside projects, read-only. Activity: `ai.conversation_viewed`. |
 
 - **POST `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/request`**: the proposal here is closed with `sentToTasks`. Activity: `ai.proposal_sent_to_tasks`.
-- **POST `/p/:pid/v1/ai/assistant/:dataset`**: one turn. The body is `{ message, conversationId?, documentId?, location?, persona?, attachments? }`. Without `conversationId`, a new conversation starts.
+- **POST `/p/:pid/v1/ai/assistant/:dataset`**: one turn. The body is `{ message, conversationId?, documentId?, location?, persona?, attachments?, run? }`. Without `conversationId`, a new conversation starts.
+  - `run` (`{ kind: "agent" | "automation", id }`): the message is about this run ([Continue a run in the chat](../../guides/ai-assistant.md#continue-a-run-in-the-chat)). It is read with your access (an agent run: its starter or a project admin; an automation run: `automations:read`), else `404`. It goes into the message's context as data and is stored with the message's location as `run: { kind, id, label }`. A tainted run, or an automation run an outside event started, taints the turn. A wrong shape is `400 invalid_run`.
   - `attachments` are ids of your uploads ([Attachments](#attachments-of-the-assistant)), at most 4. Each is sent once (`409 ai_attachment_sent`). They taint the run.
   - `persona` answers as this persona from this message on and stores it on the conversation ([Personas](#personas)). Without it: the conversation's persona, for a new conversation the person's last choice, else the default.
   - `documentId` is the document open in the editor, `location` the screen the person is on ([The person's location](#the-persons-location)). Both are optional; the Studio sends them with every message unless the person removed the context chip.

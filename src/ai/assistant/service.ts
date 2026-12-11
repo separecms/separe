@@ -54,6 +54,7 @@ import { memoryCard, MAX_MEMORY_CARDS, type MemoryWho } from './memory.ts'
 import { ConversationStore, DOCS_DATASET, type Citation, type ContextNote, type Conversation, type HeldCall, type Message, type ProposalView, type StepView } from './store.ts'
 import { openDocument, schemaSummary, wrapData } from './prompt.ts'
 import { storedLocation, type AssistantLocation } from './location.ts'
+import { runContext, type RunContext, type RunRef } from './run-context.ts' // TES-770: Continue in chat
 import { argsSummary } from './tools.ts'
 import { catalogText, DRY_RUN_SAFE, loadedOf, loadInto, offeredTools, toolbox, type Toolbox } from './toolsets.ts'
 
@@ -286,7 +287,9 @@ export interface TurnRequest { conversationId?: string | null; message: string; 
   /** TES-777: answer as this persona from this message on (stored on the conversation); left out: the conversation's, else the person's last choice, else the default. */
   persona?: string | null
   /** TES-770: attachments uploaded for this message (POST …/ai/assistant/attachments): their ids. */
-  attachments?: unknown }
+  attachments?: unknown
+  /** TES-770: the run this message is about ("Continue in chat"; parseRunRef checked it): read with the person's access, in its context. */
+  run?: RunRef | null }
 /** 2026-11-24: the message a continuation sends the model (stored with the conversation; the panel does not show it as the person's). */
 export const continuationText = (tool: string, id: string, ran: boolean) =>
   `[Separe] The person ${ran ? 'clicked Run on' : 'cancelled'} your call ${tool} (${id}); the outcome is above. Continue: tell the person what happened and finish what they asked. Make no other change they did not ask for.`
@@ -314,7 +317,9 @@ interface TurnScope {
   provider: LlmProvider
   /** Retention of the scope's conversations (at most every 10 minutes). */
   sweep(): void
-  prompt(open: { documentId?: string | null; location?: AssistantLocation | null }, loaded: readonly string[], persona: Persona): AssistantPrompt
+  prompt(open: { documentId?: string | null; location?: AssistantLocation | null; run?: RunContext | null }, loaded: readonly string[], persona: Persona): AssistantPrompt
+  /** TES-770: the run a message is about, as the person may read it (404 otherwise; 400 outside projects). */
+  runContext(ref: RunRef): RunContext
   /** TES-777: the personas a person picks from here (a project's, or the built-ins and the server's outside projects). */
   personas(): PersonaView
   /** The tools as they run in this turn: the person with the assistant's tag (`own`: the assistant's own tools). */
@@ -375,8 +380,8 @@ export class AssistantService {
    * conversation loaded (`loaded`), with the rest listed in load_tools (src/ai/assistant/toolsets.ts). TES-776: the
    * open document and the person's location go into the context of the newest message.
    */
-  prompt(ctx: Ctx, settings: ProjectAiSettings, open: { documentId?: string | null; location?: AssistantLocation | null } | null = {}, now: Date | null = new Date(), loaded: readonly string[] = [], persona: Persona | null = null): AssistantPrompt {
-    const { documentId, location } = open ?? {}
+  prompt(ctx: Ctx, settings: ProjectAiSettings, open: { documentId?: string | null; location?: AssistantLocation | null; run?: RunContext | null } | null = {}, now: Date | null = new Date(), loaded: readonly string[] = [], persona: Persona | null = null): AssistantPrompt {
+    const { documentId, location, run } = open ?? {}
     const agent = builtinAgent(this.app, ctx.project.id, 'assistant')
     const canPropose = can(ctx.access, 'content:write', ctx.ds.name)
     const knowledge = knowledgeSources(settings.knowledge.sources)
@@ -384,7 +389,7 @@ export class AssistantService {
     const own = surfaceTools(this.app, ctx.project, ctx.access, 'assistant').filter((t) => can(ctx.access, (t.perm ?? 'content:read') as never, ctx.ds.name))
     const base = { app: this.app, project: ctx.project, surface: 'assistant' as const, dataset: ctx.ds.name, agent, catalog: true,
       model: { text: `Content model (compact):\n${schemaSummary(this.app, ctx)}`, version: String(this.app.schemas.get(ctx.project.id).version ?? '') },
-      task: { type: doc?.type ?? null, locale: ctx.project.settings.i18n.defaultLanguage }, location: location ?? null, document: doc, now, user: promptUser(ctx.access), persona } // TES-551 (M4): the person's preferences; TES-777: the persona
+      task: { type: doc?.type ?? null, locale: ctx.project.settings.i18n.defaultLanguage }, location: location ?? null, document: doc, run: run ?? null, now, user: promptUser(ctx.access), persona } // TES-551 (M4): the person's preferences; TES-777: the persona
     // The catalog decides whether read_instruction is offered, and the platform rules mention it.
     const probe = compile({ ...base, platform: { text: '' } })
     const hasCatalog = probe.segments.some((x) => x.id === 'catalog')
@@ -424,6 +429,7 @@ export class AssistantService {
       sweep: () => { this.sweep(ctx.project.id) },
       prompt: (open, loaded, persona) => { const p = this.prompt(ctx, settings, open, new Date(), loaded, persona); canPropose = p.canPropose; return p },
       personas: () => personasAt(this.app, { projectId: ctx.project.id }),
+      runContext: (ref) => runContext(this.app, ctx, ref),
       running: (tag, loaded, own) => {
         // 2026-11-24: the tools run as the assistant, an agent acting for the person (the tag on the principal): routes and
         // services see an AI agent (activity "<person> via AI", people-only actions refused), not the plain person.
@@ -472,6 +478,7 @@ export class AssistantService {
       sweep: () => { this.sweep(null) },
       prompt: (open, loaded, persona) => this.instancePrompt(person, role, agent, open, new Date(), loaded, persona),
       personas: () => instancePersonas(this.app),
+      runContext: () => { throw new SepareError(400, 'invalid_run', 'run belongs to a project\'s assistant', { hint: 'Ask about a run in its project: POST /p/<project>/v1/ai/assistant/<dataset>' }) },
       running: (tag, _loaded, own) => {
         const box = instanceToolbox(this.app, { ...person, agent: tag }, role)
         return { ctx: null, box: { ...box, own, mcp: box.mcp.map((t) => forAssistant(this.app, t)) } }
@@ -549,14 +556,16 @@ export class AssistantService {
     const past = conv ? this.store.messages(conv.id) : []
     let loaded = [...new Set([...(persona.toolsets ?? []), ...loadedOf(past)])]
     const loadedBefore = loaded.join(',')
-    const p = scope.prompt({ documentId: input.documentId, location: input.location }, loaded, persona)
+    // TES-770: the run the message is about (404 before anything is stored when the person may not read it).
+    const about = input.run ? scope.runContext(input.run) : null
+    const p = scope.prompt({ documentId: input.documentId, location: input.location, run: about }, loaded, persona)
     const { agent } = p
     const created = !conv
     if (!conv) conv = this.store.create({ projectId: scope.projectId, userId: user.id, agentId: agent.id, dataset: scope.dataset, title: text.replace(/\s+/g, ' ').slice(0, 80), documentId: input.documentId ?? null, persona: chosen })
     else if (chosen && conv.persona !== chosen) this.store.setPersona(conv.id, chosen)
     yield { type: 'conversation', id: conv.id, title: conv.title, created, persona: { id: persona.id, name: persona.name } }
 
-    const asked = storedLocation(input.location ?? null, input.documentId)
+    const asked = storedLocation(input.location ?? null, input.documentId, about)
     // TES-770: with attachments, the transcript keeps what the model reads of them in later turns (text files, a note).
     const attachedText = att.views.length ? `${att.text ? `\n\n${att.text}` : ''}${attachmentNote(att.views.filter((v) => v.kind !== 'text'))}` : ''
     if (!input.continueAfter) {
@@ -571,6 +580,8 @@ export class AssistantService {
     let inherited = !created && this.runs.threadTainted(conv.id)
     if (inherited) recordTaint(this.runs, run.id, { tool: 'conversation', reason: 'conversation' })
     else inherited = scope.openTaint(run.id, input.documentId)
+    // TES-770: a run that read untrusted input (or an automation run an outside event started) taints the chat about it.
+    if (about?.tainted && !inherited) { recordTaint(this.runs, run.id, { tool: about.label, reason: 'run_context' }); inherited = true }
     // TES-770: an attached file is untrusted input (the person may not know what it says to a model).
     if (att.views.length) { recordTaint(this.runs, run.id, { tool: att.views.map((v) => `"${v.name}"`).join(', '), reason: 'attachment' }); inherited = true }
     const tag: AgentTag = { kind: 'llm', action: 'assistant', provider: provider.name, model: provider.model, userId: user.id, via: 'studio', label: `${user.name || user.email} via AI`,
