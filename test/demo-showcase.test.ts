@@ -586,13 +586,17 @@ test('the SEO audit of a fresh demo is strong and honest, in English and German'
   const audit = async (query: string) => {
     const res = await http.request(`http://localhost:4400/plugins/seo/${pid}/audit?${query}`, { headers: { authorization: `Bearer ${seeded.agentToken}` } })
     assert.equal(res.status, 200)
-    return await res.json() as { documents: number; averageScore: number; byRating: { good: number; ok: number; bad: number }; issues: { code: string; documents: string[] }[]; results: { id: string; score: number }[] }
+    return await res.json() as { documents: number; averageScore: number; byRating: { good: number; ok: number; bad: number }; issues: { code: string; documents: string[] }[]; results: { id: string; score: number; rating: string }[] }
   }
   for (const query of ['site=main', 'site=blog', 'site=main&lang=de', 'site=blog&lang=de']) {
     const a = await audit(query)
     assert.ok(a.documents > 0, query)
     assert.ok(a.averageScore >= 85 && a.averageScore < 100, `${query}: average ${a.averageScore}`)
-    assert.ok(a.byRating.good >= a.documents * 0.8, `${query}: ${JSON.stringify(a.byRating)}`)
+    // TES-790: the short policies and the event page have URLs, so they are audited too: honestly "ok", not good.
+    const short = ['cookie-policy', 'field-showcase', 'privacy-policy', 'terms-of-use']
+    const rest = a.results.filter((r) => !short.includes(r.id))
+    assert.ok(rest.filter((r) => r.rating === 'good').length >= rest.length * 0.8, `${query}: ${JSON.stringify(a.byRating)}`)
+    assert.ok(a.byRating.good >= a.documents * 0.75, `${query}: ${JSON.stringify(a.byRating)}`)
     assert.equal(a.byRating.bad, 0, query)
   }
   // Not a fake 100: the topics without SEO texts are listed, and the front pages use the site's title template.
@@ -603,7 +607,8 @@ test('the SEO audit of a fresh demo is strong and honest, in English and German'
   const untitled = main.issues.find((i) => i.code === 'missing_meta_title')?.documents ?? []
   const pending = Object.entries(TOPIC_SEO).filter(([, t]) => !t.seo).map(([slug]) => `topic-${slug}`)
   assert.ok(pending.length > 0)
-  assert.deepEqual([...untitled].sort(), [...pending, 'home'].sort())
+  // TES-790: the policies have no SEO texts either: their titles go through the site's title template.
+  assert.deepEqual([...untitled].sort(), [...pending, 'home', 'cookie-policy', 'privacy-policy', 'terms-of-use'].sort())
   assert.ok(main.results.some((r) => r.score < 70), 'a few pages still need work')
   assert.ok(!main.issues.some((i) => i.code === 'duplicate_title' || i.code === 'duplicate_description' || i.code === 'missing_alt_text'))
 })
@@ -925,6 +930,25 @@ test('the journal has its own sitemap settings; the main site uses the project\'
   // 0.98: the websites serve their sitemaps (Served from: the website); the public file list is what generateSitemaps reads.
   const pages = (await (await http.request(`http://localhost:4400/p/${pid}/v1/routes/production/sitemap/pages?site=blog&base=/sitemap`)).json()) as any
   assert.deepEqual([pages.servedFrom, pages.url, pages.files[0].url], ['website', 'http://blog.localhost:3000/sitemap.xml', 'http://blog.localhost:3000/sitemap/1.xml'])
+})
+
+test('TES-790: Preview and Presentation open the event and the policies on the Next.js example\'s own routes', async () => {
+  const http = createHttpApp(app)
+  const preview = async (id: string) => (await (await http.request(`http://localhost:4400/p/${pid}/v1/preview/production/doc/${id}?site=main`, { headers: { authorization: `Bearer ${seeded.agentToken}` } })).json()) as { targets: { path: string | null; pageUrl: string | null; reason?: string }[] }
+  for (const [id, path] of [['field-showcase', '/events/content-summit-2026'], ['privacy-policy', '/legal/privacy-policy'], ['terms-of-use', '/legal/terms-of-use']]) {
+    const [t] = (await preview(id)).targets
+    assert.equal(t.reason, undefined, `${id}: ${t.reason}`)
+    assert.equal(t.path, path)
+    assert.equal(t.pageUrl, `http://localhost:3000${path}`)
+  }
+  // The German site has them under /de (the policies and the event are English; the language falls back).
+  const de = (await (await http.request(`http://localhost:4400/p/${pid}/v1/preview/production/doc/privacy-policy?site=main&lang=de`, { headers: { authorization: `Bearer ${seeded.agentToken}` } })).json()) as any
+  assert.equal(de.targets[0].path, '/de/legal/privacy-policy')
+  // The sitemaps: the main site lists the event and the policies; the journal has no event page.
+  const sitemap = async (site: string) => ((await (await http.request(`http://localhost:4400/p/${pid}/v1/routes/production/sitemap?site=${site}`)).json()) as { url: string }[]).map((e) => new URL(e.url).pathname)
+  const main = await sitemap('main'), blog = await sitemap('blog')
+  assert.ok(main.includes('/events/content-summit-2026') && main.includes('/legal/cookie-policy'), main.join())
+  assert.ok(!blog.some((p) => p.startsWith('/events/')), 'the journal leaves the event out')
 })
 
 test('0.99 (TES-557): feeds: the blog feed with the full text, the site feed, topic and author feeds; the journal has its own title', async () => {
