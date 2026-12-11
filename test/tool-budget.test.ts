@@ -24,7 +24,7 @@ const TOOLSETS: Record<string, [number, number]> = {
   'schema': [8, 12600],
   'i18n': [12, 14100],
   'collaboration': [27, 43500],
-  'forms': [7, 17900], // TES-713: create_form and update_form, and the submission tools of the form type
+  'forms': [7, 18000], // TES-713: create_form and update_form, and the submission tools of the form type; TES-799: list_submissions' period, field filters and the search across forms (17954 measured)
   'automations': [12, 11400],
   'email': [7, 8300],
   'analytics': [10, 25300],
@@ -86,7 +86,7 @@ test('TES-715 (CON-2): one vocabulary of argument names (CONTRIBUTING § Agent t
   const LANGUAGE = ['locale', 'locales', 'language', 'languages', 'sourceLocale', 'targetLocale', 'targetLocales']
   // from and to are date ranges only.
   const DATE_RANGES = new Set(['list_assets', 'list_other_files', 'list_deleted_documents', 'list_calendar', 'list_activity', 'get_analytics_overview', 'query_analytics',
-    'list_analytics_queries', 'list_analytics_requests', 'get_ai_usage', 'list_ai_calls', 'list_ai_runs', 'get_server_backups', 'list_sign_ins', 'list_traffic'])
+    'list_analytics_queries', 'list_analytics_requests', 'get_ai_usage', 'list_ai_calls', 'list_ai_runs', 'list_submissions', 'get_server_backups', 'list_sign_ins', 'list_traffic'])
   // TES-715: limit is the size of one answer of a stream (next to cursor), or of an answer that has no next page; each
   // tool of the second kind is listed with the reason.
   const LIMITS: Record<string, string> = {

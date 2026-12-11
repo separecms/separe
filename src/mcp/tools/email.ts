@@ -49,14 +49,14 @@ registerScopedTools((env) => [
     name: 'list_email_messages', toolset: 'email', untrustedOutput: true, title: 'Email log', group: 'email.read', perm: 'email:read', annotations: { title: 'Email log', ...ANN.read },
     policyFor: (a: { scope?: unknown }) => (a.scope === 'instance' ? { group: 'instance', readOnly: true } : undefined),
     description: 'An email log, newest first: recipients, subject, source (automation run, form, alert…), provider, status (queued, sent, captured = dev inbox, failed, suppressed, delivered, bounced, complained), attempts and the error with a hint. ' +
-      'Filter by status, source, text (subject or recipient; without admin subject and tag only), runId or documentId. Use get_email_message for one email. ' +
+      'Filter by status, source, template (the email\'s template name; the answer\'s templates list them with counts), recipient (an address or a part of one; admins), text (subject or recipient; without admin subject and tag only), runId or documentId. Use get_email_message for one email. ' +
       'scope "organization": the organization\'s own mail (invitations, test emails, quota and token notices), for its administrators; scope "instance": the server\'s account emails and notices (instance admins). Recipients are masked where the body is hidden.',
     inputSchema: toolHelpers.obj({ scope: logScope, organizationId: organizationIdProp,
-      status: strs('Only these statuses', { enum: STATUSES }), source: strs('Only these sources', { enum: SOURCES }), q: str('Text in the subject, recipients or tag'), runId: str('Emails of this automation run'),
+      status: strs('Only these statuses', { enum: STATUSES }), source: strs('Only these sources', { enum: SOURCES }), q: str('Text in the subject, recipients or tag'), template: strs('Only these templates (tags)'), recipient: str('Recipient address or a part of it (admins)'), runId: str('Emails of this automation run'),
       documentId: str('Emails about this form submission'), ...pagingProps(['time', 'status', 'subject', 'to', 'source'], 20, 200) }),
     run: (a: any) => {
       const b = logBase(env, a)
-      return callApi(env.app, b.as, { method: 'GET', path: b.path, query: { status: a.status?.join(','), source: a.source?.join(','), q: a.q, runId: a.runId, documentId: a.documentId, ...pagingQuery(a), pageSize: a.pageSize ?? 20 } }) // 0.121 (SIZE-5): one page of 20 by default
+      return callApi(env.app, b.as, { method: 'GET', path: b.path, query: { status: a.status?.join(','), source: a.source?.join(','), template: a.template?.join(','), to: a.recipient, q: a.q, runId: a.runId, documentId: a.documentId, ...pagingQuery(a), pageSize: a.pageSize ?? 20 } }) // 0.121 (SIZE-5): one page of 20 by default
     },
   },
   {

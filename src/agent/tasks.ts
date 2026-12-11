@@ -620,6 +620,46 @@ export function getTask(app: App, access: Access, id: string): Task {
   return t
 }
 
+/** TES-796: what a decision does to a task of each kind, as the dry run says it. */
+const OUTCOME: Record<TaskKind, Record<'approve' | 'reject' | 'cancel', string>> = {
+  draft_review: { approve: 'The draft is published', reject: 'The draft is discarded', cancel: '' },
+  tool_call: { approve: 'The tool call runs now, as the agent', reject: 'The tool call is refused', cancel: 'Your request is withdrawn' },
+  automation_step: { approve: 'The automation run continues', reject: 'The automation run takes the rejected path', cancel: '' },
+  schedule_failed: { approve: '', reject: 'The schedule is cancelled', cancel: 'The schedule is cancelled' },
+  ai_call: { approve: 'The held call runs and the agent goes on', reject: 'The call is refused and the agent goes on without it', cancel: '' },
+  ai_proposal: { approve: 'The proposal is applied to the draft', reject: 'The proposal is discarded', cancel: '' },
+}
+
+/**
+ * TES-796: the dry run of a decision: the task as it is now and what the decision would do, or the error the decision
+ * would answer (not found, closed, the wrong decision for the kind, a person needed, a missing permission). Nothing
+ * changes. The decision itself checks again (the task may move in between).
+ */
+export function checkTaskDecision(app: App, access: Access, id: string, d: TaskDecisionInput): { task: Task; outcome: string } {
+  if (!d || !['approve', 'reject', 'cancel'].includes(d.decision)) throw badRequest('decision must be "approve", "reject" or "cancel"')
+  const p = parseId(id)
+  const task = getTask(app, access, id)
+  if (task.status !== 'open') throw taskClosed(`This task is ${task.status}`)
+  if (!(p.kind === 'tool_call' && d.decision !== 'approve')) assertWritable(app.admin, access.projectId)
+  const outcome = OUTCOME[p.kind][d.decision]
+  if (!outcome) {
+    throw new SepareError(400, 'bad_request', `A task of kind ${p.kind} cannot be ${d.decision === 'cancel' ? 'cancelled' : d.decision === 'approve' ? 'approved' : 'rejected'}`, {
+      hint: p.kind === 'schedule_failed' ? 'Reject it to cancel the schedule, or move it with reschedule_calendar_entry' : d.decision === 'cancel' ? 'Approve or reject it' : 'Reject or cancel it',
+    })
+  }
+  if (d.decision === 'cancel') {
+    if (p.kind === 'tool_call' && credentialIdOf(access) !== (task.requestedBy?.id ?? null)) throw new SepareError(403, 'forbidden', 'Only the agent that asked can cancel its request', { hint: 'People reject it instead' })
+    return { task, outcome }
+  }
+  if ((p.kind === 'tool_call' || p.kind === 'ai_call' || p.kind === 'ai_proposal') && !isPerson(access)) {
+    throw new SepareError(403, 'human_required', 'Approving or rejecting this task needs a person signed in to the Studio', { hint: 'Agents and API tokens cannot decide it; ask a person (Studio → Tasks)' })
+  }
+  // A draft may be rejected (discarded) by whoever may write it, also while it has validation errors.
+  const mayReject = p.kind === 'draft_review' && d.decision === 'reject' && !!task.document && can(access, 'content:write', task.document.dataset)
+  if (!task.canDecide && !mayReject) throw new SepareError(403, 'forbidden', `You may not ${d.decision} this task`, { hint: 'list_tasks shows canDecide for each task; ask someone whose role may decide it' })
+  return { task, outcome }
+}
+
 /**
  * Decide one task. Draft reviews: approve publishes (content:publish), reject discards (content:write). Tool calls:
  * a person who may run the tool approves (it runs now, as the agent) or rejects; the requesting agent may cancel.

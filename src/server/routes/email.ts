@@ -99,7 +99,11 @@ function filterOf(c: Context<Env>, projectId: string | null): MessageFilter & { 
   const source = list(q.source)
   for (const s of source ?? []) if (!(SOURCES as readonly string[]).includes(s)) throw badRequest(`source must be one of ${SOURCES.join(', ')}`)
   const ref = q.runId ? { key: 'runId', value: q.runId } : q.documentId ? { key: 'documentId', value: q.documentId } : q.automationId ? { key: 'automationId', value: q.automationId } : undefined
-  const f: MessageFilter = { projectId, status: status as MessageStatus[] | undefined, source, q: q.q || undefined, to: q.to || undefined, ref }
+  // TES-799: template (the message's tag; several, comma-separated) and to (an address or a part of one; admins).
+  const template = list(q.template)
+  if (template && (template.length > 20 || template.some((t) => t.length > 100))) throw new SepareError(400, 'bad_request', 'template must list up to 20 template names of up to 100 characters', { hint: 'The answer\'s templates list the names in this log, e.g. template=submission-assigned' })
+  if (q.to && q.to.length > 254) throw new SepareError(400, 'bad_request', 'to must be an email address or a part of one (up to 254 characters)', { hint: 'For example to=@example.com' })
+  const f: MessageFilter = { projectId, status: status as MessageStatus[] | undefined, source, q: q.q || undefined, to: q.to || undefined, ref, ...(template?.length ? { template } : {}) }
   // TES-364: page / pageSize / sort / order page the log (with `total`).
   const p = readPaging(q, { sorts: MESSAGE_SORTS, defaultSort: 'time', maxPageSize: 200 })
   return { ...f, limit: p.pageSize, offset: p.offset, sort: p.sort, order: p.order, paging: p }
@@ -261,7 +265,7 @@ export function registerEmail(http: Http, app: App, h: Helpers) {
       f.searchRecipients = false
     }
     const list = svc().list(f)
-    return c.json({ ...messagesAnswer({ ...list, messages: list.messages.map((m) => shown(a, m)) }, f), counts: svc().store.counts(a.projectId, new Date(Date.now() - 30 * 864e5).toISOString()) })
+    return c.json({ ...messagesAnswer({ ...list, messages: list.messages.map((m) => shown(a, m)) }, f), counts: svc().store.counts(a.projectId, new Date(Date.now() - 30 * 864e5).toISOString()), templates: svc().store.templateCounts(a.projectId, new Date(Date.now() - 30 * 864e5).toISOString()) })
   }
   projectEmail.message = (c) => {
     const a = ctxFor(c, 'email:read')
@@ -331,7 +335,7 @@ export function registerEmail(http: Http, app: App, h: Helpers) {
     h.instanceAdmin(c)
     c.header('Cache-Control', 'private, no-store')
     const f = filterOf(c, null)
-    return c.json({ ...messagesAnswer(svc().list(f), f), counts: svc().store.counts(null, new Date(Date.now() - 30 * 864e5).toISOString()) })
+    return c.json({ ...messagesAnswer(svc().list(f), f), counts: svc().store.counts(null, new Date(Date.now() - 30 * 864e5).toISOString()), templates: svc().store.templateCounts(null, new Date(Date.now() - 30 * 864e5).toISOString()) })
   }
   instanceEmail.message = (c) => {
     h.instanceAdmin(c)
@@ -525,7 +529,7 @@ export function registerEmail(http: Http, app: App, h: Helpers) {
       f.searchRecipients = false
     }
     const list = svc().list(f)
-    return c.json({ ...messagesAnswer({ ...list, messages: list.messages.map((m) => orgShown(!!caller.agent, m)) }, f), counts: svc().store.organizationLogCounts(oid, new Date(Date.now() - 30 * 864e5).toISOString()) })
+    return c.json({ ...messagesAnswer({ ...list, messages: list.messages.map((m) => orgShown(!!caller.agent, m)) }, f), counts: svc().store.organizationLogCounts(oid, new Date(Date.now() - 30 * 864e5).toISOString()), templates: svc().store.templateCounts(null, new Date(Date.now() - 30 * 864e5).toISOString(), oid) })
   }
   organizationEmail.message = (c) => {
     const caller = orgCaller(app, organizationPrincipal(app, c.get('principal')), c.req.param('oid')!, 'administrator')

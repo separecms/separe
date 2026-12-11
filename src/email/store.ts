@@ -72,7 +72,9 @@ export interface MessageFilter { projectId: string | null; status?: MessageStatu
   /** TES-364: page mode (offset, sort, order) instead of the `before` cursor; see countMessages() for the total. */
   offset?: number; sort?: MessageSort; order?: 'asc' | 'desc'
   /** TES-604: false = `q` leaves out the recipients (callers who see them masked). */
-  searchRecipients?: boolean }
+  searchRecipients?: boolean
+  /** TES-799: only these templates (the message's tag, e.g. submission-assigned). */
+  template?: string[] }
 /** TES-364: sort keys of the email log. */
 export const MESSAGE_SORTS = ['time', 'status', 'subject', 'to', 'source'] as const
 export type MessageSort = typeof MESSAGE_SORTS[number]
@@ -186,6 +188,7 @@ export class EmailStore {
     if (f.projectId === null && f.organizationId) { where.push('organization_id = ?'); vals.push(f.organizationId) }
     if (f.status?.length) { where.push(`status IN (${f.status.map(() => '?').join(',')})`); vals.push(...f.status) }
     if (f.source?.length) { where.push(`source IN (${f.source.map(() => '?').join(',')})`); vals.push(...f.source) }
+    if (f.template?.length) { where.push(`tag IN (${f.template.map(() => '?').join(',')})`); vals.push(...f.template) }
     if (f.to) { where.push(`LOWER(recipients) LIKE ? ${LIKE_ESCAPE}`); vals.push(`%${like(f.to.toLowerCase())}%`) }
     if (f.q) {
       const q = `%${like(f.q.toLowerCase())}%`
@@ -195,6 +198,16 @@ export class EmailStore {
     }
     if (f.ref) { where.push(`ref LIKE ? ${LIKE_ESCAPE}`); vals.push(`%${like(JSON.stringify(f.ref.key) + ':' + JSON.stringify(f.ref.value))}%`) }
     return { where, vals }
+  }
+  /**
+   * TES-799: the templates (tags) of a log since a time, most used first (the Template filter's suggestions): a project's
+   * log, the server's (projectId null) or, with organizationId, an organization's own mail.
+   */
+  templateCounts(projectId: string | null, sinceIso: string, organizationId?: string): { template: string; count: number }[] {
+    const scope = projectId !== null ? 'project_id = ?' : organizationId ? 'project_id IS NULL AND organization_id = ?' : 'project_id IS NULL'
+    const args = projectId !== null ? [projectId] : organizationId ? [organizationId] : []
+    return this.#all(`SELECT tag, COUNT(*) AS n FROM email_messages WHERE ${scope} AND tag IS NOT NULL AND created_at >= ? GROUP BY tag ORDER BY n DESC, tag LIMIT 100`, ...args, sinceIso)
+      .map((r) => ({ template: String(r.tag), count: Number(r.n) }))
   }
   /** Counts per status (the Studio's filter chips). */
   counts(projectId: string | null, sinceIso: string): Record<string, number> {
