@@ -12,13 +12,17 @@
 //   - the answer (Deny, Allow access and the line about disconnecting) sticks to the bottom of the window, so it is in
 //     view without scrolling at 1280 × 800 and stays in view while Custom or Where is open.
 // What Allow and Deny send is unchanged (lib/consent.ts approveBody and datasetChoice; test/consent-presets.test.ts).
+// TES-805: "Not you? Sign out" signs out and comes back to this request after the next sign-in; an unverified app says
+// when it registered itself; the preset last allowed for an app is preselected the next time (only in this browser).
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router'
+import { useLocation, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Check, CornerDownLeft, ExternalLink, Globe, Loader2, ShieldAlert, ShieldCheck, Terminal, TriangleAlert } from 'lucide-react'
+import { Check, CornerDownLeft, ExternalLink, Globe, Loader2, LogOut, ShieldAlert, ShieldCheck, Terminal, TriangleAlert } from 'lucide-react'
 import { oauthApi, type ConsentInfo } from '@/lib/agent'
 import { ChoiceOption, PermissionList, ReachChooser, reachAll, reachInput, reachProjects, reachValid, type Reach } from '@/components/agent/AccessChooser' // TES-446, TES-755; TES-758: shared with the agent token dialog
-import { approveBody, datasetChoice, datasetSummary, offeredPresets, offersCustom, presetOf, presetScopes, presetUsable, reachSummary, type ConsentPreset, type PresetId } from '@/lib/consent'
+import { approveBody, datasetChoice, datasetSummary, offeredPresets, offersCustom, presetOf, presetScopes, presetUsable, reachSummary, rememberedPreset, rememberPreset, type ConsentPreset, type PresetId } from '@/lib/consent'
+import { storage } from '@/lib/hooks'
+import { ago, fullDate } from '@/lib/time'
 import { describeError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
@@ -33,11 +37,17 @@ import { useStepUpRetry } from '@/components/identity/StepUp' // TES-596 (review
 import { isHttpUrl } from '@/lib/urls'
 
 const H2 = 'text-sm font-semibold'
+/** TES-805: the preset last allowed per app (client id → preset), in this browser only. */
+const LAST_PRESETS = 'consentPresets'
 
 export function OAuthConsent() {
   const [params] = useSearchParams()
   const requestId = params.get('request') ?? ''
-  const { me } = useAuth()
+  const { me, logout } = useAuth()
+  const loc = useLocation()
+  const [leaving, setLeaving] = useState(false)
+  // TES-805: sign out and come back to this request after the next sign-in (the sign-in page checks the address).
+  const signOut = () => { setLeaving(true); void logout({ returnTo: loc.pathname + loc.search }) }
   const q = useQuery({ queryKey: ['oauth-request', requestId], queryFn: () => oauthApi.request(requestId), enabled: !!requestId, retry: false, refetchOnWindowFocus: false })
   const [reach, setReach] = useState<Reach>(reachAll)
   const [perms, setPerms] = useState<string[]>([])
@@ -63,8 +73,11 @@ export function OAuthConsent() {
   // always filtered by the projects chosen (`available`).
   const everywhere = useMemo(() => new Set(info ? info.projects.flatMap((p) => p.permissions) : []), [info])
   const shown = reachOk ? available : everywhere
-  // Defaults: what was requested within the contributor set (read, drafts, uploads), never publish or admin.
-  useEffect(() => { if (info) { setPerms(info.defaults); setDsByProject(Object.fromEntries(info.projects.map((p) => [p.id, p.datasets.map((d) => d.name)]))) } }, [info])
+  // Defaults: what was requested within the contributor set (read, drafts, uploads), never publish or admin. TES-805: or
+  // the preset last allowed for this app, when the request offers it and the role grants it (a preselection only).
+  useEffect(() => { if (info) {
+    const last = rememberedPreset(storage.get(LAST_PRESETS, {}), info.client.id, info.requested, canStart ? new Set(info.requested) : everywhere)
+    setPerms(last ? presetScopes(last, info.requested) : info.defaults); setDsByProject(Object.fromEntries(info.projects.map((p) => [p.id, p.datasets.map((d) => d.name)]))) } }, [info])
   const offered = useMemo(() => (info ? [...new Set(['content:read', ...info.requested])] : []), [info])
   const offerDatasets = scoped.some((p) => p.datasets.length > 1)
   const dsValid = !limitDs || scoped.every((p) => (dsByProject[p.id] ?? []).length > 0)
@@ -79,7 +92,7 @@ export function OAuthConsent() {
   }, [refetch])
 
   const stepUp = useStepUpRetry() // TES-596 (review): an instance admin's instance-wide grant asks "Confirm it's you"
-  const finish = async (kind: 'allow' | 'deny') => {
+  const finish = async (kind: 'allow' | 'deny', chosen?: PresetId) => {
     setBusy(kind); setError(null)
     try {
       const target = single ? { projectId: single.id } : { organizations: reachInput(reach) }
@@ -89,6 +102,7 @@ export function OAuthConsent() {
           description: 'It acts as you, an instance admin, on every project of this server. Every instance admin gets an email notice.' }, (proof) => oauthApi.approve(requestId, { ...body, ...proof }))
         : await oauthApi.deny(requestId)
       if (!r) { setBusy(null); return }
+      if (kind === 'allow' && info && chosen) storage.set(LAST_PRESETS, rememberPreset(storage.get(LAST_PRESETS, {}), info.client.id, chosen))
       window.location.assign(r.redirectTo)
     } catch (e) { setError(e); setBusy(null) }
   }
@@ -97,7 +111,11 @@ export function OAuthConsent() {
   if (!requestId) return <Problem title="Missing authorization request" message="Open this page from your MCP client's connect flow." />
   if (q.error) return <Problem title={describeError(q.error).title} message={describeError(q.error).description ?? 'Start connecting again from your MCP client.'} />
   if (!info) return <Loading />
-  if (!info.projects.length && !canStart) return <Problem title="No projects yet" message="You are not a member of any project on this server, so there is nothing to connect. Ask an admin to invite you to a project, then connect again." />
+  if (!info.projects.length && !canStart) return (
+    <Problem title="No projects yet" message="You are not a member of any project on this server, so there is nothing to connect. Ask an admin to invite you to a project, then connect again."
+      // TES-805: often the wrong account: sign in as another one and come back to this request.
+      after={<Button type="button" variant="ghost" size="lg" className="w-full" disabled={leaving} onClick={signOut} data-testid="consent-sign-out"><LogOut />Not {me?.user.email ?? 'you'}? Sign out</Button>} />
+  )
 
   const presets = offeredPresets(info.requested)
   const mode: PresetId = custom ? 'custom' : presetOf(perms, info.requested, shown)
@@ -112,9 +130,9 @@ export function OAuthConsent() {
 
   return (
     <AuthFrame width="lg">
-      <form onSubmit={(e) => { e.preventDefault(); finish('allow') }} aria-labelledby="consent-title" data-testid="consent">
+      <form onSubmit={(e) => { e.preventDefault(); finish('allow', mode) }} aria-labelledby="consent-title" data-testid="consent">
         <AuthCard className="grid lg:grid-cols-[minmax(0,21rem)_minmax(0,1fr)]">
-          <ClientPanel info={info} email={me?.user.email} />
+          <ClientPanel info={info} email={me?.user.email} onSignOut={signOut} leaving={leaving || !!busy} />
 
           <div className="flex min-w-0 flex-col">
             <div className="flex-1 space-y-7 p-6 sm:p-8">
@@ -225,7 +243,7 @@ export function OAuthConsent() {
 }
 
 /** Who asks: the app, the account it acts as, verified or not, and where the answer goes. */
-function ClientPanel({ info, email }: { info: ConsentInfo; email?: string }) {
+function ClientPanel({ info, email, onSignOut, leaving }: { info: ConsentInfo; email?: string; onSignOut: () => void; leaving: boolean }) {
   const c = info.client
   const letter = (c.name.match(/[\p{L}\p{N}]/u)?.[0] ?? '?').toUpperCase()
   return (
@@ -237,10 +255,14 @@ function ClientPanel({ info, email }: { info: ConsentInfo; email?: string }) {
         </div>
         <h1 id="consent-title" className="mt-5 text-2xl leading-tight font-semibold tracking-tight text-balance [overflow-wrap:anywhere]">{c.name} <span className="font-normal text-muted-foreground">wants access</span></h1>
         <p className="mt-2 text-sm text-pretty text-muted-foreground">to your Separe content. It acts as <span className="font-medium text-foreground [overflow-wrap:anywhere]">{email}</span>.</p>
+        {/* TES-805: the wrong account signed in: sign out, sign in again, and this request opens again. */}
+        <Button type="button" variant="link" size="sm" className="mt-1 h-auto gap-1.5 px-0 py-1 text-muted-foreground hover:text-foreground" disabled={leaving} onClick={onSignOut} data-testid="consent-sign-out">
+          <LogOut aria-hidden />Not you? Sign out
+        </Button>
         <dl className="mt-7 space-y-4 text-sm" data-testid="consent-client-notice">
           {c.verifiedHost
             ? <Fact icon={<ShieldCheck className="text-success" />} term="Verified app" testId="consent-verified">Published by <span className="font-medium text-foreground [overflow-wrap:anywhere]">{c.verifiedHost}</span></Fact>
-            : <Fact icon={<ShieldAlert className="text-warning" />} term="Unverified app" testId="consent-unverified">It registered itself, so its name is not checked. Continue only if you started connecting it just now.</Fact>}
+            : <Fact icon={<ShieldAlert className="text-warning" />} term="Unverified app" testId="consent-unverified"><Registered at={c.registeredAt} />, so its name is not checked. Continue only if you started connecting it just now.</Fact>}
           <Fact icon={<CornerDownLeft />} term="Returns to"><span className="font-mono text-[13px] text-foreground [overflow-wrap:anywhere]" title={c.redirectUri} data-testid="consent-return">{c.redirectHost}</span></Fact>
           {isHttpUrl(info.client.clientUri) && <Fact icon={<Globe />} term="Website"><a className="inline-flex items-center gap-1 rounded-sm text-foreground underline underline-offset-4 [overflow-wrap:anywhere]" href={info.client.clientUri} target="_blank" rel="noreferrer noopener">{info.client.clientUri}<ExternalLink className="size-3.5 shrink-0" aria-hidden /></a></Fact>}
           {/\/v1$/.test(info.resource) && <Fact icon={<Terminal />} term="Command line" testId="consent-cli">A <span className="font-mono text-[13px] text-foreground">separe login</span> sign-in: the access also works on the HTTP API of the projects you choose, for schema deploys, typegen and documents. It never includes administration.</Fact>}
@@ -248,6 +270,14 @@ function ClientPanel({ info, email }: { info: ConsentInfo; email?: string }) {
       </div>
     </section>
   )
+}
+
+/** TES-805: "Registered itself 3 minutes ago": an app that registered long before this request deserves a second look. */
+function Registered({ at }: { at?: string }) {
+  const [, tick] = useState(0)
+  useEffect(() => { const t = window.setInterval(() => tick((n) => n + 1), 30_000); return () => window.clearInterval(t) }, [])
+  if (!at || Number.isNaN(Date.parse(at))) return <>It registered itself</>
+  return <span data-testid="consent-registered">Registered itself <time dateTime={at} title={fullDate(at)} className="font-medium text-foreground">{ago(at)}</time></span>
 }
 
 function Fact({ icon, term, testId, children }: { icon: ReactNode; term: string; testId?: string; children: ReactNode }) {
@@ -297,10 +327,13 @@ function Loading() {
   )
 }
 
-function Problem({ title, message }: { title: string; message: string }) {
+function Problem({ title, message, after }: { title: string; message: string; after?: ReactNode }) {
   return (
     <AuthLayout title={title} subtitle={message} icon={<TriangleAlert />} tone="warning">
-      <Button variant="outline" size="lg" className="w-full" asChild><a href="/admin/">Open the Studio</a></Button>
+      <div className="space-y-2">
+        <Button variant="outline" size="lg" className="w-full" asChild><a href="/admin/">Open the Studio</a></Button>
+        {after}
+      </div>
     </AuthLayout>
   )
 }

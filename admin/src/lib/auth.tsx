@@ -4,12 +4,18 @@ import { useNavigate, useLocation } from 'react-router'
 import { api, ApiError, onUnauthorized, setCsrf } from './api'
 import type { Me } from './types'
 import { storage } from './hooks'
+import { isSafePath } from './urls'
 import { installActivityTracking } from './user-input'
 import { SessionMonitor, noticeFromError, onSessionMessage, postSessionMessage, runSessionEnding, signedOutNotice, type SignedOutNotice } from './session' // TES-429
 
 /** TES-537: the sign-in methods the sign-in screen offers, and how to recover when none works (GET /v1/auth/status). */
 export interface SignInStatus { password: boolean; magicLink: boolean; recovery?: { message: string; hint: string; command: string } }
-interface AuthCtx { me: Me | null; loading: boolean; status?: { needsSetup: boolean; sessions?: { idleMinutes: number; rememberDays: number }; signIn?: SignInStatus }; /** TES-537: GET /v1/auth/status is still loading */ statusLoading?: boolean; refresh: () => Promise<unknown>; logout: () => Promise<void> }
+interface AuthCtx { me: Me | null; loading: boolean; status?: { needsSetup: boolean; sessions?: { idleMinutes: number; rememberDays: number }; signIn?: SignInStatus }; /** TES-537: GET /v1/auth/status is still loading */ statusLoading?: boolean; refresh: () => Promise<unknown>; logout: (opts?: LogoutOptions) => Promise<void> }
+/**
+ * TES-805: `returnTo` is a Studio path to come back to after the next sign-in (the consent screen's "Not you? Sign out"
+ * keeps its request). The sign-in page checks it like every other return address (isSafePath, never a sign-in page).
+ */
+export interface LogoutOptions { returnTo?: string }
 const Ctx = createContext<AuthCtx | null>(null)
 export const useAuth = () => useContext(Ctx)!
 
@@ -99,7 +105,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (status.data?.needsSetup && loc.pathname !== '/setup') navigate('/setup', { replace: true })
   }, [status.data?.needsSetup])
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (opts: LogoutOptions = {}) => {
+    const back = isSafePath(opts.returnTo) && !AUTH_PAGES.test(opts.returnTo) ? opts.returnTo : null
     ending.current = true
     await runSessionEnding(true) // the session still works: save pending edits first
     try { await api('/v1/auth/logout', { method: 'POST' }) } catch { /* ignore */ }
@@ -108,7 +115,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setCsrf('')
     qc.clear()
     qc.setQueryData(['me'], null)
-    navigate('/login')
+    // A sign-in link opens in a new tab: it reads the stored return address; this tab reads the navigation state.
+    if (back) storage.set('returnTo', back)
+    navigate('/login', back ? { state: { from: back } } : undefined)
   }, [qc, navigate])
 
   const me = meQ.data ?? null

@@ -56,6 +56,19 @@ test('an instance admin without projects connects an agent to the whole server, 
   assert.deepEqual(info.json.projects, [])
   assert.equal(info.json.instanceAdmin, true)
   assert.ok(info.json.requested.includes('admin'))
+  // TES-805: when the app registered itself (the consent screen says "Registered itself 3 minutes ago").
+  assert.equal(info.json.client.source, 'dcr')
+  assert.equal(info.json.client.verifiedHost, null)
+  assert.match(info.json.client.registeredAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/)
+  assert.ok(Math.abs(Date.parse(info.json.client.registeredAt) - Date.now()) < 60_000, info.json.client.registeredAt)
+  // Only the signed-in person's session reads the request: not anonymous, not a token.
+  const anonymous = await call('GET', `/v1/oauth/requests/${encodeURIComponent(requestId)}`, { noAuth: true })
+  assert.equal(anonymous.status, 401, anonymous.text)
+  assert.ok(!anonymous.text.includes('registeredAt'))
+  const pat = await call('POST', '/v1/auth/agent-tokens', { body: { label: 'reader', currentPassword: 'password1234' } })
+  assert.equal(pat.status, 201, pat.text)
+  const byToken = await call('GET', `/v1/oauth/requests/${encodeURIComponent(requestId)}`, { token: pat.json.secret })
+  assert.equal(byToken.status, 401, byToken.text)
 
   const ok = await call('POST', `/v1/oauth/requests/${encodeURIComponent(requestId)}/approve`, { body: { organizations: '*', permissions: ['content:read', 'content:write', 'schema:write', 'admin'], currentPassword: 'password1234' } })
   assert.equal(ok.status, 200, ok.text)

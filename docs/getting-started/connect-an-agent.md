@@ -115,7 +115,9 @@ Without a default project, a connection that reaches several projects needs `pro
 
 The consent screen shows two things side by side:
 
-- **Left: who asks.** The app's name, the account it acts as, and whether the app is verified. An unverified app registered itself, so its name is not checked: continue only if you started connecting it just now. **Returns to** shows where your browser goes afterwards.
+- **Left: who asks.** The app's name, the account it acts as, and whether the app is verified. **Returns to** shows where your browser goes afterwards.
+  - An unverified app registered itself, so its name is not checked. The screen says when, such as *Registered itself 3 minutes ago*. Continue only if you started connecting it just now.
+  - Signed in with the wrong account? Choose **Not you? Sign out**. After you sign in again, the same request opens again.
 - **Right: what it may do and where.** Your answer, **Deny** or **Allow access**, stays at the bottom of the window.
 
 Under **What it can do**, choose one of these:
@@ -126,6 +128,8 @@ Under **What it can do**, choose one of these:
 - **Custom**: one checkbox per permission, for schema changes or managing the project (`admin`). Each permission says what it allows first, with its scope code (such as `content:publish`) after it. The ones that change what is live or how the project runs say so, such as **Makes changes live** on publishing.
 
 The screen offers only the permissions the app asked for, and the agent never gets more than your role allows in a project. Publishing, schema changes and admin are never chosen for you.
+
+When the same app asks again, the screen starts with the choice you allowed it last time (**Read only**, **Drafts, reviewed by a person** or **Drafts and publishing**). This browser remembers it per app; nothing is granted until you choose **Allow access**. After **Custom**, the screen starts with the recommended choice again.
 
 **Where** shows the projects and datasets in one line, for example *All my projects · Every dataset my role can use*. Choose **Change** to pick organizations and projects, or to limit the datasets per project.
 

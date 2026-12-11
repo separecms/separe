@@ -276,7 +276,57 @@ test('consent screen at 1280 × 800: who asks and the answer in view; Allow send
   await allow.click()
   await expect.poll(() => sent.length).toBe(2)
   expect(sent[1]).toEqual({ organizations: '*', permissions: ['content:read', 'content:write', 'assets:write', 'content:publish'], datasets: null })
+  // TES-805: the same app again: its last choice is preselected, nothing is sent without Allow, and Allow sends what the
+  // click on the preset sent.
+  await page.goto(location)
+  await expect(page.getByTestId('consent-presets').getByRole('radio', { name: /Drafts and publishing/ })).toBeChecked()
+  await expect(allow).toBeEnabled()
+  expect(sent.length).toBe(2)
+  await allow.click()
+  await expect.poll(() => sent.length).toBe(3)
+  expect(sent[2]).toEqual(sent[1])
+  // Another app starts with the recommended choice.
+  await page.goto(await consentRequest(api, uid('E2E other app ')))
+  await expect(page.getByTestId('consent-presets').getByRole('radio', { name: /Drafts, reviewed by a person/ })).toBeChecked()
   await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
+/**
+ * TES-805: the wrong account on the consent screen. A person of the test's own (signing the seeded admin out would sign
+ * out the specs running at the same time) opens the request signed out, signs in, sees when the app registered itself,
+ * signs out with "Not you? Sign out" and comes back to the same request after signing in again.
+ */
+test('consent screen: "Not you? Sign out" keeps the request; an unverified app says when it registered itself', async ({ api, browser }) => {
+  const email = `${uid('consent-')}@example.com`
+  const password = 'consent-e2e-password-1'
+  const user = await api.post('/v1/instance/users', { data: { email, name: 'Consent Person', password } })
+  expect(user.status(), await user.text()).toBe(201)
+  expect((await api.post(`/v1/projects/${PID}/members`, { data: { email, role: 'editor' } })).ok()).toBe(true)
+  const location = await consentRequest(api, uid('E2E wrong account '))
+  const { viewport, isMobile, hasTouch, deviceScaleFactor } = test.info().project.use
+  const context = await browser.newContext({ baseURL: seeded.url, storageState: { cookies: [], origins: [] }, viewport, isMobile, hasTouch, deviceScaleFactor })
+  try {
+    const page = await context.newPage()
+    const signIn = async () => {
+      await expect(page).toHaveURL(/\/admin\/login$/)
+      await page.getByLabel('Email').fill(email)
+      await page.getByLabel('Password').fill(password)
+      await page.getByRole('button', { name: 'Sign in' }).click()
+      await expect(page.getByRole('heading', { name: /wants access$/, level: 1 })).toBeVisible()
+      expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe((({ pathname, search }) => pathname + search)(new URL(location, seeded.url)))
+    }
+    await page.goto(location)
+    await signIn()
+    await expect(page.getByTestId('consent-app')).toContainText(`It acts as ${email}.`)
+    await expect(page.getByTestId('consent-registered')).toHaveText(/^Registered itself (just now|\d+ seconds? ago|1 minute ago)$/)
+    expect(Date.parse((await page.getByTestId('consent-registered').locator('time').getAttribute('datetime'))!)).toBeLessThanOrEqual(Date.now())
+    expect(await noHorizontalScroll(page)).toBe(true)
+    await page.getByRole('button', { name: 'Not you? Sign out' }).click()
+    await signIn()
+    await expect(page.getByRole('button', { name: 'Allow access' })).toBeEnabled()
+  } finally {
+    await context.close()
+  }
 })
 
 test('consent screen: a long client name leaves the icon its size (TES-730)', async ({ page, api }) => {

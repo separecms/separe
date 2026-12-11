@@ -95,6 +95,10 @@ Remote MCP clients such as claude.ai connectors and Claude Desktop connect with 
   - In `projectDatasets`, each project must be part of the grant (`403 access_denied`). Each name must be a dataset of it (`400 invalid_request`) that the user's role may use (`403 access_denied`).
   - `resource` may carry a query string (`<public URL>/mcp?project=<id>`): it is the MCP resource all the same.
 - **GET `/v1/oauth/requests/:id`**: returns `organizations` (`[{ id, name, slug, role, personalAgentAccess }]`), `instanceAdmin` and each project's `organizationId`.
+  - `client` is the app that asks: `{ id, name, clientUri, logoUri, source, verifiedHost, redirectHost, redirectUri, registeredAt }`.
+    - `source` is `dcr` for an app that registered itself (dynamic client registration) and `metadata` for a client ID metadata document. Only `metadata` has a `verifiedHost`.
+    - `registeredAt` is when the client was registered (ISO 8601). The consent screen shows it next to the unverified notice, such as *Registered itself 3 minutes ago*: an app that registered long before you started connecting deserves a second look.
+  - Only a signed-in person's session reads it: without one, or with an API token, the answer is `401 unauthorized`.
   - Projects of organizations without personal agent access are left out.
   - `defaults` is what the consent screen preselects: the requested scopes within read and drafts (`content:read`, `content:write`, `assets:write`).
   - An expired or unknown request is `404 invalid_request`.
