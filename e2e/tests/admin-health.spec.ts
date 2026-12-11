@@ -114,7 +114,7 @@ test('a failing check comes first, with why it matters, the fix, its screen, the
 
   // TES-791: the upgrade reads as a short sentence; the commands are numbered steps, each with its copy button.
   const v = attention.locator('[data-check="version"]')
-  await expect(v.getByTestId('health-what-to-do')).toHaveText('What to do: open Server admin › Updates, or run these 4 steps on the server (notes: https://separe.dev/changelog).')
+  await expect(v.getByTestId('health-what-to-do')).toHaveText('What to do: open Server admin › Updates, or run these 4 steps on the server (notes: separe.dev/changelog).') // the link shows without its scheme
   await expect(v.getByTestId('health-open')).toHaveAttribute('href', /\/instance\/updates$/)
   await expect(v.getByTestId('health-steps')).toBeHidden()
   await v.getByTestId('health-commands-toggle').click()
