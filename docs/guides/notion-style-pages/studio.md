@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Notion-style pages: the Studio tour
@@ -466,9 +466,15 @@ Click a property cell to edit it in place. The cell editors are the page editor'
 
 Each change saves the page's draft with an ordinary edit, 0.6 seconds after you stop typing and when the cell closes. Publishing stays a step of its own, as in the page editor.
 
-**From the keyboard**: arrow keys move between cells, `Enter` edits the cell or opens the page from the title, `Space` toggles a checkbox and `Escape` closes the cell editor.
+**From the keyboard**, as in a document list:
 
-**New page** at the end of the table adds a page. Type its title and press Enter. The page starts with the values the view filters on with **is**, so it shows in the view. **New** in the header does the same.
+- The arrow keys move between cells. `J` and `K` move to the next and the previous row.
+- `Enter` opens the page from its title or a read-only cell, and edits any other cell. `F2` edits too.
+- `Space` [peeks](../studio.md#peek) at the row. On a checkbox cell it ticks the box.
+- `X` selects or deselects the row. `⌘A` / `Ctrl+A` selects every row.
+- `Escape` closes the cell editor.
+
+**New page** at the end of the table adds a page. Its words name the type: in a table of blog posts it is **New blog post**. Type the title and press Enter. The page starts with the values the view filters on with **is**, so it shows in the view. **New** in the header does the same in the Classic look. In the Calm look it opens the new page in the editor ([Content in the Calm look](../studio/lists-and-views.md#content-in-the-calm-look)).
 
 The table loads 50 rows at a time. **Load more** at the end loads the next 50. On a phone the table scrolls sideways inside its frame. The page itself never does.
 

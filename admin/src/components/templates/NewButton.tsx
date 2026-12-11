@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useProject } from '@/lib/project'
 import type { TypeDef } from '@/lib/types'
+import { unitOf } from '@/lib/schema'
 import { invalidateTemplates, templatesApi, templatesFor, useTemplates, type TemplateSummary } from '@/lib/templates'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -23,8 +24,6 @@ import { cn } from '@/lib/utils'
 import { TemplateIcon, TemplatePreview } from './preview'
 import { TemplatesDialog, type ViewTemplateControl } from './TemplatesDialog'
 
-/** The word for one document of the type: "page" for Notion-style types. */
-export const unitOf = (t: TypeDef) => (t.editor?.mode === 'document' || t.tree ? 'page' : (t.title ?? t.name).toLowerCase())
 
 /** Create from templates, refresh what lists the type's documents, and open. */
 export function useTemplateActions(typeDef: TypeDef) {

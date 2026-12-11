@@ -803,7 +803,10 @@ test('TES-725: the project dashboard is arranged: Today, Blog and Site health, w
   assert.deepEqual(v.sections.map((s) => s.title), ['Today', 'Blog', 'Site health'])
   const blog = v.sections[1].widgets.map((w) => `${w.id}:${w.width}`)
   assert.deepEqual(blog, ['query:3', 'query:3', 'query:6', 'query:6', 'query:6', 'view:12'])
-  for (const id of ['getting-started', 'publish-blockers', 'text', 'recently-edited', 'quick-links', 'tasks', 'submissions', 'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'geo.ai-visibility']) assert.ok(v.widgets.some((w) => w.id === id), id)
+  for (const id of ['getting-started', 'publish-blockers', 'text', 'recently-edited', 'tasks', 'submissions', 'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'geo.ai-visibility']) assert.ok(v.widgets.some((w) => w.id === id), id)
+  // TES-801: Today is editor first, and Quick links are off (the edit mode adds them).
+  assert.deepEqual(v.sections[0].widgets.map((w) => w.id), ['tasks', 'recently-edited', 'text', 'submissions', 'getting-started', 'publish-blockers'])
+  assert.ok(!v.widgets.some((w) => w.id === 'quick-links'))
   // The stored definition passes the same checks an admin's save does (every view it names exists and is shared).
   assert.doesNotThrow(() => svc.checkDefinition(place, { sections: v.sections.map((s) => ({ key: s.key, title: s.title, widgets: s.widgets.map((w) => ({ key: w.key, widget: w.id, width: w.width, ...(w.itemTitle ? { title: w.itemTitle } : {}), settings: w.settings })) })) }))
   // The generic widgets read the demo's posts.
@@ -816,8 +819,6 @@ test('TES-725: the project dashboard is arranged: Today, Blog and Site health, w
   assert.equal(latest.data.rows.length, 5)
   const calendar = await svc.data(place, 'view', item('calendar').settings) as { data: { view: { kind: string } } }
   assert.equal(calendar.data.view.kind, 'calendar')
-  const links = await svc.data(place, 'quick-links', item('links').settings)
-  assert.deepEqual((links.data as any).links.map((l: any) => l.url), ['content/post', 'calendar', 'media', 'http://localhost:3000'])
   assert.match((await svc.data(place, 'text', item('note').settings) as { data: { text: string } }).data.text, /This week/)
   // The demo server runs without the example plugins: their widget is not there.
   assert.ok(!v.widgets.some((w) => w.id === 'reading-time.longest-reads'))

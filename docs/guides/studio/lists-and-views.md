@@ -230,7 +230,16 @@ In the [Calm look](../studio.md#appearance-classic-or-calm), Content keeps the s
 
 A sort or a property filter in the address changes the open view without saving it: the **Unsaved view** bar offers **Save view**, as in Classic. Picking another view drops them.
 
-**Keyboard** in the wide list: `J` and `K` open the next and the previous document. The pane keeps its keys (`↑` `↓`, `J` `K`, `Space` to peek).
+**Keyboard** in the wide list, as in the pane:
+
+- `J` and `K`, or `↑` and `↓`, move the focus between the rows of the table. The list stays wide.
+- `Enter` opens the focused document.
+- `Space` peeks at it. `Space` again, or `Esc`, closes the peek.
+- `X` selects or deselects it. The row's checkbox works by click too.
+
+In the other layouts, `J` and `K` open the next and the previous document. Classic's full-width table has the same keys.
+
+**New** in the header creates the document and opens it in the editor; the list moves to its pane beside it. The table's **New** row at the bottom stays for quick entry. It names the type, such as *Title of the new blog post*. A board's **New** row in each column does the same.
 
 #### The editor in Calm
 

@@ -3,8 +3,10 @@
 // structure folds into the breadcrumb and a crumb shows it again; the list has one toolbar (Search, Filter, Display,
 // the count, Copy link, ⋯) with its view, filters and sort in the URL; the editor header keeps a few controls and one
 // Document panels menu. TES-803: the pane's count sits in its toolbar, and the list's crumb (or ⌘K) opens the list
-// wide in place of the pane's Open full width. Classic keeps the old layout. Desktop only.
-import { test, expect, studio } from '../support/fixtures.ts'
+// wide in place of the pane's Open full width. TES-803: the wide table has the pane's keys (J / K move, Space peeks, X
+// selects, Enter opens). TES-807: + New opens the editor with the new document; the table's new row names the type.
+// Classic keeps the old layout. Desktop only.
+import { test, expect, studio, PID } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
 
 const LIST = '/content/collections/post'
@@ -83,6 +85,77 @@ test.describe('Calm', () => {
     await page.keyboard.press('Enter')
     await expect(flex(page).getByTestId('content-list-toolbar')).toBeVisible()
     await expect(page).toHaveURL(/[?&]sort=title%3Aasc\b/)
+  })
+
+  test('TES-803: the wide table: J and K move the focus, Space peeks, X selects, Enter opens', async ({ page }) => {
+    await page.goto(studio(LIST))
+    const table = flex(page).getByTestId('view-table')
+    const rows = table.getByTestId('view-row')
+    await expect(rows.nth(1)).toBeVisible()
+    const cells = table.getByTestId('view-title-cell')
+    // J starts at the first row and moves down, K moves up; no document opens, the list stays wide.
+    await page.keyboard.press('j')
+    await expect(cells.nth(0)).toBeFocused()
+    await page.keyboard.press('j')
+    await expect(cells.nth(1)).toBeFocused()
+    await page.keyboard.press('k')
+    await expect(cells.nth(0)).toBeFocused()
+    await expect(page.getByTestId('editor-footer')).toHaveCount(0)
+
+    // Space peeks at the focused row and closes it again; it no longer selects the row.
+    const row = rows.first()
+    const title = (await row.getAttribute('data-peek-title'))!
+    await page.keyboard.press('Space')
+    const peek = page.getByTestId('peek-panel')
+    await expect(peek).toBeVisible()
+    await expect(peek).toContainText(title)
+    await page.keyboard.press('Space')
+    await expect(peek).toHaveCount(0)
+    await expect(row).toHaveAttribute('aria-selected', 'false')
+    await expect(cells.nth(0)).toBeFocused()
+
+    // X selects the focused row (the selection bar opens) and deselects it; the checkbox still works by click.
+    await page.keyboard.press('x')
+    await expect(row).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByTestId('doc-selection-bar')).toBeVisible()
+    await page.keyboard.press('x')
+    await expect(row).toHaveAttribute('aria-selected', 'false')
+    await rows.nth(1).hover()
+    await rows.nth(1).getByTestId('select-row').click()
+    await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'true')
+    await rows.nth(1).getByTestId('select-row').click()
+    await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'false')
+
+    // Enter opens the focused document; the list narrows to the pane beside the editor.
+    await cells.nth(0).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByTestId('editor-footer')).toBeVisible()
+    await expect(page.getByTestId('desk-list')).toBeVisible()
+  })
+
+  test('TES-807: + New opens the editor with the new document; the table\'s new row names the type', async ({ page, api }) => {
+    await page.goto(studio(LIST))
+    await expect(flex(page).getByTestId('content-list-toolbar')).toBeVisible()
+    // The quick entry under the rows stays, in the type's words.
+    const newRow = flex(page).getByTestId('view-new-row')
+    await expect(newRow).toHaveText('New blog post')
+    await newRow.click()
+    await expect(flex(page).getByTestId('view-new-title')).toHaveAttribute('placeholder', 'Title of the new blog post')
+    await page.keyboard.press('Escape')
+    await expect(flex(page).getByTestId('view-new-title')).toHaveCount(0)
+
+    // The header's + New creates the document and opens it; the list narrows beside the editor.
+    await page.getByTestId('database-new').click()
+    await expect(page).toHaveURL(new RegExp(`${LIST}/[^/?]+`))
+    const id = new URL(page.url()).pathname.split('/').pop()!
+    try {
+      await expect(page.getByTestId('editor-footer')).toBeVisible()
+      await expect(page.getByTestId('desk-list')).toBeVisible()
+      await expect(flex(page).getByTestId('view-table')).toHaveCount(0)
+    } finally {
+      const base = id.replace(/^drafts\./, '')
+      await api.post(`/p/${PID}/v1/data/mutate/production`, { data: { mutations: [{ delete: { id: base } }, { delete: { id: `drafts.${base}` } }] } })
+    }
   })
 
   test('Copy link keeps a filtered, sorted view; the link shows the same list after a reload', async ({ page, context }) => {
@@ -164,6 +237,19 @@ test('Classic keeps the old Content layout', async ({ page }) => {
   await expect(page.getByTestId('content-list-toolbar')).toHaveCount(0)
   await expect(page.getByTestId('doc-list-menu')).toBeVisible()
   await expect(page.locator('[data-desk-pane][data-folded]')).toHaveCount(0)
+
+  // TES-803: the full-width table follows the same keys in Classic: Space peeks, X selects.
+  await page.goto(studio(`${LIST}?full=1`))
+  const cell = page.getByTestId('view-title-cell').first()
+  await expect(cell).toBeVisible()
+  await page.keyboard.press('j')
+  await expect(cell).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(page.getByTestId('peek-panel')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('peek-panel')).toHaveCount(0)
+  await page.keyboard.press('x')
+  await expect(page.getByTestId('view-row').first()).toHaveAttribute('aria-selected', 'true')
 
   await page.goto(studio(DOC))
   await expect(page.getByTestId('open-history')).toBeVisible()

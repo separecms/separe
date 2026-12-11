@@ -310,6 +310,7 @@ Private types never appear before you type. These are form submissions and other
 A peek shows a document without leaving the list you are in. It works in:
 
 - the document list;
+- a database table, such as a list opened full width (`Space` only; the rows have no eye button);
 - Tasks (agent drafts and failed schedules);
 - a release's documents;
 - the Calendar.
@@ -408,20 +409,21 @@ Open **Help** with the question mark on the right of the top bar, from the accou
 
 ## Dashboard
 
-**Dashboard**, at the top of the sidebar, is built from widgets. It follows your role: you see the widgets your permissions and the project's modules and plugins allow ([Dashboards](dashboards.md)). Each one is a card with a link to its full screen. A project admin can arrange it with **Edit dashboard**: sections, widgets, widths and settings, and the View, Query and Text widgets ([Arrange the project dashboard](dashboards.md#arrange-the-project-dashboard)). The built-in dashboard, in order:
+**Dashboard**, at the top of the sidebar, is built from widgets. It follows your role: you see the widgets your permissions and the project's modules and plugins allow ([Dashboards](dashboards.md)). Each one is a card with a link to its full screen. A project admin can arrange it with **Edit dashboard**: sections, widgets, widths and settings, and the View, Query and Text widgets ([Arrange the project dashboard](dashboards.md#arrange-the-project-dashboard)). The built-in dashboard puts what an editor needs first. In order:
 
-1. **Getting started**: the next setup step, with one button that does it. A new project lists every open step below it. Once half of the steps are done the card is compact: the other steps are behind **Show all steps** ([Getting started checklist](projects.md#getting-started-checklist)).
-2. A banner when documents cannot be published yet: a required field is empty, or a value no longer fits after a schema change. Each row names the document type and the field, and opens the document.
-3. **Recently edited**: the last eight documents with their status. **Open content** opens Content.
-4. **Quick links**: the project's shortcuts to its screens, other Studio pages and websites. Project admins change them in **Edit dashboard** ([Quick links](dashboards.md#quick-links)).
-5. **Tasks for you**, when something waits for you to decide.
-6. **Submissions**, when the project has forms: the number of new submissions and the three forms with the most new ones. **Open Submissions** shows the rest.
-7. **API, last 7 days**, with Analytics on and `analytics:read`: requests, error rate and p95 latency. **Open analytics** opens Analytics.
-8. **Recent activity**, with `activity:read`: the project's last five events. Each opens its detail on the [Activity](#activity) page.
-9. **Project health**, for project admins: what needs fixing, such as failing emails, webhooks or backups. Each issue opens the screen that fixes it.
-10. **Backups**, for project admins: the last snapshot, the next run and failing schedules. **Backups** opens Settings › Data › Backups.
-11. **Webhook deliveries**, for admins of a project with webhooks: the last deliveries of every webhook, such as a deploy hook. A delivery that waits for more changes says when it goes out; a failed one shows the receiver's status. **Webhooks** opens Settings › API › Webhooks ([Webhooks: see what was sent](webhooks.md#see-what-was-sent)).
-12. The widgets of plugins.
+1. **Tasks for you**, when something waits for you to decide.
+2. **Recently edited**: the last eight documents with their status. **Open content** opens Content.
+3. **Getting started**: the next setup step, with one button that does it. A new project lists every open step below it. Once half of the steps are done the card is compact: the other steps are behind **Show all steps** ([Getting started checklist](projects.md#getting-started-checklist)).
+4. A banner when documents cannot be published yet: a required field is empty, or a value no longer fits after a schema change. Each row names the document type and the field, and opens the document.
+5. **Submissions**, when the project has forms: the number of new submissions and the three forms with the most new ones. **Open Submissions** shows the rest.
+6. **API, last 7 days**, with Analytics on and `analytics:read`: requests, error rate and p95 latency. **Open analytics** opens Analytics.
+7. **Recent activity**, with `activity:read`: the project's last five events. Each opens its detail on the [Activity](#activity) page.
+8. **Project health**, for project admins: what needs fixing, such as failing emails, webhooks or backups. Each issue opens the screen that fixes it.
+9. **Backups**, for project admins: the last snapshot, the next run and failing schedules. **Backups** opens Settings › Data › Backups.
+10. **Webhook deliveries**, for admins of a project with webhooks: the last deliveries of every webhook, such as a deploy hook. A delivery that waits for more changes says when it goes out; a failed one shows the receiver's status. **Webhooks** opens Settings › API › Webhooks ([Webhooks: see what was sent](webhooks.md#see-what-was-sent)).
+11. The widgets of plugins.
+
+**Quick links**, the project's shortcuts to its screens, other Studio pages and websites, is not on the built-in dashboard: project admins add it in **Edit dashboard** ([Quick links](dashboards.md#quick-links)).
 
 On a desktop the built-in widgets fill two columns; **Getting started** and the banner take the full width. An arranged dashboard uses a grid of 12 columns, and each widget takes its width. On a phone the widgets are one column, in the dashboard's order.
 
@@ -636,17 +638,19 @@ A screen you may not open has no shortcut.
 | Shortcut | Where | Action |
 |---|---|---|
 | `/` | lists, Submissions, Help | Focus the search field |
-| `J` | lists, Submissions, an analytics request | Next item |
-| `K` | lists, Submissions, an analytics request | Previous item |
-| `X` | document list, lists with a selection, Submissions | Select or unselect the item |
+| `J` | lists, database table, Submissions, an analytics request | Next item |
+| `K` | lists, database table, Submissions, an analytics request | Previous item |
+| `X` | document list, database table, lists with a selection, Submissions | Select or unselect the item |
 | `F` | document list, the other lists, Submissions | Open the filter |
-| `Space` | document list, Tasks, a release, Calendar | Peek at the focused document; again to close it |
+| `Space` | document list, database table, Tasks, a release, Calendar | Peek at the focused document; again to close it |
 | `Esc` | an open peek | Close the peek |
 | `U`, `Esc` | an analytics request | Back to the list |
 | `↑`, `↓`, `Home`, `End` | a focused list or table | Move between rows |
 | `1`–`9` | Submissions | Set the status of the open submission |
 
 In the document list `J` and `K` open the next and previous document. While you select documents they move the focus instead, and `X` selects the focused one. While a peek is open they move to the next or previous row and the peek follows it ([Peek](#peek)).
+
+A database table, such as a list opened full width, has the same keys, but `J` and `K` move the focus between the rows, as `↑` and `↓` do. `↵` opens the focused document, `Space` peeks at it and `X` selects it. On a checkbox cell, `Space` ticks the box instead.
 
 ### Command palette
 
@@ -682,8 +686,8 @@ In the document list `J` and `K` open the next and previous document. While you 
 | `F2` | page sidebar row | Rename the page |
 | `→`, `←` | title cell of a table with Sub-pages | Expand or collapse the row |
 | `↑`, `↓`, `←`, `→` | database table | Move between cells |
-| `↵`, `F2` | database table | Edit the cell, or open the page from its title |
-| `Space` | database table, board card | Toggle a checkbox cell; pick up or drop a card (arrow keys move it) |
+| `↵`, `F2` | database table | Edit the cell; Enter on the title or a read-only cell opens the document |
+| `Space` | checkbox cell of a database table, board card | Tick a checkbox cell; pick up or drop a card (arrow keys move it) |
 
 ### Media
 

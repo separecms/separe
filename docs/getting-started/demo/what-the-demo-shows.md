@@ -109,7 +109,7 @@ What `npm run seed` creates, the logins and how to reset the demo are on [The de
 
 - **The Structure:** the Content navigation of the demo is code too: the Next.js example's `separe.structure.ts` deploys it with the schema.
 - **The dashboard:** the project dashboard is defined in code, like the schema: the Next.js example's `separe.dashboard.ts` deploys it with `separe schema deploy` ([Define the dashboard in code](../../guides/dashboards.md#define-the-dashboard-in-code)). It has three sections:
-  - **Today**: a team note (a **Text** widget), **Recently edited**, **Quick links** to the posts, the calendar, media and the website, and **Submissions**.
+  - **Today**, editor first: **Tasks for you**, **Recently edited**, a team note (a **Text** widget) and **Submissions**.
   - **Blog**: **Query** widgets on the posts' saved views: how many posts and how many have a cover, posts per category as a chart, the reading list and the latest posts as a table. The publishing calendar is a **View** widget.
   - **Site health**: the API card, **Recent activity**, **Project health**, **Backups**, the deploy hook's **Webhook deliveries**, then **SEO score**, **Search insights** and **AI visibility** from the plugins.
 

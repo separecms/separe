@@ -1,7 +1,8 @@
 // TES-518, TES-640, TES-725: dashboards are role-aware; a project admin arranges the project dashboard (edit mode:
 // dashboard-edit.spec.ts). The demo project's dashboard is defined in code (src/cli/seed/dashboard.ts, deployed as
-// examples/next-site's separe.config.ts does), so the Studio shows it read-only with a Managed in code notice: Today (Getting
-// started, the documents that cannot be published, a team note, recently edited, Quick links, tasks, Submissions),
+// examples/next-site's separe.config.ts does), so the Studio shows it read-only with a Managed in code notice: Today, editor
+// first (TES-801: tasks, recently edited, a team note, Submissions, then Getting started and the documents that cannot be
+// published; no Quick links, they are off by default),
 // Blog (Query widgets on the demo's saved views as numbers, a chart, a list and a table, and the publishing calendar as
 // a View widget) and Site health (API, activity, Project health, Backups, webhook deliveries and the plugins' widgets).
 // Each widget takes its width of a 12-column grid on a desktop; at 375 px they stack in the dashboard's order, without
@@ -56,8 +57,9 @@ test('project dashboard: the demo\'s sections, the widths of a 12-column grid on
   await expect(grid(page).getByRole('heading', { level: 2, name: 'Blog' })).toBeVisible()
   await expect(grid(page).getByRole('heading', { level: 2, name: 'Site health' })).toBeVisible()
   const order = (await widgets(page)).filter((id) => !SOMETIMES.has(id))
-  expect(order).toEqual(['text', 'recently-edited', 'quick-links', 'submissions', 'query', 'query', 'query', 'query', 'query', 'view',
+  expect(order).toEqual(['recently-edited', 'text', 'submissions', 'query', 'query', 'query', 'query', 'query', 'view',
     'api', 'activity', 'health', 'backups', 'webhook-deliveries', 'seo.score', 'seo-insights.search', 'geo.ai-visibility'])
+  await expect(page.getByTestId('dashboard-quick-links')).toHaveCount(0) // TES-801: off by default
 
   // Defined in code: no Edit dashboard, a notice that says where to change it. The header names the project; Content
   // and Media are in the sidebar.
@@ -74,11 +76,6 @@ test('project dashboard: the demo\'s sections, the widths of a 12-column grid on
   const recent = page.getByTestId('dashboard-recent')
   await expect(recent.getByRole('heading', { name: 'Recently edited' })).toBeVisible()
   await expect(recent.getByRole('link', { name: 'Open content' })).toHaveAttribute('href', /\/production\/content$/)
-
-  // The Quick links widget's own links.
-  const links = page.getByTestId('dashboard-quick-links')
-  await expect(links.getByRole('link', { name: 'Blog posts' })).toHaveAttribute('href', /\/production\/content\/post$/)
-  await expect(links.getByRole('link', { name: /The website/ })).toHaveAttribute('target', '_blank')
 
   // Submissions is compact: the number of new submissions, at most three forms, the rest behind one link.
   const submissions = page.getByTestId('dashboard-leads')
@@ -107,14 +104,13 @@ test('project dashboard: the demo\'s sections, the widths of a 12-column grid on
   await expect(page.getByTestId('seo-score')).toContainText(/average of \d+ pages?/)
   await expect(page.getByTestId('ai-visibility')).toContainText('Citation readiness')
 
-  // Widths: three thirds in a row and a full-width calendar on a desktop; one column on a phone.
-  const [a, b, c] = [await cell(page, 'text'), await cell(page, 'recently-edited'), await cell(page, 'quick-links')]
+  // Widths: halves and a full-width calendar on a desktop; one column on a phone.
+  const [a, b, c] = [await cell(page, 'text'), await cell(page, 'recently-edited'), await cell(page, 'submissions')]
   const cal = await cell(page, 'view')
   const main = (await grid(page).boundingBox())!
   if (desktop(page)) {
-    expect(Math.abs(a.y - b.y)).toBeLessThan(2)
-    expect(Math.abs(b.y - c.y)).toBeLessThan(2)
-    expect(Math.abs(a.width - main.width / 3)).toBeLessThan(20)
+    for (const w of [a, b, c]) expect(Math.abs(w.width - main.width / 2)).toBeLessThan(20)
+    expect(b.y).toBeLessThanOrEqual(a.y) // Recently edited before the team note
     expect(Math.abs(cal.width - main.width)).toBeLessThan(2)
   } else {
     expect(Math.abs(a.x - b.x)).toBeLessThan(2)
@@ -138,7 +134,9 @@ test('Getting started: every open step on a new project', async ({ page }) => wi
   await expect(card.getByTestId('next-step-title')).not.toBeEmpty()
   await expect(card.getByTestId('checklist-rest').locator('> li').first()).toBeVisible() // the other open steps are listed
   await expect(card.getByTestId('checklist-toggle')).toHaveText('Show completed (1)')
-  expect((await widgets(page))[0]).toBe('getting-started') // first on the dashboard, full width
+  // TES-801: after the editor's widgets (tasks, Recently edited, the team note, Submissions), full width.
+  const shown = await widgets(page)
+  expect(shown.indexOf('getting-started')).toBeGreaterThan(shown.indexOf('recently-edited'))
   await expect(grid(page).locator('[data-widget="getting-started"]')).toHaveAttribute('data-width', '12')
   expect(await overflowX(page)).toBeLessThanOrEqual(0)
 }))
@@ -175,9 +173,9 @@ test('role-aware: an editor sees the same sections without the technical widgets
   const mira = await signIn(browser, 'mira@example.com')
   try {
     await mira.goto(DASHBOARD)
-    await expect(mira.getByTestId('dashboard-quick-links').getByRole('link').first()).toBeVisible()
+    await expect(mira.getByTestId('dashboard-recent').getByRole('link').first()).toBeVisible()
     const order = (await widgets(mira)).filter((id) => !SOMETIMES.has(id))
-    expect(order).toEqual(['text', 'recently-edited', 'quick-links', 'submissions', 'query', 'query', 'query', 'query', 'query', 'view', 'seo.score', 'seo-insights.search', 'geo.ai-visibility'])
+    expect(order).toEqual(['recently-edited', 'text', 'submissions', 'query', 'query', 'query', 'query', 'query', 'view', 'seo.score', 'seo-insights.search', 'geo.ai-visibility'])
     await expect(grid(mira).getByRole('heading', { level: 2, name: 'Site health' })).toBeVisible()
     await expect(mira.getByTestId('dashboard-edit')).toHaveCount(0)
     await expect(mira.getByTestId('dashboard-owner')).toHaveCount(0) // where it is defined is for admins and developers

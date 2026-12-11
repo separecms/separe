@@ -1,13 +1,15 @@
 // 0.54 (P, TES-448): the table view of a database. The title column stays on the left (icon, title, open as a page);
 // each property is a column that can be resized (per viewer), moved, hidden, sorted and filtered from its header.
-// Cells edit in place with the page editor's compact inputs (Cell.tsx). Keyboard: arrows move between cells, Enter
-// opens the page (title) or edits the cell, Space toggles a checkbox, Escape closes the editor. The table scrolls inside
-// its frame, so the page never scrolls sideways.
+// Cells edit in place with the page editor's compact inputs (Cell.tsx). Keyboard (TES-803, tableKeys.ts, as the
+// document list's): arrows move between cells (J and K between rows, from the screen), Enter opens the page from its
+// title or a cell that does not edit in place and edits the others (F2 too), Space peeks at the row (a checkbox cell:
+// ticks it), X selects it, Escape closes the editor. Rows carry the peek attributes (lib/peek.ts). The table scrolls
+// inside its frame, so the page never scrolls sideways.
 // Sub-pages (`nested`, tree types): the rows are the page tree (the server nests and pages them, src/views/nest.ts); the
 // title cell indents per level with an expand arrow, ancestors shown only for a filter match are dimmed, and → / ← on a
 // title cell expand / collapse (← on a closed or leaf row goes to its parent).
 // TES-533: `selection`: a checkbox in each title cell (shown on hover, and always once a row is picked or on touch) and
-// "select all" in the title header; Shift-click selects a range, Space on a title cell and Ctrl/⌘+A select from the keyboard.
+// "select all" in the title header; Shift-click selects a range, X (the screen's shortcut) and Ctrl/⌘+A select from the keyboard.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { Link } from 'react-router'
 import { ArrowDownWideNarrow, ArrowLeft, ArrowRight, ArrowUpNarrowWide, ChevronDown, ChevronRight, EyeOff, FileText, Filter, Loader2, Maximize2, Plus } from 'lucide-react'
@@ -24,6 +26,9 @@ import { CellEditor, CellFrame, CellValue, ToggleCell, isToggle } from './Cell'
 import { Checkbox } from '@/components/ui/checkbox'
 import type { ViewField } from './fields'
 import { ListPresence } from '@/components/realtime/Presence' // TES-592
+import { peekAttrs } from '@/lib/peek' // TES-803
+import { unitOf } from '@/lib/schema' // TES-807
+import { gridKey } from './tableKeys' // TES-803
 
 const TITLE_W = 280, COL_W = 180, MIN_W = 80, MAX_W = 640, NEST_INDENT = 16
 
@@ -89,33 +94,21 @@ export function TableView(props: TableProps) {
     // Keys from the cell's editor (a portal, so React bubbles them here) are not grid keys.
     if (editing || !e.currentTarget.contains(e.target as Node) || (e.target as HTMLElement).closest('input,textarea,[role=dialog]')) return
     const row = rows[ri]
-    // Sub-pages: → expands and ← collapses on the title cell; ← on a closed row goes to its parent.
-    if (props.nested && ci === 0 && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
-      const kids = (row.children ?? 0) > 0
-      if (e.key === 'ArrowRight' && kids && !row.expanded) { e.preventDefault(); props.onToggle?.(row._id, true); return }
-      if (e.key === 'ArrowLeft' && kids && row.expanded) { e.preventDefault(); props.onToggle?.(row._id, false); return }
-      if (e.key === 'ArrowLeft' && row.parent) { e.preventDefault(); focusCell(rows.findIndex((x) => x._id === row.parent), 0); return }
-    }
-    const sel = props.selection
-    if (sel && e.key.toLowerCase() === 'a' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sel.selectAll(); return }
-    if (sel && ci === 0 && e.key === ' ') { e.preventDefault(); sel.toggle(row._id, e.shiftKey); return }
-    switch (e.key) {
-      case 'ArrowDown': e.preventDefault(); focusCell(ri + 1, ci); break
-      case 'ArrowUp': e.preventDefault(); focusCell(ri - 1, ci); break
-      case 'ArrowRight': e.preventDefault(); focusCell(ri, ci + 1); break
-      case 'ArrowLeft': e.preventDefault(); focusCell(ri, ci - 1); break
-      case 'Home': e.preventDefault(); focusCell(ri, 0); break
-      case 'End': e.preventDefault(); focusCell(ri, columns.length); break
-      case 'Enter': case 'F2':
-        e.preventDefault()
-        if (ci === 0) props.onOpen(row._id)
-        else startEdit(row, columns[ci - 1])
-        break
-      case ' ': {
-        const c = columns[ci - 1]
-        if (c && isToggle(c) && editable(c)) { e.preventDefault(); (e.currentTarget.querySelector('[data-testid=cell-toggle]') as HTMLElement | null)?.click() }
-        break
-      }
+    const c = ci > 0 ? columns[ci - 1] : null
+    const kids = (row.children ?? 0) > 0
+    const a = gridKey({ key: e.key, mod: e.metaKey || e.ctrlKey, r: ri, c: ci, rows: rows.length, cols: columns.length, editable: !!c && editable(c), toggle: !!c && isToggle(c) && editable(c),
+      selectable: !!props.selection, nested: props.nested ? { children: kids, expanded: !!row.expanded, parent: !!row.parent } : undefined })
+    if (a.kind === 'none') return // Space peeks and X selects (the registry's shortcuts)
+    e.preventDefault()
+    switch (a.kind) {
+      case 'move': focusCell(a.r, a.c); break
+      case 'open': props.onOpen(row._id); break
+      case 'edit': if (c) startEdit(row, c); break
+      case 'toggle': (e.currentTarget.querySelector('[data-testid=cell-toggle]') as HTMLElement | null)?.click(); break
+      case 'expand': props.onToggle?.(row._id, true); break
+      case 'collapse': props.onToggle?.(row._id, false); break
+      case 'parent': focusCell(rows.findIndex((x) => x._id === row.parent), 0); break
+      case 'selectAll': props.selection?.selectAll(); break
     }
   }
 
@@ -174,9 +167,9 @@ export function TableView(props: TableProps) {
             </tr>
           ))}
           {rows.map((r, ri) => { const isPicked = !!sel?.picked.has(r._id); return (
-            <tr key={r._id} className="group/row" data-selected={isPicked || undefined} aria-selected={sel ? isPicked : undefined} data-testid="view-row" data-id={r._id} data-depth={props.nested ? r.depth ?? 0 : undefined} data-context={r.context || undefined}
+            <tr key={r._id} className="group/row" {...peekAttrs({ id: r._id, type: typeDef.name, title: r.title || undefined, href: props.hrefFor(r._id) })} data-selected={isPicked || undefined} aria-selected={sel ? isPicked : undefined} data-testid="view-row" data-id={r._id} data-depth={props.nested ? r.depth ?? 0 : undefined} data-context={r.context || undefined}
               aria-level={props.nested ? (r.depth ?? 0) + 1 : undefined} aria-expanded={props.nested && (r.children ?? 0) > 0 ? !!r.expanded : undefined}>
-              <td role="gridcell" tabIndex={active.r === ri && active.c === 0 ? 0 : -1} data-cell={`${ri}:0`} onKeyDown={(e) => onKey(e, ri, 0)} onFocus={() => setActive({ r: ri, c: 0 })}
+              <td role="gridcell" tabIndex={active.r === ri && active.c === 0 ? 0 : -1} data-cell={`${ri}:0`} data-peek-key onKeyDown={(e) => onKey(e, ri, 0)} onFocus={() => setActive({ r: ri, c: 0 })}
                 className={cn('sticky left-0 z-10 border-b bg-background p-0 outline-none group-hover/row:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset', isPicked && 'bg-accent')} data-testid="view-title-cell">
                 <div className={cn('flex h-9 min-w-0 items-center gap-1.5 px-2', r.context && 'text-muted-foreground')} style={props.nested ? { paddingLeft: 4 + (r.depth ?? 0) * NEST_INDENT } : undefined}
                   title={r.context ? 'Shown because a sub-page matches the filter' : undefined}>
@@ -203,7 +196,7 @@ export function TableView(props: TableProps) {
                 const open = editing === key
                 const canCell = editable(c)
                 return (
-                  <td key={c.id} role="gridcell" tabIndex={active.r === ri && active.c === ci + 1 ? 0 : -1} data-cell={`${ri}:${ci + 1}`} data-field={c.id} data-editable={canCell || undefined}
+                  <td key={c.id} role="gridcell" tabIndex={active.r === ri && active.c === ci + 1 ? 0 : -1} data-cell={`${ri}:${ci + 1}`} data-peek-key data-field={c.id} data-editable={canCell || undefined}
                     aria-readonly={!canCell || undefined} onKeyDown={(e) => onKey(e, ri, ci + 1)} onFocus={() => setActive({ r: ri, c: ci + 1 })}
                     onClick={(e) => { if (!e.currentTarget.contains(e.target as Node) || (e.target as HTMLElement).closest('a,button,[role=checkbox]')) return; setActive({ r: ri, c: ci + 1 }); startEdit(r, c) }}
                     className={cn('border-b border-l p-0 outline-none group-hover/row:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset', open && 'ring-2 ring-ring/60 ring-inset', isPicked && 'bg-accent/60')} data-testid="view-cell">
@@ -233,9 +226,9 @@ export function TableView(props: TableProps) {
           ) })}
           {/* No rows: the message first, then the new row under it. */}
           {!props.loading && rows.length === 0 && (
-            <tr><td colSpan={columns.length + 2} className="border-b p-0"><p className="sticky left-0 w-fit px-4 py-6 text-sm text-muted-foreground" data-testid="view-empty">No pages match this view.</p></td></tr>
+            <tr><td colSpan={columns.length + 2} className="border-b p-0"><p className="sticky left-0 w-fit px-4 py-6 text-sm text-muted-foreground" data-testid="view-empty">No {unitOf(typeDef)}s match this view.</p></td></tr>
           )}
-          {props.onCreate && <NewRow colSpan={columns.length + 2} onCreate={props.onCreate} />}
+          {props.onCreate && <NewRow colSpan={columns.length + 2} unit={unitOf(typeDef)} onCreate={props.onCreate} />}
         </tbody>
       </table>
       {props.hasMore && (
@@ -247,7 +240,8 @@ export function TableView(props: TableProps) {
   )
 }
 
-function NewRow({ colSpan, onCreate }: { colSpan: number; onCreate: (title: string) => Promise<void> }) {
+/** TES-807: the quick entry under the rows; its words name the type ("New blog post", "Title of the new blog post"). */
+function NewRow({ colSpan, unit, onCreate }: { colSpan: number; unit: string; onCreate: (title: string) => Promise<void> }) {
   const [value, setValue] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const submit = async () => {
@@ -260,12 +254,12 @@ function NewRow({ colSpan, onCreate }: { colSpan: number; onCreate: (title: stri
       <td colSpan={colSpan} className="sticky left-0 border-b bg-background p-0">
         {value === null ? (
           <button type="button" onClick={() => setValue('')} className="flex h-9 w-full items-center gap-1.5 px-2 text-left text-sm text-muted-foreground outline-none hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset" data-testid="view-new-row">
-            <Plus className="size-4" />New page
+            <Plus className="size-4" />New {unit}
           </button>
         ) : (
           <div className="flex h-9 max-w-md items-center gap-1.5 px-2">
             {busy ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" /> : <Plus className="size-4 shrink-0 text-muted-foreground" />}
-            <Input autoFocus value={value} disabled={busy} placeholder="Title of the new page" aria-label="Title of the new page" className="h-7" data-testid="view-new-title"
+            <Input autoFocus value={value} disabled={busy} placeholder={`Title of the new ${unit}`} aria-label={`Title of the new ${unit}`} className="h-7" data-testid="view-new-title"
               onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit() } if (e.key === 'Escape') setValue(null) }}
               onBlur={() => { if (!value?.trim() && !busy) setValue(null) }} />
           </div>
