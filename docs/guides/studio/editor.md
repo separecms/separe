@@ -211,7 +211,7 @@ A type with a [featured image](../content-modeling/fields.md#featured-image) sho
 
 ### Inspect
 
-**Inspect** shows the document exactly as the API returns it. Open it from the document menu (the menu button next to **Publish**), or press `⌘⌥I` (`Ctrl+Alt+I`), like Sanity's Inspect. **Close**, any tab of the editor, or the shortcut again brings the form back. The bar at the top switches between **JSON** and **How to get**.
+**Inspect** shows the document exactly as the API returns it. Open it from the document menu (the menu button next to **Publish**; in the Calm look, the header's **Document panels** menu), or press `⌘⌥I` (`Ctrl+Alt+I`), like Sanity's Inspect. **Close**, any tab of the editor, or the shortcut again brings the form back. The bar at the top switches between **JSON** and **How to get**.
 
 1. Pick the version: **Draft**, **Published**, or **Release: <name>** for each release that holds the document. It starts with the version the form shows.
 2. Read it as a **Tree** (foldable, highlighted) or as **Raw** text.
@@ -364,13 +364,13 @@ The footer shows the status (*Draft*, *Changed*, *Published*), when the document
 - When there is nothing to publish, both halves of the button turn to an outline. **Publish** is disabled, and the menu next to it stays available.
 - While the document has validation errors, Publish is disabled. The tooltip says why. While an edit is saving and being validated, the button keeps its last state, so it does not flicker as you type.
 
-**Validation.** The validation button in the header (on a phone: **Validation** in the document menu) counts the errors and warnings. Its panel lists each issue with the field's title first ("SEO › Meta description", "Title (SK)"), then the message and the hint. People who may change the schema also see the field's path (everyone sees it on hover). Click an issue to jump to the field.
+**Validation.** The validation button in the header (on a phone: **Validation** in the document menu; in the [Calm look](lists-and-views.md#the-editor-in-calm), the header shows it while there are issues, and the **Document panels** menu always has it) counts the errors and warnings. Its panel lists each issue with the field's title first ("SEO › Meta description", "Title (SK)"), then the message and the hint. People who may change the schema also see the field's path (everyone sees it on hover). Click an issue to jump to the field.
 
 **Required fields.** A red **\*** marks a field that blocks publishing while it is empty. The type's published date field has none: the first publish fills it. Neither does a field inside an object that is not there yet, such as the alt text of an image you have not chosen.
 
 **A new, blank document starts quiet.** A document you just created does not show "Required" on every empty field. A required field shows its error once you edit it. All errors show when you click **Publish** or open the validation panel. The server validates the document as always, so an incomplete document still cannot be published.
 
-The **⋯** menu next to Publish (**More document actions**) holds its items in labelled groups. On a phone **View** comes first: **Release**, **Validation**, **History**, **Referenced by** and **Inspect**, the header's tools. Then:
+The **⋯** menu next to Publish (**More document actions**) holds its items in labelled groups. In the Calm look it holds **Publishing** only, and the other groups are in the header's **Document panels** menu ([The editor in Calm](lists-and-views.md#the-editor-in-calm)). On a phone **View** comes first: **Release**, **Validation**, **History**, **Referenced by** and **Inspect**, the header's tools. Then:
 
 - **Publishing**: Unpublish, Schedule… (Reschedule… while a schedule is pending), Discard changes and, for a type with an updated date, Minor change.
 - **Document**: **Pin to the sidebar** (the [Calm look](../studio.md#pins) only), Duplicate, Save as template…, Inspect (on wider screens), Export…, and the type's automations and plugin actions.
@@ -408,7 +408,7 @@ When the preview does not load, the frame shows the website's own answer, such a
 
 ## History
 
-**History** in the editor's toolbar (on a phone: in the document menu) opens a full-width view of the editor. The desk folds its lists to strips while it is open. It lists the revisions of the draft and published versions. Each shows the author, the time and the kind: edit, publish, unpublish, restore or cleanup (a [data clean-up](../data-integrity.md)). Agent writes are labelled.
+**History** in the editor's toolbar (on a phone: in the document menu; in the Calm look: the header's **Document panels** menu) opens a full-width view of the editor. The desk folds its lists to strips while it is open. It lists the revisions of the draft and published versions. Each shows the author, the time and the kind: edit, publish, unpublish, restore or cleanup (a [data clean-up](../data-integrity.md)). Agent writes are labelled.
 
 A publish is one entry: the draft it replaces is part of it, so the timeline does not list it on its own.
 
