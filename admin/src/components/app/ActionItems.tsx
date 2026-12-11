@@ -20,7 +20,7 @@ export function ActionItems({ actions, afterMenu, hideShortcuts = false }: {
         return (
           <DropdownMenuItem key={actionKey(a)} disabled={!!a.disabled} variant={def.destructive ? 'destructive' : undefined} data-testid={a.testId} data-action={a.id}
             onSelect={() => (a.afterMenu && afterMenu ? afterMenu(a.run) : a.run())}>
-            <Icon className={a.iconClassName} />{actionLabel(a)}
+            <Icon className={a.iconClassName} />{a.menuLabel ?? actionLabel(a)}
             {def.shortcut && !hideShortcuts
               ? <DropdownMenuShortcut className="tracking-normal"><ShortcutKeys id={def.shortcut} /></DropdownMenuShortcut>
               : a.meta ? <span className="ml-auto max-w-24 truncate pl-2 text-xs text-muted-foreground tabular-nums">{a.meta}</span> : null}

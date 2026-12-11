@@ -68,6 +68,8 @@ export interface ScreenAction {
   run: () => void
   /** Replaces the registry's label ("Reschedule…", "Summarize" for a saved AI action). */
   label?: string
+  /** The label in the screen's menu, when it differs from the palette's (the phone menu's "Release" view). */
+  menuLabel?: string
   icon?: LucideIcon
   /** The icon's colour in a menu (an error count in red). */
   iconClassName?: string

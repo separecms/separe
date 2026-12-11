@@ -754,7 +754,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const issueCount = errors.length + warnings.length
   const inspect: ScreenAction = { id: 'document.inspect', testId: 'inspect-item', run: () => setViewOpen(JSON_VIEW) }
   const viewList: ScreenAction[] = [
-    { id: 'document.addToRelease', label: canWrite && !versionMode ? undefined : 'Release', menuOnly: !canWrite || versionMode, meta: relEntry?.release?.title ?? 'Draft', testId: 'menu-release', afterMenu: true, run: () => setReleaseOpen(true) },
+    { id: 'document.addToRelease', menuLabel: 'Release', menuOnly: !canWrite || versionMode, meta: relEntry?.release?.title ?? 'Draft', testId: 'menu-release', afterMenu: true, run: () => setReleaseOpen(true) },
     { id: 'document.validation', icon: errors.length ? AlertCircle : Check, iconClassName: errors.length ? 'text-destructive' : undefined, meta: issueCount ? String(issueCount) : undefined, testId: 'menu-validation', afterMenu: true, run: () => { revealErrors(); setIssuesOpen(true) } },
     { id: 'document.history', testId: 'menu-history', run: openHistory },
     { id: 'document.references', meta: info?.referencedBy.length ? String(info.referencedBy.length) : undefined, testId: 'menu-links', afterMenu: true, run: () => setRefsOpen(true) },
