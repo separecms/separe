@@ -39,7 +39,8 @@ import { Avatar } from '@/fields/UserInput'
 import { AssigneePicker, FollowUpChip, FollowUpInput, SubmissionNotes, useMemberName } from '@/components/forms/WorkQueue' // TES-486
 import { formatBytes } from '@/lib/format'
 import { TimeAgo } from '@/components/app/TimeAgo'
-import { ListHeader, SelectionBar, useListView, type ListSort, type ListViewSpec } from '@/components/app/list-header' // TES-779
+import { ListHeader, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header' // TES-779
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { clientRows, type ClientDetails } from '@/components/client-details/ClientSummary' // TES-700
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 
@@ -178,8 +179,9 @@ function heading(t: TypeDef, d: Submission): { title: string; subtitle: string; 
 }
 
 /**
- * TES-779: the list's view in the URL (the list header): the search, the status (one at a time: the API takes one), who it
- * is assigned to (me, nobody, anyone) and whether a follow-up is due; the sort is useTableState's.
+ * TES-779: the list's view in the URL. The status is a view (the tabs above the header: All first, plain counts; one at
+ * a time, as the API takes one); the list header holds the search and the filters: who it is assigned to (me, nobody,
+ * anyone) and whether a follow-up is due. The sort is useTableState's. The URL keys are the API's (status, assignee, due, q).
  */
 const QUEUE_VALUES = [{ value: 'me', label: 'Assigned to me' }, { value: 'none', label: 'Unassigned' }, { value: 'any', label: 'Assigned to anyone' }]
 const SORTS: ListSort[] = [{ id: 'received', label: 'Received', kind: 'time' }, { id: 'followUp', label: 'Follow-up date', kind: 'time', firstOrder: 'asc' }, { id: 'status', label: 'Status', kind: 'text', firstOrder: 'asc' }]
@@ -188,15 +190,15 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
   const p = useProject()
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const [sp] = useSearchParams()
+  const [sp, setSp] = useSearchParams()
   const statuses = summary.statuses
   const spec = useMemo(() => ({ dims: [
-    { id: 'status', label: 'Status', hint: 'Where the submission is in your process', single: true, values: statuses.map((s) => ({ value: s.value, label: label(s.title, p.defaultLocale, s.value) })) },
     { id: 'assignee', label: 'Assignee', hint: 'Who works on it', single: true, values: QUEUE_VALUES },
     { id: 'due', label: 'Follow-up', hint: 'A follow-up date that has come', single: true, values: [{ value: '1', label: 'Follow-up due' }] },
-  ] }) satisfies ListViewSpec, [statuses, p.defaultLocale])
-  const v = useListView(spec)
-  const status = v.dims.status?.in[0] ?? 'all'
+  ] }) satisfies ListViewSpec, [])
+  const v = useListUrlState(spec)
+  const status = statuses.some((s) => s.value === sp.get('status')) ? sp.get('status')! : 'all'
+  const setStatusView = (value: string) => setSp((cur) => { const n = new URLSearchParams(cur); if (value === 'all') n.delete('status'); else n.set('status', value); n.delete('page'); return n }, { replace: true })
   // TES-486: the work queue (URL: ?assignee=me|none|any, ?due=1); a due list reads best by its follow-up date.
   const assignee = v.dims.assignee?.in[0]
   const due = !!v.dims.due
@@ -206,7 +208,7 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
   useAssistantLocation({ screen: 'submissions', label: `Submissions › ${typeDef.title ?? typeDef.name}`, selection: sel, params: { type: typeDef.name, search: v.q, submission: selected } })
   const [busy, setBusy] = useState(false)
   // TES-364: the server filters (status, search, queue), sorts and pages; page, page size and sort live in the URL.
-  const t = useTableState({ defaultSort: due ? 'followUp' : 'received', defaultOrder: due ? 'asc' : 'desc', resetOn: [typeDef.name, v.query] })
+  const t = useTableState({ defaultSort: due ? 'followUp' : 'received', defaultOrder: due ? 'asc' : 'desc', resetOn: [typeDef.name, status, v.query] })
   const q = useSubmissions(p.papi, p.pid, p.ds, typeDef.name, { status: status === 'all' ? undefined : status, q: v.q || undefined, ...t.query, ...(due ? { due: true } : {}), ...(assignee ? { assignee } : {}) })
   const statusOf = (d: Submission) => d._submission?.status ?? statuses[0]?.value
   const rows = q.data?.submissions ?? []
@@ -280,27 +282,34 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
         </DropdownMenu>
         <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" asChild><Link to={p.to('submissions', typeDef.name, 'settings') + qs({})} aria-label="Form settings" data-testid="form-settings-link"><Settings2 /></Link></Button></TooltipTrigger><TooltipContent>Form settings & snippets</TooltipContent></Tooltip>
       </div>
-      {/* TES-779: the list header: search, Filter (status, assignee, follow-up) with chips, Display (the sort), the menu. */}
-      <ListHeader id="submissions" className="shrink-0 border-b p-2" compact view={v} dims={spec.dims} search={{ placeholder: 'Search submissions…', label: 'Search submissions' }}
-        facets={(dim) => (dim === 'status' ? statuses.map((s) => ({ value: s.value, label: label(s.title, p.defaultLocale, s.value), count: count(s) })) : undefined)}
-        sort={{ state: t, options: SORTS, defaultSort: due ? 'followUp' : 'received', defaultOrder: due ? 'asc' : 'desc' }}
-        selection={canEdit ? { count: sel.size, total: rows.length, onSelectAll: () => setSel(new Set(rows.map((d) => d._id))), onClear: () => setSel(new Set()) } : undefined} />
-      {canEdit && (
-        <SelectionBar variant="pane" count={sel.size} onClear={() => setSel(new Set())} testId="submissions-selection">
-          <AssigneePicker compact value={undefined} label="Assign the selected submissions" onChange={(a) => assign([...sel], a)} />
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button size="sm" variant="outline" className="h-7">Mark as…</Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end">{statuses.map((s) => <DropdownMenuItem key={s.value} onSelect={() => setStatus([...sel], s.value)}><StatusPill status={s.value} statuses={statuses} locale={p.defaultLocale} /></DropdownMenuItem>)}</DropdownMenuContent>
-          </DropdownMenu>
-          <Button size="sm" variant="outline" className="h-7 text-destructive" onClick={() => remove([...sel])} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Trash2 />}Delete</Button>
-        </SelectionBar>
-      )}
+      {/* TES-779: the status views, then the list header: search, Filter (assignee, follow-up) with chips, Display (the
+          sort) and Copy link; a selection swaps the header's row for the bulk bar. */}
+      <div className="shrink-0 space-y-2 border-b px-2 pt-1 pb-2">
+        <div className="overflow-x-auto">
+          <Tabs value={status} onValueChange={setStatusView}>
+            <TabsList variant="line" className="h-8" aria-label="Status" data-testid="submissions-status-views">
+              <TabsTrigger value="all" className="text-xs">All <span className="ml-1 font-normal text-muted-foreground tabular-nums">{allCount}</span></TabsTrigger>
+              {statuses.map((s) => <TabsTrigger key={s.value} value={s.value} className="text-xs">{label(s.title, p.defaultLocale, s.value)}<span className="ml-1 font-normal text-muted-foreground tabular-nums">{count(s)}</span></TabsTrigger>)}
+            </TabsList>
+          </Tabs>
+        </div>
+        <ListHeader id="submissions" compact view={v} dims={spec.dims} search={{ placeholder: 'Search submissions…', label: 'Search submissions' }}
+          sort={{ state: t, options: SORTS, defaultSort: due ? 'followUp' : 'received', defaultOrder: due ? 'asc' : 'desc' }}
+          selection={canEdit ? { count: sel.size, total: rows.length, onSelectAll: () => setSel(new Set(rows.map((d) => d._id))), onClear: () => setSel(new Set()), testId: 'submissions-selection', actions: (<>
+            <AssigneePicker compact value={undefined} label="Assign the selected submissions" onChange={(a) => assign([...sel], a)} />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button size="sm" variant="outline" className="h-7">Mark as…</Button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end">{statuses.map((s) => <DropdownMenuItem key={s.value} onSelect={() => setStatus([...sel], s.value)}><StatusPill status={s.value} statuses={statuses} locale={p.defaultLocale} /></DropdownMenuItem>)}</DropdownMenuContent>
+            </DropdownMenu>
+            <Button size="sm" variant="outline" className="h-7 text-destructive" onClick={() => remove([...sel])} disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <Trash2 />}Delete</Button>
+          </>) } : undefined} />
+      </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {q.error ? <ErrorState className="m-3" error={q.error} onRetry={() => q.refetch()} />
           : q.isLoading ? <div className="space-y-1 p-2">{Array.from({ length: 8 }, (_, i) => <div key={i} className="flex items-center gap-3 p-2"><Skeleton className="size-4 rounded" /><div className="flex-1 space-y-1.5"><Skeleton className="h-3.5 w-3/5" /><Skeleton className="h-3 w-2/5" /></div></div>)}</div>
           : rows.length === 0 ? (v.q ? <EmptyState icon={Search} title="No matches" action={<Button size="sm" variant="outline" onClick={v.clearAll}>Clear filters</Button>}>Nothing matches “{v.q}”.</EmptyState>
             : assignee || due ? <EmptyState icon={InboxIcon} title="Nothing here" action={<Button size="sm" variant="outline" onClick={v.clearAll}>Show every submission</Button>}>{assignee === 'me' ? 'Nothing is assigned to you.' : assignee === 'none' ? 'Every submission has someone on it.' : assignee === 'any' ? 'Nothing is assigned yet.' : 'No follow-up is due.'}</EmptyState>
-            : <EmptyState icon={InboxIcon} title={status === 'all' ? 'No submissions yet' : 'Nothing here'} action={status === 'all' ? undefined : <Button size="sm" variant="outline" onClick={v.clearAll}>Show every status</Button>}>{status === 'all' ? 'New submissions from your website appear here. Open “Form settings” for the endpoint and snippets.' : 'No submissions with this status.'}</EmptyState>)
+            : <EmptyState icon={InboxIcon} title={status === 'all' ? 'No submissions yet' : 'Nothing here'} action={status === 'all' ? undefined : <Button size="sm" variant="outline" onClick={() => setStatusView('all')}>Show every status</Button>}>{status === 'all' ? 'New submissions from your website appear here. Open “Form settings” for the endpoint and snippets.' : 'No submissions with this status.'}</EmptyState>)
           : (
             <ul role="list" className={cn('p-1.5', q.isPlaceholderData && 'opacity-60 transition-opacity')}>
               {canEdit && <li className="flex items-center gap-3 px-2 pb-1"><Checkbox checked={allChecked} onCheckedChange={(v) => setSel(v === true ? new Set(rows.map((d) => d._id)) : new Set())} aria-label="Select all" /><span className="text-xs text-muted-foreground">Select all</span></li>}

@@ -203,6 +203,7 @@ test('activity: export downloads the events of the current filters', async ({ pa
   await createDoc(api, 'post', { title })
   await page.goto(studio(`/activity?q=${encodeURIComponent(title)}`))
   await expect(rows(page).first()).toBeVisible()
+  await page.getByTestId('list-display').click() // TES-779: Export is in Display
   await page.getByTestId('export-menu').click()
   const [nd] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-ndjson').click()])
   const lines = (await (await nd.createReadStream()).toArray().then((b) => Buffer.concat(b).toString('utf8'))).trim().split('\n').filter(Boolean)

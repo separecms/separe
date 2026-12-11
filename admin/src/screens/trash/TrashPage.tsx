@@ -14,7 +14,7 @@ import { humanize, namedType } from '@/lib/schema'
 import { trashApi, trashKey, type TrashItem } from '@/lib/trash'
 import { Page, PageHeader, EmptyState } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
-import { ListHeader, SelectionBar, useListView, type ListSort, type ListViewSpec } from '@/components/app/list-header' // TES-779
+import { ListHeader, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header' // TES-779
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -63,7 +63,7 @@ function DocumentsTrash({ tabs, header }: { tabs: ReactNode; header: (intro: Rea
   const navigate = useNavigate()
   const location = useLocation()
   const [params] = useSearchParams()
-  const v = useListView(TRASH_SPEC)
+  const v = useListUrlState(TRASH_SPEC)
   const f = { q: v.q, type: v.dims.type?.in.join(',') ?? '', deletedBy: v.dims.by?.in[0] ?? '', when: v.dims.when?.in[0] ?? 'any' }
   const t = useTableState({ defaultSort: 'deletedAt', resetOn: v.query })
   const tapi = useMemo(() => trashApi(p.pid, p.ds), [p.pid, p.ds])
@@ -159,11 +159,11 @@ function DocumentsTrash({ tabs, header }: { tabs: ReactNode; header: (intro: Rea
         facets={(dim) => (dim === 'type' ? facets?.types.map((x) => ({ value: x.type, label: typeLabel(x.type), count: x.count }))
           : dim === 'by' ? facets?.deletedBy.map((x) => ({ value: x.id, label: x.label, count: x.count })) : undefined)}
         sort={{ state: t, options: SORTS, defaultSort: 'deletedAt' }}
-        selection={{ count: selected.size, total: pageIds.length, onSelectAll: () => setSelected(new Set(pageIds)), onClear: () => setSelected(new Set()) }} />
-      <SelectionBar count={selectedItems.length} total={pageIds.length} onSelectAll={() => setSelected(new Set(pageIds))} onClear={() => setSelected(new Set())} testId="trash-selection">
-        {selectedItems.some(canRestore) && <Button size="sm" className="h-7" onClick={restoreSelected} disabled={!!busy}>{busy === 'bulk' ? <Loader2 className="animate-spin" /> : <RotateCcw />}Restore</Button>}
-        {isAdmin && <Button size="sm" variant="destructive" className="h-7" onClick={() => purge(selectedItems)} disabled={!!busy}><Trash2 />Delete permanently</Button>}
-      </SelectionBar>
+        count={list.data ? `${list.data.total.toLocaleString()} ${list.data.total === 1 ? 'item' : 'items'}` : undefined}
+        selection={{ count: selectedItems.length, total: pageIds.length, onSelectAll: () => setSelected(new Set(pageIds)), onClear: () => setSelected(new Set()), testId: 'trash-selection', actions: (<>
+          {selectedItems.some(canRestore) && <Button size="sm" className="h-7" onClick={restoreSelected} disabled={!!busy}>{busy === 'bulk' ? <Loader2 className="animate-spin" /> : <RotateCcw />}Restore</Button>}
+          {isAdmin && <Button size="sm" variant="destructive" className="h-7" onClick={() => purge(selectedItems)} disabled={!!busy}><Trash2 />Delete permanently</Button>}
+        </>) }} />
       <DataTable label="Trash" columns={columns} rows={items} total={list.data?.total} rowKey={(it) => it.id} state={t} loading={list.isLoading} fetching={list.isFetching}
         error={list.error} onRetry={() => list.refetch()} rowHref={itemHref} rowLabel={(it) => `Open ${it.title || 'Untitled'}`} selectedKey={cameFrom} itemLabel="items" pageKeys
         rowProps={(it) => ({ 'data-testid': 'trash-row', 'data-id': it.id })}

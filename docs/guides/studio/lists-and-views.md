@@ -223,7 +223,7 @@ Of each document, the draft is imported when the archive has one. Files go throu
 
 ## The list header
 
-The list screens have the same header as the document list, with the same controls in the same places:
+The list screens have one header, with the same controls in the same places:
 
 - **Submissions**;
 - **Activity**;
@@ -231,20 +231,33 @@ The list screens have the same header as the document list, with the same contro
 - the **Trash**;
 - the AI runs: **Settings › AI › Calls › Runs**.
 
+Tabs above the header are views of the list, such as the statuses of **Submissions**. **All** comes first, and each tab shows how many rows it has.
+
 The controls, from left to right:
 
 - **Search**: type to search. `/` puts the cursor in it.
-- **Filter**: pick a field, then one or more values. Each filter shows as a chip under the header. Click a chip to change it, or its × to remove it. **Clear all** removes every filter. `F` opens the menu.
-- **Display**: the sort and its order, and where it applies the density of the table (**Comfortable** or **Compact**). The sort is the same as clicking a column header.
-- **⋯**: **Select all** where the list has bulk actions, the screen's own items (an export), and **Copy link to this view**.
+- **Filter**: pick a field, then one or more values. `F` opens the menu.
+- **Display**: how the list looks and updates:
+  - the sort and its order (the same as clicking a column header);
+  - the density of a table, **Comfortable** or **Compact**;
+  - **Live**, where the list can stream new rows (Activity);
+  - **Refresh**, and the screen's export where it has one.
+- **The count**: how many rows match, such as "312 emails".
+- **Copy link to this view** (the link icon).
 
-Some fields take one value at a time, because the list can show one at a time: the status of Submissions, or the agent of the AI runs. Picking another value replaces the one before.
+Each filter shows as a chip under the header:
+
+- Click a chip to change its values.
+- Its × removes the filter.
+- **Clear all** removes every filter and the search.
+
+Some fields take one value at a time, because the list can show one at a time, such as the agent of the AI runs. Picking another value replaces the one before.
 
 ### Links to views
 
-The search, every filter and the sort are in the address. A reload, the back button and a shared link open the same view.
+The search, every filter, the view tab and the sort are in the address. A reload, the back button and a shared link open the same view.
 
-**Copy link to this view** in the **⋯** menu, or in the command palette (`⌘K`), copies that address without the page number. Paste it in a chat or a ticket. Whoever opens it sees the same list, as far as their own access allows.
+**Copy link to this view** copies that address without the page number. It is also in the command palette (`⌘K`) while the list is open. Paste it in a chat or a ticket. Whoever opens it sees the same list, as far as their own access allows.
 
 The density is not part of the link. It is how you like to read, so the Studio keeps it in this browser for each list.
 
@@ -254,13 +267,23 @@ Where a list has bulk actions (Submissions, the Trash), each row has a checkbox:
 
 - `J` and `K` move between rows. `X` selects or clears the row.
 - Shift-click selects a range.
-- **Select all** in the **⋯** menu, or in the selection bar, selects every row of the page.
+- The checkbox in the table's header selects every row of the page.
 
-While rows are selected, the selection bar above the list says how many and holds the bulk actions. Its × clears the selection.
+While rows are selected, the bulk bar takes the place of the header's row:
+
+- how many rows are selected;
+- **Select all**, while some rows of the page are not selected;
+- the list's bulk actions;
+- × to clear the selection.
 
 ### Agents
 
-Every filter, search and sort of a list header is a parameter of the list's HTTP route, so an agent asks for the same view with `call_api` or the list's MCP tool. The AI runs, for example: `list_ai_runs { q, sort: "cost" }` or `GET /v1/projects/<project>/ai/runs?q=&sort=cost`.
+The parameters in the address are the list route's own, so an agent asks for the same view with `call_api` or the list's MCP tool. The AI runs, for example:
+
+```text
+list_ai_runs { q: "newsletter", sort: "cost" }
+GET /v1/projects/<project>/ai/runs?q=newsletter&sort=cost
+```
 
 ## Paged lists
 

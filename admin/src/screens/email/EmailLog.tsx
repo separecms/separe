@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Image as ImageIcon, Inbox, Mail, RefreshCw, Send, X } from 'lucide-react'
+import { Image as ImageIcon, Inbox, Mail, Send, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { useAuth } from '@/lib/auth'
 import { emailApi, emailKeys, useEmailSettings, providerLabel, STATUS_META, SOURCE_LABEL, type EmailMessage, type EmailStatus } from '@/lib/email'
@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { EmptyState } from '@/components/app/common'
 import { useTableState, type Column } from '@/components/app/data-table'
 import { LogList } from '@/components/app/LogList' // TES-517 (B14)
-import { ListHeader, useListDensity, useListView, type ListSort, type ListViewSpec } from '@/components/app/list-header' // TES-779
+import { ListHeader, useListDensity, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header' // TES-779
 import { cn } from '@/lib/utils'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { ToneBadge } from '@/components/app/ToneBadge'
@@ -50,7 +50,7 @@ export function EmailLog({ onConfigure }: { onConfigure?: () => void }) {
   const [params, setParams] = useSearchParams()
   const isInstanceAdmin = !!me?.user.isInstanceAdmin
   const scope: Scope = isInstanceAdmin && params.get('scope') === 'instance' ? 'instance' : 'project'
-  const v = useListView(LOG_SPEC)
+  const v = useListUrlState(LOG_SPEC)
   const setScope = (s: Scope) => setParams((cur) => { const n = new URLSearchParams(cur); if (s === 'instance') n.set('scope', s); else n.delete('scope'); n.delete('page'); return n }, { replace: true })
   const runId = params.get('runId') ?? '', documentId = params.get('documentId') ?? ''
   const filter = useMemo(() => ({ ...v.query, runId, documentId }), [v.query, runId, documentId])
@@ -114,11 +114,8 @@ export function EmailLog({ onConfigure }: { onConfigure?: () => void }) {
                 </SelectContent>
               </Select>
             )}
-            actions={(
-              <Button variant="ghost" size="sm" onClick={() => qc.invalidateQueries({ queryKey: emailKeys.all(p.pid) })} aria-label="Refresh" disabled={list.isFetching}>
-                <RefreshCw className={cn(list.isFetching && 'animate-spin')} /><span className="hidden sm:inline">Refresh</span>
-              </Button>
-            )}
+            refresh={{ onRefresh: () => { void qc.invalidateQueries({ queryKey: emailKeys.all(p.pid) }) }, fetching: list.isFetching }}
+            count={list.data?.total !== undefined ? `${list.data.total.toLocaleString()} ${list.data.total === 1 ? "email" : "emails"}` : undefined}
             chips={(runId || documentId) ? (
               <span role="listitem" className="inline-flex h-7 max-w-full items-center gap-1 rounded-md border bg-secondary pr-1 pl-2 text-xs" data-testid="email-log-scope">
                 <span className="shrink-0 text-muted-foreground">{runId ? 'Automation run' : 'Submission'}</span><code className="min-w-0 truncate">{runId || documentId}</code>

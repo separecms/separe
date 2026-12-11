@@ -6,16 +6,15 @@
 import { useMemo, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Inbox, Mail, RefreshCw } from 'lucide-react'
+import { Inbox, Mail } from 'lucide-react'
 import { STATUS_META, SOURCE_LABEL, mailKindOf, type EmailMessage, type EmailStatus, type LogPage } from '@/lib/email'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/app/common'
 import { useTableState, type Column } from '@/components/app/data-table'
 import { LogList } from '@/components/app/LogList'
-import { ListHeader, useListDensity, useListView, type ListSort, type ListViewSpec } from '@/components/app/list-header'
+import { ListHeader, useListDensity, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header'
 import { Section } from '@/screens/identity/Shell'
 import { detailHref } from '@/lib/detail-pages'
-import { cn } from '@/lib/utils'
 import { EmailStatusBadge } from './EmailLog'
 import { TimeAgo } from '@/components/app/TimeAgo'
 
@@ -46,7 +45,7 @@ export function MailLog(p: MailLogProps) {
     { id: 'status', label: 'Status', hint: 'Sent, kept in the dev inbox, failed or waiting', values: LOG_STATUSES.map((s) => ({ value: s, label: STATUS_META[s].label })) },
     { id: 'source', label: 'Kind', hint: 'What the email is: an invitation, a password reset, a notice…', values: p.sources.map((s) => ({ value: s, label: SOURCE_LABEL[s] ?? s })) },
   ] }) satisfies ListViewSpec, [p.sources])
-  const v = useListView(spec)
+  const v = useListUrlState(spec)
   const filter = v.query
   const t = useTableState({ defaultSort: 'time', defaultPageSize: 25, resetOn: filter })
   const density = useListDensity(p.testIds.list)
@@ -78,11 +77,8 @@ export function MailLog(p: MailLogProps) {
             <ListHeader id={p.testIds.list} view={v} dims={spec.dims} density={density} search={{ placeholder: 'Search subject or recipient', label: p.searchLabel }}
               facets={(dim) => (dim === 'status' ? LOG_STATUSES.map((s) => ({ value: s, label: STATUS_META[s].label, count: counts[s] ?? 0 })) : undefined)}
               sort={{ state: t, options: SORTS, defaultSort: 'time' }}
-              actions={(
-                <Button variant="ghost" size="sm" onClick={() => list.refetch()} aria-label="Refresh" disabled={list.isFetching}>
-                  <RefreshCw className={cn(list.isFetching && 'animate-spin')} /><span className="hidden sm:inline">Refresh</span>
-                </Button>
-              )} />
+              refresh={{ onRefresh: () => { void list.refetch() }, fetching: list.isFetching }}
+              count={list.data?.total !== undefined ? `${list.data.total.toLocaleString()} ${list.data.total === 1 ? "email" : "emails"}` : undefined} />
           )}
           empty={(
             <EmptyState icon={Mail} title={filtered ? 'No emails match these filters' : p.empty.title} action={filtered ? <Button variant="outline" size="sm" onClick={v.clearAll}>Clear filters</Button> : undefined}>

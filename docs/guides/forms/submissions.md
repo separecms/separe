@@ -26,7 +26,7 @@ The generated Structure leaves form types out. A custom [Structure](../structure
 The Submissions screen has three columns:
 
 - **Left:** the forms with their counts. Each has a label such as *3 new* (named after the form's first status), then the total. Under a form, **Assigned to me** counts its open submissions assigned to you. **Create a form** is at the bottom while the schema is edited live.
-- **Middle:** status tabs with counts, search, the work queue filter (**Everyone's**, **Assigned to me**, **Unassigned**, **Follow-up due**), multi-select with bulk **Assign…**, **Mark as…** and **Delete**, and CSV/JSON export.
+- **Middle:** the status tabs with their counts (**All** first), then the [list header](../studio/lists-and-views.md#the-list-header): search, **Filter** (**Assignee**: assigned to me, unassigned or assigned to anyone; **Follow-up**: due), **Display** (the sort: received, follow-up date or status) and **Copy link to this view**. Selecting submissions swaps the header for the bulk bar with **Assign…**, **Mark as…** and **Delete**. The export icon downloads CSV or JSON of the filtered list.
   - Each row shows who sent it, the page, the start of the message, the follow-up date, the assignee, the status and when it arrived.
   - New ones are bold with a dot. Test submissions carry a **Test** label.
   - **Form settings** (the sliders icon) opens the form's settings page (`submissions/<form>/settings`). It has the endpoint and embed code, **Send a test submission**, the protections, the retention, the notifications and the statuses. **Edit settings** changes them, and **Edit fields** the fields while the schema is edited live. The back link returns to the list with its status tab.
@@ -39,7 +39,7 @@ The Submissions screen is a work queue. Each submission can have someone who han
 
 - **Assignee.** Pick a project member under **Assignee**, or select several submissions and choose **Assign…**. Only members whose role may read the form can be assigned. They get an email with a link to the submission, never its content.
 - **Follow-up.** Set a date under **Follow up**. On that day the submission shows under **Follow-up due**, until it is resolved or marked as spam.
-- **Assigned to me.** The filter, and the link under each form on the left, list the open submissions assigned to you.
+- **Assigned to me.** The **Assignee** filter, and the link under each form on the left, list the open submissions assigned to you.
 - **Notes.** Write what happened (*Called back, sends the specs tomorrow*). Notes stay with your team: the person who sent the form never sees them, and they are erased with the submission. You can delete your own notes; admins can delete any.
 
 Changing the assignee, the follow-up date or a note needs the same right as changing the status (`content:publish`). They are kept with the status in `_submission`, so queries see them:
@@ -82,7 +82,7 @@ The [demo project](../../getting-started/demo/what-the-demo-shows.md#forms) has 
 6. Open **Event registrations** and *Laura Meier*. **Event** links to the *Content Summit 2026* page: the event page sent its own id in a hidden input ([Link the document the page shows](../forms.md#link-the-document-the-page-shows)).
 7. In a form's header, **Export** downloads CSV or JSON of the form's submissions (the open tab's status). **Form settings** opens the form's settings page: the endpoint, the protections, the retention and who is notified.
 8. In an open submission's header, **Export** downloads just that submission as CSV or JSON, and **Open in editor** opens it in Content under **Form submissions** › the form.
-9. Under a form, **Assigned to me** lists the submissions in progress: they are assigned to you, with follow-up dates. Choose **Follow-up due** for the overdue one and the one due today, and open *Peter Smith* to read its internal note.
+9. Under a form, **Assigned to me** lists the submissions in progress: they are assigned to you, with follow-up dates. Add the filter **Follow-up** › **Follow-up due** for the overdue one and the one due today, and open *Peter Smith* to read its internal note.
 
 ### Agents and submissions
 

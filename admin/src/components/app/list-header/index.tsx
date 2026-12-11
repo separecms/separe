@@ -1,25 +1,28 @@
-// TES-779: the one header of every list screen, with the controls of the Content document list: search, Filter with
-// chips, Display (the sort, the density of a table, the layout where the screen has more than one), the list's menu
-// (select all, the screen's own items, Copy link to this view) and the selection bar. Every filter, the search and the
-// sort live in the URL (lib/list-view.ts, useTableState), so a reload or a shared link shows the same view.
+// TES-779: the one header of every list screen (the calm Studio proposal, § 3b "One list header"). One row: search
+// with the `/` hint, Filter (the filter bar's AddFilter, a chip per active filter under the row), Display (the sort, the
+// density of a table, the layout where the screen has more than one, live updates and Refresh), the screen's own
+// buttons (a views menu), a count, and Copy link to this view. Selecting rows swaps the row for the bulk bar: N
+// selected, Select all, the screen's bulk actions, Clear. Every filter, the search and the sort live in the URL
+// (useListUrlState, lib/list-view.ts; the sort is useTableState's), with the API's parameter names, so a reload or a
+// shared link shows the same view and an agent turns the link into an API call.
 //
 // The contract (a screen declares its view once and passes it in):
 //
 //   const SPEC = { dims: [{ id: 'status', label: 'Status', hint: 'Where the email is', values, single: true }] } satisfies ListViewSpec
-//   const v = useListView(SPEC)                      // { q, dims, setQ, setDim, clearAll, query, count }
+//   const v = useListUrlState(SPEC)                  // { q, dims, setQ, setDim, clearAll, query, count }
 //   const t = useTableState({ defaultSort: 'time', resetOn: v.query })
 //   <ListHeader id="email-log" view={v} dims={SPEC.dims} facets={(dim) => counts} search={{ placeholder, label }}
-//     sort={{ state: t, options: [{ id: 'time', label: 'Sent', time: true }], defaultSort: 'time' }}
-//     density={useListDensity('email-log')} selection={…} menu={<DropdownMenuItem …/>} actions={<RefreshButton/>} />
+//     sort={{ state: t, options: [{ id: 'time', label: 'Sent', kind: 'time' }], defaultSort: 'time' }}
+//     density={useListDensity('email-log')} refresh={{ onRefresh, fetching }} count="312 emails"
+//     selection={{ count, total, onSelectAll, onClear, actions: <the bulk actions/> }} />
 //   <DataTable … state={t} dense={density.value === 'compact'} pageKeys selection={…} />   // J / K / X
-//   <SelectionBar count total onSelectAll onClear>{the screen's bulk actions}</SelectionBar>
 //
-// The Filter menu and its chips are the filter bar's (components/app/filter-bar: AddFilter, FilterChip), the one filter
-// system Analytics, Security and Activity use too; a dimension the list's API takes one value of is `single`.
+// The Filter menu and its chips are the filter bar's (components/app/filter-bar), the one filter system Analytics,
+// Security and Activity use too; a dimension the list's API takes one value of is `single`.
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import type { LucideIcon } from 'lucide-react'
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, MoreHorizontal, SlidersHorizontal, X } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Link2, Loader2, MoreHorizontal, RefreshCw, SlidersHorizontal, X } from 'lucide-react'
 import { activeFilterCount, clearListView, listViewQuery, readListView, viewLink, writeListView, type DimFilter, type ListDim, type ListViewSpec, type ListViewState } from '@/lib/list-view'
 import { useStoredState } from '@/lib/hooks'
 import { useScreenActions, type ScreenAction } from '@/lib/actions'
@@ -29,7 +32,10 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Separator } from '@/components/ui/separator'
+import { Switch } from '@/components/ui/switch'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AddFilter, FilterChip, SearchInput, type DimSource, type FacetValue, type FilterDimDef } from '@/components/app/filter-bar'
 import { ActionItems } from '@/components/app/ActionItems'
 import { copy } from '@/components/app/common'
@@ -38,7 +44,7 @@ import type { SortOrder, TableState } from '@/components/app/data-table'
 export type { DimFilter, ListDim, ListViewSpec }
 
 // ------------------------------------------------------------------------------------------------ the view's state
-/** What the header reads and changes: the search and the dimension filters (useListView, or a screen's own URL hook). */
+/** What the header reads and changes: the search and the dimension filters (useListUrlState, or a screen's own URL hook). */
 export interface ListViewApi {
   q: string
   dims: Partial<Record<string, DimFilter>>
@@ -48,7 +54,7 @@ export interface ListViewApi {
 }
 
 /** The search and the filters of a list, from and to the URL. Any change returns the list to page 1. */
-export function useListView(spec: ListViewSpec) {
+export function useListUrlState(spec: ListViewSpec) {
   const [params, setParams] = useSearchParams()
   const state: ListViewState = useMemo(() => readListView(params, spec), [params, spec])
   const query = useMemo(() => listViewQuery(state, spec), [state, spec])
@@ -57,7 +63,7 @@ export function useListView(spec: ListViewSpec) {
   const clearAll = useCallback(() => setParams((cur) => clearListView(cur, spec), { replace: true }), [setParams, spec])
   return { q: state.q, dims: state.dims, state, query, count: activeFilterCount(state), params, setQ, setDim, clearAll } satisfies ListViewApi & Record<string, unknown>
 }
-export type ListView = ReturnType<typeof useListView>
+export type ListUrlState = ReturnType<typeof useListUrlState>
 
 // ------------------------------------------------------------------------------------------------ display
 export type Density = 'comfortable' | 'compact'
@@ -103,14 +109,22 @@ export interface ListHeaderProps {
   density?: { value: Density; onChange: (d: Density) => void }
   /** The layouts in Display (grid, list). */
   layout?: { value: string; options: ListLayout[]; onChange: (id: string) => void }
-  /** Before the search (a period picker). */
+  /** Live updates in Display. */
+  live?: { on: boolean; onChange: (on: boolean) => void; disabled?: boolean; hint?: string }
+  /** Refresh in Display. */
+  refresh?: { onRefresh: () => void; fetching?: boolean }
+  /** More of Display at its end (Export). */
+  displayExtra?: ReactNode
+  /** Before the search (a period picker, a scope). */
   leading?: ReactNode
-  /** Buttons at the end of the row (Live, Refresh, Export). */
+  /** The screen's own buttons after Display (a views menu: Saved). */
   actions?: ReactNode
-  /** The screen's own items of the list's menu (Export, Select documents…). */
+  /** How many rows match: "312 emails". */
+  count?: ReactNode
+  /** The screen's own items of a ⋯ menu at the end of the row (shown only when given). */
   menu?: ReactNode
-  /** Rows can be selected: Select all in the menu. */
-  selection?: { count: number; total: number; onSelectAll: () => void; onClear: () => void; label?: string }
+  /** Rows can be selected: a selection swaps the row for the bulk bar with these actions. */
+  selection?: { count: number; total: number; onSelectAll: () => void; onClear: () => void; actions?: ReactNode; testId?: string }
   /** More chips after the filter chips (a scope a link opened: "One run and the runs it delegated to"). */
   chips?: ReactNode
   /** URL parameters Copy link leaves out (an open dialog). */
@@ -126,7 +140,7 @@ export interface ListHeaderProps {
 export const copyViewLink = (drop: string[] = []) => copy(viewLink(window.location.href, drop), 'Link to this view copied')
 
 export function ListHeader(props: ListHeaderProps) {
-  const { id, view, dims, search, sort, density, layout, leading, actions, menu, selection, chips, linkDrop, shortcuts = true, compact = false, className } = props
+  const { id, view, dims, search, sort, density, layout, live, refresh, displayExtra, leading, actions, count, menu, selection, chips, linkDrop, shortcuts = true, compact = false, className } = props
   const defs: FilterDimDef[] = useMemo(() => props.source?.dims ?? (dims ?? []).map((d) => ({ ...d, noExclude: !d.exclude })), [props.source, dims])
   const facets = props.facets
   const valueLabel = props.valueLabel
@@ -145,30 +159,41 @@ export function ListHeader(props: ListHeaderProps) {
   // The palette offers it too while the list is on screen.
   useScreenActions(`list:${id}`, { kind: 'list', key: id, title: 'This list', actions: [copyAction] })
   const label = compact ? 'sr-only' : undefined
+  const hasDisplay = !!(sort || density || layout || live || refresh || displayExtra)
   return (
     <div role="group" aria-label="List controls" className={cn('space-y-2', className)} data-testid={`${id}-header`}>
-      <div className="flex flex-wrap items-center gap-2">
-        {leading}
-        {search && <SearchInput value={view.q || undefined} onChange={(q) => view.setQ(q)} placeholder={search.placeholder} label={search.label} shortcut={shortcuts}
-          className={compact ? 'min-w-0 flex-1' : 'min-w-0 flex-1 basis-40 max-w-xs'} />}
-        {defs.length > 0 && <AddFilter source={source} value={(d) => view.dims[d] ?? undefined} onApply={(d, v) => view.setDim(d, v)} count={active.length || undefined} shortcut={shortcuts} labelClassName={label} />}
-        {(sort || density || layout) && <DisplayMenu sort={sort} density={density} layout={layout} compact={compact} />}
-        <div className={cn('flex items-center gap-2', !compact && 'ml-auto')}>
+      {selection && selection.count > 0 ? (
+        // A selection swaps the row for the bulk bar (the filter chips stay under it).
+        <SelectionBar variant="row" count={selection.count} total={selection.total} onSelectAll={selection.onSelectAll} onClear={selection.onClear} testId={selection.testId}>{selection.actions}</SelectionBar>
+      ) : (
+        <div className="flex min-h-8 flex-wrap items-center gap-2">
+          {leading}
+          {search && <SearchInput value={view.q || undefined} onChange={(q) => view.setQ(q)} placeholder={search.placeholder} label={search.label} shortcut={shortcuts}
+            className={compact ? 'min-w-0 flex-1' : 'min-w-0 flex-1 basis-40 max-w-xs'} />}
+          {defs.length > 0 && <AddFilter source={source} value={(d) => view.dims[d] ?? undefined} onApply={(d, v) => view.setDim(d, v)} count={active.length || undefined} shortcut={shortcuts} labelClassName={label} />}
+          {hasDisplay && <DisplayMenu sort={sort} density={density} layout={layout} live={live} refresh={refresh} extra={displayExtra} compact={compact} />}
           {actions}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="outline" size="icon-sm" aria-label="List actions" data-testid="list-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
-              {selection && <>
-                <DropdownMenuItem disabled={!selection.total || selection.count >= selection.total} onSelect={selection.onSelectAll} data-testid="list-select-all">Select all {selection.total ? selection.total.toLocaleString() : ''} {selection.label ?? 'on this page'}</DropdownMenuItem>
-                <DropdownMenuItem disabled={!selection.count} onSelect={selection.onClear} data-testid="list-clear-selection">Clear the selection</DropdownMenuItem>
-                <DropdownMenuSeparator />
-              </>}
-              {menu && <>{menu}<DropdownMenuSeparator /></>}
-              <ActionItems actions={[copyAction]} />
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <div className={cn('flex items-center gap-1', !compact && 'ml-auto')}>
+            {count !== undefined && count !== null && count !== false && <span className={cn('px-1 text-sm whitespace-nowrap text-muted-foreground tabular-nums', compact && 'sr-only')} aria-live="polite" data-testid="list-count">{count}</span>}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon-sm" aria-label="Copy link to this view" onClick={() => { void copyViewLink(linkDrop) }} data-testid="list-copy-link"><Link2 /></Button>
+              </TooltipTrigger>
+              <TooltipContent>Copy link to this view</TooltipContent>
+            </Tooltip>
+            {menu && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="More list actions" data-testid="list-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-60">
+                  {menu}
+                  <DropdownMenuSeparator />
+                  <ActionItems actions={[copyAction]} />
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
         </div>
-      </div>
+      )}
       {(active.length > 0 || chips) && (
         <div className="flex flex-wrap items-center gap-1.5" role="list" aria-label="Active filters" data-testid={`${id}-chips`}>
           {active.map((d) => <FilterChip key={d.id} source={source} def={d} value={view.dims[d.id]!} onChange={(v) => view.setDim(d.id, v)} />)}
@@ -180,8 +205,8 @@ export function ListHeader(props: ListHeaderProps) {
   )
 }
 
-/** Display: the sort (field and order), the density and the layout. */
-function DisplayMenu({ sort, density, layout, compact }: Pick<ListHeaderProps, 'sort' | 'density' | 'layout' | 'compact'>) {
+/** Display: the sort (field and order), the density, the layout, live updates, Refresh and the screen's extra (Export). */
+function DisplayMenu({ sort, density, layout, live, refresh, extra, compact }: Pick<ListHeaderProps, 'sort' | 'density' | 'layout' | 'live' | 'refresh' | 'compact'> & { extra?: ReactNode }) {
   const s = sort?.state
   const current = sort && s ? sort.options.find((o) => o.id === (s.sort ?? sort.defaultSort)) ?? sort.options[0] : undefined
   const changed = !!sort && !!s && ((s.sort ?? sort.defaultSort) !== sort.defaultSort || s.order !== (sort.defaultOrder ?? 'desc'))
@@ -227,6 +252,19 @@ function DisplayMenu({ sort, density, layout, compact }: Pick<ListHeaderProps, '
           </div>
         )}
         {changed && sort && s && <Button type="button" size="sm" variant="ghost" className="w-full justify-start text-muted-foreground" onClick={() => s.setSort(undefined, sort.defaultOrder ?? 'desc')} data-testid="list-display-reset"><X />Reset the sort</Button>}
+        {(live || refresh || extra) && (sort || density || layout) && <Separator />}
+        {live && (
+          <div className="flex items-start justify-between gap-3 text-sm">
+            <div className="space-y-0.5"><Label htmlFor="list-display-live" className="font-medium">Live</Label><p className="text-xs text-muted-foreground">{live.hint ?? 'New rows appear as they happen.'}</p></div>
+            <Switch id="list-display-live" checked={live.on} disabled={live.disabled} onCheckedChange={live.onChange} data-testid="live-toggle" />
+          </div>
+        )}
+        {(refresh || extra) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {refresh && <Button type="button" size="sm" variant="outline" onClick={refresh.onRefresh} disabled={refresh.fetching} data-testid="list-refresh">{refresh.fetching ? <Loader2 className="animate-spin" /> : <RefreshCw />}Refresh</Button>}
+            {extra}
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   )
@@ -244,14 +282,15 @@ export function SelectionBar({ count, total, onSelectAll, onClear, children, var
   onSelectAll?: () => void
   onClear: () => void
   children?: ReactNode
-  variant?: 'page' | 'pane'
+  /** `row`: in place of the list header's row; `page`: a bar of its own above a table; `pane`: under a pane's header. */
+  variant?: 'row' | 'page' | 'pane'
   testId?: string
   className?: string
 }) {
   if (!count) return null
   return (
     <div role="region" aria-label="Selection" data-testid={testId ?? 'selection-bar'}
-      className={cn('flex flex-wrap items-center gap-2 text-sm', variant === 'page' ? 'rounded-lg border bg-muted/40 px-3 py-2' : 'shrink-0 border-b bg-muted/40 px-3 py-1.5', className)}>
+      className={cn('flex flex-wrap items-center gap-2 text-sm', variant === 'row' ? 'min-h-8 rounded-md bg-muted py-0.5 pr-0.5 pl-3' : variant === 'page' ? 'rounded-lg border bg-muted/40 px-3 py-2' : 'shrink-0 border-b bg-muted/40 px-3 py-1.5', className)}>
       <span className="font-medium tabular-nums" aria-live="polite">{count.toLocaleString()} selected</span>
       {onSelectAll && total !== undefined && count < total && <Button size="sm" variant="ghost" className="h-7" onClick={onSelectAll} data-testid="selection-select-all">Select all {total.toLocaleString()}</Button>}
       <div className="ml-auto flex flex-wrap items-center gap-2">

@@ -4,13 +4,10 @@
 // one list header of every list screen.
 import { useMemo, type ReactNode } from 'react'
 import { useIsFetching, useQueryClient } from '@tanstack/react-query'
-import { RefreshCw } from 'lucide-react'
 import { ACT_DIMS, ACTIVITY_RANGES, actValueLabel, activityKeys, dimsFor, type ActDim } from '@/lib/activity'
 import { SavedFilters } from '@/components/app/filter-bar/SavedFilters'
 import { ExportMenu, PeriodPicker, type DimSource } from '@/components/app/filter-bar'
-import { ListHeader, type Density, type ListViewApi } from '@/components/app/list-header'
-import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+import { ListHeader, type Density, type ListHeaderProps, type ListViewApi } from '@/components/app/list-header'
 import { useActivityFilters, useActivitySource } from './source'
 
 /** The activity dimensions as a filter-bar source. */
@@ -41,7 +38,12 @@ const cleared = () => ({ ...Object.fromEntries(ACT_DIMS.flatMap((d) => [[d.id, n
  * dimension chips, Display (the density; the timeline is always newest first), live, saved filters, refresh, export and
  * the list's menu with Copy link to this view.
  */
-export function ActivityFilterBar({ actions, density, className }: { actions?: ReactNode; density?: { value: Density; onChange: (d: Density) => void }; className?: string }) {
+export function ActivityFilterBar({ density, live, count, className }: {
+  density?: { value: Density; onChange: (d: Density) => void }
+  live?: ListHeaderProps['live']
+  count?: ReactNode
+  className?: string
+}) {
   const src = useActivitySource()
   const { f, query, set, setDim, clearAll } = useActivityFilters()
   const qc = useQueryClient()
@@ -49,15 +51,11 @@ export function ActivityFilterBar({ actions, density, className }: { actions?: R
   const source = useActivityDimSource()
   const view: ListViewApi = useMemo(() => ({ q: f.q ?? '', dims: f.dims, setQ: (q) => set({ q }), setDim: (d, v) => setDim(d as ActDim, v), clearAll }), [f, set, setDim, clearAll])
   return (
-    <ListHeader id="activity" className={className} view={view} source={source} search={{ placeholder: 'Summary, document, actor…', label: 'Search activity' }} density={density}
+    <ListHeader id="activity" className={className} view={view} source={source} search={{ placeholder: 'Summary, document, actor…', label: 'Search activity' }} density={density} count={count}
+      live={live} refresh={{ onRefresh: () => { void qc.invalidateQueries({ queryKey: activityKeys.all(src.key) }) }, fetching: fetching > 0 }}
+      displayExtra={<ExportMenu label={f.archive ? `Archived events of ${f.archive}` : 'Activity'} href={(fmt) => src.api.exportUrl(fmt, query)} />}
       leading={!f.archive && <PeriodPicker value={f} ranges={ACTIVITY_RANGES} onChange={(patch) => set(patch)} />}
-      actions={<>
-        {actions}
-        {!f.archive && <SavedFilters kind="activity" scope={savedScope(src.scope, src.key)} current={savedQuery(query)} onApply={(q) => set({ ...cleared(), ...q })} />}
-        <Button variant="ghost" size="sm" onClick={() => qc.invalidateQueries({ queryKey: activityKeys.all(src.key) })} disabled={fetching > 0} aria-label="Refresh" title="Refresh">
-          <RefreshCw className={cn(fetching > 0 && 'animate-spin')} /><span className="hidden lg:inline">Refresh</span>
-        </Button>
-        <ExportMenu label={f.archive ? `Archived events of ${f.archive}` : 'Activity'} href={(fmt) => src.api.exportUrl(fmt, query)} />
-      </>} />
+      // The saved filters are the list's views menu.
+      actions={!f.archive && <SavedFilters kind="activity" scope={savedScope(src.scope, src.key)} current={savedQuery(query)} onApply={(q) => set({ ...cleared(), ...q })} />} />
   )
 }

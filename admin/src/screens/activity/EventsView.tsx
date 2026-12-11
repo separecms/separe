@@ -5,7 +5,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Archive, ChevronRight, History, Radio, X } from 'lucide-react'
+import { Archive, ChevronRight, History, X } from 'lucide-react'
 import { activeActivityFilters, activityKeys, type ActivityEvent } from '@/lib/activity'
 import { fmtClock, fmtCount, fmtDateTime, fmtMonth } from '@/lib/analytics-filters'
 import { useOptionalProject } from '@/lib/project'
@@ -58,7 +58,8 @@ export function EventsView() {
       : <EmptyState icon={History} title="No activity in this period" variant="card">Changes to content, media, schema, members, tokens and settings, by people, agents and automations, show up here.</EmptyState>
   return (
     <div className="space-y-3" data-testid="activity-events">
-      <ActivityFilterBar density={density} actions={<LiveToggle on={liveOn} disabled={!!f.archive} onChange={(v) => set({ live: v ? '1' : null })} />} />
+      <ActivityFilterBar density={density} count={list.data ? `${list.data.total.toLocaleString()} ${f.archive ? 'events' : 'rows'}` : undefined}
+        live={{ on: liveOn, disabled: !!f.archive, onChange: (v) => set({ live: v ? '1' : null }), hint: f.archive ? 'Off while you search an archived month.' : 'New events stream in as they happen.' }} />
       {f.archive && (
         <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/5 px-3 py-2 text-sm" data-testid="archive-banner">
           <Archive className="size-4 shrink-0 text-sky-700 dark:text-sky-400" aria-hidden />
@@ -80,15 +81,6 @@ export function EventsView() {
 }
 
 // ------------------------------------------------------------------------------------------------ live
-function LiveToggle({ on, disabled, onChange }: { on: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <Button size="sm" variant="outline" aria-pressed={on} disabled={disabled} onClick={() => onChange(!on)} data-testid="live-toggle"
-      title={disabled ? 'Live mode is off while you search an archived month' : on ? 'Stop streaming new events' : 'Stream new events as they happen'}
-      className={cn('gap-1.5', on && 'border-emerald-500/50 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300')}>
-      <Radio />Live
-    </Button>
-  )
-}
 function LiveBar({ mode, paused, waiting, count, onPause, onResume, page, onFirst }: { mode: LiveMode; paused: boolean; waiting: number; count: number; onPause: () => void; onResume: () => void; page: number; onFirst: () => void }) {
   return (
     <div className="flex flex-wrap items-center gap-2">

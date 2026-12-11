@@ -6,14 +6,14 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useLocation, useSearchParams } from 'react-router'
-import { Bot, CornerDownRight, Hand, ListTree, RefreshCw, Workflow, X } from 'lucide-react'
+import { Bot, CornerDownRight, Hand, ListTree, Workflow, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { fmtUsd, fmtTokens } from '@/lib/ai-governance'
 import { fmtDateTime, fmtFull, displayTz } from '@/lib/analytics-filters'
 import { detailHref } from '@/lib/detail-pages'
 import { RUN_STATUS_LABEL, RUN_TRIGGER_LABEL, aiAgentKeys, aiRunsApi, fmtDuration, isActive, starterLabel, useAgentList, useRunEvents, type RunListItem, type RunQuery, type RunStatus, type RunTrigger } from '@/lib/ai-agents'
 import { Badge } from '@/components/ui/badge'
-import { ListHeader, useListDensity, useListView, type ListSort, type ListViewSpec } from '@/components/app/list-header' // TES-779
+import { ListHeader, useListDensity, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header' // TES-779
 import { clearListView } from '@/lib/list-view'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/app/common'
@@ -66,7 +66,7 @@ export function RunsView({ listPath }: { listPath: string }) {
     { id: 'trigger', label: 'Trigger', hint: 'Where it was started: the Studio, MCP, the API, an automation', single: true, values: TRIGGER_VALUES },
     ...(agentsOn ? [{ id: 'kind', label: 'Kind', hint: 'Background runs of custom agents, or turns of the assistant', single: true, values: KIND_VALUES }] : []),
   ] }) satisfies ListViewSpec, [agentValues, agentsOn])
-  const v = useListView(spec)
+  const v = useListUrlState(spec)
   const tree = params.get('tree') ?? undefined
   const t = useTableState({ defaultSort: 'time', defaultPageSize: 50, resetOn: [v.query, tree] })
   const one = (id: string) => v.dims[id]?.in[0]
@@ -122,7 +122,8 @@ export function RunsView({ listPath }: { listPath: string }) {
       {/* TES-779: the list header: search, Filter (agent, status, trigger, kind) with chips, Display (sort, density), the menu. */}
       <ListHeader id="runs" view={v} dims={spec.dims} density={density} search={{ placeholder: 'Search run id, task or error', label: 'Search runs' }}
         sort={{ state: t, options: SORTS, defaultSort: 'time' }}
-        actions={<Button size="sm" variant="ghost" onClick={() => q.refetch()} disabled={q.isFetching} aria-label="Refresh" title="Refresh"><RefreshCw className={cn(q.isFetching && 'animate-spin')} /></Button>}
+        refresh={{ onRefresh: () => { void q.refetch() }, fetching: q.isFetching }}
+        count={rows ? `${rows.length.toLocaleString()} ${rows.length === 1 ? 'run' : 'runs'}` : undefined}
         chips={tree && (
           <span role="listitem" className="inline-flex h-7 items-center gap-1.5 rounded-md border bg-secondary pr-1 pl-2 text-xs" data-testid="runs-tree-filter">
             <Workflow className="size-3.5 text-muted-foreground" aria-hidden />One run and the runs it delegated to
