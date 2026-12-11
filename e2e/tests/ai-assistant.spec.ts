@@ -142,7 +142,7 @@ test('assistant: ask, see the tool step and the proposal, apply it to the draft;
     const answer = panel.getByTestId('assistant-answer').last()
     await expect(answer).toContainText('I proposed a clearer title for')
     // The citation is a link to the document; the tool steps are collapsible.
-    await expect(answer.getByTestId('assistant-citation')).toHaveText('Welcome')
+    await expect(answer.getByTestId('assistant-citation')).toContainText('Welcome') // TES-770: with its number
     // The run's summary shows collapsed (it comes with the done event), before any request for the steps.
     await expect(answer.getByTestId('assistant-steps')).toContainText('3 model calls · 2 tools')
     await expect(answer.getByTestId('assistant-run')).toHaveCount(0)

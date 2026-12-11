@@ -11,15 +11,19 @@
 // TES-551 (M5): each finished answer (one with its server message id) has thumbs up / down (AnswerFeedback).
 // TES-777: "Answer as" picks the persona of the conversation (PersonaPicker): it applies from the next message, the
 // transcript marks the switch, the header names it and the empty chat shows its starters.
+// TES-770: tool steps are compact cards (StepCards, shared with the audit transcript); the empty chat suggests questions
+// for the screen and the person's role (assistant-suggestions.ts); the conversation list searches; "Remember this?"
+// cards save only on the person's click, with the options their role allows (RememberCard); citations are numbered;
+// files attach by the paperclip, paste or drop (Attachments).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { instructionKeys, runsApi, type AiRunStep } from '@/lib/instructions'
 import { Link, useLocation } from 'react-router'
-import { AlertCircle, ArrowUp, BrainCircuit, Check, ChevronRight, CircleSlash, FileText, History, Loader2, MapPin, Maximize2, MessageSquarePlus, Minimize2, Minus, Pencil, ScrollText, Sparkles, Square, Trash2, Wrench, X } from 'lucide-react'
+import { AlertCircle, ArrowUp, BookOpen, Bookmark, BrainCircuit, Check, ChevronRight, CircleSlash, FileText, History, Loader2, MapPin, Maximize2, MessageSquarePlus, Minimize2, Minus, Pencil, ScrollText, Search, SearchX, Sparkles, Square, Trash2, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { describeError, ApiError } from '@/lib/api'
-import { assistantApi, assistantDockStore, assistantDocStore, citationPath, assistantKeys, assistantStore, scopeId, streamTurn, totalsLabel, type AssistantScope, type RunSummary, type AssistantStatus, type Citation, type ContextNote, type Conversation, type HeldCall, type Message, type Proposal, type Step, type Totals } from '@/lib/assistant'
+import { assistantApi, assistantDockStore, assistantDocStore, citationPath, DOCS_DATASET, assistantKeys, assistantStore, scopeId, streamTurn, totalsLabel, type AssistantScope, type RunSummary, type AssistantStatus, type Attachment, type Citation, type ContextNote, type Conversation, type HeldCall, type MemoryCard, type MemoryTarget, type Message, type Proposal, type Step, type Totals } from '@/lib/assistant'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -27,7 +31,6 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { confirmDialog } from '@/components/app/confirm'
 import { cn } from '@/lib/utils'
@@ -41,6 +44,14 @@ import { qk } from '@/lib/queries'
 import { toastError } from '@/lib/toast'
 import { AnswerFeedback, useMyFeedback, type FeedbackValue } from '@/components/ai/AnswerFeedback'
 import { PersonaPicker } from './PersonaPicker'
+import { StepCards, stepLabel, duration } from '@/components/ai/StepCards'
+import { RememberCard } from './RememberCard'
+import { AttachButton, AttachmentChips, MessageAttachments, attachRules, useAttachments } from './Attachments'
+import { CiteNumber, keepChat } from './AssistantMarkdown'
+import { suggestionsFor } from '@/lib/assistant-suggestions'
+import { useOptionalProject } from '@/lib/project'
+import { preferencesKey } from '@/lib/ai-memory'
+import { fmtTokens, fmtUsd } from '@/lib/ai-governance'
 
 interface Turn {
   key: string; role: 'user' | 'assistant'; content: string; steps: Step[]; proposals: Proposal[]; citations: Citation[]
@@ -52,18 +63,14 @@ interface Turn {
   messageId?: string | null
   /** TES-777: the persona the person's message was sent with. */
   persona?: string | null
+  /** TES-770: the files sent with the person's message; the model of the answer; a "Remember" the person started. */
+  attachments?: Attachment[]
+  model?: string | null
+  remember?: MemoryCard | null
 }
 /** 2026-11-24: a message Separe sent for the person (the continuation after Run or Cancel): not shown as theirs. */
 const fromSepare = (m: Pick<Message, 'role' | 'content'>) => m.role === 'user' && m.content.startsWith('[Separe] ')
-const fromMessage = (m: Message): Turn => ({ key: m.id, role: m.role, content: m.content, steps: m.steps, proposals: m.proposals, citations: m.citations, error: m.error, usage: m.role === 'assistant' ? m : undefined, context: m.context, runId: m.runId ?? null, runSummary: m.runSummary ?? null, messageId: m.role === 'assistant' ? m.id : null, persona: m.persona ?? null })
-
-const TOOL_LABEL: Record<string, string> = {
-  get_schema: 'Read the content model', query: 'Queried content', get_documents: 'Read documents', search_documents: 'Searched documents', search_knowledge: 'Searched the knowledge base',
-  read_page: 'Read a page', list_child_pages: 'Listed child pages', propose_edit: 'Proposed an edit', propose_create: 'Proposed a new document',
-  read_instruction: 'Read an instruction', propose_schema_change: 'Proposed a schema change', load_tools: 'Loaded tools',
-}
-/** A step's label: the assistant's own wording, else the tool's title (2026-11-24: any MCP tool), else its name. */
-const stepLabel = (s: { tool: string; title?: string }) => TOOL_LABEL[s.tool] ?? s.title ?? s.tool
+const fromMessage = (m: Message): Turn => ({ key: m.id, role: m.role, content: m.content, steps: m.steps, proposals: m.proposals, citations: m.citations, error: m.error, usage: m.role === 'assistant' ? m : undefined, context: m.context, runId: m.runId ?? null, runSummary: m.runSummary ?? null, messageId: m.role === 'assistant' ? m.id : null, persona: m.persona ?? null, attachments: m.attachments, model: m.model })
 
 export default function AssistantPanel({ status, scope }: { status: AssistantStatus; scope: AssistantScope }) {
   // TES-781: a project's assistant, or the one outside projects (the instance scope: no dataset, documents, proposals,
@@ -101,6 +108,13 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   const personas = useMemo(() => status.personas ?? [], [status.personas])
   const [picked, setPicked] = useState<string | null>(null)
   const [live, setLive] = useState<string | null>(null)
+  // TES-770: the chat read outside content (a file, a submission): "Remember" then saves for you, or suggests.
+  const [tainted, setTainted] = useState(false)
+  const files = useAttachments(aapi, status.attachments)
+  const rules = attachRules(status.attachments)
+  const [dragging, setDragging] = useState(false)
+  const project = useOptionalProject()
+  const [memBusy, setMemBusy] = useState<string | null>(null)
 
   // The stored conversation (when one is picked and nothing is streaming into it).
   const conv = useQuery({ queryKey: assistantKeys.one(sid, convId ?? ''), queryFn: () => aapi.conversation(convId!), enabled: !!convId && !streaming, staleTime: 30_000, retry: false })
@@ -110,11 +124,12 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   const personaName = (id: string | null | undefined) => personas.find((p) => p.id === id)?.name ?? id ?? ''
   const loadedFor = useRef<string | null>(null)
   useEffect(() => {
-    if (!convId) { if (!streaming) { setTurns([]); setTotals(null); loadedFor.current = null } return }
+    if (!convId) { if (!streaming) { setTurns([]); setTotals(null); setTainted(false); loadedFor.current = null } return }
     if (conv.data && loadedFor.current !== convId && !streaming) {
       loadedFor.current = convId
       setTurns(conv.data.messages.filter((m) => !fromSepare(m)).map(fromMessage))
       setTotals(conv.data.conversation)
+      setTainted(!!conv.data.conversation.tainted)
     }
   }, [convId, conv.data, streaming])
   useEffect(() => { setWithContext(true) }, [doc?.id, route.pathname])
@@ -154,7 +169,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   useEffect(() => {
     if (conv.error instanceof ApiError && conv.error.status === 404) { loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: null })) }
   }, [conv.error])
-  const newChat = () => { abort.current?.abort(); loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: null })); setTurns([]); setTotals(null); setPicked(null); setLive(null); setView('chat'); setTimeout(() => textarea.current?.focus(), 0) }
+  const newChat = () => { abort.current?.abort(); loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: null })); setTurns([]); setTotals(null); setTainted(false); setPicked(null); setLive(null); setView('chat'); setTimeout(() => textarea.current?.focus(), 0) }
   const pick = (id: string) => { loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: id })); setPicked(null); setLive(null); setView('chat') }
 
   const patchAssistant = (fn: (t: Turn) => Turn) => setTurns((ts) => ts.map((t, i) => (i === ts.length - 1 && t.role === 'assistant' ? fn(t) : t)))
@@ -162,16 +177,17 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   /** Send a message; or (2026-11-24) continue after a decided call, without a message of the person. */
   const send = async (text: string, o: { continueAfter?: string } = {}) => {
     const message = text.trim()
-    if ((!message && !o.continueAfter) || streaming) return
-    if (!o.continueAfter) setInput('')
+    if ((!message && !o.continueAfter) || streaming || (!o.continueAfter && files.uploading)) return
+    const sentFiles = o.continueAfter ? [] : files.ready
+    if (!o.continueAfter) { setInput(''); files.clear() }
     setStreaming(true)
     const ac = new AbortController()
     abort.current = ac
-    setTurns((ts) => [...ts, ...(o.continueAfter ? [] : [{ key: `u${Date.now()}`, role: 'user' as const, content: message, steps: [], proposals: [], citations: [], persona: personaId }]),
+    setTurns((ts) => [...ts, ...(o.continueAfter ? [] : [{ key: `u${Date.now()}`, role: 'user' as const, content: message, steps: [], proposals: [], citations: [], persona: personaId, attachments: sentFiles }]),
       { key: `a${Date.now()}`, role: 'assistant', content: '', steps: [], proposals: [], citations: [], streaming: true }])
     let current = convId
     try {
-      await streamTurn(scope, { message, conversationId: convId, documentId: withContext && doc && !instance ? doc.id : null, ...(withContext ? { location: here } : {}), ...(o.continueAfter ? { continueAfter: o.continueAfter } : {}), ...(picked ? { persona: picked } : {}) }, (e) => {
+      await streamTurn(scope, { message, conversationId: convId, documentId: withContext && doc && !instance ? doc.id : null, ...(withContext ? { location: here } : {}), ...(o.continueAfter ? { continueAfter: o.continueAfter } : {}), ...(picked ? { persona: picked } : {}), ...(sentFiles.length ? { attachments: sentFiles.map((a) => a.id) } : {}) }, (e) => {
         if (e.type === 'conversation') {
           current = e.id; loadedFor.current = e.id
           if (e.created) assistantStore.set((s) => ({ ...s, conversationId: e.id }))
@@ -180,7 +196,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
         else if (e.type === 'text') patchAssistant((t) => ({ ...t, content: t.content + e.text }))
         else if (e.type === 'tool') patchAssistant((t) => {
           const exists = t.steps.some((s) => s.id === e.id)
-          const step: Step = { id: e.id, tool: e.name, title: e.title, args: e.args, status: e.status, summary: e.summary }
+          const step: Step = { id: e.id, tool: e.name, title: e.title, args: e.args, status: e.status, summary: e.summary, target: e.target, read: e.read, ms: e.ms, input: e.input, output: e.output, ...(e.memory ? { memory: e.memory } : {}) }
           return { ...t, steps: exists ? t.steps.map((s) => (s.id === e.id ? { ...s, ...step } : s)) : [...t.steps, step] }
         })
         else if (e.type === 'call') patchAssistant((t) => ({ ...t, steps: t.steps.map((s) => (s.id === e.stepId ? { ...s, held: e.call } : s)) }))
@@ -188,8 +204,9 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
         else if (e.type === 'context') patchAssistant((t) => ({ ...t, context: e.context }))
         else if (e.type === 'error') patchAssistant((t) => ({ ...t, error: { code: e.code, message: e.message, hint: e.hint } }))
         else if (e.type === 'done') {
-          patchAssistant((t) => ({ ...t, citations: e.citations, usage: e.usage, streaming: false, runId: e.runId ?? t.runId ?? null, runSummary: e.runSummary ?? null, messageId: e.messageId ?? null }))
+          patchAssistant((t) => ({ ...t, citations: e.citations, usage: e.usage, streaming: false, runId: e.runId ?? t.runId ?? null, runSummary: e.runSummary ?? null, messageId: e.messageId ?? null, model: e.model }))
           setTotals(e.conversation)
+          if (e.tainted !== undefined) setTainted(e.tainted)
         }
       }, ac.signal)
     } catch (err) {
@@ -299,11 +316,61 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
     }
   }
 
+  // TES-770: "Remember this?". A card the assistant offered sits on its step; one the person started sits on the answer.
+  // Nothing is saved without a click here, and the server checks the option against the person's role and the chat.
+  const memoryOptions = (base: MemoryTarget[] = status.memory?.options ?? []): MemoryTarget[] => {
+    if (!tainted) return base
+    const safe = base.filter((o) => o !== 'project' && o !== 'instance')
+    return !instance && base.includes('project') && !safe.includes('suggest') ? [...safe, 'suggest'] : safe
+  }
+  const patchTurn = (key: string, fn: (t: Turn) => Turn) => setTurns((ts) => ts.map((t) => (t.key === key ? fn(t) : t)))
+  const setStepCard = (key: string, stepId: string, card: MemoryCard | null) => patchTurn(key, (t) => ({ ...t, steps: t.steps.map((s) => (s.id === stepId ? { ...s, memory: card ?? undefined } : s)) }))
+  const afterMemory = () => { qc.invalidateQueries({ queryKey: preferencesKey }); qc.invalidateQueries({ queryKey: instructionKeys.all }) }
+  const saveMemory = async (t: Turn, stepId: string | null, target: MemoryTarget | 'dismiss', text?: { title: string; body: string }) => {
+    if (target === 'dismiss' && !stepId) { patchTurn(t.key, (x) => ({ ...x, remember: null })); return } // the person's own card: nothing stored yet
+    if (!convId) return
+    setMemBusy(stepId ?? t.key)
+    try {
+      const r = await aapi.remember({ conversationId: convId, target, ...(text ? text : {}), ...(stepId && t.messageId ? { messageId: t.messageId, stepId } : {}) })
+      if (stepId) setStepCard(t.key, stepId, r.card)
+      else if (target === 'dismiss') patchTurn(t.key, (x) => ({ ...x, remember: null }))
+      else if (r.saved) { const saved = r.saved; patchTurn(t.key, (x) => ({ ...x, remember: x.remember ? { ...x.remember, ...text, status: 'saved', saved: { target: saved.target, instructionId: saved.instructionId, status: saved.status, at: saved.at } } : null })) }
+      if (r.saved) afterMemory()
+    } catch (err) { toastError(err) } finally { setMemBusy(null) }
+  }
+  const undoMemory = async (t: Turn, stepId: string | null, card: MemoryCard) => {
+    if (!convId || !card.saved) return
+    setMemBusy(stepId ?? t.key)
+    try {
+      const r = await aapi.forget(card.saved.instructionId, { conversationId: convId, ...(stepId && t.messageId ? { messageId: t.messageId, stepId } : {}) })
+      if (stepId) setStepCard(t.key, stepId, r.card)
+      else patchTurn(t.key, (x) => ({ ...x, remember: null }))
+      afterMemory()
+      toast.success('Removed', { description: 'The assistant no longer follows it.' })
+    } catch (err) { toastError(err) } finally { setMemBusy(null) }
+  }
+  /** The person's own "Remember": the text of their message before this answer, to edit before saving. */
+  const startRemember = (t: Turn) => {
+    const i = turns.findIndex((x) => x.key === t.key)
+    const asked = turns.slice(0, i).reverse().find((x) => x.role === 'user')?.content ?? ''
+    patchTurn(t.key, (x) => ({ ...x, remember: { title: '', body: asked.slice(0, 2000), level: 'user', tainted, options: memoryOptions(), status: 'pending' } }))
+  }
+  // A card offered before the chat read outside content shows what it may do now (the server decides on the click).
+  const cardView = (c: MemoryCard): MemoryCard => (tainted && c.status === 'pending' && !c.tainted ? { ...c, tainted: true, options: memoryOptions(c.options) } : c)
+  const memory: MemoryActions = { busy: memBusy, can: !!convId && (status.memory?.options.length ?? 0) > 0, save: saveMemory, undo: undoMemory, start: startRemember, view: cardView }
+
   const onSubmit = (e: FormEvent) => { e.preventDefault(); void send(input) }
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(input) }
   }
   const title = convId ? (conv.data?.conversation.title ?? '') : ''
+  // TES-770: a persona's starters win; else questions for this screen that the person may act on.
+  const ideas = persona?.starters.length ? persona.starters : suggestionsFor(here, {
+    scope: scope.kind, role: status.role ?? null, docType: doc && withContext ? doc.typeTitle : null,
+    can: (perm) => (project ? project.can(perm) : perm === 'content:write' && status.canPropose),
+  })
+  const onPaste = (e: React.ClipboardEvent) => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); files.add(f) } }
+  const onDrop = (e: React.DragEvent) => { e.preventDefault(); setDragging(false); const f = [...e.dataTransfer.files]; if (f.length) files.add(f) }
   const pathOf = (pr: Proposal) => (pr.kind === 'schema' ? `/p/${pid}/${pr.dataset}/schema/${pr.type}?edit=1` : `/p/${pid}/${pr.dataset}/content/${pr.type}/${pr.documentId}`)
 
   return (
@@ -356,8 +423,8 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
               {convId && conv.isLoading && !turns.length ? <div className="space-y-3" aria-label="Loading the conversation"><Skeleton className="ml-auto h-9 w-2/3" /><Skeleton className="h-20 w-full" /></div>
                 : convId && conv.error && !turns.length ? <Alert variant="destructive"><AlertCircle /><AlertTitle>Could not load the conversation</AlertTitle><AlertDescription>{describeError(conv.error).title}</AlertDescription></Alert>
                 : !turns.length ? (instance
-                  ? <Welcome name={name} ideas={persona?.starters.length ? persona.starters : INSTANCE_IDEAS[status.role ?? 'member']} text="It answers from the Separe documentation and works with your access. Every change waits for your click on Run." onPick={(s) => void send(s)} />
-                  : <Welcome name={name} ideas={persona?.starters.length ? persona.starters : projectIdeas(status.canPropose, !!doc && withContext)} text="It works with your access and shows every step. Edits come as diffs to apply; other changes wait for your click on Run." onPick={(s) => void send(s)}
+                  ? <Welcome name={name} ideas={ideas} text="It answers from the Separe documentation and works with your access. Every change waits for your click on Run." onPick={(s) => void send(s)} />
+                  : <Welcome name={name} ideas={ideas} text="It works with your access and shows every step. Edits come as diffs to apply; other changes wait for your click on Run." onPick={(s) => void send(s)}
                       note={me?.user.isInstanceAdmin ? <>For server settings, open the assistant in <Link to="/instance" className="text-brand underline-offset-2 hover:underline">Server admin</Link>.</> : null} />)
                 : (
                   <ol className="space-y-4">
@@ -371,9 +438,10 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
                             <span className="h-px flex-1 bg-border" aria-hidden /><span className="shrink-0">Now answering as {personaName(t.persona)}</span><span className="h-px flex-1 bg-border" aria-hidden />
                           </div>
                         )}
+                        {t.role === 'user' && !!t.attachments?.length && <MessageAttachments items={t.attachments} urlOf={aapi.attachmentUrl} />}
                         {t.role === 'user'
                           ? <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3 py-2 text-sm whitespace-pre-wrap text-primary-foreground" data-testid="assistant-user-message">{t.content}</div>
-                          : <AssistantTurn turn={t} pid={pid} ds={ds} busy={busy} pathOf={pathOf} onDecide={decide} onRequest={request} onCall={decideCall} secrets={secrets}
+                          : <AssistantTurn turn={t} pid={pid} ds={ds} busy={busy} pathOf={pathOf} onDecide={decide} onRequest={request} onCall={decideCall} secrets={secrets} memory={memory}
                               rated={t.messageId ? ratings.byMessage.get(t.messageId) ?? null : null} onRated={(v) => t.messageId && ratings.set(t.messageId, v)} />}
                       </li>
                     )})}
@@ -381,7 +449,10 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
                 )}
             </div>
 
-            <form onSubmit={onSubmit} className="shrink-0 border-t p-3">
+            <form onSubmit={onSubmit} className={cn('relative shrink-0 border-t p-3', dragging && 'bg-brand/5')}
+              onDragOver={(e) => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); setDragging(true) } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false) }} onDrop={onDrop}>
+              {dragging && <div className="pointer-events-none absolute inset-1 z-10 flex items-center justify-center gap-2 rounded-lg border-2 border-dashed border-brand/60 bg-background/90 text-xs font-medium text-brand" data-testid="assistant-drop"><Upload className="size-4" aria-hidden />Drop {rules.words} to attach</div>}
+              <AttachmentChips items={files.items} onRemove={files.remove} />
               {withContext && (
                 <div className="mb-2 flex">
                   <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border bg-muted/50 py-0.5 pr-0.5 pl-2 text-xs" data-testid="assistant-context-chip" data-kind={doc ? 'document' : 'screen'} data-screen={here.screen.id}>
@@ -394,13 +465,14 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
                 </div>
               )}
               <div className="relative">
-                <Textarea ref={textarea} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKey} rows={2} maxLength={status.limits.messageChars}
+                <Textarea ref={textarea} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKey} onPaste={onPaste} rows={2} maxLength={status.limits.messageChars}
                   placeholder={`Ask ${name}…`} aria-label={`Message to ${name}`} className="max-h-40 min-h-16 resize-none pr-11 text-sm" data-testid="assistant-input" />
                 {streaming
                   ? <Button type="button" size="icon-sm" variant="secondary" className="absolute right-2 bottom-2" aria-label="Stop" onClick={() => abort.current?.abort()}><Square className="fill-current" /></Button>
-                  : <Button type="submit" size="icon-sm" className="absolute right-2 bottom-2" aria-label="Send" disabled={!input.trim()} data-testid="assistant-send"><ArrowUp /></Button>}
+                  : <Button type="submit" size="icon-sm" className="absolute right-2 bottom-2" aria-label={files.uploading ? 'Send (waiting for the upload)' : 'Send'} disabled={!input.trim() || files.uploading} data-testid="assistant-send"><ArrowUp /></Button>}
               </div>
               <div className="mt-1.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+                <AttachButton accept={rules.accept} words={rules.words} disabled={streaming || files.items.filter((x) => x.status !== 'error').length >= files.max} onFiles={files.add} />
                 {persona && <PersonaPicker personas={personas} value={persona.id} onChange={(id) => setPicked(id === (live ?? conv.data?.conversation.persona ?? null) ? null : id)} disabled={streaming} />}
                 <span className="truncate">{instance ? 'Nothing changes until you run it.' : status.canPropose ? 'Nothing changes until you apply or run it.' : 'Read-only: you cannot write in this dataset.'}</span>
                 {totals && (totals.inputTokens + totals.outputTokens > 0) && <span className="ml-auto shrink-0 tabular-nums" data-testid="assistant-totals" title="Tokens and cost of this conversation">{totalsLabel(totals)}</span>}
@@ -414,14 +486,13 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   )
 }
 
-const projectIdeas = (canPropose: boolean, hasDoc: boolean) => hasDoc
-  ? ['Summarize this document', ...(canPropose ? ['Suggest a better title', 'Write a meta description for this page'] : ['What could be improved here?'])]
-  : ['Which documents changed this week?', 'Find posts without a description', ...(canPropose ? ['Draft a post announcing our next release'] : [])]
-/** TES-781: first questions outside projects, by the person's role on the server. */
-const INSTANCE_IDEAS: Record<NonNullable<AssistantStatus['role']>, string[]> = {
-  instance_admin: ['Is my server healthy?', 'Are my backups set up?', 'How do I upgrade Separe?'],
-  organization_admin: ['Who are the members of my organization?', 'How do I invite someone?', 'Which modules are on for my organization?'],
-  member: ['Which projects can I open?', 'How do I connect an AI agent?', 'What can I do in Separe?'],
+/** TES-770: what "Remember" needs from the panel. */
+interface MemoryActions {
+  busy: string | null; can: boolean
+  save: (t: Turn, stepId: string | null, target: MemoryTarget | 'dismiss', text?: { title: string; body: string }) => Promise<void>
+  undo: (t: Turn, stepId: string | null, card: MemoryCard) => Promise<void>
+  start: (t: Turn) => void
+  view: (c: MemoryCard) => MemoryCard
 }
 
 function Welcome({ name, ideas, text, note, onPick }: { name: string; ideas: string[]; text: string; note?: React.ReactNode; onPick: (s: string) => void }) {
@@ -433,7 +504,7 @@ function Welcome({ name, ideas, text, note, onPick }: { name: string; ideas: str
         <p className="mt-1 text-xs text-muted-foreground">{text}</p>
       </div>
       <div className="flex flex-wrap justify-center gap-1.5">
-        {ideas.map((s) => <Button key={s} type="button" variant="outline" size="sm" className="h-auto py-1 text-xs whitespace-normal" onClick={() => onPick(s)}>{s}</Button>)}
+        {ideas.map((s) => <Button key={s} type="button" variant="outline" size="sm" className="h-auto py-1 text-xs whitespace-normal" onClick={() => onPick(s)} data-testid="assistant-suggestion">{s}</Button>)}
       </div>
       {note && <p className="text-[11px] text-muted-foreground" data-testid="assistant-server-note">{note}</p>}
     </div>
@@ -457,12 +528,18 @@ function SetUp({ status }: { status: AssistantStatus }) {
   )
 }
 
-function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, onCall, secrets, rated, onRated }: { turn: Turn; pid: string; ds: string; busy: { id: string; kind: 'apply' | 'discard' | 'request' | 'run' | 'cancel' } | null; pathOf: (p: Proposal) => string; onDecide: (p: Proposal, k: 'apply' | 'discard', o?: { force?: boolean }) => void; onRequest: (p: Proposal) => void; onCall: (c: HeldCall, k: 'run' | 'cancel') => void; secrets: Record<string, { path: string; value: string }[]>; rated: FeedbackValue | null; onRated: (v: FeedbackValue | null) => void }) {
+function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, onCall, secrets, rated, onRated, memory }: { turn: Turn; pid: string; ds: string; busy: { id: string; kind: 'apply' | 'discard' | 'request' | 'run' | 'cancel' } | null; pathOf: (p: Proposal) => string; onDecide: (p: Proposal, k: 'apply' | 'discard', o?: { force?: boolean }) => void; onRequest: (p: Proposal) => void; onCall: (c: HeldCall, k: 'run' | 'cancel') => void; secrets: Record<string, { path: string; value: string }[]>; rated: FeedbackValue | null; onRated: (v: FeedbackValue | null) => void; memory: MemoryActions }) {
   const running = t.steps.some((s) => s.status === 'running')
+  const card = (stepId: string | null, c: MemoryCard, editable = false) => (
+    <RememberCard key={stepId ?? 'manual'} card={memory.view(c)} pid={pid} ds={ds} editable={editable} busy={!!t.streaming || memory.busy === (stepId ?? t.key)}
+      onSave={(target, text) => void memory.save(t, stepId, target, text)} onDismiss={() => void memory.save(t, stepId, 'dismiss')} onUndo={() => void memory.undo(t, stepId, c)} />
+  )
+  const used = t.usage && t.usage.inputTokens + t.usage.outputTokens > 0
   return (
     <div className="space-y-2" data-testid="assistant-answer">
       {t.context && <ContextMarker note={t.context} />}
-      {(t.steps.length > 0 || (!!t.runId && !t.streaming)) && <Steps steps={t.steps} running={running} runId={t.streaming ? null : t.runId ?? null} summary={t.streaming ? null : t.runSummary ?? null} pid={pid} />}
+      {/* TES-770: one compact line per tool step; reads in a row fold into one; a click shows the input and output. */}
+      <StepCards steps={t.steps} extra={(s) => (s.memory ? <div className="mt-1.5">{card(s.id, s.memory)}</div> : null)} />
       {t.content ? <AssistantMarkdown text={t.content} pid={pid} ds={ds} citations={t.citations} />
         : t.streaming && !running ? <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status"><Loader2 className="size-3.5 animate-spin" />Thinking…</div> : null}
       {t.proposals.map((pr) => pr.kind === 'schema' && pr.schema
@@ -472,25 +549,41 @@ function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, on
         <CallCard key={s.held!.approvalId} call={s.held!} secrets={secrets[s.held!.approvalId]} busy={busy?.id === s.held!.approvalId && (busy.kind === 'run' || busy.kind === 'cancel') ? busy.kind : null}
           onRun={() => onCall(s.held!, 'run')} onCancel={() => onCall(s.held!, 'cancel')} />
       ))}
-      {t.citations.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 pt-0.5" aria-label="Sources">
-          <span className="text-[11px] text-muted-foreground">Sources</span>
-          {t.citations.map((c) => (
-            <Link key={`${c.dataset}/${c.id}`} to={citationPath(c)} title={c.breadcrumb?.length ? [...c.breadcrumb, c.title].join(' › ') : undefined} className="inline-flex max-w-full items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] hover:bg-muted" data-testid="assistant-citation">
-              <FileText className="size-3 shrink-0" aria-hidden /><span className="truncate">{c.title}</span>
-            </Link>
-          ))}
-        </div>
-      )}
+      {t.citations.length > 0 && <Sources citations={t.citations} />}
       {t.error && (
         <Alert variant="destructive" className="py-2"><AlertCircle /><AlertTitle className="text-sm">{t.error.message}</AlertTitle>{t.error.hint && <AlertDescription className="text-xs">{t.error.hint}</AlertDescription>}</Alert>
       )}
-      {!t.streaming && ((t.messageId && t.content && pid) || (t.usage && t.usage.inputTokens + t.usage.outputTokens > 0)) && (
-        <div className="flex min-w-0 items-center gap-2">
-          {t.messageId && t.content && pid && <AnswerFeedback pid={pid} target={{ messageId: t.messageId }} value={rated} onChange={onRated} className="-ml-1" />}
-          {t.usage && (t.usage.inputTokens + t.usage.outputTokens > 0) && <div className="text-[10px] text-muted-foreground/80 tabular-nums">{totalsLabel(t.usage)}</div>}
-        </div>
+      {t.remember && card(null, t.remember, t.remember.status === 'pending')}
+      {!t.streaming && ((t.messageId && t.content) || used || t.runId) && (
+        <RunLine runId={t.runId ?? null} summary={t.runSummary ?? null} usage={used ? t.usage! : null} model={t.model ?? null} pid={pid}
+          leading={<>
+            {t.messageId && t.content && pid && <AnswerFeedback pid={pid} target={{ messageId: t.messageId }} value={rated} onChange={onRated} className="-ml-1" />}
+            {memory.can && t.content && !t.remember && (
+              <Tooltip><TooltipTrigger asChild>
+                <Button type="button" variant="ghost" size="icon-xs" className="size-6 text-muted-foreground" aria-label="Remember something from this chat" onClick={() => memory.start(t)} data-testid="assistant-remember-start"><Bookmark className="size-3.5" /></Button>
+              </TooltipTrigger><TooltipContent>Remember…</TooltipContent></Tooltip>
+            )}
+          </>} />
       )}
+    </div>
+  )
+}
+
+/** TES-770: the sources of an answer, numbered like the chips in its text; one the person cannot open is unavailable. */
+function Sources({ citations }: { citations: Citation[] }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 pt-0.5" aria-label="Sources" data-testid="assistant-sources">
+      <span className="text-[11px] text-muted-foreground">Sources</span>
+      {citations.map((c, i) => c.unavailable ? (
+        <span key={`gone-${i}`} className="inline-flex items-center gap-1 rounded-md border border-dashed px-1.5 py-0.5 text-[11px] text-muted-foreground" title="You cannot open this document now (no access, or it was deleted)" aria-disabled data-testid="assistant-citation-unavailable">
+          <CiteNumber n={i + 1} /><span>Unavailable</span>
+        </span>
+      ) : (
+        <Link key={`${c.dataset}/${c.id}`} to={citationPath(c)} onClick={keepChat} title={c.breadcrumb?.length ? [...c.breadcrumb, c.title].join(' › ') : c.dataset === DOCS_DATASET ? `Separe docs: ${c.path}` : undefined}
+          className="inline-flex max-w-full items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" data-testid="assistant-citation" data-kind={c.dataset === DOCS_DATASET ? 'docs' : 'document'}>
+          <CiteNumber n={i + 1} />{c.dataset === DOCS_DATASET ? <BookOpen className="size-3 shrink-0" aria-hidden /> : <FileText className="size-3 shrink-0" aria-hidden />}<span className="truncate">{c.title}</span>
+        </Link>
+      ))}
     </div>
   )
 }
@@ -512,56 +605,46 @@ function ContextMarker({ note }: { note: ContextNote }) {
 }
 
 /**
- * The steps of an answer, collapsed by default. While it streams: the tool calls as they run. Once the turn is done
- * (TES-551): the run's durable steps from GET …/ai/runs/:id (model calls and tool calls, with status, time and result
- * size), loaded when opened; the streamed list stays as the fallback when the run cannot be read.
+ * TES-770: the muted line under an answer: its run (model calls, tools, time) and what it cost, with the model, tokens and
+ * cost in a tooltip. TES-551: a click opens the run's durable steps (GET …/ai/runs/:id: model calls and tool calls, with
+ * status, time and result size), loaded when opened.
  */
-function Steps({ steps, running, runId, summary, pid }: { steps: Step[]; running: boolean; runId: string | null; summary: RunSummary | null; pid: string }) {
+function RunLine({ runId, summary, usage, model, pid, leading }: { runId: string | null; summary: RunSummary | null; usage: Totals | null; model: string | null; pid: string; leading?: React.ReactNode }) {
   const [open, setOpen] = useState(false)
   const run = useQuery({ queryKey: instructionKeys.run(pid, runId ?? ''), queryFn: () => runsApi(pid).get(runId!), enabled: open && !!runId && !!pid, retry: false, staleTime: 60_000 })
   const durable = run.data?.steps ?? null
-  // The summary comes with the answer (the done event, or the stored message), so the line reads the same collapsed.
-  const errors = durable ? durable.filter((s) => s.status === 'error').length : summary ? summary.failed : steps.filter((s) => s.status === 'error').length
-  const last = steps[steps.length - 1]
+  const errors = durable ? durable.filter((s) => s.status === 'error').length : summary?.failed ?? 0
   const models = durable ? durable.filter((s) => s.kind === 'model').length : summary?.modelCalls ?? 0
-  const tools = durable ? durable.filter((s) => s.kind === 'tool').length : summary ? summary.toolCalls : steps.length
+  const tools = durable ? durable.filter((s) => s.kind === 'tool').length : summary?.toolCalls ?? 0
   const ms = run.data?.run.startedAt && run.data.run.finishedAt ? Date.parse(run.data.run.finishedAt) - Date.parse(run.data.run.startedAt) : summary?.ms ?? null
-  const label = running ? `${stepLabel(last)}…`
-    : durable || summary ? [`${models} model call${models === 1 ? '' : 's'}`, `${tools} tool${tools === 1 ? '' : 's'}`, ms !== null ? duration(ms) : null].filter(Boolean).join(' · ')
-    : tools ? `${tools} step${tools === 1 ? '' : 's'}` : 'Steps'
+  const runText = durable || summary ? [`${models} model call${models === 1 ? '' : 's'}`, `${tools} tool${tools === 1 ? '' : 's'}`, ms !== null ? duration(ms) : null].filter(Boolean).join(' · ') : null
+  const label = [runText, errors ? `${errors} failed` : null, usage ? totalsLabel(usage) : null].filter(Boolean).join(' · ')
+  const canOpen = !!runId && !!pid
+  const detail = usage ? [model, `${fmtTokens(usage.inputTokens)} in · ${fmtTokens(usage.outputTokens)} out`, usage.cachedTokens ? `${fmtTokens(usage.cachedTokens)} cached` : null, fmtUsd(usage.costUsd)].filter(Boolean).join(' · ') : model
+  const cls = 'flex min-w-0 items-center gap-1 rounded-md px-1 py-0.5 text-left text-[10.5px] text-muted-foreground/90 tabular-nums'
   return (
-    <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger asChild>
-        <button type="button" className="flex w-full min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-xs text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" data-testid="assistant-steps" aria-label={`${open ? 'Hide' : 'Show'} the steps: ${label}`}>
-          <ChevronRight className={cn('size-3.5 shrink-0 transition-transform motion-reduce:transition-none', open && 'rotate-90')} aria-hidden />
-          {running ? <Loader2 className="size-3.5 shrink-0 animate-spin" /> : <Wrench className="size-3.5 shrink-0" aria-hidden />}
-          <span className="truncate">{label}{errors ? ` · ${errors} failed` : ''}</span>
-          {open && run.isFetching && <Loader2 className="ml-auto size-3 shrink-0 animate-spin" aria-label="Loading the run" />}
-        </button>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        {durable ? (
-          <ol className="mt-1 ml-2.5 space-y-1 border-l pl-3" aria-label="Run steps" data-testid="assistant-run" data-run={runId ?? undefined} data-status={run.data!.run.status}>
-            {durable.map((s) => <RunStepRow key={s.seq} s={s} />)}
-            {run.data!.run.error && <li className="text-xs text-destructive">{run.data!.run.error.message}</li>}
-          </ol>
-        ) : (
-          <ol className="mt-1 ml-2.5 space-y-1 border-l pl-3">
-            {steps.map((s) => (
-              <li key={s.id} className="min-w-0 text-xs" data-testid="assistant-step" data-kind="tool">
-                <div className="flex items-center gap-1.5">
-                  <StepIcon status={s.status} />
-                  <span className="font-medium">{stepLabel(s)}</span>
-                  {s.summary && <span className="truncate text-muted-foreground">· {s.summary}</span>}
-                </div>
-                {s.args && <code className="mt-0.5 block truncate font-mono text-[10px] text-muted-foreground" title={s.args}>{s.args}</code>}
-              </li>
-            ))}
-            {run.error && <li className="text-[11px] text-muted-foreground">The run’s details could not be loaded.</li>}
-          </ol>
+    <div className="min-w-0">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
+        {leading}
+        {label && (
+          <Tooltip><TooltipTrigger asChild>
+            {canOpen
+              ? <button type="button" className={cn(cls, 'hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none')} onClick={() => setOpen(!open)} aria-expanded={open} data-testid="assistant-steps" aria-label={`${open ? 'Hide' : 'Show'} the run: ${label}`}>
+                  <ChevronRight className={cn('size-3 shrink-0 transition-transform motion-reduce:transition-none', open && 'rotate-90')} aria-hidden /><span className="truncate">{label}</span>
+                  {open && run.isFetching && <Loader2 className="size-3 shrink-0 animate-spin" aria-label="Loading the run" />}
+                </button>
+              : <span className={cls} tabIndex={0} data-testid="assistant-steps"><span className="truncate">{label}</span></span>}
+          </TooltipTrigger>{detail && <TooltipContent data-testid="assistant-usage-detail">{detail}</TooltipContent>}</Tooltip>
         )}
-      </CollapsibleContent>
-    </Collapsible>
+      </div>
+      {open && durable && (
+        <ol className="mt-1 ml-2.5 space-y-1 border-l pl-3" aria-label="Run steps" data-testid="assistant-run" data-run={runId ?? undefined} data-status={run.data!.run.status}>
+          {durable.map((s) => <RunStepRow key={s.seq} s={s} />)}
+          {run.data!.run.error && <li className="text-xs text-destructive">{run.data!.run.error.message}</li>}
+        </ol>
+      )}
+      {open && run.error && <p className="mt-1 ml-2.5 text-[11px] text-muted-foreground">The run’s details could not be loaded.</p>}
+    </div>
   )
 }
 
@@ -572,12 +655,10 @@ function StepIcon({ status }: { status: string }) {
   return <AlertCircle className="size-3 shrink-0 text-destructive" aria-label="Failed" />
 }
 
-const duration = (ms: number) => (ms < 1000 ? `${Math.max(0, ms)} ms` : `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`)
-
 function RunStepRow({ s }: { s: AiRunStep }) {
   const ms = s.finishedAt ? Date.parse(s.finishedAt) - Date.parse(s.startedAt) : null
   const name = s.kind === 'model' ? 'Model call' : s.kind === 'compaction' ? (s.name === 'clear_tool_results' ? 'Cleared old tool results' : 'Summarized earlier messages')
-    : s.kind === 'note' && s.name === 'tainted' ? 'Read untrusted input' : TOOL_LABEL[s.name] ?? s.name
+    : s.kind === 'note' && s.name === 'tainted' ? 'Read untrusted input' : stepLabel({ tool: s.name })
   return (
     <li className="min-w-0 text-xs" data-testid="assistant-step" data-kind={s.kind} data-status={s.status}>
       <div className="flex min-w-0 items-center gap-1.5">
@@ -593,14 +674,33 @@ function RunStepRow({ s }: { s: AiRunStep }) {
   )
 }
 
+/** TES-770: the search of the conversation list: words in a title or a message, your own conversations here. */
+function useDebounced(value: string, ms = 250) {
+  const [v, setV] = useState(value)
+  useEffect(() => { const t = setTimeout(() => setV(value), ms); return () => clearTimeout(t) }, [value, ms])
+  return v
+}
+
 function ConversationList({ scope, current, onPick, onNew }: { scope: AssistantScope; current: string | null; onPick: (id: string) => void; onNew: () => void }) {
   const sid = scopeId(scope)
   const qc = useQueryClient()
   const aapi = assistantApi(scope)
-  const list = useQuery({ queryKey: assistantKeys.list(sid), queryFn: () => aapi.conversations(), staleTime: 15_000 })
+  const [q, setQ] = useState('')
+  const term = useDebounced(q.trim())
+  const search = useRef<HTMLInputElement>(null)
+  const list = useQuery({ queryKey: [...assistantKeys.list(sid), term], queryFn: () => aapi.conversations(term), staleTime: 15_000, placeholderData: (prev) => prev })
   const [editing, setEditing] = useState<{ id: string; title: string } | null>(null)
+  // `/` or ⌘F / Ctrl+F focuses the search while the list is open.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))
+      if ((e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f')) { e.preventDefault(); search.current?.focus(); search.current?.select() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const remove = async (c: Conversation) => {
-    if (!(await confirmDialog({ title: 'Delete this conversation?', description: `“${c.title}” and its messages are deleted. Changes you applied stay in the drafts.`, confirmLabel: 'Delete', destructive: true }))) return
+    if (!(await confirmDialog({ title: 'Delete this conversation?', description: `“${c.title}” and its messages are deleted, with the files sent in it. Changes you applied stay in the drafts.`, confirmLabel: 'Delete', destructive: true }))) return
     try {
       await aapi.remove(c.id)
       if (c.id === current) onNew()
@@ -613,42 +713,62 @@ function ConversationList({ scope, current, onPick, onNew }: { scope: AssistantS
     catch (e) { toastError(e) }
     setEditing(null)
   }
-  if (list.isLoading) return <div className="space-y-2 p-3" aria-label="Loading conversations">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
-  if (list.error) return <div className="p-3"><Alert variant="destructive"><AlertCircle /><AlertTitle>Could not load conversations</AlertTitle><AlertDescription>{describeError(list.error).title}</AlertDescription></Alert></div>
   const rows = list.data?.conversations ?? []
-  if (!rows.length) return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center" data-testid="assistant-list-empty">
-      <History className="size-5 text-muted-foreground" />
-      <p className="text-sm font-medium">No conversations yet</p>
-      <p className="text-xs text-muted-foreground">Your conversations are private to you and kept while you use them.</p>
-      <Button size="sm" variant="outline" onClick={onNew}><MessageSquarePlus />New conversation</Button>
-    </div>
-  )
+  const searching = !!term
   return (
-    <ul className="min-h-0 flex-1 divide-y overflow-y-auto" data-testid="assistant-conversations">
-      {rows.map((c) => (
-        <li key={c.id} className={cn('group flex items-center gap-1 px-2 py-1.5', c.id === current && 'bg-muted/60')}>
-          {editing?.id === c.id ? (
-            <form className="flex flex-1 items-center gap-1" onSubmit={(e) => { e.preventDefault(); void rename() }}>
-              <Input autoFocus value={editing.title} maxLength={200} aria-label="Conversation title" className="h-8 text-sm" onChange={(e) => setEditing({ id: c.id, title: e.target.value })} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEditing(null) } }} />
-              <Button type="submit" size="icon-sm" variant="ghost" aria-label="Save title"><Check /></Button>
-            </form>
-          ) : (
-            <>
-              <button type="button" onClick={() => onPick(c.id)} className="min-w-0 flex-1 rounded-md px-1.5 py-1 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" aria-current={c.id === current || undefined}>
-                <span className="block truncate text-sm">{c.title}</span>
-                <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                  <span>{new Date(c.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>
-                  {scope.kind === 'project' && c.dataset !== scope.ds && <Badge variant="outline" className="h-4 px-1 text-[10px]">{c.dataset}</Badge>}
-                  <span className="ml-auto tabular-nums">{totalsLabel(c)}</span>
-                </span>
-              </button>
-              <Button size="icon-sm" variant="ghost" aria-label={`Rename “${c.title}”`} className="opacity-60 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => setEditing({ id: c.id, title: c.title })}><Pencil /></Button>
-              <Button size="icon-sm" variant="ghost" aria-label={`Delete “${c.title}”`} className="opacity-60 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => void remove(c)}><Trash2 /></Button>
-            </>
-          )}
-        </li>
-      ))}
-    </ul>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="shrink-0 border-b p-2">
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input ref={search} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search conversations" aria-label="Search your conversations" maxLength={200} className="h-8 pr-14 pl-8 text-sm" data-testid="assistant-search"
+            onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.stopPropagation(); setQ('') } }} />
+          {list.isFetching && searching ? <Loader2 className="absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" aria-label="Searching" />
+            : !q && <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border bg-muted px-1 font-mono text-[10px] text-muted-foreground" aria-hidden>/</kbd>}
+        </div>
+      </div>
+      {list.isLoading ? <div className="space-y-2 p-3" aria-label="Loading conversations">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+        : list.error ? <div className="p-3"><Alert variant="destructive"><AlertCircle /><AlertTitle>Could not load conversations</AlertTitle><AlertDescription>{describeError(list.error).title}</AlertDescription></Alert></div>
+        : !rows.length && searching ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center" data-testid="assistant-search-empty">
+            <SearchX className="size-5 text-muted-foreground" aria-hidden />
+            <p className="text-sm font-medium">No conversation matches “{term}”</p>
+            <p className="text-xs text-muted-foreground">The search looks at the titles and messages of your own conversations here.</p>
+            <Button size="sm" variant="outline" onClick={() => { setQ(''); search.current?.focus() }}>Clear the search</Button>
+          </div>
+        ) : !rows.length ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center" data-testid="assistant-list-empty">
+            <History className="size-5 text-muted-foreground" />
+            <p className="text-sm font-medium">No conversations yet</p>
+            <p className="text-xs text-muted-foreground">Your conversations are private to you and kept while you use them.</p>
+            <Button size="sm" variant="outline" onClick={onNew}><MessageSquarePlus />New conversation</Button>
+          </div>
+        ) : (
+          <ul className="min-h-0 flex-1 divide-y overflow-y-auto" data-testid="assistant-conversations" aria-busy={list.isFetching}>
+            {rows.map((c) => (
+              <li key={c.id} className={cn('group flex items-center gap-1 px-2 py-1.5', c.id === current && 'bg-muted/60')}>
+                {editing?.id === c.id ? (
+                  <form className="flex flex-1 items-center gap-1" onSubmit={(e) => { e.preventDefault(); void rename() }}>
+                    <Input autoFocus value={editing.title} maxLength={200} aria-label="Conversation title" className="h-8 text-sm" onChange={(e) => setEditing({ id: c.id, title: e.target.value })} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEditing(null) } }} />
+                    <Button type="submit" size="icon-sm" variant="ghost" aria-label="Save title"><Check /></Button>
+                  </form>
+                ) : (
+                  <>
+                    <button type="button" onClick={() => onPick(c.id)} className="min-w-0 flex-1 rounded-md px-1.5 py-1 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" aria-current={c.id === current || undefined} data-testid="assistant-conversation">
+                      <span className="block truncate text-sm">{c.title}</span>
+                      <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                        <span>{new Date(c.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                        {scope.kind === 'project' && c.dataset !== scope.ds && <Badge variant="outline" className="h-4 px-1 text-[10px]">{c.dataset}</Badge>}
+                        <span className="ml-auto tabular-nums">{totalsLabel(c)}</span>
+                      </span>
+                    </button>
+                    <Button size="icon-sm" variant="ghost" aria-label={`Rename “${c.title}”`} className="opacity-60 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => setEditing({ id: c.id, title: c.title })}><Pencil /></Button>
+                    <Button size="icon-sm" variant="ghost" aria-label={`Delete “${c.title}”`} className="opacity-60 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => void remove(c)}><Trash2 /></Button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+    </div>
   )
 }
