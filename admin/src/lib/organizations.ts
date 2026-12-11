@@ -60,7 +60,7 @@ export interface TransferResult {
 
 /** TES-416: a project as the organization home's overview names it. */
 export interface OrgProjectRef { id: string; name: string; dataset: string }
-export interface OrgProjectStatus { done: number; total: number; next: { id: string; title: string; description: string; href: string } | null; health?: { status: 'ok' | 'warning' | 'error'; issues: { id: string; level: 'warning' | 'error'; title: string; detail: string; href: string }[] } }
+export interface OrgProjectStatus { done: number; total: number; next: { id: string; title: string; description: string; href: string } | null; health?: { status: 'ok' | 'warning' | 'error' | 'setup'; issues: { id: string; level: 'warning' | 'error'; title: string; detail: string; href: string }[] } }
 /** TES-416: `GET /v1/organizations/:oid/overview`, the organization home in one read. Every part follows the caller's access. */
 export interface OrgOverview {
   organization: { id: string; name: string; slug: string; createdAt: string; suspended: boolean; suspendedAt: string | null }
@@ -69,7 +69,7 @@ export interface OrgOverview {
   projects: {
     total: number; active: number; archived: number
     /** `unknown`: projects whose health only their admins see. */
-    health: { healthy: number; warning: number; error: number; unknown: number }
+    health: { healthy: number; warning: number; error: number; setup: number; unknown: number }
     setup: { complete: number; done: number; total: number }
     items: (OrgProjectRef & { status?: OrgProjectStatus })[]
     /** More active projects than the overview computes (100). */
@@ -80,7 +80,8 @@ export interface OrgOverview {
   quotas: OrgQuotas
   usage: OrgUsageValues
   activity: { scope: 'organization' | 'projects' | 'none'; events: (ActivityEvent & { project: OrgProjectRef | null })[] }
-  tasks: { open: number; byProject: { project: OrgProjectRef; open: number }[]; items: { id: string; kind: string; title: string; summary: string; createdAt: string; project: OrgProjectRef; document?: { id: string; type: string; dataset: string; title: string } }[] }
+  tasks: { open: number; byProject: { project: OrgProjectRef; open: number }[]; /** TES-791: one row per document; `count` tasks of `kinds` (several about one document share a row). */
+    items: { id: string; kind: string; kinds?: string[]; count?: number; title: string; summary: string; createdAt: string; project: OrgProjectRef; document?: { id: string; type: string; dataset: string; title: string } }[] }
   submissions: { unread: number; byProject: { project: OrgProjectRef; unread: number }[] }
 }
 

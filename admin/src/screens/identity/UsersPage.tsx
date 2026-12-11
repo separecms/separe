@@ -30,7 +30,7 @@ import { DataTable, useTableState, type Column } from '@/components/app/data-tab
 import { confirmDialog } from '@/components/app/confirm'
 import { InvitationStatusBadge } from '@/components/identity/badges'
 import { ResetLinkDialog, RoleItems, UserDetailPage, UserStatus, useUserActions } from './UserDetailPage'
-import { IdsFilter, OrganizationsCell, readIds, writeIds } from './UserFilters'
+import { IdsFilter, OrganizationsCell, RoleCell, readIds, writeIds } from './UserFilters'
 import { useOrganizations } from '@/lib/organizations'
 import { toastError } from '@/lib/toast'
 import { useAdminRoleStepUp, useStepUpRetry } from '@/components/identity/StepUp' // TES-596
@@ -87,9 +87,11 @@ function UsersList() {
     { id: 'name', header: 'User', sortable: true, firstOrder: 'asc', primary: true, cell: (u) => (
       <div className="flex items-center gap-3"><UserAvatar name={u.name} email={u.email} className="size-8" fallbackClassName="text-xs" />
         <div className="min-w-0"><div className="flex items-center gap-1.5 truncate font-medium">{u.name || '—'}{u.id === me?.user.id && <span className="text-xs font-normal text-muted-foreground">(you)</span>}
-          {u.isInstanceAdmin && <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">admin</Badge>}{u.twoFactor && <ShieldCheck className="size-3.5 text-emerald-600" aria-label="2FA on" />}</div>
+{u.twoFactor && <ShieldCheck className="size-3.5 text-emerald-600" aria-label="2FA on" />}</div>
           <div className="truncate text-xs text-muted-foreground">{u.email}</div></div></div>) },
     { id: 'status', header: 'Status', sortable: true, firstOrder: 'asc', showFrom: 'sm', cell: (u) => <UserStatus status={u.status} /> },
+    // TES-791: the highest role at a glance; its tooltip lists every role.
+    { id: 'role', header: 'Role', showFrom: 'md', title: 'The highest role the person holds', cell: (u) => <RoleCell user={u} /> },
     { id: 'projects', header: 'Projects', sortable: true, align: 'right', showFrom: 'md', className: 'text-muted-foreground tabular-nums', cell: (u) => u.projectCount },
     // TES-505: narrow tables drop Last sign-in first, then Organizations, then Projects (no horizontal scrolling).
     ...(orgs.supported ? [{ id: 'organizations', header: 'Organizations', sortable: true, align: 'right', showFrom: 'lg', title: 'Organizations the person belongs to', cell: (u) => <OrganizationsCell user={u} /> } satisfies Column<UserRow>] : []),

@@ -161,6 +161,9 @@ test('an organization call waits in the organization; its administrators (and in
   const one = await call('GET', `/v1/organizations/${acme}/approvals/${orgHeld}`, olga)
   assert.equal(one.status, 200, one.text)
   assert.equal(one.json.approval.organization.name, 'Acme')
+  // TES-791: the preview names the organization; the raw arguments keep its id.
+  assert.deepEqual(one.json.approval.preview.facts, [{ name: 'name', label: 'Name', value: 'Acme site' }, { name: 'organizationId', label: 'Organization', value: 'Acme' }])
+  assert.equal(one.json.approval.args.organizationId, acme)
   const ok = await call('POST', `/v1/organizations/${acme}/approvals/${orgHeld}/decide`, olga, { decision: 'approve' })
   assert.equal(ok.status, 200, ok.text)
   assert.equal(ok.json.approval.status, 'approved', JSON.stringify(ok.json.approval.result))

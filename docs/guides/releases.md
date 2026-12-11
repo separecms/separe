@@ -83,14 +83,14 @@ What each screen does:
 A release can carry a short summary: what it adds, changes and removes. Reviewers read it on the release's page, and agents read it with `get_release`.
 
 1. Open the release.
-2. Under **Summary**, choose **Write summary**. The project's AI model drafts it from the release's versions: the documents it adds, changes and takes offline, with the notable field changes.
+2. Under **Summary**, choose **Draft with AI**. The project's AI model drafts it from the release's versions: the documents it adds, changes and takes offline, with the notable field changes.
 3. Edit the text, then choose **Save summary**.
 
-Or choose **Write it yourself** to type it without AI. **Edit** changes a saved summary, **Write again with AI** drafts a new one, and **Remove** deletes it.
+Or choose **Write summary** to type it without AI. **Edit** changes a saved summary, **Draft again with AI** drafts a new one, and **Remove** deletes it.
 
 - The draft reads the versions with your access. Versions you cannot read are counted, never named, and the text ends with a sentence that says how many.
 - Nothing is stored until you save. Saving needs `content:write`, and works on active and scheduled releases. Published and archived releases show their summary read-only.
-- **Write summary** needs AI in the project: the `ai` module, a model, AI use for your role, and the actions agent on ([Governance](ai.md)). Each draft is one model call on the project's budget.
+- **Draft with AI** needs AI in the project: the `ai` module, a model, AI use for your role, and the actions agent on ([Governance](ai.md)). Each draft is one model call on the project's budget.
 - The summary is at most 8,000 characters (`422 summary_too_long`). A release without documents has nothing to summarize (`422 release_empty`).
 
 Over HTTP, draft it:

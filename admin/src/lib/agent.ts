@@ -2,6 +2,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { tasksApi } from './tasks' // 0.17 (WS-C)
 import { api, type ProjectApi } from './api'
+import { sentenceCase } from './labels'
 import type { CredentialOrigin, Token, TypeScope, ValidationIssue } from './types'
 import type { ClientDetails } from '@/components/client-details/ClientSummary' // TES-700
 
@@ -51,7 +52,9 @@ export interface AgentActionRequest {
   dryRun?: boolean
 }
 export interface ReviewItem {
-  id: string; type: string; typeTitle: string; title: string; status: 'draft' | 'changed'; changedFields: string[]; errors: number; warnings: number
+  id: string; type: string; typeTitle: string; title: string; status: 'draft' | 'changed'; changedFields: string[]
+  /** TES-791: the changed fields by their schema titles, in the order of changedFields. */
+  changedFieldTitles?: string[]; errors: number; warnings: number
   agent: AgentTag; proposedBy: string; edits: number; humanEdited: boolean; createdAt: string; updatedAt: string; rev: string
 }
 export interface OAuthGrant {
@@ -59,7 +62,9 @@ export interface OAuthGrant {
   user: { id: string; email: string; name: string }; permissions: string[]; datasets: string[] | null; rateLimit: number | null; types: TypeScope
   createdAt: string; lastUsedAt: string | null
 }
-export interface GovernedToken extends Token { rateLimit: number | null; effectiveRateLimit: number | null; oauth: { grantId: string; client: string; user: string } | null; agentPolicy?: AgentPolicy | null }
+export interface GovernedToken extends Token { rateLimit: number | null; effectiveRateLimit: number | null; oauth: { grantId: string; client: string; user: string } | null; agentPolicy?: AgentPolicy | null
+  /** The server's words for the policy (describePolicy). */
+  policySummary?: string }
 
 // ---------------------------------------------------------------- WS-O: agent policies, personal tokens, approvals
 /** Mirrors src/mcp/policy.ts (0.17): the tools that wait for a person. Entries: tool names, group names or "writes". */
@@ -179,10 +184,38 @@ export const agentAccessApi = {
   groups: () => api<{ groups: ToolGroup[]; toolsets: Toolset[]; presets: Record<string, PolicyPreset> }>('/v1/agent/tool-groups'),
 }
 
-/** Human-readable policy summary (same wording as the server's describePolicy). */
-export function describePolicy(p?: AgentPolicy | null): string {
+/** TES-791: the same words as POLICY_WORDS in src/mcp/policy.ts; other groups use their title. */
+const POLICY_WORDS: Record<string, { noun: string; act: string }> = {
+  admin: { noun: 'project administration', act: 'project administration' },
+  'admin.members': { noun: 'members', act: 'managing members' },
+  'admin.tokens': { noun: 'tokens', act: 'managing tokens' },
+  instance: { noun: 'the server', act: 'server administration' },
+  organizations: { noun: 'organizations', act: 'organization administration' },
+  'content.write': { noun: 'drafts', act: 'writing drafts' },
+  'content.publish': { noun: 'published content', act: 'publishing' },
+  schema: { noun: 'the content model', act: 'changing the content model' },
+  'ops.copy': { noun: 'copies to another server', act: 'copying to another server' },
+  'ops.backups': { noun: 'backups', act: 'backups and restores' },
+}
+const listText = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+
+/**
+ * Human-readable policy summary, the same wording as the server's describePolicy (src/mcp/policy.ts): plain words,
+ * never group keys. `groups` (GET /v1/agent/tool-groups) gives the titles of the groups without words of their own.
+ */
+export function describePolicy(p?: AgentPolicy | null, groups?: { name: string; title: string }[]): string {
   if (!p?.requireApproval?.length) return 'Runs every tool its role allows'
-  return `Asks a person before ${p.requireApproval.map((e) => (e === 'writes' ? 'every change' : e === '*' ? 'every tool' : e)).join(', ')}`
+  const words = (g: string) => POLICY_WORDS[g] ?? (() => { const t = groups?.find((x) => x.name === g)?.title ?? sentenceCase(g.replace(/\./g, ' ')); const n = t.charAt(0).toLowerCase() + t.slice(1); return { noun: n, act: `using ${n}` } })()
+  const parts: string[] = []
+  const changes: string[] = []
+  for (const e of p.requireApproval) {
+    if (e === 'writes') parts.push('every change')
+    else if (e === '*') parts.push('every tool')
+    else if (e.startsWith('writes:')) changes.push(words(e.slice('writes:'.length)).noun)
+    else parts.push(words(e).act)
+  }
+  if (changes.length) parts.push(`changes to ${listText([...new Set(changes)])}`)
+  return `Asks a person before ${listText([...new Set(parts)])}`
 }
 export interface ConsentInfo {
   client: { id: string; name: string; clientUri: string | null; logoUri: string | null; source: 'dcr' | 'metadata'; verifiedHost: string | null; redirectHost: string; redirectUri: string; registeredAt: string }

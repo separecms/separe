@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Projects
@@ -123,7 +123,7 @@ Instance admins create more organizations with `POST /v1/organizations` or the M
 After sign-in, the Studio opens the project you last worked in (or the only one) on Content. **Projects** in the top bar (`/admin/projects`) opens the current organization's home. It lists your projects one per row:
 
 - **Project**: the full name and the project ID.
-- **Health** (project admins): *Healthy*, *Check* (a warning) or *Needs attention* (a failure). Hover or focus it for the problems. Problems are emails that failed in the last 24 hours (or a failing email provider), webhooks that keep failing, and a backup schedule whose last run failed.
+- **Health** (project admins): *Healthy*, *Check* (a warning), *Needs attention* (a failure) or *Not set up* (nothing fails, but the project has no content model or nothing published yet). Hover or focus it for the problems or the next setup step. Problems are emails that failed in the last 24 hours (or a failing email provider), webhooks that keep failing, and a backup schedule whose last run failed.
 - **Your role** in the project.
 - **Members** (project admins): how many people are members of the project.
 - **Languages** and **Created**.

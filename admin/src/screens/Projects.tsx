@@ -26,7 +26,7 @@ import { TimeAgo } from '@/components/app/TimeAgo'
 import { orgHomePath, useCurrentOrg } from '@/lib/organizations' // 0.18 (WS-O2); TES-416
 
 interface HealthIssue { id: string; level: 'warning' | 'error'; title: string; detail: string; href: string }
-export interface ProjectStatus { done: number; total: number; members?: number; next: { id: string; title: string; description: string; href: string } | null; health?: { status: 'ok' | 'warning' | 'error'; issues: HealthIssue[] } }
+export interface ProjectStatus { done: number; total: number; members?: number; next: { id: string; title: string; description: string; href: string } | null; health?: { status: 'ok' | 'warning' | 'error' | 'setup'; issues: HealthIssue[] } }
 export type ProjectWithStatus = Project & { status?: ProjectStatus }
 
 export function ProjectsPage() {
@@ -151,10 +151,10 @@ export function ProjectRow({ p, setup }: { p: ProjectWithStatus; setup?: boolean
               {p.archivedAt && <Badge variant="outline" className="gap-1" title={`Archived ${ago(p.archivedAt)}`}><Archive className="size-3" />Archived</Badge>}
             </div>
           </div>
-          <span className="lg:hidden"><HealthBadge health={st?.health} archived={!!p.archivedAt} /></span>
+          <span className="lg:hidden"><HealthBadge status={st} archived={!!p.archivedAt} /></span>
         </div>
         {setup && <div className="hidden min-w-0 lg:block"><SetupProgress p={p} /></div>}
-        <div className="hidden lg:flex"><HealthBadge health={st?.health} archived={!!p.archivedAt} /></div>
+        <div className="hidden lg:flex"><HealthBadge status={st} archived={!!p.archivedAt} /></div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground lg:contents">
           {setup && st && !p.archivedAt && <span className="lg:hidden"><SetupProgress p={p} /></span>}
           <span>{p.customRole?.name ?? p.role ? <Badge variant="secondary" className="capitalize">{p.customRole?.name ?? p.role}</Badge> : "—"}</span>
@@ -193,14 +193,22 @@ function SetupProgress({ p }: { p: ProjectWithStatus }) {
   )
 }
 
-function HealthBadge({ health, archived }: { health?: ProjectStatus['health']; archived: boolean }) {
-  if (!health || archived) return null
-  const label = health.status === 'ok' ? 'Healthy' : health.status === 'error' ? 'Needs attention' : 'Check'
+/**
+ * The project's health. TES-791: `setup` (nothing fails, but no content model or nothing published yet) is a neutral
+ * "Not set up", never the green "Healthy" of a project in use.
+ */
+function HealthBadge({ status, archived }: { status?: ProjectStatus; archived: boolean }) {
+  const health = status?.health
+  if (!status || !health || archived) return null
+  const label = health.status === 'ok' ? 'Healthy' : health.status === 'error' ? 'Needs attention' : health.status === 'setup' ? 'Not set up' : 'Check'
+  const tip = health.status === 'ok' ? 'Email, webhooks and backups have no failures'
+    : health.status === 'setup' ? `Not in use yet: ${status.done} of ${status.total} setup steps done${status.next ? `. Next: ${status.next.title}` : ''}. Email, webhooks and backups have no failures.`
+    : health.issues.map((i) => i.title).join(' · ')
   return (
     <Tooltip><TooltipTrigger asChild>
-      <span tabIndex={0} className="relative z-10 flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/50" data-testid="project-health">
-        <span className={cn('size-1.5 rounded-full', health.status === 'ok' ? 'bg-emerald-500' : health.status === 'error' ? 'bg-destructive' : 'bg-amber-500')} aria-hidden />{label}
+      <span tabIndex={0} aria-label={`${label}. ${tip}`} className={cn('relative z-10 flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/50', health.status === 'setup' && 'text-muted-foreground')} data-testid="project-health" data-status={health.status}>
+        <span className={cn('size-1.5 rounded-full', health.status === 'ok' ? 'bg-emerald-500' : health.status === 'error' ? 'bg-destructive' : health.status === 'setup' ? 'bg-muted-foreground/50' : 'bg-amber-500')} aria-hidden />{label}
       </span>
-    </TooltipTrigger><TooltipContent>{health.status === 'ok' ? 'Email, webhooks and backups have no failures' : health.issues.map((i) => i.title).join(' · ')}</TooltipContent></Tooltip>
+    </TooltipTrigger><TooltipContent className="max-w-72">{tip}</TooltipContent></Tooltip>
   )
 }

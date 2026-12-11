@@ -45,13 +45,21 @@ export interface OnboardingStatus {
 }
 
 export interface HealthIssue { id: 'email' | 'webhooks' | 'backups' | 'archived'; level: 'warning' | 'error'; title: string; detail: string; href: string }
-export interface ProjectHealth { status: 'ok' | 'warning' | 'error'; issues: HealthIssue[] }
+/**
+ * `setup` (TES-791): nothing fails, but the project is not in use yet: it has no content model or nothing published
+ * (ESSENTIAL_SETUP). Failures and warnings come first: a project that is not set up can still have failing email.
+ */
+export interface ProjectHealth { status: 'ok' | 'warning' | 'error' | 'setup'; issues: HealthIssue[] }
+
+/** TES-791: the checklist steps without which a project is not in use: a project at 1 of 7 steps is not "Healthy". */
+export const ESSENTIAL_SETUP: ChecklistItem['id'][] = ['content_model', 'first_publish']
 
 /**
  * 0.12 WS-B: what needs attention in a project, from data that is cheap to read: failing email delivery, webhooks that
  * keep failing, a backup schedule whose last run failed, and the archived state. Shown on the Projects home.
+ * `setUp` false (TES-791): the essential setup steps are not done, so a project without problems is `setup`, not `ok`.
  */
-export function projectHealth(app: App, projectId: string, email?: EmailDeliveryStatus | null): ProjectHealth {
+export function projectHealth(app: App, projectId: string, email?: EmailDeliveryStatus | null, setUp = true): ProjectHealth {
   const issues: HealthIssue[] = []
   const project = app.project(projectId)
   if (project.archivedAt) issues.push({ id: 'archived', level: 'warning', title: 'Archived', detail: 'The project is read-only until it is unarchived', href: 'settings' })
@@ -63,7 +71,7 @@ export function projectHealth(app: App, projectId: string, email?: EmailDelivery
     const failed = app.admin.db.prepare("SELECT name, last_error FROM backup_schedules WHERE project_id = ? AND enabled = 1 AND last_status = 'error'").all(projectId) as { name: string; last_error: string | null }[]
     if (failed.length) issues.push({ id: 'backups', level: 'error', title: 'Backups are failing', detail: `"${failed[0].name}": ${failed[0].last_error ?? 'the last run failed'}`, href: 'settings/data/backups' })
   } catch { /* no backup tables */ }
-  return { status: issues.some((i) => i.level === 'error') ? 'error' : issues.some((i) => i.id !== 'archived') ? 'warning' : 'ok', issues }
+  return { status: issues.some((i) => i.level === 'error') ? 'error' : issues.some((i) => i.id !== 'archived') ? 'warning' : setUp || project.archivedAt ? 'ok' : 'setup', issues }
 }
 
 const metaKey = (projectId: string, userId: string) => `onboarding:${projectId}:${userId}`
@@ -158,5 +166,5 @@ export function onboardingStatus(app: App, projectId: string, userId: string | n
   const admin = !access || can(access, 'admin')
   const open = items.find((i) => !i.done && (admin || !i.adminOnly))
   const next = open ? { id: open.id, title: open.title, description: open.description, href: open.href, docs: open.docs, adminOnly: open.adminOnly, tools: open.tools } : null
-  return { projectId, items, done, total: items.length, complete: done === items.length, dismissed: !!at, dismissedAt: at, next, ...(admin ? { health: projectHealth(app, projectId, email) } : {}) }
+  return { projectId, items, done, total: items.length, complete: done === items.length, dismissed: !!at, dismissedAt: at, next, ...(admin ? { health: projectHealth(app, projectId, email, ESSENTIAL_SETUP.every((id) => items.find((i) => i.id === id)?.done)) } : {}) }
 }

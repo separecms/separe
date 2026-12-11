@@ -45,7 +45,7 @@ import { fileMoveReport, fileMoveCheck } from '../media/follow-jobs.ts' // TES-5
 import { search } from '../search/service.ts' // TES-432
 import { readDatasetSizes, estimateHeap, heapAdvice, heapLimitFromNodeOptions, type LimitSource } from './heap-estimate.ts' // TES-570
 
-import { AREA_TITLES, CHECKS, DOCTOR_AREAS, describeCheck, isCheckId, type CheckResult, type CheckStatus, type DoctorArea } from './doctor-checks.ts'
+import { AREA_TITLES, CHECKS, DOCTOR_AREAS, backupsScreenLabel, describeCheck, isCheckId, type CheckResult, type CheckStatus, type DoctorArea } from './doctor-checks.ts'
 // The shape of a check and the list of checks live in ./doctor-checks.ts (shared with the HTTP answer, MCP and the Studio).
 export { DOCTOR_CHECKS, DOCTOR_AREAS, type CheckResult, type CheckStatus, type DoctorArea } from './doctor-checks.ts'
 
@@ -830,8 +830,10 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
           const covered = new Set(schedules.filter((s) => Number(s.enabled) === 1 || s.enabled === true).map((s) => String(s.project_id)))
           const missing = projects.filter((p) => !covered.has(String(p.id)))
           const failing = schedules.filter((s) => s.last_status && !['ok', 'success', 'succeeded', 'running'].includes(String(s.last_status)))
-          if (failing.length) add('backups', 'warn', `${count(failing.length, 'snapshot schedule')} failed on the last run: ${String(failing[0].last_error ?? failing[0].last_status).slice(0, 120)}`, { hint: 'Open Settings › Data › Backups of the project, or `separe backup schedule list --project <id>`', details: { projects: [...new Set(failing.map((s) => String(s.project_id)))] } })
-          else if (missing.length) add('backups', 'warn', `No snapshot schedule for ${missing.map((p) => `"${p.name}"`).slice(0, 4).join(', ')}${missing.length > 4 ? ` and ${missing.length - 4} more` : ''}`, { hint: 'Add one in Settings › Data › Backups, or `separe backup schedule add --project <id> --name nightly --cron "0 3 * * *" --target <target>` (docs/self-hosting/backups-and-migration.md)', details: { projects: missing.map((p) => String(p.id)), names: Object.fromEntries(missing.map((p) => [String(p.id), String(p.name)])) } })
+          // TES-791: the hint names the screen the Studio's button opens (backupsScreenLabel): one project's or Server admin's.
+          const failedIn = [...new Set(failing.map((s) => String(s.project_id)))]
+          if (failing.length) add('backups', 'warn', `${count(failing.length, 'snapshot schedule')} failed on the last run: ${String(failing[0].last_error ?? failing[0].last_status).slice(0, 120)}`, { hint: `Check ${failedIn.length === 1 ? 'the schedule in' : 'the schedules in'} ${backupsScreenLabel(failedIn.length)}, or \`separe backup schedule list --project <id>\``, details: { projects: failedIn } })
+          else if (missing.length) add('backups', 'warn', `No snapshot schedule for ${missing.map((p) => `"${p.name}"`).slice(0, 4).join(', ')}${missing.length > 4 ? ` and ${missing.length - 4} more` : ''}`, { hint: `${missing.length === 1 ? 'Add one' : 'Add one per project'} in ${backupsScreenLabel(missing.length)}, or \`separe backup schedule add --project <id> --name nightly --cron "0 3 * * *" --target <target>\` (docs/self-hosting/backups-and-migration.md)`, details: { projects: missing.map((p) => String(p.id)), names: Object.fromEntries(missing.map((p) => [String(p.id), String(p.name)])) } })
           else add('backups', 'ok', `Every project has a snapshot schedule (${schedules.length})`)
         }
       } catch (e) { add('backups', 'skip', `Cannot read schedules: ${(e as Error).message}`) }

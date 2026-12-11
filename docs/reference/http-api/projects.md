@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-11
 ---
 
 # HTTP API: projects, members and tokens
@@ -50,7 +50,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
   ```
 
   - `tools` lists the MCP tools that do the item.
-  - `next` is the first open item the caller can do. `health` (admins) is `{ status, issues }`.
+  - `next` is the first open item the caller can do. `health` (admins) is `{ status, issues }`. `status` is `error`, `warning`, `setup` (nothing fails, but the content model or the first publish is missing) or `ok`.
   - Item ids: `content_model`, `first_publish`, `website`, `team`, `email`, `backups` and `agent`.
   - The `email` item follows the project's email settings and its last email. It carries `email`, the [delivery status](../../self-hosting/email.md#delivery-status).
 - **PUT `/v1/projects/:projectId/onboarding`**: Returns the checklist. A token without a user gets `400 onboarding_needs_user`.

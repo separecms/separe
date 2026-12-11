@@ -1,8 +1,8 @@
-// TES-770: a release's summary on its page. "Write summary" drafts it with the project's AI model from the release's
+// TES-770: a release's summary on its page. "Draft with AI" drafts it with the project's AI model from the release's
 // versions read with your access (what it adds, changes and removes, with the notable field changes); you edit the
 // text and save it on the release (sanity.action.release.edit metadata.summary). Versions you cannot read are counted
 // and the draft says so plainly. Without AI (the module off, no model, no AI use for your role, the actions agent
-// off) you can still write the summary by hand. Published and archived releases show it read-only.
+// off) you can still write the summary by hand ("Write summary"). Published and archived releases show it read-only.
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Loader2, Pencil, ScrollText, Sparkles, Trash2 } from 'lucide-react'
@@ -81,7 +81,7 @@ export function ReleaseSummarySection({ release, editable, onSaved }: { release:
       ) : (
         <div className="flex flex-col items-start gap-2 rounded-xl border border-dashed p-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between" data-testid="release-summary-empty">
           <span className="flex items-center gap-2"><ScrollText className="size-4 shrink-0" aria-hidden />{editable ? 'No summary yet. Write what this release adds, changes and removes, for reviewers and agents.' : 'No summary.'}</span>
-          {editable && <Button size="sm" variant="ghost" onClick={edit} data-testid="release-summary-write">Write it yourself</Button>}
+          {editable && <Button size="sm" variant="ghost" onClick={edit} data-testid="release-summary-write"><Pencil />Write summary</Button>}
         </div>
       )}
       {draft.error != null && text === null && (
@@ -91,11 +91,11 @@ export function ReleaseSummarySection({ release, editable, onSaved }: { release:
   )
 }
 
-/** "Write summary" with AI: only when the project's AI can run actions for you (the ✨ menu's rule). */
+/** "Draft with AI": only when the project's AI can run actions for you (the ✨ menu's rule). */
 function DraftButton({ busy, redraft, onClick }: { busy: boolean; redraft: boolean; onClick: () => void }) {
   const p = useProject()
   const status = useAgentStatus(p.papi, p.pid)
   const on = !!status.data?.enabled && status.data.actionsAgent?.enabled !== false
   if (!on) return null
-  return <Button size="sm" variant="outline" onClick={onClick} disabled={busy} data-testid="release-summary-draft">{busy ? <Loader2 className="animate-spin" /> : <Sparkles />}{redraft ? 'Write again with AI' : 'Write summary'}</Button>
+  return <Button size="sm" variant="outline" onClick={onClick} disabled={busy} data-testid="release-summary-draft">{busy ? <Loader2 className="animate-spin" /> : <Sparkles />}{redraft ? 'Draft again with AI' : 'Draft with AI'}</Button>
 }

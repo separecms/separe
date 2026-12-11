@@ -133,7 +133,7 @@ export async function seedShowcase(app: App, { ctx, owner, agentToken, assets, i
     app.content.actions(as(who), [{ actionType: 'create', type: 'post', id, attributes: {
       _lang: 'en', title, plannedFor: day(days), author: 'ada-lovelace', categories: ['guides'], _sites: ['blog'], excerpt } }])
   }
-  const review = rel.create(as(people.editor), { title: 'Year in review', description: 'The look back at the year: planned for the week before the holidays, not scheduled yet.', publishAt: at(23, 9), timezone: 'Europe/Bratislava' })
+  const review = rel.create(as(people.editor), { title: 'Year in review', description: 'The look back at the year, for the week before the holidays.', publishAt: at(23, 9), timezone: 'Europe/Bratislava' })
   rel.putVersion(as(people.editor), review.id, 'year-in-review', { type: 'post', document: { _lang: 'en', title: 'The Journal\'s year in review', slug: { _type: 'slug', current: 'year-in-review' },
     publishedAt: at(23, 9), author: { _type: 'reference', _ref: 'ada-lovelace' }, categories: [{ _type: 'reference', _ref: 'guides', _key: 'c0' }], _sites: ['blog'],
     excerpt: 'What we published, what readers came back to, and what we would do differently.', body: '## The short version\n\nFewer, longer guides did better than many short ones.' } })

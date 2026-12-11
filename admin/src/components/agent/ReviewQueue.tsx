@@ -17,6 +17,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { EmptyState, ErrorState, StatusBadge } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { cn } from '@/lib/utils'
+import { sentenceCase } from '@/lib/labels'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { PeekButton, peekAttrs } from '@/components/app/PeekHost' // TES-788: peek at the draft
@@ -82,7 +83,7 @@ export function ReviewQueue({ q }: { q: UseQueryResult<ReviewItem[]> }) {
                 <TimeAgo date={it.updatedAt} />
                 {it.edits > 1 && <span>{it.edits} edits</span>}
                 {it.humanEdited && <span className="flex items-center gap-1"><UserRound className="size-3" />edited by a person</span>}
-                {it.changedFields.length > 0 && <span className="truncate">{it.status === 'changed' ? 'Changed' : 'Fields'}: {it.changedFields.slice(0, 5).join(', ')}{it.changedFields.length > 5 ? ` +${it.changedFields.length - 5}` : ''}</span>}
+                {it.changedFields.length > 0 && <ChangedFields item={it} />}
                 {it.errors > 0 && <span className="flex items-center gap-1 text-destructive"><CircleAlert className="size-3" />{it.errors} error{it.errors === 1 ? '' : 's'}</span>}
               </div>
             </div>
@@ -101,3 +102,22 @@ export function ReviewQueue({ q }: { q: UseQueryResult<ReviewItem[]> }) {
   )
 }
 
+
+/** TES-791: the changed fields by their schema titles ("Title, Published at"); the whole list on hover and focus. */
+function ChangedFields({ item }: { item: ReviewItem }) {
+  const titles = item.changedFieldTitles ?? item.changedFields.map(sentenceCase)
+  const shown = titles.slice(0, 4).join(', ')
+  const more = titles.length - 4
+  const lead = item.status === 'changed' ? 'Changed' : 'Fields'
+  if (more <= 0) return <span className="truncate" data-testid="review-changed-fields">{lead}: {shown}</span>
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} aria-label={`${lead}: ${titles.join(', ')}`} className="truncate rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/60" data-testid="review-changed-fields">
+          {lead}: {shown} and {more} more
+        </span>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-72">{titles.join(', ')}</TooltipContent>
+    </Tooltip>
+  )
+}

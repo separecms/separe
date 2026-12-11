@@ -222,7 +222,7 @@ export function MediaPage() {
             )}
           </PaneHeader>
           <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
-            <FolderTree heading={false} value={paneFolder} onSelect={setFolder} canWrite={canWrite} actions={folderActions} />
+            <FolderTree heading={false} value={paneFolder} onSelect={setFolder} canWrite={canWrite} actions={folderActions} retry={!list.error} />
           </div>
         </div>
       </SidePane>
@@ -269,7 +269,7 @@ export function MediaPage() {
       <MediaToolbar value={filters} facets={first?.facets} total={total} onChange={setFilters} view={view} onView={setView} />
       <SubfolderTiles value={folder} onSelect={setFolder} canWrite={canWrite} />
 
-      {list.error ? <ErrorState error={list.error} onRetry={() => list.refetch()} />
+      {list.error ? <ErrorState error={list.error} onRetry={() => { void list.refetch(); if (folderQuery.error) void folderQuery.refetch() }} />
         : list.isLoading ? <LoadingGrid view={view} />
         : assets.length === 0 ? (
           filtered
@@ -308,7 +308,7 @@ export function MediaPage() {
         <Sheet open={folderSheet} onOpenChange={setFolderSheet}>
           <SheetContent side="left" className="w-[min(20rem,calc(100vw-3rem))] gap-0 overflow-y-auto p-3 pt-10" data-testid="folders-sheet">
             <SheetHeader className="sr-only"><SheetTitle>Folders</SheetTitle><SheetDescription>The folders of the media library</SheetDescription></SheetHeader>
-            <FolderTree value={folder} onSelect={setFolder} canWrite={canWrite} actions={folderActions} onNavigated={() => setFolderSheet(false)} />
+            <FolderTree value={folder} onSelect={setFolder} canWrite={canWrite} actions={folderActions} onNavigated={() => setFolderSheet(false)} retry={!list.error} />
           </SheetContent>
         </Sheet>
       )}

@@ -4,6 +4,7 @@
 // person's other organizations), and can turn personal agent access off for the whole organization.
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, KeyRound, Link2, Loader2, ShieldOff, Unplug } from 'lucide-react'
+import { PermissionBadges } from '@/components/agent/AccessChooser' // TES-791
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { orgAgentApi, type OrgAgentConnection } from '@/lib/agent'
@@ -87,7 +88,8 @@ export function OrgAgentAccess() {
                       <Badge variant="outline" className="h-5 text-[10px] font-normal">{k.label}</Badge>
                       <ToneBadge tone={st.tone} className="h-5 text-[10px] font-normal">{st.label}</ToneBadge></div>
                     <div className="truncate text-xs text-muted-foreground">{c.user.name ? `${c.user.name} · ` : ''}{c.user.email}</div>
-                    <div className="text-xs break-words text-muted-foreground">{c.projects ? c.projects.map((p) => p.name).join(', ') : 'All of their projects here'} · {c.permissions ? c.permissions.join(', ') : 'their role'}</div>
+                    <div className="text-xs break-words text-muted-foreground">{c.projects ? c.projects.map((p) => p.name).join(', ') : 'All of their projects here'}{c.permissions ? '' : ' · what their role allows'}</div>
+                    {c.permissions && <PermissionBadges perms={c.permissions} />}
                     <div className="text-xs text-muted-foreground">
                       <TimeAgo date={c.lastUsedAt} prefix="Used " fallback="Never used" />
                       {c.expiresAt && <> · <TimeAgo date={c.expiresAt} prefix="expires " /></>}

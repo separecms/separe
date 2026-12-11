@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 # MCP: organizations and the instance
@@ -321,7 +321,7 @@ The parts:
   - The last owner and the last administrator cannot be removed.
 - **`list_user_sign_ins`**: the user's [sign-in history](../http-api/accounts.md#sign-in-history), paged: `signIns` with time, `result`, `method`, IP (in the instance IP mode), `device`, `country` and `session`. Also the active `sessions`: device, IP, country, method, created and last seen.
 - **Signing a session out**: `call_api` `DELETE /v1/instance/users/<id>/sessions/<session>` with `confirm: true` signs the user out of one session. Ids come from `list_user_sign_ins`. `404` for an unknown one.
-- **Users**: `call_api` `GET /v1/instance/users` lists every account with status, two-factor, `projectCount`, `organizationCount` and `organizations` (id, name and role).
+- **Users**: `call_api` `GET /v1/instance/users` lists every account with status, two-factor, `projectCount`, `projectRoles` (projects per role, highest first), `organizationCount` and `organizations` (id, name and role).
   - `q` searches email and name. `status` is `invited`, `active` or `disabled`. `admins: true` lists instance admins only.
   - The query `projectId` and `organizationId` (comma-separated ids) narrow the list to members of any of those projects or organizations. Both together match members of both.
   - It takes `page`, `pageSize`, `sort` and `order` in the query. `sort` also takes `projects` and `organizations`.

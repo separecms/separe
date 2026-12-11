@@ -49,11 +49,11 @@ function StateBadge({ release }: { release: Release }) {
   return <ToneBadge tone={s.tone} className="gap-1.5 font-medium"><span className={cn('size-1.5 rounded-full', s.dot)} />{s.label}</ToneBadge>
 }
 
-/** When the release publishes (or did), in words. */
-function when(r: Release): string {
+/** When the release publishes (or did), in words. `noted`: the page says "not scheduled yet" in its callout (TES-791: once). */
+function when(r: Release, noted = false): string {
   if (r.state === 'published' || r.publishedAt) return `Published ${ago(r.publishedAt)}`
   if (r.state === 'scheduled') return `Publishes ${relative(r.publishAt)} · ${formatInZone(r.publishAt, r.timezone)}`
-  if (r.releaseType === 'scheduled' && r.publishAt) return `Planned for ${formatInZone(r.publishAt, r.timezone)}, not scheduled yet` // TES-748
+  if (r.releaseType === 'scheduled' && r.publishAt) return `Planned for ${formatInZone(r.publishAt, r.timezone)}${noted ? '' : ', not scheduled yet'}` // TES-748
   return TYPE_LABEL[r.releaseType]
 }
 
@@ -205,7 +205,7 @@ function ReleaseDetail({ id }: { id: string }) {
           title={<span className="flex flex-wrap items-center gap-2"><span className="break-words">{r.title}</span><StateBadge release={r} /></span>}
           description={<>
             {r.description && <span className="mb-1 block">{r.description}</span>}
-            <span className="block">{when(r)}{r.reverts && <> · reverts <Link className="underline-offset-2 hover:underline" to={p.to('releases', r.reverts)}>{r.reverts}</Link></>}</span>
+            <span className="block">{when(r, r.state === 'active')}{r.reverts && <> · reverts <Link className="underline-offset-2 hover:underline" to={p.to('releases', r.reverts)}>{r.reverts}</Link></>}</span>
           </>}
           actions={<>
             {r.state === 'active' && canPublish && (
