@@ -168,19 +168,30 @@ test('Organization settings › Tokens & connections: list the agent connections
   }
 })
 
-test('consent screen: all my projects by default, organizations to choose from, read and drafts preselected', async ({ page, api }) => {
-  const reg = await (await api.post('/oauth/register', { data: { client_name: uid('E2E client '), redirect_uris: ['http://127.0.0.1:9/callback'], token_endpoint_auth_method: 'none' } })).json()
-  const q = new URLSearchParams({ response_type: 'code', client_id: reg.client_id, redirect_uri: 'http://127.0.0.1:9/callback', code_challenge: 'a'.repeat(43), code_challenge_method: 'S256', scope: 'content:read content:write content:publish assets:write' })
+/** A consent request of a new client (TES-804: shared by the consent tests). */
+async function consentRequest(api: import('@playwright/test').APIRequestContext, name: string, scope = 'content:read content:write content:publish assets:write') {
+  const reg = await (await api.post('/oauth/register', { data: { client_name: name, redirect_uris: ['http://127.0.0.1:9/callback'], token_endpoint_auth_method: 'none' } })).json()
+  const q = new URLSearchParams({ response_type: 'code', client_id: reg.client_id, redirect_uri: 'http://127.0.0.1:9/callback', code_challenge: 'a'.repeat(43), code_challenge_method: 'S256', scope })
   const res = await api.get(`/oauth/authorize?${q}`, { maxRedirects: 0 })
   expect(res.status()).toBe(302)
-  await page.goto(res.headers().location!)
-  const reach = page.getByTestId('consent-reach')
-  await expect(reach.getByRole('radio', { name: /All my projects/ })).toBeChecked()
+  return res.headers().location!
+}
+
+test('consent screen: all my projects by default, organizations to choose from, read and drafts preselected', async ({ page, api }) => {
+  const location = await consentRequest(api, uid('E2E client '))
+  await page.goto(location)
+  // TES-804: the permissions in plain words first; the recommended preset is the server's default (read and drafts).
+  const presets = page.getByTestId('consent-presets')
+  await expect(presets.getByRole('radio', { name: /Drafts, reviewed by a person/ })).toBeChecked()
+  await expect(presets.getByTestId('consent-preset-publish')).toContainText('Makes changes live')
+  await expect(presets.getByTestId('consent-preset-drafts')).not.toContainText('Makes changes live')
+  await expect(page.getByRole('checkbox', { name: /content:write/ })).toHaveCount(0) // the scope codes wait under Custom
+  // Custom: the scope checkboxes. TES-755: each permission says what it allows first, the scope code second, and a
+  // risky one says so in words.
+  await presets.getByText('Custom', { exact: true }).click()
   await expect(page.getByRole('checkbox', { name: /content:write/ })).toBeChecked()
   await expect(page.getByRole('checkbox', { name: /content:publish/ })).not.toBeChecked()
-  // TES-755: labelled groups; each permission says what it allows first, the scope code second, and a risky one says so in words.
-  const permissions = page.getByRole('group', { name: 'Permissions' })
-  await expect(page.getByRole('group', { name: /^(Organizations and projects|Projects)$/ })).toBeVisible()
+  const permissions = page.getByTestId('consent-permissions')
   const publish = permissions.getByTestId('consent-perm-content:publish')
   await expect(publish.getByTestId('consent-perm-label')).toHaveText('Publish, unpublish and delete documents')
   expect(await publish.evaluate((row) => {
@@ -189,32 +200,94 @@ test('consent screen: all my projects by default, organizations to choose from, 
   })).toBe(true)
   await expect(publish).toContainText('Makes changes live')
   await expect(permissions.getByTestId('consent-perm-content:write')).not.toContainText('Makes changes live')
+  // Ticking publish by hand stays under Custom; choosing the preset closes the checkboxes.
+  await page.getByRole('checkbox', { name: /content:publish/ }).click()
+  await expect(page.getByTestId('consent-custom')).toBeVisible()
+  await presets.getByText('Drafts and publishing', { exact: true }).click()
+  await expect(presets.getByRole('radio', { name: /Drafts and publishing/ })).toBeChecked()
+  await expect(page.getByTestId('consent-custom')).toHaveCount(0)
+  // Where: a one-line summary that opens with Change; the projects chooser and the datasets are in it.
+  const where = page.getByTestId('consent-where')
+  await expect(where.getByTestId('consent-where-summary')).toHaveText(/^All (my projects|projects on this server) · Every dataset my role can use$/)
+  await expect(page.getByTestId('consent-reach')).toHaveCount(0)
+  await where.getByRole('button', { name: 'Change' }).click()
+  await expect(where.getByRole('button', { name: 'Done' })).toHaveAttribute('aria-expanded', 'true')
+  const reach = page.getByTestId('consent-reach')
+  await expect(reach.getByRole('radio', { name: /All my projects/ })).toBeChecked()
+  await expect(page.getByRole('group', { name: /^(Organizations and projects|Projects)$/ })).toBeVisible()
   await reach.getByText(/^(Choose organizations and projects|Only some projects)$/).click()
-  // Nothing chosen yet: the error sits in the group, Allow waits, and the permissions stay where they were.
+  // Nothing chosen yet: the error sits in the group and the summary, Allow waits, and the permissions stay where they were.
   await expect(reach.getByText(/^Pick at least one (organization|project)$/)).toBeVisible()
+  await expect(where.getByTestId('consent-where-summary')).toContainText('No projects chosen yet')
   await expect(page.getByRole('button', { name: 'Allow access' })).toBeDisabled()
   await expect(permissions).toBeVisible()
   expect(await noHorizontalScroll(page)).toBe(true)
-  // TES-730: an answered request says so once, with the next step.
+  // Deny sends an empty answer, and the client gets access_denied.
+  const denied = page.waitForRequest((r) => r.method() === 'POST' && /\/v1\/oauth\/requests\/[^/]+\/deny$/.test(r.url()))
   await Promise.all([page.waitForRequest(/127\.0\.0\.1:9\/callback\?error=access_denied/), page.getByRole('button', { name: 'Deny' }).click()])
+  expect((await denied).postDataJSON()).toEqual({})
+  // TES-730: an answered request says so once, with the next step.
   // A page of its own: the first one goes on to the (unreachable) callback and its error page.
   const again = await page.context().newPage()
-  await again.goto(res.headers().location!)
+  await again.goto(location)
   await expect(again.getByRole('heading', { level: 1 })).toHaveText('This authorization request was answered already or has expired.')
   await expect(again.getByText('Start connecting again from your MCP client.')).toHaveCount(1)
   await again.close()
 })
 
+test('consent screen at 1280 × 800: who asks and the answer in view; Allow sends what it always sent (TES-804)', async ({ page, api }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const location = await consentRequest(api, uid('E2E layout '))
+  // The approve call is answered here, so the request stays open and the page can be loaded twice.
+  const sent: unknown[] = []
+  await page.route('**/v1/oauth/requests/*/approve', async (route) => { sent.push(route.request().postDataJSON()); await route.fulfill({ json: { redirectTo: 'about:blank' } }) })
+  await page.goto(location)
+  const allow = page.getByRole('button', { name: 'Allow access' })
+  await expect(allow).toBeEnabled()
+  const inView = (l: import('@playwright/test').Locator) => l.evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight })
+  // Without scrolling: the answer, the line next to it, the unverified notice and the return address.
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  for (const id of ['consent-reassurance', 'consent-unverified', 'consent-return']) expect(await inView(page.getByTestId(id)), id).toBe(true)
+  expect(await inView(allow)).toBe(true)
+  expect(await inView(page.getByRole('button', { name: 'Deny' }))).toBe(true)
+  await expect(page.getByTestId('consent-reassurance')).toHaveText('You can disconnect it any time under Account › Connections.')
+  await expect(page.getByTestId('consent-return')).toHaveText('127.0.0.1:9')
+  await expect(page.getByTestId('consent-unverified')).toContainText('Continue only if you started connecting it just now.')
+  // Two columns: who asks on the left, what it may do on the right.
+  const app = (await page.getByTestId('consent-app').boundingBox())!, perms = (await page.getByTestId('consent-permissions').boundingBox())!
+  expect(app.x + app.width).toBeLessThanOrEqual(perms.x)
+  // Custom and Where open: the column grows, the answer stays at the bottom of the window.
+  await page.getByTestId('consent-presets').getByText('Custom', { exact: true }).click()
+  await page.getByTestId('consent-where-change').click()
+  await expect(page.getByTestId('consent-reach')).toBeVisible()
+  expect(await inView(allow)).toBe(true)
+  await page.mouse.wheel(0, 400)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+  expect(await inView(allow)).toBe(true)
+  expect(await inView(page.getByTestId('consent-unverified')), 'who asks stays in view beside the long column').toBe(true)
+  expect(await noHorizontalScroll(page)).toBe(true)
+  // Allow without a change in the permissions: read and drafts in all my projects, every dataset (the server's default).
+  await allow.click()
+  await expect.poll(() => sent.length).toBe(1)
+  expect(sent[0]).toEqual({ organizations: '*', permissions: ['content:read', 'content:write', 'assets:write'], datasets: null })
+  // Drafts and publishing: the same answer with content:publish, as ticking its checkbox sent it.
+  await page.goto(location)
+  await page.getByTestId('consent-presets').getByText('Drafts and publishing', { exact: true }).click()
+  await allow.click()
+  await expect.poll(() => sent.length).toBe(2)
+  expect(sent[1]).toEqual({ organizations: '*', permissions: ['content:read', 'content:write', 'assets:write', 'content:publish'], datasets: null })
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+})
+
 test('consent screen: a long client name leaves the icon its size (TES-730)', async ({ page, api }) => {
   const name = `${uid('E2E client ')} with a very long name that a client registered for itself`
-  const reg = await (await api.post('/oauth/register', { data: { client_name: name, redirect_uris: ['http://127.0.0.1:9/callback'], token_endpoint_auth_method: 'none' } })).json()
-  const q = new URLSearchParams({ response_type: 'code', client_id: reg.client_id, redirect_uri: 'http://127.0.0.1:9/callback', code_challenge: 'a'.repeat(43), code_challenge_method: 'S256', scope: 'content:read content:write' })
-  const res = await api.get(`/oauth/authorize?${q}`, { maxRedirects: 0 })
-  await page.goto(res.headers().location!)
+  await page.goto(await consentRequest(api, name, 'content:read content:write'))
   const heading = page.getByRole('heading', { name: `${name} wants access` })
   await expect(heading).toBeVisible()
-  const icon = heading.locator('xpath=../..').locator(':scope > div').first()
-  expect(await icon.evaluate((e) => e.getBoundingClientRect().width)).toBe(40)
+  expect(await page.getByTestId('consent-client-icon').evaluate((e) => e.getBoundingClientRect().width)).toBe(48)
+  // A client that asked only for reading and drafts: no publishing preset.
+  await expect(page.getByTestId('consent-preset-publish')).toHaveCount(0)
+  await expect(page.getByTestId('consent-presets').getByRole('radio', { name: /Drafts, reviewed by a person/ })).toBeChecked()
   expect(await noHorizontalScroll(page)).toBe(true)
 })
 

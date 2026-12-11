@@ -557,6 +557,11 @@ test('OAuth refresh rotation, reuse detection and revocation', async () => {
   assert.equal((await rpc(t3.access_token, 'ping')).status, 401)
   // Denying consent redirects back with access_denied.
   const denied = await authorize()
+  // TES-804: the consent screen's answers need the session's CSRF token; without it nothing is answered.
+  for (const answer of ['deny', 'approve']) {
+    const forged = await call('POST', `/v1/oauth/requests/${encodeURIComponent(denied.requestId)}/${answer}`, { noAuth: true, headers: { cookie }, body: answer === 'deny' ? {} : { organizations: '*', permissions: ['content:read'] } })
+    assert.equal(forged.status, 403, `${answer} without the CSRF token: ${forged.text}`)
+  }
   const d = await call('POST', `/v1/oauth/requests/${encodeURIComponent(denied.requestId)}/deny`, { body: {} })
   assert.match(d.json.redirectTo, /error=access_denied/)
   assert.match(d.json.redirectTo, /state=st-123/)
