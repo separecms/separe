@@ -202,6 +202,7 @@ A type with a [featured image](../content-modeling/fields.md#featured-image) sho
   - The 🔍 **SEO** menu holds the SEO panels when there are several. A single SEO panel, such as **SEO insights**, keeps its own button.
   - A check marks the open panel. Choosing it again closes it.
   - Panels of any other kind keep their own header button.
+  - In the [Calm look](lists-and-views.md#the-editor-in-calm) the plugin panels are items of the **Document panels** menu instead. A panel can show its own count there, a quiet number like **Validation**'s ([Document panels](../../reference/plugin-api/studio.md#document-panels)).
   - In a narrow desk column, the sites and language controls show only their icons. Their tooltips name the value.
 - **Plugin badges and views**: plugins can show a badge after the title and add tabs next to the form. See [Media library and document points](../../reference/plugin-api/studio.md#media-library-and-document-points).
   - For example, the SEO plugin adds an **SEO analysis** tab with its checks and previews at full width, and shows its score in that tab (**SEO analysis** `72`).

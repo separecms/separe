@@ -115,3 +115,35 @@ test('editor: an asset source in the image picker, badges after the title and a 
     return (await (await api.get(`/p/${pid}/v1/data/query/production?${qs}`)).json()).result ?? ''
   }).toMatch(/^image-/)
 })
+
+// TES-803: a document panel's own count (useBadge) shows beside its item in the Calm Document panels menu, as a quiet
+// number like Validation's; Classic keeps the panel's header button without a count. Desktop only.
+test('editor (Calm): a plugin panel shows its own count in the Document panels menu', async ({ page, api }, info) => {
+  test.skip(info.project.name !== 'desktop', 'the Calm look is checked at 1280 px')
+  const { pid, id } = await setup(api)
+  await page.addInitScript(() => { if (!sessionStorage.getItem('look-set')) { localStorage.setItem('separe.look', 'calm'); sessionStorage.setItem('look-set', '1') } })
+  await page.goto(`/admin/p/${pid}/production/content/article/${id}`)
+  await expect(page.getByTestId('editor-footer')).toBeVisible()
+  await page.getByTestId('editor-panels-menu').click()
+  const item = page.getByTestId('panel-toggle-studio-points-example.words')
+  await expect(item).toContainText('Title words')
+  const count = item.getByTestId('panel-count')
+  await expect(count).toHaveText('3') // "Hello plugin world"
+  await expect(count).toHaveAttribute('title', 'Words in the title')
+  // Quiet, like Validation's count: no border, no fill.
+  expect(await count.evaluate((el) => [getComputedStyle(el).borderTopWidth, getComputedStyle(el).backgroundColor])).toEqual(['0px', 'rgba(0, 0, 0, 0)'])
+  await item.click()
+  await expect(page.getByTestId('words-panel')).toHaveText('3 words in the title.')
+  // It follows unsaved edits.
+  await page.getByLabel('Title', { exact: true }).fill('Hello')
+  await page.getByTestId('editor-panels-menu').click()
+  await expect(page.getByTestId('panel-toggle-studio-points-example.words').getByTestId('panel-count')).toHaveText('1')
+  await page.keyboard.press('Escape')
+
+  // Classic: the panel keeps its header button, and no count shows anywhere.
+  await page.evaluate(() => localStorage.setItem('separe.look', 'classic'))
+  await page.reload()
+  await expect(page.getByTestId('editor-footer')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Title words' })).toBeVisible()
+  await expect(page.getByTestId('panel-count')).toHaveCount(0)
+})

@@ -913,7 +913,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
                 <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-2rem)]" onCloseAutoFocus={closeAndOpen}>
                   <DropdownMenuLabel className={MENU_GROUP}>Panels</DropdownMenuLabel>
                   <ActionItems actions={panelActions(panels.menu.filter((x) => x !== 'plugins' && x !== 'sites' && x !== 'inspect'))} afterMenu={fromMenu} />
-                  {panels.menu.includes('plugins') && <PluginPanelItems type={typeDef.name} open={pluginPanel} onToggle={setPluginPanel} />}
+                  {panels.menu.includes('plugins') && <PluginPanelItems type={typeDef.name} open={pluginPanel} onToggle={setPluginPanel} badgeProps={{ id, type: typeDef.name, typeDef, document: doc, locale: effLocale }} />}
                   <ActionItems actions={panelActions(panels.menu.filter((x) => x === 'sites'))} afterMenu={fromMenu} />
                   <DropdownMenuSeparator />
                   <ActionItems actions={panelActions(['inspect'])} afterMenu={fromMenu} />

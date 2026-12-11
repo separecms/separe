@@ -408,6 +408,8 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
   const sources = screenSources.use()
   const screen = useMemo(() => (project ? currentScreen(sources) : []), [project, sources])
   const contextGroups = screen.map((s) => ({
+    // TES-803: two sources can share a title (the open place's pins and its list's actions): the group's id is its source's.
+    id: `${s.kind}:${s.key}`,
     heading: s.kind === 'document' ? s.title || 'This document' : s.title,
     rows: s.actions.map((a): Row => {
       const def = ACTIONS[a.id]
@@ -485,7 +487,7 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
           {typing ? (
             <>
               {/* TES-785: the open document's or the selection's actions first. */}
-              {found!.context.map((g) => <Group key={g.heading} heading={g.heading} rows={g.rows} q={q} testId="palette-context" />)}
+              {found!.context.map((g) => <Group key={g.id} heading={g.heading} rows={g.rows} q={q} testId="palette-context" />)}
               {/* TES-730: the Studio's own places first, then what the search finds in the content. */}
               <Group heading="Pages & settings" rows={found!.pages} q={q} />
               <Group heading="Types" rows={found!.types} q={q} />
@@ -512,7 +514,7 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
               {project?.docsError ? <p className="px-4 py-2 text-xs text-destructive" role="alert">Document search failed: {describeError(project.docsError).title}</p> : null}
               {project?.docsIndexing ? <p className="px-4 py-2 text-xs text-muted-foreground" role="status" data-testid="palette-indexing">The search index is being updated: some documents may be missing for a moment.</p> : null}
             </>
-          ) : empty.map((g) => <Group key={`${'context' in g ? 'ctx:' : ''}${g.heading}`} heading={g.heading} rows={g.rows} q="" testId={'context' in g ? 'palette-context' : undefined} />)}
+          ) : empty.map((g) => <Group key={'id' in g ? `ctx:${g.id}` : g.heading} heading={g.heading} rows={g.rows} q="" testId={'context' in g ? 'palette-context' : undefined} />)}
         </CommandList>
         {peekDoc && <aside className="w-[320px] shrink-0 overflow-y-auto border-l sm:max-h-[min(62vh,560px)]"><DocumentPeekCard id={peekDoc.id} type={peekDoc.type} title={selectedRow?.label} /></aside>}
         </div>

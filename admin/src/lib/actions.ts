@@ -8,7 +8,7 @@
 // (with the reason); the palette offers neither. The server checks every write again.
 import { useEffect, useRef } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { ArrowUpRight, Bot, CalendarClock, Check, Copy, FileArchive, Globe, Hash, History, Layers2, LayoutTemplate, Link2, Lock, MessageSquare, PencilLine, Pin, RotateCcw, ScanSearch, Send, Share2, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
+import { ArrowUpRight, Bot, CalendarClock, Check, Copy, FileArchive, Globe, Hash, History, Layers2, LayoutTemplate, Link2, Lock, Maximize2, MessageSquare, PencilLine, Pin, RotateCcw, ScanSearch, Send, Share2, Sparkles, Trash2, Undo2, Upload } from 'lucide-react'
 import { create } from '@/components/app/store'
 import type { ShortcutId } from './shortcuts'
 
@@ -56,6 +56,7 @@ export const ACTIONS = defs({
   // ---------------------------------------------------------------- the open place of Content: a view, a Structure list (TES-779)
   'view.pin': { label: 'Pin this view', icon: Pin, keywords: 'pin unpin sidebar favourite favorite bookmark database view', mcp: 'upsert_view' },
   'place.pin': { label: 'Pin this place', icon: Pin, keywords: 'pin unpin sidebar favourite favorite bookmark structure folder list', mcp: 'upsert_view' },
+  'place.openWide': { label: 'Open the list full width', icon: Maximize2, keywords: 'expand wide database view table columns full width close editor' }, // TES-803: the list beside the open document, wide (the Calm look)
   // ---------------------------------------------------------------- the rows selected in a list (the selection bar)
   'selection.publish': { label: 'Publish', icon: Send, keywords: 'bulk live', mcp: 'run_bulk_action' },
   'selection.unpublish': { label: 'Unpublish', icon: Undo2, keywords: 'bulk take down', mcp: 'run_bulk_action' },

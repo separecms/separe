@@ -67,6 +67,8 @@ export interface ContentListToolbarProps {
   view?: { s: ViewState; shown: string[] } | null
   /** How many documents match ("21 documents"). */
   count?: string
+  /** TES-803: the count in the pane, the number alone ("21"); `count` stays its tooltip and what screen readers hear. */
+  countShort?: string
   /** The items of ⋯ (Copy link is added). */
   menu: ReactNode
   /** Removes every filter of the list (not the view or the sort). */
@@ -75,14 +77,14 @@ export interface ContentListToolbarProps {
 }
 
 /** The Calm look's one toolbar of a Content list, in the pane and wide. */
-export function ContentListToolbar({ compact = false, search, filter, sort, view, count, menu, clearAll, className }: ContentListToolbarProps) {
+export function ContentListToolbar({ compact = false, search, filter, sort, view, count, countShort, menu, clearAll, className }: ContentListToolbarProps) {
   const api: ListViewApi = { q: search?.value ?? '', dims: {}, setQ: (q) => search?.onChange(q), setDim: () => {}, clearAll }
   const s = view?.s
   const d = s?.draft
   return (
     <div className={cn('@container/doctools shrink-0 border-b', compact ? 'p-2' : 'px-3 py-2 sm:px-4', className)} data-testid="content-list-toolbar">
       <ListHeader id="content-list" compact={compact} view={api} search={search ? { placeholder: 'Search…', label: 'Search documents' } : null}
-        filter={filter} count={count} menu={menu} onDisplayIntent={preloadViewToolbar} displayChanged={sort.value !== sort.own}
+        filter={filter} count={count} countShort={countShort} menu={menu} onDisplayIntent={preloadViewToolbar} displayChanged={sort.value !== sort.own}
         displayStart={<>
           <SortSelect id="content-list-sort" value={sort.value} sorts={sort.sorts} onChange={sort.onChange} />
           {s && d && view && (

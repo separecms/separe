@@ -2,7 +2,8 @@
 // opens wide (the type's database view) until a document opens, then narrows to the pane beside the editor; the
 // structure folds into the breadcrumb and a crumb shows it again; the list has one toolbar (Search, Filter, Display,
 // the count, Copy link, ⋯) with its view, filters and sort in the URL; the editor header keeps a few controls and one
-// Document panels menu. Classic keeps the old layout. Desktop only.
+// Document panels menu. TES-803: the pane's count sits in its toolbar, and the list's crumb (or ⌘K) opens the list
+// wide in place of the pane's Open full width. Classic keeps the old layout. Desktop only.
 import { test, expect, studio } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
 
@@ -46,6 +47,42 @@ test.describe('Calm', () => {
     await expect(page.getByTestId('editor-footer')).toBeVisible()
     await expect(page.getByTestId('desk-list')).toBeVisible()
     await expect(page.getByTestId('desk-list').getByTestId('content-list-toolbar')).toBeVisible()
+  })
+
+  test('TES-803: the pane count is in its toolbar; the list crumb and ⌘K open the list wide with its view', async ({ page }) => {
+    await page.goto(studio(`${DOC}?sort=title:asc`))
+    await expect(page.getByTestId('editor-footer')).toBeVisible()
+    const pane = page.getByTestId('desk-list')
+    // The count: the number alone in the toolbar, "N documents" as its tooltip; none beside the pane's title.
+    const count = pane.getByTestId('content-list-toolbar').getByTestId('list-count')
+    await expect(count).toHaveAttribute('title', /^\d+ documents?$/)
+    await expect(count.locator('[aria-hidden]')).toHaveText(/^\d+$/)
+    await expect(pane.getByTestId('doc-count')).toHaveCount(0)
+    // No Open full width button in the pane header; the list's crumb does it and keeps the list's view.
+    await expect(pane.getByTestId('doc-list-expand')).toHaveCount(0)
+    const crumb = page.getByTestId('list-wide-crumb')
+    await expect(crumb).toHaveText(/Blog posts/)
+    await expect(crumb).toHaveAttribute('href', /[?&]sort=title%3Aasc\b/)
+    await crumb.hover()
+    await expect(page.getByRole('tooltip')).toHaveText('Open Blog posts full width')
+    // ⌘K offers the same while the list is beside the document.
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('dialog').getByRole('combobox').fill('full width')
+    const option = page.getByRole('option', { name: /Open the list full width/ })
+    await expect(option).toHaveCount(1) // one group with the place's pin, under the list's title
+    await option.click()
+    await expect(page).toHaveURL(new RegExp(`${LIST}\\?sort=title%3Aasc$`))
+    await expect(flex(page).getByTestId('content-list-toolbar')).toBeVisible()
+    await expect(pane).toHaveCount(0)
+    await expect(page.getByTestId('editor-footer')).toHaveCount(0)
+
+    // Back to the document; the crumb by keyboard opens the list wide too.
+    await page.goBack()
+    await expect(page.getByTestId('editor-footer')).toBeVisible()
+    await crumb.focus()
+    await page.keyboard.press('Enter')
+    await expect(flex(page).getByTestId('content-list-toolbar')).toBeVisible()
+    await expect(page).toHaveURL(/[?&]sort=title%3Aasc\b/)
   })
 
   test('Copy link keeps a filtered, sorted view; the link shows the same list after a reload', async ({ page, context }) => {
@@ -130,6 +167,10 @@ test('Classic keeps the old Content layout', async ({ page }) => {
 
   await page.goto(studio(DOC))
   await expect(page.getByTestId('open-history')).toBeVisible()
+  // TES-803 leaves Classic alone: the count beside the pane's title, the pane's Open full width, a plain crumb.
+  await expect(page.getByTestId('desk-list').getByTestId('doc-count')).toHaveText(/^\d+$/)
+  await expect(page.getByTestId('doc-list-expand')).toBeVisible()
+  await expect(page.getByTestId('list-wide-crumb')).toHaveCount(0)
   await expect(page.getByTestId('editor-panels-menu')).toHaveCount(0)
   await page.getByTestId('publish-menu').click()
   await expect(page.getByRole('menu').locator('[data-action="document.duplicate"]')).toBeVisible()
