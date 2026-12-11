@@ -12,6 +12,7 @@ The tour of the other screens, and the list of these pages, is on [Studio](../st
 
 - [Content](#content)
 - [Export and import documents](#export-and-import-documents)
+- [The list header](#the-list-header)
 - [Paged lists](#paged-lists)
 - [Tables](#tables)
 
@@ -219,6 +220,47 @@ The images and files the documents use come along, with their alt text, tags, cr
 5. Click **Import**. The summary links to the imported items.
 
 Of each document, the draft is imported when the archive has one. Files go through this project's media settings. A file that is already in the library is reused.
+
+## The list header
+
+The list screens have the same header as the document list, with the same controls in the same places:
+
+- **Submissions**;
+- **Activity**;
+- the email logs: **Email › Log**, **Server admin › Email** and **Organization settings › Email**;
+- the **Trash**;
+- the AI runs: **Settings › AI › Calls › Runs**.
+
+The controls, from left to right:
+
+- **Search**: type to search. `/` puts the cursor in it.
+- **Filter**: pick a field, then one or more values. Each filter shows as a chip under the header. Click a chip to change it, or its × to remove it. **Clear all** removes every filter. `F` opens the menu.
+- **Display**: the sort and its order, and where it applies the density of the table (**Comfortable** or **Compact**). The sort is the same as clicking a column header.
+- **⋯**: **Select all** where the list has bulk actions, the screen's own items (an export), and **Copy link to this view**.
+
+Some fields take one value at a time, because the list can show one at a time: the status of Submissions, or the agent of the AI runs. Picking another value replaces the one before.
+
+### Links to views
+
+The search, every filter and the sort are in the address. A reload, the back button and a shared link open the same view.
+
+**Copy link to this view** in the **⋯** menu, or in the command palette (`⌘K`), copies that address without the page number. Paste it in a chat or a ticket. Whoever opens it sees the same list, as far as their own access allows.
+
+The density is not part of the link. It is how you like to read, so the Studio keeps it in this browser for each list.
+
+### Selection and bulk actions
+
+Where a list has bulk actions (Submissions, the Trash), each row has a checkbox:
+
+- `J` and `K` move between rows. `X` selects or clears the row.
+- Shift-click selects a range.
+- **Select all** in the **⋯** menu, or in the selection bar, selects every row of the page.
+
+While rows are selected, the selection bar above the list says how many and holds the bulk actions. Its × clears the selection.
+
+### Agents
+
+Every filter, search and sort of a list header is a parameter of the list's HTTP route, so an agent asks for the same view with `call_api` or the list's MCP tool. The AI runs, for example: `list_ai_runs { q, sort: "cost" }` or `GET /v1/projects/<project>/ai/runs?q=&sort=cost`.
 
 ## Paged lists
 

@@ -38,7 +38,7 @@ import { pauseState, pausesOf, setAgentsPaused, type PauseLevel } from '../../ai
 import { agentRunner, runNotFound } from '../../ai/runtime/runner.ts'
 import { revertRun } from '../../ai/runtime/revert.ts'
 import { runApprovals } from '../../ai/runtime/approvals.ts'
-import { RUN_STATUSES, RUN_TRIGGERS, type Run } from '../../ai/runtime/store.ts'
+import { RUN_SORTS, RUN_STATUSES, RUN_TRIGGERS, type Run } from '../../ai/runtime/store.ts'
 import { redact } from '../../lib/redact.ts'
 import { callScope } from '../../activity/scope.ts' // an MCP tool call (start_ai_run): trigger mcp
 import { parseResume, runEvents, RUN_EVENTS, type RunSubscriber } from '../../ai/runtime/events.ts' // TES-551 (M2 leftover)
@@ -252,6 +252,9 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     if (q.status && !(RUN_STATUSES as readonly string[]).includes(q.status)) throw new SepareError(400, 'bad_request', `status must be one of ${RUN_STATUSES.join(', ')}`)
     if (q.trigger && !(RUN_TRIGGERS as readonly string[]).includes(q.trigger)) throw new SepareError(400, 'bad_request', `trigger must be one of ${RUN_TRIGGERS.join(', ')}`)
     if (q.kind && q.kind !== 'background' && q.kind !== 'assistant') throw new SepareError(400, 'bad_request', 'kind must be background or assistant')
+    // TES-779: the list header's search and sort (the runs list of the Studio, list_ai_runs).
+    if (q.sort && !(RUN_SORTS as readonly string[]).includes(q.sort)) throw new SepareError(400, 'bad_request', `sort must be one of ${RUN_SORTS.join(', ')}`, { hint: 'Sort by time (newest first) or cost; order=asc reverses it.' })
+    if (q.order && q.order !== 'asc' && q.order !== 'desc') throw new SepareError(400, 'bad_request', 'order must be asc or desc')
     const agents = listAgents(app, a.projectId)
     const agentId = q.agent ? agents.find((x) => x.id === q.agent || x.slug === q.agent)?.id ?? '-' : undefined
     // While the agents module is off, background runs are hidden with the rest of the module.
@@ -260,7 +263,8 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const list = runs().list(a.projectId, { threadId: q.thread || undefined, status: q.status || undefined, agentId, trigger: q.trigger || undefined, background, limit,
       parentRunId: q.parent || undefined, rootRunId: q.tree || undefined, ...(can(a, 'admin') ? {} : { starter: principalKey(a.principal) ?? '-' }),
       // TES-772: the runs handed a document (the editor's run chip: document=<id>&active=1)
-      document: q.document ? q.document.replace(/^drafts\./, '') : undefined, active: q.active === '1' || q.active === 'true', dataset: q.dataset || undefined })
+      document: q.document ? q.document.replace(/^drafts\./, '') : undefined, active: q.active === '1' || q.active === 'true', dataset: q.dataset || undefined,
+      q: q.q || undefined, sort: q.sort as 'time' | 'cost' | undefined, order: q.order as 'asc' | 'desc' | undefined })
       .filter((r) => mayRead(a, r.starter))
     nocache(c)
     const names = new Map(agents.map((x) => [x.id, x]))
