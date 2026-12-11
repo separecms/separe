@@ -22,6 +22,7 @@ import { BUILTIN_WIDGETS } from './builtin.ts'
 import type { DashboardScope, DashboardWidgetDef, WidgetAccess, WidgetContext } from './types.ts'
 import { checkDefinitionShape, dashboardOwner, invalidDashboard, storedDefinition, type DashboardDefinition, type DashboardItem, type DashboardOwner, type StoredDashboard } from './definition.ts'
 import { dashboardToCode } from './code.ts'
+import { hasLegacyQuickLinks } from './settings.ts'
 
 /** The dashboard a request is about and who asks (resolved by the route with its access helpers). */
 export interface DashboardPlace {
@@ -173,17 +174,21 @@ export class Dashboards {
 
   /**
    * The definition a place shows: the project's stored one, else the default (every widget of the scope that is on the
-   * default dashboard, in order, at its width; the Quick links of a project saved before TES-725 keep their links).
+   * default dashboard, in order, at its width; a project that saved Quick links before TES-725 keeps the widget, TES-801).
    */
   definition(place: DashboardPlace): DashboardDefinition & { custom: boolean; updatedAt: string | null; updatedBy: string | null } {
     const stored = place.scope === 'project' && place.project ? storedDefinition(place.project.settings) : null
     if (stored) return { ...stored, custom: true }
-    return { custom: false, updatedAt: null, updatedBy: null, sections: this.#defaultSections(place.scope) }
+    return { custom: false, updatedAt: null, updatedBy: null, sections: this.#defaultSections(place.scope, place.project) }
   }
 
-  /** The default dashboard of a scope: one section of the widgets on it by default, in order, at their widths. */
-  #defaultSections(scope: DashboardScope): DashboardDefinition['sections'] {
-    return [{ key: DEFAULT_SECTION, widgets: this.known(scope).filter((d) => d.inDefault !== false).map((d) => ({ key: d.id, widget: d.id, width: d.width })) }]
+  /**
+   * The default dashboard of a scope: one section of the widgets on it by default, in order, at their widths. TES-801:
+   * Quick links is not on it, except for a project that saved its links before TES-725 (they stay where they were).
+   */
+  #defaultSections(scope: DashboardScope, project?: Project): DashboardDefinition['sections'] {
+    const legacyLinks = scope === 'project' && !!project && hasLegacyQuickLinks(project.settings)
+    return [{ key: DEFAULT_SECTION, widgets: this.known(scope).filter((d) => d.inDefault !== false || (legacyLinks && d.id === 'quick-links')).map((d) => ({ key: d.id, widget: d.id, width: d.width })) }]
   }
 
   /**
@@ -384,7 +389,7 @@ export class Dashboards {
     try {
       if (from === 'live' && stored && !o.takeover) throw managedLive(project.id)
       const def = input === null ? null : this.checkDefinition(place, input)
-      const after = def ?? { sections: this.#defaultSections('project') }
+      const after = def ?? { sections: this.#defaultSections('project', project) }
       const changes = diffDefinitions(this.definition(place).sections, after.sections)
       const changed = from !== 'code' || stableStringify(stored?.sections ?? null) !== stableStringify(def?.sections ?? null)
       const counts = { sections: after.sections.length, widgets: after.sections.reduce((n, s) => n + s.widgets.length, 0) }
