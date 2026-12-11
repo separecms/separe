@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 # Studio: Server admin
@@ -27,6 +27,7 @@ How it behaves:
 - **Where you are**: the sidebar starts with **Server admin**, *Administration of this server*, and a link back to the current organization (its name with an arrow). Below 1024 px the same line sits above the page.
 - **Small screens**: below 1024 px, the sidebar moves into the navigation sheet (the menu button in the top bar), under **This organization** and **Server**.
 - **Command palette**: `⌘K` lists every Server admin page too ([Command palette](../studio.md#command-palette)).
+- **Find a page** (the [Calm look](../studio.md#appearance-classic-or-calm)): a search field above the groups. It matches each page and sub-page by its name, description and keywords; *vacuum* finds **Database › Maintenance**. **Enter** opens the first match, **Escape** clears the field.
 
 The pages:
 

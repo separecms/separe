@@ -1,8 +1,12 @@
 // A structure list pane: items with icons, live badges, section labels, dividers; roving keyboard navigation.
 import { Fragment, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ChevronRight, ExternalLink, SlidersHorizontal, TriangleAlert } from 'lucide-react'
+import { ChevronRight, ExternalLink, MoreHorizontal, SlidersHorizontal, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { ActionItems } from '@/components/app/ActionItems'
+import { useProject } from '@/lib/project'
+import { usePinAction } from '@/lib/pins' // TES-779
 import { PrivateIcon } from '@/components/app/Private'
 import { TypeLockIcon } from '@/components/app/TypeLock' // TES-684
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -70,7 +74,26 @@ export function onPaneKeyDown(e: KeyboardEvent<HTMLElement>) {
   }
 }
 
-export function StructurePane({ title, icon, items, selectedId, focused, hrefFor, backHref, editHref, typeIcon, problems = 0, actions }: {
+/** TES-779: a Structure item's ⋯ (the calm look): Pin to the sidebar, or Unpin. Shown on hover and focus, over the row's end. */
+function ItemMenu({ target, label }: { target: string; label: string }) {
+  const p = useProject()
+  const pin = usePinAction(p, 'place.pin', target, label)
+  if (!pin) return null
+  const action = { ...pin, label: pin.label ? pin.label.replace('this place', 'from the sidebar') : 'Pin to the sidebar' }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon-xs" aria-label={`Actions for ${label || 'the item'}`} data-testid="structure-item-menu"
+          className="absolute top-1/2 right-1 size-6 -translate-y-1/2 bg-accent text-muted-foreground opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100">
+          <MoreHorizontal className="size-3.5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" side="right" className="w-52"><ActionItems actions={[action]} /></DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+export function StructurePane({ title, icon, items, selectedId, focused, hrefFor, backHref, editHref, typeIcon, problems = 0, actions, pinFor }: {
   title: string
   icon?: string
   items: ResolvedItem[]
@@ -86,6 +109,8 @@ export function StructurePane({ title, icon, items, selectedId, focused, hrefFor
   problems?: number
   /** TT: extra header buttons (the root pane's Import). */
   actions?: ReactNode
+  /** TES-779 (the calm look): an item's pin target; each row gets a ⋯ with Pin to the sidebar. */
+  pinFor?: (item: ResolvedItem) => string | null
 }) {
   const HeaderIcon = icon ? structureIcon(icon, FolderIcon) : null
   return (
@@ -134,10 +159,12 @@ export function StructurePane({ title, icon, items, selectedId, focused, hrefFor
             ? <a href={safeHref(item.url)} target="_blank" rel="noreferrer" className={cls} data-desk-item="" data-opens="link">{body}</a>
             : <Link to={hrefFor(item)} className={cls} aria-current={selected ? 'page' : undefined} data-desk-item="" data-opens={item.opens ?? ''}
                 data-prefetch={item.type && item.opens === 'documents' ? `type:${item.type}` : undefined /* TES-787: the type's views, read on hover or focus */}>{body}</Link>
+          const shown = item.description ? <Tooltip><TooltipTrigger asChild>{row}</TooltipTrigger><TooltipContent side="right">{item.description}</TooltipContent></Tooltip> : row
+          const target = pinFor?.(item)
           return (
             <Fragment key={item.id || i}>
               {section && <div className="px-2 pt-3 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{section}</div>}
-              {item.description ? <Tooltip><TooltipTrigger asChild>{row}</TooltipTrigger><TooltipContent side="right">{item.description}</TooltipContent></Tooltip> : row}
+              {target ? <div className="group/item relative">{shown}<ItemMenu target={target} label={item.title} /></div> : shown}
             </Fragment>
           )
         })}

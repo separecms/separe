@@ -8,6 +8,7 @@ import { Link } from 'react-router'
 import { ArrowLeft, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { useCalm } from './theme'
 
 /** 0.14: one content width for every page (dashboard, lists, settings, media), so screens line up when you switch. */
 export const PAGE_WIDTH = "max-w-6xl"
@@ -42,15 +43,16 @@ export function PageHeader({ title, description, actions, className, back, badge
   const inherited = useContext(HeadingLevel)
   const level = own ?? inherited
   const H = level === 2 ? 'h2' : 'h1'
+  const calm = useCalm() // TES-779: one line of description in the calm look, the whole text in its tooltip
   return (
     <header className={cn('flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between', bordered && 'border-b pb-6', className)}>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex min-w-0 items-center gap-2">
           {back && <Button variant="ghost" size="icon-sm" asChild className="-ml-1.5 shrink-0"><Link to={back.to} aria-label={back.label} title={back.label}><ArrowLeft /></Link></Button>}
-          {Icon && <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />}
+          {Icon && <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden data-page-header-icon="" />}
           <H className={cn('flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-semibold tracking-tight [overflow-wrap:anywhere]', level === 2 ? 'text-lg' : 'text-xl')}>{title}{badge}</H>
         </div>
-        {description && <div className="max-w-3xl text-sm text-muted-foreground">{description}</div>}
+        {description && <div className="max-w-3xl text-sm text-muted-foreground" data-page-description="" title={calm && typeof description === 'string' ? description : undefined}>{description}</div>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}
     </header>
@@ -105,7 +107,7 @@ export function SectionCard({ title, description, actions, children, footer, cla
   return (
     <section id={id} aria-labelledby={titleId} className={cn('min-w-0 rounded-xl border bg-card', className)}>
       <div className={cn('flex flex-wrap items-start justify-between gap-3 px-4 py-3 sm:px-5 sm:py-4', children !== undefined && children !== null && children !== false && 'border-b')}>
-        <div className="min-w-0 flex-1 space-y-0.5"><H id={titleId} className="text-sm font-semibold [overflow-wrap:anywhere]">{title}</H>{description && <div className="text-sm text-muted-foreground">{description}</div>}</div>
+        <div className="min-w-0 flex-1 space-y-0.5"><H id={titleId} className="text-sm font-semibold [overflow-wrap:anywhere]" data-section-card-title="">{title}</H>{description && <div className="text-sm text-muted-foreground">{description}</div>}</div>
         {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
       </div>
       {children !== undefined && children !== null && children !== false && <div className={cn('px-4 py-4 sm:px-5', bodyClassName)}>{children}</div>}

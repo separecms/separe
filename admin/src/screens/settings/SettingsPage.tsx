@@ -2,7 +2,12 @@
 // 0.17: related pages are tabs of one section (settings/<section>/<tab>). TES-517 (A3): twelve sections and nothing
 // else in the navigation: no entry per plugin, no Maps (in Media), no Activity (a tab of the Activity page), and Email
 // is delivery only (the log is Insights › Email log).
-import { Suspense } from 'react'
+import { Suspense, useState } from 'react'
+import { Search } from 'lucide-react'
+import { Input } from '@/components/ui/input'
+import { modKey } from '@/components/app/common'
+import { useCalm } from '@/components/app/theme'
+import { CALM_SETTINGS_GROUPS, searchSettings, type SettingsHit } from '@/lib/calm-nav' // TES-779
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { aiActivityRedirect } from '@/lib/detail-pages'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -100,6 +105,8 @@ export function SettingsPage() {
   // in Modules & plugins. TES-517 (A3): they have no entries in this navigation; Modules & plugins is the current section.
   const pluginList = pluginSettings.useProjectPluginSettings(p.pid)
   const sections = visibleSettings(p)
+  const calm = useCalm() // TES-779
+  const [settingsQuery, setSettingsQuery] = useState('')
   const pluginPage = section === 'plugin-settings'
   const current = pluginPage ? undefined : sections.find((t) => t.id === section)
   const currentId = pluginPage ? 'plugins' : current?.id
@@ -115,7 +122,10 @@ export function SettingsPage() {
   }
   const tab = current?.tabs?.find((t) => t.id === sub) ?? current?.tabs?.[0]
   if (current?.tabs && sub && tab?.id !== sub) return <Navigate to={p.to('settings', current.id)} replace />
-  const groups = SETTINGS_GROUPS.map((g) => ({ label: g, items: sections.filter((t) => t.group === g) })).filter((g) => g.items.length)
+  // TES-779: the calm look groups the sections by task and has a search over sections, their hints and tabs.
+  const groups = (calm
+    ? CALM_SETTINGS_GROUPS.map((g) => ({ label: g.label, items: g.ids.map((id) => sections.find((t) => t.id === id)).filter((t): t is SettingsSection => !!t) }))
+    : SETTINGS_GROUPS.map((g) => ({ label: g as string, items: sections.filter((t) => t.group === g) }))).filter((g) => g.items.length)
   const navClass = (on: boolean) => cn('inline-flex h-8 shrink-0 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
     on ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')
   const link = (t: SettingsSection) => (
@@ -134,8 +144,9 @@ export function SettingsPage() {
   const pickerValue = currentId ?? ''
   return (
     <div className="flex h-full flex-col md:flex-row">
-      <nav aria-label="Settings sections" className="hidden w-56 shrink-0 flex-col overflow-y-auto border-r p-3 md:flex">
-        {groups.map((g) => (
+      <nav aria-label="Settings sections" className="hidden w-56 shrink-0 flex-col overflow-y-auto border-r p-3 md:flex" data-settings-nav="">
+        {calm && <SettingsSearch sections={sections} query={settingsQuery} setQuery={setSettingsQuery} navClass={navClass} />}
+        {(!calm || !settingsQuery.trim()) && groups.map((g) => (
           <div key={g.label} className="mb-3 flex flex-col gap-0.5 last:mb-0">
             <h2 className="px-3 pt-1 pb-1 text-xs font-medium text-muted-foreground">{g.label}</h2>
             {g.items.map(link)}
@@ -172,6 +183,40 @@ export function SettingsPage() {
           <div key={`${current?.id ?? `plugin-settings/${sub}`}/${tab?.id ?? ''}/${item ?? ''}`}><Suspense fallback={loading}>{screen}</Suspense></div>
         </div>
       </div>
+    </div>
+  )
+}
+
+/**
+ * TES-779 (the calm look): find a settings page by its words: the sections' labels and hints and their tabs ("webhooks"
+ * finds API › Webhooks). The matches replace the groups while there is a query; Enter opens the first, Escape clears.
+ */
+function SettingsSearch({ sections, query, setQuery, navClass }: { sections: SettingsSection[]; query: string; setQuery: (q: string) => void; navClass: (on: boolean) => string }) {
+  const p = useProject()
+  const navigate = useNavigate()
+  const hits = searchSettings(sections, query)
+  const to = (h: SettingsHit) => p.to('settings', h.id, h.tab && h.tab.id !== sections.find((s) => s.id === h.id)?.tabs?.[0]?.id ? h.tab.id : undefined)
+  return (
+    <div className="mb-3 flex flex-col gap-0.5" role="search">
+      <div className="relative mb-1">
+        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
+        <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a setting" aria-label="Find a setting" className="h-8 pl-8 text-sm" data-testid="settings-search"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && hits[0]) { navigate(to(hits[0])); setQuery('') }
+            if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') }
+          }} />
+      </div>
+      {query.trim() && (hits.length
+        ? <ul aria-label="Matching settings" className="flex flex-col gap-0.5" data-testid="settings-search-results">
+            {hits.map((h) => (
+              <li key={`${h.id}/${h.tab?.id ?? ''}`}>
+                <Link to={to(h)} onClick={() => setQuery('')} className={cn(navClass(false), 'w-full')}>
+                  {h.tab ? <span className="min-w-0 truncate"><span className="text-muted-foreground">{h.label} › </span>{h.tab.label}</span> : <span className="min-w-0 truncate">{h.label}</span>}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        : <p className="px-3 py-2 text-sm text-muted-foreground">No setting matches “{query.trim()}”. Try {modKey}K for content and tools.</p>)}
     </div>
   )
 }

@@ -144,6 +144,83 @@
     --sidebar-ring: #afc0ff;
 }
 
+/* TES-779: the calm Studio, a per-person look (Account menu › Appearance; components/app/theme.tsx sets
+   html[data-calm], "high" for high contrast). Every calm rule sits under html[data-calm], so Classic is the CSS above,
+   untouched. Three inputs per theme and one contrast value; every surface, line and text step is mixed from them in
+   OKLCH (brand/build.mjs STUDIO_CALM and CALM_STEPS; test/brand.test.ts checks this block and its contrast). The
+   shadcn names map onto the steps; primary actions, focus and the mark keep Classic's cobalt. */
+html[data-calm] {
+    --calm-base: #ffffff;
+    --calm-ink: #0d1026;
+    --calm-accent: #2b3fd8;
+    --calm-contrast: 0;
+    --surface-0: var(--calm-base);
+    --surface-1: color-mix(in oklch, var(--calm-ink) calc(2.5% + 2.5% * var(--calm-contrast)), var(--calm-base));
+    --surface-2: color-mix(in oklch, var(--calm-ink) calc(4.5% + 3.5% * var(--calm-contrast)), var(--calm-base));
+    --surface-3: color-mix(in oklch, var(--calm-ink) calc(7.5% + 5% * var(--calm-contrast)), var(--calm-base));
+    --line-1: color-mix(in oklch, var(--calm-ink) calc(7% + 23% * var(--calm-contrast)), var(--calm-base));
+    --line-2: color-mix(in oklch, var(--calm-ink) calc(14% + 31% * var(--calm-contrast)), var(--calm-base));
+    --text-1: var(--calm-ink);
+    --text-2: color-mix(in oklch, var(--calm-ink) calc(72% + 23% * var(--calm-contrast)), var(--calm-base));
+    --text-3: color-mix(in oklch, var(--calm-ink) calc(60% + 35% * var(--calm-contrast)), var(--calm-base));
+    --accent-tint: color-mix(in oklch, var(--calm-accent) calc(9% + 7% * var(--calm-contrast)), var(--calm-base));
+    --accent-text: color-mix(in oklch, var(--calm-accent) calc(78% + 0% * var(--calm-contrast)), var(--calm-ink));
+    --background: var(--surface-0);
+    --foreground: var(--text-1);
+    --card: var(--surface-0);
+    --card-foreground: var(--text-1);
+    --popover: var(--surface-0);
+    --popover-foreground: var(--text-1);
+    --muted: var(--surface-2);
+    --secondary: var(--surface-2);
+    --secondary-foreground: var(--text-1);
+    --muted-foreground: var(--text-2);
+    --border: var(--line-1);
+    --input: var(--line-2);
+    --accent: var(--accent-tint);
+    --accent-foreground: var(--accent-text);
+    --sidebar: var(--surface-1);
+    --sidebar-foreground: var(--text-1);
+    --sidebar-accent: var(--accent-tint);
+    --sidebar-accent-foreground: var(--accent-text);
+    --sidebar-border: transparent;
+}
+html[data-calm].dark {
+    --calm-base: #111113;
+    --calm-ink: #ededf0;
+    --calm-accent: #afc0ff;
+    --surface-1: color-mix(in oklch, var(--calm-ink) calc(1.5% + 2.5% * var(--calm-contrast)), #0c0c0e);
+}
+html[data-calm="high"] { --calm-contrast: 1; }
+
+/* The chrome. The sidebar sits one surface step down with no rule (the step is the edge); its items are quieter, with
+   15 px icons; the active item keeps the cobalt haze, quieter. The top bar sits on the page without its rule. */
+html[data-calm] [data-app-sidebar] { border-right-color: transparent; background: var(--surface-1); }
+html[data-calm] [data-app-sidebar] .border-t { border-top-color: transparent; }
+html[data-calm] [data-app-sidebar] [data-nav] { color: var(--text-2); font-weight: 450; height: 1.875rem; }
+html[data-calm] [data-app-sidebar] [data-nav]:hover { color: var(--text-1); background: var(--surface-2); }
+html[data-calm] [data-app-sidebar] [data-nav] svg { width: 15px; height: 15px; opacity: .7; }
+html[data-calm] [data-app-sidebar] [data-nav][aria-current=page] { color: var(--accent-text); background: var(--accent-tint); font-weight: 500; }
+html[data-calm] [data-app-sidebar] [data-nav][aria-current=page] svg { opacity: 1; }
+html[data-calm] [data-app-topbar] { border-bottom-color: transparent; }
+/* One header recipe: no icon before the title, one line of description (the whole text in its tooltip). */
+html[data-calm] [data-page-header-icon] { display: none; }
+html[data-calm] [data-page-description] { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+/* Cards: a surface step instead of a border; the rule under a card's title and the rows inside stay faint. Dashed
+   boxes (drop zones, empty states) keep their outline. */
+html[data-calm] main .rounded-xl.border:not(.border-dashed):not([data-calm-keep]) { border-color: transparent; background: var(--surface-1); }
+html[data-calm] main .rounded-xl.border .border-b, html[data-calm] main .rounded-xl.border .divide-y > * { border-color: var(--line-1); }
+/* Fewer icons: none in page tabs, card titles or the settings navigation. */
+html[data-calm] [data-slot=tabs-list][data-variant=line] > [data-slot=tabs-trigger] > svg,
+html[data-calm] [data-section-card-title] > svg:first-child,
+html[data-calm] [data-settings-nav] a > svg,
+html[data-calm] [data-calm-hide] { display: none; }
+/* Only counts a person acts on are pills (Tasks, the bell); a count in a tab is a quiet number. */
+html[data-calm] [data-slot=tabs-trigger] [data-slot=badge] { background: transparent; border-color: transparent; color: var(--text-3); padding-inline: 0.125rem; }
+html[data-calm] [data-quiet-count] { background: transparent; border-color: transparent; color: var(--text-2); font-weight: 450; padding-inline: 0; }
+/* No decorative dots: a status chip says its state in its word and tint. Status dots on their own stay. */
+html[data-calm] [data-slot=badge] > span.rounded-full.size-1\.5:empty { display: none; }
+
 /* Self-hosted brand fonts (SIL OFL 1.1, licences next to the files in ./fonts): Funnel Display for page titles, DM Mono
    for code and IDs. The interface stays in Inter (brand/README.md, Typography). Latin and Latin Extended only; other
    scripts fall back to Inter and the platform's monospace. */

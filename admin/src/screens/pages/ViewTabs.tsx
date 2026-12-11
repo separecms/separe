@@ -13,6 +13,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { openCsvImport } from '@/components/csv/store' // TES-489
+import { ActionItems } from '@/components/app/ActionItems'
+import { useScreenActions } from '@/lib/actions'
+import { usePinAction } from '@/lib/pins' // TES-779
+import { pinTarget } from '@/lib/calm-nav'
 import { LAYOUTS, type ViewLayout } from './model'
 import type { ViewState } from './viewState'
 
@@ -81,6 +85,10 @@ export function ViewTabs({ s, compact, after, menuAdd }: {
 }) {
   const p = useProject()
   const { views, view, draft, dirty, drafts, viewsQ, canSave, canKeep } = s
+  // TES-779: pin the open view to the calm sidebar, from its ⋯ and from ⌘K (lib/actions.ts `view.pin`).
+  const viewLabel = view ? `${s.typeDef.title ?? s.type} · ${view.name}` : ''
+  const pin = usePinAction(p, 'view.pin', view ? pinTarget.view(s.type, view.id) : null, viewLabel)
+  useScreenActions('view', pin ? { kind: 'place', key: `view:${s.type}`, title: viewLabel, actions: [pin] } : null)
   const tabsFade = useScrollFade<HTMLDivElement>() // a narrow pane: the edge with more views fades
   return (
     <>
@@ -104,6 +112,7 @@ export function ViewTabs({ s, compact, after, menuAdd }: {
                     <DropdownMenuContent align="start" className="w-52">
                       {canKeep(v) && <DropdownMenuItem onSelect={() => s.setRenaming(v)}><PencilLine />Rename</DropdownMenuItem>}
                       <DropdownMenuItem onSelect={() => s.duplicateView(v)}><Copy />{canSave || v.personal ? 'Duplicate' : 'Duplicate for me'}</DropdownMenuItem>
+                      {pin && <ActionItems actions={[pin]} />}
                       <DropdownMenuSeparator />
                       <DropdownMenuItem onSelect={s.exportCsv} data-testid="view-export-csv"><Download />Export CSV</DropdownMenuItem>
                       {canSave && <DropdownMenuItem onSelect={() => openCsvImport(s.type)} data-testid="view-import-csv"><FileSpreadsheet />Import CSV…</DropdownMenuItem>}

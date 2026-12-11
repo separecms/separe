@@ -142,7 +142,7 @@ export function SubmissionsWidget() {
           <li key={f.type}>
             <Link to={p.to('submissions', f.type)} className={widgetRowLinkClass}>
               <span className="min-w-0 flex-1 truncate text-sm font-medium">{typeof f.title === 'string' ? f.title : f.type}</span>
-              {(f.unread ?? 0) > 0 ? <Badge className="tabular-nums">{f.unread} new</Badge> : <span className="text-xs text-muted-foreground tabular-nums">{f.total} total</span>}
+              {(f.unread ?? 0) > 0 ? <Badge className="tabular-nums" data-quiet-count="">{f.unread} new</Badge> : <span className="text-xs text-muted-foreground tabular-nums">{f.total} total</span>}
               <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             </Link>
           </li>

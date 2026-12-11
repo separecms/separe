@@ -138,6 +138,8 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 422 | `terms_import_failed` | A term import (`POST …/taxonomies/:dataset/:taxonomy/import`, MCP `upsert_terms`) has errors, so nothing was imported. `details` is the import report (`rows`, `errors[]` with `row` and `column`, `dryRun: false`, `written: 0`). Fix the rows, or send `skipErrors: true`. A dry run answers 200 with the same `errors[]`. |
 | 422 | `csv_import_failed` | Some CSV rows have errors, so nothing was imported (`details`: `{ row, errors }` per row; `row` is the line number). Fix them, or send `skipErrors: true`. |
 | 404 | `view_not_found` | No such saved view, or a view of a type outside your read scope. |
+| 409 | `pin_limit` | An 8th [pin](../datasets.md#pins): at most 7 per person and project. Unpin one first (`DELETE /v1/views/pin/:id`, MCP `delete_view` with `kind: "pin"`). |
+| 422 | `pin_target_invalid` | A [pin](../datasets.md#pins) target that is not `doc:<type>/<id>`, `view:<type>/<view id>`, `place:<path>` or `tool:<id>`, or a document or type you cannot read (`details.target`). |
 | 400 | `view_needs_page` | The view (or a linked view's own filters) uses `"@page"`, and the rows were read without `page` (`details.field`). |
 | 404 | `page_not_found` | The rows' `page` is not a document you can read (or not saved yet). |
 | 409 | `page_has_children` | Deleting a page of a [tree type](../../../guides/knowledge-base.md) that still has child pages (`details.children`). |

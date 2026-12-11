@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNod
 import { useNavigate } from 'react-router'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BookOpen, Building2, Compass, Database, FilePlus2, FileText, FolderKanban, Globe, History, Inbox, KeyRound, Keyboard, Layers2, Loader2,
-  Moon, PanelLeftClose, PanelLeftOpen, Search, Settings2, ShieldCheck, Sparkles, Sun, Upload, UserPlus, UserRound, Webhook, Workflow, FileArchive, LayoutTemplate, MessageSquarePlus, NotebookPen } from 'lucide-react'
+  Contrast, Moon, Palette as PaletteIcon, PanelLeftClose, PanelLeftOpen, Search, Settings2, ShieldCheck, Sparkles, Sun, Upload, UserPlus, UserRound, Webhook, Workflow, FileArchive, LayoutTemplate, MessageSquarePlus, NotebookPen } from 'lucide-react'
 import { pagesSidebarStore } from '@/lib/pagesSidebar'
 import { PrivateIcon } from '@/components/app/Private'
 import { RefImage } from '@/components/media/RefImage'
@@ -48,6 +48,7 @@ import { notesApi } from '@/lib/notes' // TES-586
 import { templatesApi, useAllTemplates } from '@/lib/templates' // TES-482 (N1)
 import type { TypeDef } from '@/lib/types'
 import { useTheme } from './theme'
+import { sidebarCollapsedStore, toggleSidebar } from '@/lib/sidebar' // TES-779
 import { paletteStore, runAutomationStore, shortcutsSheetStore } from './CommandPalette'
 import { paletteAutomations, useAutomations } from '@/lib/automations' // TES-491
 import { openItemsImport } from '@/components/items/store' // TT
@@ -343,7 +344,8 @@ function ProjectSource({ open, search, children }: { open: boolean; search: stri
  */
 function useGlobalRows(open: boolean, currentProject: string | undefined, currentOrg: string | undefined, go: (to: string) => void, run: (fn: () => unknown) => void) {
   const { me } = useAuth()
-  const { resolved, setTheme } = useTheme()
+  const { resolved, setTheme, look, setLook, contrast, setContrast } = useTheme()
+  const sidebarCollapsed = sidebarCollapsedStore.use()
   const nav = useAdminNav(open) // 0.37 (TES-376)
   const pluginSettings = useInstancePluginSettings(open && nav.admin).data?.plugins // Configure in Server admin › Modules & plugins
   const orgs = useCurrentOrg(currentOrg) // TES-416; 2026-11-22: the current organization's settings
@@ -374,8 +376,14 @@ function useGlobalRows(open: boolean, currentProject: string | undefined, curren
       value: `project:${x.id}`, label: x.name, trail: 'Projects', icon: FolderKanban, kind: 'Project', keywords: `${x.id} project open switch`,
       run: () => (needsDocumentLoad(x.id, x.settings) ? window.location.assign(`/admin/p/${x.id}`) : go(`/p/${x.id}`)) }))
     const theme: Row = { value: 'action:theme', label: `Switch to ${resolved === 'dark' ? 'light' : 'dark'} theme`, icon: resolved === 'dark' ? Sun : Moon, kind: 'Theme', keywords: 'toggle dark light mode appearance', run: () => run(() => setTheme(resolved === 'dark' ? 'light' : 'dark')) }
-    return { adminHome, organization, personal, places, admin, projects, theme }
-  }, [me, nav.admin, nav.items, pluginSettings, orgs.supported, orgs.orgs, orgs.superadmin, orgs.current, single.single, resolved, currentProject])
+    // TES-779: the Studio's look (Classic or Calm) and the calm look's high contrast, as in the account menu's Appearance.
+    const appearance: Row[] = [
+      { value: 'action:look', label: `Switch to the ${look === 'calm' ? 'Classic' : 'Calm'} look`, icon: PaletteIcon, kind: 'Theme', keywords: 'calm classic look appearance quiet simple sidebar style', run: () => run(() => setLook(look === 'calm' ? 'classic' : 'calm')) },
+      ...(look === 'calm' ? [{ value: 'action:contrast', label: `${contrast === 'high' ? 'Turn off' : 'Turn on'} high contrast`, icon: Contrast, kind: 'Theme', keywords: 'contrast accessibility appearance a11y', run: () => run(() => setContrast(contrast === 'high' ? 'standard' : 'high')) }] : []),
+      ...(currentProject ? [{ value: 'action:sidebar', label: `${sidebarCollapsed ? 'Expand' : 'Collapse'} the sidebar`, icon: sidebarCollapsed ? PanelLeftOpen : PanelLeftClose, kind: 'Navigation', keywords: 'sidebar toggle navigation hide show icons', run: () => run(toggleSidebar) }] : []),
+    ]
+    return { adminHome, organization, personal, places, admin, projects, theme, appearance }
+  }, [me, nav.admin, nav.items, pluginSettings, orgs.supported, orgs.orgs, orgs.superadmin, orgs.current, single.single, resolved, currentProject, look, contrast, sidebarCollapsed])
 }
 
 /** The one palette: the global source, plus the project source inside a project. */
@@ -403,7 +411,7 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
     heading: s.kind === 'document' ? s.title || 'This document' : s.title,
     rows: s.actions.map((a): Row => {
       const def = ACTIONS[a.id]
-      return { value: `ctx:${s.kind}:${actionKey(a)}`, label: actionLabel(a), icon: (a.icon ?? def.icon) as Icon, kind: s.kind === 'document' ? 'Document' : s.kind === 'list' ? 'List' : 'Selection',
+      return { value: `ctx:${s.kind}:${actionKey(a)}`, label: actionLabel(a), icon: (a.icon ?? def.icon) as Icon, kind: s.kind === 'document' ? 'Document' : s.kind === 'place' ? 'Content' : s.kind === 'list' ? 'List' : 'Selection',
         keywords: def.keywords, shortcut: def.shortcut, action: a.id, destructive: def.destructive, run: () => later(a.run) }
     }),
   }))
@@ -430,7 +438,7 @@ function Palette({ open, search, setSearch, project }: { open: boolean; search: 
     context: contextGroups.map((g) => ({ ...g, rows: pick(g.rows, q, CONTEXT_LIMIT) })),
     types: pick(project?.types ?? [], q, LIMITS.types),
     pages: pick([...(project?.pages ?? []), ...global.places, ...instanceHelp, ...global.admin, ...global.projects], q, LIMITS.pages),
-    actions: [...(project?.ask ?? instanceAskDraft), ...pick([...(project?.actions ?? instanceAsk), global.theme], q, LIMITS.actions)],
+    actions: [...(project?.ask ?? instanceAskDraft), ...pick([...(project?.actions ?? instanceAsk), global.theme, ...global.appearance], q, LIMITS.actions)],
   } : null
   // Empty: the project's places (with Server admin for instance admins), or, outside a project, every instance destination.
   const empty = project

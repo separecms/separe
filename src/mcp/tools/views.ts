@@ -1,5 +1,5 @@
 // 0.54 (N, TES-448): saved views for agents: list_views, upsert_view (dry run), delete_view (destructive), with `kind`
-// (TES-517: database views of a document type, saved filters of the activity log and analytics),
+// (TES-517: database views of a document type, saved filters of the activity log and analytics; TES-779: pins),
 // query_view and, TES-489, export_csv. The database header of a type (cover, description) is its route, through call_api. They call the management routes in-process as the agent
 // (src/server/routes/saved-views.ts and views.ts), so the dataset scope, type scopes and private-type rules apply exactly as over HTTP.
 import { registerToolProvider, type Tool } from '../registry.ts'
@@ -11,11 +11,13 @@ registerToolProvider((tc): Tool[] => {
   /** The rows and the export of a documents view. */
   const rowsPath = (a: { dataset?: string }, rest = '') => `/v1/projects/${tc.project.id}/datasets/${enc(dsOf(a))}/views${rest}`
   // TES-517 (B8): one tool trio for every kind of saved view (/v1/views/:kind, src/server/routes/saved-views.ts).
-  const KINDS = ['documents', 'activity', 'analytics']
+  const KINDS = ['documents', 'activity', 'analytics', 'pin'] // TES-779: pin, your pins of the Studio's sidebar
   const kindOf = (a: { kind?: unknown }) => (a.kind === undefined || a.kind === null || a.kind === '' ? 'documents' : String(a.kind))
   const path = (a: { kind?: unknown }, rest = '') => `/v1/views/${enc(kindOf(a))}${rest}`
   const place = (a: { kind?: unknown; dataset?: string }) => ({ scope: `project:${tc.project.id}`, dataset: kindOf(a) === 'documents' ? dsOf(a) : undefined })
-  const viewKind = str('documents (default): table, board, list, gallery, calendar, timeline, map, chart and record views of a document type; activity or analytics: your saved filters of that log', { enum: KINDS })
+  const viewKind = str('documents (default): views of a type; activity, analytics: your saved filters; pin: your sidebar pins', { enum: KINDS })
+  // TES-779: a pin's target (src/views/pins.ts).
+  const PIN = 'pin (at most 7; name: label): doc:<type>/<id>, view:<type>/<view id>, place:<path>, tool:<id>'
   // TES-522: every layout of a documents view (src/views/types.ts VIEW_LAYOUTS).
   const LAYOUTS = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline', 'map', 'chart', 'record']
   const dataset = str('Dataset name (default: the project default dataset)')
@@ -32,7 +34,8 @@ registerToolProvider((tc): Tool[] => {
       name: 'list_views', toolset: 'pages', title: 'List saved views', group: 'content.read', perm: 'content:read', ann: 'read',
       description: 'Saved views of this project, by kind. documents (default): the views of a document type in tab order (shared first, then yours with personal: true): { id, type, name, kind (the layout), columns, sort, filter, groupBy?, cover?, cardSize?, date?, endDate?, geo?, chart?, template?, position }. ' +
         'A type without shared views returns its default views ("default.<type>.table", and "default.<type>.board" when it has a groupable property). With type the answer has header { cover?, description? } (change it with call_api PATCH /v1/projects/<project>/datasets/<dataset>/types/<type>/header). ' +
-        'activity and analytics: your saved filters of that log: { id, name, query } (list_activity savedFilter applies one). ' + MANUAL,
+        'activity and analytics: your saved filters of that log: { id, name, query } (list_activity savedFilter applies one). ' +
+        'pin: your pins of the Studio sidebar in this project, in their order: { id, target, kind, label, position, available } (available: false when the target is gone or you can no longer read it), and limit (7). ' + MANUAL,
       props: { kind: viewKind, dataset, type: str('documents: the document type, e.g. "note"') },
       call: (a) => ({ method: 'GET', path: path(a), query: { ...place(a), type: a.type } }),
     }),
@@ -41,22 +44,28 @@ registerToolProvider((tc): Tool[] => {
       description: 'Create or replace a saved view, by kind. documents (default): a view of a document type under id, shared (needs content:write on the type) or personal: true (only you; content:read). ' +
         'layout: table (default), board (groupBy), list, gallery (cover, cardSize), calendar (date), timeline (date, endDate), map (geo), chart (chart { by, sum?, type? }) or record (a form of its columns). ' +
         'columns, sort [{ field, dir }] and filter [{ field, op, value } | { any: [...] }] (all must hold) name schema field paths or built-ins (_updatedAt, _createdAt, _id, status). ' +
-        'activity and analytics: your saved filter of that log (query: the list route\'s parameters). Errors: view_invalid with details.path. dryRun: true first. ' + MANUAL,
+        'activity, analytics: your saved filter (query: the list route\'s parameters). ' +
+        'Errors: view_invalid with details.path. dryRun: true first. ' + MANUAL,
       props: {
-        kind: viewKind, dataset, id: str('View id (documents: required), e.g. "by-status"'), name: str('The label'),
-        type: str('documents: the document type'), layout: str('documents: the layout (default table)', { enum: LAYOUTS }), columns: strs('documents: fields shown'),
+        kind: viewKind, dataset, id: str('View id (documents: required); pin: id or target'), name: str('The label'),
+        target: str(PIN),
+        type: str('documents: the type'), layout: str('documents: layout', { enum: LAYOUTS }), columns: strs('documents: fields shown'),
         date: str('calendar, timeline: the date field'), endDate: str('timeline: the end date field'), geo: str('map: the geopoint field'),
         chart: { type: 'object', description: 'chart layout', properties: { by: { type: 'string' }, sum: { type: 'string' }, type: { type: 'string', enum: ['bar', 'line'] } }, required: ['by'] },
         sort: { type: 'array', items: { type: 'object', properties: { field: { type: 'string' }, dir: { type: 'string', enum: ['asc', 'desc'] } }, required: ['field'] } },
         filter: { description: "e.g. [{ field: 'status', op: '!=', value: 'done' }]" },
         personal: bool('documents: only you see it'), groupBy: str('board: the column field'), groupOrder: { type: 'array', description: 'board: column order, by group value (null: "No value")', items: { type: ['string', 'boolean', 'null'] } }, cover: str('gallery: an image field or "none"'),
-        template: str('documents: the template of its New'), cardSize: str('gallery: card size', { enum: ['small', 'medium', 'large'] }), nested: bool('table of a tree type: rows as the page tree'), position: int('documents: tab position', { minimum: 0 }),
+        template: str('documents: the template of its New'), cardSize: str('gallery: card size', { enum: ['small', 'medium', 'large'] }), nested: bool('table of a tree type: rows as the page tree'), position: int('Tab or pin position', { minimum: 0 }),
         query: { type: 'object', description: 'activity and analytics: e.g. { "via": "mcp", "range": "7d" }' },
         dryRun: bool('Check without saving'),
       },
-      required: ['name'],
       call: (a) => {
         const kind = kindOf(a)
+        if (kind === 'pin') {
+          const query = { ...place(a), dryRun: a.dryRun === true ? 'true' : undefined }
+          const body = { target: a.target, label: a.name, position: a.position, dataset: a.dataset }
+          return a.id ? { method: 'PUT', path: path(a, `/${enc(String(a.id))}`), query, body } : { method: 'POST', path: path(a), query, body }
+        }
         const body = kind === 'documents' ? { type: a.type, name: a.name, kind: a.layout, columns: a.columns, sort: a.sort, filter: a.filter, groupBy: a.groupBy, groupOrder: a.groupOrder, nested: a.nested, cover: a.cover, cardSize: a.cardSize,
           date: a.date, endDate: a.endDate, geo: a.geo, chart: a.chart, template: a.template, position: a.position, personal: a.personal }
           : { name: a.name, query: a.query }
@@ -67,8 +76,8 @@ registerToolProvider((tc): Tool[] => {
     apiTool(tc, {
       name: 'delete_view', toolset: 'pages', title: 'Delete a saved view', group: 'content.write', perm: 'content:read', ann: 'destructive', confirm: true, // TES-453: like every deleting tool
       description: 'Delete a saved view by kind and id. documents (default): documents are not touched; other people lose a shared view. Shared views need content:write; your personal views only content:read. Default views cannot be deleted. ' +
-        'activity and analytics: one of your saved filters (list_views with that kind). Call with dryRun: true first to see which view it is, then with confirm: true.',
-      props: { kind: viewKind, dataset, id: str('View id'), dryRun: bool('Return the view without deleting it') },
+        'activity and analytics: one of your saved filters (list_views with that kind). pin: unpin (id: the pin\'s id or its target; the target itself is not touched). Call with dryRun: true first to see which view it is, then with confirm: true.',
+      props: { kind: viewKind, dataset, id: str('View id (pin: the pin\'s id or target)'), dryRun: bool('Return the view without deleting it') },
       required: ['id'],
       call: (a) => ({ method: 'DELETE', path: path(a, `/${enc(String(a.id))}`), query: { ...place(a), dryRun: a.dryRun ? 'true' : undefined } }),
     }),

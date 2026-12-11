@@ -7,7 +7,8 @@ import type { DatabaseSync } from 'node:sqlite'
 import { nowIso } from '../lib/ids.ts'
 import { stmt } from '../store/sqlite/db.ts'
 
-export const SAVED_VIEW_KINDS = ['documents', 'activity', 'analytics'] as const
+// TES-779: `pin`, a person's pins of the calm Studio's sidebar (src/views/pins.ts).
+export const SAVED_VIEW_KINDS = ['documents', 'activity', 'analytics', 'pin'] as const
 export type SavedViewKind = (typeof SAVED_VIEW_KINDS)[number]
 /** What a row of saved_views holds: a saved view, or (TES-522) the database header of a type (`database`). */
 export type StoredKind = SavedViewKind | 'database' | 'templates'
