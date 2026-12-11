@@ -9,6 +9,7 @@ import { useAuth } from '@/lib/auth'
 import { agentApi, agentKeys, useAgentStatus, describePolicy, type AgentPolicy, type GovernedToken } from '@/lib/agent'
 import { PolicyEditor } from './PolicyEditor' // WS-O
 import { OriginLine } from './OriginLine' // WS-G (TES-208)
+import { PermissionBadges } from './AccessChooser' // TES-791
 import { TypeScopeEditor, allTypes, describeTypes } from '@/components/access/TypeScopeEditor' // C15 (WS-S, TES-217 R-01)
 import type { TypeScope } from '@/lib/types'
 import { Button } from '@/components/ui/button'
@@ -78,7 +79,8 @@ export function ConnectedApps() {
           {g.client.logoUri ? <img src={g.client.logoUri} alt="" className="size-8 rounded-md border object-cover" /> : <div className="flex size-8 items-center justify-center rounded-md border bg-muted"><Bot className="size-4" /></div>}
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 text-sm font-medium">{g.client.name}{g.client.source === 'metadata' && <Badge variant="outline" className="h-5 text-[10px] font-normal">verified id</Badge>}</div>
-            <div className="text-xs text-muted-foreground">by {g.user.name || g.user.email} · {g.permissions.join(', ')}{g.datasets ? ` · ${g.datasets.join(', ')}` : ''} · <TimeAgo date={g.lastUsedAt} prefix="used " fallback="never used" /></div>
+            <div className="text-xs text-muted-foreground">by {g.user.name || g.user.email}{g.datasets ? ` · datasets: ${g.datasets.join(', ')}` : ''} · <TimeAgo date={g.lastUsedAt} prefix="used " fallback="never used" /></div>
+            <PermissionBadges perms={g.permissions} className="mt-1" />
           </div>
           <Button variant="outline" size="sm" onClick={() => revoke(g.id, g.client.name)}><Unplug />Disconnect</Button>
         </li>
@@ -102,7 +104,7 @@ export function TokenLimits() {
           { id: 'token', header: 'Token', cell: (t) => <><div className="font-medium">{t.label}</div><div className="text-xs text-muted-foreground">{t.oauth ? `OAuth · ${t.oauth.user}` : <span className="font-mono">{t.prefix}…</span>}</div>{t.origin?.kind !== 'user' && <OriginLine origin={t.origin} className="max-w-56" />}{t.actsAsAgentId && <Badge variant="outline" className="mt-1 max-w-full truncate font-normal" data-testid="limits-token-agent">acts as {agentName(t.actsAsAgentId)}</Badge>}</> },
           { id: 'rate', header: 'Rate limit', className: 'tabular-nums', cell: (t) => (t.effectiveRateLimit ? <>{t.effectiveRateLimit}/min{t.rateLimit == null && <span className="text-muted-foreground"> (default)</span>}</> : <span className="text-muted-foreground">Unlimited</span>) },
           { id: 'types', header: 'Document types', showFrom: 'md', className: 'max-w-64 text-xs text-muted-foreground', cell: (t) => (t.permissions.includes('admin') ? 'Every type' : describeTypes(t.types)) },
-          { id: 'policy', header: 'Agent policy', showFrom: 'lg', className: 'max-w-64', cell: (t) => <span className={cn('line-clamp-2 text-xs', !t.agentPolicy && 'text-muted-foreground')}>{describePolicy(t.agentPolicy)}</span> },
+          { id: 'policy', header: 'Agent policy', showFrom: 'lg', className: 'max-w-64', cell: (t) => <span className={cn('line-clamp-2 text-xs', !t.agentPolicy && 'text-muted-foreground')}>{t.policySummary ?? describePolicy(t.agentPolicy)}</span> },
           { id: 'actions', header: <span className="sr-only">Actions</span>, width: '6rem', align: 'right', cell: (t) => <Button variant="ghost" size="sm" onClick={() => setEdit(t)} aria-label={`Edit the limits of ${t.label}`}><Gauge />Edit</Button> },
         ] satisfies Column<GovernedToken>[]} />
       {edit && <LimitsDialog token={edit} onClose={() => setEdit(null)} />}

@@ -41,6 +41,28 @@ function argValue(v: unknown): string {
   return cut(JSON.stringify(v))
 }
 
+/**
+ * TES-791: an id an approver knows by its name: "Organization: Demo organization", not "Organization id: org_default".
+ * Only the organization the request belongs to (where it waits, or the organization of its project) and that
+ * organization's projects are named, so a preview never reveals the name of something outside it. The raw arguments
+ * keep the id.
+ */
+function knownNames(app: App, r: ApprovalRequest): (key: string, v: unknown) => CallPreview['facts'][number] | null {
+  const orgId = r.organizationId ?? (r.projectId ? app.admin.project(r.projectId)?.organizationId ?? null : null)
+  return (key, v) => {
+    if (typeof v !== 'string' || !orgId) return null
+    if (key === 'organizationId' || key === 'organization') {
+      const o = v === orgId ? app.identity.orgs.get(v) : undefined
+      return o ? { name: key, label: 'Organization', value: argValue(o.name) } : null
+    }
+    if (key === 'projectId') {
+      const p = app.admin.project(v)
+      return p && p.organizationId === orgId ? { name: key, label: 'Project', value: argValue(p.name) } : null
+    }
+    return null
+  }
+}
+
 /** The first sentence of a tool description, without the instructions to the agent that follow it. */
 function firstSentence(text: string): string {
   const one = text.replace(/\s+/g, ' ').trim()
@@ -66,7 +88,8 @@ export function callPreview(app: App, r: ApprovalRequest, args: Record<string, u
   if (!args) return base
   const props = Object.keys(((t.inputSchema as { properties?: Record<string, unknown> }).properties) ?? {})
   const names = [...props.filter((k) => k in args), ...Object.keys(args).filter((k) => !props.includes(k))]
-  base.facts = names.filter((k) => !SKIP.has(k) && args[k] !== undefined).map((k) => ({ name: k, label: argLabel(k), value: argValue(args[k]) }))
+  const named = knownNames(app, r)
+  base.facts = names.filter((k) => !SKIP.has(k) && args[k] !== undefined).map((k) => named(k, args[k]) ?? { name: k, label: argLabel(k), value: argValue(args[k]) })
   if ('explain' in t && t.explain) {
     try {
       const e = t.explain(r.args)
