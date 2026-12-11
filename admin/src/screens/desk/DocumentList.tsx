@@ -203,10 +203,12 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
   }
   const step = (d: 1 | -1) => {
     if (!ids.length || perSite) return
-    const i = ids.indexOf(currentId() ?? '')
+    const cur = currentId()
+    const i = ids.indexOf(cur ?? '')
     const next = ids[i < 0 ? (d > 0 ? 0 : ids.length - 1) : Math.max(0, Math.min(ids.length - 1, i + d))]
     rootRef.current?.querySelector<HTMLElement>(`[data-id="${CSS.escape(next)}"] [data-desk-item]`)?.focus()
-    if (!sel.selecting && next !== selected) navigate(hrefFor(next))
+    // Compared with the row we started from, not `selected` (it can lag a render behind the route after a quick J).
+    if (!sel.selecting && next !== cur) navigate(hrefFor(next))
   }
   useShortcut('list.next', (e) => { e.preventDefault(); step(1) }, ids.length > 0)
   useShortcut('list.prev', (e) => { e.preventDefault(); step(-1) }, ids.length > 0)
