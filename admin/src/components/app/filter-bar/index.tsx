@@ -16,7 +16,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { DateRange } from 'react-day-picker'
 import { Check, ChevronDown, ChevronsUpDown, Clock, Download, Filter, Globe2, Plus, X } from 'lucide-react'
-import { useDebounced } from '@/lib/hooks'
+import { useDebounced, useShortcut } from '@/lib/hooks'
 import { allZones, fmtCount, tzShort, utcToZoned, validTz, zonedToUtc, type DimFilter } from '@/lib/analytics-filters'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
@@ -269,15 +269,7 @@ export function SearchInput({ value, onChange, placeholder, label }: { value: st
   const ref = useRef<HTMLInputElement>(null)
   useEffect(() => { if ((value ?? '') !== q) onChange(q || null) }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if ((value ?? '') !== v.trim() && (value ?? '') !== q) setV(value ?? '') }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || document.querySelector('[role=dialog]')) return
-      e.preventDefault(); ref.current?.focus()
-    }
-    window.addEventListener('keydown', on)
-    return () => window.removeEventListener('keydown', on)
-  }, [])
+  useShortcut('search', (e) => { e.preventDefault(); ref.current?.focus() }) // TES-786
   return (
     <SearchField className="min-w-0 flex-1 basis-full sm:max-w-xs sm:basis-48" ref={ref} value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} inputClassName="h-8 pr-8" aria-label={label} aria-keyshortcuts="/">
       {v ? <button type="button" aria-label="Clear the search" onClick={() => { setV(''); onChange(null) }} className="absolute top-1/2 right-2 -translate-y-1/2 rounded-sm text-muted-foreground hover:text-foreground"><X className="size-3.5" /></button>

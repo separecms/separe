@@ -178,6 +178,7 @@ Press `⌘K` (`Ctrl+K` on Windows and Linux), or click **Search or jump to…** 
 
 Before you type, it lists places and actions, never the documents of the dataset:
 
+- **The screen's actions** come first, under the open document's title or under "3 selected" (see [Actions on the open document or the selection](#actions-on-the-open-document-or-the-selection)).
 - **Recent**: the documents you opened last in this project and dataset, up to 8.
   - The list is kept only in your browser (`localStorage`, per user, project and dataset).
   - It is empty in a private window or after you clear site data.
@@ -189,7 +190,7 @@ Before you type, it lists places and actions, never the documents of the dataset
   - Invite a member, connect a website and create an API token (project admins).
   - Upload media (with `assets:write`).
 - **Settings**: the settings sections you may open.
-- **Help**: the documentation, this guide, connecting an AI agent, the keyboard shortcuts and what's new.
+- **Help**: the documentation, this guide, connecting an AI agent, the [keyboard shortcuts](#keyboard-shortcuts) sheet and what's new.
 
 Typing searches as you go, after a short pause, and groups the results:
 
@@ -213,7 +214,25 @@ Typing searches as you go, after a short pause, and groups the results:
   - **Run "…"**: a manual [automation](automations/studio.md#run-one-by-hand) that runs without a document. Type `run` or its name. A dialog asks for its inputs and follows the run. Only with `automations:run`.
 - **Help docs**: the best matches in the documentation, with the same search as [Help](#help).
 
-The matched words are highlighted. The first result is selected as the results arrive. `↑` and `↓` move, `↵` opens and `Esc` closes. On phones the palette takes the full width and the type column narrows.
+The matched words are highlighted. The first result is selected as the results arrive. `↑` and `↓` move, `↵` opens and `Esc` closes. On phones the palette takes the full width and the type column narrows. An action with a shortcut shows its keys on the right.
+
+From 1024 px wide, `→` on a document (a search result or a recent one) shows a preview beside the list: its type, status, last edit, image, description, slug, ID, validation and how many documents reference it. `↑` and `↓` move the preview with the selection, and `←` closes it. The preview loads only the document you point at. On narrower screens there is no preview.
+
+#### Actions on the open document or the selection
+
+With a document open in the editor, the palette lists what you can do with it first, under its title:
+
+- Publish (or Schedule, when its published date is in the future), Schedule…, Add to release…;
+- Copy link (the document's address in the Studio) and Copy document ID;
+- **Run AI action: …**: each saved [AI action](ai-instructions.md#saved-ai-actions) of its type, the same run as the ✨ menu;
+- **Delegate to …**: each [custom agent](ai.md#custom-agents) that is on (the AI agents module). The Run dialog opens with a task that names the document;
+- Unpublish, Discard changes, Duplicate, History, Validation, Referenced by, Inspect, Comments, Save as template…, Share preview…, Export…, the visibility actions and Delete.
+
+With documents selected in a list or a database, it lists the selection bar's actions under "N selected": Publish, Unpublish, Add to release…, Set a field…, Run AI action…, Export JSON and Move to Trash…. Each opens the same dialog as the bar, with its dry run.
+
+The palette offers an action only when you can run it now, with the same checks as the menu: a viewer sees no Publish, and a document with nothing to publish has none either. Before you type it shows the first eight; type to find the others. The document menu and the selection bar are built from the same list of actions, so the three never differ.
+
+Agents reach the same actions over [MCP](../reference/mcp-tools.md): `publish`, `unpublish`, `discard_draft`, `schedule_document`, `add_to_release`, `run_document_actions` (duplicate, visibility), `delete_document`, `run_ai_action`, `start_ai_run` and `run_bulk_action` for a selection. Export, Share preview and Save as template have tools of their own (`export_dataset`, `create_preview_link`, `create_template`). Copy link, Copy document ID and opening a panel (History, Inspect, Comments) are Studio-only.
 
 The Studio has one palette. Outside a project (an organization's pages, Server admin, Help, Account) `⌘K` or the search button in the top bar opens the same palette, without the things that need a project: documents, types, the project's tools and settings. Before you type, it lists:
 
@@ -453,34 +472,112 @@ The sidebar entry shows the number of open tasks you may decide. It refreshes ev
 
 ## Keyboard shortcuts
 
+Press `?` anywhere to see every shortcut in a sheet, grouped like the lists below. Its search field filters them by name, key or place. Menus, tooltips and the command palette show the keys of an action next to it.
+
 `⌘` is `Ctrl` on Windows and Linux. Shortcuts with `⌥` (`Alt`) match the key, not the character it types, so they work on every keyboard layout. `AltGr` never triggers them.
+
+Single keys (`J`, `X`, `/`, `G` then a letter) never fire while you type:
+
+- in a text field, a text area, a select or the Portable Text editor;
+- anywhere in the document editor's form;
+- while a dialog or a menu is open.
+
+`G` then a letter means: press `G`, then the letter within a second and a half.
+
+### General
 
 | Shortcut | Where | Action |
 |---|---|---|
 | `⌘K` | anywhere | Open the command palette |
-| `/` | document list | Focus the search field |
-| `Enter` | collapsed desk pane | Expand the pane |
-| `←`/`→` | focused pane edge | Resize the pane |
-| `⌘\` | Notion-style type | Hide or show the page sidebar |
-| `→`/`←` | title cell of a table with Sub-pages | Expand or collapse the row |
-| `/` | Help | Search the documentation |
+| `?` | anywhere | Show the keyboard shortcuts |
+| `⌘J` | anywhere | Open or close the [AI assistant](ai-assistant.md) |
+| `/`, `⌘F` | the assistant's conversation list | Search the conversations |
+
+### Go to
+
+| Shortcut | Where | Action |
+|---|---|---|
+| `G` then `D` | in a project | Go to the Dashboard |
+| `G` then `C` | in a project | Go to Content |
+| `G` then `M` | in a project | Go to Media |
+| `G` then `R` | in a project | Go to Releases |
+| `G` then `T` | in a project | Go to Tasks |
+| `G` then `S` | in a project | Go to Settings |
+
+A screen you may not open has no shortcut.
+
+### Lists
+
+| Shortcut | Where | Action |
+|---|---|---|
+| `/` | lists, Submissions, Help | Focus the search field |
+| `J` | lists, Submissions, an analytics request | Next item |
+| `K` | lists, Submissions, an analytics request | Previous item |
+| `X` | document list, Submissions | Select or unselect the item |
+| `F` | document list | Open the filter |
+| `U`, `Esc` | an analytics request | Back to the list |
+| `↑`, `↓`, `Home`, `End` | a focused list or table | Move between rows |
+| `1`–`9` | Submissions | Set the status of the open submission |
+
+In the document list `J` and `K` open the next and previous document. While you select documents they move the focus instead, and `X` selects the focused one.
+
+### Command palette
+
+| Shortcut | Where | Action |
+|---|---|---|
+| `↑`, `↓` | command palette | Move between rows |
+| `↵` | command palette | Open the row or run the action |
+| `→`, `←` | command palette | Preview the selected document; close the preview (from 1024 px wide) |
+| `Esc` | command palette | Close the palette |
+
+### Editor
+
+| Shortcut | Where | Action |
+|---|---|---|
 | `⌘S` | editor | Save now (flush autosave) |
-| `⌘⌥I` (`Ctrl+Alt+I`) | editor | Open or close [Inspect](studio/editor.md#inspect) |
-| `↑`/`↓`, `→`/`←`, `Enter` | Inspect › JSON tree | Move, open and close, fold |
-| `⌘S` | automation builder | Save the draft |
-| `$`, `Ctrl+Space` | expression field | Complete `$trigger`, `$steps`, `$vars`, `$item` |
-| `↑`/`↓`, `Alt+↑`/`Alt+↓` | automation steps view | Move between steps; reorder a step |
 | `⌘↵` | editor | Publish (in a Portable Text field: open [writing mode](studio/editor.md#writing-mode)) |
+| `⌘⌥I` | editor | Open or close [Inspect](studio/editor.md#inspect) |
+| `↑`, `↓`, `→`, `←`, `↵` | Inspect › JSON tree | Move, open and close, fold |
 | `/` | writing mode, empty line | Insert a heading, list or block |
-| `Escape` | writing mode | Close the open menu, then writing mode |
+| `Esc` | writing mode | Close the open menu, then writing mode |
 | `⌘C`, `⌘V` | page-builder section card | Copy and paste the section as JSON |
 | `⌘D` | page-builder section card | Duplicate the section |
-| `Enter`, `,` | tag inputs | Add a tag |
+| `↵`, `,` | tag inputs | Add a tag |
 | `Backspace` | empty tag input | Remove the last tag |
-| `↑`/`↓`/`←`/`→` | database table | Move between cells |
-| `Enter`, `F2` | database table | Edit the cell, or open the page from its title |
-| `Space` | database table, board card | Toggle a checkbox cell; pick up or drop a card (arrow keys move it) |
+
+### Pages and databases
+
+| Shortcut | Where | Action |
+|---|---|---|
+| `↵` | collapsed desk pane | Expand the pane |
+| `←`, `→` | focused pane edge | Resize the pane |
+| `⌘\` | Notion-style type | Hide or show the page sidebar |
 | `F2` | page sidebar row | Rename the page |
+| `→`, `←` | title cell of a table with Sub-pages | Expand or collapse the row |
+| `↑`, `↓`, `←`, `→` | database table | Move between cells |
+| `↵`, `F2` | database table | Edit the cell, or open the page from its title |
+| `Space` | database table, board card | Toggle a checkbox cell; pick up or drop a card (arrow keys move it) |
+
+### Media
+
+| Shortcut | Where | Action |
+|---|---|---|
+| `←`, `→` | file details | Previous and next file |
+
+### Automations
+
+| Shortcut | Where | Action |
+|---|---|---|
+| `⌘S` | automation builder | Save the draft |
+| `$`, `⌃Space` | expression field | Complete `$trigger`, `$steps`, `$vars`, `$item` |
+| `↑`, `↓`, `⌥↑`, `⌥↓` | automation steps view | Move between steps; reorder a step |
+
+### Settings
+
+| Shortcut | Where | Action |
+|---|---|---|
+| `⌘S` | a page with a Save bar | Save the changes |
+| `Esc` | type builder | Close the field panel |
 
 ## Developing the Studio
 

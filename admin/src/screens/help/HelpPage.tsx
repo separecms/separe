@@ -15,6 +15,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ErrorState, Kbd } from '@/components/app/common'
 import { cn } from '@/lib/utils'
+import { useShortcut } from '@/lib/hooks'
 import { DocMarkdown } from './Markdown'
 
 const SECTION_ICON: Record<string, typeof BookOpen> = { 'getting-started': Rocket, guides: Compass, reference: Library, architecture: Wrench, project: History }
@@ -133,15 +134,7 @@ function PageList({ pages, base, current }: { pages: DocSection['pages']; base: 
 /** Search field (sidebar or hero) that opens the search dialog; "/" opens it from anywhere on the Help page. */
 function DocSearch({ base, large = false }: { base: string; large?: boolean }) {
   const [open, setOpen] = useState(false)
-  useEffect(() => {
-    if (large) return // the sidebar instance owns the shortcut
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement
-      if (e.key === '/' && !/input|textarea|select/i.test(t.tagName) && !t.isContentEditable) { e.preventDefault(); setOpen(true) }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [large])
+  useShortcut('search', (e) => { e.preventDefault(); setOpen(true) }, !large) // the sidebar instance owns the shortcut (TES-786)
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-label="Search the documentation"

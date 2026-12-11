@@ -3,7 +3,7 @@
 // its own page (settings/ai/agents/<slug>, AgentEditorPage); Run asks for the task in a dialog (RunAgentDialog) and
 // opens the run's page. While the module is off the section says where to turn it on. TES-551 (M6): From a recipe
 // (RecipesDialog) and From a template (AgentTemplates.tsx).
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { Bot, ChevronRight, Copy, ListTree, Workflow, Loader2, Play, Plus, Puzzle, TriangleAlert } from 'lucide-react'
@@ -134,7 +134,8 @@ function AgentCard({ agent: a, canWrite, onRun }: { agent: AgentView; canWrite: 
 }
 
 /** Start a run: the task, the dataset, an optional budget and a dry run; opens the run's page. */
-export function RunAgentDialog({ agent, onClose }: { agent: AgentView | null; onClose: () => void }) {
+/** `initialTask` fills the task when the dialog opens (the palette's Delegate on an open document, TES-785). */
+export function RunAgentDialog({ agent, onClose, initialTask }: { agent: AgentView | null; onClose: () => void; initialTask?: string }) {
   const p = useProject()
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -144,6 +145,7 @@ export function RunAgentDialog({ agent, onClose }: { agent: AgentView | null; on
   const [dryRun, setDryRun] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiError | null>(null)
+  useEffect(() => { if (agent && initialTask) setTask(initialTask) }, [agent, initialTask])
   const datasets = agent?.scope.datasets?.length ? agent.scope.datasets : p.datasets.map((d) => d.name)
   const ds = datasets.includes(dataset) ? dataset : datasets[0] ?? p.ds
   const max = agent?.limits.maxRunUsd

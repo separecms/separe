@@ -9,7 +9,7 @@ import { toast } from 'sonner'
 import { ArrowLeft, Bot, Download, ExternalLink, FileIcon, FlaskConical, Inbox as InboxIcon, Loader2, Lock, MoreHorizontal, Paperclip, Plus, Search, Settings2, Trash2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { api, studioHeaders } from '@/lib/api'
-import { useHotkey, useMediaQuery } from '@/lib/hooks'
+import { singleKeyBlocked, useMediaQuery, useShortcut } from '@/lib/hooks'
 import { ago, fullDate } from '@/lib/time'
 import { namedType } from '@/lib/schema'
 import { display as displayValue, titleSelectExpr } from '@/lib/preview'
@@ -45,7 +45,6 @@ import { SearchField } from '@/components/app/SearchField'
 import { clientRows, type ClientDetails } from '@/components/client-details/ClientSummary' // TES-700
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 
-const isTyping = () => { const el = document.activeElement as HTMLElement | null; return !!el && (/INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.isContentEditable) }
 
 export function SubmissionsPage() {
   // The builder lives outside the branches below, so it stays open when the first form appears.
@@ -256,14 +255,15 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
 
   // keyboard
   const idx = rows.findIndex((d) => d._id === selected)
-  useHotkey('j', (e) => { if (isTyping()) return; e.preventDefault(); const d = rows[Math.min(idx + 1, rows.length - 1)]; if (d) open(d) })
-  useHotkey('k', (e) => { if (isTyping()) return; e.preventDefault(); const d = rows[Math.max(idx - 1, 0)]; if (d) open(d) })
-  useHotkey('x', (e) => { if (isTyping() || !selected) return; e.preventDefault(); setSel((s) => { const n = new Set(s); n.has(selected) ? n.delete(selected) : n.add(selected); return n }) })
-  useHotkey('/', (e) => { if (isTyping()) return; e.preventDefault(); searchRef.current?.focus() })
+  // TES-786: the registry's keys and single-key rules (lib/shortcuts.ts, lib/hooks.ts).
+  useShortcut('list.next', (e) => { e.preventDefault(); const d = rows[Math.min(idx + 1, rows.length - 1)]; if (d) open(d) })
+  useShortcut('list.prev', (e) => { e.preventDefault(); const d = rows[Math.max(idx - 1, 0)]; if (d) open(d) })
+  useShortcut('list.select', (e) => { if (!selected) return; e.preventDefault(); setSel((s) => { const n = new Set(s); n.has(selected) ? n.delete(selected) : n.add(selected); return n }) })
+  useShortcut('search', (e) => { e.preventDefault(); searchRef.current?.focus() })
   const statusKey = useRef<(e: KeyboardEvent) => void>(() => {})
   statusKey.current = (e) => {
     const n = Number(e.key)
-    if (!Number.isInteger(n) || n < 1 || n > 9 || e.metaKey || e.ctrlKey || e.altKey || isTyping() || !canEdit || !selected || !statuses[n - 1]) return
+    if (!Number.isInteger(n) || n < 1 || n > 9 || e.metaKey || e.ctrlKey || e.altKey || singleKeyBlocked(e) || !canEdit || !selected || !statuses[n - 1]) return
     e.preventDefault()
     setStatus([selected], statuses[n - 1].value)
   }

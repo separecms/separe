@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { CircleCheck, FileArchive, Layers2, Loader2, MoreHorizontal, PencilLine, Send, Sparkles, Trash2, Undo2, X, type LucideIcon } from 'lucide-react'
+import { CircleCheck, Loader2, MoreHorizontal, Send, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { ApiError, describeError } from '@/lib/api'
 import type { TypeDef } from '@/lib/types'
@@ -18,6 +18,8 @@ import { invalidateReleases, useReleases } from '@/lib/releases'
 import { useActions } from '@/lib/ai-actions'
 import { useAgentStatus } from '@/lib/agent'
 import { invalidateDesk } from '@/components/structure/api'
+import { ACTIONS as REGISTRY, useScreenActions, type ActionId, type ScreenAction } from '@/lib/actions' // TES-785
+import { ActionItems } from '@/components/app/ActionItems'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -27,20 +29,23 @@ import { Progress } from '@/components/ui/progress'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { PropertyInput } from '@/fields/properties'
 import { plural } from '@/lib/format'
 import { OptionalNote, noteToSend, type NoteDraft } from '@/components/corrections/Corrections' // TES-688
 
-interface ActionInfo { label: string; menu: string; icon: LucideIcon; done: (n: string) => string; will: string; cta: string; destructive?: boolean; options?: boolean }
+// The selection bar's menu and the ⌘K palette read one list (lib/actions.ts, TES-785): the registry gives each action's
+// menu label, icon and whether it is destructive; this table adds what the dialog says.
+interface ActionInfo { id: ActionId; label: string; done: (n: string) => string; will: string; cta: string; options?: boolean }
 const ACTIONS: Record<BulkAction, ActionInfo> = {
-  publish: { label: 'Publish', menu: 'Publish', icon: Send, done: (n) => `Published ${n}`, will: 'will be published', cta: 'Publish' },
-  unpublish: { label: 'Unpublish', menu: 'Unpublish', icon: Undo2, done: (n) => `Unpublished ${n}`, will: 'will be unpublished and kept as drafts', cta: 'Unpublish' },
-  trash: { label: 'Move to Trash', menu: 'Move to Trash…', icon: Trash2, done: (n) => `Moved ${n} to the Trash`, will: 'will move to the Trash (restorable from there)', cta: 'Move to Trash', destructive: true },
-  addToRelease: { label: 'Add to release', menu: 'Add to release…', icon: Layers2, done: (n) => `Added ${n} to the release`, will: 'will be added to the release', cta: 'Add', options: true },
-  setField: { label: 'Set a field', menu: 'Set a field…', icon: PencilLine, done: (n) => `Changed ${n}`, will: 'will change in the draft', cta: 'Set', options: true },
-  runAction: { label: 'Run an AI action', menu: 'Run AI action…', icon: Sparkles, done: (n) => `Ran the action on ${n}`, will: 'will get the AI change in the draft', cta: 'Run', options: true },
+  publish: { id: 'selection.publish', label: 'Publish', done: (n) => `Published ${n}`, will: 'will be published', cta: 'Publish' },
+  unpublish: { id: 'selection.unpublish', label: 'Unpublish', done: (n) => `Unpublished ${n}`, will: 'will be unpublished and kept as drafts', cta: 'Unpublish' },
+  trash: { id: 'selection.trash', label: 'Move to Trash', done: (n) => `Moved ${n} to the Trash`, will: 'will move to the Trash (restorable from there)', cta: 'Move to Trash' },
+  addToRelease: { id: 'selection.addToRelease', label: 'Add to release', done: (n) => `Added ${n} to the release`, will: 'will be added to the release', cta: 'Add', options: true },
+  setField: { id: 'selection.setField', label: 'Set a field', done: (n) => `Changed ${n}`, will: 'will change in the draft', cta: 'Set', options: true },
+  runAction: { id: 'selection.runAiAction', label: 'Run an AI action', done: (n) => `Ran the action on ${n}`, will: 'will get the AI change in the draft', cta: 'Run', options: true },
 }
+const iconOf = (a: BulkAction) => REGISTRY[ACTIONS[a].id].icon
 
 export interface BulkBarProps {
   /** The selected document ids (in list order). */
@@ -68,10 +73,12 @@ export function BulkBar({ picked, loaded, onSelectAll, onStop, types, hrefFor, o
   const actionsOff = ai.data?.actionsAgent?.enabled === false // TES-551 (W-G2): the actions agent is off
   const aiOn = p.moduleOn('ai') && !!ai.data?.enabled && !actionsOff && canWrite && types.length === 1
   const allowed: Record<BulkAction, boolean> = { publish: canPublish, unpublish: canPublish, trash: canPublish, addToRelease: canWrite, setField: canWrite && commonSettable(types).length > 0, runAction: aiOn }
-  const item = (a: BulkAction) => {
-    const A = ACTIONS[a]
-    return <DropdownMenuItem key={a} disabled={!n || !allowed[a]} onSelect={() => setAction(a)} variant={A.destructive ? 'destructive' : undefined} data-testid={`bulk-${a}`}><A.icon />{A.menu}</DropdownMenuItem>
-  }
+  const act = (a: BulkAction): ScreenAction => ({ id: ACTIONS[a].id, disabled: !n || !allowed[a], testId: `bulk-${a}`, run: () => setAction(a) })
+  const exportAction: ScreenAction[] = onExport ? [{ id: 'selection.export', disabled: !n, testId: 'doc-selection-export', run: onExport }] : []
+  const aiShown = p.moduleOn('ai')
+  // TES-785: the same actions in the ⌘K palette while rows are selected ("3 selected"), what is allowed only.
+  useScreenActions('selection', n ? { kind: 'selection', key: 'list', title: `${n.toLocaleString()} selected`,
+    actions: [act('publish'), act('unpublish'), act('addToRelease'), act('setField'), ...(aiShown ? [act('runAction')] : []), ...exportAction, act('trash')] } : null)
   return (
     <div className={cn('@container/bulk flex shrink-0 flex-wrap items-center gap-1 border-t bg-background p-2', className)} role="region" aria-label="Selection" data-testid="doc-selection-bar">
       <span className="px-1 text-sm font-medium tabular-nums" aria-live="polite">{n.toLocaleString()} selected</span>
@@ -81,13 +88,13 @@ export function BulkBar({ picked, loaded, onSelectAll, onStop, types, hrefFor, o
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button size="sm" disabled={!n} data-testid="bulk-actions"><MoreHorizontal />Actions</Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
-          {item('publish')}{item('unpublish')}
+          <ActionItems actions={[act('publish'), act('unpublish')]} />
           <DropdownMenuSeparator />
-          {item('addToRelease')}{item('setField')}{p.moduleOn('ai') && item('runAction')}
-          {p.moduleOn('ai') && actionsOff && <DropdownMenuLabel className="text-xs font-normal text-muted-foreground" data-testid="bulk-actions-off">AI actions are off for this project.</DropdownMenuLabel>}
-          {onExport && <><DropdownMenuSeparator /><DropdownMenuItem disabled={!n} onSelect={onExport} data-testid="doc-selection-export"><FileArchive />Export JSON</DropdownMenuItem></>}
+          <ActionItems actions={[act('addToRelease'), act('setField'), ...(aiShown ? [act('runAction')] : [])]} />
+          {aiShown && actionsOff && <DropdownMenuLabel className="text-xs font-normal text-muted-foreground" data-testid="bulk-actions-off">AI actions are off for this project.</DropdownMenuLabel>}
+          {onExport && <><DropdownMenuSeparator /><ActionItems actions={exportAction} /></>}
           <DropdownMenuSeparator />
-          {item('trash')}
+          <ActionItems actions={[act('trash')]} />
         </DropdownMenuContent>
       </DropdownMenu>
       <Button size="icon-sm" variant="ghost" onClick={onStop} aria-label="Stop selecting" data-testid="bulk-stop"><X /></Button>
@@ -103,6 +110,7 @@ export function BulkDialog({ action, ids, types, hrefFor, onClose, onDone }: { a
   const p = useProject()
   const qc = useQueryClient()
   const A = ACTIONS[action]
+  const Icon = iconOf(action)
   const bapi = bulkApi(p.pid, p.ds)
   const [phase, setPhase] = useState<Phase>(A.options ? 'options' : 'checking')
   const [error, setError] = useState<unknown>(null)
@@ -203,7 +211,7 @@ export function BulkDialog({ action, ids, types, hrefFor, onClose, onDone }: { a
       <DialogContent className="flex max-h-[min(40rem,calc(100dvh-2rem))] flex-col gap-4 sm:max-w-lg" showCloseButton={!running} data-testid="bulk-dialog" data-phase={phase}
         onInteractOutside={(e) => { if (running) e.preventDefault() }} onEscapeKeyDown={(e) => { if (running) e.preventDefault() }}>
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><A.icon className="size-4 text-muted-foreground" />{A.label}{what}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2"><Icon className="size-4 text-muted-foreground" />{A.label}{what}</DialogTitle>
           <DialogDescription>{plural(ids.length, 'document')} selected.</DialogDescription>
         </DialogHeader>
 
@@ -315,7 +323,7 @@ export function BulkDialog({ action, ids, types, hrefFor, onClose, onDone }: { a
           {phase === 'review' && check && <>
             {A.options && <Button variant="ghost" onClick={() => setPhase('options')} className="sm:mr-auto">Back</Button>}
             <Button variant="outline" onClick={onClose}>Cancel</Button>
-            <Button variant={A.destructive ? 'destructive' : 'default'} disabled={!check.ok} onClick={run} data-testid="bulk-run">{A.cta} {plural(check.ok, 'document')}</Button>
+            <Button variant={REGISTRY[A.id].destructive ? 'destructive' : 'default'} disabled={!check.ok} onClick={run} data-testid="bulk-run">{A.cta} {plural(check.ok, 'document')}</Button>
           </>}
           {phase === 'running' && <Button variant="outline" onClick={() => { stop.current = true }} data-testid="bulk-stop-run">Stop</Button>}
           {phase === 'done' && <Button onClick={finish} data-testid="bulk-close">Done</Button>}

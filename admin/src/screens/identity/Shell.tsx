@@ -12,6 +12,7 @@ import { Link, useLocation } from 'react-router'
 import { FolderKanban, Menu, Search, Settings2, type LucideIcon } from 'lucide-react'
 import { CommandPalette, paletteStore } from '@/components/app/CommandPalette'
 import { modKey } from '@/components/app/common'
+import { ariaKeys } from '@/components/app/ShortcutKeys'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { BrandMark } from '@/components/app/Brand'
@@ -84,7 +85,7 @@ export function InstanceShell({ children, bare, wide, orgId, sidebar, sheetNav }
         <div className="flex-1" />
         <div className="flex shrink-0 items-center gap-1">
           {/* 0.37 (TES-376): ⌘K on every instance page; TES-517 (B17): the same palette as inside a project. */}
-          <Button variant="ghost" size="icon-sm" aria-label="Search or jump to…" title={`Search or jump to… (${modKey}K)`} onClick={() => paletteStore.set(true)}><Search /></Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Search or jump to…" aria-keyshortcuts={ariaKeys('palette')} title={`Search or jump to… (${modKey}K)`} onClick={() => paletteStore.set(true)}><Search /></Button>
           <AssistantButton />{/* TES-781: the assistant outside projects (help with the server, organizations and Separe) */}
           <ThemeToggle />
           <HelpButton className="hidden lg:inline-flex" />

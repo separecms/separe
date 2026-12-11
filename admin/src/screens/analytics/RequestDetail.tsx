@@ -15,6 +15,7 @@ import { CopyButton, EmptyState, ErrorState, Kbd, copy } from '@/components/app/
 import { CodeEditor } from '@/components/app/CodeEditor'
 import { ago } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { singleKeyBlocked, useShortcut } from '@/lib/hooks'
 import { useAnalyticsSource } from './source'
 import { METHOD_CLS, SourceBadge, StatusCode, useFilters, useTabLink } from './shared'
 import { JsonView } from './JsonView'
@@ -22,7 +23,6 @@ import { AddressMenu } from '@/screens/security/AddressMenu' // TES-767
 import { formatGroq } from '@separecms/groq-format' // the server's formatter (src/query/format.ts), shared with Queries
 import { PHASE_LABEL, curlFor, fetchFor, queryPairs, requestFilter, timeWithZone } from './request-utils'
 
-const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
 
 export function RequestDetailPage({ id, listPath, detailPath, queryPath }: { id: number; listPath: string; detailPath: (id: number) => string; queryPath: (fp: string) => string }) {
   const src = useAnalyticsSource()
@@ -37,17 +37,11 @@ export function RequestDetailPage({ id, listPath, detailPath, queryPath }: { id:
   useEffect(() => { setTab('overview') }, [id])
   const back = `${listPath}${loc.search}`
   const go = (to: number | null | undefined) => { if (to) navigate(`${detailPath(to)}${loc.search}`) }
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || document.querySelector('[role=dialog]')) return
-      if ((e.key === 'j' || e.key === 'k') && q.data?.request.id !== id) return // still loading this request
-      if (e.key === 'j') go(q.data?.navigation.older)
-      else if (e.key === 'k') go(q.data?.navigation.newer)
-      else if (e.key === 'Escape' || e.key === 'u') navigate(back)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  })
+  // TES-786: J older, K newer, U or Escape back to the list (the registry's keys and single-key rules).
+  const loaded = q.data?.request.id === id // not while this request is still loading
+  useShortcut('list.next', () => { if (loaded) go(q.data?.navigation.older) })
+  useShortcut('list.prev', () => { if (loaded) go(q.data?.navigation.newer) })
+  useShortcut('list.back', (e) => { if (!singleKeyBlocked(e)) navigate(back) })
 
   const nav = (
     <div className="flex flex-wrap items-center justify-between gap-2">

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
-import { useDebounced, useHotkey, useMediaQuery } from '@/lib/hooks'
+import { useDebounced, useMediaQuery, useShortcut } from '@/lib/hooks'
 import { ago } from '@/lib/time'
 import {
   automationsApi, autoKeys, invalidateAutomations, isActive, useAutomation, useRun, useSecrets, useStepTypes, useTriggerTypes,
@@ -179,7 +179,7 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
       return a
     } catch (e) { toastError(e); return null } finally { setBusy(null) }
   }
-  useHotkey('mod+s', (e) => { e.preventDefault(); if (dirty) void save() }, canWrite)
+  useShortcut('automation.save', (e) => { e.preventDefault(); if (dirty) void save() }, canWrite)
   const enable = async (version?: number) => {
     let current = automation
     if (dirty && version === undefined) { const a = await save(); if (!a) return; current = a }

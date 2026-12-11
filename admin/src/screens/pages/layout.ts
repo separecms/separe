@@ -13,7 +13,3 @@ export function clampSidebar(v: unknown): number {
 
 /** Storage keys (lib/hooks.ts `storage` adds the "separe." prefix). */
 export const sidebarKeys = (pid: string, type: string) => ({ width: `pages.sidebar.width.${pid}.${type}`, hidden: `pages.sidebar.collapsed.${pid}.${type}` })
-
-/** The ⌘\ / Ctrl+\ shortcut (Shift and Alt not held). */
-export const isSidebarShortcut = (e: { key: string; code?: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }) =>
-  (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === '\\' || e.code === 'Backslash')
