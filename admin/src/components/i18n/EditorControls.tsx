@@ -31,15 +31,28 @@ export const stateLabel = (state: string) => STATE_STYLE[state]?.label ?? state
 
 type Props = { typeDef: TypeDef; id: string; doc: Record<string, any>; canWrite: boolean; onField: (name: string, v: unknown) => void }
 
-export function DocumentSiteLangControls(props: Props) {
+/** The editor header shows the sites picker for this type (site-scoped, not per site, and the project has sites). */
+export const hasSitesPicker = (typeDef: TypeDef, sites: unknown[]) => isSiteScoped(typeDef) && !isPerSite(typeDef) && sites.length > 0
+/** Which sites show the document, as the picker names them ("All sites", "No site", or their names). */
+export function sitesLabel(doc: Record<string, any>, sites: { id: string; name: string }[]): string {
+  const value: string[] = Array.isArray(doc._sites) ? doc._sites : []
+  return value.length === 0 ? 'No site' : value.length === sites.length && value.every((v) => sites.some((s) => s.id === v)) ? 'All sites' : value.map((s) => sites.find((x) => x.id === s)?.name ?? s).join(', ')
+}
+
+/**
+ * The sites picker and the language menu. TES-792 (the Calm look): the editor shows them apart (`parts`): the language
+ * stays a button, the sites picker opens from the Document panels menu (`sites`: its open state; the trigger stays as
+ * the popover's anchor).
+ */
+export function DocumentSiteLangControls({ parts = 'all', sites, ...props }: Props & { parts?: 'all' | 'lang' | 'sites'; sites?: { open: boolean; onOpenChange: (o: boolean) => void } }) {
   return <>
-    {isSiteScoped(props.typeDef) && !isPerSite(props.typeDef) && <SitesPicker {...props} />}
-    {isDocI18n(props.typeDef) && <TranslationsMenu {...props} />}
+    {parts !== 'lang' && isSiteScoped(props.typeDef) && !isPerSite(props.typeDef) && <SitesPicker {...props} open={sites?.open} onOpenChange={sites?.onOpenChange} />}
+    {parts !== 'sites' && isDocI18n(props.typeDef) && <TranslationsMenu {...props} />}
   </>
 }
 
 /** `_sites` editor: which sites show this document. At least one stays selected (unpublish to take it offline). */
-function SitesPicker({ doc, canWrite, onField }: Props) {
+function SitesPicker({ doc, canWrite, onField, open, onOpenChange }: Props & { open?: boolean; onOpenChange?: (o: boolean) => void }) {
   const p = useProject()
   if (!p.sites.length) return null
   const value: string[] = Array.isArray(doc._sites) ? doc._sites : []
@@ -51,7 +64,7 @@ function SitesPicker({ doc, canWrite, onField }: Props) {
   }
   const label = value.length === 0 ? 'No site' : value.length === p.sites.length ? 'All sites' : value.map((s) => p.sites.find((x) => x.id === s)?.name ?? s).join(', ')
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <Tooltip><TooltipTrigger asChild><PopoverTrigger asChild>
         <Button variant="ghost" size="sm" className={cn('max-w-44 gap-1.5 px-2', (value.length === 0 || unknown.length) && 'text-destructive')} aria-label={`Sites: ${label}`}>
           <Globe /><span className="hidden truncate @4xl/editor-header:inline">{label}</span>{/* TES-335: icon only in a narrow editor (the tooltip and label name it) */}

@@ -42,6 +42,7 @@ export const ACTIONS = defs({
   'document.history': { label: 'History', icon: History, keywords: 'revisions versions changes', mcp: 'get_history' },
   'document.validation': { label: 'Validation', icon: Check, keywords: 'errors warnings issues', mcp: 'validate_documents' },
   'document.references': { label: 'Referenced by', icon: Link2, keywords: 'links backlinks incoming references', mcp: 'get_backlinks' },
+  'document.sites': { label: 'Website and sites', icon: Globe, keywords: 'sites site website multi-site where shown', mcp: 'edit_document' }, // TES-792
   'document.inspect': { label: 'Inspect', icon: ScanSearch, shortcut: 'editor.inspect', keywords: 'json raw groq how to get api', mcp: 'get_document' },
   'document.comments': { label: 'Comments', icon: MessageSquare, keywords: 'discuss review feedback' },
   'document.saveTemplate': { label: 'Save as template…', icon: LayoutTemplate, keywords: 'template reuse' },
