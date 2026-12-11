@@ -72,7 +72,7 @@ test('activity: filters live in the URL, chips edit them and values filter on cl
   const title = uid('Filtered activity ')
   await createDoc(api, 'post', { title })
   await page.goto(studio(`/activity?q=${encodeURIComponent(title)}`))
-  await expect(page.getByRole('listitem').filter({ hasText: 'Text' })).toContainText(title)
+  await expect(page.getByRole('textbox', { name: 'Search activity' })).toHaveValue(title) // TES-779: the search is in the list header
   await expect(rows(page).first()).toContainText(title)
   for (const r of await rows(page).all()) await expect(r).toContainText(title)
   // A filter from the URL shows as a chip; a value excluded with the chip's editor goes to not.<dim>.
