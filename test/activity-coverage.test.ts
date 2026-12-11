@@ -213,6 +213,8 @@ const RECORDED: [RegExp, string][] = [
 /** Routes that are not activity events, and why. */
 const EXEMPT: [RegExp, string][] = [
   [/^POST \/v1\/projects\/:pid\/ai\/prompt\/preview$/, 'TES-551: a read with its options in the body (what a model would receive); it calls no model and writes nothing'],
+  [/^POST \/v1\/projects\/:pid\/ai\/actions\/draft$/, 'TES-770: a read: the draft of a saved AI action made from a conversation; nothing is saved until the person saves it (ai.action_created)'],
+  [/^POST \/p\/:pid\/:ver\/releases\/:dataset\/:id\/summary\/draft$/, 'TES-772: a read: a drafted release summary returned for review; nothing is saved until the person saves it (release.updated)'],
   [/^POST \/v1\/projects\/:pid\/ai\/evals\/cases\/from-run$/, 'TES-551 (M5): a read: the draft of an eval case made from a run; nothing is saved'],
   [/^PUT \/v1\/projects\/:pid\/datasets\/:name\/operation-freeze\/:id$/, 'TES-531: renews the expiry of a freeze its starter holds; the start and the end are recorded (dataset.updated)'],
   [/^POST \/v1\/projects\/:pid\/comments\/notifications\/read$/, 'TES-521: a person marks their own notifications read (their own view state)'],
