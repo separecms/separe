@@ -8,6 +8,7 @@ import { newId, nowIso } from '../../lib/ids.ts'
 import { stmt } from '../../store/sqlite/db.ts'
 import type { Autonomy } from '../autonomy.ts'
 import { parseJsonColumn, str as s, num as n } from '../../lib/json.ts'
+import { LIKE_ESCAPE, likeEscape } from '../../store/like.ts' // TES-772: runs on a document
 
 export const RUN_TRIGGERS = ['studio', 'mcp', 'api', 'automation', 'schedule'] as const
 export type RunTrigger = (typeof RUN_TRIGGERS)[number]
@@ -30,6 +31,8 @@ export interface Run {
   background: boolean
   /** TES-551 (M6): a delegated run: the run at the top of its tree (null for a top-level run), its depth, the parent's call. */
   rootRunId: string | null; depth: number; delegationKey: string | null
+  /** TES-772: the documents it was handed as context (base ids of its dataset; "Delegate to an agent…"), or []. */
+  documents: string[]
 }
 /** TES-551 (M2): who started a background run (a person, a project token or a personal agent credential). */
 export interface StarterRef { kind: 'user' | 'token' | 'personal'; id: string }
@@ -60,6 +63,7 @@ const toRun = (r: Row): Run => ({
   starterAs: parseJsonColumn(r.starter_as, null), reservedUsd: Math.round(n(r.reserved_usd) * 1e6) / 1e6, writes: n(r.writes), activeMs: n(r.active_ms), dueAt: s(r.due_at),
   background: r.state !== null && r.state !== undefined,
   rootRunId: s(r.root_run_id), depth: n(r.depth), delegationKey: s(r.delegation_key),
+  documents: parseJsonColumn<string[]>(r.documents, []) ?? [],
 })
 const toStep = (r: Row): RunStep => ({
   runId: String(r.run_id), seq: n(r.seq), kind: r.kind as StepKind, name: String(r.name ?? ''), status: r.status as StepStatus, idempotencyKey: String(r.idempotency_key),
@@ -75,6 +79,8 @@ export interface NewRun {
   prefixVersion?: string | null; budgetUsd?: number | null
   /** TES-551 (M3): the run starts tainted (an assistant turn of a conversation that read untrusted input before). */
   tainted?: boolean
+  /** TES-772: the documents it is handed as context (base ids). */
+  documents?: string[]
 }
 /** TES-551 (M3, design §9.3): a tool result over its tool's limit, stored whole for its run (read_result reads it). */
 export interface RunArtifact { id: string; runId: string; projectId: string; seq: number; tool: string; content: string; chars: number; createdAt: string
@@ -102,8 +108,10 @@ export class RunStore {
     return r ? toRun(r) : null
   }
   /** Runs of a project, newest first. */
-  list(projectId: string, f: { threadId?: string; status?: string; agentId?: string; trigger?: string; background?: boolean; starter?: string; limit?: number; parentRunId?: string; rootRunId?: string } = {}): Run[] {
+  list(projectId: string, f: { threadId?: string; status?: string; agentId?: string; trigger?: string; background?: boolean; starter?: string; limit?: number; parentRunId?: string; rootRunId?: string
+    /** TES-772: runs handed this document (a base id) */ document?: string; /** queued, running or waiting */ active?: boolean; dataset?: string } = {}): Run[] {
     const where = ['project_id = ?'], params: unknown[] = [projectId]
+    if (f.dataset) { where.push('dataset = ?'); params.push(f.dataset) }
     if (f.threadId) { where.push('thread_id = ?'); params.push(f.threadId) }
     if (f.status) { where.push('status = ?'); params.push(f.status) }
     if (f.agentId) { where.push('agent_id = ?'); params.push(f.agentId) }
@@ -112,7 +120,11 @@ export class RunStore {
     if (f.parentRunId) { where.push('parent_run_id = ?'); params.push(f.parentRunId) }
     if (f.rootRunId) { where.push('(root_run_id = ? OR id = ?)'); params.push(f.rootRunId, f.rootRunId) }
     if (f.background !== undefined) where.push(f.background ? 'state IS NOT NULL' : 'state IS NULL')
-    return (this.db.prepare(`SELECT * FROM ai_runs WHERE ${where.join(' AND ')} ORDER BY created_at DESC, id DESC LIMIT ?`).all(...(params as never[]), Math.min(f.limit ?? 50, 500)) as Row[]).map(toRun)
+    if (f.active) where.push("status IN ('queued','running','waiting')")
+    // The JSON list holds quoted ids: a LIKE on the quoted id finds it (ids never contain quotes).
+    if (f.document) { where.push(`documents LIKE ? ${LIKE_ESCAPE}`); params.push(`%${likeEscape(JSON.stringify(f.document))}%`) }
+    const rows = (this.db.prepare(`SELECT * FROM ai_runs WHERE ${where.join(' AND ')} ORDER BY created_at DESC, id DESC LIMIT ?`).all(...(params as never[]), Math.min(f.limit ?? 50, 500)) as Row[]).map(toRun)
+    return f.document ? rows.filter((r) => r.documents.includes(f.document!)) : rows // exact (Postgres matches LIKE without case)
   }
 
   /** Start a step (kind, name): saved at once, before the work it records; renews the lease. */
@@ -226,10 +238,10 @@ export class RunStore {
     const now = nowIso()
     const d = r.delegation
     stmt(this.db, `INSERT INTO ai_runs (id, project_id, dataset, agent_id, agent_version, thread_id, parent_run_id, trigger, automation_run_id, starter, user_id, identity, task, input,
-      autonomy, dry_run, status, prefix_version, budget_usd, attempts, created_at, updated_at, state, starter_as, reserved_usd, root_run_id, depth, delegation_key) VALUES (?,?,?,?,?,NULL,?,?,?,?,?,'own',?,?,?,?,'queued',?,?,0,?,?,?,?,?,?,?,?)`)
+      autonomy, dry_run, status, prefix_version, budget_usd, attempts, created_at, updated_at, state, starter_as, reserved_usd, root_run_id, depth, delegation_key, documents) VALUES (?,?,?,?,?,NULL,?,?,?,?,?,'own',?,?,?,?,'queued',?,?,0,?,?,?,?,?,?,?,?,?)`)
       .run(id, r.projectId, r.dataset ?? null, r.agentId ?? null, r.agentVersion ?? null, r.parentRunId ?? null, r.trigger, r.automationRunId ?? null, r.starter, r.userId ?? null,
         (r.task ?? '').slice(0, 8000), r.input === undefined ? null : JSON.stringify(r.input), r.autonomy, r.dryRun ? 1 : 0, r.prefixVersion ?? null, r.budgetUsd ?? null, now, now,
-        JSON.stringify(r.state ?? {}), r.starterAs ? JSON.stringify(r.starterAs) : null, r.reservedUsd, d?.rootRunId ?? null, d?.depth ?? 0, d?.key ?? null)
+        JSON.stringify(r.state ?? {}), r.starterAs ? JSON.stringify(r.starterAs) : null, r.reservedUsd, d?.rootRunId ?? null, d?.depth ?? 0, d?.key ?? null, r.documents?.length ? JSON.stringify(r.documents) : null)
     return this.get(id)!
   }
 

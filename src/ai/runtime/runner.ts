@@ -63,6 +63,7 @@ import { trackReads, type ReadTracker } from '../../lib/read-tracker.ts'
 import { prefixVersionOf } from './cache.ts'
 import { callEffects } from './classify.ts'
 import { fullyPrivateTypes } from '../../content/visibility.ts'
+import { documentTitle } from '../../schema/title.ts' // TES-772: the handed documents' titles
 import { argsHash, runApprovals, type RunApproval } from './approvals.ts'
 import { workUnderLease } from '../../lib/leased-work.ts'
 import { PROCESS_ID, RunStore, type Run, type RunStatus, type RunTrigger, type StarterRef } from './store.ts'
@@ -120,9 +121,35 @@ export interface StartRunInput {
   taintedBy?: string | null
   /** Why it starts tainted (default: an automation's trigger). */
   taintReason?: 'automation_trigger' | 'eval_case'
+  /**
+   * TES-772 ("Delegate to an agent…"): documents of the dataset the run is handed as context, by id (drafts. ignored).
+   * The starter must be able to read each one; the run names them in its task and reads them with its own access.
+   */
+  documents?: unknown
 }
 
+/** TES-772: documents one run is handed at most. */
+export const MAX_RUN_DOCUMENTS = 50
+
 const TERMINAL: RunStatus[] = ['succeeded', 'failed', 'cancelled', 'timed_out']
+
+/**
+ * TES-772: the documents a run was handed, as its task names them: id and type (the schema's), and the title read with
+ * the agent's own access inside a data block; one it cannot read says so. Its tools read the content.
+ */
+export function handedText(app: App, ctx: Ctx, ids: readonly string[]): string {
+  if (!ids.length) return ''
+  const docs = app.store.load(ctx.ds)
+  const schema = app.schemas.get(ctx.project.id)
+  const locale = ctx.project.settings.i18n.defaultLanguage
+  const lines = ids.map((id) => {
+    const doc = docs.get(`drafts.${id}`) ?? docs.get(id)
+    if (!doc || !app.content.canRead(ctx, doc)) return `- ${id}: you cannot read this document with your access (say so in your report)`
+    const type = String(doc._type)
+    return `- ${id} (${type}): ${documentTitle(schema.get(type), doc, locale, { max: 120 }) || 'Untitled'}`
+  })
+  return `\n\n[Separe] You were handed ${ids.length === 1 ? 'this document' : `these ${ids.length} documents`} to work on (read ${ids.length === 1 ? 'it' : 'them'} with your tools; work on others only when the task says so):\n${wrapData('run_documents', lines.join('\n'))}`
+}
 /** TES-551 (M3): the system prompt of a run's summary call (compaction step 2). */
 export const RUN_SUMMARY_SYSTEM = [
   'You summarize the earlier rounds of an AI agent working on a task in a content management system, so the agent can continue without the full transcript.',
@@ -251,13 +278,14 @@ export class AgentRunner {
     if (!inDatasetScope(agentAcc, dataset) || !inDatasetScope(access, dataset)) throw new SepareError(403, 'forbidden', `The agent or you cannot work in dataset ${dataset}`, { details: { required: `dataset:${dataset}` } })
     if (input.budgetUsd !== undefined && (typeof input.budgetUsd !== 'number' || !Number.isFinite(input.budgetUsd) || input.budgetUsd < 0.01)) throw new SepareError(400, 'bad_request', 'budgetUsd must be at least 0.01 US dollars', { hint: 'Leave it out for the agent\'s limits.maxRunUsd' })
     const reserve = Math.round(Math.min(agent.limits.maxRunUsd, input.budgetUsd ?? Infinity) * 1e6) / 1e6
+    const handed = this.#handedDocuments(access, project, dataset, input.documents)
     const settings = projectAiSettings(app, pid)
     const pErr = overBudget(app, pid, settings.budget)
     if (pErr) throw withScope(pErr, 'project')
     const run = this.reserveAndCreate(agent, reserve, () => this.runs.createQueued({ projectId: pid, dataset, agentId: agent.id, agentVersion: agent.version, trigger: input.trigger ?? (access.principal.kind === 'user' ? 'studio' : 'api'),
       // The key every check compares with (read, cancel, revert): principalKey (a personal credential's per-project view is token:<id>).
       automationRunId: input.automationRunId ?? null, starter: principalKey(access.principal) ?? refKey(starter), userId: starter.kind === 'user' ? starter.id : null, task, input: input.input, autonomy: agent.autonomy,
-      dryRun: !!input.dryRun, budgetUsd: reserve, starterAs: starter, reservedUsd: reserve, state: initialState() }))
+      dryRun: !!input.dryRun, budgetUsd: reserve, starterAs: starter, reservedUsd: reserve, state: initialState(), documents: handed.ids }))
     if (input.taintedBy) recordTaint(this.runs, run.id, { tool: input.taintedBy, reason: input.taintReason ?? 'automation_trigger' })
     else {
       // TES-551 (M3, security review 3): a run started from inside another run (start_ai_run from an assistant turn or an
@@ -266,10 +294,38 @@ export class AgentRunner {
       const parent = parentId ? this.runs.get(parentId) : null
       if (parent && (parent.tainted || (parent.threadId && this.runs.threadTainted(parent.threadId)))) recordTaint(this.runs, run.id, { tool: parent.id, reason: 'parent_run' })
     }
+    // TES-772: a handed document of a fully private type (a form submission) is untrusted input, as a read would be.
+    if (handed.privateType) recordTaint(this.runs, run.id, { tool: 'the documents it was handed', reason: 'private_content', type: handed.privateType })
     app.activity.record({ action: 'ai.run_started', category: 'agents', projectId: pid, dataset, actor: access, target: { type: 'ai_run', id: run.id, label: agent.name },
-      summary: `Started the ${agent.name} agent${run.dryRun ? ' (dry run)' : ''}`, details: { runId: run.id, agent: agent.slug, trigger: run.trigger, budgetUsd: reserve, dryRun: run.dryRun } })
+      summary: `Started the ${agent.name} agent${run.dryRun ? ' (dry run)' : ''}`, details: { runId: run.id, agent: agent.slug, trigger: run.trigger, budgetUsd: reserve, dryRun: run.dryRun, ...(handed.ids.length ? { documents: handed.ids } : {}) } })
     this.kick()
     return run
+  }
+
+  /**
+   * TES-772: the documents a run is handed: base ids of the dataset, each one the starter can read (404 for one that
+   * does not exist or that they cannot read: no new way to learn about a document), and the first fully private type
+   * among them (the run starts tainted).
+   */
+  #handedDocuments(access: Access, project: ReturnType<App['project']>, dataset: string, raw: unknown): { ids: string[]; privateType: string | null } {
+    if (raw === undefined || raw === null) return { ids: [], privateType: null }
+    if (!Array.isArray(raw) || raw.some((x) => typeof x !== 'string' || !x.trim())) {
+      throw new SepareError(400, 'bad_request', 'documents must be a list of document ids', { hint: 'e.g. { "documents": ["post-1", "post-2"] } (ids of the run\'s dataset; drafts. is not needed)' })
+    }
+    const ids = [...new Set((raw as string[]).map((x) => x.trim().replace(/^drafts\./, '')))]
+    if (ids.length > MAX_RUN_DOCUMENTS) throw new SepareError(422, 'too_many_documents', `A run is handed at most ${MAX_RUN_DOCUMENTS} documents`, { details: { max: MAX_RUN_DOCUMENTS, count: ids.length }, hint: 'Split the documents into several runs, or describe them in the task (a query) instead' })
+    const ctx: Ctx = { project, ds: this.app.dataset(project, dataset), access }
+    const docs = this.app.store.load(ctx.ds)
+    const privateTypes = fullyPrivateTypes(this.app.schemas.get(project.id))
+    let privateType: string | null = null
+    for (const id of ids) {
+      const doc = docs.get(`drafts.${id}`) ?? docs.get(id)
+      if (!doc || !this.app.content.canRead(ctx, doc)) {
+        throw new SepareError(404, 'document_not_found', `Document ${id} not found in dataset ${dataset}`, { details: { id, dataset }, hint: 'Hand the run documents of its dataset that you can read (search_documents finds them)' })
+      }
+      if (!privateType && privateTypes.has(String(doc._type))) privateType = String(doc._type)
+    }
+    return { ids, privateType }
   }
 
   /**
@@ -452,7 +508,7 @@ export class AgentRunner {
     const from = run.parentRunId ? this.runs.get(run.parentRunId) : null
     const fromAgent = from?.agentId ? agentOfProject(app, run.projectId, from.agentId) : null
     const delegated = from ? `[Separe] The ${fromAgent?.name ?? 'other'} agent handed you this task. Your final answer is the report it reads: keep it short and factual (what you found or changed, with document ids, and what is left).\n\n` : ''
-    const taskBase = `${delegated}${run.task}${run.input !== null && run.input !== undefined ? `\n\nInput:\n${wrapData('run_input', JSON.stringify(run.input, null, 1))}` : ''}${run.dryRun ? '\n\n[Separe] This is a dry run: tools that change something only check the change; nothing is saved.' : ''}`
+    const taskBase = `${delegated}${run.task}${handedText(app, ctx, run.documents)}${run.input !== null && run.input !== undefined ? `\n\nInput:\n${wrapData('run_input', JSON.stringify(run.input, null, 1))}` : ''}${run.dryRun ? '\n\n[Separe] This is a dry run: tools that change something only check the change; nothing is saved.' : ''}`
     // TES-551 (M3): token-aware compaction against the model's context window (src/ai/runtime/context.ts).
     await this.#compact(run, agent, ctx, provider, state, systemString(system).length + JSON.stringify(chatTools(offered)).length + taskBase.length + 4_000)
     const taskText = state.summary ? `${taskBase}\n\n[Separe] Your earlier rounds were compacted to fit the model. What you did and found so far:\n${wrapData('run_summary', state.summary)}` : taskBase
