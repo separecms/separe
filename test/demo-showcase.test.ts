@@ -44,6 +44,7 @@ import { scanIntegrity } from '../src/content/integrity.ts'
 import { ViewService } from '../src/views/service.ts' // TES-522
 import { Dashboards } from '../src/dashboards/service.ts' // TES-518
 import { profiles } from '../src/profiles/service.ts' // TES-569
+import { welcomeState } from '../src/setup/welcome.ts' // TES-778
 import { seededDemo } from './demo-seed.ts' // one seed per test run, a copy per file
 
 const dir = mkdtempSync(join(tmpdir(), 'separe-demo-showcase-'))
@@ -203,6 +204,14 @@ test('people: every login signs in with the demo password and gets what its role
     assert.deepEqual(me.projects.map((x) => x.id), [seeded.organizations.acme!.projectId], p.email)
     assert.deepEqual(me.organizations.map((o) => [o.slug, o.role]), [['acme', p.orgRole]], p.email)
     assert.equal(me.projects[0].role, p.orgRole === 'administrator' ? 'admin' : p.projectRole, p.email)
+  }
+})
+
+test('TES-778: every demo login gets the welcome and the tour on its first visit', () => {
+  for (const email of [DEMO_ADMIN.email, ...DEMO_LOGINS.map((p) => p.email)]) {
+    const st = welcomeState(app, app.admin.userByEmail(email)!)
+    assert.equal(st.due, true, email)
+    assert.equal(st.welcome.status, null, email)
   }
 })
 

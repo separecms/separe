@@ -84,11 +84,11 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         {compact ? (
-          <Button variant="ghost" size="icon-sm" className="shrink-0 rounded-full" aria-label={`Account menu for ${label}`} title={label}>
+          <Button variant="ghost" size="icon-sm" className="shrink-0 rounded-full" aria-label={`Account menu for ${label}`} title={label} data-tour="account">
             <UserAvatar name={user.name} email={user.email} className="size-7" fallbackClassName="bg-brand text-[11px] font-semibold text-brand-foreground" />
           </Button>
         ) : (
-          <Button variant="ghost" size="sm" className="h-8 max-w-56 shrink-0 gap-2 rounded-full pr-2 pl-0.5" aria-label={`Account menu for ${label}`}>
+          <Button variant="ghost" size="sm" className="h-8 max-w-56 shrink-0 gap-2 rounded-full pr-2 pl-0.5" aria-label={`Account menu for ${label}`} data-tour="account">
             <UserAvatar name={user.name} email={user.email} className="size-7" fallbackClassName="bg-brand text-[11px] font-semibold text-brand-foreground" />
             <span className="hidden truncate text-sm font-medium md:inline">{label}</span>
             <ChevronDown className="hidden size-3.5 opacity-50 md:block" />

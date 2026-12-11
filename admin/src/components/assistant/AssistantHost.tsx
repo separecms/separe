@@ -74,7 +74,7 @@ export function AssistantButton() {
   const keys = comboCaps(SHORTCUTS.assistant.keys[0], isMac).join(isMac ? '' : '+') // TES-786
   return (
     <>
-      <Button variant="ghost" size="sm" className="relative hidden shrink-0 gap-1.5 px-2 lg:inline-flex" aria-label={label} aria-keyshortcuts="Meta+J Control+J" title={`${label} (${keys})`} data-testid="assistant-open-topbar" data-scope={scope.kind} data-assistant-target={here && s.open ? true : undefined} onClick={() => openAssistant()}>
+      <Button variant="ghost" size="sm" className="relative hidden shrink-0 gap-1.5 px-2 lg:inline-flex" aria-label={label} aria-keyshortcuts="Meta+J Control+J" title={`${label} (${keys})`} data-testid="assistant-open-topbar" data-tour="ask" data-scope={scope.kind} data-assistant-target={here && s.open ? true : undefined} onClick={() => openAssistant()}>
         <AssistantIcon running={running} />Ask
         <CountBadge count={unread} />
       </Button>

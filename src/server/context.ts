@@ -56,6 +56,7 @@ import { installSessionSettings } from '../identity/session-settings.ts' // TES-
 import { moduleEnabled, type ModuleName } from '../modules.ts'
 import { installNotes } from '../notes/install.ts' // TES-586
 import { installAiMemory } from '../ai/memory.ts' // TES-551 (M4)
+import { installWelcome } from '../setup/welcome.ts' // TES-778
 import { Jobs } from '../lib/jobs.ts'
 import { writePause } from '../store/maintenance/pause.ts' // TES-460
 import { installProfiles } from '../profiles/service.ts' // TES-483
@@ -203,6 +204,7 @@ export class App {
     installComments(this) // TES-521: comments go with documents deleted for good
     installNotes(this) // TES-586: who reads a note, the bell's note notices, subscribers hearing about changes and comments
     installAiMemory(this) // TES-551 (M4): a deleted account takes its AI preferences, feedback and open proposals
+    installWelcome(this) // TES-778: when the welcome started on this server; a deleted account takes its welcome state
     installDiscussions(this) // TES-585: discussion notifications in the bell
     installSearch(this) // TES-432: the search index follows every commit
     installRunWrites(this) // TES-551 (M2): the documents an AI agent run writes (revert_ai_run)

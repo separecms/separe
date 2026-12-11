@@ -24,7 +24,7 @@ export function HelpButton({ to = '/help', active, className }: { to?: string; a
     <Tooltip>
       <TooltipTrigger asChild>
         <Button variant="ghost" size="icon-sm" asChild className={cn(on && 'bg-accent text-accent-foreground', className)}>
-          <Link to={to} aria-label="Help" aria-current={on ? 'page' : undefined} data-testid="topbar-help"><CircleHelp /></Link>
+          <Link to={to} aria-label="Help" aria-current={on ? 'page' : undefined} data-testid="topbar-help" data-tour="help"><CircleHelp /></Link>
         </Button>
       </TooltipTrigger>
       <TooltipContent>Help: guides and reference</TooltipContent>

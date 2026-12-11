@@ -23,6 +23,7 @@ import { ShortcutKeys, ariaKeys } from '@/components/app/ShortcutKeys'
 import { AssistantButton, AssistantHost } from '@/components/assistant/AssistantHost' // 0.37 (TES-373)
 import { ItemsHost } from '@/components/items/ItemsHost' // TT: Export / Import of documents and media
 import { CsvHost } from '@/components/csv/CsvHost' // TES-489: Import CSV
+import { WelcomeHost } from '@/components/onboarding/WelcomeHost' // TES-778: the welcome and the tour
 import { BrandMark } from '@/components/app/Brand'
 import { HomeLogo } from '@/components/app/HomeLogo'
 import { UserMenu } from '@/components/app/UserMenu'
@@ -157,6 +158,7 @@ export function ProjectLayout() {
         <ItemsHost />
         <CsvHost />
         <AssistantHost />{/* 0.37 (TES-373): the AI assistant panel */}
+        <WelcomeHost />{/* TES-778: a person's first minutes: the welcome and the tour (data-tour anchors) */}
       </PluginsProvider>
     </ProjectCtx.Provider>
   )
@@ -285,7 +287,7 @@ function ProjectNav({ collapsed = false, onNavigate }: { collapsed?: boolean; on
         : e.quiet ? <span className="ml-auto text-xs text-muted-foreground tabular-nums" aria-hidden data-testid={`nav-badge-${key}`} data-quiet="">{count}</span>
         : <span className="ml-auto rounded-full bg-primary px-1.5 text-[10px] leading-4 font-semibold text-primary-foreground tabular-nums" aria-hidden data-testid={`nav-badge-${key}`}>{count}</span>)}
       {badge > 0 && <span className="sr-only">, {badge} {key === 'submissions' ? 'new' : key === 'discussions' ? 'unread' : 'waiting'}</span>}</>
-    const link = <Link to={e.href} className={cls} aria-current={e.active ? 'page' : undefined} onClick={onNavigate} data-nav={key}>{body}</Link>
+    const link = <Link to={e.href} className={cls} aria-current={e.active ? 'page' : undefined} onClick={onNavigate} data-nav={key} data-tour={`nav-${key}`}>{body}</Link>
     if (!collapsed) return <li key={key} className={extra ? 'group/pin relative' : undefined}>{link}{extra}</li>
     return <li key={key}><Tooltip><TooltipTrigger asChild>{link}</TooltipTrigger><TooltipContent side="right">{label}{badge > 0 ? ` (${badge})` : ''}</TooltipContent></Tooltip></li>
   }
@@ -390,7 +392,7 @@ function Topbar() {
       <span className="hidden min-w-0 items-center lg:flex"><OrgSwitcher currentId={organization?.id} />{/* TES-335: shrinks (and truncates) only when the bar runs out of room */}{orgSwitcherShown && <span className="text-muted-foreground/40" aria-hidden>/</span>}</span>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="sm" className="max-w-32 gap-1 px-2 font-medium sm:max-w-44"><span className="truncate">{project.name}</span><ChevronsUpDown className="size-3.5 opacity-50" /></Button>
+          <Button variant="ghost" size="sm" className="max-w-32 gap-1 px-2 font-medium sm:max-w-44" data-tour="project-switcher"><span className="truncate">{project.name}</span><ChevronsUpDown className="size-3.5 opacity-50" /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-64">
           <DropdownMenuLabel className="truncate text-xs text-muted-foreground" data-testid="project-menu-label">{organization ? `Projects in ${organization.name}` : 'Projects'}</DropdownMenuLabel>
@@ -409,14 +411,14 @@ function Topbar() {
         <SiteSwitcher />
       </div>
       <div className="flex-1" />
-      <Button variant="outline" size="sm" className={cn('hidden w-64 shrink-0 justify-start gap-2 text-muted-foreground', calm ? 'min-[1440px]:inline-flex' : 'xl:inline-flex')} /* from xl: between 1024 and 1280 px the switchers need the room; TES-779 (calm): from 1440 px */ aria-keyshortcuts={ariaKeys('palette')} onClick={() => paletteStore.set(true)}>
+      <Button variant="outline" size="sm" className={cn('hidden w-64 shrink-0 justify-start gap-2 text-muted-foreground', calm ? 'min-[1440px]:inline-flex' : 'xl:inline-flex')} /* from xl: between 1024 and 1280 px the switchers need the room; TES-779 (calm): from 1440 px */ aria-keyshortcuts={ariaKeys('palette')} onClick={() => paletteStore.set(true)} data-tour="search">
         <Search className="size-3.5" /><span className="flex-1 text-left font-normal">Search or jump to…</span><ShortcutKeys id="palette" />
       </Button>
       {calm ? (
         <Tooltip><TooltipTrigger asChild>
-          <Button variant="ghost" size="icon-sm" className="min-[1440px]:hidden" aria-label="Search or jump to…" aria-keyshortcuts={ariaKeys('palette')} onClick={() => paletteStore.set(true)} data-testid="topbar-search"><Search /></Button>
+          <Button variant="ghost" size="icon-sm" className="min-[1440px]:hidden" aria-label="Search or jump to…" aria-keyshortcuts={ariaKeys('palette')} onClick={() => paletteStore.set(true)} data-testid="topbar-search" data-tour="search"><Search /></Button>
         </TooltipTrigger><TooltipContent>Search or jump to… <ShortcutKeys id="palette" /></TooltipContent></Tooltip>
-      ) : <Button variant="ghost" size="icon-sm" className="xl:hidden" aria-label="Search or jump to…" aria-keyshortcuts={ariaKeys('palette')} onClick={() => paletteStore.set(true)}><Search /></Button>}
+      ) : <Button variant="ghost" size="icon-sm" className="xl:hidden" aria-label="Search or jump to…" aria-keyshortcuts={ariaKeys('palette')} onClick={() => paletteStore.set(true)} data-tour="search"><Search /></Button>}
       <AssistantButton />{/* 2026-11-24: the assistant one click away on every project screen */}
       <CommentNotifications />{/* TES-521: mentions and replies (the comments module) */}
       {/* TES-779 (calm): the theme, Help and Server admin are in the account menu (Help also with ? and in ⌘K). */}

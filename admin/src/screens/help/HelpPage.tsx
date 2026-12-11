@@ -17,6 +17,10 @@ import { ErrorState, Kbd } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import { useShortcut } from '@/lib/hooks'
 import { DocMarkdown } from './Markdown'
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { toastError } from '@/lib/toast'
+import { openWelcome, startTour, welcomeApi, welcomeKey } from '@/lib/welcome-state' // TES-778
 
 const SECTION_ICON: Record<string, typeof BookOpen> = { 'getting-started': Rocket, guides: Compass, reference: Library, architecture: Wrench, project: History }
 
@@ -44,7 +48,7 @@ export function HelpPage({ inProject = false }: { inProject?: boolean }) {
         <div className="mb-4 flex items-center gap-2 lg:hidden">
           <Button variant="outline" size="sm" onClick={() => setNavOpen(true)}><Menu />Contents</Button>
         </div>
-        {path === 'README.md' ? <HelpHome sections={index.data?.sections ?? []} base={base} version={index.data?.version} loading={index.isLoading} /> : <DocView path={path} base={base} sections={index.data?.sections ?? []} />}
+        {path === 'README.md' ? <HelpHome sections={index.data?.sections ?? []} base={base} version={index.data?.version} loading={index.isLoading} inProject={inProject} /> : <DocView path={path} base={base} sections={index.data?.sections ?? []} />}
       </div>
     </div>
   )
@@ -215,7 +219,7 @@ function groupPages(pages: DocSection['pages']) {
 }
 
 // ------------------------------------------------------------------ home
-function HelpHome({ sections, base, version, loading }: { sections: DocSection[]; base: string; version?: string; loading: boolean }) {
+function HelpHome({ sections, base, version, loading, inProject }: { sections: DocSection[]; base: string; version?: string; loading: boolean; inProject: boolean }) {
   return (
     <div className="mx-auto max-w-4xl space-y-10 pb-16">
       <header className="relative overflow-hidden rounded-2xl border bg-card px-6 py-10 sm:px-10">
@@ -227,6 +231,7 @@ function HelpHome({ sections, base, version, loading }: { sections: DocSection[]
           <DocSearch base={base} large />
         </div>
       </header>
+      {inProject && <WelcomeAndTour base={base} />}
       <WhatsNew base={base} />
       {loading ? <div className="grid gap-4 sm:grid-cols-2">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-48 rounded-xl" />)}</div> : sections.map((s) => {
         const Icon = SECTION_ICON[s.id] ?? FileText
@@ -250,6 +255,32 @@ function HelpHome({ sections, base, version, loading }: { sections: DocSection[]
         )
       })}
     </div>
+  )
+}
+
+/**
+ * TES-778: Welcome and tour, inside a project (where the tour's anchors are): the welcome dialog again, the tour of the
+ * Studio, or start over so both show at the next visit (DELETE /v1/auth/onboarding, on every device).
+ */
+function WelcomeAndTour({ base }: { base: string }) {
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const reset = async () => {
+    setBusy(true)
+    try { qc.setQueryData(welcomeKey, await welcomeApi.reset()); toast.success('The welcome shows again at your next visit') } catch (e) { toastError(e) } finally { setBusy(false) }
+  }
+  return (
+    <section className="flex flex-col gap-4 rounded-2xl border bg-card p-5 sm:flex-row sm:items-center sm:p-6" data-testid="help-welcome">
+      <div className="min-w-0 flex-1 space-y-1">
+        <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Compass className="size-5 text-brand" />Welcome and tour</h2>
+        <p className="text-sm text-muted-foreground">The welcome for your role, connecting your agent, and a one-minute tour of what is where. <Link to={`${base}/guides/studio#your-first-minutes`} className="underline underline-offset-4 hover:text-foreground">How it works</Link></p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="ghost" onClick={reset} disabled={busy} data-testid="help-welcome-reset">Start over</Button>
+        <Button variant="outline" onClick={openWelcome} data-testid="help-welcome-open">Show the welcome</Button>
+        <Button onClick={startTour} data-testid="help-tour-start">Take the tour</Button>
+      </div>
+    </section>
   )
 }
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # Access control: custom roles, members and invitations
@@ -16,6 +16,7 @@ The concepts, the built-in roles and organization roles are on [Access control](
 - [Change a member's role](#change-a-members-role)
 - [The Profile column](#the-profile-column)
 - [A member's page](#a-members-page)
+- [Show the welcome again](#show-the-welcome-again)
 - [Export the members](#export-the-members)
 - [Inviting people](#inviting-people)
 - [See as another user](#see-as-another-user)
@@ -325,6 +326,24 @@ The name shows as the display name, with its parts (first name, middle name, las
 With the [profiles module](../profiles.md) on, the page also has the profile: bio, links, phone number, the website switch and the team profile fields. See [A member's page](../profiles.md#a-members-page).
 
 Agents: `call_api` with `GET /v1/projects/<projectId>/members/<userId>` (or `me`). It answers whoever may list the members. See [Members](../../reference/http-api/projects.md#members).
+
+## Show the welcome again
+
+A new member sees the Studio's welcome and a short tour on their first visit ([Your first minutes](../studio.md#your-first-minutes)). To show it to someone again, for example after changing their role:
+
+1. Open **Settings › Members**.
+2. Open the member's **⋯** menu.
+3. Choose **Show the welcome again**.
+
+It opens at their next visit, on any device. Project admins and owners can do it. The activity log records it as `member.onboarding_reset`.
+
+Agents: `call_api` with:
+
+```text
+DELETE /v1/projects/<projectId>/members/<userId>/onboarding
+```
+
+See [Members](../../reference/http-api/projects.md#members).
 
 ## Export the members
 

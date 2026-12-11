@@ -161,6 +161,7 @@ A project's setup as one file, for review and for another project ([Project sett
 | PATCH | `/v1/projects/:projectId/members` | `admin` | `{ userIds, role \| roleId \| remove, dryRun? }` | One role for several people, or removal ([Bulk member changes](#bulk-member-changes)). |
 | PATCH | `/v1/projects/:projectId/members/:userId` | `admin` | `{ role }` | Changes the role. Only owners can change owners or grant `owner`. `role` may be an organization role of the project's organization. |
 | DELETE | `/v1/projects/:projectId/members/:userId` | `admin` | – | Removes the member. The last owner cannot be removed. |
+| DELETE | `/v1/projects/:projectId/members/:userId/onboarding` | `admin` | – | The member sees the Studio's welcome and tour again at their next visit ([Welcome and tour](accounts.md#welcome-and-tour)). `{ ok: true }`. `404 not_member` for someone who is not a member. Recorded as `member.onboarding_reset`. |
 
 - **GET `/v1/projects/:projectId/members`**: `roleSource` is `project` or `organization` for a custom role, else `null`. `role` filters before paging: see [Filter members by role](#filter-members-by-role).
   - What a caller sees: see [Who sees which member fields](#members).
