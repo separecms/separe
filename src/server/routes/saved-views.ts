@@ -1,5 +1,6 @@
 // TES-517 (B8): saved views, one route set for every kind (src/views/saved.ts): documents (table and board views of a
-// document type), activity and analytics (saved filters of a log).
+// document type), activity and analytics (saved filters of a log), and TES-779 pin (a person's pins of the calm
+// Studio's sidebar in a project, src/views/pins.ts: scope project:<id>, body { target, label?, position?, dataset? }).
 //   GET    /v1/views/:kind?scope=&dataset=&type=        the views the caller may see
 //   GET    /v1/views/:kind/:id?scope=&dataset=          one view (documents: also "default.<type>.<layout>")
 //   PUT    /v1/views/:kind/:id?scope=&dataset=&dryRun   create or replace; the body is the kind's definition
