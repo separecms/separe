@@ -50,7 +50,7 @@ export function MapShape({ geometry, marker, title }: { geometry?: Geometry | nu
         {marker && (() => { const [x, y] = xy([marker.lng, marker.lat]).split(','); return <circle cx={x} cy={y} r={8} className="map-marker"><title>{marker.label ?? 'Marker'}</title></circle> })()}
       </svg>
       <figcaption>
-        {title} · <a href={`https://www.openstreetmap.org/?mlat=${(marker?.lat ?? (south + north) / 2).toFixed(5)}&mlon=${(marker?.lng ?? (west + east) / 2).toFixed(5)}#map=15/${((south + north) / 2).toFixed(5)}/${((west + east) / 2).toFixed(5)}`} rel="noopener noreferrer" target="_blank">Open in OpenStreetMap</a>
+        <span>{title}</span><a href={`https://www.openstreetmap.org/?mlat=${(marker?.lat ?? (south + north) / 2).toFixed(5)}&mlon=${(marker?.lng ?? (west + east) / 2).toFixed(5)}#map=15/${((south + north) / 2).toFixed(5)}/${((west + east) / 2).toFixed(5)}`} rel="noopener noreferrer" target="_blank">Open in OpenStreetMap</a>
       </figcaption>
     </figure>
   )

@@ -32,7 +32,7 @@ export async function BlogArchive({ route, page }: { route: ResolvedRoute; page:
     <>
       <header className="page-head">
         <div className="wrap">
-          <p className="eyebrow">{c('blog.postCount', { count: total })}{pages > 1 && ` · ${c('blog.page', { page, pages })}`}</p>
+          <p className="eyebrow eyebrow--split"><span>{c('blog.postCount', { count: total })}</span>{pages > 1 && <span>{c('blog.page', { page, pages })}</span>}</p>
           <h1 className="h1">{c('blog.title')}</h1>
           <p className="lead">{c('blog.lead')}</p>
         </div>

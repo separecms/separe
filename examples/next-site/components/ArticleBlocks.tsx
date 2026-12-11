@@ -128,7 +128,7 @@ export function FileBlock({ value }: { value: { title?: string; asset?: { url?: 
   return (
     <p className="file">
       <a href={href} download={a.originalFilename ?? undefined}>{value?.title || a.originalFilename || 'Download'}</a>
-      {meta && <span className="meta"> · {meta}</span>}
+      {meta && <span className="meta">{meta}</span>}
     </p>
   )
 }
@@ -142,7 +142,7 @@ export function AudioBlock({ value }: { value: AudioValue | null | undefined }) 
     <figure className="audio">
       {a.cover && <img src={a.cover} alt="" width={120} height={120} />}
       <div>
-        <figcaption><strong>{a.title}</strong>{a.durationText && <span className="meta"> · {a.durationText}</span>}</figcaption>
+        <figcaption><strong>{a.title}</strong>{a.durationText && <span className="meta">{a.durationText}</span>}</figcaption>
         {a.description && <p>{a.description}</p>}
         <audio controls preload="metadata"><source src={a.src} type={a.type} /></audio>
         {a.chapters.length > 0 && <ol className="chapters">{a.chapters.map((c) => <li key={c.start}><span className="label">{c.time}</span>{c.title}</li>)}</ol>}

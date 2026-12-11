@@ -43,9 +43,9 @@ export async function PostView({ route, post }: { route: ResolvedRoute; post: No
   const credits = (post.byline ?? []).filter((x): x is typeof x & { person: Person } => !!x.person)
   const authors = credits.filter((x) => x.role === 'author').map((x) => x.person)
   const others = [...new Set(credits.filter((x) => x.role !== 'author').map((x) => x.role))].map((role) => ({ role, people: credits.filter((x) => x.role === role).map((x) => x.person) }))
-  const lead = authors[0]
   const roleTitle: Record<string, string> = { photos: c('blog.role.photos'), editing: c('blog.role.editing'), contributor: c('blog.role.contributor') }
-  const avatar = lead?.avatar?.asset ? urlFor(lead.avatar).width(80).height(80).fit('crop').url() : null
+  // The authors' portraits, overlapping (the lead author first).
+  const avatars = authors.filter((a) => a.avatar?.asset).slice(0, 3).map((a) => ({ id: a._id, src: urlFor(a.avatar!).width(88).height(88).fit('crop').url() }))
   // AI disclosure (EU AI Act Art. 50(4)): a line for every post an AI agent wrote or changed, reviewed or not.
   const ai = aiDisclosure(post._ai, { locale: route.tag, text: { generatedText: c('blog.aiGenerated'), assistedText: c('blog.aiAssisted'),
     reviewedText: c('blog.aiReviewed', { date: '{date}' }), unreviewedText: c('blog.aiUnreviewed') } })
@@ -56,14 +56,20 @@ export async function PostView({ route, post }: { route: ResolvedRoute; post: No
           {post.category?.title && <p className="eyebrow" style={{ color: post.category.color ?? undefined }}>{post.category.title}</p>}
           <h1 className="h1">{post.title}</h1>
           {post.excerpt && <p className="lead">{post.excerpt}</p>}
-          <p className="post-meta">
-            {avatar && <img src={avatar} alt="" width={36} height={36} />}
-            {authors.length > 0 && <span className="byline">{c('blog.by', { name: '' })}<People people={authors} and={c('blog.and')} /></span>}
-            {others.map((o) => <span key={o.role} className="byline">{roleTitle[o.role] ?? o.role}: <People people={o.people} and={c('blog.and')} /></span>)}
-            <time dateTime={post.publishedAt}>{formatDate(post.publishedAt, route.tag)}</time>
-            {updated && <span>{c('blog.updated', { date: formatDate(post.updatedAt, route.tag) })}</span>}
-          </p>
-          {ai && <p className="post-ai" data-ai={ai.generated}>{ai.text}</p>}
+          <div className="post-meta">
+            {avatars.length > 0 && <span className="post-meta__faces" aria-hidden="true">{avatars.map((a) => <img key={a.id} src={a.src} alt="" width={44} height={44} />)}</span>}
+            <div className="post-meta__text">
+              <p className="post-meta__by">
+                {authors.length > 0 && <span>{c('blog.by', { name: '' })}<People people={authors} and={c('blog.and')} /></span>}
+                {others.map((o) => <span key={o.role}>{roleTitle[o.role] ?? o.role}: <People people={o.people} and={c('blog.and')} /></span>)}
+              </p>
+              <p className="post-meta__when">
+                <time dateTime={post.publishedAt}>{formatDate(post.publishedAt, route.tag)}</time>
+                {updated && <span>{c('blog.updated', { date: formatDate(post.updatedAt, route.tag) })}</span>}
+              </p>
+            </div>
+          </div>
+          {ai && <p className="post-ai" data-ai={ai.generated}><span className="post-ai__tag">{c('blog.aiLabel')}</span><span>{ai.text}</span></p>}
         </div>
       </header>
       {post.mainImage?.asset && (

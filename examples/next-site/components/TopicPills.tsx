@@ -9,7 +9,8 @@ export function TopicPills({ topics }: { topics?: (TopicPill | null)[] | null })
   return (
     <ul className="pills">
       {list.map((t) => (
-        <li key={t._id}><Link href={t.href} className="pill" style={{ '--pill': t.color ?? 'var(--line)' } as React.CSSProperties}>{t.title}</Link></li>
+        // The topic's colour (or its top-level topic's) as a short bar; a topic without one gets a plain pill.
+        <li key={t._id}><Link href={t.href} className={t.color ? 'pill pill--color' : 'pill'} style={t.color ? { '--pill': t.color } as React.CSSProperties : undefined}>{t.title}</Link></li>
       ))}
     </ul>
   )
