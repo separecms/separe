@@ -91,6 +91,11 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
    * TES-770: a citation as this reader may see it: a document they cannot read now (another dataset, a private type,
    * deleted) shows as unavailable, without its title or id. Docs pages are public. null reader: an instance admin's audit.
    */
+  /** TES-770: `[Title](doc:<dataset>/<id>)` (or `doc:<id>`) of a citation the reader cannot open → `[unavailable document](doc:unavailable)`. */
+  const hideLinks = (text: string, gone: Citation[]) => text.replace(/\[([^\]]*)\]\(doc:([^)\s]+)\)/g, (all, _t: string, ref: string) => {
+    const r = decodeURIComponent(ref)
+    return gone.some((g) => r === `${g.dataset}/${g.id}` || r === g.id) ? '[unavailable document](doc:unavailable)' : all
+  })
   const citationsFor = (a: Access | null) => {
     const loaded = new Map<string, Map<string, Record<string, unknown>> | null>()
     return (ct: Citation): Citation => {
@@ -113,7 +118,14 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     const files = assistantAttachments(app).ofConversation(id)
     const cite = citationsFor(reader)
     return svc.store.messages(id).map(({ transcript: _t, ...m }) => {
-      const out = m.citations.length ? { ...m, citations: m.citations.map(cite) } : m
+      let out = m
+      if (m.citations.length) {
+        const shown = m.citations.map(cite)
+        // TES-770: the answer's own link to a document the reader cannot open now loses its text too (the title).
+        const gone = m.citations.filter((_ct, i) => shown[i].unavailable)
+        const content = gone.length ? hideLinks(m.content, gone) : m.content
+        out = { ...m, content, citations: shown }
+      }
       if (m.role === 'assistant' && m.runId) return { ...out, runSummary: svc.runSummary(m.runId) }
       const att = files.get(m.id)
       return att ? { ...out, attachments: att } : out

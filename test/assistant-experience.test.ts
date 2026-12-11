@@ -160,12 +160,16 @@ test('citations: a document the reader can no longer open is unavailable (no tit
   // The document is deleted: the conversation shows the citation as unavailable, without what it was.
   assert.equal((await call('POST', `/p/${pid}/v1/data/mutate/production`, { body: { mutations: [{ delete: { id: 'p2' } }] } })).status, 200)
   const conv = await call('GET', `${A}/conversations/${r.id}`, editor)
-  const after = conv.json.messages.find((m: { role: string }) => m.role === 'assistant').citations
+  const answer = conv.json.messages.find((m: { role: string }) => m.role === 'assistant')
+  const after = answer.citations
   const gone = after.find((c: { unavailable?: boolean }) => c.unavailable)
   assert.ok(gone, 'unavailable')
   assert.equal(gone.title, '')
   assert.equal(gone.id, '')
   assert.doesNotMatch(JSON.stringify(after), /Tea guide/)
+  // The answer's own link to it loses its text too.
+  assert.match(answer.content, /\[unavailable document\]\(doc:unavailable\)/)
+  assert.doesNotMatch(answer.content, /Tea guide|p2/)
 })
 
 // ------------------------------------------------------------------------------------------------ 4. "Remember this?"
@@ -205,6 +209,12 @@ test('remember: the model only offers a card; nothing is saved until the person 
   assert.equal((await call('POST', `${A}/production/memory/${i.id}/undo`, { body: { conversationId: r.id }, ...editor2 })).status, 404)
   const mine = await call('GET', '/v1/auth/ai/instructions', editor2)
   assert.ok(!JSON.stringify(mine.json).includes('Answer in Slovak'))
+  // The person's own Account › AI shows where it came from: the chat, its project and its date.
+  const own = (await call('GET', '/v1/auth/ai/instructions', editor)).json.instructions.find((x: { id: string }) => x.id === i.id)
+  assert.equal(own.proposal.via, 'assistant')
+  assert.equal(own.proposal.reason, 'Saved from a chat')
+  assert.equal(own.proposal.threadId, r.id)
+  assert.equal(own.proposal.projectId, pid)
   // Undo from the card: deleted, the card offers the save again.
   const u = await call('POST', `${A}/production/memory/${i.id}/undo`, { body: { conversationId: r.id, messageId: msg.id, stepId: step.id }, ...editor })
   assert.equal(u.status, 200, u.text)

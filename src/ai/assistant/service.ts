@@ -91,7 +91,9 @@ export interface RunSummary { status: string; modelCalls: number; toolCalls: num
 export type AssistantEvent =
   | { type: 'conversation'; id: string; title: string; created: boolean; persona: { id: string; name: string } }
   | { type: 'text'; text: string }
-  | { type: 'tool'; id: string; name: string; title?: string; args: string; status: 'running' | 'ok' | 'error' | 'held'; summary?: string }
+  | { type: 'tool'; id: string; name: string; title?: string; args: string; status: 'running' | 'ok' | 'error' | 'held'; summary?: string
+    /** TES-770: the step's card details and a "Remember this?" card. */
+    target?: string; read?: boolean; ms?: number; input?: string; output?: string; memory?: StepView['memory'] }
   | { type: 'proposal'; proposal: ProposalView }
   /** 2026-11-24 (assistant tools): a call that waits for the person's click (Run or Cancel). */
   | { type: 'call'; stepId: string; call: HeldCall }

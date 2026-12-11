@@ -44,7 +44,9 @@ export function addUsage(a: Totals, u: LlmUsage | undefined) {
 
 export type LoopEvent<E> =
   | { type: 'text'; text: string }
-  | { type: 'tool'; id: string; name: string; title?: string; args: string; status: 'running' | 'ok' | 'error' | 'held'; summary?: string }
+  | { type: 'tool'; id: string; name: string; title?: string; args: string; status: 'running' | 'ok' | 'error' | 'held'; summary?: string
+    /** TES-770: the step's card details (src/ai/runtime/step-detail.ts) and a "Remember this?" card. */
+    target?: string; read?: boolean; ms?: number; input?: string; output?: string; memory?: StepView['memory'] }
   | { type: 'extra'; event: E }
 
 /** One model call as the AI log records it (the caller writes the row; the step gets its id). */
@@ -266,7 +268,8 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
         transcript.push({ role: 'tool', toolCallId: tc.id, name: tc.name, content: out.content, ...(out.isError ? { isError: true } : {}) })
         toolResults.push({ toolCallId: tc.id, name: tc.name, content: out.content, isError: !!out.isError })
         for (const ev of i.drain()) yield { type: 'extra', event: ev }
-        yield { type: 'tool', id: view.id, name: view.tool, ...(view.title ? { title: view.title } : {}), args: view.args, status: view.status, summary: view.summary }
+        const { id: _i, tool: _t, title: _ti, args: _a, status: _s, summary: _su, held: _h, toolsets: _ts, ...detail } = view
+        yield { type: 'tool', id: view.id, name: view.tool, ...(view.title ? { title: view.title } : {}), args: view.args, status: view.status, summary: view.summary, ...detail }
       }
       finishModel(c, toolResults)
       if (rounds >= i.limits.maxSteps) {
