@@ -136,6 +136,7 @@ The CLI screenshots in the docs (`docs/images/cli-*.webp`) are made by `node scr
 | [`wordmark.svg`](wordmark.svg), [`wordmark-on-dark.svg`](wordmark-on-dark.svg) | separe alone |
 | [`lockup.svg`](lockup.svg), [`lockup-on-dark.svg`](lockup-on-dark.svg) | Mark and wordmark together |
 | [`og-image.png`](og-image.png) (and `.svg`) | 1200 × 630 social card: the white lockup and the tagline on the cobalt field. Use it as the repository's social preview |
+| [`x-banner.png`](x-banner.png) | 3000 × 1000 header for X (twice the 1500 × 500 it asks for): the lockup, the tagline and a Studio screenshot on the cobalt field, the bottom left left empty for the profile picture. Source [`tools/x-banner.html`](tools/x-banner.html), rendered by `node brand/tools/x-banner.mjs` |
 | [`tokens.json`](tokens.json) | Palette, Studio tokens for both themes, mark inks, CLI roles, the terminal mark and the contrast audit |
 | `admin/public/brand/` | The Studio's favicon, mark SVGs, `apple-touch-icon.png`, `icon-192.png` and `icon-512.png` |
 | `admin/src/components/app/brand-geometry.ts` | The mark and wordmark geometry the Studio draws inline (`Brand.tsx`), so the logo follows the theme |
