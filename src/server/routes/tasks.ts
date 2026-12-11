@@ -33,7 +33,11 @@ export function registerTasks(http: Http, app: App, h: Helpers) {
     for (const k of kind ?? []) if (!TASK_KINDS.includes(k)) throw badRequest(`kind must be one of ${TASK_KINDS.join(', ')}`)
     // TES-364: page / pageSize / sort (time, kind, status, title) / order.
     const page = readPaging(q, { sorts: TASK_SORTS, defaultSort: 'time', defaultPageSize: 100 })
-    return c.json(listTasks(app, a, { status, kind, dataset: q.dataset || undefined, documentId: q.documentId || undefined, mine: h.bool(q.mine), full: h.bool(q.full), page }))
+    // TES-779: the search and the filters of the Studio's list header (q, type, requestedBy, olderThanDays).
+    const list = (v: string | undefined) => (v ? v.split(',').map((x) => x.trim()).filter(Boolean) : undefined)
+    const olderThanDays = q.olderThanDays ? Number(q.olderThanDays) : undefined
+    return c.json(listTasks(app, a, { status, kind, dataset: q.dataset || undefined, documentId: q.documentId || undefined, mine: h.bool(q.mine), full: h.bool(q.full), page,
+      q: q.q?.slice(0, 200) || undefined, type: list(q.type), requestedBy: list(q.requestedBy), olderThanDays }))
   })
   http.get('/v1/projects/:pid/tasks/:id', (c) => c.json({ task: getTask(app, acc(c), c.req.param('id')) }))
   /** One or several tasks with one decision; each is processed on its own. { ids, decision, comment?, input? } → { results }. */

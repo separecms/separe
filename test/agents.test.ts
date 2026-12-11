@@ -267,6 +267,37 @@ test('MCP run_agent_action by a token: proposal in the review queue, approve pub
   assert.equal((await call('GET', `/v1/projects/${pid}/tasks?kind=draft_review`)).json.tasks[0].details.humanEdited, true)
 })
 
+test('TES-779: the task list searches and filters by document type, who asked and age; anonymous and write-only callers are refused', async () => {
+  for (const args of [{ type: 'author', id: 'tes779-a', attributes: { name: 'Grace' } }, { type: 'post', id: 'tes779-p', attributes: { title: { en: 'Filtered post' } } }]) {
+    const r = await rpc(agentToken, 'tools/call', { name: 'create_document', arguments: args })
+    assert.equal(r.json.result.isError, false, r.json.result.content[0].text)
+  }
+  const T = `/v1/projects/${pid}/tasks?kind=draft_review`
+  const ids = async (qs: string) => (await call('GET', `${T}&${qs}`)).json.tasks.map((t: any) => t.document?.id).sort()
+  assert.deepEqual(await ids('type=author'), ['tes779-a'])
+  assert.deepEqual(await ids('type=author,post&q=tes779'), ['tes779-a', 'tes779-p'])
+  assert.deepEqual(await ids('q=TES779-P'), ['tes779-p']) // the document id, case-insensitive
+  const who = (await call('GET', `${T}&type=author`)).json.tasks[0].requestedBy.id
+  assert.ok(who)
+  assert.deepEqual(await ids(`requestedBy=${encodeURIComponent(who)}&q=tes779`), ['tes779-a', 'tes779-p'])
+  assert.deepEqual(await ids('requestedBy=nobody'), [])
+  assert.deepEqual(await ids('olderThanDays=1&q=tes779'), []) // both were made just now
+  assert.deepEqual(await ids('olderThanDays=0&q=tes779'), ['tes779-a', 'tes779-p'])
+  const bad = await call('GET', `${T}&olderThanDays=soon`)
+  assert.equal(bad.status, 400)
+  assert.ok(bad.json.error.hint)
+  // The same filters over MCP.
+  const m = await rpc(adminToken, 'tools/call', { name: 'list_tasks', arguments: { kind: ['draft_review'], q: 'tes779', type: ['post'], olderThanDays: 0 } })
+  assert.equal(m.json.result.isError, false, m.json.result.content[0].text)
+  assert.deepEqual(m.json.result.structuredContent.tasks.map((t: any) => t.document?.id), ['tes779-p'])
+  // Denied: no credential, and a token without content:read.
+  assert.equal((await call('GET', `${T}&q=tes779`, { noAuth: true })).status, 401)
+  const writeOnly = (await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'password1234', label: 'dictionary bot', permissions: ['dictionary:register'] } })).json.secret
+  assert.ok(writeOnly)
+  assert.equal((await call('GET', `${T}&q=tes779`, { token: writeOnly })).status, 403)
+  await call('POST', `/v1/projects/${pid}/tasks/decide`, { body: { ids: ['review:production:tes779-a', 'review:production:tes779-p'], decision: 'reject' } })
+})
+
 test('governance: per-token type allow-list and rate limit', async () => {
   const g = await call('PATCH', `/v1/projects/${pid}/tokens/${agentTokenId}`, { body: { types: { write: ['post'] } } })
   assert.equal(g.status, 200, JSON.stringify(g.json))

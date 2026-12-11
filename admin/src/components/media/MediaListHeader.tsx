@@ -1,0 +1,113 @@
+// TES-779: the media library's list header (components/app/list-header): search, Filter (kind, upload date, tags, who
+// uploaded it, file type, usage, alt text, near-duplicates) with a chip per filter, Display (the sort and grid, list or
+// the Storage overview), the count and Copy link to this view; a selection swaps the row for the bulk bar. The filters
+// stay MediaFilters in the URL (api.ts filtersToParams: the same keys as the asset list's API); this file only maps
+// them to and from the header's dimensions. The upload date's chip is its own (DateFilter: presets and a calendar).
+import { useMemo, type ReactNode } from 'react'
+import { ChartPie, LayoutGrid, List, X } from 'lucide-react'
+import { ListHeader, type ListDim, type ListSort, type ListViewApi } from '@/components/app/list-header'
+import type { DimFilter } from '@/lib/list-view'
+import { ASSET_KINDS, DATE_PRESETS, NO_FILTERS, type AssetKind, type DatePreset, type Facets, type MediaFilters, type Sort } from './api'
+import { DateFilter, type MediaView } from './MediaToolbar'
+
+const KIND_PLURAL: Record<AssetKind, string> = { image: 'Images', vector: 'Vectors', pdf: 'PDFs', document: 'Documents', video: 'Video', audio: 'Audio', archive: 'Archives', other: 'Other' }
+
+/** The header's dimensions; the ids are the URL's (and the API's) keys. */
+const DIMS: ListDim[] = [
+  { id: 'kind', label: 'Kind', hint: 'Images, vectors, PDFs, documents, video, audio…', values: ASSET_KINDS.map((k) => ({ value: k, label: KIND_PLURAL[k] })) },
+  { id: 'date', label: 'Uploaded', hint: 'When the file was uploaded (a range in its chip)', single: true, values: DATE_PRESETS.map((d) => ({ value: d.value, label: d.label })) },
+  { id: 'tag', label: 'Tag', hint: 'The tags on the file' },
+  { id: 'uploader', label: 'Uploaded by', hint: 'The person or token that uploaded it' },
+  { id: 'mime', label: 'File type', hint: 'The MIME type, such as image/png', mono: true },
+  { id: 'usage', label: 'Usage', hint: 'Used in documents, or not used anywhere', single: true, values: [{ value: 'used', label: 'Used in documents' }, { value: 'unused', label: 'Not used anywhere' }] },
+  { id: 'alt', label: 'Alt text', hint: 'Images without alt text in the default language', single: true, values: [{ value: 'missing', label: 'Missing alt text' }] },
+  { id: 'duplicates', label: 'Look-alikes', hint: 'Images that have a near-duplicate', single: true, values: [{ value: '1', label: 'Near-duplicates' }] },
+]
+
+/** Each sort of the library as a field and an order (the menu's choices in api.ts SORTS). */
+const SORT_OF: Record<Sort, { sort: string; order: 'asc' | 'desc' }> = {
+  newest: { sort: 'created', order: 'desc' }, oldest: { sort: 'created', order: 'asc' }, name: { sort: 'name', order: 'asc' }, 'name-desc': { sort: 'name', order: 'desc' },
+  size: { sort: 'size', order: 'desc' }, 'size-asc': { sort: 'size', order: 'asc' },
+}
+const SORTS: ListSort[] = [{ id: 'created', label: 'Uploaded', kind: 'time' }, { id: 'name', label: 'Name', kind: 'text', firstOrder: 'asc' }, { id: 'size', label: 'Size', kind: 'number' }]
+const LAYOUTS = [{ id: 'grid', label: 'Grid', icon: LayoutGrid }, { id: 'list', label: 'List', icon: List }, { id: 'storage', label: 'Storage', icon: ChartPie }]
+
+const one = (v: DimFilter | null) => v?.in[0] ?? ''
+
+export function MediaListHeader({ value, facets, total, onChange, view, onView, selection, className }: {
+  value: MediaFilters
+  facets?: Facets
+  total?: number
+  onChange: (patch: Partial<MediaFilters>) => void
+  view: MediaView
+  onView: (v: MediaView) => void
+  selection: { count: number; total: number; onSelectAll: () => void; onClear: () => void; actions: ReactNode }
+  className?: string
+}) {
+  const api: ListViewApi = useMemo(() => {
+    const dims: Partial<Record<string, DimFilter>> = {}
+    const list = (xs: string[]) => (xs.length ? { in: xs, not: [] } : undefined)
+    const single = (x: string) => (x ? { in: [x], not: [] } : undefined)
+    Object.assign(dims, {
+      kind: list(value.kind), date: single(value.date), tag: list(value.tags), uploader: list(value.uploader), mime: list(value.mime),
+      usage: single(value.usage), alt: single(value.alt), duplicates: single(value.duplicates ? '1' : ''),
+    })
+    for (const k of Object.keys(dims)) if (!dims[k]) delete dims[k]
+    return {
+      q: value.q,
+      dims,
+      setQ: (q) => onChange({ q: q ?? '' }),
+      setDim: (id, v) => {
+        const vals = v?.in ?? []
+        switch (id) {
+          case 'kind': return onChange({ kind: vals.filter((k): k is AssetKind => (ASSET_KINDS as readonly string[]).includes(k)) })
+          case 'date': return onChange({ date: one(v) as '' | DatePreset, from: '', to: '' })
+          case 'tag': return onChange({ tags: vals })
+          case 'uploader': return onChange({ uploader: vals })
+          case 'mime': return onChange({ mime: vals })
+          case 'usage': return onChange({ usage: one(v) as MediaFilters['usage'] })
+          case 'alt': return onChange({ alt: one(v) === 'missing' ? 'missing' : '' })
+          case 'duplicates': return onChange({ duplicates: one(v) === '1' })
+        }
+      },
+      clearAll: () => onChange({ q: '', ...NO_FILTERS }),
+    }
+  }, [value, onChange])
+  const s = SORT_OF[value.sort]
+  const sortState = {
+    sort: s.sort, order: s.order,
+    setSort: (id: string | undefined, order: 'asc' | 'desc' = 'desc') => {
+      const key = (Object.keys(SORT_OF) as Sort[]).find((k) => SORT_OF[k].sort === (id ?? 'created') && SORT_OF[k].order === order) ?? 'newest'
+      onChange({ sort: key })
+    },
+  }
+  const facetsOf = (dim: string) => {
+    if (!facets) return undefined
+    switch (dim) {
+      case 'kind': return ASSET_KINDS.filter((k) => facets.kinds[k] || value.kind.includes(k)).map((k) => ({ value: k, label: KIND_PLURAL[k], count: facets.kinds[k] ?? 0 }))
+      case 'tag': return facets.tags.slice(0, 60).map((t) => ({ value: t.tag, count: t.count }))
+      case 'uploader': return facets.uploaders.map((u) => ({ value: u.id, label: `${u.name}${u.kind === 'token' ? ' (token)' : ''}`, count: u.count }))
+      case 'mime': return facets.mimeTypes.slice(0, 40).map((m) => ({ value: m.mime, count: m.count }))
+      case 'usage': return [{ value: 'used', label: 'Used in documents', count: facets.usage.used ?? 0 }, { value: 'unused', label: 'Not used anywhere', count: facets.usage.unused ?? 0 }]
+      case 'alt': return [{ value: 'missing', label: 'Missing alt text', count: facets.altText?.missing ?? 0 }]
+      case 'duplicates': return value.duplicates && facets.nearDuplicates !== undefined ? [{ value: '1', label: 'Near-duplicates', count: facets.nearDuplicates }] : undefined
+    }
+    return undefined
+  }
+  return (
+    <ListHeader id="media" className={className} view={api} dims={DIMS} facets={facetsOf} search={{ placeholder: 'Search name, title, alt text, tags…', label: 'Search assets' }}
+      valueLabel={(dim, v) => (dim === 'uploader' ? facets?.uploaders.find((u) => u.id === v)?.name ?? v : DIMS.find((d) => d.id === dim)?.values?.find((x) => x.value === v)?.label ?? v)}
+      sort={{ state: sortState, options: SORTS, defaultSort: 'created' }}
+      layout={{ value: view, options: LAYOUTS, onChange: (v) => onView(v as MediaView) }}
+      count={total !== undefined ? `${total.toLocaleString()} ${total === 1 ? 'file' : 'files'}` : undefined}
+      linkDrop={['asset']}
+      renderChip={(dim) => (dim === 'date' ? <DateFilter value={value} onChange={onChange} chip /> : undefined)}
+      chips={value.similarTo ? (
+        <span role="listitem" className="inline-flex h-7 items-center gap-1 rounded-md border bg-secondary pr-1 pl-2 text-xs">
+          Similar to one image
+          <button type="button" className="rounded-sm p-0.5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" aria-label="Remove filter Similar to one image" onClick={() => onChange({ similarTo: '' })}><X className="size-3" /></button>
+        </span>
+      ) : undefined}
+      selection={{ ...selection, testId: 'bulk-bar' }} />
+  )
+}

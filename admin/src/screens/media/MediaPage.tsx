@@ -8,7 +8,7 @@
 // stays in Other files and the Storage overview (no folder is highlighted there); a folder picked there opens the library.
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { useSearchParams } from 'react-router'
-import { ChevronDown, Download, FileArchive, FolderInput, FolderOpen, FolderPlus, FolderTree as FolderTreeIcon, Image as ImageIcon, Link2, Loader2, Search, Tag, Trash2, Upload, UploadCloud, X } from 'lucide-react'
+import { ChevronDown, Download, FileArchive, FolderInput, FolderOpen, FolderPlus, FolderTree as FolderTreeIcon, Image as ImageIcon, Link2, Loader2, Search, Tag, Trash2, Upload, UploadCloud } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useMediaQuery, useStoredState } from '@/lib/hooks'
@@ -29,7 +29,8 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Switch } from '@/components/ui/switch'
 import { FolderBreadcrumb, FolderTree, MoveToDialog, SubfolderTiles, isAssetDrag, startAssetDrag, useFolderActions, useFolderIndex } from '@/components/media/folders' // TES-546
 import { EMPTY_FILTERS, NO_FILTERS, ROOT_FOLDER, downloadZip, filtersFromParams, filtersToParams, mediaApi, useInvalidateMedia, useMediaList, type LibraryAsset, type MediaFilters } from '@/components/media/api'
-import { MediaToolbar, ViewToggle, type MediaView } from '@/components/media/MediaToolbar'
+import { ViewToggle, type MediaView } from '@/components/media/MediaToolbar'
+import { MediaListHeader } from '@/components/media/MediaListHeader' // TES-779
 import { StorageView } from '@/components/media/StorageView'
 import { AssetDetailDialog } from '@/components/media/AssetDetailDialog'
 import { DeleteAssetsDialog } from '@/components/media/dialogs'
@@ -228,7 +229,7 @@ export function MediaPage() {
       </SidePane>
     )}
     <Page outerClassName="relative min-w-0 flex-1" className="space-y-5">
-      <PageHeader title="Media" description={other ? <>Files outside the media library: comment attachments, form uploads and files of private documents. Only you and other people who manage files see them here.</> : <>Images, vectors, PDFs, documents, video and audio shared by every document in this dataset.{total !== undefined && <span className="tabular-nums"> {total.toLocaleString()} {filtered ? 'matching' : total === 1 ? 'file' : 'files'}{folder ? ' here' : ''}.</span>}</>}
+      <PageHeader title="Media" description={other ? <>Files outside the media library: comment attachments, form uploads and files of private documents. Only you and other people who manage files see them here.</> : <>Images, vectors, PDFs, documents, video and audio shared by every document in this dataset.</>}
         actions={other ? undefined : <>
           <PluginMediaActions placement="toolbar" />{/* 0.30: plugin buttons next to Import and Upload */}
           {canWrite && <>
@@ -266,7 +267,10 @@ export function MediaPage() {
           </Label>
         )}
       </div>
-      <MediaToolbar value={filters} facets={first?.facets} total={total} onChange={setFilters} view={view} onView={setView} />
+      {/* TES-779: the list header; it stays at the top while the grid scrolls, so the bulk bar that takes its place does too. */}
+      <MediaListHeader className="sticky top-0 z-20 -mx-1 bg-background px-1 py-1.5" value={filters} facets={first?.facets} total={total} onChange={setFilters} view={view} onView={setView}
+        selection={{ count: selectedAssets.length, total: assets.length, onSelectAll: () => setSelected(new Set(assets.map((a) => a._id))), onClear: () => setSelected(new Set()),
+          actions: <BulkActions selected={selectedAssets} canWrite={canWrite} onDelete={() => setDeleteOpen(true)} onMove={() => setMoveIds(selectedAssets.map((a) => a._id))} /> }} />
       <SubfolderTiles value={folder} onSelect={setFolder} canWrite={canWrite} />
 
       {list.error ? <ErrorState error={list.error} onRetry={() => list.refetch()} />
@@ -301,9 +305,6 @@ export function MediaPage() {
 
       </div>}
 
-      {selecting && mode !== 'storage' && !other && (
-        <BulkBar selected={selectedAssets} total={assets.length} canWrite={canWrite} onClear={() => setSelected(new Set())} onSelectAll={() => setSelected(new Set(assets.map((a) => a._id)))} onDelete={() => setDeleteOpen(true)} onMove={() => setMoveIds(selectedAssets.map((a) => a._id))} />
-      )}
       {!wide && mode !== 'storage' && !other && (
         <Sheet open={folderSheet} onOpenChange={setFolderSheet}>
           <SheetContent side="left" className="w-[min(20rem,calc(100vw-3rem))] gap-0 overflow-y-auto p-3 pt-10" data-testid="folders-sheet">
@@ -378,7 +379,8 @@ function MediaTable({ assets, selected, focusIdx, onSelect, onClick, onKey, onDr
   )
 }
 
-function BulkBar({ selected, total, canWrite, onClear, onSelectAll, onDelete, onMove }: { selected: LibraryAsset[]; total: number; canWrite: boolean; onClear: () => void; onSelectAll: () => void; onDelete: () => void; onMove: () => void }) {
+/** The bulk actions of the selected files: the list header's bulk bar holds them (TES-779). */
+function BulkActions({ selected, canWrite, onDelete, onMove }: { selected: LibraryAsset[]; canWrite: boolean; onDelete: () => void; onMove: () => void }) {
   const p = useProject()
   const invalidate = useInvalidateMedia()
   const [tags, setTags] = useState('')
@@ -400,10 +402,8 @@ function BulkBar({ selected, total, canWrite, onClear, onSelectAll, onDelete, on
   }
   const size = selected.reduce((n, a) => n + a.size, 0)
   return (
-    <div className="pointer-events-none sticky bottom-4 z-30 flex justify-center px-4" role="region" aria-label="Selection">
-      <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1 rounded-xl border bg-popover p-1.5 shadow-lg" data-testid="bulk-bar">
-        <span className="px-2 text-sm font-medium tabular-nums">{selected.length} selected<span className="hidden font-normal text-muted-foreground sm:inline"> · {formatBytes(size)}</span></span>
-        {selected.length < total && <Button size="sm" variant="ghost" onClick={onSelectAll}>Select all {total}</Button>}
+    <>
+        <span className="text-xs text-muted-foreground tabular-nums">{formatBytes(size)}</span>
         {canWrite && (
           <Popover>
             <PopoverTrigger asChild><Button size="sm" variant="ghost"><Tag />Tags</Button></PopoverTrigger>
@@ -422,9 +422,7 @@ function BulkBar({ selected, total, canWrite, onClear, onSelectAll, onDelete, on
         <Button size="sm" variant="ghost" onClick={download} disabled={!!busy}>{busy === 'zip' ? <Loader2 className="animate-spin" /> : <Download />}<span className="hidden sm:inline">Download</span></Button>
         <Button size="sm" variant="ghost" onClick={() => openItemsExport(ids, { label: `${ids.length} file${ids.length === 1 ? '' : 's'}`, documents: false })} aria-label="Export" data-testid="bulk-export-archive"><FileArchive /><span className="hidden sm:inline">Export</span></Button>
         {canWrite && <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={onDelete}><Trash2 /><span className="hidden sm:inline">Delete</span></Button>}
-        <Button size="icon-sm" variant="ghost" onClick={onClear} aria-label="Clear selection"><X /></Button>
-      </div>
-    </div>
+    </>
   )
 }
 

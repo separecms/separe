@@ -19,7 +19,7 @@
 //
 // The Filter menu and its chips are the filter bar's (components/app/filter-bar), the one filter system Analytics,
 // Security and Activity use too; a dimension the list's API takes one value of is `single`.
-import { useCallback, useMemo, type ReactNode } from 'react'
+import { Fragment, useCallback, useMemo, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import type { LucideIcon } from 'lucide-react'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, Link2, Loader2, MoreHorizontal, RefreshCw, SlidersHorizontal, X } from 'lucide-react'
@@ -104,7 +104,7 @@ export interface ListHeaderProps {
   /** The search box; null: the list has no search. */
   search?: { placeholder: string; label: string } | null
   /** The sorts of Display (they change useTableState's `sort` and `order`, as a table's headers do). */
-  sort?: { state: TableState; options: ListSort[]; defaultSort: string; defaultOrder?: SortOrder }
+  sort?: { state: Pick<TableState, 'sort' | 'order' | 'setSort'>; options: ListSort[]; defaultSort: string; defaultOrder?: SortOrder }
   /** A table's density in Display. */
   density?: { value: Density; onChange: (d: Density) => void }
   /** The layouts in Display (grid, list). */
@@ -125,6 +125,8 @@ export interface ListHeaderProps {
   menu?: ReactNode
   /** Rows can be selected: a selection swaps the row for the bulk bar with these actions. */
   selection?: { count: number; total: number; onSelectAll: () => void; onClear: () => void; actions?: ReactNode; testId?: string }
+  /** A dimension's own chip instead of the filter bar's (Media's upload date, with its calendar). */
+  renderChip?: (dim: string) => ReactNode | undefined
   /** More chips after the filter chips (a scope a link opened: "One run and the runs it delegated to"). */
   chips?: ReactNode
   /** URL parameters Copy link leaves out (an open dialog). */
@@ -196,7 +198,7 @@ export function ListHeader(props: ListHeaderProps) {
       )}
       {(active.length > 0 || chips) && (
         <div className="flex flex-wrap items-center gap-1.5" role="list" aria-label="Active filters" data-testid={`${id}-chips`}>
-          {active.map((d) => <FilterChip key={d.id} source={source} def={d} value={view.dims[d.id]!} onChange={(v) => view.setDim(d.id, v)} />)}
+          {active.map((d) => <Fragment key={d.id}>{props.renderChip?.(d.id) ?? <FilterChip source={source} def={d} value={view.dims[d.id]!} onChange={(v) => view.setDim(d.id, v)} />}</Fragment>)}
           {chips}
           {filters > 0 && <Button size="sm" variant="ghost" className="h-7 px-2 text-muted-foreground" onClick={view.clearAll} data-testid="list-clear-filters"><X />Clear all</Button>}
         </div>
@@ -295,7 +297,7 @@ export function SelectionBar({ count, total, onSelectAll, onClear, children, var
       {onSelectAll && total !== undefined && count < total && <Button size="sm" variant="ghost" className="h-7" onClick={onSelectAll} data-testid="selection-select-all">Select all {total.toLocaleString()}</Button>}
       <div className="ml-auto flex flex-wrap items-center gap-2">
         {children}
-        <Button size="icon-sm" variant="ghost" onClick={onClear} aria-label="Clear the selection" data-testid="selection-clear"><X /></Button>
+        <Button size="icon-sm" variant="ghost" onClick={onClear} aria-label="Clear selection" data-testid="selection-clear"><X /></Button>
       </div>
     </div>
   )

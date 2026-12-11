@@ -4,13 +4,12 @@
 // automation task. TES-551 (M2): AI agents, the held calls and proposals of custom agents' runs (the agents module).
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { BookOpen, Bot, BotMessageSquare, CalendarX2, Hand, ListChecks, Workflow } from 'lucide-react'
+import { BookOpen, ListChecks } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { docSlug } from '@/lib/docs'
 import { agentApi, agentKeys } from '@/lib/agent'
 import { tasksApi, taskKeys } from '@/lib/tasks'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Page, PageHeader } from '@/components/app/common'
 import { ReviewQueue } from '@/components/agent/ReviewQueue'
@@ -18,8 +17,11 @@ import { ApprovalRequests } from '@/components/agent/ApprovalRequests'
 import { AutomationTasks } from '@/components/automations/AutomationTasks'
 import { FailedSchedules } from '@/components/tasks/FailedSchedules' // TES-528
 import { AgentRunTasks } from '@/components/tasks/AgentRunTasks' // TES-551 (M2)
+import { AllTasks } from '@/components/tasks/AllTasks' // TES-779
+import type { TaskKind } from '@/lib/tasks'
 
-type Tab = 'drafts' | 'requests' | 'agents' | 'automations' | 'schedules'
+// TES-779: the tabs are views of the queue: All (every open task, with the list header) first, then one per kind.
+type Tab = 'all' | 'drafts' | 'requests' | 'agents' | 'automations' | 'schedules'
 
 export function TasksPage() {
   const p = useProject()
@@ -33,29 +35,30 @@ export function TasksPage() {
   // TES-456: schema changes sent from the assistant wait here too, also without the agents module.
   const agentsOn = (p.moduleOn('agents') && p.moduleOn('ai')) || count('ai_proposal') > 0
   const requested = params.get('tab') as Tab | null
-  const others = count('draft_review') + count('tool_call') + count('automation_step') + count('schedule_failed')
-  const fallback: Tab = agentsOn && agentCount > 0 && !others && !taskId && !params.get('view') ? 'agents'
-    : taskId || params.get('view') || (!count('draft_review') && !count('tool_call') && count('automation_step')) ? 'automations' : !count('draft_review') && count('tool_call') ? 'requests'
-    : !count('draft_review') && !count('tool_call') && count('schedule_failed') ? 'schedules' : 'drafts'
-  const tab: Tab = (requested === 'automations' && !automationsOn) || (requested === 'agents' && !agentsOn) ? 'drafts' : requested ?? (fallback === 'automations' && !automationsOn ? 'drafts' : fallback)
-  const badge = (n: number) => (n > 0 ? <Badge variant="secondary" className="h-5 px-1.5 text-[11px] tabular-nums">{n}</Badge> : null)
+  // A link to an automation task (/tasks/:taskId, ?view=) opens the Automations view; else All.
+  const fallback: Tab = taskId || params.get('view') ? 'automations' : 'all'
+  const tab: Tab = (requested === 'automations' && !automationsOn) || (requested === 'agents' && !agentsOn) ? 'all' : requested ?? (fallback === 'automations' && !automationsOn ? 'all' : fallback)
+  const kinds: TaskKind[] = ['draft_review', 'tool_call', ...(agentsOn ? ['ai_call', 'ai_proposal'] as const : []), ...(automationsOn ? ['automation_step'] as const : []), 'schedule_failed']
+  const n = (k: number) => <span className="ml-1 font-normal text-muted-foreground tabular-nums">{k}</span>
   return (
     <Page data-testid="tasks-page">
       <PageHeader title="Tasks"
         description="Everything that waits for a person: drafts written by AI agents, agent tool calls that need approval, calls and proposals of custom AI agents, approval steps of automations, and schedules that failed."
         actions={<Button variant="ghost" size="sm" asChild><Link to={`${p.to('help')}/${docSlug('guides/ai-agents.md')}#tasks`}><BookOpen />Guide</Link></Button>} />
-      <Tabs value={tab} onValueChange={(v) => setParams(v === 'drafts' ? {} : { tab: v }, { replace: true })}>
-        <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
-          <TabsList className="max-w-none">
-            <TabsTrigger value="drafts" className="gap-1.5"><Bot className="size-4" /><span className="sm:hidden">Drafts</span><span className="hidden sm:inline">Agent drafts</span>{badge(count('draft_review'))}</TabsTrigger>
-            <TabsTrigger value="requests" className="gap-1.5"><Hand className="size-4" />Requests{badge(count('tool_call'))}</TabsTrigger>
-            {agentsOn && <TabsTrigger value="agents" className="gap-1.5" data-testid="tasks-tab-agents"><BotMessageSquare className="size-4" /><span className="sm:hidden">Agents</span><span className="hidden sm:inline">AI agents</span>{badge(agentCount)}</TabsTrigger>}
-            {automationsOn && <TabsTrigger value="automations" className="gap-1.5"><Workflow className="size-4" />Automations{badge(count('automation_step'))}</TabsTrigger>}
-            <TabsTrigger value="schedules" className="gap-1.5" data-testid="tasks-tab-schedules"><CalendarX2 className="size-4" /><span className="sm:hidden">Failed</span><span className="hidden sm:inline">Failed schedules</span>{badge(count('schedule_failed'))}</TabsTrigger>
+      {/* A view swap starts from a clean URL: the filters of All are its own. */}
+      <Tabs value={tab} onValueChange={(v) => setParams(v === 'all' ? {} : { tab: v }, { replace: true })}>
+        <div className="overflow-x-auto">
+          <TabsList variant="line" className="h-8 max-w-none" aria-label="Views" data-testid="tasks-views">
+            <TabsTrigger value="all" className="text-xs" data-testid="tasks-tab-all">All{n(counts.data?.tasks.length ?? 0)}</TabsTrigger>
+            <TabsTrigger value="drafts" className="text-xs">Agent drafts{n(count('draft_review'))}</TabsTrigger>
+            <TabsTrigger value="requests" className="text-xs">Requests{n(count('tool_call'))}</TabsTrigger>
+            {agentsOn && <TabsTrigger value="agents" className="text-xs" data-testid="tasks-tab-agents">AI agents{n(agentCount)}</TabsTrigger>}
+            {automationsOn && <TabsTrigger value="automations" className="text-xs">Automations{n(count('automation_step'))}</TabsTrigger>}
+            <TabsTrigger value="schedules" className="text-xs" data-testid="tasks-tab-schedules">Failed schedules{n(count('schedule_failed'))}</TabsTrigger>
           </TabsList>
         </div>
       </Tabs>
-      {tab === 'drafts' ? <ReviewQueue q={reviews} /> : tab === 'requests' ? <ApprovalRequests /> : tab === 'schedules' ? <FailedSchedules /> : tab === 'agents' ? <AgentRunTasks /> : <AutomationTasks />}
+      {tab === 'all' ? <AllTasks kinds={kinds} open={counts.data?.tasks} /> : tab === 'drafts' ? <ReviewQueue q={reviews} /> : tab === 'requests' ? <ApprovalRequests /> : tab === 'schedules' ? <FailedSchedules /> : tab === 'agents' ? <AgentRunTasks /> : <AutomationTasks />}
       {!automationsOn && tab === 'automations' && <p className="flex items-center gap-2 text-sm text-muted-foreground"><ListChecks className="size-4" />Automation approvals appear here when the automations module is on.</p>}
     </Page>
   )
