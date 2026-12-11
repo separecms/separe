@@ -23,6 +23,7 @@ import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { TemplateIcon, TemplatePreview } from './preview'
 import { TemplatesDialog, type ViewTemplateControl } from './TemplatesDialog'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 
 /** Create from templates, refresh what lists the type's documents, and open. */
@@ -114,7 +115,7 @@ export function NewButton({ typeDef, onBlank, onCreated, parent, preferred: pref
       {allowed && (q.isLoading ? (
         <div className="space-y-1 px-2 py-1.5" aria-busy="true">{[0, 1].map((i) => <Skeleton key={i} className="h-5" style={{ width: `${70 - i * 20}%` }} />)}</div>
       ) : q.error ? (
-        <p className="px-2 py-1.5 text-xs text-destructive">Templates could not be loaded.</p>
+        <ErrorState size="compact" framed={false} className="p-2" title="Templates could not be loaded" error={q.error} onRetry={() => q.refetch()} />
       ) : templates.length > 0 && (
         <>
           <DropdownMenuSeparator />

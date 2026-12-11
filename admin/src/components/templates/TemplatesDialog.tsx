@@ -101,7 +101,7 @@ export function TemplatesDialog({ typeDef, open, onOpenChange, select, onUse, on
           <DialogTitle className="flex items-center gap-2"><LayoutTemplate className="size-4 text-muted-foreground" />Templates · {typeTitle}</DialogTitle>
           <DialogDescription>A {unit} created from a template starts as a copy of it{typeDef.tree ? ', child pages included' : ''}. Templates are private: they never appear on the website, in lists or in search.</DialogDescription>
         </DialogHeader>
-        {q.error ? <ErrorState className="m-5" error={q.error} onRetry={() => q.refetch()} />
+        {q.error ? <ErrorState size="compact" className="m-5" error={q.error} onRetry={() => q.refetch()} />
           : q.isLoading ? (
             <div className="grid grid-cols-[minmax(0,1fr)] gap-4 p-5 sm:grid-cols-[15rem_minmax(0,1fr)]" aria-busy="true">
               <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-9" />)}</div>

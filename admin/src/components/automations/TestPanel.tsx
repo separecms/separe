@@ -100,7 +100,7 @@ export function TestPanel({ run, onRun, onClose }: { run: Run | null; onRun: (r:
         )}
         <Button className="w-full" onClick={go} disabled={busy || !ready || !b.canWrite} data-testid="run-test">{busy ? <Loader2 className="animate-spin" /> : <Play />}{perform.length ? 'Run test (performs ticked steps)' : 'Run dry run'}</Button>
         {!b.canWrite && <p className="text-xs text-muted-foreground">Testing needs automations:write.</p>}
-        {error != null && <ErrorState error={error} />}
+        {error != null && <ErrorState size="compact" error={error} />}
         {run && (
           <section className="space-y-2" aria-live="polite">
             <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-medium">Result</h3><RunStatusBadge status={run.status} /></div>

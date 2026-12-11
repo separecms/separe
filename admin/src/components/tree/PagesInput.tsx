@@ -12,7 +12,6 @@ import { Link } from 'react-router'
 import { ChevronDown, ChevronRight, ChevronsUpDown, CornerDownRight, ExternalLink, FileText, Loader2, Plus, Star, TriangleAlert, X } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { describeError } from '@/lib/api'
 import { newKey } from '@/lib/pt'
 import { namedType } from '@/lib/schema'
 import type { FieldDef, MemberDef, SchemaDef } from '@/lib/types'
@@ -31,6 +30,7 @@ import { useForm, issuesUnder, type WidgetProps } from '@/fields/context'
 import { IssueList } from '@/fields/Field'
 import { LEVEL_LIMIT, usePageMedia, filterQuery, indexPages, invalidatePageTree, newPageAttributes, titleFieldOf, treeSite, usePageNodes, type PageNode } from './api'
 import { toastError } from '@/lib/toast'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 type Ref = { _type: 'reference'; _ref: string; _key?: string; _weak?: boolean }
 
@@ -279,7 +279,7 @@ export function PagesInput({ field, value, onChange, id, readOnly, path }: Widge
             <CommandInput value={search} onValueChange={setSearch} placeholder={`Search ${label}…`} />
             <CommandList ref={listRef} className="max-h-80" onPointerMove={() => { moved.current = true }}>
               {treeQ.isLoading ? <div className="flex justify-center p-4" aria-busy="true"><Loader2 className="size-4 animate-spin text-muted-foreground" /><span className="sr-only">Loading pages…</span></div>
-                : treeQ.error ? <p className="flex items-start gap-2 p-3 text-sm text-destructive" role="alert"><TriangleAlert className="mt-0.5 size-4 shrink-0" />Could not load the pages: {describeError(treeQ.error).title}</p>
+                : treeQ.error ? <ErrorState size="compact" framed={false} className="p-3" title="Could not load the pages" error={treeQ.error} onRetry={() => treeQ.refetch()} />
                 : !createTargets.length && <CommandEmpty>{empty}</CommandEmpty>}
               {visible.length > 0 && <CommandGroup>{visible.flatMap((n) => [row(n, !!q), ...(moreAfter.get(n.id) ?? []).sort((a, b) => (find(b)?.depth ?? -1) - (find(a)?.depth ?? -1)).map(moreItem)])}</CommandGroup>}
               {createTargets.length > 0 && !treeQ.isLoading && <>

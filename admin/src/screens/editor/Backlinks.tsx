@@ -6,7 +6,6 @@
 import { Fragment, useMemo } from 'react'
 import { Link } from 'react-router'
 import { ChevronRight, FileText, Loader2 } from 'lucide-react'
-import { describeError } from '@/lib/api'
 import { useStoredState } from '@/lib/hooks'
 import { typeIcon } from '@/lib/icons'
 import { docPath, useBacklinks, viaLabel, type Backlink, type BacklinkVia } from '@/lib/links'
@@ -16,6 +15,7 @@ import { cn } from '@/lib/utils'
 import { StatusBadge } from '@/components/app/common'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 /** The snippet around a mention, with the mention (`@Title`) highlighted. */
 export function Snippet({ text, title }: { text: string; title?: string }) {
@@ -87,10 +87,7 @@ export function Backlinks({ id, title, afterChildren }: { id: string; /** The op
         <div id="backlinks-list" className="mt-1">
           {q.isLoading ? <div className="space-y-2 pt-1" aria-busy="true">{[0, 1].map((i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
             : q.error ? (
-              <div className="flex flex-wrap items-center gap-2 pt-1 text-sm text-destructive" role="alert">
-                <span>Could not load the backlinks: {describeError(q.error).title}</span>
-                <Button type="button" variant="outline" size="sm" onClick={() => q.refetch()}>Try again</Button>
-              </div>
+              <ErrorState size="compact" className="mt-1" title="Could not load the backlinks" error={q.error} onRetry={() => q.refetch()} />
             )
             : list.length === 0 ? <p className="pt-1 text-sm text-muted-foreground" data-testid="backlinks-empty">No page links here yet. Type @ in another page to mention this one, or pick it in a relation.</p>
             : (

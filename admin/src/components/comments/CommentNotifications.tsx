@@ -80,7 +80,7 @@ export function CommentNotifications() {
         )}
         <div className="max-h-[min(28rem,70vh)] overflow-y-auto">
           {tab === 'waiting' && on ? <WaitingList q={waiting} onPick={goThread} />
-            : q.error ? <ErrorState className="m-3" error={q.error} onRetry={() => q.refetch()} />
+            : q.error ? <ErrorState size="compact" className="m-3" error={q.error} onRetry={() => q.refetch()} />
             : !q.data ? <div className="space-y-2 p-3" aria-busy="true" aria-label="Loading notifications">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12" />)}</div>
             : !q.data.notifications.length ? <EmptyState size="compact" icon={Bell} title="No notifications" className="py-8">{on ? 'When someone mentions you in a page or a comment, or replies in a thread you wrote in, it shows here.' : 'When someone mentions you in a page, it shows here.'}{p.moduleOn('notes') ? ' So do changes, comments and reminders of notes you follow.' : ''}</EmptyState>
             : (
@@ -118,7 +118,7 @@ export function CommentNotifications() {
 }
 
 function WaitingList({ q, onPick }: { q: ReturnType<typeof useWaitingForMe>; onPick: (t: Thread) => void }) {
-  if (q.error) return <ErrorState className="m-3" error={q.error} onRetry={() => q.refetch()} />
+  if (q.error) return <ErrorState size="compact" className="m-3" error={q.error} onRetry={() => q.refetch()} />
   if (!q.data) return <div className="space-y-2 p-3" aria-busy="true" aria-label="Loading">{[0, 1].map((i) => <Skeleton key={i} className="h-12" />)}</div>
   if (!q.data.threads.length) return <EmptyState size="compact" icon={Clock} title="Nothing waits for you" className="py-8" data-testid="waiting-empty">Threads where someone mentioned you, or answered a thread you started, show here until you reply or resolve them.</EmptyState>
   return (

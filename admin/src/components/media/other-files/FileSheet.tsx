@@ -32,7 +32,7 @@ export function FileSheet({ id, onOpenChange, sources, onCopy, onDelete }: {
             {f ? <><SourceBadge file={f} sources={sources} /><StateBadge state={f.state} />{f.private && <span className="inline-flex items-center gap-1 text-xs"><Lock className="size-3" aria-hidden />Private</span>}</> : 'Loading…'}
           </SheetDescription>
         </SheetHeader>
-        {q.error ? <div className="p-4"><ErrorState error={q.error} onRetry={() => q.refetch()} /></div>
+        {q.error ? <div className="p-4"><ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} /></div>
           : !f ? <div className="space-y-3 p-4"><Skeleton className="aspect-video w-full" /><Skeleton className="h-4 w-2/3" /><Skeleton className="h-4 w-1/2" /></div>
           : <>
             <div className="p-4"><Preview file={f} /></div>
@@ -91,16 +91,16 @@ function Preview({ file: f }: { file: OtherFile }) {
 
 function TextPreview({ file }: { file: OtherFile }) {
   const [text, setText] = useState<string | null>(null)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<unknown>(null)
   useEffect(() => {
     let live = true
-    setText(null); setError(false)
+    setText(null); setError(null)
     fetch(file.url, { headers: { range: `bytes=0-${TEXT_LIMIT - 1}` } })
       .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
-      .then((t) => { if (live) setText(t) }).catch(() => { if (live) setError(true) })
+      .then((t) => { if (live) setText(t) }).catch((e: unknown) => { if (live) setError(e) })
     return () => { live = false }
   }, [file.url])
-  if (error) return <p className="rounded-lg border p-4 text-sm text-muted-foreground">The text could not be loaded. Download the file instead.</p>
+  if (error) return <ErrorState size="compact" title="The text could not be loaded" description="Download the file instead." error={error} />
   if (text === null) return <Skeleton className="h-48 w-full" />
   return (
     <pre className="max-h-[60svh] overflow-auto rounded-lg border bg-muted/40 p-3 font-mono text-xs whitespace-pre-wrap" data-testid="text-preview">

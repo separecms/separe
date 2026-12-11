@@ -7,7 +7,6 @@ import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CornerDownRight, FileText, Loader2, Plus } from 'lucide-react'
 import { useProject } from '@/lib/project'
-import { describeError } from '@/lib/api'
 import type { TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -17,6 +16,7 @@ import { createDocument } from '@/screens/desk/actions'
 import { invalidateDesk } from '@/components/structure/api'
 import { indexPages, invalidatePageTree, newPageAttributes, pageTreeKey, treeApi, usePageTree, type PageNode } from './api'
 import { toastError } from '@/lib/toast'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 /**
  * The open page's place in its tree: ancestors (root first), its node and its child pages. Empty for other types.
@@ -66,7 +66,7 @@ export function ChildPages({ typeDef, id, lang, hrefFor, canWrite, template = fa
         {canAdd && <Button size="sm" variant="outline" onClick={add} disabled={busy} data-testid="add-child-page">{busy ? <Loader2 className="animate-spin" /> : <Plus />}Add child page</Button>}
       </div>
       {q.isLoading ? <div className="mt-3 space-y-2">{[0, 1].map((i) => <Skeleton key={i} className="h-8 w-full" />)}</div>
-        : q.error ? <p className="mt-3 text-sm text-destructive" role="alert">Could not load the child pages: {describeError(q.error).title}</p>
+        : q.error ? <ErrorState size="compact" className="mt-3" title="Could not load the child pages" error={q.error} onRetry={() => q.refetch()} />
         : children.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">{canAdd ? 'No child pages yet. Add one to nest a page under this one.' : maxDepth && node && node.depth + 1 >= maxDepth ? `This page is at the deepest level (${maxDepth}).` : 'No child pages.'}</p>
         : (
           <ul className="mt-3 divide-y rounded-lg border" aria-label="Child pages">

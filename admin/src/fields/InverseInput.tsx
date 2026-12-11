@@ -23,6 +23,7 @@ import { useForm, type WidgetProps } from './context'
 import { EmptyText, PickerButton } from './properties/compact'
 import { Picker } from './properties/Picker'
 import { RefChip } from './properties/refs'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 type From = NonNullable<FieldDef['from']>
 interface Row { _id: string; _originalId?: string; _type: string; title: unknown }
@@ -110,7 +111,7 @@ export function InverseInput({ field, id, variant }: WidgetProps) {
     )
   })
   const body = q.isLoading ? <Skeleton className="h-6 w-28" />
-    : q.error ? <span className="text-sm text-destructive" role="alert">Could not load {title.toLowerCase()}.</span>
+    : q.error ? <ErrorState size="compact" className="w-full" title={`Could not load ${title.toLowerCase()}`} error={q.error} onRetry={() => q.refetch()} />
     : chips.length ? chips
     : property && canEdit ? null
     : property ? <EmptyText /> : <span className="text-sm text-muted-foreground">No {sourceTitle.toLowerCase()} links here yet.</span>
@@ -126,7 +127,7 @@ export function InverseInput({ field, id, variant }: WidgetProps) {
         <CommandInput placeholder={`Search ${sourceTitle.toLowerCase()}…`} />
         <CommandList>
           {listQ.isLoading ? <div className="flex justify-center p-4"><Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Loading" /></div>
-            : listQ.error ? <p className="p-3 text-sm text-destructive" role="alert">Could not load the documents.</p>
+            : listQ.error ? <ErrorState size="compact" framed={false} className="p-3" title="Could not load the documents" error={listQ.error} onRetry={() => listQ.refetch()} />
             : options.length === 0 ? <p className="px-3 py-6 text-center text-sm text-muted-foreground">{(listQ.data ?? []).length ? `Every ${sourceTitle.toLowerCase()} is linked already.` : `No ${sourceTitle.toLowerCase()} yet.`}</p>
             : <CommandEmpty>No matching documents.</CommandEmpty>}
           <CommandGroup>

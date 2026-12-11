@@ -2,12 +2,12 @@
 // settingsPreview draws it on the server from the form's unsaved values: POST …/settings/:page/preview → an image.
 // Debounced; the last picture stays while the next one renders; errors show with their hint and a retry.
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { describeError } from '@/lib/api'
 import { fetchSettingsPreview, type SettingsPreviewSpec, type SettingsScope } from '@/lib/plugin-settings'
-import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Badge } from '@/components/ui/badge'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 const SECRET_FREE = (values: Record<string, unknown>) => Object.fromEntries(Object.entries(values).filter(([k]) => k !== 'sites'))
 
@@ -53,11 +53,8 @@ export function SettingsPreviewPanel({ scope, plugin, page, spec, values, pid, d
         {!src && !error && <Skeleton className="absolute inset-0 size-full rounded-none" />}
         {src && <img src={src} alt={spec.title ?? 'Preview'} className="absolute inset-0 size-full object-cover" data-testid="settings-preview-image" />}
         {err && (
-          <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-background/90 p-4 text-center">
-            <AlertTriangle className="size-5 text-destructive" aria-hidden />
-            <p className="text-sm font-medium">{err.title}</p>
-            {err.description && <p className="max-w-sm text-xs text-muted-foreground">{err.description}</p>}
-            <Button type="button" size="xs" variant="outline" onClick={() => setNonce((n) => n + 1)}><RefreshCw />Try again</Button>
+          <div className="absolute inset-0 flex items-center justify-center bg-background/90 p-4">
+            <ErrorState size="compact" className="max-w-sm" error={error} onRetry={() => setNonce((n) => n + 1)} />
           </div>
         )}
       </div>

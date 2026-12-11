@@ -53,6 +53,7 @@ import { useOptionalProject } from '@/lib/project'
 import { preferencesKey } from '@/lib/ai-memory'
 import { fmtTokens, fmtUsd } from '@/lib/ai-governance'
 import { SaveAsActionDialog } from './SaveAsAction'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 interface Turn {
   key: string; role: 'user' | 'assistant'; content: string; steps: Step[]; proposals: Proposal[]; citations: Citation[]
@@ -431,7 +432,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
           <>
             <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3" aria-live="polite" aria-busy={streaming} data-testid="assistant-messages">
               {convId && conv.isLoading && !turns.length ? <div className="space-y-3" aria-label="Loading the conversation"><Skeleton className="ml-auto h-9 w-2/3" /><Skeleton className="h-20 w-full" /></div>
-                : convId && conv.error && !turns.length ? <Alert variant="destructive"><AlertCircle /><AlertTitle>Could not load the conversation</AlertTitle><AlertDescription>{describeError(conv.error).title}</AlertDescription></Alert>
+                : convId && conv.error && !turns.length ? <ErrorState size="compact" title="Could not load the conversation" error={conv.error} onRetry={() => conv.refetch()} />
                 : !turns.length ? (instance
                   ? <Welcome name={name} ideas={ideas} text="It answers from the Separe documentation and works with your access. Every change waits for your click on Run." onPick={(s) => void send(s)} />
                   : <Welcome name={name} ideas={ideas} text="It works with your access and shows every step. Edits come as diffs to apply; other changes wait for your click on Run." onPick={(s) => void send(s)}
@@ -663,7 +664,7 @@ function RunLine({ runId, summary, usage, model, pid, leading }: { runId: string
           {run.data!.run.error && <li className="text-xs text-destructive">{run.data!.run.error.message}</li>}
         </ol>
       )}
-      {open && run.error && <p className="mt-1 ml-2.5 text-[11px] text-muted-foreground">The run’s details could not be loaded.</p>}
+      {open && run.error && <ErrorState size="compact" framed={false} className="mt-1 ml-2.5" title="The run’s details could not be loaded" error={run.error} onRetry={() => run.refetch()} />}
     </div>
   )
 }
@@ -747,7 +748,7 @@ function ConversationList({ scope, current, onPick, onNew }: { scope: AssistantS
         </div>
       </div>
       {list.isLoading ? <div className="space-y-2 p-3" aria-label="Loading conversations">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
-        : list.error ? <div className="p-3"><Alert variant="destructive"><AlertCircle /><AlertTitle>Could not load conversations</AlertTitle><AlertDescription>{describeError(list.error).title}</AlertDescription></Alert></div>
+        : list.error ? <div className="p-3"><ErrorState size="compact" title="Could not load conversations" error={list.error} onRetry={() => list.refetch()} /></div>
         : !rows.length && searching ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center" data-testid="assistant-search-empty">
             <SearchX className="size-5 text-muted-foreground" aria-hidden />

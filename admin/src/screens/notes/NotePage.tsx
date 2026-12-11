@@ -303,7 +303,7 @@ function Subscribers({ note, onReplace }: { note: NoteDetail; onReplace: (n: Not
               <CommandInput placeholder="Find a person…" />
               <CommandList>
                 {people.isLoading ? <div className="flex justify-center p-4"><Loader2 className="size-4 animate-spin text-muted-foreground" /></div>
-                  : people.error ? <p className="p-3 text-sm text-destructive">Could not load the people.</p> : <CommandEmpty>Nobody else can read this note.</CommandEmpty>}
+                  : people.error ? <ErrorState size="compact" framed={false} className="p-3" title="Could not load the people" error={people.error} onRetry={() => people.refetch()} /> : <CommandEmpty>Nobody else can read this note.</CommandEmpty>}
                 <CommandGroup>
                   {(people.data ?? []).filter((x: PersonRef) => !ids.has(x.id)).map((x: PersonRef) => (
                     <CommandItem key={x.id} value={`${x.name} ${x.id}`} onSelect={() => { setOpen(false); void run(() => api.follow(note.id, true, [x.id]), `${x.name} follows this note`) }} className="gap-2">
@@ -330,7 +330,7 @@ function Versions({ note, onHistory }: { note: NoteDetail; onHistory: (rev?: str
   return (
     <Section title={`Versions${list.length ? ` · ${list.length}` : ''}`} testId="note-versions"
       action={list.length > 1 && <Button variant="ghost" size="xs" onClick={() => onHistory()} data-testid="note-versions-all"><History />All</Button>}>
-      {groups.isLoading ? <Skeleton className="h-16" /> : groups.error ? <p className="text-sm text-muted-foreground">Could not load the versions.</p> : (
+      {groups.isLoading ? <Skeleton className="h-16" /> : groups.error ? <ErrorState size="compact" title="Could not load the versions" error={groups.error} onRetry={() => groups.refetch()} /> : (
         <ol className="space-y-1">
           {list.slice(0, 4).map((g, i) => (
             <li key={g.rev}>

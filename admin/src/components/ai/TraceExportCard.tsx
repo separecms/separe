@@ -28,7 +28,7 @@ export function TraceExportCard() {
     <SectionCard id="ai-trace-export" title={<span className="flex items-center gap-2"><Radio className="size-4 text-muted-foreground" aria-hidden />Trace export</span>}
       description="Send the AI log to your observability tool as OpenTelemetry traces (GenAI conventions, OTLP/HTTP). Only metadata: models, tokens, cost and timing. No prompts or answers are sent. Off by default.">
       <div data-testid="trace-export">
-        {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
+        {q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
           : !q.data ? <div className="space-y-3" aria-busy="true"><Skeleton className="h-9" /><Skeleton className="h-9" /><Skeleton className="h-16" /></div>
           : <Form view={q.data} key={q.data.updatedAt ?? 'default'} />}
       </div>

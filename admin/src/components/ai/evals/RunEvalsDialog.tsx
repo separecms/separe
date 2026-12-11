@@ -97,7 +97,7 @@ function EstimateStage({ pid, input, judge, setJudge, onCancel, onStarted }: {
   return (
     <>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6" data-testid="run-evals-estimate" data-state={q.isFetching ? 'checking' : est ? 'ok' : e ? 'error' : 'checking'}>
-        {e && !est ? <ErrorState error={e} onRetry={() => q.refetch()} />
+        {e && !est ? <ErrorState size="compact" error={e} onRetry={() => q.refetch()} />
           : !est ? <div className="space-y-3" aria-busy="true"><Skeleton className="h-24 rounded-xl" /><Skeleton className="h-16 rounded-xl" /></div>
           : (
             <>
@@ -153,7 +153,7 @@ function RunStage({ pid, id, onClose }: { pid: string; id: string; onClose: () =
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-        {q.error && !run ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
+        {q.error && !run ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
           : !run ? <Skeleton className="h-40 rounded-xl" />
           : <EvalRunResults run={run} />}
       </div>

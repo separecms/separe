@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVertical, Loader2, Plus, TriangleAlert, UserPlus, X } from 'lucide-react'
+import { GripVertical, Loader2, Plus, UserPlus, X } from 'lucide-react'
 import { baseId, fieldTitle, isDraftId, namedType, thumb } from '@/lib/schema'
 import { display, mediaRef, mediaSelectExpr, titleSelectExpr } from '@/lib/preview'
 import { useRefUrl } from '@/lib/forms'
@@ -22,6 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { UserAvatar } from '@/components/app/UserAvatar'
 import { useForm, type WidgetProps } from './context'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 interface Person { _id: string; _originalId?: string; _type: string; title: unknown; media: unknown }
 
@@ -87,7 +88,7 @@ export function BylineInput({ field, value, onChange, id, readOnly }: WidgetProp
           </SortableContext>
         </DndContext>
       )}
-      {peopleQ.error && <p role="alert" className="flex items-center gap-1.5 text-xs text-destructive"><TriangleAlert className="size-3.5" />The people could not be loaded. <button type="button" className="underline underline-offset-2" onClick={() => peopleQ.refetch()}>Try again</button></p>}
+      {peopleQ.error && <ErrorState size="compact" title="The people could not be loaded" error={peopleQ.error} onRetry={() => peopleQ.refetch()} />}
       {!readOnly && <AddPerson types={types} proj={proj} onPick={add} added={(ref) => roles.every((r) => items.some((c) => c.person?._ref === ref && (c.role ?? 'author') === r.value))} credited={(ref) => items.some((c) => c.person?._ref === ref)} />}
     </div>
   )
@@ -155,7 +156,7 @@ function AddPerson({ types, proj, onPick, added, credited }: { types: TypeDef[];
           <CommandInput placeholder={`Search ${noun}…`} />
           <CommandList>
             {listQ.isLoading ? <div className="flex justify-center p-4"><Loader2 className="size-4 animate-spin text-muted-foreground" /></div>
-              : listQ.error ? <p className="p-3 text-sm text-destructive">Could not load the people.</p>
+              : listQ.error ? <ErrorState size="compact" framed={false} className="p-3" title="Could not load the people" error={listQ.error} onRetry={() => listQ.refetch()} />
               : <CommandEmpty>No one matches.</CommandEmpty>}
             <CommandGroup>
               {(listQ.data ?? []).map((d) => {

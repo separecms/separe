@@ -164,7 +164,7 @@ export function PersonaEditor({ scope, view, initial, onClose, onSaved }: {
               </Section>
 
               <Section title="How it answers" id={fid('how')} hint="Tone, length, structure, what to always or never do. The assistant follows this only while the persona is picked.">
-                {how === null ? (ins.q.error ? <ErrorState error={ins.q.error} onRetry={() => ins.q.refetch()} /> : <Skeleton className="h-32 rounded-md" />) : (
+                {how === null ? (ins.q.error ? <ErrorState size="compact" error={ins.q.error} onRetry={() => ins.q.refetch()} /> : <Skeleton className="h-32 rounded-md" />) : (
                   <div className="grid gap-1.5">
                     <Label htmlFor={fid('how-text')} className="sr-only">How it answers</Label>
                     <Textarea id={fid('how-text')} rows={6} value={howText} onChange={(e) => setHow(e.target.value)} aria-describedby={fid('how-hint')} aria-invalid={howText.length > MAX_BODY}
@@ -253,7 +253,7 @@ export function PersonaEditor({ scope, view, initial, onClose, onSaved }: {
 }
 
 function ToolsetPicker({ catalog, value, onChange, fid }: { catalog: ReturnType<typeof useToolsets>; value: string[]; onChange: (v: string[]) => void; fid: (x: string) => string }) {
-  if (catalog.error) return <ErrorState error={catalog.error} onRetry={() => catalog.refetch()} />
+  if (catalog.error) return <ErrorState size="compact" error={catalog.error} onRetry={() => catalog.refetch()} />
   if (!catalog.data) return <div className="grid gap-2 sm:grid-cols-2" aria-busy="true" aria-label="Loading the toolsets">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}</div>
   const unknown = value.filter((v) => !catalog.data!.some((t) => t.name === v))
   const items = [...catalog.data, ...unknown.map((name) => ({ name, title: name, description: 'Not a toolset on this server: it loads nothing. Uncheck it.', plugin: undefined }))]

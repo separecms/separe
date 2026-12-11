@@ -39,6 +39,7 @@ import { toastError } from '@/lib/toast'
 import { useProjectRoles } from '@/lib/queries'
 import { SaveBar } from '@/components/app/SaveBar'
 import { ToneBadge } from '@/components/app/ToneBadge'
+import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 const AiUsageMini = lazy(() => import('./AiUsage').then((m) => ({ default: m.AiUsageMini })))
 
@@ -326,7 +327,7 @@ function KnowledgeCard({ ctx, sources, onChange, disabled }: { ctx: AiProjectCtx
 function LatestCalls({ scope }: { scope: AiScope }) {
   const q = useQuery({ queryKey: [...aiKeys.scope(scope), 'latest'], queryFn: () => aiLogApi(scope).calls({ range: '90d' }, { page: 1, pageSize: 5 }), retry: false, staleTime: 15_000 })
   if (q.isLoading) return <Skeleton className="h-28 rounded-lg" />
-  if (q.error) return <p className="text-sm text-muted-foreground">The latest calls could not be loaded: {describeError(q.error).title}</p>
+  if (q.error) return <ErrorState size="compact" title="The latest calls could not be loaded" error={q.error} onRetry={() => q.refetch()} />
   const calls = q.data?.calls ?? []
   return (
     <div className="space-y-1.5">

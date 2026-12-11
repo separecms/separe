@@ -35,6 +35,7 @@ import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 import { peekAttrs } from '@/lib/peek' // TES-788
 import { PeekButton } from '@/components/app/PeekHost'
 import { ReleaseSummarySection } from '@/components/releases/ReleaseSummary' // TES-770
+import { StatePanel } from '@/components/app/StateScreen' // TES-808
 
 type Tab = 'open' | 'published' | 'archived'
 const TAB_STATES: Record<Tab, ReleaseState[]> = { open: ['active', 'scheduled'], published: ['published'], archived: ['archived'] }
@@ -159,7 +160,7 @@ function ReleaseDetail({ id }: { id: string }) {
   }
 
   if (q.error) {
-    if ((q.error as any)?.status === 404) return <EmptyState className="h-full" icon={Layers2} title="Release not found" action={<Button variant="outline" asChild><Link to={p.to('releases')}>All releases</Link></Button>}>It may have been deleted.</EmptyState>
+    if ((q.error as any)?.status === 404) return <StatePanel framed={false} className="h-full justify-center" data-state="not_found" icon={Layers2} title="Release not found" description="It may have been deleted, or the link is outdated." actions={<Button variant="outline" size="sm" asChild><Link to={p.to('releases')}>All releases</Link></Button>} />
     return <div className="p-6"><ErrorState error={q.error} onRetry={() => q.refetch()} /></div>
   }
   if (!r) return (

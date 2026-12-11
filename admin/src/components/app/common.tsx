@@ -1,33 +1,20 @@
-// Small shared building blocks: error state, status badge, copy button, code block, thumbnails.
+// Small shared building blocks: status badge, copy button, code block, thumbnails.
 // Page layout (Page, PageHeader, EmptyState, SectionCard, Toolbar) lives in ./layout and is re-exported here.
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
-import { AlertCircle, Check, Copy, TriangleAlert, type LucideIcon } from 'lucide-react'
-import { toast } from 'sonner'
+import { Check, Copy, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ToneBadge, TONE_DOT, type Tone } from './ToneBadge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import { describeError } from '@/lib/api'
 import { thumb } from '@/lib/schema'
 import { useRefUrl } from '@/lib/forms'
 import { HIGHLIGHT_LIMIT, languageLabel, useHighlighter } from '@/lib/highlight'
 import { highlightedLines } from '@/lib/code-lines'
 export { EmptyState, PageHeader, Page, SectionCard, Toolbar, ScreenTitle } from './layout'
-
-export function ErrorState({ error, onRetry, className }: { error: unknown; onRetry?: () => void; className?: string }) {
-  const d = describeError(error)
-  return (
-    <div role="alert" className={cn('flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm', className)}>
-      <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
-      <div className="min-w-0 flex-1 space-y-1">
-        <p className="font-medium text-destructive">{d.title}</p>
-        {d.description && <p className="text-muted-foreground">{d.description}</p>}
-        {onRetry && <Button size="xs" variant="outline" className="mt-2" onClick={onRetry}>Try again</Button>}
-      </div>
-    </div>
-  )
-}
+// TES-808: the universal in-screen error (ErrorState) and copy() live with the other state screens.
+export { ErrorState, copy } from './StateScreen'
+import { copy } from './StateScreen'
 
 const STATUS: Record<string, { label: string; tone: Tone }> = {
   draft: { label: 'Draft', tone: 'warn' },
@@ -45,18 +32,6 @@ export function StatusBadge({ status, compact }: { status: string; compact?: boo
 }
 export const statusDot = (status: string) => TONE_DOT[STATUS[status]?.tone ?? 'none']
 
-/** Copies text with a toast either way (the failure says to copy by hand); true when it worked. */
-export async function copy(text: string, label = 'Copied to clipboard'): Promise<boolean> {
-  let ok = false
-  try { await navigator.clipboard.writeText(text); ok = true } catch {
-    const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select()
-    try { ok = document.execCommand('copy') } catch { /* unavailable */ }
-    ta.remove()
-  }
-  if (ok) toast.success(label)
-  else toast.error('Could not copy', { description: 'Select the text and copy it by hand.' })
-  return ok
-}
 /**
  * The warning above a secret the server shows only once (tokens, signing secrets, feed addresses). `title: null` for a
  * single sentence; `children` go inside the panel below the description (the values themselves, in compact places such

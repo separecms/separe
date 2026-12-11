@@ -99,6 +99,7 @@ import { WRITE_PARAM, WritingModeCtx, ptFieldAt, setAtPath, type WritingModeApi 
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { CommentsCtx } from '@/lib/comments' // TES-521
 import { CommentsButton, EditorCommentsPanel, useEditorComments } from '@/components/comments/EditorComments' // TES-521
+import { StatePanel } from '@/components/app/StateScreen' // TES-808
 
 function docTitle(t: TypeDef, doc: Record<string, any> | null, locale: string) {
   if (!doc) return ''
@@ -822,7 +823,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
       <EmptyState className="h-full" icon={TypeIcon} title={`${typeDef.title ?? typeDef.name} hasn’t been created in “${p.ds}” yet`}
         action={canWrite && <Button onClick={createSingleton} disabled={!!busy}>{busy ? <Loader2 className="animate-spin" /> : <FilePlus2 />}Create {typeDef.title ?? typeDef.name}</Button>}>{typeDef.description}</EmptyState>
     )
-    if (notFound) return <EmptyState className="h-full" icon={TypeIcon} title="Document not found" action={<Button variant="outline" asChild><Link to={nav.listHref}>Back to {nav.crumbs?.at(-1)?.title ?? typeDef.title ?? typeDef.name}</Link></Button>}>It may have been deleted.</EmptyState>
+    if (notFound) return <StatePanel framed={false} className="h-full justify-center" data-state="not_found" icon={TypeIcon} title="Document not found" description="It may have been deleted, or the link is outdated." actions={<Button variant="outline" size="sm" asChild><Link to={nav.listHref}>Back to {nav.crumbs?.at(-1)?.title ?? typeDef.title ?? typeDef.name}</Link></Button>} />
     return <div className="p-6"><ErrorState error={infoQ.error} onRetry={() => infoQ.refetch()} /></div>
   }
   if (!info || !doc || !formCtx || !inputsReady) return (

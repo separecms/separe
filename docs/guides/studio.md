@@ -389,6 +389,29 @@ To see a project's modules, read the project. Its `modules` list has `enabled` a
 GET /v1/projects/:projectId
 ```
 
+### When something goes wrong
+
+Every error and state screen has the same layout: a small icon, a title, one sentence that says what happened and what to do, and the next step as a button. Red is only the icon of something that broke.
+
+**The whole Studio.** When the project cannot open, the Studio shows one card in the frame of the sign-in pages:
+
+- **Cannot reach the server** or **The server ran into a problem**: the server is down, restarting or answered with an error. **Try again** loads the project again without reloading the page. While the page is visible, the Studio also tries again by itself after 5, 10, 20 and 40 seconds and then every minute, so it recovers when the server is back.
+- **You are offline**: the browser has no connection. The Studio goes on as soon as it is back.
+- **Project not found**: no project with that id, or one you are not a member of (the server answers both the same way). **All projects** lists the ones you can open.
+
+**Details** under the buttons shows the error code, the HTTP status, the server's request id, the address, the time and the Studio version. **Copy details** puts them on the clipboard for your administrator or a support request. The request id matches the `X-Request-Id` header and the server log.
+
+**A screen.** A screen whose list or panel cannot load shows the same state in its place, with **Try again** and **Details**. The rest of the Studio keeps working. Other states have their own words and next step:
+
+- **Page not found**: no screen at this address. **Go to the dashboard** or **Help**.
+- **This screen stopped working**: the Studio itself broke while drawing a screen. **Reload the screen** tries once more; going to another screen works as usual.
+- **The Studio was updated**: a part of the Studio could not download, usually because a newer version is on the server. **Reload the page**.
+- **Your role cannot open …**: names the permission it needs; ask a project owner or admin ([Permissions](../reference/permissions.md)).
+- **… is off**: the screen of a [module](#modules) that is off, with **Turn on** for those who can.
+- **Document not found** and **Release not found**: it was deleted, or the link is outdated.
+
+While the Studio loads, it shows the Separe mark, faded, and **Loading**.
+
 ## Organizations
 
 An **organization** groups projects and the people who work on them. Every project belongs to exactly one. Your organization role (**Administrator**, **Developer** or **Member**) is separate from your role in each project ([Permissions: organization roles](../reference/permissions.md#organization-roles)).

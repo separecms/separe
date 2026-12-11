@@ -27,7 +27,7 @@ export function BansSheet({ open, onOpenChange, onClient }: { open: boolean; onO
         </SheetHeader>
         <div className="space-y-2 p-4">
           {q.isLoading ? [1, 2, 3].map((i) => <Skeleton key={i} className="h-20" />)
-            : q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
+            : q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
             : !q.data?.length ? <EmptyState icon={ShieldOff} title="No bans">Block an address from Sign-ins or Live traffic, or let the firewall's automatic bans catch repeated offenders.</EmptyState>
             : q.data.map((b) => <BanItem key={`${b.scope}-${b.target}`} b={b} onClient={onClient} />)}
         </div>

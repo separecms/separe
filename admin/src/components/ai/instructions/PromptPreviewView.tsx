@@ -112,7 +112,7 @@ export function PromptPreviewView({ instructionHref }: { instructionHref: (id: s
       {runs && agents.error ? <ErrorState error={agents.error} onRetry={() => agents.refetch()} />
         : noAgents ? <EmptyState variant="card" title="No custom agents yet" data-testid="prompt-no-agents">Create one under <Link className="underline underline-offset-2" to={p.to('settings', 'ai', 'agents')}>Agents</Link> to preview what its runs send to the model.</EmptyState>
         : q.error ? (q.error instanceof ApiError && q.error.status === 404 && asUser
-        ? <Alert variant="destructive"><TriangleAlert /><AlertTitle>No such member</AlertTitle><AlertDescription>{q.error.hint ?? q.error.message}</AlertDescription></Alert>
+        ? <ErrorState title="No such member" description={q.error.hint ?? q.error.message} error={q.error} />
         : <ErrorState error={q.error} onRetry={() => q.refetch()} />)
         : !d ? (
           <div className="space-y-3" aria-busy="true" aria-label="Loading the prompt"><Skeleton className="h-20 rounded-xl" /><Skeleton className="h-40 rounded-xl" /><Skeleton className="h-40 rounded-xl" /></div>
