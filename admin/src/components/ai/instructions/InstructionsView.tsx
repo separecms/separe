@@ -2,7 +2,8 @@
 // Organization settings › AI instructions, and Settings › AI › Instructions (the project, its datasets and its agents,
 // seen from one dataset). Each row shows its state (active, locked by a higher level, replaced, switched off, off, over
 // budget), its activation and surfaces; a row opens the editor sheet (InstructionSheet), an inherited one its read-only
-// view with Replace here and Switch off here. `?open=<id>` opens one (the prompt preview links its sources here).
+// view with Replace here and Switch off here. `?open=<id>` opens one (the prompt preview links its sources here);
+// TES-782: `?persona=<id>` starts a new one limited to that persona (a persona's detail links here).
 // TES-551 (M4): instructions agents proposed (status pending) wait in their own group, Proposed, until a project admin
 // accepts or rejects them in the sheet (`?status=pending` opens that filter); Unused lists the project's own
 // instructions nobody used for 180 days (or never since 0.93); each row says when it was last used and when it expires.
@@ -77,6 +78,13 @@ export function InstructionsView({ scope, canWrite, project, onDataset, previewT
     }).catch(() => { if (!gone) { toast.error('That instruction no longer exists', { description: 'It was deleted, or you cannot read it.' }); done() } })
     return () => { gone = true }
   }, [openId, list.data]) // eslint-disable-line react-hooks/exhaustive-deps
+  // TES-782: ?persona=<id>: a new instruction limited to that persona (a persona's detail links here), then drop it.
+  const personaId = params.get('persona')
+  useEffect(() => {
+    if (!personaId || !list.data) return
+    if (canWrite) setTarget({ kind: 'new', defaults: { personas: [personaId], ...(isProject ? { level: 'project' as const } : {}) } })
+    setParams((cur) => { const x = new URLSearchParams(cur); x.delete('persona'); return x }, { replace: true })
+  }, [personaId, list.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const sheetTarget: SheetTarget | null = !target ? null : target.kind === 'new' ? target
     : byId.get(target.id) ? { kind: target.kind, instruction: byId.get(target.id)! } : null

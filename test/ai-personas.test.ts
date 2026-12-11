@@ -69,6 +69,9 @@ test('the built-ins ship on, Separe is the default and cannot be switched off; e
   assert.equal(r.status, 200, r.text)
   assert.deepEqual(r.json.personas.map((p: any) => [p.id, p.enabled, p.source]), [['separe', true, 'builtin'], ['short', true, 'builtin'], ['detailed', true, 'builtin'], ['technical', true, 'builtin']])
   assert.equal(r.json.default, 'separe')
+  // TES-782: the settings view shows what shapes a built-in's answers (its guidance); Separe has none of its own.
+  assert.match(r.json.personas.find((p: any) => p.id === 'short').guidance, /one or two sentences/)
+  assert.equal(r.json.personas.find((p: any) => p.id === 'separe').guidance, null)
   const off = await setPersonas({ enabled: { separe: false } })
   assert.equal(off.status, 400)
   assert.equal(off.json.error.code, 'invalid_persona')
@@ -154,6 +157,9 @@ test('a persona\'s toolsets load from the first message; its instructions apply 
   await ask({ message: 'Write', persona: 'seo-writer' })
   assert.match(sys(fake.requests[0]), /Always name the focus keyword/)
   assert.match(sys(fake.requests[0]), /Answer as "SEO writer".*Writes to a brief/)
+  assert.equal((await personas()).json.personas.find((p: any) => p.id === 'seo-writer').guidance, null) // own personas: their instructions
+  // The chat's status keeps the guidance out (the picker needs none of it).
+  assert.equal('guidance' in (await call('GET', `/p/${pid}/v1/ai/assistant/status?dataset=production`)).json.personas[1], false)
   fake.requests = []
   await ask({ message: 'Write', persona: 'separe' })
   assert.doesNotMatch(sys(fake.requests[0]), /Always name the focus keyword/)

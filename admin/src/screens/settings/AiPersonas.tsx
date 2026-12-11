@@ -10,7 +10,7 @@ export function AiPersonas() {
     <div className="space-y-6">
       <SettingsHeader title="Personas" description="How the assistant answers: Separe, Short, Detailed, Technical and your own. People pick one in the chat; a persona never changes what the assistant may do." />
       <ReadOnlyNotice />
-      <PersonasView scope={{ kind: 'project', pid: p.pid }} canWrite={p.can('admin')} />
+      <PersonasView scope={{ kind: 'project', pid: p.pid }} canWrite={p.can('admin')} instructionsTo={p.to('settings', 'ai', 'instructions')} />
     </div>
   )
 }

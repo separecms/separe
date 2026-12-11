@@ -15,7 +15,7 @@ import { SettingsHeader } from '@/screens/settings/shared'
 import { useOrg } from './context'
 
 export function OrgAiInstructions() {
-  const { oid, org, canManage } = useOrg()
+  const { oid, org, canManage, settingsPath } = useOrg()
   return (
     <>
       <SettingsHeader title="AI instructions" description={`How every AI in ${org.name}'s projects writes and works: the assistant, AI actions, automations, translation, plugins and agents over MCP. They come after the server's instructions and before each project's own.`} />
@@ -25,7 +25,7 @@ export function OrgAiInstructions() {
       <PauseCard scopeLabel={`every project of ${org.name}`} queryKey={pauseKey({ oid })} get={() => pauseApi({ oid }).get()} set={(x) => pauseApi({ oid }).set(x)}
         canWrite={canManage} readOnlyNote="Organization administrators pause and resume the agents." testId="org-agents-pause" />
       <InstructionsView scope={{ kind: 'organization', oid }} canWrite={canManage} />
-      <PersonasView scope={{ kind: 'organization', oid }} canWrite={canManage} headed />
+      <PersonasView scope={{ kind: 'organization', oid }} canWrite={canManage} headed instructionsTo={settingsPath('ai')} />
       <OrgAgentTemplates oid={oid} canWrite={canManage} />
     </>
   )

@@ -1,4 +1,6 @@
 // TES-777: personas of the assistant. A project admin creates one in Settings › AI › Personas (with its starters);
+// TES-782: a persona's detail (a built-in's guidance; an own persona's instructions) and the editor dialog (the id from
+// the name, a toolset, suggested questions, How it answers as an instruction limited to it, edit and delete);
 // in the chat the picker reads "Answer as: Separe", the empty chat shows the picked persona's starters, the header
 // names it, and the first message sends it. A switch in the same conversation applies from the next message and the
 // transcript marks it; reopened, the conversation keeps its persona, and a new conversation starts with the person's
@@ -94,14 +96,17 @@ test('personas: create one in Settings › AI › Personas, pick it in the chat,
     await expect(list.locator('[data-persona="separe"]').getByTestId('persona-switch')).toBeDisabled()
     if (mobile) await noOverflow(page)
     await list.getByTestId('persona-new').click()
-    const sheet = page.getByTestId('persona-sheet')
-    await sheet.getByTestId('persona-name').fill(persona)
-    await expect(sheet.getByTestId('persona-id')).toHaveValue(id)
-    await sheet.getByTestId('persona-description').fill('Writes to a brief')
-    await sheet.getByTestId('persona-starters').fill('Write a launch post\nSuggest three headlines')
+    const editor = page.getByTestId('persona-editor')
+    await editor.getByTestId('persona-name').fill(persona)
+    await expect(editor.getByTestId('persona-id')).toHaveText(id)
+    await editor.getByTestId('persona-description').fill('Writes to a brief')
+    await editor.getByTestId('persona-starter').first().fill('Write a launch post')
+    await editor.getByTestId('persona-starter-add').click()
+    await editor.getByTestId('persona-starter').nth(1).fill('Suggest three headlines')
     if (mobile) await noOverflow(page)
-    await sheet.getByTestId('persona-save').click()
-    await expect(sheet).toBeHidden()
+    await editor.getByTestId('persona-save').click()
+    await expect(editor).toBeHidden()
+    await page.getByTestId('persona-detail').getByRole('button', { name: 'Close' }).first().click()
     await expect(list.locator(`[data-persona="${id}"]`)).toContainText('Writes to a brief')
 
     // The chat: Separe by default; pick the new persona before the first message.
@@ -137,6 +142,82 @@ test('personas: create one in Settings › AI › Personas, pick it in the chat,
     await panel.getByText('Hello').first().click()
     await expect(panel.getByTestId('assistant-persona-switch')).toHaveText('Now answering as Short')
     await expect(picker).toContainText('Answer as: Short')
+  } finally {
+    await context.close()
+  }
+})
+
+test('persona detail and editor: a built-in\'s guidance, a new persona with a tool, questions and its own text, edit and delete', async ({ browser }, info) => {
+  const mobile = info.project.name === 'mobile'
+  const { context, page } = await signedIn(browser, mobile ? { width: 375, height: 812 } : { width: 1440, height: 900 }, mobile)
+  try {
+    await page.goto(`/admin/p/${PID}/production/settings/ai/personas`)
+    const list = page.getByTestId('personas')
+
+    // A built-in's detail: read-only, with its guidance and the tools it loads. The row's switch does not open it.
+    const technical = list.locator('[data-persona="technical"]')
+    await technical.getByTestId('persona-switch').click()
+    await expect(page.getByTestId('persona-detail')).toHaveCount(0)
+    await expect(technical).toHaveAttribute('data-enabled', 'false')
+    await technical.getByTestId('persona-switch').click()
+    await expect(technical).toHaveAttribute('data-enabled', 'true')
+    await technical.getByTestId('persona-open').click()
+    let detail = page.getByTestId('persona-detail')
+    await expect(detail.getByTestId('persona-guidance')).toContainText('Answer for a developer')
+    await expect(detail.getByTestId('persona-detail-toolsets')).toContainText('Schema and structure')
+    await expect(detail.getByTestId('persona-detail-starters')).toContainText('Write a GROQ query')
+    await expect(detail.getByTestId('persona-edit')).toHaveCount(0)
+    if (mobile) await noOverflow(page)
+    await page.keyboard.press('Escape')
+    await expect(detail).toBeHidden()
+
+    // A new persona: the id follows the name, a tool, two suggested questions, How it answers; the preview follows.
+    await list.getByTestId('persona-new').click()
+    const editor = page.getByTestId('persona-editor')
+    await editor.getByTestId('persona-name').fill('Launch helper')
+    await expect(editor.getByTestId('persona-id')).toHaveText('launch-helper')
+    await editor.getByTestId('persona-description').fill('Plans launches step by step')
+    await editor.locator('[data-testid="persona-toolset"][data-toolset="releases"]').click()
+    await editor.getByTestId('persona-effort-high').click()
+    await editor.getByTestId('persona-starter').first().fill('Plan the spring launch')
+    await editor.getByTestId('persona-starter-add').click()
+    await editor.getByTestId('persona-starter').nth(1).fill('Which posts are scheduled?')
+    await editor.getByTestId('persona-how').fill('Answer with a numbered plan: what, who and when.')
+    await expect(editor.getByTestId('persona-preview-picker')).toContainText('Answer as: Launch helper')
+    await expect(editor.getByTestId('persona-preview-starters')).toContainText('Which posts are scheduled?')
+    if (mobile) await noOverflow(page)
+    await editor.getByTestId('persona-save').click()
+    await expect(editor).toBeHidden()
+
+    // Its detail opens, with its own text as an instruction limited to it.
+    detail = page.getByTestId('persona-detail')
+    await expect(detail).toHaveAttribute('data-persona', 'launch-helper')
+    await expect(detail.getByTestId('persona-instructions')).toContainText('How Launch helper answers')
+    await expect(detail.getByTestId('persona-instructions')).toContainText('numbered plan')
+    await expect(detail.getByTestId('persona-detail-toolsets')).toContainText('Releases and schedules')
+    await expect(detail.getByTestId('persona-detail-starters')).toContainText('Plan the spring launch')
+    if (mobile) await noOverflow(page)
+
+    // Edit: the saved text is there; a change makes a new version of the same instruction.
+    await detail.getByTestId('persona-edit').click()
+    await expect(editor.getByTestId('persona-how')).toHaveValue('Answer with a numbered plan: what, who and when.')
+    await editor.getByTestId('persona-description').fill('Plans launches and releases')
+    await editor.getByTestId('persona-how').fill('Answer with a numbered plan: what, who, when and the release.')
+    await editor.getByTestId('persona-save').click()
+    await expect(editor).toBeHidden()
+    await expect(detail).toContainText('Plans launches and releases')
+    await expect(detail.getByTestId('persona-instructions')).toContainText('and the release')
+    await expect(detail.getByTestId('persona-instruction')).toHaveCount(1)
+
+    // Delete: the persona and its own text go.
+    await detail.getByTestId('persona-delete').click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click()
+    await expect(detail).toBeHidden()
+    await expect(list.locator('[data-persona="launch-helper"]')).toHaveCount(0)
+    const api = await request.newContext({ baseURL: url, extraHTTPHeaders: { cookie: auth.cookie } })
+    const ins = await (await api.get(`/v1/projects/${PID}/ai/instructions`)).json()
+    expect(ins.instructions.some((i: any) => i.slug === 'persona-launch-helper')).toBe(false)
+    await api.dispose()
   } finally {
     await context.close()
   }
