@@ -260,7 +260,7 @@ test('TES-208: a token created by an agent records its origin and keeps the agen
   assert.equal(view.json.origin.id, agentTok.id)
   assert.match(view.json.originSummary, /Ops agent/)
   assert.equal(view.json.token.role, 'editor')
-  assert.match(view.json.summary, /content\.publish/)
+  assert.match(view.json.summary, /publishing/) // TES-791: the policy in words, not group keys
   // The agent cannot drop its own approvals from the child by editing it.
   const put = await ok(agentTok.secret, 'update_token', { id: childId, policy: { requireApproval: [] } })
   assert.ok(put)

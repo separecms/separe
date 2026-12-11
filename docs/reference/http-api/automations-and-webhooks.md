@@ -350,7 +350,7 @@ A task:
 ```
 
 - `status` is `open`, `approved`, `rejected`, `failed`, `cancelled` or `expired`.
-- `details` is the record of the kind: the draft's changed fields and validation counts, the request's tool, arguments and result, the automation task, or the failed schedule (`{ schedule, scheduledBy, mine }`).
+- `details` is the record of the kind: the draft's changed fields (`changedFields`, the keys, and `changedFieldTitles`, the field titles for people) and validation counts, the request's tool, arguments and result, the automation task, or the failed schedule (`{ schedule, scheduledBy, mine }`).
 - A `schedule_failed` task is a single-document schedule that could not run, for example because the draft no longer validates. It is open while the schedule is failed: moving it (it is pending again) or cancelling it closes the task. `requestedBy` is the person who scheduled it, and `summary` holds the error.
 
 Each kind of task, its id, and what approving, rejecting and cancelling it does:

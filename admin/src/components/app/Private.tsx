@@ -5,17 +5,18 @@
 // pane and sidebar headers, the database and editor headers, new-document menus and type pickers, the command palette,
 // the Schema list and the dataset switcher. One size and colour (a muted 14 px lock), a tooltip that keyboard users
 // reach (the standalone lock takes the focus), and no layout shift (it is always as wide as the icon).
-// Inside a link, button or menu item the lock is decorative (`inline`): the item keeps its accessible name, and the hint
-// stays as the mouse tooltip (title), so the lock never nests a focus stop in an interactive element.
+// Inside a link, button or menu item (`inline`) the mark adds "(private)" to the item's
+// accessible name (TES-791) and shows the hint as the mouse tooltip, so it never nests a focus stop in an interactive element.
 import { EyeOff } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
 export type PrivateKind = 'type' | 'dataset' | 'document'
 export const PRIVATE_HINT: Record<PrivateKind, string> = {
-  type: 'Private: never returned to the website or public tokens; only members and granted tokens read it',
-  dataset: 'Private dataset: never returned to the website or anonymous requests; only members and tokens with access read it',
-  document: 'Private document: the website gets 404 for it and public tokens never see it; only members and granted tokens read it',
+  // TES-791: the first words say what it means at a glance ("Hidden from the website"), the rest says who reads it.
+  type: 'Private, hidden from the website: never returned to the website or public tokens; only members and granted tokens read it',
+  dataset: 'Private dataset, hidden from the website: never returned to the website or anonymous requests; only members and tokens with access read it',
+  document: 'Private document, hidden from the website: the website gets 404 for it and public tokens never see it; only members and granted tokens read it',
 }
 
 /** A muted lock with the privacy hint. `inline`: decorative, inside an interactive element (link, button, menu item). */
@@ -25,7 +26,7 @@ export function PrivateIcon({ kind = 'type', inline, className }: { kind?: Priva
   // TES-748: the Studio's tooltip on hover (a native title shows too late to be noticed); still no focus stop.
   if (inline) return (
     <Tooltip>
-      <TooltipTrigger asChild><span aria-hidden className={cls} data-testid="private-icon" data-kind={kind}>{icon}</span></TooltipTrigger>
+      <TooltipTrigger asChild><span className={cls} data-testid="private-icon" data-kind={kind}>{icon}<span className="sr-only"> (private)</span></span></TooltipTrigger>
       <TooltipContent className="max-w-64">{PRIVATE_HINT[kind]}</TooltipContent>
     </Tooltip>
   )

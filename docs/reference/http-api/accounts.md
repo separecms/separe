@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 # HTTP API: accounts and users
@@ -484,6 +484,7 @@ Instance admins only: a session, or an instance admin's agent credential through
   - `organizationId`: members of these organizations, the same way.
   - Both together match members of both. An unknown id matches nobody. More than 100 ids in one filter is `400 bad_request`.
   - Each user has `projectCount`, `organizationCount` and `organizations` (`[{ id, name, role }]`, sorted by name).
+  - `projectRoles` counts the person's projects per role, highest role first: `[{ "role": "owner", "count": 2 }, { "role": "editor", "count": 1 }]`. A custom role counts as its base role.
   - Sort with `sort=projects` or `sort=organizations` to find people in many projects or organizations, or in none.
 
   ```bash

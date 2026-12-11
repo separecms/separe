@@ -65,7 +65,8 @@ test('an administrator sees every project, health and setup, members, invitation
     assert.ok(x.status.health, 'administrators get the health')
     assert.equal(x.status.members, app.admin.members(x.id).length, 'and the member count')
   }
-  assert.equal(o.projects.health.healthy + o.projects.health.warning + o.projects.health.error + o.projects.health.unknown, 2)
+  assert.equal(o.projects.health.healthy + o.projects.health.warning + o.projects.health.error + o.projects.health.setup + o.projects.health.unknown, 2)
+  assert.equal(o.projects.health.setup, 2, 'TES-791: new, empty projects are not set up, not healthy')
   assert.equal(o.projects.setup.total, o.projects.items.reduce((n: number, x: any) => n + x.status.total, 0))
   assert.equal(o.members.count, 2)
   assert.equal(o.members.pendingInvitations, 1)

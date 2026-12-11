@@ -58,7 +58,11 @@ export interface OrgRoleRow extends CustomRole { members: number; projects: numb
 export interface OrgRoleAssignment { projectId: string; projectName: string; userId: string; email: string; name: string }
 /** A user's organization as the user list names it (TES-505). */
 export interface UserOrganizationRef { id: string; name: string; role: OrganizationRole }
-export interface UserRow extends User { twoFactor: boolean; projectCount: number; hasPassword: boolean; organizationCount: number; organizations: UserOrganizationRef[] }
+/** TES-791: how many projects a person holds with each built-in role (a custom role counts as its base role), highest role first. */
+export interface UserProjectRoles { role: Role; count: number }
+export interface UserRow extends User { twoFactor: boolean; projectCount: number; hasPassword: boolean; organizationCount: number; organizations: UserOrganizationRef[]; projectRoles: UserProjectRoles[] }
+/** The built-in project roles, highest first. */
+const ROLE_RANK: Role[] = ['owner', 'admin', 'developer', 'editor', 'contributor', 'viewer']
 /** TES-364: sort keys of the user list (GET /v1/instance/users). */
 export const USER_SORTS = ['name', 'email', 'status', 'projects', 'organizations', 'lastLogin', 'created'] as const
 export type UserSort = typeof USER_SORTS[number]
@@ -271,8 +275,19 @@ export class IdentityStore {
         orgs.set(r.user_id, list)
       }
     }
+    // TES-791: the page's project roles in one read (the list's Role column).
+    const roles = new Map<string, UserProjectRoles[]>()
+    const withProjects = rows.filter((r) => Number(r.project_count) > 0).map((r) => r.id as string)
+    if (withProjects.length) {
+      for (const r of this.#all(`SELECT user_id, role, COUNT(*) AS n FROM memberships WHERE user_id IN (${marks(withProjects.length)}) GROUP BY user_id, role`, ...withProjects)) {
+        const list = roles.get(r.user_id) ?? []
+        list.push({ role: r.role, count: Number(r.n) })
+        roles.set(r.user_id, list)
+      }
+      for (const list of roles.values()) list.sort((a, b) => ROLE_RANK.indexOf(a.role) - ROLE_RANK.indexOf(b.role))
+    }
     return { total, users: rows.map((r) => ({ ...toUser(r), twoFactor: !!r.two_factor, projectCount: r.project_count, hasPassword: !!r.password_hash,
-      organizationCount: r.organization_count, organizations: orgs.get(r.id) ?? [] })) }
+      organizationCount: r.organization_count, organizations: orgs.get(r.id) ?? [], projectRoles: roles.get(r.id) ?? [] })) }
   }
   instanceAdminCount(): number { return (this.#get("SELECT COUNT(*) AS n FROM users WHERE is_instance_admin = 1 AND status = 'active'") as Row).n }
   /** TES-537: a new address is unverified until a link sent to it is used; `verified` when the change itself was confirmed by one. */

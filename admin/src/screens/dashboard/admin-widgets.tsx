@@ -22,7 +22,7 @@ interface HealthIssue { id: string; level: 'warning' | 'error'; title: string; d
 /** Failing emails, webhooks or backups, an archived project: each issue links to the screen that fixes it. */
 export function HealthWidget() {
   const p = useProject()
-  const q = useProjectWidget<{ status: 'ok' | 'warning' | 'error'; issues: HealthIssue[] }>('health')
+  const q = useProjectWidget<{ status: 'ok' | 'warning' | 'error' | 'setup'; issues: HealthIssue[] }>('health')
   const issues = q.data?.issues ?? []
   return (
     <WidgetCard id="dashboard-health" title="Project health" icon={HeartPulse} flush loading={q.isLoading && 2} error={q.error} onRetry={() => q.refetch()}

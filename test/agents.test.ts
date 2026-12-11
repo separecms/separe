@@ -93,7 +93,7 @@ test('setup: project, locales, schema, tokens', async () => {
       { name: 'seo', type: 'object', fields: [{ name: 'metaTitle', type: 'string', validation: { max: 60 } }, { name: 'metaDescription', type: 'text', validation: { max: 160 } }] },
       { name: 'author', type: 'reference', to: [{ type: 'author' }] },
     ] },
-    { name: 'author', type: 'document', fields: [{ name: 'name', type: 'string' }] },
+    { name: 'author', type: 'document', fields: [{ name: 'name', type: 'string', title: 'Full name' }] },
   ] }
   const put = await call('POST', `/v1/projects/${pid}/schema/deploy`, { body: { schema } })
   assert.equal(put.status, 200, JSON.stringify(put.json))
@@ -241,6 +241,12 @@ test('MCP run_agent_action by a token: proposal in the review queue, approve pub
   assert.equal(item.proposedBy, 'Claude Code')
   assert.equal(item.agent.via, 'mcp')
   assert.equal(item.status, 'draft')
+  // TES-791: people read the schema's field titles, agents keep the keys (an untitled field reads as its humanized name).
+  const a1 = q.json.tasks.find((t: any) => t.details.id === 'a1')
+  assert.deepEqual(a1.details.changedFields, ['name'])
+  assert.deepEqual(a1.details.changedFieldTitles, ['Full name'])
+  assert.equal(a1.summary, `New ${a1.details.typeTitle}: Full name`)
+  assert.deepEqual(item.changedFieldTitles, item.changedFields.map((k: string) => k.charAt(0).toUpperCase() + k.slice(1)))
   assert.ok((await rpc(agentToken, 'tools/call', { name: 'list_tasks', arguments: { mine: true, kind: ['draft_review'] } })).json.result.content[0].text.includes('review:production:a1'))
   // The agent token cannot approve its own proposals (no content:publish).
   const self = await decideTask(call, `/v1/projects/${pid}/tasks`, 'review:production:a1', { token: agentToken, body: { decision: 'approve' } })

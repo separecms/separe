@@ -166,6 +166,6 @@ test('a token created by an agent shows its origin and keeps the agent\'s approv
   expect(policy.policy.requireApproval).toEqual(['content.publish'])
   if (!test.info().project.name.includes('mobile')) { // the policy column is hidden on phones
     await page.goto(`/admin/p/${pid}/production/settings/api/connections`)
-    await expect(page.getByRole('row', { name: /Writer bot/ }).getByText(/Asks a person before content\.publish/)).toBeVisible()
+    await expect(page.getByRole('row', { name: /Writer bot/ }).getByText(/Asks a person before publishing/)).toBeVisible()
   }
 })
