@@ -146,7 +146,9 @@ export interface ConversationRow {
   summary?: { throughSeq: number; at: string; text?: string } | null
 }
 /** 2026-11-24: `held` is a call the assistant held for the person's click (its outcome; src/ai/assistant/store.ts). */
-export interface ConversationStep { id: string; tool: string; title?: string; args: string; status: 'running' | 'ok' | 'error' | 'held'; summary?: string; held?: { approvalId: string; status: string; result?: string } }
+export interface ConversationStep { id: string; tool: string; title?: string; args: string; status: 'running' | 'ok' | 'error' | 'held'; summary?: string; held?: { approvalId: string; status: string; result?: string }
+  /** TES-770: the step card (what it worked on, read-only, time, input and output). */
+  target?: string; read?: boolean; ms?: number; input?: string; output?: string }
 export interface ConversationProposal {
   id: string; documentId: string; dataset: string; type: string; typeTitle?: string; title: string; created: boolean
   changes: { path: string; label: string; before: unknown; after: unknown }[]

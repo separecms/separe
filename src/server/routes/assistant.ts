@@ -21,6 +21,14 @@
 //   GET    /v1/ai/assistant/conversations/:id                  one of them (owner)
 //   PATCH  /v1/ai/assistant/conversations/:id                  rename (owner)
 //   DELETE /v1/ai/assistant/conversations/:id                  delete (owner)
+//
+// TES-770, both scopes (project: /p/:pid/:ver/ai/assistant/…, instance: /v1/ai/assistant/…), for the person signed in:
+//
+//   POST   …/:dataset/attachments  (instance: …/attachments)   upload a file for the next message (image, PDF, text; private, the owner's)
+//   GET    …/:dataset/attachments/:id                          the file (its owner only)
+//   DELETE …/:dataset/attachments/:id                          remove an upload not sent yet
+//   POST   …/:dataset/memory  (instance: …/memory)             "Remember this?": save as personal, project or instance instruction, or suggest it
+//   POST   …/:dataset/memory/:id/undo  (instance: …/memory/:id/undo)  undo a save of this conversation
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Ctx } from '../../content/service.ts'
@@ -35,6 +43,17 @@ import { readPaging, pageInfo, refuseOffsetPaging } from '../../lib/paging.ts' /
 import { builtinAgent } from '../../ai/agents.ts' // TES-551
 import { instancePersonas, personaRow, personasAt, pickPersona, type PersonaView } from '../../ai/personas.ts' // TES-777
 import { checkApiVersion, type Env, type Http, type Helpers } from './shared.ts'
+import { assistantGate } from '../../ai/assistant/service.ts'
+import { instanceGate } from '../../ai/assistant/instance.ts'
+import { assistantAttachments, attachmentTooLarge, ATTACHMENT_LIMITS, MAX_ATTACHMENT_BYTES, type AttachmentView } from '../../ai/assistant/attachments.ts'
+import { memoryBody, memoryOptions, memoryText, saveMemory, undoMemory, type MemoryWho } from '../../ai/assistant/memory.ts'
+import { DOCS_DATASET, type Citation, type MemoryCard } from '../../ai/assistant/store.ts'
+import { attachmentSupport } from '../../ai/provider.ts'
+import { attachmentUpload } from './comments.ts'
+import { assetSecurityHeaders } from '../../media/media.ts'
+import { createReadStream, statSync } from 'node:fs'
+import { Readable } from 'node:stream'
+import { inDatasetScope } from '../../auth/permissions.ts'
 import { sseFrame } from '../sse.ts'
 
 const isoOrNull = (v: string | undefined, name: string): string | undefined => {
@@ -68,12 +87,54 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     const { projectId: _p, userId, summary, ...rest } = cv
     return { ...rest, projectId: cv.projectId, summary: summary ? { throughSeq: summary.throughSeq, at: summary.at, ...(withSummary ? { text: summary.text } : {}) } : null, ...(withUser ? { user: userOf(userId) } : {}) }
   }
+  /**
+   * TES-770: a citation as this reader may see it: a document they cannot read now (another dataset, a private type,
+   * deleted) shows as unavailable, without its title or id. Docs pages are public. null reader: an instance admin's audit.
+   */
+  /** TES-770: `[Title](doc:<dataset>/<id>)` (or `doc:<id>`) of a citation the reader cannot open → `[unavailable document](doc:unavailable)`. */
+  const hideLinks = (text: string, gone: Citation[]) => text.replace(/\[([^\]]*)\]\(doc:([^)\s]+)\)/g, (all, _t: string, ref: string) => {
+    const r = decodeURIComponent(ref)
+    return gone.some((g) => r === `${g.dataset}/${g.id}` || r === g.id) ? '[unavailable document](doc:unavailable)' : all
+  })
+  const citationsFor = (a: Access | null) => {
+    const loaded = new Map<string, Map<string, Record<string, unknown>> | null>()
+    return (ct: Citation): Citation => {
+      if (ct.dataset === DOCS_DATASET || !a) return ct
+      const hidden: Citation = { id: '', dataset: '', type: '', title: '', path: '', unavailable: true }
+      if (!inDatasetScope(a, ct.dataset) || !can(a, 'content:read', ct.dataset, ct.type) || !app.admin.dataset(a.projectId, ct.dataset)) return hidden
+      const project = app.project(a.projectId)
+      const ds = app.dataset(project, ct.dataset)
+      if (!loaded.has(ct.dataset)) loaded.set(ct.dataset, app.store.load(ds) as unknown as Map<string, Record<string, unknown>>)
+      const raw = loaded.get(ct.dataset)!
+      const base = ct.id.replace(/^drafts\./, '')
+      const doc = raw?.get(ct.id) ?? raw?.get(`drafts.${base}`) ?? raw?.get(base)
+      if (!doc || !app.content.canRead({ project, ds, access: a }, doc as never)) return hidden
+      return ct
+    }
+  }
   // TES-551 (W-G2): each answer with its run's summary (counts only), so the panel shows it without opening the steps.
-  const messagesOf = (id: string) => svc.store.messages(id).map(({ transcript: _t, ...m }) => (m.role === 'assistant' && m.runId ? { ...m, runSummary: svc.runSummary(m.runId) } : m))
+  // TES-770: each question with its attachments; each citation as the reader may see it.
+  const messagesOf = (id: string, reader: Access | null) => {
+    const files = assistantAttachments(app).ofConversation(id)
+    const cite = citationsFor(reader)
+    return svc.store.messages(id).map(({ transcript: _t, ...m }) => {
+      let out = m
+      if (m.citations.length) {
+        const shown = m.citations.map(cite)
+        // TES-770: the answer's own link to a document the reader cannot open now loses its text too (the title).
+        const gone = m.citations.filter((_ct, i) => shown[i].unavailable)
+        const content = gone.length ? hideLinks(m.content, gone) : m.content
+        out = { ...m, content, citations: shown }
+      }
+      if (m.role === 'assistant' && m.runId) return { ...out, runSummary: svc.runSummary(m.runId) }
+      const att = files.get(m.id)
+      return att ? { ...out, attachments: att } : out
+    })
+  }
   /** TES-539: page, pageSize (default 50, max 200), sort and order, like every list. */
   const page = (c: Context<Env>) => { refuseOffsetPaging(c.req.query()); return readPaging(c.req.query(), { sorts: CONVERSATION_SORTS, maxPageSize: 200 }) }
   /** Owner, or a project / instance admin reading for audit (recorded as ai.conversation_viewed). */
-  const readConversation = (c: Context<Env>, a: { principal: Principal }, cv: Conversation, scope: 'project' | 'instance') => {
+  const readConversation = (c: Context<Env>, a: { principal: Principal }, cv: Conversation, scope: 'project' | 'instance', reader: Access | null = null) => {
     const me = a.principal.kind === 'user' ? a.principal.user.id : null
     const own = me !== null && cv.userId === me
     if (!own) {
@@ -81,7 +142,7 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
         summary: `Viewed an assistant conversation of ${userOf(cv.userId).email || cv.userId} (${scope} audit)`, details: { conversationId: cv.id, owner: cv.userId, scope } })
     }
     c.header('Cache-Control', 'private, no-store')
-    return { conversation: row(cv, true, true), readOnly: !own, messages: messagesOf(cv.id) }
+    return { conversation: row(cv, true, true), readOnly: !own, messages: messagesOf(cv.id, reader) }
   }
 
   /**
@@ -102,7 +163,9 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     const base = { name: agent.name, agentId: agent.id, ...personasOf(personasAt(app, { projectId: a.projectId }), a.principal.kind === 'user' ? a.principal.user.id : null, a.projectId), canPropose: can(a, 'content:write', ctx.ds.name), canAudit: can(a, 'admin'), limits: { stepsPerTurn: MAX_STEPS, messageChars: MAX_MESSAGE_CHARS, messagesPerMinute: svc.rateLimit } }
     c.header('Cache-Control', 'private, no-store')
     const st = assistantStatus(app, a)
-    return c.json(st.available ? { available: true, ...base, model: st.model } : { available: false, ...base, reason: st.reason })
+    // TES-770: what "Remember this?" may do here (before a chat reads untrusted input) and what the model can read.
+    const extra = { memory: { options: memoryOptions({ kind: 'project', projectId: a.projectId, principal: a.principal, access: a }, false) }, attachments: attachmentsInfo(st.available ? () => assistantGate(app, a).provider : null) }
+    return c.json(st.available ? { available: true, ...base, ...extra, model: st.model } : { available: false, ...base, ...extra, reason: st.reason })
   })
 
   // ---------------------------------------------------------------------------------------------- conversations
@@ -128,7 +191,7 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     const a = projectAccess(c)
     const { cv, own } = projectConversation(c, a)
     if (!own && !can(a, 'admin')) throw new SepareError(404, 'not_found', 'Conversation not found', { hint: 'GET …/ai/assistant/conversations lists yours (project admins: ?all=1; MCP list_ai_runs { kind: "conversation" })' }) // other people's conversations do not exist for members
-    return c.json(readConversation(c, a, cv, 'project'))
+    return c.json(readConversation(c, a, cv, 'project', a))
   })
   http.patch('/p/:pid/:ver/ai/assistant/conversations/:id', async (c) => {
     const a = projectAccess(c)
@@ -160,7 +223,7 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     if (b.continueAfter !== undefined && b.continueAfter !== null && typeof b.continueAfter !== 'string') throw new SepareError(400, 'bad_request', 'continueAfter must be a call id')
     const location = parseLocation(b.location) // TES-776: 400 invalid_location for a wrong shape, unknown keys or over a cap
     if (b.persona !== undefined && b.persona !== null && typeof b.persona !== 'string') throw new SepareError(400, 'bad_request', 'persona must be a persona id', { hint: 'GET …/ai/assistant/status lists the personas' })
-    return { conversationId: b.conversationId ?? null, message: typeof b.message === 'string' ? b.message : '', documentId: b.documentId ?? null, location, persona: b.persona || null,
+    return { conversationId: b.conversationId ?? null, message: typeof b.message === 'string' ? b.message : '', documentId: b.documentId ?? null, location, persona: b.persona || null, attachments: b.attachments ?? null,
       continueAfter: typeof b.continueAfter === 'string' ? b.continueAfter : null, requestId: c.get('requestId') ?? null }
   }
   /** A turn as SSE: the checks (access, AI gate, rate limit, conversation) run before the first event, so their errors are plain JSON. */
@@ -276,7 +339,8 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     if (p.kind === 'anonymous') throw unauthorized()
     const st = instanceStatus(app, p)
     c.header('Cache-Control', 'private, no-store')
-    return c.json({ ...st, ...personasOf(instancePersonas(app), p.kind === 'user' ? p.user.id : null, null), canPropose: false, canAudit: isSuperadmin(p), limits: { stepsPerTurn: MAX_STEPS, messageChars: MAX_MESSAGE_CHARS, messagesPerMinute: svc.rateLimit } })
+    return c.json({ ...st, ...personasOf(instancePersonas(app), p.kind === 'user' ? p.user.id : null, null), canPropose: false, canAudit: isSuperadmin(p), limits: { stepsPerTurn: MAX_STEPS, messageChars: MAX_MESSAGE_CHARS, messagesPerMinute: svc.rateLimit },
+      memory: { options: memoryOptions({ kind: 'instance', projectId: null, principal: p, access: null }, false) }, attachments: attachmentsInfo(st.available ? () => instanceGate(app, p).provider : null) })
   })
   http.get('/v1/ai/assistant/conversations', (c) => {
     const p = personAt(c)
@@ -316,4 +380,119 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
       return c.json(await svc.decideInstanceCall(p, b.conversationId, c.req.param('id')!, decision))
     })
   }
+
+  // ---------------------------------------------------------------------------------------------- attachments (TES-770)
+  /** The signed-in person behind a request (not an agent credential, a token or "see as"): attachments and memory are theirs. */
+  const personOnly = (p: Principal, what: string) => {
+    if (p.kind !== 'user' || p.agent || p.seeAs) throw new SepareError(403, 'human_required', `${what} is for a person signed in to the Studio; agents and tokens cannot`, { hint: 'Agents send text in their own messages over MCP' })
+    return p
+  }
+  const sendFile = async (c: Context<Env>, v: AttachmentView, path: string) => {
+    const inline = c.req.query('dl') === undefined && v.kind === 'image'
+    const ascii = v.name.replace(/[^\x20-\x7e]|["\\]/g, '_')
+    return new Response(Readable.toWeb(createReadStream(path)) as ReadableStream, { status: 200, headers: {
+      'content-type': v.mime, ...assetSecurityHeaders(v.mime), 'cache-control': 'private, no-store', 'referrer-policy': 'no-referrer',
+      'content-disposition': `${inline ? 'inline' : 'attachment'}; filename="${ascii}"`, 'content-length': String(statSync(path).size),
+    } })
+  }
+  const upload = async (c: Context<Env>, userId: string, projectId: string | null, provider: Parameters<typeof attachmentSupport>[0]) => {
+    const { bytes, filename } = await attachmentUpload(c, { max: MAX_ATTACHMENT_BYTES, tooLarge: attachmentTooLarge })
+    return c.json({ attachment: await assistantAttachments(app).upload({ userId, projectId, bytes, name: filename, provider }) }, 201)
+  }
+  http.post('/p/:pid/:ver/ai/assistant/:dataset/attachments', async (c) => {
+    const a = projectAccess(c)
+    ctxOf(c, a, c.req.param('dataset'))
+    const p = personOnly(a.principal, 'Attaching a file to the assistant')
+    return upload(c, p.user.id, a.projectId, assistantGate(app, a).provider)
+  })
+  http.get('/p/:pid/:ver/ai/assistant/:dataset/attachments/:id', async (c) => {
+    const a = projectAccess(c)
+    ctxOf(c, a, c.req.param('dataset'))
+    const p = personOnly(a.principal, 'An attachment of the assistant')
+    const f = await assistantAttachments(app).file(c.req.param('id')!, p.user.id, a.projectId)
+    return sendFile(c, f.row, f.path)
+  })
+  http.delete('/p/:pid/:ver/ai/assistant/:dataset/attachments/:id', async (c) => {
+    const a = projectAccess(c)
+    ctxOf(c, a, c.req.param('dataset'))
+    const p = personOnly(a.principal, 'An attachment of the assistant')
+    await assistantAttachments(app).remove(c.req.param('id')!, p.user.id, a.projectId)
+    return c.json({ ok: true })
+  })
+  http.post('/v1/ai/assistant/attachments', async (c) => {
+    const p = personOnly(personAt(c), 'Attaching a file to the assistant')
+    return upload(c, p.user.id, null, instanceGate(app, p).provider)
+  })
+  http.get('/v1/ai/assistant/attachments/:id', async (c) => {
+    const p = personOnly(personAt(c), 'An attachment of the assistant')
+    const f = await assistantAttachments(app).file(c.req.param('id')!, p.user.id, null)
+    return sendFile(c, f.row, f.path)
+  })
+  http.delete('/v1/ai/assistant/attachments/:id', async (c) => {
+    const p = personOnly(personAt(c), 'An attachment of the assistant')
+    await assistantAttachments(app).remove(c.req.param('id')!, p.user.id, null)
+    return c.json({ ok: true })
+  })
+
+  // ---------------------------------------------------------------------------------------------- "Remember this?" (TES-770)
+  /** The person's own conversation in this scope (404 otherwise). */
+  const myConversation = (b: Record<string, unknown>, userId: string, projectId: string | null) => {
+    const cv = typeof b.conversationId === 'string' ? svc.store.get(b.conversationId) : null
+    if (!cv || cv.userId !== userId || cv.projectId !== projectId) throw new SepareError(404, 'not_found', 'Conversation not found', { hint: 'Send the conversationId of your own conversation here' })
+    return cv
+  }
+  /** The card a click answers (messageId and stepId), updated on its step so the chat shows it after a reload. */
+  const updateCard = (cv: Conversation, b: Record<string, unknown>, patch: (m: MemoryCard) => MemoryCard) => {
+    if (typeof b.messageId !== 'string' || typeof b.stepId !== 'string') return null
+    const m = svc.store.message(b.messageId)
+    const step = m && m.conversationId === cv.id ? m.steps.find((x) => x.id === b.stepId && x.memory) : null
+    if (!m || !step?.memory) throw new SepareError(404, 'not_found', 'This card is not part of the conversation', { hint: 'Leave messageId and stepId out to save without a card' })
+    step.memory = patch(step.memory)
+    svc.store.updateMessage(m.id, { steps: m.steps })
+    return step.memory
+  }
+  const remember = async (c: Context<Env>, who: MemoryWho, userId: string) => {
+    const b = memoryBody(await h.body(c).catch(() => null))
+    const cv = myConversation(b, userId, who.projectId)
+    if (b.target === 'dismiss') return c.json({ card: updateCard(cv, b, (m) => ({ ...m, status: 'dismissed' })) })
+    const { title, body } = memoryText(b)
+    const run = svc.store.messages(cv.id).filter((m) => m.role === 'assistant' && m.runId).pop()
+    const saved = saveMemory(app, who, { conversationId: cv.id, runId: run?.runId ?? null, target: b.target, title, body, tainted: svc.runs.threadTainted(cv.id) })
+    const card = updateCard(cv, b, (m) => ({ ...m, status: 'saved', saved: { target: saved.target, instructionId: saved.instructionId, status: saved.status, at: saved.at } }))
+    return c.json({ saved, card }, 201)
+  }
+  const forget = async (c: Context<Env>, who: MemoryWho, userId: string) => {
+    const b = memoryBody(await h.body(c).catch(() => null))
+    const cv = myConversation(b, userId, who.projectId)
+    const r = undoMemory(app, who, { conversationId: cv.id, instructionId: c.req.param('id') })
+    const card = updateCard(cv, b, (m) => { const { saved: _s, ...rest } = m; return { ...rest, status: 'pending' } })
+    return c.json({ ...r, card })
+  }
+  http.post('/p/:pid/:ver/ai/assistant/:dataset/memory', async (c) => {
+    const a = projectAccess(c)
+    ctxOf(c, a, c.req.param('dataset'))
+    const p = personOnly(a.principal, 'Saving a memory from a chat')
+    return remember(c, { kind: 'project', projectId: a.projectId, principal: p, access: a }, p.user.id)
+  })
+  http.post('/p/:pid/:ver/ai/assistant/:dataset/memory/:id/undo', async (c) => {
+    const a = projectAccess(c)
+    ctxOf(c, a, c.req.param('dataset'))
+    const p = personOnly(a.principal, 'Undoing a memory from a chat')
+    return forget(c, { kind: 'project', projectId: a.projectId, principal: p, access: a }, p.user.id)
+  })
+  http.post('/v1/ai/assistant/memory', async (c) => {
+    const p = personOnly(personAt(c), 'Saving a memory from a chat')
+    return remember(c, { kind: 'instance', projectId: null, principal: p, access: null }, p.user.id)
+  })
+  http.post('/v1/ai/assistant/memory/:id/undo', async (c) => {
+    const p = personOnly(personAt(c), 'Undoing a memory from a chat')
+    return forget(c, { kind: 'instance', projectId: null, principal: p, access: null }, p.user.id)
+  })
+}
+
+/** TES-770: what the chat may attach here: images and PDFs when the model reads them, text files always; the limits. */
+function attachmentsInfo(provider: (() => Parameters<typeof attachmentSupport>[0]) | null) {
+  let can = { images: false, pdf: false }
+  try { if (provider) can = attachmentSupport(provider()) } catch { /* no model: nothing to attach */ }
+  return { ...can, text: !!provider, limits: { perMessage: ATTACHMENT_LIMITS.perMessage, imageBytes: ATTACHMENT_LIMITS.imageBytes, pdfBytes: ATTACHMENT_LIMITS.pdfBytes, textBytes: ATTACHMENT_LIMITS.textBytes } }
 }

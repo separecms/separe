@@ -28,6 +28,7 @@ import { BudgetMeter } from '@/components/ai/instructions/parts'
 import { cn } from '@/lib/utils'
 import { Section } from './Shell'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { SavedFromChat } from '@/components/ai/SavedFromChat'
 
 /** The surfaces a preference can be limited to (a person's own AI; not automation labels or custom agents' runs). */
 const PREF_SURFACES: Surface[] = ['assistant', 'action', 'translation', 'plugin', 'mcp']
@@ -118,6 +119,8 @@ function PreferenceRow({ i, rows, limit, onEdit }: { i: Instruction; rows: Instr
       <div className={cn('min-w-0 flex-1 space-y-1', (!i.enabled || expired) && 'opacity-70')}>
         <Label htmlFor={sw} className="text-sm font-medium [overflow-wrap:anywhere]">{i.title}</Label>
         <p className="line-clamp-2 text-sm whitespace-pre-line text-muted-foreground [overflow-wrap:anywhere]" data-testid="ai-pref-body">{i.body}</p>
+        {/* TES-770: saved with "Remember" in an assistant chat: a click opens that chat. */}
+        <SavedFromChat i={i} />
         <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-xs text-muted-foreground">
           <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal" data-testid="ai-pref-surfaces">
             {i.appliesTo.surfaces?.length ? i.appliesTo.surfaces.map((s) => SURFACE_LABEL[s] ?? s).join(', ') : 'Every AI you use'}

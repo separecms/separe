@@ -27,6 +27,8 @@ export interface LlmProvider {
   readonly model: string
   /** 0.22: can this provider take images? true, false, or null when unknown (an env provider, an unmarked model). */
   readonly canSeeImages?: boolean | null
+  /** TES-770: can its chat read a PDF file natively (Anthropic, OpenAI, OpenRouter)? */
+  readonly canReadPdf?: boolean
   /** TES-457: can this provider turn speech into text (an OpenAI-compatible /audio/transcriptions endpoint)? */
   readonly canTranscribe?: boolean
   /** TES-457: the model it transcribes with (whisper-1, …), which differs from `model` on a chat chain. */
@@ -130,8 +132,13 @@ export interface ChatToolCall { id: string; name: string; arguments: Record<stri
 interface CacheHint { cache?: boolean }
 /** The assistant's turn. `native` keeps the provider's own content blocks (Anthropic thinking blocks), replayed as is to the same provider. */
 export interface ChatAssistantMessage extends CacheHint { role: 'assistant'; content: string; toolCalls?: ChatToolCall[]; native?: { provider: string; model: string; blocks: unknown[] } }
+/**
+ * TES-770: a file the person attached to their message in the assistant (base64): an image the model looks at, or a
+ * PDF it reads natively. Text files go into the message as data instead (src/ai/assistant/attachments.ts).
+ */
+export interface ChatAttachment { kind: 'image' | 'pdf'; mediaType: string; data: string; name: string }
 export type ChatMessage =
-  | ({ role: 'user'; content: string } & CacheHint)
+  | ({ role: 'user'; content: string; attachments?: ChatAttachment[] } & CacheHint)
   | ChatAssistantMessage
   | ({ role: 'tool'; toolCallId: string; name: string; content: string; isError?: boolean } & CacheHint)
 /**
@@ -241,6 +248,8 @@ interface AnthropicOptions {
 export class AnthropicProvider implements LlmProvider {
   readonly name = 'anthropic'
   readonly model: string
+  /** TES-770: Claude models read PDFs (document blocks). */
+  readonly canReadPdf = true
   #o: AnthropicOptions
   constructor(o: AnthropicOptions) {
     this.#o = o
@@ -382,7 +391,11 @@ function toAnthropicMessages(messages: ChatMessage[], model: string, breakpoints
   }
   for (const m of messages) {
     let lastBlock: Record<string, unknown> | null = null
-    if (m.role === 'user') lastBlock = push('user', { type: 'text', text: m.content || ' ' })
+    if (m.role === 'user') {
+      // TES-770: attachments before the text, as Anthropic recommends (images, and PDFs as document blocks).
+      for (const a of m.attachments ?? []) push('user', a.kind === 'pdf' ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: a.data }, title: a.name } : { type: 'image', source: { type: 'base64', media_type: a.mediaType, data: a.data } })
+      lastBlock = push('user', { type: 'text', text: m.content || ' ' })
+    }
     else if (m.role === 'tool') lastBlock = push('user', { type: 'tool_result', tool_use_id: m.toolCallId, content: m.content, ...(m.isError ? { is_error: true } : {}) })
     else if (m.native?.provider === 'anthropic' && Array.isArray(m.native.blocks) && m.native.blocks.length) {
       // Thinking blocks are bound to the model that wrote them; another model gets the plain text and tool calls.
@@ -431,6 +444,8 @@ export class OpenAiCompatibleProvider implements LlmProvider {
 
   get canTranscribe(): boolean { return !!this.#o.transcriptionModel }
   get transcriptionModel(): string | null { return this.#o.transcriptionModel ?? null }
+  /** TES-770: OpenAI and OpenRouter take a PDF as a file part; other OpenAI-compatible servers are not known to. */
+  get canReadPdf(): boolean { return this.name === 'openai' || this.name === 'openrouter' }
 
   /**
    * TES-457: POST /audio/transcriptions (multipart). Whisper models and most OpenAI-compatible servers answer
@@ -549,8 +564,11 @@ export class OpenAiCompatibleProvider implements LlmProvider {
 export function openAiChatBody(req: ChatRequest, o: { model: string; name: string; maxTokensParam?: 'max_tokens' | 'max_completion_tokens' }): Record<string, unknown> {
   const messages: unknown[] = [{ role: 'system', content: systemString(req.system) }]
   for (const m of req.messages) {
-    if (m.role === 'user') messages.push({ role: 'user', content: m.content })
-    else if (m.role === 'tool') messages.push({ role: 'tool', tool_call_id: m.toolCallId, content: m.content })
+    if (m.role === 'user') {
+      // TES-770: images as image_url parts; a PDF as a file part (OpenAI and OpenRouter read it).
+      const parts = (m.attachments ?? []).map((a) => (a.kind === 'pdf' ? { type: 'file', file: { filename: a.name, file_data: `data:application/pdf;base64,${a.data}` } } : { type: 'image_url', image_url: { url: `data:${a.mediaType};base64,${a.data}` } }))
+      messages.push({ role: 'user', content: parts.length ? [{ type: 'text', text: m.content || ' ' }, ...parts] : m.content })
+    } else if (m.role === 'tool') messages.push({ role: 'tool', tool_call_id: m.toolCallId, content: m.content })
     else messages.push({ role: 'assistant', content: m.content || (m.toolCalls?.length ? null : ''),
       ...(m.toolCalls?.length ? { tool_calls: m.toolCalls.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.arguments) } })) } : {}) })
   }
@@ -562,6 +580,21 @@ export function openAiChatBody(req: ChatRequest, o: { model: string; name: strin
   if (req.tools?.length) body.tools = req.tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }))
   if (o.name === 'openai' && req.cacheKey) body.prompt_cache_key = req.cacheKey
   return body
+}
+
+/**
+ * TES-770: the model cannot read what was attached: images (422 llm_vision_unavailable, as for AI actions) or PDFs
+ * (422 llm_pdf_unavailable). The hint says where to pick a model that can.
+ */
+export function attachmentsUnreadable(kind: 'image' | 'pdf'): SepareError {
+  return kind === 'image'
+    ? new SepareError(422, 'llm_vision_unavailable', 'This model does not read images', { hint: 'Pick a model that does in AI settings (Server admin › AI: turn on "Accepts images" for it, or add one as a fallback), or describe the image in words' })
+    : new SepareError(422, 'llm_pdf_unavailable', 'This model does not read PDF files', { hint: 'Paste the text of the PDF instead, or pick an Anthropic, OpenAI or OpenRouter model that accepts images in AI settings (Server admin › AI)' })
+}
+
+/** TES-770: can this provider (a chain, a governed wrapper or a single model) read images and PDFs in a chat? */
+export function attachmentSupport(p: Pick<LlmProvider, 'canSeeImages' | 'canReadPdf'>): { images: boolean; pdf: boolean } {
+  return { images: p.canSeeImages !== false, pdf: p.canSeeImages !== false && p.canReadPdf === true }
 }
 
 // ------------------------------------------------------------------------------------------------ fallback chain (0.22)
@@ -606,6 +639,8 @@ export class ChainProvider implements LlmProvider {
   visionOrder(): ChainEntry[] {
     return [...this.entries.filter((e) => e.vision === true), ...this.entries.filter((e) => e.vision === null)]
   }
+  /** TES-770: some entry reads PDFs natively (and is not marked text-only). */
+  get canReadPdf(): boolean { return this.entries.some((e) => e.vision !== false && e.provider.canReadPdf === true) }
 
   async complete(req: LlmRequest): Promise<LlmResult> {
     const candidates = req.images?.length ? this.visionOrder() : this.entries
@@ -634,8 +669,18 @@ export class ChainProvider implements LlmProvider {
     throw new Error('unreachable')
   }
 
-  /** 0.37 (TES-373): chat with fallback before the first streamed token. */
-  chat(req: ChatRequest): AsyncIterable<ChatEvent> { return chainChat(this.entries, req) }
+  /**
+   * 0.37 (TES-373): chat with fallback before the first streamed token. TES-770: a conversation with an attachment goes
+   * only to the entries that can read it (images: as for complete; PDFs: entries that read them natively).
+   */
+  chat(req: ChatRequest): AsyncIterable<ChatEvent> {
+    const atts = req.messages.flatMap((m) => (m.role === 'user' ? m.attachments ?? [] : []))
+    if (!atts.length) return chainChat(this.entries, req)
+    let entries = atts.some((a) => a.kind === 'image') ? this.visionOrder() : this.entries
+    if (atts.some((a) => a.kind === 'pdf')) entries = entries.filter((e) => e.vision !== false && e.provider.canReadPdf === true)
+    if (!entries.length) throw attachmentsUnreadable(atts.some((a) => a.kind === 'pdf') ? 'pdf' : 'image')
+    return chainChat(entries, req)
+  }
 
   /** TES-457: entries that can transcribe, in order. */
   transcribeOrder(): ChainEntry[] { return this.entries.filter((e) => e.provider.canTranscribe === true && typeof e.provider.transcribe === 'function') }

@@ -229,11 +229,14 @@ export async function sendAttachment(c: Context<Env>, app: App, pid: string, row
   return new Response(Readable.toWeb(createReadStream(path)) as ReadableStream, { status: 200, headers: { ...headers(type), 'content-length': String(statSync(path).size) } })
 }
 
-/** The file of an attachment upload: a multipart "file" field, or the raw body with `?filename=`. Too large by its declared length: 413 before it is read. */
-export async function attachmentUpload(c: Context<Env>): Promise<{ bytes: Uint8Array; filename: string | undefined }> {
-  const max = ATTACHMENT_LIMITS.bytes
+/**
+ * The file of an attachment upload: a multipart "file" field, or the raw body with `?filename=`. Too large by its
+ * declared length: 413 before it is read. TES-770: the assistant's attachments pass their own limit and error.
+ */
+export async function attachmentUpload(c: Context<Env>, o: { max: number; tooLarge: (bytes: number, max: number) => Error } = { max: ATTACHMENT_LIMITS.bytes, tooLarge: attachmentTooLarge }): Promise<{ bytes: Uint8Array; filename: string | undefined }> {
+  const max = o.max
   const declared = Number(c.req.header('content-length') ?? 0)
-  if (declared > max + 1024 * 1024) throw attachmentTooLarge(declared, max)
+  if (declared > max + 1024 * 1024) throw o.tooLarge(declared, max)
   const filename = c.req.query('filename')
   if ((c.req.header('content-type') ?? '').startsWith('multipart/form-data')) {
     const file = (await c.req.formData()).get('file')

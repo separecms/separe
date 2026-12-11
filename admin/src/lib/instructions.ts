@@ -26,7 +26,9 @@ export interface Instruction {
   createdBy: string | null; updatedBy: string | null; createdAt: string; updatedAt: string
   /** TES-551 (M4): when it was last in a prompt or read; when it expires (and whether it has); who proposed it. */
   lastUsedAt?: string | null; expiresAt?: string | null; expired?: boolean; userId?: string | null
-  proposal?: { by: string | null; byLabel: string | null; via: 'assistant' | 'agent_run' | 'mcp'; agent?: string | null; runId?: string | null; reason?: string | null; at: string } | null
+  proposal?: { by: string | null; byLabel: string | null; via: 'assistant' | 'agent_run' | 'mcp'; agent?: string | null; runId?: string | null; reason?: string | null; at: string
+    /** TES-770: saved from an assistant chat: the conversation, its project (null outside projects) and the person. */
+    threadId?: string | null; projectId?: string | null; userId?: string | null } | null
   /** In lists: how the scope sees it, and the instruction that hides it. */
   state?: InstructionState; hiddenBy?: string
 }

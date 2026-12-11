@@ -17,6 +17,9 @@ For agents outside the Studio, read [Agent policies, AI actions and Tasks](ai-ag
 
 - [Open the assistant](#open-the-assistant)
 - [Where you are](#where-you-are)
+- [Suggested questions](#suggested-questions)
+- [Search your conversations](#search-your-conversations)
+- [Attach files](#attach-files)
 - [What it can do](#what-it-can-do)
 - [Outside projects](#outside-projects)
 - [Personas](#personas)
@@ -108,6 +111,53 @@ The chip above the message box shows it: the document when one is open (**Post �
 - Each message carries the place it was sent from. It replaces the place of earlier messages, so the assistant does not mix up an earlier page with the screen you are on now.
 - Without an open document, the assistant reads "No document is open".
 - The transcript shows where each question was asked ([Privacy, audit and retention](#privacy-audit-and-retention)).
+
+## Suggested questions
+
+An empty chat suggests three questions for the screen you are on: the document in the editor, the list of a type, Media, the schema, Releases, Server admin › Health, and so on. Click one to send it.
+
+The suggestions follow what you may do:
+
+- No edits for someone who only reads, no schema changes without `schema:write`.
+- Outside projects, server questions only for instance admins; organization questions only for organization admins.
+- A persona's own starters replace them ([Personas](#personas)).
+
+## Search your conversations
+
+Click the clock in the panel's header to list your conversations. The box at the top searches the titles and the messages of your own conversations here: this project, or outside projects.
+
+- Press `/` or `⌘F` (`Ctrl+F`) while the list is open to jump to the box. `Esc` clears it.
+- Nobody else's conversations are searched, also not for admins.
+- Agents and scripts search with `q`:
+
+  ```http
+  GET /p/:projectId/v1/ai/assistant/conversations?q=british
+  ```
+
+  For audit, a project admin's agent searches every conversation of the project with the MCP tool `list_ai_runs { kind: "conversation", q }`.
+
+## Attach files
+
+Attach a file to a message with the paperclip under the message box, by pasting it, or by dropping it on the box.
+
+- **Images** (PNG, JPEG, WebP, GIF) when the model accepts images.
+- **PDF files** when the model reads them (Anthropic, OpenAI and OpenRouter models).
+- **Text files** (plain text, Markdown, CSV, JSON) with every model.
+
+Each file shows as a chip with its size and its cost in tokens. Images and PDFs are read as input tokens too, so a large image costs as much as a long text.
+
+| Limit | Value |
+|---|---|
+| Files per message | 4 |
+| Image | 5 MB |
+| PDF | 10 MB |
+| Text file | 200 KB |
+| Uploads waiting to be sent | 10, kept 24 hours |
+
+- The kind of a file is read from its bytes, never from its name.
+- Your attachments are private: only you open them, from your message. Admins reading your conversation for audit see their names, not the files.
+- They are deleted with the conversation, with your AI data, and by the AI log retention.
+- An attachment is outside content: the model reads it as data, and the chat counts as one that read outside content ([Remember this?](#remember-this)).
 
 ## What it can do
 
@@ -455,13 +505,29 @@ The summary call is in the [AI log](ai/projects.md#the-ai-log) with `details.pur
 
 <a id="your-preferences"></a>The assistant follows your own preferences: "Answer in Slovak", "Short answers". Write them in **Account › AI** ([Your preferences](ai-instructions.md#your-preferences)). They apply only to you, after the admins' instructions.
 
-The assistant remembers nothing on its own. Past conversations are never searched or summarized into new ones. When you tell it something worth keeping, it offers to remember it:
+The assistant remembers nothing on its own. Past conversations are never summarized into new ones.
 
-1. It proposes an instruction with `propose_instruction`, and says so in its answer.
-2. A preference of yours waits in **Account › AI › Proposed for you**; a note for the project waits for a project admin in **Settings › AI › Instructions › Proposed**.
-3. Nothing applies until a person accepts it, with changes if needed.
+### Remember this?
 
-Proposals with personal data or links to unknown sites are refused. See [Proposed instructions](ai-instructions.md#proposed-instructions).
+When you tell the assistant something worth keeping, it offers a **Remember this?** card under its step. Nothing is saved until you click one of its buttons. You can also click the bookmark under any answer and write what to remember.
+
+The buttons are the ones your role allows here:
+
+- **Remember for me**: a preference of yours, in Account › AI. Everyone has it.
+- **Save for the project**: a project instruction for everyone. Project admins only.
+- **Suggest for the project**: a proposed project instruction that a project admin accepts or rejects in **Settings › AI › Instructions › Proposed**. Members who may write content.
+- **Save for the server**: an instance instruction, in the assistant outside projects. Instance admins only.
+
+Outside projects, everyone else saves for themselves only.
+
+A chat that read outside content (an attached file, a form submission, a web page) warns on its cards. In it, nobody saves for the project or the server directly: **Remember for me** and **Suggest for the project** stay. Text that someone else wrote cannot become everyone's instruction without a review.
+
+- Locked instructions stay locked: a save never replaces one ([Lock, replace and switch off](ai-instructions.md#lock-replace-and-switch-off)).
+- A saved card says **Saved for you** (or for the project) with **Undo**. Undo removes the instruction at once.
+- Account › AI and the instruction screens show **Saved from a chat on 11 Dec 2026**. You open that chat with a click; an admin opens it read-only on the AI calls page.
+- Agents and tokens never save from a chat: they propose with `propose_instruction`, and a person accepts ([Proposed instructions](ai-instructions.md#proposed-instructions)).
+
+Text with personal data or links to unknown sites is refused.
 
 ## Rate an answer
 
@@ -496,7 +562,9 @@ Scores of different datasets do not compare. With several sources, the ones that
 
 Answers cite what they used.
 
-- Citations are links in the text and a **Sources** row under the answer. Each opens the document in the Studio. A cited image or file opens on its page in **Media**.
+- Citations are links in the text with a number, and the same numbers in a **Sources** row under the answer. Each opens the document in the Studio and keeps the chat open (on a phone, the chat waits as its button). A cited image or file opens on its page in **Media**.
+- Outside projects, a cited docs page opens in **Help**.
+- A document you cannot open now (your access changed, or it was deleted) shows as **Unavailable**, without its title.
 - A page in a tree names where it sits (`Engineering › On-call`) in its tooltip and in `citations[].breadcrumb`.
 - Only documents a tool returned in that turn can be cited.
 
@@ -618,7 +686,12 @@ Add `location` to see the context of a message sent from a screen ([The person's
 
 Each message is a **run** of the assistant agent. Each model call and each tool call is a **step** of the run, saved before the next one starts.
 
-In the panel, the line above an answer sums up its run, for example **3 model calls · 2 tools · 4.2 s**. The steps are collapsed; open them to see each step with its status, its time and the size of its result, and the tool's arguments in short.
+In the panel, each tool step is one line: what it did (**Read documents**), what it worked on (**Welcome**), its status and its time.
+
+- Reads in a row fold into one line, for example **3 reads**. Click it to see them.
+- Click a step to see its input and output as formatted JSON, the longest ones cut with **Show more**. Secrets are masked.
+- The muted line under the answer sums up its run and its cost, for example **3 model calls · 2 tools · 4.2 s · 3.7k tokens · $0.0012**. Hover it for the model and the tokens in and out; click it for every model call and tool call of the run.
+- The audit page of a conversation shows the same step cards.
 
 - The `done` event of a turn carries its `runId`.
 - A run records its status, the number of steps and tool calls, tokens, cost and the `prefixVersion` of its prompt.
@@ -654,7 +727,7 @@ In the panel, the line above an answer sums up its run, for example **3 model ca
 - **Totals.** Each answer and each conversation shows its tokens and cost in the panel.
 - **Deleting a conversation** deletes its messages, its proposals, and its runs with their steps, at once. Deleting a person deletes theirs the same way, with their preferences, their ratings and the instructions they proposed that nobody decided. Their rows in the AI log stay for the totals, anonymized and without bodies ([What AI stores](ai.md#what-ai-stores)).
 - **Your AI data.** Account › AI › **Download my AI data** gives you your preferences, proposals, ratings and conversations as JSON, each question with the place it was asked.
-- **Retention.** A conversation without activity for `settings.ai.logRetentionDays` (default 90) is deleted with its messages and proposals. Runs older than that are deleted with their steps. A daily job does it, together with the AI log's retention, also when nobody uses the assistant.
+- **Retention.** A conversation without activity for `settings.ai.logRetentionDays` (default 90) is deleted with its messages, proposals and attachments. Runs older than that are deleted with their steps. A daily job does it, together with the AI log's retention, also when nobody uses the assistant.
 
 ## Limits
 
@@ -673,6 +746,8 @@ In the panel, the line above an answer sums up its run, for example **3 model ca
 | Calls waiting for your click per answer | 5 |
 | Arguments of a call waiting for your click | 20,000 characters (larger calls are not held) |
 | Card lifetime | 30 minutes |
+| "Remember this?" cards per answer | 3 |
+| Attachments | 4 per message ([Attach files](#attach-files)) |
 
 Over the message rate limit, the answer is `429 rate_limited` with `Retry-After`.
 
@@ -691,6 +766,8 @@ The definitions stay the same between the calls of a conversation until a toolse
 - An API token cannot run a held call (`403 human_required`), and the model has no tool that approves.
 - Types and fields with `options.aiAssist.exclude: true` are never written (`ai_excluded`).
 - Answers never load images. An image in an answer shows as its alt text and address, so text the assistant read cannot send data out through an image URL.
+- Nothing the model reads can save a memory: "Remember this?" stores only on your click, and a chat with outside content saves for everyone only as a suggestion ([Remember this?](#remember-this)).
+- Attachments are checked from their bytes, private to you, and read as data.
 
 ## For developers: the API
 

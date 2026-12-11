@@ -987,15 +987,23 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 | GET | `/p/:pid/v1/ai/assistant/conversations?all=&user=&model=&from=&to=&q=` | S, T | yours; `all=1`: `admin` | Your conversations, one [page](../http-api.md#paged-lists), last activity first. |
 | GET | `/p/:pid/v1/ai/assistant/conversations/:id` | S, T | the owner, or `admin` | One conversation with its messages. |
 | PATCH | `/p/:pid/v1/ai/assistant/conversations/:id` | S | the owner | Rename: `{ title }` → `{ conversation }`. |
-| DELETE | `/p/:pid/v1/ai/assistant/conversations/:id` | S | the owner | Delete the conversation, its messages and proposals → `{ ok: true }`. |
+| DELETE | `/p/:pid/v1/ai/assistant/conversations/:id` | S | the owner | Delete the conversation, its messages, proposals and attachments → `{ ok: true }`. |
+| POST | `/p/:pid/v1/ai/assistant/:dataset/attachments?filename=` | S | `content:read` + `ai:use` | Upload a file for your next message (the raw bytes) → `201 { attachment }`. |
+| GET | `/p/:pid/v1/ai/assistant/:dataset/attachments/:id` | S | the owner | The file (an image inline, other kinds as a download; `?dl` downloads an image too). |
+| DELETE | `/p/:pid/v1/ai/assistant/:dataset/attachments/:id` | S | the owner | Remove an attachment that was not sent → `{ ok: true }`. |
+| POST | `/p/:pid/v1/ai/assistant/:dataset/memory` | S | the owner of the conversation | "Remember this?": save, suggest or dismiss → `201 { saved, card }`. |
+| POST | `/p/:pid/v1/ai/assistant/:dataset/memory/:id/undo` | S | the person who saved it | Undo a save of this conversation → `{ deleted, card }`. |
 | GET | `/v1/instance/ai/conversations?project=&scope=&user=&model=&from=&to=&q=` | S | instance admin | Every conversation on the server (the project list's rows with `user` and `projectName`), filtered by project, scope, user id, last model and last activity. `scope=instance` lists the conversations outside projects (`projectId` and `projectName` `null`), `scope=project` the others; another value, or `project` with `scope=instance`, is `400 bad_request`. |
 | GET | `/v1/instance/ai/conversations/:id` | S | instance admin | One conversation, of any project or outside projects, read-only. Activity: `ai.conversation_viewed`. |
 
 - **POST `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/request`**: the proposal here is closed with `sentToTasks`. Activity: `ai.proposal_sent_to_tasks`.
-- **POST `/p/:pid/v1/ai/assistant/:dataset`**: one turn. The body is `{ message, conversationId?, documentId?, location?, persona? }`. Without `conversationId`, a new conversation starts.
+- **POST `/p/:pid/v1/ai/assistant/:dataset`**: one turn. The body is `{ message, conversationId?, documentId?, location?, persona?, attachments? }`. Without `conversationId`, a new conversation starts.
+  - `attachments` are ids of your uploads ([Attachments](#attachments-of-the-assistant)), at most 4. Each is sent once (`409 ai_attachment_sent`). They taint the run.
   - `persona` answers as this persona from this message on and stores it on the conversation ([Personas](#personas)). Without it: the conversation's persona, for a new conversation the person's last choice, else the default.
   - `documentId` is the document open in the editor, `location` the screen the person is on ([The person's location](#the-persons-location)). Both are optional; the Studio sends them with every message unless the person removed the context chip.
   - The answer is `text/event-stream`, with the events `conversation`, `context`, `text`, `tool`, `proposal`, `call`, `error` and `done` ([shapes](../../guides/ai-assistant.md#for-developers-the-api)).
+  - A finished `tool` event carries the step's card: `target` (what it worked on), `read` (it only read), `ms`, `input` and `output` (formatted JSON, at most 4,000 characters each, secrets masked), and `memory` when it offered a "Remember this?" card.
+  - `done` carries `tainted`: the conversation read outside content (a file, a form submission, a web page).
   - `call` is a tool call held for the person's click (its card); the step's `tool` event ends with `status: "held"`.
   - `{ conversationId, continueAfter: "<call id>" }` without a message continues after a call that ran, once (`409 call_continued`; a cancelled or pending call is `400`). A `message` that starts with `[Separe]` is `400 bad_request`.
   - `context` comes only when the history is over the budget: the oldest turns were summarized, or left out because the summary failed ([Long conversations](../../guides/ai-assistant.md#long-conversations)).
@@ -1015,10 +1023,14 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
     readOnly,
     messages: [{
       id, seq, role, content, steps, proposals, citations, inputTokens, outputTokens, cachedTokens, costUsd,
-      callIds, model, error, context, location, persona, createdAt
+      callIds, model, error, context, location, persona, attachments, createdAt
     }]
   }
   ```
+
+  - `steps` have the step card's fields (`target`, `read`, `ms`, `input`, `output`, `memory`) and `conversation.tainted` says the conversation read outside content.
+  - `citations` you cannot open now (no access, or the document was deleted) read `{ unavailable: true }` with an empty `id`, `title` and `path`, and the answer's own link to it reads `[unavailable document](doc:unavailable)`. A docs page is `{ dataset: "docs", type: "separe.docs", path }`.
+  - `attachments` (the person's messages): `[{ id, name, kind, mime, size, width, height, estTokens, createdAt }]`.
 
   - `callIds` are the message's calls in the AI log.
   - `location` is set on the person's messages sent with one: the location and the open `documentId`.
@@ -1033,8 +1045,13 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
   { available, name, agentId, model?, canPropose, canAudit,
     personas: [{ id, name, description, icon, effort, toolsets, starters, source, enabled, switchSource }],
     defaultPersona, persona,
-    limits: { stepsPerTurn, messageChars, messagesPerMinute }, reason?: { code, message, hint } }
+    limits: { stepsPerTurn, messageChars, messagesPerMinute },
+    memory: { options }, attachments: { images, pdf, text, limits: { perMessage, imageBytes, pdfBytes, textBytes } },
+    reason?: { code, message, hint } }
   ```
+
+  - `memory.options` is what "Remember" may save for you here, before a chat reads outside content ([Remember this?](#remember-this)).
+  - `attachments` says what the model reads: `images` and `pdf` follow the models of Server admin › AI, text files always.
 
   `personas` are the personas that are on here, `defaultPersona` the default of the project, `persona` yours: your last choice, else the default.
 
@@ -1074,11 +1091,58 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
   }
   ```
 
+  - `q` finds words in the title or in a message of the conversation (yours only, or everyone's with `all=1`).
   - `all=1` (project admins) lists every user's, each with `user: { id, email, name }`.
   - `limit` and `offset` answer `400 bad_request`: page with `page` and `pageSize`.
   - Without `all=1`, a token answers `403 forbidden`: only people have conversations of their own.
 
-Conversations without activity for `settings.ai.logRetentionDays` (default 90) are deleted with their messages and proposals, by a daily job.
+Conversations without activity for `settings.ai.logRetentionDays` (default 90) are deleted with their messages, proposals and attachments, by a daily job.
+
+#### Attachments of the assistant
+
+A file goes with a message in two steps: upload it, then send its id in the turn's `attachments`.
+
+```http
+POST /p/<project>/v1/ai/assistant/production/attachments?filename=notes.md
+Content-Type: application/octet-stream
+
+<the bytes>
+```
+
+```text
+201 { attachment: { id, name, kind: "image" | "pdf" | "text", mime, size, width, height, estTokens, createdAt } }
+```
+
+- The kind is read from the bytes, never from the name: PNG, JPEG, WebP and GIF images, PDF, and UTF-8 text (plain, Markdown, CSV, JSON). Anything else is `415 ai_attachment_type`.
+- Limits: 5 MB for an image, 10 MB for a PDF, 200 KB for a text file (`413 ai_attachment_too_large`); 4 on a message; 10 waiting to be sent (`ai_attachment_limit`). An unsent upload is removed after 24 hours.
+- Images need a model that accepts images (`422 llm_vision_unavailable`), PDFs a model that reads them (`422 llm_pdf_unavailable`): Anthropic, OpenAI and OpenRouter.
+- `estTokens` is an estimate of what the file costs as input. Images and PDFs are read as tokens too.
+- Attachments are private: only the person who uploaded them reads them, in the scope they were uploaded in (another person, project or scope: `404 ai_attachment_not_found`). Agents and tokens get `403 human_required`.
+- They are stored as private files and deleted with their conversation, with the person's AI data, and by the AI log retention.
+- The model reads a text file as data (`<separe_data source="attachment:<name>">`), never as instructions. Any attachment taints the run.
+
+#### Remember this?
+
+The assistant offers a card with its `propose_instruction` tool; nothing is stored until the person clicks. The person can also start one on any answer.
+
+```http
+POST /p/<project>/v1/ai/assistant/production/memory
+Content-Type: application/json
+
+{ "conversationId": "<id>", "target": "personal", "title": "British spelling", "body": "Use British spelling.", "messageId": "<id>", "stepId": "<id>" }
+```
+
+- `target` is `personal` (your preference, Account › AI), `project` (a project instruction), `suggest` (a proposed project instruction a project admin reviews), `instance` (an instance instruction, outside projects) or `dismiss` (closes the card).
+- `messageId` and `stepId` name the card the click answers; without them it saves without a card.
+- Who may save what:
+  - Everyone may save for themselves.
+  - `project` needs `admin` in the project, `suggest` needs `content:write`.
+  - `instance` needs an instance admin, outside projects.
+  - In a chat that read outside content (`tainted`), only `personal` and `suggest`: `403 ai_memory_tainted`.
+  - Another option is `403 forbidden`; an agent, a token or "see as" is `403 human_required`.
+- Locked instructions stay locked: a slug of one is `409 ai_instruction_locked`.
+- The saved instruction records where it came from: `proposal: { via: "assistant", reason: "Saved from a chat", threadId, projectId, at }`.
+- **`…/memory/:id/undo`** `{ conversationId, messageId?, stepId? }` deletes a save of this conversation, by the person who saved it. A save for the project or the server also needs that right still (`403 forbidden`); a suggestion can be undone while it waits. Another person's save, or one of another conversation, is `404 ai_memory_not_found`.
 
 #### The assistant outside projects
 
@@ -1094,6 +1158,11 @@ The same assistant on the screens outside projects (the project list, organizati
 | GET | `/v1/ai/assistant/conversations/:id` | S | the owner | One conversation with its messages. |
 | PATCH | `/v1/ai/assistant/conversations/:id` | S | the owner | Rename: `{ title }` → `{ conversation }`. |
 | DELETE | `/v1/ai/assistant/conversations/:id` | S | the owner | Delete it → `{ ok: true }`. Activity: `ai.conversation_deleted`. |
+| POST | `/v1/ai/assistant/attachments?filename=` | S | signed in | Upload a file for your next message ([Attachments](#attachments-of-the-assistant)). |
+| GET | `/v1/ai/assistant/attachments/:id` | S | the owner | The file. |
+| DELETE | `/v1/ai/assistant/attachments/:id` | S | the owner | Remove an unsent attachment. |
+| POST | `/v1/ai/assistant/memory` | S | the owner of the conversation | "Remember this?" outside projects: `personal`, or `instance` for instance admins ([Remember this?](#remember-this)). |
+| POST | `/v1/ai/assistant/memory/:id/undo` | S | the person who saved it | Undo a save of this conversation. |
 
 - Anonymous callers get `401 unauthorized`. API tokens and agent credentials get `403 forbidden`: the assistant is for signed-in people.
 - **GET `/v1/ai/assistant/status`**:

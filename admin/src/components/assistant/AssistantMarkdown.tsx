@@ -1,27 +1,40 @@
 // 0.37 (A1, TES-373): the assistant's answers as Markdown (GFM). Links with the target doc:<dataset>/<id> are citations:
 // they open the document in the Studio; other links open in a new tab. Raw HTML is never rendered, and images are
 // shown as text, never loaded.
+// TES-770: each citation carries its number (the one in the Sources row) as a small chip after the link; docs:<path>
+// links (outside projects) open the page in Help. A citation the person cannot open now shows as unavailable, and the
+// server already replaced its link text. On a phone, opening one minimizes the chat (it stays, with the conversation).
 import { memo } from 'react'
 import { Link } from 'react-router'
 import Markdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { FileText } from 'lucide-react'
-import { citationPath, type Citation } from '@/lib/assistant'
+import { BookOpen, FileText } from 'lucide-react'
+import { assistantStore, citationPath, DOCS_DATASET, type Citation } from '@/lib/assistant'
 import { Code } from '@/components/app/common'
 
-const urlTransform = (url: string) => (url.startsWith('doc:') ? url : defaultUrlTransform(url))
+const urlTransform = (url: string) => (url.startsWith('doc:') || url.startsWith('docs:') ? url : defaultUrlTransform(url))
+
+/** On a phone the chat covers the screen: opening a source minimizes it (the conversation stays). */
+export const keepChat = () => { if (window.matchMedia('(max-width: 639px)').matches) assistantStore.set((s) => ({ ...s, minimized: true })) }
+
+/** The number chip of a citation (its place in the Sources row). */
+export const CiteNumber = ({ n }: { n: number }) => <sup className="ml-0.5 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-sm bg-brand/10 px-0.5 align-super text-[9px] leading-none font-semibold text-brand tabular-nums no-underline" data-testid="assistant-cite-number">{n}</sup>
 
 function components(pid: string, ds: string, citations: Citation[]): Components {
   return {
     a: ({ href, children }) => {
-      if (href?.startsWith('doc:')) {
-        const ref = decodeURIComponent(href.slice(4))
-        const [dataset, id] = ref.includes('/') ? ref.split('/', 2) : [ds, ref]
-        const c = citations.find((x) => x.id === id && x.dataset === dataset)
+      if (href === 'doc:unavailable') return <span className="text-muted-foreground italic" title="You cannot open this document now" data-testid="assistant-cite-unavailable">{children}</span>
+      if (href?.startsWith('doc:') || href?.startsWith('docs:')) {
+        const docs = href.startsWith('docs:')
+        const ref = decodeURIComponent(href.slice(docs ? 5 : 4))
+        const [dataset, id] = docs ? [DOCS_DATASET, ref] : ref.includes('/') ? ref.split('/', 2) : [ds, ref]
+        const i = citations.findIndex((x) => !x.unavailable && (docs ? x.dataset === DOCS_DATASET && x.path === id.split('#')[0] : x.id === id && x.dataset === dataset))
+        const c = citations[i]
         if (!c) return <span className="underline decoration-dotted underline-offset-2">{children}</span>
         // 0.37 (K1): a page in a tree names its place (Handbook › Engineering) in the tooltip and for screen readers.
         const where = c.breadcrumb?.length ? `${c.breadcrumb.join(' › ')} › ${c.title}` : undefined
-        return <Link to={citationPath(c)} title={where} aria-description={where ? `In ${c.breadcrumb!.join(' › ')}` : undefined} className="inline-flex items-baseline gap-0.5 font-medium text-brand underline-offset-2 hover:underline"><FileText className="size-3 self-center" aria-hidden />{children}</Link>
+        const Icon = docs ? BookOpen : FileText
+        return <Link to={citationPath(c)} onClick={keepChat} title={where} aria-description={where ? `In ${c.breadcrumb!.join(' › ')}` : `Source ${i + 1}`} className="inline-flex items-baseline gap-0.5 font-medium text-brand underline-offset-2 hover:underline" data-testid="assistant-cite-link"><Icon className="size-3 self-center" aria-hidden />{children}<CiteNumber n={i + 1} /></Link>
       }
       return <a href={href} target="_blank" rel="noreferrer noopener" className="text-brand underline underline-offset-2">{children}</a>
     },

@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils'
 import { ACTIVATION_ICON, ActivationBadge, BudgetMeter, LEVEL_ICON, LevelBadge, StateBadge } from './parts'
 import { InstructionSheet, type ProjectInfo, type SheetTarget } from './InstructionSheet'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { SavedFromChat } from '@/components/ai/SavedFromChat'
 
 type Filter = 'all' | 'inherited' | 'project' | 'dataset' | 'agent' | 'proposed' | 'unused'
 /** TES-551 (M4): an instruction nobody used for this many days counts as unused. */
@@ -248,6 +249,8 @@ function Row({ i, inherited, by, dropped, dataset, agentName, onOpen }: { i: Ins
             <span className="font-mono text-[11px] text-muted-foreground">{i.slug}</span>
           </span>
           {summary && <span className="line-clamp-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">{summary}</span>}
+          {/* TES-770: saved from an assistant chat (the sheet links to it). */}
+          <SavedFromChat i={i} plain className="flex" />
           {why && <span className="block text-xs text-foreground/80 [overflow-wrap:anywhere]" data-testid="instruction-why">{why}</span>}
           <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
             <ActivationBadge i={i} />

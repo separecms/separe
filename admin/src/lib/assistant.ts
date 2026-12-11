@@ -7,6 +7,7 @@ import { sseFrames } from './sse'
 import { create } from '@/components/app/store'
 import type { AssistantLocation } from './assistant-location'
 import { useOptionalProject } from './project'
+import { helpHref } from './docs'
 
 export interface AssistantStatus {
   available: boolean
@@ -23,13 +24,32 @@ export interface AssistantStatus {
   personas?: PersonaOption[]
   defaultPersona?: string
   persona?: string
+  /** TES-770: what "Remember" may save here (before a chat reads untrusted input). */
+  memory?: { options: MemoryTarget[] }
+  /** TES-770: what the model reads besides text: images, PDFs and text files, with the limits. */
+  attachments?: { images: boolean; pdf: boolean; text: boolean; limits: { perMessage: number; imageBytes: number; pdfBytes: number; textBytes: number } }
 }
+/** TES-770: personal: your own preference; project / instance: an instruction for everyone here; suggest: a proposed project instruction for review. */
+export type MemoryTarget = 'personal' | 'project' | 'suggest' | 'instance'
+/** TES-770: a "Remember this?" card (server: src/ai/assistant/store.ts MemoryCard). */
+export interface MemoryCard {
+  title: string; body: string; reason?: string; level: 'user' | 'project' | 'instance'; tainted: boolean; options: MemoryTarget[]
+  status: 'pending' | 'saved' | 'dismissed'
+  saved?: { target: MemoryTarget; instructionId: string; status: 'active' | 'pending'; at: string }
+  warnings?: string[]
+}
+/** TES-770: a file attached to a message (server: src/ai/assistant/attachments.ts). */
+export interface Attachment { id: string; name: string; kind: 'image' | 'pdf' | 'text'; mime: string; size: number; width: number | null; height: number | null; estTokens: number; createdAt: string }
 /** TES-777: a persona the person picks in the chat (how the assistant answers; never what it may do). */
 export interface PersonaOption { id: string; name: string; description: string; icon: string | null; effort: 'low' | 'medium' | 'high' | null; starters: string[]; source: string }
 export interface Totals { inputTokens: number; outputTokens: number; cachedTokens: number; costUsd: number }
 /** One tool call of an answer. 2026-11-24: `title` is the tool's; a call that changes something waits for your click
  *  (status "held", `held` is its card); a load_tools step records the toolsets loaded after it. */
-export interface Step { id: string; tool: string; title?: string; args: string; status: 'running' | 'ok' | 'error' | 'held'; summary?: string; held?: HeldCall; toolsets?: string[] }
+export interface Step { id: string; tool: string; title?: string; args: string; status: 'running' | 'ok' | 'error' | 'held'; summary?: string; held?: HeldCall; toolsets?: string[]
+  /** TES-770: the card: what it worked on, whether it only read, its time, its input and output (JSON, capped). */
+  target?: string; read?: boolean; ms?: number; input?: string; output?: string
+  /** TES-770: a "Remember this?" card the assistant offered. */
+  memory?: MemoryCard }
 /** 2026-11-24: a tool call held until the person clicks Run or Cancel (server: src/ai/assistant/store.ts HeldCall). */
 export interface HeldCall {
   approvalId: string; tool: string; title: string; reason: string
@@ -81,11 +101,16 @@ export interface SchemaCard {
 }
 /** 0.43 (TES-378): the turn summarized (or dropped) the oldest turns of a long conversation. */
 export interface ContextNote { kind: 'summarized' | 'dropped' | 'cleared'; turns: number; throughSeq?: number; error?: string; /** TES-551 (M3): tool results cleared */ cleared?: number }
-export interface Citation { id: string; dataset: string; type: string; title: string; path: string; /** 0.37 (K1): ancestor titles, root first */ breadcrumb?: string[] }
+export interface Citation { id: string; dataset: string; type: string; title: string; path: string; /** 0.37 (K1): ancestor titles, root first */ breadcrumb?: string[]
+  /** TES-770: you cannot open it now (no access, or deleted): no title or id. */
+  unavailable?: true }
+/** TES-770: a Separe docs page the assistant read (dataset "docs", path its file). */
+export const DOCS_DATASET = 'docs'
 /** Where a citation opens. Images and files open on their Media page; conversations stored before 2026-11-24 kept a
- *  content path for them, which the desk cannot show. */
+ *  content path for them, which the desk cannot show. TES-770: a docs page opens in Help. */
 export const citationPath = (c: Citation) =>
-  c.type === 'separe.imageAsset' || c.type === 'separe.fileAsset' ? c.path.replace(/\/content\/separe\.(?:image|file)Asset\//, '/media/') : c.path
+  c.dataset === DOCS_DATASET ? helpHref(c.path)
+    : c.type === 'separe.imageAsset' || c.type === 'separe.fileAsset' ? c.path.replace(/\/content\/separe\.(?:image|file)Asset\//, '/media/') : c.path
 export interface Conversation extends Totals {
   /** TES-781: null (scope "instance") for a conversation outside every project. */
   id: string; projectId: string | null; scope?: 'project' | 'instance'; dataset: string; title: string; documentId: string | null; messageCount: number; model: string | null
@@ -94,6 +119,8 @@ export interface Conversation extends Totals {
   summary?: { throughSeq: number; at: string; text?: string } | null
   /** TES-777: the persona the person picked for it (null: it follows the default). */
   persona?: string | null
+  /** TES-770: an earlier turn read untrusted input ("Remember" then saves for you only, or suggests). */
+  tainted?: boolean
 }
 export interface Message extends Totals {
   id: string; seq: number; role: 'user' | 'assistant'; content: string; steps: Step[]; proposals: Proposal[]; citations: Citation[]
@@ -104,17 +131,19 @@ export interface Message extends Totals {
   runSummary?: RunSummary | null
   /** TES-777: the persona the person's message was sent with. */
   persona?: string | null
+  /** TES-770: the files sent with the person's message. */
+  attachments?: Attachment[]
 }
 /** TES-551 (W-G2): a run in one line (counts only), with the done event and each stored answer. */
 export interface RunSummary { status: string; modelCalls: number; toolCalls: number; failed: number; ms: number | null }
 export type AssistantEvent =
   | { type: 'conversation'; id: string; title: string; created: boolean; /** TES-777 */ persona?: { id: string; name: string } }
   | { type: 'text'; text: string }
-  | { type: 'tool'; id: string; name: string; title?: string; args: string; status: Step['status']; summary?: string }
+  | ({ type: 'tool'; id: string; name: string; title?: string; args: string; status: Step['status']; summary?: string } & Pick<Step, 'target' | 'read' | 'ms' | 'input' | 'output' | 'memory'>)
   | { type: 'call'; stepId: string; call: HeldCall }
   | { type: 'proposal'; proposal: Proposal }
   | { type: 'context'; context: ContextNote }
-  | { type: 'done'; messageId: string; runId?: string; runSummary?: RunSummary | null; usage: Totals; conversation: Totals & { messageCount: number }; citations: Citation[]; model: string | null; steps: number }
+  | { type: 'done'; messageId: string; runId?: string; runSummary?: RunSummary | null; usage: Totals; conversation: Totals & { messageCount: number }; citations: Citation[]; model: string | null; steps: number; /** TES-770 */ tainted?: boolean }
   | { type: 'error'; code: string; message: string; hint?: string }
 
 /** The document the editor has open: the panel shows it as a context chip and reloads it after an applied proposal. */
@@ -182,7 +211,8 @@ export function useAssistantStatus(scope: AssistantScope, enabled = true) {
 }
 
 export const assistantApi = (scope: AssistantScope) => ({
-  conversations: () => api<{ conversations: Conversation[]; total: number }>(`${base(scope)}/conversations`, { query: { pageSize: 100 } }),
+  /** TES-770: q searches the titles and the messages of your conversations here. */
+  conversations: (q = '') => api<{ conversations: Conversation[]; total: number }>(`${base(scope)}/conversations`, { query: { pageSize: 100, ...(q.trim() ? { q: q.trim() } : {}) } }),
   conversation: (id: string) => api<{ conversation: Conversation; readOnly: boolean; messages: Message[] }>(`${base(scope)}/conversations/${encodeURIComponent(id)}`),
   rename: (id: string, title: string) => api(`${base(scope)}/conversations/${encodeURIComponent(id)}`, { method: 'PATCH', body: { title } }),
   remove: (id: string) => api(`${base(scope)}/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' }),
@@ -194,10 +224,29 @@ export const assistantApi = (scope: AssistantScope) => ({
     api<{ ok: boolean; status: 'ran' | 'failed' | 'cancelled'; call: HeldCall; error?: { code: string; message: string; hint?: string }; /** shown once, never stored */ secrets?: { path: string; value: string }[] }>(`${turnPath(scope)}/calls/${encodeURIComponent(callId)}/${decision}`, { body: { conversationId } }),
   decide: (ds: string, conversationId: string, proposalId: string, decision: 'apply' | 'discard', o: { force?: boolean } = {}) =>
     api<{ ok: boolean; status: Proposal['status']; documentId?: string; type?: string; kind?: 'schema'; types?: string[]; schemaVersion?: number }>(`${base(scope)}/${encodeURIComponent(ds)}/proposals/${encodeURIComponent(proposalId)}/${decision}`, { body: { conversationId, ...(o.force ? { force: true } : {}) } }),
+  /** TES-770: save what to remember (your click), dismiss a card, or undo a save of this conversation. */
+  remember: (b: { conversationId: string; target: MemoryTarget | 'dismiss'; title?: string; body?: string; messageId?: string; stepId?: string }) =>
+    api<{ saved?: { target: MemoryTarget; instructionId: string; status: 'active' | 'pending'; level: string; title: string; at: string }; card: MemoryCard | null }>(`${turnPath(scope)}/memory`, { body: b }),
+  forget: (instructionId: string, b: { conversationId: string; messageId?: string; stepId?: string }) =>
+    api<{ deleted: boolean; card: MemoryCard | null }>(`${turnPath(scope)}/memory/${encodeURIComponent(instructionId)}/undo`, { body: b }),
+  /** TES-770: an attachment for the next message (the raw file; the server checks its kind from the bytes). */
+  upload: (file: File, signal?: AbortSignal) => uploadAttachment(`${turnPath(scope)}/attachments`, file, signal),
+  removeAttachment: (id: string) => api(`${turnPath(scope)}/attachments/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  attachmentUrl: (id: string) => `${turnPath(scope)}/attachments/${encodeURIComponent(id)}`,
 })
 
+async function uploadAttachment(path: string, file: File, signal?: AbortSignal): Promise<Attachment> {
+  const url = `${path}?filename=${encodeURIComponent(file.name || 'pasted')}`
+  const res = await fetch(url, { method: 'POST', credentials: 'same-origin', signal, body: file,
+    headers: { ...studioHeaders(url, 'studio.assistant.attach'), 'content-type': 'application/octet-stream', ...(getCsrf() ? { 'x-csrf-token': getCsrf() } : {}) } })
+  let data: any = null
+  try { data = await res.json() } catch { /* not JSON */ }
+  if (!res.ok) throw new ApiError(res.status, data?.error ?? { message: res.statusText })
+  return data.attachment as Attachment
+}
+
 /** Sends one message and calls `onEvent` for each streamed event. Resolves when the stream ends. */
-export async function streamTurn(scope: AssistantScope, body: { message: string; conversationId?: string | null; documentId?: string | null; /** TES-776: where the person is */ location?: AssistantLocation; /** 2026-11-24: continue after this decided call */ continueAfter?: string; /** TES-777: answer as this persona from this message on */ persona?: string }, onEvent: (e: AssistantEvent) => void, signal?: AbortSignal): Promise<void> {
+export async function streamTurn(scope: AssistantScope, body: { message: string; conversationId?: string | null; documentId?: string | null; /** TES-776: where the person is */ location?: AssistantLocation; /** 2026-11-24: continue after this decided call */ continueAfter?: string; /** TES-777: answer as this persona from this message on */ persona?: string; /** TES-770: uploaded attachment ids */ attachments?: string[] }, onEvent: (e: AssistantEvent) => void, signal?: AbortSignal): Promise<void> {
   const path = turnPath(scope)
   let res: Response
   try {

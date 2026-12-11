@@ -33,6 +33,7 @@ registerToolProvider((tc: ToolContext): Tool[] => {
       annotations: { title: 'Propose an instruction', ...ANN.write },
       description: 'Ask to remember something, as an instruction a person reviews: nothing applies until they accept it (memory in Separe is only what a person accepted). ' +
         'level user: a preference of the person you work for ("Answer in Slovak", "Short answers"); they accept it in Account › AI. level project (default), dataset or agent: a convention of this project you learned ("Product names are in bold"); needs content:write, and a project admin accepts it in Settings › AI › Instructions › Proposed. ' +
+        'In the Studio assistant it stores nothing: the person sees a "Remember this?" card and saves it with a click; offer one when they state a lasting preference or convention. ' +
         'Propose only what the person said or confirmed, one rule per proposal, without personal data (email addresses, phone numbers are refused) and without links to outside sites (refused). reason: one sentence for the reviewer. A proposal expires after 30 days.',
       inputSchema: obj({
         level: { type: 'string', enum: ['user', 'project', 'dataset', 'agent'], description: 'user: for the person you act for; project (default), dataset, agent: for the project' },
@@ -47,8 +48,15 @@ registerToolProvider((tc: ToolContext): Tool[] => {
       sensitiveArgs: ['body'],
       run: async (a, ctx, env) => {
         if (!env) return callApi(tc.app, tc.access.principal, { method: 'POST', path: `${P}/instructions/propose`, body: a })
-        // The assistant and custom agents: their run and agent go with the proposal.
         const { dryRun: dry, ...rest } = a
+        // TES-770: in the Studio assistant nothing is stored: the person sees a "Remember this?" card and saves it with a
+        // click (as their own preference, or as a project instruction when their role and the chat allow it).
+        if (env.suggestMemory && dry !== true && env.dryRun !== true) {
+          const card = env.suggestMemory({ title: String(rest.title ?? ''), body: String(rest.body ?? ''), reason: typeof rest.reason === 'string' ? rest.reason : undefined, level: rest.level === 'user' ? 'user' : 'project' })
+          return new ToolOutput({ offered: true, saved: false, options: card.options, tainted: card.tainted },
+            `Offered the person a "Remember this?" card for "${card.title}". Nothing is saved until they click it: do not say it is remembered. Mention the card in one short sentence.`)
+        }
+        // The assistant and custom agents: their run and agent go with the proposal.
         // A dry run of the agent (an eval case) only checks the proposal: it stores nothing (security review).
         const r = proposeInstruction(tc.app, ctx.access, rest, { surface: env.surface, runId: env.runId, agent: env.surface === 'agent_run' ? env.agent : null }, { dryRun: dry === true || env.dryRun === true })
         const i = r.instruction

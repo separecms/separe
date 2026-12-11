@@ -7,7 +7,7 @@
 import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router'
-import { Bot, CircleAlert, CircleCheck, CircleDashed, Eye, FileText, MapPin, MessagesSquare, ScrollText, SearchX, User, Wrench } from 'lucide-react'
+import { Bot, Eye, FileText, MapPin, MessagesSquare, ScrollText, SearchX, User } from 'lucide-react'
 import { aiKeys, conversationsApi, fmtTokens, fmtUsd, isMissingRoute, type AiScope, type ConversationDetail, type ConversationMessage } from '@/lib/ai-governance'
 import { fmtDateTime, fmtFull, displayTz } from '@/lib/analytics-filters'
 import { ApiError } from '@/lib/api'
@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils'
 import type { AiPaths } from './AiCallPage'
 import { who } from './AiConversations'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { StepCards } from './StepCards'
 
 export function AiConversationPage({ scope, id, paths }: { scope: AiScope; id: string; paths: AiPaths }) {
   const { search } = useLocation()
@@ -102,8 +103,6 @@ function Body({ d, back, scope, paths }: { d: ConversationDetail; back: ReactNod
   )
 }
 
-const STEP_ICON = { ok: CircleCheck, error: CircleAlert, running: CircleDashed, held: CircleDashed }
-
 function MessageItem({ m }: { m: ConversationMessage }) {
   const user = m.role === 'user'
   return (
@@ -112,19 +111,8 @@ function MessageItem({ m }: { m: ConversationMessage }) {
       <div className={cn('min-w-0 max-w-[85%] space-y-2', user && 'items-end')}>
         <div className="flex items-center gap-2 text-xs text-muted-foreground"><span className="font-medium text-foreground">{user ? 'Person' : 'Assistant'}</span><span title={fmtFull(m.createdAt)}>{fmtDateTime(m.createdAt, false)}</span></div>
         {m.steps.length > 0 && (
-          <ul className="space-y-1" aria-label="Tool steps">
-            {m.steps.map((s) => {
-              const Icon = STEP_ICON[s.status] ?? CircleDashed
-              return (
-                <li key={s.id} className="flex min-w-0 items-start gap-1.5 rounded-md border bg-muted/30 px-2 py-1 text-xs" data-testid="ai-transcript-step">
-                  <Wrench className="mt-0.5 size-3 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="min-w-0 flex-1"><span className="font-mono">{s.tool}</span>{s.args && <span className="ml-1 break-all text-muted-foreground">{s.args}</span>}{s.summary && !s.held && <span className="block text-muted-foreground">{s.summary}</span>}
-                    {s.held && <span className="block text-muted-foreground" data-testid="ai-transcript-call" data-status={s.held.status}>{CALL_STATUS[s.held.status]}{s.held.result ? `: ${s.held.result}` : ''}</span>}</span>
-                  <Icon className={cn('mt-0.5 size-3 shrink-0', s.status === 'error' ? 'text-red-600' : s.status === 'ok' ? 'text-emerald-600' : 'text-muted-foreground')} aria-label={s.status} />
-                </li>
-              )
-            })}
-          </ul>
+          // TES-770: the same step cards as the chat (a click shows the input and output).
+          <StepCards steps={m.steps} testId="ai-transcript-step" extra={(s) => s.held ? <span className="mt-0.5 block pl-6 text-xs text-muted-foreground" data-testid="ai-transcript-call" data-status={s.held.status}>{CALL_STATUS[s.held.status]}{s.held.result ? `: ${s.held.result}` : ''}</span> : null} />
         )}
         {m.content && <div className={cn('rounded-lg px-3 py-2 text-sm break-words whitespace-pre-wrap', user ? 'bg-primary text-primary-foreground' : 'border bg-card')}>{m.content}</div>}
         {m.location && (

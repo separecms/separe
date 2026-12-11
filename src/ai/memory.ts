@@ -22,6 +22,7 @@ import { stmt } from '../store/sqlite/db.ts'
 import { getAgent } from './agents.ts'
 import { ACTIVATIONS, MAX_TITLE, isExpired, slugOf, type Instruction, type ProposalInfo, type Surface } from './instructions/model.ts'
 import { reachesSurface } from './instructions/resolve.ts'
+import { assistantAttachments } from './assistant/attachments.ts'
 import { checkScope, getInScope, instructionStore, instructionView, record, saveInstruction, scopeIdOf, type Editor, type InstructionScope, type SaveResult } from './instructions/service.ts'
 
 /** Days a proposal waits for a decision before it is deleted. */
@@ -325,6 +326,7 @@ const exportable = (i: ReturnType<typeof instructionView>) => ({ id: i.id, slug:
 export function eraseUserAi(app: App, userId: string) {
   const store = instructionStore(app)
   store.deleteForUser(userId)
+  assistantAttachments(app).deleteForUser(userId) // TES-770: the files they attached in the assistant
   const db = app.admin.db
   stmt(db, 'DELETE FROM ai_feedback WHERE user_id = ?').run(userId)
   for (const { i, info } of proposalsBy(app, userId)) {

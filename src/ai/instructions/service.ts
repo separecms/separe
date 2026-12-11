@@ -170,7 +170,9 @@ export function saveInstruction(app: App, editor: Editor, scope: InstructionScop
   /** TES-551 (M4): a proposal (src/ai/memory.ts): saved as pending, origin agent, with where it came from. */
   propose?: ProposalInfo
   /** TES-551 (M4): accepting a proposal: the row becomes active (and its edits a new version). */
-  accept?: boolean } = {}): SaveResult {
+  accept?: boolean
+  /** TES-770: where a person's direct save came from (a chat of the assistant): stored like a proposal's, the row active. */
+  source?: ProposalInfo } = {}): SaveResult {
   scope = checkScope(app, scope)
   const store = instructionStore(app)
   const prev = id ? getInScope(app, scope, id) : null
@@ -211,7 +213,7 @@ export function saveInstruction(app: App, editor: Editor, scope: InstructionScop
     id: prev?.id ?? '(new)', slug: c.slug, title: c.title, description: c.description, body: c.body, ...cols, activation: c.activation, appliesTo: c.appliesTo,
     locked: c.locked, replaces: c.replaces, enabled: c.enabled, status: pendingNow ? 'pending' : 'active', origin: prev?.origin ?? origin, version: (prev?.version ?? 0) + 1,
     createdBy: prev?.createdBy ?? by(editor), updatedBy: by(editor), createdAt: prev?.createdAt ?? now, updatedAt: now,
-    lastUsedAt: prev?.lastUsedAt ?? null, expiresAt: c.expiresAt, proposal: opts.propose ?? prev?.proposal ?? null,
+    lastUsedAt: prev?.lastUsedAt ?? null, expiresAt: c.expiresAt, proposal: opts.propose ?? opts.source ?? prev?.proposal ?? null,
   }
   // TES-551 (M4): a person's always-on preferences have their own budget; the admins' budget does not count them.
   if (scope.level === 'user' && c.enabled && !pendingNow) {
@@ -248,7 +250,7 @@ export function saveInstruction(app: App, editor: Editor, scope: InstructionScop
     if (!opts.quiet) record(app, editor, 'ai.instruction_updated', r, { expiresAt: c.expiresAt })
     return { instruction: instructionView(r), created: false, warnings }
   }
-  let saved = !prev ? store.insert({ ...cols, slug: c.slug, ...content, status: pendingNow ? 'pending' : 'active', origin, createdBy: by(editor), expiresAt: c.expiresAt, proposal: opts.propose ?? null })
+  let saved = !prev ? store.insert({ ...cols, slug: c.slug, ...content, status: pendingNow ? 'pending' : 'active', origin, createdBy: by(editor), expiresAt: c.expiresAt, proposal: opts.propose ?? opts.source ?? null })
     : changed ? store.update(prev.id, content, by(editor), { expiresAt: c.expiresAt }) : prev
   if (opts.accept && prev) { store.activate(prev.id, by(editor), c.expiresAt); saved = store.get(prev.id)! }
   if (!opts.quiet) record(app, editor, opts.accept ? 'ai.instruction_accepted' : opts.propose ? 'ai.instruction_proposed' : prev ? 'ai.instruction_updated' : 'ai.instruction_created', saved, opts.accept && changed ? { edited: true } : {})

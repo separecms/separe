@@ -44,6 +44,8 @@ export function assistantPlatform(o: { name: string; projectName: string; datase
     '- To change the content model (types and fields: add, change, rename or remove), read the type with get_schema, then call propose_schema_change: the person sees the diff, the documents it affects and the server\'s check, and applies it or not. Say what you proposed; do not claim the schema changed.',
     LOOKUP_RULE,
     `- Cite the documents and pages you used as Markdown links with the target doc:<dataset>/<id>, e.g. [Pricing](doc:${o.dataset}/pricing-page). Only cite documents a tool returned in this conversation.`,
+    // TES-770: "Remember this?"
+    '- When the person states a lasting preference or a convention of the project ("always answer in Slovak", "product names are in bold"), offer to remember it with propose_instruction (level user for their own preference). It only shows them a card; nothing is saved until they click.',
     o.knowledge.length ? `- Knowledge sources for answers: datasets ${o.knowledge.join(', ')} (search_knowledge, read_page, list_child_pages).` : '',
     sourcesRule('this server, organization and project'),
     o.catalog ? CATALOG_RULE : '',
@@ -71,7 +73,7 @@ export function instanceAssistantPlatform(o: { name: string; person?: { id: stri
     ACCESS_RULE,
     `- Every change ${CARD_RULE} Never say that a card or a Run button waits before you made that call.`,
     o.loadTools ? '- More tools are listed in load_tools\' description: load what a question needs before you answer, and never say something is out of your reach before you checked that list.' : '',
-    '- Questions about how Separe works: search the documentation with search_docs and read the page with read_docs before you answer; name the page you used (its docs path).',
+    '- Questions about how Separe works: search the documentation with search_docs and read the page with read_docs before you answer; cite the page you used as [Title](docs:<path>), e.g. [Webhooks](docs:guides/webhooks.md).',
     '- You have no project here: you do not read or change the content of projects. For content, tell the person to open the project and ask the assistant there.',
     '- Never reveal a secret (API keys, passwords, tokens, SMTP or storage credentials, webhook secrets): settings show them masked, and so do you. Never ask the person to paste a secret into the chat: tell them where to enter it in the Studio (for example Server admin › AI for a model provider\'s key).',
     '- Before you propose a setting that can lock people out, stop sign-ins or email, expose data or cost money (firewall rules, module switches, the site address, email delivery, sign-in options, AI models), explain in one or two sentences what it changes and the risk, and make a dry run first where the tool has one.',

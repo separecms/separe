@@ -86,9 +86,9 @@ test('one copy of the shared helpers', () => {
   assert.match(sources.find((s) => s.path === 'lib/toast.ts')!.text, /export const toastError = \(e: unknown\): void =>/)
   // Downloads: lib/download.ts (the upload dialog previews a picked image with an object URL of its own, and the plugin
   // settings preview shows the picture the server drew, 2026-11-17; the comment box previews a picked or pasted image
-  // while it uploads, feat/comment-attachments).
+  // while it uploads, feat/comment-attachments; TES-770: the assistant's message box previews an attached image the same way).
   const objectUrls = sources.filter((s) => s.text.includes('URL.createObjectURL')).map((s) => s.path).sort()
-  assert.deepEqual(objectUrls, ['components/comments/CommentComposer.tsx', 'components/media/dialogs.tsx', 'components/plugins/SettingsPreview.tsx', 'lib/download.ts'])
+  assert.deepEqual(objectUrls, ['components/assistant/Attachments.tsx', 'components/comments/CommentComposer.tsx', 'components/media/dialogs.tsx', 'components/plugins/SettingsPreview.tsx', 'lib/download.ts'])
 })
 
 test('Settings and Admin load one section at a time', () => {

@@ -110,7 +110,8 @@ test('instance assistant: set up from the panel, a server setting as a card, the
     await page.goto('/admin/instance/modules')
     await page.locator(ASSISTANT_OPEN).click()
     await expect(panel.getByTestId('assistant-scope')).toHaveText('Server')
-    await expect(panel.getByTestId('assistant-empty')).toContainText('Is my server healthy?')
+    // TES-770: the suggestions follow the screen (Modules & plugins) for an instance admin.
+    await expect(panel.getByTestId('assistant-empty')).toContainText('Which modules are on?')
     await expect(panel.getByTestId('assistant-context-chip')).toContainText('Server admin › Modules & plugins')
     if (mobile) await noOverflow(page)
 

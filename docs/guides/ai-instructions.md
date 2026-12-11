@@ -360,8 +360,9 @@ Agents read your preferences with `list_my_ai_preferences` and delete one when y
 
 Separe has no hidden memory. When an agent or the assistant learns something worth keeping, it **proposes** an instruction, and a person decides.
 
-- **A preference of yours**: the assistant offers to remember it ("You asked for shorter answers"). It waits in **Account › AI › Proposed for you**.
+- **A preference of yours**: an agent offers to remember it ("You asked for shorter answers"). It waits in **Account › AI › Proposed for you**.
 - **A project note**: an agent noticed a convention ("Product names are in bold"). It waits in **Settings › AI › Instructions › Proposed** for a project admin.
+- **In the Studio's assistant**, the offer is a **Remember this?** card in the chat: nothing is stored until you click it, and its buttons follow your role ([Remember this?](ai-assistant.md#remember-this)). A save shows **Saved from a chat on 11 Dec 2026** in Account › AI and on the instruction screens.
 
 A proposal is in no prompt until it is accepted. To decide:
 
