@@ -230,10 +230,13 @@ Playwright tests for the Studio live in `e2e/`, with their own `package.json` (P
 ```bash
 npm --prefix admin run build
 cd e2e && npm ci && npx playwright install chromium
-npx playwright test                  # desktop and 375 px mobile projects, headless
+npx playwright test                  # the desktop project, headless
+SEPARE_E2E_MOBILE=1 npx playwright test   # adds the paused 375 px phone project
 npx playwright show-report           # after a failure
 SEPARE_E2E_TRACE=1 npx playwright test media   # re-run a failing spec with traces (off by default)
 ```
+
+**Desktop first.** The Studio is built for desktop users for now; phones are a later phase. The phone project (`mobile`, 375 px) in `e2e/playwright.config.ts` is paused: its specs stay in the repository but run only with `SEPARE_E2E_MOBILE=1`, not in the gates or the full pass. New specs are desktop only and are not added to its list.
 
 **Keeping the machine usable.** The suite runs two browsers locally (`SEPARE_E2E_WORKERS=4` for a faster run when you are not working on the machine) and records no traces unless `SEPARE_E2E_TRACE=1`. `scripts/gates.sh` runs every gate at low CPU priority (`nice -n 10`; `SEPARE_GATES_PRIORITY=normal` turns that off; not `taskpolicy -c utility`, which keeps a run on the efficiency cores of Apple Silicon) and shares the machine: at most two checkouts run their gates at once (`SEPARE_GATES_SLOTS`), only one of them e2e, and unit test files run six at a time (`SEPARE_TEST_CONCURRENCY`; `npm test` alone keeps node's default). Further worktrees wait for a free slot (`/tmp/separe-gates.<n>`, `/tmp/separe-e2e.1`; `SEPARE_GATES_LOCK=0` skips the waiting). Before the e2e step, the script also waits while the 1-minute load average is above 1.5 per core (`SEPARE_GATES_MAX_LOAD`), at most 15 minutes (`SEPARE_GATES_LOAD_WAIT` in seconds, `0` skips it): on a machine loaded several times over by other checkouts' tests and builds, screens take 10 to 20 seconds to render and specs fail at random.
 
@@ -309,11 +312,11 @@ node scripts/ai-scenarios.mjs --compare <before.json> <after.json>    # what cha
 
 ### Hands-on test of the AI screens
 
-Machine checks miss what a person sees: a card that says the wrong thing, a spinner that never ends, a panel that does not fit a phone. After a change to the assistant or the agent screens, walk through them with a real model on your own server (never a shared demo), in a headless browser or your own.
+Machine checks miss what a person sees: a card that says the wrong thing, a spinner that never ends, a panel that does not fit. After a change to the assistant or the agent screens, walk through them with a real model on your own server (never a shared demo), in a headless browser or your own.
 
 **Set up.** Start a seeded server (`scripts/serve-seeded.ts --data-dir <dir> --out server.json`), apply your AI settings the way the scenario runner does, and sign in as the demo admin and as an editor (`mira@example.com`, password `demo`).
 
-**Sizes and themes.** Check each screen at 1280 px and at 375 px wide, in light and in dark. Do not resize your own browser window: use a headless browser's viewport, or an `<iframe>` of the width.
+**Sizes and themes.** Check each screen at 1280 px wide, in light and in dark. Do not resize your own browser window: use a headless browser's viewport, or an `<iframe>` of the width.
 
 **The screens and states.**
 
@@ -328,7 +331,7 @@ Machine checks miss what a person sees: a card that says the wrong thing, a spin
 - Does every statement match what happened? A card the answer mentions is on screen; nothing claims to be saved before Apply.
 - Waiting: a visible state within a second, progress while a model works, a way to stop it.
 - Errors: a sentence a person understands, with the next step.
-- Text that is cut off, overflows, or scrolls sideways at 375 px; focus order and keyboard use; contrast in dark.
+- Text that is cut off or overflows; focus order and keyboard use; contrast in dark.
 - Cost: is it shown where a person decides (before a run, in the estimate)?
 
 Write down each problem with a screenshot, how bad it is and a proposed fix, and file it as an issue.
@@ -361,9 +364,31 @@ npm run dev            # API on :4400
 npm run dev:admin      # Vite on http://localhost:5173/admin/, proxies /v1, /p, /images, /files, /media, /mcp to :4400
 ```
 
-Studio code lives in `admin/src`: screens in `screens/<area>/`, shared app components in `components/app/`, shadcn primitives in `components/ui/`, field widgets in `fields/`, and the API client and hooks in `lib/`. Keep edits to shared files (router, navigation, settings tabs, API client) small and additive. The visual bar is "dense, clear, keyboard friendly": empty states, skeletons and toasts for every screen. See [`admin/README.md`](admin/README.md). A full-page screen is `<Page>` with a `<PageHeader title description actions />` (one `<h1>`, the main action last), `SectionCard` for cards and `EmptyState` (with the next step as its `action`), all from `components/app/layout.tsx`; pane screens add a `ScreenTitle`. The sidebar, the settings sections and the ⌘K palette share one list, `lib/nav.ts`: a new screen or settings section goes there, and `e2e/tests/layout.spec.ts` checks every screen for horizontal overflow at 375 px.
+Studio code lives in `admin/src`: screens in `screens/<area>/`, shared app components in `components/app/`, shadcn primitives in `components/ui/`, field widgets in `fields/`, and the API client and hooks in `lib/`. Keep edits to shared files (router, navigation, settings tabs, API client) small and additive. The visual bar is "dense, clear, keyboard friendly": empty states, skeletons and toasts for every screen. See [`admin/README.md`](admin/README.md). A full-page screen is `<Page>` with a `<PageHeader title description actions />` (one `<h1>`, the main action last), `SectionCard` for cards and `EmptyState` (with the next step as its `action`), all from `components/app/layout.tsx`; pane screens add a `ScreenTitle`. The sidebar, the settings sections and the ⌘K palette share one list, `lib/nav.ts`: a new screen or settings section goes there, and `e2e/tests/layout.spec.ts` checks every screen for horizontal overflow (at 375 px only in the paused phone project).
 
 New screens are lazy routes: add a `lazy()` import and wrap the element in `page()` in `admin/src/App.tsx` (the comment above the routes shows the pattern). Lazy-load editor-only or chart code inside a screen the same way, with a skeleton as the `Suspense` fallback. Vendor chunks are configured in `admin/vite.config.ts`; never import a lazy screen statically from the shell. Lists of documents go through `lib/doclist.ts` (server-side paging, search and count), never `*[_type == $t]` without a slice.
+
+### Hands-on test of a Studio change
+
+E2e specs check that a screen works; they do not check that it looks right or reads well. Before you report a Studio change as done, look at each kind of view you touched.
+
+**Every view, every time:**
+
+- 1280 px wide (the Studio is desktop first; phones are a later phase), in light and in dark. Never resize your own browser window: use an `<iframe>` of the width or a headless browser's viewport.
+- The empty, loading and error states (stop the server for the error).
+- Keyboard only: Tab order, a visible focus ring, Esc closes, nothing traps the focus.
+- No horizontal scroll on the page, no cut-off text, contrast readable in dark.
+
+**By view type:**
+
+- **List:** a long list and an empty one; search and a filter with no match; selection and the bulk bar; J and K; the row's menu.
+- **Table:** many columns (the table scrolls inside its own box, the page does not); sorting; a long cell value; a column with no values.
+- **Board:** an empty column; a long card title; moving a card by mouse and by keyboard; many cards in one column.
+- **Editor:** a new and a published document; a validation error and how you reach it; a long title; every field type you changed; Save and Publish from the keyboard.
+- **Dialog or sheet:** it fits a 1280 × 720 window; the main action is last and has the focus where it should; a failing action shows the server's message and keeps what was typed.
+- **Settings:** the Save bar appears only after a change; leaving with unsaved changes; a value the server refuses; a person without the permission sees it read-only or not at all.
+
+Write down what you found and fixed in the report. Anything you leave is a `quality` item in the maintainers' todo list or an issue.
 
 ## Code conventions
 
