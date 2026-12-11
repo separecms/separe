@@ -157,6 +157,8 @@ export interface DocContext { id: string; type: string; typeTitle: string; title
  *  `draft`), so the chat survives navigation and reloads. */
 export interface AssistantPanelState {
   open: boolean; minimized: boolean; maximized: boolean; conversationId: string | null; draft?: string
+  /** TES-770: "Continue in chat": the run the messages are about (a removable chip; sent with every message until removed or a new chat). */
+  run?: AssistantRunRef | null
   /** 2026-12-10: minimized further, into the editor's bottom bar (or the top bar's Ask button). Only with `minimized`. */
   docked: boolean
   unread: number
@@ -170,8 +172,12 @@ export const assistantDocStore = create<DocContext | null>(null)
 export const assistantDockStore = create<HTMLElement[]>([])
 /** Whether the chat itself is on screen (the sheet), as opposed to closed, minimized or docked. */
 export const chatInView = (s: AssistantPanelState) => s.open && !s.minimized
-export const openAssistant = (o: { draft?: string; conversationId?: string | null } = {}) =>
-  assistantStore.set((s) => ({ ...s, open: true, minimized: false, docked: false, ...(o.draft !== undefined ? { draft: o.draft } : {}), ...(o.conversationId !== undefined ? { conversationId: o.conversationId } : {}) }))
+/** TES-770: an AI agent run or an automation run the person asks about, with its label for the chip. */
+export interface AssistantRunRef { kind: 'agent' | 'automation'; id: string; label: string }
+/** Open the chat; with `run` (TES-770, "Continue in chat") a new conversation about that run starts. */
+export const openAssistant = (o: { draft?: string; conversationId?: string | null; run?: AssistantRunRef } = {}) =>
+  assistantStore.set((s) => ({ ...s, open: true, minimized: false, docked: false, ...(o.draft !== undefined ? { draft: o.draft } : {}), ...(o.conversationId !== undefined ? { conversationId: o.conversationId } : {}),
+    ...(o.run ? { run: o.run, conversationId: null } : {}) }))
 /** The accessible name of a button that opens the chat: "Ask Ada, 2 unread replies". */
 export const assistantLabel = (label: string, unread: number, running = false) =>
   [label, running ? 'answering' : null, unread ? `${unread} unread repl${unread === 1 ? 'y' : 'ies'}` : null].filter(Boolean).join(', ')
@@ -246,7 +252,7 @@ async function uploadAttachment(path: string, file: File, signal?: AbortSignal):
 }
 
 /** Sends one message and calls `onEvent` for each streamed event. Resolves when the stream ends. */
-export async function streamTurn(scope: AssistantScope, body: { message: string; conversationId?: string | null; documentId?: string | null; /** TES-776: where the person is */ location?: AssistantLocation; /** 2026-11-24: continue after this decided call */ continueAfter?: string; /** TES-777: answer as this persona from this message on */ persona?: string; /** TES-770: uploaded attachment ids */ attachments?: string[] }, onEvent: (e: AssistantEvent) => void, signal?: AbortSignal): Promise<void> {
+export async function streamTurn(scope: AssistantScope, body: { message: string; conversationId?: string | null; documentId?: string | null; /** TES-776: where the person is */ location?: AssistantLocation; /** 2026-11-24: continue after this decided call */ continueAfter?: string; /** TES-777: answer as this persona from this message on */ persona?: string; /** TES-770: uploaded attachment ids */ attachments?: string[]; /** TES-770: the run this message is about */ run?: { kind: 'agent' | 'automation'; id: string } }, onEvent: (e: AssistantEvent) => void, signal?: AbortSignal): Promise<void> {
   const path = turnPath(scope)
   let res: Response
   try {

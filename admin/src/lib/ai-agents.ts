@@ -61,6 +61,8 @@ export interface RunListItem {
   createdAt: string; startedAt: string | null; finishedAt: string | null; background: boolean; automationRunId?: string | null; threadId?: string | null
   /** TES-551 (M6): a run another agent delegated to: its parent, the top-level run and its depth (0 for a top-level run). */
   parentRunId?: string | null; rootRunId?: string | null; depth?: number
+  /** TES-772: the documents the run was handed (Delegate to an agent…). */
+  documents?: string[]
 }
 export interface RunResult { answer?: string; proposals?: string[]; writes?: number; toolCalls?: number; model?: string | null; delegations?: { runId: string; agentId: string | null; status: RunStatus; costUsd: number }[]; treeCostUsd?: number }
 export interface RunDetailRun extends RunListItem { task: string; input: unknown; result: RunResult | null; autonomy: Autonomy }
@@ -85,8 +87,9 @@ export interface RevertPlan {
   /** TES-551 (M6): the runs it covers (the run and the runs below it) */
   runs?: string[]
 }
-export interface RunQuery { agent?: string; status?: string; trigger?: string; kind?: 'background' | 'assistant'; /** TES-551 (M6): a top-level run and every run below it */ tree?: string }
-export interface StartRunInput { agent: string; task: string; dataset?: string; dryRun?: boolean; budgetUsd?: number }
+export interface RunQuery { agent?: string; status?: string; trigger?: string; kind?: 'background' | 'assistant'; /** TES-551 (M6): a top-level run and every run below it */ tree?: string
+  /** TES-772: the runs handed this document (the editor's run chip), only active ones with active "1" */ document?: string; active?: '1'; dataset?: string }
+export interface StartRunInput { agent: string; task: string; dataset?: string; dryRun?: boolean; budgetUsd?: number; /** TES-772: documents handed to the run (at most 50) */ documents?: string[] }
 
 const enc = encodeURIComponent
 const base = (pid: string) => `/v1/projects/${enc(pid)}/ai`

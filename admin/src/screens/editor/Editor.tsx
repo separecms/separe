@@ -48,6 +48,7 @@ import { EditorBreadcrumb } from './EditorBreadcrumb'
 import { HISTORY_PARAM, HISTORY_REVISIONS, HistoryView, type RestorePart } from './HistoryView'
 import { ReferencedBy } from './ReferencedBy'
 import { AiProvenanceBadge } from './AiProvenance' // TES-560
+import { AgentRunChip } from '@/components/ai/agents/AgentRunChip' // TES-772
 import { Backlinks } from './Backlinks' // TES-482
 import { DataIntegrityPanel, useDocumentIntegrity } from './DataIntegrity' // TES-514
 import { FeaturedImage } from './FeaturedImage' // 0.43 (TES-413)
@@ -837,7 +838,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
               : [{ title: 'Content', href: p.to('content') }, { title: typeDef.title ?? typeDef.name, href: typeDef.singleton ? p.to('content') : p.to('content', typeDef.name), icon: TypeIcon }]),
               ...trail.ancestors.map((a) => ({ title: a.title || 'Untitled', href: nav.docHref(a.id, typeDef.name), icon: nav.pageIcon?.(a.id) ?? null }))]}
             page={typeDef.singleton ? undefined : title || <span className="text-muted-foreground italic">Untitled</span>}
-            after={<>{isTemplateDoc ? <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-md bg-primary/10 px-1.5 text-xs font-medium text-primary" data-testid="template-badge"><LayoutTemplate className="size-3" aria-hidden />Template</span> : isPrivate(typeDef) ? <PrivateBadge /> : privateDoc && <PrivateBadge kind="document" />}<AiProvenanceBadge id={baseId(id)} ai={info.ai} canWrite={canWrite && !versionMode} onReviewed={reload} /><PluginDocumentBadges id={id} type={typeDef.name} typeDef={typeDef} document={doc} locale={effLocale} /></>} />
+            after={<>{isTemplateDoc ? <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-md bg-primary/10 px-1.5 text-xs font-medium text-primary" data-testid="template-badge"><LayoutTemplate className="size-3" aria-hidden />Template</span> : isPrivate(typeDef) ? <PrivateBadge /> : privateDoc && <PrivateBadge kind="document" />}<AiProvenanceBadge id={baseId(id)} ai={info.ai} canWrite={canWrite && !versionMode} onReviewed={reload} /><AgentRunChip id={baseId(id)} /><PluginDocumentBadges id={id} type={typeDef.name} typeDef={typeDef} document={doc} locale={effLocale} /></>} />
           <div className="flex min-w-0 shrink-0 items-center gap-0.5 sm:flex-wrap" data-testid="editor-toolbar">{/* TES-517: one row at 375 px */}
             <DocumentSiteLangControls typeDef={typeDef} id={id} doc={doc} canWrite={canWrite} onField={onField} />
             {p.locales.length > 1 && !docI18n && localizable && <LocaleSwitcher value={effLocale} onChange={setLocale} info={{ ...info, validation: { ...info.validation, errors } }} />}

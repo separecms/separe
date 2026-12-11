@@ -36,6 +36,7 @@ import { CodeBlock, EmptyState, ErrorState, SectionCard } from '@/components/app
 import { BackLink, DetailHeader, DetailMissing, DetailSkeleton, FactList, FactRow, IdRow } from '@/components/app/detail-page'
 import { confirmDialog } from '@/components/app/confirm'
 import { AssistantMarkdown } from '@/components/assistant/AssistantMarkdown'
+import { ContinueInChatButton } from '@/components/assistant/ContinueInChat' // TES-770
 import { STEP_STATUS } from '@/components/ai/StepCards' // TES-770: shared with the chat's step cards
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -114,6 +115,7 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
         </>}
         subtitle={<>{RUN_TRIGGER_LABEL[r.trigger] ?? r.trigger} · {starterLabel(r.starter, members)} · <TimeAgo date={r.createdAt} title={`${fmtFull(r.createdAt)} (${displayTz()})`} /></>}
         actions={<>
+          {r.background && <ContinueInChatButton run={{ kind: 'agent', id: r.id, label: `${r.agent?.name ?? 'A deleted agent'} run` }} />}
           {r.agent?.kind === 'custom' && <Button variant="outline" size="sm" asChild><Link to={p.to('settings', 'ai', 'agents', r.agent.slug)}>Open agent</Link></Button>}
           {toEval && <Button variant="outline" size="sm" asChild><Link to={`${p.to('settings', 'ai', 'agents', r.agent!.slug)}?fromRun=${encodeURIComponent(r.id)}`} data-testid="run-to-eval"><FlaskConical />Turn into an eval case</Link></Button>}
           {active && r.background && <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={cancel} data-testid="run-cancel"><OctagonX />Cancel run</Button>}

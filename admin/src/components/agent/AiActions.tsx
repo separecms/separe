@@ -205,7 +205,7 @@ function PlaceholderPicker({ groups, onPick }: { groups: { label: string; items:
   )
 }
 
-function ActionEditor({ draft, typeDef, target, instructions, canShare, onDone }: { draft: Partial<AiAction>; typeDef: TypeDef; target: ActionTargetOption; instructions: NamedInstruction[]; canShare: boolean; onDone: () => void }) {
+export function ActionEditor({ draft, typeDef, target, instructions, canShare, onDone }: { draft: Partial<AiAction>; typeDef: TypeDef; target: ActionTargetOption; instructions: NamedInstruction[]; canShare: boolean; onDone: () => void }) {
   const p = useProject()
   const qc = useQueryClient()
   const [v, setV] = useState({ title: draft.title ?? '', prompt: draft.prompt ?? '', icon: draft.icon ?? 'Sparkles', visibility: draft.visibility ?? 'private' as 'private' | 'shared', fields: draft.fields ?? null as string[] | null })

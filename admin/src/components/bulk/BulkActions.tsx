@@ -33,6 +33,10 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSepar
 import { PropertyInput } from '@/fields/properties'
 import { plural } from '@/lib/format'
 import { OptionalNote, noteToSend, type NoteDraft } from '@/components/corrections/Corrections' // TES-688
+import { DelegateDialog, useDelegateAgents } from '@/components/ai/agents/CustomAgents' // TES-772
+
+/** TES-772: the documents one run may be handed (the server's MAX_RUN_DOCUMENTS). */
+const MAX_DELEGATE = 50
 
 // The selection bar's menu and the ⌘K palette read one list (lib/actions.ts, TES-785): the registry gives each action's
 // menu label, icon and whether it is destructive; this table adds what the dialog says.
@@ -76,9 +80,13 @@ export function BulkBar({ picked, loaded, onSelectAll, onStop, types, hrefFor, o
   const act = (a: BulkAction): ScreenAction => ({ id: ACTIONS[a].id, disabled: !n || !allowed[a], testId: `bulk-${a}`, run: () => setAction(a) })
   const exportAction: ScreenAction[] = onExport ? [{ id: 'selection.export', disabled: !n, testId: 'doc-selection-export', run: onExport }] : []
   const aiShown = p.moduleOn('ai')
+  // TES-772: Delegate to an agent…: the selection goes to a background run (the agents module and an agent that is on).
+  const delegates = useDelegateAgents()
+  const [delegating, setDelegating] = useState(false)
+  const delegate: ScreenAction[] = delegates.on && delegates.agents.length ? [{ id: 'selection.delegate', disabled: !n || (n > MAX_DELEGATE ? `At most ${MAX_DELEGATE} documents per run` : false), testId: 'bulk-delegate', run: () => setDelegating(true) }] : []
   // TES-785: the same actions in the ⌘K palette while rows are selected ("3 selected"), what is allowed only.
   useScreenActions('selection', n ? { kind: 'selection', key: 'list', title: `${n.toLocaleString()} selected`,
-    actions: [act('publish'), act('unpublish'), act('addToRelease'), act('setField'), ...(aiShown ? [act('runAction')] : []), ...exportAction, act('trash')] } : null)
+    actions: [act('publish'), act('unpublish'), act('addToRelease'), act('setField'), ...(aiShown ? [act('runAction')] : []), ...delegate, ...exportAction, act('trash')] } : null)
   return (
     <div className={cn('@container/bulk flex shrink-0 flex-wrap items-center gap-1 border-t bg-background p-2', className)} role="region" aria-label="Selection" data-testid="doc-selection-bar">
       <span className="px-1 text-sm font-medium tabular-nums" aria-live="polite">{n.toLocaleString()} selected</span>
@@ -90,7 +98,7 @@ export function BulkBar({ picked, loaded, onSelectAll, onStop, types, hrefFor, o
         <DropdownMenuContent align="end" className="w-56">
           <ActionItems actions={[act('publish'), act('unpublish')]} />
           <DropdownMenuSeparator />
-          <ActionItems actions={[act('addToRelease'), act('setField'), ...(aiShown ? [act('runAction')] : [])]} />
+          <ActionItems actions={[act('addToRelease'), act('setField'), ...(aiShown ? [act('runAction')] : []), ...delegate]} />
           {aiShown && actionsOff && <DropdownMenuLabel className="text-xs font-normal text-muted-foreground" data-testid="bulk-actions-off">AI actions are off for this project.</DropdownMenuLabel>}
           {onExport && <><DropdownMenuSeparator /><ActionItems actions={exportAction} /></>}
           <DropdownMenuSeparator />
@@ -99,6 +107,8 @@ export function BulkBar({ picked, loaded, onSelectAll, onStop, types, hrefFor, o
       </DropdownMenu>
       <Button size="icon-sm" variant="ghost" onClick={onStop} aria-label="Stop selecting" data-testid="bulk-stop"><X /></Button>
       {action && <BulkDialog action={action} ids={picked} types={types} hrefFor={hrefFor} onClose={() => setAction(null)} onDone={onStop} />}
+      {delegating && <DelegateDialog documents={picked.map((id) => ({ id, title: '' }))} onClose={() => setDelegating(false)}
+        initialTask={`Work on these ${picked.length === 1 ? 'document' : `${picked.length} documents`}: `} />}
     </div>
   )
 }

@@ -26,5 +26,5 @@ export function DocumentAiActions({ id, type, title }: { id: string; type: strin
   ]
   useScreenActions('editor-ai', actions.length ? { kind: 'document', key: docId, title: '', actions } : null)
   const task = `Work on the ${type} document “${title || 'Untitled'}” (id ${docId}): `
-  return agentsOn ? <RunAgentDialog agent={delegate} onClose={() => setDelegate(null)} initialTask={task} /> : null
+  return agentsOn ? <RunAgentDialog agent={delegate} onClose={() => setDelegate(null)} initialTask={task} documents={[{ id: docId, title }]} /> : null // TES-772: the run gets the document
 }

@@ -133,9 +133,14 @@ function AgentCard({ agent: a, canWrite, onRun }: { agent: AgentView; canWrite: 
   )
 }
 
+/** A document handed to a run (TES-772: Delegate to an agent…): its id and the title the dialog shows. */
+export interface HandedDocument { id: string; /** '' when the caller has only the id (a list selection): the dialog shows the id */ title: string }
+
 /** Start a run: the task, the dataset, an optional budget and a dry run; opens the run's page. */
 /** `initialTask` fills the task when the dialog opens (the palette's Delegate on an open document, TES-785). */
-export function RunAgentDialog({ agent, onClose, initialTask }: { agent: AgentView | null; onClose: () => void; initialTask?: string }) {
+/** TES-772: `documents` are handed to the run (it gets their ids and titles, and reads them with its own access);
+ *  `choices` shows an agent picker (Delegate to an agent… on a selection or a task), `onPick` switches the agent. */
+export function RunAgentDialog({ agent, onClose, initialTask, documents, choices, onPick }: { agent: AgentView | null; onClose: () => void; initialTask?: string; documents?: HandedDocument[]; choices?: AgentView[]; onPick?: (a: AgentView) => void }) {
   const p = useProject()
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -156,7 +161,7 @@ export function RunAgentDialog({ agent, onClose, initialTask }: { agent: AgentVi
     if (!agent || !task.trim() || budgetBad) return
     setBusy(true); setError(null)
     try {
-      const run = await aiRunsApi(p.pid).start({ agent: agent.slug, task: task.trim(), dataset: ds, ...(dryRun ? { dryRun: true } : {}), ...(budgetNum !== null ? { budgetUsd: budgetNum } : {}) })
+      const run = await aiRunsApi(p.pid).start({ agent: agent.slug, task: task.trim(), dataset: ds, ...(dryRun ? { dryRun: true } : {}), ...(budgetNum !== null ? { budgetUsd: budgetNum } : {}), ...(documents?.length ? { documents: documents.map((d) => d.id) } : {}) })
       void qc.invalidateQueries({ queryKey: aiAgentKeys.runs(p.pid) })
       toast.success(`${agent.name} started`, { description: dryRun ? 'A dry run: nothing is written.' : 'It works in the background; this page follows it.' })
       onClose(); setTask(''); setBudget(''); setDryRun(false)
@@ -169,10 +174,29 @@ export function RunAgentDialog({ agent, onClose, initialTask }: { agent: AgentVi
     <Dialog open={!!agent} onOpenChange={(o) => { if (!o) close() }}>
       <DialogContent className="sm:max-w-lg" data-testid="run-agent-dialog">
         <DialogHeader>
-          <DialogTitle>Run {agent?.name}</DialogTitle>
+          <DialogTitle>{choices ? 'Delegate to an agent' : `Run ${agent?.name ?? ''}`}</DialogTitle>
           <DialogDescription>It works in the background with its own role, tools and limits. What needs a person waits in Tasks.</DialogDescription>
         </DialogHeader>
         <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void start() }} id="run-agent-form">
+          {choices && agent && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="run-agent">Agent</Label>
+              <Select value={agent.slug} onValueChange={(slug) => { const a = choices.find((x) => x.slug === slug); if (a) { onPick?.(a); setError(null) } }}>
+                <SelectTrigger id="run-agent" className="w-full" data-testid="run-agent"><SelectValue /></SelectTrigger>
+                <SelectContent position="popper">{choices.map((a) => <SelectItem key={a.slug} value={a.slug}>{a.name} {a.role && <span className="text-muted-foreground">· {ROLE_LABEL[a.role] ?? a.role}</span>}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+          )}
+          {!!documents?.length && (
+            <div className="grid gap-1.5" data-testid="run-documents" data-count={documents.length}>
+              <span className="text-sm font-medium">{documents.length === 1 ? 'The document it gets' : `The ${documents.length} documents it gets`}</span>
+              <ul className="flex flex-wrap gap-1.5" aria-label="Documents handed to the run">
+                {documents.slice(0, 8).map((d) => <li key={d.id}><Badge variant="secondary" className={cn('max-w-56 font-normal', !d.title && 'font-mono')}><span className="truncate">{d.title || d.id}</span></Badge></li>)}
+                {documents.length > 8 && <li><Badge variant="outline" className="font-normal">and {documents.length - 8} more</Badge></li>}
+              </ul>
+              <p className="text-xs text-muted-foreground">It reads them with its own access; what it cannot read, it is told so.</p>
+            </div>
+          )}
           <div className="grid gap-1.5">
             <Label htmlFor="run-task">Task</Label>
             <Textarea id="run-task" rows={5} maxLength={8000} value={task} onChange={(e) => setTask(e.target.value)} placeholder="What should it do? For example: review the SEO fields of the five newest posts and fix the missing descriptions." autoFocus data-testid="run-task" />
@@ -214,4 +238,56 @@ export function RunAgentDialog({ agent, onClose, initialTask }: { agent: AgentVi
       </DialogContent>
     </Dialog>
   )
+}
+
+/** TES-772: the agents a person may delegate to here: custom agents that are on (the module on, read access). */
+export function useDelegateAgents(enabled = true) {
+  const p = useProject()
+  const on = p.moduleOn('ai') && p.moduleOn('agents') && p.can('content:read')
+  const list = useAgentList(p.pid, on && enabled)
+  const agents = on && list.data?.module.agents ? list.data.agents.filter((g) => g.kind === 'custom' && g.enabled) : []
+  return { on, agents, list }
+}
+
+/** TES-772: "Delegate…" on a task: shown only when an agent can take it; opens the Delegate dialog with the document. */
+export function DelegateButton({ documents, initialTask }: { documents: HandedDocument[]; initialTask: string }) {
+  const { agents } = useDelegateAgents()
+  const [open, setOpen] = useState(false)
+  if (!agents.length || !documents.length) return null
+  return (
+    <>
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)} data-testid="task-delegate"><Bot />Delegate…</Button>
+      {open && <DelegateDialog documents={documents} initialTask={initialTask} onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+/**
+ * TES-772: "Delegate to an agent…" on a list selection and on a task: pick an agent, write the instruction, and the run
+ * gets the documents. The same start as Run (its role, budget, limits and the fixed floor); open while `documents` is set.
+ */
+export function DelegateDialog({ documents, initialTask, onClose }: { documents: HandedDocument[] | null; initialTask?: string; onClose: () => void }) {
+  const p = useProject()
+  const { on, agents, list } = useDelegateAgents(!!documents)
+  const [picked, setPicked] = useState<AgentView | null>(null)
+  const agent = documents ? (agents.find((a) => a.slug === picked?.slug) ?? agents[0] ?? null) : null
+  const close = () => { setPicked(null); onClose() }
+  if (documents && (!on || list.isLoading || list.error || !agents.length)) {
+    return (
+      <Dialog open onOpenChange={(o) => { if (!o) close() }}>
+        <DialogContent className="sm:max-w-md" data-testid="delegate-dialog">
+          <DialogHeader>
+            <DialogTitle>Delegate to an agent</DialogTitle>
+            <DialogDescription>An agent works on {documents.length === 1 ? 'this document' : `these ${documents.length} documents`} in the background.</DialogDescription>
+          </DialogHeader>
+          {list.isLoading ? <div className="space-y-2" aria-busy="true"><Skeleton className="h-9 w-full" /><Skeleton className="h-24 w-full" /></div>
+            : list.error ? <ErrorState error={list.error} onRetry={() => list.refetch()} />
+            : <EmptyState icon={Bot} title="No agent to delegate to" size="compact" action={p.can('admin') ? <Button variant="outline" size="sm" asChild><Link to={p.to('settings', 'ai', 'agents')} onClick={close}>Set up an agent</Link></Button> : undefined}>
+                {p.can('admin') ? 'Create a custom agent and turn it on in Settings › AI › Agents.' : 'Ask a project admin to set up an agent.'}
+              </EmptyState>}
+        </DialogContent>
+      </Dialog>
+    )
+  }
+  return <RunAgentDialog agent={agent} onClose={close} initialTask={initialTask} documents={documents ?? undefined} choices={agents} onPick={setPicked} />
 }

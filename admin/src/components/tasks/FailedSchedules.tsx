@@ -16,6 +16,7 @@ import { EmptyState, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { DelegateButton } from '@/components/ai/agents/CustomAgents' // TES-772
 
 export function FailedSchedules() {
   const p = useProject()
@@ -63,6 +64,7 @@ export function FailedSchedules() {
                     <p className="text-xs text-muted-foreground">Scheduled by {t.requestedBy?.label ?? 'someone'} · failed <TimeAgo date={t.createdAt} /></p>
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-2">
+                    {t.document?.id && <DelegateButton documents={[{ id: t.document.id, title: t.document.title ?? '' }]} initialTask={`Fix this document so its scheduled change can run. What failed: ${t.summary ?? t.title}\n`} />}
                     {calendarOn && <Button size="sm" variant="outline" asChild><Link to={p.to('calendar')}><CalendarClock />Calendar</Link></Button>}
                     {t.canDecide && <Button size="sm" variant="outline" disabled={!!busy} onClick={() => cancel(t)} data-testid="failed-schedule-cancel">{busy === t.id ? <Loader2 className="animate-spin" /> : <X />}Cancel schedule</Button>}
                   </div>
