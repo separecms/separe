@@ -19,7 +19,7 @@ const TOOLSETS: Record<string, [number, number]> = {
   'content': [45, 66400], // TES-561: the four preview link tools (the brief's agent path: create, list, update, revoke). // TES-713: documents beyond core, revisions, corrections, redirects and routes, embeds, previews, profiles, the calendar
   'pages': [17, 29500], // TES-713: the page tree, views, templates, synced blocks and taxonomy terms (out of content, so every toolset fits the assistant and an agent)
   'data': [11, 27200], // TES-713: imports, export, upserts, bulk actions, the trash and data integrity (out of content)
-  'releases': [9, 10400], // TES-772: draft_release_summary (a model call that drafts the summary for review; no route does it without the model)
+  'releases': [9, 10000], // TES-772: draft_release_summary (a model call that drafts the summary for review; no route does it without the model)
   'media': [15, 27700],
   'schema': [8, 12600],
   'i18n': [12, 14100],
