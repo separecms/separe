@@ -3,7 +3,7 @@
 // them without importing the runtime.
 import type { Action } from '../../content/service.ts'
 import type { AgentTag } from '../../store/types.ts'
-import type { Citation, ProposalView } from '../assistant/store.ts'
+import type { Citation, MemoryCard, ProposalView } from '../assistant/store.ts'
 
 /** Where a tool is offered: to MCP clients, the Studio assistant, custom agent runs (M2). */
 export type ToolSurface = 'mcp' | 'assistant' | 'agent_run'
@@ -37,4 +37,9 @@ export interface ToolRunEnv {
    * single tools into it; the next model call of the turn is offered them (src/ai/assistant/toolsets.ts).
    */
   toolsets?: { load(names: string[]): { loaded: string[]; added: string[]; tools: string[]; unknown: string[]; dropped: string[]; tooLarge: string[] } }
+  /**
+   * TES-770 (the Studio assistant only): offer the person a "Remember this?" card instead of storing anything. Nothing is
+   * saved until the person clicks one of the card's options (src/ai/assistant/memory.ts); the loop puts the card on the step.
+   */
+  suggestMemory?(m: { title: string; body: string; reason?: string; level: 'user' | 'project' | 'instance' }): MemoryCard
 }

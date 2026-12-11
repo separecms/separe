@@ -20,7 +20,36 @@ type Row = Record<string, any>
  * waits for the person (status "held", `held` is its card); a load_tools step records the conversation's loaded toolsets
  * after it (`toolsets`, oldest first: the state the next turn starts from).
  */
-export interface StepView { id: string; tool: string; title?: string; args: string; status: 'running' | 'ok' | 'error' | 'held'; summary?: string; held?: HeldCall; toolsets?: string[] }
+export interface StepView { id: string; tool: string; title?: string; args: string; status: 'running' | 'ok' | 'error' | 'held'; summary?: string; held?: HeldCall; toolsets?: string[]
+  /** TES-770: what the step's card names (the document it read, the words it searched). */
+  target?: string
+  /** TES-770: the call only read (its policy facts): consecutive reads show as one line. */
+  read?: boolean
+  /** TES-770: how long the call took, in milliseconds. */
+  ms?: number
+  /** TES-770: the call's input and output as its card shows them (src/ai/runtime/step-detail.ts). */
+  input?: string
+  output?: string
+  /** TES-770: a "Remember this?" card the assistant offered (src/ai/assistant/memory.ts). */
+  memory?: MemoryCard }
+/**
+ * TES-770: "Remember this?" in the chat. The assistant suggests something to remember (propose_instruction); nothing is
+ * saved until the person clicks one of `options`, which the server computed from their access and the run's taint.
+ */
+export interface MemoryCard {
+  title: string; body: string; reason?: string
+  /** The level the assistant suggested: the person's own preferences, or an instruction for everyone here. */
+  level: 'user' | 'project' | 'instance'
+  /** The run had read untrusted input when it suggested this: the card warns, and no direct save for everyone is offered. */
+  tainted: boolean
+  options: MemoryTarget[]
+  status: 'pending' | 'saved' | 'dismissed'
+  saved?: { target: MemoryTarget; instructionId: string; status: 'active' | 'pending'; at: string }
+  /** What the checks noticed in the text (personal data, a link to an unknown site): the card shows it. */
+  warnings?: string[]
+}
+/** personal: the person's own preference; project / instance: an instruction for everyone; suggest: a proposed project instruction for review. */
+export type MemoryTarget = 'personal' | 'project' | 'suggest' | 'instance'
 /**
  * 2026-11-24 (assistant tools): a tool call that changes something, held until the person clicks Run (or Cancel) on its
  * card in the chat. Bound to exactly this call: ai_run_approvals (tool, arguments hash, single use; src/ai/runtime/approvals.ts).
@@ -64,7 +93,11 @@ export interface ContextNote { kind: 'summarized' | 'dropped' | 'cleared'; turns
   cleared?: number }
 export interface Citation { id: string; dataset: string; type: string; title: string; path: string
   /** 0.37 (K1): where the page sits in its tree (ancestor titles, root first); left out for top-level pages. */
-  breadcrumb?: string[] }
+  breadcrumb?: string[]
+  /** TES-770: the reader cannot open it (no access any more, or deleted): id, title and path are left out. */
+  unavailable?: true }
+/** TES-770: a docs page cited by the assistant (read_docs, search_docs): dataset "docs", the id is its path. */
+export const DOCS_DATASET = 'docs'
 export interface Totals { inputTokens: number; outputTokens: number; cachedTokens: number; costUsd: number }
 
 export interface Conversation extends Totals {
@@ -79,6 +112,8 @@ export interface Conversation extends Totals {
   clearedSeq: number | null
   /** TES-777: the persona the assistant answers as (its id); null: the default of the scope. */
   persona: string | null
+  /** TES-770: an earlier turn read untrusted input (the "Remember this?" card warns and offers no direct save for everyone). */
+  tainted: boolean
 }
 export interface Message extends Totals {
   id: string; conversationId: string; seq: number; role: 'user' | 'assistant'; content: string
@@ -101,6 +136,7 @@ const toConversation = (r: Row): Conversation => ({
   summary: typeof r.summary === 'string' && r.summary ? { text: r.summary, throughSeq: num(r.summary_seq), at: r.summary_at ?? r.updated_at } : null,
   clearedSeq: r.cleared_seq === null || r.cleared_seq === undefined ? null : num(r.cleared_seq),
   persona: r.persona ?? null,
+  tainted: num(r.tainted) === 1,
 })
 /** A pending proposal past its expiry reads as expired (the row says so once someone tries it). */
 const viewOf = (p: ProposalView, now: string): ProposalView => (p.status === 'pending' && p.expiresAt && p.expiresAt < now ? { ...p, status: 'expired' } : p)
@@ -148,8 +184,11 @@ export class ConversationStore {
     return r ? toConversation(r) : null
   }
   rename(id: string, title: string) { this.db.prepare('UPDATE ai_threads SET title = ? WHERE id = ?').run(title.slice(0, 200), id) }
+  /** TES-770: called before a conversation is deleted (its attachments go with it: src/ai/assistant/attachments.ts). */
+  onDelete: ((id: string) => void) | null = null
   /** A conversation with its messages, proposals and (TES-551 review) its runs and their steps: the person's text is in them too. */
   delete(id: string) {
+    this.onDelete?.(id)
     proposalStore(this.db).deleteForConversation(id)
     this.db.prepare('DELETE FROM ai_run_steps WHERE run_id IN (SELECT id FROM ai_runs WHERE thread_id = ?)').run(id)
     this.db.prepare('DELETE FROM ai_run_artifacts WHERE run_id IN (SELECT id FROM ai_runs WHERE thread_id = ?)').run(id) // TES-551 (M3): stored tool results
@@ -168,7 +207,12 @@ export class ConversationStore {
     if (f.model) { where.push('model = ?'); params.push(f.model) }
     if (f.from) { where.push('updated_at >= ?'); params.push(f.from) }
     if (f.to) { where.push('updated_at <= ?'); params.push(f.to) }
-    if (f.q) { where.push(`LOWER(title) LIKE ? ${LIKE_ESCAPE}`); params.push(`%${likeEscape(f.q.toLowerCase())}%`) }
+    // TES-770: the words in the title or in a message of the conversation (the person's and the assistant's).
+    if (f.q) {
+      const like = `%${likeEscape(f.q.toLowerCase())}%`
+      where.push(`(LOWER(title) LIKE ? ${LIKE_ESCAPE} OR id IN (SELECT conversation_id FROM ai_messages WHERE LOWER(content) LIKE ? ${LIKE_ESCAPE}))`)
+      params.push(like, like)
+    }
     const w = where.length ? `WHERE ${where.join(' AND ')}` : ''
     const total = num((this.db.prepare(`SELECT COUNT(*) AS n FROM ai_threads ${w}`).get(...(params as never[])) as Row).n)
     const dir = page.order === 'asc' ? 'ASC' : 'DESC'

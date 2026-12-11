@@ -45,10 +45,13 @@ import { recordTaint, taintOf } from '../runtime/taint.ts'
 import { noteDoc, trackReads } from '../../lib/read-tracker.ts'
 import { fullyPrivateTypes } from '../../content/visibility.ts'
 import { shapeResult } from '../runtime/truncate.ts'
+import { SECRET_VALUE, scrubSecrets } from '../runtime/step-detail.ts'
 import { ToolOutput } from '../runtime/output.ts'
 import { addUsage, chatTools, runLoop, zeroTotals, type HoldRequest, type LoopResult } from '../runtime/loop.ts'
 import { clearToolResult, historyBudgetChars, KEEP_TOOL_RESULTS, liveToolResults } from '../runtime/context.ts'
-import { ConversationStore, type Citation, type ContextNote, type Conversation, type HeldCall, type Message, type ProposalView, type StepView } from './store.ts'
+import { assistantAttachments, attachmentNote, type AttachmentView } from './attachments.ts'
+import { memoryCard, MAX_MEMORY_CARDS, type MemoryWho } from './memory.ts'
+import { ConversationStore, DOCS_DATASET, type Citation, type ContextNote, type Conversation, type HeldCall, type Message, type ProposalView, type StepView } from './store.ts'
 import { openDocument, schemaSummary, wrapData } from './prompt.ts'
 import { storedLocation, type AssistantLocation } from './location.ts'
 import { argsSummary } from './tools.ts'
@@ -94,7 +97,9 @@ export type AssistantEvent =
   | { type: 'call'; stepId: string; call: HeldCall }
   /** 0.43 (TES-378): older turns were summarized (or dropped, when the summary failed) to fit the context budget. */
   | { type: 'context'; context: ContextNote }
-  | { type: 'done'; messageId: string; runId: string; runSummary: RunSummary | null; usage: LoopResult['totals']; conversation: LoopResult['totals'] & { messageCount: number }; citations: Citation[]; model: string | null; steps: number }
+  | { type: 'done'; messageId: string; runId: string; runSummary: RunSummary | null; usage: LoopResult['totals']; conversation: LoopResult['totals'] & { messageCount: number }; citations: Citation[]; model: string | null; steps: number
+    /** TES-770: the conversation read untrusted input ("Remember this?" offers no direct save for everyone). */
+    tainted: boolean }
   | { type: 'error'; code: string; message: string; hint?: string }
 
 /**
@@ -173,7 +178,8 @@ export interface HistoryTurn { messages: ChatMessage[]; throughSeq: number; size
 export function turnsOf(messages: Message[], clearedThrough = 0): HistoryTurn[] {
   const turns: HistoryTurn[] = []
   for (const m of messages) {
-    if (m.role === 'user') turns.push({ messages: [{ role: 'user', content: m.content }], throughSeq: m.seq, size: 0 })
+    // TES-770: a message with attachments keeps what the model read (text files as data, a note for images) in its transcript.
+    if (m.role === 'user') turns.push({ messages: [{ role: 'user', content: m.transcript[0]?.role === 'user' ? m.transcript[0].content : m.content }], throughSeq: m.seq, size: 0 })
     else if (turns.length) {
       const t = turns[turns.length - 1]
       if (m.transcript.length) t.messages.push(...(m.seq <= clearedThrough ? m.transcript.map(clearToolResult) : m.transcript))
@@ -247,6 +253,12 @@ export function citationsOf(text: string, seen: Map<string, Citation>, defaultDa
     const c = seen.get(key)
     if (c) out.set(key, c)
   }
+  // TES-770: docs pages the answer links (](docs:guides/x.md)); only pages a tool read this turn.
+  for (const m of text.matchAll(/\]\(docs:([^)\s#]+)(?:#[^)\s]*)?\)/g)) {
+    const key = `${DOCS_DATASET}/${decodeURIComponent(m[1]).replace(/^\/+/, '')}`
+    const c = seen.get(key)
+    if (c) out.set(key, c)
+  }
   // Models that skip the link syntax: documents a tool returned whose title or id the answer names.
   if (!out.size) {
     for (const [key, c] of seen) {
@@ -270,7 +282,9 @@ export interface TurnRequest { conversationId?: string | null; message: string; 
   /** TES-769: false for an eval case's turn (an admin's eval run paces its cases; the person's messages per minute stay theirs). */
   rateLimited?: boolean
   /** TES-777: answer as this persona from this message on (stored on the conversation); left out: the conversation's, else the person's last choice, else the default. */
-  persona?: string | null }
+  persona?: string | null
+  /** TES-770: attachments uploaded for this message (POST …/ai/assistant/attachments): their ids. */
+  attachments?: unknown }
 /** 2026-11-24: the message a continuation sends the model (stored with the conversation; the panel does not show it as the person's). */
 export const continuationText = (tool: string, id: string, ran: boolean) =>
   `[Separe] The person ${ran ? 'clicked Run on' : 'cancelled'} your call ${tool} (${id}); the outcome is above. Continue: tell the person what happened and finish what they asked. Make no other change they did not ask for.`
@@ -324,6 +338,8 @@ export class AssistantService {
     this.app = app
     this.store = new ConversationStore(app.admin.db)
     this.runs = new RunStore(app.admin.db)
+    // TES-770: a conversation's attachments go with it (deleted by its owner or the retention).
+    this.store.onDelete = (id) => assistantAttachments(app).deleteForConversation(id)
   }
 
   /** Messages per minute per person. */
@@ -495,6 +511,8 @@ export class AssistantService {
       if (/^\[separe\]/i.test(text)) throw new SepareError(400, 'bad_request', 'A message cannot start with [Separe]', { hint: 'Leave the [Separe] prefix out' })
     }
     scope.sweep()
+    // TES-770: the attachments are checked (the person's own, here, unsent, readable by the model) before anything is stored.
+    const att = input.continueAfter ? { ids: [] as string[], parts: [], text: '', views: [] as AttachmentView[] } : await assistantAttachments(this.app).load(input.attachments, { userId: user.id, projectId: scope.projectId, provider })
     let conv: Conversation | null = null
     if (input.conversationId) {
       conv = this.store.get(input.conversationId)
@@ -537,7 +555,12 @@ export class AssistantService {
     yield { type: 'conversation', id: conv.id, title: conv.title, created, persona: { id: persona.id, name: persona.name } }
 
     const asked = storedLocation(input.location ?? null, input.documentId)
-    if (!input.continueAfter) this.store.addMessage({ conversationId: conv.id, role: 'user', content: text, steps: [], proposals: [], citations: [], transcript: [], ...zeroTotals(), callIds: [], model: null, error: null, location: asked, persona: persona.id })
+    // TES-770: with attachments, the transcript keeps what the model reads of them in later turns (text files, a note).
+    const attachedText = att.views.length ? `${att.text ? `\n\n${att.text}` : ''}${attachmentNote(att.views.filter((v) => v.kind !== 'text'))}` : ''
+    if (!input.continueAfter) {
+      const asked0 = this.store.addMessage({ conversationId: conv.id, role: 'user', content: text, steps: [], proposals: [], citations: [], transcript: att.views.length ? [{ role: 'user', content: `${text}${attachedText}` }] : [], ...zeroTotals(), callIds: [], model: null, error: null, location: asked, persona: persona.id })
+      if (att.ids.length) assistantAttachments(this.app).claim(att.ids, conv.id, asked0.id)
+    }
     const messageId = `msg_${randomUUID().replace(/-/g, '').slice(0, 20)}`
     const starter = principalKey('principal' in scope.actor ? scope.actor.principal : scope.actor) ?? `user:${user.id}`
     const run = this.runs.create({ projectId: scope.projectId, dataset: scope.dataset, agentId: agent.id, agentVersion: agent.version, threadId: conv.id, trigger: 'studio',
@@ -546,6 +569,8 @@ export class AssistantService {
     let inherited = !created && this.runs.threadTainted(conv.id)
     if (inherited) recordTaint(this.runs, run.id, { tool: 'conversation', reason: 'conversation' })
     else inherited = scope.openTaint(run.id, input.documentId)
+    // TES-770: an attached file is untrusted input (the person may not know what it says to a model).
+    if (att.views.length) { recordTaint(this.runs, run.id, { tool: att.views.map((v) => `"${v.name}"`).join(', '), reason: 'attachment' }); inherited = true }
     const tag: AgentTag = { kind: 'llm', action: 'assistant', provider: provider.name, model: provider.model, userId: user.id, via: 'studio', label: `${user.name || user.email} via AI`,
       agentId: agent.id, agentName: agent.name, aiRunId: run.id }
     const { ctx: actx, box } = scope.running(tag, () => loaded, p.box.own)
@@ -555,6 +580,8 @@ export class AssistantService {
     const proposals: ProposalView[] = []
     const held = new Map<string, { view: HeldCall; hash: string; tool: string }>() // the approval id → its card
     const seen = new Map<string, Citation>()
+    let memoryCards = 0
+    const memoryWho: MemoryWho = { kind: scope.kind, projectId: scope.projectId, principal: 'principal' in scope.actor ? scope.actor.principal : scope.actor, access: 'principal' in scope.actor ? scope.actor : null }
     const callIds: string[] = []
     const totals = zeroTotals()
     const systemText = systemString(p.system)
@@ -670,11 +697,17 @@ export class AssistantService {
         summary: 'Waiting for your click', held: view }
     }
     const loop = runLoop<AssistantEvent>({
-      ctx: actx, runs: this.runs, runId: run.id, provider, system: p.system, history, message: input.continueAfter ? text : withContext(p.compiled, text), tools: () => tools, // a continuation is Separe's, not the person's message
+      ctx: actx, runs: this.runs, runId: run.id, provider, system: p.system, history, message: input.continueAfter ? text : `${withContext(p.compiled, text)}${att.text ? `\n\n${att.text}` : ''}`, tools: () => tools,
+      ...(att.parts.length ? { attachments: att.parts } : {}), // a continuation is Separe's, not the person's message
       hold, dryRunSafe: scope.kind === 'project' ? DRY_RUN_SAFE : undefined, published: scope.published,
       env: { surface: 'assistant', runId: run.id, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag, knowledge: p.knowledge, canPropose: p.canPropose,
         toolsets: { load: (names) => { const r = loadInto(box, loaded, names); loaded = r.loaded; tools = this.offered(box, loaded); return r } },
         cite: (c) => { seen.set(`${c.dataset}/${c.id}`, c) },
+        // TES-770: "Remember this?": a card for the person (nothing is saved), at most MAX_MEMORY_CARDS per answer.
+        suggestMemory: (m) => {
+          if (++memoryCards > MAX_MEMORY_CARDS) throw new SepareError(429, 'ai_memory_limit', `At most ${MAX_MEMORY_CARDS} "Remember this?" cards per answer`, { hint: 'Offer the most useful one' })
+          return memoryCard(this.app, memoryWho, m, this.runs.threadTainted(convId))
+        },
         propose: (x) => {
           if (!scope.projectId) throw new SepareError(400, 'bad_request', 'Proposals belong to a project', { hint: 'Open the project and ask its assistant' })
           const stored = proposalStore(this.app.admin.db).add({ source: 'conversation', conversationId: convId, messageId, runId: run.id, projectId: scope.projectId, dataset: scope.dataset,
@@ -720,7 +753,7 @@ export class AssistantService {
     })
     if (error) yield { type: 'error', ...error }
     yield { type: 'done', messageId: saved.id, runId: run.id, usage: totals, conversation: { inputTokens: after.inputTokens, outputTokens: after.outputTokens, cachedTokens: after.cachedTokens, costUsd: after.costUsd, messageCount: after.messageCount },
-      citations, model, steps: out.rounds, runSummary: this.runSummary(run.id) }
+      citations, model, steps: out.rounds, runSummary: this.runSummary(run.id), tainted: this.runs.threadTainted(conv.id) }
   }
 
   /** TES-551 (W-G2): a run in one line for the panel (the counts, never arguments or results). */
@@ -1004,7 +1037,7 @@ function forAssistant(app: App, t: Tool): Tool {
     // A dry run stands in for the card only when the tool has one (as over MCP): otherwise the flag would be ignored.
     if (args.dryRun === true && !supportsDryRun(t)) throw new SepareError(400, 'dry_run_unsupported', `${t.name} has no dry run`, { hint: `Call ${t.name} without dryRun` })
     // TES-781: the instance scope's tools take no project (the routes they call check the person's role there).
-    if (!ctx) return runAsClient(t, () => t.run(args, null as never, env))
+    if (!ctx) return citeDocs(t, await runAsClient(t, () => t.run(args, null as never, env)), env)
     if (!callFacts(t, args).readOnly && args.dryRun !== true) assertWritable(app.admin, ctx.project.id)
     let c = ctx
     if (typeof args.dataset === 'string' && args.dataset && args.dataset !== ctx.ds.name) {
@@ -1013,8 +1046,15 @@ function forAssistant(app: App, t: Tool): Tool {
       }
       c = { ...ctx, ds: app.dataset(ctx.project, args.dataset) }
     }
-    return runAsClient(t, () => t.run(args, c, env))
+    return citeDocs(t, await runAsClient(t, () => t.run(args, c, env)), env)
   } }
+}
+
+/** TES-770: a docs page the assistant read (read_docs) is a source its answer may cite (](docs:<path>)); the Studio opens it in Help. */
+function citeDocs(t: Tool, r: unknown, env: Parameters<Tool['run']>[2]): unknown {
+  if (t.name !== 'read_docs' || !env?.cite || !isObj(r) || typeof r.path !== 'string') return r
+  env.cite({ id: r.path, dataset: DOCS_DATASET, type: 'separe.docs', title: typeof r.title === 'string' ? r.title : r.path, path: r.path })
+  return r
 }
 
 /** A tool's errors as an MCP client sees them: no SQL or paths in what the model reads (src/lib/errors.ts clientError). */
@@ -1061,14 +1101,8 @@ function asAssistant(ctx: Ctx, tag: AgentTag): Ctx {
 const SECRET_KEYS = /(secret|token|password|passphrase|key|code|credentials?|authorization|inviteurl|invitelink|accepturl|feedurl|icsurl)$/i
 /** Keys that end like a secret but name ids, counts or codes that are not secrets. */
 const NOT_SECRET_KEYS = /^(_key|key|code|tokenid|keyid|publickey|idempotencykey|apikeyid|keyprefix|tokenprefix|nexttoken|pagetoken|continuationtoken|smtpcode|[a-z]*(sort|cache|field|group|lookup|object|storage|partition|dictionary|i18n|translation)key|[a-z]*(status|error|country|language|locale|currency|http|exit|response|reason|zip|postal|area)code)$/i
-/**
- * Values that are secrets wherever they appear: Separe tokens, and links that carry a ticket, key or signature (in the
- * query, or in the fragment like invitation, reset and sign-in links: TES-680).
- */
-const SECRET_VALUE = /\bts[a-z]{0,3}_[A-Za-z0-9_-]{16,}|\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@|\b(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]{12,}|[?&#](ticket|key|token|secret|sig|signature|code|x-amz-signature|x-amz-credential|x-goog-signature)=[^\s&"]{6,}/i
-const SECRET_VALUE_ALL = new RegExp(SECRET_VALUE.source, 'gi')
-/** Text (an error message, a hint) with its secret-looking parts replaced. */
-export const scrubSecrets = (s: string) => s.replace(SECRET_VALUE_ALL, '(secret)')
+// TES-770: the secret-looking values and their scrubbing live with the step details (src/ai/runtime/step-detail.ts).
+export { scrubSecrets }
 /**
  * 2026-11-24: a Run's result without its secrets, for the model, the transcript and the card. Each secret is replaced by
  * a note and returned once in `secrets` (the Studio shows it to the person; it is not stored).

@@ -5,7 +5,7 @@
 // (src/ai/autonomy.ts), never the model. Tool results are shaped to the tool's limit (structured, never cut mid-JSON)
 // and wrapped as data. The caller (the assistant service) owns the thread, the history and what happens with the result.
 import type { Ctx } from '../../content/service.ts'
-import type { ChatMessage, ChatResult, ChatTool, ChatToolCall, LlmProvider, LlmUsage, SystemSegment } from '../provider.ts'
+import type { ChatAttachment, ChatMessage, ChatResult, ChatTool, ChatToolCall, LlmProvider, LlmUsage, SystemSegment } from '../provider.ts'
 import type { Tool, ToolRunEnv } from '../../mcp/registry.ts'
 import type { AgentLimits } from '../agents.ts'
 import { SepareError } from '../../lib/errors.ts'
@@ -21,6 +21,7 @@ import { prefixVersionOf } from './cache.ts'
 import { callEffects } from './classify.ts' // feat/comment-attachments: an attachment by URL is egress
 import { callAnnotations, callFacts, callRefusal, supportsDryRun } from '../../mcp/server.ts'
 import { isObj } from '../../lib/json.ts'
+import { stepInput, stepOutput, stepTarget } from './step-detail.ts'
 
 import type { HeldCall, StepView, Totals } from '../assistant/store.ts'
 
@@ -62,6 +63,8 @@ export interface LoopInput<E> {
   history: ChatMessage[]
   /** The newest user message as the model sees it (the context block first). */
   message: string
+  /** TES-770: images and PDFs the person attached to it (the model reads them in this run only). */
+  attachments?: ChatAttachment[]
   /** The tools; a function is asked before every model call (2026-11-24: load_tools adds toolsets mid-turn). */
   tools: Tool[] | (() => Tool[])
   /** The runtime env each tool gets (without the step; the loop adds run, seq and key). */
@@ -143,7 +146,7 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
   /** The request: history (marked at its end), the task, this run's rounds (the newest tool result marked). */
   const messagesNow = (): ChatMessage[] => {
     const tail = transcript.length && transcript[transcript.length - 1].role === 'tool' ? [...transcript.slice(0, -1), mark(transcript[transcript.length - 1])] : transcript
-    return [...history, { role: 'user', content: i.message }, ...tail]
+    return [...history, { role: 'user', content: i.message, ...(i.attachments?.length ? { attachments: i.attachments } : {}) }, ...tail]
   }
   /** TES-551 (M3): where a long result of step `seq` is stored (only when the model can read it back with read_result). */
   const artifacts = (seq: number): ArtifactTarget => ({ runs: i.runs, runId: i.runId, projectId: i.ctx?.project.id ?? '', seq, readable: !!i.ctx && byName.has('read_result') })
@@ -202,6 +205,11 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
         // A step id unique in the run: providers that number tool calls per message repeat ids across rounds.
         const view: StepView = { id: steps.some((x) => x.id === tc.id) ? `${tc.id}~${steps.length}` : tc.id, tool: tc.name, ...(byName.get(tc.name)?.title ? { title: byName.get(tc.name)!.title } : {}), args: argsSummary(tc.arguments ?? {}), status: 'running' }
         steps.push(view)
+        // TES-770: what the step's card shows: the documents it cited (the target), whether it only read, its time.
+        const started = Date.now()
+        const cited: string[] = []
+        const stepEnv = { ...i.env, cite: (c: Parameters<NonNullable<ToolRunEnv['cite']>>[0]) => { cited.push(c.title); i.env.cite?.(c) },
+          suggestMemory: i.env.suggestMemory ? (m: Parameters<NonNullable<ToolRunEnv['suggestMemory']>>[0]) => { const card = i.env.suggestMemory!(m); view.memory = card; return card } : undefined }
         const step = i.runs.startStep(i.runId, 'tool', tc.name, view.args)
         yield { type: 'tool', id: view.id, name: view.tool, ...(view.title ? { title: view.title } : {}), args: view.args, status: 'running' }
         let out: { content: string; summary: string; isError?: boolean; chars: number; held?: boolean; ref?: string; data?: unknown; taint?: TaintSource | null }
@@ -218,6 +226,7 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
           // (2026-11-24: a call-dependent tool such as list_comment_notifications reads unless it marks something read).
           const args = isObj(tc.arguments) ? tc.arguments as Record<string, unknown> : {}
           const facts = callFacts(tool, args)
+          if (facts.readOnly) view.read = true
           const effects = callEffects(i.published ? (id) => i.published!(id, typeof args.dataset === 'string' ? args.dataset : undefined) : () => true, tool.name, args)
           // A tool that reaches outside Separe (egress, or annotated open-world: it fetches an address or calls an outside
           // service), from its marks and this call's arguments: the one rule of src/ai/runtime/taint.ts.
@@ -236,17 +245,22 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
           }
           if (i.hold && args.dryRun === true && !supportsDryRun(tool)) out = fail('dry_run_unsupported', `${tool.name} has no dry run; call it without dryRun`, 'Not run: no dry run')
           else if (i.hold && egress && !tool.proposes) out = hold(d.kind === 'approval' && d.floor ? d.floor : 'egress')
-          else if (i.hold && dry) out = dryRunDone(tool.name, d.kind === 'run', await runTool(tool, tc.arguments, i.ctx, { ...i.env, seq: step.seq, idempotencyKey: `${i.runId}:${step.seq}` }, artifacts(step.seq), i.taintTypes ?? new Set()))
+          else if (i.hold && dry) out = dryRunDone(tool.name, d.kind === 'run', await runTool(tool, tc.arguments, i.ctx, { ...stepEnv, seq: step.seq, idempotencyKey: `${i.runId}:${step.seq}` }, artifacts(step.seq), i.taintTypes ?? new Set()))
           else if (d.kind !== 'run' && i.hold) out = hold(d.kind === 'approval' ? d.floor ?? 'policy' : 'write')
           else if (d.kind === 'approval') out = fail('approval_required', `${tool.name} needs a person's approval${d.floor ? ` (${d.floor.replace(/_/g, ' ')})` : ''}; this agent cannot ask for it here. Tell the person what to do instead.`, `Held: ${d.floor ?? 'approval'}`)
           else if (d.kind === 'propose') out = fail('proposal_only', `This agent proposes changes and does not run ${tool.name}; propose the change instead.`, 'Not run: proposals only')
-          else out = await runTool(tool, tc.arguments, i.ctx, { ...i.env, seq: step.seq, idempotencyKey: `${i.runId}:${step.seq}` }, artifacts(step.seq), i.taintTypes ?? new Set())
+          else out = await runTool(tool, tc.arguments, i.ctx, { ...stepEnv, seq: step.seq, idempotencyKey: `${i.runId}:${step.seq}` }, artifacts(step.seq), i.taintTypes ?? new Set())
           // TES-551 (M3): an untrusted tool taints the run whatever happened to the call; a result with a document of a
           // fully private type does too. Later calls that send data out or publish wait for a person.
           if (!tainted) taint = out.taint !== undefined ? out.taint : taintOf(tool, undefined, i.taintTypes ?? new Set())
         }
         view.status = out.isError ? 'error' : out.held ? 'held' : 'ok'
         view.summary = out.summary
+        view.ms = Date.now() - started
+        const target = stepTarget(cited, tc.arguments)
+        if (target) view.target = target
+        view.input = stepInput(tool, tc.arguments)
+        if (!out.held) view.output = stepOutput(out.content)
         i.runs.finishStep(i.runId, step.seq, { status: out.isError ? 'error' : out.held ? 'held' : 'ok', resultChars: out.chars || out.content.length, resultRef: out.ref ?? null, ...(out.isError ? { error: out.summary.slice(0, 200) } : {}) })
         if (taint) { tainted = true; recordTaint(i.runs, i.runId, taint) }
         transcript.push({ role: 'tool', toolCallId: tc.id, name: tc.name, content: out.content, ...(out.isError ? { isError: true } : {}) })

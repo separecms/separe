@@ -102,7 +102,7 @@ registerToolProvider((tc: ToolContext): Tool[] => {
         parent: str('A run id: the runs it delegated to'), tree: str('A top-level run id: it and every run below it'),
         instance: bool('Conversations of every project (instance admins)'), projectId: str('With instance: only this project'), user: str('A user id'),
         model: str('The last model'), from: str('Last activity from (ISO 8601)'), to: str('Last activity until (ISO 8601)'),
-        q: str('Words in the title'), ...pagingProps(CONVERSATION_SORTS, 20, 200),
+        q: str('Words in the title or a message'), ...pagingProps(CONVERSATION_SORTS, 20, 200),
       },
       policyFor: (a) => (a.kind === 'conversation' || isConversation(a.id) ? { group: 'admin.audit', readOnly: true } : undefined),
       call: (a) => {

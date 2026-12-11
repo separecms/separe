@@ -203,6 +203,7 @@ export class GovernedProvider implements LlmProvider {
   get name() { return this.inner.name }
   get model() { return this.inner.model }
   get canSeeImages() { return this.inner.canSeeImages ?? null }
+  get canReadPdf() { return this.inner.canReadPdf === true } // TES-770
   get canTranscribe() { return this.inner.canTranscribe === true }
   get transcriptionModel() { return this.inner.transcriptionModel ?? (this.inner.canTranscribe ? this.inner.model : null) }
   /** A1's streaming chat, when the provider offers it (logged by the caller). */
