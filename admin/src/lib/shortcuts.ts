@@ -46,11 +46,11 @@ export const SHORTCUTS = defs({
   'go.settings': { keys: ['g s'], label: 'Go to Settings', area: 'Go to', where: 'in a project' },
   // ---------------------------------------------------------------- Lists
   'search': { keys: ['/'], label: 'Focus the search field', area: 'Lists', where: 'lists, Submissions, Help' },
-  'list.next': { keys: ['j'], label: 'Next item', area: 'Lists', where: 'lists, Submissions, an analytics request' },
-  'list.prev': { keys: ['k'], label: 'Previous item', area: 'Lists', where: 'lists, Submissions, an analytics request' },
-  'list.select': { keys: ['x'], label: 'Select or unselect the item', area: 'Lists', where: 'document list, lists with a selection, Submissions' },
+  'list.next': { keys: ['j'], label: 'Next item', area: 'Lists', where: 'lists, database table, Submissions, an analytics request' },
+  'list.prev': { keys: ['k'], label: 'Previous item', area: 'Lists', where: 'lists, database table, Submissions, an analytics request' },
+  'list.select': { keys: ['x'], label: 'Select or unselect the item', area: 'Lists', where: 'document list, database table, lists with a selection, Submissions' },
   'list.filter': { keys: ['f'], label: 'Open the filter', area: 'Lists', where: 'document list, the other lists, Submissions' },
-  'list.peek': { keys: ['space'], label: 'Peek at the focused document; again to close it', area: 'Lists', where: 'document list, Tasks, a release, Calendar' },
+  'list.peek': { keys: ['space'], label: 'Peek at the focused document; again to close it', area: 'Lists', where: 'document list, database table, Tasks, a release, Calendar' },
   'peek.close': { keys: ['escape'], label: 'Close the peek', area: 'Lists', where: 'an open peek' },
   'list.back': { keys: ['u', 'escape'], label: 'Back to the list', area: 'Lists', where: 'an analytics request' },
   'list.rows': { keys: ['arrowup', 'arrowdown', 'home', 'end'], label: 'Move between rows', area: 'Lists', where: 'a focused list or table', custom: true },
@@ -78,8 +78,8 @@ export const SHORTCUTS = defs({
   'pages.rename': { keys: ['f2'], label: 'Rename the page', area: 'Pages and databases', where: 'page sidebar row', custom: true },
   'subpages.toggle': { keys: ['arrowright', 'arrowleft'], label: 'Expand or collapse the row', area: 'Pages and databases', where: 'title cell of a table with Sub-pages', custom: true },
   'database.move': { keys: ['arrowup', 'arrowdown', 'arrowleft', 'arrowright'], label: 'Move between cells', area: 'Pages and databases', where: 'database table', custom: true },
-  'database.edit': { keys: ['enter', 'f2'], label: 'Edit the cell, or open the page from its title', area: 'Pages and databases', where: 'database table', custom: true },
-  'database.toggle': { keys: ['space'], label: 'Toggle a checkbox cell; pick up or drop a card (arrow keys move it)', area: 'Pages and databases', where: 'database table, board card', custom: true },
+  'database.edit': { keys: ['enter', 'f2'], label: 'Edit the cell; Enter on the title or a read-only cell opens the document', area: 'Pages and databases', where: 'database table', custom: true },
+  'database.toggle': { keys: ['space'], label: 'Tick a checkbox cell; pick up or drop a card (arrow keys move it)', area: 'Pages and databases', where: 'checkbox cell of a database table, board card', custom: true },
   // ---------------------------------------------------------------- Media
   'media.step': { keys: ['arrowleft', 'arrowright'], label: 'Previous and next file', area: 'Media', where: 'file details', custom: true },
   // ---------------------------------------------------------------- Automations

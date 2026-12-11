@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { defOf, fromBuilderFilter, isFilterGroup, newPageValues, newViewId, periodLabel, relativeDayLabel, sameDef, saveBody, savedIdOf, toBuilderFilter, type ViewDef } from '../admin/src/screens/pages/model.ts'
 import { calendarRange } from '../admin/src/screens/pages/layoutRange.ts'
 import { dayOfValue, shiftValue, stepTimeline, timelineLabel, timelineRange, valueOnDay } from '../admin/src/screens/pages/layoutNav.ts'
+import { cellOf, gridKey, stepRow, type GridKeyInput } from '../admin/src/screens/pages/tableKeys.ts'
 
 const table: ViewDef = { name: 'All', kind: 'table', columns: ['state'], sort: [{ field: 'title', dir: 'asc' }], filter: [], groupBy: 'state' }
 
@@ -137,4 +138,49 @@ test('shiftValue and valueOnDay keep the wall-clock time, seconds, milliseconds 
   assert.equal(dayOfValue('2026-11-30T23:30:00Z', BA), '2026-12-01')
   assert.equal(dayOfValue('2026-11-30T23:30:00Z', NY), '2026-11-30')
   assert.equal(dayOfValue('', BA), null)
+})
+
+// TES-803: the table's keys match the document list's: arrows and J / K move, Enter opens, Space peeks, X selects.
+test('the database table: arrows move, Enter opens or edits, Space and X are left to the peek and the selection', () => {
+  const at = (o: Partial<GridKeyInput>): GridKeyInput => ({ key: 'ArrowDown', mod: false, r: 1, c: 0, rows: 3, cols: 2, editable: false, toggle: false, selectable: true, ...o })
+  assert.deepEqual(gridKey(at({ key: 'ArrowDown' })), { kind: 'move', r: 2, c: 0 })
+  assert.deepEqual(gridKey(at({ key: 'ArrowDown', r: 2 })), { kind: 'move', r: 2, c: 0 }) // the last row stays
+  assert.deepEqual(gridKey(at({ key: 'ArrowUp', r: 0 })), { kind: 'move', r: 0, c: 0 })
+  assert.deepEqual(gridKey(at({ key: 'ArrowRight', c: 2 })), { kind: 'move', r: 1, c: 2 }) // the last column stays
+  assert.deepEqual(gridKey(at({ key: 'End' })), { kind: 'move', r: 1, c: 2 })
+  assert.deepEqual(gridKey(at({ key: 'Home', c: 2 })), { kind: 'move', r: 1, c: 0 })
+  // Enter: the title and a read-only cell open the document; an editable cell edits; a checkbox cell does neither.
+  assert.deepEqual(gridKey(at({ key: 'Enter' })), { kind: 'open' })
+  assert.deepEqual(gridKey(at({ key: 'Enter', c: 1 })), { kind: 'open' })
+  assert.deepEqual(gridKey(at({ key: 'Enter', c: 1, editable: true })), { kind: 'edit' })
+  assert.deepEqual(gridKey(at({ key: 'Enter', c: 1, editable: true, toggle: true })), { kind: 'none' })
+  assert.deepEqual(gridKey(at({ key: 'F2', c: 1, editable: true })), { kind: 'edit' })
+  assert.deepEqual(gridKey(at({ key: 'F2', c: 1 })), { kind: 'none' })
+  // Space peeks (the peek host's shortcut) everywhere but on a checkbox cell, which it ticks; X is the screen's.
+  assert.deepEqual(gridKey(at({ key: ' ' })), { kind: 'none' })
+  assert.deepEqual(gridKey(at({ key: ' ', c: 1, editable: true })), { kind: 'none' })
+  assert.deepEqual(gridKey(at({ key: ' ', c: 1, editable: true, toggle: true })), { kind: 'toggle' })
+  assert.deepEqual(gridKey(at({ key: 'x' })), { kind: 'none' })
+  assert.deepEqual(gridKey(at({ key: 'j' })), { kind: 'none' })
+  // ⌘A / Ctrl+A select every row where rows can be selected; other ⌘ keys are not the grid's.
+  assert.deepEqual(gridKey(at({ key: 'a', mod: true })), { kind: 'selectAll' })
+  assert.deepEqual(gridKey(at({ key: 'a', mod: true, selectable: false })), { kind: 'none' })
+  assert.deepEqual(gridKey(at({ key: 'ArrowDown', mod: true })), { kind: 'none' })
+  // Sub-pages on the title cell.
+  assert.deepEqual(gridKey(at({ key: 'ArrowRight', nested: { children: true, expanded: false, parent: false } })), { kind: 'expand' })
+  assert.deepEqual(gridKey(at({ key: 'ArrowLeft', nested: { children: true, expanded: true, parent: true } })), { kind: 'collapse' })
+  assert.deepEqual(gridKey(at({ key: 'ArrowLeft', nested: { children: false, expanded: false, parent: true } })), { kind: 'parent' })
+  assert.deepEqual(gridKey(at({ key: 'ArrowRight', nested: { children: false, expanded: false, parent: false } })), { kind: 'move', r: 1, c: 1 })
+})
+
+test('the database table: J and K step through the rows from the focused one, or start at an end', () => {
+  assert.equal(stepRow(null, 4, 1), 0)
+  assert.equal(stepRow(null, 4, -1), 3)
+  assert.equal(stepRow(1, 4, 1), 2)
+  assert.equal(stepRow(3, 4, 1), 3)
+  assert.equal(stepRow(0, 4, -1), 0)
+  assert.equal(stepRow(null, 0, 1), null)
+  assert.deepEqual(cellOf('3:1'), { r: 3, c: 1 })
+  assert.equal(cellOf('x'), null)
+  assert.equal(cellOf(null), null)
 })

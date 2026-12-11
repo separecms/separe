@@ -18,7 +18,8 @@ import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { TemplateIcon, TemplatePreview } from './preview'
-import { unitOf, useTemplateActions } from './NewButton'
+import { useTemplateActions } from './NewButton'
+import { unitOf } from '@/lib/schema'
 
 /** TES-482: the open view, whose New may use its own template (a change of the view, saved like its other settings). */
 export interface ViewTemplateControl { name: string; template: string | null; set: (template: string | null) => void }
