@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 # Error codes: agents, AI and MCP
@@ -24,7 +24,8 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 422 | `invalid_llm_settings` | `PATCH /v1/instance/ai`: a field is invalid or missing (`details.field`; an incomplete setting also lists `details.missing`), or the stored key cannot be decrypted. |
 | 422 | `llm_test_failed` | `PATCH /v1/instance/ai` with `verify: true` (a model failed; nothing was saved) or `POST /v1/instance/ai/test` (the main model failed). |
 | 422 | `llm_models_unavailable` | `POST /v1/instance/ai/models` (MCP `list_ai_models`). |
-| 422 | `llm_vision_unavailable` | A request with images (alt text, `ctx.llm.vision`, the `altText` action) while no model in Server admin › AI accepts images. |
+| 422 | `llm_vision_unavailable` | A request with images (alt text, `ctx.llm.vision`, the `altText` action, an image attached in the assistant) while no model in Server admin › AI accepts images. |
+| 422 | `llm_pdf_unavailable` | A PDF attached in the assistant while none of the models reads PDF files (Anthropic, OpenAI and OpenRouter do). |
 | 409 | `llm_not_configured` | The server has no LLM: AI actions, AI translation, automation steps, plugins' `ctx.llm`, `POST /v1/instance/ai/test` (MCP `test_ai`). |
 | 502 | `agent_provider_unreachable` | The provider could not be reached (DNS, network, timeout). Check the base URL in Server admin › AI and outbound access. |
 | 502 | `agent_provider_error` | The provider answered with another HTTP error (`details` has its body). Retry; check the provider's status page. |
@@ -97,6 +98,14 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 409 | `call_decided` | Running or cancelling an assistant call that already ran or was cancelled (also from another tab). Nothing to do; ask the assistant again for another change. |
 | 410 | `call_expired` | Running an assistant call older than 30 minutes. It did not run; ask the assistant to make the call again. |
 | 404 | `call_not_found` | A held call that is not part of this conversation (another conversation, dataset or person). Ask the assistant again. |
+| 413 | `ai_attachment_too_large` | An assistant attachment over its limit: 5 MB for an image, 10 MB for a PDF, 200 KB for a text file (`details.maxBytes`). |
+| 415 | `ai_attachment_type` | An assistant attachment that is not a PNG, JPEG, WebP or GIF image, a PDF, or UTF-8 text (plain, Markdown, CSV, JSON). The kind is read from the bytes, not the name. |
+| 404 | `ai_attachment_not_found` | An attachment id that is not yours, not in this project (or outside projects), or no longer kept (unsent uploads are removed after 24 hours). |
+| 409 | `ai_attachment_sent` | An attachment id sent with a message already. Upload the file again to send it once more. |
+| 400, 429 | `ai_attachment_limit` | More than 4 attachments on one message (`400`), or 10 uploads already waiting to be sent (`429`). |
+| 403 | `ai_memory_tainted` | "Remember" for the project or the server in a chat that read outside content (a file, a form submission, a web page). Save it for yourself, or suggest it for the project (a project admin reviews it). |
+| 404 | `ai_memory_not_found` | Undoing a save that is not yours, not from this conversation, or already removed. |
+| 429 | `ai_memory_limit` | The assistant offered more than 3 "Remember this?" cards in one answer. The model reads it and offers the most useful one. |
 | 409 | `approval_mismatch` | The stored arguments of a held call differ from the ones it was held with. It was not run; ask the assistant again. |
 | 409 | `proposal_decided` | Applying or discarding a proposal that was already applied or discarded (also from another tab). AI action proposals too. Nothing to do. |
 | 410 | `proposal_expired` | A proposal older than 30 minutes (on its stored time; a restart does not expire it). AI action proposals too. Ask again for the change. |
@@ -160,6 +169,9 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`assistant_irreversible`**: Tell the person where to do it in the Studio: Server admin (users, organizations, backups) or the organization's settings.
 - **`assistant_instance_scope`**: Open the assistant in Server admin (outside projects) for the server's settings.
 - **`persona_not_found`**: Pick one of the personas in the hint (`GET …/ai/assistant/status` lists them).
+- **`ai_attachment_type`**, **`ai_attachment_too_large`**: `GET …/ai/assistant/status` lists what this model reads (`attachments.images`, `attachments.pdf`) and the limits. Paste a long text as a shorter file, or the part that matters.
+- **`llm_pdf_unavailable`**: Paste the text of the PDF instead, or add an Anthropic, OpenAI or OpenRouter model in Server admin › AI.
+- **`ai_memory_tainted`**: Start a new conversation without the file or submission to save for everyone, or pick **Remember for me** or **Suggest for the project**.
 - **`persona_disabled`**: Pick another persona, or switch it on: Settings › AI › Personas.
 - **`invalid_persona`**: Fix the field the message names; the hint shows the shape.
 - **`human_required`**: Tell the user to decide it under **Tasks**.
