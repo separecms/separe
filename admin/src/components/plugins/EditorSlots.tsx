@@ -68,8 +68,11 @@ export function usePanelGroups(type: string): Record<PanelKind | 'other', Panel[
   return out
 }
 
-/** Panel toggles as menu items (a check marks the open one). */
-export function PluginPanelMenuItems({ panels, open, onToggle, label = 'Panels' }: { panels: Panel[]; open: string | null; onToggle: (key: string | null) => void; label?: string | null }) {
+/**
+ * Panel toggles as menu items (a check marks the open one). TES-803: with `badgeProps` (the Calm Document panels menu),
+ * a panel's own `useBadge` shows as a quiet number at the right, like Validation's count; a crashing hook shows nothing.
+ */
+export function PluginPanelMenuItems({ panels, open, onToggle, label = 'Panels', badgeProps }: { panels: Panel[]; open: string | null; onToggle: (key: string | null) => void; label?: string | null; badgeProps?: DocumentBadgeProps }) {
   if (!panels.length) return null
   return (
     <>
@@ -81,11 +84,26 @@ export function PluginPanelMenuItems({ panels, open, onToggle, label = 'Panels' 
           <DropdownMenuCheckboxItem key={key} checked={open === key} onCheckedChange={(on) => onToggle(on ? key : null)}
             data-testid={`panel-toggle-${key}`}>
             <Icon />{x.title}
+            {x.useBadge && badgeProps && (
+              <PluginBoundary plugin={x.plugin} where={`the “${x.title}” panel count`} silent>
+                <PanelCount panel={x} props={badgeProps} checked={open === key} />
+              </PluginBoundary>
+            )}
           </DropdownMenuCheckboxItem>
         )
       })}
     </>
   )
+}
+
+/**
+ * TES-803: a panel's count in a menu: the label of its `useBadge`, quiet (no tone), its `title` as the tooltip. It lines
+ * up with the menu's other counts (Validation, Release) while the panel is closed, and moves left of the check once open.
+ */
+function PanelCount({ panel, props, checked }: { panel: Panel; props: DocumentBadgeProps; checked: boolean }) {
+  const d = panel.useBadge!(props)
+  if (!d || typeof d.label !== 'string' || !d.label) return null
+  return <span className={cn('ml-auto max-w-24 truncate pl-2 text-xs text-muted-foreground tabular-nums', !checked && '-mr-6')} title={d.title} data-testid="panel-count" data-badge={panelKey(panel)}>{d.label}</span>
 }
 
 function PanelButton({ panel, open, onToggle }: { panel: Panel; open: string | null; onToggle: (key: string | null) => void }) {
@@ -128,11 +146,12 @@ export function PluginPanelButtons({ type, open, onToggle }: { type: string; ope
 
 /**
  * TES-792 (the Calm look): the same panels as menu items of the editor's Document panels menu (the SEO panels and the
- * rest; AI panels stay in the AI menu). The plugin API is unchanged: a panel is a toggle wherever it is listed.
+ * rest; AI panels stay in the AI menu). A panel is a toggle wherever it is listed; TES-803: here its `useBadge` shows
+ * as a count beside its item.
  */
-export function PluginPanelItems({ type, open, onToggle }: { type: string; open: string | null; onToggle: (key: string | null) => void }) {
+export function PluginPanelItems({ type, open, onToggle, badgeProps }: { type: string; open: string | null; onToggle: (key: string | null) => void; /** TES-803: the panels' counts. */ badgeProps?: DocumentBadgeProps }) {
   const groups = usePanelGroups(type)
-  return <PluginPanelMenuItems panels={[...groups.seo, ...groups.other]} open={open} onToggle={onToggle} label={null} />
+  return <PluginPanelMenuItems panels={[...groups.seo, ...groups.other]} open={open} onToggle={onToggle} label={null} badgeProps={badgeProps} />
 }
 
 /** The open panel, docked to the right of the form (an overlay sheet on small screens). */

@@ -53,7 +53,11 @@ export interface DocumentAction {
 }
 
 export interface DocumentPanelProps { id: string; document: Record<string, any>; typeDef: TypeDef; locale: string }
-export interface DocumentPanel { name: string; title: string; icon?: IconRef; types?: TypesFilter; component: ComponentType<DocumentPanelProps> }
+export interface DocumentPanel {
+  name: string; title: string; icon?: IconRef; types?: TypesFilter; component: ComponentType<DocumentPanelProps>
+  /** A count beside the panel's item in the Document panels menu (the Calm look), e.g. open issues (a React hook like DocumentBadge.useBadge; null shows nothing). */
+  useBadge?(props: DocumentBadgeProps): DocumentBadgeDescription | null
+}
 /** The project sidebar's sections (2026-11-16). A tool without one, or with another value, sits in Developer. */
 export type NavSection = 'content' | 'work' | 'insights' | 'developer'
 export interface Tool {

@@ -1,5 +1,6 @@
-// Studio module of the studio-points-example fixture: one entry per 0.30 extension point, each doing the smallest
-// real thing (the same calls a DAM feature would make: the asset API, the media library's reload, the document).
+// Studio module of the studio-points-example fixture: one entry per 0.30 extension point (and a document panel with a
+// count, TES-803), each doing the smallest real thing (the same calls a DAM feature would make: the asset API, the
+// media library's reload, the document).
 import { createElement as h, useState } from 'react'
 import {
   Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent,
@@ -72,6 +73,9 @@ export default defineStudioPlugin({
     { name: 'words', types: ['article'], useBadge: ({ document }) => ({ label: `${words(document.title)} words`, title: 'Words in the title', tone: words(document.title) ? 'success' : 'warning' }) },
     { name: 'broken', types: ['article'], useBadge: () => { throw new Error('a crashing badge renders nothing') } },
   ],
+  // TES-803: a side panel with its own count, shown beside its item in the Calm Document panels menu.
+  documentPanels: [{ name: 'words', title: 'Title words', icon: 'Type', types: ['article'], useBadge: ({ document }) => ({ label: String(words(document.title)), title: 'Words in the title' }),
+    component: ({ document }) => h('p', { className: 'text-sm', 'data-testid': 'words-panel' }, `${words(document.title)} words in the title.`) }],
   // A view next to the form (the Studio has a built-in JSON tab since 0.44, so this one shows a short outline).
   documentViews: [{ name: 'outline', title: 'Outline', icon: 'ListTree', types: ['article'], component: ({ document }) => h('dl', { className: 'space-y-1 rounded-lg border p-4 text-sm', 'data-testid': 'outline-view' },
     h('dt', { className: 'font-medium' }, 'Title'), h('dd', null, String(document.title ?? '')),
