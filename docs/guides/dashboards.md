@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 
 # Dashboards
@@ -159,6 +159,8 @@ The data runs with the viewer's permissions. A viewer who cannot read the view's
 
 The **Quick links** widget holds the project's shortcuts. Without links of its own, it shows Content and Media.
 
+It is not on the built-in dashboard. A project admin adds it in Edit dashboard: **Add widget**, then **Quick links**. A project that saved its links before dashboards could be arranged keeps the widget on its built-in dashboard.
+
 A project admin sets its links in Edit dashboard, in the widget's **Settings**. Each link is a label and an address. The address is one of:
 
 - a screen of this project, such as `content/post`, `media` or `calendar`;
@@ -167,21 +169,18 @@ A project admin sets its links in Edit dashboard, in the widget's **Settings**. 
 
 Other addresses are refused when you save. A widget has at most 12 links. Place the widget more than once for several groups of links.
 
-The demo project links to the blog posts, the calendar, media and the website.
-
 ## The widgets
 
 Each list is in the order the dashboard shows the widgets.
 
 ### Project dashboard
 
-The built-in project dashboard, in its order:
+The built-in project dashboard puts what an editor needs first. In its order:
 
+- **Tasks for you**: open tasks you may decide: agent drafts to review, approvals, failed schedules.
+- **Recently edited**: the newest edits, one row per document, with its status.
 - **Getting started**: the setup checklist and the next step. It hides itself when everything is done.
 - **Documents that cannot be published**: documents with a required field left empty or a value that no longer fits the schema.
-- **Recently edited**: the newest edits, one row per document, with its status.
-- **Quick links**: the project's links ([Quick links](#quick-links)).
-- **Tasks for you**: open tasks you may decide: agent drafts to review, approvals, failed schedules.
 - **Submissions**: new form submissions per form.
 - **API traffic**: requests, error rate and p95 latency over the last 7 days, without the Studio's own requests.
 - **Recent activity**: the newest events of the last 30 days.
@@ -195,11 +194,11 @@ The plugins' widgets follow:
 - **Search insights** (the SEO insights plugin): clicks and impressions from Google Search Console, the top queries and pages with opportunities.
 - **AI visibility** (the AI visibility plugin): AI crawler visits and how citation-ready the pages are.
 
-**View**, **Query** and **Text** are not on the built-in dashboard; a project admin places them ([View, Query and Text](#view-query-and-text)).
+**Quick links**, **View**, **Query** and **Text** are not on the built-in dashboard; a project admin places them ([Quick links](#quick-links), [View, Query and Text](#view-query-and-text)). A dashboard a project admin arranged keeps its own widgets and order.
 
 The Demo site's dashboard is arranged in three sections:
 
-- **Today**: Getting started, the publish blockers, a team note, recently edited, Quick links, tasks and submissions.
+- **Today**: tasks, recently edited, a team note and submissions, then Getting started and the publish blockers.
 - **Blog**: Query widgets on the posts' saved views as numbers, a chart per category, a list and a table, and the publishing calendar as a View widget.
 - **Site health**: the technical and plugin widgets.
 

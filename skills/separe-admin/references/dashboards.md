@@ -13,7 +13,7 @@ The project dashboard, each organization dashboard and the instance dashboard (A
 
 Pick by the question:
 
-- **Project, editorial:** `recently-edited` (newest edits; `types`, `limit`), `quick-links` (returns its links), `tasks` (tasks the person may decide), `submissions` (new form submissions), `publish-blockers`, `getting-started`.
+- **Project, editorial:** `tasks` (tasks the person may decide), `recently-edited` (newest edits; `types`, `limit`), `getting-started`, `publish-blockers`, `submissions` (new form submissions): the built-in dashboard in this order. `quick-links` (returns its links) is placed by a project admin; it is not on the built-in dashboard.
 - **Project, generic** (placed by a project admin, any number of times):
   - `view { view }`: a shared saved view's rows in its layout.
   - `query { view, display, limit, by }`: a saved view as a number (`total`), a list, a table, or a chart counted per value of a field.

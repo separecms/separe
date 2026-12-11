@@ -67,18 +67,20 @@ const asList = (v: DocumentView) => ({ name: v.name, kind: 'table' as const, col
 const QUERY_DISPLAYS = ['number', 'list', 'table', 'chart'] as const
 export const PROJECT_WIDGETS: DashboardWidgetDef[] = [
   {
-    id: 'getting-started', scope: 'project', title: 'Getting started', category: 'editorial', width: 12,
-    description: 'The project\'s setup checklist: the next step, what is done and what is left. It hides itself when everything is done or the person hid it.',
-    data: (ctx) => onboarding(ctx),
-  },
-  {
-    id: 'publish-blockers', scope: 'project', title: 'Documents that cannot be published', category: 'editorial', width: 12,
-    description: 'Documents with a required field left empty or a value that no longer fits the schema. Shows only when there are some.',
+    // TES-801: the default dashboard starts with what an editor needs: Tasks for you, then Recently edited.
+    id: 'tasks', scope: 'project', title: 'Tasks for you', category: 'editorial', width: 6,
+    description: 'Open tasks you may decide: agent drafts to review, agent calls and automation steps that wait for approval, failed schedules. Shows only when something waits for you.',
+    settings: settingsOf({ limit: rows(5, 3, 15) }),
     visible: projectCan('content:read'),
-    data: async (ctx) => {
-      const r = await ctx.call<{ documents?: unknown[] }>({ method: 'GET', path: `/p/${pid(ctx)}/v1/data/issues/${enc(ctx.dataset!.name)}` })
-      const documents = r.documents ?? []
-      return { dataset: ctx.dataset!.name, total: documents.length, documents: documents.slice(0, 6) }
+    data: async (ctx, s) => {
+      // The route builds every open task and pages after; 500 (the most a page holds, and what the Studio's badge counts)
+      // covers all of them unless more than 500 are open: then `waiting` is a lower bound (complete: false).
+      const r = await ctx.call<{ tasks?: Record<string, any>[]; open?: number }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/tasks`, query: { status: 'open', pageSize: TASKS_PAGE, sort: 'time', order: 'desc' } })
+      const waiting = (r.tasks ?? []).filter((t) => t.canDecide)
+      return {
+        open: r.open ?? 0, waiting: waiting.length, complete: (r.open ?? 0) <= TASKS_PAGE,
+        tasks: waiting.slice(0, limitOf(s, 5)).map((t) => ({ id: t.id, kind: t.kind, title: t.title, summary: t.summary, createdAt: t.createdAt, requestedBy: t.requestedBy?.label ?? null, document: t.document ?? null })),
+      }
     },
   },
   {
@@ -110,8 +112,33 @@ export const PROJECT_WIDGETS: DashboardWidgetDef[] = [
     },
   },
   {
-    // TES-725: Quick links became a generic Links widget: each placed one keeps its own list (settings.links).
-    id: 'quick-links', scope: 'project', title: 'Quick links', category: 'editorial', width: 6, repeatable: true,
+    id: 'getting-started', scope: 'project', title: 'Getting started', category: 'editorial', width: 12,
+    description: 'The project\'s setup checklist: the next step, what is done and what is left. It hides itself when everything is done or the person hid it.',
+    data: (ctx) => onboarding(ctx),
+  },
+  {
+    id: 'publish-blockers', scope: 'project', title: 'Documents that cannot be published', category: 'editorial', width: 12,
+    description: 'Documents with a required field left empty or a value that no longer fits the schema. Shows only when there are some.',
+    visible: projectCan('content:read'),
+    data: async (ctx) => {
+      const r = await ctx.call<{ documents?: unknown[] }>({ method: 'GET', path: `/p/${pid(ctx)}/v1/data/issues/${enc(ctx.dataset!.name)}` })
+      const documents = r.documents ?? []
+      return { dataset: ctx.dataset!.name, total: documents.length, documents: documents.slice(0, 6) }
+    },
+  },
+  {
+    id: 'submissions', scope: 'project', title: 'Submissions', category: 'editorial', width: 6,
+    description: 'Form submissions at a glance: how many are new and the forms with the most new ones.',
+    visible: (a) => a.can('content:read') && a.moduleOn('forms'),
+    data: (ctx) => {
+      const forms = formSummaries(ctx.app, pctx(ctx))
+      return { dataset: ctx.dataset!.name, unread: forms.reduce((n, f) => n + (f.unread ?? 0), 0), forms }
+    },
+  },
+  {
+    // TES-725: Quick links became a generic Links widget: each placed one keeps its own list (settings.links). TES-801:
+    // not on the default dashboard (the edit mode adds it), unless the project saved links before TES-725 (service.ts).
+    id: 'quick-links', scope: 'project', title: 'Quick links', category: 'editorial', width: 6, repeatable: true, inDefault: false,
     description: 'Links to screens of this project (content/post, media, calendar), other Studio pages or web addresses. Each placed Quick links widget has its own list (settings.links); without one it shows Content and Media.',
     settings: settingsOf({
       links: {
@@ -124,31 +151,6 @@ export const PROJECT_WIDGETS: DashboardWidgetDef[] = [
     }),
     check: (_ctx, s) => quickLinksProblem(s.links),
     data: (ctx, s) => ({ links: quickLinksOf(ctx.project!.settings, s.links) }),
-  },
-  {
-    id: 'tasks', scope: 'project', title: 'Tasks for you', category: 'editorial', width: 6,
-    description: 'Open tasks you may decide: agent drafts to review, agent calls and automation steps that wait for approval, failed schedules. Shows only when something waits for you.',
-    settings: settingsOf({ limit: rows(5, 3, 15) }),
-    visible: projectCan('content:read'),
-    data: async (ctx, s) => {
-      // The route builds every open task and pages after; 500 (the most a page holds, and what the Studio's badge counts)
-      // covers all of them unless more than 500 are open: then `waiting` is a lower bound (complete: false).
-      const r = await ctx.call<{ tasks?: Record<string, any>[]; open?: number }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/tasks`, query: { status: 'open', pageSize: TASKS_PAGE, sort: 'time', order: 'desc' } })
-      const waiting = (r.tasks ?? []).filter((t) => t.canDecide)
-      return {
-        open: r.open ?? 0, waiting: waiting.length, complete: (r.open ?? 0) <= TASKS_PAGE,
-        tasks: waiting.slice(0, limitOf(s, 5)).map((t) => ({ id: t.id, kind: t.kind, title: t.title, summary: t.summary, createdAt: t.createdAt, requestedBy: t.requestedBy?.label ?? null, document: t.document ?? null })),
-      }
-    },
-  },
-  {
-    id: 'submissions', scope: 'project', title: 'Submissions', category: 'editorial', width: 6,
-    description: 'Form submissions at a glance: how many are new and the forms with the most new ones.',
-    visible: (a) => a.can('content:read') && a.moduleOn('forms'),
-    data: (ctx) => {
-      const forms = formSummaries(ctx.app, pctx(ctx))
-      return { dataset: ctx.dataset!.name, unread: forms.reduce((n, f) => n + (f.unread ?? 0), 0), forms }
-    },
   },
   {
     id: 'api', scope: 'project', title: 'API traffic', category: 'technical', width: 6,

@@ -1,7 +1,7 @@
 // 0.54 (P, TES-448): the board view of a database: one column per value of the group field (with its count over the
 // whole view), cards with the page's icon, title and shown properties. Drag a card to another column (or use its
 // "Move to" menu) to set the group field: an ordinary `edit` action on the page. "New page" in a column creates a page
-// with that value. Each column loads its own cards (the rows route's `group`). Columns scroll sideways inside the frame.
+// with that value (TES-807: it names the type, "New blog post", as the table's new row does). Each column loads its own cards (the rows route's `group`). Columns scroll sideways inside the frame.
 // Drag a column by its header (or use its menu's Move left / Move right) to reorder the columns: the order is part of
 // the view (`groupOrder`) and is saved with it. A column has the faint colour of its option.
 import { useMemo, useState } from 'react'
@@ -10,6 +10,7 @@ import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, TouchSensor, po
 import { ArrowLeft, ArrowRight, ArrowRightLeft, ExternalLink, FileText, Loader2, MoreHorizontal, Plus } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useProject } from '@/lib/project'
+import { unitOf } from '@/lib/schema' // TES-807
 import type { DocumentView, TypeDef, ViewGroup, ViewRow } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -181,11 +182,11 @@ function BoardColumn(props: BoardProps & { group: ViewGroup; moved: Record<strin
         )}
         {props.onCreate && (adding === null ? (
           <button type="button" onClick={() => setAdding('')} className="flex h-9 w-full items-center gap-1.5 rounded-lg px-3 text-left text-sm text-muted-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/60" data-testid="board-new">
-            <Plus className="size-4" />New page
+            <Plus className="size-4" />New {unitOf(props.typeDef)}
           </button>
         ) : (
           <div className="rounded-md border bg-background p-1">
-            <Input autoFocus value={adding} disabled={busy} placeholder="Title of the new page" aria-label={`Title of the new page in ${group.title}`} className="h-8" data-testid="board-new-title"
+            <Input autoFocus value={adding} disabled={busy} placeholder={`Title of the new ${unitOf(props.typeDef)}`} aria-label={`Title of the new ${unitOf(props.typeDef)} in ${group.title}`} className="h-8" data-testid="board-new-title"
               onChange={(e) => setAdding(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); create() } if (e.key === 'Escape') setAdding(null) }}
               onBlur={() => { if (!adding.trim() && !busy) setAdding(null) }} />
           </div>

@@ -1,7 +1,8 @@
 // TES-518, TES-640, TES-725: the Demo site's project dashboard (a stored definition, src/dashboards/definition.ts).
 // Three sections:
-//   Today       what waits (the setup checklist and the documents that cannot be published, while they matter), a
-//               note for the team (Text), the newest edits, the Quick links, tasks and submissions
+//   Today       editor first (TES-801): tasks, the newest edits, a note for the team (Text) and submissions, then what
+//               waits (the setup checklist and the documents that cannot be published, while they matter). No Quick
+//               links: they are off by default (the edit mode adds them)
 //   Blog        the posts' saved views (src/cli/seed/views.ts) as numbers, a chart and a list (Query), and the
 //               publishing calendar in its own layout (View)
 //   Site health the API, the activity, health, backups and webhook deliveries (each for whom its permissions allow),
@@ -13,17 +14,9 @@
 import type { App } from '../../server/context.ts'
 import type { Project } from '../../store/types.ts'
 import type { Access } from '../../auth/permissions.ts'
-import type { QuickLink } from '../../dashboards/settings.ts'
 import type { DashboardDefinition } from '../../dashboards/definition.ts'
 import { Dashboards, projectPlace } from '../../dashboards/service.ts'
 import { defineDashboard, section, widget } from '../../../sdk/dashboard.js'
-
-export const DEMO_QUICK_LINKS: QuickLink[] = [
-  { label: 'Blog posts', url: 'content/post' },
-  { label: 'Calendar', url: 'calendar' },
-  { label: 'Media', url: 'media' },
-  { label: 'The website', url: 'http://localhost:3000' },
-]
 
 export const DEMO_TEAM_NOTE = [
   '**This week:** the spring issue. Posts go out on Tuesday and Thursday mornings.',
@@ -36,13 +29,12 @@ export const DEMO_TEAM_NOTE = [
 export const DEMO_DASHBOARD: DashboardDefinition = defineDashboard({
   sections: [
     section('Today', [
+      widget('tasks', { key: 'tasks', width: 6 }),
+      widget('recently-edited', { key: 'recent', width: 6, settings: { limit: 6 } }),
+      widget('text', { key: 'note', width: 6, title: 'Team note', settings: { text: DEMO_TEAM_NOTE } }),
+      widget('submissions', { key: 'submissions', width: 6 }),
       widget('getting-started', { key: 'setup', width: 12 }),
       widget('publish-blockers', { key: 'blockers', width: 12 }),
-      widget('text', { key: 'note', width: 4, title: 'Team note', settings: { text: DEMO_TEAM_NOTE } }),
-      widget('recently-edited', { key: 'recent', width: 4, settings: { limit: 6 } }),
-      widget('quick-links', { key: 'links', width: 4, settings: { links: DEMO_QUICK_LINKS } }),
-      widget('tasks', { key: 'tasks', width: 6 }),
-      widget('submissions', { key: 'submissions', width: 6 }),
     ], { key: 'today' }),
     section('Blog', [
       widget('query', { key: 'posts', width: 3, title: 'Posts', settings: { view: 'all-posts', display: 'number' } }),

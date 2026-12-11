@@ -10,6 +10,8 @@ export const PRIMITIVE_TYPES = new Set(['string', 'text', 'number', 'boolean', '
 export { humanize } // TES-472: one copy (lib/labels.ts)
 export const fieldTitle = (f: { title?: string; name?: string; type?: string }) => f.title || humanize(f.name || f.type || '')
 export const memberTypeName = (m: MemberDef) => m.name || m.type
+/** The word for one document of the type: "page" for Notion-style types, else its title in lower case ("blog post"). */
+export const unitOf = (t: Pick<TypeDef, 'editor' | 'tree' | 'title' | 'name'>) => (t.editor?.mode === 'document' || t.tree ? 'page' : (t.title ?? t.name).toLowerCase())
 /** Built-in members whose name does not read as their title. */
 const MEMBER_TITLES: Record<string, string> = { databaseView: 'Linked view', syncedBlock: 'Synced block' } // TES-522; TES-482 (N4)
 export const memberTitle = (m: MemberDef, schema?: SchemaDef) => m.title || (m.name ? humanize(m.name) : namedType(schema, m.type)?.title || MEMBER_TITLES[m.type] || humanize(m.type))

@@ -116,12 +116,12 @@ test('organization: projects, attention, usage and activity; the server checklis
 test('project: every built-in widget for the owner, then the plugin widgets, each with its category', async () => {
   const r = await call('GET', P)
   assert.equal(r.status, 200, r.text)
-  assert.deepEqual(ids(r).filter((x: string) => !x.includes('.')), ['getting-started', 'publish-blockers', 'recently-edited', 'quick-links', 'tasks', 'submissions', 'api', 'activity', 'health', 'backups', 'webhook-deliveries'])
+  assert.deepEqual(ids(r).filter((x: string) => !x.includes('.')), ['tasks', 'recently-edited', 'getting-started', 'publish-blockers', 'submissions', 'api', 'activity', 'health', 'backups', 'webhook-deliveries'])
   const byId = new Map(r.json.widgets.map((w: any) => [w.id, w]))
-  const expect: Record<string, string> = { 'quick-links': 'editorial', tasks: 'editorial', api: 'technical', health: 'technical', backups: 'technical', 'webhook-deliveries': 'technical', 'seo.score': 'marketing', 'geo.ai-visibility': 'marketing' }
+  const expect: Record<string, string> = { tasks: 'editorial', api: 'technical', health: 'technical', backups: 'technical', 'webhook-deliveries': 'technical', 'seo.score': 'marketing', 'geo.ai-visibility': 'marketing' }
   for (const [id, category] of Object.entries(expect)) assert.equal((byId.get(id) as any)?.category, category, id)
   // An editor: no analytics, no activity, no project health, backups or webhook deliveries.
-  assert.deepEqual(ids(await call('GET', P, as(editor))).filter((x: string) => !x.includes('.')), ['getting-started', 'publish-blockers', 'recently-edited', 'quick-links', 'tasks', 'submissions'])
+  assert.deepEqual(ids(await call('GET', P, as(editor))).filter((x: string) => !x.includes('.')), ['tasks', 'recently-edited', 'getting-started', 'publish-blockers', 'submissions'])
 })
 
 test('project: Project health and Backups (TES-661) are for project admins', async () => {
