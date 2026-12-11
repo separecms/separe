@@ -51,9 +51,10 @@ test('Appearance switches to Calm and back; the choice is kept after a reload', 
   await expect(page.getByTestId('nav-section-content')).toHaveCount(0)
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-calm', 'high')
-  // `?` still opens the keyboard shortcuts, which link to Help.
-  await page.locator('body').press('?')
-  await expect(page.getByRole('dialog').getByRole('link', { name: 'Studio guide' })).toBeVisible()
+  // `?` still opens the keyboard shortcuts, which link to Help (once the Studio is up after the reload).
+  await expect(page.getByTestId('nav-more')).toBeVisible()
+  await page.keyboard.press('?')
+  await expect(page.getByTestId('shortcuts-sheet').getByRole('link', { name: 'Studio guide' })).toBeVisible()
   await page.keyboard.press('Escape')
 
   // ⌘K switches back.

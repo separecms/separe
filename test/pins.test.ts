@@ -119,7 +119,7 @@ test('MCP: list_views, upsert_view (dry run) and delete_view take kind "pin", fo
   assert.equal(dry.isError, false, JSON.stringify(dry.json))
   assert.equal(dry.json.dryRun, true)
   assert.deepEqual(ok(await pins({ token })).views, [], 'a dry run stores nothing')
-  const made = await mcp(token, 'upsert_view', { kind: 'pin', target: 'doc:post/hello', label: 'Start here' })
+  const made = await mcp(token, 'upsert_view', { kind: 'pin', target: 'doc:post/hello', name: 'Start here' })
   assert.equal(made.json.view.label, 'Start here')
   const listed = await mcp(token, 'list_views', { kind: 'pin' })
   assert.deepEqual(listed.json.views.map((p: any) => p.target), ['doc:post/hello'])
