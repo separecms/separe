@@ -53,9 +53,31 @@ For agents outside the Studio, read [Agent policies, AI actions and Tasks](ai-ag
 
 The chat opens as a window in the bottom corner, on the side where the floating button sits ([Move the floating button](#move-the-floating-button)). In the editor it sits above the bottom bar, so **Publish** stays in reach. On a phone it takes the whole screen.
 
-- <kbd>Enter</kbd> sends. <kbd>Shift Enter</kbd> starts a new line.
+- <kbd>Enter</kbd> sends. <kbd>Shift Enter</kbd> starts a new line. <kbd>Esc</kbd> minimizes the chat, and the focus goes to the minimized button.
 - The ⟲ button lists your conversations: open, rename or delete one.
 - The + button starts a new conversation.
+
+The header names the assistant. Under the name: **Project** or **Server**, the persona, and the title of the conversation.
+
+### While it answers
+
+- The answer streams in as it is written.
+- **Stop** (the square in the message box) ends the reply. What came so far stays, marked **Stopped**.
+- Scroll up to read while it streams: the chat stays where you are, and **Latest** brings you back down.
+
+Under each answer:
+
+- The copy button copies the answer as Markdown.
+- A muted line sums up the run: model calls, tools, time, tokens, cost and the model. See [Runs and steps](#runs-and-steps).
+
+### When an answer fails
+
+A failed answer says what went wrong and what to do next:
+
+- **Send again** sends your question once more. It shows when the model or the network failed, or after too many messages in a minute.
+- **Test the models** opens **Settings › AI** when the model failed and you are a project admin. Everyone else is told to ask a project admin.
+- **Open AI settings** shows on a spent budget, for project admins. Everyone else is told who can raise it.
+- An error about your access names who can change it. It has no **Send again**.
 
 ### Keep the chat open while you work
 
@@ -727,7 +749,7 @@ In the panel, each tool step is one line: what it did (**Read documents**), what
 
 - Reads in a row fold into one line, for example **3 reads**. Click it to see them.
 - Click a step to see its input and output as formatted JSON, the longest ones cut with **Show more**. Secrets are masked.
-- The muted line under the answer sums up its run and its cost, for example **3 model calls · 2 tools · 4.2 s · 3.7k tokens · $0.0012**. Hover it for the model and the tokens in and out; click it for every model call and tool call of the run.
+- The muted line under the answer sums up its run, its cost and the model, for example **3 model calls · 2 tools · 4.2 s · 3.7k tokens · $0.0012 · claude-haiku**. Hover it for the full model name and the tokens in and out; click it for every model call and tool call of the run.
 - The audit page of a conversation shows the same step cards.
 
 - The `done` event of a turn carries its `runId`.

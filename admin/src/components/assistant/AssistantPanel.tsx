@@ -19,7 +19,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { instructionKeys, runsApi, type AiRunStep } from '@/lib/instructions'
 import { Link, useLocation } from 'react-router'
-import { AlertCircle, ArrowUp, BookOpen, Bookmark, Bot, BrainCircuit, Check, ChevronRight, CircleSlash, FileText, History, Loader2, MapPin, Maximize2, MessageSquarePlus, Minimize2, Minus, Pencil, ScrollText, Search, SearchX, Sparkles, Square, Trash2, Upload, WandSparkles, Workflow, X } from 'lucide-react'
+import { AlertCircle, ArrowDown, ArrowUp, BookOpen, Copy, RotateCcw, Bookmark, Bot, BrainCircuit, Check, ChevronRight, CircleSlash, FileText, History, Loader2, MapPin, Maximize2, MessageSquarePlus, Minimize2, Minus, Pencil, ScrollText, Search, SearchX, Sparkles, Square, Trash2, Upload, WandSparkles, Workflow, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { describeError, ApiError } from '@/lib/api'
@@ -30,7 +30,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { confirmDialog } from '@/components/app/confirm'
 import { cn } from '@/lib/utils'
@@ -54,10 +53,15 @@ import { preferencesKey } from '@/lib/ai-memory'
 import { fmtTokens, fmtUsd } from '@/lib/ai-governance'
 import { SaveAsActionDialog } from './SaveAsAction'
 import { ErrorState } from '@/components/app/StateScreen' // TES-808
+import { isAbort, STOPPED_CODES, turnErrorNext, type TurnError, type TurnErrorWho } from '@/lib/assistant-errors'
 
 interface Turn {
   key: string; role: 'user' | 'assistant'; content: string; steps: Step[]; proposals: Proposal[]; citations: Citation[]
-  error?: { code: string; message: string; hint?: string } | null; usage?: Totals; streaming?: boolean; context?: ContextNote | null
+  error?: TurnError | null; usage?: Totals; streaming?: boolean; context?: ContextNote | null
+  /** TES-770: the person stopped the reply (Stop): what came so far stays, without an error. */
+  stopped?: boolean
+  /** TES-770: a failed turn the person sent again (its Send again is gone). */
+  retried?: boolean
   /** TES-551: the run that answered (its durable steps), and its one-line summary. */
   runId?: string | null
   runSummary?: RunSummary | null
@@ -72,7 +76,8 @@ interface Turn {
 }
 /** 2026-11-24: a message Separe sent for the person (the continuation after Run or Cancel): not shown as theirs. */
 const fromSepare = (m: Pick<Message, 'role' | 'content'>) => m.role === 'user' && m.content.startsWith('[Separe] ')
-const fromMessage = (m: Message): Turn => ({ key: m.id, role: m.role, content: m.content, steps: m.steps, proposals: m.proposals, citations: m.citations, error: m.error, usage: m.role === 'assistant' ? m : undefined, context: m.context, runId: m.runId ?? null, runSummary: m.runSummary ?? null, messageId: m.role === 'assistant' ? m.id : null, persona: m.persona ?? null, attachments: m.attachments, model: m.model })
+const fromMessage = (m: Message): Turn => ({ key: m.id, role: m.role, content: m.content, steps: m.steps, proposals: m.proposals, citations: m.citations,
+  ...(m.error && STOPPED_CODES.has(m.error.code) ? { error: null, stopped: true } : { error: m.error }), usage: m.role === 'assistant' ? m : undefined, context: m.context, runId: m.runId ?? null, runSummary: m.runSummary ?? null, messageId: m.role === 'assistant' ? m.id : null, persona: m.persona ?? null, attachments: m.attachments, model: m.model })
 
 export default function AssistantPanel({ status, scope }: { status: AssistantStatus; scope: AssistantScope }) {
   // TES-781: a project's assistant, or the one outside projects (the instance scope: no dataset, documents, proposals,
@@ -121,6 +126,8 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   const aboutRun = state.run ?? null
   const [saveAsAction, setSaveAsAction] = useState(false)
   const canSaveAction = !instance && !!project?.can('content:write')
+  // TES-770: who reads a failed turn (the next step links only to settings they may open).
+  const errorWho: TurnErrorWho = { pid: pid || null, ds: ds || null, projectAdmin: !!project?.can('admin'), instanceAdmin: !!me?.user.isInstanceAdmin }
 
   // The stored conversation (when one is picked and nothing is streaming into it).
   const conv = useQuery({ queryKey: assistantKeys.one(sid, convId ?? ''), queryFn: () => aapi.conversation(convId!), enabled: !!convId && !streaming, staleTime: 30_000, retry: false })
@@ -144,10 +151,21 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   }, [state.open, state.draft])
   // The latest message is in view on every new turn and whenever the chat is shown again (opened, restored from
   // minimized, back from the conversation list): the sheet mounts its content anew, so the scroll position starts at the top.
+  // TES-770: a person who scrolled up to read stays where they are while the answer streams; "Latest" brings them down.
   const chatVisible = state.open && !state.minimized && view === 'chat'
+  const follow = useRef(true)
+  const [behind, setBehind] = useState(false)
+  const toBottom = (smooth = false) => { const el = scroller.current; if (el) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }); follow.current = true; setBehind(false) }
+  const onScroll = () => {
+    const el = scroller.current
+    if (!el) return
+    follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48
+    if (follow.current) setBehind(false)
+  }
+  useEffect(() => { if (chatVisible) follow.current = true }, [chatVisible])
   useEffect(() => {
     if (!chatVisible) return
-    const frame = requestAnimationFrame(() => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight })
+    const frame = requestAnimationFrame(() => { if (follow.current) toBottom(); else setBehind(true) })
     return () => cancelAnimationFrame(frame)
   }, [turns, chatVisible])
   useEffect(() => () => abort.current?.abort(), [])
@@ -176,7 +194,15 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
     if (conv.error instanceof ApiError && conv.error.status === 404) { loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: null })) }
   }, [conv.error])
   const newChat = () => { abort.current?.abort(); loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: null, run: null })); setTurns([]); setTotals(null); setTainted(false); setPicked(null); setLive(null); setView('chat'); setTimeout(() => textarea.current?.focus(), 0) }
-  const pick = (id: string) => { loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: id })); setPicked(null); setLive(null); setView('chat') }
+  const pick = (id: string) => { loadedFor.current = null; assistantStore.set((s) => ({ ...s, conversationId: id })); setPicked(null); setLive(null); setView('chat'); setTimeout(() => textarea.current?.focus(), 0) }
+  /** TES-770: Send again after a failed turn: the question before it, once. */
+  const retry = (t: Turn) => {
+    const i = turns.findIndex((x) => x.key === t.key)
+    const asked = turns.slice(0, i).reverse().find((x) => x.role === 'user')
+    if (!asked?.content) return
+    patchTurn(t.key, (x) => ({ ...x, retried: true }))
+    void send(asked.content)
+  }
 
   const patchAssistant = (fn: (t: Turn) => Turn) => setTurns((ts) => ts.map((t, i) => (i === ts.length - 1 && t.role === 'assistant' ? fn(t) : t)))
 
@@ -186,6 +212,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
     if ((!message && !o.continueAfter) || streaming || (!o.continueAfter && files.uploading)) return
     const sentFiles = o.continueAfter ? [] : files.ready
     if (!o.continueAfter) { setInput(''); files.clear() }
+    follow.current = true
     setStreaming(true)
     const ac = new AbortController()
     abort.current = ac
@@ -208,7 +235,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
         else if (e.type === 'call') patchAssistant((t) => ({ ...t, steps: t.steps.map((s) => (s.id === e.stepId ? { ...s, held: e.call } : s)) }))
         else if (e.type === 'proposal') patchAssistant((t) => ({ ...t, proposals: [...t.proposals, e.proposal] }))
         else if (e.type === 'context') patchAssistant((t) => ({ ...t, context: e.context }))
-        else if (e.type === 'error') patchAssistant((t) => ({ ...t, error: { code: e.code, message: e.message, hint: e.hint } }))
+        else if (e.type === 'error') patchAssistant((t) => (STOPPED_CODES.has(e.code) ? { ...t, stopped: true } : { ...t, error: { code: e.code, message: e.message, hint: e.hint } }))
         else if (e.type === 'done') {
           patchAssistant((t) => ({ ...t, citations: e.citations, usage: e.usage, streaming: false, runId: e.runId ?? t.runId ?? null, runSummary: e.runSummary ?? null, messageId: e.messageId ?? null, model: e.model }))
           setTotals(e.conversation)
@@ -216,8 +243,11 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
         }
       }, ac.signal)
     } catch (err) {
-      const d = describeError(err)
-      patchAssistant((t) => ({ ...t, error: { code: err instanceof ApiError ? err.code : 'error', message: d.title, hint: d.description } }))
+      if (isAbort(err) || ac.signal.aborted) patchAssistant((t) => ({ ...t, stopped: true }))
+      else {
+        const d = describeError(err)
+        patchAssistant((t) => ({ ...t, error: { code: err instanceof ApiError ? err.code : 'network_error', message: d.title, hint: d.description } }))
+      }
     } finally {
       patchAssistant((t) => ({ ...t, streaming: false }))
       setStreaming(false)
@@ -391,20 +421,24 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
           : cn('sm:top-auto! sm:bottom-[calc(var(--assistant-lift)+1rem)]! sm:h-[min(42rem,calc(100dvh-5rem-var(--assistant-lift)))]! sm:w-[26rem]! sm:max-w-[calc(100vw-2rem)]!',
             'sm:overflow-hidden sm:rounded-xl sm:border sm:shadow-2xl data-open:slide-in-from-bottom-4 data-closed:slide-out-to-bottom-4', side === 'left' ? 'sm:left-4!' : 'sm:right-4!'))}
         onInteractOutside={(e) => e.preventDefault()}
-        onOpenAutoFocus={(e) => { e.preventDefault(); textarea.current?.focus() }}>
+        onOpenAutoFocus={(e) => { e.preventDefault(); textarea.current?.focus() }}
+        // TES-770: focus follows the assistant: to the minimized pill, else to the button that opens it again.
+        onCloseAutoFocus={(e) => { e.preventDefault(); focusAssistantEntry() }}>
         <header className="flex h-12 shrink-0 items-center gap-1 border-b px-3">
           <Sparkles className="size-4 shrink-0 text-brand" aria-hidden />
+          {/* TES-770: the name on its own line, never cut by badges; under it, quietly: which assistant, the persona and the conversation. */}
           <div className="min-w-0 flex-1 pl-1">
-            <SheetTitle className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
-              <span className="truncate">{view === 'list' ? 'Conversations' : name}</span>
+            <SheetTitle className="truncate text-sm leading-tight font-semibold">{view === 'list' ? 'Conversations' : name}</SheetTitle>
+            <div className="flex min-w-0 items-center gap-1 text-[11px] leading-tight text-muted-foreground">
               {/* TES-781: which assistant this is: the server's (outside projects) or this project's. */}
-              <Badge variant="outline" className="h-4 shrink-0 px-1 text-[10px] font-normal" data-testid="assistant-scope" data-scope={scope.kind} title={instance ? 'Outside projects: help with this server, your organizations and Separe' : 'In this project: its content and settings'}>{instance ? 'Server' : 'Project'}</Badge>
+              <span className="shrink-0" data-testid="assistant-scope" data-scope={scope.kind} title={instance ? 'Outside projects: help with this server, your organizations and Separe' : 'In this project: its content and settings'}>{instance ? 'Server' : 'Project'}</span>
               {/* TES-777: the persona it answers as, when there is a choice. */}
               {view === 'chat' && status.available && persona && personas.length > 1 && (
-                <Badge variant="secondary" className="h-4 min-w-0 shrink px-1 text-[10px] font-normal" data-testid="assistant-persona" data-persona={persona.id} title={`Answers as ${persona.name}: ${persona.description}`}><span className="truncate">{persona.name}</span></Badge>
+                <><span aria-hidden>·</span><span className="max-w-[8rem] shrink-0 truncate" data-testid="assistant-persona" data-persona={persona.id} title={`Answers as ${persona.name}: ${persona.description}`}>{persona.name}</span></>
               )}
-            </SheetTitle>
-            <SheetDescription className={cn('truncate text-xs', view === 'chat' && title ? '' : 'sr-only')}>{view === 'chat' && title ? title : instance ? `Chat with ${name}, the AI assistant of this server. It acts with your access, and every change waits for your click.` : `Chat with ${name}, the AI assistant. It acts with your access and proposes changes for you to apply.`}</SheetDescription>
+              {view === 'chat' && title && <><span aria-hidden>·</span><span className="min-w-0 truncate" title={title} data-testid="assistant-title">{title}</span></>}
+            </div>
+            <SheetDescription className="sr-only">{instance ? `Chat with ${name}, the AI assistant of this server. It acts with your access, and every change waits for your click.` : `Chat with ${name}, the AI assistant. It acts with your access and proposes changes for you to apply.`}</SheetDescription>
           </div>
           <Tooltip><TooltipTrigger asChild>
             <Button variant={view === 'list' ? 'secondary' : 'ghost'} size="icon-sm" aria-label="Conversations" aria-pressed={view === 'list'} onClick={() => setView(view === 'list' ? 'chat' : 'list')} data-testid="assistant-history"><History /></Button>
@@ -430,7 +464,8 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
 
         {!status.available ? <SetUp status={status} /> : view === 'list' ? <ConversationList scope={scope} current={convId} onPick={pick} onNew={newChat} /> : (
           <>
-            <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3" aria-live="polite" aria-busy={streaming} data-testid="assistant-messages">
+            <div className="relative flex min-h-0 flex-1 flex-col">
+            <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3" aria-live="polite" aria-busy={streaming} data-testid="assistant-messages">
               {convId && conv.isLoading && !turns.length ? <div className="space-y-3" aria-label="Loading the conversation"><Skeleton className="ml-auto h-9 w-2/3" /><Skeleton className="h-20 w-full" /></div>
                 : convId && conv.error && !turns.length ? <ErrorState size="compact" title="Could not load the conversation" error={conv.error} onRetry={() => conv.refetch()} />
                 : !turns.length ? (instance
@@ -453,11 +488,18 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
                         {t.role === 'user'
                           ? <div className="max-w-[85%] rounded-2xl rounded-br-md bg-primary px-3 py-2 text-sm whitespace-pre-wrap text-primary-foreground" data-testid="assistant-user-message">{t.content}</div>
                           : <AssistantTurn turn={t} pid={pid} ds={ds} busy={busy} pathOf={pathOf} onDecide={decide} onRequest={request} onCall={decideCall} secrets={secrets} memory={memory}
-                              rated={t.messageId ? ratings.byMessage.get(t.messageId) ?? null : null} onRated={(v) => t.messageId && ratings.set(t.messageId, v)} />}
+                              rated={t.messageId ? ratings.byMessage.get(t.messageId) ?? null : null} onRated={(v) => t.messageId && ratings.set(t.messageId, v)}
+                              errorWho={errorWho} onRetry={!streaming && i === turns.length - 1 ? () => retry(t) : undefined} />}
                       </li>
                     )})}
                   </ol>
                 )}
+            </div>
+            {behind && (
+              <Button type="button" size="xs" variant="secondary" className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full shadow-md" onClick={() => toBottom(true)} data-testid="assistant-latest">
+                <ArrowDown />Latest
+              </Button>
+            )}
             </div>
 
             <form onSubmit={onSubmit} className={cn('relative shrink-0 border-t p-3', dragging && 'bg-brand/5')}
@@ -491,11 +533,14 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
                   ? <Button type="button" size="icon-sm" variant="secondary" className="absolute right-2 bottom-2" aria-label="Stop" onClick={() => abort.current?.abort()}><Square className="fill-current" /></Button>
                   : <Button type="submit" size="icon-sm" className="absolute right-2 bottom-2" aria-label={files.uploading ? 'Send (waiting for the upload)' : 'Send'} disabled={!input.trim() || files.uploading} data-testid="assistant-send"><ArrowUp /></Button>}
               </div>
-              <div className="mt-1.5 flex items-center gap-2 text-[11px] text-muted-foreground">
+              {/* TES-770: one quiet row: attach, the persona, what a message can change, and what this chat cost so far. */}
+              <div className="mt-1.5 flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground">
                 <AttachButton accept={rules.accept} words={rules.words} disabled={streaming || files.items.filter((x) => x.status !== 'error').length >= files.max} onFiles={files.add} />
                 {persona && <PersonaPicker personas={personas} value={persona.id} onChange={(id) => setPicked(id === (live ?? conv.data?.conversation.persona ?? null) ? null : id)} disabled={streaming} />}
-                <span className="truncate">{instance ? 'Nothing changes until you run it.' : status.canPropose ? 'Nothing changes until you apply or run it.' : 'Read-only: you cannot write in this dataset.'}</span>
-                {totals && (totals.inputTokens + totals.outputTokens > 0) && <span className="ml-auto shrink-0 tabular-nums" data-testid="assistant-totals" title="Tokens and cost of this conversation">{totalsLabel(totals)}</span>}
+                {!instance && !status.canPropose
+                  ? <span className="truncate" data-testid="assistant-read-only">Read-only here</span>
+                  : !(totals && totals.inputTokens + totals.outputTokens > 0) && <span className="truncate" title={instance ? 'Every change waits for your click on Run.' : 'Edits come as proposals to apply; other changes wait for your click on Run.'}>{instance ? 'Changes wait for you' : 'Nothing changes without you'}</span>}
+                {totals && (totals.inputTokens + totals.outputTokens > 0) && <span className="ml-auto shrink-0 tabular-nums" data-testid="assistant-totals" title={`This conversation: ${fmtTokens(totals.inputTokens)} tokens in, ${fmtTokens(totals.outputTokens)} out, ${fmtUsd(totals.costUsd)}`}>{totalsLabel(totals)}</span>}
               </div>
             </form>
           </>
@@ -505,6 +550,17 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
     {canSaveAction && <SaveAsActionDialog open={saveAsAction} onOpenChange={setSaveAsAction} conversationId={convId} />}
     </>
   )
+}
+
+/** TES-770: after the chat closes, the focus goes to the minimized pill or the docked button, else to the Ask button. */
+function focusAssistantEntry() {
+  const shown = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].find((e) => e.offsetParent !== null || e.getClientRects().length > 0)
+  setTimeout(() => {
+    // Only when the focus went with the panel (a click elsewhere keeps it where the person put it).
+    const a = document.activeElement
+    if (a && a !== document.body && !a.closest('[data-testid="assistant-panel"]')) return
+    ;(shown('[data-assistant-target]') ?? shown('[data-testid="assistant-open-topbar"], [data-testid="assistant-open-phone"]'))?.focus()
+  }, 0)
 }
 
 /** TES-770: what "Remember" needs from the panel. */
@@ -549,7 +605,36 @@ function SetUp({ status }: { status: AssistantStatus }) {
   )
 }
 
-function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, onCall, secrets, rated, onRated, memory }: { turn: Turn; pid: string; ds: string; busy: { id: string; kind: 'apply' | 'discard' | 'request' | 'run' | 'cancel' } | null; pathOf: (p: Proposal) => string; onDecide: (p: Proposal, k: 'apply' | 'discard', o?: { force?: boolean }) => void; onRequest: (p: Proposal) => void; onCall: (c: HeldCall, k: 'run' | 'cancel') => void; secrets: Record<string, { path: string; value: string }[]>; rated: FeedbackValue | null; onRated: (v: FeedbackValue | null) => void; memory: MemoryActions }) {
+/**
+ * TES-770: a failed turn on the shared error state (compact): what happened, and the next step: Send again, the
+ * settings that fix it (for someone who may change them), or who can help.
+ */
+function TurnErrorView({ error, who, onRetry }: { error: TurnError; who: TurnErrorWho; onRetry?: () => void }) {
+  const next = turnErrorNext(error, who)
+  const err = useMemo(() => new ApiError(next.status, { code: error.code, message: error.message, hint: error.hint }), [next.status, error.code, error.message, error.hint])
+  return (
+    <ErrorState size="compact" error={err} title={error.message} description={next.description} className="text-left"
+      action={<>
+        {next.retry && onRetry && <Button type="button" size="xs" variant="outline" onClick={onRetry} data-testid="assistant-retry"><RotateCcw />Send again</Button>}
+        {next.link && <Button asChild size="xs" variant="outline"><Link to={next.link.to} onClick={keepChat} data-testid="assistant-error-link">{next.link.label}</Link></Button>}
+      </>} />
+  )
+}
+
+/** TES-770: copy an answer's text (Markdown) to the clipboard. */
+function CopyAnswer({ text }: { text: string }) {
+  const [done, setDone] = useState(false)
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1500) } catch { toast.error('Could not copy', { description: 'The browser did not allow it. Select the text and copy it instead.' }) }
+  }
+  return (
+    <Tooltip><TooltipTrigger asChild>
+      <Button type="button" variant="ghost" size="icon-xs" className="size-6 text-muted-foreground" aria-label={done ? 'Copied' : 'Copy the answer'} onClick={() => void copy()} data-testid="assistant-copy">{done ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}</Button>
+    </TooltipTrigger><TooltipContent>{done ? 'Copied' : 'Copy'}</TooltipContent></Tooltip>
+  )
+}
+
+function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, onCall, secrets, rated, onRated, memory, errorWho, onRetry }: { turn: Turn; pid: string; ds: string; busy: { id: string; kind: 'apply' | 'discard' | 'request' | 'run' | 'cancel' } | null; pathOf: (p: Proposal) => string; onDecide: (p: Proposal, k: 'apply' | 'discard', o?: { force?: boolean }) => void; onRequest: (p: Proposal) => void; onCall: (c: HeldCall, k: 'run' | 'cancel') => void; secrets: Record<string, { path: string; value: string }[]>; rated: FeedbackValue | null; onRated: (v: FeedbackValue | null) => void; memory: MemoryActions; errorWho: TurnErrorWho; onRetry?: () => void }) {
   const running = t.steps.some((s) => s.status === 'running')
   const card = (stepId: string | null, c: MemoryCard, editable = false) => (
     <RememberCard key={stepId ?? 'manual'} card={memory.view(c)} pid={pid} ds={ds} editable={editable} busy={!!t.streaming || memory.busy === (stepId ?? t.key)}
@@ -561,7 +646,7 @@ function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, on
       {t.context && <ContextMarker note={t.context} />}
       {/* TES-770: one compact line per tool step; reads in a row fold into one; a click shows the input and output. */}
       <StepCards steps={t.steps} extra={(s) => (s.memory ? <div className="mt-1.5">{card(s.id, s.memory)}</div> : null)} />
-      {t.content ? <AssistantMarkdown text={t.content} pid={pid} ds={ds} citations={t.citations} />
+      {t.content ? <div className={cn(t.streaming && 'assistant-streaming')} data-streaming={t.streaming || undefined}><AssistantMarkdown text={t.content} pid={pid} ds={ds} citations={t.citations} /></div>
         : t.streaming && !running ? <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status"><Loader2 className="size-3.5 animate-spin" />Thinking…</div> : null}
       {t.proposals.map((pr) => pr.kind === 'schema' && pr.schema
         ? <SchemaProposalCard key={pr.id} proposal={{ ...pr, schema: pr.schema }} href={pathOf(pr)} tasksHref={`/p/${pid}/${pr.dataset}/tasks?tab=agents`} busy={busy?.id === pr.id && busy.kind !== 'run' && busy.kind !== 'cancel' ? busy.kind : null} onApply={(o) => onDecide(pr, 'apply', o)} onDiscard={() => onDecide(pr, 'discard')} onRequest={() => onRequest(pr)} />
@@ -571,14 +656,14 @@ function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, on
           onRun={() => onCall(s.held!, 'run')} onCancel={() => onCall(s.held!, 'cancel')} />
       ))}
       {t.citations.length > 0 && <Sources citations={t.citations} />}
-      {t.error && (
-        <Alert variant="destructive" className="py-2"><AlertCircle /><AlertTitle className="text-sm">{t.error.message}</AlertTitle>{t.error.hint && <AlertDescription className="text-xs">{t.error.hint}</AlertDescription>}</Alert>
-      )}
+      {t.error && <div data-testid="assistant-error" data-code={t.error.code}><TurnErrorView error={t.error} who={errorWho} onRetry={t.retried ? undefined : onRetry} /></div>}
+      {t.stopped && !t.error && <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground" role="status" data-testid="assistant-stopped"><Square className="size-2.5 fill-current" aria-hidden />Stopped{t.content ? '' : ' before an answer'}</p>}
       {t.remember && card(null, t.remember, t.remember.status === 'pending')}
       {!t.streaming && ((t.messageId && t.content) || used || t.runId) && (
         <RunLine runId={t.runId ?? null} summary={t.runSummary ?? null} usage={used ? t.usage! : null} model={t.model ?? null} pid={pid}
           leading={<>
-            {t.messageId && t.content && pid && <AnswerFeedback pid={pid} target={{ messageId: t.messageId }} value={rated} onChange={onRated} className="-ml-1" />}
+            {t.content && <CopyAnswer text={t.content} />}
+            {t.messageId && t.content && pid && <AnswerFeedback pid={pid} target={{ messageId: t.messageId }} value={rated} onChange={onRated} />}
             {memory.can && t.content && !t.remember && (
               <Tooltip><TooltipTrigger asChild>
                 <Button type="button" variant="ghost" size="icon-xs" className="size-6 text-muted-foreground" aria-label="Remember something from this chat" onClick={() => memory.start(t)} data-testid="assistant-remember-start"><Bookmark className="size-3.5" /></Button>
@@ -639,7 +724,9 @@ function RunLine({ runId, summary, usage, model, pid, leading }: { runId: string
   const tools = durable ? durable.filter((s) => s.kind === 'tool').length : summary?.toolCalls ?? 0
   const ms = run.data?.run.startedAt && run.data.run.finishedAt ? Date.parse(run.data.run.finishedAt) - Date.parse(run.data.run.startedAt) : summary?.ms ?? null
   const runText = durable || summary ? [`${models} model call${models === 1 ? '' : 's'}`, `${tools} tool${tools === 1 ? '' : 's'}`, ms !== null ? duration(ms) : null].filter(Boolean).join(' · ') : null
-  const label = [runText, errors ? `${errors} failed` : null, usage ? totalsLabel(usage) : null].filter(Boolean).join(' · ')
+  // TES-770: the model, quietly, at the end (its last path segment: "anthropic/claude-x" reads "claude-x").
+  const shortModel = model ? model.split('/').pop()!.slice(0, 32) : null
+  const label = [runText, errors ? `${errors} failed` : null, usage ? totalsLabel(usage) : null, shortModel].filter(Boolean).join(' · ')
   const canOpen = !!runId && !!pid
   const detail = usage ? [model, `${fmtTokens(usage.inputTokens)} in · ${fmtTokens(usage.outputTokens)} out`, usage.cachedTokens ? `${fmtTokens(usage.cachedTokens)} cached` : null, fmtUsd(usage.costUsd)].filter(Boolean).join(' · ') : model
   const cls = 'flex min-w-0 items-center gap-1 rounded-md px-1 py-0.5 text-left text-[10.5px] text-muted-foreground/90 tabular-nums'
@@ -741,7 +828,7 @@ function ConversationList({ scope, current, onPick, onNew }: { scope: AssistantS
       <div className="shrink-0 border-b p-2">
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input ref={search} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search conversations" aria-label="Search your conversations" maxLength={200} className="h-8 pr-14 pl-8 text-sm" data-testid="assistant-search"
+          <Input ref={search} autoFocus type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search conversations" aria-label="Search your conversations" maxLength={200} className="h-8 pr-14 pl-8 text-sm" data-testid="assistant-search"
             onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.stopPropagation(); setQ('') } }} />
           {list.isFetching && searching ? <Loader2 className="absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" aria-label="Searching" />
             : !q && <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border bg-muted px-1 font-mono text-[10px] text-muted-foreground" aria-hidden>/</kbd>}
