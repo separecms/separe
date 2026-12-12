@@ -135,6 +135,19 @@ test('media: upload an SVG and a PDF; sanitized vector, PDF pages and first-page
   await expect.poll(() => groq(api, '*[originalFilename == $n][0].metadata.thumbnail.width', 'raw', { n: `report-${tag}.pdf` }), { timeout: 15_000 }).toBeGreaterThan(0)
 })
 
+// TES-812: a damaged image is refused with the server's message and hint, not "Internal server error".
+test('media: a damaged image upload says the file is not a readable image', async ({ page }) => {
+  const full = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#0ea5e9' } }).png().toBuffer()
+  const name = `${uid('broken-')}.png`
+  await page.goto(studio('/media'))
+  await page.getByTestId('media-upload-input').setInputFiles([{ name, mimeType: 'image/png', buffer: full.subarray(0, Math.floor(full.length / 2)) }])
+  const toast = page.locator('[data-sonner-toast]').filter({ hasText: `Upload failed: ${name}` })
+  await expect(toast).toBeVisible({ timeout: 15_000 })
+  await expect(toast).toContainText('The file is not a readable image')
+  await expect(toast).toContainText('export it again, or upload another file')
+  await expect(toast).not.toContainText('Internal server error')
+})
+
 test('media: upload date filter, kind filter and list view', async ({ page, api }) => {
   const name = `${uid('dated-')}.svg`
   await uploadSvg(api, name)

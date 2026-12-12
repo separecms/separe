@@ -63,9 +63,7 @@ test.describe('auth', () => {
     await page.keyboard.press('Tab')
     await expect(page.getByLabel('Password')).toBeFocused()
     await page.keyboard.press('Tab')
-    await expect(page.getByRole('button', { name: 'Show password' })).toBeFocused() // TES-805: the field's own button
-    await page.keyboard.press('Tab')
-    await expect(page.getByRole('link', { name: 'Forgot password?' })).toBeFocused()
+    await expect(page.getByRole('link', { name: 'Forgot password?' })).toBeFocused() // TES-810: Tab skips the show-password button
     await page.keyboard.press('Tab')
     await expect(page.getByTestId('remember-me')).toBeFocused()
     await page.keyboard.press('Tab')
@@ -98,9 +96,9 @@ test.describe('auth', () => {
     await expect(hide).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByRole('textbox', { name: 'Password', exact: true })).toHaveValue('secret-words-1')
     await expect(page.getByLabel('Password')).toHaveCount(1)
-    await hide.press('Enter') // the keyboard too
+    await expect(hide).toHaveAttribute('tabindex', '-1') // TES-810: out of the Tab order, still a named toggle
+    await hide.press('Enter') // a screen reader presses it from its virtual cursor
     await expect(field).toHaveAttribute('type', 'password')
-    await expect(page.getByRole('button', { name: 'Show password' })).toBeFocused()
     // Reset password and accept invite (their tickets are answered here): one toggle per field, each on its own.
     await page.route('**/v1/auth/reset-password/check', (route) => route.fulfill({ json: { valid: true } }))
     await page.goto('/admin/reset#ticket=e2e-reset')
@@ -157,6 +155,10 @@ test.describe('auth', () => {
     await page.getByRole('button', { name: 'Verify' }).click()
     await expect(page.getByRole('alert')).toContainText('That code is not valid')
     await expect(page.getByRole('heading', { name: 'Two-factor authentication', level: 1 })).toBeVisible()
+    // TES-810: the field is emptied and keeps the cursor, ready for the next code.
+    await expect(code).toHaveValue('')
+    await expect(code).toBeFocused()
+    await expect(code).toHaveAttribute('aria-invalid', 'true')
     // The next code (a code works once: the one used to turn it on is spent).
     await code.fill(totp(secret, Math.max(enrolled + 1, stepNow())))
     await page.getByRole('button', { name: 'Verify' }).click()

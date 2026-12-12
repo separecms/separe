@@ -556,6 +556,8 @@ export interface ShowcaseSeo {
 /** Every field type in one place: a playground for editors and the fixture for the Studio field tests. */
 export interface FieldShowcase extends DocumentBase {
   _type: "fieldShowcase"
+  /** Sites this document appears on */
+  _sites: SiteId[]
   title: string
   slug?: Slug
   accent?: string
@@ -803,6 +805,7 @@ export interface Policy extends DocumentBase {
   effectiveFrom?: string
   summary?: string
   body?: Array<PortableTextBlock>
+  seo?: Seo
 }
 
 /** Announcements for journalists. A press release under embargo cannot be published before its embargo time: schedule the publish for then. Embargo (options.embargo): not published before the time in embargoUntil */

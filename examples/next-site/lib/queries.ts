@@ -200,7 +200,7 @@ export const GUIDE_PAGE = defineQuery(`*[_type == "guide" && _lang == $lang && s
 // The demo's "Content Summit 2026" (type fieldShowcase) uses every field type; app/[site]/[lang]/events/[slug] renders
 // the ones a website shows. Social posts project the stored snapshot without the provider's html.
 // The relations (the organiser, the call to action, related posts and pages, topics) resolve to this site's URLs.
-export const EVENT = defineQuery(`*[_type == "fieldShowcase" && slug.current == $slug][0]{
+export const EVENT = defineQuery(`*[_type == "fieldShowcase" && slug.current == $slug && $site in _sites][0]{
   _id, title, summary, accent, eventDate, startsAt, opensAt, price, body, format, features, website, email, hostCountry, audience,
   "seo": seo{ title, description },
   "ctaLabel": select(hasCta == true => ctaLabel),
