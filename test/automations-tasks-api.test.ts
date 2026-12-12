@@ -127,7 +127,8 @@ test('MCP: list_tasks and decide_task follow the allowAgents rule', async () => 
   assert.equal(list.annotations.readOnlyHint, true)
   assert.equal(decide.annotations.destructiveHint, true)
   assert.equal(decide.annotations.readOnlyHint, false)
-  assert.deepEqual(decide.inputSchema.required, ['id', 'decision'])
+  assert.deepEqual(decide.inputSchema.required, ['decision']) // `id` or `ids` (TES-796)
+  assert.ok(decide.inputSchema.properties.id && decide.inputSchema.properties.ids && decide.inputSchema.properties.dryRun)
 
   const people = await start(approvalDef('people-only', { assignees: { roles: ['editor'] } }))
   const agents = await start(approvalDef('agents-ok', { assignees: { roles: ['editor'] }, allowAgents: true }))

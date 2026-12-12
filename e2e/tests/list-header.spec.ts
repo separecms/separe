@@ -78,6 +78,7 @@ test('list header: search, filter chip, sort, the URL, Copy link and J / K / X s
     await page.getByTestId('list-display').click()
     await page.getByTestId('list-display-reset-view').click()
     await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0) // single-key shortcuts wait while a popover is open
     await expect(page).not.toHaveURL(/group=|props=/)
     await expect(table.getByTestId('table-group')).toHaveCount(0)
     await expect(table.getByRole('columnheader', { name: 'Kept until' })).toBeVisible()
