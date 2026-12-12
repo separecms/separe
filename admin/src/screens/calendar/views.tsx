@@ -2,7 +2,7 @@
 // compact grid with the chosen day's entries under it). Week: seven day columns (phones: seven rows). List: the days
 // with entries in order, and the empty days when asked. An entry opens a small card with what it is and its actions:
 // Open, and Move to… (the keyboard path next to dragging).
-import { EmptyState } from '@/components/app/common'
+import { ActionError, EmptyState } from '@/components/app/common'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
@@ -148,7 +148,7 @@ function EntryCard({ e, timezone, hrefFor, onMoveDialog, onAction }: { e: Calend
             {threads > 0 && <Fact icon={MessageSquare} label="Comments">{threads === 1 ? '1 open thread' : `${threads} open threads`}</Fact>}
           </dl>
         )}
-        {e.error && <p className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive"><AlertCircle className="mt-px size-3.5 shrink-0" aria-hidden />{e.error}</p>}
+        {e.error && <ActionError error={e.error} className="text-xs" />}
         {!e.can.reschedule && e.can.reason && <p className="flex items-start gap-2 text-xs text-muted-foreground"><Lock className="mt-px size-3.5 shrink-0" aria-hidden />{e.can.reason}</p>}
       </div>
       <div className="flex gap-2 border-t bg-muted/30 p-3">

@@ -24,7 +24,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { CodeBlock, ErrorState } from '@/components/app/common'
+import { ActionError, CodeBlock, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
 import { LeadStorageNote } from './LeadStorageNote'
@@ -75,7 +75,8 @@ function Builder({ type, onClose, onCreated }: { type?: string; onClose: () => v
   const [origins, setOrigins] = useState('')
   const [retention, setRetention] = useState('365')
   const [issues, setIssues] = useState<Issue[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  const [listed, setListed] = useState(false) // TES-809: the error's problems are shown at the fields
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<{ endpoint: FormEndpoint; warnings: { code: string; message: string }[]; title: string } | null>(null)
   const loaded = useRef(false)
@@ -106,18 +107,17 @@ function Builder({ type, onClose, onCreated }: { type?: string; onClose: () => v
   const fail = (e: unknown) => {
     if (e instanceof ApiError && Array.isArray(e.details) && e.code === 'invalid_form_fields') {
       setIssues(e.details as Issue[])
-      setError(e.message)
-    } else if (e instanceof ApiError && Array.isArray(e.details)) {
-      setError(`${e.message}: ${(e.details as Issue[]).map((d) => d.message).filter(Boolean).slice(0, 5).join('; ')}`)
+      setError(e)
+      setListed(true) // the problems show at their fields
     } else if (e instanceof ApiError && e.code === 'form_type_exists') {
       setTypeTouched(true); setTypeName(String(e.details?.suggestion ?? ''))
       setError(`${e.message}. We picked “${e.details?.suggestion}” instead: check it under Advanced and create again.`)
-    } else if (e instanceof ApiError) setError(e.hint ? `${e.message}. ${e.hint}` : e.message)
+    } else if (e instanceof ApiError) setError(e) // the message, the first problems and the hint (ActionError)
     else toastError(e)
   }
 
   const save = async () => {
-    setIssues([]); setError(null)
+    setIssues([]); setError(null); setListed(false)
     if (!title.trim()) { setIssues([{ path: 'title', message: 'Give the form a name' }]); return }
     setBusy(true)
     try {
@@ -221,7 +221,7 @@ function Builder({ type, onClose, onCreated }: { type?: string; onClose: () => v
         )}
 
         <LeadStorageNote />
-        {error && <Alert variant="destructive"><TriangleAlert /><AlertTitle>Could not save the form</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+        {!!error && <ActionError title="Could not save the form" error={error} listIssues={!listed} />}
       </div>
       <SheetFooter className="sticky bottom-0 flex-row justify-end gap-2 border-t bg-background">
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -428,7 +428,7 @@ export function TestSubmission({ type }: { type: string }) {
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<TestSubmissionResult | null>(null)
-  const [err, setErr] = useState<string | null>(null)
+  const [err, setErr] = useState<unknown>(null)
   if (!p.can('content:write')) return null
   const send = async () => {
     setBusy(true); setErr(null)
@@ -436,10 +436,7 @@ export function TestSubmission({ type }: { type: string }) {
       const r = await api<TestSubmissionResult>(`${p.papi.base}/forms/${p.ds}/${type}/test`, { body: {} })
       setResult(r)
       await Promise.all([qc.invalidateQueries({ queryKey: formsKey(p.pid, p.ds) }), qc.invalidateQueries({ queryKey: submissionsKey(p.pid, p.ds, type) })])
-    } catch (e) {
-      const d = e instanceof ApiError && Array.isArray(e.details) ? (e.details as { field?: string; path?: string; message: string }[]).map((x) => `${x.field ?? x.path}: ${x.message}`).join('; ') : ''
-      setErr(`${(e as Error).message}${d ? ` (${d})` : ''}`)
-    } finally { setBusy(false) }
+    } catch (e) { setErr(e) } finally { setBusy(false) } // ActionError: the message, the first problems, Details
   }
   return (
     <section className="space-y-2 rounded-lg border p-3" aria-labelledby={`ts-${type}`}>
@@ -451,7 +448,7 @@ export function TestSubmission({ type }: { type: string }) {
       {result && (
         <p className="text-sm" role="status"><CircleCheck className="mr-1 inline size-4 text-emerald-600" />Received.{result.notified ? ` ${result.notified} notification email(s) sent.` : ''} <Link className="underline underline-offset-4" to={p.to('submissions', type, result.id)}>View it in Submissions</Link></p>
       )}
-      {err && <p className="text-sm text-destructive" role="alert">{err}</p>}
+      {!!err && <ActionError title="The test submission was not accepted" error={err} />}
     </section>
   )
 }

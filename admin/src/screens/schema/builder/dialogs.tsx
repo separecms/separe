@@ -3,7 +3,7 @@
 // (describe a type, or ask for more fields).
 import { useEffect, useId, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CircleAlert, Loader2, Sparkles } from 'lucide-react'
+import { AlertTriangle, Loader2, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { FIELD_NAME_HINT, camelName, uniqueName, type Json } from '@separecms/type-editor'
 import { FIELD_NAME_RE, typeNameProblem } from '@separecms/schema-builder'
@@ -22,11 +22,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { toastError } from '@/lib/toast'
 import { plural } from '@/lib/format'
-
-const message = (e: unknown) => (e instanceof ApiError ? `${e.message}${e.hint ? `. ${e.hint}` : ''}` : e instanceof Error ? e.message : 'Something went wrong')
+import { ActionError } from '@/components/app/common'
 
 function Problem({ error }: { error: unknown }) {
-  return <Alert variant="destructive"><CircleAlert /><AlertTitle>{error instanceof ApiError ? error.message : 'That did not work'}</AlertTitle>{error instanceof ApiError && error.hint && <AlertDescription>{error.hint}</AlertDescription>}</Alert>
+  return <ActionError error={error} />
 }
 
 // ------------------------------------------------------------------------------------------------ rename
@@ -218,9 +217,7 @@ export function NewTaxonomyDialog({ open, onOpenChange, onCreated }: { open: boo
               {!targets.length && <p className="p-2 text-sm text-muted-foreground">No document types yet. Create the taxonomy now and add it to a type later.</p>}
             </div>
           </div>
-          {error != null && (error instanceof ApiError && Array.isArray(error.details)
-            ? <Alert variant="destructive"><CircleAlert /><AlertTitle>The schema check found a problem</AlertTitle><AlertDescription><ul>{(error.details as { path: string; message: string }[]).map((d, i) => <li key={i}>{d.message}</li>)}</ul></AlertDescription></Alert>
-            : <Alert variant="destructive"><CircleAlert /><AlertTitle>{message(error)}</AlertTitle></Alert>)}
+          {error != null && <ActionError error={error} title={error instanceof ApiError && Array.isArray(error.details) ? 'The schema check found a problem' : undefined} />}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
             <Button type="submit" disabled={!ready || busy}>{busy && <Loader2 className="animate-spin" />}Create taxonomy</Button>

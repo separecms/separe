@@ -17,7 +17,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { confirmDialog } from '@/components/app/confirm'
 import { clock } from './summaries'
 import { useForm } from './context'
-import { copy } from '@/components/app/common'
+import { ActionError, copy } from '@/components/app/common'
 
 export interface TranscriptSegment { _key?: string; start: number; end: number; text: string }
 export interface Transcript { _type?: 'audioTranscript'; text?: string; lang?: string; segments?: TranscriptSegment[] }
@@ -57,7 +57,7 @@ export function TranscriptPanel({ id, path, assetRef, value, onChange, readOnly,
   const status = useAgentStatus(f.papi, f.pid)
   const tr = status.data?.transcribe
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<{ title: string; description?: string } | null>(null)
+  const [error, setError] = useState<unknown>(null)
   const [all, setAll] = useState(false)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const segments = useMemo(() => (Array.isArray(value?.segments) ? value!.segments : []), [value])
@@ -74,7 +74,7 @@ export function TranscriptPanel({ id, path, assetRef, value, onChange, readOnly,
       toast.success('Transcript ready', { description: `${r.transcript.segments?.length ?? 0} lines from ${r.model}${r.parts > 1 ? ` (${r.parts} parts)` : ''}. Edit it here; it is saved with the document.` })
     } catch (e) {
       const d = describeError(e)
-      setError(d)
+      setError(e)
       toast.error(d.title, { description: d.description })
     } finally { setBusy(false) }
   }
@@ -126,7 +126,7 @@ export function TranscriptPanel({ id, path, assetRef, value, onChange, readOnly,
       {!has && !busy && why && (
         <Alert data-testid="transcribe-unavailable"><Captions /><AlertTitle>{why.title}</AlertTitle>{why.description && <AlertDescription>{why.description}</AlertDescription>}</Alert>
       )}
-      {error && !busy && <Alert variant="destructive" data-testid="transcribe-error"><AlertTitle>{error.title}</AlertTitle>{error.description && <AlertDescription>{error.description}</AlertDescription>}</Alert>}
+      {!!error && !busy && <ActionError error={error} data-testid="transcribe-error" />}
       {!has && !busy && !why && <p className="text-sm text-muted-foreground">No transcript yet. Transcribe turns the speech into timed lines you can correct; websites show them as captions and search engines read them.</p>}
 
       {has && (

@@ -69,6 +69,28 @@ export function stateCopy(kind: StateKind, subject: StateSubject = { kind: 'scre
   }
 }
 
+/** TES-809: what a failed action (a save, a run, a delete, a test send) says, in ActionError. */
+export interface ActionWords { message: string; description?: string; code?: string }
+
+/**
+ * The words of a failed action: the server's own message, its code (shown muted; the generic `error` and `network` are
+ * left out) and what to do (the hint, or the first problems of a validation error when the caller passes describeError's
+ * text as `described`). A network failure and a bare 5xx say the shared words of their state instead.
+ */
+export function actionWords(error: unknown, online = true, described?: { title: string; description?: string }): ActionWords {
+  const e = asError(error)
+  const kind = stateKind(error, online)
+  const code = e.code && e.code !== 'error' && e.code !== 'network' ? e.code : undefined
+  if (kind === 'offline') return { message: 'You are offline', description: 'Check your internet connection, then try again.' }
+  if (kind === 'unreachable') return { message: 'Cannot reach the server', description: 'The Separe server did not answer. It may be restarting; try again in a moment.' }
+  const message = described?.title || e.message || 'Something went wrong'
+  if (kind === 'server' && /^Request failed|^Internal Server Error$/i.test(message)) {
+    const c = stateCopy('server')
+    return { message: c.title, description: c.description, code }
+  }
+  return { message, description: described?.description || e.hint || undefined, code }
+}
+
 export interface DetailContext { address?: string; time?: Date; version?: string }
 
 /** The support details of an error, as label and value rows (the rows without a value are left out). */

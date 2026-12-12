@@ -6,7 +6,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, describeError } from '@/lib/api'
+import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -14,7 +14,7 @@ import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { ErrorState } from '@/components/app/common'
+import { ActionError, ErrorState } from '@/components/app/common'
 import { SettingRow } from '@/screens/settings/shared'
 
 export type ClientIpMode = 'truncated' | 'hashed'
@@ -121,7 +121,7 @@ export function ClientDetailsSettings({ path }: { path: string }) {
           </div>
         </SettingRow>
       </div>
-      {error ? <Alert variant="destructive"><AlertTitle>{describeError(error).title}</AlertTitle>{describeError(error).description && <AlertDescription>{describeError(error).description}</AlertDescription>}</Alert> : null}
+      {error ? <ActionError error={error} /> : null}
       <div className="flex justify-end">{v.canManage ? <Button type="submit" disabled={disabled || !changed || daysBad} data-testid="client-details-save">{busy && <Loader2 className="animate-spin" />}Save</Button> : <p className="text-xs text-muted-foreground">Only administrators change these settings.</p>}</div>
       <p className="text-xs text-muted-foreground">Agents can read browser, system, device and country of what they may read, never the address.{v.geoip.database ? ' Countries come from the server\'s country database' + (v.geoip.trustedProxy ? ' or the proxy\'s geo header.' : '.') : v.geoip.trustedProxy ? ' Countries come from the proxy\'s geo header.' : ''}</p>
     </form>

@@ -6,7 +6,7 @@
 // options.aiAssist.exclude get no ✨ button (Sanity's convention).
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Check, FileText, Globe, ImageIcon, Languages, ListPlus, Loader2, Minimize2, PenLine, RefreshCw, Search, Sparkles, Wand2, X } from 'lucide-react'
+import { AlertCircle, Check, FileText, Globe, ImageIcon, Languages, ListPlus, Loader2, Minimize2, PenLine, RefreshCw, Search, Sparkles, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useOptionalProject, useProject } from '@/lib/project'
 import { describeError } from '@/lib/api'
@@ -23,11 +23,10 @@ import { AiActionsDialog, actionIcon, targetKind } from './AiActions'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { copy, Kbd, modKey, EmptyState } from '@/components/app/common'
+import { ActionError, copy, EmptyState, Kbd, modKey } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 
 type Req = Omit<AgentActionRequest, 'documentId' | 'dryRun'>
@@ -219,7 +218,7 @@ function JobView({ job, model, onInstruction, onRetry, onAccept, onClose }: { jo
       )}
       {job.phase === 'error' && (
         <>
-          <Alert variant="destructive"><X /><AlertTitle>{describeError(job.error).title}</AlertTitle>{describeError(job.error).description && <AlertDescription>{describeError(job.error).description}</AlertDescription>}</Alert>
+          <ActionError error={job.error} />
           <DialogFooter><Button variant="outline" onClick={onClose}>Close</Button><Button onClick={onRetry}><RefreshCw />Try again</Button></DialogFooter>
         </>
       )}

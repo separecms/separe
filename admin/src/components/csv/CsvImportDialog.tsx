@@ -18,6 +18,7 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { csvImportStore } from './store'
+import { ActionError } from '@/components/app/common'
 
 interface Column { column: string; field: string | null; auto: boolean }
 interface RowResult { row: number; id: string | null; action: 'create' | 'update' | 'error'; key: unknown; errors?: { column?: string; field?: string; code: string; message: string; hint?: string }[] }
@@ -131,9 +132,7 @@ function ImportBody({ typeDef }: { typeDef: TypeDef }) {
         </div>
 
         {error && !(error instanceof ApiError && error.code === 'csv_import_failed') ? (
-          <p className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" /><span>{error instanceof ApiError ? <>{error.message}{error.hint ? <span className="block text-xs opacity-80">{error.hint}</span> : null}</> : String(error)}</span>
-          </p>
+          <ActionError error={error instanceof ApiError ? error : String(error)} />
         ) : null}
 
         {file && columns.length > 0 && (

@@ -1,4 +1,5 @@
 // Fetch wrapper: same-origin cookie auth, X-CSRF-Token on every non-GET, Separe error envelope → ApiError.
+import { reportAnswer } from './connection'
 import { quotaMessage } from './quota'
 import { STUDIO_CLIENT, requestTagFor } from './requestTags'
 import { isIdle } from './user-input'
@@ -68,8 +69,10 @@ export async function api<T = any>(path: string, opts: ApiOptions = {}): Promise
   try {
     res = await fetch(url, { method, headers, body, credentials: 'same-origin' })
   } catch (e) {
+    reportAnswer(false) // TES-809: the offline bar
     throw new ApiError(0, { code: 'network', message: 'Cannot reach the Separe server', hint: (e as Error).message })
   }
+  reportAnswer(true)
   const text = await res.text()
   if (opts.text && res.ok) return text as T
   let data: any = null

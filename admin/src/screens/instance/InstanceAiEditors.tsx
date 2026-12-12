@@ -2,7 +2,7 @@
 // lists its models) and the ordered model list (the main model, then fallbacks), with a model picker, "Accepts images"
 // and prices. State lives in InstanceAi.tsx; these components only render and report changes.
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, Check, CheckCircle2, ChevronsUpDown, CircleX, Image as ImageIcon, ListChecks, Loader2, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, CheckCircle2, ChevronsUpDown, Image as ImageIcon, ListChecks, Loader2, Plus, Trash2 } from 'lucide-react'
 import { describeError } from '@/lib/api'
 import { fmtModelPrice } from '@/lib/ai-governance'
 import { KIND_LABEL, type InstanceAiView, type LlmConnection, type LlmKind, type LlmModelEntry, type ListedModel, type ModelListResult, type SecretState } from '@/lib/ai'
@@ -16,6 +16,7 @@ import { Field, SecretInput } from '@/screens/email/fields'
 import { cn } from '@/lib/utils'
 import { noAutofill } from '@/lib/autofill'
 import { ErrorState } from '@/components/app/StateScreen' // TES-808
+import { ActionError } from '@/components/app/common'
 
 export type GivenSecrets = Record<string, { apiKey?: string | null; headers?: Record<string, string | null> }>
 export type ListState = { status: 'loading' } | { status: 'ok'; data: ModelListResult } | { status: 'error'; error: unknown }
@@ -151,8 +152,7 @@ export function ProviderCard({ conn, view, saved, given, list, used, onChange, o
 
 function CheckResult({ list }: { list: Exclude<ListState, { status: 'loading' }> }) {
   if (list.status === 'error') {
-    const d = describeError(list.error)
-    return <p className="flex items-start gap-1.5 text-sm text-destructive" data-testid="instance-ai-check-result" data-result="error"><CircleX className="mt-0.5 size-4 shrink-0" /><span><span className="font-medium">{d.title}</span>{d.description && <span className="block text-muted-foreground">{d.description}</span>}</span></p>
+    return <ActionError error={list.error} data-testid="instance-ai-check-result" data-result="error" />
   }
   const r = list.data
   return (

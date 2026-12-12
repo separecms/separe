@@ -17,7 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { ErrorState } from '@/components/app/common'
+import { ActionError, ErrorState } from '@/components/app/common'
 import { CodeEditor } from '@/components/app/CodeEditor'
 import { confirmDialog } from '@/components/app/confirm'
 import { cn } from '@/lib/utils'
@@ -73,7 +73,7 @@ export function StructureSettings() {
   const [jsonFocus, setJsonFocus] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [saveIssues, setSaveIssues] = useState<StructureIssue[]>([])
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
   useEffect(() => { if (st) setText(pretty(st)) }, [st?.version, st?.source])
 
@@ -114,7 +114,7 @@ export function StructureSettings() {
       toast.success(r.saved ? `Structure saved · version ${r.version}` : 'No changes')
     } catch (e) {
       if (e instanceof ApiError && Array.isArray(e.details)) setSaveIssues(e.details)
-      else if (e instanceof ApiError) setError(`${e.message}${e.hint ? ` ${e.hint}` : ''}`)
+      else if (e instanceof ApiError) setError(e)
       else toastError(e)
     } finally { setSaving(false) }
   }
@@ -155,7 +155,7 @@ export function StructureSettings() {
     <div className="space-y-3">
       <CodeEditor value={text} onChange={setText} lang="json" label="Structure JSON" invalid={!parsed} minHeight={Math.round(Math.min(720, Math.max(320, window.innerHeight * 0.6)))} />
       {!parsed && <p className="text-xs text-destructive">Expected valid JSON: {'{ "items": [ … ] }'}</p>}
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {!!error && <ActionError title="Not saved" error={error} />}
       <StructureProblems problems={saveIssues} />
       <div className="flex flex-wrap items-center justify-end gap-2">
         {dirty && <Button variant="ghost" onClick={() => setText(pretty(st))}>Discard changes</Button>}

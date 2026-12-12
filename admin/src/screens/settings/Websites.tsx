@@ -11,7 +11,7 @@ import { qk } from '@/lib/queries'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
-import { CopyButton } from '@/components/app/common'
+import { ActionError, CopyButton } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import { Textarea } from '@/components/ui/textarea'
 import { ConnectWebsiteDialog } from '@/components/onboarding/ConnectWebsiteDialog'
@@ -100,7 +100,7 @@ function PreviewTest({ unsaved }: { unsaved: boolean }) {
         <Button type="button" variant="outline" size="sm" onClick={() => c.run()} disabled={c.running || unsaved}>{c.running ? <Loader2 className="animate-spin" /> : <PlugZap />}Test preview URL</Button>
         <span className="text-xs text-muted-foreground">{unsaved ? 'Save first: the test uses the saved URL and secret.' : 'Opens draft mode on your site from the server, as Presentation does.'}</span>
       </div>
-      {c.error && <p role="alert" className="text-xs text-destructive">{c.error}</p>}
+      {c.error && <ActionError title="Could not check the preview" error={c.error} />}
       {c.result && <div role="status" className="rounded-lg border p-3"><PreviewCheckList result={c.result} pid={p.pid} ds={p.ds} /></div>}
     </div>
   )

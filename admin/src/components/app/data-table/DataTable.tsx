@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ErrorState } from '@/components/app/common'
+import { WaitingNote, useConnection } from '@/components/app/StateScreen'
 import { cn } from '@/lib/utils'
 import { mergeRefs, useScrollFade, useShortcut } from '@/lib/hooks'
 import { groupRows } from '@/lib/list-view'
@@ -212,13 +213,14 @@ export function DataTable<T>(input: DataTableProps<T>) {
   const primaryIdx = columns.findIndex((c) => c.primary) >= 0 ? columns.findIndex((c) => c.primary) : selection ? 1 : 0
   const padY = dense ? 'py-1.5' : 'py-2'
   const showSkeleton = !rows && (loading ?? true) && !error
+  const waiting = useConnection() !== 'online' // TES-809: the placeholders say that they wait for the connection
 
   return (
     <div className={cn('@container min-w-0 space-y-2', className)} data-testid={testId}>
       {cards && cardAt && (
         <ul ref={cardsBox} aria-label={label} aria-busy={showSkeleton || fetching || undefined} onKeyDown={onKeyDown} className={cn('space-y-2', cardAt[1], fetching && rows && 'opacity-60 transition-opacity')} data-testid={testId ? `${testId}-cards` : undefined}>
           {error ? <li className={cn('bg-card p-4', !flush && 'rounded-xl border')}><ErrorState error={error} onRetry={onRetry} /></li>
-            : showSkeleton ? Array.from({ length: 4 }, (_, i) => <li key={i} className="space-y-2 rounded-xl border bg-card p-3"><Skeleton className="h-4 w-2/3" /><Skeleton className="h-4 w-1/2" /></li>)
+            : showSkeleton ? <>{waiting && <li><WaitingNote className="px-1 py-1" /></li>}{Array.from({ length: 4 }, (_, i) => <li key={i} className="space-y-2 rounded-xl border bg-card p-3"><Skeleton className="h-4 w-2/3" /><Skeleton className="h-4 w-1/2" /></li>)}</>
             : !rows?.length ? <li className={cn('bg-card', !flush && 'rounded-xl border')}>{empty ?? <p className="px-4 py-10 text-center text-sm text-muted-foreground">Nothing to show.</p>}</li>
             : rows.map((r, i) => <Card key={rowKey(r)} row={r} index={i} props={props} render={cards.render} tabStop={i === active} selected={selectedKey === rowKey(r)} expanded={!!renderExpanded && !!isExpanded?.(r)} onFocus={() => { setActive(i); props.onRowFocus?.(r) }} />)}
         </ul>
@@ -252,9 +254,12 @@ export function DataTable<T>(input: DataTableProps<T>) {
               {error ? (
                 <tr><td colSpan={columns.length} className="p-4"><ErrorState error={error} onRetry={onRetry} /></td></tr>
               ) : showSkeleton ? (
-                Array.from({ length: Math.min(state?.pageSize ?? 8, 10) }, (_, i) => (
-                  <tr key={i}>{columns.map((c) => <td key={c.id} className={cn('border-b px-3', padY, colCls(c))}><Skeleton className="h-4 w-full max-w-40" /></td>)}</tr>
-                ))
+                <>
+                  {waiting && <tr><td colSpan={columns.length} className="border-b px-3 py-2"><WaitingNote /></td></tr>}
+                  {Array.from({ length: Math.min(state?.pageSize ?? 8, 10) }, (_, i) => (
+                    <tr key={i}>{columns.map((c) => <td key={c.id} className={cn('border-b px-3', padY, colCls(c))}><Skeleton className="h-4 w-full max-w-40" /></td>)}</tr>
+                  ))}
+                </>
               ) : !rows?.length ? (
                 <tr><td colSpan={columns.length} className="p-0">{empty ?? <p className="px-4 py-10 text-center text-sm text-muted-foreground">Nothing to show.</p>}</td></tr>
               ) : rows.map((r, i) => {

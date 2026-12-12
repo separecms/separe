@@ -1,14 +1,12 @@
-// Small parts of the new-project screen (/new) and the first-run wizard: an error alert, the form footer and a busy
+// Small parts of the new-project screen (/new) and the first-run wizard: a form's error, the form footer and a busy
 // state for one async action.
 import { useState, type ReactNode } from 'react'
-import { AlertTriangle } from 'lucide-react'
-import { describeError } from '@/lib/api'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { ActionError } from '@/components/app/StateScreen'
 
+/** A form's failed submit (TES-809: the shared ActionError: the server's words, the code muted, Details with Copy). */
 export function FormError({ error }: { error: unknown }) {
   if (!error) return null
-  const d = describeError(error)
-  return <Alert variant="destructive"><AlertTriangle /><AlertTitle>{d.title}</AlertTitle>{d.description && <AlertDescription>{d.description}</AlertDescription>}</Alert>
+  return <ActionError error={error} />
 }
 
 /** Primary actions on the right (stacked full width on phones); `leading` sits on the left. */

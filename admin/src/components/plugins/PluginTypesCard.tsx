@@ -19,7 +19,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { CodeBlock } from '@/components/app/common'
+import { ActionError, CodeBlock } from '@/components/app/common'
 import { SectionCard } from '@/components/app/layout'
 
 /** A section type has a `variant` list or presets; anything else is offered as a block first. */
@@ -71,7 +71,7 @@ function AddToFieldDialog({ member, targets, onClose }: { member: TypeDef; targe
   // Page builders first for a section, rich-text fields first for a block.
   const sorted = useMemo(() => [...targets].sort((a, b) => Number(section ? a.richText : !a.richText) - Number(section ? b.richText : !b.richText)), [targets, section])
   const [choice, setChoice] = useState<string>('')
-  const [check, setCheck] = useState<{ key: string; result?: AddResult; error?: { title: string; description?: string } } | null>(null)
+  const [check, setCheck] = useState<{ key: string; result?: AddResult; error?: unknown } | null>(null)
   const [busy, setBusy] = useState(false)
   const target = sorted.find((x) => `${x.type}.${x.field}` === choice)
   const title = member.title ?? humanize(member.name)
@@ -81,7 +81,7 @@ function AddToFieldDialog({ member, targets, onClose }: { member: TypeDef; targe
     const t = sorted.find((x) => `${x.type}.${x.field}` === key)
     if (!t) return
     setCheck({ key })
-    try { setCheck({ key, result: await call(t, true) }) } catch (e) { setCheck({ key, error: describeError(e) }) }
+    try { setCheck({ key, result: await call(t, true) }) } catch (e) { setCheck({ key, error: e }) }
   }
   const apply = async () => {
     if (!target) return
@@ -124,7 +124,7 @@ function AddToFieldDialog({ member, targets, onClose }: { member: TypeDef; targe
               </Select>
             </div>
             {choice && !result && !error && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />Checking the change…</p>}
-            {error && <Alert variant="destructive" data-testid="add-to-field-error"><AlertTitle>{error.title}</AlertTitle>{error.description && <AlertDescription>{error.description}</AlertDescription>}</Alert>}
+            {!!error && <ActionError error={error} data-testid="add-to-field-error" />}
             {result && !code && (
               <div className="rounded-lg border bg-muted/30 p-3 text-sm" data-testid="add-to-field-plan">
                 <p className="flex items-center gap-2 font-medium"><Check className="size-4 text-emerald-600" aria-hidden />Safe to add</p>

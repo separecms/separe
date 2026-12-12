@@ -3,7 +3,7 @@
 // input and output, errors and retries; cancel or retry in the header. Open runs poll (useRun). The back link returns to
 // the list it came from with its filters: the automation's Runs tab, or the project's run history (?view=runs).
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
-import { AlertCircle, ArrowLeft, FlaskConical, Loader2, SearchX } from 'lucide-react'
+import { ArrowLeft, FlaskConical, Loader2, SearchX } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { useProject } from '@/lib/project'
 import { fullDate } from '@/lib/time'
@@ -11,7 +11,7 @@ import { durationLabel, isActive, runDuration, useAutomation, useRun, useStepTyp
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { CopyButton, EmptyState, ErrorState, Page, SectionCard } from '@/components/app/common'
+import { ActionError, CopyButton, EmptyState, ErrorState, Page, SectionCard } from '@/components/app/common'
 import { JsonTree } from '@/components/app/JsonTree'
 import { RunActions, RunStatusBadge, StepTimeline, WaitingNotice, runHref } from '@/components/automations/RunViews'
 import { triggerIcon } from '@/components/automations/meta'
@@ -111,10 +111,9 @@ function RunBody({ run, title }: { run: Run; title?: string }) {
       </header>
 
       {run.error && (
-        <div role="alert" className="flex items-start gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm" data-testid="run-error">
-          <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
-          <div className="min-w-0"><p className="font-medium break-words text-destructive">{run.error.message}</p><p className="font-mono text-xs text-muted-foreground">{run.error.code}{run.error.stepId ? ` · step ${run.error.stepId}` : ''}</p></div>
-        </div>
+        <ActionError error={run.error} data-testid="run-error">
+          {run.error.stepId && <p className="text-xs text-muted-foreground">Step <code className="font-mono">{run.error.stepId}</code></p>}
+        </ActionError>
       )}
       {run.waiting && run.status === 'waiting' && <WaitingNotice pid={p.pid} run={run} automation={automation.data} />}
 

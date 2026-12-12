@@ -7,10 +7,8 @@ import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { orgApi, orgKeys, quotaMessage, ORG_ROLES, ORG_ROLE_INFO, type InviteMemberResult, type OrgMember, type OrgRole } from '@/lib/organizations'
-import { describeError } from '@/lib/api'
-import { QuotaAlert } from '@/components/organizations/QuotaAlert'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { orgApi, orgKeys, ORG_ROLES, ORG_ROLE_INFO, type InviteMemberResult, type OrgMember, type OrgRole } from '@/lib/organizations'
+import { QuotaOrActionError } from '@/components/organizations/QuotaAlert'
 import { parseEmailList, MAX_BULK_INVITES, type BulkInviteResult, type MemberPlan } from '@/lib/identity'
 import { useAuth } from '@/lib/auth'
 import { BulkPreviewDialog, EmailListField, InvitePreviewList, RoleOptionItems, sendable } from '@/components/identity/roles'
@@ -203,7 +201,7 @@ export function OrgInviteDialog({ open, onOpenChange, onDone }: { open: boolean;
                 <div className="space-y-2"><Label htmlFor="org-invite-project-role">Role in these projects</Label><OrgProjectRoleSelect id="org-invite-project-role" value={projectRole} onChange={setProjectRole} owner={false} /></div>
               </div>
             )}
-            {quotaMessage(error) ? <QuotaAlert error={error} /> : error ? <Alert variant="destructive"><AlertTitle>{describeError(error).title}</AlertTitle>{describeError(error).description && <AlertDescription>{describeError(error).description}</AlertDescription>}</Alert> : null}
+            <QuotaOrActionError error={error} />
             <DialogFooter><Button type="button" variant="outline" onClick={() => close(false)}>Cancel</Button>
               <Button disabled={busy || !list.length || list.length > MAX_BULK_INVITES || !projectsOk} data-testid="org-invite-submit">{busy && <Loader2 className="animate-spin" />}{list.length === 1 && !withProjects ? 'Send invitation' : `Preview${list.length > 1 ? ` ${list.length} invitations` : ''}`}</Button></DialogFooter>
           </form>

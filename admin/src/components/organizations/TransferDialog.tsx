@@ -5,23 +5,14 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, ArrowRightLeft, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
-import { describeError } from '@/lib/api'
-import { canCreateIn, orgApi, orgKeys, quotaMessage, useOrganizations, type TransferResult } from '@/lib/organizations'
+import { canCreateIn, orgApi, orgKeys, useOrganizations, type TransferResult } from '@/lib/organizations'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { EmptyState } from '@/components/app/common'
-import { QuotaAlert } from './QuotaAlert'
+import { QuotaOrActionError } from './QuotaAlert'
 import { confirmDialog } from '@/components/app/confirm'
-
-function ErrorAlert({ error }: { error: unknown }) {
-  if (!error) return null
-  if (quotaMessage(error)) return <QuotaAlert error={error} />
-  const d = describeError(error)
-  return <Alert variant="destructive" role="alert"><AlertTitle>{d.title}</AlertTitle>{d.description && <AlertDescription>{d.description}</AlertDescription>}</Alert>
-}
 
 export function TransferDialog({ project, from, onClose, onDone }: { project: { id: string; name: string } | null; from: { id: string; name: string }; onClose: () => void; onDone?: () => void }) {
   const oid = from.id
@@ -78,7 +69,7 @@ export function TransferDialog({ project, from, onClose, onDone }: { project: { 
                 {!!preview.warnings?.length && <ul className="space-y-1">{preview.warnings.map((w, i) => <li key={i} className="text-warning">{w.message}</li>)}</ul>}
               </section>
             )}
-            <ErrorAlert error={error} />
+            <QuotaOrActionError error={error} />
           </div>
         )}
         <DialogFooter>

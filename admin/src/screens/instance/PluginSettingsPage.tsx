@@ -2,13 +2,13 @@
 // apart from its detail page (/instance/plugins/<plugin>). Only plugins that are on for the server have them. The plugin's "Test" (manifest `test`) sits in the header: check after you change.
 import { useState } from 'react'
 import { CheckCircle2, CircleX, FlaskConical, Loader2 } from 'lucide-react'
-import { describeError } from '@/lib/api'
 import { instancePluginApi, usePluginCatalog, type PluginTestResult } from '@/lib/plugins'
 import { instanceSettingsPath, useInstancePluginSettings } from '@/lib/plugin-settings'
 import { PluginSettingsScreen } from '@/components/plugins/SettingsScreen'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { ActionError } from '@/components/app/common'
 
 export function InstancePluginSettings({ name, page }: { name: string; page?: string }) {
   const list = useInstancePluginSettings()
@@ -35,7 +35,7 @@ export function InstancePluginSettings({ name, page }: { name: string; page?: st
 
 function TestOutcome({ t }: { t: PluginTestResult | { error: unknown } }) {
   const [open, setOpen] = useState(false)
-  if ('error' in t) { const e = describeError(t.error); return <Alert variant="destructive" data-testid="plugin-test-result"><CircleX /><AlertTitle>{e.title}</AlertTitle>{e.description && <AlertDescription>{e.description}</AlertDescription>}</Alert> }
+  if ('error' in t) return <ActionError error={t.error} data-testid="plugin-test-result" />
   return (
     <Alert variant={t.ok ? 'default' : 'destructive'} data-testid="plugin-test-result" data-ok={t.ok}>
       {t.ok ? <CheckCircle2 className="text-emerald-600" /> : <CircleX />}

@@ -35,6 +35,7 @@ import { plural } from '@/lib/format'
 import { OptionalNote, noteToSend, type NoteDraft } from '@/components/corrections/Corrections' // TES-688
 import { DelegateDialog, useDelegateAgents } from '@/components/ai/agents/CustomAgents' // TES-772
 import { ErrorState } from '@/components/app/StateScreen' // TES-808
+import { ActionError } from '@/components/app/common'
 
 /** TES-772: the documents one run may be handed (the server's MAX_RUN_DOCUMENTS). */
 const MAX_DELEGATE = 50
@@ -318,13 +319,13 @@ export function BulkDialog({ action, ids, types, hrefFor, onClose, onDone }: { a
               <p className="flex items-center gap-2 text-sm"><CircleCheck className="size-4 text-emerald-600 dark:text-emerald-400" /><span><strong data-testid="bulk-done-count">{A.done(plural(okRun, 'document'))}</strong>{noted ? `, ${noted.toLocaleString()} with a note for readers` : ''}{skippedAll.length ? `, ${skippedAll.length.toLocaleString()} skipped` : ''}.</span></p>
               {doneRelease && okRun > 0 && <p className="text-sm"><Link to={p.to('releases', doneRelease)} className="underline underline-offset-2" data-testid="bulk-open-release">Open the release</Link></p>}
               {stopped && <Alert><AlertTitle>Stopped</AlertTitle><AlertDescription>The documents that were not run yet are listed below.</AlertDescription></Alert>}
-              {error ? <Alert variant="destructive"><AlertTitle>{describeError(error).title}</AlertTitle><AlertDescription>{describeError(error).description ?? 'The rest was not run.'}</AlertDescription></Alert> : null}
+              {error ? <ActionError error={error}><p className="text-muted-foreground">The rest was not run.</p></ActionError> : null}
               {skippedAll.length > 0 && <Skipped items={skippedAll} hrefFor={hrefFor} title="Skipped" />}
             </div>
           )}
 
           {phase === 'error' && (
-            <Alert variant="destructive" data-testid="bulk-error"><AlertTitle>{describeError(error).title}</AlertTitle><AlertDescription>{describeError(error).description ?? 'Nothing was changed.'}</AlertDescription></Alert>
+            <ActionError error={error} data-testid="bulk-error"><p className="text-muted-foreground">Nothing was changed.</p></ActionError>
           )}
         </div>
 

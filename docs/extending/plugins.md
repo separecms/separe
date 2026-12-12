@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-12
 ---
 
 # Plugins
@@ -551,7 +551,7 @@ Plugin code never takes the server down. What happens when it fails:
 - **An automation step throws, times out or is cancelled.** That step fails (`plugin_step_failed`, `step_timeout`), and the step's `onError` applies. Other runs continue.
 - **An automation step is used where the plugin is disabled.** `unknown_step_type`, with a hint to enable the plugin.
 - **The Studio module fails to load.** The rest of the Studio works.
-- **A Studio component crashes.** An error boundary shows "Plugin … crashed" in place of that component.
+- **A Studio component crashes.** An error boundary shows "The “…” plugin stopped working" in place of that component, with where it crashed, **Try again** and **Details** (the error and the first lines of its stack, to copy).
 - **The plugin is uninstalled while `setup()` returned no cleanup, or the cleanup throws.** The plugin is unloaded. `restartRecommended: true` and the catalog's `restartNeeded` say a restart finishes the job.
 
 Every failure is logged as `[plugin:<name>] <where> failed (project <id>): <message>`. It is kept in an in-memory health log: the last 20 errors per plugin, with repeats counted. Project admins see it in Settings › Modules & plugins. The API returns it as `health` on `GET /v1/projects/:pid/plugins`. Manifest and instance-option warnings are listed with the plugin (`warnings`).

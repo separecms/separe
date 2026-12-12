@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-12
 ---
 
 # Studio
@@ -404,12 +404,26 @@ Every error and state screen has the same layout: a small icon, a title, one sen
 
 **A screen.** A screen whose list or panel cannot load shows the same state in its place, with **Try again** and **Details**. The rest of the Studio keeps working. Other states have their own words and next step:
 
-- **Page not found**: no screen at this address. **Go to the dashboard** or **Help**.
+- **Page not found**: no screen at this address. **Go to the dashboard** or **Help**. An unknown section of Settings, Server admin or organization settings shows it inside that page, with the way back to it (for example **Go to Settings**).
 - **This screen stopped working**: the Studio itself broke while drawing a screen. **Reload the screen** tries once more; going to another screen works as usual.
 - **The Studio was updated**: a part of the Studio could not download, usually because a newer version is on the server. **Reload the page**.
 - **Your role cannot open …**: names the permission it needs; ask a project owner or admin ([Permissions](../reference/permissions.md)).
 - **… is off**: the screen of a [module](#modules) that is off, with **Turn on** for those who can.
 - **Document not found** and **Release not found**: it was deleted, or the link is outdated.
+
+**A failed action.** When a save, a check or a run fails, a compact note appears where you acted. It shows:
+
+- the server's message;
+- the error code, in grey;
+- the hint, which says what to do next;
+- **Details** with **Copy details**, as above;
+- **Try again** where trying again makes sense.
+
+What you typed stays in the form. Red is only on the note's icon.
+
+**A plugin.** When a plugin's part of a screen breaks, only that part shows **The "…" plugin stopped working**, with where it broke, **Try again** and **Details** for the plugin's author. The rest of the screen keeps working. Plugins that failed to load on the server are listed in Server admin and Settings › Modules & plugins, each with its code, message, hint and **Details**.
+
+**Offline.** When the connection drops, a quiet bar at the top of the content area says **You are offline. Changes wait until the connection is back.** Lists and placeholders say that they are waiting. The bar also shows **Cannot reach the server** when requests get no answer while the browser is online. When the connection is back, the bar goes away and the screen refreshes its data. Screen readers announce the bar as a status.
 
 While the Studio loads, it shows the Separe mark, faded, and **Loading**.
 

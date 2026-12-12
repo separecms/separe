@@ -17,9 +17,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { CopyButton } from '@/components/app/common'
 import { ConnectAgentSteps, NEW_PERSONAL_AGENT_TOKEN } from '@/components/agent/ConnectAgentDialog' // TES-446; TES-517 (B13): the shared steps
-import { FormError, StepFooter, useBusy } from './parts'
-import { QuotaAlert } from '@/components/organizations/QuotaAlert'
-import { quotaMessage } from '@/lib/organizations'
+import { StepFooter, useBusy } from './parts'
+import { QuotaOrActionError } from '@/components/organizations/QuotaAlert'
 
 const DATASET_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/
 
@@ -75,7 +74,7 @@ export function NewProjectForm({ name, onNameChange, onCreated, leading, organiz
         </CollapsibleContent>
       </Collapsible>
       <p className="text-sm text-muted-foreground">The project starts empty. Its dashboard then walks you through the rest: the content model (by hand or with an agent), forms, connecting the website and inviting your team.</p>
-      {quotaMessage(error) ? <QuotaAlert error={error} /> : <FormError error={error} />}
+      <QuotaOrActionError error={error} />
       <StepFooter leading={leading}>
         <Button disabled={busy || !name.trim() || !datasetOk} className="sm:min-w-40" data-testid="create-project">{busy ? <Loader2 className="animate-spin" /> : <Sparkles />}Create project</Button>
       </StepFooter>

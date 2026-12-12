@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Blocks, Code2, Inbox, Loader2, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react'
+import { Blocks, Code2, Inbox, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { api, ApiError } from '@/lib/api'
 import { qk } from '@/lib/queries'
@@ -20,7 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { ErrorState, EmptyState } from '@/components/app/common'
+import { ActionError, EmptyState, ErrorState } from '@/components/app/common'
 import { FormBuilderSheet, FormEmbed } from '@/components/forms/FormBuilder'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -205,7 +205,7 @@ function SettingsSheet({ open, onOpenChange, detail }: { open: boolean; onOpenCh
   const [secretEnv, setSecretEnv] = useState(f.captcha?.secretEnv ?? '')
   const [statuses, setStatuses] = useState<FormStatus[]>(() => statusesOf({ form: f } as TypeDef).map((s) => ({ ...s, title: label(s.title, p.defaultLocale, s.value) })))
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
 
   const body = () => {
     const b: Record<string, unknown> = {}
@@ -236,8 +236,7 @@ function SettingsSheet({ open, onOpenChange, detail }: { open: boolean; onOpenCh
       toast.success('Form settings saved')
       onOpenChange(false)
     } catch (e) {
-      if (e instanceof ApiError && Array.isArray(e.details)) setError(e.details.map((x: { path?: string; message?: string }) => `${x.path ?? ''}: ${x.message ?? ''}`).join(' · '))
-      else if (e instanceof ApiError) setError(`${e.message}${e.hint ? ` ${e.hint}` : ''}`)
+      if (e instanceof ApiError) setError(e) // the message, the first problems and the hint (ActionError)
       else toastError(e)
     } finally { setBusy(false) }
   }
@@ -309,7 +308,7 @@ function SettingsSheet({ open, onOpenChange, detail }: { open: boolean; onOpenCh
             ))}
             <Button type="button" variant="outline" size="sm" onClick={() => setStatuses((l) => [...l, { value: `status${l.length + 1}`, title: 'New status', color: 'gray' }])}><Plus />Add a status</Button>
           </fieldset>
-          {error && <Alert variant="destructive"><TriangleAlert /><AlertTitle>Not saved</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>}
+          {!!error && <ActionError title="Not saved" error={error} />}
         </div>
         <SheetFooter className="sticky bottom-0 flex-row justify-end gap-2 border-t bg-background">
           <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>

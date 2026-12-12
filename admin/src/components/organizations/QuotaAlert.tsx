@@ -1,6 +1,7 @@
 // 0.18 (WS-O2): small shared pieces of the organization screens: the quota alert (409 quota_exceeded in words), the
 // suspended notice, the role badge and a usage bar.
 import { Ban, Gauge } from 'lucide-react'
+import { ActionError } from '@/components/app/StateScreen'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { SUSPENDED_TEXT, quotaMessage } from '@/lib/organizations'
 import { cn } from '@/lib/utils'
@@ -14,6 +15,12 @@ export function QuotaAlert({ error, className }: { error: unknown; className?: s
       <Gauge className="text-warning" /><AlertTitle>{m.title}</AlertTitle><AlertDescription>{m.description}</AlertDescription>
     </Alert>
   )
+}
+
+/** TES-809: a failed action that may have hit a quota: the quota in words (amber), any other error as ActionError. */
+export function QuotaOrActionError({ error, className }: { error: unknown; className?: string }) {
+  if (!error) return null
+  return quotaMessage(error) ? <QuotaAlert error={error} className={className} /> : <ActionError error={error} className={className} />
 }
 
 export function SuspendedNotice({ className }: { className?: string }) {
