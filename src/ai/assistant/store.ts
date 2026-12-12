@@ -82,6 +82,8 @@ export interface ProposalView {
   schema?: SchemaCard
   /** TES-456 review: a schema change its requester sent to Tasks (the task id, "aiprop:<id>"); the card here is closed. */
   sentToTasks?: string
+  /** TES-770: the fields applied when the person kept only some of the proposed ones (left out: all of them). */
+  appliedPaths?: string[]
 }
 export type { StoredProposal }
 /**
@@ -269,7 +271,7 @@ export class ConversationStore {
   proposal(id: string): StoredProposal | null { return proposalStore(this.db).get(id) }
 
   /** Update one proposal's status inside the message that holds it. */
-  setProposalStatus(conversationId: string, proposalId: string, status: ProposalView['status'], extra: Partial<Pick<ProposalView, 'sentToTasks'>> = {}): ProposalView | null {
+  setProposalStatus(conversationId: string, proposalId: string, status: ProposalView['status'], extra: Partial<Pick<ProposalView, 'sentToTasks' | 'appliedPaths'>> = {}): ProposalView | null {
     for (const m of (this.db.prepare('SELECT * FROM ai_messages WHERE conversation_id = ? ORDER BY seq').all(conversationId) as Row[]).map(toMessage)) {
       const p = m.proposals.find((x) => x.id === proposalId)
       if (!p) continue

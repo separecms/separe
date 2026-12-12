@@ -273,7 +273,7 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
       else h.need(a, 'content:read', ctx.ds.name)
       const b = await h.body(c).catch(() => ({}))
       if (typeof b?.conversationId !== 'string') throw new SepareError(400, 'bad_request', 'conversationId is required', { hint: 'Send { "conversationId": "conv_…" }' })
-      return c.json(await svc.decide(ctx, b.conversationId, c.req.param('id')!, decision, { force: b.force === true }))
+      return c.json(await svc.decide(ctx, b.conversationId, c.req.param('id')!, decision, { force: b.force === true, ...(decision === 'apply' && b.paths !== undefined ? { paths: b.paths } : {}) }))
     })
   }
 

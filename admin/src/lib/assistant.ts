@@ -74,6 +74,8 @@ export interface Proposal {
   schema?: SchemaCard
   /** TES-456: a schema change sent to Tasks for approval (the task id). */
   sentToTasks?: string
+  /** TES-770: the fields applied when the person kept only some (left out: all). */
+  appliedPaths?: string[]
 }
 /** TES-456: one change of a schema proposal (the schema diff, in plain words). */
 export interface SchemaCardChange { kind: string; path: string; label: string; text: string; breaking: boolean; destructive: boolean; before?: string | null; after?: string | null }
@@ -228,8 +230,9 @@ export const assistantApi = (scope: AssistantScope) => ({
   /** 2026-11-24: run (once, with your access) or cancel a held call of your conversation. */
   decideCall: (conversationId: string, callId: string, decision: 'run' | 'cancel') =>
     api<{ ok: boolean; status: 'ran' | 'failed' | 'cancelled'; call: HeldCall; error?: { code: string; message: string; hint?: string }; /** shown once, never stored */ secrets?: { path: string; value: string }[] }>(`${turnPath(scope)}/calls/${encodeURIComponent(callId)}/${decision}`, { body: { conversationId } }),
-  decide: (ds: string, conversationId: string, proposalId: string, decision: 'apply' | 'discard', o: { force?: boolean } = {}) =>
-    api<{ ok: boolean; status: Proposal['status']; documentId?: string; type?: string; kind?: 'schema'; types?: string[]; schemaVersion?: number }>(`${base(scope)}/${encodeURIComponent(ds)}/proposals/${encodeURIComponent(proposalId)}/${decision}`, { body: { conversationId, ...(o.force ? { force: true } : {}) } }),
+  /** TES-770: `paths` applies only the fields the person kept. */
+  decide: (ds: string, conversationId: string, proposalId: string, decision: 'apply' | 'discard', o: { force?: boolean; paths?: string[] } = {}) =>
+    api<{ ok: boolean; status: Proposal['status']; documentId?: string; type?: string; kind?: 'schema'; types?: string[]; schemaVersion?: number; appliedPaths?: string[] }>(`${base(scope)}/${encodeURIComponent(ds)}/proposals/${encodeURIComponent(proposalId)}/${decision}`, { body: { conversationId, ...(o.force ? { force: true } : {}), ...(o.paths ? { paths: o.paths } : {}) } }),
   /** TES-770: save what to remember (your click), dismiss a card, or undo a save of this conversation. */
   remember: (b: { conversationId: string; target: MemoryTarget | 'dismiss'; title?: string; body?: string; messageId?: string; stepId?: string }) =>
     api<{ saved?: { target: MemoryTarget; instructionId: string; status: 'active' | 'pending'; level: string; title: string; at: string }; card: MemoryCard | null }>(`${turnPath(scope)}/memory`, { body: b }),

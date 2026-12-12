@@ -990,7 +990,7 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 |---|---|---|---|---|
 | GET | `/p/:pid/v1/ai/assistant/status?dataset=` | S | `content:read` | Can **you** use the assistant here. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset` | S | `content:read` + `ai:use` | One assistant turn, streamed. |
-| POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/apply` | S | `content:write`; a schema change: `schema:write` | Apply a proposal of your conversation: `{ conversationId, force? }`. |
+| POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/apply` | S | `content:write`; a schema change: `schema:write` | Apply a proposal of your conversation: `{ conversationId, force?, paths? }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/discard` | S | `content:write`; a schema change: `content:read` | Discard it: `{ conversationId }` → `{ ok, status: "discarded" }`. Activity: `ai.proposal_discarded`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/calls/:id/run` | S | The person who asked, with every permission of the call | Run a held call of your conversation once, with your access: `{ conversationId }` → `{ ok, status: "ran" \| "failed", call, error? }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/calls/:id/cancel` | S | the person who asked | Cancel it; it never runs: `{ conversationId }` → `{ ok, status: "cancelled", call }`. Activity: `ai.call_rejected`. |
@@ -1077,7 +1077,8 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
   - Secrets in the result (tokens, hook keys, invite links) come back once in `secrets: [{ path, value }]` and are replaced in what is stored and what the model reads.
   - A tool that fails answers `200` with `status: "failed"` and the tool's `error`; the call is used.
   - The card and the conversation keep the outcome; the model reads it in the next turn.
-- **POST `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/apply`**: → `{ ok, status: "applied", documentId, type, transactionId }`, or for a schema change `{ ok, status, kind: "schema", types, schemaVersion, saved, renamed }`. Never publishes.
+- **POST `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/apply`**: → `{ ok, status: "applied", documentId, type, transactionId, appliedPaths? }`, or for a schema change `{ ok, status, kind: "schema", types, schemaVersion, saved, renamed }`. Never publishes.
+  - `paths` applies only some fields: paths from the proposal's `changes`. The others are not written. The stored proposal and the response carry `appliedPaths`, and the activity names the `skipped` fields. A path outside the proposal, an empty list, or `paths` on a schema change is `400 bad_request` with `details.fields`.
   - Errors: `404 proposal_not_found`, `409 proposal_decided` and `410 proposal_expired` (after 30 minutes).
   - Proposals are stored, so Apply works after a server restart. Each one is applied or discarded once. One store holds the assistant's and the AI actions' proposals.
   - Activity: `ai.proposal_applied`, with the revision ("<user> via AI").

@@ -424,9 +424,10 @@ Exactly the tools you could call yourself over MCP:
 
 ## Proposals
 
-A proposal card shows the document, a one-line summary and each changed field as a diff. The current value is struck through, and the proposed value is below it. Validation issues are counted on the card: the draft is saved, but cannot be published until they are fixed.
+A proposal card shows the document, a one-line summary and each changed field as a diff. In a text, the removed words are struck through in red and the added words are green, in place. Other values show the current value struck through and the proposed one below it. Validation issues are counted on the card: the draft is saved, but cannot be published until they are fixed.
 
 - **Apply to draft** writes exactly that change to the draft, through the normal write pipeline (validation, history, webhooks). When the document is open in the editor, your unsaved edits are saved first and the form reloads with the change. Nothing is published.
+- **Keep some fields:** with several fields, each has a checkbox. Untick the ones you do not want. The button reads **Apply 1 of 2**, and only the ticked fields are written. The applied card names how many fields were applied.
 - **Discard** drops it. Nothing is written.
 
 Rules:

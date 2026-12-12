@@ -4,7 +4,8 @@
 // reads at 375 px); "Restore block" brings the revision's version of one block back into the draft.
 import { useMemo, useState } from 'react'
 import { ChevronDown, RotateCcw } from 'lucide-react'
-import { diffPortableText, type PtBlockDiff, type WordOp } from '@separecms/pt-diff'
+import { diffPortableText, type PtBlockDiff } from '@separecms/pt-diff'
+import { WordDiff } from '@/components/app/FieldDiff'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
@@ -17,26 +18,7 @@ const STATUS: Record<PtBlockDiff['status'], { label: string; edge: string; badge
   unchanged: { label: 'Unchanged', edge: 'border-l-border', badge: '' },
 }
 
-/** An inline object as the diff names it (⟦@doc:<id>⟧, ⟦@user:<id>⟧, ⟦[type]⟧) shown as a chip. */
-function Text({ text }: { text: string }) {
-  const parts = text.split(/(⟦[^⟧]*⟧)/g)
-  return <>{parts.map((p, i) => {
-    const m = /^⟦(.*)⟧$/.exec(p)
-    if (!m) return <span key={i}>{p}</span>
-    const label = m[1].startsWith('@doc:') ? `@ ${m[1].slice(5)}` : m[1].startsWith('@user:') ? '@ person' : m[1]
-    return <span key={i} className="mx-0.5 inline-flex items-center rounded bg-muted px-1 font-mono text-[11px] text-muted-foreground" title={m[1]}>{label}</span>
-  })}</>
-}
-
-function Words({ words }: { words: WordOp[] }) {
-  return (
-    <p className="text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]" data-testid="pt-diff-words">
-      {words.map((w, i) => w.op === '=' ? <Text key={i} text={w.text} />
-        : w.op === '-' ? <del key={i} className="rounded-sm bg-destructive/15 text-destructive decoration-destructive/60" data-op="removed"><Text text={w.text} /></del>
-        : <ins key={i} className="rounded-sm bg-emerald-500/15 text-emerald-800 no-underline dark:text-emerald-300" data-op="added"><Text text={w.text} /></ins>)}
-    </p>
-  )
-}
+// TES-770: the words of a changed block are the shared WordDiff (components/app/FieldDiff.tsx), as on the assistant's proposals.
 
 function plain(b: unknown): string {
   if (!b || typeof b !== 'object') return ''
@@ -62,7 +44,7 @@ function Block({ d, canRestore, onRestore, busy }: { d: PtBlockDiff; canRestore:
       </div>
       <div className="mt-1 min-w-0">
         {d.truncated && <p className="mb-1 text-xs text-muted-foreground" data-testid="pt-diff-truncated">Too large to compare word by word: the block changed.</p>}
-        {d.words ? <Words words={d.words} />
+        {d.words ? <WordDiff words={d.words} />
           : d.type === 'block' ? <p className={cn('text-sm whitespace-pre-wrap [overflow-wrap:anywhere]', d.status === 'unchanged' && 'text-muted-foreground')}>{plain(d.after ?? d.before) || <span className="italic text-muted-foreground">Empty line</span>}</p>
           : <p className="text-sm text-muted-foreground">{d.fields?.length ? <>Changed: <span className="font-mono text-xs">{d.fields.join(', ')}</span></> : d.status === 'added' ? 'Added' : d.status === 'removed' ? 'Removed' : 'Same content'}</p>}
         {d.marks?.map((m, i) => (

@@ -51,7 +51,7 @@ import { addUsage, chatTools, runLoop, zeroTotals, type HoldRequest, type LoopRe
 import { clearToolResult, historyBudgetChars, KEEP_TOOL_RESULTS, liveToolResults } from '../runtime/context.ts'
 import { assistantAttachments, attachmentNote, type AttachmentView } from './attachments.ts'
 import { memoryCard, MAX_MEMORY_CARDS, type MemoryWho } from './memory.ts'
-import { ConversationStore, DOCS_DATASET, type Citation, type ContextNote, type Conversation, type HeldCall, type Message, type ProposalView, type StepView } from './store.ts'
+import { ConversationStore, DOCS_DATASET, type Citation, type ContextNote, type Conversation, type HeldCall, type Message, type ProposalView, type StepView, type StoredProposal } from './store.ts'
 import { openDocument, schemaSummary, wrapData } from './prompt.ts'
 import { storedLocation, type AssistantLocation } from './location.ts'
 import { runContext, type RunContext, type RunRef } from './run-context.ts' // TES-770: Continue in chat
@@ -783,7 +783,7 @@ export class AssistantService {
    * TES-456: a schema change applies through applySchemaProposal (schema:write, renames: admin; `force` when stored
    * documents would fail); a document proposal needs content:write in the dataset.
    */
-  async decide(ctx: Ctx, conversationId: string, proposalId: string, decision: 'apply' | 'discard', o: { force?: boolean } = {}) {
+  async decide(ctx: Ctx, conversationId: string, proposalId: string, decision: 'apply' | 'discard', o: { force?: boolean; paths?: unknown } = {}) {
     const user = ctx.access.principal.kind === 'user' ? ctx.access.principal.user : null
     const conv = this.store.get(conversationId)
     if (!user || !conv || conv.userId !== user.id || conv.projectId !== ctx.project.id) throw new SepareError(404, 'not_found', 'Conversation not found', { hint: 'GET …/ai/assistant/conversations lists your conversations' })
@@ -814,25 +814,38 @@ export class AssistantService {
         summary: `Discarded the assistant's proposal for ${view.title} (${label})`, details: { conversationId: conv.id, proposalId, fields: view.changes.map((c) => c.path), agent: { label } } })
       return { ok: true, status: 'discarded' as const }
     }
+    // TES-770: the person keeps some of the proposed fields (paths of the card's changes); the others are not written.
+    const all = view.changes.map((c) => c.path)
+    let keep: string[] | null = null
+    if (o.paths !== undefined) {
+      if (plan) throw new SepareError(400, 'bad_request', 'A schema change applies as a whole', { hint: 'Leave paths out, or ask the assistant for a smaller change' })
+      if (!Array.isArray(o.paths) || !o.paths.length || o.paths.some((x) => typeof x !== 'string' || !all.includes(x))) {
+        throw new SepareError(400, 'bad_request', 'paths must be some of the proposal\'s fields', { details: { fields: all }, hint: `Send paths from: ${all.join(', ')}; discard the proposal to keep none` })
+      }
+      keep = [...new Set(o.paths as string[])]
+      if (keep.length === all.length) keep = null
+    }
     if (plan) return this.#applySchema(ctx, conv.id, view, plan, label, o)
     if (!can(ctx.access, 'content:write', ctx.ds.name, view.type)) throw new SepareError(403, 'forbidden', 'Missing permission: content:write', { details: { required: 'content:write' } })
+    const actions = keep ? keptFields(stored.actions, new Set(keep)) : stored.actions
     // Claimed before the write, so a second Apply (another tab, a retry) gets 409; a failed write releases it.
     if (!proposals.transition(proposalId, 'pending', 'applied', `user:${user.id}`)) throw decided()
     let result: ReturnType<App['content']['actions']>
     try {
       // TES-560: the person applies the change they were shown: their approval of that AI change.
-      const apply = () => this.app.content.actions(ctx, stored.actions, { strict: false, agent: stored.tag })
+      const apply = () => this.app.content.actions(ctx, actions, { strict: false, agent: stored.tag })
       result = isPerson(ctx.access) ? runApprovedBy({ userId: user.id, tag: stored.tag, heldAt: stored.createdAt }, apply) : apply()
     } catch (e) {
       proposals.transition(proposalId, 'applied', 'pending')
       throw e
     }
     const r = { result }
-    this.store.setProposalStatus(conv.id, proposalId, 'applied')
+    this.store.setProposalStatus(conv.id, proposalId, 'applied', keep ? { appliedPaths: keep } : {})
+    const skipped = keep ? all.filter((p) => !keep.includes(p)) : []
     this.app.activity.record({ action: 'ai.proposal_applied', category: 'agents', projectId: ctx.project.id, dataset: ctx.ds.name, actor: ctx.access, target: { type: 'document', id: view.documentId, label: view.title }, docType: view.type,
-      revision: r.result?.transactionId, changes: view.changes.map((c) => c.path), summary: `Applied the assistant's proposal to the draft of ${view.title} (${label})`,
-      details: { conversationId: conv.id, proposalId, created: view.created, transactionId: r.result?.transactionId ?? null, agent: { label } } })
-    return { ok: true, status: 'applied' as const, documentId: view.documentId, type: view.type, transactionId: r.result?.transactionId ?? null }
+      revision: r.result?.transactionId, changes: keep ?? all, summary: `Applied the assistant's proposal to the draft of ${view.title}${skipped.length ? ` (${keep!.length} of ${all.length} fields)` : ''} (${label})`,
+      details: { conversationId: conv.id, proposalId, created: view.created, transactionId: r.result?.transactionId ?? null, agent: { label }, ...(skipped.length ? { skipped } : {}) } })
+    return { ok: true, status: 'applied' as const, documentId: view.documentId, type: view.type, transactionId: r.result?.transactionId ?? null, ...(keep ? { appliedPaths: keep } : {}) }
   }
 
   /**
@@ -1061,6 +1074,20 @@ function forAssistant(app: App, t: Tool): Tool {
     }
     return citeDocs(t, await runAsClient(t, () => t.run(args, c, env)), env)
   } }
+}
+
+/** TES-770: a proposal's actions with only the kept fields: an edit's set and unset, a new document's attributes. */
+function keptFields(actions: StoredProposal['actions'], keep: ReadonlySet<string>): StoredProposal['actions'] {
+  return actions.map((a) => {
+    const x = a as Record<string, unknown>
+    if (x.actionType === 'edit' && isObj(x.patch)) {
+      const set = isObj(x.patch.set) ? Object.fromEntries(Object.entries(x.patch.set).filter(([k]) => keep.has(k))) : {}
+      const unset = Array.isArray(x.patch.unset) ? (x.patch.unset as string[]).filter((k) => keep.has(k)) : []
+      return { ...x, patch: { ...(Object.keys(set).length ? { set } : {}), ...(unset.length ? { unset } : {}) } } as typeof a
+    }
+    if (x.actionType === 'create' && isObj(x.attributes)) return { ...x, attributes: Object.fromEntries(Object.entries(x.attributes).filter(([k]) => keep.has(k))) } as typeof a
+    return a
+  })
 }
 
 /** TES-770: a docs page the assistant read (read_docs) or found (search_docs) is a source its answer may cite (](docs:<path>)); the Studio opens it in Help. */

@@ -253,7 +253,8 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
         patchAssistant((t) => ({ ...t, error: { code: err instanceof ApiError ? err.code : 'network_error', message: d.title, hint: d.description } }))
       }
     } finally {
-      patchAssistant((t) => ({ ...t, streaming: false }))
+      // streamTurn ends quietly on Stop (no AbortError): the reply is marked Stopped here.
+      patchAssistant((t) => ({ ...t, streaming: false, ...(ac.signal.aborted && !t.error ? { stopped: true } : {}) }))
       setStreaming(false)
       abort.current = null
       qc.invalidateQueries({ queryKey: assistantKeys.list(sid) })
@@ -263,7 +264,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
     }
   }
 
-  const setProposal = (id: string, status: Proposal['status']) => setTurns((ts) => ts.map((t) => ({ ...t, proposals: t.proposals.map((x) => (x.id === id ? { ...x, status } : x)) })))
+  const setProposal = (id: string, status: Proposal['status'], appliedPaths?: string[]) => setTurns((ts) => ts.map((t) => ({ ...t, proposals: t.proposals.map((x) => (x.id === id ? { ...x, status, ...(appliedPaths ? { appliedPaths } : {}) } : x)) })))
   /** TES-456: a schema change you cannot apply goes to Tasks for people with schema:write. */
   const request = async (pr: Proposal) => {
     if (!convId) return
@@ -277,21 +278,22 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
       toast.error(d.title, { description: d.description })
     } finally { setBusy(null) }
   }
-  const decide = async (pr: Proposal, kind: 'apply' | 'discard', o: { force?: boolean } = {}) => {
+  const decide = async (pr: Proposal, kind: 'apply' | 'discard', o: { force?: boolean; paths?: string[] } = {}) => {
     if (!convId) return
     setBusy({ id: pr.id, kind })
     try {
       const sameDoc = doc && doc.id === pr.documentId
       if (kind === 'apply' && sameDoc && !(await doc.flush())) throw new Error('Save your changes first (the draft could not be saved).')
       const r = await aapi.decide(pr.dataset, convId, pr.id, kind, o)
-      setProposal(pr.id, r.status)
+      setProposal(pr.id, r.status, r.appliedPaths)
       if (kind === 'apply' && pr.kind === 'schema') {
         // TES-456: the schema changed: every screen that reads it (the editor, the schema screen, the type builder) reloads.
         toast.success('Schema updated', { description: `${pr.title}${r.schemaVersion ? ` · schema version ${r.schemaVersion}` : ''}` })
         await qc.invalidateQueries({ queryKey: qk.schema(pid) })
         for (const k of ['docs', 'issues', 'overview', 'schema-code', 'integrity']) qc.invalidateQueries({ queryKey: [k, pid] })
       } else if (kind === 'apply') {
-        toast.success('Applied to the draft', { description: `${pr.title}: ${pr.changes.length} field${pr.changes.length === 1 ? '' : 's'}` })
+        const n = r.appliedPaths?.length ?? pr.changes.length
+        toast.success('Applied to the draft', { description: `${pr.title}: ${n === pr.changes.length ? '' : `${n} of `}${pr.changes.length} field${pr.changes.length === 1 ? '' : 's'}` })
         if (sameDoc) await doc.reload()
         qc.invalidateQueries({ queryKey: ['docs', pid, ds] })
       }
@@ -538,7 +540,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
                 <Textarea ref={textarea} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKey} onPaste={onPaste} rows={2} maxLength={status.limits.messageChars}
                   placeholder={`Ask ${name}…`} aria-label={`Message to ${name}`} className="max-h-40 min-h-16 resize-none pr-11 text-sm" data-testid="assistant-input" />
                 {streaming
-                  ? <Button type="button" size="icon-sm" variant="secondary" className="absolute right-2 bottom-2" aria-label="Stop" onClick={() => abort.current?.abort()}><Square className="fill-current" /></Button>
+                  ? <Button type="button" size="icon-sm" variant="secondary" className="absolute right-2 bottom-2" aria-label="Stop" onClick={() => abort.current?.abort()} data-testid="assistant-stop"><Square className="fill-current" /></Button>
                   : <Button type="submit" size="icon-sm" className="absolute right-2 bottom-2" aria-label={files.uploading ? 'Send (waiting for the upload)' : 'Send'} disabled={!input.trim() || files.uploading} data-testid="assistant-send"><ArrowUp /></Button>}
               </div>
               {/* TES-770: one quiet row: attach, the persona, what a message can change, and what this chat cost so far. */}
@@ -642,7 +644,7 @@ function CopyAnswer({ text }: { text: string }) {
   )
 }
 
-function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, onCall, secrets, rated, onRated, memory, errorWho, onRetry }: { turn: Turn; pid: string; ds: string; busy: { id: string; kind: 'apply' | 'discard' | 'request' | 'run' | 'cancel' } | null; pathOf: (p: Proposal) => string; onDecide: (p: Proposal, k: 'apply' | 'discard', o?: { force?: boolean }) => void; onRequest: (p: Proposal) => void; onCall: (c: HeldCall, k: 'run' | 'cancel') => void; secrets: Record<string, { path: string; value: string }[]>; rated: FeedbackValue | null; onRated: (v: FeedbackValue | null) => void; memory: MemoryActions; errorWho: TurnErrorWho; onRetry?: () => void }) {
+function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, onCall, secrets, rated, onRated, memory, errorWho, onRetry }: { turn: Turn; pid: string; ds: string; busy: { id: string; kind: 'apply' | 'discard' | 'request' | 'run' | 'cancel' } | null; pathOf: (p: Proposal) => string; onDecide: (p: Proposal, k: 'apply' | 'discard', o?: { force?: boolean; paths?: string[] }) => void; onRequest: (p: Proposal) => void; onCall: (c: HeldCall, k: 'run' | 'cancel') => void; secrets: Record<string, { path: string; value: string }[]>; rated: FeedbackValue | null; onRated: (v: FeedbackValue | null) => void; memory: MemoryActions; errorWho: TurnErrorWho; onRetry?: () => void }) {
   const running = t.steps.some((s) => s.status === 'running')
   const card = (stepId: string | null, c: MemoryCard, editable = false) => (
     <RememberCard key={stepId ?? 'manual'} card={memory.view(c)} pid={pid} ds={ds} editable={editable} busy={!!t.streaming || memory.busy === (stepId ?? t.key)}
@@ -658,7 +660,7 @@ function AssistantTurn({ turn: t, pid, ds, busy, pathOf, onDecide, onRequest, on
         : t.streaming && !running ? <div className="flex items-center gap-2 text-xs text-muted-foreground" role="status"><Loader2 className="size-3.5 animate-spin" />Thinking…</div> : null}
       {t.proposals.map((pr) => pr.kind === 'schema' && pr.schema
         ? <SchemaProposalCard key={pr.id} proposal={{ ...pr, schema: pr.schema }} href={pathOf(pr)} tasksHref={`/p/${pid}/${pr.dataset}/tasks?tab=agents`} busy={busy?.id === pr.id && busy.kind !== 'run' && busy.kind !== 'cancel' ? busy.kind : null} onApply={(o) => onDecide(pr, 'apply', o)} onDiscard={() => onDecide(pr, 'discard')} onRequest={() => onRequest(pr)} />
-        : <ProposalCard key={pr.id} proposal={pr} href={pathOf(pr)} readOnly={false} busy={busy?.id === pr.id && (busy.kind === 'apply' || busy.kind === 'discard') ? busy.kind : null} onApply={() => onDecide(pr, 'apply')} onDiscard={() => onDecide(pr, 'discard')} />)}
+        : <ProposalCard key={pr.id} proposal={pr} href={pathOf(pr)} readOnly={false} busy={busy?.id === pr.id && (busy.kind === 'apply' || busy.kind === 'discard') ? busy.kind : null} onApply={(paths) => onDecide(pr, 'apply', paths ? { paths } : {})} onDiscard={() => onDecide(pr, 'discard')} />)}
       {t.steps.filter((s) => s.held).map((s) => (
         <CallCard key={s.held!.approvalId} call={s.held!} secrets={secrets[s.held!.approvalId]} busy={busy?.id === s.held!.approvalId && (busy.kind === 'run' || busy.kind === 'cancel') ? busy.kind : null}
           onRun={() => onCall(s.held!, 'run')} onCancel={() => onCall(s.held!, 'cancel')} />

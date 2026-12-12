@@ -19,7 +19,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Diff } from '@/components/assistant/ProposalCard'
+import { FieldDiff } from '@/components/app/FieldDiff'
 import { SchemaChangeBody } from '@/components/assistant/SchemaProposalCard'
 import { qk } from '@/lib/queries'
 import { toastError } from '@/lib/toast'
@@ -152,7 +152,7 @@ function ProposalItem({ t, busy, onDecide }: { t: Task; busy: string | null; onD
               {changes.map((c) => (
                 <div key={c.path} className="space-y-1">
                   <dt className="text-xs font-medium">{c.label || c.path}{c.label && c.label !== c.path && <span className="ml-1.5 font-mono text-[10px] font-normal text-muted-foreground">{c.path}</span>}</dt>
-                  <dd><Diff before={c.before} after={c.after} /></dd>
+                  <dd><FieldDiff before={c.before} after={c.after} /></dd>
                 </div>
               ))}
             </dl>
