@@ -2,7 +2,9 @@
 // screen (with the list's type, filters and sort, or the schema type). Each chip is removable, and only what the chips
 // show is sent: a removed document goes without its id (also out of the path), a removed selection without the rows, a
 // removed screen without its path, label and parameters. Pure (no React): test/studio-assistant-context.test.ts runs it.
-import type { AssistantLocation, LocationValue } from './assistant-location'
+// No imports: the server's tests load it too, so the location's shape (lib/assistant-location.ts) is repeated here.
+type LocationValue = string | number | boolean | null | string[]
+interface AssistantLocation { path: string; screen: { id: string; label: string }; params?: Record<string, LocationValue>; selection?: { ids: string[]; count: number } }
 
 export type ContextKind = 'document' | 'selection' | 'screen'
 /** The location a message sends: every part optional (the server takes any of them, at least one). */
