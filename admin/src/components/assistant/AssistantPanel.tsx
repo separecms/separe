@@ -53,7 +53,7 @@ import { useOptionalProject } from '@/lib/project'
 import { preferencesKey } from '@/lib/ai-memory'
 import { fmtTokens, fmtUsd } from '@/lib/ai-governance'
 import { SaveAsActionDialog } from './SaveAsAction'
-import { ErrorState } from '@/components/app/StateScreen' // TES-808
+import { ActionError, ErrorState } from '@/components/app/StateScreen' // TES-808, TES-809
 import { isAbort, STOPPED_CODES, turnErrorNext, type TurnError, type TurnErrorWho } from '@/lib/assistant-errors'
 
 interface Turn {
@@ -758,7 +758,7 @@ function RunLine({ runId, summary, usage, model, pid, leading }: { runId: string
       {open && durable && (
         <ol className="mt-1 ml-2.5 space-y-1 border-l pl-3" aria-label="Run steps" data-testid="assistant-run" data-run={runId ?? undefined} data-status={run.data!.run.status}>
           {durable.map((s) => <RunStepRow key={s.seq} s={s} />)}
-          {run.data!.run.error && <li className="text-xs text-destructive">{run.data!.run.error.message}</li>}
+          {run.data!.run.error && <li><ActionError error={run.data!.run.error} title="The run failed" framed={false} className="text-xs" data-testid="assistant-run-error" /></li>}
         </ol>
       )}
       {open && run.error && <ErrorState size="compact" framed={false} className="mt-1 ml-2.5" title="The run’s details could not be loaded" error={run.error} onRetry={() => run.refetch()} />}

@@ -14,7 +14,7 @@ Summary:
 ### Changed
 
 - **Context chips.** The single context chip is now one chip per part: the open document, the selected rows and the screen (with its dataset; the tooltip lists what it sends). Only what the chips show is sent: a removed document goes nowhere, not even in the route. The `location` of a turn takes each part as optional (at least one); without the screen the model reads "Screen: not shared".
-- **Errors with a next step.** A failed answer is the Studio's error state: **Send again** for a model or network failure, **Test the models** or **Open AI settings** for a project admin, who to ask for everyone else.
+- **Errors with a next step.** A failed answer is the Studio's error state: **Send again** for a model or network failure, **Test the models** or **Open AI settings** for a project admin, who to ask for everyone else. A failed run, an attachment that could not be uploaded and the server's check of a schema proposal show the Studio's failed-action style, with Details to copy.
 - **One field diff.** Proposals in the chat and agent runs in Tasks show text changes as words removed and added in place (the word diff of a document's history), and other values before and after.
 - The project assistant answers questions only from what its tools returned, links its sources (`doc:` and `docs:`), and says plainly when the sources do not say it.
 - The chat's header keeps the assistant's name whole; **Project** or **Server**, the persona and the conversation's title sit under it. After the chat closes, the focus goes to the minimized button or **Ask**.

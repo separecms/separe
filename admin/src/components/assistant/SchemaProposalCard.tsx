@@ -8,11 +8,11 @@
 import { Link } from 'react-router'
 import { AlertTriangle, ArrowRight, Check, Code2, Loader2, Lock, Send, Shapes, X } from 'lucide-react'
 import type { Proposal, SchemaCard, SchemaCardChange, SchemaCardType } from '@/lib/assistant'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CodeBlock } from '@/components/app/common'
+import { ActionError } from '@/components/app/StateScreen'
 import { cn } from '@/lib/utils'
 import { useState } from 'react'
 import { plural } from '@/lib/format'
@@ -28,14 +28,10 @@ export function SchemaChangeBody({ card }: { card: SchemaCard }) {
       <ImpactBadges card={card} />
       {card.impactHidden && <p className="text-xs text-muted-foreground" data-testid="schema-proposal-impact-hidden">How many documents this changes is shown to people who can apply it.</p>}
       {card.problems.length > 0 && (
-        <Alert variant="destructive" className="py-2" data-testid="schema-proposal-problems">
-          <AlertTriangle />
-          <AlertTitle className="text-sm">The server's check found {plural(card.problems.length, 'problem')}</AlertTitle>
-          <AlertDescription className="text-xs">
-            <ul className="mt-1 space-y-0.5">{card.problems.slice(0, 6).map((p) => <li key={p.path + p.message} className="break-words"><code className="font-mono">{p.path}</code>: {p.message}</li>)}</ul>
-            <p className="mt-1">Ask the assistant for a corrected change.</p>
-          </AlertDescription>
-        </Alert>
+        <ActionError error={`The server's check found ${plural(card.problems.length, 'problem')}`} listIssues={false} className="text-xs" data-testid="schema-proposal-problems">
+          <ul className="mt-1 space-y-0.5">{card.problems.slice(0, 6).map((p) => <li key={p.path + p.message} className="break-words"><code className="font-mono">{p.path}</code>: {p.message}</li>)}</ul>
+          <p className="mt-1 text-muted-foreground">Ask the assistant for a corrected change.</p>
+        </ActionError>
       )}
       {card.types.map((t) => <TypeGroup key={t.name} type={t} owner={card.owner} />)}
       {card.alsoAffects.length > 0 && (

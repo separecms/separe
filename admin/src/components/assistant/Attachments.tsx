@@ -8,9 +8,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { describeError } from '@/lib/api'
 import type { Attachment, AssistantStatus, assistantApi } from '@/lib/assistant'
 import { cn } from '@/lib/utils'
+import { ActionError } from '@/components/app/StateScreen'
 
 type Api = ReturnType<typeof assistantApi>
-export interface Pending { key: string; name: string; size: number; status: 'uploading' | 'ready' | 'error'; att?: Attachment; error?: string; preview?: string }
+export interface Pending { key: string; name: string; size: number; status: 'uploading' | 'ready' | 'error'; att?: Attachment; error?: string; /** the server's answer when the upload failed (Details in ActionError) */ failure?: unknown; preview?: string }
 
 const TEXT_EXT = /\.(txt|md|markdown|csv|json)$/i
 const fmtSize = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`)
@@ -44,7 +45,7 @@ export function useAttachments(api: Api, info: AssistantStatus['attachments']) {
         : pdf && !info?.pdf ? 'This model does not read PDF files; paste the text instead'
         : !image && !pdf && !TEXT_EXT.test(f.name) && !f.type.startsWith('text/') && f.type !== 'application/json' ? 'Attach an image, a PDF or a text file (txt, md, csv, json)' : null
       added.push({ key, name: f.name || (image ? 'Pasted image' : 'File'), size: f.size, status: no ? 'error' : 'uploading', error: no ?? undefined, preview: image && !no ? URL.createObjectURL(f) : undefined })
-      if (!no) api.upload(f).then((att) => patch(key, { status: 'ready', att })).catch((e) => patch(key, { status: 'error', error: describeError(e).title }))
+      if (!no) api.upload(f).then((att) => patch(key, { status: 'ready', att })).catch((e) => patch(key, { status: 'error', error: describeError(e).title, failure: e }))
     }
     if (refused > 0) added.push({ key: `max-${Date.now()}`, name: `${refused} more file${refused === 1 ? '' : 's'}`, size: 0, status: 'error', error: `A message has at most ${max} attachments` })
     setItems((xs) => [...xs, ...added])
@@ -80,7 +81,7 @@ export function AttachmentChips({ items, onRemove }: { items: Pending[]; onRemov
     <div className="mb-2 space-y-1" data-testid="assistant-attachments">
       <ul className="flex flex-wrap gap-1.5">
         {items.map((p) => (
-          <li key={p.key} className={cn('flex max-w-full min-w-0 items-center gap-1.5 rounded-md border py-0.5 pr-0.5 pl-1 text-xs', p.status === 'error' ? 'border-destructive/40 bg-destructive/5' : 'bg-muted/50')} data-testid="assistant-attachment" data-status={p.status} title={p.error}>
+          <li key={p.key} className={cn('flex max-w-full min-w-0 items-center gap-1.5 rounded-md border py-0.5 pr-0.5 pl-1 text-xs', p.status === 'error' ? 'border-destructive/40' : 'bg-muted/50')} data-testid="assistant-attachment" data-status={p.status} title={p.error}>
             {p.preview ? <img src={p.preview} alt="" className="size-6 shrink-0 rounded object-cover" />
               : p.status === 'error' ? <AlertCircle className="size-3.5 shrink-0 text-destructive" aria-hidden />
               : <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
@@ -91,7 +92,7 @@ export function AttachmentChips({ items, onRemove }: { items: Pending[]; onRemov
           </li>
         ))}
       </ul>
-      {items.filter((p) => p.status === 'error').map((p) => <p key={p.key} className="text-[11px] text-destructive" role="alert">{p.name}: {p.error}</p>)}
+      {items.filter((p) => p.status === 'error').map((p) => <ActionError key={p.key} error={p.failure ?? p.error ?? 'The file could not be attached'} title={`Could not attach ${p.name}`} framed={false} className="text-xs" data-testid="assistant-attachment-error" />)}
       {tokens > 0 && <p className="text-[11px] text-muted-foreground">Attachments are read as input: about {fmtTokens(tokens)} tokens with this message.</p>}
     </div>
   )
