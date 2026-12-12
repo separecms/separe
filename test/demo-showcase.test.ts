@@ -1247,3 +1247,15 @@ test('members and profiles: Mira\'s page has her email, a private phone and emer
   assert.match(csv, /mira@example\.com/)
   assert.match(csv.split('\r\n')[0], /,phone,profile,slug,fields\.tagline/)
 })
+
+test('TES-770: Q&A in the demo: the assistant\'s knowledge search finds the handbook and the Separe docs, and says found: false', async () => {
+  const { assistantTools } = await import('../src/ai/assistant/tools.ts')
+  const run = assistantTools({ app, project, access: ctx.access, digest: '' }).find((t) => t.name === 'search_knowledge')!
+  const cited: { dataset: string }[] = []
+  const env = { surface: 'assistant', knowledge: [{ dataset: 'production', types: ['handbook'] }], cite: (c: { dataset: string }) => cited.push(c) } as never
+  const docs = (await run.run({ q: 'How do webhooks retry?' }, ctx, env) as { data: { docs?: { path: string }[]; found: boolean } }).data
+  assert.ok(docs.found && docs.docs?.length, 'the docs answer how Separe works')
+  assert.ok(cited.some((c) => c.dataset === 'docs'))
+  const none = (await run.run({ q: 'zeppelinquark', docs: false }, ctx, env) as { data: { found: boolean } }).data
+  assert.equal(none.found, false)
+})
