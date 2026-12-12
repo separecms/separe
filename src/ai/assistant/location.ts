@@ -9,10 +9,10 @@ import { wrapData } from './prompt.ts'
 
 export type LocationValue = string | number | boolean | null | string[]
 export interface AssistantLocation {
-  /** The Studio route with its query, such as /p/<project>/production/trash?type=post. */
-  path: string
-  /** A stable id (trash, content, settings.ai) and the label the person reads (Trash, Content › Posts). */
-  screen: { id: string; label: string }
+  /** The Studio route with its query, such as /p/<project>/production/trash?type=post. TES-770: left out when the person removed the screen from the context. */
+  path?: string
+  /** A stable id (trash, content, settings.ai) and the label the person reads (Trash, Content › Posts). TES-770: optional, like path. */
+  screen?: { id: string; label: string }
   /** The dataset and type, and the list's filters, search and sort. */
   params?: Record<string, LocationValue>
   /** The selected rows: up to MAX_SELECTED ids and how many are selected in all. */
@@ -25,7 +25,7 @@ export const LOCATION_LIMITS = { path: 512, screenId: 64, label: 120, params: 24
 const KEYS = ['path', 'screen', 'params', 'selection'] as const
 const SCREEN_ID = /^[a-z][a-z0-9._-]*$/
 const PARAM_KEY = /^[A-Za-z][\w.-]*$/
-const SHAPE = '{ path, screen: { id, label }, params?: { <name>: string | number | boolean | null | string[] }, selection?: { ids, count? } }'
+const SHAPE = '{ path?, screen?: { id, label }, params?: { <name>: string | number | boolean | null | string[] }, selection?: { ids, count? } } (at least one of them)'
 
 const invalid = (field: string, problem: string) => new SepareError(400, 'invalid_location', `location${field ? `.${field}` : ''} ${problem}`, {
   details: { field: `location${field ? `.${field}` : ''}` },
@@ -47,13 +47,22 @@ export function parseLocation(raw: unknown): AssistantLocation | null {
   if (!isObj(raw)) throw invalid('', 'must be an object')
   if (JSON.stringify(raw).length > LOCATION_LIMITS.json) throw invalid('', `is over ${LOCATION_LIMITS.json} characters as JSON`)
   unknownKeys(raw, KEYS, '')
-  const path = text(raw.path, 'path', LOCATION_LIMITS.path)
-  if (!path.startsWith('/')) throw invalid('path', 'must start with /')
-  if (!isObj(raw.screen)) throw invalid('screen', 'must be an object { id, label }')
-  unknownKeys(raw.screen, ['id', 'label'], 'screen')
-  const id = text(raw.screen.id, 'screen.id', LOCATION_LIMITS.screenId)
-  if (!SCREEN_ID.test(id)) throw invalid('screen.id', 'must be lowercase letters, digits, ".", "_" or "-", starting with a letter')
-  const out: AssistantLocation = { path, screen: { id, label: text(raw.screen.label, 'screen.label', LOCATION_LIMITS.label).trim() } }
+  // TES-770: every part is optional (the person removes the screen or the selection from the context before sending);
+  // an empty location is refused, so a client leaves it out instead.
+  if (!KEYS.some((k) => raw[k] !== undefined)) throw invalid('', 'is empty')
+  const out: AssistantLocation = {}
+  if (raw.path !== undefined) {
+    const path = text(raw.path, 'path', LOCATION_LIMITS.path)
+    if (!path.startsWith('/')) throw invalid('path', 'must start with /')
+    out.path = path
+  }
+  if (raw.screen !== undefined) {
+    if (!isObj(raw.screen)) throw invalid('screen', 'must be an object { id, label }')
+    unknownKeys(raw.screen, ['id', 'label'], 'screen')
+    const id = text(raw.screen.id, 'screen.id', LOCATION_LIMITS.screenId)
+    if (!SCREEN_ID.test(id)) throw invalid('screen.id', 'must be lowercase letters, digits, ".", "_" or "-", starting with a letter')
+    out.screen = { id, label: text(raw.screen.label, 'screen.label', LOCATION_LIMITS.label).trim() }
+  }
   if (raw.params !== undefined) {
     if (!isObj(raw.params)) throw invalid('params', 'must be an object')
     const entries = Object.entries(raw.params)
@@ -91,11 +100,12 @@ const valueText = (v: LocationValue) => (Array.isArray(v) ? v.join(', ') : v ===
  * the fixed lines around it say that it replaces any earlier location and whether a document is open.
  */
 export function locationText(loc: AssistantLocation, documentOpen: boolean): string {
-  const lines = [`Screen: ${loc.screen.label} (${loc.screen.id})`, `Path: ${loc.path}`]
+  // TES-770: the parts the person removed from the context are not sent; the model reads that they were not shared.
+  const lines = [loc.screen ? `Screen: ${loc.screen.label} (${loc.screen.id})` : 'Screen: not shared', ...(loc.path ? [`Path: ${loc.path}`] : [])]
   const params = Object.entries(loc.params ?? {}).filter(([, v]) => v !== '' && !(Array.isArray(v) && !v.length))
   if (params.length) lines.push(`Parameters: ${params.map(([k, v]) => `${k}=${valueText(v)}`).join('; ')}`)
   const sel = loc.selection
-  lines.push(sel?.count ? `Selected: ${sel.count} (${sel.ids.join(', ')}${sel.count > sel.ids.length ? ', …' : ''})` : 'Selected: nothing')
+  lines.push(sel?.count ? `Selected: ${sel.count} (${sel.ids.join(', ')}${sel.count > sel.ids.length ? ', …' : ''})` : 'Selected: none shared')
   return [
     'Where the person is in the Studio now. It replaces any location given earlier in this conversation: answer questions about "this page" or "this screen" from it.',
     wrapData('location', lines.join('\n')),

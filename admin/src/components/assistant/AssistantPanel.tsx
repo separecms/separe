@@ -19,7 +19,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { instructionKeys, runsApi, type AiRunStep } from '@/lib/instructions'
 import { Link, useLocation } from 'react-router'
-import { AlertCircle, ArrowDown, ArrowUp, BookOpen, Copy, RotateCcw, Bookmark, Bot, BrainCircuit, Check, ChevronRight, CircleSlash, FileText, History, Loader2, MapPin, Maximize2, MessageSquarePlus, Minimize2, Minus, Pencil, ScrollText, Search, SearchX, Sparkles, Square, Trash2, Upload, WandSparkles, Workflow, X } from 'lucide-react'
+import { AlertCircle, ArrowDown, ArrowUp, BookOpen, Copy, ListChecks, RotateCcw, Bookmark, Bot, BrainCircuit, Check, ChevronRight, CircleSlash, FileText, History, Loader2, MapPin, Maximize2, MessageSquarePlus, Minimize2, Minus, Pencil, ScrollText, Search, SearchX, Sparkles, Square, Trash2, Upload, WandSparkles, Workflow, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { describeError, ApiError } from '@/lib/api'
@@ -34,6 +34,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { confirmDialog } from '@/components/app/confirm'
 import { cn } from '@/lib/utils'
 import { assistantLocationStore, currentLocation } from '@/lib/assistant-location'
+import { contextChips, contextPayload, type ContextKind } from '@/lib/assistant-context'
 import { AssistantMarkdown } from './AssistantMarkdown'
 import { ProposalCard } from './ProposalCard'
 import { SchemaProposalCard } from './SchemaProposalCard'
@@ -100,8 +101,11 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   const [input, setInput] = useState('')
   const [streaming, setStreaming] = useState(false)
   const [totals, setTotals] = useState<Totals | null>(null)
-  // The context chip: the open document, or the screen. Removed, the message goes without either.
-  const [withContext, setWithContext] = useState(true)
+  // TES-770: the context chips (the open document, the selection, the screen); a removed one is not sent.
+  const [removed, setRemoved] = useState<ReadonlySet<ContextKind>>(new Set())
+  const ctxDoc = doc && !instance ? { id: doc.id, typeTitle: doc.typeTitle, title: doc.title } : null
+  const chips = contextChips(here, ctxDoc).filter((c) => !removed.has(c.kind))
+  const removeChip = (k: ContextKind) => { setRemoved((r) => new Set([...r, k])); setTimeout(() => textarea.current?.focus(), 0) }
   const [secrets, setSecrets] = useState<Record<string, { path: string; value: string }[]>>({})
   const continueAfter = useRef<string | null>(null)
   const [busy, setBusy] = useState<{ id: string; kind: 'apply' | 'discard' | 'request' | 'run' | 'cancel' } | null>(null)
@@ -145,7 +149,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
       setTainted(!!conv.data.conversation.tainted)
     }
   }, [convId, conv.data, streaming])
-  useEffect(() => { setWithContext(true) }, [doc?.id, route.pathname])
+  useEffect(() => { setRemoved(new Set()) }, [doc?.id, route.pathname])
   useEffect(() => {
     if (state.open && state.draft !== undefined) { setInput(state.draft); assistantStore.set((s) => ({ ...s, draft: undefined })) }
   }, [state.open, state.draft])
@@ -220,7 +224,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
       { key: `a${Date.now()}`, role: 'assistant', content: '', steps: [], proposals: [], citations: [], streaming: true }])
     let current = convId
     try {
-      await streamTurn(scope, { message, conversationId: convId, documentId: withContext && doc && !instance ? doc.id : null, ...(withContext ? { location: here } : {}), ...(o.continueAfter ? { continueAfter: o.continueAfter } : {}), ...(picked ? { persona: picked } : {}), ...(sentFiles.length ? { attachments: sentFiles.map((a) => a.id) } : {}), ...(aboutRun && !instance ? { run: { kind: aboutRun.kind, id: aboutRun.id } } : {}) }, (e) => {
+      await streamTurn(scope, { message, conversationId: convId, ...contextPayload(here, ctxDoc, removed), ...(o.continueAfter ? { continueAfter: o.continueAfter } : {}), ...(picked ? { persona: picked } : {}), ...(sentFiles.length ? { attachments: sentFiles.map((a) => a.id) } : {}), ...(aboutRun && !instance ? { run: { kind: aboutRun.kind, id: aboutRun.id } } : {}) }, (e) => {
         if (e.type === 'conversation') {
           current = e.id; loadedFor.current = e.id
           if (e.created) assistantStore.set((s) => ({ ...s, conversationId: e.id }))
@@ -402,7 +406,7 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
   const title = convId ? (conv.data?.conversation.title ?? '') : ''
   // TES-770: a persona's starters win; else questions for this screen that the person may act on.
   const ideas = persona?.starters.length ? persona.starters : suggestionsFor(here, {
-    scope: scope.kind, role: status.role ?? null, docType: doc && withContext ? doc.typeTitle : null,
+    scope: scope.kind, role: status.role ?? null, docType: ctxDoc && !removed.has('document') ? ctxDoc.typeTitle : null,
     can: (perm) => (project ? project.can(perm) : perm === 'content:write' && status.canPropose),
   })
   const onPaste = (e: React.ClipboardEvent) => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); files.add(f) } }
@@ -515,16 +519,20 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
                   </span>
                 </div>
               )}
-              {withContext && (
-                <div className="mb-2 flex">
-                  <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border bg-muted/50 py-0.5 pr-0.5 pl-2 text-xs" data-testid="assistant-context-chip" data-kind={doc ? 'document' : 'screen'} data-screen={here.screen.id}>
-                    {doc ? <FileText className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : <MapPin className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
-                    {doc
-                      ? <span className="truncate"><span className="text-muted-foreground">{doc.typeTitle} · </span>{doc.title || 'Untitled'}</span>
-                      : <span className="truncate">{here.screen.label}{(ds || here.selection) && <span className="text-muted-foreground">{ds ? ` · ${ds}` : ''}{here.selection ? ` · ${here.selection.count} selected` : ''}</span>}</span>}
-                    <Button type="button" variant="ghost" size="icon-xs" className="size-5" aria-label={doc ? `Do not send “${doc.title || 'Untitled'}” and this screen as context` : `Do not send this screen (${here.screen.label}) as context`} title="Send this message without the context" onClick={() => setWithContext(false)}><X className="size-3" /></Button>
-                  </span>
-                </div>
+              {chips.length > 0 && (
+                <ul className="mb-2 flex flex-wrap gap-1.5" aria-label="Sent with your message" data-testid="assistant-context-chips">
+                  {chips.map((c) => {
+                    const Icon = c.kind === 'document' ? FileText : c.kind === 'selection' ? ListChecks : MapPin
+                    return (
+                      <li key={c.kind} className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-md border bg-muted/50 py-0.5 pr-0.5 pl-2 text-xs" title={`Sent with your message: ${c.sends}`}
+                        data-testid="assistant-context-chip" data-kind={c.kind} data-screen={c.kind === 'screen' ? here.screen.id : undefined}>
+                        <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                        <span className="truncate">{c.kind === 'document' && c.detail ? <><span className="text-muted-foreground">{c.detail} · </span>{c.label}</> : <>{c.label}{c.detail && <span className="text-muted-foreground"> · {c.detail}</span>}</>}</span>
+                        <Button type="button" variant="ghost" size="icon-xs" className="size-5" aria-label={`Do not send ${c.kind === 'document' ? `“${c.label}”` : c.kind === 'selection' ? 'the selection' : `this screen (${c.label})`}`} title="Send without it" onClick={() => removeChip(c.kind)} data-testid="assistant-context-remove"><X className="size-3" /></Button>
+                      </li>
+                    )
+                  })}
+                </ul>
               )}
               <div className="relative">
                 <Textarea ref={textarea} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={onKey} onPaste={onPaste} rows={2} maxLength={status.limits.messageChars}

@@ -130,9 +130,17 @@ Every message tells the assistant where you are in the Studio, so "what is on th
 - **What you selected:** the ids of the selected rows (the first 50) and how many there are.
 - **The open document**, in the editor.
 
-The chip above the message box shows it: the document when one is open (**Post · Welcome**), otherwise the screen (**Trash · production**, with **3 selected** when you selected rows).
+Chips above the message box show what goes with your message, one chip per part:
 
-- Click × on the chip to send the next messages without any of it. The chip comes back when you open another screen or document.
+- **The document**, when one is open: **Post · Welcome**.
+- **The selection**, when you selected rows: **3 selected**.
+- **The screen**, with its dataset: **Trash · production**. Hover it to see the type, filters and sort it sends.
+
+Only what the chips show is sent.
+
+- Click × on a chip to send your next messages without it. A removed document goes nowhere: not as the open document, and not in the route of the screen.
+- Remove every chip to send the message alone.
+- The chips come back when you open another screen or document.
 - Each message carries the place it was sent from. It replaces the place of earlier messages, so the assistant does not mix up an earlier page with the screen you are on now.
 - Without an open document, the assistant reads "No document is open".
 - The transcript shows where each question was asked ([Privacy, audit and retention](#privacy-audit-and-retention)).

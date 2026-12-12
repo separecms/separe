@@ -153,3 +153,39 @@ test('the platform rule for short, matter-of-fact answers is in the compiled pro
   assert.equal(r.json.system.split('lead with the answer').length - 1, 1)
   assert.equal((await call('POST', `/v1/projects/${pid}/ai/prompt/preview`, { body: { surface: 'assistant', location: { path: 'x' } } })).json.error.code, 'invalid_location')
 })
+
+// TES-770: the context chips. Every part of a location is optional (the person removed the screen or the selection);
+// an empty one is refused. The model reads that a removed part was not shared, and nothing of it.
+test('a location with only the parts the person kept: the screen alone, the selection alone; an empty one is refused', async () => {
+  assert.deepEqual(parseLocation({ selection: { ids: ['a1'], count: 2 } }), { selection: { ids: ['a1'], count: 2 } })
+  assert.deepEqual(parseLocation({ screen: { id: 'media', label: 'Media' } }), { screen: { id: 'media', label: 'Media' } })
+  assert.throws(() => parseLocation({}), (e: unknown) => e instanceof SepareError && e.code === 'invalid_location' && /empty/.test(e.message))
+  const r = await ask({ message: 'Which rows did I pick?', location: { selection: trash.selection } })
+  assert.equal(r.status, 200, r.text)
+  const newest = userTexts(fake.requests.at(-1)!).at(-1)!
+  assert.match(newest, /Screen: not shared\nSelected: 3 \(a1, b2, …\)/)
+  assert.ok(!newest.includes('Path:') && !newest.includes('trash'), 'no path and no screen were sent')
+  const noSel = await ask({ message: 'And here?', location: { ...trash, selection: undefined } })
+  assert.equal(noSel.status, 200, noSel.text)
+  assert.match(userTexts(fake.requests.at(-1)!).at(-1)!, /Screen: Trash \(trash\)[\s\S]*Selected: none shared/)
+  const got = await call('GET', `/p/${pid}/v1/ai/assistant/conversations/${conversationOf(r.text)}`, editor)
+  assert.deepEqual(got.json.messages[0].location, { selection: trash.selection })
+})
+
+test('the open document is sent only as the reader may read it: a type outside a custom role\'s read scope is never read', async () => {
+  const schema = { types: [
+    { name: 'post', type: 'document', title: 'Post', fields: [{ name: 'title', type: 'string' }] },
+    { name: 'memo', type: 'document', title: 'Memo', fields: [{ name: 'title', type: 'string' }] },
+  ] }
+  assert.equal((await call('POST', `/v1/projects/${pid}/schema/deploy`, { body: { schema } })).status, 200)
+  assert.equal((await call('POST', `/p/${pid}/v1/data/mutate/production`, { body: { mutations: [{ createOrReplace: { _id: 'm1', _type: 'memo', title: 'Board memo: layoffs' } }] } })).status, 200)
+  const role = await call('POST', `/v1/projects/${pid}/roles`, { body: { name: 'Posts only', permissions: ['content:read', 'content:write'], types: { read: ['post'], write: ['post'] } } })
+  assert.equal(role.status, 201, role.text)
+  app.admin.updateProject(pid, { settings: { ai: { enabled: true, roles: ['owner', 'admin', 'editor', role.json.role.id] } } } as never)
+  const scoped = await h.member('posts-only@location.test', role.json.role.id)
+  const r = await call('POST', `/p/${pid}/v1/ai/assistant/production`, { body: { message: 'Summarize this', documentId: 'm1', location: { screen: { id: 'editor', label: 'Memo editor' } } }, ...scoped })
+  assert.equal(r.status, 200, r.text)
+  const newest = userTexts(fake.requests.at(-1)!).at(-1)!
+  assert.ok(!newest.includes('Board memo') && !newest.includes('document:m1'), 'the memo never reaches the model')
+  assert.match(newest, /No document is open\./)
+})

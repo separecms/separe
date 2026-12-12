@@ -133,7 +133,7 @@ test('assistant: ask, see the tool step and the proposal, apply it to the draft;
     await expect(panel).toBeVisible()
     await expect(panel.getByRole('heading', { name: 'Ada' })).toBeVisible()
     await expect(panel.getByTestId('assistant-empty')).toBeVisible()
-    await expect(panel.getByTestId('assistant-context-chip')).toContainText('Welcome')
+    await expect(panel.locator('[data-testid="assistant-context-chip"][data-kind="document"]')).toContainText('Welcome')
     if (mobile) await noOverflow(page)
 
     await panel.getByTestId('assistant-input').fill('Can you improve the title?')
@@ -300,10 +300,12 @@ test('assistant: each message carries where the person is, the screen or the ope
     const panel = page.getByTestId('assistant-panel')
     await expect(panel).toBeVisible()
     await panel.getByTestId('assistant-new').click()
-    const chip = panel.getByTestId('assistant-context-chip')
-    await expect(chip).toHaveAttribute('data-kind', 'screen')
-    await expect(chip).toHaveAttribute('data-screen', 'trash')
-    await expect(chip).toContainText('Trash · production')
+    // TES-770: one chip per part of the context (here the screen alone); each is removable.
+    const chips = panel.getByTestId('assistant-context-chip')
+    const chip = (kind: string) => panel.locator(`[data-testid="assistant-context-chip"][data-kind="${kind}"]`)
+    await expect(chips).toHaveCount(1)
+    await expect(chip('screen')).toHaveAttribute('data-screen', 'trash')
+    await expect(chip('screen')).toContainText('Trash · production')
     if (mobile) await noOverflow(page)
     await ask(panel)
     let sent = newest()
@@ -315,12 +317,13 @@ test('assistant: each message carries where the person is, the screen or the ope
     expect(sent.user).not.toContain('<separe_data source="document:')
     expect(sent.system).not.toContain('<separe_data source="location">')
 
-    // The editor (the same conversation): the chip shows the document; the request has the editor's location and the document.
+    // The editor (the same conversation): a document chip and a screen chip; the request has the editor's location and the document.
     await page.goto(`/admin/p/${PID}/production/content/post/${DOC}`)
     await expect(page.getByTestId('editor-footer')).toBeVisible()
     await expect(panel).toBeVisible()
-    await expect(chip).toHaveAttribute('data-kind', 'document')
-    await expect(chip).toContainText('Welcome')
+    await expect(chips).toHaveCount(2)
+    await expect(chip('document')).toContainText('Welcome')
+    await expect(chip('screen')).toHaveAttribute('data-screen', 'editor')
     await ask(panel)
     sent = newest()
     expect(sent.user).toContain('Screen: Post editor (editor)')
@@ -329,9 +332,20 @@ test('assistant: each message carries where the person is, the screen or the ope
     expect(sent.user.split('<separe_data source="location">')).toHaveLength(2) // the newest location only
     if (mobile) await noOverflow(page)
 
-    // Removed: the next message goes without either.
-    await chip.getByRole('button').click()
-    await expect(chip).toHaveCount(0)
+    // The document removed: the screen still goes, the document nowhere (not even in the path); focus returns to the box.
+    await chip('document').getByTestId('assistant-context-remove').click()
+    await expect(chip('document')).toHaveCount(0)
+    await expect(panel.getByTestId('assistant-input')).toBeFocused()
+    await ask(panel)
+    sent = newest()
+    expect(sent.user).toContain('Screen: Post editor (editor)')
+    expect(sent.user).not.toContain(`<separe_data source="document:${DOC}">`)
+    expect(sent.user).not.toContain(DOC)
+    expect(sent.user).toContain('No document is open.')
+
+    // The screen removed too: the next message goes without either.
+    await chip('screen').getByTestId('assistant-context-remove').click()
+    await expect(chips).toHaveCount(0)
     await ask(panel)
     sent = newest()
     expect(sent.user).not.toContain('<separe_data source="location">')
@@ -340,13 +354,13 @@ test('assistant: each message carries where the person is, the screen or the ope
     // Stored with each question: the API and the transcript (Settings › AI › Calls) show where it was asked.
     const api = await request.newContext({ baseURL: url, extraHTTPHeaders: { cookie: auth.cookie, 'x-csrf-token': auth.csrf } })
     const conv = (await (await api.get(`/p/${PID}/v1/ai/assistant/conversations`)).json()).conversations[0]
-    const msgs = (await (await api.get(`/p/${PID}/v1/ai/assistant/conversations/${conv.id}`)).json()).messages as { role: string; location: { screen: { id: string }; documentId?: string } | null }[]
-    expect(msgs.filter((m) => m.role === 'user').map((m) => m.location?.screen.id ?? null)).toEqual(['trash', 'editor', null])
+    const msgs = (await (await api.get(`/p/${PID}/v1/ai/assistant/conversations/${conv.id}`)).json()).messages as { role: string; location: { screen?: { id: string }; documentId?: string } | null }[]
+    expect(msgs.filter((m) => m.role === 'user').map((m) => m.location?.screen?.id ?? null)).toEqual(['trash', 'editor', 'editor', null])
     expect(msgs.filter((m) => m.role === 'user')[1].location?.documentId).toBe(DOC)
     await api.dispose()
     await page.goto(`/admin/p/${PID}/production/settings/ai/calls/${conv.id}?show=conversations`)
     const where = page.getByTestId('ai-transcript-location')
-    await expect(where).toHaveCount(2)
+    await expect(where).toHaveCount(3)
     await expect(where.first()).toContainText('Asked on Trash · production')
     await expect(where.nth(1)).toContainText(`${DOC} open`)
     if (mobile) await noOverflow(page)

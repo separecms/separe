@@ -117,9 +117,9 @@ function MessageItem({ m }: { m: ConversationMessage }) {
         {m.content && <div className={cn('rounded-lg px-3 py-2 text-sm break-words whitespace-pre-wrap', user ? 'bg-primary text-primary-foreground' : 'border bg-card')}>{m.content}</div>}
         {m.location && (
           // TES-776: where the person asked it (the screen, its dataset and the open document); the path on hover.
-          <p className="flex min-w-0 items-center justify-end gap-1 text-xs text-muted-foreground" title={m.location.path} data-testid="ai-transcript-location" data-screen={m.location.screen.id}>
+          <p className="flex min-w-0 items-center justify-end gap-1 text-xs text-muted-foreground" title={m.location.path} data-testid="ai-transcript-location" data-screen={m.location.screen?.id}>
             <MapPin className="size-3 shrink-0" aria-hidden />
-            <span className="truncate">Asked on {m.location.screen.label}{typeof m.location.params?.dataset === 'string' ? ` · ${m.location.params.dataset}` : ''}{m.location.selection ? ` · ${m.location.selection.count} selected` : ''}{m.location.documentId ? ` · ${m.location.documentId} open` : ''}</span>
+            <span className="truncate">{m.location.screen ? `Asked on ${m.location.screen.label}` : 'Asked without the screen'}{typeof m.location.params?.dataset === 'string' ? ` · ${m.location.params.dataset}` : ''}{m.location.selection ? ` · ${m.location.selection.count} selected` : ''}{m.location.documentId ? ` · ${m.location.documentId} open` : ''}</span>
           </p>
         )}
         {m.context && <p className="text-xs text-muted-foreground" data-testid="ai-transcript-context">{m.context.kind === 'summarized' ? `Summarized ${m.context.turns} earlier turn${m.context.turns === 1 ? '' : 's'} to fit the model.` : m.context.kind === 'cleared' ? `Cleared ${m.context.cleared ?? 0} tool result${m.context.cleared === 1 ? '' : 's'} of ${m.context.turns} earlier turn${m.context.turns === 1 ? '' : 's'} to fit the model.` : `Left out ${m.context.turns} earlier turn${m.context.turns === 1 ? '' : 's'}: the summary failed (${m.context.error ?? 'error'}).`}</p>}
