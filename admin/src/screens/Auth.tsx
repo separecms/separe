@@ -85,6 +85,7 @@ function SignedOutAlert() {
  */
 function TwoFactorStep({ challenge, email, onDone, onCancel, onExpired }: { challenge: string; email?: string; onDone: (r: { csrfToken: string; recoveryCodesLeft?: number }) => Promise<void>; onCancel: () => void; onExpired: (e: unknown) => void }) {
   const [useRecovery, setUseRecovery] = useState(false)
+  const form = useRef<HTMLFormElement>(null)
   const tf = useSubmit(async (fd) => {
     const code = String(fd.get('code') ?? '').trim()
     try {
@@ -92,17 +93,21 @@ function TwoFactorStep({ challenge, email, onDone, onCancel, onExpired }: { chal
       await onDone(r)
     } catch (e) {
       if (e instanceof ApiError && e.code === 'invalid_challenge') { onExpired(e); return }
+      // TES-810: a wrong code: empty the field and put the cursor back in it, ready for the next code.
+      const field = form.current?.elements.namedItem('code')
+      if (e instanceof ApiError && e.code === 'invalid_code' && field instanceof HTMLInputElement) { field.value = ''; field.focus() }
       throw e
     }
   })
+  const wrong = tf.error instanceof ApiError && tf.error.code === 'invalid_code'
   return (
     <AuthLayout title="Two-factor authentication" icon={<ShieldCheck />}
       subtitle={<>{useRecovery ? 'Enter one of your recovery codes. Each code works once.' : 'Enter the 6-digit code from your authenticator app.'}{email && <> Signing in as <span className="font-medium text-foreground break-all">{email}</span>.</>}</>}
       footer={<button type="button" className="rounded-sm underline-offset-4 hover:text-foreground hover:underline" onClick={onCancel}>Use a different account</button>}>
-      <form className="space-y-5" onSubmit={tf.onSubmit} key={String(useRecovery)} data-testid="two-factor-form">
+      <form ref={form} className="space-y-5" onSubmit={tf.onSubmit} key={String(useRecovery)} data-testid="two-factor-form">
         {useRecovery
-          ? <Field label="Recovery code" name="code" required autoFocus autoComplete="off" spellCheck={false} placeholder="xxxx-xxxx-xx" className="font-mono" />
-          : <Field label="Authentication code" name="code" required autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} placeholder="123 456" className="h-12 text-center font-mono text-lg tracking-[0.3em]" />}
+          ? <Field label="Recovery code" name="code" required autoFocus autoComplete="off" spellCheck={false} placeholder="xxxx-xxxx-xx" className="font-mono" aria-invalid={wrong || undefined} />
+          : <Field label="Authentication code" name="code" required autoFocus inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} placeholder="123 456" className="h-12 text-center font-mono text-lg tracking-[0.3em]" aria-invalid={wrong || undefined} />}
         <FormError error={tf.error} />
         <Submit busy={tf.busy}>Verify</Submit>
         <button type="button" className="w-full rounded-sm text-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" onClick={() => { setUseRecovery(!useRecovery); tf.setError(null) }}>

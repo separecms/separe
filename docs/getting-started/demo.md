@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-12
 ---
 
 # The demo project
@@ -333,7 +333,7 @@ URLs:
 - Pages: `/{path}`, nested by the page tree: `/about/careers/open-positions`.
 - Topics: `/topics/{slug}`, with an archive.
 - Authors: `/authors/{slug}`, with an archive (`/authors`).
-- The event (the field showcase): `/events/{slug}`, on the Demo site.
+- The event (the field showcase): `/events/{slug}`, on the Demo site only (the document's sites).
 - Policies: `/legal/{slug}`.
 - German: the same paths under `/de`, with each post's own German slug (`/de/blog/hallo-welt`). The contact page is `/de/kontakt`.
 
