@@ -441,6 +441,8 @@ export const fieldShowcase = defineType({
   title: 'Field showcase',
   icon: 'layers',
   description: 'Every field type in one place: a playground for editors and the fixture for the Studio field tests.',
+  // The event page is on the main site only: its document's sites (`_sites`) say so.
+  siteScoped: true,
   groups: [
     { name: 'basics', title: 'Basics', default: true },
     { name: 'choice', title: 'Choice' },
@@ -812,6 +814,7 @@ export const policy = defineType({
     defineField({ name: 'effectiveFrom', type: 'date', title: 'In effect from' }),
     defineField({ name: 'summary', type: 'text', options: { rows: 3 } }),
     defineField({ name: 'body', type: 'array', of: [{ type: 'block' }] }),
+    defineField({ name: 'seo', type: 'seo', title: 'SEO' }),
   ],
 })
 
