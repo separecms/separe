@@ -65,9 +65,9 @@ Every tool in the table is read-only, except the two synced block tools and `lis
 - **`get_dictionary`**: with `lang`, the resolved messages, with the fallback chain applied. Without it, every entry (with `status` and `source`), its issues and `counts.new`. `status: "new"` lists only auto-registered keys nobody reviewed.
 - **`list_terms`**: for large trees, `parent` returns one level and `q` searches.
 - **`search_documents { knowledge: true }`** ([core](core-tools.md#core-tools)): searches the project's knowledge sources (Settings › AI; the default dataset when none are set), or one `dataset` ([Knowledge base: agents](../../guides/knowledge-base.md#agents-mcp)). It uses your own access and works with AI off.
-  - Arguments: `q`, `dataset`, `types` and `pageSize` (1–25).
-  - Returns `{ sources, hits: [{ id, dataset, type, typeTitle, title, snippet, score, matched, breadcrumb, studioUrl }], indexing? }`. `snippet` is plain text. `matched` is `words`, `typos` or `substring`. `score` compares hits of one dataset only.
-  - No hits: the `hint` suggests other words and names the private types the credential was not granted, if any. `get_page_tree` does the same when it finds no pages.
+  - Arguments: `q`, `dataset`, `types`, `pageSize` (1–25) and `docs`. `docs: true` adds up to 3 sections of the Separe docs (`docs: [{ path, title, heading, anchor, snippet, uri }]`; read one with `read_docs`). `docs` without `knowledge: true` is `400 bad_request`.
+  - Returns `{ sources, hits: [{ id, dataset, type, typeTitle, title, snippet, score, matched, breadcrumb, studioUrl }], docs?, found, indexing? }`. `snippet` is plain text. `matched` is `words`, `typos` or `substring`. `score` compares hits of one dataset only.
+  - Nothing found (`found: false`): `note` asks the agent to say it did not find it rather than answer from general knowledge, and the `hint` suggests other words and names the private types the credential was not granted, if any. `get_page_tree` does the same when it finds no pages.
 - **`get_page_tree`**: the pages of tree types and of types with a `parent` reference. `depth`: 1–5. Returns `{ root (with ancestors), tree: [{ id, type, title, hasChildren, studioUrl, children? }], page, pageSize, total, pages, truncated }`.
   - The first level is paged with `page` and `pageSize` (default 100, at most 500); `total` counts its pages.
   - At most 500 pages per answer in all levels: `truncated: true` means a deeper level was cut. Ask again with that page as `root`.

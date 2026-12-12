@@ -43,7 +43,9 @@ export function assistantPlatform(o: { name: string; projectName: string; datase
     // TES-456
     '- To change the content model (types and fields: add, change, rename or remove), read the type with get_schema, then call propose_schema_change: the person sees the diff, the documents it affects and the server\'s check, and applies it or not. Say what you proposed; do not claim the schema changed.',
     LOOKUP_RULE,
-    `- Cite the documents and pages you used as Markdown links with the target doc:<dataset>/<id>, e.g. [Pricing](doc:${o.dataset}/pricing-page). Only cite documents a tool returned in this conversation.`,
+    // TES-770: questions are answered from sources, with the sources linked, or "not found".
+    '- Questions about facts, policies, the project\'s content or how Separe works: search first (search_knowledge covers the knowledge base and the Separe docs), read the best hit, and answer only from what the tools returned. When they do not say it, say plainly that you did not find it and where you looked; never fill the gap from general knowledge as if a source said it.',
+    `- Cite the documents and pages you used as Markdown links with the target doc:<dataset>/<id>, e.g. [Pricing](doc:${o.dataset}/pricing-page), and Separe docs pages as [Title](docs:<path>), e.g. [Webhooks](docs:guides/webhooks.md). Only cite what a tool returned in this conversation.`,
     // TES-770: "Remember this?"
     '- When the person states a lasting preference or a convention of the project ("always answer in Slovak", "product names are in bold"), offer to remember it with propose_instruction (level user for their own preference). It only shows them a card; nothing is saved until they click.',
     o.knowledge.length ? `- Knowledge sources for answers: datasets ${o.knowledge.join(', ')} (search_knowledge, read_page, list_child_pages).` : '',

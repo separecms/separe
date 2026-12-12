@@ -380,13 +380,16 @@ When the project has a page tree type, a Notion-style type or knowledge sources,
 
 ### The tools
 
-- **`search_documents { knowledge: true }`** takes `{ q, dataset?, types?, pageSize? }`. `pageSize` is 1–25, default 8. Without `dataset`, it searches the project's knowledge sources, or the default dataset when none are set. It returns:
+- **`search_documents { knowledge: true }`** takes `{ q, dataset?, types?, pageSize?, docs? }`. `pageSize` is 1–25, default 8. Without `dataset`, it searches the project's knowledge sources, or the default dataset when none are set. `docs: true` adds up to 3 sections of the Separe docs (read one with `read_docs`). It returns:
 
   ```text
-  → { sources, indexing?,
+  → { sources, found, indexing?, note?, hint?,
       hits: [{ id, dataset, type, typeTitle, title, snippet, score,
-               matched, breadcrumb, studioUrl }] }
+               matched, breadcrumb, studioUrl }],
+      docs?: [{ path, title, heading, anchor, snippet, uri }] }
   ```
+
+  `found: false` means no source matched. `note` then asks the agent to say so instead of answering from general knowledge.
 
   - It uses the project's [search](search.md) engine: field weights, stems, the last word as a prefix, typos corrected when nothing matches, then words inside words. `matched` says which: `words`, `typos` or `substring`.
   - `snippet` is plain text around the match, or the page's description.

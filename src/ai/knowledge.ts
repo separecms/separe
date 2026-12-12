@@ -29,6 +29,7 @@ import { pageLang } from '../tree/i18n.ts'
 import { people, seesPeople, type PersonLabel } from '../content/people.ts' // TES-476
 import { baseOf } from '../lib/names.ts'
 import { search, readSearchInput, type SearchAnswer } from '../search/service.ts' // TES-675
+import { searchDocs } from '../server/routes/docs.ts' // TES-770
 
 export interface KnowledgeSource { dataset: string; types?: string[] }
 export interface PageRef { id: string; dataset: string }
@@ -269,6 +270,28 @@ function childrenOf(view: DatasetView, type: TypeDef, parent: string | null, loc
 /** Hits a knowledge search returns: default and most. */
 export const KNOWLEDGE_HITS = 8
 export const MAX_KNOWLEDGE_HITS = 25
+
+/** TES-770: docs sections a knowledge search adds (the Separe docs of this server version). */
+export const DOCS_HITS = 3
+export interface DocsHit { path: string; title: string; heading: string | null; anchor: string | null; snippet: string }
+// Words of a question the docs search would require on every section ("what are our rules for alt text" finds nothing
+// with "what", "are" and "our" required): left out unless nothing else is left.
+const FILLER = new Set(['a', 'an', 'and', 'are', 'can', 'do', 'does', 'for', 'how', 'i', 'in', 'is', 'it', 'me', 'my', 'of', 'on', 'or', 'our', 'should', 'the', 'there', 'this', 'to', 'we', 'what', 'when', 'where', 'which', 'who', 'why', 'with', 'you', 'your'])
+
+/**
+ * TES-770: the Separe docs as a source of answers (the search of search_docs and Help): the best sections for the words
+ * of a question, filler words left out. Public product docs, the same for everyone: no access check.
+ */
+export function searchDocsSections(q: string, limit = DOCS_HITS): DocsHit[] {
+  const words = q.toLowerCase().replace(/[^\p{L}\p{N}\s-]+/gu, ' ').split(/\s+/).filter(Boolean)
+  const kept = words.filter((w) => !FILLER.has(w))
+  const terms = (kept.length ? kept : words).join(' ')
+  return searchDocs(terms, Math.min(Math.max(limit, 1), MAX_KNOWLEDGE_HITS))
+    .map(({ path, title, heading, anchor, snippet }) => ({ path, title, heading: heading || null, anchor: anchor || null, snippet }))
+}
+
+/** TES-770: what an answer from no source says (the assistant's search_knowledge and search_documents { knowledge: true }). */
+export const NOT_FOUND_NOTE = 'Nothing in these sources matches. Say plainly that you did not find it and where you looked; do not answer from general knowledge as if a source said it. Try other words once if the question allows.'
 
 /** How well a source matched: whole words before corrected typos before words inside words. */
 

@@ -246,7 +246,7 @@ The assistant works in steps. Each step is a tool call, shown under the answer a
 - **`query`**: A [GROQ-lite](querying.md) query on the open dataset (drafts over published, or published). At most 50 rows.
 - **`get_documents`**: Up to 10 documents by id: the current version, status and validation issues.
 - **`search_documents`**: [Full-text search](search.md) in the open dataset, with the arguments of the MCP tool of the same name: `q`, `types`, `lang`, `filter` and `params`, the date ranges, `perspective`, `sort`, `order`, `page` and `pageSize`.
-- **`search_knowledge`**: The same search over the [knowledge sources](#knowledge-base-and-citations) and the open dataset: `q` and `limit`.
+- **`search_knowledge`**: The same search over the [knowledge sources](#knowledge-base-and-citations) and the open dataset, plus up to 3 sections of the Separe docs: `q`, `limit` and `docs` (`false` leaves the docs out). `found: false` and a `note` when nothing matched.
 - **`read_page`**: One page in full as text, with its breadcrumb and child pages.
 - **`list_child_pages`**: The child pages of a page, or the top-level pages of a dataset.
 - **`propose_edit`**: A proposed change to fields of an existing document.
@@ -258,7 +258,7 @@ The assistant works in steps. Each step is a tool call, shown under the answer a
 
 The propose tools are offered only when you may write in the dataset.
 
-MCP clients do not list these tools. They have their own, with other limits: `query`, `get_document` (with `format: "text"` for a page), `search_documents` (with `knowledge: true` for the knowledge sources) and `get_page_tree`. `search_documents` and `search_knowledge` run the same search as the MCP tool and take the same argument names. The same words find the same documents in the Studio and over MCP.
+MCP clients do not list these tools. They have their own, with other limits: `query`, `get_document` (with `format: "text"` for a page), `search_documents` (with `knowledge: true` for the knowledge sources, and `docs: true` for the Separe docs too) and `get_page_tree`. `search_documents` and `search_knowledge` run the same search as the MCP tool and take the same argument names. The same words find the same documents in the Studio and over MCP.
 
 Besides them, the assistant has the [MCP tools](../reference/mcp-tools.md) you may use.
 
@@ -625,12 +625,23 @@ The search is the project's [search](search.md) engine: field weights, stems, th
 
 Scores of different datasets do not compare. With several sources, the ones that matched whole words come first and take turns: the best hit of each, then the second of each.
 
+### Questions and answers
+
+Ask a question about your content, your policies or how Separe works, and the assistant answers from sources:
+
+- **The knowledge base and the open dataset**, with your own access (above).
+- **The Separe docs** of this server version: the same pages as **Help**.
+
+One search covers both. The assistant reads the best hit and answers from it, with the sources linked.
+
+When no source says it, the answer says so: what it did not find, and where it looked. It does not fill the gap from general knowledge.
+
 ### Citations
 
 Answers cite what they used.
 
 - Citations are links in the text with a number, and the same numbers in a **Sources** row under the answer. Each opens the document in the Studio and keeps the chat open (on a phone, the chat waits as its button). A cited image or file opens on its page in **Media**.
-- Outside projects, a cited docs page opens in **Help**.
+- A cited docs page opens in **Help**, in a project and outside projects.
 - A document you cannot open now (your access changed, or it was deleted) shows as **Unavailable**, without its title.
 - A page in a tree names where it sits (`Engineering › On-call`) in its tooltip and in `citations[].breadcrumb`.
 - Only documents a tool returned in that turn can be cited.

@@ -16,11 +16,11 @@ import { documentTitle } from '../../schema/title.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { isObj, type Obj } from '../../lib/json.ts'
 import { registerToolProvider, ANN, type Tool, type ToolContext, type ToolRunEnv } from '../../mcp/registry.ts'
-import { knowledgeSources, pageTree, readPage, searchKnowledge, studioPath, KNOWLEDGE_HITS, MAX_KNOWLEDGE_HITS, PAGE_TREE_MAX_PAGE_SIZE } from '../knowledge.ts'
+import { knowledgeSources, pageTree, readPage, searchDocsSections, searchKnowledge, studioPath, DOCS_HITS, KNOWLEDGE_HITS, MAX_KNOWLEDGE_HITS, NOT_FOUND_NOTE, PAGE_TREE_MAX_PAGE_SIZE } from '../knowledge.ts'
 import { search, readSearchInput, SORTS, MAX_QUERY_CHARS, MAX_EXPRESSION_CHARS } from '../../search/service.ts' // TES-675
 import { ToolOutput } from '../runtime/output.ts'
 import { cleanDoc, displayValue, schemaSummary } from './prompt.ts'
-import type { Citation } from './store.ts'
+import { DOCS_DATASET, type Citation } from './store.ts'
 import { buildSchemaProposal, MAX_SCHEMA_OPS, SCHEMA_OPS, type SchemaOp } from '../schema-change.ts'
 import { PROPOSAL_KINDS } from '../../schema/type-editor.ts'
 import { RunStore } from '../runtime/store.ts'
@@ -180,14 +180,22 @@ export function assistantTools(tc: ToolContext): Tool[] {
         return new ToolOutput(answer, `${answer.total}${answer.capped ? '+' : ''} match${answer.total === 1 ? '' : 'es'}`)
       } },
     { ...base, name: 'search_knowledge', toolset: 'pages', title: 'Search the knowledge base',
-      description: 'Search the project knowledge base (its knowledge source datasets and the open dataset) by words, with the engine of search_documents (stems, typos corrected when nothing matches). ' +
-        'Use it for questions about how things work, policies or facts the content should follow. Returns hits best first with a plain-text snippet and the page\'s breadcrumb; score compares hits of one dataset only. Read a hit in full with read_page.',
-      inputSchema: obj({ q: str('The words to search for (as a person would type them)', { minLength: 1, maxLength: MAX_QUERY_CHARS }), limit: { type: 'integer', minimum: 1, maximum: MAX_KNOWLEDGE_HITS, description: `Hits to return (default ${KNOWLEDGE_HITS})` } }, ['q']),
+      description: 'Search the project knowledge base (its knowledge source datasets and the open dataset) by words, with the engine of search_documents (stems, typos corrected when nothing matches), and the Separe docs. ' +
+        'Use it for questions about how things work, policies or facts the content should follow, and how Separe works. Returns hits best first with a plain-text snippet and the page\'s breadcrumb (score compares hits of one dataset only), ' +
+        'docs sections (read one with read_docs { path, anchor }) and found: false when nothing matched. Read a hit in full with read_page.',
+      inputSchema: obj({ q: str('The words to search for (as a person would type them)', { minLength: 1, maxLength: MAX_QUERY_CHARS }), limit: { type: 'integer', minimum: 1, maximum: MAX_KNOWLEDGE_HITS, description: `Hits to return (default ${KNOWLEDGE_HITS})` },
+        docs: { type: 'boolean', description: `false: leave out the Separe docs (default: up to ${DOCS_HITS} sections)` } }, ['q']),
       run: (a, ctx, e) => {
         const env = envOf(e)
-        const { hits, indexing } = searchKnowledge(app, ctx.access, sv(a.q, 'q'), { sources: knowledgeSources(env.knowledge, [ctx.ds.name]), limit: typeof a.limit === 'number' ? a.limit : undefined })
+        const q = sv(a.q, 'q')
+        const { hits, indexing } = searchKnowledge(app, ctx.access, q, { sources: knowledgeSources(env.knowledge, [ctx.ds.name]), limit: typeof a.limit === 'number' ? a.limit : undefined })
         for (const h of hits) env.cite({ id: h.id, dataset: h.dataset, type: h.type, title: h.title, path: h.path, ...(h.breadcrumb.length ? { breadcrumb: h.breadcrumb } : {}) })
-        return new ToolOutput({ hits: hits.map(({ path: _p, ...h }) => h), ...(indexing ? { indexing } : {}) }, `${hits.length} match${hits.length === 1 ? '' : 'es'}`)
+        // TES-770: the Separe docs answer "how does Separe …" next to the project's own pages; cited as docs:<path>.
+        const docs = a.docs === false ? [] : searchDocsSections(q)
+        for (const d of docs) env.cite({ id: d.path, dataset: DOCS_DATASET, type: 'separe.docs', title: d.title, path: d.path })
+        const found = hits.length + docs.length > 0
+        return new ToolOutput({ hits: hits.map(({ path: _p, ...h }) => h), ...(docs.length ? { docs } : {}), found, ...(found ? {} : { note: NOT_FOUND_NOTE }), ...(indexing ? { indexing } : {}) },
+          `${hits.length} match${hits.length === 1 ? '' : 'es'}${docs.length ? ` · ${docs.length} in the docs` : ''}`)
       } },
     ...(['read_page', 'list_child_pages'] as const).map((name): Tool => ({ ...base, name, toolset: 'pages', title: name === 'read_page' ? 'Read a page' : 'Child pages',
       description: name === 'read_page' ? 'Read one page or document in full as text, with its breadcrumb (ancestors) and child pages.' : 'The child pages of a page (pages whose parent is it), or the top-level pages of a dataset when id is left out.',

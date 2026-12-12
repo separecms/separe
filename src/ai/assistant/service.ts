@@ -1063,10 +1063,13 @@ function forAssistant(app: App, t: Tool): Tool {
   } }
 }
 
-/** TES-770: a docs page the assistant read (read_docs) is a source its answer may cite (](docs:<path>)); the Studio opens it in Help. */
+/** TES-770: a docs page the assistant read (read_docs) or found (search_docs) is a source its answer may cite (](docs:<path>)); the Studio opens it in Help. */
 function citeDocs(t: Tool, r: unknown, env: Parameters<Tool['run']>[2]): unknown {
-  if (t.name !== 'read_docs' || !env?.cite || !isObj(r) || typeof r.path !== 'string') return r
-  env.cite({ id: r.path, dataset: DOCS_DATASET, type: 'separe.docs', title: typeof r.title === 'string' ? r.title : r.path, path: r.path })
+  if (!env?.cite || !isObj(r)) return r
+  if (t.name === 'read_docs' && typeof r.path === 'string') env.cite({ id: r.path, dataset: DOCS_DATASET, type: 'separe.docs', title: typeof r.title === 'string' ? r.title : r.path, path: r.path })
+  if (t.name === 'search_docs' && Array.isArray(r.results)) {
+    for (const x of r.results) if (isObj(x) && typeof x.path === 'string') env.cite({ id: x.path, dataset: DOCS_DATASET, type: 'separe.docs', title: typeof x.title === 'string' ? x.title : x.path, path: x.path })
+  }
   return r
 }
 
