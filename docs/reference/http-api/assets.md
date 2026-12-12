@@ -97,6 +97,7 @@ Errors:
 
 - `413 too_large`;
 - `415 unsupported_media_type` (not an image);
+- `422 invalid_image`: the file is an image type but does not decode (damaged or cut short);
 - `400 empty_upload`;
 - `400 invalid_url`: a bad or non-http(s) import URL;
 - `400 private_address`: an import URL that resolves to a private, loopback or link-local address;
@@ -217,7 +218,7 @@ Where the table says "+ documents", the route also needs `content:write` or `con
   - Refusals: `409 not_current_version` when `:assetId` is an earlier version (`details.current` names the file in use), `409 already_current`, `409 version_deleted`, and `404 not_found` when `versionId` is not a version of the file.
 - **POST `/p/:projectId/v1/assets/:dataset/:assetId/transcribe`**: `{ lang?, prompt?, dryRun? }` returns the [transcript](error-codes/media-and-forms.md#transcripts) of an audio or video file. Nothing is stored.
 - **GET `/p/:projectId/v1/transcripts/:dataset/:documentId.vtt`**: `?field=<field path>` is required. `perspective=drafts` needs `content:read`. `404 transcript_not_found`.
-- **PUT `/p/:projectId/v1/assets/:dataset/:assetId/thumbnail`**: a PNG, JPEG or WebP of at most 4 MB, re-encoded to WebP of at most 640 px. The query hints `duration`, `width`, `height` and `pages` fill missing metadata only.
+- **PUT `/p/:projectId/v1/assets/:dataset/:assetId/thumbnail`**: a PNG, JPEG or WebP of at most 4 MB, re-encoded to WebP of at most 640 px (`422 invalid_image` when it does not decode). The query hints `duration`, `width`, `height` and `pages` fill missing metadata only.
 - **POST `/p/:projectId/v1/assets/:dataset/zip`**: `{ ids }` (at most 1000 files and 2 GB) returns an `application/zip` of the originals, named by their original file names.
 - **POST `/p/:projectId/v1/assets/:dataset/:assetId/edit`**: rotate, flip, crop or scale down an image ([image editor](../../guides/images-and-media/library.md#editing-an-image)). `:assetId` is the file in use.
   - The body is the edit plus `scope?`, `dryRun?` and `preview?`:
