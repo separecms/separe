@@ -14,7 +14,7 @@ import type { Doc } from '../query/index.ts'
 import { ASSET_TYPES } from '../schema/builtins.ts'
 import { kindOf, matchesAccept, ASSET_KINDS, type AssetKind } from './kinds.ts'
 import { normalizeAssetFields } from './fields.ts'
-import { ingest, withTransformSlot, transformImage, blobLocalPath, forcedDeleteRefused } from './media.ts'
+import { ingest, withTransformSlot, transformImage, blobLocalPath, forcedDeleteRefused, decoded } from './media.ts'
 import { deliverySettings, uploadSettings, type MediaSettings } from './settings.ts' // QQ
 import { presetUrls, transformSettings } from './presets.ts' // TES-543
 import { ensureHash, isHashable, projectHashes, libraryImages, nearDuplicateIds, similarTo, DEFAULT_MAX_DISTANCE, MAX_DISTANCE_LIMIT } from './similar.ts' // TES-548
@@ -936,7 +936,7 @@ class MediaLibrary {
     const mime = sniff(bytes)
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(mime)) throw new SepareError(415, 'unsupported_media_type', `Thumbnail must be PNG, JPEG or WebP (detected ${mime})`)
     // WS-S (S-42): decoded in the bounded transform pool, like every other image operation.
-    const { data, info } = await withTransformSlot(() => sharp(bytes, { limitInputPixels: 40e6 }).rotate().resize({ width: 640, height: 640, fit: 'inside', withoutEnlargement: true }).webp({ quality: 78 }).toBuffer({ resolveWithObject: true }))
+    const { data, info } = await withTransformSlot(() => decoded(sharp(bytes, { limitInputPixels: 40e6 }).rotate().resize({ width: 640, height: 640, fit: 'inside', withoutEnlargement: true }).webp({ quality: 78 }).toBuffer({ resolveWithObject: true }))) // TES-812
     const sha1 = String(d.assetId)
     // WS-S (S-42): per dataset, so a writer limited to one dataset cannot replace another dataset's preview of the same file.
     this.app.blobs.put(this.app.blobKey(ctx.project.id, thumbKey(ctx.ds.name, sha1)), data)

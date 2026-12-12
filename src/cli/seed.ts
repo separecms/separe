@@ -79,6 +79,9 @@ export const SHOWCASE_TYPES: SchemaDefinition['types'] = [
   {
     name: 'fieldShowcase', type: 'document', title: 'Field showcase', icon: 'layers',
     description: 'Every field type in one place: a playground for editors and the fixture for the Studio field tests.',
+    // TES-810: the event page is on the main site only (`_sites`), so the Journal neither routes it nor lists it in its
+    // sitemap or SEO audit.
+    siteScoped: true,
     groups: [
       { name: 'basics', title: 'Basics', default: true }, { name: 'choice', title: 'Choice' }, { name: 'content', title: 'Content' },
       { name: 'relations', title: 'Relations' }, { name: 'layout', title: 'Layout' }, { name: 'logic', title: 'Logic' },
@@ -487,7 +490,7 @@ export const DEMO_FEEDS = { types: { post: { enabled: true, fullContent: true } 
     { name: 'id', path: '_id' }, { name: 'title', path: 'title' }, { name: 'url', path: '_url' }, { name: 'published', path: '_published' },
     { name: 'authors', path: '_authors' }, { name: 'categories', path: 'categories[]' }, { name: 'tags', path: 'tags[]' }, { name: 'image', path: 'mainImage' }, { name: 'excerpt', path: 'excerpt' },
   ] } } }
-export const DEMO_SITEMAP_OVERRIDE = { site: 'blog', sitemap: { types: [{ type: 'post', priority: 0.9, changefreq: 'daily' }, { type: 'topic', exclude: true }, { type: 'fieldShowcase', exclude: true }] } } // TES-790: the event page is on the main site only
+export const DEMO_SITEMAP_OVERRIDE = { site: 'blog', sitemap: { types: [{ type: 'post', priority: 0.9, changefreq: 'daily' }, { type: 'topic', exclude: true }] } }
 
 // WS-K: languages & URLs. A language added later (Settings › Languages & URLs) gets a /<lang> prefix.
 const DEMO_I18N = {
@@ -1104,7 +1107,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   // L2 field showcase (TES-188): one published document that fills every field type.
   const ref = (id: string, key: string) => ({ _type: 'reference', _ref: id, _key: key })
   app.content.actions(ctx, [{ actionType: 'create', type: 'fieldShowcase', id: 'field-showcase', attributes: {
-    title: 'Content Summit 2026', slug: { _type: 'slug', current: 'content-summit-2026' }, accent: '#4f46e5',
+    title: 'Content Summit 2026', slug: { _type: 'slug', current: 'content-summit-2026' }, accent: '#4f46e5', _sites: ['main'],
     summary: 'A one-day conference about structured content, agents and fast websites.', price: 49, rating: 8,
     email: 'hello@example.com', website: 'https://example.com/summit', eventDate: '2026-12-03', startsAt: '2026-12-03T08:00:00Z', opensAt: '08:30',
     size: 'md', align: 'center', format: 'venue', features: ['wifi', 'catering'], keywords: ['content', 'agents'], country: 'sk', featured: true, agree: true,

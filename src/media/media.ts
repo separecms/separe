@@ -199,7 +199,7 @@ export async function ingest(bytes: Uint8Array, opts: IngestOptions): Promise<In
       metadata.hasAlpha = true; metadata.isOpaque = false
       if (svg.report.changed) metadata.sanitized = sanitizedSummary(svg.report)
     } else {
-      const meta = await sharp(bytes, { limitInputPixels: 100e6 }).metadata()
+      const meta = await decoded(sharp(bytes, { limitInputPixels: 100e6 }).metadata())
       width = meta.width ?? 0; height = meta.height ?? 0
       if ((meta.orientation ?? 1) >= 5) [width, height] = [height, width]
       metadata.hasAlpha = !!meta.hasAlpha; metadata.isOpaque = !meta.hasAlpha
@@ -216,11 +216,11 @@ export async function ingest(bytes: Uint8Array, opts: IngestOptions): Promise<In
     const dims = { width, height, aspectRatio: Math.round((width / height) * 10000) / 10000 }
     if (!svg) {
       const img = sharp(bytes, { limitInputPixels: 100e6 }).rotate()
-      const { dominant } = await img.clone().stats()
+      const { dominant } = await decoded(img.clone().stats())
       const hex = '#' + [dominant.r, dominant.g, dominant.b].map((n) => n.toString(16).padStart(2, '0')).join('')
       const lum = (0.299 * dominant.r + 0.587 * dominant.g + 0.114 * dominant.b) / 255
       metadata.palette = { dominant: { background: hex, foreground: lum > 0.6 ? '#000000' : '#ffffff' } }
-      const lqip = await img.clone().resize(20).webp({ quality: 40 }).toBuffer()
+      const lqip = await decoded(img.clone().resize(20).webp({ quality: 40 }).toBuffer())
       metadata.lqip = `data:image/webp;base64,${lqip.toString('base64')}`
     }
     const file = `${sha1}-${width}x${height}.${ext}`
@@ -229,6 +229,21 @@ export async function ingest(bytes: Uint8Array, opts: IngestOptions): Promise<In
   const ext = extensionFor(mimeType, opts.filename)
   const file = `${sha1}.${ext}`
   return { doc: { ...base, _id: `file-${sha1}-${ext}`, _type: 'separe.fileAsset', extension: ext, metadata: await fileMetadata(bytes, mimeType, svg), file }, key: `files/${file}`, bytes }
+}
+
+/**
+ * TES-812: 422 invalid_image, a file that sniffs as an image but does not decode (cut short, damaged). Every upload
+ * path (the HTTP routes, upload_asset, the CLI, import, replace) goes through ingest(), so it answers this, not a 500.
+ */
+export function invalidImage(reason?: string): SepareError {
+  return new SepareError(422, 'invalid_image', 'The file is not a readable image', {
+    ...(reason ? { details: { reason } } : {}),
+    hint: 'The file may be damaged or cut short: export it again, or upload another file',
+  })
+}
+/** Await a sharp decode; its failure is invalid_image. */
+export async function decoded<T>(p: Promise<T>): Promise<T> {
+  try { return await p } catch (e) { throw invalidImage(e instanceof Error ? e.message.trim() : undefined) }
 }
 
 /** WS-S (S-39): raster formats whose metadata is stripped on upload. */

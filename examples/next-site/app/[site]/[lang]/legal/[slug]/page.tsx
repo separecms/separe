@@ -4,9 +4,10 @@
 // /legal/privacy): a slug that is not a policy goes to the CMS route, like any other URL.
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { appSwitcher, languageOf } from '@/lib/i18n'
+import { appSwitcher, languageOf, localePath } from '@/lib/i18n'
 import { cacheTag, fetchContent } from '@/lib/separe'
 import { POLICY } from '@/lib/queries'
+import { pageMetadata } from '@/lib/seo'
 import { SiteHeader } from '@/components/SiteHeader'
 import { Body } from '@/components/Body'
 import RoutePage, { generateMetadata as routeMetadata } from '../../[[...path]]/page'
@@ -22,11 +23,13 @@ const cmsParams = ({ site, lang, slug }: Params) => ({ site, lang, path: ['legal
 
 const load = ({ slug }: Params) => fetchContent({ query: POLICY, params: { slug }, tags: [cacheTag('type:policy')], requestTag: 'legal.policy' })
 
+// The title and description come from the policy's SEO field, resolved by the CMS like every other page's (lib/seo.ts).
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await params
   const policy = await load(p)
   if (!policy) return routeMetadata({ params: Promise.resolve(cmsParams(p)) })
-  return { title: policy.title, description: policy.summary ?? undefined }
+  const meta = await pageMetadata(p.site, localePath(p.site, p.lang, `/legal/${p.slug}`))
+  return meta.title ? meta : { title: policy.title, description: policy.summary ?? undefined }
 }
 
 export default async function PolicyPage({ params }: Props) {
