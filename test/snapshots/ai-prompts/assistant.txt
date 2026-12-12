@@ -1318,7 +1318,7 @@ Document types:
     },
     "page": {
      "type": "integer",
-     "description": "Page to return, from 1 (default 1); pages reach the first 10,000 matches",
+     "description": "Page, from 1; pages reach the first 10,000 matches",
      "minimum": 1
     },
     "pageSize": {

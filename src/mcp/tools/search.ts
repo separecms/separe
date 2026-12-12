@@ -77,24 +77,24 @@ registerToolProvider((tc): Tool[] => {
       description: 'Full-text search over the dataset\'s documents you may read, ranked by relevance (titles weigh most; options.search sets field weights). ' +
         'The last word matches as a prefix, the others as whole words, without accents, with English stems; when nothing matches, typos are corrected ' +
         '(matched: "typos"), then words inside words (matched: "substring"). Returns hits { id, type, lang, title, score, highlights: [{ path, snippet with <mark> }] }, paging and, on request, facets; ' +
-        '`indexing` while a large index catches up. For structured filters use query. Form submissions are not indexed (list_submissions). ' +
-        'knowledge: true searches the AI knowledge sources (or dataset) instead: hits with snippet, breadcrumb and studioUrl (pageSize at most 25); docs: true adds Separe docs sections.',
+        '`indexing` while the index catches up. Structured filters: query. Form submissions: list_submissions. ' +
+        'knowledge: true searches the AI knowledge sources (or dataset) instead: hits with snippet, breadcrumb and studioUrl (pageSize at most 25).',
       inputSchema: obj({
         q: str('The words to search for (as a person would type them)', { minLength: 1, maxLength: MAX_QUERY_CHARS }),
         dataset,
         perspective: str('drafts (default: drafts over published) or published', { enum: ['drafts', 'published'] }),
-        visibility: str('public: only public, published documents, whatever you may read', { enum: ['public'] }),
+        visibility: str('public: only public, published documents', { enum: ['public'] }),
         types: strs('Only these document types'),
         lang: str(`Only documents in this language (${languages.join(', ')})`, { enum: languages }),
         ...(sites.length ? { site: str('Only documents of this site (documents that are not site scoped belong to every site)', { enum: sites }) } : {}),
-        terms: strs('Only documents that reference all of these taxonomy term ids'),
+        terms: strs('Only documents referencing all these taxonomy term ids'),
         filter: str('A GROQ-lite filter each match must pass, e.g. publishedAt > "2026-01-01" (uses params)', { maxLength: MAX_EXPRESSION_CHARS }),
         projection: str('A GROQ-lite projection of each hit\'s document, e.g. {_id, title, "slug": slug.current}', { maxLength: MAX_EXPRESSION_CHARS }),
         params: { type: 'object', description: 'Parameters of filter and projection' },
         facets: strs(`Counts per value of: ${FACETS.join(', ')}`, { enum: FACETS }),
         typos: bool('false: no typo corrections'),
         ...DATE_PROPS,
-        page: int('Page to return, from 1 (default 1); pages reach the first 10,000 matches', { minimum: 1 }),
+        page: int('Page, from 1; pages reach the first 10,000 matches', { minimum: 1 }),
         pageSize: int('Hits per page (default 20, max 100)', { minimum: 1, maximum: 100 }),
         sort: str('relevance (default), updatedAt or title', { enum: [...SORTS] }),
         order: str('desc (default) or asc', { enum: ['asc', 'desc'] }),

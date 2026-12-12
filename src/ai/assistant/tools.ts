@@ -75,7 +75,7 @@ function searchDocumentsSchema(tc: ToolContext) {
     dateField: str('A date field for dateFrom/dateTo, e.g. publishedAt, _createdAt', { maxLength: 200 }),
     dateFrom: str('dateField on or after'),
     dateTo: str('dateField on or before'),
-    page: int('Page to return, from 1 (default 1); pages reach the first 10,000 matches', { minimum: 1 }),
+    page: int('Page, from 1; pages reach the first 10,000 matches', { minimum: 1 }),
     pageSize: int('Hits per page (default 20, max 100)', { minimum: 1, maximum: 100 }),
     sort: str('relevance (default), updatedAt or title', { enum: [...SORTS] }),
     order: str('desc (default) or asc', { enum: ['asc', 'desc'] }),
