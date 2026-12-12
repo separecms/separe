@@ -11,6 +11,7 @@ import { documentsCli } from '../sdk/cli/documents.ts'
 import { parseAssignment, parseDocuments } from '../sdk/cli/documents-write.ts'
 import { mediaCli } from '../sdk/cli/media.ts'
 import { CLI_COMMANDS, clientCommands } from '../sdk/cli/commands.ts'
+import { flat } from './cli-helpers.ts'
 
 const h = await securityHarness()
 after(() => h.cleanup())
@@ -58,12 +59,12 @@ test('documents create, patch, publish, unpublish and delete locally, with dry r
 
   const made = await docs(['create', draft])
   assert.equal(made.code, 0, made.err)
-  assert.match(made.out, /✔ Created drafts\.cli-a/)
+  assert.match(made.out, /✓ Created drafts\.cli-a/)
   assert.equal(stored('drafts.cli-a')?.title, 'First')
   // The same id again is the server's 409 with its code; --missing leaves it alone, --replace overwrites it.
   const again = await docs(['create', draft])
   assert.equal(again.code, 1)
-  assert.match(again.err, /409 document_exists/)
+  assert.match(again.err, /document_exists · HTTP 409/)
   assert.match((await docs(['create', draft, '--missing'])).out, /Unchanged drafts\.cli-a/)
   file('replace.json', JSON.stringify({ _id: 'drafts.cli-a', _type: 'article', title: 'Replaced' }))
   assert.equal((await docs(['create', 'replace.json', '--replace'])).code, 0)
@@ -98,7 +99,7 @@ test('documents create, patch, publish, unpublish and delete locally, with dry r
   assert.equal(JSON.parse(stale.err).error.code, 'revision_mismatch')
   assert.match((await docs(['patch', 'drafts.cli-a'])).err, /Nothing to patch/)
   // 0.121: an exact id that is only a draft so far: the hint names drafts.<id>.
-  assert.match((await docs(['patch', 'cli-a', '--set', 'title=x'])).err, /separe documents patch drafts\.cli-a/)
+  assert.match(flat((await docs(['patch', 'cli-a', '--set', 'title=x'])).err), /separe documents patch drafts\.cli-a/)
   assert.match((await docs(['patch', 'drafts.cli-a', file('q.json', '{"query":"*","set":{"title":"x"}}')])).err, /the patch names "query"/)
 
   // publish (a dry run first), unpublish (the content stays as a draft), delete.
@@ -113,7 +114,7 @@ test('documents create, patch, publish, unpublish and delete locally, with dry r
   // Publishing an invalid draft fails with the server's code and hint; nothing of the transaction is written.
   const refused = await docs(['publish', 'cli-c'])
   assert.equal(refused.code, 1)
-  assert.match(refused.err, /✖ 4\d\d \w+/)
+  assert.match(refused.err, /^✖ .+\n {2}\w+ · HTTP 4\d\d\n/)
   assert.match(refused.err, /hint: /)
   assert.equal(stored('cli-c'), undefined)
   // A published id is patched in place (a mutation).
@@ -162,7 +163,7 @@ test('documents writes over HTTP: the token decides, and the server\'s code and 
   assert.equal(stored('drafts.cli-r')?.title, 'Remote')
   const noPublish = await docs(['publish', 'cli-r'], { token: writer })
   assert.equal(noPublish.code, 1)
-  assert.match(noPublish.err, /403 forbidden/)
+  assert.match(noPublish.err, /forbidden · HTTP 403/)
   const ok = await docs(['publish', 'cli-r', '--json'], { token: publisher })
   assert.equal(ok.code, 0, ok.err)
   assert.ok(JSON.parse(ok.out).results.some((r: { id: string }) => r.id === 'cli-r'))
@@ -182,8 +183,8 @@ test('media upload: images and files, deduplication, alt text, --json, and the p
   }
   const first = await run(['hero.png', 'notes.txt', '--alt', 'Cobalt'])
   assert.equal(first.code, 0, first.err)
-  assert.match(first.out, /✔ image-\w+-8x6-png {2}hero\.png/)
-  assert.match(first.out, /✔ file-\w+-txt {2}notes\.txt/)
+  assert.match(first.out, /✓ image-\w+-8x6-png {2}hero\.png/)
+  assert.match(first.out, /✓ file-\w+-txt {2}notes\.txt/)
   assert.match(first.out, /2 of 2 uploaded to production/)
   const imageId = /(image-\S+)/.exec(first.out)![1]
   assert.equal(stored(imageId)?.altText, 'Cobalt')
@@ -194,10 +195,10 @@ test('media upload: images and files, deduplication, alt text, --json, and the p
   assert.equal(entry.id, imageId)
   assert.equal(entry.deduplicated, true)
   // --kind file stores an image as a file asset; a text file as an image is the server's 415.
-  assert.match((await run(['hero.png', '--kind', 'file'])).out, /✔ file-\w+-png/)
+  assert.match((await run(['hero.png', '--kind', 'file'])).out, /✓ file-\w+-png/)
   const notImage = await run(['notes.txt', '--kind', 'image'])
   assert.equal(notImage.code, 1)
-  assert.match(notImage.err, /notes\.txt: 415 unsupported_media_type/)
+  assert.match(notImage.err, /✖ notes\.txt: Not an image[^\n]*\n {2}unsupported_media_type/)
   // A missing file uploads nothing; warm flags are refused.
   const missing = await run(['hero.png', 'nope.png'])
   assert.equal(missing.code, 1)

@@ -225,7 +225,7 @@ test('CLI: separe project settings pull, diff, push (confirmation, --yes, --dry-
   writeFileSync(file, JSON.stringify({ ...f, colour: 'red' }))
   lines.length = 0
   assert.equal(await projectCli(['settings', 'push', '--yes', ...target], print, { fetch, cwd: tmp }), 1)
-  assert.match(lines.join('\n'), /problem\(s\); nothing was changed[\s\S]*colour: Unknown key/)
+  assert.match(lines.join('\n'), /problems?; nothing was changed[\s\S]*colour: Unknown key/)
   writeFileSync(file, '{not json')
   assert.equal(await projectCli(['settings', 'diff', ...target], print, { fetch, cwd: tmp }), 1)
   // An editor's token is refused, with the CLI's hint.

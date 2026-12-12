@@ -3,7 +3,7 @@
 // connection" (connects and logs in, sends nothing). Neither saves anything; the form below only edits and saves.
 // TES-692: both answer named steps; the verdict agrees with them (CheckSteps.tsx).
 import { useState, type ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, CircleX, Loader2, PlugZap, Send } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Loader2, PlugZap, Send } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import type { TestResult, VerifyResult } from '@/lib/email'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ import { EmailStatusBadge } from './EmailLog'
 import { Field } from './fields'
 import { TransportError } from './TransportForm'
 import { CheckSteps, Transcript, checkTitle, verdictOf } from './CheckSteps'
+import { ActionError } from '@/components/app/common'
 
 type Result = { type: 'sent'; test: TestResult } | { type: 'checked'; verify: VerifyResult } | { type: 'error'; error: unknown; what: 'send' | 'check' }
 
@@ -80,17 +81,10 @@ function Sent({ test: t, prefix }: { test: TestResult; prefix: string }) {
   const captured = t.message.status === 'captured'
   if (!t.ok) {
     return (
-      <Alert variant="destructive" data-testid={`${prefix}-email-result`} data-result="test-failed">
-        <CircleX />
-        <AlertTitle>The test email was not sent</AlertTitle>
-        <AlertDescription>
-          {t.steps?.length ? <CheckSteps steps={t.steps} prefix={prefix} /> : <>
-            <p className="text-foreground">{t.error?.message}</p>
-            {t.error?.hint && <p>{t.error.hint}</p>}
-          </>}
-          <Transcript lines={t.transcript ?? []} prefix={prefix} />
-        </AlertDescription>
-      </Alert>
+      <ActionError data-testid={`${prefix}-email-result`} data-result="test-failed" title="The test email was not sent" error={t.error ?? { message: 'The transport did not accept it' }}>
+        {!!t.steps?.length && <div className="pt-1"><CheckSteps steps={t.steps} prefix={prefix} /></div>}
+        <Transcript lines={t.transcript ?? []} prefix={prefix} />
+      </ActionError>
     )
   }
   return (

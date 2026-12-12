@@ -7,7 +7,6 @@ import { useMutation } from '@tanstack/react-query'
 import { Camera, Captions, ExternalLink, Film, ImagePlus, Library, Link2, Loader2, MoreHorizontal, Play, Plus, Trash2, TriangleAlert, Upload } from 'lucide-react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
-import { describeError } from '@/lib/api'
 import { opt } from '@/lib/fieldtypes'
 import { assetUrl, resolveFields } from '@/lib/schema'
 import { isPrivateDocument, isPrivateRef, useAssetHref, useRefUrl } from '@/lib/forms'
@@ -31,6 +30,7 @@ import { TranscriptPanel, captionsOf, vttOf } from './TranscriptPanel' // TES-45
 import { safeHref } from '@/lib/urls'
 import { VIDEO_PROVIDERS, VIDEO_PROVIDER_TITLE, duration, videoProvider, type VideoProvider } from './summaries' // TES-472
 import { formatBytes } from '@/lib/format'
+import { ActionError } from '@/components/app/common'
 export { duration, videoProvider, videoSummary } from './summaries'
 
 type Provider = VideoProvider
@@ -305,7 +305,6 @@ export function LinkEntry({ id, allowed, onDone, onCancel }: { id: string; allow
       onDone({ _type: 'video', url, provider: p, embed, ...(embed.width && embed.height ? { width: embed.width, height: embed.height } : {}) })
     } catch { /* shown below */ }
   }
-  const err = resolve.error ? describeError(resolve.error) : null
   return (
     <div className="space-y-2">
       <div className="flex gap-2" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void go(text) } if (e.key === 'Escape') { e.preventDefault(); onCancel() } }}>
@@ -319,13 +318,12 @@ export function LinkEntry({ id, allowed, onDone, onCancel }: { id: string; allow
         <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
       {resolve.isPending && <div aria-busy className="flex gap-3"><Skeleton className="aspect-video w-28 shrink-0 rounded-md" /><div className="flex-1 space-y-2 py-1"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-3 w-1/3" /></div></div>}
-      {(error || err) && (
-        <div role="alert" className="flex flex-wrap items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" />
-          <span className="min-w-0 flex-1">{error ?? <><span className="font-medium">Couldn’t read this link.</span> <span className="text-muted-foreground">{err!.title}{err!.description ? ` — ${err!.description}` : ''}</span></>}</span>
-          {err && resolve.variables && <Button type="button" size="xs" variant="ghost" onClick={() => onDone({ _type: 'video', url: resolve.variables, provider: videoProvider(resolve.variables) })}>Keep the link only</Button>}
-        </div>
-      )}
+      {error ? <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive"><TriangleAlert className="mt-0.5 size-3.5 shrink-0" />{error}</p>
+        : !!resolve.error && (
+          <ActionError title="Couldn’t read this link" error={resolve.error}>
+            {resolve.variables && <Button type="button" size="xs" variant="outline" className="mt-1" onClick={() => onDone({ _type: 'video', url: resolve.variables, provider: videoProvider(resolve.variables) })}>Keep the link only</Button>}
+          </ActionError>
+        )}
     </div>
   )
 }

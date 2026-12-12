@@ -132,7 +132,7 @@ test('brand: CLI colour depth, fallbacks and tinting', () => {
   assert.equal(sgr('error', 8, false), '\x1b[38;5;210m')
   assert.equal(sgr('success', 4, false), '\x1b[32m')
   // Off: text is unchanged (piped output, NO_COLOR, tests).
-  const text = '✔ Deployed\n  ✖ a.b  broken\n  ! careful\n  hint: do this\nplain ! not a glyph'
+  const text = '✓ Deployed\n  ✖ a.b  broken\n  ! careful\n  hint: do this\nplain ! not a glyph'
   assert.equal(tint(text, false), text)
   const on = tint(text, true)
   assert.equal(on.replace(/\x1b\[[0-9;]*m/g, ''), text, 'tinting only adds escape codes')
@@ -164,13 +164,16 @@ test('brand: CLI colour follows NO_COLOR, FORCE_COLOR, TERM=dumb and the termina
 test('brand: the terminal logo is the generated mark, at most six lines', () => {
   assert.deepEqual([...LOGO], tokens.terminal.mark, 'sdk/cli/tty.ts LOGO matches brand/tokens.json terminal.mark (node brand/build.mjs)')
   assert.ok(LOGO.length <= 6)
-  const full = banner('1.2.3', 'Subtitle', { isTTY: true })!
+  const full = banner('1.2.3', 'Subtitle', { isTTY: true, color: true })!
   const plain = full.replace(/\x1b\[[0-9;]*m/g, '')
   assert.equal(plain.split('\n').length, 6)
   assert.match(plain, /███ {6}███ {3}Separe 1\.2\.3/)
   assert.match(plain, /███ ▄██▄ ███ {3}Subtitle/)
-  const compact = banner('1.2.3', 'doctor', { isTTY: true, compact: true })!.replace(/\x1b\[[0-9;]*m/g, '')
+  const compact = banner('1.2.3', 'doctor', { isTTY: true, compact: true, color: true })!.replace(/\x1b\[[0-9;]*m/g, '')
   assert.deepEqual(compact.split('\n'), [`  ${LOGO_COMPACT[0]}  Separe 1.2.3`, `  ${LOGO_COMPACT[1]}  doctor`])
+  // TES-811: without colour (NO_COLOR, --no-color) the solid blocks give way to the one-line title.
+  assert.equal(banner('1.2.3', 'Subtitle', { isTTY: true, color: false }), '  Separe 1.2.3 · Subtitle')
+  assert.equal(banner('1.2.3', 'doctor', { isTTY: true, compact: true, color: false }), '  Separe 1.2.3 · doctor')
   // The banner never appears in piped output (the test runner's stdout is not a terminal).
   assert.equal(banner('1.0.0', undefined, { isTTY: false }), null)
   if (!process.stdout.isTTY) assert.equal(banner('1.0.0'), null)

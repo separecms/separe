@@ -23,7 +23,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { Draft } from '@separecms/type-editor'
-import { CodeBlock, EmptyState, ErrorState } from '@/components/app/common'
+import { ActionError, CodeBlock, EmptyState, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { useStructureState } from '@/components/structure/api'
 import { TypeView } from './TypeView'
@@ -316,12 +316,13 @@ function LiveEditor() {
   const [work, setWork] = useState<SchemaDef>(() => clone(p.storedSchema))
   const [key, setKey] = useState(0)
   const [issues, setIssues] = useState<{ path: string; message: string }[]>([])
+  const [rejected, setRejected] = useState<ApiError | null>(null) // TES-809: the answer behind `issues`, for its Details
   const [review, setReview] = useState<SchemaSaveResult | null>(null)
   const [busy, setBusy] = useState<'review' | 'save' | null>(null)
   const dirty = useMemo(() => !sameJson(work, p.storedSchema), [work, p.storedSchema])
   useUnsavedChangesGuard(dirty) // TES-674
   const handleError = (e: unknown) => {
-    if (e instanceof ApiError && e.code === 'invalid_schema' && Array.isArray(e.details)) { setIssues(e.details); return }
+    if (e instanceof ApiError && e.code === 'invalid_schema' && Array.isArray(e.details)) { setIssues(e.details); setRejected(e); return }
     if (e instanceof ApiError && e.code === 'schema_breaking_change' && e.details?.changes) { setReview(e.details); return }
     toastError(e)
   }
@@ -350,11 +351,9 @@ function LiveEditor() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 p-4 sm:px-6">
       {issues.length > 0 && (
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertTitle>The server rejected the schema ({issues.length} problem{issues.length === 1 ? '' : 's'})</AlertTitle>
-          <AlertDescription><ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto">{issues.map((i, n) => <li key={n}><code className="font-mono text-xs">{i.path}</code> — {i.message}</li>)}</ul></AlertDescription>
-        </Alert>
+        <ActionError title={`The server rejected the schema (${issues.length} problem${issues.length === 1 ? '' : 's'})`} error={rejected} listIssues={false}>
+          <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto">{issues.map((i, n) => <li key={n}><code className="font-mono text-xs">{i.path}</code> — {i.message}</li>)}</ul>
+        </ActionError>
       )}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {dirty && <Badge variant="outline" className="mr-auto border-amber-500/40 bg-amber-500/10 font-medium text-amber-700 dark:text-amber-400">Unsaved changes</Badge>}

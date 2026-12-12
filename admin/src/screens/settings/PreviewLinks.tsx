@@ -6,7 +6,6 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ban, ChevronLeft, ChevronRight, Link2, Loader2, Search } from 'lucide-react'
 import { toast } from 'sonner'
-import { describeError } from '@/lib/api'
 import { useProject } from '@/lib/project'
 import { useDebounced } from '@/lib/hooks'
 import { docPath } from '@/lib/links'
@@ -15,9 +14,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { EmptyState, ErrorState } from '@/components/app/common'
+import { ActionError, EmptyState, ErrorState } from '@/components/app/common'
 import { PreviewLinkList, revokeLinks } from '@/components/preview-links/PreviewLinks'
 import { SettingRow, SettingsHeader } from './shared'
 
@@ -188,7 +186,7 @@ function SettingsForm() {
           {days('pl-keep', keep, setKeep, 'retentionDays')}
         </SettingRow>
       </div>
-      {error ? <Alert variant="destructive"><AlertTitle>{describeError(error).title}</AlertTitle>{describeError(error).description && <AlertDescription>{describeError(error).description}</AlertDescription>}</Alert> : null}
+      {error ? <ActionError error={error} /> : null}
       <div className="flex justify-end">
         {v.canManage ? <Button type="submit" disabled={disabled || invalid || !Object.keys(change).length} data-testid="preview-links-settings-save">{busy && <Loader2 className="animate-spin" />}Save</Button>
           : <p className="text-xs text-muted-foreground">Project admins change these settings.</p>}

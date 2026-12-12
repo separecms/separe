@@ -17,6 +17,7 @@ import { named } from '@/lib/lazy'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SETTINGS_GROUPS, SETTINGS_SECTIONS, visibleSettings, type SettingsSection } from '@/lib/nav'
 import { ModuleOff } from '@/components/app/ModuleOff'
+import { SectionNotFound } from '@/components/app/StateScreen' // TES-809
 import type { ProjectCtxValue } from '@/lib/project'
 import type { ModuleName } from '@/lib/types'
 import { PAGE_WIDTH } from '@/components/app/layout'
@@ -113,7 +114,9 @@ export function SettingsPage() {
   // A section or tab of an optional module opened by its URL while the module is off: say so instead of redirecting.
   const offModule = moduleOffAt(p, section, sub)
   if (offModule) return <div className="h-full overflow-y-auto"><div className="mx-auto max-w-2xl px-4 py-12"><ModuleOff module={offModule} /></div></div>
-  if (!current && !(pluginPage && sub)) return <Navigate to={p.to('settings', pluginPage ? 'plugins' : 'general')} replace />
+  // TES-809: a section that does not exist says so in the settings layout; one this person may not open goes to General.
+  const unknown = !!section && !pluginPage && !SETTINGS_SECTIONS.some((t) => t.id === section)
+  if (!current && !(pluginPage && sub) && !unknown) return <Navigate to={p.to('settings', pluginPage ? 'plugins' : 'general')} replace />
   // The former Settings › AI › Activity: its report is Usage, its lists and their pages are Calls (lib/detail-pages).
   // Without the Usage tab (no analytics:read) the report's address opens Calls.
   if (current?.id === 'ai' && sub === 'activity') {
@@ -139,7 +142,8 @@ export function SettingsPage() {
   if (current && item && !ITEM_TABS.has(tabKey)) return <Navigate to={p.to('settings', current.id, sub)} replace />
   const detail = !!item && DETAIL_TABS.has(tabKey)
   // settings/plugin-settings/<plugin>[/<page>]: one plugin's settings in this project.
-  const screen = !current ? <ProjectPluginSettings key={sub} name={sub!} page={item} list={pluginList} />
+  const screen = unknown ? <SectionNotFound back={{ to: p.to('settings'), label: 'Go to Settings' }} />
+    : !current ? <ProjectPluginSettings key={sub} name={sub!} page={item} list={pluginList} />
     : SCREENS[tab ? `${current.id}/${tab.id}` : current.id](sub, item)
   const pickerValue = currentId ?? ''
   return (

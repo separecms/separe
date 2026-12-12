@@ -6,30 +6,21 @@ import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRightLeft, FolderKanban, FolderPlus, Loader2, Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { describeError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
-import { orgApi, orgKeys, quotaMessage, type OrgProject } from '@/lib/organizations'
+import { orgApi, orgKeys, type OrgProject } from '@/lib/organizations'
 import { ago } from '@/lib/time'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { DataTable, type Column } from '@/components/app/data-table'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EmptyState, ErrorState } from '@/components/app/common'
-import { QuotaAlert } from '@/components/organizations/QuotaAlert'
+import { QuotaOrActionError } from '@/components/organizations/QuotaAlert'
 import { TransferDialog } from '@/components/organizations/TransferDialog'
 import { SettingsHeader } from '@/screens/settings/shared'
 import { useOrg } from './context'
-
-function ErrorAlert({ error }: { error: unknown }) {
-  if (!error) return null
-  if (quotaMessage(error)) return <QuotaAlert error={error} />
-  const d = describeError(error)
-  return <Alert variant="destructive" role="alert"><AlertTitle>{d.title}</AlertTitle>{d.description && <AlertDescription>{d.description}</AlertDescription>}</Alert>
-}
 
 export function OrgProjects() {
   const { oid, org, access, suspended } = useOrg()
@@ -94,7 +85,7 @@ function CreateProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader><DialogTitle>New project in {org.name}</DialogTitle><DialogDescription>It starts empty; its dashboard walks you through the content model, forms and the website.</DialogDescription></DialogHeader>
           <div className="space-y-2"><Label htmlFor="org-project-name">Project name</Label><Input id="org-project-name" required autoFocus maxLength={120} autoComplete="off" value={name} onChange={(e) => setName(e.target.value)} placeholder="Acme website" /></div>
-          <ErrorAlert error={error} />
+          <QuotaOrActionError error={error} />
           <DialogFooter><Button type="button" variant="outline" onClick={() => close(false)}>Cancel</Button><Button disabled={busy || !name.trim()} data-testid="org-create-project">{busy && <Loader2 className="animate-spin" />}Create project</Button></DialogFooter>
         </form>
       </DialogContent>

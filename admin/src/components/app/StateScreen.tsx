@@ -7,9 +7,12 @@
 //   - FullPageState: a whole-Studio state: in the sign-in frame (AuthFrame) outside the app shell, centred in the
 //     content area inside it. RouteErrorBoundary, NotFoundScreen and ProjectLoadError use it.
 //   - FullPageLoading: the Studio loading (the faded mark, "Loading" and a spinner that shows after 300 ms).
+//   - TES-809: ActionError (a save, a run, a delete or a test send that failed, compact), ConnectionBar and WaitingNote
+//     (no connection), SectionNotFound (an unknown section of Settings, Server admin or Organization settings).
 // Red is only the small icon of something that broke, never a block. Words and the error mapping: lib/state-screens.ts.
 import { Component, useEffect, useId, useRef, useState, useSyncExternalStore, type ErrorInfo, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Bug, ChevronRight, CircleAlert, CloudOff, Compass, Copy, Loader2, Lock, RefreshCw, RotateCw, SearchX, ServerCrash, WifiOff, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -17,9 +20,10 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { AuthCard, AuthFrame } from '@/components/app/AuthFrame'
 import { Pictogram } from '@/components/app/Brand'
 import { describeError } from '@/lib/api'
+import { connectionCopy, connectionStore, reportAnswer, type Connection } from '@/lib/connection'
 import { useOptionalProject } from '@/lib/project'
 import { STUDIO_CLIENT } from '@/lib/requestTags'
-import { MAX_AUTO_RETRIES, errorDetailRows, errorDetailsText, retriesItself, retryDelayMs, stateCopy, stateKind, stateTone, type StateKind, type StateSubject } from '@/lib/state-screens'
+import { MAX_AUTO_RETRIES, actionWords, errorDetailRows, errorDetailsText, retriesItself, retryDelayMs, stateCopy, stateKind, stateTone, type StateKind, type StateSubject } from '@/lib/state-screens'
 import { cn } from '@/lib/utils'
 
 /** Copies text with a toast either way (the failure says to copy by hand); true when it worked. */
@@ -116,20 +120,24 @@ export function RetryButton({ onRetry, label = 'Try again', size = 'sm', variant
   )
 }
 
-/** The support details of an error: a disclosure with the error code, status, request id, address, time and version. */
-export function ErrorDetails({ error, className, align = 'center' }: { error: unknown; className?: string; align?: 'center' | 'start' }) {
+/**
+ * The support details of an error: a disclosure with the error code, status, request id, address, time and version.
+ * `after`: buttons on the same row, after the Details toggle (ActionError's Try again).
+ */
+export function ErrorDetails({ error, className, align = 'center', after }: { error: unknown; className?: string; align?: 'center' | 'start'; after?: ReactNode }) {
   const [open, setOpen] = useState(false)
   const ctx = () => ({ address: location.pathname + location.search, time: new Date(), version: STUDIO_CLIENT })
   const [snapshot] = useState(ctx) // the time of the failure, not of opening the disclosure
   const rows = errorDetailRows(error, snapshot)
   return (
     <Collapsible open={open} onOpenChange={setOpen} className={cn('w-full', className)} data-testid="state-details">
-      <div className={cn('flex', align === 'center' ? 'justify-center' : 'justify-start')}>
+      <div className={cn('flex flex-wrap items-center gap-1.5', align === 'center' ? 'justify-center' : 'justify-start')}>
         <CollapsibleTrigger asChild>
           <Button type="button" variant="ghost" size="xs" className="text-muted-foreground">
             <ChevronRight className={cn('transition-transform', open && 'rotate-90')} aria-hidden />Details
           </Button>
         </CollapsibleTrigger>
+        {after}
       </div>
       <CollapsibleContent>
         <div className="mt-2 rounded-lg border bg-muted/40 p-3 text-left">
@@ -143,7 +151,8 @@ export function ErrorDetails({ error, className, align = 'center' }: { error: un
   )
 }
 
-function IconTile({ icon: Icon, tone, size }: { icon: LucideIcon; tone: 'danger' | 'neutral'; size: 'page' | 'default' | 'compact' }) {
+/** The quiet icon tile of a state (red only for something that broke). */
+export function StateIcon({ icon: Icon, tone, size }: { icon: LucideIcon; tone: 'danger' | 'neutral'; size: 'page' | 'default' | 'compact' }) {
   return (
     <div aria-hidden data-tone={tone} data-calm-keep className={cn('flex shrink-0 items-center justify-center border',
       size === 'page' ? 'size-12 rounded-xl [&_svg]:size-6' : size === 'default' ? 'size-10 rounded-xl [&_svg]:size-5' : 'size-8 rounded-lg [&_svg]:size-4',
@@ -184,7 +193,7 @@ export function StatePanel({ icon, tone = 'neutral', title, description, actions
     return (
       <div role={role} aria-labelledby={titleId} data-testid={data['data-testid'] ?? 'state-panel'} data-state={data['data-state']} data-size="compact"
         className={cn('flex min-w-0 items-start gap-3 text-sm', framed && 'rounded-lg border bg-card p-3', className)}>
-        <IconTile icon={icon} tone={tone} size="compact" />
+        <StateIcon icon={icon} tone={tone} size="compact" />
         <div className="min-w-0 flex-1 space-y-0.5 pt-0.5">
           <p id={titleId} className="font-medium [overflow-wrap:anywhere]">{title}</p>
           {description && <div className="text-muted-foreground [overflow-wrap:anywhere]">{description}</div>}
@@ -200,7 +209,7 @@ export function StatePanel({ icon, tone = 'neutral', title, description, actions
   return (
     <div role={role} aria-labelledby={titleId} data-testid={data['data-testid'] ?? 'state-panel'} data-state={data['data-state']} data-size={size}
       className={cn('flex min-w-0 flex-col items-center text-center', page ? 'px-2 py-2' : 'px-6 py-10', !page && framed && 'rounded-xl border bg-card', className)}>
-      <IconTile icon={icon} tone={tone} size={size} />
+      <StateIcon icon={icon} tone={tone} size={size} />
       <H id={titleId} ref={page ? headingRef : undefined} tabIndex={page ? -1 : undefined}
         className={cn('text-balance [overflow-wrap:anywhere] outline-none', page ? 'mt-5 text-xl leading-snug font-semibold tracking-tight' : 'mt-4 text-base font-semibold')}>{title}</H>
       {description && <div className={cn('mt-1.5 max-w-md text-sm text-pretty text-muted-foreground [overflow-wrap:anywhere]')}>{description}</div>}
@@ -241,6 +250,101 @@ export function ErrorState({ error, onRetry, className, title, description, size
   )
 }
 
+// ------------------------------------------------------------------------------------------------------- ActionError
+/**
+ * TES-809: an action that failed (a save, a run, a delete, a test send), in one compact style next to the control that
+ * ran it: the server's own message with its code muted, the hint or the first problems, Details with Copy, and Try again
+ * when the caller passes `onRetry`. Red is only the icon. `title` names what failed ("Could not save the form"); the
+ * server's message then goes under it. `children`: more lines under the message (a list of problems, with
+ * `listIssues={false}` so the first ones are not said twice). `framed={false}`
+ * inside a row or a panel that is already a surface. A plain string (the Studio's own check) has no Details. Keep what
+ * was typed: the caller shows this, it never resets a form.
+ */
+export function ActionError({ error, title, onRetry, retryLabel = 'Try again', framed = true, listIssues = true, className, children, ...data }: {
+  error: unknown; title?: ReactNode; onRetry?: () => unknown; retryLabel?: string; framed?: boolean; className?: string; children?: ReactNode
+  /** false: the caller lists the error's problems itself (as children or at the fields); only the hint is said */ listIssues?: boolean
+  /** data-testid (default `action-error`) and any other data attribute the caller's tests read */
+  [data: `data-${string}`]: string | undefined
+}) {
+  const online = useOnline()
+  const words = actionWords(error, online, typeof error === 'string' || !listIssues ? undefined : describeError(error))
+  const code = words.code && <code className="ml-1.5 font-mono text-xs font-normal text-muted-foreground" data-testid="action-error-code">{words.code}</code>
+  return (
+    <div role="alert" data-code={words.code} {...data} data-testid={data['data-testid'] ?? 'action-error'} data-action-error=""
+      className={cn('flex min-w-0 items-start gap-2.5 text-left text-sm', framed && 'rounded-lg border bg-card px-3 py-2.5', className)}>
+      <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <p className="font-medium [overflow-wrap:anywhere]">{title ?? words.message}{!title && code}</p>
+        {title && <p className="[overflow-wrap:anywhere]">{words.message}{code}</p>}
+        {words.description && <p className="text-muted-foreground [overflow-wrap:anywhere]">{words.description}</p>}
+        {children}
+        {typeof error === 'string' // the Studio's own words (a check in the browser): nothing for support to copy
+          ? onRetry && <div className="pt-1"><RetryButton onRetry={onRetry} label={retryLabel} size="xs" variant="outline" /></div>
+          : <ErrorDetails error={error} align="start" className="-ml-2 pt-0.5" after={onRetry && <RetryButton onRetry={onRetry} label={retryLabel} size="xs" variant="outline" />} />}
+      </div>
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------------------------------------------- connection
+/** TES-809: the connection: online, offline (the browser says so) or unreachable (requests get no answer). */
+export const useConnection = () => useSyncExternalStore(connectionStore.subscribe, connectionStore.get, connectionStore.server)
+
+/**
+ * TES-809: one quiet bar at the top of the content area while the Studio has no connection. Lists keep their placeholders
+ * (frozen, with "Waiting for the connection"), and TanStack Query holds changes until the browser is back online. When
+ * the connection returns, the bar goes and every open screen refreshes its data. Unreachable (the browser is online but
+ * requests get no answer) is said after a moment, and the server is asked again with the automatic retry's backoff.
+ * The live region stays mounted so that screen readers announce the bar when it appears.
+ */
+export function ConnectionBar({ className }: { className?: string }) {
+  const connection = useConnection()
+  const qc = useQueryClient()
+  // A failed request while the browser is online may be a single blip (a page unload, a proxy restart): wait a moment.
+  const [shown, setShown] = useState<Connection>('online')
+  useEffect(() => {
+    if (connection !== 'unreachable') { setShown(connection); return }
+    const t = setTimeout(() => setShown('unreachable'), 1500)
+    return () => clearTimeout(t)
+  }, [connection])
+  // Back: refresh what the screens show (queries that waited are refetched anyway; this also renews the stale ones).
+  const was = useRef(connection)
+  useEffect(() => {
+    if (was.current !== 'online' && connection === 'online') void qc.invalidateQueries()
+    was.current = connection
+  }, [connection, qc])
+  // Unreachable: ask the server (any answer means it is back), after 5, 10, 20, 40 s and then every minute.
+  useAutoRetry(connection === 'unreachable', () => fetch('/healthz', { cache: 'no-store' }).then(() => reportAnswer(true), () => undefined))
+  useEffect(() => {
+    const root = document.documentElement
+    if (shown === 'online') delete root.dataset.connection
+    else root.dataset.connection = shown
+    return () => { delete root.dataset.connection }
+  }, [shown])
+  const words = shown === 'online' ? null : connectionCopy(shown)
+  return (
+    <div role="status" data-testid="connection-status" className={className}>
+      {words && (
+        <div data-testid="connection-bar" data-state={shown} className="flex items-center gap-2.5 border-b bg-muted px-4 py-1.5 text-sm">
+          {shown === 'offline' ? <WifiOff className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : <CloudOff className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+          <span className="min-w-0 flex-1"><span className="font-medium">{words.title}</span> <span className="text-muted-foreground">{words.description}</span></span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** TES-809: a placeholder's line while the Studio has no connection ("Waiting for the connection"); nothing otherwise. */
+export function WaitingNote({ className }: { className?: string }) {
+  const connection = useConnection()
+  if (connection === 'online') return null
+  return (
+    <p className={cn('flex items-center gap-1.5 text-xs text-muted-foreground', className)} data-testid="waiting-for-connection">
+      <WifiOff className="size-3.5 shrink-0" aria-hidden />Waiting for the connection
+    </p>
+  )
+}
+
 // ------------------------------------------------------------------------------------------------------- full page
 /**
  * A whole-Studio state. Outside the app shell it sits in the sign-in frame (the brand bar, one card in the middle); inside
@@ -266,6 +370,20 @@ export function ProjectLoadError({ pid, error, paused, onRetry }: { pid: string;
       actions={kind === 'not_found' || kind === 'no_access' ? projects : <>{projects}<RetryButton onRetry={onRetry} variant="default" /></>}
       note={kind === 'offline' ? 'Waiting for the connection…' : seconds !== null ? `Trying again in ${seconds} s` : undefined}
       details={kind === 'offline' ? undefined : error} />
+  )
+}
+
+/**
+ * TES-809: an unknown section inside Settings, Server admin or Organization settings: "Page not found" in the area's own
+ * layout (its navigation stays), with Help and the way back to the area.
+ */
+export function SectionNotFound({ back }: { back: { to: string; label: string } }) {
+  const p = useOptionalProject()
+  const words = stateCopy('unknown_address')
+  return (
+    <StatePanel size="page" focus framed={false} className="py-16" data-testid="section-not-found" data-state="unknown_address"
+      icon={STATE_ICONS.unknown_address} title={words.title} description={words.description}
+      actions={<><Button asChild variant="outline" size="sm"><Link to={p ? p.to('help') : '/help'}>Help</Link></Button><Button asChild size="sm"><Link to={back.to}>{back.label}</Link></Button></>} />
   )
 }
 
@@ -329,14 +447,15 @@ export function FullPageLoading({ inline: own, label = 'Loading the Studio' }: {
   const inProject = !!useOptionalProject()
   const inline = own ?? inProject // a screen's code loading inside a project: no second mark
   const [shown, setShown] = useState(false)
+  const waiting = useConnection() !== 'online' // TES-809: no connection, the load waits for it
   useEffect(() => { const t = setTimeout(() => setShown(true), 300); return () => clearTimeout(t) }, [])
   return (
-    <div role="status" data-testid="studio-loading" data-shown={shown || undefined}
+    <div role="status" data-testid="studio-loading" data-shown={shown || undefined} data-waiting={waiting || undefined}
       className={cn('flex flex-col items-center justify-center gap-5 text-muted-foreground', inline ? 'h-full min-h-48' : 'min-h-svh')}>
-      <span className="sr-only">{label}</span>
+      <span className="sr-only">{waiting ? 'Waiting for the connection' : label}</span>
       <div aria-hidden className={cn('flex flex-col items-center gap-5 transition-opacity duration-300 motion-reduce:transition-none', shown ? 'opacity-100' : 'opacity-0')}>
         {!inline && <Pictogram muted className="size-12 opacity-30" />}
-        <span className="flex items-center gap-2 text-sm"><Loader2 className="size-4 animate-spin motion-reduce:hidden" />Loading</span>
+        <span className="flex items-center gap-2 text-sm">{waiting ? <><WifiOff className="size-4" />Waiting for the connection</> : <><Loader2 className="size-4 animate-spin motion-reduce:hidden" />Loading</>}</span>
       </div>
     </div>
   )

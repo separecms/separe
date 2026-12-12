@@ -23,7 +23,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { SharePreviewDialog } from '@/components/preview-links/PreviewLinks' // TES-561
-import { EmptyState, ErrorState, Page, PageHeader, copy } from '@/components/app/common'
+import { ActionError, copy, EmptyState, ErrorState, Page, PageHeader } from '@/components/app/common'
 import { Pagination, useTableState } from '@/components/app/data-table'
 import { confirmDialog } from '@/components/app/confirm'
 import { ReleaseFormDialog, ScheduleDialog } from '@/components/releases/ReleaseDialogs'
@@ -247,10 +247,9 @@ function ReleaseDetail({ id }: { id: string }) {
           </p>
         )}
         {r.error && (
-          <div role="alert" className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
-            <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
-            <div className="min-w-0"><p className="font-medium text-destructive">Last publish failed {ago(r.error.at)}: {r.error.message}</p><p className="text-muted-foreground">Nothing was published. Fix the documents below, then publish or schedule again.</p></div>
-          </div>
+          <ActionError title={`Last publish failed ${ago(r.error.at)}`} error={r.error} data-testid="release-publish-error">
+            <p className="text-muted-foreground">Nothing was published. Fix the documents below, then publish or schedule again.</p>
+          </ActionError>
         )}
 
         {open_ && r.documents.length > 0 && (

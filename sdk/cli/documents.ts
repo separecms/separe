@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs'
 import { parseArgs, refuseFlags, str, jsonArg } from './args.ts'
 import type { App } from '../../src/server/context.ts'
-import { CliError, printError } from './tty.ts'
+import { CliError, printError, formatHelp, say, plural } from './tty.ts'
 import { apiTarget, loadSiteConfig, type CliApi } from './remote.ts'
 import { localServer } from './local-backend.ts'
 import { WRITE_SUBCOMMANDS, WRITE_FLAGS, WRITE_TOKEN_HINT, runWrite } from './documents-write.ts'
@@ -57,7 +57,7 @@ export interface DocumentsCliDeps {
   error?: (line: string) => void
 }
 
-export async function documentsCli(argv: string[], print: (line: string) => void = (l) => console.log(l), deps: DocumentsCliDeps = {}): Promise<number> {
+export async function documentsCli(argv: string[], print: (line: string) => void = say, deps: DocumentsCliDeps = {}): Promise<number> {
   let parsed
   try {
     parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
@@ -66,11 +66,11 @@ export async function documentsCli(argv: string[], print: (line: string) => void
       'dry-run': { type: 'boolean' }, json: { type: 'boolean' }, strict: { type: 'boolean' }, replace: { type: 'boolean' }, missing: { type: 'boolean' },
       set: { type: 'string', multiple: true }, unset: { type: 'string', multiple: true }, 'if-revision': { type: 'string' }, force: { type: 'boolean' },
     } })
-  } catch (e) { printError(e, deps.error ? { print: deps.error } : {}); (deps.error ?? console.error)(`\n${HELP}`); return 1 }
+  } catch (e) { printError(e, deps.error ? { print: deps.error } : {}); return 1 }
   const { values: v, positionals } = parsed
   const [sub, ...args] = positionals
-  if (v.help || !sub) { print(HELP); return v.help ? 0 : 1 }
-  if (!DOCUMENTS_SUBCOMMANDS.includes(sub)) { print(`Unknown command: separe documents ${sub}\n\n${HELP}`); return 1 }
+  if (v.help || !sub) { print(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (!DOCUMENTS_SUBCOMMANDS.includes(sub)) { printError(new CliError(`Unknown command: separe documents ${sub}`, { code: 'unknown_command', hint: `separe documents --help shows the subcommands and options` }), deps.error ? { print: deps.error } : {}); return 1 }
   if (sub === 'validate') return validate(v, print, deps.app)
   let api: CliApi | undefined
   const fail = (e: unknown) => { printError(e, { ...(deps.error ? { print: deps.error } : {}), json: !!v.json }); return 1 }
@@ -126,7 +126,7 @@ async function validate(v: Record<string, unknown>, print: (line: string) => voi
         for (const e of r.errors) print(`${ds.name}/${r.id}  ${e.path}  ${e.code}: ${e.message}`)
       }
     }
-    print(errors ? `\n${errors} error(s)` : 'All published documents are valid')
+    print(errors ? `\n${plural(errors, 'error')}` : 'All published documents are valid')
     return errors ? 1 : 0
   } catch (e) {
     printError(e)

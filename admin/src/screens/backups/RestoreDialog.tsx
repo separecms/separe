@@ -21,7 +21,7 @@ import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { CodeBlock } from '@/components/app/common'
+import { ActionError, CodeBlock } from '@/components/app/common'
 import { FormError } from '@/components/project-setup/parts'
 import { adminHref } from '@/screens/instance/nav'
 import { cn } from '@/lib/utils'
@@ -292,7 +292,7 @@ function ProgressStep({ status, after, error, busy, onCancelPending, onFinish }:
   if (phase === 'failed') {
     return (
       <div className="space-y-4">
-        <Alert variant="destructive"><XCircle /><AlertTitle>{job?.error}</AlertTitle>{job?.hint && <AlertDescription>{job.hint}</AlertDescription>}</Alert>
+        <ActionError title="The restore failed" error={{ message: job?.error, hint: job?.hint }} />
         <p className="text-sm text-muted-foreground">Nothing was replaced, and the server left maintenance mode.</p>
         <DialogFooter><Button onClick={onFinish}>Close</Button></DialogFooter>
       </div>
@@ -341,7 +341,7 @@ export function ResultView({ r, onFinish }: { r: RestoreResult; onFinish?: () =>
         <Alert><CheckCircle2 className="text-emerald-600" /><AlertTitle>The server runs on the backup of {fullDate(r.archiveCreatedAt)}</AlertTitle>
           <AlertDescription>Restored in {Math.max(1, Math.round(r.durationMs / 1000))} s{r.migrated ? `; the databases were migrated from Separe ${r.archiveVersion} to ${r.serverVersion}` : ''}. The state before it is in the safety backup, kept until you confirm on the Backups page.</AlertDescription></Alert>
       ) : (
-        <Alert variant="destructive"><XCircle /><AlertTitle>{r.error}</AlertTitle>{r.hint && <AlertDescription>{r.hint}</AlertDescription>}</Alert>
+        <ActionError title="The restore failed" error={{ message: r.error, hint: r.hint }} />
       )}
       {r.warnings.map((w) => <Alert key={w}><AlertTriangle /><AlertDescription>{w}</AlertDescription></Alert>)}
       {onFinish && <DialogFooter><Button onClick={onFinish}>Done</Button></DialogFooter>}

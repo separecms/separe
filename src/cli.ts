@@ -10,7 +10,7 @@ import { loadConfig } from './config.ts'
 import type { start } from './main.ts'
 import { cliHelp, unknownCommand, CLI_COMMANDS } from '../sdk/cli/commands.ts'
 import { str } from '../sdk/cli/args.ts'
-import { banner, styleHelp, quietCliWarnings, printError, CliError, takeGlobalFlags } from '../sdk/cli/tty.ts'
+import { banner, styleHelp, formatHelp, quietCliWarnings, printError, CliError, takeGlobalFlags, notice, say, withProgress, errWidth, cutTo, plural } from '../sdk/cli/tty.ts'
 import { VERSION } from './version.ts'
 import { printAsInvoked, invokedName } from './cli/invoked.ts'
 import { adoptSecretKeyFile } from './setup/secret-key.ts'
@@ -23,15 +23,15 @@ quietCliWarnings() // AA: no node:sqlite ExperimentalWarning, no MODULE_TYPELESS
 const { values } = parseArgs({
   args: rest, allowPositionals: true, strict: false,
   options: {
-    'media-cache': { type: 'string' }, 'fetch-media': { type: 'boolean' }, organization: { type: 'string' }, refresh: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+    'media-cache': { type: 'string' }, 'fetch-media': { type: 'boolean' }, organization: { type: 'string' }, refresh: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
   },
 })
 // TES-467: serve and seed are parsed here, so their flags are checked here too: an unknown flag is an error.
 const OWN_FLAGS: Record<string, Record<string, { type: 'string' | 'boolean'; short?: string }>> = {
   serve: { help: { type: 'boolean', short: 'h' } },
-  seed: { 'media-cache': { type: 'string' }, 'fetch-media': { type: 'boolean' }, organization: { type: 'string' }, refresh: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+  seed: { 'media-cache': { type: 'string' }, 'fetch-media': { type: 'boolean' }, organization: { type: 'string' }, refresh: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } }, // TES-811: --json
 }
-if (OWN_FLAGS[cmd]) { try { parseFlags({ args: rest, allowPositionals: false, options: OWN_FLAGS[cmd] }) } catch (e) { printError(e); process.exit(1) } }
+if (OWN_FLAGS[cmd]) { try { parseFlags({ args: rest, allowPositionals: false, options: OWN_FLAGS[cmd] }) } catch (e) { printError(e, { json: rest.includes('--json') }); process.exit(1) } }
 
 // serve and seed are dispatched here, so their --help is too: it must never start a server or seed a project.
 const HELP: Record<string, string> = {
@@ -43,7 +43,10 @@ const HELP: Record<string, string> = {
 
   First time: separe init sets the instance up, separe seed adds the demo project, separe doctor checks the setup.
   Reference: docs/reference/configuration.md`,
-  seed: `separe seed [--fetch-media] [--media-cache <dir|off>] [--organization <name> [--refresh [--dry-run]]]     create the Demo site: schema, content, images and settings for every feature
+  seed: `Demo site
+
+  separe seed [--fetch-media] [--media-cache <dir|off>] [--organization <name> [--refresh [--dry-run]]] [--json]
+      create the Demo site: schema, content, images and settings for every feature
 
   --organization <name>   the demo next to real projects: the Demo site in a new organization of this name, owned by
                           the instance's admin. Nothing outside that organization changes, the demo people get a
@@ -54,10 +57,12 @@ const HELP: Record<string, string> = {
                           back); documents made by hand, form submissions, settings and the files the Demo site has
                           stay. Accounts, members and roles are never changed. A safety snapshot is taken first.
   --dry-run               with --refresh: show what would change, change nothing
+  --json                  print the result as JSON: the project, the logins, the tokens and the image sizes (with
+                          --refresh: what changed); errors as { "error": { "code", "message", "hint" } }
 
   --fetch-media           download the demo's real photos and videos from Pexels into the cache first (about 77 MB,
                           once; later runs keep what is there), then seed with them
-  --media-cache <dir|off> the demo media cache: real photos and videos from Pexels instead of the drawn pictures
+  --media-cache <dir>     the demo media cache: real photos and videos from Pexels instead of the drawn pictures
                           (default ~/.cache/separe/demo-media when it is there). off: the drawn pictures only.
                           Without --fetch-media the seed never downloads anything.
 
@@ -71,7 +76,7 @@ const HELP: Record<string, string> = {
 // signed URLs). Servers create it in start(); init and doctor read it themselves.
 if (!['serve', 'init', 'doctor', 'upgrade', 'help'].includes(cmd) && !(HELP[cmd] && values.help)) { try { adoptSecretKeyFile(loadConfig()) } catch { /* the command reports configuration errors */ } }
 
-if (HELP[cmd] && values.help) { console.log(styleHelp(HELP[cmd])); process.exit(0) }
+if (HELP[cmd] && values.help) { console.log(formatHelp(HELP[cmd])); process.exit(0) }
 
 if (cmd === 'serve') { const b = banner(VERSION, 'Starting the server', { compact: true }); if (b) console.log(`\n${b}\n`) }
 if (cmd === 'serve' && loadedEnv) console.log(`  Config: ${loadedEnv.file} (${loadedEnv.keys.length} variable${loadedEnv.keys.length === 1 ? '' : 's'})`) // WS-O
@@ -83,6 +88,11 @@ if (cmd === '--version' || cmd === '-v' || cmd === 'version') { console.log(VERS
 // src/cli/local-server.ts registers them for the commands that work without --url (AA, sdk/cli/local-backend.ts).
 const asksForHelp = rest.includes('--help') || rest.includes('-h')
 if (cmd !== 'help' && !asksForHelp && CLI_COMMANDS.some((c) => c.name === cmd)) await import('./cli/local-server.ts')
+// TES-811: a one-shot command is not the server log: an email it sends (the security notice of a new token, with the
+// log transport of a local server) is one muted line on stderr, not the whole message before the command's answer.
+if (cmd !== 'serve' && cmd !== 'help' && !asksForHelp && CLI_COMMANDS.some((c) => c.name === cmd)) {
+  ;(await import('./email/mailer.ts')).setEmailLogLine((m) => notice(cutTo(`  Email to ${m.to.join(', ')}: ${m.subject}`, errWidth())))
+}
 
 try {
 switch (cmd) {
@@ -103,6 +113,7 @@ switch (cmd) {
     const { seed } = await import('./cli/seed.ts')
     const { App } = await import('./server/context.ts')
     // TES-724: --refresh needs --organization; --dry-run needs --refresh (a plain seed has nothing to preview).
+    const json = !!values.json // TES-811
     if (values.refresh && values.organization === undefined) fail('--refresh needs --organization', 'separe-server seed --organization "<the demo organization>" --refresh')
     if (values['dry-run'] && !values.refresh) fail('--dry-run goes with --refresh', 'separe-server seed --organization "<the demo organization>" --refresh --dry-run')
     const app = new App(loadConfig())
@@ -118,11 +129,12 @@ switch (cmd) {
     const organization = str(values.organization)
     if (values.refresh && organization !== undefined) {
       const { refreshDemo, printRefresh } = await import('./cli/seed-refresh.ts')
-      printRefresh(await refreshDemo(app, { organization, dryRun: !!values['dry-run'], mediaCache: cacheDir }))
+      const refreshed = await withProgress('Refreshing the Demo site', () => refreshDemo(app, { organization, dryRun: !!values['dry-run'], mediaCache: cacheDir }), values['dry-run'] ? 'Compared the Demo site with the seed' : 'Refreshed the Demo site')
+      if (json) console.log(JSON.stringify(refreshed, null, 2)); else printRefresh(refreshed)
       break
     }
-    const seeded = await seed(app, { mediaCache: cacheDir, ...(organization !== undefined ? { organization, quiet: true } : {}) })
-    if (organization !== undefined) console.log(`\nSeeded project "${seeded.project.name}" (${seeded.project.id}) in the new organization "${organization.trim()}".\n  The demo people cannot sign in. Create tokens for it in the Studio (Settings › API › Tokens).\n`)
+    const seeded = await withProgress('Seeding the Demo site', () => seed(app, { mediaCache: cacheDir, ...(organization !== undefined || json ? { quiet: true } : {}), ...(organization !== undefined ? { organization } : {}) }), 'Seeded the Demo site')
+    if (organization !== undefined && !json) say(`\nSeeded project "${seeded.project.name}" (${seeded.project.id}) in the new organization "${organization.trim()}".\n  The demo people cannot sign in. Create tokens for it in the Studio (Settings › API › Tokens).\n`)
     // TES-707: the demo's images leave the seed warm. The seed makes the WebP sizes and the plain URLs' renditions with
     // every core (an AVIF request is answered with the WebP of its size until its AVIF exists, so no visitor waits for a
     // transform), and leaves the AVIF sizes to the server, which makes them in the background after it starts.
@@ -133,14 +145,19 @@ switch (cmd) {
     setTransformLimits({ concurrency: cores + 1, burst: cores + 1, threads: 1 }) // background work takes every core but one slot
     const t0 = Date.now()
     let made = 0, handedOver = 0
-    for (const ds of app.admin.datasets(seeded.project.id)) {
-      const ctx = systemCtx(app, seeded.project, ds)
-      const items = imageWarm(app).publishedImages(ctx)
-      made += (await imageWarm(app).warm(ctx, items, { wait: true, formats: ['webp'] })).made ?? 0
-      handedOver += imageWarm(app).handOver(ctx, items)
-    }
-    console.log(`  Images:        ${made} WebP sizes made in ${((Date.now() - t0) / 1000).toFixed(1)} s; the server makes the AVIF sizes of ${handedOver} images after it starts\n`)
-    if (earlier.length && organization === undefined) console.log(`\n  Note: this data directory already had a Demo site (${earlier.map((p) => p.id).join(', ')}); this run added another one.\n  To start over with one demo, stop the server, delete ${app.config.dataDir} and seed again.`)
+    await withProgress('Making the image sizes', async () => {
+      for (const ds of app.admin.datasets(seeded.project.id)) {
+        const ctx = systemCtx(app, seeded.project, ds)
+        const items = imageWarm(app).publishedImages(ctx)
+        made += (await imageWarm(app).warm(ctx, items, { wait: true, formats: ['webp'] })).made ?? 0
+        handedOver += imageWarm(app).handOver(ctx, items)
+      }
+    }, () => `Made ${plural(made, 'WebP image size')}`)
+    const seconds = Math.round((Date.now() - t0) / 100) / 10
+    const again = earlier.length && organization === undefined ? earlier.map((p) => p.id) : []
+    if (json) { console.log(JSON.stringify(seedJson(seeded, { organization, made, handedOver, seconds, earlier: again, database: app.database, publicUrl: app.config.publicUrl }), null, 2)); break }
+    say(`  Images:        ${made} WebP sizes made in ${seconds.toFixed(1)} s; the server makes the AVIF sizes of ${handedOver} images after it starts\n`)
+    if (again.length) say(`\n  Note: this data directory already had a Demo site (${again.join(', ')}); this run added another one.\n  To start over with one demo, stop the server, delete ${app.config.dataDir} and seed again.`)
     break
   }
   case 'users': process.exit(await (await import('./cli/users.ts')).usersCli(rest)) // 0.17: was create-user
@@ -181,8 +198,9 @@ switch (cmd) {
   case 'backup': process.exit(await (await import('./cli/dataops.ts')).dataopsCli('backup', rest))
   case 'migration': process.exit(await (await import('./cli/dataops.ts')).dataopsCli('migration', rest))
   case 'help': {
-    // `separe` with no arguments (and `separe help`): the banner on a terminal, the plain list when piped.
-    const b = banner(VERSION)
+    // `separe` with no arguments (and `separe help`): the banner on a terminal, the plain list when piped. TES-811:
+    // never on --help, in both CLIs.
+    const b = first === '--help' || first === '-h' ? null : banner(VERSION)
     console.log(b ? `\n${b}\n\n${styleHelp(cliHelp().replace(/^Separe CMS\n\n/, ''))}` : styleHelp(cliHelp()))
     // TES-747: `npx separe` in a server directory runs this CLI too; say that both names are one CLI, and which name
     // the docs give the server commands, so `separe init` here and `separe-server init` there do not look like two tools.
@@ -233,7 +251,7 @@ function portInUse(): never {
 }
 
 function fail(msg: string, hint?: string): never {
-  printError(new CliError(msg, { hint }))
+  printError(new CliError(msg, { hint }), { json: !!values.json })
   process.exit(1)
 }
 
@@ -246,4 +264,23 @@ function failWith(e: unknown): never {
   if (err && typeof err === 'object' && typeof err.code === 'string' && err.message) printError(e)
   else console.error(e)
   process.exit(1)
+}
+
+/**
+ * TES-811: `separe seed --json`. The shape (stable; fields are only added): the project, the database, the instance
+ * admin's login when this run created it, the organizations, the tokens (not with --organization, which prints none),
+ * the image sizes and the earlier Demo sites of this data directory.
+ */
+function seedJson(seeded: Awaited<ReturnType<typeof import('./cli/seed.ts').seed>>, o: { organization?: string; made: number; handedOver: number; seconds: number; earlier: string[]; database: string; publicUrl: string }) {
+  return {
+    project: { id: seeded.project.id, name: seeded.project.name },
+    database: o.database,
+    organization: o.organization !== undefined ? { name: o.organization.trim() } : null,
+    admin: seeded.admin,
+    organizations: seeded.organizations,
+    tokens: o.organization !== undefined ? null : { agent: seeded.agentToken, read: seeded.readToken, browser: seeded.browserToken, forms: seeded.formsToken, export: seeded.exportToken },
+    urls: { studio: `${o.publicUrl}/admin/`, api: `${o.publicUrl}/p/${seeded.project.id}/v1` },
+    images: { webp: o.made, avifPending: o.handedOver, seconds: o.seconds },
+    earlier: o.earlier,
+  }
 }

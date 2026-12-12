@@ -20,6 +20,7 @@ import { HomeLogo } from '@/components/app/HomeLogo'
 import { ThemeToggle, useCalm } from '@/components/app/theme'
 import { UserMenu } from '@/components/app/UserMenu'
 import { SkipLink } from '@/components/app/SkipLink'
+import { ConnectionBar } from '@/components/app/StateScreen'
 import { OrgSwitcher } from '@/components/app/OrgSwitcher'
 import { ProjectsMenu } from '@/components/app/ProjectsMenu'
 import { HelpButton, SERVER_ADMIN_LABEL, ServerAdminButton, ServerSheetGroup, SheetGroup, SheetLink, isServerAdminPath } from '@/components/app/ServerNav'
@@ -95,6 +96,7 @@ export function InstanceShell({ children, bare, wide, orgId, sidebar, sheetNav }
           <UserMenu />
         </div>
       </header>
+      <ConnectionBar className="sticky top-12 z-20" />{/* TES-809: offline or the server away; under the sticky top bar */}
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="left" className="flex w-72 flex-col gap-0 overflow-y-auto p-0">
           <SheetHeader className="border-b"><SheetTitle className="flex items-center gap-2"><BrandMark />Navigation</SheetTitle></SheetHeader>

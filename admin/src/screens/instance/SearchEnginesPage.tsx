@@ -6,14 +6,13 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { EyeOff, FileText, Image, Loader2, Lock } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, describeError } from '@/lib/api'
+import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { ErrorState } from '@/components/app/common'
+import { ActionError, ErrorState } from '@/components/app/common'
 import { PageHeader, SectionCard } from '@/components/app/layout'
 
 interface PathKind { prefixes: string[]; header: string | null; crawlable: boolean }
@@ -89,7 +88,7 @@ export function SearchEnginesPanel() {
             <SectionCard title="robots.txt" description="What this server answers at /robots.txt, on every host.">
               <pre className="overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs" data-testid="search-engines-robots">{v.robotsTxt}</pre>
             </SectionCard>
-            {error ? <Alert variant="destructive"><AlertTitle>{describeError(error).title}</AlertTitle>{describeError(error).description && <AlertDescription>{describeError(error).description}</AlertDescription>}</Alert> : null}
+            {error ? <ActionError error={error} /> : null}
           </form>
         )}
     </>

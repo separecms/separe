@@ -3,6 +3,7 @@
 // `separe <command>`. Started as `separe-server`, the output says `separe-server <command>`, so a copied line runs.
 import { basename } from 'node:path'
 import { CLI_COMMANDS } from '../../sdk/cli/commands.ts'
+import { setNameFilter } from '../../sdk/cli/tty.ts'
 
 export type CliName = 'separe' | 'separe-server'
 
@@ -37,6 +38,8 @@ export function printAsInvoked(cmd: string, args: string[], name: CliName = invo
   const fix = (x: unknown) => (typeof x === 'string' ? asInvoked(x, name) : x)
   const text = cmd === 'help' || args.includes('--help') || args.includes('-h') || (!DATA_COMMANDS.has(cmd) && !args.includes('--json'))
   const fixOut = (x: unknown) => (text || (typeof x === 'string' && x.startsWith('Unknown command: separe ')) ? fix(x) : x)
+  // TES-811: the kit renames before it wraps, so the longer name never pushes a line past the edge.
+  setNameFilter({ err: (s) => asInvoked(s, name), ...(text ? { out: (s: string) => asInvoked(s, name) } : {}) })
   // console.log and console.error write through these, so one wrapper per stream covers every way of printing.
   const err = process.stderr.write.bind(process.stderr) as (...a: unknown[]) => boolean
   process.stderr.write = ((first: unknown, ...rest: unknown[]) => err(fix(first), ...rest)) as typeof process.stderr.write

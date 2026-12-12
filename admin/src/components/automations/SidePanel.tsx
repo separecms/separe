@@ -24,6 +24,7 @@ import { HookKeyDialog, type OnceSecrets } from './HookKeyDialog'
 import { automationsApi } from '@/lib/automations'
 import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
+import { ActionError } from '@/components/app/common'
 
 export function SidePanel({ onClose }: { onClose?: () => void }) {
   const b = useBuilder()
@@ -222,7 +223,7 @@ function StepPanel({ step, onClose }: { step: Step; onClose?: () => void }) {
             {testStep.map((s, i) => (
               <div key={i} className="space-y-2">
                 {testStep.length > 1 && <p className="text-xs font-medium text-muted-foreground">Item {(s.iteration ?? i) + 1}</p>}
-                {s.error && <p className="rounded-md border border-destructive/30 bg-destructive/5 p-2 text-sm text-destructive">{s.error.message}</p>}
+                {s.error && <ActionError error={s.error} />}
                 {s.dryRun && s.dryRun !== 'ran' && <p className="text-xs text-muted-foreground">{s.dryRun === 'skipped' ? 'External call skipped; the output is a mock.' : 'Content write simulated; nothing changed.'}</p>}
                 <div className="text-xs font-medium text-muted-foreground">Input</div><div className="rounded-md border bg-muted/30 py-1.5"><JsonTree value={s.input ?? null} openDepth={1} /></div>
                 <div className="text-xs font-medium text-muted-foreground">Output</div><div className="rounded-md border bg-muted/30 py-1.5"><JsonTree value={s.output ?? null} openDepth={1} /></div>

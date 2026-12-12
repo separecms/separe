@@ -20,7 +20,7 @@ import { spawnSync } from 'node:child_process'
 import { createInterface } from 'node:readline/promises'
 import { loadConfig, type Config } from '../config.ts'
 import { VERSION } from '../version.ts'
-import { CliError, printError, flagMessage } from '../../sdk/cli/tty.ts'
+import { CliError, printError, formatHelp } from '../../sdk/cli/tty.ts'
 import { str } from '../../sdk/cli/args.ts'
 import { compareVersions, changeKind, normalizeVersion } from '../lib/semver.ts'
 import { entryTitle, notesSpan, parseChangelog, summarizeNotes } from '../updates/notes.ts'
@@ -560,8 +560,8 @@ export async function upgradeCli(argv: string[]): Promise<number> {
       to: { type: 'string' }, 'dry-run': { type: 'boolean' }, yes: { type: 'boolean', short: 'y' }, rollback: { type: 'boolean' }, json: { type: 'boolean' },
       restart: { type: 'string' }, dir: { type: 'string' }, 'passphrase-file': { type: 'string' }, help: { type: 'boolean', short: 'h' },
     } }).values
-  } catch (e) { console.error(`${flagMessage((e as Error).message)}\n\n${HELP}`); return 1 }
-  if (v.help) { console.log(HELP); return 0 }
+  } catch (e) { printError(e); return 1 }
+  if (v.help) { console.log(formatHelp(HELP)); return 0 }
   const json = !!v.json, dryRun = !!v['dry-run']
   try {
     const config = loadConfig()

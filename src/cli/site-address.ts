@@ -3,7 +3,7 @@
 //   docker compose exec separe separe-server site-address set cms.example.com --dry-run
 // Agents elsewhere use the MCP tool get_instance_status, and PUT /v1/instance/site-address (MCP call_api).
 import { parseArgs } from '../../sdk/cli/args.ts'
-import { printError, flagMessage } from '../../sdk/cli/tty.ts'
+import { CliError, printError, formatHelp } from '../../sdk/cli/tty.ts'
 import type { ChangeResult, SiteAddressCheck, SiteAddressView } from '../setup/site-address.ts'
 import type { BaseDomainChange, BaseDomainView } from '../setup/project-hosts.ts'
 
@@ -33,11 +33,11 @@ export async function siteAddressCli(argv: string[]): Promise<number> {
       args: argv, allowPositionals: true, strict: true,
       options: { json: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, 'grace-days': { type: 'string' }, 'skip-checks': { type: 'boolean' }, 'skip-certificate': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
     }))
-  } catch (e) { console.error(`${flagMessage((e as Error).message)}\n\n${HELP}`); return 2 }
+  } catch (e) { printError(e); return 2 }
   const sub = pos[0]
-  if (v.help || !sub) { console.log(HELP); return v.help ? 0 : 1 } // TES-467: a bare group (or an unknown subcommand) exits 1
-  if (!['show', 'check', 'set', 'base-domain'].includes(sub)) { console.error(`Unknown command: separe site-address ${sub}\n\n${HELP}`); return 1 }
-  if (sub !== 'show' && !pos[1]) { console.error(`separe site-address ${sub} needs ${sub === 'base-domain' ? 'a domain, such as api.example.com, or off' : 'an address, such as cms.example.com'}\n\n${HELP}`); return 2 }
+  if (v.help || !sub) { console.log(formatHelp(HELP)); return v.help ? 0 : 1 } // TES-467: a bare group (or an unknown subcommand) exits 1
+  if (!['show', 'check', 'set', 'base-domain'].includes(sub)) { printError(new CliError(`Unknown command: separe site-address ${sub}`, { code: 'unknown_command', hint: `separe site-address --help shows the subcommands and options` })); return 1 }
+  if (sub !== 'show' && !pos[1]) { printError(new CliError(`separe site-address ${sub} needs ${sub === 'base-domain' ? 'a domain, such as api.example.com, or off' : 'an address, such as cms.example.com'}`, { code: 'bad_request', hint: `separe site-address --help shows the subcommands and options` })); return 2 }
   const graceDays = v['grace-days'] === undefined ? undefined : Number(v['grace-days'])
   if (graceDays !== undefined && !Number.isInteger(graceDays)) { console.error('--grace-days must be a whole number of days'); return 2 }
 

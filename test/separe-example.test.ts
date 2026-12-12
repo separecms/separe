@@ -22,6 +22,7 @@ import { extractTarGz, safeJoin } from '../sdk/cli/tar.ts'
 import { CLI_COMMANDS, clientCommands, suggestCommands } from '../sdk/cli/commands.ts'
 import { DEMO_WEBHOOK_SECRET, EXAMPLE_TYPES, exampleCommand, hasDemoContentModel, websiteTokens } from '../sdk/cli/demo-website.ts'
 import { seededDemo } from './demo-seed.ts'
+import { flat } from './cli-helpers.ts'
 
 const ROOT = join(import.meta.dirname, '..')
 const SITE = join(ROOT, 'examples/next-site')
@@ -256,8 +257,8 @@ test('end to end over HTTP: the example, the pin, .env.local (600, no token prin
     assert.match(env[k], /^tsk_/, k)
     assert.ok(!text.includes(env[k]), `${k} was printed`)
   }
-  assert.match(text, /✔ Created 3 tokens in project/)
-  assert.match(text, /✔ Wrote \.env\.local \(mode 600/)
+  assert.match(text, /✓ Created 3 tokens in project/)
+  assert.match(text, /✓ Wrote \.env\.local \(mode 600/)
   assert.match(text, /Start it: cd .* && npm install && npm run dev/)
 
   // The read and browser tokens read published content; the forms token creates a submission and reads nothing.
@@ -301,7 +302,7 @@ test('denied: a credential that may not create tokens gets example_needs_admin, 
   out.length = 0
   assert.equal(await remote([dir, ...offline], editor), 1)
   const text = out.join('\n')
-  assert.match(text, /✖ Creating the website's tokens needs a project admin; this credential is not one/)
+  assert.match(flat(text), /✖ Creating the website's tokens needs a project admin; this credential is not one/)
   assert.match(text, /hint: Pass an admin token of the project with --token/)
   assert.ok(!existsSync(dir))
   assert.equal(tokenCount(), before)
@@ -374,7 +375,7 @@ test('errors: not the demo, a folder that is not empty, bad flags, a download th
   assert.equal(await remote([got, '--ref', 'v9.9.9', '--no-install', '--no-start'], admin, { fetch: github }), 0, out.join('\n'))
   assert.deepEqual(readdirSync(got).sort(), ['.env.local', 'package.json', 'plugins', 'tsconfig.json'])
   assert.doesNotMatch(readFileSync(join(got, '.env.local'), 'utf8'), /SECRET=never/)
-  assert.match(out.join('\n'), /✔ Downloaded examples\/next-site of v9\.9\.9 into .* \(3 files\)/)
+  assert.match(out.join('\n'), /✓ Downloaded examples\/next-site of v9\.9\.9 into .* \(3 files\)/)
   assert.equal(DEFAULT_EXAMPLE_DIR, 'separe-demo-website')
 })
 

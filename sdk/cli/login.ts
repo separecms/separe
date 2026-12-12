@@ -13,7 +13,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { hostname } from 'node:os'
 import { spawn } from 'node:child_process'
 import { resolve } from 'node:path'
-import { CliError, printError, writeOut, Prompter, banner } from './tty.ts'
+import { CliError, printError, writeOut, Prompter, banner, reflow, outWidth, formatHelp, success, plural } from './tty.ts'
 import { VERSION } from './version.ts'
 import { envSources } from './env-file.ts'
 import { brandPage } from './brand-page.ts'
@@ -212,14 +212,14 @@ function instanceOf(values: { url?: unknown }, env: Record<string, string | unde
 
 function describeLogin(l: StoredLogin): string {
   const who = l.user ? `${l.user.name ? `${l.user.name} <${l.user.email}>` : l.user.email}` : 'unknown user'
-  const where = l.organization ? `organization ${l.organization.name}` : l.projects?.length ? `${l.projects.length} project(s): ${l.projects.slice(0, 5).map((p) => p.name).join(', ')}${l.projects.length > 5 ? ', …' : ''}` : ''
-  return `${who} on ${l.issuer}${where ? ` (${where})` : ''}; scopes ${l.scope}`
+  const where = l.organization ? `organization ${l.organization.name}` : l.projects?.length ? `${plural(l.projects.length, 'project')}: ${l.projects.slice(0, 5).map((p) => p.name).join(', ')}${l.projects.length > 5 ? ', …' : ''}` : ''
+  return `${who} on ${l.issuer}${where ? `; ${where}` : ''}; scopes ${l.scope}`
 }
 
 /** `separe login | logout | whoami | mcp` (client and server CLI). */
 export async function loginCli(cmd: 'login' | 'logout' | 'whoami' | 'mcp', argv: string[], deps: LoginDeps & { cwd?: string } = {}): Promise<number> {
   const env = deps.env ?? process.env
-  const print = deps.print ?? ((l: string) => writeOut(l + '\n'))
+  const print = deps.print ?? ((l: string) => writeOut(reflow(l, outWidth()) + '\n')) // TES-811: wrapped to the terminal
   let parsed
   try {
     parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
@@ -227,16 +227,16 @@ export async function loginCli(cmd: 'login' | 'logout' | 'whoami' | 'mcp', argv:
       all: { type: 'boolean' }, client: { type: 'string' }, scope: { type: 'string' }, name: { type: 'string' }, force: { type: 'boolean' }, 'dry-run': { type: 'boolean' },
       project: { type: 'string' }, // TES-446: the connection's default project (?project=)
     } })
-  } catch (e) { printError(new CliError((e as Error).message, { hint: USAGE })); return 1 }
+  } catch (e) { printError(e); return 1 }
   const { values, positionals } = parsed
-  if (values.help) { print(USAGE); return 0 }
+  if (values.help) { print(formatHelp(USAGE)); return 0 }
   const json = !!values.json
   const fail = (e: unknown) => { printError(e, json ? { json: true, print } : {}); return 1 }
   try {
     if (cmd === 'login') {
       const url = instanceOf(values, env)
       const head = !json && !deps.print ? banner(VERSION, `Sign in to ${url}`, { compact: true }) : null // a terminal only
-      if (head) print(`${head}\n`)
+      if (head) print(`\n${head}\n`) // TES-811: a blank line before and after the mark
       const l = await login(url, { ...deps, env, print: json ? () => {} : print, browser: !values['no-browser'] })
       const follow: { skills?: unknown; mcp?: ConfigureResult[] } = {}
       let skills = !!values.skills, mcp = !!values.mcp
@@ -252,9 +252,9 @@ export async function loginCli(cmd: 'login' | 'logout' | 'whoami' | 'mcp', argv:
       if (mcp) follow.mcp = configureMcp({ mcpUrl: `${l.issuer}/mcp`, env, cwd: deps.cwd })
       if (json) print(JSON.stringify({ url: l.url, issuer: l.issuer, user: l.user ?? null, organization: l.organization ?? null, projects: l.projects ?? [], scope: l.scope, expiresAt: l.expiresAt, file: credentialsFile(env), ...follow }, null, 2))
       else {
-        print(`\n✔ Logged in: ${describeLogin(l)}`)
+        print(`\n${success(`Signed in as ${describeLogin(l)}`)}`)
         print(`  Stored in ${credentialsFile(env)} (only you can read it). separe schema deploy, typegen and the other commands use it for ${l.url}.`)
-        if (follow.skills) for (const r of follow.skills as { name: string; status: string }[]) print(`  ✔ skill ${r.name}: ${r.status}`)
+        if (follow.skills) for (const r of follow.skills as { name: string; status: string }[]) print(`  ✓ skill ${r.name}: ${r.status}`)
         if (follow.mcp) printConfigure(follow.mcp, print)
       }
       return 0
@@ -273,7 +273,7 @@ export async function loginCli(cmd: 'login' | 'logout' | 'whoami' | 'mcp', argv:
       }
       if (json) print(JSON.stringify({ removed: targets.map((l) => l.url), revoked }, null, 2))
       else if (!targets.length) print('No stored login to remove.')
-      else for (const l of targets) print(`✔ Logged out of ${l.url}${revoked.includes(l.url) ? ' (revoked on the server)' : ' (removed here; the server could not be reached, revoke it under Account › Connections)'}`)
+      else for (const l of targets) print(`✓ Signed out of ${l.url}${revoked.includes(l.url) ? ' (revoked on the server)' : ' (removed here; the server could not be reached, revoke it under Account › Connections)'}`)
       return 0
     }
     if (cmd === 'whoami') {
@@ -286,12 +286,12 @@ export async function loginCli(cmd: 'login' | 'logout' | 'whoami' | 'mcp', argv:
       if (json) { print(JSON.stringify({ url: l.url, ...me }, null, 2)); return 0 }
       const u = me?.user
       print(`${u ? `${u.name ? `${u.name} <${u.email}>` : u.email}` : me?.credential?.label ?? 'unknown'} on ${l.issuer} (Separe ${me?.server?.version ?? '?'})`)
-      print(`  auth: ${me?.auth?.method ?? '?'}${me?.credential?.client ? ` (${me.credential.client})` : ''}${me?.organization ? ` · organization ${me.organization.name}` : ''}`)
+      print(`  auth: ${me?.auth?.method ?? '?'}${me?.credential?.client ? ` · ${me.credential.client}` : ''}${me?.organization ? ` · organization ${me.organization.name}` : ''}`)
       for (const p of (me?.projects ?? []) as { id: string; name: string; role: string | null; permissions: string[] }[]) print(`  ${p.name} (${p.id}): ${p.role ?? 'no role'} · ${p.permissions.join(', ')}`)
       return 0
     }
     // mcp configure
-    if (positionals[0] !== 'configure') { print(USAGE); return 1 } // TES-467: a bare group (or an unknown subcommand) exits 1
+    if (positionals[0] !== 'configure') { print(formatHelp(USAGE)); return 1 } // TES-467: a bare group (or an unknown subcommand) exits 1
     const scope = values.scope ?? 'user'
     if (scope !== 'user' && scope !== 'project') throw new CliError(`--scope must be user or project (got "${scope}")`, { code: 'bad_request' })
     const url = instanceOf(values, env)
@@ -315,7 +315,7 @@ export async function loginCli(cmd: 'login' | 'logout' | 'whoami' | 'mcp', argv:
 
 function printConfigure(results: ConfigureResult[], print: (l: string) => void, dryRun = false) {
   if (!results.length) { print('No coding agent found (Claude Code, Cursor, VS Code, Codex CLI, Gemini CLI, OpenCode, Windsurf). Name one with --client.'); return }
-  const mark = { added: '✔', updated: '✔', unchanged: '·', planned: '→', conflict: '✖', skipped: '!' } as const
+  const mark = { added: '✓', updated: '✓', unchanged: '·', planned: '→', conflict: '✖', skipped: '!' } as const
   for (const r of results) print(`${mark[r.status]} ${r.label.padEnd(12)} ${r.status.padEnd(9)} ${r.target}${r.detail ? `\n    ${r.detail}` : ''}`)
   if (dryRun) print('\nDry run: nothing was written.')
   else if (results.some((r) => r.status === 'added' || r.status === 'updated')) print('\nEach agent asks you to sign in to Separe (OAuth) the first time it uses the server.')

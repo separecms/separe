@@ -6,7 +6,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, describeError } from '@/lib/api'
+import { api } from '@/lib/api'
 import { durationWords } from '@/lib/session'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,8 +14,7 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { ErrorState } from '@/components/app/common'
+import { ActionError, ErrorState } from '@/components/app/common'
 import { PageHeader, SectionCard } from '@/components/app/layout'
 import { useStepUpRetry } from '@/components/identity/StepUp' // TES-693
 
@@ -148,7 +147,7 @@ export function SessionsPanel() {
                 )}
               </div>
             </SectionCard>
-            {error ? <Alert variant="destructive"><AlertTitle>{describeError(error).title}</AlertTitle>{describeError(error).description && <AlertDescription>{describeError(error).description}</AlertDescription>}</Alert> : null}
+            {error ? <ActionError error={error} /> : null}
             {/* The defaults beside the actions that save or restore them, not under the form on their own. */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <p className="max-w-xl text-sm text-muted-foreground">Defaults: {durationWords(v.defaults.idleMinutes)} idle, {durationWords(v.defaults.rememberDays * 1440)} with Remember me, {durationWords(v.defaults.maxDays * 1440)} at most, and "Don't ask again" for {durationWords(v.defaults.stepUpMinutes)}.</p>

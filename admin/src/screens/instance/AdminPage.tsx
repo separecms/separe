@@ -9,6 +9,7 @@ import { Suspense, type ReactNode } from 'react'
 import { Navigate, useLocation, useParams } from 'react-router'
 import { aiActivityRedirect } from '@/lib/detail-pages'
 import { ModuleOff } from '@/components/app/ModuleOff'
+import { SectionNotFound } from '@/components/app/StateScreen' // TES-809
 import { named } from '@/lib/lazy'
 import { Skeleton } from '@/components/ui/skeleton'
 import { InstanceShell } from '@/screens/identity/Shell'
@@ -109,6 +110,13 @@ export function AdminPage({ tab: fixed }: { tab?: AdminSection | 'organization' 
   const current = nav.items.find((i) => adminItemOwns(i, tab))
   // A module page opened by its URL while the module is off: say so (with Turn on), not a 404 error card.
   const offModule = !current && known?.module && nav.modulesReady ? known.module : null
+  // TES-809: a section that does not exist says so in the Server admin layout, with the way back.
+  if (tab && !known) return (
+    <InstanceShell sidebar={<AdminSidebar />} sheetNav={(close) => <AdminNavList onNavigate={close} />}>
+      <ServerAdminCrumb />
+      <div data-testid="admin-page" data-section="unknown"><SectionNotFound back={{ to: '/instance', label: 'Go to Server admin' }} /></div>
+    </InstanceShell>
+  )
   if (!current && !offModule) {
     if ((known?.module && nav.modulesLoading) || (known?.organizations && nav.orgsLoading)) return null
     return nav.items.length ? <Navigate to={`/instance/${nav.items[0].id}`} replace /> : null

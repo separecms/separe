@@ -21,6 +21,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { ActionError } from '@/components/app/common'
 
 const DURATIONS: { id: Duration; label: string; long: string }[] = [
   { id: '1h', label: '1 hour', long: 'for 1 hour' }, { id: '24h', label: '24 hours', long: 'for 24 hours' }, { id: '7d', label: '7 days', long: 'for 7 days' }, { id: 'permanent', label: 'Permanent', long: 'permanently' },
@@ -108,7 +109,7 @@ export function BlockDialog({ target, open, onOpenChange }: { target: BlockTarge
 
           <section aria-live="polite" aria-label="Preview" className="rounded-lg border bg-muted/30 p-3 text-sm" data-testid="block-preview">
             {preview.isLoading || (!p && !err) ? <div className="space-y-2"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-4 w-1/2" /></div>
-              : err ? <p className="text-destructive"><span className="font-medium">{err.message}</span>{err.hint && <span className="block text-xs text-muted-foreground">{err.hint}</span>}</p>
+              : err ? <ActionError error={err} framed={false} />
               : p && (
                 <div className="space-y-1">
                   <p><span className="font-medium tabular-nums" data-testid="preview-events">{p.preview.securityEvents.toLocaleString('en')}</span> security event{p.preview.securityEvents === 1 ? '' : 's'}

@@ -27,7 +27,7 @@ import {
 } from '@separecms/type-editor'
 import { useProject } from '@/lib/project'
 import { qk } from '@/lib/queries'
-import { ApiError, describeError } from '@/lib/api'
+import { ApiError } from '@/lib/api'
 import type { SchemaSaveResult } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -38,7 +38,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { CodeBlock } from '@/components/app/common'
+import { ActionError, CodeBlock } from '@/components/app/common'
 import { structureIcon } from '@/components/structure/icons'
 import { structureKeys, type StructureItem } from '@/components/structure/api'
 import { cn } from '@/lib/utils'
@@ -52,7 +52,7 @@ import { Palette } from '../builder/Palette'
 import { toastError } from '@/lib/toast'
 
 const STEPS = ['Name', 'Kind', 'Options', 'Fields', 'Review'] as const
-type Check = { status: 'idle' } | { status: 'checking' } | { status: 'ok'; result: SchemaSaveResult } | { status: 'invalid'; issues: DraftProblem[] } | { status: 'error'; message: string }
+type Check = { status: 'idle' } | { status: 'checking' } | { status: 'ok'; result: SchemaSaveResult } | { status: 'invalid'; issues: DraftProblem[] } | { status: 'error'; error: unknown }
 
 /** Server issue paths name the type in the whole schema (`types[7].fields[0].type`); keep the part inside the type. */
 const localPath = (path: string) => path.replace(/^types\[\d+\]\.?/, '') || 'type'
@@ -155,7 +155,7 @@ export function NewTypeWizard({ open, onOpenChange }: { open: boolean; onOpenCha
         return { status: 'ok', result }
       } catch (e) {
         if (e instanceof ApiError && e.code === 'invalid_schema' && Array.isArray(e.details)) return { status: 'invalid', issues: (e.details as DraftProblem[]).map((x) => ({ path: localPath(x.path), message: x.message, ...(x.hint ? { hint: x.hint } : {}) })) }
-        return { status: 'error', message: describeError(e).title }
+        return { status: 'error', error: e }
       }
     },
   })
@@ -328,7 +328,7 @@ function Problems({ list, title }: { list: DraftProblem[]; title?: string }) {
 function ServerCheck({ state, live, canWrite }: { state: Check; live: boolean; canWrite: boolean }) {
   if (!canWrite) return <p className="text-xs text-muted-foreground">The server checks the type when it is deployed (you need the schema:write permission to check it here).</p>
   if (state.status === 'checking' || state.status === 'idle') return <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />The server is checking the type…</p>
-  if (state.status === 'error') return <Alert variant="destructive"><CircleAlert /><AlertTitle>Could not check the type</AlertTitle><AlertDescription>{state.message}</AlertDescription></Alert>
+  if (state.status === 'error') return <ActionError title="Could not check the type" error={state.error} />
   if (state.status === 'invalid') return <Problems list={state.issues} title="The server refuses this type" />
   const w = state.result.warnings ?? []
   return (

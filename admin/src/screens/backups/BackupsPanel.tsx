@@ -22,7 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { CodeBlock, EmptyState, ErrorState, PageHeader } from '@/components/app/common'
+import { ActionError, CodeBlock, EmptyState, ErrorState, PageHeader } from '@/components/app/common'
 import { DataTable, type Column } from '@/components/app/data-table'
 import { confirmDialog } from '@/components/app/confirm'
 import { Section } from '@/screens/identity/Shell'
@@ -311,9 +311,11 @@ function RestoreStatusCard({ archives, onRestore }: { archives?: ArchiveRow[]; o
   const safety = archives?.find((a) => a.id === last.safetyBackupId)
   if (last.status === 'failed') {
     return (
-      <Alert variant="destructive" data-testid="restore-last" data-status="failed"><XCircle /><AlertTitle>The restore of {last.archiveFile} failed {ago(last.appliedAt)}</AlertTitle>
-        <AlertDescription className="space-y-2"><p>{last.error}{last.hint ? ` ${last.hint}` : ''}</p>
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => void act(backupsApi.confirmRestore, 'Dismissed')}>Dismiss</Button></AlertDescription></Alert>
+      <div data-testid="restore-last" data-status="failed">
+        <ActionError title={`The restore of ${last.archiveFile} failed ${ago(last.appliedAt)}`} error={{ message: last.error, hint: last.hint }}>
+          <Button variant="outline" size="sm" className="mt-1.5" disabled={busy} onClick={() => void act(backupsApi.confirmRestore, 'Dismissed')}>Dismiss</Button>
+        </ActionError>
+      </div>
     )
   }
   return (

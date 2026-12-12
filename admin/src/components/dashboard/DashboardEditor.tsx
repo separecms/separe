@@ -12,7 +12,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { AlertCircle, ArrowDown, ArrowUp, GripVertical, Loader2, MoreHorizontal, Plus, RotateCcw, Search, Settings2, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, GripVertical, Loader2, MoreHorizontal, Plus, RotateCcw, Search, Settings2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ApiError } from '@/lib/api'
@@ -33,7 +33,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { ErrorState } from '@/components/app/common'
+import { ActionError, ErrorState } from '@/components/app/common'
 import { GRID_CLASS, widthClass } from './Sections'
 import { WidgetSettingsForm, missingSettings, type JsonSchema } from './WidgetSettingsForm'
 
@@ -79,7 +79,7 @@ function Editor({ initial, custom, catalog, onDone }: { initial: DashboardDefini
   const [adding, setAdding] = useState<string | null>(null) // the section a widget is added to
   const [editing, setEditing] = useState<{ section: string; key: string; fresh?: boolean } | null>(null)
   const [confirm, setConfirm] = useState<'cancel' | 'reset' | null>(null)
-  const [problem, setProblem] = useState<{ key: string | null; message: string } | null>(null)
+  const [problem, setProblem] = useState<{ key: string | null; error: ApiError } | null>(null)
   const byId = useMemo(() => new Map(catalog.map((w) => [w.id, w])), [catalog])
   const viewsQ = useQuery({
     queryKey: ['docs', p.pid, p.ds, 'dashboard-views'],
@@ -131,7 +131,7 @@ function Editor({ initial, custom, catalog, onDone }: { initial: DashboardDefini
       if (e instanceof ApiError && e.status === 400) {
         const m = /^sections\[(\d+)\](?:\.widgets\[(\d+)\])?/.exec(String(e.details?.path ?? ''))
         const key = m ? (m[2] !== undefined ? sections[Number(m[1])]?.widgets[Number(m[2])]?.key : sections[Number(m[1])]?.key) ?? null : null
-        setProblem({ key, message: e.message })
+        setProblem({ key, error: e })
         if (key) document.querySelector(`[data-edit-key="${key}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
       } else toastError(e)
     } finally { setSaving(false) }
@@ -165,9 +165,7 @@ function Editor({ initial, custom, catalog, onDone }: { initial: DashboardDefini
       </div>
 
       {problem && (
-        <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm" data-testid="dashboard-editor-problem">
-          <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden /><span className="min-w-0 [overflow-wrap:anywhere]">{problem.message}</span>
-        </div>
+        <ActionError error={problem.error} data-testid="dashboard-editor-problem" />
       )}
 
       {sections.map((s, si) => (

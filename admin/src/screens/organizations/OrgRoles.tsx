@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Building2, Loader2, MoreHorizontal, Pencil, Plus, ShieldPlus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { ApiError, describeError } from '@/lib/api'
+import { ApiError } from '@/lib/api'
 import { orgApi, orgKeys } from '@/lib/organizations'
 import { PERMISSION_INFO, type OrgRoleDef } from '@/lib/identity'
 import { ANY_TYPE, type TypeScope } from '@/lib/types'
@@ -155,7 +155,6 @@ function DeleteRoleDialog({ oid, role, roles, onClose, onDeleted }: { oid: strin
       else toastError(e)
     } finally { setBusy(false) }
   }
-  const err = detail.error ? describeError(detail.error) : null
   return (
     <AlertDialog open={!!role} onOpenChange={(o) => { if (!o && !busy) onClose() }}>
       <AlertDialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg" data-testid="org-role-delete">
@@ -163,7 +162,7 @@ function DeleteRoleDialog({ oid, role, roles, onClose, onDeleted }: { oid: strin
           <AlertDialogTitle>Delete the role “{role?.name}”?</AlertDialogTitle>
           <AlertDialogDescription asChild><div>{needsReplacement ? 'It is assigned. Pick the role its members and pending invitations get instead; they move first, then the role is deleted.' : 'No member and no pending invitation uses it. It disappears from every project.'}</div></AlertDialogDescription>
         </AlertDialogHeader>
-        {err ? <Alert variant="destructive"><AlertTitle>{err.title}</AlertTitle>{err.description && <AlertDescription>{err.description}</AlertDescription>}</Alert>
+        {detail.error ? <ErrorState size="compact" error={detail.error} onRetry={() => detail.refetch()} />
           : detail.isLoading && !conflict ? <div className="space-y-2" aria-busy="true"><Skeleton className="h-9 rounded-lg" /><Skeleton className="h-9 rounded-lg" /></div>
           : needsReplacement && inUse && (
             <div className="min-w-0 space-y-4">

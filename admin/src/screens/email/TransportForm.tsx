@@ -3,7 +3,7 @@
 // saves nothing) with its outcome, and Reset. The tests of the transport in use are in the Transport card (TransportTest.tsx). Each screen brings its API call, its texts and the
 // frame around the form; a project's Settings › Email has its own settings model (EmailSettings.tsx).
 import { useMemo, useState, type ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, CircleX, Loader2, RotateCcw, Save } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Loader2, RotateCcw, Save } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { KIND_INFO, type CheckStep, type InstanceEmailSettings, type InstanceKind, type SecretState, type VerifyResult } from '@/lib/email'
 import { clone } from '@/lib/schema'
@@ -11,13 +11,13 @@ import { noAutofill } from '@/lib/autofill'
 import { toastError } from '@/lib/toast'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SettingRow } from '@/screens/settings/shared'
 import { Field, SecretInput } from './fields'
 import { CheckSteps, Transcript, checkTitle, verdictOf } from './CheckSteps' // TES-692
+import { ActionError } from '@/components/app/common'
 export { Transcript } from './CheckSteps'
 
 /** Where to find each provider's credential (the hint under the field). */
@@ -214,30 +214,14 @@ export function TransportForm<V extends TransportView>({ view, readOnly = false,
 export function TransportError({ error: e, prefix, title }: { error: unknown; prefix: string; title?: string }) {
   const d = e instanceof ApiError ? e.details as { stage?: string; response?: string; transcript?: string[]; steps?: CheckStep[] } | undefined : undefined
   const steps = Array.isArray(d?.steps) ? d.steps : []
-  if (steps.length) return (
-    <Alert variant="destructive" data-testid={`${prefix}-email-result`} data-result="error">
-      <CircleX />
-      <AlertTitle>{title ?? checkTitle(steps)}</AlertTitle>
-      <AlertDescription>
-        <CheckSteps steps={steps} prefix={prefix} />
-        {d?.response && <p className="mt-1 font-mono text-xs break-all text-muted-foreground">Server: {d.response}</p>}
-        {e instanceof ApiError && <p className="mt-1 font-mono text-[11px] text-muted-foreground">{e.code}</p>}
-        <Transcript lines={d?.transcript ?? []} prefix={prefix} />
-      </AlertDescription>
-    </Alert>
-  )
+  // TES-809: the shared compact ActionError (the message, the code muted, the hint, Details with Copy) around the steps.
   return (
-    <Alert variant="destructive" data-testid={`${prefix}-email-result`} data-result="error">
-      <CircleX />
-      <AlertTitle className="flex flex-wrap items-center gap-2">{title ?? (e as Error).message}{d?.stage && <Badge variant="outline" className="h-5 border-destructive/40 text-[10px] uppercase">{d.stage}</Badge>}</AlertTitle>
-      <AlertDescription>
-        {title && <p className="text-foreground">{(e as Error).message}</p>}
-        {e instanceof ApiError && e.hint && <p className="text-foreground">{e.hint}</p>}
-        {d?.response && <p className="mt-1 font-mono text-xs break-all text-muted-foreground">Server: {d.response}</p>}
-        {e instanceof ApiError && <p className="mt-1 font-mono text-[11px] text-muted-foreground">{e.code}</p>}
-        <Transcript lines={d?.transcript ?? []} prefix={prefix} />
-      </AlertDescription>
-    </Alert>
+    <ActionError data-testid={`${prefix}-email-result`} data-result="error" title={title ?? (steps.length ? checkTitle(steps) : undefined)} error={e}>
+      {steps.length > 0 && <div className="pt-1"><CheckSteps steps={steps} prefix={prefix} /></div>}
+      {d?.stage && !steps.length && <p className="text-xs text-muted-foreground">Stage: <span className="font-medium uppercase">{d.stage}</span></p>}
+      {d?.response && <p className="font-mono text-xs break-all text-muted-foreground">Server: {d.response}</p>}
+      <Transcript lines={d?.transcript ?? []} prefix={prefix} />
+    </ActionError>
   )
 }
 

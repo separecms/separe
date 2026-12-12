@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DocumentPicker } from '@/components/app/DocumentPicker' // TES-674
-import { ErrorState } from '@/components/app/common'
+import { ActionError, ErrorState } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import { useBuilder } from './context'
 import { sampleFor } from './graph'
@@ -104,7 +104,7 @@ export function TestPanel({ run, onRun, onClose }: { run: Run | null; onRun: (r:
         {run && (
           <section className="space-y-2" aria-live="polite">
             <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-medium">Result</h3><RunStatusBadge status={run.status} /></div>
-            {run.error && <p className="rounded-md border border-destructive/30 bg-destructive/5 p-2 text-sm text-destructive">{run.error.message}</p>}
+            {run.error && <ActionError error={run.error} />}
             {run.aiEstimate && <AiEstimate e={run.aiEstimate} />}
             <StepTimeline run={run} metas={b.metas} titles={new Map(b.def.steps.map((s) => [s.id, s.title ?? '']))} onFocusStep={(id) => b.select(id)} />
           </section>

@@ -24,6 +24,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { AuthCard, AuthFrame } from '@/components/app/AuthFrame' // TES-804: the sign-in family's frame
 import { PasswordInput } from '@/components/app/PasswordInput' // TES-805
 import { ErrorState } from '@/components/app/common'
+import { FullPageLoading } from '@/components/app/StateScreen' // TES-809
 import { cn } from '@/lib/utils'
 import { withCode } from '@/components/app/code-text'
 import { FormError, StepFooter as Footer, useBusy } from '@/components/project-setup/parts'
@@ -62,7 +63,7 @@ export function SetupWizard() {
     else if (answered && !closing) void finish()
   }, [step, loading, status, resumed, answered])
 
-  const spinner = <Shell><Card><div className="flex justify-center py-16 text-muted-foreground"><Loader2 className="size-5 animate-spin" aria-label="Loading" /></div></Card></Shell>
+  const spinner = <FullPageLoading inline={false} label="Loading the setup" /> // TES-809: the shared loading (the faded mark)
   if (loading || !status || closing || answered || (admin && !status.needsSetup && wizard.isLoading)) return spinner
   if (!status.needsSetup && !step) {
     if (!me) return <AlreadySetUp />

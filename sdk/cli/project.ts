@@ -10,7 +10,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from './args.ts'
-import { CliError, printError } from './tty.ts'
+import { CliError, printError, formatHelp, say, plural } from './tty.ts'
 import { apiTarget, loadSiteConfig, type ApiTargetDeps, type CliApi } from './remote.ts'
 
 export const PROJECT_SUBCOMMANDS = ['settings']
@@ -76,20 +76,20 @@ async function ask(question: string): Promise<boolean> {
   try { return /^y(es)?$/i.test((await rl.question(`${question} [y/N] `)).trim()) } finally { rl.close() }
 }
 
-export async function projectCli(argv: string[], print: (line: string) => void = (l) => console.log(l), deps: ProjectCliDeps = {}): Promise<number> {
+export async function projectCli(argv: string[], print: (line: string) => void = say, deps: ProjectCliDeps = {}): Promise<number> {
   let parsed
   try {
     parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
       url: { type: 'string' }, project: { type: 'string' }, token: { type: 'string' }, config: { type: 'string' },
       file: { type: 'string' }, 'dry-run': { type: 'boolean' }, yes: { type: 'boolean', short: 'y' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } })
-  } catch (e) { printError(e, { print }); print(`\n${HELP}`); return 1 }
+  } catch (e) { printError(e, { print }); return 1 }
   const { values: v, positionals } = parsed
   const [area, sub] = positionals
-  if (v.help || !area) { print(HELP); return v.help ? 0 : 1 }
-  if (area !== 'settings') { print(`Unknown command: separe project ${area}\n\n${HELP}`); return 1 }
-  if (!sub || !['pull', 'diff', 'push'].includes(sub)) { print(`${sub ? `Unknown command: separe project settings ${sub}` : 'separe project settings needs pull, diff or push'}\n\n${HELP}`); return 1 }
-  if (positionals.length > 2) { print(`Unexpected argument: ${positionals[2]}\n\n${HELP}`); return 1 }
+  if (v.help || !area) { print(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (area !== 'settings') { printError(new CliError(`Unknown command: separe project ${area}`, { code: 'unknown_command', hint: `separe project --help shows the subcommands and options` }), { print }); return 1 }
+  if (!sub || !['pull', 'diff', 'push'].includes(sub)) { printError(new CliError(sub ? `Unknown command: separe project settings ${sub}` : 'separe project settings needs pull, diff or push', { code: sub ? 'unknown_command' : 'bad_request', hint: 'separe project settings pull|diff|push; separe project settings --help shows the options' }), { print }); return 1 }
+  if (positionals.length > 2) { printError(new CliError(`Unexpected argument: ${positionals[2]}`, { code: 'bad_request', hint: `separe project --help shows the subcommands and options` }), { print }); return 1 }
   const cwd = deps.cwd ?? process.cwd()
   const fileArg = typeof v.file === 'string' && v.file ? v.file : DEFAULT_SETTINGS_FILE
   const path = fileArg === '-' ? '-' : resolve(cwd, fileArg)
@@ -103,7 +103,7 @@ export async function projectCli(argv: string[], print: (line: string) => void =
       if (path === '-') { print(text.trimEnd()); return 0 }
       writeFileSync(path, text)
       const count = (k: string) => { const x = file[k]; return Array.isArray(x) ? x.length : x && typeof x === 'object' ? Object.keys(x).length : 0 }
-      print(`✔ Wrote ${fileArg} from ${api.label}: ${count('settings')} settings, ${count('plugins')} plugins, ${count('roles')} roles, ${count('webhooks')} webhooks, ${count('forms')} forms, ${count('views')} views (no secrets)`)
+      print(`✓ Wrote ${fileArg} from ${api.label}: ${count('settings')} settings, ${count('plugins')} plugins, ${count('roles')} roles, ${count('webhooks')} webhooks, ${count('forms')} forms, ${count('views')} views (no secrets)`)
       return 0
     }
     // diff and push read the file.
@@ -119,7 +119,7 @@ export async function projectCli(argv: string[], print: (line: string) => void =
     const plan = await send(true)
     if (sub === 'diff' || v['dry-run']) {
       if (json) { print(JSON.stringify(plan, null, 2)); return 0 }
-      print(plan.changes.length ? `Push would change ${plan.changes.length} value(s) in ${api.label}:` : `Nothing to change in ${api.label}: the project matches ${fileArg}`)
+      print(plan.changes.length ? `Push would change ${plural(plan.changes.length, 'value')} in ${api.label}:` : `Nothing to change in ${api.label}: the project matches ${fileArg}`)
       for (const l of changeLines(plan.changes)) print(`  ${l}`)
       for (const w of plan.warnings) print(`  ! ${w}`)
       return 0
@@ -129,22 +129,22 @@ export async function projectCli(argv: string[], print: (line: string) => void =
       return 0
     }
     if (!v.yes) {
-      const question = `Change ${plan.changes.length} value(s) in ${api.label}?`
+      const question = `Change ${plural(plan.changes.length, 'value')} in ${api.label}?`
       if (!deps.confirm && (json || !process.stdin.isTTY)) {
-        throw new CliError(`separe project settings push changes ${plan.changes.length} value(s); it needs confirmation`, { code: 'confirmation_required', hint: 'Add --yes to confirm (scripts and CI pass it). separe project settings diff shows what would change' })
+        throw new CliError(`separe project settings push changes ${plural(plan.changes.length, 'value')}; it needs confirmation`, { code: 'confirmation_required', hint: 'Add --yes to confirm (scripts and CI pass it). separe project settings diff shows what would change' })
       }
-      if (!json) { print(`Push changes ${plan.changes.length} value(s) in ${api.label}:`); for (const l of changeLines(plan.changes)) print(`  ${l}`) }
+      if (!json) { print(`Push changes ${plural(plan.changes.length, 'value')} in ${api.label}:`); for (const l of changeLines(plan.changes)) print(`  ${l}`) }
       if (!(await (deps.confirm ?? ask)(question))) { print('Cancelled; nothing changed.'); return 1 }
     }
     const r = await send(false)
     if (json) { print(JSON.stringify(r, null, 2)); return 0 }
-    print(`✔ Pushed ${fileArg} to ${api.label}: ${r.changes.length} value(s) changed (${r.applied.join(', ') || 'nothing'})`)
+    print(`✓ Pushed ${fileArg} to ${api.label}: ${plural(r.changes.length, 'value')} changed (${r.applied.join(', ') || 'nothing'})`)
     for (const w of r.warnings) print(`  ! ${w}`)
     return 0
   } catch (e) {
     const x = e as { code?: string; details?: { problems?: Problem[] } }
     if (!json && x?.code === 'invalid_settings_file' && Array.isArray(x.details?.problems)) {
-      print(`✖ ${fileArg} has ${x.details.problems.length} problem(s); nothing was changed:`)
+      print(`✖ ${fileArg} has ${plural(x.details.problems.length, 'problem')}; nothing was changed:`)
       for (const p of x.details.problems.slice(0, 50)) print(`  ✖ ${p.path}: ${p.message}${p.hint ? `\n      hint: ${p.hint}` : ''}`)
       return 1
     }

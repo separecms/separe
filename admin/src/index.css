@@ -275,6 +275,12 @@ html[data-calm] [data-auth-card] { box-shadow: none; border-color: var(--line-1)
     letter-spacing: -0.015em;
     }
 }
+/* TES-809: no connection (components/app/StateScreen.tsx ConnectionBar sets data-connection): placeholders stop
+   pulsing and fade, so a list that waits for its data reads as waiting, not as loading. */
+html[data-connection] [data-slot="skeleton"] {
+  animation: none;
+  opacity: 0.5;
+}
 /* ------------------------------------------------------------------ Help: documentation typography */
 @layer components {
   /* TES-730: a dialog that scrolls as a whole keeps its buttons in view. The footer is a child of the content or the

@@ -29,7 +29,7 @@ import { UserMenu } from '@/components/app/UserMenu'
 import { HelpButton, ServerAdminButton, ServerSheetGroup, SheetGroup } from '@/components/app/ServerNav' // 2026-11-22
 import { CommentNotifications } from '@/components/comments/CommentNotifications' // TES-521
 import { TOOL_HELP, docSlug } from '@/lib/docs'
-import { FullPageLoading, ProjectLoadError, RouteBoundary } from '@/components/app/StateScreen' // TES-808
+import { ConnectionBar, FullPageLoading, ProjectLoadError, RouteBoundary } from '@/components/app/StateScreen' // TES-808, TES-809
 import { cn } from '@/lib/utils'
 import { PluginsProvider } from '@/components/plugins/PluginsProvider' // WS-A
 import { toolPath } from '@/components/plugins/Slots' // WS-A
@@ -148,6 +148,7 @@ export function ProjectLayout() {
         <div className="relative flex h-svh flex-col overflow-hidden">
           <SkipLink />
           <Topbar />
+          <ConnectionBar />{/* TES-809: offline or the server away */}
           {suspended && <SuspendedBanner />}
           {info.project.archivedAt && <ArchivedBanner />}
           <div className="flex min-h-0 flex-1">

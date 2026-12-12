@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
-import { ErrorState } from '@/components/app/common'
+import { ActionError, ErrorState } from '@/components/app/common'
 import { EmptyState } from '@/components/app/layout'
 import { confirmDialog } from '@/components/app/confirm'
 import { filesApi, useInvalidateOtherFiles, useOrphans } from './api'
@@ -62,7 +62,7 @@ export function OrphansSheet({ open, onOpenChange }: { open: boolean; onOpenChan
                 </div>
                 <Button size="sm" variant="outline" onClick={scan} disabled={waiting || busy !== null} data-testid="orphans-scan">{waiting || busy === 'scan' ? <Loader2 className="animate-spin" /> : <RefreshCw />}Scan now</Button>
               </div>
-              {s.status === 'failed' && s.error && <Alert variant="destructive"><AlertTitle>Scan failed</AlertTitle><AlertDescription>{s.error}</AlertDescription></Alert>}
+              {s.status === 'failed' && s.error && <ActionError title="Scan failed" error={s.error} />}
               {r && (r.orphanCount === 0
                 ? <EmptyState icon={ShieldCheck} title="No orphaned files" size="compact">Every private file of this project is used by a comment, a submission or a document.</EmptyState>
                 : <div className="space-y-3">

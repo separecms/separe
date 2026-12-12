@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-12
 ---
 
 # Migrating from WordPress
@@ -67,7 +67,7 @@ Content is stored as JSON documents, not post meta. Every save keeps a revision,
    The report:
 
    ```text
-   ✔ 5 field group(s), 48 field(s) → event (document), page (document), siteSettings (singleton), eventTopic (document), seoFields (object) → schema.ts
+   ✓ 5 field groups, 48 fields → event (document), page (document), siteSettings (singleton), eventTopic (document), seoFields (object) → schema.ts
      tab                → (group tab) ×2
      text               → string ×8
      select             → string (list) ×1

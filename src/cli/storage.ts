@@ -6,7 +6,7 @@
 import { parseArgs } from '../../sdk/cli/args.ts'
 import { join, resolve } from 'node:path'
 import { loadConfig } from '../config.ts'
-import { CliError, printError } from '../../sdk/cli/tty.ts'
+import { CliError, printError, formatHelp } from '../../sdk/cli/tty.ts'
 import { str } from '../../sdk/cli/args.ts'
 
 const HELP = `Storage
@@ -27,13 +27,13 @@ export async function storageCli(argv: string[]): Promise<number> {
     parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
       to: { type: 'string' }, from: { type: 'string' }, schema: { type: 'string' }, 'dry-run': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } })
-  } catch (e) { printError(e); console.error(`\n${HELP}`); return 1 }
+  } catch (e) { printError(e); return 1 }
   const { values, positionals } = parsed
   const [sub] = positionals
   const to = str(values.to)
-  if (values.help || !sub) { console.log(HELP); return values.help ? 0 : 1 }
-  if (sub !== 'move') { console.error(`Unknown command: separe storage ${sub}\n\n${HELP}`); return 1 }
-  if (!to) { console.error(`separe storage move needs --to <postgres://…|s3>\n\n${HELP}`); return 1 }
+  if (values.help || !sub) { console.log(formatHelp(HELP)); return values.help ? 0 : 1 }
+  if (sub !== 'move') { printError(new CliError(`Unknown command: separe storage ${sub}`, { code: 'unknown_command', hint: `separe storage --help shows the subcommands and options` })); return 1 }
+  if (!to) { printError(new CliError(`separe storage move needs --to <postgres://…|s3>`, { code: 'bad_request', hint: `separe storage --help shows the subcommands and options` })); return 1 }
   const json = !!values.json
   const dryRun = !!values['dry-run']
   try {

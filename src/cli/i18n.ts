@@ -7,7 +7,7 @@ import { parseArgs } from '../../sdk/cli/args.ts'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { extname, join, relative, resolve } from 'node:path'
 import { apiTarget, loadSiteConfig, type ApiTargetDeps, type CliApi } from '../../sdk/cli/remote.ts'
-import { printError, writeOut } from '../../sdk/cli/tty.ts'
+import { CliError, printError, writeOut, formatHelp, reflow, outWidth } from '../../sdk/cli/tty.ts'
 import { list } from '../../sdk/cli/args.ts'
 import { DEFAULT_FUNCTIONS, SOURCE_EXTENSIONS, extractKeys, type ExtractResult } from '../i18n/extract.ts'
 
@@ -54,7 +54,7 @@ export function sourceFiles(paths: string[], cwd: string, exts: string[] = SOURC
 }
 
 export async function i18nCli(argv: string[], out: (s: string) => void = writeOut, deps: I18nCliDeps = {}): Promise<number> {
-  const print = (x = '') => out(x + '\n')
+  const print = (x = '') => out(reflow(x, outWidth()) + '\n') // TES-811: wrapped to the terminal
   let parsed
   try {
     parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
@@ -62,11 +62,11 @@ export async function i18nCli(argv: string[], out: (s: string) => void = writeOu
       'dry-run': { type: 'boolean' }, functions: { type: 'string' }, ext: { type: 'string' }, lang: { type: 'string' }, unused: { type: 'boolean' },
       json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } })
-  } catch (e) { printError(e, { print }); print(`\n${HELP}`); return 1 }
+  } catch (e) { printError(e, { print }); return 1 }
   const v = parsed.values as CliValues
   const [sub, ...paths] = parsed.positionals
-  if (v.help || !sub) { print(HELP); return v.help ? 0 : 1 }
-  if (!I18N_SUBCOMMANDS.includes(sub)) { print(`Unknown command: separe i18n ${sub}\n\n${HELP}`); return 1 }
+  if (v.help || !sub) { print(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (!I18N_SUBCOMMANDS.includes(sub)) { printError(new CliError(`Unknown command: separe i18n ${sub}`, { code: 'unknown_command', hint: `separe i --help shows the subcommands and options` }), { print }); return 1 }
   const cwd = deps.cwd ?? process.cwd()
   const functions = list(v.functions) ?? DEFAULT_FUNCTIONS
   const exts = list(v.ext)?.map((x) => (x.startsWith('.') ? x : `.${x}`).toLowerCase()) ?? SOURCE_EXTENSIONS

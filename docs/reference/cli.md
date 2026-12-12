@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-12
 ---
 
 # CLI reference
@@ -96,7 +96,7 @@ These rules hold for every command. The command sections on the pages of this re
 Shared flags, on every command that can use them:
 
 - **`--url <server>`**, **`--project <id>`**, **`--token <token>`**: the server, the project and the credential ([Remote and local targets](#remote-and-local-targets)).
-- **`--json`**: print the result, or the error, as JSON.
+- **`--json`**: print the result, or the error, as JSON ([Output for scripts and agents](#output-for-scripts-and-agents)).
 - **`--dry-run`**: show what would change. Nothing is written.
 - **`--yes`**, **`-y`**: confirm a destructive command ([Confirmations](#confirmations)).
 - **`--help`**: print the command's options. It never runs the command.
@@ -108,11 +108,20 @@ Checks:
 
   ```text
   ✖ Unknown flag --keep-lst
+    unknown_flag
     hint: Did you mean --keep-last? --help lists the flags
   ```
 
+- **`--json` without JSON output.** A command that has no JSON output refuses `--json` the same way, with a message that says so:
+
+  ```text
+  ✖ This command has no JSON output: --json is not one of its flags
+    unknown_flag
+    hint: Leave out --json; the commands with JSON output are listed in docs/reference/cli.md (Output for scripts and agents)
+  ```
+
 - **Missing values.** A flag that needs a value and has none (`--out` at the end) is an error too.
-- **Command groups.** A group without a subcommand (`separe backup`), or with one it does not know, prints its help and exits `1`. `--help` prints it and exits `0`.
+- **Command groups.** A group without a subcommand (`separe backup`) prints its help and exits `1`. A subcommand it does not know is an error (`unknown_command`) whose hint names the subcommands. `--help` prints the help and exits `0`.
 
 Exit codes: `0` when the command succeeded, `1` on any error. A section names its exit codes only where they differ.
 
@@ -220,8 +229,12 @@ npx separe typegen --help
 Every other command runs where the server is installed. So do the subcommands `documents validate`, `schema import-acf`, `routes rebuild` and `firewall lists`. `separe` names the place and exits `1` (error code `server_only`):
 
 ```text
-✖ separe backup runs where the Separe server is installed; this is the separe package (website and plugin commands)
-  hint: Install the server: npm install @separecms/server, then npx separe-server backup …
+✖ separe backup runs where the Separe server is installed; this is the separe
+  package (website and plugin commands)
+  server_only
+  hint: Run npx separe-server backup where @separecms/server is installed (npm
+        install @separecms/server; a new server: npm create separe; or the
+        Docker image)
 ```
 
 A client command without a server URL would work on this machine's data directory, which needs the server's code. It stops with the same code. Pass `--url`, `--project` and `--token`, or run it with `separe-server`.
@@ -282,21 +295,44 @@ Which commands use the order:
 
 ### Errors
 
-Errors look the same in every command: `✖` and the message, then `hint:` with the next step. For remote calls, the message holds the server's status and code:
+Errors look the same in every command, on standard error:
+
+1. `✖` and the message: the sentence that says what went wrong.
+2. The error code, muted, on its own line. For an answer of a server, the HTTP status follows it.
+3. The details, at most 20 lines.
+4. `hint:` with the next step.
 
 ```text
-✖ 403 forbidden: Missing permission: admin
+✖ Missing permission: admin
+  forbidden · HTTP 403
+  hint: Only project admins can do this: ask one, or use a credential with the
+        admin role.
 ```
 
-The details of an error follow the message, at most 20 lines. A validation error lists one issue per line: the path, the message, the code and the issue's hint. When the issues belong to several documents, each line starts with the document id.
+The details:
+
+- **Validation issues**: one per line, with the path, the message and the code. The issue's own hint is on the line under it. When the issues belong to several documents, each line starts with the document id.
+- **A query error**: the query and a caret under the position.
+- **Other details**: one `key: value` line each.
 
 ```text
-✖ 422 validation_failed: siteSettings has 1 error(s)
-  seo.kind: Value is not one of the allowed options (not_in_list) · Allowed: organization, person
+✖ siteSettings has 1 error
+  validation_failed · HTTP 422
+  seo.kind: Value is not one of the allowed options (not_in_list)
+      hint: Allowed: organization, person
   hint: Published documents must be valid. Fix the draft, then publish.
 ```
 
-Other details print as one compact line. Pass `--json` to get them all.
+```text
+✖ Unexpected "]" (at 11)
+  query_parse_error · HTTP 400
+    *[_type == ]{title}
+               ^
+  hint: GROQ-lite example: *[_type == "post" && slug.current == $slug][0]{title,
+        author->{name}}
+```
+
+Pass `--json` to get every detail.
 
 Bad flag values are refused before anything runs. A number flag such as `--limit`, `--older-than-days` or `--keep-last` must be a whole number. `--keep-last abc` prints:
 
@@ -304,16 +340,38 @@ Bad flag values are refused before anything runs. A number flag such as `--limit
 ✖ --keep-last must be a whole number of at least 0, got "abc"
 ```
 
-With `--json`, commands that support it print errors as `{ "error": { "code", "message", "details", "hint" } }`, with every detail.
+With `--json`, commands that support it print errors as JSON ([Output for scripts and agents](#output-for-scripts-and-agents)).
 
 A command that does not exist exits `1` and suggests the nearest one. That covers typos and a subcommand typed without its group:
 
 ```text
 ✖ Unknown command: separe restore
+  unknown_command
   hint: Did you mean separe backup restore? separe --help lists the commands
 ```
 
 A wrong value never prints a stack trace. If you see one, it is a bug in Separe: please report it.
+
+### Output for scripts and agents
+
+With `--json`, a command prints one JSON document on standard output and nothing else there: no banner, no colour, no progress lines.
+
+- The shapes are stable: a release adds fields, and removes or renames one only with an upgrade note.
+- An error is JSON too, on standard error, with the exit code `1`:
+
+  ```json
+  { "error": { "code": "not_found", "message": "Project nope not found", "status": 404, "hint": "…", "details": { "project": "nope" } } }
+  ```
+
+  `message` is the sentence alone. `status` is the HTTP status when a server answered; `hint` and `details` are there when the error has them.
+
+- Every command that creates or changes something prints its result with `--json`. The shapes are in each command's section:
+  - [`seed`](cli/server.md#seed): the project, the logins and tokens, the image sizes.
+  - [`users create`](cli/server.md#users): the user and the sign-in address.
+  - [`tokens create`, `tokens revoke`](cli/server.md#tokens): the token with its secret, and the MCP connect command.
+  - [`typegen`](cli/content.md#typegen): the file, where the schema came from, the queries and their issues.
+- The read commands with `--json` (`doctor`, `modules list`, `tokens list --instance`, `backup list`, `documents query`, …) say so in their `--help`.
+- A command without JSON output refuses `--json` (error `unknown_flag`), so a script never parses text by mistake.
 
 ### Colour
 
@@ -323,9 +381,22 @@ On a terminal, the CLI uses the Cobalt Room palette ([brand guide](../../brand/R
 - `FORCE_COLOR=1`, `2` or `3` forces colour (16, 256 or truecolor) even into a pipe. `FORCE_COLOR=0` turns it off.
 - JSON output (`--json`) is never coloured.
 
+### Layout
+
+Both CLIs lay their output out the same way.
+
+- **Width.** Text wraps to the terminal, on word boundaries. Output that is not a terminal (a pipe, a file) wraps at 80 columns. A word is never broken: a long URL, path or token stays whole.
+- **Hanging indent.** A wrapped line continues under its value: after a label (`hint:`, `Agent token:`), in the second column of a help table, after a status glyph.
+- **Commands to copy** (`claude mcp add …`, `npx separe …`) are never wrapped. A terminal wraps a long one softly, so it copies as one line.
+- **Status glyphs**: `✓` done, `!` warning, `✖` error, `–` skipped.
+- **Success.** A command that changed something says so in one line: `✓` and what it did, in the past tense (`✓ Created the API token "Deploy" in project p1`).
+- **Tables** (`tokens list --instance`, `modules list`, `backup list`, `skills list`, …) have a muted header row and colour their status column. On a terminal, a row too wide is cut with `…`. Piped output keeps whole rows.
+- **Progress.** A long step (`seed`, `backup create`) shows a spinner on standard error, then one line with its result. Only on a terminal: piped output and `--json` show none of it.
+- **Secrets.** A secret shown once (`tokens create`) is printed last, alone on its line.
+
 ### Banner
 
-On a terminal, the CLI opens with the mark drawn in half blocks. Never in piped output, with `TERM=dumb` or with `--json`.
+On a terminal, the CLI opens with the mark drawn in half blocks. Never in piped output, with `TERM=dumb` or with `--json`. Without colour (`NO_COLOR`, `--no-color`), the banner is one line: `Separe <version> · <what the command does>`.
 
 - Six lines: `separe` with no arguments, `separe help` and `separe init`.
 - Two lines: `doctor`, `login`, `serve` and `npm create separe`.

@@ -21,22 +21,16 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { CopyButton, EmptyState, ErrorState, SecretOnce } from '@/components/app/common'
+import { ActionError, CopyButton, EmptyState, ErrorState, SecretOnce } from '@/components/app/common'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { confirmDialog } from '@/components/app/confirm'
 import { QrCode } from '@/components/identity/QrCode'
 
 const CUSTOM = 'custom'
-
-function ErrorAlert({ error }: { error: unknown }) {
-  const d = describeError(error)
-  return <Alert variant="destructive"><AlertTitle>{d.title}</AlertTitle>{d.description && <AlertDescription>{d.description}</AlertDescription>}</Alert>
-}
 
 export function PreviewStatusBadge({ link }: { link: PreviewLink }) {
   const s = PREVIEW_STATUS[link.status]
@@ -144,7 +138,7 @@ function EditLinkDialog({ link, settings, onClose, onSaved }: { link: PreviewLin
               <p className="text-xs text-muted-foreground">Extend or shorten it, at most {daysLabel(settings.maxExpiryDays)} from now.</p>
             </div>
           )}
-          {error ? <ErrorAlert error={error} /> : null}
+          {error ? <ActionError error={error} /> : null}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
             <Button type="submit" disabled={busy || !settings} data-testid="preview-edit-save">{busy && <Loader2 className="animate-spin" />}Save</Button>
@@ -300,7 +294,7 @@ export function SharePreviewDialog({ target, open, onOpenChange, before }: {
                 <p className="text-xs text-muted-foreground">Only your team sees this, in the list of links. One link per person makes it easy to revoke one.</p>
               </div>
               <ExpiryField id={`${id}-expiry`} settings={s} value={expiry} onChange={setExpiry} day={day} onDay={setDay} disabled={busy} />
-              {error ? <ErrorAlert error={error} /> : null}
+              {error ? <ActionError error={error} /> : null}
               <div className="flex items-center justify-between gap-3">
                 <p className="text-xs text-muted-foreground">{live > 0 ? `${live} ${live === 1 ? 'link is' : 'links are'} valid now.` : ''}</p>
                 <Button type="submit" disabled={busy || !expiry || (expiry === CUSTOM && !day)} data-testid="preview-create">{busy ? <Loader2 className="animate-spin" /> : <Link2 />}Create link</Button>

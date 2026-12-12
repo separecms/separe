@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
-import { describeError } from '@/lib/api'
+import { ErrorState } from '@/components/app/common'
 
 
 function useTrApi() {
@@ -174,7 +174,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
           <DialogDescription>Who translates a job when you do not choose: the server's AI or an agent connected over MCP.</DialogDescription>
         </DialogHeader>
         {q.isLoading ? <div className="flex justify-center p-6"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
-          : q.error ? <p className="text-sm text-destructive" role="alert">{describeError(q.error).title}</p>
+          : q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
           : s && (
           <div className="grid gap-5">
             <div className="grid gap-1.5">

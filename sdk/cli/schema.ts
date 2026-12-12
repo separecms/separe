@@ -15,7 +15,7 @@ import { defineSchema, definePlugin } from '../schema.js'
 import type { SchemaDefinition, TypeDef } from '../../src/schema/types.ts'
 import type { SchemaSaveResult } from '../../src/schema/service.ts'
 import { isObj, stableStringify } from './json.ts'
-import { writeOut, writeErr, CliError } from './tty.ts'
+import { writeOut, writeErr, CliError, printError, reflow, outWidth, formatHelp, c, plural, table as kitTable } from './tty.ts'
 import { str } from './args.ts'
 import { siteRemote, remoteJson, remoteFetch, projectPath, loadSiteConfig, type Remote, type FetchLike } from './remote.ts'
 import { loadStructureFile, toStructure } from './structure.ts'
@@ -86,8 +86,8 @@ export async function schemaCli(argv: string[], out: (s: string) => void = write
     },
   })
   const [group, sub] = positionals
-  const print = (s = '') => out(s + '\n')
-  if (values.help || !sub) { print(USAGE); return values.help ? EXIT.ok : EXIT.error }
+  const print = (s = '') => out(reflow(s, outWidth()) + '\n') // TES-811: wrapped to the terminal
+  if (values.help || !sub) { print(formatHelp(USAGE)); return values.help ? EXIT.ok : EXIT.error }
   let target: Target | undefined
   try {
     // The ACF converter is engine code (AGPL): the server CLI runs it.
@@ -98,14 +98,11 @@ export async function schemaCli(argv: string[], out: (s: string) => void = write
     if (group === 'schema' && sub === 'pull') return await pull(target, values, print)
     if (group === 'schema' && sub === 'owner') return await ownerCmd(target, positionals[2], values, print)
     if (group === 'plugins' && sub === 'list') return await listPlugins(target, cfg, values, print)
-    print(`Unknown command: separe ${group} ${sub}\n\n${USAGE}`)
+    printError(new CliError(`Unknown command: separe ${group} ${sub}`, { code: 'unknown_command', hint: `separe ${group} --help shows the subcommands and options` }), { print: (l) => writeErr(`${l}\n`) })
     return EXIT.error
   } catch (e) {
-    const err = e as CliError
-    writeErr(`✖ ${err.message}\n`)
-    // TES-686: schema issues carry a code and a hint (invalid_schema details).
-    if (Array.isArray(err.details)) for (const d of err.details.slice(0, 20)) writeErr(`  ${d.path ?? ''}  ${d.code ? `${d.code}: ` : ''}${d.message ?? JSON.stringify(d)}\n${d.hint ? `      hint: ${d.hint}\n` : ''}`)
-    if (err.hint) writeErr(`  hint: ${err.hint}\n`)
+    // TES-811: the one error layout (TES-686: schema issues, one per line with their code and hint, are its details)
+    printError(e, { print: (l) => writeErr(`${l}\n`), json: !!values.json })
     return EXIT.error
   } finally {
     await target?.close()
@@ -226,7 +223,7 @@ async function localTarget(projectId: string | undefined, opts: { serverOnly?: b
         if (dashboard !== undefined) r.dashboard = dashboards.deploy(place(), dashboard, { dryRun: opts.dryRun, takeover: opts.takeover })
         return r
       } catch (e) {
-        if (e instanceof SepareError) throw new CliError(`${e.status} ${e.code}: ${e.message}`, { status: e.status, code: e.code, details: e.code === 'schema_breaking_change' ? undefined : e.details, hint: e.hint })
+        if (e instanceof SepareError) throw new CliError(e.message, { status: e.status, code: e.code, details: e.code === 'schema_breaking_change' ? undefined : e.details, hint: e.hint })
         throw e
       }
     },
@@ -290,7 +287,7 @@ async function diffOrDeploy(sub: 'diff' | 'deploy', target: Target, cfg: LoadedC
     const di = plan.dataIntegrity
     if (di && di.added.issues > 0) {
       const kinds = Object.entries(di.addedKinds).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(', ')
-      writeErr(`! This change leaves data the schema does not describe in stored documents (${kinds}); ${di.documents} stored document version(s) hold such data afterwards.\n  hint: ${di.hint ?? 'The Studio lists them in Schema › Data check'}\n`)
+      writeErr(`! This change leaves data the schema does not describe in stored documents (${kinds}); ${plural(di.documents, 'stored document version')} hold such data afterwards.\n  hint: ${di.hint ?? 'The Studio lists them in Schema › Data check'}\n`)
     }
     if (plan.structure) print(renderStructurePlan(plan.structure))
     if (plan.dashboard) print(renderDashboardPlan(plan.dashboard))
@@ -304,7 +301,7 @@ async function diffOrDeploy(sub: 'diff' | 'deploy', target: Target, cfg: LoadedC
   // TES-149: same rule as the API: --force is needed only when existing documents would fail validation.
   if (plan.forceRequired && !values.force) {
     const failing = Object.values(plan.impact).reduce((n, i) => n + i.wouldFail, 0)
-    writeErr(`✖ Breaking changes: ${failing} document(s) would fail validation. Fix them, or re-run with --force to deploy anyway.\n`)
+    writeErr(`✖ Breaking changes: ${plural(failing, 'document')} would fail validation. Fix them, or re-run with --force to deploy anyway.\n`)
     if (values.json) print(JSON.stringify({ ...plan, saved: false, blocked: true }, null, 2))
     return EXIT.blocked
   }
@@ -312,19 +309,19 @@ async function diffOrDeploy(sub: 'diff' | 'deploy', target: Target, cfg: LoadedC
   const result = await target.deploy(local.schema, parts, { dryRun: false, force: !!values.force, takeover })
   if (values.json) print(JSON.stringify(result, null, 2))
   else {
-    print(result.saved ? `✔ Deployed schema version ${result.version}.` : 'Schema: up to date.')
+    print(result.saved ? `✓ Deployed schema version ${result.version}.` : 'Schema: up to date.')
     for (const w of result.warnings ?? []) if (!PLAN_WARNINGS.has(w.code)) writeErr(`! ${w.message} (${w.paths.join(', ')})\n`)
-    if (takeover && plan.owner === 'live' && !plan.firstDeploy) print('✔ The schema is managed in code again (owner "code").')
-    else if (plan.firstDeploy) print('✔ The schema is managed in code from now on (owner "code"): change it in separe.config.ts and deploy.')
+    if (takeover && plan.owner === 'live' && !plan.firstDeploy) print('✓ The schema is managed in code again (owner "code").')
+    else if (plan.firstDeploy) print('✓ The schema is managed in code from now on (owner "code"): change it in separe.config.ts and deploy.')
     if (result.structure?.error) {
       writeErr(`✖ Structure not deployed: ${result.structure.error}\n`)
       if (Array.isArray(result.structure.issues)) for (const d of (result.structure.issues as { path?: string; message?: string }[]).slice(0, 20)) writeErr(`  ${d.path ?? ''}  ${d.message ?? JSON.stringify(d)}\n`)
-    } else if (result.structure) print(result.structure.saved ? `✔ Deployed the ${result.structure.source === 'default' ? 'default ' : ''}Structure (version ${result.structure.version}, ${result.structure.items} top-level items).` : 'Structure: up to date.')
+    } else if (result.structure) print(result.structure.saved ? `✓ Deployed the ${result.structure.source === 'default' ? 'default ' : ''}Structure (version ${result.structure.version}, ${result.structure.items} top-level items).` : 'Structure: up to date.')
     const d = result.dashboard
     if (d?.error) writeErr(`✖ Dashboard not deployed: ${d.code ? `${d.code}: ` : ''}${d.error}\n${d.hint ? `  hint: ${d.hint}\n` : ''}`)
     else if (d) {
-      print(d.saved ? `✔ Deployed the ${d.source === 'default' ? 'default ' : ''}project dashboard (${d.sections} section(s), ${d.widgets} widget(s)).` : 'Dashboard: up to date.')
-      if (d.saved && d.from === 'live') print('✔ The project dashboard is managed in code from now on (owner "code"): the Studio shows it read-only.')
+      print(d.saved ? `✓ Deployed the ${d.source === 'default' ? 'default ' : ''}project dashboard (${plural(d.sections, 'section')}, ${plural(d.widgets, 'widget')}).` : 'Dashboard: up to date.')
+      if (d.saved && d.from === 'live') print('✓ The project dashboard is managed in code from now on (owner "code"): the Studio shows it read-only.')
     }
   }
   return result.structure?.error || result.dashboard?.error ? EXIT.error : EXIT.ok
@@ -346,7 +343,7 @@ const CHANGE_MARK: Record<DashboardChange['kind'], string> = {
 }
 function renderDashboardPlan(p: DashboardDeployOutcome): string {
   if (p.error) return `\nDashboard: not deployed — ${p.code ? `${p.code}: ` : ''}${p.error}${p.hint ? `\n  hint: ${p.hint}` : ''}`
-  const what = p.source === 'default' ? 'the default dashboard' : `${p.sections} section(s), ${p.widgets} widget(s)`
+  const what = p.source === 'default' ? 'the default dashboard' : `${plural(p.sections, 'section')}, ${plural(p.widgets, 'widget')}`
   const lines = [`\nDashboard: ${what}, valid, ${p.changed ? 'will be updated' : 'up to date'}${p.from === 'live' ? ' (from now on managed in code: the Studio shows it read-only)' : ''}.`]
   for (const c of (p.changes ?? []).slice(0, 40)) {
     const name = c.kind.startsWith('section') ? `section ${c.key}` : `widget ${c.key}${c.widget && c.widget !== c.key ? ` (${c.widget})` : ''}`
@@ -376,7 +373,7 @@ function renderStructurePlan(p: StructureOutcome): string {
   }
   const warnings = Array.isArray(p.warnings) ? p.warnings.length : p.warnings ?? 0
   // 2026-12-02: without `structure` in the config, the deploy sets the default Structure (generated from the schema): say so.
-  return `\nStructure: ${p.source === 'default' ? 'the default (generated from the schema), ' : ''}${p.items} top-level item(s), valid${warnings ? ` with ${warnings} warning(s)` : ''}, ${p.changed ? 'will be updated' : 'up to date'}.`
+  return `\nStructure: ${p.source === 'default' ? 'the default (generated from the schema), ' : ''}${plural(p.items, 'top-level item')}, valid${warnings ? ` with ${plural(warnings, 'warning')}` : ''}, ${p.changed ? 'will be updated' : 'up to date'}.`
 }
 
 async function ownerCmd(target: Target, next: string | undefined, values: Values, print: (s?: string) => void): Promise<number> {
@@ -390,7 +387,7 @@ async function ownerCmd(target: Target, next: string | undefined, values: Values
   if (next !== 'code' && next !== 'live') throw new CliError('Usage: separe schema owner [code|live] [--dry-run]')
   const r = await target.setOwner(next, !!values['dry-run'])
   if (values.json) { print(JSON.stringify(r, null, 2)); return EXIT.ok }
-  print(r.changed ? `${values['dry-run'] ? 'Would change' : '✔ Changed'} the schema owner: ${r.from} → ${r.owner} (${r.types.length} type(s)).` : `The schema owner is already "${r.owner}".`)
+  print(r.changed ? `${values['dry-run'] ? 'Would change' : '✓ Changed'} the schema owner: ${r.from} → ${r.owner} (${plural(r.types.length, 'type')}).` : `The schema owner is already "${r.owner}".`)
   if (r.changed) print(r.note)
   return EXIT.ok
 }
@@ -406,7 +403,7 @@ async function dashboardOwnerCmd(target: Target, next: string | undefined, value
   if (next !== 'code' && next !== 'live') throw new CliError('Usage: separe schema owner [code|live] --dashboard [--dry-run]')
   const r = await target.setDashboardOwner(next, !!values['dry-run'])
   if (values.json) { print(JSON.stringify(r, null, 2)); return EXIT.ok }
-  print(r.changed ? `${values['dry-run'] ? 'Would change' : '✔ Changed'} the dashboard owner: ${r.from} → ${r.owner}.` : `The dashboard owner is already "${r.owner}".`)
+  print(r.changed ? `${values['dry-run'] ? 'Would change' : '✓ Changed'} the dashboard owner: ${r.from} → ${r.owner}.` : `The dashboard owner is already "${r.owner}".`)
   if (r.changed) print(r.note)
   return EXIT.ok
 }
@@ -423,15 +420,18 @@ export function renderPlan(plan: SchemaSaveResult): string {
   }
   const breaking = plan.changes.filter((c) => c.breaking).length
   const failing = impact.reduce((n, [, i]) => n + i.wouldFail, 0)
-  lines.push('', `${plan.changes.length} change(s), ${breaking} breaking, ${failing} document(s) would fail validation.`)
+  lines.push('', `${plural(plan.changes.length, 'change')}, ${breaking} breaking, ${plural(failing, 'document')} would fail validation.`)
   if (breaking) lines.push(plan.forceRequired ? 'Deploying needs --force (documents would fail validation).' : 'Breaking, but no existing document fails: deploys without --force (with a warning).')
   return lines.join('\n')
 }
 
+/**
+ * TES-811: the kit's table: a muted header, column widths from the content, cut at the terminal's edge. The diff
+ * marker (+ added, - removed, ~ changed) and BREAKING take the status colours.
+ */
 function table(head: string[], rows: string[][]): string[] {
-  const widths = head.map((h, i) => Math.max(h.length, ...rows.map((r) => r[i].length)))
-  const fmt = (r: string[]) => '  ' + r.map((c, i) => c.padEnd(widths[i])).join('  ').trimEnd()
-  return [fmt(head), ...rows.map(fmt)]
+  const markColor: Record<string, (s: string) => string> = { '+': c.success, '-': c.error, '~': c.warning, '>': c.muted, BREAKING: c.error, yes: c.success }
+  return kitTable(rows, { header: head, width: process.stdout.isTTY ? outWidth() : Infinity, style: (cell, _col, row) => (row < 0 ? c.muted(cell) : markColor[cell]?.(cell) ?? cell) }).split('\n')
 }
 
 async function pull(target: Target, values: Values, print: (s?: string) => void): Promise<number> {
@@ -440,26 +440,26 @@ async function pull(target: Target, values: Values, print: (s?: string) => void)
   if (format !== 'ts' && format !== 'json' && format !== 'json-schema' && format !== 'structure' && format !== 'dashboard') throw new CliError('--format must be ts, json, json-schema, structure or dashboard')
   if (format === 'dashboard') { // TES-725
     const text = await target.dashboardCode()
-    if (outFile) { writeFileSync(resolve(outFile), text); print(`✔ Wrote the project dashboard to ${outFile}: add it to separe.config.ts as \`dashboard\``) } else process.stdout.write(text)
+    if (outFile) { writeFileSync(resolve(outFile), text); print(`✓ Wrote the project dashboard to ${outFile}: add it to separe.config.ts as \`dashboard\``) } else process.stdout.write(text)
     return EXIT.ok
   }
   if (format === 'structure') { // TES-517: was `separe structure pull`
     const st = await target.structure()
     const text = JSON.stringify(st.custom ?? st.structure, null, 2) + '\n'
-    if (outFile) { writeFileSync(resolve(outFile), text); print(`✔ Wrote the Structure (${st.source}, version ${st.version}) to ${outFile}`) } else process.stdout.write(text)
+    if (outFile) { writeFileSync(resolve(outFile), text); print(`✓ Wrote the Structure (${st.source}, version ${st.version}) to ${outFile}`) } else process.stdout.write(text)
     return EXIT.ok
   }
   if (format === 'json-schema') { // TES-148
     const js = await target.jsonSchema()
     const text = JSON.stringify(js, null, 2) + '\n'
-    if (outFile) { writeFileSync(resolve(outFile), text); print(`✔ Wrote the JSON Schema to ${outFile}`) } else process.stdout.write(text)
+    if (outFile) { writeFileSync(resolve(outFile), text); print(`✓ Wrote the JSON Schema to ${outFile}`) } else process.stdout.write(text)
     return EXIT.ok
   }
   const pulled = await target.pull()
   const version = pulled.version
   const schema = pulled.schema
   const text = format === 'ts' ? await target.code(pulled) : stableStringify(schema, 2) + '\n'
-  if (outFile) { writeFileSync(resolve(outFile), text); print(`✔ Wrote schema version ${version} (${schema.types.length} types) to ${outFile}`) } else out(text)
+  if (outFile) { writeFileSync(resolve(outFile), text); print(`✓ Wrote schema version ${version} (${schema.types.length} types) to ${outFile}`) } else out(text)
   return EXIT.ok
   function out(s: string) { process.stdout.write(s) }
 }
