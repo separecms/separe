@@ -12,6 +12,7 @@ import { hashPassword } from '../src/auth/password.ts'
 import { analytics } from '../src/analytics/index.ts'
 import { DEFAULT_ON, MODULES, moduleEnabled, moduleForPath, onlyModules } from '../src/modules.ts'
 import { resolveSwitch, mergeSwitchMap, readSwitchMap } from '../src/lib/switches.ts'
+import { flat } from './cli-helpers.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'separe-modules-'))
 const app = new App(loadConfig({ dataDir: dir, publicUrl: 'http://cms.test' }))
@@ -246,7 +247,7 @@ test('CLI: separe modules list | on | off against a data directory (the way out 
     const bad = await inProcess('on', 'nope')
     assert.equal(bad.status, 1)
     assert.match(bad.all, /Unknown module: nope/)
-    assert.match(bad.all, /hint: Modules: ai, .*separe-server modules on ai/, 'TES-531: a hint for the CLI')
+    assert.match(flat(bad.all), /hint: Modules: ai, .*separe-server modules on ai/, 'TES-531: a hint for the CLI')
     assert.doesNotMatch(bad.all, /Send \{/, 'not the HTTP API\'s hint')
     const badJson = await inProcess('off', 'nope', '--json')
     assert.equal(JSON.parse(badJson.all).error.code, 'unknown_module')

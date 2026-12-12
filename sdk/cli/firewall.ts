@@ -10,7 +10,7 @@
 //   separe firewall bans                    every ban of every scope, with its hits
 import { parseArgs } from './args.ts'
 import { resolve } from 'node:path'
-import { CliError, printError } from './tty.ts'
+import { CliError, printError, formatHelp } from './tty.ts'
 import { str, readJsonFile, writeOut } from './args.ts'
 import { siteRemote, remoteJson, remoteToken, remoteProject, projectPath, loadSiteConfig } from './remote.ts'
 import { localServer } from './local-backend.ts'
@@ -41,7 +41,7 @@ export async function firewallCli(argv: string[]): Promise<number> {
     duration: { type: 'string' }, scope: { type: 'string' }, reason: { type: 'string' }, mode: { type: 'string' }, json: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   } })
-  if (values.help) { console.log(HELP); return 0 }
+  if (values.help) { console.log(formatHelp(HELP)); return 0 }
 
   if (sub === 'pull') {
     let r
@@ -65,7 +65,7 @@ export async function firewallCli(argv: string[]): Promise<number> {
 
   if (sub === 'lists') {
     const action = positionals[0] ?? 'show'
-    if (action !== 'show' && action !== 'update' && action !== 'sources') { console.error(HELP); return 1 }
+    if (action !== 'show' && action !== 'update' && action !== 'sources') { console.error(formatHelp(HELP)); return 1 }
     let server
     try { server = localServer(`separe firewall lists ${action}`) } catch (e) { printError(e); return 1 }
     const { App, loadConfig, firewall } = server
@@ -100,7 +100,7 @@ export async function firewallCli(argv: string[]): Promise<number> {
       return 1
     }
   }
-  console.log(HELP)
+  console.log(formatHelp(HELP))
   return sub === '--help' || sub === '-h' || values.help ? 0 : 1 // TES-467: a bare group (or an unknown subcommand) exits 1
 }
 
@@ -117,7 +117,7 @@ function listSourcesCli(fw: Fw, args: string[], actor: Actor): number {
       console.log(`Sources: ${r.selected.join(', ') || 'none'}. Run separe firewall lists update --from-sources --dry-run to see the change`)
       return 0
     }
-    if (sub !== 'show') { console.error(HELP); return 1 }
+    if (sub !== 'show') { console.error(formatHelp(HELP)); return 1 }
     const r = fw.listSources()
     for (const s of r.sources) console.log(`${s.enabled ? '[x]' : '[ ]'} ${s.id.padEnd(20)} ${s.licence}  ${s.homepage}`)
     console.log(`Custom lists URL: ${r.custom.url ?? 'not set (SEPARE_FIREWALL_LISTS_URL)'}`)

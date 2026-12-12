@@ -4,7 +4,7 @@
 //   separe routes pull --url http://cms --project <id> [--dataset production] [--site main] [--token t] [--out separe.routing.json]
 //   separe routes rebuild [--project <id>]   re-sync the route index (previous paths) of every dataset
 import { parseArgs } from './args.ts'
-import { CliError, printError } from './tty.ts'
+import { CliError, printError, formatHelp } from './tty.ts'
 import { str, writeOut } from './args.ts'
 import { siteRemote, remoteJson, remoteProject, loadSiteConfig } from './remote.ts'
 import { localServer } from './local-backend.ts'
@@ -22,7 +22,7 @@ export async function routesCli(argv: string[]): Promise<number> {
     url: { type: 'string' }, project: { type: 'string' }, dataset: { type: 'string' }, site: { type: 'string' }, token: { type: 'string' }, out: { type: 'string' }, config: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
   } })
-  if (values.help) { console.log(HELP); return 0 }
+  if (values.help) { console.log(formatHelp(HELP)); return 0 }
   const out = (json: unknown) => writeOut(JSON.stringify(json, null, 2) + '\n', str(values.out), (l) => console.error(l))
   if (sub === 'pull') {
     let r
@@ -49,6 +49,6 @@ export async function routesCli(argv: string[]): Promise<number> {
     }
     return 0
   }
-  console.log(HELP)
+  console.log(formatHelp(HELP))
   return sub === '--help' || sub === '-h' || values.help ? 0 : 1 // TES-467: a bare group (or an unknown subcommand) exits 1
 }

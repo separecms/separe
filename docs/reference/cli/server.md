@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-12
 ---
 
 # CLI: setting up and running a server
@@ -357,21 +357,24 @@ npx separe-server seed --organization "Demo" --refresh --dry-run
 - **`--organization <name>`**: put the Demo site in a new organization of this name, on an instance that already has an admin and real projects. See [A demo next to real projects](#a-demo-next-to-real-projects).
 - **`--refresh`** (with `--organization`): bring the Demo site of that organization to the current demo content instead of creating it. See [Refresh the demo](#refresh-the-demo).
 - **`--dry-run`** (with `--refresh`): print what the refresh would change. Nothing is changed.
+- **`--json`**: print the result as JSON ([below](#seed-json)). No progress lines and no summary.
 - **`--help`**: print what the seed does. Nothing is created.
 
-The output lists the logins and the tokens:
+On a terminal, each long step shows a spinner and then its result (`✓ Seeded the Demo site`, `✓ Made 196 WebP image sizes`). The output lists the logins and the tokens:
 
 ```text
 Seeded project "Demo site" (7cr5wa0e) on SQLite.
   Admin login:   demo@example.com / demo
   …
   Admin UI:      http://localhost:4400/admin/
-  Agent token:   tsk_…   (Demo agent, drafts only: reads, writes drafts, uploads assets; no publishing or schema changes; …)
-  Schema agent:  separe-server tokens create --project 7cr5wa0e --role developer   (a token that also changes the schema, …)
-  Schema:        managed in code (owner "code"): upsert_type previews with dryRun; …
-  Read token:    tsk_…   (for Next.js draft mode)
-  …
-  Website:       npx separe example --url http://localhost:4400 --project 7cr5wa0e   (the Next.js example on localhost:3000, which Preview shows: …)
+  Website:       the Next.js example on localhost:3000, which Preview shows: …
+                 npx separe example --url http://localhost:4400 --project 7cr5wa0e
+  Agent token:   tsk_… (Demo agent, drafts only: reads, writes drafts, uploads
+                 assets; no publishing or schema changes; …)
+  Schema agent:  a token that also changes the schema, as the AI coding agents
+                 quickstart needs; prints its MCP command; --role admin for settings
+                 separe-server tokens create --project 7cr5wa0e --role developer
+  Read token:    tsk_… (for Next.js draft mode)
   …
   Connect Claude Code with the Demo agent token (drafts only):
     claude mcp add --transport http separe http://localhost:4400/mcp --header "Authorization: Bearer tsk_…"
@@ -385,6 +388,28 @@ Seeded project "Demo site" (7cr5wa0e) on SQLite.
 - The **Website** line is the command that sets up and starts the demo's website, which Preview shows ([example](#example)).
 
 To start over, see [Reset and reseed](../../self-hosting/local.md#reset-and-reseed).
+
+<a id="seed-json"></a>With `--json`, the seed prints one JSON document:
+
+```json
+{
+  "project": { "id": "7cr5wa0e", "name": "Demo site" },
+  "database": "sqlite",
+  "organization": null,
+  "admin": { "email": "demo@example.com", "password": "demo" },
+  "organizations": { "demo": { "id": "org_…" }, "acme": { "id": "org_…", "projectId": "hyz813ui", "admin": { "email": "acme@example.com", "password": "demo" } } },
+  "tokens": { "agent": "tsk_…", "read": "tsk_…", "browser": "tsk_…", "forms": "tsk_…", "export": "tsk_…" },
+  "urls": { "studio": "http://localhost:4400/admin/", "api": "http://localhost:4400/p/7cr5wa0e/v1" },
+  "images": { "webp": 196, "avifPending": 34, "seconds": 1.6 },
+  "earlier": []
+}
+```
+
+- **`admin`**: the login when this run created the instance admin, else `null`.
+- **`organization`**: `{ "name" }` with `--organization`, else `null`.
+- **`tokens`**: `null` with `--organization`, which creates none.
+- **`earlier`**: the ids of the Demo sites this data directory had before.
+- With `--refresh`, `--json` prints the refresh report: what each dataset added, reset and kept.
 
 ### A demo next to real projects
 
@@ -523,6 +548,11 @@ npx separe-server users create --email jana@example.com --password 'a-long-passw
 - **`--password`**: required. At least 10 characters.
 - **`--name`**: the display name.
 - **`--admin`**: make the user an instance admin. The other instance admins get a security email.
+- **`--json`**: print the result as JSON:
+
+  ```json
+  { "user": { "id": "usr_…", "email": "jana@example.com", "name": "Jana", "instanceAdmin": true }, "signInUrl": "http://localhost:4400/admin/" }
+  ```
 
 The rules are those of the Studio and `POST /v1/instance/users`:
 
@@ -564,6 +594,22 @@ npx separe-server tokens create --project 7cr5wa0e --label "Website" --role view
 | `--role <role>` | – | A token role: `viewer`, `contributor`, `editor`, `developer` or `admin`. Not together with `--permissions`. |
 | `--permissions <list>` | `content:read,content:write,assets:write` | Comma-separated [permissions](../permissions.md#permission-strings); an unknown one is refused. |
 | `--datasets <list>` | all | Limit the token to these datasets (comma-separated, or repeat the flag). |
+| `--json` | – | Print the token and the connect command as JSON ([below](#tokens-json)). |
+
+On a terminal, the command prints one success line, the token's facts and the connect command. The secret comes last, alone on its line:
+
+```text
+✓ Created the API token "CI import" in project 7cr5wa0e
+  Permissions:  content:read, content:write, content:publish
+
+  Connect Claude Code:
+    claude mcp add --transport http separe http://localhost:4400/mcp --header "Authorization: Bearer tsk_…"
+
+  The token, shown once (copy it now; it is not shown again):
+  tsk_…
+```
+
+The security emails the command sends (a token with `admin`) print as one muted line each on standard error, when the server has no email transport: `Email to <address>: <subject>`.
 
 The checks are those of `POST /v1/projects/:id/tokens`:
 
@@ -616,8 +662,20 @@ npx separe-server tokens revoke --instance itk_476wp2qqet8c2a1w4p87
 | `--rate-limit <n>` | no limit | Requests per minute. |
 
 - **`create`** prints the secret once, its id and the `claude mcp add` command.
-- **`list --instance`** prints id, prefix, scope, status, expiry and last use. Never a secret.
-- **`revoke --instance <id>`** stops the token at once. It stays in the list as revoked.
+- **`list --instance`** prints a table: id, prefix, scope, status, expiry, last use and label. Never a secret. `--json` prints `{ "tokens": [...] }`.
+- **`revoke --instance <id>`** stops the token at once. It stays in the list as revoked. `--json` prints `{ "revoked": { "id", "label" } }`.
+
+<a id="tokens-json"></a>With `--json`, `tokens create` prints the token, its secret and the connect command. A project token:
+
+```json
+{
+  "token": { "id": "tok_…", "label": "CI import", "kind": "project", "project": "7cr5wa0e", "secret": "tsk_…", "role": null, "permissions": ["content:read", "content:write", "content:publish"], "datasets": null, "expiresAt": null },
+  "mcp": { "url": "http://localhost:4400/mcp", "claudeCode": "claude mcp add --transport http separe …" }
+}
+```
+
+- **A personal agent token** (`--personal`): `kind` is `"personal"`, with `scope`, `organizations`, `datasets`, `projectDatasets`, `permissions` and `expiresAt`.
+- **An instance token** (`--instance`): `kind` is `"instance"`, with the fields `list --instance` shows and `secret`.
 
 ## cors
 

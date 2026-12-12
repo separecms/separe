@@ -12,7 +12,7 @@ import { decryptSecret, isEncrypted } from '../lib/secrets.ts'
 import { guardedLookup, allowPrivateNetwork, isPrivateAddress } from '../lib/outbound.ts'
 import {
   type EmailMessage, type EmailTransport, type Mailer, type MailMeta, type SendResult, type SendProgress, EmailSendError, isEmail, recipientsOf, deliversVia, MAX_EMAIL_RECIPIENTS,
-  CaptureTransport, LogTransport, SmtpTransport, ResendTransport, PostmarkTransport, SesTransport, MailgunTransport, SendgridTransport, BrevoTransport, testApiUrl,
+  CaptureTransport, LogTransport, SmtpTransport, ResendTransport, PostmarkTransport, SesTransport, MailgunTransport, SendgridTransport, BrevoTransport, testApiUrl, emailLogLine,
 } from './mailer.ts'
 import { localSteps, notSentStep, providerSendSteps, smtpSteps, type CheckStep, type SmtpSecurity } from './check.ts' // TES-692
 import { newSmtpProgress } from './smtp.ts'
@@ -337,7 +337,8 @@ export class EmailService {
       } else {
         r = await resolved.transport.send(message, { idempotencyKey: row.idempotencyKey ? `${row.projectId ?? 'instance'}:${row.idempotencyKey}` : row.id, trace, ...(o.progress ? { progress: o.progress } : {}) })
       }
-      if (resolved.transport.name === 'capture' && row.sensitive) console.log(`\n[separe email] dev inbox: to=${row.to.join(', ')} subject=${JSON.stringify(row.subject)}\n${message.text.split('\n').map((l) => '  ' + l).join('\n')}\n`)
+      if (resolved.transport.name === 'capture' && row.sensitive && emailLogLine()) emailLogLine()!({ to: row.to, subject: row.subject })
+      else if (resolved.transport.name === 'capture' && row.sensitive) console.log(`\n[separe email] dev inbox: to=${row.to.join(', ')} subject=${JSON.stringify(row.subject)}\n${message.text.split('\n').map((l) => '  ' + l).join('\n')}\n`)
       const status: MessageStatus = deliversVia(resolved.transport.name) || resolved.transport.name === 'memory' ? 'sent' : 'captured'
       this.store.updateMessage(row.id, { status, providerMessageId: r.id ?? null, sentAt: new Date(this.now()).toISOString(), attempts, error: null, leaseUntil: null, nextAttemptAt: null,
         transcript: debug ? transcript : null, body: keepBody(status) ? row.body : null, to: mask(row.to)!, originalTo: mask(row.originalTo), provider: resolved.provider, from: row.from,

@@ -28,7 +28,7 @@ test('tokens create --project: an activity entry, a role like the route\'s, and 
   const before = activityEvents(app, { projectId: pid, action: 'token.created' }).length
   const ok = await cli(tokensCli, 'create', '--project', pid, '--label', 'From the shell', '--role', 'editor')
   assert.equal(ok.code, 0, ok.all)
-  assert.match(ok.out, /Token \(shown once\): /)
+  assert.match(ok.out, /The token, shown once \(copy it now; it is not shown again\):\n {2}tsk_\S+\n/) // TES-811: the secret last, alone
   const created = app.admin.tokens(pid).find((t) => t.label === 'From the shell')!
   const made = await call('POST', `/v1/projects/${pid}/tokens`, { body: { label: 'From the route', role: 'editor' } })
   assert.equal(made.status, 201, made.text)

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-12
 ---
 
 # Quick start
@@ -199,8 +199,8 @@ Schema deploy: ./separe.config.ts → http://localhost:4400 (project i7598nwo) (
      CHANGE      PATH
   +  type_added  post
 
-1 change(s), 0 breaking, 0 document(s) would fail validation.
-✔ Deployed schema version 2.
+1 change, 0 breaking, 0 documents would fail validation.
+✓ Deployed schema version 2.
 ```
 
 Instead of `separe login`, create a token with the **Developer** role in **Settings › API › Tokens** and put it in `SEPARE_TOKEN`, in `my-cms/.env.local` or in CI's environment. The CLI reads `.env.local`, then `.env`, in the current folder.

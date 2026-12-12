@@ -31,9 +31,10 @@ export function findServerCli(cwd = process.cwd()): string | null {
 /** The message for a server command (or subcommand) in the client CLI. */
 export function serverOnly(cmd: string, sub?: string): CliError {
   const what = `separe ${cmd}${sub ? ` ${sub}` : ''}`
+  // TES-811: the hint leads with the one command to run; the other ways follow in a few words.
   return new CliError(`${what} runs where the Separe server is installed; this is the separe package (website and plugin commands)`, {
     code: 'server_only',
-    hint: `Install the server: npm install @separecms/server, then npx separe-server ${cmd}${sub ? ` ${sub}` : ''} (a new server: npm create separe), or use the Docker image (docs/self-hosting/deployment.md). Many server commands also take --url to work against a remote server: npx -p @separecms/server separe-server ${cmd} --help`,
+    hint: `Run npx separe-server ${cmd}${sub ? ` ${sub}` : ''} where @separecms/server is installed (npm install @separecms/server; a new server: npm create separe; or the Docker image)`,
   })
 }
 

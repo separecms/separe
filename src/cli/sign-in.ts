@@ -5,7 +5,7 @@
 // Turning a method on always works here. Turning one off runs the same lock-out guard as the Studio, with one
 // difference: there is no person making the change, so an active instance admin with a verified address must exist.
 import { parseArgs } from '../../sdk/cli/args.ts'
-import { flagMessage, printError, CliError } from '../../sdk/cli/tty.ts'
+import { printError, CliError, formatHelp } from '../../sdk/cli/tty.ts'
 
 const HELP = `Sign-in methods: how people sign in to this server (Server admin › Sign-in methods)
 
@@ -26,11 +26,11 @@ export async function signInCli(argv: string[]): Promise<number> {
   let v: Record<string, string | boolean | undefined>, pos: string[]
   try {
     ({ values: v, positionals: pos } = parseArgs({ args: argv, allowPositionals: true, strict: true, options: { json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } }))
-  } catch (e) { console.error(`${flagMessage((e as Error).message)}\n\n${HELP}`); return 2 }
+  } catch (e) { printError(e); return 2 }
   const sub = pos[0]
-  if (v.help || !sub) { console.log(HELP); return v.help ? 0 : 1 }
-  if (!['list', 'on', 'off'].includes(sub)) { console.error(`Unknown command: separe sign-in ${sub}\n\n${HELP}`); return 1 }
-  if (sub !== 'list' && pos.length < 2) { console.error(`separe sign-in ${sub} needs a method: password or magic_link\n\n${HELP}`); return 2 }
+  if (v.help || !sub) { console.log(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (!['list', 'on', 'off'].includes(sub)) { printError(new CliError(`Unknown command: separe sign-in ${sub}`, { code: 'unknown_command', hint: `separe sign-in --help shows the subcommands and options` })); return 1 }
+  if (sub !== 'list' && pos.length < 2) { printError(new CliError(`separe sign-in ${sub} needs a method: password or magic_link`, { code: 'bad_request', hint: `separe sign-in --help shows the subcommands and options` })); return 2 }
 
   const { METHOD_IDS, isMethodId, setSignInMethods, signInMethodsView } = await import('../auth/sign-in-methods.ts')
   const unknown = sub === 'list' ? [] : pos.slice(1).filter((m) => !isMethodId(m))

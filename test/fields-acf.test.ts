@@ -109,7 +109,7 @@ test('CLI: separe schema import-acf writes defineType code (or JSON) and prints 
     try { code = await schemaCli(['schema', 'import-acf', fixture.pathname, '--out', out], (s) => { printed += s }) } finally { process.stderr.write = err }
     assert.equal(code, 0, stderr)
     assert.equal(printed, '')
-    assert.match(stderr, /5 field group\(s\), 48 field\(s\)/)
+    assert.match(stderr, /5 field groups, 48 fields/)
     assert.match(stderr, /flexible_content\s+→ array of named objects ×1/)
     assert.match(stderr, /icon_picker/)
     assert.equal(JSON.parse(readFileSync(out, 'utf8')).types.length, 5)

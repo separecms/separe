@@ -11,7 +11,7 @@ import { readFileSync, rmSync, mkdtempSync, existsSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { loadConfig } from '../config.ts'
-import { CliError, printError } from '../../sdk/cli/tty.ts'
+import { CliError, printError, formatHelp } from '../../sdk/cli/tty.ts'
 import { confirmDestructive, CANCELLED } from './confirm.ts'
 import { str as s } from '../../sdk/cli/args.ts'
 import { fmtBytes } from '../backups/service.ts'
@@ -60,11 +60,11 @@ export async function serverBackupCli(argv: string[]): Promise<number> {
     parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
       json: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, yes: { type: 'boolean' }, force: { type: 'boolean' }, 'passphrase-file': { type: 'string' }, upgrade: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } })
-  } catch (e) { printError(e); console.error(`\n${HELP}`); return 1 }
+  } catch (e) { printError(e); return 1 }
   const v = parsed.values as Record<string, unknown>
   const [sub, arg] = parsed.positionals
-  if (v.help || !sub) { console.log(HELP); return v.help ? 0 : 1 }
-  if (!SERVER_BACKUP_SUBCOMMANDS.includes(sub)) { console.error(`Unknown command: separe backup server ${sub}\n\n${HELP}`); return 1 }
+  if (v.help || !sub) { console.log(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (!SERVER_BACKUP_SUBCOMMANDS.includes(sub)) { printError(new CliError(`Unknown command: separe backup server ${sub}`, { code: 'unknown_command', hint: `separe backup server --help shows the subcommands and options` })); return 1 }
   const json = !!v.json
   const out = (data: unknown, human: string) => console.log(json ? JSON.stringify(data, null, 2) : human)
   const config = loadConfig()

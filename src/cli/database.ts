@@ -4,7 +4,7 @@
 // terminal, or need --yes. In Docker:
 //   docker compose exec separe separe-server database check
 import { parseArgs } from '../../sdk/cli/args.ts'
-import { printError, flagMessage, CliError } from '../../sdk/cli/tty.ts'
+import { printError, CliError, formatHelp } from '../../sdk/cli/tty.ts'
 import { confirmDestructive, CANCELLED } from './confirm.ts'
 import type { RunRecord } from '../store/maintenance/index.ts'
 
@@ -67,10 +67,10 @@ export async function databaseCli(argv: string[]): Promise<number> {
       options: { json: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, yes: { type: 'boolean', short: 'y' }, database: { type: 'string' }, quick: { type: 'boolean' },
         incremental: { type: 'boolean' }, full: { type: 'boolean' }, force: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
     }))
-  } catch (e) { console.error(`${flagMessage((e as Error).message)}\n\n${HELP}`); return 2 }
+  } catch (e) { printError(e); return 2 }
   const sub = pos[0]
-  if (v.help || !sub) { console.log(HELP); return v.help ? 0 : 1 } // TES-467: a bare group exits 1
-  if (!SUBS.includes(sub)) { console.error(`Unknown command: separe-server database ${sub}\n\n${HELP}`); return 1 }
+  if (v.help || !sub) { console.log(formatHelp(HELP)); return v.help ? 0 : 1 } // TES-467: a bare group exits 1
+  if (!SUBS.includes(sub)) { printError(new CliError(`Unknown command: separe-server database ${sub}`, { code: 'unknown_command', hint: `separe database --help shows the subcommands and options` })); return 1 }
   // TES-654: before the App is opened, which would migrate the database.
   if (sub === 'migrations') return (await import('./migrate.ts')).migrationsStatus(v)
 
@@ -173,7 +173,7 @@ function renderPlan(p: Plan): string {
 }
 
 function renderRun(r: RunRecord): string {
-  const head = r.error ? `✗ ${r.title} failed: ${r.error.message}` : `${r.status === 'ok' ? '✓' : '✗'} ${r.result?.summary ?? r.status} (${((r.ms ?? 0) / 1000).toFixed(1)} s)`
-  const extra = [...(r.result?.problems ?? []).map((p) => `  ✗ ${p}`), ...(r.result?.warnings ?? []).map((w) => `  ! ${w}`)]
+  const head = r.error ? `✖ ${r.title} failed: ${r.error.message}` : `${r.status === 'ok' ? '✓' : '✖'} ${r.result?.summary ?? r.status} (${((r.ms ?? 0) / 1000).toFixed(1)} s)`
+  const extra = [...(r.result?.problems ?? []).map((p) => `  ✖ ${p}`), ...(r.result?.warnings ?? []).map((w) => `  ! ${w}`)]
   return [head, ...extra].join('\n')
 }

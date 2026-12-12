@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-12
 ---
 
 # CLI: content, schema and types
@@ -51,8 +51,8 @@ Over HTTP the same is `POST /p/:projectId/v1/assets/:dataset/warm` ([HTTP API](.
 **`media upload <file> [<file> …]`** uploads each file to the media library and prints its asset id:
 
 ```text
-✔ image-0b762e3a6f64678a26983ba045e271679b14e55b-1200x800-jpg  hero.jpg
-✔ image-5c1d9e0a…-800x800-png  team.png (already in the library)
+✓ image-0b762e3a6f64678a26983ba045e271679b14e55b-1200x800-jpg  hero.jpg
+✓ image-5c1d9e0a…-800x800-png  team.png (already in the library)
 2 of 2 uploaded to production (https://cms.example.com (project 7cr5wa0e))
 ```
 
@@ -186,6 +186,7 @@ Do not write `--project $SEPARE_PROJECT_ID` in such a script: the shell expands 
 | `--schema <file>` | Generate from a schema JSON file (such as `separe.schema.json`) without a server. |
 | `--out <file>` | Write to a file. Without it, the types go to stdout. |
 | `--queries <glob>` | Also type the results of `defineQuery()` calls in matching files. |
+| `--json` | Print what was generated as JSON (below). |
 
 - **`--project`**: defaults to `projectId` in `separe.config.*`, then `SEPARE_PROJECT_ID`, unless `--schema` is given.
 - **`--url`**: defaults to `api.url` in `separe.config.*`, then `SEPARE_URL`. Where `@separecms/server` is installed, a config with a `schema` wins over both: pass `--url` to read the server.
@@ -195,6 +196,16 @@ Do not write `--project $SEPARE_PROJECT_ID` in such a script: the shell expands 
   - Quote the glob so the shell passes it unexpanded.
   - Remote mode posts the queries to `POST /v1/projects/:id/schema/typescript/queries`.
   - It exits `1` when a query cannot be read. The rest is still written.
+
+With `--out`, the command prints one line: `✓ Wrote lib/separe.types.ts (3 queries from 2 files)`. With `--json`, it prints:
+
+```json
+{ "file": "lib/separe.types.ts", "source": "server", "queries": 3, "files": 2, "issues": [] }
+```
+
+- **`file`**: the file written, or `null` without `--out`. Then `typescript` holds the generated types.
+- **`source`**: where the schema came from: `config` (the local `separe.config.*`), `server`, `schema-file` (`--schema`) or `data-directory` (this machine's data, where the server is installed).
+- **`issues`**: the queries that could not be read, `{ "file", "line", "message" }` each. With `--json` they are not printed on standard error.
 
 ## documents
 
@@ -214,7 +225,7 @@ npx separe documents get post-1 post-2 --url https://cms.example.com --project $
     production/broken  title.en  required: Required
     production/broken  color  type_mismatch: Expected hex colour like #ff8800, got string
 
-    2 error(s)
+    2 errors
     ```
 
 - **`query '<GROQ>'`**: runs the query (`POST /p/:projectId/v1/data/query/:dataset`) and prints the result as JSON.
@@ -263,8 +274,8 @@ Every write:
 `create` and `patch` save an invalid draft and report its problems. **`--strict`** refuses it with `422 validation_failed` instead:
 
 ```text
-✔ Created drafts.post-1
-✔ Created drafts.post-2
+✓ Created drafts.post-1
+✓ Created drafts.post-2
 ! drafts.post-2  title  required: Required
   hint: An invalid draft is saved, but cannot be published until it is fixed; --strict refuses it instead
 Saved to production (https://cms.example.com (project 7cr5wa0e)), transaction DCO1C4KViBM727E6UjUief

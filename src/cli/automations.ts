@@ -12,7 +12,7 @@ import type { Automation, AutomationDefinition, Run, ValidationResult } from '..
 import { validateDefinition, summarizeIssues } from '../automations/definition/validate.ts'
 import type { LoadedConfig } from '../plugins/config.ts'
 import { stableStringify } from '../lib/json.ts'
-import { CliError, printError, writeOut } from '../../sdk/cli/tty.ts'
+import { CliError, printError, writeOut, formatHelp, reflow, outWidth } from '../../sdk/cli/tty.ts'
 import { str as s, jsonArg } from '../../sdk/cli/args.ts'
 import { apiTarget, loadSiteConfig, type ApiTargetDeps, type CliApi as Api } from '../../sdk/cli/remote.ts'
 
@@ -46,7 +46,7 @@ export interface CliDeps extends ApiTargetDeps {
 }
 
 export async function automationsCli(argv: string[], out: (s: string) => void = writeOut, deps: CliDeps = {}): Promise<number> {
-  const print = (x = '') => out(x + '\n')
+  const print = (x = '') => out(reflow(x, outWidth()) + '\n') // TES-811: wrapped to the terminal
   let parsed
   try {
     parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
@@ -54,11 +54,11 @@ export async function automationsCli(argv: string[], out: (s: string) => void = 
       dir: { type: 'string' }, json: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, enable: { type: 'boolean' }, document: { type: 'string' },
       sample: { type: 'string' }, help: { type: 'boolean', short: 'h' },
     } })
-  } catch (e) { printError(e, { print }); print(`\n${HELP}`); return 1 }
+  } catch (e) { printError(e, { print }); return 1 }
   const v = parsed.values as Values
   const [sub, ...args] = parsed.positionals
-  if (v.help || !sub) { print(HELP); return v.help ? 0 : 1 }
-  if (!AUTOMATIONS_SUBCOMMANDS.includes(sub)) { print(`Unknown command: separe automations ${sub}\n\n${HELP}`); return 1 }
+  if (v.help || !sub) { print(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (!AUTOMATIONS_SUBCOMMANDS.includes(sub)) { printError(new CliError(`Unknown command: separe automations ${sub}`, { code: 'unknown_command', hint: `separe automations push|pull|test; listing, enabling, running and tasks are routes: separe api GET automations (separe automations --help shows them)` }), { print }); return 1 }
   const cwd = deps.cwd ?? process.cwd()
   let api: Api | undefined
   try {
@@ -119,7 +119,7 @@ function validateFiles(list: Loaded[], print: (s: string) => void): number {
   let failed = 0
   for (const { file, def } of list) {
     const r = validateDefinition(def)
-    print(`${r.valid ? '✔' : '✖'} ${file}: ${summarizeIssues(r)}${r.valid && r.needs.length ? ` (needs ${r.needs.join(', ')})` : ''}`)
+    print(`${r.valid ? '✓' : '✖'} ${file}: ${summarizeIssues(r)}${r.valid && r.needs.length ? ` (needs ${r.needs.join(', ')})` : ''}`)
     printIssues(r, print)
     if (!r.valid) failed++
   }
@@ -143,7 +143,7 @@ async function pull(api: Api, v: Values, cfg: LoadedConfig | undefined, cwd: str
     written++
     print(`  wrote ${file}`)
   }
-  print(`✔ ${r.automations.length} automation${r.automations.length === 1 ? '' : 's'} from ${api.label}: ${written} written, ${r.automations.length - written} unchanged`)
+  print(`✓ ${r.automations.length} automation${r.automations.length === 1 ? '' : 's'} from ${api.label}: ${written} written, ${r.automations.length - written} unchanged`)
   return 0
 }
 
@@ -180,7 +180,7 @@ async function push(api: Api, list: Loaded[], v: Values, print: (s: string) => v
       print(a.approval?.state === 'pending' ? `  … ${def.id}: enabling waits for approval` : `  enabled ${def.id} (version ${a.activeVersion})`)
     }
   }
-  print(`${dry ? 'Dry run: ' : '✔ '}${created} ${dry ? 'to create' : 'created'}, ${updated} ${dry ? 'to update' : 'updated'}, ${unchanged} unchanged on ${api.label}${!dry && (created || updated) && !v.enable ? '. Saved as drafts: enable them with --enable or separe api POST automations/<id>/enable' : ''}`)
+  print(`${dry ? 'Dry run: ' : '✓ '}${created} ${dry ? 'to create' : 'created'}, ${updated} ${dry ? 'to update' : 'updated'}, ${unchanged} unchanged on ${api.label}${!dry && (created || updated) && !v.enable ? '. Saved as drafts: enable them with --enable or separe api POST automations/<id>/enable' : ''}`)
   return 0
 }
 

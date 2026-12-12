@@ -194,8 +194,9 @@ describe('packed tarballs', () => {
     // 418 kB (1.3 MB, 166 files) without it. The budget leaves room for the SDK and the client skills to grow, not for
     // the engine to come back.
     // TES-518: 460 kB with the dashboard widget types. 0.94.1: 471 kB with the cache-tag type analysis (TES-607) and
-    // the linear Portable Text scanners (TES-606); 500 kB still fails if the engine (about +200 kB) comes back.
-    assert.ok(p.size < 500 * 1024, `separe packs to ${p.size} bytes (budget 500 kB)`)
+    // the linear Portable Text scanners (TES-606). TES-811: 506 kB with the CLI output kit (sdk/cli/layout.ts); 520 kB
+    // still fails if the engine (about +200 kB) comes back.
+    assert.ok(p.size < 520 * 1024, `separe packs to ${p.size} bytes (budget 520 kB)`)
     // TES-607: 1.40 MB unpacked with the type analysis of separeFetch's cache tags. TES-780: 1.52 MB with `separe example`
     // (its tar reader and the demo website's definition); 1.6 MB still fails if the engine comes back.
     assert.ok(p.unpackedSize < 1.6 * 1024 * 1024, `separe unpacks to ${p.unpackedSize} bytes (budget 1.6 MB)`)
@@ -292,7 +293,7 @@ describe('packed tarballs', () => {
     writeFileSync(join(site, 'schema.json'), JSON.stringify({ types: [{ name: 'post', type: 'document', fields: [{ name: 'title', type: 'string' }] }] }))
     const tg = cli('typegen', '--schema', 'schema.json')
     assert.equal(tg.status, 1)
-    assert.match(tg.stderr, /needs the Separe engine, which is part of @separecms\/server/)
+    assert.match(tg.stderr.replace(/\n\s*/g, ' '), /needs the Separe engine, which is part of @separecms\/server/) // TES-811: wrapped at 80 columns
     assert.match(tg.stderr, /npm install --save-dev @separecms\/server/)
     const acf = cli('schema', 'import-acf', 'x.json')
     assert.equal(acf.status, 1)

@@ -158,7 +158,8 @@ export async function remoteFetch(r: Remote, method: string, path: string, req: 
   // TES-746: where the CLI looked for the token variables, so a token in the wrong file is found.
   const where = envSources()
   const hint = generic401 ? req.authHint ?? `Pass ${r.tokenFrom}${!r.token && where ? ` (variables are read from ${where})` : ''}` : e.hint ?? (res.status === 401 || res.status === 403 ? req.authHint : undefined)
-  throw new CliError(`${res.status} ${code}: ${e.message || res.statusText || `HTTP ${res.status}`}`, { status: res.status, code, hint, details: e.details })
+  // TES-811: the message is the server's sentence; the status and the code are fields (printError shows them under it).
+  throw new CliError(e.message || res.statusText || `HTTP ${res.status}`, { status: res.status, code, hint, details: e.details })
 }
 
 /** One request whose answer is JSON (an empty body is `{}`). */
@@ -255,8 +256,7 @@ export async function localApi(values: Record<string, unknown>, cfg: LoadedConfi
   const a = app
   const fail = (e: unknown): never => {
     const err = e as { message: string; code?: string; hint?: string; details?: unknown; status?: number }
-    const prefix = [err.status, err.code].filter(Boolean).join(' ')
-    throw new CliError(prefix ? `${prefix}: ${err.message}` : err.message, { status: err.status, code: err.code, hint: err.hint, details: err.details })
+    throw new CliError(err.message, { status: err.status, code: err.code, hint: err.hint, details: err.details }) // TES-811: no "400 code:" prefix
   }
   const close = () => { if (own) try { a.admin.db.close() } catch { /* already closed */ } }
   const user = a.admin.listUsers().find((u) => u.isInstanceAdmin)

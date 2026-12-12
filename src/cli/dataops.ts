@@ -22,7 +22,7 @@ import { systemCtx } from '../dataops/core.ts'
 import { putToUrl } from '../dataops/targets/http-util.ts'
 import { loadMigration, runMigration, localAdapter, renameField, type MigrationAdapter, type MigrationSummary } from '../dataops/migrate.ts'
 import { localProjectId } from './local.ts'
-import { CliError, printError } from '../../sdk/cli/tty.ts'
+import { CliError, printError, formatHelp, plural, say, success, printTable, withProgress } from '../../sdk/cli/tty.ts'
 import { str as s, list, datasetsFlag, numberFlag, readJsonFile, outPath } from '../../sdk/cli/args.ts'
 import { confirmDestructive, CANCELLED } from './confirm.ts'
 import { serverRemote, remoteFetch, remoteJson, remoteProject, remoteToken, projectPath, type Remote } from '../../sdk/cli/remote.ts'
@@ -102,11 +102,11 @@ export async function dataopsCli(group: 'dataset' | 'backup' | 'migration', argv
   // TES-430: server backups have their own options: src/cli/server-backup.ts.
   if (group === 'backup' && argv[0] === 'server') return (await import('./server-backup.ts')).serverBackupCli(argv.slice(1))
   let parsed
-  try { parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: OPTIONS }) } catch (e) { printError(e); console.error(`\n${HELP[group]}`); return 1 }
+  try { parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: OPTIONS }) } catch (e) { printError(e); return 1 }
   const v = parsed.values as Vals
   const [sub, ...pos] = parsed.positionals
-  if (v.help || !sub) { console.log(HELP[group]); return v.help ? 0 : 1 }
-  if (!SUBCOMMANDS[group].includes(sub)) { console.error(`Unknown command: separe ${group} ${sub}\n\n${HELP[group]}`); return 1 }
+  if (v.help || !sub) { console.log(formatHelp(HELP[group])); return v.help ? 0 : 1 }
+  if (!SUBCOMMANDS[group].includes(sub)) { printError(new CliError(`Unknown command: separe ${group} ${sub}`, { code: 'unknown_command', hint: `separe ${group} --help shows the subcommands and options` })); return 1 }
   try {
     const r = serverRemote(v)
     if (r) { remoteProject(r, 'Remote mode needs --url, --project and --token (or SEPARE_TOKEN)'); remoteToken(r, 'Remote mode needs an admin token of the project') }
@@ -138,7 +138,7 @@ export function retentionFlags(v: Record<string, unknown>): Record<string, numbe
 
 function print(v: Vals, data: unknown, human?: string) {
   if (v.json || !human) console.log(JSON.stringify(data, null, 2))
-  else console.log(human)
+  else say(human) // TES-811: wrapped to the terminal, glyphs and URLs coloured
 }
 
 /** The local servers this command opened (their background validation is awaited before it returns). */
@@ -193,7 +193,7 @@ async function datasetCmd(sub: string, pos: string[], v: Vals, r: Remote | null)
         const { stream, done } = dataops(app).export(pid, { datasets, kind: single ? 'dataset' : 'project', assets: !v['no-assets'], drafts: !v['no-drafts'], types: list(v.types), selection, ...(v['with-comments'] ? { comments: { admin: true } } : {}) })
         await pipeline(stream, createWriteStream(tmp, PRIVATE_FILE))
         const m = await done
-        console.error(`Exported ${m.datasets.map((d) => `${d.name} (${d.documents} docs, ${d.drafts} drafts)`).join(', ')}, ${m.assets.length} asset file(s)${m.missingAssets.length ? `, ${m.missingAssets.length} missing` : ''}`)
+        console.error(`Exported ${m.datasets.map((d) => `${d.name} (${d.documents} docs, ${d.drafts} drafts)`).join(', ')}, ${plural(m.assets.length, 'asset file')}${m.missingAssets.length ? `, ${m.missingAssets.length} missing` : ''}`)
       }
       if (s(v.put)) { await putToUrl(s(v.put)!, tmp); console.log('Uploaded to the presigned URL') }
       else console.log(`Wrote ${out} (${Math.round(statSync(tmp).size / 1024)} KB)`)
@@ -267,7 +267,7 @@ async function importCmd(file: string, v: Vals, r: Remote | null): Promise<numbe
   for (const m of res.missingReferences) console.log(`missing reference ${m.from} → ${m.to}`)
   for (const w of res.warnings) console.log(`warning: ${w}`)
   const c = res.counts
-  const extra = [res.schema.applied !== 'none' ? `schema ${res.schema.applied}` : '', res.settings ? 'settings applied' : '', res.comments ? `${res.comments.restored} comment(s)` : '', res.safetySnapshot ? `safety snapshot ${res.safetySnapshot}` : ''].filter(Boolean)
+  const extra = [res.schema.applied !== 'none' ? `schema ${res.schema.applied}` : '', res.settings ? 'settings applied' : '', res.comments ? `${plural(res.comments.restored, 'comment')}` : '', res.safetySnapshot ? `safety snapshot ${res.safetySnapshot}` : ''].filter(Boolean)
   console.log(`\n${res.dryRun ? 'Dry run (nothing written): ' : `Imported ${res.format} archive into ${res.dataset}: `}${c.create} create, ${c.update} update, ${c.unchanged} unchanged, ${c.skip} skip, ${c.error} error${extra.length ? `; ${extra.join(', ')}` : ''}`)
   return c.error ? 1 : 0
 }
@@ -286,20 +286,22 @@ async function backupCmd(sub: string, id: string | undefined, v: Vals, r: Remote
   const enc = encodeURIComponent
   switch (sub) {
     case 'create': {
-      const snap = r ? (await remoteJson(r, 'POST', p('/snapshots'), { body: { target, datasets: list(v.datasets), label: s(v.label) } })).snapshot : await ops!.snapshots.create(pid, { target, datasets: list(v.datasets), label: s(v.label) })
-      print(v, snap, `Snapshot ${snap.id} on ${target}: ${snap.summary.datasets.map((d: any) => `${d.name} (${d.documents} docs)`).join(', ')}, ${snap.summary.assets} assets` + (snap.uploadedAssets !== undefined ? ` (${snap.uploadedAssets} uploaded, ${snap.reusedAssets} already on the target)` : ''))
+      const make = async () => (r ? (await remoteJson(r, 'POST', p('/snapshots'), { body: { target, datasets: list(v.datasets), label: s(v.label) } })).snapshot : await ops!.snapshots.create(pid, { target, datasets: list(v.datasets), label: s(v.label) }))
+      const snap = v.json ? await make() : await withProgress('Taking a snapshot', make, 'Took the snapshot')
+      print(v, snap, success(`Created snapshot ${snap.id} on ${target}`) + `\n  ${snap.summary.datasets.map((d: any) => `${d.name} (${plural(d.documents, 'document')})`).join(', ')}, ${plural(snap.summary.assets, 'asset')}` + (snap.uploadedAssets !== undefined ? ` (${snap.uploadedAssets} uploaded, ${snap.reusedAssets} already on the target)` : ''))
       return 0
     }
     case 'list': {
       const all = r ? (await remoteJson(r, 'GET', p('/snapshots'), { query: { target: s(v.target), rescan: v.rescan ? '1' : undefined } })).snapshots : await ops!.snapshots.list(pid, { target: s(v.target), rescan: !!v.rescan })
-      print(v, all, all.length ? all.map((x: any) => `${x.id}  ${x.targetId.padEnd(10)} ${x.kind.padEnd(9)} ${x.summary.datasets.map((d: any) => `${d.name}:${d.documents}`).join(' ')}  ${x.label}`).join('\n') : 'No snapshots')
+      if (v.json || !all.length) print(v, all, 'No snapshots')
+      else printTable(all.map((x: any) => [x.id, x.targetId, x.kind, x.createdAt ? String(x.createdAt).slice(0, 16).replace('T', ' ') : '', x.summary.datasets.map((d: any) => `${d.name}:${d.documents}`).join(' '), x.label ?? '']), { header: ['ID', 'TARGET', 'KIND', 'CREATED', 'DOCUMENTS', 'LABEL'] })
       return 0
     }
     case 'inspect': print(v, r ? await remoteJson(r, 'GET', p(`/snapshots/${enc(id!)}`), { query: { target } }) : await ops!.snapshots.inspect(pid, id!, target)); return 0
     case 'diff': {
       const against = s(v.against) ?? 'live'
       const d = r ? await remoteJson(r, 'GET', p(`/snapshots/${enc(id!)}/diff`), { query: { target, against } }) : await ops!.snapshots.diff(pid, id!, { target, against })
-      print(v, d, `${id} → ${against}: schema ${d.schema.changes} change(s)${d.schema.breaking ? ' (breaking)' : ''}\n` + d.datasets.map((x: any) => `  ${x.name}: ${x.added} added, ${x.changed} changed, ${x.removed} removed, ${x.unchanged} unchanged\n` +
+      print(v, d, `${id} → ${against}: schema ${plural(d.schema.changes, 'change')}${d.schema.breaking ? ' (breaking)' : ''}\n` + d.datasets.map((x: any) => `  ${x.name}: ${x.added} added, ${x.changed} changed, ${x.removed} removed, ${x.unchanged} unchanged\n` +
         x.changes.slice(0, 20).map((c: any) => `    ${c.op.padEnd(8)} ${c.id}${c.fields ? ` (${c.fields.join(', ')})` : ''}`).join('\n')).join('\n'))
       return 0
     }
@@ -321,7 +323,7 @@ async function backupCmd(sub: string, id: string | undefined, v: Vals, r: Remote
       const what = retention ? `the snapshots on target ${target} beyond ${Object.entries(retention).map(([k, n]) => `${k.replace(/^keep/, 'keep-').toLowerCase()} ${n}`).join(', ')}, and the files no snapshot uses` : `the files on target ${target} that no snapshot uses`
       if (!(await confirmDestructive(what, { yes: !!v.yes, json: !!v.json, command: 'separe backup prune' }))) { console.error(CANCELLED); return 1 }
       const res = r ? await remoteJson(r, 'POST', p('/snapshots/prune'), { body: { target, retention } }) : { retention: retention ? await ops!.snapshots.enforceRetention(pid, target, retention) : undefined, ...(await ops!.snapshots.prune(pid, target)) }
-      print(v, res, `${res.retention ? `Deleted ${res.retention.deleted.length} snapshot(s); ` : ''}removed ${res.deletedBlobs} unreferenced blob(s), kept ${res.keptBlobs}${res.skipped ? ` (${res.skipped})` : ''}`)
+      print(v, res, `${res.retention ? `Deleted ${plural(res.retention.deleted.length, 'snapshot')}; ` : ''}removed ${plural(res.deletedBlobs, 'unreferenced blob')}, kept ${res.keptBlobs}${res.skipped ? ` (${res.skipped})` : ''}`)
       return 0
     }
     case 'download': {
@@ -383,7 +385,7 @@ async function scheduleCmd(pos: string[], v: Vals, r: Remote | null): Promise<nu
     const x = ops.store.schedule(pid, need(id, 'backup schedule run <id>'))
     if (!x) throw new CliError(`Schedule ${id} not found`, { code: 'not_found', hint: 'separe backup schedule list shows the ids' })
     const snap = await ops.runSchedule(x)
-    console.log(`Snapshot ${snap?.id}`)
+    print(v, snap, success(`Created snapshot ${snap?.id}`))
     return 0
   }
   ops.deleteSchedule(pid, need(id, 'backup schedule remove <id>'))
@@ -474,6 +476,6 @@ export function remoteAdapter(r: Remote, o: { /** tests */ renewMs?: number; /**
 }
 
 function summaryText(s: MigrationSummary): string {
-  return `${s.dryRun ? '[dry run] ' : ''}${s.title} on ${s.dataset}: ${s.scanned} scanned, ${s.changed} changed, ${s.mutations} mutation(s) in ${s.transactions} transaction(s)` +
+  return `${s.dryRun ? '[dry run] ' : ''}${s.title} on ${s.dataset}: ${s.scanned} scanned, ${s.changed} changed, ${plural(s.mutations, 'mutation')} in ${plural(s.transactions, 'transaction')}` +
     (s.snapshot ? `, snapshot ${s.snapshot}` : '') + (s.errors.length ? `\n  errors:\n    ${s.errors.slice(0, 20).map((e) => `${e.id ? `${e.id}: ` : ''}${e.message}`).join('\n    ')}` : '')
 }

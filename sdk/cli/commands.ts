@@ -5,6 +5,8 @@
 // Adding a command or subcommand: dispatch it in src/cli.ts (or its module), add it here, document it in
 // docs/reference/cli.md, and update the skills that should use it.
 
+import { PIPED_WIDTH, wrap } from './layout.ts'
+
 export interface CliCommand {
   name: string
   /** Subcommands, when the command takes one (`separe schema diff`). */
@@ -231,42 +233,17 @@ ${wrapText('npx separe-server <command> (npm install @separecms/server, or npm c
 
 // ------------------------------------------------------------------ help layout (TES-380)
 
-const ANSI_RE = /\x1b\[[0-9;]*m/g
-const visible = (s: string) => s.replace(ANSI_RE, '').length
-
-/** The width help is laid out for: the terminal's columns, 100 when piped or unknown, between 60 and 110. */
-export function helpWidth(columns: number | undefined = process.stdout.columns): number {
-  return Math.max(60, Math.min(110, columns || 100))
+/** The width help is laid out for: the terminal's columns, 80 when piped or unknown (TES-811), between 60 and 110. */
+export function helpWidth(columns: number | undefined = process.stdout.isTTY ? process.stdout.columns : undefined): number {
+  return Math.max(60, Math.min(110, columns || PIPED_WIDTH))
 }
 
 /**
  * Word-wraps `text` to `width` columns: the first line starts after `first` spaces, every further line after `rest`
  * spaces, so wrapped text never falls back to column 0. ANSI colour codes do not count towards the width; a word longer
- * than a line is broken.
+ * than a line is never broken (TES-811): it gets a line of its own.
  */
-export function wrapText(text: string, width: number, first = 0, rest = first): string {
-  const lines: string[] = []
-  let line = ' '.repeat(first), used = first, empty = true
-  const room = () => width - used - (empty ? 0 : 1)
-  const push = () => { lines.push(line); line = ' '.repeat(rest); used = rest; empty = true }
-  for (let word of text.split(/\s+/).filter(Boolean)) {
-    if (!empty && visible(word) > room()) push()
-    while (visible(word) > width - used) { // a word longer than a whole line: break it
-      const n = Math.max(1, width - used)
-      let cut = 0, seen = 0
-      while (cut < word.length && seen < n) { const m = /^\x1b\[[0-9;]*m/.exec(word.slice(cut)); if (m) cut += m[0].length; else { cut++; seen++ } }
-      line += word.slice(0, cut); used += seen; empty = false
-      word = word.slice(cut)
-      push()
-    }
-    if (!word) continue
-    line += (empty ? '' : ' ') + word
-    used += visible(word) + (empty ? 0 : 1)
-    empty = false
-  }
-  if (!empty || !lines.length) lines.push(line)
-  return lines.map((l) => l.trimEnd()).join('\n')
-}
+export const wrapText = wrap
 
 /**
  * Two columns: the usage at column 2, the description from column `col` with a hanging indent. A usage too long for

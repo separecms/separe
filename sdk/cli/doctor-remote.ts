@@ -7,10 +7,13 @@
 // Exit code 1 when a check fails (with --strict also on warnings).
 import { parseArgs } from './args.ts'
 import type { CheckResult } from '../../src/setup/doctor.ts'
-import { c, sym, out, setColor, pad, banner, flagMessage } from './tty.ts'
+import { c, sym, out as ttyOut, setColor, pad, banner, formatHelp, printError, reflow, outWidth, tint, plural } from './tty.ts'
 import { str } from './args.ts'
 import { siteRemote, remoteJson, loadSiteConfig, type FetchLike } from './remote.ts'
 import { VERSION } from './version.ts'
+
+/** TES-811: URLs in the brand colour (the lines are wrapped where they are printed). */
+const out = (line = '') => ttyOut(tint(line))
 
 export const REMOTE_DOCTOR_HELP = `separe doctor --url <server>       check this machine's way to a Separe server (no server code needed)
   --url <server> --project <id> --token <token>   default: the api block and projectId of separe.config.*, then
@@ -74,7 +77,7 @@ export async function runRemoteDoctor(values: Record<string, unknown>, deps: { f
   else {
     try {
       const s = await remoteJson<{ version?: number; owner?: string; schema?: { types?: unknown[] } }>(remote, 'GET', `/v1/projects/${encodeURIComponent(project)}/schema`, { authHint: 'Reading the project needs a token with content:read' })
-      add('project', 'Project', 'ok', `${project}: schema version ${s.version ?? '?'}, ${s.schema?.types?.length ?? 0} type(s), owner ${s.owner ?? '?'}${remote.token ? '' : ' (no token)'}`)
+      add('project', 'Project', 'ok', `${project}: schema version ${s.version ?? '?'}, ${plural(s.schema?.types?.length ?? 0, 'type')}, owner ${s.owner ?? '?'}${remote.token ? '' : ' (no token)'}`)
     } catch (e) {
       const err = e as { status?: number; message: string; hint?: string }
       add('project', 'Project', 'fail', err.message, err.hint ?? (err.status === 404 ? 'Check the project id' : undefined))
@@ -87,7 +90,7 @@ export async function runRemoteDoctor(values: Record<string, unknown>, deps: { f
   else {
     try {
       const r = await remoteJson<{ result?: unknown; ms?: number }>(remote, 'POST', `/p/${encodeURIComponent(project)}/v1/data/query/${encodeURIComponent(dataset)}`, { body: { query: 'count(*)', perspective: 'published' } })
-      add('query', 'Query', 'ok', `${dataset}: ${String(r.result)} published document(s)`)
+      add('query', 'Query', 'ok', `${dataset}: ${plural(Number(r.result), 'published document')}`)
     } catch (e) {
       add('query', 'Query', 'fail', `${dataset}: ${(e as Error).message}`, (e as { hint?: string }).hint ?? 'A private dataset needs a token with content:read')
     }
@@ -103,7 +106,7 @@ export async function runRemoteDoctor(values: Record<string, unknown>, deps: { f
       else {
         try {
           const r = await remoteJson<{ result?: unknown }>({ ...remote, url: host.origin }, 'POST', `/v1/data/query/${encodeURIComponent(dataset)}`, { body: { query: 'count(*)', perspective: 'published' } })
-          add('project_host', 'Project host', 'ok', `${host.url} answers (${String(r.result)} published document(s)); websites may use createClient({ useProjectHostname: true })`)
+          add('project_host', 'Project host', 'ok', `${host.url} answers (${plural(Number(r.result), 'published document')}); websites may use createClient({ useProjectHostname: true })`)
         } catch (e) {
           add('project_host', 'Project host', 'warn', `${host.url}: ${(e as Error).message}`, 'Check the wildcard DNS record of the base domain and its certificate (separe doctor on the server); the site address keeps working')
         }
@@ -125,8 +128,8 @@ export async function remoteDoctorCli(argv: string[], deps: { fetch?: FetchLike;
       help: { type: 'boolean', short: 'h' }, json: { type: 'boolean' }, strict: { type: 'boolean' }, 'no-color': { type: 'boolean' },
       url: { type: 'string' }, project: { type: 'string' }, token: { type: 'string' }, dataset: { type: 'string' }, config: { type: 'string' },
     } }).values as Record<string, string | boolean | undefined>
-  } catch (e) { console.error(`${flagMessage((e as Error).message)}\n\n${REMOTE_DOCTOR_HELP}`); return 2 }
-  if (v.help) { console.log(REMOTE_DOCTOR_HELP); return 0 }
+  } catch (e) { printError(e); return 2 }
+  if (v.help) { console.log(formatHelp(REMOTE_DOCTOR_HELP)); return 0 }
   if (v['no-color']) setColor(false)
   const report = await runRemoteDoctor(v, deps)
   const failed = report.summary.fail > 0 || (!!v.strict && report.summary.warn > 0)
@@ -138,8 +141,9 @@ export async function remoteDoctorCli(argv: string[], deps: { fetch?: FetchLike;
   const icon = (s: CheckResult['status']) => (s === 'ok' ? sym.ok() : s === 'warn' ? sym.warn() : s === 'fail' ? sym.fail() : sym.skip())
   for (const ch of report.checks) {
     const msg = ch.status === 'fail' ? c.red(ch.message) : ch.status === 'warn' ? c.yellow(ch.message) : ch.status === 'skip' ? c.dim(ch.message) : ch.message
-    out(`  ${icon(ch.status)} ${pad(c.bold(ch.title), w)}  ${msg}`)
-    if (ch.hint && (ch.status === 'warn' || ch.status === 'fail')) out(`    ${' '.repeat(w)}  ${c.dim('→ ' + ch.hint)}`)
+    // TES-811: wrapped to the terminal, the message and the hint under the message column
+    out(reflow(`  ${icon(ch.status)} ${pad(c.bold(ch.title), w)}  ${msg}`, outWidth()))
+    if (ch.hint && (ch.status === 'warn' || ch.status === 'fail')) out(reflow(`    ${' '.repeat(w)}  ${c.dim('→ ' + ch.hint)}`, outWidth()))
   }
   const s = report.summary
   out('')

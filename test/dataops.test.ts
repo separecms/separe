@@ -22,6 +22,7 @@ import { hostedApp, seedProject, docsOf, withoutRev, tmp, collect, chunks } from
 import type { ImportArchiveOptions } from '../src/dataops/import.ts'
 import type { App } from '../src/server/context.ts'
 import { activityEvents } from './activity-helpers.ts'
+import { flat } from './cli-helpers.ts'
 
 const dirs: string[] = []
 const mk = (p: string) => { const d = tmp(p); dirs.push(d); return d }
@@ -944,7 +945,7 @@ describe('CLI', () => {
       for (const [name, run] of cases) {
         out.length = 0
         assert.equal(await run(), 1, name)
-        assert.match(out.join('\n'), /needs confirmation[\s\S]*hint: Add --yes/, name)
+        assert.match(flat(out.join('\n')), /needs confirmation[\s\S]*hint: Add --yes/, name)
       }
       assert.equal((await snapshots()).length, 1, 'the snapshot is still there')
       // Dry runs never ask.

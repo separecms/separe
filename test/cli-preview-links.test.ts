@@ -34,7 +34,7 @@ test('the command is listed in both CLIs, with a name people guess', () => {
 test('module off: the server\'s answer and hint', async () => {
   out.length = 0
   assert.equal(await cli(['list', ...local]), 1)
-  assert.match(out.join('\n'), /✖ 404 module_disabled/)
+  assert.match(out.join('\n'), /module_disabled · HTTP 404/)
   assert.match(out.join('\n'), /hint: /)
 })
 
@@ -43,7 +43,7 @@ test('create, list, extend and revoke on this machine\'s data, as the instance a
   out.length = 0
   assert.equal(await cli(['create', '--document', 'story', '--label', 'Jana, legal', '--days', '3', ...local]), 0, out.join('\n'))
   const text = out.join('\n')
-  assert.match(text, /✔ Preview link to post "The story" for Jana, legal, valid until \d{4}-\d\d-\d\d \d\d:\d\d UTC/)
+  assert.match(text, /✓ Preview link to post "The story" for Jana, legal, valid until \d{4}-\d\d-\d\d \d\d:\d\d UTC/)
   assert.match(text, /http:\/\/cms\.test\/preview\/[A-Za-z0-9_-]{43}/)
   assert.match(text, /Shown once/)
   const id = /id (plk_\S+)/.exec(text)![1]
@@ -70,7 +70,7 @@ test('create, list, extend and revoke on this machine\'s data, as the instance a
   assert.equal((await h.call('GET', `/v1/projects/${h.pid}/preview-links/${id}`)).json.link.status, 'active', 'a dry run changes nothing')
   out.length = 0
   assert.equal(await cli(['revoke', id, ...local]), 0)
-  assert.match(out.join('\n'), /✔ Revoked 1 link/)
+  assert.match(out.join('\n'), /✓ Revoked 1 link/)
   assert.equal(await cli(['list', '--status', 'revoked', '--json', ...local]), 0)
   assert.deepEqual(last().map((l: { id: string }) => l.id), [id])
 })
@@ -85,9 +85,9 @@ test('bad input is refused before a call, with a hint; the server\'s errors come
   await fails(['revoke'], /Usage: separe preview-links revoke <id>/)
   await fails(['list', '--label', 'x'], /does not take --label/)
   await fails(['create', '--document', 'story', '--days', '400'], /from 1 to 365/)
-  await fails(['create', '--document', 'story', '--days', '90'], /400 invalid_preview_link/)
-  await fails(['create', '--document', 'nope'], /404 not_found/)
-  await fails(['revoke', 'plk_missing'], /404 preview_link_not_found/)
+  await fails(['create', '--document', 'story', '--days', '90'], /invalid_preview_link · HTTP 400/)
+  await fails(['create', '--document', 'nope'], /not_found · HTTP 404/)
+  await fails(['revoke', 'plk_missing'], /preview_link_not_found · HTTP 404/)
   out.length = 0
   assert.equal(await cli(['nope']), 1)
   assert.match(out.join('\n'), /Unknown command: separe preview-links nope/)
@@ -107,11 +107,11 @@ test('remote: a token with preview:share works; one without is denied; no token 
   const reader = await h.token(['content:read'])
   out.length = 0
   assert.equal(await cli(['list', ...at, '--token', reader], remote), 1)
-  assert.match(out.join('\n'), /✖ 403 forbidden/)
+  assert.match(out.join('\n'), /forbidden · HTTP 403/)
   assert.match(out.join('\n'), /hint: /)
   out.length = 0
   assert.equal(await cli(['create', '--document', 'story', ...at, '--token', reader], remote), 1)
-  assert.match(out.join('\n'), /✖ 403 forbidden/)
+  assert.match(out.join('\n'), /forbidden · HTTP 403/)
   out.length = 0
   assert.equal(await cli(['list', ...at], remote), 1)
   assert.match(out.join('\n'), /No token: pass --token or SEPARE_TOKEN/)

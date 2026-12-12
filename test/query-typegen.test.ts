@@ -156,7 +156,7 @@ test('CLI: separe typegen --schema … --queries writes schema and query types, 
     assert.match(noGlob.stderr, /--queries needs a value/)
     const ok = run('--queries', 'src/**/*.ts', '--out', 'src/types.ts')
     assert.equal(ok.status, 0, ok.stderr)
-    assert.match(ok.stdout, /Wrote src\/types.ts \(1 queries from 1 files\)/)
+    assert.match(ok.stdout, /✓ Wrote src\/types.ts \(1 query from 1 file\)/)
     const types = readFileSync(join(dir, 'src', 'types.ts'), 'utf8')
     assert.match(types, /export interface Post extends DocumentBase/)
     assert.match(types, /\/\*\* src\/q.ts:2 TITLES \*\/\nexport type TitlesResult = Array<string>/)

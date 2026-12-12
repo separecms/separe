@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process'
 import { installSkills, listSkills, writeSkill, AUDIENCES, SKILLS_REPO, type InstallResult, type SkillAudience } from './skills-lib.ts'
 import { remoteFetch, remoteJson, resolveRemote, type FetchLike, type Remote } from './remote.ts'
 import { VERSION } from './version.ts'
-import { CliError, writeOut, writeErr, flagMessage, printError } from './tty.ts'
+import { CliError, writeOut, writeErr, printError, reflow, outWidth, formatHelp, printTable, plural } from './tty.ts'
 
 const USAGE = `Usage:
   separe skills list [--audience client|server|all] [--plugins [--url <server>]] [--json]
@@ -34,6 +34,9 @@ const USAGE = `Usage:
 Client skills link to the docs of this version on GitHub; server skills to separe://docs/… (read over MCP).
 Every Separe server also serves the skills: MCP resources separe://skill/<name> and GET /v1/skills.
 The same client skills install with the skills CLI: npx skills add ${SKILLS_REPO}`
+
+/** The first sentence of a description (up to the first ". " or the end). */
+const firstSentence = (text: string): string => /^.*?[.!?](?=\s|$)/.exec(text.trim())?.[0] ?? text.trim()
 
 /** Where `--from` skills live: a folder with skills/<name>/SKILL.md, cloned when needed. */
 export interface SkillsSource { dir: string; label: string; mirroredFrom?: string; cleanup(): void }
@@ -104,16 +107,16 @@ function pluginsRemote(values: Record<string, unknown>, fetchImpl?: FetchLike): 
 }
 
 export async function skillsCli(argv: string[], out: (s: string) => void = writeOut, deps: { fetch?: FetchLike } = {}): Promise<number> {
-  const print = (s = '') => out(s + '\n')
+  const print = (s = '') => out(reflow(s, outWidth()) + '\n') // TES-811: wrapped to the terminal
   let parsed
   try {
     parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: { dir: { type: 'string' }, force: { type: 'boolean' }, json: { type: 'boolean' }, audience: { type: 'string' }, from: { type: 'string' }, ref: { type: 'string' }, plugins: { type: 'boolean' }, url: { type: 'string' }, help: { type: 'boolean', short: 'h' } } })
-  } catch (e) { writeErr(`✖ ${flagMessage((e as Error).message)}\n\n${USAGE}\n`); return 1 }
+  } catch (e) { printError(e, { print: (l) => writeErr(`${l}\n`) }); return 1 }
   const { values, positionals } = parsed
   const [sub, ...names] = positionals
-  if (values.help || !sub) { print(USAGE); return values.help ? 0 : 1 }
+  if (values.help || !sub) { print(formatHelp(USAGE)); return values.help ? 0 : 1 }
   const audience = values.audience ?? (sub === 'list' ? 'all' : 'client')
-  if (audience !== 'all' && !(AUDIENCES as readonly string[]).includes(audience)) { writeErr(`✖ --audience must be client, server or all (got "${audience}")\n`); return 1 }
+  if (audience !== 'all' && !(AUDIENCES as readonly string[]).includes(audience)) { printError(new CliError(`--audience must be client, server or all (got "${audience}")`, { code: 'bad_flag', hint: 'separe skills list --audience client' }), { print: (l) => writeErr(`${l}\n`) }); return 1 }
   let source: SkillsSource | undefined
   try {
     if (values.url && !values.plugins) throw new CliError('--url goes with --plugins', { code: 'bad_request', hint: 'separe skills install --plugins --url https://cms.example.com' })
@@ -122,7 +125,8 @@ export async function skillsCli(argv: string[], out: (s: string) => void = write
     if (sub === 'list') {
       const skills = [...listSkills().filter((s) => audience === 'all' || s.audience === audience), ...pluginSkills]
       if (values.json) print(JSON.stringify(skills, null, 2))
-      else for (const s of skills) print(`${s.name.padEnd(22)} ${s.audience.padEnd(7)} ${'plugin' in s ? `(plugin ${s.plugin}) ` : ''}${s.description}`)
+      // TES-811: one row per skill, the first sentence of its description (the whole one with --json), cut at the edge
+      else printTable(skills.map((s) => [s.name, s.audience, `${'plugin' in s ? `(plugin ${s.plugin}) ` : ''}${firstSentence(s.description)}`]), { header: ['SKILL', 'AUDIENCE', 'WHAT IT IS FOR'], print: (l) => out(`${l}\n`) })
       return 0
     }
     if (sub === 'install') {
@@ -141,14 +145,14 @@ export async function skillsCli(argv: string[], out: (s: string) => void = write
       const warning = source?.mirroredFrom && minorOf(source.mirroredFrom) !== minorOf(VERSION) ? `skills mirrored from separe ${source.mirroredFrom}, but this package is ${VERSION}: pass --ref v${VERSION}, or update the package` : undefined
       if (values.json) print(JSON.stringify({ dir, from: source?.label ?? 'package', ...(warning ? { warning } : {}), results }, null, 2))
       else {
-        for (const r of results) print(`${r.status === 'skipped' ? '✖' : '✔'} ${r.status.padEnd(9)} ${r.name}${r.plugin ? ` (plugin ${r.plugin})` : ''}${r.reason ? `: ${r.reason}` : ''}`)
+        for (const r of results) print(`${r.status === 'skipped' ? '✖' : '✓'} ${r.status.padEnd(9)} ${r.name}${r.plugin ? ` (plugin ${r.plugin})` : ''}${r.reason ? `: ${r.reason}` : ''}`)
         if (!results.length) print(`No ${audience} skills in ${source?.label ?? 'this package'}.`)
-        print(`\n${results.filter((r) => r.status === 'installed' || r.status === 'updated').length} skill(s) written to ${dir}${source ? ` from ${source.label}` : ''}`)
+        print(`\n${plural(results.filter((r) => r.status === 'installed' || r.status === 'updated').length, 'skill')} written to ${dir}${source ? ` from ${source.label}` : ''}`)
         if (warning) print(`! ${warning}`)
       }
       return results.some((r) => r.status === 'skipped') ? 1 : 0
     }
-    print(`Unknown command: separe skills ${sub}\n\n${USAGE}`)
+    printError(new CliError(`Unknown command: separe skills ${sub}`, { code: 'unknown_command', hint: `separe skills --help shows the subcommands and options` }), { print: (l) => writeErr(`${l}\n`) })
     return 1
   } catch (e) {
     printError(e, { print: (l) => writeErr(`${l}\n`) })

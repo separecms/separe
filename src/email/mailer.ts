@@ -107,9 +107,21 @@ export function buildMime(msg: EmailMessage & { from: string }, opts: { messageI
 }
 
 // ---------------------------------------------------------------- local transports
+/** A printed email in one line: who it went to and its subject. */
+export type EmailLogLine = (m: { to: string[]; subject: string; tag?: string }) => void
+let logLine: EmailLogLine | null = null
+/**
+ * TES-811: a one-shot CLI command (tokens create, users create) is not a server log: there the log transport and the
+ * dev inbox print one line per email (src/cli.ts passes a muted line on stderr) instead of the whole message, so the
+ * command's own answer is not buried. null restores the whole message.
+ */
+export function setEmailLogLine(fn: EmailLogLine | null): void { logLine = fn }
+export const emailLogLine = (): EmailLogLine | null => logLine
+
 export class LogTransport implements EmailTransport {
   readonly name = 'log'
   async send(m: EmailMessage & { from: string }) {
+    if (logLine) { logLine({ to: recipientsOf(m.to), subject: m.subject, ...(m.tag ? { tag: m.tag } : {}) }); return {} }
     // TES-530: the server log is read by others than the recipient: their unsubscribe link stays out of it.
     console.log(`\n[separe email] to=${recipientsOf(m.to).join(', ')} subject=${JSON.stringify(m.subject)}${m.tag ? ` (${m.tag})` : ''}\n${redactUnsubscribeLinks(m.text).split('\n').map((l) => '  ' + l).join('\n')}\n`)
     return {}

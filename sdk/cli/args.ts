@@ -24,6 +24,8 @@ export function parseArgs<T extends ParseConfig>(config: T): ReturnType<typeof n
     if (err.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION') {
       const flag = /'(-[^']*)'/.exec(err.message)?.[1] ?? ''
       const name = flag.replace(/^-+/, '').split('=')[0]
+      // TES-811: a command without JSON output says so, instead of a near-miss flag or silence.
+      if (name === 'json') throw new CliError('This command has no JSON output: --json is not one of its flags', { code: 'unknown_flag', hint: 'Leave out --json; the commands with JSON output are listed in docs/reference/cli.md (Output for scripts and agents)' })
       const near = options.map(([n]) => ({ n, d: distance(name.toLowerCase(), n) })).filter((x) => x.d <= (x.n.length <= 4 ? 1 : 2)).sort((a, b) => a.d - b.d)[0]?.n
       throw new CliError(`Unknown flag ${flag || err.message}`, { code: 'unknown_flag', hint: near ? `Did you mean --${near}? --help lists the flags` : '--help lists the flags of this command' })
     }
