@@ -14,6 +14,7 @@ import { loadConfig } from '../src/config.ts'
 import { App } from '../src/server/context.ts'
 import { createHttpApp } from '../src/server/http.ts'
 import { schemaToCode } from '../src/schema/code.ts'
+import { flat } from './cli-helpers.ts'
 
 const CLI = resolve(import.meta.dirname, '../src/cli.ts')
 const SDK = pathToFileURL(resolve(import.meta.dirname, '../sdk/schema.js')).href
@@ -66,7 +67,7 @@ test('TES-236: schema deploy also deploys the Structure from the config (dry run
   // Dry run before the schema exists: the structure check reports it may pass once the schema is deployed.
   const dry = await cli(['schema', 'deploy', '--dry-run'], at)
   assert.equal(dry.code, 0, dry.stderr)
-  assert.match(dry.stdout, /Structure: invalid against the current schema \(it may pass once the schema is deployed\)/)
+  assert.match(flat(dry.stdout), /Structure: invalid against the current schema \(it may pass once the schema is deployed\)/)
   assert.match(dry.stdout, /Dry run: nothing was saved/)
   const deploy = await cli(['schema', 'deploy'], at)
   assert.equal(deploy.code, 0, deploy.stderr)
@@ -75,13 +76,13 @@ test('TES-236: schema deploy also deploys the Structure from the config (dry run
   // Nothing changed: both are up to date; diff --exit-code is clean.
   const again = await cli(['schema', 'deploy'], at)
   assert.match(again.stdout, /Nothing to deploy/)
-  assert.match(again.stdout, /Structure: 3 top-level item\(s\), valid, up to date/)
+  assert.match(flat(again.stdout), /Structure: 3 top-level items, valid, up to date/)
   assert.equal((await cli(['schema', 'diff', '--exit-code'], at)).code, 0)
   // A structure-only change shows in diff and dry runs, and deploys on its own.
   writeSiteConfig(site, '', structure(", { kind: 'link', title: 'Docs', url: 'https://example.com/docs' }"))
   const d2 = await cli(['schema', 'diff', '--exit-code'], at)
   assert.equal(d2.code, 1)
-  assert.match(d2.stdout, /Structure: 4 top-level item\(s\), valid, will be updated/)
+  assert.match(flat(d2.stdout), /Structure: 4 top-level items, valid, will be updated/)
   const json = JSON.parse((await cli(['schema', 'deploy', '--dry-run', '--json'], at)).stdout)
   assert.deepEqual([json.structure.items, json.structure.changed], [4, true])
   assert.equal((await cli(['schema', 'deploy', '--skip-structure'], at)).stdout.includes('Structure'), false)
@@ -102,7 +103,7 @@ test('2026-12-02: without `structure` in the config, the plan counts the default
   // Nothing deployed yet: the stored schema has no types, the deployed one has author and post.
   const dry = await cli(['schema', 'diff'], at)
   assert.equal(dry.code, 0, dry.stderr)
-  assert.match(dry.stdout, /Structure: the default \(generated from the schema\), 2 top-level item\(s\), valid/)
+  assert.match(flat(dry.stdout), /Structure: the default \(generated from the schema\), 2 top-level items, valid/)
   const json = JSON.parse((await cli(['schema', 'deploy', '--dry-run', '--json'], at)).stdout)
   assert.deepEqual([json.structure.source, json.structure.items], ['default', 2])
 })
@@ -114,7 +115,7 @@ test('invalid schemas fail with paths and exit 1', async () => {
   const r = await cli(['schema', 'deploy'], { cwd: site, env: localData('bad') })
   assert.equal(r.code, 1)
   assert.match(r.stderr, /invalid_schema/)
-  assert.match(r.stderr, /types\[1\]\.fields\[3\]\.type +unknown_field_type: Unknown field type "picture"/)
+  assert.match(flat(r.stderr), /types\[1\]\.fields\[3\]\.type: Unknown field type "picture"[^\n]*\(unknown_field_type\)/)
   assert.match(r.stderr, /\n {6}hint: .*format: "field-types"/, 'TES-686: the hint of the issue under it')
   let usage = ''
   assert.equal(await schemaCli(['schema'], (s) => { usage += s }), 1, 'the usage, in-process (it opens nothing)')
@@ -205,7 +206,7 @@ test('remote: diff and deploy over HTTP with a token, plugins list --check', asy
     const list = await cli(['plugins', 'list', '--check'], { cwd: site, env })
     assert.equal(list.code, 1)
     assert.match(list.stdout, /seo +1\.0\.0 +yes +yes/)
-    assert.match(list.stdout, /missing is declared .* but not installed/)
+    assert.match(flat(list.stdout), /missing is declared .* but not installed/)
   } finally {
     server.close()
     await app.plugins.dispose()
@@ -257,7 +258,7 @@ test('TES-300: a config or schema file that cannot import a package prints the e
     assert.equal(r.code, 1, `${args.join(' ')}: ${r.stderr}`)
     assert.doesNotMatch(r.stderr, /ERR_INVALID_ARG_TYPE|at file:/)
     assert.match(r.stderr, /Cannot find package 'separe-plugin-does-not-exist'/)
-    assert.match(r.stderr, /hint: Install the package where separe\.config\.ts lives: cd .+ && npm install separe-plugin-does-not-exist/)
+    assert.match(flat(r.stderr), /hint: Install the package where separe\.config\.ts lives: cd .+ && npm install separe-plugin-does-not-exist/)
   }
   // A --schema module with a bad import (no config): the same, instead of process.exit('ERR_MODULE_NOT_FOUND').
   const bare = join(dir, 'missing-pkg-schema')
@@ -266,5 +267,5 @@ test('TES-300: a config or schema file that cannot import a package prints the e
   const r = await cli(['schema', 'diff', '--schema', join(bare, 'schema.ts')], { cwd: bare, env: localData('missing-pkg-schema') })
   assert.equal(r.code, 1, r.stderr)
   assert.doesNotMatch(r.stderr, /ERR_INVALID_ARG_TYPE/)
-  assert.match(r.stderr, /hint: .*npm install @acme\/not-here$/m)
+  assert.match(flat(r.stderr), /hint: .*npm install @acme\/not-here *$/)
 })

@@ -169,7 +169,7 @@ function summary(r: WriteResult, dryRun: boolean, dataset: string, label: string
   const lines: string[] = []
   for (const x of r.results ?? []) {
     const [done, would] = VERBS[x.operation] ?? [x.operation, x.operation]
-    lines.push(`${x.operation === 'none' ? '-' : '✔'} ${dryRun ? would : done} ${x.id}`)
+    lines.push(`${x.operation === 'none' ? '-' : '✓'} ${dryRun ? would : done} ${x.id}`)
   }
   if (!r.results?.length) lines.push('- Nothing changed')
   // Drafts are saved even when invalid (without --strict): say what publishing will refuse.

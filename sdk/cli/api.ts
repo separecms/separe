@@ -5,7 +5,7 @@
 // without --url, in-process on this machine's data directory as the instance admin (the same routes and checks).
 import { readFileSync } from 'node:fs'
 import { parseArgs, str, jsonArg, writeOut } from './args.ts'
-import { CliError, printError } from './tty.ts'
+import { CliError, printError, formatHelp } from './tty.ts'
 import { siteRemote, remoteFetch, remoteProject, localApi, loadSiteConfig, type ApiTargetDeps } from './remote.ts'
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
@@ -74,9 +74,9 @@ export async function apiCli(argv: string[], print: (line: string) => void = (l)
       url: { type: 'string' }, project: { type: 'string' }, token: { type: 'string' }, config: { type: 'string' },
       data: { type: 'string', short: 'd' }, query: { type: 'string', short: 'q', multiple: true }, out: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } })
-  } catch (e) { printError(e, deps.error ? { print: deps.error } : {}); (deps.error ?? console.error)(`\n${HELP}`); return 1 }
+  } catch (e) { printError(e, deps.error ? { print: deps.error } : {}); return 1 }
   const { values: v, positionals } = parsed
-  if (v.help || !positionals.length) { (v.help ? print : deps.error ?? console.error)(HELP); return v.help ? 0 : 1 }
+  if (v.help || !positionals.length) { (v.help ? print : deps.error ?? console.error)(formatHelp(HELP)); return v.help ? 0 : 1 }
   let close = () => {}
   try {
     const method = positionals[0].toUpperCase()

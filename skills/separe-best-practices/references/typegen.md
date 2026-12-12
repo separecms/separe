@@ -48,6 +48,7 @@ npx separe typegen --url https://cms.example.com --project i7598nwo --queries 'l
 
 - Quote the globs so the shell does not expand them. `--queries` may repeat. `node_modules`, `.next`, `dist`, `build` and the output file are skipped.
 - A `defineQuery()` it cannot read is printed as `typegen: <file>:<line>: <reason>`; the command writes the rest and exits `1`.
+- In a script or an agent, add `--json`: it prints `{ file, source, queries, files, issues }` instead of the text (the issues are in `issues`, not on standard error).
 - Let the CLI read `.env.local` itself; do not write `--project $SEPARE_PROJECT_ID` into a script (the shell expands it first).
 
 ## Use the types

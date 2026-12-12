@@ -2,6 +2,7 @@
 // WS-C: two sites (main + blog) share the content, in English and German (posts use document-level i18n, pages
 // field-level).
 import { SepareError } from '../lib/errors.ts'
+import { say } from '../../sdk/cli/tty.ts' // TES-811: the summary wrapped to the terminal
 import { emailService } from '../email/service.ts'
 import { stmt } from '../store/sqlite/db.ts'
 import { POLICY_TYPE, seedPolicies, withoutTypeLocks } from './seed/policies.ts' // TES-684
@@ -1283,14 +1284,16 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     ? `  Media:         ${Object.keys(media.byKey).length} Pexels photos, videos and derived formats from ${opts.mediaCache}, placed in ${placed.length} more documents\n`
     : `  Media:         drawn pictures; real photos and videos: separe seed --fetch-media\n`
 
-  if (!opts.quiet) console.log(`
+  if (!opts.quiet) say(`
 Seeded project "${project.name}" (${project.id}) on ${app.database === 'postgres' ? 'Postgres' : 'SQLite'}.${requests ? `\n  Analytics:     ${requests.toLocaleString('en')} synthetic requests over six months, the last 31 days in detail (Analytics)` : ''}${activityEvents ? `\n  Activity:      ${activityEvents} demo events over 30 days (Activity)` : ''}\n  Security:      ${securityEvents} sign-in and traffic events over 7 days and a ban (Security › Sign-ins, Live traffic)
 ${password ? `  Admin login:   ${owner.email} / ${password}\n` : ''}${showcase && ownOrg ? `  Team (cannot sign in): ${DEMO_TEAM.length} demo people and ${DEMO_CLIENT_EDITOR.email}, with a random password\n` : ''}${showcase && !ownOrg ? `  Team (password "demo"): ${DEMO_TEAM.map((p) => `${p.email} (${p.role}${p.disabled ? ', disabled' : ''})`).join(', ')}, ${DEMO_CLIENT_EDITOR.email} (Client editor, an organization role)\n  Invited:       ${DEMO_INVITES.map((i) => `${i.email} (${i.role})`).join(', ')}, not accepted yet\n` : ''}${acmeLine}${password || acmeLine ? `  Local only:    the demo password "${DEMO_ADMIN.password}" is for local demos. Change it before this server is reachable from the internet.\n` : ''}${mediaLine}  Admin UI:      ${app.config.publicUrl}/admin/
   Query (public): ${app.config.publicUrl}/p/${project.id}/v1/data/query/production?query=*[_type=="post"]{title}
   Sites:         main (localhost:3000), blog (blog.localhost:3000) · languages en, de (/de)
-  Website:       ${exampleCommand(app.config.publicUrl, project.id)}   (the Next.js example on localhost:3000, which Preview shows: downloads it, creates its tokens, writes .env.local, starts it; needs an admin token or this machine's data)
+  Website:       the Next.js example on localhost:3000, which Preview shows: downloads it, creates its tokens, writes .env.local, starts it; needs an admin token or this machine's data
+                 ${exampleCommand(app.config.publicUrl, project.id)}
   Agent token:   ${secret}   (Demo agent, drafts only: reads, writes drafts, uploads assets; no publishing or schema changes; reads the handbook and form submissions: ${DEMO_FORMS.join(', ')})
-  Schema agent:  separe-server tokens create --project ${project.id} --role developer   (a token that also changes the schema, as the AI coding agents quickstart needs; prints its MCP command; --role admin for settings)
+  Schema agent:  a token that also changes the schema, as the AI coding agents quickstart needs; prints its MCP command; --role admin for settings
+                 separe-server tokens create --project ${project.id} --role developer
   Schema:        managed in code (owner "code"): upsert_type previews with dryRun; an admin hands it to the Studio and MCP with separe-server schema owner live --project ${project.id}
   Read token:    ${read.secret}   (for Next.js draft mode)
   Browser token: ${browser.secret}   (draft-mode live preview in the browser; SEPARE_BROWSER_TOKEN)

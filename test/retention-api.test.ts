@@ -190,7 +190,7 @@ test('TES-014: the retention routes from the CLI: separe-server api on the local
   assert.equal(JSON.parse(dry.stdout).dryRun, true)
   const bad = await run(['POST', 'history/prune', '--data', '{"days":"x"}'])
   assert.equal(bad.code, 1)
-  assert.match(bad.stderr, /✖ 400 /)
+  assert.match(bad.stderr, /✖ [\s\S]*HTTP 400/)
 })
 
 test('TES-016: PATCH /v1/projects/:pid deep-merges settings; null clears', async () => {

@@ -4,7 +4,7 @@
 // one that may create projects there (an organization token, or a personal token of an organization administrator or
 // developer; a project token never can).
 import { parseArgs, str } from '../../sdk/cli/args.ts'
-import { CliError, flagMessage, printError } from '../../sdk/cli/tty.ts'
+import { CliError, printError, formatHelp, printTable, plural, success, say } from '../../sdk/cli/tty.ts'
 import { serverRemote, remoteJson, remoteToken, localApi, type ApiTargetDeps } from '../../sdk/cli/remote.ts'
 
 export const PROJECT_SERVER_SUBCOMMANDS = ['create', 'list']
@@ -27,16 +27,16 @@ Guide: docs/guides/projects.md#new-projects`
 
 interface ProjectRow { id: string; name: string; archivedAt?: string | null; organization?: { id: string; name: string } | null; settings?: { defaultDataset?: string } }
 
-export async function projectServerCli(argv: string[], print: (line: string) => void = (l) => console.log(l), deps: ApiTargetDeps = {}): Promise<number> {
+export async function projectServerCli(argv: string[], print: (line: string) => void = say, deps: ApiTargetDeps = {}): Promise<number> {
   let v: Record<string, unknown>, pos: string[]
   try {
     ({ values: v, positionals: pos } = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
       url: { type: 'string' }, token: { type: 'string' }, dataset: { type: 'string' }, organization: { type: 'string' },
       archived: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } }))
-  } catch (e) { console.error(`${flagMessage((e as Error).message)}\n\n${HELP}`); return 2 }
+  } catch (e) { printError(e); return 2 }
   const [sub, ...args] = pos
-  if (v.help || !sub) { (v.help ? print : console.error)(HELP); return v.help ? 0 : 1 }
+  if (v.help || !sub) { (v.help ? print : console.error)(formatHelp(HELP)); return v.help ? 0 : 1 }
   const json = !!v.json
   let close = () => {}
   try {
@@ -67,9 +67,9 @@ export async function projectServerCli(argv: string[], print: (line: string) => 
       const r = await request<{ projects: ProjectRow[]; archivedCount?: number }>('GET', '/v1/projects', undefined, { archived })
       if (json) { print(JSON.stringify(r, null, 2)); return 0 }
       if (!r.projects.length) { print(`No projects on ${label}. Create one: separe project create "<name>"`); return 0 }
-      const width = Math.max(...r.projects.map((p) => p.id.length))
-      for (const p of r.projects) print(`${p.id.padEnd(width)}  ${p.name}${p.organization ? `  (${p.organization.name})` : ''}${p.archivedAt ? '  archived' : ''}`)
-      if (!archived && r.archivedCount) print(`\n${r.archivedCount} archived project(s) not shown: --archived include`)
+      const any = r.projects.some((p) => p.archivedAt)
+      printTable(r.projects.map((p) => [p.id, p.name, p.organization?.name ?? '', ...(any ? [p.archivedAt ? 'archived' : ''] : [])]), { header: ['ID', 'NAME', 'ORGANIZATION', ...(any ? ['STATE'] : [])], print })
+      if (!archived && r.archivedCount) print(`\n${plural(r.archivedCount, 'archived project')} not shown: --archived include`)
       return 0
     }
 
@@ -97,7 +97,7 @@ export async function projectServerCli(argv: string[], print: (line: string) => 
       `The Studio: ${remote ? `${remote.url}/admin/` : '/admin/ on this server'}, then pick the project`,
     ]
     if (json) { print(JSON.stringify({ project: p, next: steps }, null, 2)); return 0 }
-    print(`✔ Created project ${p.name} (${p.id}) with the dataset ${dataset}${p.organization ? ` in ${p.organization.name}` : ''}`)
+    print(success(`Created project ${p.name} (${p.id}) with the dataset ${dataset}${p.organization ? ` in ${p.organization.name}` : ''}`))
     print('\nNext:')
     for (const s of steps) print(`  ${s}`)
     return 0

@@ -13,7 +13,7 @@ import { suggestCommands, unknownCommand, clientCommands, cliHelp, clientHelp } 
 import { siteRemote } from '../sdk/cli/remote.ts'
 import { documentsCli } from '../sdk/cli/documents.ts'
 import { flagMessage } from '../sdk/cli/tty.ts'
-import { inProcess } from './cli-helpers.ts'
+import { inProcess, flat } from './cli-helpers.ts'
 import { routesCli } from '../sdk/cli/routes.ts'
 import { firewallCli } from '../sdk/cli/firewall.ts'
 import { loginCli } from '../sdk/cli/login.ts'
@@ -64,7 +64,7 @@ test('separe-server: an unknown command is an error with a suggestion, not the h
   const typo = server(['sede'])
   assert.equal(typo.code, 1)
   assert.equal(typo.out, '', 'nothing on stdout')
-  assert.match(typo.err, /✖ Unknown command: separe sede\n {2}hint: Did you mean separe seed/)
+  assert.match(typo.err, /✖ Unknown command: separe sede\n {2}unknown_command\n {2}hint: Did you mean separe seed/)
   // A subcommand without its group (`restore`) and a name with nothing close (`frobnicate`) are the same branch of
   // src/cli.ts with other hints: suggestCommands and unknownCommand (the first test) check those hints.
   for (const h of [['--help'], ['-h'], []]) { // `help` itself: the TES-473 test below
@@ -95,7 +95,7 @@ test('help, --version, a command\'s --help, a flag error of serve and an unknown
 test('separe: an unknown command suggests the nearest one', () => {
   const r = client(['schem'])
   assert.equal(r.code, 1)
-  assert.match(r.err, /Unknown command: separe schem\n {2}hint: Did you mean separe schema\?/)
+  assert.match(r.err, /Unknown command: separe schem\n {2}unknown_command\n {2}hint: Did you mean separe schema\?/)
 })
 
 test('seed --organization reaches the seed: without an admin it stops with a hint and seeds nothing; without a name it is an error', () => {
@@ -116,7 +116,7 @@ test('serve and seed --help print help and run nothing: no data directory, no pr
     for (const flag of ['--help', '-h']) {
       const r = server([cmd, flag], { SEPARE_DATA_DIR: dir })
       assert.equal(r.code, 0, `${cmd} ${flag}: ${r.all}`)
-      assert.match(r.out, new RegExp(`^separe ${cmd}`))
+      assert.match(r.out, new RegExp(`^(Demo site\\n\\n {2})?separe ${cmd}`)) // TES-811: a help page may start with its title
       assert.equal(r.err, '')
     }
   }
@@ -127,7 +127,7 @@ test('serve and seed --help print help and run nothing: no data directory, no pr
 test('file mode is gone: separe dev is an unknown command that suggests serve, and serve refuses --root', () => {
   const dev = server(['dev'])
   assert.equal(dev.code, 1)
-  assert.match(dev.err, /Unknown command: separe dev\n {2}hint: Did you mean separe serve\?/)
+  assert.match(dev.err, /Unknown command: separe dev\n {2}unknown_command\n {2}hint: Did you mean separe serve\?/)
   const root = server(['serve', '--root', 'x'])
   assert.equal(root.code, 1)
   assert.match(root.err, /Unknown flag --root/)
@@ -140,7 +140,8 @@ test('serve: a port in use is one line with the fix, not an unhandled error even
   try {
     const r = server(['serve'], { SEPARE_PORT: String(port), SEPARE_HOST: '127.0.0.1', SEPARE_DATA_DIR: join(tmp, 'port-data') })
     assert.equal(r.code, 1)
-    assert.match(r.err, new RegExp(`✖ Separe cannot start: port ${port} is already in use\\n {2}hint: .*SEPARE_PORT=${port + 1} separe serve`))
+    assert.match(r.err, new RegExp(`✖ Separe cannot start: port ${port} is already in use\\n {2}hint: `))
+    assert.match(flat(r.err), new RegExp(`hint: .*SEPARE_PORT=${port + 1} separe serve`))
     noStack(r.all)
   } finally { blocker.close() }
 })
@@ -156,10 +157,10 @@ test('users create: the rules of the Studio (email, password length, one user pe
   assert.ok(!existsSync(dataDir) || !readdirSync(dataDir).length, 'refused before the database is opened')
   const ok = create('--email', 'Jana@Example.com', '--password', 'long-enough-password', '--admin')
   assert.equal(ok.code, 0, ok.all)
-  assert.match(ok.out, /Created jana@example\.com \(usr_\w+\) as instance admin\n {2}Sign in: http:\/\/localhost:\d+\/admin\//)
+  assert.match(ok.out, /✓ Created jana@example\.com \(usr_\w+\) as instance admin\n {2}Sign in: http:\/\/localhost:\d+\/admin\//)
   const again = create('--email', 'jana@example.com', '--password', 'long-enough-password')
   assert.equal(again.code, 1)
-  assert.match(again.err, /✖ A user with the email jana@example\.com exists already\n {2}hint: /)
+  assert.match(again.err, /✖ A user with the email jana@example\.com exists already\n {2}user_exists\n {2}hint: /)
   assert.doesNotMatch(again.err, /UNIQUE constraint/)
   const app = new App(loadConfig({ dataDir }))
   assert.equal(app.admin.listUsers().length, 1)
@@ -169,7 +170,8 @@ test('users create: the rules of the Studio (email, password length, one user pe
 test('an error a command does not catch is one line; --project names the projects of the data directory', () => {
   const r = server(['routes', 'rebuild', '--project', 'nope'])
   assert.equal(r.code, 1)
-  assert.match(r.err, /^✖ Project nope not found\n(  details: .*\n)?(  hint: .*\n)?$/)
+  // TES-811: the sentence, the code muted under it, the details as key: value lines, the hint (wrapped under itself).
+  assert.match(r.err, /^✖ Project nope not found\n {2}not_found · HTTP 404\n( {2}project: nope\n)?( {2}hint: .*\n( {8}\S.*\n)*)?$/)
   noStack(r.all)
   // Two projects: the error lists each id with its name.
   const app = new App(loadConfig({ dataDir }))
@@ -178,18 +180,18 @@ test('an error a command does not catch is one line; --project names the project
   app.admin.db.close()
   const list = server(['backup', 'list'])
   assert.equal(list.code, 1)
-  assert.match(list.err, /✖ This data directory has 2 projects: pass --project <id>\n {2}hint: Projects: /)
-  assert.ok(list.err.includes(`${a.id} (Shop)`) && list.err.includes(`${b.id} (Blog)`), list.err)
+  assert.match(list.err, /✖ This data directory has 2 projects: pass --project <id>\n {2}bad_request · HTTP 400\n {2}hint: Projects: /)
+  assert.ok(flat(list.err).includes(`${a.id} (Shop)`) && flat(list.err).includes(`${b.id} (Blog)`), list.err)
 })
 
 test('routes pull and firewall pull without a server say what is missing', () => {
   for (const cmd of ['routes', 'firewall']) {
     const none = client([cmd, 'pull'])
     assert.equal(none.code, 1)
-    assert.match(none.err, new RegExp(`^✖ No server: separe ${cmd} pull needs the URL of your Separe server\\n {2}hint: Pass --url <server> --project <id>`))
+    assert.match(none.err, new RegExp(`^✖ No server: separe ${cmd} pull needs the URL of your Separe server\\n {2}bad_request\\n {2}hint: Pass --url <server> --project <id>`))
     const noProject = client([cmd, 'pull', '--url', 'http://127.0.0.1:9'])
     assert.equal(noProject.code, 1)
-    assert.match(noProject.err, /^✖ No project: remote mode needs --project\n {2}hint: Pass --project <id>, set SEPARE_PROJECT_ID/)
+    assert.match(noProject.err, /^✖ No project: remote mode needs --project\n(?: {2}\w+\n)? {2}hint: Pass --project <id>, set SEPARE_PROJECT_ID/)
   }
 })
 
@@ -225,7 +227,7 @@ test('tokens create: --organizations is the one flag for organizations, personal
 test('TES-467: strict flags everywhere: an unknown flag is an error with the closest flag; serve, dev and seed too', async () => {
   const typo = server(['backup', 'prune', '--keep-lst', '3'])
   assert.equal(typo.code, 1)
-  assert.match(typo.err, /✖ Unknown flag --keep-lst\n {2}hint: Did you mean --keep-last\?/)
+  assert.match(typo.err, /✖ Unknown flag --keep-lst\n {2}unknown_flag\n {2}hint: Did you mean --keep-last\?/)
   // Commands that used to ignore unknown flags (routes, firewall, typegen) and the ones the
   // entry point parses itself (serve, seed) refuse them now, before anything runs.
   // routes and firewall throw the flag error to src/cli.ts, which prints it; serve and seed are parsed there.
@@ -302,7 +304,8 @@ test('documents query and get: a public dataset needs no token; a private one an
   assert.equal(await documentsCli(['get', 'a', ...target], print, { fetch, cwd: tmp }), 0)
   lines.length = 0
   assert.equal(await documentsCli(['query', 'count(*)', '--dataset', 'staging', ...target], print, { fetch, cwd: tmp, error: print }), 1) // TES-705: errors go to standard error
-  assert.match(lines.join('\n'), /✖ 401 unauthorized: Dataset "staging" is private; send a token\n {2}hint: .*content:read: pass --token, or set SEPARE_READ_TOKEN or SEPARE_TOKEN/)
+  assert.match(lines.join('\n'), /✖ Dataset "staging" is private; send a token\n {2}unauthorized · HTTP 401\n {2}hint: /)
+  assert.match(flat(lines.join('\n')), /hint: .*content:read: pass --token, or set SEPARE_READ_TOKEN or SEPARE_TOKEN/)
   assert.doesNotMatch(lines.join('\n'), /Authorization: Bearer/, 'TES-531: the CLI\'s hint wins over the server\'s HTTP-shaped one on a 401')
   // A specific 401 keeps the server's hint (a revoked instance token, an orphaned login): only the generic one is replaced.
   const specific = async (url: string) => Response.json({ error: { code: 'invalid_token', message: 'This instance token was revoked', hint: 'An instance admin creates a new one under Server admin › Tokens' } }, { status: 401 })
@@ -323,12 +326,25 @@ test('seed twice: the second run says another Demo site was added, and keeps the
   const owner = app.admin.createUser({ email: 'owner@seed.test', name: 'Owner', isInstanceAdmin: true })
   const id = app.admin.createProject({ name: 'Demo site', ownerId: owner.id }).id
   app.admin.db.close()
-  const second = server(['seed', '--media-cache', 'off'], { SEPARE_DATA_DIR: dir }) // TES-550: never this machine's demo media cache
+  // TES-811: --json, the shape scripts and agents read (fields are only added); the text summary is the same data.
+  const second = server(['seed', '--media-cache', 'off', '--json'], { SEPARE_DATA_DIR: dir }) // TES-550: never this machine's demo media cache
   assert.equal(second.code, 0, second.all)
-  assert.match(second.out, /Seeded project "Demo site" \(\w+\)/)
-  assert.match(second.out, new RegExp(`Note: this data directory already had a Demo site \\(${id}\\); this run added another one\\.`))
+  const j = JSON.parse(second.out)
+  assert.deepEqual(Object.keys(j), ['project', 'database', 'organization', 'admin', 'organizations', 'tokens', 'urls', 'images', 'earlier'])
+  assert.equal(j.project.name, 'Demo site')
+  assert.match(j.project.id, /^\w+$/)
+  assert.ok(['sqlite', 'postgres'].includes(j.database), j.database)
+  assert.equal(j.organization, null)
+  assert.deepEqual(Object.keys(j.tokens), ['agent', 'read', 'browser', 'forms', 'export'])
+  for (const t of Object.values(j.tokens)) assert.match(t as string, /^tsk_/)
+  assert.deepEqual(Object.keys(j.urls), ['studio', 'api'])
+  assert.ok(j.urls.api.endsWith(`/p/${j.project.id}/v1`))
+  assert.deepEqual(Object.keys(j.images), ['webp', 'avifPending', 'seconds'])
+  // The earlier Demo site of this data directory (the text output's "Note: … already had a Demo site").
+  assert.deepEqual(j.earlier, [id])
   // A second seed creates no demo admin and prints no login (was demo-docs "a second seed keeps the existing admin").
-  assert.doesNotMatch(second.out, /Admin login:/)
+  assert.equal(j.admin, null)
+  assert.doesNotMatch(second.err, /Seeding|✓/, 'no progress lines in piped output')
   app = new App(loadConfig({ dataDir: dir }))
   assert.deepEqual(app.admin.listUsers().filter((u) => u.isInstanceAdmin).map((u) => u.email), ['owner@seed.test'])
   app.admin.db.close()
@@ -420,7 +436,7 @@ test('TES-746: both CLIs read ./.env.local then ./.env for client commands; serv
   for (const file of ['src/cli.ts', 'sdk/cli/client.ts']) {
     const none = at(file, ['whoami'], { SEPARE_CLIENT_ONLY: '1' })
     assert.equal(none.code, 1)
-    assert.match(none.all, /No server[\s\S]*SEPARE_URL is read from the environment, \.\/\.env\.local and \.\/\.env/, `${file}: ${none.all}`)
+    assert.match(flat(none.all), /No server[\s\S]*SEPARE_URL is read from the environment, \.\/\.env\.local and \.\/\.env/, `${file}: ${none.all}`)
   }
   // .env.local wins over .env, in both CLIs.
   writeFileSync(join(dir, '.env.local'), `SEPARE_URL=http://127.0.0.1:${port}\nSEPARE_PORT=notaport\n`)

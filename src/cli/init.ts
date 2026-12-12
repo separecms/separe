@@ -23,12 +23,15 @@ import { postgresBasics, looksLikePooler, s3Target, PG_MIN_VERSION_NUM } from '.
 import { isEmail } from '../email/mailer.ts'
 import { redactUrl } from '../store/postgres/db.ts'
 import { VERSION } from '../version.ts'
-import { c, sym, out, step, setColor, Prompter, Cancelled, withSpinner, pad, width, banner } from '../../sdk/cli/tty.ts'
+import { c, sym, out as ttyOut, step, setColor, Prompter, Cancelled, withSpinner, pad, width, banner, formatHelp, reflow, outWidth, tint } from '../../sdk/cli/tty.ts'
 import { isObj } from '../lib/json.ts'
 import { createRequire } from 'node:module'
 import { CONFIG_FILES, configFileName } from '../../sdk/cli/config.ts'
 import { invokedName } from './invoked.ts' // TES-747: the files it writes name the command that was run
 import { SCHEMA_TEMPLATES, TEMPLATE_INFO, isSchemaTemplate, templateConfig, templateSchema, type SchemaTemplate } from '../setup/templates.ts'
+
+/** TES-811: every line of init wrapped to the terminal with a hanging indent, URLs in the brand colour. */
+const out = (line = '') => ttyOut(tint(reflow(line, outWidth())))
 
 const ROOT = resolve(import.meta.dirname, '../..')
 /** AA (0.21): the server CLI: src/cli.ts in a checkout, src/cli.js in the @separecms/server package (compiled). */
@@ -413,7 +416,7 @@ export async function initCli(argv: string[]): Promise<number> {
   }
   const v = parsed.values as Record<string, string | boolean | undefined>
   if (v['no-color']) setColor(false)
-  if (v.help) { console.log(HELP); return 0 }
+  if (v.help) { console.log(formatHelp(HELP)); return 0 }
   const json = !!v.json
   const interactive = !v.yes && !v.config
   if (json && interactive) return fail(new SepareError(400, 'init_invalid_config', '--json needs --yes or --config (it cannot ask questions)', { hint: 'separe init --yes --json [flags]' }), true)

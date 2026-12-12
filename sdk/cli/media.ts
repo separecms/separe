@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { basename, extname, resolve } from 'node:path'
 import { parseArgs, refuseFlags, str } from './args.ts'
 import type { App } from '../../src/server/context.ts'
-import { CliError, printError } from './tty.ts'
+import { CliError, printError, formatHelp, say } from './tty.ts'
 import { apiTarget, loadSiteConfig, type CliApi } from './remote.ts'
 
 export const MEDIA_SUBCOMMANDS = ['warm', 'upload']
@@ -53,7 +53,7 @@ export interface MediaCliDeps {
   error?: (line: string) => void
 }
 
-export async function mediaCli(argv: string[], print: (line: string) => void = (l) => console.log(l), deps: MediaCliDeps = {}): Promise<number> {
+export async function mediaCli(argv: string[], print: (line: string) => void = say, deps: MediaCliDeps = {}): Promise<number> {
   let parsed
   try {
     parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
@@ -62,11 +62,11 @@ export async function mediaCli(argv: string[], print: (line: string) => void = (
       'dry-run': { type: 'boolean' }, wait: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
       alt: { type: 'string' }, title: { type: 'string' }, folder: { type: 'string' }, kind: { type: 'string' },
     } })
-  } catch (e) { printError(e, { print }); print(`\n${HELP}`); return 1 }
+  } catch (e) { printError(e, { print }); return 1 }
   const { values: v, positionals } = parsed
   const [sub, ...files] = positionals
-  if (v.help || !sub) { print(HELP); return v.help ? 0 : 1 }
-  if (!MEDIA_SUBCOMMANDS.includes(sub)) { print(`Unknown command: separe media ${sub}\n\n${HELP}`); return 1 }
+  if (v.help || !sub) { print(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (!MEDIA_SUBCOMMANDS.includes(sub)) { printError(new CliError(`Unknown command: separe media ${sub}`, { code: 'unknown_command', hint: `separe media --help shows the subcommands and options` }), { print }); return 1 }
   if (sub === 'upload') return upload(files, v, print, deps)
   let api: CliApi | undefined
   try {
@@ -100,7 +100,7 @@ function summary(r: WarmReport, label: string): string {
   const lines = [`${r.images} image${r.images === 1 ? '' : 's'} in ${r.dataset} (${label}): ${r.sizes} size${r.sizes === 1 ? '' : 's'}, ${r.cached} already made`]
   if (r.dryRun) lines.push(`Dry run: ${r.toMake ?? 0} would be made`)
   else {
-    lines.push(`✔ Queued ${r.queued ?? 0}${r.pending ? `, ${r.pending} already queued` : ''}${r.made !== undefined ? `; made ${r.made}` : ''}`)
+    lines.push(`✓ Queued ${r.queued ?? 0}${r.pending ? `, ${r.pending} already queued` : ''}${r.made !== undefined ? `; made ${r.made}` : ''}`)
     if (r.dropped) lines.push(`! ${r.dropped} not queued: the background queue is full. Run the command again later.`)
     if (r.cacheFull) lines.push(`! ${r.cacheFull} not queued: the image cache is above 80 % of SEPARE_IMAGE_CACHE_MB. Give it more room, or these are made on request.`)
   }
@@ -142,11 +142,11 @@ async function upload(files: string[], v: Record<string, unknown>, print: (line:
         const r = await api.upload<{ document: Record<string, unknown>; deduplicated?: boolean }>('POST', `/p/${encodeURIComponent(api.project)}/v1/assets/${asImage ? 'images' : 'files'}/${dataset}`,
           { body: bytes, type: IMAGE_TYPES[ext] ?? FILE_TYPES[ext] ?? 'application/octet-stream' }, query)
         out.push({ file, id: String(r.document._id), url: typeof r.document.url === 'string' ? r.document.url : undefined, deduplicated: !!r.deduplicated, document: r.document })
-        if (!v.json) print(`✔ ${String(r.document._id)}  ${file}${r.deduplicated ? ' (already in the library)' : ''}`)
+        if (!v.json) print(`✓ ${String(r.document._id)}  ${file}${r.deduplicated ? ' (already in the library)' : ''}`)
       } catch (e) {
         const err = e as CliError
         out.push({ file, error: { code: err.code, message: err.message, ...(err.hint ? { hint: err.hint } : {}) } })
-        if (!v.json) printError(new CliError(`${file}: ${err.message}`, { code: err.code, hint: err.hint, details: err.details }), error)
+        if (!v.json) printError(new CliError(`${file}: ${err.message}`, { status: err.status, code: err.code, hint: err.hint, details: err.details }), error)
       }
     }
     const failed = out.filter((x) => x.error).length

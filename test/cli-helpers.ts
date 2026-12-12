@@ -29,3 +29,9 @@ export async function withEnv<T>(vars: Record<string, string | undefined>, fn: (
   set(vars)
   try { return await fn() } finally { set(saved) }
 }
+
+/**
+ * TES-811: CLI output is wrapped to the terminal (80 columns in tests, where stdout is not one) with a hanging indent.
+ * The text with every line break and its indentation turned into one space, to match a sentence wherever it wrapped.
+ */
+export const flat = (text: string): string => text.replace(/\n[ \t]*/g, ' ')

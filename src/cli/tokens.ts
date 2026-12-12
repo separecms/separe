@@ -7,7 +7,7 @@ import type { Permission } from '../store/types.ts'
 import { PERMISSIONS } from '../store/types.ts'
 import { agents } from '../agent/index.ts'
 import type { CredentialScope, PartInput } from '../agent/credentials.ts'
-import { CliError, printError } from '../../sdk/cli/tty.ts'
+import { CliError, printError, formatHelp, say, success, secretLine, printTable, labelRows, outWidth } from '../../sdk/cli/tty.ts'
 import { str, list, numberFlag } from '../../sdk/cli/args.ts'
 import { organizationsOf, projectsForUser } from '../organizations/access.ts' // 0.18 (WS-O1)
 import { INSTANCE_TOKEN_DEFAULT_DAYS, INSTANCE_TOKEN_MAX_DAYS, instanceTokenStatus, parseInstanceTokenInput } from '../identity/instance-tokens.ts' // TES-475
@@ -28,8 +28,11 @@ const HELP = `API tokens
       every type without private content; name a private type such as lead to read it; all = private content too)
   separe tokens list --instance [--json]
       the instance tokens with their status (never the secrets)
-  separe tokens revoke --instance <id>
-      revoke an instance token at once`
+  separe tokens revoke --instance <id> [--json]
+      revoke an instance token at once
+
+  --json prints the result as JSON. create: { "token": { "id", "label", "secret", "permissions", "expiresAt", … },
+  "mcp": { "url", "claudeCode" } }; the secret is in it once, like on the terminal.`
 
 /** C15: `--read-types` of an instance token: names and "*" (every other type without private content), or `all` (read: null). */
 function readTypesFlag(v: string | undefined): { types?: { read: string[] | null } } {
@@ -48,23 +51,25 @@ export async function tokensCli(argv: string[]): Promise<number> {
       instance: { type: 'boolean' }, scope: { type: 'string' }, description: { type: 'string' }, organizations: { type: 'string' }, 'read-types': { type: 'string' },
       'allow-ips': { type: 'string' }, 'rate-limit': { type: 'string' }, json: { type: 'boolean' },
     } })
-  } catch (e) { printError(e); console.error(`\n${HELP}`); return 1 }
+  } catch (e) { printError(e, { json: argv.includes('--json') }); return 1 }
   const { values: v, positionals } = parsed
-  if (v.help || !positionals[0]) { console.log(HELP); return v.help ? 0 : 1 }
-  if (!TOKENS_SUBCOMMANDS.includes(positionals[0])) { console.error(`Unknown command: separe tokens ${positionals[0]}\n\n${HELP}`); return 1 }
-  if (positionals[0] !== 'create' && !v.instance) { console.error(`separe tokens ${positionals[0]} is for instance tokens: add --instance\n\n${HELP}`); return 1 }
+  const json = !!v.json // TES-811: create, list and revoke print JSON with --json
+  if (v.help || !positionals[0]) { console.log(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (!TOKENS_SUBCOMMANDS.includes(positionals[0])) { printError(new CliError(`Unknown command: separe tokens ${positionals[0]}`, { code: 'unknown_command', hint: `separe tokens ${TOKENS_SUBCOMMANDS.join('|')}; separe tokens --help shows the options` }), { json }); return 1 }
+  if (positionals[0] !== 'create' && !v.instance) { printError(new CliError(`separe tokens ${positionals[0]} is for instance tokens: add --instance`, { code: 'bad_request', hint: `separe tokens ${positionals[0]} --instance${positionals[0] === 'list' ? '' : ' <id>'}` }), { json }); return 1 }
   try {
     const { App: AppClass } = await import('../server/context.ts')
     const { loadConfig } = await import('../config.ts')
     const app = new AppClass(loadConfig())
     const datasetArgs = v.datasets ?? []
-    if (v.instance) return instanceTokensCli(app, positionals[0], positionals[1], v) // TES-475
+    if (v.instance) return instanceTokensCli(app, positionals[0], positionals[1], v, json) // TES-475
     if (v.personal) {
       const { token, secret, mcp } = createPersonalToken(app, { email: str(v.email), label: str(v.label), projects: str(v.projects), datasets: datasetArgs, permissions: str(v.permissions), expiresDays: str(v['expires-days']), organizations: str(v.organizations) })
       const scope = token.projectDatasets ? Object.entries(token.projectDatasets).map(([p, d]) => `${p}: ${d.join(', ')}`).join('; ') + (token.datasets ? `; other projects: ${token.datasets.join(', ')}` : '') : token.datasets?.join(', ') ?? 'all'
       const reach = token.scope === 'instance' ? 'instance scope (every project)' : token.scope === 'all' ? 'all of the user\'s organizations, now and later'
         : token.organizations.map((o) => `${o.organizationId}${o.projects ? ` (${o.projects.join(', ')})` : ' (all projects)'}`).join('; ')
-      console.log(`Personal agent token (shown once): ${secret}\nReaches: ${reach}\nDatasets: ${scope}\nExpires: ${token.expiresAt ?? 'never'}\n\nConnect Claude Code:\n  ${mcp.claudeCode}\n`)
+      if (json) { console.log(JSON.stringify({ token: { id: token.id, label: token.label, kind: 'personal', secret, scope: token.scope, organizations: token.organizations, datasets: token.datasets, projectDatasets: token.projectDatasets, permissions: token.permissions, expiresAt: token.expiresAt ?? null }, mcp: { url: mcp.url, claudeCode: mcp.claudeCode } }, null, 2)); return 0 }
+      printCreated(`Created the personal agent token "${token.label}"`, [['Reaches', reach], ['Datasets', scope], ['Expires', token.expiresAt ?? 'never']], mcp.claudeCode, secret)
       return 0
     }
     const pid = str(v.project)
@@ -80,9 +85,23 @@ export async function tokensCli(argv: string[]): Promise<number> {
     const mcp = app.mcpSnippet(secret)
     const noticed = announceProjectToken(app, { projectId: pid, token: app.admin.tokens(pid).find((t) => t.id === token.id) ?? token, actor: { kind: 'system', id: 'cli', label: 'separe CLI' }, by: null })
     await Promise.race([noticed, new Promise<void>((r) => setTimeout(r, 10_000).unref())]) // the owners and admins hear about an admin token: at most 10 s, the process ends right after
-    console.log(`Token (shown once): ${secret}\nPermissions: ${perms.join(', ')}${datasets ? `\nDatasets: ${datasets.join(', ')}` : ''}\n\nConnect Claude Code:\n  ${mcp.claudeCode}\n`)
+    if (json) { console.log(JSON.stringify({ token: { id: token.id, label, kind: 'project', project: pid, secret, role: role ?? null, permissions: perms, datasets: datasets ?? null, expiresAt: null }, mcp: { url: mcp.url, claudeCode: mcp.claudeCode } }, null, 2)); return 0 }
+    printCreated(`Created the API token "${label}" in project ${pid}`, [['Permissions', perms.join(', ')], ...(datasets ? [['Datasets', datasets.join(', ')] as [string, string]] : [])], mcp.claudeCode, secret)
     return 0
-  } catch (e) { printError(e); return 1 }
+  } catch (e) { printError(e, { json }); return 1 }
+}
+
+/**
+ * TES-811: a new token on the terminal. The success line, the token's facts, the MCP connect command, and last the
+ * secret alone on its line in the accent colour, so it is the one thing to copy (stdout; email notices went to stderr).
+ */
+function printCreated(what: string, facts: [string, string][], claudeCode: string, secret: string) {
+  say(success(what))
+  console.log(labelRows(facts.map(([k, v]) => [`${k}:`, v]), { width: outWidth() }))
+  say(`\n  Connect Claude Code:\n    ${claudeCode}`)
+  say(`\n  The token, shown once (copy it now; it is not shown again):`)
+  console.log(secretLine(secret))
+  console.log('')
 }
 
 /**
@@ -144,14 +163,15 @@ export function createPersonalToken(app: App, opts: { email?: string; label?: st
  * TES-475: `separe tokens create|list|revoke --instance`, the same as Server admin › Security › Tokens. Runs on the server as the
  * system (recorded in the activity log as the separe CLI).
  */
-function instanceTokensCli(app: App, cmd: string, id: string | undefined, v: Record<string, string | boolean | string[] | undefined>): number {
+function instanceTokensCli(app: App, cmd: string, id: string | undefined, v: Record<string, string | boolean | string[] | undefined>, json = false): number {
   const store = app.identity.instanceTokens
   const actor = { kind: 'system' as const, id: 'cli', label: 'separe CLI' }
   if (cmd === 'list') {
     const tokens = store.list().map((t) => ({ ...t, status: instanceTokenStatus(t) }))
     if (v.json) { console.log(JSON.stringify({ tokens }, null, 2)); return 0 }
-    if (!tokens.length) { console.log('No instance tokens. Create one: separe tokens create --instance --scope read|ops --expires-days 90'); return 0 }
-    for (const t of tokens) console.log(`${t.id}  ${t.prefix}…  ${t.scope.padEnd(4)}  ${t.status.padEnd(7)}  expires ${t.expiresAt.slice(0, 10)}  last used ${t.lastUsedAt?.slice(0, 16) ?? 'never'}  ${t.label}`)
+    if (!tokens.length) { say('No instance tokens. Create one: separe tokens create --instance --scope read|ops --expires-days 90'); return 0 }
+    printTable(tokens.map((t) => [t.id, `${t.prefix}…`, t.scope, t.status, t.expiresAt.slice(0, 10), t.lastUsedAt?.slice(0, 16).replace('T', ' ') ?? 'never', t.label]),
+      { header: ['ID', 'PREFIX', 'SCOPE', 'STATUS', 'EXPIRES', 'LAST USED', 'LABEL'], status: [3] })
     return 0
   }
   if (cmd === 'revoke') {
@@ -159,7 +179,8 @@ function instanceTokensCli(app: App, cmd: string, id: string | undefined, v: Rec
     const t = store.get(id)
     if (!t) throw new CliError(`No instance token ${id}`, { code: 'not_found', hint: 'separe tokens list --instance shows the ids' })
     if (store.revoke(t.id, null)) app.activity.record({ action: 'instance_token.revoked', actor, target: { type: 'instance_token', id: t.id, label: t.label }, details: { label: t.label, scope: t.scope, prefix: t.prefix } })
-    console.log(`Revoked ${t.id} (${t.label})`)
+    if (json) { console.log(JSON.stringify({ revoked: { id: t.id, label: t.label } }, null, 2)); return 0 }
+    say(success(`Revoked ${t.id} (${t.label})`))
     return 0
   }
   const days = numberFlag(str(v['expires-days'] as string | undefined), '--expires-days', { min: 1, max: INSTANCE_TOKEN_MAX_DAYS }) ?? INSTANCE_TOKEN_DEFAULT_DAYS
@@ -178,7 +199,9 @@ function instanceTokensCli(app: App, cmd: string, id: string | undefined, v: Rec
   const { token, secret } = store.create({ ...input, createdBy: null })
   app.activity.record({ action: 'instance_token.created', actor, target: { type: 'instance_token', id: token.id, label: token.label },
     details: { label: token.label, scope: token.scope, prefix: token.prefix, expiresAt: token.expiresAt, organizations: token.organizations, types: token.types, allowedIps: token.allowedIps, rateLimit: token.rateLimit } })
-  console.log(`Instance token (shown once): ${secret}\nId: ${token.id}\nScope: ${token.scope}\nExpires: ${token.expiresAt}\nOrganizations: ${token.organizations?.join(', ') ?? 'all'}` +
-    `\nReads: ${token.types.read ? token.types.read.join(', ') : 'every type, private content included'}${token.allowedIps ? `\nAllowed addresses: ${token.allowedIps.join(', ')}` : ''}\n\nConnect Claude Code:\n  ${app.mcpSnippet(secret).claudeCode}\n`)
+  const mcp = app.mcpSnippet(secret)
+  if (json) { console.log(JSON.stringify({ token: { ...token, kind: 'instance', secret }, mcp: { url: mcp.url, claudeCode: mcp.claudeCode } }, null, 2)); return 0 }
+  printCreated(`Created the instance token "${token.label}" (${token.id})`, [['Scope', token.scope], ['Expires', token.expiresAt], ['Organizations', token.organizations?.join(', ') ?? 'all'],
+    ['Reads', token.types.read ? token.types.read.join(', ') : 'every type, private content included'], ...(token.allowedIps ? [['Allowed addresses', token.allowedIps.join(', ')] as [string, string]] : [])], mcp.claudeCode, secret)
   return 0
 }

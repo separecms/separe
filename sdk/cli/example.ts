@@ -13,7 +13,7 @@ import { chmodSync, existsSync, lstatSync, readdirSync, readFileSync, rmSync, st
 import { join, posix, relative, resolve } from 'node:path'
 import type { App } from '../../src/server/context.ts'
 import { parseArgs, str } from './args.ts'
-import { CliError, printError } from './tty.ts'
+import { CliError, printError, formatHelp, say } from './tty.ts'
 import { apiTarget, loadSiteConfig, localApi, remoteToken, siteRemote, type CliApi, type FetchLike } from './remote.ts'
 import { hasLocalServer, localServer } from './local-backend.ts'
 import type { LoadedConfig } from './config.ts'
@@ -276,7 +276,7 @@ function previewWarnings(view: ProjectView, url: string): string[] {
   return out
 }
 
-export async function exampleCli(argv: string[], print: (line: string) => void = (l) => console.log(l), deps: ExampleDeps = {}): Promise<number> {
+export async function exampleCli(argv: string[], print: (line: string) => void = say, deps: ExampleDeps = {}): Promise<number> {
   let parsed
   try {
     parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
@@ -284,9 +284,9 @@ export async function exampleCli(argv: string[], print: (line: string) => void =
       ref: { type: 'string' }, from: { type: 'string' }, 'read-token': { type: 'string' }, 'browser-token': { type: 'string' }, 'forms-token': { type: 'string' },
       force: { type: 'boolean' }, 'no-install': { type: 'boolean' }, 'no-start': { type: 'boolean' }, 'dry-run': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } })
-  } catch (e) { printError(e, { print }); print(`\n${HELP}`); return 1 }
+  } catch (e) { printError(e, { print }); return 1 }
   const { values: v, positionals } = parsed
-  if (v.help) { print(HELP); return 0 }
+  if (v.help) { print(formatHelp(HELP)); return 0 }
   const json = !!v.json
   const cwd = deps.cwd ?? process.cwd()
   let server: Server | undefined
@@ -354,7 +354,7 @@ export async function exampleCli(argv: string[], print: (line: string) => void =
     if (!existsSync(join(dir, 'package.json'))) throw new CliError(`The archive of ${ref} has no ${EXAMPLE_FOLDER}`, { code: 'example_not_found', hint: 'Pass a release tag that has the example (--ref v<version>), or --from <folder>' })
     writeFileSync(join(dir, 'package.json'), pinClient(readFileSync(join(dir, 'package.json'), 'utf8'), version))
     pointAliases(dir, warnings)
-    say(`✔ ${from ? `Copied ${relative(cwd, from) || from}` : `Downloaded ${EXAMPLE_FOLDER} of ${ref}`} into ${relative(cwd, dir) || dir} (${files} files); separe ${version} in package.json`)
+    say(`✓ ${from ? `Copied ${relative(cwd, from) || from}` : `Downloaded ${EXAMPLE_FOLDER} of ${ref}`} into ${relative(cwd, dir) || dir} (${files} files); separe ${version} in package.json`)
     createdDir = null // from here on the folder is the person's, also when a later step fails
 
     const secrets: Partial<Record<WebsiteTokenKey, string>> = { ...given }
@@ -364,11 +364,11 @@ export async function exampleCli(argv: string[], print: (line: string) => void =
       secrets[t.key] = r.secret
       plan.tokens.find((x) => x.key === t.key)!.id = r.token.id
     }
-    if (toCreate.length) say(`✔ Created ${toCreate.length} token${toCreate.length === 1 ? '' : 's'} in project ${view.project.id}: ${toCreate.map((t) => t.label).join(', ')}`)
-    if (cors.action === 'add') { await api.call('POST', '/cors', { origin: EXAMPLE_ORIGIN, allowCredentials: false }); say(`✔ Allowed the CORS origin ${EXAMPLE_ORIGIN}`) }
+    if (toCreate.length) say(`✓ Created ${toCreate.length} token${toCreate.length === 1 ? '' : 's'} in project ${view.project.id}: ${toCreate.map((t) => t.label).join(', ')}`)
+    if (cors.action === 'add') { await api.call('POST', '/cors', { origin: EXAMPLE_ORIGIN, allowCredentials: false }); say(`✓ Allowed the CORS origin ${EXAMPLE_ORIGIN}`) }
 
     writePrivateFile(plan.envFile, envFileText({ url: server.url, project: view.project.id, dataset, tokens: secrets as Record<WebsiteTokenKey, string>, previewSecret: previewSecret ?? DEMO_PREVIEW_SECRET }))
-    say(`✔ Wrote .env.local (mode 600; the tokens are in it, not printed here)`)
+    say(`✓ Wrote .env.local (mode 600; the tokens are in it, not printed here)`)
     for (const w of warnings) say(`! ${w}`)
     if (json) print(JSON.stringify(plan, null, 2))
 

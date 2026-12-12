@@ -11,6 +11,7 @@ import { automationsCli, AUTOMATIONS_SUBCOMMANDS } from '../src/cli/automations.
 import { apiCli, apiPath } from '../sdk/cli/api.ts'
 import { CLI_COMMANDS } from '../sdk/cli/commands.ts'
 import { automationExamples } from './automation-example-helpers.ts'
+import { flat } from './cli-helpers.ts'
 import type { AutomationDefinition } from '../src/automations/definition/types.ts'
 import './all-modules.ts' // optional modules are off by default; this file runs with every module on
 
@@ -108,7 +109,7 @@ test('cli: test dry-runs an automation or a file; the removed subcommands are no
   for (const gone of ['list', 'get', 'enable', 'disable', 'runs', 'run', 'tasks', 'decide']) {
     const r = await cli([gone])
     assert.equal(r.code, 1, gone)
-    assert.match(r.out, /separe api GET automations/, 'the help names separe api')
+    assert.match(flat(r.out), /hint: .*separe api GET automations/, 'the hint names separe api')
   }
 })
 
@@ -137,7 +138,7 @@ test('separe api (local): relative paths are the project\'s, --data and --query,
   assert.match(refused.out, /trigger_not_manual/, 'form automations do not start on request')
   const missing = await api(['GET', 'automations/nope'])
   assert.equal(missing.code, 1)
-  assert.match(missing.out, /404 not_found/)
+  assert.match(missing.out, /not_found · HTTP 404/)
   // An instance route, as the instance admin of this data directory.
   assert.ok((await api(['GET', '/v1/instance/users'])).json.users.length >= 1)
   const file = join(h.dir, 'out', 'automations.json')
@@ -165,21 +166,21 @@ test('cli: --url targets a remote server with a token; errors carry the hint', a
   assert.ok(l.json.automations.some((a: any) => a.id === 'lead-routing'))
   const write = await api(['PATCH', 'automations/lead-routing', '--data', '{"enabled": false}', '--url', 'http://cms.test', '--project', h.pid, '--token', tok], deps)
   assert.equal(write.code, 1)
-  assert.match(write.out, /403 forbidden/)
+  assert.match(write.out, /forbidden · HTTP 403/)
   const instance = await api(['GET', '/v1/instance/users', '--url', 'http://cms.test', '--token', tok], deps)
   assert.equal(instance.code, 1, 'a project token is no instance admin; the route needs no --project')
-  assert.match(instance.out, /40[13] /)
+  assert.match(instance.out, /HTTP 40[13]/)
   const noProject = await api(['GET', 'automations', '--url', 'http://cms.test', '--token', tok], deps)
   assert.match(noProject.out, /No project/)
   const anonymous = await api(['GET', 'automations', '--url', 'http://cms.test', '--project', h.pid], deps)
   assert.equal(anonymous.code, 1)
-  assert.match(anonymous.out, /401 /)
+  assert.match(anonymous.out, /HTTP 401/)
   assert.match(anonymous.out, /hint: /)
   mkdirSync(join(h.dir, 'remote'))
   writeFileSync(join(h.dir, 'remote', 'new-one.json'), JSON.stringify({ id: 'new-one', title: 'New', trigger: { type: 'manual' }, steps: [{ id: 'a', type: 'stop' }] }))
   const denied = await cli(['push', '--url', 'http://cms.test', '--project', h.pid, '--token', tok, '--dir', join(h.dir, 'remote')], deps)
   assert.equal(denied.code, 1)
-  assert.match(denied.out, /403 forbidden/)
+  assert.match(denied.out, /forbidden · HTTP 403/)
   const noToken = await cli(['pull', '--url', 'http://cms.test', '--project', h.pid], deps)
   assert.match(noToken.out, /No token/)
 })

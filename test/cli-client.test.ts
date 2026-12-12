@@ -12,6 +12,7 @@ import { CLI_COMMANDS, clientCommands, clientHelp, cliHelp, helpTable, helpWidth
 import { VERSION } from '../src/version.ts'
 import { runRemoteDoctor } from '../sdk/cli/doctor-remote.ts'
 import { securityHarness } from './security-helpers.ts'
+import { flat } from './cli-helpers.ts'
 
 const ROOT = join(import.meta.dirname, '..')
 const cwd = mkdtempSync(join(tmpdir(), 'separe-client-')) // no separe.config, no .env, no @separecms/server here
@@ -35,12 +36,13 @@ test('separe --help, help and --version exit 0; the help lists client commands, 
 })
 
 test('TES-380: help wraps to the width with a hanging indent and never back to column 0', () => {
-  assert.equal(helpWidth(undefined), 100, 'piped: 100 columns')
+  assert.equal(helpWidth(undefined), 80, 'TES-811: piped: 80 columns')
   assert.equal(helpWidth(200), 110, 'capped at 110')
   assert.equal(helpWidth(40), 60, 'at least 60')
-  // wrapText: the first line after `first` spaces, the rest after `rest`; long words are broken; ANSI is not counted.
+  // wrapText: the first line after `first` spaces, the rest after `rest`; TES-811: a long word is never broken (it
+  // gets a line of its own); ANSI is not counted.
   assert.equal(wrapText('aaa bbb ccc ddd', 9, 2, 4), '  aaa bbb\n    ccc\n    ddd')
-  assert.equal(wrapText('abcdefghijkl', 8, 2, 2), '  abcdef\n  ghijkl')
+  assert.equal(wrapText('abcdefghijkl', 8, 2, 2), '  abcdefghijkl')
   const red = '\x1b[31mred\x1b[39m'
   assert.equal(wrapText(`${red} ${red} ${red}`, 9, 0, 0), `${red} ${red}\n${red}`, 'escape codes take no columns')
   // helpTable: the description column hugs the longest usage that fits (here 12, at most maxCol); wrapped lines align
@@ -80,14 +82,14 @@ test('server commands and subcommands say where they run (exit 1, code server_on
   for (const name of ['init', 'serve', 'backup', 'users']) {
     const r = client(name)
     assert.equal(r.code, 1, name)
-    assert.match(r.err, new RegExp(`separe ${name} runs where the Separe server is installed`))
-    assert.match(r.err, /npm install @separecms\/server/)
-    assert.match(r.err, new RegExp(`npx separe-server ${name}`))
+    assert.match(flat(r.err), new RegExp(`separe ${name} runs where the Separe server is installed`))
+    assert.match(flat(r.err), /npm install @separecms\/server/)
+    assert.match(flat(r.err), new RegExp(`hint: Run npx separe-server ${name} where`), 'TES-811: the hint leads with the one command to run')
   }
   for (const [cmd, sub] of [['documents', 'validate'], ['routes', 'rebuild'], ['firewall', 'lists']]) {
     const r = client(cmd, sub)
     assert.equal(r.code, 1)
-    assert.match(r.err, new RegExp(`separe ${cmd} ${sub} runs where the Separe server is installed`))
+    assert.match(flat(r.err), new RegExp(`separe ${cmd} ${sub} runs where the Separe server is installed`))
   }
   const unknown = client('frobnicate')
   assert.equal(unknown.code, 1)
@@ -103,7 +105,7 @@ test('local mode (no --url) needs the server: a clear message, not a crash', () 
     assert.match(schema.err, /--url <server>/)
     const cors = client('cors', 'list')
     assert.equal(cors.code, 1)
-    assert.match(cors.all, /separe cors list without --url .*needs the Separe server/)
+    assert.match(flat(cors.all), /separe cors list without --url .*needs the Separe server/)
     const typegen = client('typegen')
     assert.equal(typegen.code, 1)
     assert.match(typegen.all, /typegen needs a schema source/)
@@ -119,7 +121,7 @@ test('separe doctor (remote): health, versions, project and a query against a se
     assert.equal(ok.ok, true)
     // The engine from /healthz's `database` (0.87 dropped `mode`): never "? mode".
     assert.match(ok.checks.find((c) => c.id === 'server')!.message, /^http:\/\/cms\.test \(Separe \d+\.\d+\.\d+[^,]*, (SQLite|PostgreSQL) database\)$/)
-    assert.match(ok.checks.find((c) => c.id === 'query')!.message, /^production: \d+ published document\(s\)$/)
+    assert.match(ok.checks.find((c) => c.id === 'query')!.message, /^production: \d+ published documents?$/)
     const denied = await runRemoteDoctor({ url: 'http://cms.test', project: 'nope' }, { fetch, cwd, env: {} })
     assert.equal(denied.checks.find((c) => c.id === 'project')?.status, 'fail')
     assert.equal(denied.checks.find((c) => c.id === 'query')?.status, 'skip')
@@ -173,7 +175,7 @@ test('TES-495: without the engine, typegen reads the deployed schema, schema pul
     let out = '', err = ''
     p.stdout.on('data', (d) => { out += d })
     p.stderr.on('data', (d) => { err += d })
-    p.on('close', (code) => done({ code, out, err }))
+    p.on('close', (code) => done({ code, out, err: flat(err) })) // TES-811: errors are wrapped to 80 columns
   })
   try {
     // A code schema and no server to ask: the generator is not here.

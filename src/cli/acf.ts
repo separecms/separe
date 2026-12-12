@@ -7,7 +7,7 @@ import { importAcf } from '../schema/acf.ts'
 import { checkSchema } from '../schema/meta.ts'
 import { schemaToCode } from '../schema/code.ts'
 import { stableStringify } from '../lib/json.ts'
-import { writeErr } from '../../sdk/cli/tty.ts'
+import { writeErr, plural } from '../../sdk/cli/tty.ts'
 
 const EXIT = { ok: 0, error: 1 } as const
 
@@ -23,7 +23,7 @@ export function importAcfCli(file: string | undefined, values: { out?: string; j
   if (values.json) { print(JSON.stringify({ schema: values.out ? undefined : schema, report, issues }, null, 2)); return issues.length ? EXIT.error : EXIT.ok }
   if (!values.out) print(schemaToCode(schema))
   const err = (s: string) => writeErr(s + '\n')
-  err(`✔ ${report.groups} field group(s), ${report.fields} field(s) → ${report.types.map((t) => `${t.name} (${t.singleton ? 'singleton' : t.kind})`).join(', ')}${values.out ? ` → ${values.out}` : ''}`)
+  err(`✓ ${plural(report.groups, 'field group')}, ${plural(report.fields, 'field')} → ${report.types.map((t) => `${t.name} (${t.singleton ? 'singleton' : t.kind})`).join(', ')}${values.out ? ` → ${values.out}` : ''}`)
   for (const [from, m] of Object.entries(report.mapped)) err(`  ${from.padEnd(18)} → ${m.to} ×${m.count}`)
   if (report.renamed.length) { err('Renamed:'); for (const r of report.renamed) err(`  ${r.path}: ${r.from} → ${r.to}`) }
   if (report.unsupported.length) { err('Not imported / needs attention:'); for (const u of report.unsupported) err(`  ${u.path} · ${u.setting}: ${u.note}`) }

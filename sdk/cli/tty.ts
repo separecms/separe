@@ -5,6 +5,23 @@
 // a terminal (hidden input for secrets) or, when stdin is piped, one answer per line (tests and scripts).
 import { createInterface } from 'node:readline'
 import { stdin, stdout, stderr } from 'node:process'
+import { caretLines, outputWidth, reflow as layoutReflow, table, wrap } from './layout.ts'
+
+// TES-811: the output kit (wrap, label rows, tables, plurals) for both CLIs.
+export { ANSI_RE, PIPED_WIDTH, caretLines, cutTo, hangingIndent, labelRows, outputWidth, plural, table, visible, wrap } from './layout.ts'
+
+/**
+ * TES-811: a rewrite of the words before the layout. separe-server sets it so its own name is in the text before it is
+ * wrapped (a longer name added after the layout would push lines past the edge). `out` is for standard output (help,
+ * reports), `err` for standard error (errors and hints).
+ */
+const nameFilter = { out: (s: string) => s, err: (s: string) => s }
+export function setNameFilter(f: { out?: (s: string) => string; err?: (s: string) => string }): void {
+  if (f.out) nameFilter.out = f.out
+  if (f.err) nameFilter.err = f.err
+}
+/** layout.ts reflow() after the name filter of standard output (or of `stream`). */
+export const reflow = (text: string, width?: number, stream: 'out' | 'err' = 'out'): string => layoutReflow(nameFilter[stream](text), width)
 
 /**
  * Whether to colour a stream: FORCE_COLOR=1..3 forces colour (also into a pipe: screenshots, CI logs that render ANSI);
@@ -62,23 +79,80 @@ export function sgr(role: Role, depth = colorDepth(), light = lightBackground())
 const paint = (role: Role, on: () => boolean) => (s: string) => (on() ? `${sgr(role)}${s}\x1b[39m` : s)
 /** Whether stdout gets colour (after --no-color); for commands that style more than status glyphs. */
 export const colorOnStdout = () => colorOn
-const wrap = (open: number, close: number) => (s: string) => (colorOn ? `\x1b[${open}m${s}\x1b[${close}m` : s)
+const sgrPair = (open: number, close: number) => (s: string) => (colorOn ? `\x1b[${open}m${s}\x1b[${close}m` : s)
 const role = (r: Role) => paint(r, () => colorOn)
 
 /** Styles for stdout. red, green, yellow and gray are the brand's error, success, warning and muted colours. */
 export const c = {
-  bold: wrap(1, 22), dim: wrap(2, 22), italic: wrap(3, 23), underline: wrap(4, 24),
+  bold: sgrPair(1, 22), dim: sgrPair(2, 22), italic: sgrPair(3, 23), underline: sgrPair(4, 24),
   brand: role('brand'), accent: role('accent'), success: role('success'), warning: role('warning'), error: role('error'), muted: role('muted'),
   red: role('error'), green: role('success'), yellow: role('warning'), gray: role('muted'),
   /** A URL: brand colour, underlined. */
   link: (s: string) => (colorOn ? `${sgr('brand')}\x1b[4m${s}\x1b[24m\x1b[39m` : s),
 }
 
+/**
+ * TES-811: the status glyphs of both CLIs, one each: ✓ success, ! warning, ✖ error, – skipped. Every command prints
+ * these (through `sym`, success() or plain text that tint() colours), never ✔ ✗ or ✘.
+ */
+export const GLYPHS = { ok: '✓', warn: '!', fail: '✖', skip: '–' } as const
 /** The one failure glyph of the CLI (errors, failed checks, invalid files). */
-export const FAIL_GLYPH = '✖'
+export const FAIL_GLYPH = GLYPHS.fail
 
 export const sym = {
-  ok: () => c.success('✓'), warn: () => c.warning('!'), fail: () => c.error(FAIL_GLYPH), skip: () => c.muted('–'), arrow: () => c.brand('›'), dot: () => c.muted('·'),
+  ok: () => c.success(GLYPHS.ok), warn: () => c.warning(GLYPHS.warn), fail: () => c.error(GLYPHS.fail), skip: () => c.muted(GLYPHS.skip), arrow: () => c.brand('›'), dot: () => c.muted('·'),
+}
+
+/** TES-811: the one success line: `✓ <what happened, in the past tense>`, the glyph in the brand's success colour. */
+export const success = (text: string): string => `${sym.ok()} ${text}`
+
+/** The width stdout is laid out for: the terminal's columns, or 80 when it is not a terminal. */
+export const outWidth = (): number => outputWidth(stdout.columns, stdout.isTTY)
+/** The width stderr is laid out for (errors, notices). */
+export const errWidth = (): number => outputWidth(stderr.columns, stderr.isTTY)
+
+/** Text that is JSON (a value a command prints for scripts): never wrapped or coloured. */
+const isJson = (text: string): boolean => {
+  const t = text.trim()
+  if (!/^[[{"\-\d]|^(true|false|null)$/.test(t)) return false
+  try { JSON.parse(t); return true } catch { return false }
+}
+
+/**
+ * TES-811: the default line printer of the commands: the text wrapped to the terminal (80 columns when piped) with
+ * hanging indents, its status glyphs and URLs coloured on a colour terminal. JSON passes through unchanged.
+ */
+export const say = (text = ''): void => { console.log(isJson(text) ? text : tint(reflow(text, outWidth()), colorOn)) }
+/** say() for standard error. */
+export const sayErr = (text = ''): void => { console.error(isJson(text) ? text : tint(reflow(text, errWidth(), 'err'), errColorOn)) }
+
+/**
+ * TES-811: a side note on standard error, muted, one line (an email the command sent, a file it read): never mixed into
+ * the answer on stdout.
+ */
+export const notice = (text: string): void => { console.error(errColorOn ? `${sgr('muted')}${text}\x1b[39m` : text) }
+
+/** TES-811: a secret printed once (a new token): alone on its line, in the accent colour the brand keeps for it. */
+export const secretLine = (secret: string, indent = 2): string => `${' '.repeat(indent)}${colorOn ? `${sgr('accent')}${secret}\x1b[39m` : secret}`
+
+/**
+ * TES-811: the colour of a status word in a table cell: on, active and ok in the success colour; off, expired and
+ * never muted; revoked, failed and error in the error colour; pending and warning in the warning colour.
+ */
+export function statusCell(word: string): string {
+  const w = word.trim().toLowerCase()
+  if (['on', 'active', 'ok', 'valid', 'applied', 'yes', 'enabled', 'installed'].includes(w)) return c.success(word)
+  if (['off', 'expired', 'never', 'no', 'disabled', 'unused', '-', '–'].includes(w)) return c.muted(word)
+  if (['revoked', 'failed', 'error', 'broken', 'missing'].includes(w)) return c.error(word)
+  if (['pending', 'warning', 'outdated', 'expiring'].includes(w)) return c.warning(word)
+  return word
+}
+
+/** TES-811: a table for stdout: a muted header row, status words coloured, rows cut with … at the terminal's edge. */
+export function printTable(rows: string[][], opts: { header?: string[]; status?: number[]; indent?: number; print?: (line: string) => void } = {}): void {
+  // Cut at the edge of a terminal only: piped output (grep, a file) keeps whole rows.
+  const text = table(rows, { header: opts.header, indent: opts.indent ?? 0, width: stdout.isTTY ? outWidth() : Infinity, style: (cell, col, row) => (row < 0 ? c.muted(cell) : opts.status?.includes(col) ? statusCell(cell) : cell) })
+  ;(opts.print ?? ((l: string) => console.log(l)))(text)
 }
 
 /**
@@ -131,8 +205,10 @@ export const bannerAllowed = (isTTY = stdout.isTTY, env: NodeJS.ProcessEnv = pro
  *   ███ ▀██▀ ███
  *   ███      ███
  */
-export function banner(version: string, subtitle = 'The headless CMS for every editor, AI agent and developer.', opts: { compact?: boolean; isTTY?: boolean } = {}): string | null {
+export function banner(version: string, subtitle = 'The headless CMS for every editor, AI agent and developer.', opts: { compact?: boolean; isTTY?: boolean; color?: boolean } = {}): string | null {
   if (!bannerAllowed(opts.isTTY ?? stdout.isTTY)) return null
+  // TES-811: without colour (NO_COLOR, --no-color) the mark would be solid blocks: the one-line title instead.
+  if (!(opts.color ?? colorOn)) return `  Separe ${version} · ${subtitle}`
   const title = `${c.bold('Separe')} ${c.muted(version)}`
   if (opts.compact) return [`  ${c.brand(LOGO_COMPACT[0])}  ${title}`, `  ${c.brand(LOGO_COMPACT[1])}  ${c.muted(subtitle)}`].join('\n')
   const text: Record<number, string> = { 2: title, 3: c.muted(subtitle) }
@@ -147,8 +223,18 @@ export function banner(version: string, subtitle = 'The headless CMS for every e
 export function styleHelp(text: string, on = colorOn): string {
   if (!on) return text
   return text
-    .replace(/^( {2})((?:npx )?separe(?:-server)? [a-z][\w-]*(?: [a-z][\w-]*(?:\|[a-z][\w-]*)*)?)/gm, (_, ws: string, cmd: string) => `${ws}${sgr('brand')}${cmd}\x1b[39m`)
+    .replace(/^( {0,2})((?:npx )?separe(?:-server)? [a-z][\w-]*(?: [a-z][\w-]*(?:\|[a-z][\w-]*)*)?)/gm, (_, ws: string, cmd: string) => `${ws}${sgr('brand')}${cmd}\x1b[39m`)
     .replace(/^([A-Z][^\n]*:)$/gm, (h: string) => `\x1b[1m${h}\x1b[22m`)
+    // TES-811: the title line of a command's help ("Documents", "API tokens") in bold
+    .replace(/^([A-Z][^\n:]{0,60})(?=\n\n)/, (h: string) => (/ {2}/.test(h) ? h : `\x1b[1m${h}\x1b[22m`))
+}
+
+/**
+ * TES-811: a command's help page, the same way in both CLIs: wrapped to the terminal (80 columns when piped) with the
+ * descriptions under their column, the commands of the usage lines in the brand colour and the title in bold.
+ */
+export function formatHelp(text: string, width = outWidth(), on = colorOn): string {
+  return styleHelp(reflow(text, width), on)
 }
 
 /** Visible width of a string without ANSI codes. */
@@ -201,12 +287,13 @@ const scalar = (v: unknown): string => (typeof v === 'string' ? v : typeof v ===
 const cut = (s: string): string => (s.length > DETAIL_WIDTH ? `${s.slice(0, DETAIL_WIDTH - 1)}…` : s)
 
 /**
- * One line per entry of a list of details (TES-702): `path: message (code) · hint` for validation issues, the value
- * itself for strings, compact JSON for anything else. The document id leads when the list spans several documents.
+ * One line per entry of a list of details (TES-702): `path: message (code)` for validation issues, with the issue's
+ * hint on a line of its own under it (TES-811), the value itself for strings, compact JSON for anything else. The
+ * document id leads when the list spans several documents.
  */
 function detailLines(list: unknown[]): string[] {
   const docs = new Set(list.map((i) => (i && typeof i === 'object' ? scalar((i as DetailIssue).documentId) : '')).filter(Boolean))
-  const lines = list.slice(0, DETAIL_LINES).map((raw) => {
+  const lines = list.slice(0, DETAIL_LINES).flatMap((raw) => {
     if (!raw || typeof raw !== 'object') return cut(scalar(raw) || String(JSON.stringify(raw)))
     const i = raw as DetailIssue
     const message = scalar(i.message)
@@ -215,40 +302,77 @@ function detailLines(list: unknown[]): string[] {
     const where = [docs.size > 1 ? scalar(i.documentId) : '', path].filter(Boolean).join(' ')
     const code = scalar(i.code)
     const hint = scalar(i.hint)
-    return cut(`${i.level === 'warning' ? '! ' : ''}${where ? `${where}: ` : ''}${message}${code ? ` (${code})` : ''}${hint ? ` · ${hint}` : ''}`)
+    // The message is cut on its own, so the code after it always shows.
+    const part = (t: string) => (t.length > DETAIL_WIDTH / 2 ? `${t.slice(0, DETAIL_WIDTH / 2 - 1)}…` : t)
+    const first = `${i.level === 'warning' ? '! ' : ''}${where ? `${where}: ` : ''}${part(message)}${code ? ` (${code})` : ''}`
+    return hint ? [first, `    hint: ${cut(hint)}`] : [first]
   })
   if (list.length > DETAIL_LINES) lines.push(`… and ${list.length - DETAIL_LINES} more (--json prints them all)`)
   return lines
 }
 
 /**
- * Print an error the same way in every command: `✖ message`, then the details compactly (validation issues one per
- * line, document ids, field errors; at most 20 lines), then `  hint: …`. With `json` the error goes to `print` as
- * `{ error: { code, message, hint, details } }` instead. `print` defaults to console.error.
+ * The JSON form of an error, the same in every command: `{ error: { code, message, status?, hint?, details? } }`. The
+ * message is the sentence alone (no "400 code:" prefix); `status` is the HTTP status of a server's answer.
  */
-export function printError(e: unknown, opts: { print?: (line: string) => void; json?: boolean } = {}): void {
-  const print = opts.print ?? ((line: string) => console.error(tint(line, errColorOn)))
+export function errorJson(e: unknown): { error: { code: string; message: string; status?: number; hint?: string; details?: unknown } } {
   const x = (e && typeof e === 'object' ? e : { message: String(e) }) as ErrorLike
-  if (opts.json) {
-    print(JSON.stringify({ error: { code: x.code ?? 'error', message: x.message, ...(x.hint ? { hint: x.hint } : {}), ...(x.details !== undefined ? { details: x.details } : {}) } }, null, 2))
-    return
-  }
-  print(`${FAIL_GLYPH} ${flagMessage(x.message)}`)
-  const d = x.details as { issues?: unknown; ids?: unknown; errors?: unknown } | unknown[] | null | undefined
-  if (Array.isArray(d)) for (const l of detailLines(d)) print(`  ${l}`)
+  return { error: { code: x.code ?? 'error', message: flagMessage(x.message), ...(typeof x.status === 'number' ? { status: x.status } : {}), ...(x.hint ? { hint: x.hint } : {}), ...(x.details !== undefined ? { details: x.details } : {}) } }
+}
+
+/** A detail value as text: scalars as they are, a list of scalars joined, anything else compact JSON. */
+const detailValue = (v: unknown): string => {
+  if (Array.isArray(v) && v.every((i) => i === null || typeof i !== 'object')) return v.map(String).join(', ')
+  return scalar(v) || (v === null ? 'null' : cut(JSON.stringify(v) ?? String(v)))
+}
+
+/**
+ * TES-811: print an error the same way in every command, the sentence first:
+ *
+ *     ✖ Unexpected "]" (at 11)
+ *       query_parse_error · HTTP 400            (muted: the stable code, and the status of a server's answer)
+ *         *[_type == ]{title}                   (a query error: the query with a caret under the position)
+ *                    ^
+ *       hint: GROQ-lite example: …
+ *
+ * Then the details: validation issues one per line, document ids, other details as `key: value` lines (at most 20;
+ * --json prints them all), and last `hint:` with the next step. Lines are wrapped to the terminal with a hanging
+ * indent. With `json` the error goes to `print` as errorJson(). `print` defaults to standard error.
+ */
+export function printError(e: unknown, opts: { print?: (line: string) => void; json?: boolean; width?: number } = {}): void {
+  const print = opts.print ?? ((line: string) => console.error(tint(line, errColorOn)))
+  const on = !opts.print && errColorOn
+  const muted = (s: string) => (on ? `${sgr('muted')}${s}\x1b[39m` : s)
+  const width = opts.width ?? errWidth()
+  const x = (e && typeof e === 'object' ? e : { message: String(e) }) as ErrorLike
+  if (opts.json) { print(JSON.stringify(errorJson(x), null, 2)); return }
+  print(wrap(nameFilter.err(`${FAIL_GLYPH} ${flagMessage(x.message)}`), width, 0, 2))
+  const code = x.code && x.code !== 'error' ? x.code : ''
+  if (code || typeof x.status === 'number') print(muted(`  ${[code, typeof x.status === 'number' ? `HTTP ${x.status}` : ''].filter(Boolean).join(' · ')}`))
+  const line = (l: string) => print(reflow(`  ${l}`, width, 'err'))
+  const d = x.details as { issues?: unknown; ids?: unknown; errors?: unknown; query?: unknown; pos?: unknown } | unknown[] | null | undefined
+  if (Array.isArray(d)) for (const l of detailLines(d)) line(l)
   else if (d && typeof d === 'object') {
-    let shown = false
+    const rest: Record<string, unknown> = { ...d }
     if (Array.isArray(d.issues)) {
-      shown = true
+      delete rest.issues
       for (const i of (d.issues as { level?: string; path?: string; code?: string; message: string; hint?: string }[]).slice(0, 30)) {
-        print(`  ${i.level === 'warning' ? '!' : FAIL_GLYPH} ${i.path || '(root)'}  ${i.code ? `${i.code}: ` : ''}${i.message}${i.hint ? `\n      hint: ${i.hint}` : ''}`)
+        line(`${i.level === 'warning' ? '!' : FAIL_GLYPH} ${i.path || '(root)'}  ${i.code ? `${i.code}: ` : ''}${i.message}`)
+        if (i.hint) print(reflow(`      hint: ${i.hint}`, width, 'err'))
       }
     }
-    if (Array.isArray(d.errors)) { shown = true; for (const l of detailLines(d.errors)) print(`  ${l}`) }
-    if (Array.isArray(d.ids)) { shown = true; print(`  ${(d.ids as string[]).slice(0, 10).join(', ')}${d.ids.length > 10 ? ', …' : ''}`) }
-    if (!shown && Object.keys(d).length) print(`  details: ${cut(JSON.stringify(d))}`)
+    if (Array.isArray(d.errors)) { delete rest.errors; for (const l of detailLines(d.errors)) line(l) }
+    if (Array.isArray(d.ids)) { delete rest.ids; line(`${(d.ids as string[]).slice(0, 10).join(', ')}${d.ids.length > 10 ? ', …' : ''}`) }
+    // A query error: the query and a caret under the position, instead of the raw details.
+    if (typeof d.query === 'string' && typeof d.pos === 'number') {
+      delete rest.query; delete rest.pos
+      for (const l of caretLines(d.query, d.pos, { width, indent: 4 })) print(l)
+    }
+    const keys = Object.keys(rest)
+    for (const k of keys.slice(0, DETAIL_LINES)) line(muted(`${k}: ${detailValue(rest[k])}`))
+    if (keys.length > DETAIL_LINES) line(`… and ${keys.length - DETAIL_LINES} more (--json prints them all)`)
   }
-  if (x.hint) print(`  hint: ${x.hint}`)
+  if (x.hint) print(reflow(`  hint: ${x.hint}`, width, 'err'))
 }
 
 export class Cancelled extends Error { constructor() { super('Cancelled'); this.name = 'Cancelled' } }
@@ -393,6 +517,32 @@ export async function withSpinner<T>(label: string, fn: () => Promise<T>): Promi
   let i = 0
   const t = setInterval(() => stdout.write(`\r    ${c.brand(frames[i++ % frames.length])} ${c.dim(label)}`), 80)
   try { return await fn() } finally { clearInterval(t); stdout.write('\r\x1b[2K') }
+}
+
+/**
+ * TES-811: one phase of a long command ("Seeding the Demo site…"), on standard error and only on a terminal: a spinner
+ * while it runs, then its final state, `✓ <done>` (or `✖ <label>` when it throws), on a line of its own. Piped output
+ * and --json show nothing of it. `done` may use the result ("Made 196 image sizes").
+ */
+export async function withProgress<T>(label: string, fn: () => Promise<T>, done?: string | ((r: T) => string), opts: { isTTY?: boolean; indent?: number } = {}): Promise<T> {
+  if (!(opts.isTTY ?? stderr.isTTY) || process.env.TERM === 'dumb') return fn()
+  const ind = ' '.repeat(opts.indent ?? 2)
+  const frames = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
+  const paintErr = (r: Role, s: string) => (errColorOn ? `${sgr(r)}${s}\x1b[39m` : s)
+  let i = 0
+  const draw = () => stderr.write(`\r\x1b[2K${ind}${paintErr('brand', frames[i++ % frames.length])} ${label}…`)
+  draw()
+  const t = setInterval(draw, 80)
+  try {
+    const r = await fn()
+    clearInterval(t)
+    stderr.write(`\r\x1b[2K${ind}${paintErr('success', GLYPHS.ok)} ${typeof done === 'function' ? done(r) : done ?? label}\n`)
+    return r
+  } catch (e) {
+    clearInterval(t)
+    stderr.write(`\r\x1b[2K${ind}${paintErr('error', GLYPHS.fail)} ${label}\n`)
+    throw e
+  }
 }
 
 /**

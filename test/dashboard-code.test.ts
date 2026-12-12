@@ -16,6 +16,7 @@ import { defineDashboard, section, widget, DashboardDefinitionError } from '../s
 import { schemaCli } from '../sdk/cli/schema.ts'
 import { diffDefinitions } from '../src/dashboards/service.ts'
 import { checkStoredDashboard } from '../src/dashboards/definition.ts'
+import { flat } from './cli-helpers.ts'
 
 const h = await securityHarness({}, {})
 after(() => h.cleanup())
@@ -247,11 +248,11 @@ test('the CLI: deploy with a dry run and its diff, up to date, pull --format das
   writeConfig("defineDashboard({ sections: [section('Today', [widget('recently-edited', { width: 4 }), widget('text', { width: 8, title: 'House rules', settings: { text: '**Be kind.**' } })]), section('Blog', [widget('query', { width: 3, title: 'Posts', settings: { view: 'all-posts' } })])] })")
   const same = await run(['deploy'])
   assert.equal(same.code, 0, same.out)
-  assert.match(same.out, /Dashboard: 2 section\(s\), 3 widget\(s\), valid, up to date/)
+  assert.match(flat(same.out), /Dashboard: 2 sections, 3 widgets, valid, up to date/)
   writeConfig("defineDashboard({ sections: [section('Today', [widget('recently-edited', { width: 6 }), widget('tasks')])] })")
   const diff = await run(['diff', '--exit-code'])
   assert.equal(diff.code, 1, diff.out)
-  assert.match(diff.out, /Dashboard: 1 section\(s\), 2 widget\(s\), valid, will be updated/)
+  assert.match(flat(diff.out), /Dashboard: 1 section, 2 widgets, valid, will be updated/)
   assert.match(diff.out, /\+ widget tasks in today/)
   assert.match(diff.out, /~ widget recently-edited in today: width/)
   assert.match(diff.out, /- section blog/)
@@ -259,7 +260,7 @@ test('the CLI: deploy with a dry run and its diff, up to date, pull --format das
   assert.doesNotMatch(skipped.out, /Dashboard:/)
   const done = await run(['deploy'])
   assert.equal(done.code, 0, done.out)
-  assert.match(done.out, /Deployed the project dashboard \(1 section\(s\), 2 widget\(s\)\)/)
+  assert.match(flat(done.out), /Deployed the project dashboard \(1 section, 2 widgets\)/)
   assert.deepEqual(stored()?.sections?.map((s) => s.key), ['today'])
   // An invalid dashboard: exit 1 with the code and hint; nothing changes.
   writeConfig("{ sections: [{ widgets: [{ widget: 'nope', width: 6 }] }] }")

@@ -42,7 +42,7 @@ export class SepareTarget implements BackupTarget {
     } catch (e) {
       if (!(e instanceof CliError)) throw e
       if (e.code === 'unreachable' && e.cause) throw e.cause // fetchRetry's own message, as before
-      throw new TargetError('separe', `${method} ${path} failed: ${e.message}`, { status: e.status })
+      throw new TargetError('separe', `${method} ${path} failed: ${[e.status, e.code].filter(Boolean).join(' ')}${e.status || e.code ? ': ' : ''}${e.message}`, { status: e.status })
     }
   }
 

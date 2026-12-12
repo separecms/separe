@@ -614,7 +614,7 @@ test('CLI: separe-server api runs the check and the clean-up on the local data d
   assert.equal(JSON.parse((await local(['GET', `${I}?type=author`])).stdout).affected, 0)
   const badKind = await local(['GET', I, '--query', 'kinds=typo'])
   assert.equal(badKind.code, 1)
-  assert.match(badKind.stdout + badKind.stderr, /✖ 400 /)
+  assert.match(badKind.stdout + badKind.stderr, /✖ [\s\S]*HTTP 400/)
   // clean: a dry run changes nothing; the route's own rules apply (kinds are required).
   const dry = await local(['POST', `${I}/clean`, '--data', '{"type":"memo","kinds":["unknown_field"],"dryRun":true}'])
   assert.equal(dry.code, 0, dry.stderr + dry.stdout)
