@@ -4,6 +4,30 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.154.0] - 2026-12-12
+
+### Breaking
+- The `message` of a CLI error (and of its `--json` form) is the sentence alone, without the `403 forbidden:` prefix; the code and the HTTP status are fields.
+
+### Added
+- Assistant: answers questions from the knowledge base and the Separe docs with linked sources, and says so when no source answers.
+- Assistant: one chip per part of the context (the document, the selection, the screen), each removable; proposals show the words that changed and apply only the fields you keep.
+- Assistant: a failed answer says what to do next (Send again, the settings that fix it); your own agent lists, reads, renames and deletes your conversations over MCP.
+- Both CLIs lay their output out the same way: text wraps to the terminal (80 columns when piped) with a hanging indent, errors lead with the sentence and put the code on a muted line, tables have a header, and every change ends with one `✓` line.
+- `--json` on `seed`, `users create`, `tokens create`, `tokens revoke --instance` and `typegen`; a command without JSON output refuses `--json` with a hint.
+
+### Changed
+- Studio: a quiet offline bar across the Studio; it refreshes the screen when the connection is back.
+- Studio: failed saves, checks and runs show one compact note with the server's message, the code, the hint and Details with Copy.
+- Studio: plugin crashes, plugin load errors and unknown sections of Settings, Server admin and organization settings use the shared state screens.
+
+### Fixed
+- A damaged image upload (a file cut short, a broken PNG) is refused with `422 invalid_image` and a hint on every upload path, instead of `500 internal_error`.
+- Sign in: a wrong two-factor code empties the field and keeps the cursor in it; Tab goes from the password to **Forgot password?**, past the show-password button.
+- Demo: the event page is on the main site only, so the Journal's SEO audit leaves it out; the policies have SEO titles and descriptions.
+
+[Detailed notes for 0.154.0](docs/releases/0.154.0.md)
+
 ## [0.153.0] - 2026-12-12
 
 ### Added
