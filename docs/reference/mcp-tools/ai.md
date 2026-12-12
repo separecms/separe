@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-12
 ---
 
 # MCP: AI tools
@@ -129,7 +129,8 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
 - **`list_ai_runs`** (group `ai.runs`): your own runs, or every run for project admins, newest first (at most 200). Each assistant turn is a run; custom agents run in the background (`kind: "background"`). Each has its status, steps, tool calls, tokens, cost, reserved budget, writes and `prefixVersion`. `thread`: one conversation's runs. `parent`: the runs a run [delegated to](../../guides/custom-agents.md#delegation); `tree`: a top-level run and every run below it. `document`: the runs handed that document; `active: true`: only queued, running and waiting runs. `q`: words in the run id, its task or its error. `from` and `to` (ISO 8601): when the run started; a bad value answers `400 bad_request` with a hint. `sort`: `time` (default, newest first) or `cost`; `order`: `asc` or `desc`.
   - `kind: "conversation"` (group `admin.audit`, project admins): the Studio [AI assistant](../../guides/ai-assistant.md)'s conversations instead, an audit list, one [page](../mcp-tools.md#paging) (`sort`: `updated`, the last activity, newest first by default; `created`, `messages`, `tokens` or `cost`): user, title, dataset, message count, tokens, cost, model and last activity. As [`GET …/ai/assistant/conversations?all=1`](../http-api/ai.md#ai-assistant). A conversation is a series of the assistant's runs: `thread: "<conv id>"` lists them.
   - With `instance: true` (instance admins) it covers every project; `projectId` narrows it (`project` is the connection's project argument).
-  - Other credentials get `403 forbidden`, even for their own conversations (people read their own in the Studio).
+  - With `mine: true` (group `ai.runs`): your own conversations instead, for a person's own connection (a personal agent token or an OAuth connection). `id` with `mine: true` reads one of them; another person's is `404 not_found`. Rename one with `call_api` `PATCH /p/<project>/v1/ai/assistant/conversations/<id>` (`{ "title": "…" }`), delete one with `DELETE` and `confirm: true`. A token without a person gets `403 forbidden`.
+  - Without `mine`, other credentials get `403 forbidden`.
 - **`list_ai_runs { id }`**: one run with its steps (model calls with their AI log call id, tool calls with an argument summary and the size of the result, held calls), its result, and for background runs its held calls, the documents it wrote, the runs it delegated to (`children`) and its `tree`. Reading another person's run is recorded as `ai.run_viewed`.
   - A conversation id (`conv_…`, group `admin.audit`, project admins; `instance: true` for any project, instance admins): the conversation, read-only: messages with tool steps, proposals (pending, applied, discarded or expired), citations, tokens, cost and the ids of their calls in the AI log. `conversation.summary` is the summary that replaced the oldest turns of a long conversation. Reading someone else's conversation is recorded as `ai.conversation_viewed`.
 

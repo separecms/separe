@@ -171,7 +171,7 @@ test('access: an assistant run never finds what its person may not read', async 
   for (const q of ['refunding', 'paid', 'budget']) {
     const r = await assistant(notesAccess, 'search_knowledge', { q })
     assert.deepEqual(r.data.hits, [], q)
-    assert.deepEqual(r.cited, [], q)
+    assert.deepEqual(r.cited.filter((c) => c.dataset !== 'docs'), [], q) // TES-770: the public Separe docs may answer; no project page does
   }
   // A token limited to production gets nothing from the private handbook dataset, typos and substrings included.
   app.admin.updateProject(pid, { settings: { ai: { knowledge: { sources: [{ dataset: 'handbook' }] } } } } as never)
@@ -181,4 +181,58 @@ test('access: an assistant run never finds what its person may not read', async 
     assert.ok(r.ok, JSON.stringify(r.data))
     assert.deepEqual(r.data.hits, [], q)
   }
+})
+
+// TES-770: Q&A. search_knowledge also searches the Separe docs (public product docs, cited as docs:<path>) and says
+// found: false with a note to answer "not found" when no source matches; MCP search_documents { knowledge: true,
+// docs: true } answers the same way, with the caller's own access to the project's pages.
+test('Q&A: docs sections next to the knowledge base, cited as docs; found: false and the note when nothing matches', async () => {
+  const a = await assistant(ownerAccess, 'search_knowledge', { q: 'How do webhooks retry?' })
+  assert.ok(a.data.docs?.length, 'filler words left out, the docs answer')
+  assert.ok(a.data.docs.length <= 3)
+  assert.ok(a.data.docs.every((d: any) => typeof d.path === 'string' && d.path.endsWith('.md') && 'anchor' in d && d.snippet))
+  assert.equal(a.data.found, true)
+  assert.ok(a.cited.some((c) => c.dataset === 'docs' && c.type === 'separe.docs' && c.id === a.data.docs[0].path))
+  const own = await assistant(ownerAccess, 'search_knowledge', { q: 'paid holidays', docs: false })
+  assert.equal(own.data.docs, undefined)
+  assert.ok(own.cited.every((c) => c.dataset !== 'docs'))
+  const none = await assistant(ownerAccess, 'search_knowledge', { q: 'zeppelinquark' })
+  assert.deepEqual(none.data.hits, [])
+  assert.equal(none.data.found, false)
+  assert.match(none.data.note, /did not find it/)
+  assert.deepEqual(none.cited, [])
+})
+
+test('Q&A over MCP: knowledge with docs, found and the note; docs without knowledge is refused; scope and private types hold', async () => {
+  app.admin.updateProject(pid, { settings: { ai: { knowledge: { sources: [{ dataset: 'handbook' }] } } } } as never)
+  const all = await h.token(['content:read'], { datasets: ['production', 'handbook'] })
+  const m = await mcp(all, 'search_documents', { knowledge: true, docs: true, q: 'webhooks retry' })
+  assert.ok(m.ok, JSON.stringify(m.data))
+  assert.deepEqual(m.data.sources, ['handbook', 'docs'])
+  assert.ok(m.data.docs.length && m.data.docs[0].uri.startsWith('separe://docs/'))
+  assert.equal(m.data.found, true)
+  const kb = await mcp(all, 'search_documents', { knowledge: true, docs: true, q: 'paid holidays' })
+  assert.equal(kb.data.hits[0].id, 'holidays')
+  const none = await mcp(all, 'search_documents', { knowledge: true, docs: true, q: 'zeppelinquark' })
+  assert.equal(none.data.found, false)
+  assert.match(none.data.note, /did not find it/)
+  const bare = await mcp(all, 'search_documents', { knowledge: true, q: 'webhooks' })
+  assert.equal(bare.data.docs, undefined, 'the docs only on request over MCP')
+  const wrong = await mcp(all, 'search_documents', { docs: true, q: 'webhooks' })
+  assert.equal(wrong.ok, false)
+  assert.equal(wrong.data.code, 'bad_request')
+  assert.match(wrong.data.hint, /knowledge: true/)
+  // A token without the handbook dataset: the docs still answer, no handbook page does; the dataset itself is refused.
+  const prod = await h.token(['content:read'], { datasets: ['production'] })
+  const scoped = await mcp(prod, 'search_documents', { knowledge: true, docs: true, q: 'paid holidays' })
+  assert.ok(scoped.ok, JSON.stringify(scoped.data))
+  assert.deepEqual(scoped.data.hits.filter((x: any) => x.dataset === 'handbook'), [])
+  const refused = await mcp(prod, 'search_documents', { knowledge: true, docs: true, q: 'paid holidays', dataset: 'handbook' })
+  assert.equal(refused.ok, false)
+  // A type outside the token's read scope never shows (memo: notes only).
+  const notes = await h.token(['content:read'], { datasets: ['production'], types: { read: ['note'] } })
+  app.admin.updateProject(pid, { settings: { ai: { knowledge: { sources: [{ dataset: 'production' }] } } } } as never)
+  const typed = await mcp(notes, 'search_documents', { knowledge: true, docs: true, q: 'holidays budget memo' })
+  assert.ok(typed.ok, JSON.stringify(typed.data))
+  assert.ok(typed.data.hits.every((x: any) => x.type === 'note'), JSON.stringify(typed.data.hits))
 })

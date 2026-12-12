@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-12
 ---
 
 # AI assistant
@@ -53,9 +53,31 @@ For agents outside the Studio, read [Agent policies, AI actions and Tasks](ai-ag
 
 The chat opens as a window in the bottom corner, on the side where the floating button sits ([Move the floating button](#move-the-floating-button)). In the editor it sits above the bottom bar, so **Publish** stays in reach. On a phone it takes the whole screen.
 
-- <kbd>Enter</kbd> sends. <kbd>Shift Enter</kbd> starts a new line.
+- <kbd>Enter</kbd> sends. <kbd>Shift Enter</kbd> starts a new line. <kbd>Esc</kbd> minimizes the chat, and the focus goes to the minimized button.
 - The ⟲ button lists your conversations: open, rename or delete one.
 - The + button starts a new conversation.
+
+The header names the assistant. Under the name: **Project** or **Server**, the persona, and the title of the conversation.
+
+### While it answers
+
+- The answer streams in as it is written.
+- **Stop** (the square in the message box) ends the reply. What came so far stays, marked **Stopped**.
+- Scroll up to read while it streams: the chat stays where you are, and **Latest** brings you back down.
+
+Under each answer:
+
+- The copy button copies the answer as Markdown.
+- A muted line sums up the run: model calls, tools, time, tokens, cost and the model. See [Runs and steps](#runs-and-steps).
+
+### When an answer fails
+
+A failed answer says what went wrong and what to do next:
+
+- **Send again** sends your question once more. It shows when the model or the network failed, or after too many messages in a minute.
+- **Test the models** opens **Settings › AI** when the model failed and you are a project admin. Everyone else is told to ask a project admin.
+- **Open AI settings** shows on a spent budget, for project admins. Everyone else is told who can raise it.
+- An error about your access names who can change it. It has no **Send again**.
 
 ### Keep the chat open while you work
 
@@ -108,9 +130,17 @@ Every message tells the assistant where you are in the Studio, so "what is on th
 - **What you selected:** the ids of the selected rows (the first 50) and how many there are.
 - **The open document**, in the editor.
 
-The chip above the message box shows it: the document when one is open (**Post · Welcome**), otherwise the screen (**Trash · production**, with **3 selected** when you selected rows).
+Chips above the message box show what goes with your message, one chip per part:
 
-- Click × on the chip to send the next messages without any of it. The chip comes back when you open another screen or document.
+- **The document**, when one is open: **Post · Welcome**.
+- **The selection**, when you selected rows: **3 selected**.
+- **The screen**, with its dataset: **Trash · production**. Hover it to see the type, filters and sort it sends.
+
+Only what the chips show is sent.
+
+- Click × on a chip to send your next messages without it. A removed document goes nowhere: not as the open document, and not in the route of the screen.
+- Remove every chip to send the message alone.
+- The chips come back when you open another screen or document.
 - Each message carries the place it was sent from. It replaces the place of earlier messages, so the assistant does not mix up an earlier page with the screen you are on now.
 - Without an open document, the assistant reads "No document is open".
 - The transcript shows where each question was asked ([Privacy, audit and retention](#privacy-audit-and-retention)).
@@ -137,7 +167,13 @@ Click the clock in the panel's header to list your conversations. The box at the
   GET /p/:projectId/v1/ai/assistant/conversations?q=british
   ```
 
-  For audit, a project admin's agent searches every conversation of the project with the MCP tool `list_ai_runs { kind: "conversation", q }`.
+  Your own agent (a personal agent token or an OAuth connection) works with your conversations over MCP:
+
+  - **List and search:** `list_ai_runs { kind: "conversation", mine: true, q }`.
+  - **Read one:** `list_ai_runs { id: "conv_…", mine: true }`.
+  - **Rename or delete:** `call_api` on `PATCH` or `DELETE /p/<project>/v1/ai/assistant/conversations/<id>`.
+
+  For audit, a project admin's agent searches every conversation of the project with `list_ai_runs { kind: "conversation", q }`.
 
 ## Attach files
 
@@ -216,7 +252,7 @@ The assistant works in steps. Each step is a tool call, shown under the answer a
 - **`query`**: A [GROQ-lite](querying.md) query on the open dataset (drafts over published, or published). At most 50 rows.
 - **`get_documents`**: Up to 10 documents by id: the current version, status and validation issues.
 - **`search_documents`**: [Full-text search](search.md) in the open dataset, with the arguments of the MCP tool of the same name: `q`, `types`, `lang`, `filter` and `params`, the date ranges, `perspective`, `sort`, `order`, `page` and `pageSize`.
-- **`search_knowledge`**: The same search over the [knowledge sources](#knowledge-base-and-citations) and the open dataset: `q` and `limit`.
+- **`search_knowledge`**: The same search over the [knowledge sources](#knowledge-base-and-citations) and the open dataset, plus up to 3 sections of the Separe docs: `q`, `limit` and `docs` (`false` leaves the docs out). `found: false` and a `note` when nothing matched.
 - **`read_page`**: One page in full as text, with its breadcrumb and child pages.
 - **`list_child_pages`**: The child pages of a page, or the top-level pages of a dataset.
 - **`propose_edit`**: A proposed change to fields of an existing document.
@@ -228,7 +264,7 @@ The assistant works in steps. Each step is a tool call, shown under the answer a
 
 The propose tools are offered only when you may write in the dataset.
 
-MCP clients do not list these tools. They have their own, with other limits: `query`, `get_document` (with `format: "text"` for a page), `search_documents` (with `knowledge: true` for the knowledge sources) and `get_page_tree`. `search_documents` and `search_knowledge` run the same search as the MCP tool and take the same argument names. The same words find the same documents in the Studio and over MCP.
+MCP clients do not list these tools. They have their own, with other limits: `query`, `get_document` (with `format: "text"` for a page), `search_documents` (with `knowledge: true` for the knowledge sources, and `docs: true` for the Separe docs too) and `get_page_tree`. `search_documents` and `search_knowledge` run the same search as the MCP tool and take the same argument names. The same words find the same documents in the Studio and over MCP.
 
 Besides them, the assistant has the [MCP tools](../reference/mcp-tools.md) you may use.
 
@@ -388,9 +424,10 @@ Exactly the tools you could call yourself over MCP:
 
 ## Proposals
 
-A proposal card shows the document, a one-line summary and each changed field as a diff. The current value is struck through, and the proposed value is below it. Validation issues are counted on the card: the draft is saved, but cannot be published until they are fixed.
+A proposal card shows the document, a one-line summary and each changed field as a diff. In a text, the removed words are struck through in red and the added words are green, in place. Other values show the current value struck through and the proposed one below it. Validation issues are counted on the card: the draft is saved, but cannot be published until they are fixed.
 
 - **Apply to draft** writes exactly that change to the draft, through the normal write pipeline (validation, history, webhooks). When the document is open in the editor, your unsaved edits are saved first and the form reloads with the change. Nothing is published.
+- **Keep some fields:** with several fields, each has a checkbox. Untick the ones you do not want. The button reads **Apply 1 of 2**, and only the ticked fields are written. The applied card names how many fields were applied.
 - **Discard** drops it. Nothing is written.
 
 Rules:
@@ -595,12 +632,23 @@ The search is the project's [search](search.md) engine: field weights, stems, th
 
 Scores of different datasets do not compare. With several sources, the ones that matched whole words come first and take turns: the best hit of each, then the second of each.
 
+### Questions and answers
+
+Ask a question about your content, your policies or how Separe works, and the assistant answers from sources:
+
+- **The knowledge base and the open dataset**, with your own access (above).
+- **The Separe docs** of this server version: the same pages as **Help**.
+
+One search covers both. The assistant reads the best hit and answers from it, with the sources linked.
+
+When no source says it, the answer says so: what it did not find, and where it looked. It does not fill the gap from general knowledge.
+
 ### Citations
 
 Answers cite what they used.
 
 - Citations are links in the text with a number, and the same numbers in a **Sources** row under the answer. Each opens the document in the Studio and keeps the chat open (on a phone, the chat waits as its button). A cited image or file opens on its page in **Media**.
-- Outside projects, a cited docs page opens in **Help**.
+- A cited docs page opens in **Help**, in a project and outside projects.
 - A document you cannot open now (your access changed, or it was deleted) shows as **Unavailable**, without its title.
 - A page in a tree names where it sits (`Engineering › On-call`) in its tooltip and in `citations[].breadcrumb`.
 - Only documents a tool returned in that turn can be cited.
@@ -727,7 +775,7 @@ In the panel, each tool step is one line: what it did (**Read documents**), what
 
 - Reads in a row fold into one line, for example **3 reads**. Click it to see them.
 - Click a step to see its input and output as formatted JSON, the longest ones cut with **Show more**. Secrets are masked.
-- The muted line under the answer sums up its run and its cost, for example **3 model calls · 2 tools · 4.2 s · 3.7k tokens · $0.0012**. Hover it for the model and the tokens in and out; click it for every model call and tool call of the run.
+- The muted line under the answer sums up its run, its cost and the model, for example **3 model calls · 2 tools · 4.2 s · 3.7k tokens · $0.0012 · claude-haiku**. Hover it for the full model name and the tokens in and out; click it for every model call and tool call of the run.
 - The audit page of a conversation shows the same step cards.
 
 - The `done` event of a turn carries its `runId`.

@@ -445,3 +445,13 @@ html[data-see-as] .min-h-svh { min-height: var(--app-h); }
 @media (prefers-reduced-motion: reduce) {
   [data-block-highlight] { animation: none; background-color: color-mix(in oklab, var(--primary) 12%, transparent); }
 }
+/* TES-770: a caret after the text of an answer that is still streaming (components/assistant/AssistantPanel.tsx);
+   steady with reduced motion. */
+@keyframes assistant-caret { 50% { opacity: 0; } }
+.assistant-streaming > div > :last-child::after {
+  content: ''; display: inline-block; width: 0.45em; height: 1em; margin-left: 0.15em; vertical-align: -0.15em;
+  border-radius: 1px; background-color: currentColor; opacity: 0.55; animation: assistant-caret 1s steps(1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .assistant-streaming > div > :last-child::after { animation: none; }
+}

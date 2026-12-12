@@ -2,7 +2,7 @@
 // agent's own access) and refresh_search_index (POST /v1/projects/:pid/search/reindex, admins: starts the rebuild and
 // answers with the status; 0.121: the status alone is GET /v1/projects/:pid/search/status, through call_api).
 import { registerToolProvider, registerGlobalToolProvider, toolHelpers, ANN, type Tool, type GlobalTool, type ToolContext } from '../registry.ts'
-import { knowledgeSources, searchKnowledge, MAX_KNOWLEDGE_HITS } from '../../ai/knowledge.ts'
+import { knowledgeSources, searchDocsSections, searchKnowledge, MAX_KNOWLEDGE_HITS, NOT_FOUND_NOTE } from '../../ai/knowledge.ts'
 import { projectAiSettings } from '../../ai/access.ts'
 import { limitsReads, scopeReads, type Access } from '../../auth/permissions.ts'
 import { privateTypes } from '../../content/visibility.ts'
@@ -27,7 +27,7 @@ const DATE_PROPS = {
 }
 
 /** Arguments the knowledge search takes; the others belong to the dataset search. */
-const KNOWLEDGE_ARGS = new Set(['q', 'dataset', 'types', 'pageSize', 'knowledge'])
+const KNOWLEDGE_ARGS = new Set(['q', 'dataset', 'types', 'pageSize', 'knowledge', 'docs'])
 
 /**
  * DUP-4 (0.121): search_documents { knowledge: true }, the project's knowledge sources (Settings › AI › Knowledge; the
@@ -36,17 +36,22 @@ const KNOWLEDGE_ARGS = new Set(['q', 'dataset', 'types', 'pageSize', 'knowledge'
 function knowledgeSearch(tc: ToolContext, ctx: Ctx, a: Record<string, unknown>) {
   const { app, project } = tc
   const extra = Object.keys(a).filter((k) => !KNOWLEDGE_ARGS.has(k) && a[k] !== undefined)
-  if (extra.length) throw new SepareError(400, 'bad_request', `knowledge: true takes q, dataset, types and pageSize (got ${extra.join(', ')})`, { details: { unexpected: extra }, hint: 'Leave knowledge out to search one dataset with filters, facets and paging' })
+  if (extra.length) throw new SepareError(400, 'bad_request', `knowledge: true takes q, dataset, types, pageSize and docs (got ${extra.join(', ')})`, { details: { unexpected: extra }, hint: 'Leave knowledge out to search one dataset with filters, facets and paging' })
   const types = Array.isArray(a.types) ? a.types as string[] : undefined
   const configured = projectAiSettings(app, project.id).knowledge.sources
   const sources = typeof a.dataset === 'string' && a.dataset ? [{ dataset: ctx.ds.name }] : configured.length ? knowledgeSources(configured) : [{ dataset: ctx.ds.name }]
   const { hits, indexing } = searchKnowledge(app, ctx.access, String(a.q), { sources, types, limit: typeof a.pageSize === 'number' ? Math.min(a.pageSize, MAX_KNOWLEDGE_HITS) : undefined })
   const studio = (path: string) => `${app.config.publicUrl}/admin${path}`
+  // TES-770: docs: true adds the Separe docs (sections to read with read_docs), for questions about how Separe works.
+  const docs = a.docs === true ? searchDocsSections(String(a.q)).map((d) => ({ ...d, uri: `separe://docs/${d.path}${d.anchor ? `#${d.anchor}` : ''}` })) : null
+  const found = hits.length + (docs?.length ?? 0) > 0
   return {
-    sources: sources.map((s) => s.dataset),
+    sources: [...sources.map((s) => s.dataset), ...(docs ? ['docs'] : [])],
     hits: hits.map(({ path, ...h }) => ({ ...h, studioUrl: studio(path) })),
+    ...(docs ? { docs } : {}),
+    found,
     ...(indexing ? { indexing } : {}),
-    ...(hits.length ? {} : { hint: 'Nothing matched, typos and words inside words included. Try other or fewer words, or browse with get_page_tree.', ...ungrantedHint(app, project, ctx.access, types?.length ? types : configured.flatMap((x) => x.types ?? [])) }),
+    ...(found ? {} : { note: NOT_FOUND_NOTE, hint: 'Nothing matched, typos and words inside words included. Try other or fewer words, or browse with get_page_tree.', ...ungrantedHint(app, project, ctx.access, types?.length ? types : configured.flatMap((x) => x.types ?? [])) }),
   }
 }
 
@@ -72,32 +77,34 @@ registerToolProvider((tc): Tool[] => {
       description: 'Full-text search over the dataset\'s documents you may read, ranked by relevance (titles weigh most; options.search sets field weights). ' +
         'The last word matches as a prefix, the others as whole words, without accents, with English stems; when nothing matches, typos are corrected ' +
         '(matched: "typos"), then words inside words (matched: "substring"). Returns hits { id, type, lang, title, score, highlights: [{ path, snippet with <mark> }] }, paging and, on request, facets; ' +
-        '`indexing` while a large index catches up. For structured filters use query. Form submissions are not indexed (list_submissions). ' +
+        '`indexing` while the index catches up. Structured filters: query. Form submissions: list_submissions. ' +
         'knowledge: true searches the AI knowledge sources (or dataset) instead: hits with snippet, breadcrumb and studioUrl (pageSize at most 25).',
       inputSchema: obj({
         q: str('The words to search for (as a person would type them)', { minLength: 1, maxLength: MAX_QUERY_CHARS }),
         dataset,
         perspective: str('drafts (default: drafts over published) or published', { enum: ['drafts', 'published'] }),
-        visibility: str('public: only public, published documents, whatever you may read', { enum: ['public'] }),
+        visibility: str('public: only public, published documents', { enum: ['public'] }),
         types: strs('Only these document types'),
         lang: str(`Only documents in this language (${languages.join(', ')})`, { enum: languages }),
         ...(sites.length ? { site: str('Only documents of this site (documents that are not site scoped belong to every site)', { enum: sites }) } : {}),
-        terms: strs('Only documents that reference all of these taxonomy term ids'),
+        terms: strs('Only documents referencing all these taxonomy term ids'),
         filter: str('A GROQ-lite filter each match must pass, e.g. publishedAt > "2026-01-01" (uses params)', { maxLength: MAX_EXPRESSION_CHARS }),
         projection: str('A GROQ-lite projection of each hit\'s document, e.g. {_id, title, "slug": slug.current}', { maxLength: MAX_EXPRESSION_CHARS }),
         params: { type: 'object', description: 'Parameters of filter and projection' },
         facets: strs(`Counts per value of: ${FACETS.join(', ')}`, { enum: FACETS }),
         typos: bool('false: no typo corrections'),
         ...DATE_PROPS,
-        page: int('Page to return, from 1 (default 1); pages reach the first 10,000 matches', { minimum: 1 }),
+        page: int('Page, from 1; pages reach the first 10,000 matches', { minimum: 1 }),
         pageSize: int('Hits per page (default 20, max 100)', { minimum: 1, maximum: 100 }),
         sort: str('relevance (default), updatedAt or title', { enum: [...SORTS] }),
         order: str('desc (default) or asc', { enum: ['asc', 'desc'] }),
         knowledge: bool('Search the knowledge sources'),
+        docs: bool('With knowledge: also the Separe docs'),
       }, ['q']),
       run: (a, ctx) => {
         const { dataset: _ds, knowledge, lang, ...rest } = a as Record<string, unknown>
         if (knowledge === true) return knowledgeSearch(tc, ctx, a)
+        if (rest.docs !== undefined) throw new SepareError(400, 'bad_request', 'docs belongs to the knowledge search', { hint: 'Pass knowledge: true with docs: true, or search_docs for the docs alone' })
         return search(app).search(ctx, readSearchInput({ ...rest, language: lang, perspective: rest.perspective ?? (rest.visibility === 'public' ? 'published' : 'drafts') }))
       },
     },

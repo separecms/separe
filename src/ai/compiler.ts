@@ -163,7 +163,7 @@ export function compile(i: CompileInput): CompiledPrompt {
   const prefs = i.user && i.instructions !== 'none' ? userPreferences(i.app, i.user, i.surface) : []
   if (prefs.length) segments.push(measure({ id: 'user', title: 'Your preferences', text: block(USER_HEADING, prefs), cache: 'session', sources: prefs.map(sourceOf) }))
   noteUse(i.app, [...segments.filter((x) => x.id !== 'catalog').flatMap((x) => x.sources), ...context.flatMap((x) => x.sources)].filter((x) => x.slug && x.id).map((x) => String(x.id)))
-  if (i.location) context.push(measure({ id: 'location', title: `Location: ${i.location.screen.label}`, sources: [{ level: 'location', id: i.location.screen.id, title: i.location.screen.label }], text: locationText(i.location, !!i.document) }))
+  if (i.location) context.push(measure({ id: 'location', title: `Location: ${i.location.screen?.label ?? 'not shared'}`, sources: [{ level: 'location', id: i.location.screen?.id ?? 'unshared', title: i.location.screen?.label ?? 'Not shared' }], text: locationText(i.location, !!i.document) }))
   if (i.document) {
     const d = i.document
     context.push(measure({ id: 'document', title: `Open document: ${d.title || d.id}`, sources: [{ level: 'document', id: d.id, title: d.title, version: d.rev ?? null }],

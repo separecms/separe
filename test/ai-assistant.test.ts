@@ -256,6 +256,39 @@ test('proposals: a nested path is labelled with the field titles down the path (
   assert.deepEqual(prop.changes.map((c: any) => [c.path, c.label]), [['seo.metaDescription', 'SEO › Meta description'], ['teaser.lineText', 'Teaser › Line Text']])
 })
 
+// TES-770: the person keeps some of the proposed fields: only those are written; the card and the activity say which.
+test('proposals: apply only the fields the person kept; paths outside the proposal are refused', async () => {
+  assert.equal((await call('POST', `/p/${pid}/v1/data/mutate/production`, { body: { mutations: [{ createOrReplace: { _id: 'pk1', _type: 'post', title: 'Keep me', description: 'Old description' } }] } })).status, 200)
+  fake.script = [
+    () => ({ calls: [{ name: 'propose_edit', args: { documentId: 'pk1', set: { title: 'A new title', description: 'A new description' }, summary: 'Two fields' } }] }),
+    () => ({ text: 'Proposed.' }),
+  ]
+  const r = await ask({ message: 'Improve it' }, editor)
+  const prop = of(r.events, 'proposal')[0].proposal
+  const conv = of(r.events, 'conversation')[0].id
+  const url = `/p/${pid}/v1/ai/assistant/production/proposals/${prop.id}/apply`
+  for (const paths of [[], ['slug'], 'title']) {
+    const bad = await call('POST', url, { body: { conversationId: conv, paths }, ...editor })
+    assert.equal(bad.status, 400, JSON.stringify(paths))
+    assert.deepEqual(bad.json.error.details.fields, ['title', 'description'])
+    assert.match(bad.json.error.hint, /discard the proposal to keep none/)
+  }
+  assert.equal((await call('POST', url, { body: { conversationId: conv, paths: ['description'] }, ...editor2 })).status, 404, 'still the owner only')
+  const ap = await call('POST', url, { body: { conversationId: conv, paths: ['description'] }, ...editor })
+  assert.equal(ap.status, 200, ap.text)
+  assert.deepEqual(ap.json.appliedPaths, ['description'])
+  const draft = app.store.load(app.admin.dataset(pid, 'production')!).get('drafts.pk1')!
+  assert.equal(draft.description, 'A new description')
+  assert.equal(draft.title, 'Keep me', 'the skipped field is not written')
+  const ev = activity('ai.proposal_applied')[0]
+  assert.deepEqual(ev.changes, ['description'])
+  assert.deepEqual((ev.details as any).skipped, ['title'])
+  assert.match(ev.summary ?? '', /1 of 2 fields/)
+  const stored = (await call('GET', `/p/${pid}/v1/ai/assistant/conversations/${conv}`, editor)).json.messages.at(-1).proposals[0]
+  assert.equal(stored.status, 'applied')
+  assert.deepEqual(stored.appliedPaths, ['description'])
+})
+
 test('proposals: edit and create are diffs until applied; apply writes the draft "via AI"; discard writes nothing', async () => {
   fake.script = [
     () => ({ calls: [{ name: 'propose_edit', args: { documentId: 'p1', set: { title: 'Pricing, explained simply' }, summary: 'Clearer title' } }] }),

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-12
 ---
 
 # HTTP API: agents and AI actions
@@ -990,15 +990,15 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 |---|---|---|---|---|
 | GET | `/p/:pid/v1/ai/assistant/status?dataset=` | S | `content:read` | Can **you** use the assistant here. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset` | S | `content:read` + `ai:use` | One assistant turn, streamed. |
-| POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/apply` | S | `content:write`; a schema change: `schema:write` | Apply a proposal of your conversation: `{ conversationId, force? }`. |
+| POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/apply` | S | `content:write`; a schema change: `schema:write` | Apply a proposal of your conversation: `{ conversationId, force?, paths? }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/discard` | S | `content:write`; a schema change: `content:read` | Discard it: `{ conversationId }` → `{ ok, status: "discarded" }`. Activity: `ai.proposal_discarded`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/calls/:id/run` | S | The person who asked, with every permission of the call | Run a held call of your conversation once, with your access: `{ conversationId }` → `{ ok, status: "ran" \| "failed", call, error? }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/calls/:id/cancel` | S | the person who asked | Cancel it; it never runs: `{ conversationId }` → `{ ok, status: "cancelled", call }`. Activity: `ai.call_rejected`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/request` | S | `content:read` | Send your schema change to Tasks for people with `schema:write`: `{ conversationId }` → `{ ok, status: "discarded", taskId }`. |
 | GET | `/p/:pid/v1/ai/assistant/conversations?all=&user=&model=&from=&to=&q=` | S, T | yours; `all=1`: `admin` | Your conversations, one [page](../http-api.md#paged-lists), last activity first. |
 | GET | `/p/:pid/v1/ai/assistant/conversations/:id` | S, T | the owner, or `admin` | One conversation with its messages. |
-| PATCH | `/p/:pid/v1/ai/assistant/conversations/:id` | S | the owner | Rename: `{ title }` → `{ conversation }`. |
-| DELETE | `/p/:pid/v1/ai/assistant/conversations/:id` | S | the owner | Delete the conversation, its messages, proposals and attachments → `{ ok: true }`. |
+| PATCH | `/p/:pid/v1/ai/assistant/conversations/:id` | S, T | the owner | Rename: `{ title }` → `{ conversation }`. |
+| DELETE | `/p/:pid/v1/ai/assistant/conversations/:id` | S, T | the owner | Delete the conversation, its messages, proposals and attachments → `{ ok: true }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/attachments?filename=` | S | `content:read` + `ai:use` | Upload a file for your next message (the raw bytes) → `201 { attachment }`. |
 | GET | `/p/:pid/v1/ai/assistant/:dataset/attachments/:id` | S | the owner | The file (an image inline, other kinds as a download; `?dl` downloads an image too). |
 | DELETE | `/p/:pid/v1/ai/assistant/:dataset/attachments/:id` | S | the owner | Remove an attachment that was not sent → `{ ok: true }`. |
@@ -1012,7 +1012,7 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
   - `run` (`{ kind: "agent" | "automation", id }`): the message is about this run ([Continue a run in the chat](../../guides/ai-assistant.md#continue-a-run-in-the-chat)). It is read with your access (an agent run: its starter or a project admin; an automation run: `automations:read`), else `404`. It goes into the message's context as data and is stored with the message's location as `run: { kind, id, label }`. A tainted run, or an automation run an outside event started, taints the turn. A wrong shape is `400 invalid_run`.
   - `attachments` are ids of your uploads ([Attachments](#attachments-of-the-assistant)), at most 4. Each is sent once (`409 ai_attachment_sent`). They taint the run.
   - `persona` answers as this persona from this message on and stores it on the conversation ([Personas](#personas)). Without it: the conversation's persona, for a new conversation the person's last choice, else the default.
-  - `documentId` is the document open in the editor, `location` the screen the person is on ([The person's location](#the-persons-location)). Both are optional; the Studio sends them with every message unless the person removed the context chip.
+  - `documentId` is the document open in the editor, `location` the screen the person is on ([The person's location](#the-persons-location)). Both are optional; the Studio sends what its context chips show, and nothing of a chip the person removed.
   - The answer is `text/event-stream`, with the events `conversation`, `context`, `text`, `tool`, `proposal`, `call`, `error` and `done` ([shapes](../../guides/ai-assistant.md#for-developers-the-api)).
   - A finished `tool` event carries the step's card: `target` (what it worked on), `read` (it only read), `ms`, `input` and `output` (formatted JSON, at most 4,000 characters each, secrets masked), and `memory` when it offered a "Remember this?" card.
   - `done` carries `tainted`: the conversation read outside content (a file, a form submission, a web page).
@@ -1077,7 +1077,8 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
   - Secrets in the result (tokens, hook keys, invite links) come back once in `secrets: [{ path, value }]` and are replaced in what is stored and what the model reads.
   - A tool that fails answers `200` with `status: "failed"` and the tool's `error`; the call is used.
   - The card and the conversation keep the outcome; the model reads it in the next turn.
-- **POST `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/apply`**: → `{ ok, status: "applied", documentId, type, transactionId }`, or for a schema change `{ ok, status, kind: "schema", types, schemaVersion, saved, renamed }`. Never publishes.
+- **POST `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/apply`**: → `{ ok, status: "applied", documentId, type, transactionId, appliedPaths? }`, or for a schema change `{ ok, status, kind: "schema", types, schemaVersion, saved, renamed }`. Never publishes.
+  - `paths` applies only some fields: paths from the proposal's `changes`. The others are not written. The stored proposal and the response carry `appliedPaths`, and the activity names the `skipped` fields. A path outside the proposal, an empty list, or `paths` on a schema change is `400 bad_request` with `details.fields`.
   - Errors: `404 proposal_not_found`, `409 proposal_decided` and `410 proposal_expired` (after 30 minutes).
   - Proposals are stored, so Apply works after a server restart. Each one is applied or discarded once. One store holds the assistant's and the AI actions' proposals.
   - Activity: `ai.proposal_applied`, with the revision ("<user> via AI").
@@ -1106,7 +1107,7 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
   - `q` finds words in the title or in a message of the conversation (yours only, or everyone's with `all=1`).
   - `all=1` (project admins) lists every user's, each with `user: { id, email, name }`.
   - `limit` and `offset` answer `400 bad_request`: page with `page` and `pageSize`.
-  - Without `all=1`, a token answers `403 forbidden`: only people have conversations of their own.
+  - Without `all=1`, the list is the caller's own. A person's own connection (a personal agent token or an OAuth connection) gets that person's conversations, and may read, rename and delete them. A token without a person answers `403 forbidden`: only people have conversations of their own.
 
 Conversations without activity for `settings.ai.logRetentionDays` (default 90) are deleted with their messages, proposals and attachments, by a daily job.
 
@@ -1246,8 +1247,8 @@ How the assistant answers: the built-ins `separe` (the default, always on), `sho
 
 ```text
 {
-  path: "/p/<project>/production/trash?type=post",
-  screen: { id: "trash", label: "Trash" },
+  path?: "/p/<project>/production/trash?type=post",
+  screen?: { id: "trash", label: "Trash" },
   params?: { dataset: "production", type: "post", q: "launch", sort: "-deletedAt" },
   selection?: { ids: ["a1", "b2"], count: 2 }
 }
@@ -1257,6 +1258,7 @@ How the assistant answers: the built-ins `separe` (the default, always on), `sho
 - `screen.id`: a stable id such as `trash`, `content`, `media` or `settings.ai` (lowercase letters, digits, `.`, `_`, `-`; at most 64). `screen.label`: what the person reads, at most 120 characters.
 - `params`: at most 24 keys. A value is a string (at most 300 characters), a number, a boolean, `null` or a list of at most 20 strings.
 - `selection`: at most 50 ids of the selected rows; `count` is how many are selected in all (at least the number of ids).
-- The whole object is at most 8,000 characters as JSON. A wrong shape, an unknown key or a value over its cap is `400 invalid_location`, with `details.field`.
+- Every part is optional, and at least one is needed: send only what the person keeps. The Studio leaves out the screen (`path`, `screen`, `params`) or the `selection` when the person removed its chip. Without `screen` the model reads "Screen: not shared".
+- The whole object is at most 8,000 characters as JSON. A wrong shape, an unknown key, an empty object or a value over its cap is `400 invalid_location`, with `details.field`.
 
 The server adds it to the context of this message as data, never to the system prompt, so the cached prompt stays the same on every screen. The text says that this location replaces any earlier one in the conversation, and "No document is open." when no `documentId` came with it. The location is stored with the person's message (with `documentId`), so the transcript shows where each question was asked.
