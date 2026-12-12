@@ -4,6 +4,33 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.153.0] - 2026-12-12
+
+### Added
+- Tasks: approve or reject several tasks at once after a check that says what happens to each; agents get `decide_task` with `ids` and `dryRun`.
+- Lists: Display has Group by and Properties (Tasks, Submissions, the Media list, Trash), and the AI runs and Submissions have a period, all kept in the URL.
+- Submissions: All forms searches every form, the form's own fields are filters with counts, and email logs filter by template and recipient.
+- A new person's first visit to a project opens a short welcome for their role (editor, developer or admin), an optional **Connect your agent** step that shows when the agent's first call arrives, and a five-stop tour of the Studio.
+- What a person has seen is stored on the server, so it never repeats on another device; **Help › Welcome and tour** shows it again, and a project admin can show it to a member again from **Settings › Members**.
+- The OAuth consent screen has **Not you? Sign out** (it comes back to the same request after you sign in), says when an unverified app registered itself, and preselects the choice you allowed an app last time.
+- Password fields on the sign-in pages have a show-password button.
+- In the demo, Preview and Presentation open the event and the policies on the Next.js example's own pages.
+
+### Changed
+- The sign-in pages, the setup wizard and the OAuth consent screen share one calm frame: the logo in a top bar, one card, the main action last.
+- The consent screen fits a desktop window: who asks on the left, what it may do on the right as plain-language presets (Read only; Drafts, reviewed by a person; Drafts and publishing; Custom), and Allow access always in view.
+- The wide Content table has the document list's keys: J and K move between the rows, Enter opens, Space peeks, X selects; in Calm, **New** opens the editor with the new document.
+- The built-in project dashboard puts the editor first (Tasks for you, Recently edited) and no longer shows Quick links; arranged dashboards keep their own widgets.
+- Calm: a media tile shows how many documents use it only on hover or keyboard focus.
+- One calm design for the Studio's error and state screens: the whole Studio failing, a project that does not open, an unknown address, a crashed screen, no access and a module that is off, with Try again, an automatic retry and copyable support details.
+- Every screen, list, panel and field that fails to load shows the same quiet in-screen state instead of a red box.
+- The Studio loading shows the faded Separe mark and "Loading" instead of a bare spinner.
+
+### Fixed
+- Calm shows a page's whole description again instead of cutting it after one line.
+
+[Detailed notes for 0.153.0](docs/releases/0.153.0.md)
+
 ## [0.152.0] - 2026-12-11
 
 ### Added
