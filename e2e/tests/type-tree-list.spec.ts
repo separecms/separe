@@ -24,7 +24,7 @@ test('SEO › Content types: grouped like Content, with summaries; private group
   await expect(list.getByTestId('seo-applies-post')).toContainText('Blog posts')
   await expect(list.getByTestId('seo-applies-post')).toContainText('Blog post · post')
   const collections = list.locator('[data-group="g:collections"]')
-  await expect(collections.getByTestId('type-tree-summary').first()).toHaveText('3 of 6 get SEO') // TES-483: author pages have a URL and an SEO field
+  await expect(collections.getByTestId('type-tree-summary').first()).toHaveText('4 of 6 get SEO') // TES-483 authors, TES-810 policies: pages with a URL and an SEO field
   await expect(collections.getByRole('button', { name: /Content collections/ })).toHaveAttribute('aria-expanded', 'true')
   // Form submissions: all private, so collapsed and marked private; expanding shows the private rows.
   const forms = list.locator('[data-group="g:forms"]')
@@ -62,7 +62,7 @@ test('SEO › Content types: switching a type inside a group still saves, and th
     await expect(row).toHaveAttribute('data-on', 'true')
     await row.getByRole('switch', { name: /SEO for/ }).click()
     await expect(row).toHaveAttribute('data-on', 'false')
-    await expect(card.locator('[data-group="g:collections"]').getByTestId('type-tree-summary').first()).toHaveText('2 of 6 get SEO')
+    await expect(card.locator('[data-group="g:collections"]').getByTestId('type-tree-summary').first()).toHaveText('3 of 6 get SEO')
     await page.getByTestId('settings-save').click()
     await expect(page.getByText('SEO: Content types saved')).toBeVisible()
     await page.reload()
@@ -77,9 +77,9 @@ test('SEO › Sitemap and Share images: the same grouping', async ({ page }) => 
   // The project's list (the "Per website" list below has one more per site, with that site's own values).
   const sitemap = page.locator('[data-testid="seo-sitemap-field"][data-scope="project"]').getByTestId('seo-sitemap-types')
   await expect(sitemap.getByTestId('seo-sitemap-post')).toBeVisible()
-  // Only the types SEO applies to with a URL: Pages at the top, posts, authors and topics in their folders.
-  expect(await outline(sitemap)).toEqual(['page', '[Content collections]', 'post', 'author', '§Taxonomies', 'topic'])
-  await expect(sitemap.locator('[data-group="g:collections"]').getByTestId('type-tree-summary').first()).toHaveText('3 of 3 listed')
+  // Only the types SEO applies to with a URL: Pages at the top, posts, authors and topics in their folders, then the event and the policies.
+  expect(await outline(sitemap)).toEqual(['page', '[Content collections]', 'post', 'author', '§Taxonomies', 'topic', 'fieldShowcase', 'policy'])
+  await expect(sitemap.locator('[data-group="g:collections"]').getByTestId('type-tree-summary').first()).toHaveText('4 of 4 listed')
   await noOverflow(page)
 
   await page.goto(studio('/plugins/og/share-images'))

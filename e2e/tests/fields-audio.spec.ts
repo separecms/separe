@@ -88,7 +88,7 @@ test('audio: choose a file from the media library; its asset page plays it and l
 
   await field.getByRole('button', { name: 'Choose from library' }).click()
   const picker = page.getByRole('dialog', { name: 'Select a file' })
-  await picker.getByRole('searchbox', { name: 'Search assets' }).fill(name)
+  await picker.getByLabel('Search assets').fill(name)
   await picker.getByRole('button', { name: new RegExp(`^${name}`) }).click()
   await expect(picker).toHaveCount(0)
   await poll(async () => { const v = await value(); return [v?.asset?._ref, v?.duration] }).toEqual([asset._id, 1])

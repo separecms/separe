@@ -234,11 +234,13 @@ test('Server admin › Health lists the data integrity check with the affected p
   const pid = await project(api, name)
   try {
     await page.goto('/admin/instance/health')
-    const row = page.getByTestId('health-checks').locator('[data-check="data_integrity"]')
+    // The health screen (TES-791): the check is a card under Needs attention, naming the project and opening its Data check.
+    const row = page.locator('li[data-check="data_integrity"]').first()
     await expect(row).toHaveAttribute('data-status', 'warn')
     await expect(row).toContainText('Data integrity')
     await expect(row).toContainText('hold data their schema does not describe')
-    await expect(row.getByTestId('health-data-integrity').getByRole('link', { name: `${name} (production)` })).toHaveAttribute('href', `/admin/p/${pid}/production/schema`)
+    await expect(row).toContainText(`${name} (production)`)
+    await expect(row.getByRole('link', { name: 'Open Schema › Data check' })).toHaveAttribute('href', /^\/admin\/p\/[^/]+\/production\/schema$/)
     await shot(page, 'health-data-integrity')
     expect(await overflowX(page)).toBeLessThanOrEqual(1)
   } finally { await drop(api, pid) }

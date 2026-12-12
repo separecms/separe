@@ -105,7 +105,8 @@ test('submissions: one page heading with the forms, a form and a submission open
   await page.goto(studio('/submissions'))
   const forms = page.getByRole('navigation', { name: 'Forms' })
   if (isPhone(page)) { await expect(forms).toBeVisible(); await one('forms') }
-  await forms.getByRole('link').first().click()
+  // The first link is All forms (TES-797); open the contact form itself.
+  await forms.locator('a[href$="/submissions/contact"]').click()
   await expect(page.getByLabel('Search submissions')).toBeVisible()
   await one('a form')
   await page.locator('a[href*="/submissions/contact/"]:not([href*="/submissions/contact/settings"])').first().click()

@@ -38,12 +38,13 @@ test('featured image: set it at the top of the editor, see it in the palette and
   await expect(section.locator('[data-path="featuredImage.alt"]')).toBeVisible() // the alt text sits under the image
   await noOverflow(page)
 
-  // The SEO analysis names the featured image as the share image.
+  // The SEO analysis names the share image's source: the demo's pages get a generated share card, which comes before the
+  // featured image on the website (TES-742; a type with `og.prefer: "image"` would use the featured image).
   await page.getByRole('tab', { name: 'SEO analysis' }).click()
   const view = page.getByTestId('seo-view')
   await expect(view).toBeVisible()
   await view.getByRole('button', { name: /^Show \d+ passed checks?$/ }).first().click()
-  await expect(view.getByText('The featured image is the share image.')).toBeVisible()
+  await expect(view.getByText(/^The generated share card is the share image/)).toBeVisible()
   await noOverflow(page)
 
   // The ⌘K palette shows it as the page's thumbnail.

@@ -207,7 +207,7 @@ test('header: add a description and a cover in place; they belong to the type, t
   await header.getByTestId('database-cover-menu').click()
   await page.getByTestId('database-cover-library').click()
   const picker = page.getByRole('dialog', { name: 'Select an image' })
-  await picker.getByRole('searchbox', { name: 'Search assets' }).fill(name)
+  await picker.getByLabel('Search assets').fill(name)
   await picker.getByRole('button', { name: new RegExp(`^${name}`) }).click()
   await expect(header.getByTestId('database-cover-image')).toBeVisible()
   await expect.poll(async () => (await (await api.get(head)).json()).header?.cover).toMatch(/^image-/)

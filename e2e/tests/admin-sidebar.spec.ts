@@ -42,12 +42,14 @@ test('the groups and their sections, in order; a link opens its section and mark
   expect(await overflowX(page)).toBeLessThanOrEqual(1)
 })
 
-test('old URLs keep working: /instance opens the first section, an unknown one falls back, deep links stay', async ({ page }) => {
+test('old URLs keep working: /instance opens the first section, an unknown one is Page not found, deep links stay', async ({ page }) => {
   await page.goto('/admin/instance')
   await expect(page).toHaveURL(/\/admin\/instance\/users$/)
   await expect(page.getByRole('heading', { name: 'Users', level: 1 })).toBeVisible()
+  // TES-809: an unknown section shows the shared Page not found inside Server admin, at the address asked for.
   await page.goto('/admin/instance/nothing-here')
-  await expect(page).toHaveURL(/\/admin\/instance\/users$/)
+  await expect(page).toHaveURL(/\/admin\/instance\/nothing-here$/)
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible()
   for (const [path, title] of [['/admin/instance/email', 'Email'], ['/admin/instance/ai', 'AI'], ['/admin/instance/updates', 'Updates'], ['/admin/instance/plugins/seo', null]] as const) {
     await page.goto(path)
     await expect(page).toHaveURL(new RegExp(`${path}$`))
