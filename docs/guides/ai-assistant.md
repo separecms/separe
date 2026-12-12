@@ -167,7 +167,13 @@ Click the clock in the panel's header to list your conversations. The box at the
   GET /p/:projectId/v1/ai/assistant/conversations?q=british
   ```
 
-  For audit, a project admin's agent searches every conversation of the project with the MCP tool `list_ai_runs { kind: "conversation", q }`.
+  Your own agent (a personal agent token or an OAuth connection) works with your conversations over MCP:
+
+  - **List and search:** `list_ai_runs { kind: "conversation", mine: true, q }`.
+  - **Read one:** `list_ai_runs { id: "conv_…", mine: true }`.
+  - **Rename or delete:** `call_api` on `PATCH` or `DELETE /p/<project>/v1/ai/assistant/conversations/<id>`.
+
+  For audit, a project admin's agent searches every conversation of the project with `list_ai_runs { kind: "conversation", q }`.
 
 ## Attach files
 

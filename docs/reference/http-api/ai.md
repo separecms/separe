@@ -997,8 +997,8 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 | POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/request` | S | `content:read` | Send your schema change to Tasks for people with `schema:write`: `{ conversationId }` → `{ ok, status: "discarded", taskId }`. |
 | GET | `/p/:pid/v1/ai/assistant/conversations?all=&user=&model=&from=&to=&q=` | S, T | yours; `all=1`: `admin` | Your conversations, one [page](../http-api.md#paged-lists), last activity first. |
 | GET | `/p/:pid/v1/ai/assistant/conversations/:id` | S, T | the owner, or `admin` | One conversation with its messages. |
-| PATCH | `/p/:pid/v1/ai/assistant/conversations/:id` | S | the owner | Rename: `{ title }` → `{ conversation }`. |
-| DELETE | `/p/:pid/v1/ai/assistant/conversations/:id` | S | the owner | Delete the conversation, its messages, proposals and attachments → `{ ok: true }`. |
+| PATCH | `/p/:pid/v1/ai/assistant/conversations/:id` | S, T | the owner | Rename: `{ title }` → `{ conversation }`. |
+| DELETE | `/p/:pid/v1/ai/assistant/conversations/:id` | S, T | the owner | Delete the conversation, its messages, proposals and attachments → `{ ok: true }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/attachments?filename=` | S | `content:read` + `ai:use` | Upload a file for your next message (the raw bytes) → `201 { attachment }`. |
 | GET | `/p/:pid/v1/ai/assistant/:dataset/attachments/:id` | S | the owner | The file (an image inline, other kinds as a download; `?dl` downloads an image too). |
 | DELETE | `/p/:pid/v1/ai/assistant/:dataset/attachments/:id` | S | the owner | Remove an attachment that was not sent → `{ ok: true }`. |
@@ -1106,7 +1106,7 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
   - `q` finds words in the title or in a message of the conversation (yours only, or everyone's with `all=1`).
   - `all=1` (project admins) lists every user's, each with `user: { id, email, name }`.
   - `limit` and `offset` answer `400 bad_request`: page with `page` and `pageSize`.
-  - Without `all=1`, a token answers `403 forbidden`: only people have conversations of their own.
+  - Without `all=1`, the list is the caller's own. A person's own connection (a personal agent token or an OAuth connection) gets that person's conversations, and may read, rename and delete them. A token without a person answers `403 forbidden`: only people have conversations of their own.
 
 Conversations without activity for `settings.ai.logRetentionDays` (default 90) are deleted with their messages, proposals and attachments, by a daily job.
 

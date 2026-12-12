@@ -33,7 +33,7 @@ import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Ctx } from '../../content/service.ts'
 import type { Access, Principal } from '../../auth/permissions.ts'
-import { can, isSuperadmin } from '../../auth/permissions.ts'
+import { can, isSuperadmin, personOf as userBehind } from '../../auth/permissions.ts'
 import { SepareError, unauthorized } from '../../lib/errors.ts'
 import { assistant, assistantStatus, MAX_STEPS, MAX_MESSAGE_CHARS, type AssistantEvent, type TurnRequest } from '../../ai/assistant/service.ts'
 import { instanceStatus, personOf } from '../../ai/assistant/instance.ts'
@@ -136,7 +136,7 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
   const page = (c: Context<Env>) => { refuseOffsetPaging(c.req.query()); return readPaging(c.req.query(), { sorts: CONVERSATION_SORTS, maxPageSize: 200 }) }
   /** Owner, or a project / instance admin reading for audit (recorded as ai.conversation_viewed). */
   const readConversation = (c: Context<Env>, a: { principal: Principal }, cv: Conversation, scope: 'project' | 'instance', reader: Access | null = null) => {
-    const me = a.principal.kind === 'user' ? a.principal.user.id : null
+    const me = userBehind(a)
     const own = me !== null && cv.userId === me
     if (!own) {
       app.activity.record({ action: 'ai.conversation_viewed', category: 'agents', projectId: cv.projectId, actor: c.get('principal'), target: { type: 'conversation', id: cv.id, label: 'Assistant conversation' },
@@ -173,18 +173,20 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
   http.get('/p/:pid/:ver/ai/assistant/conversations', (c) => {
     const a = projectAccess(c)
     const all = h.bool(c.req.query('all'))
+    // TES-770: a person's own agent (a personal or OAuth connection, MCP call_api) lists that person's conversations.
+    const me = userBehind(a)
     if (all) h.need(a, 'admin')
-    else if (a.principal.kind !== 'user') throw new SepareError(403, 'forbidden', 'Only people have their own assistant conversations', { hint: 'Project admins list every conversation with ?all=1' })
+    else if (!me) throw new SepareError(403, 'forbidden', 'Only people have their own assistant conversations', { hint: 'Connect as yourself (a personal agent token or an OAuth connection) to list your conversations; project admins list every conversation with ?all=1' })
     const pg = page(c)
     svc.sweep(a.projectId)
-    const user = all ? c.req.query('user') || undefined : (a.principal as { user: { id: string } }).user.id
+    const user = all ? c.req.query('user') || undefined : me!
     const r = svc.store.list({ projectId: a.projectId, userId: user, model: c.req.query('model') || undefined, from: isoOrNull(c.req.query('from'), 'from'), to: isoOrNull(c.req.query('to'), 'to'), q: c.req.query('q') || undefined }, pg)
     c.header('Cache-Control', 'private, no-store')
     return c.json({ conversations: r.conversations.map((cv) => row(cv, all)), ...pageInfo(pg, r.total) })
   })
   const projectConversation = (c: Context<Env>, a: Access) => {
     const cv = svc.store.get(c.req.param('id')!)
-    const me = a.principal.kind === 'user' ? a.principal.user.id : null
+    const me = userBehind(a) // TES-770: the person, or their own agent
     if (!cv || cv.projectId !== a.projectId) throw new SepareError(404, 'not_found', 'Conversation not found', { hint: 'GET …/ai/assistant/conversations lists yours (project admins: ?all=1; MCP list_ai_runs { kind: "conversation" })' })
     return { cv, own: me !== null && cv.userId === me }
   }
