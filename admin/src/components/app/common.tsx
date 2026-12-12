@@ -12,8 +12,8 @@ import { useRefUrl } from '@/lib/forms'
 import { HIGHLIGHT_LIMIT, languageLabel, useHighlighter } from '@/lib/highlight'
 import { highlightedLines } from '@/lib/code-lines'
 export { EmptyState, PageHeader, Page, SectionCard, Toolbar, ScreenTitle } from './layout'
-// TES-808: the universal in-screen error (ErrorState) and copy() live with the other state screens.
-export { ErrorState, copy } from './StateScreen'
+// TES-808: the universal in-screen error (ErrorState), the failed action (ActionError, TES-809) and copy() live with the other state screens.
+export { ActionError, ErrorState, copy } from './StateScreen'
 import { copy } from './StateScreen'
 
 const STATUS: Record<string, { label: string; tone: Tone }> = {

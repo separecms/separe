@@ -152,7 +152,7 @@ function Rdap({ ip }: { ip: string }) {
   const q = useQuery({ queryKey: securityKeys.of('rdap', ip), queryFn: () => securityApi.rdap(ip), enabled: on, retry: false, staleTime: 3600_000 })
   if (!on) return <Button size="sm" variant="outline" className="mt-3" onClick={() => setOn(true)} data-testid="rdap-lookup"><Search />Look up the owner</Button>
   if (q.isLoading) return <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />Asking the registry…</p>
-  if (q.error) return <p className="mt-3 text-xs text-destructive">{describeError(q.error).title}{describeError(q.error).description ? `: ${describeError(q.error).description}` : ''}</p>
+  if (q.error) return <ErrorState size="compact" className="mt-3" error={q.error} onRetry={() => q.refetch()} />
   const r = q.data!
   return (
     <dl className="mt-3 grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1.5 rounded-lg border bg-muted/30 p-2.5 text-sm" data-testid="rdap-result">

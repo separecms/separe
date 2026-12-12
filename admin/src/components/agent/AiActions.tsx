@@ -8,7 +8,6 @@ import { Check, FileText, Globe, ImageIcon, Loader2, Pencil, Play, Plus, Search,
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
-import { describeError } from '@/lib/api'
 import { toastError } from '@/lib/toast'
 import { fieldTitle, isPortableText } from '@/lib/schema'
 import type { FieldDef, SchemaDef, TypeDef } from '@/lib/types'
@@ -21,12 +20,11 @@ import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { EmptyState, ErrorState } from '@/components/app/common'
+import { ActionError, EmptyState, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { cn } from '@/lib/utils'
 
@@ -276,7 +274,7 @@ export function ActionEditor({ draft, typeDef, target, instructions, canShare, o
         <Switch checked={v.visibility === 'shared'} disabled={!canShare && v.visibility !== 'shared'} onCheckedChange={(on) => setV({ ...v, visibility: on ? 'shared' : 'private' })} aria-label="Visible to everyone in the project" />
         <span className="text-sm"><span className="block font-medium">Visible to everyone</span><span className="text-xs text-muted-foreground">{canShare ? 'Off: only you see and run it.' : 'Sharing needs the publish permission.'}</span></span>
       </label>
-      {error != null && <Alert variant="destructive"><AlertTitle>{describeError(error).title}</AlertTitle>{describeError(error).description && <AlertDescription>{describeError(error).description}</AlertDescription>}</Alert>}
+      {error != null && <ActionError error={error} />}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onDone} disabled={busy}>Cancel</Button>
         <Button type="submit" disabled={busy || !v.title.trim() || !v.prompt.trim()} data-testid="ai-action-save">{busy ? <Loader2 className="animate-spin" /> : <Check />}{draft.id ? 'Save' : 'Create'}</Button>

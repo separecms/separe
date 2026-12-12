@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, GitMerge, Info, Loader2 } from 'lucide-react'
-import { describeError } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
@@ -12,6 +11,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { indexTree, termLabel, type TermNode, type TreeIndex, type taxonomyApi } from '@/components/taxonomy/api'
+import { ActionError } from '@/components/app/common'
 
 export function MergeDialog({ source, onOpenChange, idx, terms, tapi, locale, reason, onMerged, remoteSearch }: {
   source: TermNode | null; onOpenChange: (o: boolean) => void; idx: TreeIndex; terms: TermNode[]
@@ -99,7 +99,7 @@ export function MergeDialog({ source, onOpenChange, idx, terms, tapi, locale, re
               ) : null}
           </div>
         )}
-        {!!err && <Alert variant="destructive"><AlertDescription>{describeError(err).title}{describeError(err).description && <span className="block text-xs opacity-80">{describeError(err).description}</span>}</AlertDescription></Alert>}
+        {!!err && <ActionError error={err} />}
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button disabled={!target || busy || !!preview.error || preview.isLoading} onClick={run}>{busy ? <Loader2 className="animate-spin" /> : <GitMerge />}Merge</Button>

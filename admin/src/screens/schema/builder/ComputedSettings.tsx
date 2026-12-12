@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { CodeBlock } from '@/components/app/common'
+import { ActionError, CodeBlock } from '@/components/app/common'
 import { ComputedValue, FORMULA_RETURNS, ROLLUP_CALCS } from '@/fields/properties/computed'
 import { useDebounced } from '@/lib/hooks'
 import { useProject } from '@/lib/project'
@@ -167,7 +167,7 @@ export function ComputedSettings({ draft, field, update, readOnly }: { draft: Dr
         <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">Preview{pending && <Loader2 className="size-3 animate-spin" aria-label="Checking" />}</div>
         {!p.can('schema:write') ? <p className="text-sm text-muted-foreground">The preview is for people who change the schema.</p>
           : !named ? <p className="text-sm text-muted-foreground">Name the type and the field to see a preview.</p>
-          : preview.error ? <p role="alert" className="text-sm text-destructive">Could not check it: {preview.error instanceof Error ? preview.error.message : 'the server did not answer'}.</p>
+          : preview.error ? <ActionError title="Could not check it" error={preview.error} />
           : !preview.data ? <p className="text-sm text-muted-foreground">Checking…</p>
           : (
             <>

@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { SchemaFields, type JsonSchema } from './SchemaForm'
 import { RunStatusBadge, StepTimeline } from './RunViews'
 import { toastError } from '@/lib/toast'
+import { ActionError } from '@/components/app/common'
 
 export default function RunAutomationDialog({ automation, documentId, documentTitle, open, onOpenChange, flush }: {
   automation: Automation; documentId?: string; documentTitle?: string; open: boolean; onOpenChange: (o: boolean) => void; flush?: () => Promise<unknown>
@@ -55,7 +56,7 @@ export default function RunAutomationDialog({ automation, documentId, documentTi
           {run && (
             <section className="space-y-2" aria-live="polite">
               <div className="flex items-center justify-between gap-2"><span className="text-sm font-medium">Run <span className="font-mono text-xs text-muted-foreground">{run.id}</span></span><RunStatusBadge status={run.status} /></div>
-              {run.error && <p className="rounded-md border border-destructive/30 bg-destructive/5 p-2 text-sm text-destructive">{run.error.message}</p>}
+              {run.error && <ActionError error={run.error} />}
               {run.status === 'waiting' && run.waiting && <WaitingNotice pid={p.pid} run={run} automation={automation} />}
               <StepTimeline run={run} metas={metas} />
             </section>

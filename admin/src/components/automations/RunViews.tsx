@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { CopyButton, EmptyState } from '@/components/app/common'
+import { ActionError, CopyButton, EmptyState } from '@/components/app/common'
 import { useTableState, type Column } from '@/components/app/data-table'
 import { LogList } from '@/components/app/LogList' // TES-517 (B14): the shared log list
 import { JsonTree } from '@/components/app/JsonTree'
@@ -103,11 +103,7 @@ function TimelineItem({ s, meta, title, onFocusStep, defaultOpen, detailed }: { 
               </dl>
             )}
             {s.error && (
-              <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-2.5 text-sm">
-                <p className="font-medium break-words text-destructive">{s.error.message}</p>
-                <p className="font-mono text-xs text-muted-foreground">{s.error.code}</p>
-                {s.error.hint && <p className="mt-1 text-xs text-muted-foreground">{s.error.hint}</p>}
-              </div>
+              <ActionError error={s.error} />
             )}
             {s.input !== undefined && <Detail label="Input" copy={detailed ? s.input : undefined}><JsonTree value={s.input} openDepth={1} /></Detail>}
             {s.output !== undefined && <Detail label="Output" copy={detailed ? s.output : undefined}><JsonTree value={s.output} openDepth={1} /></Detail>}

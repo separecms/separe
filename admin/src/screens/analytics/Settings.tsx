@@ -8,7 +8,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BellRing, Database, Eraser, Loader2, Lock, SlidersHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
-import { describeError } from '@/lib/api'
 import { ago } from '@/lib/time'
 import { analyticsKeys, fmtCount, type EraseResult, type Settings } from '@/lib/analytics'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -20,7 +19,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ErrorState } from '@/components/app/common'
+import { ActionError, ErrorState } from '@/components/app/common'
 import { Panel } from './shared'
 import { KeptFor } from '@/screens/settings/shared' // TES-517 (B14)
 import { useAnalyticsSource } from './source'
@@ -194,7 +193,7 @@ function EraseDialog({ open, onOpenChange, pid, projectName, onDone }: { open: b
             <DialogDescription>Every request, chart, query statistic and alert event recorded for this project is deleted now. This cannot be undone; new requests are recorded again right away.</DialogDescription>
           </DialogHeader>
           <div className="rounded-lg border bg-muted/40 p-3 text-sm" aria-live="polite">
-            {dry.error ? <span className="text-destructive">{describeError(dry.error).title}</span> : !rows ? <Skeleton className="h-10" /> : (
+            {dry.error ? <ActionError error={dry.error} framed={false} /> : !rows ? <Skeleton className="h-10" /> : (
               <ul className="grid grid-cols-2 gap-x-4 gap-y-1 tabular-nums">
                 <li>{fmtCount(rows.requests)} logged requests</li>
                 <li>{fmtCount((rows.rollup_minute ?? 0) + (rows.rollup_hour ?? 0))} rollup rows</li>

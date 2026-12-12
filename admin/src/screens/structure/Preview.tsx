@@ -11,7 +11,7 @@ import { typeIcon } from '@/lib/icons'
 import { ago } from '@/lib/time'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { EmptyState, StatusBadge } from '@/components/app/common'
+import { EmptyState, ErrorState, StatusBadge } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import type { ResolvedItem, ResolvedPane, ResolveResult } from '@/components/structure/api'
 import { CountBadge, itemIcon } from '@/components/structure/StructurePane'
@@ -173,7 +173,7 @@ function DocumentsBody({ pane, path }: { pane: Extract<ResolvedPane, { kind: 'do
   const first = q.data?.pages[0]
   const rows = first?.rows ?? []
   const total = first?.total ?? rows.length
-  if (q.error) return <p className="p-6 text-center text-sm text-destructive">{(q.error as Error).message}</p>
+  if (q.error) return <ErrorState className="m-6" error={q.error} onRetry={() => q.refetch()} />
   if (!first) return <RowsSkeleton />
   return (
     <div className="flex h-full flex-col">

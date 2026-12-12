@@ -11,12 +11,11 @@ import { useProject } from '@/lib/project'
 import { useAgentStatus } from '@/lib/agent'
 import { ago } from '@/lib/time'
 import { releasesApi, type Release, type SummaryDraft } from '@/lib/releases'
-import { describeError } from '@/lib/api'
 import { toastError } from '@/lib/toast'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Skeleton } from '@/components/ui/skeleton'
+import { ActionError } from '@/components/app/common'
 
 const MAX = 8000
 
@@ -85,7 +84,7 @@ export function ReleaseSummarySection({ release, editable, onSaved }: { release:
         </div>
       )}
       {draft.error != null && text === null && (
-        <Alert variant="destructive" data-testid="release-summary-error"><AlertTitle>{describeError(draft.error).title}</AlertTitle>{describeError(draft.error).description && <AlertDescription>{describeError(draft.error).description}</AlertDescription>}</Alert>
+        <ActionError error={draft.error} data-testid="release-summary-error" />
       )}
     </section>
   )

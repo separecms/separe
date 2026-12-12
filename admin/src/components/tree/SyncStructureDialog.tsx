@@ -3,10 +3,9 @@
 // which are skipped (their source's parent is not translated yet), then applies on request.
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRight, CheckCircle2, Loader2, TriangleAlert } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
-import { describeError } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
@@ -15,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import type { treeApi } from './api'
 import { toastError } from '@/lib/toast'
+import { ActionError } from '@/components/app/common'
 
 export function SyncStructureDialog({ open, onOpenChange, type, tapi, lang, onDone }: {
   open: boolean; onOpenChange: (o: boolean) => void; type: string; tapi: ReturnType<typeof treeApi>
@@ -82,7 +82,7 @@ export function SyncStructureDialog({ open, onOpenChange, type, tapi, lang, onDo
           <div className="rounded-lg border" aria-live="polite">
             {!targets.length ? <p className="p-3 text-sm text-muted-foreground">Pick at least one language.</p>
               : preview.isLoading ? <div className="space-y-2 p-3" aria-busy="true"><Skeleton className="h-4 w-1/2" /><Skeleton className="h-4 w-3/4" /></div>
-              : preview.error ? <p className="flex items-start gap-2 p-3 text-sm text-destructive" role="alert"><TriangleAlert className="mt-0.5 size-4 shrink-0" />{describeError(preview.error).title}</p>
+              : preview.error ? <ActionError error={preview.error} framed={false} className="p-3" />
               : r && r.changed === 0 && r.skipped === 0 ? <p className="flex items-center gap-2 p-3 text-sm text-muted-foreground" data-testid="sync-in-sync"><CheckCircle2 className="size-4 text-emerald-600" />Already in sync.</p>
               : r && (
                 <div className="divide-y text-sm">

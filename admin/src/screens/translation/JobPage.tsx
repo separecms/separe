@@ -14,7 +14,7 @@ import { ITEM_STATUS, SCOPE_LABEL, trKeys, translationApi, type ItemStatus, type
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { EmptyState, ErrorState, Page, SectionCard } from '@/components/app/common'
+import { ActionError, EmptyState, ErrorState, Page, SectionCard } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { ACTIVE, JobStatusBadge, Progress, useTypeTitle, what } from './JobsTab'
 import { toastError } from '@/lib/toast'
@@ -120,7 +120,7 @@ function JobBody({ job: j }: { job: Job & { items: JobItem[] } }) {
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-sm"><span>{j.progress.done} of {j.total} done</span><span className="text-xs text-muted-foreground tabular-nums">{j.progress.percent}%</span></div>
               <Progress job={j} />
-              {j.error && <p role="alert" className="flex gap-1.5 text-sm text-destructive"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" />{j.error}</p>}
+              {j.error && <ActionError error={{ message: j.error }} />}
             </div>
             <dl className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-4">
               <Fact label="Status"><JobStatusBadge status={j.status} /></Fact>

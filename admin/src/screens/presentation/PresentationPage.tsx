@@ -24,7 +24,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSepa
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Toggle } from '@/components/ui/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { EmptyState, ErrorState, ScreenTitle } from '@/components/app/common'
+import { ActionError, EmptyState, ErrorState, ScreenTitle } from '@/components/app/common'
 import { PreviewProblem, previewDocsPath, usePreviewCheck } from '@/components/preview/PreviewCheck' // 0.12.1
 import { docSlug } from '@/lib/docs'
 
@@ -334,7 +334,7 @@ function Presentation({ cfg, sp, setSp }: { cfg: PreviewConfig; sp: URLSearchPar
           <PreviewProblem result={check.result} pid={p.pid} ds={p.ds} running={check.running} onRetry={() => runCheck(true)} onDismiss={() => setProblemHidden(true)}
             settingsHref={p.can('admin') ? (target.site ? p.to('settings', 'websites') : p.to('settings', 'websites')) : undefined} docsHref={previewDocsPath(p.to)} demoHref={`${p.to('help')}/${docSlug('getting-started/demo.md')}#the-website`} />
         )}
-        {check.error && !problemHidden && <p role="alert" className="border-b bg-destructive/5 px-3 py-1.5 text-xs text-destructive">Could not check the preview: {check.error}</p>}
+        {check.error && !problemHidden && <ActionError title="Could not check the preview" error={check.error} framed={false} className="border-b px-3 py-1.5 text-xs" />}
         {/* Frame */}
         <div className="relative min-h-0 flex-1 overflow-auto bg-muted/40">
           <div className={cn('mx-auto h-full bg-background transition-[width] duration-200 motion-reduce:transition-none', width && 'box-content sm:border-x sm:shadow-sm')} style={{ width: width ? `${width}px` : '100%', maxWidth: width ? undefined : '100%' }}>

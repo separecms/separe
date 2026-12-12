@@ -9,7 +9,6 @@ import { Switch } from '@/components/ui/switch'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { qk } from '@/lib/queries'
-import { describeError } from '@/lib/api'
 import { documentTypes } from '@/lib/schema'
 import type { SchemaSaveResult, TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
@@ -20,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { NEW_PROPERTY_TYPES, fieldNameFrom, newPropertyField, withNewProperty, type NewPropertyType } from '@/fields/properties'
 import { PrivateIcon, isPrivate } from '@/components/app/Private'
+import { ActionError } from '@/components/app/common'
 
 /** "Task" → "Tasks" (the default name of the relation on the other type). */
 const plural = (s: string) => (/(s|x|z|ch|sh)$/i.test(s) ? `${s}es` : /[^aeiou]y$/i.test(s) ? `${s.slice(0, -1)}ies` : `${s}s`)
@@ -51,7 +51,7 @@ export function NewPropertyDialog({ open, onOpenChange, typeDef, onCreated }: {
   const [showOn, setShowOn] = useState(false)
   const [inverseTitle, setInverseTitle] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
   const typeTitle = typeDef.title ?? typeDef.name
   const stored = p.storedSchema.types.find((t) => t.name === typeDef.name)
   const taken = [...typeDef.fields.map((f) => f.name), ...(stored?.fields ?? []).map((f) => f.name)]
@@ -82,7 +82,7 @@ export function NewPropertyDialog({ open, onOpenChange, typeDef, onCreated }: {
       toast.success(`“${t}” added to every ${typeTitle}`, { description: `Field ${name} · schema version ${r.version}` })
       onCreated(name)
       close(false)
-    } catch (e) { const d = describeError(e); setError(d.description ? `${d.title}: ${d.description}` : d.title) } finally { setBusy(false) }
+    } catch (e) { setError(e) } finally { setBusy(false) }
   }
 
   const choiceType = type === 'select' || type === 'multiSelect'
@@ -146,7 +146,7 @@ export function NewPropertyDialog({ open, onOpenChange, typeDef, onCreated }: {
                 )}
               </div>
             )}
-            {error && <p className="text-sm text-destructive" role="alert">{error}</p>}
+            {!!error && <ActionError error={error} />}
           </form>
         )}
         <DialogFooter className="gap-2">

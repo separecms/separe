@@ -29,12 +29,12 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { AuthCard, AuthFrame, AuthLayout } from '@/components/app/AuthFrame'
 import { cn } from '@/lib/utils'
 import { useStepUpRetry } from '@/components/identity/StepUp' // TES-596 (review)
 import { isHttpUrl } from '@/lib/urls'
+import { ActionError } from '@/components/app/common'
 
 const H2 = 'text-sm font-semibold'
 /** TES-805: the preset last allowed per app (client id → preset), in this browser only. */
@@ -225,7 +225,7 @@ export function OAuthConsent() {
 
             {/* The answer: in view at the bottom of the window while the column above scrolls with the page. */}
             <div className="sticky bottom-0 z-10 space-y-3 rounded-b-xl border-t bg-card px-6 py-4 sm:px-8 lg:rounded-bl-none" data-testid="consent-actions">
-              {error ? <Alert variant="destructive"><TriangleAlert /><AlertTitle>{describeError(error).title}</AlertTitle>{describeError(error).description && <AlertDescription>{describeError(error).description}</AlertDescription>}</Alert> : null}
+              {error ? <ActionError error={error} /> : null}
               <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center">
                 <p className="text-sm text-muted-foreground sm:mr-auto" data-testid="consent-reassurance">You can disconnect it any time under Account › Connections.</p>
                 <div className="grid grid-cols-2 gap-3 sm:flex sm:shrink-0">

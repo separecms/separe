@@ -5,8 +5,7 @@
 // their stored snapshot as a card (author, handle, date, text); the Studio never loads a provider's script.
 import { useState, type ClipboardEvent } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { ExternalLink, Link2, Loader2, Play, RefreshCw, Trash2, TriangleAlert } from 'lucide-react'
-import { describeError } from '@/lib/api'
+import { ExternalLink, Link2, Loader2, Play, RefreshCw, Trash2 } from 'lucide-react'
 import { opt } from '@/lib/fieldtypes'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -17,6 +16,7 @@ import { isHttpUrl as isUrl, safeHref } from '@/lib/urls'
 import { embedProviderName, expandProviders, isSocialProvider, SOCIAL_PROVIDERS } from '@separecms/embed'
 import { useForm, type WidgetProps } from './context'
 import { DATE_LOCALE } from '@/lib/time'
+import { ActionError } from '@/components/app/common'
 
 export interface EmbedValue {
   _type: 'embed'; url: string; provider?: string; title?: string; thumbnailUrl?: string; html?: string; width?: number; height?: number; fetchedAt?: string
@@ -74,8 +74,7 @@ export function EmbedInput({ field, value, onChange, id, readOnly }: WidgetProps
     onSuccess: ({ value: v, warning }) => { if (warning) setRefused(warning); else onChange(v); setText(''); setPlaying(false) },
   })
   const go = (raw: string) => { const u = raw.trim(); if (isUrl(u)) resolve.mutate(u) }
-  const failure = resolve.error ? describeError(resolve.error) : null
-  const err = failure ?? (refused ? { title: refused, description: '' } : null)
+  const err: unknown = resolve.error ?? refused // TES-809: shown as the shared ActionError
   const pending = resolve.isPending
 
   if (!value?.url || pending) {
@@ -95,12 +94,10 @@ export function EmbedInput({ field, value, onChange, id, readOnly }: WidgetProps
         )}
         {readOnly && !value?.url && <p className="text-sm text-muted-foreground">No embed</p>}
         {pending && <div aria-busy className="flex gap-3 rounded-lg border p-3"><Skeleton className="aspect-video w-36 shrink-0 rounded-md" /><div className="flex-1 space-y-2 py-1"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-3 w-1/3" /></div></div>}
-        {err && !pending && (
-          <div role="alert" className="flex flex-wrap items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-destructive" />
-            <span className="min-w-0 flex-1"><span className="font-medium">Couldn’t embed this link.</span> <span className="text-muted-foreground">{err.title}{err.description ? ` — ${err.description}` : ''}</span></span>
-            {resolve.variables && <Button type="button" size="xs" variant="ghost" onClick={() => { onChange({ _type: 'embed', url: resolve.variables! }); resolve.reset(); setText('') }}>Keep the link only</Button>}
-          </div>
+        {!!err && !pending && (
+          <ActionError title="Couldn’t embed this link" error={err}>
+            {resolve.variables && <Button type="button" size="xs" variant="outline" className="mt-1" onClick={() => { onChange({ _type: 'embed', url: resolve.variables! }); resolve.reset(); setText('') }}>Keep the link only</Button>}
+          </ActionError>
         )}
       </div>
     )
@@ -112,7 +109,7 @@ export function EmbedInput({ field, value, onChange, id, readOnly }: WidgetProps
         <Button type="button" size="sm" variant="outline" onClick={() => resolve.mutate(value.url)} disabled={pending}><RefreshCw />Refresh</Button>
         <Button type="button" size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => onChange(undefined)}><Trash2 />Remove</Button>
       </>
-    )} error={err && !pending ? `${err.title}${err.description ? ` — ${err.description}` : ''}` : null} />
+    )} error={err && !pending ? err : null} />
   }
 
   const src = playerSrc(value.html)
@@ -160,7 +157,7 @@ const postDate = (iso?: string) => { const t = iso ? Date.parse(iso) : NaN; retu
  * TES-388: a social post as its stored snapshot: provider, author and handle, date, the text excerpt and the thumbnail.
  * The provider's own embed (scripts, tracking) is never loaded in the Studio; "Open" goes to the original.
  */
-export function SocialCard({ value, actions, error, compact }: { value: EmbedValue; actions?: React.ReactNode; error?: string | null; compact?: boolean }) {
+export function SocialCard({ value, actions, error, compact }: { value: EmbedValue; actions?: React.ReactNode; error?: unknown; compact?: boolean }) {
   const name = embedProviderName(value.provider) || value.provider
   const handle = value.authorHandle?.replace(/^@/, '')
   const thumb = typeof value.thumbnailUrl === 'string' && /^https:\/\//.test(value.thumbnailUrl) ? value.thumbnailUrl : ''
@@ -178,7 +175,7 @@ export function SocialCard({ value, actions, error, compact }: { value: EmbedVal
           </div>
           {body ? <p className="line-clamp-4 text-sm whitespace-pre-line">{body}</p> : <p className="text-sm text-muted-foreground">No text in the snapshot</p>}
           <a href={safeHref(value.url)} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><span className="truncate">{value.url}</span><ExternalLink className="size-3 shrink-0" /></a>
-          {error && <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive"><TriangleAlert className="mt-0.5 size-3.5 shrink-0" />{error}</p>}
+          {!!error && <ActionError error={error} framed={false} className="text-xs" />}
           {actions && <div className="mt-auto flex flex-wrap gap-1.5 pt-2">{actions}</div>}
         </div>
         {thumb && (

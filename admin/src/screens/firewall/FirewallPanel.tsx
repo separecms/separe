@@ -18,7 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { ErrorState, EmptyState, CodeBlock } from '@/components/app/common'
+import { ActionError, CodeBlock, EmptyState, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { ApiError } from '@/lib/api'
 import { ago } from '@/lib/time'
@@ -40,12 +40,12 @@ const STATUSES = [401, 403, 404, 429]
 const pick = (s: Settings) => ({ presets: s.presets, rules: s.rules, autoBan: s.autoBan })
 const same = (a: Settings, b: Settings) => JSON.stringify(pick(a)) === JSON.stringify(pick(b))
 
-interface SaveProblem { title: string; lines: string[]; hint?: string }
+interface SaveProblem { title: string; lines: string[]; error: ApiError }
 function problemOf(e: unknown): SaveProblem | null {
   if (!(e instanceof ApiError)) return null
   const d = e.details as { errors?: { path: string; message: string }[]; problems?: { who: string; request: string; ruleId: string }[] } | undefined
-  if (e.code === 'firewall_self_lockout') return { title: 'This change would lock out an admin', lines: (d?.problems ?? []).map((p) => `${p.who}: ${p.request} matches rule ${p.ruleId}`), hint: e.hint }
-  if (d?.errors?.length) return { title: e.message.split(':')[0], lines: d.errors.map((x) => `${x.path} ${x.message}`), hint: e.hint }
+  if (e.code === 'firewall_self_lockout') return { title: 'This change would lock out an admin', lines: (d?.problems ?? []).map((p) => `${p.who}: ${p.request} matches rule ${p.ruleId}`), error: e }
+  if (d?.errors?.length) return { title: e.message.split(':')[0], lines: d.errors.map((x) => `${x.path} ${x.message}`), error: e }
   return null
 }
 
@@ -87,13 +87,9 @@ export function FirewallPanel({ base, scope, defaultPath, helpTo, intro }: { bas
       <ModePicker value={saved.mode} busy={modeBusy} disabled={!canWrite} onChange={setMode} />
       {!canWrite && <Alert><ShieldCheck /><AlertTitle>Read-only</AlertTitle><AlertDescription>Changing the firewall needs the firewall:write permission (project admins have it).</AlertDescription></Alert>}
       {problem && (
-        <Alert variant="destructive" role="alert">
-          <AlertTriangle /><AlertTitle>{problem.title}</AlertTitle>
-          <AlertDescription>
-            <ul className="list-disc space-y-0.5 pl-4">{problem.lines.slice(0, 6).map((l) => <li key={l} className="break-words">{l}</li>)}</ul>
-            {problem.hint && <p className="mt-2 break-words">{problem.hint}</p>}
-          </AlertDescription>
-        </Alert>
+        <ActionError title={problem.title} error={problem.error}>
+          <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">{problem.lines.slice(0, 6).map((l) => <li key={l} className="break-words">{l}</li>)}</ul>
+        </ActionError>
       )}
       <Tabs value={tab} onValueChange={setTab} className="gap-5">
         <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">

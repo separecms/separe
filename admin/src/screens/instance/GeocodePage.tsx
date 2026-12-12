@@ -5,14 +5,13 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { api, describeError } from '@/lib/api'
+import { api } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { ErrorState } from '@/components/app/common'
+import { ActionError, ErrorState } from '@/components/app/common'
 import { PageHeader, SectionCard } from '@/components/app/layout'
 
 interface GeocodeView {
@@ -72,7 +71,7 @@ export function GeocodePanel() {
                   <span><span className="font-medium">Off</span><span className="block text-xs text-muted-foreground">Map fields take coordinates by hand; nothing leaves the server.</span></span></label>
               </RadioGroup>
             </SectionCard>
-            {error ? <Alert variant="destructive"><AlertTitle>{describeError(error).title}</AlertTitle>{describeError(error).description && <AlertDescription>{describeError(error).description}</AlertDescription>}</Alert> : null}
+            {error ? <ActionError error={error} /> : null}
           </form>
         )}
     </>

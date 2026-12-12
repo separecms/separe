@@ -1,7 +1,6 @@
 // CSV / JSON import: pick or paste a file, server-side dry run → preview table + per-row error report → import.
 import { useEffect, useRef, useState } from 'react'
 import { AlertTriangle, CircleAlert, Download, FileUp, Loader2, Upload } from 'lucide-react'
-import { describeError } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Label } from '@/components/ui/label'
@@ -14,6 +13,7 @@ import { cn } from '@/lib/utils'
 import type { ImportReport, TermTree, taxonomyApi } from '@/components/taxonomy/api'
 import { saveBlob } from '@/lib/download'
 import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
+import { ActionError } from '@/components/app/common'
 
 type PreviewRow = ImportReport['rows'][number]
 
@@ -144,7 +144,7 @@ export function ImportDialog({ open, onOpenChange, tapi, tree, locales, canPubli
           </div>
         )}
 
-        {!!error && <Alert variant="destructive"><AlertDescription>{describeError(error).title}{describeError(error).description && <span className="block text-xs opacity-80">{describeError(error).description}</span>}</AlertDescription></Alert>}
+        {!!error && <ActionError error={error} />}
         <div className="flex flex-wrap gap-x-6 gap-y-2">
           {canPublish && <Label className="flex items-center gap-2 font-normal"><Switch checked={publish} onCheckedChange={(v) => { setPublish(v); setReport(null) }} />Publish terms right away</Label>}
           {report && report.errors.length > 0 && <Label className="flex items-center gap-2 font-normal"><Switch checked={skipErrors} onCheckedChange={setSkipErrors} />Import valid rows, skip the rest</Label>}

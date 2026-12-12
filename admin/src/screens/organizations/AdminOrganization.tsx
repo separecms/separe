@@ -8,8 +8,9 @@ import { Navigate, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/app/common'
+import { SectionNotFound } from '@/components/app/StateScreen' // TES-809
 import { SuspendedNotice } from '@/components/organizations/QuotaAlert'
-import { adminOrgPath, orgApi, orgKeys, useSingleOrganization, visibleOrgSections } from '@/lib/organizations'
+import { ORG_SECTIONS, adminOrgPath, orgApi, orgKeys, useSingleOrganization, visibleOrgSections } from '@/lib/organizations'
 import { OrgCtx, type OrgPageCtx } from './context'
 import { ORG_SCREENS, orgPageCtx } from './sections'
 
@@ -26,7 +27,10 @@ export function AdminOrganizationPanel() {
   if (!ctx) return loading
   const sections = visibleOrgSections(ctx.access)
   const current = sections.find((s) => s.id === section)
-  if (!current) return <Navigate to={adminOrgPath(sections[0].id)} replace />
+  // TES-809: a section that does not exist says so; one this role may not open goes to the first.
+  if (!current) return section && !ORG_SECTIONS.some((s) => s.id === section)
+    ? <SectionNotFound back={{ to: adminOrgPath(), label: 'Go to the organization' }} />
+    : <Navigate to={adminOrgPath(sections[0].id)} replace />
   return (
     <OrgCtx.Provider value={ctx}>
       {ctx.suspended && <SuspendedNotice />}

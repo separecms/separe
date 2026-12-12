@@ -20,6 +20,7 @@ import { FolderCommand, useFolderIndex } from '../folders'
 import { ROOT_FOLDER, useInvalidateMedia } from '../api'
 import { filesApi, useInvalidateOtherFiles, type DeleteResult, type FileSourceInfo, type OtherFile } from './api'
 import { formatBytes } from '@/lib/format'
+import { ActionError } from '@/components/app/common'
 
 export function CopyToLibraryDialog({ files, onOpenChange }: { files: OtherFile[] | null; onOpenChange: (o: boolean) => void }) {
   const p = useProject()
@@ -142,7 +143,7 @@ export function DeleteFilesDialog({ files, sources, onOpenChange, onDeleted }: {
           <DialogTitle>{files?.length === 1 ? `Delete “${files[0].name}”?` : `Delete ${files?.length ?? 0} files?`}</DialogTitle>
           <DialogDescription>Deleting cannot be undone. It is recorded in the activity log.</DialogDescription>
         </DialogHeader>
-        {error ? <Alert variant="destructive"><AlertTriangle /><AlertTitle>Could not check the files</AlertTitle><AlertDescription>{(error as Error).message}</AlertDescription></Alert>
+        {error ? <ActionError title="Could not check the files" error={error} />
           : !plan ? <div className="space-y-2" aria-busy="true"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-4 w-1/2" /></div>
           : <div className="space-y-3 text-sm">
               <p><span className="font-medium tabular-nums">{plan.deleted.length}</span> {plan.deleted.length === 1 ? 'file goes' : 'files go'} ({formatBytes(plan.bytes)}).</p>

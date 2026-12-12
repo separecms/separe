@@ -2,21 +2,19 @@
 // crawler-user-agents), the dry-run check with its diff, apply, reset, and the activity log of the lists.
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ChevronDown, ExternalLink, History, Loader2, Minus, Plus, RefreshCw, RotateCcw } from 'lucide-react'
+import { ChevronDown, ExternalLink, History, Loader2, Minus, Plus, RefreshCw, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { confirmDialog } from '@/components/app/confirm'
-import { ApiError } from '@/lib/api'
 import { ago, fullDate } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { LISTS_SOURCE_LABEL, type Counts, type DiffEntry, type FirewallApi, type ListsCheck, type ListsHistoryEntry, type ListsInfo, type ListSourcesInfo, type SharedInfo } from './api'
-import { EmptyState } from '@/components/app/common'
+import { ActionError, EmptyState } from '@/components/app/common'
 import { ErrorState } from '@/components/app/StateScreen' // TES-808
 
 const total = (c: Counts | undefined, k: 'added' | 'removed') => Object.values(c ?? {}).reduce((n, x) => n + x[k], 0)
@@ -25,14 +23,12 @@ const changesText = (c: Counts | undefined) => {
   return a || r ? `+${a} −${r}` : 'no changes'
 }
 const shortVersion = (v: { etag?: string; sha256: string } | null | undefined) => (v ? (v.etag ?? v.sha256).replace(/^W\//, '').replace(/"/g, '').slice(0, 10) : null)
-type ErrorInfo = { message: string; hint?: string }
-const errorOf = (e: unknown): ErrorInfo => ({ message: (e as Error).message, hint: e instanceof ApiError ? e.hint : undefined })
 
 export function ListsCard({ lists, shared, fw, canWrite, onChanged }: { lists: ListsInfo; shared?: SharedInfo; fw: FirewallApi; canWrite: boolean; onChanged: () => Promise<unknown> }) {
   const qc = useQueryClient()
   const src = useQuery({ queryKey: ['firewall-list-sources', fw.base], queryFn: fw.listSources })
   const [busy, setBusy] = useState<'check' | 'reset' | string | null>(null)
-  const [error, setError] = useState<ErrorInfo | null>(null)
+  const [error, setError] = useState<unknown>(null)
   const [check, setCheck] = useState<ListsCheck | null>(null)
   const refresh = async () => { await Promise.all([qc.invalidateQueries({ queryKey: ['firewall-list-sources', fw.base] }), qc.invalidateQueries({ queryKey: ['firewall-lists-history', fw.base] }), onChanged()]) }
   const fromSources = Object.values(lists.added ?? {}).reduce((n, x) => n + x, 0)
@@ -47,7 +43,7 @@ export function ListsCard({ lists, shared, fw, canWrite, onChanged }: { lists: L
       qc.setQueryData(['firewall-list-sources', fw.base], r)
       await qc.invalidateQueries({ queryKey: ['firewall-lists-history', fw.base] })
       toast.success(`${titles[id] ?? id} ${on ? 'selected' : 'turned off'}`, { description: 'Check for updates to see and apply the change.' })
-    } catch (e) { setError(errorOf(e)) } finally { setBusy(null) }
+    } catch (e) { setError(e) } finally { setBusy(null) }
   }
   const runCheck = async () => {
     setBusy('check'); setError(null)
@@ -56,7 +52,7 @@ export function ListsCard({ lists, shared, fw, canWrite, onChanged }: { lists: L
       await refresh()
       if (r.upToDate) toast.success('The lists are up to date', { description: r.sources.some((s) => s.error) ? 'A source could not be downloaded; see the last check.' : undefined })
       else setCheck(r)
-    } catch (e) { setError(errorOf(e)) } finally { setBusy(null) }
+    } catch (e) { setError(e) } finally { setBusy(null) }
   }
   const reset = async () => {
     if (!(await confirmDialog({ title: 'Go back to the built-in lists?', description: `The lists shipped with this release (${lists.builtinVersion}) replace the active ones${fromSources ? `, and the ${fromSources} entries from public sources are removed` : ''}. The selected sources stay selected.`, confirmLabel: 'Reset lists' }))) return
@@ -65,7 +61,7 @@ export function ListsCard({ lists, shared, fw, canWrite, onChanged }: { lists: L
       const r = await fw.updateLists({ reset: true })
       await refresh()
       toast.success(r.changed ? 'Back to the built-in lists' : 'The built-in lists are already active')
-    } catch (e) { setError(errorOf(e)) } finally { setBusy(null) }
+    } catch (e) { setError(e) } finally { setBusy(null) }
   }
 
   const changed = lists.source !== 'builtin' || fromSources > 0
@@ -136,12 +132,7 @@ export function ListsCard({ lists, shared, fw, canWrite, onChanged }: { lists: L
       </div>
 
       {src.data && <LastRun info={src.data} titles={titles} />}
-      {error && (
-        <Alert variant="destructive" role="alert">
-          <AlertTriangle /><AlertTitle>Could not update the lists</AlertTitle>
-          <AlertDescription><p className="break-words">{error.message}</p>{error.hint && <p className="mt-1 break-words">{error.hint}</p>}</AlertDescription>
-        </Alert>
-      )}
+      {!!error && <ActionError title="Could not update the lists" error={error} />}
       <HistoryList fw={fw} titles={titles} />
       {shared && (
         <p className="border-t pt-3 text-xs text-muted-foreground">
@@ -181,7 +172,7 @@ function LastRun({ info, titles }: { info: ListSourcesInfo; titles: Record<strin
 /** The dry-run diff of a check, per list, with Apply. */
 function CheckDialog({ check, titles, fw, onClose, onApplied }: { check: ListsCheck; titles: Record<string, string>; fw: FirewallApi; onClose: () => void; onApplied: () => Promise<unknown> }) {
   const [applying, setApplying] = useState(false)
-  const [error, setError] = useState<ErrorInfo | null>(null)
+  const [error, setError] = useState<unknown>(null)
   const n = total(check.counts, 'added') + total(check.counts, 'removed')
   const apply = async () => {
     setApplying(true); setError(null)
@@ -190,7 +181,7 @@ function CheckDialog({ check, titles, fw, onClose, onApplied }: { check: ListsCh
       await onApplied()
       toast.success(r.changed ? 'Curated lists updated' : 'The lists are up to date', { description: r.changed ? changesText(r.counts) : undefined })
       onClose()
-    } catch (e) { setError(errorOf(e)) } finally { setApplying(false) }
+    } catch (e) { setError(e) } finally { setApplying(false) }
   }
   const label = (s: string) => (s === 'builtin' ? 'built-in' : s === 'document' ? 'lists document' : titles[s] ?? s)
   return (
@@ -217,11 +208,7 @@ function CheckDialog({ check, titles, fw, onClose, onApplied }: { check: ListsCh
           {Object.entries(check.diff).map(([list, d]) => <ListDiff key={list} list={list} added={d.added} removed={d.removed} label={label} />)}
         </div>
         {check.skippedTotal > 0 && <Skipped check={check} label={label} />}
-        {error && (
-          <Alert variant="destructive" role="alert"><AlertTriangle /><AlertTitle>Could not apply</AlertTitle>
-            <AlertDescription><p className="break-words">{error.message}</p>{error.hint && <p className="mt-1 break-words">{error.hint}</p>}</AlertDescription>
-          </Alert>
-        )}
+        {!!error && <ActionError title="Could not apply" error={error} />}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={applying}>Cancel</Button>
           <Button onClick={apply} disabled={applying || !n}>{applying && <Loader2 className="animate-spin" />}Apply {n} {n === 1 ? 'change' : 'changes'}</Button>
@@ -305,7 +292,7 @@ function HistoryList({ fw, titles }: { fw: FirewallApi; titles: Record<string, s
       </CollapsibleTrigger>
       <CollapsibleContent className="mt-2" data-testid="fw-lists-history">
         {q.isLoading && <Skeleton className="h-16 rounded-md" />}
-        {q.error && <p className="text-xs text-destructive" role="alert">{(q.error as Error).message}</p>}
+        {q.error && <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />}
         {q.data && !q.data.length && <EmptyState size="compact" title="No list updates yet" />}
         {q.data && q.data.length > 0 && (
           <ol className="divide-y rounded-md border text-xs">

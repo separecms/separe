@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 import { ACTION_LABEL, GROUP_LABEL, LAYER_LABEL, PRINCIPAL_LABEL, type Action, type Catalog, type Layer, type Match, type Rule } from './api'
+import { ActionError } from '@/components/app/common'
 
 const ID_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/
 const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
@@ -269,7 +270,7 @@ export function RuleSheet({ open, onOpenChange, rule, existingIds, catalog, scop
             </>
           )}
           {serverErrors?.length ? (
-            <div role="alert" className="space-y-1 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{serverErrors.map((e) => <p key={e}>{e}</p>)}</div>
+            <ActionError title="The server refused the rule" error={{ message: serverErrors[0] }}>{serverErrors.slice(1).map((e) => <p key={e}>{e}</p>)}</ActionError>
           ) : null}
         </form>
         <SheetFooter className="flex-row justify-end gap-2 border-t px-5 py-3">

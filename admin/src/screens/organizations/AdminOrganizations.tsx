@@ -7,17 +7,15 @@ import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ban, Building2, Loader2, MoreHorizontal, Play, Plus, Search, Settings2, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { describeError } from '@/lib/api'
 import { formatQuotaValue, isSlugTaken, orgApi, orgKeys, orgSettingsPath, orgsUnsupported, type OrgQuotas, type OrgSummary } from '@/lib/organizations'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { EmptyState, ErrorState, PageHeader, Toolbar } from '@/components/app/common'
+import { ActionError, EmptyState, ErrorState, PageHeader, Toolbar } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
 import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
@@ -123,7 +121,6 @@ function CreateOrgDialog({ open, onOpenChange, onCreated }: { open: boolean; onO
   }
   const taken = isSlugTaken(error)
   const suggestion: string | undefined = taken ? (error as { details?: { suggestion?: string } }).details?.suggestion : undefined
-  const err = error && !taken ? describeError(error) : null
   return (
     <>
     <Dialog open={open} onOpenChange={close}>
@@ -144,7 +141,7 @@ function CreateOrgDialog({ open, onOpenChange, onCreated }: { open: boolean; onO
             <Input id="org-new-admin" type="email" required autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="owner@example.com" aria-describedby="org-new-admin-hint" />
             <p id="org-new-admin-hint" className="text-xs text-muted-foreground">An existing user becomes its administrator right away; anyone else gets an invitation.</p>
           </div>
-          {err && <Alert variant="destructive" role="alert"><AlertTitle>{err.title}</AlertTitle>{err.description && <AlertDescription>{err.description}</AlertDescription>}</Alert>}
+          {!!error && !taken && <ActionError error={error} />}
           <DialogFooter><Button type="button" variant="outline" onClick={() => close(false)}>Cancel</Button><Button disabled={busy || !name.trim() || !email.trim() || !slugOk} data-testid="create-organization">{busy && <Loader2 className="animate-spin" />}Create organization</Button></DialogFooter>
         </form>
       </DialogContent>

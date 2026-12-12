@@ -16,11 +16,12 @@ import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
 import { useAuth } from '@/lib/auth'
 import { ApiError } from '@/lib/api'
-import { ORG_ROLE_INFO, ORG_SECTION_GROUPS, adminOrgPath, isLastAdminError, lastOrgStore, useOrganizations, useSingleOrganization, orgApi, orgHomePath, orgKeys, orgSettingsPath, visibleOrgSections } from '@/lib/organizations'
+import { ORG_ROLE_INFO, ORG_SECTIONS, ORG_SECTION_GROUPS, adminOrgPath, isLastAdminError, lastOrgStore, useOrganizations, useSingleOrganization, orgApi, orgHomePath, orgKeys, orgSettingsPath, visibleOrgSections } from '@/lib/organizations'
 import { InstanceShell } from '@/screens/identity/Shell'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/app/common'
+import { SectionNotFound } from '@/components/app/StateScreen' // TES-809
 import { CollapsibleSidebar, SidebarCrumb, SidebarHeading, SidebarNav, type SidebarGroup } from '@/components/app/SidebarLayout'
 import { SuspendedNotice } from '@/components/organizations/QuotaAlert'
 import { cn } from '@/lib/utils'
@@ -117,12 +118,14 @@ export function OrgSettingsPage() {
 
   const sections = visibleOrgSections(ctx.access)
   const current = sections.find((s) => s.id === section)
-  if (!current) return <Navigate to={orgSettingsPath(oid, sections[0].id)} replace />
+  // TES-809: a section that does not exist says so in the settings layout; one this role may not open goes to the first.
+  const unknown = !!section && !ORG_SECTIONS.some((s) => s.id === section)
+  if (!current && !unknown) return <Navigate to={orgSettingsPath(oid, sections[0].id)} replace />
   const groups: SidebarGroup[] = ORG_SECTION_GROUPS.map((g) => ({
     id: g, label: g, testId: `org-nav-group-${g.toLowerCase()}`,
     items: sections.filter((s) => s.group === g).map((s) => ({
       id: s.id, label: s.label, icon: s.icon, to: orgSettingsPath(oid, s.id), title: s.hint, testId: `org-section-${s.id}`,
-      active: s.id === current.id, current: s.id === current.id ? 'page' as const : undefined,
+      active: s.id === current?.id, current: s.id === current?.id ? 'page' as const : undefined,
     })),
   })).filter((g) => g.items.length)
   const nav = (collapsed: boolean, onNavigate?: () => void) => <SidebarNav label={TITLE} testId="org-settings-nav" groups={groups} collapsed={collapsed} onNavigate={onNavigate} />
@@ -136,8 +139,10 @@ export function OrgSettingsPage() {
         sheetNav={(close) => nav(false, close)}>
         <SidebarCrumb icon={Building2} title={TITLE} subtitle={<span className="block truncate font-medium text-foreground" title={ctx.org.name}>{ctx.org.name}</span>} back={{ to: orgHomePath(oid), label: 'Projects' }} testId="org-settings-crumb" />
         {ctx.suspended && <SuspendedNotice />}
-        <div className="min-w-0 space-y-6" key={current.id} data-testid="org-settings-page" data-section={current.id}>{ORG_SCREENS[current.id]()}</div>
-        {canLeave && current.id === leaveSection && <LeaveOrganization name={ctx.org.name} role={role} onLeave={leave} />}
+        {!current
+          ? <div className="min-w-0" data-testid="org-settings-page" data-section="unknown"><SectionNotFound back={{ to: orgSettingsPath(oid), label: 'Go to Organization settings' }} /></div>
+          : <div className="min-w-0 space-y-6" key={current.id} data-testid="org-settings-page" data-section={current.id}>{ORG_SCREENS[current.id]()}</div>}
+        {canLeave && current?.id === leaveSection && <LeaveOrganization name={ctx.org.name} role={role} onLeave={leave} />}
       </InstanceShell>
     </OrgCtx.Provider>
   )

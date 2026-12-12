@@ -3,7 +3,7 @@
 // a project that does not exist, a screen the role may not open and a module that is off each read as their own state
 // with the right next step; a list that fails shows the one in-screen ErrorState; the Studio loading shows the faded
 // mark. Failures are simulated with request interception, so the shared e2e server is never changed.
-import { test, expect, studio, PID } from '../support/fixtures.ts'
+import { test, expect, studio, uid, PID } from '../support/fixtures.ts'
 import type { Page } from '@playwright/test'
 
 test.use({ permissions: ['clipboard-read', 'clipboard-write'] })
@@ -153,4 +153,81 @@ test('the Studio loading: the faded mark and "Loading", announced as a status', 
   await expect(loading).toBeVisible()
   await expect(loading).toHaveAttribute('data-shown', 'true') // after 300 ms
   await expect(loading.locator('svg').first()).toBeVisible()
+})
+
+// ---------------------------------------------------------------------------------------------------------- TES-809
+
+test('offline: one quiet bar while the connection is gone; it goes away and the data refreshes when it is back', async ({ page, context }) => {
+  await page.goto(studio('/dashboard'))
+  await expect(page.getByRole('heading', DEMO_HEADING)).toBeVisible()
+  await expect(page.getByTestId('connection-bar')).toHaveCount(0)
+  await context.setOffline(true)
+  const bar = page.getByTestId('connection-bar')
+  await expect(bar).toHaveAttribute('data-state', 'offline')
+  await expect(bar).toContainText('You are offline. Changes wait until the connection is back.')
+  await expect(page.getByTestId('connection-status')).toHaveAttribute('role', 'status') // announced, not an alert
+  await expect(page.locator('html')).toHaveAttribute('data-connection', 'offline') // placeholders stop pulsing
+  const refreshed = page.waitForRequest((r) => r.url().includes(`/p/${PID}/`) || r.url().includes(`/v1/projects/${PID}`))
+  await context.setOffline(false)
+  await expect(page.getByTestId('connection-bar')).toHaveCount(0)
+  await expect(page.locator('html')).not.toHaveAttribute('data-connection', /./)
+  await refreshed // the screen's data is fetched again
+})
+
+test('a failed save: the compact action error with the server’s words, the code, the hint and Details', async ({ page }) => {
+  await page.route((u) => u.pathname === '/v1/instance/search-engines', (route) => (route.request().method() === 'PATCH'
+    ? route.fulfill({ status: 409, headers: { 'x-request-id': 'e2e-req-809' }, json: { error: { code: 'settings_conflict', message: 'Someone else saved these settings', hint: 'Reload the page, then save again' } } })
+    : route.fallback()))
+  await page.goto('/admin/instance/search-engines')
+  await page.getByTestId('search-engines-hide-media').click()
+  await page.getByTestId('search-engines-save').click()
+  const error = page.getByTestId('action-error')
+  await expect(error).toHaveAttribute('role', 'alert')
+  await expect(error).toContainText('Someone else saved these settings')
+  await expect(error.getByTestId('action-error-code')).toHaveText('settings_conflict')
+  await expect(error).toContainText('Reload the page, then save again')
+  await error.getByRole('button', { name: 'Details' }).click()
+  await expect(page.locator('[data-detail="Request id"]')).toHaveText('e2e-req-809')
+  await page.getByTestId('state-copy-details').click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('Error: settings_conflict')
+})
+
+test('a plugin that crashes: a compact notice with its name, Try again and Details; the rest of the editor works', async ({ page, api }) => {
+  const res = await api.post('/v1/projects', { data: { name: uid('Plugin crash ') } })
+  expect(res.status(), await res.text()).toBe(201)
+  const pid = (await res.json()).project.id as string
+  expect((await api.patch(`/v1/projects/${pid}/plugins`, { data: { plugins: { 'studio-points-example': true } } })).ok()).toBeTruthy()
+  const schema = { types: [{ name: 'article', type: 'document', fields: [{ name: 'title', type: 'string' }] }] }
+  expect((await api.post(`/v1/projects/${pid}/schema/deploy`, { data: { schema } })).status()).toBe(200)
+  const id = uid('article-')
+  const act = await api.post(`/p/${pid}/v1/data/actions/production`, { data: { actions: [{ actionType: 'sanity.action.document.create', publishedId: id, attributes: { _type: 'article', title: 'Crash test' } }] } })
+  expect(act.ok(), await act.text()).toBeTruthy()
+  // The fixture plugin's Outline view throws while it draws.
+  await page.route(/\/admin\/plugins\/studio-points-example\/.*\.js(\?.*)?$/, async (route) => {
+    const body = (await (await route.fetch()).text()).replace("types: ['article'], component: (", "types: ['article'], component: () => { throw new Error('Outline broke') }, unused: (")
+    await route.fulfill({ status: 200, contentType: 'text/javascript', body })
+  })
+  await page.goto(`/admin/p/${pid}/production/content/article/${id}`)
+  await page.getByRole('tab', { name: 'Outline' }).click()
+  const crash = page.getByTestId('plugin-crash')
+  await expect(crash).toHaveAttribute('role', 'alert')
+  await expect(crash).toContainText('The “studio-points-example” plugin stopped working')
+  await expect(crash).toContainText('the “Outline” view')
+  await expect(crash.getByRole('button', { name: 'Try again' })).toBeVisible()
+  await crash.getByRole('button', { name: 'Details' }).click()
+  await expect(page.locator('[data-detail="Message"]')).toHaveText('Outline broke')
+  await page.keyboard.press('Escape')
+  await page.getByRole('tab', { name: 'Editor' }).click()
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Crash test')
+})
+
+test('an unknown section of Settings: Page not found inside Settings, with the way back', async ({ page }) => {
+  await page.goto(studio('/settings/no-such-section'))
+  const screen = page.getByTestId('section-not-found')
+  await expect(screen).toHaveAttribute('data-state', 'unknown_address')
+  await expect(screen.getByRole('heading', { name: 'Page not found' })).toBeFocused()
+  await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeVisible()
+  await screen.getByRole('link', { name: 'Go to Settings' }).click()
+  await expect(page).toHaveURL(new RegExp(`/admin/p/${PID}/production/settings(/[a-z-]+)?$`))
+  await expect(page.getByTestId('section-not-found')).toHaveCount(0)
 })
