@@ -112,7 +112,8 @@ export class RunStore {
   /** Runs of a project, newest first (or by cost: `sort`). */
   list(projectId: string, f: { threadId?: string; status?: string; agentId?: string; trigger?: string; background?: boolean; starter?: string; limit?: number; parentRunId?: string; rootRunId?: string
     /** TES-772: runs handed this document (a base id) */ document?: string; /** queued, running or waiting */ active?: boolean; dataset?: string
-    /** TES-779: text in the run's id, task or error */ q?: string; /** TES-779: newest first (`time`) or by cost */ sort?: 'time' | 'cost'; order?: 'asc' | 'desc' } = {}): Run[] {
+    /** TES-779: text in the run's id, task or error */ q?: string; /** TES-779: newest first (`time`) or by cost */ sort?: 'time' | 'cost'; order?: 'asc' | 'desc'
+    /** TES-798: started at or after / at or before (ISO) */ from?: string | null; to?: string | null } = {}): Run[] {
     const where = ['project_id = ?'], params: unknown[] = [projectId]
     if (f.dataset) { where.push('dataset = ?'); params.push(f.dataset) }
     if (f.threadId) { where.push('thread_id = ?'); params.push(f.threadId) }
@@ -124,6 +125,8 @@ export class RunStore {
     if (f.rootRunId) { where.push('(root_run_id = ? OR id = ?)'); params.push(f.rootRunId, f.rootRunId) }
     if (f.background !== undefined) where.push(f.background ? 'state IS NOT NULL' : 'state IS NULL')
     if (f.active) where.push("status IN ('queued','running','waiting')")
+    if (f.from) { where.push('created_at >= ?'); params.push(f.from) }
+    if (f.to) { where.push('created_at <= ?'); params.push(f.to) }
     // The JSON list holds quoted ids: a LIKE on the quoted id finds it (ids never contain quotes).
     if (f.document) { where.push(`documents LIKE ? ${LIKE_ESCAPE}`); params.push(`%${likeEscape(JSON.stringify(f.document))}%`) }
     const q = f.q?.trim()

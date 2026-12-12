@@ -847,6 +847,55 @@ test('submissions API: summaries, bulk status, export, erase', async () => {
   assert.ok(tx.length > 0 && tx.every((t) => !t.mutations.includes('Alice')))
 })
 
+test('TES-799: submissions filter by period and the form\'s own fields with facets; one search across forms; errors and denials', async () => {
+  for (const name of ['Tes799 Ana', 'Tes799 Ana', 'Tes799 Bo']) assert.equal((await submit('lead', contact({ name, email: 'tes799@x.test' }))).status, 201)
+  assert.equal((await submit('plainLead', { email: 'tes799@plain.test' })).status, 201)
+  const L = `/p/${pid}/v1/forms/production/lead/submissions`
+  // A field filter (any of the values), with the facets of the form's text fields under the other filters.
+  const ana = await call('GET', `${L}?q=tes799&field.name=${encodeURIComponent('Tes799 Ana')}&facets=1`)
+  assert.equal(ana.status, 200, ana.text)
+  assert.equal(ana.json.total, 2)
+  assert.deepEqual(ana.json.facets.name, [{ value: 'Tes799 Ana', count: 2 }, { value: 'Tes799 Bo', count: 1 }], 'a field\'s facets leave out its own filter')
+  assert.equal((await call('GET', `${L}?q=tes799&field.name=${encodeURIComponent('Tes799 Ana,Tes799 Bo')}`)).json.total, 3)
+  // The period: received from / to.
+  const hourAgo = new Date(Date.now() - 3_600_000).toISOString()
+  assert.equal((await call('GET', `${L}?q=tes799&from=${hourAgo}`)).json.total, 3)
+  assert.equal((await call('GET', `${L}?q=tes799&to=2020-01-01`)).json.total, 0)
+  // Machine-readable errors: an unknown field, a field that is no filter field (long text), a bad date.
+  const bad = await call('GET', `${L}?field.nope=x`)
+  assert.equal(bad.status, 400)
+  assert.ok(bad.json.error.hint)
+  assert.ok(bad.json.error.details.fields.includes('name'))
+  assert.equal((await call('GET', `${L}?field.message=x`)).status, 400)
+  assert.equal((await call('GET', `${L}?from=soon`)).json.error.code, 'bad_request')
+  // The export follows the same filters.
+  const exp = await call('GET', `/p/${pid}/v1/forms/production/lead/export?format=json&q=tes799&field.name=${encodeURIComponent('Tes799 Bo')}`)
+  assert.deepEqual(exp.json.map((d: any) => d.name), ['Tes799 Bo'])
+  // One search across every form: each submission keeps its type; forms counts the matches per form.
+  const all = await call('GET', `/p/${pid}/v1/forms/production/submissions?q=tes799`)
+  assert.equal(all.status, 200, all.text)
+  assert.equal(all.json.total, 4)
+  assert.deepEqual(all.json.forms, { lead: 3, plainLead: 1 })
+  assert.ok(all.json.submissions.some((d: any) => d._type === 'plainLead'))
+  assert.equal((await call('GET', `/p/${pid}/v1/forms/production/submissions?q=tes799&to=2020-01-01`)).json.total, 0)
+  assert.equal((await call('GET', `/p/${pid}/v1/forms/production/submissions?q=tes799&pageSize=1`)).json.submissions.length, 1)
+  // MCP: list_submissions with fields and facets, and without type across the forms.
+  const reader = (await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'password1234', label: 'tes799 reader', permissions: ['content:read'], types: { read: ['*', 'lead', 'plainLead'] } } })).json.secret
+  const rpc = async (args: Record<string, unknown>) => (await call('POST', '/mcp?toolsets=all', { token: reader, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_submissions', arguments: args } } })).json.result
+  const one = await rpc({ type: 'lead', q: 'tes799', fields: { name: ['Tes799 Bo'] }, facets: true })
+  assert.equal(one.isError, false, one.content[0].text)
+  assert.equal(one.structuredContent.total, 1)
+  assert.equal(one.structuredContent.facets.name.length, 2)
+  const across = await rpc({ q: 'tes799' })
+  assert.equal(across.structuredContent.total, 4)
+  assert.equal((await rpc({ type: 'lead', fields: { nope: ['x'] } })).isError, true)
+  // Denials: no credential, and a write-only token.
+  assert.equal((await call('GET', `/p/${pid}/v1/forms/production/submissions?q=tes799`, { anon: true })).status, 401)
+  const wo = (await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'password1234', label: 'tes799 form', permissions: ['content:create'], types: { read: ['*'], write: ['lead'] } } })).json.secret
+  assert.equal((await call('GET', `/p/${pid}/v1/forms/production/submissions?q=tes799`, { token: wo })).status, 403)
+  assert.equal((await call('GET', `${L}?field.name=x`, { token: wo })).status, 403)
+})
+
 test('retention: submissions older than retentionDays are erased with their history', async () => {
   const r = await submit('lead', contact({ email: 'old@x.test' }))
   const ds = app.dataset(app.project(pid), 'production')

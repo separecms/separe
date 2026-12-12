@@ -1,8 +1,10 @@
 // TES-779: Tasks › All, every open task in one list with the list header: search, Filter (kind, who asked, document
 // type, how long it has waited), Display (sort, density, Refresh), the count and Copy link to this view. The URL uses
 // the route's own names (GET …/tasks?q=&kind=&type=&requestedBy=&olderThanDays=&sort=&order=), the same as list_tasks.
-// A row opens the tab of its kind, where the task is decided with its preview.
-import { useMemo } from 'react'
+// A row opens the tab of its kind, where the task is decided with its preview. TES-796: select tasks (X, or the
+// checkboxes) and Approve or Reject them together (components/tasks/BulkDecide). TES-797: Display groups the rows and
+// picks the columns (`group`, `props` in the URL).
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ListChecks } from 'lucide-react'
 import { useProject } from '@/lib/project'
@@ -11,7 +13,9 @@ import { ago, fullDate } from '@/lib/time'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
-import { ListHeader, useListDensity, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header'
+import { ListHeader, useListDensity, useListDisplay, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header'
+import type { ListDisplaySpec } from '@/lib/list-view'
+import { BulkDecideButtons } from './BulkDecide' // TES-796
 
 export const TASK_KIND_LABEL: Record<TaskKind, string> = {
   draft_review: 'Agent draft', tool_call: 'Request', ai_call: 'AI agent call', ai_proposal: 'AI agent proposal', automation_step: 'Automation approval', schedule_failed: 'Failed schedule',
@@ -22,6 +26,12 @@ export const TASK_KIND_TAB: Record<TaskKind, string> = {
 }
 const AGES = [{ value: '1', label: 'A day or longer' }, { value: '7', label: 'A week or longer' }, { value: '30', label: 'A month or longer' }]
 const SORTS: ListSort[] = [{ id: 'time', label: 'Created', kind: 'time' }, { id: 'title', label: 'Title', kind: 'text', firstOrder: 'asc' }, { id: 'kind', label: 'Kind', kind: 'text', firstOrder: 'asc' }]
+// TES-797: Display's Group by and the columns (the task's title always shows).
+const DISPLAY = {
+  groups: [{ id: 'kind', label: 'Kind' }, { id: 'requestedBy', label: 'Requested by' }, { id: 'type', label: 'Document type' }],
+  properties: [{ id: 'kind', label: 'Kind' }, { id: 'document', label: 'Document' }, { id: 'requestedBy', label: 'Requested by' }, { id: 'time', label: 'Waiting since' }],
+} satisfies ListDisplaySpec
+const groupKey: Record<string, (t: Task) => string> = { kind: (t) => t.kind, requestedBy: (t) => t.requestedBy?.label ?? '', type: (t) => t.document?.type ?? '' }
 
 /** `kinds`: the kinds this project has (the modules that are off have none); `open`: every open task, for the Filter's suggestions. */
 export function AllTasks({ kinds, open }: { kinds: TaskKind[]; open: Task[] | undefined }) {
@@ -35,6 +45,8 @@ export function AllTasks({ kinds, open }: { kinds: TaskKind[]; open: Task[] | un
   const v = useListUrlState(spec)
   const t = useTableState({ defaultSort: 'time', defaultPageSize: 500, resetOn: [v.query] })
   const density = useListDensity('tasks', 'comfortable')
+  const display = useListDisplay(DISPLAY)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
   const vals = (id: string) => v.dims[id]?.in
   const query = {
     status: 'open' as const, limit: 500, q: v.q || undefined, kind: vals('kind') as TaskKind[] | undefined, type: vals('type'), requestedBy: vals('requestedBy'),
@@ -42,6 +54,8 @@ export function AllTasks({ kinds, open }: { kinds: TaskKind[]; open: Task[] | un
   }
   const list = useQuery({ queryKey: [...taskKeys.all(p.pid), 'all', JSON.stringify(query)], queryFn: () => tasksApi(p.pid).list(query), refetchInterval: 30_000, placeholderData: (prev) => prev })
   const rows = list.data?.tasks
+  const decidable = rows?.filter((task) => task.canDecide) ?? []
+  const chosen = decidable.filter((task) => selected.has(task.id))
 
   // The Filter's suggestions: who asked and the document types among the open tasks, with their counts.
   const facets = (dim: string) => {
@@ -74,10 +88,14 @@ export function AllTasks({ kinds, open }: { kinds: TaskKind[]; open: Task[] | un
     <div className="space-y-3" data-testid="tasks-all">
       <ListHeader id="tasks" view={v} dims={spec.dims} facets={facets} search={{ placeholder: 'Search title, document, who asked…', label: 'Search tasks' }}
         valueLabel={(dim, value) => (dim === 'requestedBy' ? whoLabel(value) : dim === 'kind' ? TASK_KIND_LABEL[value as TaskKind] ?? value : AGES.find((a) => a.value === value)?.label ?? value)}
-        sort={{ state: t, options: SORTS, defaultSort: 'time' }} density={density}
+        sort={{ state: t, options: SORTS, defaultSort: 'time' }} density={density} display={display}
         refresh={{ onRefresh: () => { void list.refetch() }, fetching: list.isFetching }}
-        count={rows ? `${rows.length.toLocaleString()} ${rows.length === 1 ? 'task' : 'tasks'}` : undefined} />
-      <DataTable label="Open tasks" testId="tasks-all-list" rows={rows} rowKey={(task) => task.id} columns={columns} state={t} hidePager pageKeys dense={density.value === 'compact'}
+        count={rows ? `${rows.length.toLocaleString()} ${rows.length === 1 ? 'task' : 'tasks'}` : undefined}
+        selection={{ count: chosen.length, total: decidable.length, onSelectAll: () => setSelected(new Set(decidable.map((task) => task.id))), onClear: () => setSelected(new Set()), testId: 'tasks-selection',
+          actions: <BulkDecideButtons tasks={chosen} onDone={() => setSelected(new Set())} /> }} />
+      <DataTable label="Open tasks" testId="tasks-all-list" rows={rows} rowKey={(task) => task.id} columns={display.columns(columns)} state={t} hidePager pageKeys dense={density.value === 'compact'}
+        selection={{ selected, onChange: setSelected, disabled: (task) => !task.canDecide, label: (task) => `Select ${task.title}`, allLabel: 'Select all tasks you may decide' }}
+        group={display.group ? { id: display.group, key: groupKey[display.group], label: (k) => (display.group === 'kind' ? TASK_KIND_LABEL[k as TaskKind] ?? k : k || (display.group === 'type' ? 'No document' : 'Unknown')) } : undefined}
         loading={list.isLoading} fetching={list.isFetching} error={list.error} onRetry={() => list.refetch()} rowHref={tabHref} rowLabel={(task) => `Open ${task.title}`} itemLabel="tasks"
         empty={filtered
           ? <EmptyState icon={ListChecks} title="No matching tasks" action={<Button size="sm" variant="outline" onClick={() => v.clearAll()}>Clear filters</Button>}>Try another search or filter.</EmptyState>

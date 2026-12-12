@@ -89,7 +89,8 @@ export interface RevertPlan {
 }
 export interface RunQuery { agent?: string; status?: string; trigger?: string; kind?: 'background' | 'assistant'; /** TES-551 (M6): a top-level run and every run below it */ tree?: string
   /** TES-772: the runs handed this document (the editor's run chip), only active ones with active "1" */ document?: string; active?: '1'; dataset?: string
-  /** TES-779: words in the run id, task or error; newest first (time) or by cost */ q?: string; sort?: 'time' | 'cost'; order?: 'asc' | 'desc' }
+  /** TES-779: words in the run id, task or error; newest first (time) or by cost */ q?: string; sort?: 'time' | 'cost'; order?: 'asc' | 'desc'
+  /** TES-798: started in this period (ISO 8601) */ from?: string; to?: string }
 export interface StartRunInput { agent: string; task: string; dataset?: string; dryRun?: boolean; budgetUsd?: number; /** TES-772: documents handed to the run (at most 50) */ documents?: string[] }
 
 const enc = encodeURIComponent

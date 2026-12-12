@@ -141,3 +141,61 @@ export function viewLink(href: string, drop: readonly string[] = []): string {
   for (const k of [...PAGING_PARAMS, ...drop]) u.searchParams.delete(k)
   return u.toString()
 }
+
+// ------------------------------------------------------------------------------------------------ TES-797: display
+// Display's Group by and the properties a list shows live in the URL like the sort (`group=status`, `props=a,b`), so a
+// shared link shows the same view. A list declares them once; a property marked `hidden` is off until picked. `props`
+// is in the URL only while it differs from the list's default (an empty `props=` shows none of the optional ones).
+
+/** A way to group the rows (Display › Group by). */
+export interface ListGroup { id: string; label: string }
+/** A property (column) the list can show or hide (Display › Properties). */
+export interface ListProperty { id: string; label: string; /** Off until picked. */ hidden?: boolean }
+export interface ListDisplaySpec { groups?: readonly ListGroup[]; properties?: readonly ListProperty[] }
+export interface ListDisplayState { group: string | null; shown: string[] }
+
+export const GROUP_PARAM = 'group'
+export const PROPS_PARAM = 'props'
+
+const defaultShown = (spec: ListDisplaySpec) => (spec.properties ?? []).filter((p) => !p.hidden).map((p) => p.id)
+
+export function readDisplay(params: URLSearchParams, spec: ListDisplaySpec): ListDisplayState {
+  const g = params.get(GROUP_PARAM)
+  const group = g && spec.groups?.some((x) => x.id === g) ? g : null
+  const known = (spec.properties ?? []).map((p) => p.id)
+  const picked = splitValues(params.get(PROPS_PARAM))
+  const shown = params.has(PROPS_PARAM) ? known.filter((id) => picked.includes(id)) : defaultShown(spec)
+  return { group, shown }
+}
+
+/** The URL with a new grouping or set of shown properties (the page is kept: neither changes which rows match). */
+export function writeDisplay(params: URLSearchParams, patch: Partial<ListDisplayState>, spec: ListDisplaySpec): URLSearchParams {
+  const n = new URLSearchParams(params)
+  if (patch.group !== undefined) {
+    if (patch.group && spec.groups?.some((x) => x.id === patch.group)) n.set(GROUP_PARAM, patch.group); else n.delete(GROUP_PARAM)
+  }
+  if (patch.shown !== undefined) {
+    const ids = (spec.properties ?? []).map((p) => p.id).filter((id) => patch.shown!.includes(id))
+    const def = defaultShown(spec)
+    if (ids.length === def.length && ids.every((id) => def.includes(id))) n.delete(PROPS_PARAM); else n.set(PROPS_PARAM, ids.join(','))
+  }
+  return n
+}
+
+/** Display differs from the list's default: a grouping, or other properties shown. */
+export const displayChanged = (params: URLSearchParams, spec: ListDisplaySpec) => !!readDisplay(params, spec).group || params.has(PROPS_PARAM)
+
+/**
+ * Rows in groups, in the order each group first appears (the list's sort decides it; rows keep their order inside a
+ * group). Returns the groups and the rows in their new order, so indices (selection, J / K) follow what is shown.
+ */
+export function groupRows<T>(rows: readonly T[], key: (row: T) => string): { groups: { key: string; rows: T[] }[]; rows: T[] } {
+  const by = new Map<string, T[]>()
+  for (const r of rows) {
+    const k = key(r)
+    const g = by.get(k)
+    if (g) g.push(r); else by.set(k, [r])
+  }
+  const groups = [...by].map(([k, rs]) => ({ key: k, rows: rs }))
+  return { groups, rows: groups.flatMap((g) => g.rows) }
+}

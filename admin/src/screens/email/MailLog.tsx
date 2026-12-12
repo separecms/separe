@@ -7,7 +7,7 @@ import { useMemo, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Inbox, Mail } from 'lucide-react'
-import { STATUS_META, SOURCE_LABEL, mailKindOf, type EmailMessage, type EmailStatus, type LogPage } from '@/lib/email'
+import { ADDRESS_DIM, STATUS_META, SOURCE_LABEL, TEMPLATE_DIM, mailKindOf, templateFacets, type EmailMessage, type EmailStatus, type LogPage } from '@/lib/email'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/app/common'
 import { useTableState, type Column } from '@/components/app/data-table'
@@ -44,6 +44,7 @@ export function MailLog(p: MailLogProps) {
   const spec = useMemo(() => ({ dims: [
     { id: 'status', label: 'Status', hint: 'Sent, kept in the dev inbox, failed or waiting', values: LOG_STATUSES.map((s) => ({ value: s, label: STATUS_META[s].label })) },
     { id: 'source', label: 'Kind', hint: 'What the email is: an invitation, a password reset, a notice…', values: p.sources.map((s) => ({ value: s, label: SOURCE_LABEL[s] ?? s })) },
+    TEMPLATE_DIM, ADDRESS_DIM, // TES-799
   ] }) satisfies ListViewSpec, [p.sources])
   const v = useListUrlState(spec)
   const filter = v.query
@@ -75,7 +76,7 @@ export function MailLog(p: MailLogProps) {
           rowHref={(m) => detailHref(p.detailBase, m.id, search)} rowLabel={(m) => `${m.subject}, to ${m.to.join(', ')}, ${STATUS_META[m.status]?.label ?? m.status}`} rowProps={(m) => ({ 'data-email': m.id })}
           header={(
             <ListHeader id={p.testIds.list} view={v} dims={spec.dims} density={density} search={{ placeholder: 'Search subject or recipient', label: p.searchLabel }}
-              facets={(dim) => (dim === 'status' ? LOG_STATUSES.map((s) => ({ value: s, label: STATUS_META[s].label, count: counts[s] ?? 0 })) : undefined)}
+              facets={(dim) => (dim === 'status' ? LOG_STATUSES.map((s) => ({ value: s, label: STATUS_META[s].label, count: counts[s] ?? 0 })) : dim === 'template' ? templateFacets(list.data) : undefined)}
               sort={{ state: t, options: SORTS, defaultSort: 'time' }}
               refresh={{ onRefresh: () => { void list.refetch() }, fetching: list.isFetching }}
               count={list.data?.total !== undefined ? `${list.data.total.toLocaleString()} ${list.data.total === 1 ? "email" : "emails"}` : undefined} />

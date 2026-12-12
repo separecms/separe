@@ -51,6 +51,7 @@ Every email Separe sends, who gets it and how to stop it: [Emails reference](../
 - With a personal agent token or an OAuth connection, `call_api { path: "/v1/auth/notifications" }` reads the person's switches and `call_api { method: "PATCH", path: "/v1/auth/notifications", body: { email: { "tasks.approval": false } } }` changes them. Change them only when the person asks. A read-only credential is refused: the person changes them in Account › Notifications, or connects with write access.
 - A person who gets too many emails can have the kinds that can wait (mentions, replies, approvals, Submission assignments) in one daily digest: the same `PATCH` with `digest: true`, and `digestHour` and `timeZone` for when it comes. Alerts and reminders always go out at once.
 - Every email a person can turn off has a one-click unsubscribe link at the bottom. Bodies in the email log show it as `[redacted]`: never try to use or rebuild it.
+- `list_email_messages` filters by `template` (the message's tag, such as `submission-assigned`; the answer's `templates` lists them with counts) and, for admins, `recipient` (an address or a part of one, `@example.com`).
 - `list_email_messages` and `get_email_message` read other logs with `scope`: `"organization"` (the organization's invitations and notices, for its administrators) and `"instance"` (the server's account emails and notices, for an instance admin).
 - A project or organization token acts for nobody: both answer `403 forbidden`.
 - Account and security emails and invitations cannot be turned off.

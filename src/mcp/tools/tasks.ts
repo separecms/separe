@@ -4,7 +4,8 @@
 import { registerToolProvider, toolHelpers, ANN, type Tool } from '../registry.ts'
 import { str, bool, int, strs, pagingProps } from './_api.ts'
 import { readPaging } from '../../lib/paging.ts' // TES-364
-import { decideTask, listTasks, TASK_KINDS, TASK_SORTS } from '../../agent/tasks.ts'
+import { checkTaskDecision, decideTask, listTasks, TASK_KINDS, TASK_SORTS } from '../../agent/tasks.ts'
+import { SepareError, clientError } from '../../lib/errors.ts'
 
 registerToolProvider((tc): Tool[] => {
   const { app } = tc
@@ -25,13 +26,29 @@ registerToolProvider((tc): Tool[] => {
       name: 'decide_task', toolset: 'collaboration', title: 'Decide or cancel a task', group: 'reviews', perm: 'content:read', annotations: { title: 'Decide or cancel a task', ...ANN.destructiveWrite },
       // 0.121: withdrawing one's own held call changes nothing but the request, so a policy never holds it (else every
       // cancel would queue one more call for a person). decideTask refuses other credentials' calls.
-      policyFor: (a: { id?: unknown; decision?: unknown }) => (a.decision === 'cancel' && typeof a.id === 'string' && a.id.startsWith('call:') ? { group: 'reviews', readOnly: true } : undefined),
+      policyFor: (a: { id?: unknown; ids?: unknown; decision?: unknown; dryRun?: unknown }) => (a.dryRun === true ? { group: 'reviews', readOnly: true }
+        : a.decision === 'cancel' && [...(typeof a.id === 'string' ? [a.id] : []), ...(Array.isArray(a.ids) ? a.ids : [])].every((x) => typeof x === 'string' && x.startsWith('call:')) ? { group: 'reviews', readOnly: true } : undefined),
       description: 'Approve or reject an automation approval step whose step sets allowAgents (the run continues with the decision; input answers the step\'s form), or cancel one of your own pending tool calls (decision "cancel"). ' +
         'Approving a draft review publishes it and needs content:publish; rejecting discards it. Rejecting (or cancelling) a failed schedule cancels the schedule (content:publish); to run it again, move it with reschedule_calendar_entry or make a new one with schedule_document. ' +
-        'Other agents\' tool calls need a person (403 human_required): tell the user to decide them in the Studio under Tasks.',
-      inputSchema: toolHelpers.obj({ id: str('Task id from list_tasks (review:…, call:…, step:…, schedule:…)'), decision: str('approve, reject or cancel', { enum: ['approve', 'reject', 'cancel'] }),
-        comment: str('Why (shown with the task)'), input: { type: 'object', description: 'Answers to the automation step\'s form' } }, ['id', 'decision']),
-      run: (a, ctx) => decideTask(app, ctx.access, String(a.id), { decision: a.decision, ...(a.comment ? { comment: String(a.comment) } : {}), ...(a.input !== undefined ? { input: a.input } : {}) }),
+        'Other agents\' tool calls need a person (403 human_required): tell the user to decide them in the Studio under Tasks. ' +
+        'ids (up to 100) decides several with the same decision, each on its own: { results: [{ id, ok, task | error }] }. dryRun: true decides nothing and says per task what would happen (outcome) or why it would fail.',
+      inputSchema: toolHelpers.obj({ id: str('Task id from list_tasks (review:…, call:…, step:…, schedule:…)'), ids: strs('Several task ids (instead of id), up to 100'), decision: str('approve, reject or cancel', { enum: ['approve', 'reject', 'cancel'] }),
+        comment: str('Why (shown with the task)'), input: { type: 'object', description: 'Answers to the automation step\'s form' }, dryRun: bool('Check only: what each decision would do') }, ['decision']),
+      run: async (a, ctx) => {
+        const d = { decision: a.decision, ...(a.comment ? { comment: String(a.comment) } : {}), ...(a.input !== undefined ? { input: a.input } : {}) }
+        const many = Array.isArray(a.ids) && a.ids.length > 0
+        if (!many && typeof a.id !== 'string') throw new SepareError(400, 'bad_request', 'Pass id (one task) or ids (several)', { hint: 'list_tasks lists the task ids' })
+        if (many && a.ids.length > 100) throw new SepareError(400, 'bad_request', 'ids must list 1 to 100 task ids', { hint: 'Decide them in batches of 100' })
+        if (!many) return a.dryRun === true ? { dryRun: true, ...checkTaskDecision(app, ctx.access, String(a.id), d) } : decideTask(app, ctx.access, String(a.id), d)
+        const results: { id: string; ok: boolean; task?: unknown; outcome?: string; error?: unknown }[] = []
+        for (const id of [...new Set((a.ids as unknown[]).map(String))]) {
+          try {
+            if (a.dryRun === true) { const r = checkTaskDecision(app, ctx.access, id, d); results.push({ id, ok: true, task: r.task, outcome: r.outcome }) }
+            else results.push({ id, ok: true, task: await decideTask(app, ctx.access, id, d) })
+          } catch (e) { results.push({ id, ok: false, error: { ...clientError(e, 'task decision'), status: e instanceof SepareError ? e.status : 500 } }) }
+        }
+        return { ...(a.dryRun === true ? { dryRun: true } : {}), decision: a.decision, ok: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok).length, results }
+      },
     },
   ]
 })

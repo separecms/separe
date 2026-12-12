@@ -304,6 +304,44 @@ test('TES-779: the task list searches and filters by document type, who asked an
   await call('POST', `/v1/projects/${pid}/tasks/decide`, { body: { ids: ['review:production:tes779-a', 'review:production:tes779-p'], decision: 'reject' } })
 })
 
+test('TES-796: bulk decide: a dry run says what each decision does and changes nothing; decide_task takes ids; denials', async () => {
+  for (const args of [{ type: 'author', id: 'tes796-a', attributes: { name: 'Ada' } }, { type: 'author', id: 'tes796-b', attributes: { name: 'Bea' } }]) {
+    const r = await rpc(agentToken, 'tools/call', { name: 'create_document', arguments: args })
+    assert.equal(r.json.result.isError, false, r.json.result.content[0].text)
+  }
+  const ids = ['review:production:tes796-a', 'review:production:tes796-b']
+  const D = `/v1/projects/${pid}/tasks/decide`
+  // The dry run: both would be published, nothing is.
+  const dry = await call('POST', D, { body: { ids, decision: 'approve', dryRun: true } })
+  assert.equal(dry.status, 200, JSON.stringify(dry.json))
+  assert.equal(dry.json.dryRun, true)
+  assert.equal(dry.json.ok, 2)
+  assert.deepEqual(dry.json.results.map((r: any) => r.outcome), ['The draft is published', 'The draft is published'])
+  assert.equal((await call('GET', `/v1/projects/${pid}/tasks?kind=draft_review&q=tes796`)).json.tasks.length, 2)
+  // A decision that does not fit the kind, and an unknown id, fail on their own in the same dry run.
+  const mixed = await call('POST', `${D}?dryRun=true`, { body: { ids: [ids[0], 'review:production:nope'], decision: 'cancel' } })
+  assert.deepEqual(mixed.json.results.map((r: any) => r.ok), [false, false])
+  assert.equal(mixed.json.results[0].error.code, 'bad_request')
+  assert.ok(mixed.json.results[0].error.hint)
+  assert.equal(mixed.json.results[1].error.status, 404)
+  // Over MCP: decide_task with ids (dry run, then for real), each with its own result.
+  const mdry = await rpc(adminToken, 'tools/call', { name: 'decide_task', arguments: { ids, decision: 'reject', dryRun: true } })
+  assert.equal(mdry.json.result.isError, false, mdry.json.result.content[0].text)
+  assert.deepEqual(mdry.json.result.structuredContent.results.map((r: any) => r.outcome), ['The draft is discarded', 'The draft is discarded'])
+  assert.equal((await call('GET', `/v1/projects/${pid}/tasks?kind=draft_review&q=tes796`)).json.tasks.length, 2)
+  const none = await rpc(adminToken, 'tools/call', { name: 'decide_task', arguments: { decision: 'reject' } })
+  assert.equal(none.json.result.isError, true)
+  // Denied: a token without content:read decides nothing, also not in a dry run.
+  const writeOnly = (await call('POST', `/v1/projects/${pid}/tokens`, { body: { currentPassword: 'password1234', label: 'tes796 bot', permissions: ['dictionary:register'] } })).json.secret
+  assert.equal((await call('POST', D, { token: writeOnly, body: { ids, decision: 'reject', dryRun: true } })).status, 403)
+  assert.equal((await call('POST', D, { noAuth: true, body: { ids, decision: 'reject' } })).status, 401)
+  const real = await rpc(adminToken, 'tools/call', { name: 'decide_task', arguments: { ids, decision: 'reject', comment: 'Not needed' } })
+  assert.equal(real.json.result.structuredContent.ok, 2, real.json.result.content[0].text)
+  assert.equal((await call('GET', `/v1/projects/${pid}/tasks?kind=draft_review&q=tes796`)).json.tasks.length, 0)
+  // A decided task is gone from the queue: the dry run says so.
+  assert.equal((await call('POST', D, { body: { ids: [ids[0]], decision: 'approve', dryRun: true } })).json.results[0].error.status, 404)
+})
+
 test('governance: per-token type allow-list and rate limit', async () => {
   const g = await call('PATCH', `/v1/projects/${pid}/tokens/${agentTokenId}`, { body: { types: { write: ['post'] } } })
   assert.equal(g.status, 200, JSON.stringify(g.json))

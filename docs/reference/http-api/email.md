@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # HTTP API: email
@@ -84,16 +84,16 @@ Every message goes to at most 50 recipients. Sends with more (an automation, a p
   - `steps` say how far the message got ([steps](#steps-of-a-check)): for SMTP up to `message`, for a provider `key`, `sender` and `message`. A failed test marks the failing step.
   - `transcript` is the redacted SMTP or API conversation.
   - Errors: `422 invalid_email`, and `429 rate_limited` after 10 tests in 10 minutes.
-- **GET `…/email/messages`**: the log, newest first. `counts` holds the messages per status in the last 30 days.
+- **GET `…/email/messages`**: the log, newest first. `counts` holds the messages per status in the last 30 days, and `templates` (`[{ template, count }]`, most used first) the templates (tags) of the last 30 days.
 
   ```text
   { messages: [{ id, projectId, status, source, ref, tag, from, replyTo, to, originalTo, subject, provider,
     providerMessageId,
                  attempts, nextAttemptAt, error, hasBody, hasTranscript, sensitive, createdAt, updatedAt, sentAt }],
-    page, pageSize, total, pages, sort, order, counts }
+    page, pageSize, total, pages, sort, order, counts, templates }
   ```
 
-  - Filters: `status` and `source` (comma-separated), `q` (subject, recipients, tag), `to`, `runId`, `documentId` and `automationId`.
+  - Filters: `status`, `source` and `template` (comma-separated; `template` is the message's tag, up to 20), `q` (subject, recipients, tag), `to` (an address or a part of one), `runId`, `documentId` and `automationId`. A `template` or `to` that is too long answers `400 bad_request` with a hint.
   - Messages whose body the caller may not read come with masked recipients and `recipientsHidden: true`. The addresses are masked in the error text, the delivery events and the transcript too.
   - Without `admin`, `q` searches the subject and the tag only. Searching or sorting by an address (`to`, `q` with an `@`, `sort=to`) answers `403`.
   - Paging: `page`, `pageSize` (default 50, max 200), `sort` and `order` ([Paged lists](../http-api.md#paged-lists)).

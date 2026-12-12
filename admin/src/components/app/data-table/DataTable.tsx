@@ -1,5 +1,5 @@
 // 0.32 (TES-362, TES-364): the Studio's paged table. API and usage: index.ts.
-import { Fragment, useEffect, useRef, useState, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Link, useHref, useNavigate, type To } from 'react-router'
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -7,6 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { ErrorState } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import { mergeRefs, useScrollFade, useShortcut } from '@/lib/hooks'
+import { groupRows } from '@/lib/list-view'
 import { Pagination } from './Pagination'
 import type { SortOrder, TableState } from './use-table-state'
 
@@ -116,6 +117,11 @@ export interface DataTableProps<T> {
    * loading, empty and error states and the pager work the same.
    */
   cards?: { render: (row: T, index: number) => ReactNode; below?: 'md' | 'lg' | 'xl' }
+  /**
+   * TES-797: Display › Group by. Rows of one key sit together under a heading row (`label`), in the order each group
+   * first appears on the page; the rows' order, selection and J / K follow what is shown.
+   */
+  group?: { /** The grouping's id (Display's `group`): a new id groups again. */ id: string; key: (row: T) => string; label: (key: string, rows: T[]) => ReactNode }
 }
 
 /** Card mode: [classes of the table box, classes of the card list] per breakpoint (literal for Tailwind). */
@@ -124,7 +130,16 @@ const CARD_AT = { md: ['hidden @md:block', '@md:hidden'], lg: ['hidden @lg:block
 // Options of a select and items of a menu are portaled, but their clicks bubble through the React tree to the row.
 const interactive = (el: EventTarget | null) => el instanceof Element && !!el.closest('a,button,input,select,textarea,label,[role=checkbox],[role=menuitem],[role=option],[role=listbox],[data-no-row-click]')
 
-export function DataTable<T>(props: DataTableProps<T>) {
+export function DataTable<T>(input: DataTableProps<T>) {
+  // TES-797: grouped rows are reordered first, so every index below (selection ranges, the roving focus) is the shown one.
+  const grouped = useMemo(() => (input.group && input.rows ? groupRows(input.rows, input.group.key) : null), [input.group?.id, input.rows]) // eslint-disable-line react-hooks/exhaustive-deps
+  const props: DataTableProps<T> = grouped ? { ...input, rows: grouped.rows } : input
+  const groupStarts = useMemo(() => {
+    const m = new Map<number, { key: string; rows: T[] }>()
+    let at = 0
+    for (const g of grouped?.groups ?? []) { m.set(at, g); at += g.rows.length }
+    return m
+  }, [grouped])
   const { label, rows, rowKey, total, state, loading, fetching, error, onRetry, empty, selectedKey, renderExpanded, isExpanded, pageKeys, itemLabel, hidePager, dense, className, footer, selection, flush, testId, cards } = props
   const cardAt = cards ? CARD_AT[cards.below ?? 'md'] : null
   const box = useRef<HTMLDivElement>(null)
@@ -245,8 +260,16 @@ export function DataTable<T>(props: DataTableProps<T>) {
               ) : rows.map((r, i) => {
                 const k = rowKey(r)
                 const open = !!renderExpanded && !!isExpanded?.(r)
+                const g = groupStarts.get(i)
                 return (
                   <Fragment key={k}>
+                    {g && props.group && (
+                      <tr data-testid="table-group" data-group={g.key}>
+                        <th scope="colgroup" colSpan={columns.length} className="border-b bg-muted/30 px-3 py-1.5 text-left text-xs font-medium text-muted-foreground">
+                          <span className="flex items-center gap-2">{props.group.label(g.key, g.rows)}<span className="tabular-nums opacity-70">{g.rows.length}</span></span>
+                        </th>
+                      </tr>
+                    )}
                     <Row row={r} index={i} props={props} columns={columns} colCls={colCls} padY={padY} primaryIdx={primaryIdx} tabStop={i === active} selected={selectedKey === k || !!selection?.selected.has(k)} expanded={open}
                       onFocus={() => { setActive(i); props.onRowFocus?.(r) }} />
                     {open && <tr className="bg-muted/20"><td colSpan={columns.length} className="border-b px-3 pb-3">{renderExpanded!(r)}</td></tr>}

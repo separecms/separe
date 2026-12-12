@@ -46,6 +46,7 @@ import { principalRecheck, sseStream } from '../sse.ts'
 import type { Principal } from '../../auth/permissions.ts'
 import type { Env, Http, Helpers } from './shared.ts'
 import { dryRunOf, noStore, objectBody } from './shared.ts'
+import { readPeriod } from '../../lib/period.ts' // TES-798
 
 export function registerAiAgents(http: Http, app: App, h: Helpers) {
   const body = (c: Context<Env>) => objectBody(h, c)
@@ -255,6 +256,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     // TES-779: the list header's search and sort (the runs list of the Studio, list_ai_runs).
     if (q.sort && !(RUN_SORTS as readonly string[]).includes(q.sort)) throw new SepareError(400, 'bad_request', `sort must be one of ${RUN_SORTS.join(', ')}`, { hint: 'Sort by time (newest first) or cost; order=asc reverses it.' })
     if (q.order && q.order !== 'asc' && q.order !== 'desc') throw new SepareError(400, 'bad_request', 'order must be asc or desc')
+    const period = readPeriod(q) // TES-798: started from / to (ISO)
     const agents = listAgents(app, a.projectId)
     const agentId = q.agent ? agents.find((x) => x.id === q.agent || x.slug === q.agent)?.id ?? '-' : undefined
     // While the agents module is off, background runs are hidden with the rest of the module.
@@ -264,7 +266,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
       parentRunId: q.parent || undefined, rootRunId: q.tree || undefined, ...(can(a, 'admin') ? {} : { starter: principalKey(a.principal) ?? '-' }),
       // TES-772: the runs handed a document (the editor's run chip: document=<id>&active=1)
       document: q.document ? q.document.replace(/^drafts\./, '') : undefined, active: q.active === '1' || q.active === 'true', dataset: q.dataset || undefined,
-      q: q.q || undefined, sort: q.sort as 'time' | 'cost' | undefined, order: q.order as 'asc' | 'desc' | undefined })
+      q: q.q || undefined, sort: q.sort as 'time' | 'cost' | undefined, order: q.order as 'asc' | 'desc' | undefined, ...period })
       .filter((r) => mayRead(a, r.starter))
     nocache(c)
     const names = new Map(agents.map((x) => [x.id, x]))

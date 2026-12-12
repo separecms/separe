@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query'
-import { Bot, Check, CircleAlert, FilePen, Inbox, Loader2, RefreshCw, UserRound, X } from 'lucide-react'
+import { Bot, Check, CircleAlert, FilePen, Inbox, Loader2, SearchX, UserRound, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { agentApi, agentKeys, agentLabel, type ReviewItem } from '@/lib/agent'
@@ -21,6 +21,8 @@ import { sentenceCase } from '@/lib/labels'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { PeekButton, peekAttrs } from '@/components/app/PeekHost' // TES-788: peek at the draft
+import { TaskTabHeader, matchesSearch, useTaskTabView } from '@/components/tasks/TaskTabHeader'
+import { BulkDecideButtons } from '@/components/tasks/BulkDecide'
 
 export function ReviewQueue({ q }: { q: UseQueryResult<ReviewItem[]> }) {
   const p = useProject()
@@ -30,7 +32,6 @@ export function ReviewQueue({ q }: { q: UseQueryResult<ReviewItem[]> }) {
   const items = q.data ?? []
   const canPublish = p.can('content:publish')
   const canWrite = p.can('content:write')
-  const ids = [...selected].filter((id) => items.some((i) => i.id === id))
   const act = async (kind: 'approve' | 'reject', list: string[]) => {
     if (!list.length) return
     if (kind === 'reject' && !(await confirmDialog({ title: `Reject ${list.length} proposal${list.length === 1 ? '' : 's'}?`, description: 'The drafts are discarded. Documents that were never published disappear; history keeps a copy.', confirmLabel: 'Reject', destructive: true }))) return
@@ -49,27 +50,44 @@ export function ReviewQueue({ q }: { q: UseQueryResult<ReviewItem[]> }) {
       qc.invalidateQueries({ queryKey: taskKeys.all(p.pid) })
     } catch (e) { toastError(e) } finally { setBusy(null) }
   }
-  if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
-  if (q.isLoading) return <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}</div>
-  if (!items.length) return (
-    <EmptyState icon={Inbox} title="Nothing to review" variant="card">
-      When an agent creates or edits a draft through MCP or the API, it shows up here for a person to approve or reject.
-    </EmptyState>
+  // TES-796: the list header of the Tasks tabs; the bulk bar's Approve and Reject confirm with a dry run (BulkDecide).
+  const view = useTaskTabView()
+  const shown = items.filter((it) => matchesSearch(view.q, it.title, it.typeTitle, it.type, it.id, agentLabel(it.agent, it.proposedBy)))
+  const picked = shown.filter((it) => selected.has(it.id))
+  const header = (
+    <TaskTabHeader id="tasks-drafts" view={view} noun="proposal" count={q.isLoading ? undefined : shown.length} placeholder="Search title, type, agent…"
+      refresh={{ onRefresh: () => { void q.refetch() }, fetching: q.isFetching }}
+      intro="Drafts AI agents created or edited. Approve publishes the draft; Reject discards it."
+      selection={{ count: picked.length, total: shown.length, onSelectAll: () => setSelected(new Set(shown.map((i) => i.id))), onClear: () => setSelected(new Set()), testId: 'review-selection',
+        actions: canWrite ? <BulkDecideButtons tasks={picked.map((it) => ({ id: `review:${p.ds}:${it.id}`, title: it.title || it.id }))} approveLabel="Approve & publish" onDone={() => setSelected(new Set())} /> : undefined }} />
   )
-  const all = ids.length === items.length
+  if (q.error) return <div className="space-y-3">{header}<ErrorState error={q.error} onRetry={() => q.refetch()} /></div>
+  if (q.isLoading) return <div className="space-y-3">{header}<div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}</div></div>
+  if (!items.length) return (
+    <div className="space-y-3">
+      {header}
+      <EmptyState icon={Inbox} title="Nothing to review" variant="card">
+        When an agent creates or edits a draft through MCP or the API, it shows up here for a person to approve or reject.
+      </EmptyState>
+    </div>
+  )
+  if (!shown.length) return (
+    <div className="space-y-3">
+      {header}
+      <EmptyState icon={SearchX} title="Nothing matches the search" action={<Button size="sm" variant="outline" onClick={() => view.clearAll()}>Clear the search</Button>}>Try other words.</EmptyState>
+    </div>
+  )
+  const all = picked.length === shown.length
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="flex items-center gap-2 px-3 text-sm text-muted-foreground"><Checkbox checked={all ? true : ids.length ? 'indeterminate' : false} onCheckedChange={(v) => setSelected(v === true ? new Set(items.map((i) => i.id)) : new Set())} aria-label="Select all" />{ids.length ? `${ids.length} selected` : `${items.length} proposal${items.length === 1 ? '' : 's'}`}</label>
-        <div className="flex-1" />
-        <Button variant="ghost" size="sm" onClick={() => q.refetch()} disabled={q.isFetching}><RefreshCw className={cn(q.isFetching && 'animate-spin')} />Refresh</Button>
-        {ids.length > 0 && <>
-          <Button variant="outline" size="sm" disabled={!canWrite || !!busy} onClick={() => act('reject', ids)}><X />Reject</Button>
-          <Button size="sm" disabled={!canPublish || !!busy} onClick={() => act('approve', ids)}><Check />Approve & publish</Button>
-        </>}
-      </div>
-      <ul className="divide-y overflow-hidden rounded-xl border">
-        {items.map((it) => (
+      {header}
+      <ul className="divide-y overflow-hidden rounded-xl border" aria-label="Agent drafts">
+        {/* The list's head row: select all (like a table's header checkbox). */}
+        <li className="flex items-center gap-3 bg-muted/60 px-3 py-2 text-xs font-medium text-muted-foreground" data-testid="review-head">
+          <Checkbox checked={all ? true : picked.length ? 'indeterminate' : false} onCheckedChange={(v) => setSelected(v === true ? new Set(shown.map((i) => i.id)) : new Set())} aria-label="Select all proposals" data-testid="select-all" />
+          <span>Proposal</span>
+        </li>
+        {shown.map((it) => (
           <li key={it.id} {...peekAttrs({ id: it.id, type: it.type, title: it.title })} className={cn('flex flex-wrap items-start gap-3 p-3 sm:flex-nowrap sm:items-center', selected.has(it.id) && 'bg-muted/40')}>{/* TES-730: on a phone the checkbox sits on the title's line and the title wraps */}
             <Checkbox className="max-sm:mt-0.5" checked={selected.has(it.id)} onCheckedChange={(v) => setSelected((s) => { const n = new Set(s); if (v === true) n.add(it.id); else n.delete(it.id); return n })} aria-label={`Select ${it.title || it.id}`} />
             <div className="min-w-0 flex-1 space-y-1">

@@ -98,15 +98,102 @@ function assigneeMatcher(ctx: Ctx, v: string | undefined): ((a: string | null) =
 const todayIn = (ctx: Ctx) => localToday(Date.now(), ctx.project.settings.timeZone || 'UTC')
 
 /**
+ * TES-799: the fields of a form people filter by: one-line text fields (a select is a string field with a list of
+ * options) and multi-selects (an array of strings with a list). Their values are short and repeat, so they make
+ * dimensions with counts; long text, emails, files and references do not.
+ */
+export function filterFields(t: TypeDef): { name: string; title: string; options: { value: string; title: string }[] | null }[] {
+  const listOf = (o: unknown): { value: string; title: string }[] | null => {
+    const list = (o as { list?: unknown } | undefined)?.list
+    if (!Array.isArray(list)) return null
+    return list.map((x) => (typeof x === 'string' ? { value: x, title: x } : { value: String((x as { value?: unknown })?.value ?? ''), title: String((x as { title?: unknown })?.title ?? (x as { value?: unknown })?.value ?? '') })).filter((x) => x.value)
+  }
+  return formFields(t).flatMap((f) => {
+    if (f.type === 'string') return [{ name: f.name, title: f.title ?? f.name, options: listOf(f.options) }]
+    const of = (f as { of?: { type?: string }[] }).of
+    if (f.type === 'array' && of?.length === 1 && of[0].type === 'string' && listOf(f.options)) return [{ name: f.name, title: f.title ?? f.name, options: listOf(f.options) }]
+    return []
+  })
+}
+
+/** TES-799: `field.<name>=a,b` query parameters as field filters, checked against the form's filter fields. */
+export function readFieldFilters(t: TypeDef, q: Record<string, unknown>): Record<string, string[]> {
+  const out: Record<string, string[]> = {}
+  const fields = filterFields(t)
+  for (const [k, v] of Object.entries(q)) {
+    if (!k.startsWith('field.')) continue
+    const name = k.slice(6)
+    if (!fields.some((f) => f.name === name)) {
+      throw new SepareError(400, 'bad_request', `${name} is not a field you can filter ${t.title ?? t.name} submissions by`, {
+        details: { field: name, fields: fields.map((f) => f.name) },
+        hint: fields.length ? `Filter by one of details.fields (text and select fields), e.g. field.${fields[0].name}=<value>` : 'This form has no text or select field to filter by',
+      })
+    }
+    const vals = (Array.isArray(v) ? v.map(String) : String(v ?? '').split(',')).map((x) => x.trim()).filter(Boolean)
+    if (vals.length) out[name] = [...new Set(vals)].slice(0, 50)
+  }
+  return out
+}
+
+/** The values a field holds in a submission, as strings (a multi-select holds several). */
+function fieldValues(d: Record<string, unknown>, name: string): string[] {
+  const v = d[name]
+  if (Array.isArray(v)) return v.filter((x) => typeof x === 'string' || typeof x === 'number').map(String)
+  return typeof v === 'string' || typeof v === 'number' ? [String(v)] : []
+}
+const fieldMatch = (d: Record<string, unknown>, fields: Record<string, string[]>, skip?: string) =>
+  Object.entries(fields).every(([name, vals]) => name === skip || fieldValues(d, name).some((x) => vals.includes(x)))
+
+export interface SubmissionFilter {
+  status?: string; limit?: number; offset?: number; search?: string; sort?: 'received' | 'status' | 'followUp'; order?: 'asc' | 'desc'; id?: string; assignee?: string; due?: boolean
+  /** TES-799: received at or after / at or before (ISO; lib/period.ts readPeriod). */
+  from?: string | null; to?: string | null
+  /** TES-799: field name → values (any of them matches; readFieldFilters). */
+  fields?: Record<string, string[]>
+  /** TES-799: count the values of the form's filter fields (`facets`). */
+  facets?: boolean
+}
+
+type SubMeta = { status?: string; receivedAt?: string; assignee?: string | null; followUp?: string | null }
+const sub = (d: Record<string, unknown>) => (d._submission ?? {}) as SubMeta
+const receivedOf = (d: Record<string, unknown>) => String(sub(d).receivedAt ?? d._createdAt)
+
+/**
  * Submissions of a form type, newest first. TES-364: `sort` (received, status) and `order` sort the list; `counts` are
  * the submissions per status (after the search, before the status filter: the Studio's tabs). TES-486: `assignee`
  * ("me", "none", "any" or a user id) and `due` (a follow-up date today or earlier, on an open item); sort `followUp`
- * puts the earliest follow-up first.
+ * puts the earliest follow-up first. TES-799: `from` / `to` (when it was received) and `fields` (the form's own text and
+ * select fields); `facets` counts the values of each filter field under the other filters.
  */
-export function listSubmissions(app: App, ctx: Ctx, type: string, o: { status?: string; limit?: number; offset?: number; search?: string; sort?: 'received' | 'status' | 'followUp'; order?: 'asc' | 'desc'; id?: string; assignee?: string; due?: boolean }) {
+export function listSubmissions(app: App, ctx: Ctx, type: string, o: SubmissionFilter) {
   const all = [...app.store.load(ctx.ds).values()].filter((d) => d._type === type && !d._id.startsWith('drafts.') && (!o.id || d._id === o.id))
-  const sub = (d: Record<string, unknown>) => (d._submission ?? {}) as { status?: string; receivedAt?: string; assignee?: string | null; followUp?: string | null }
-  let list = all
+  let list = narrow(app, ctx, type, all, o)
+  const fields = o.fields ?? {}
+  let facets: Record<string, { value: string; count: number }[]> | undefined
+  if (o.facets) {
+    const t = app.schemas.get(ctx.project.id).get(type)
+    facets = {}
+    for (const f of t ? filterFields(t) : []) {
+      const m = new Map<string, number>()
+      for (const d of list) {
+        if (!fieldMatch(d, fields, f.name)) continue
+        for (const v of new Set(fieldValues(d, f.name))) if (v.length <= 120) m.set(v, (m.get(v) ?? 0) + 1)
+      }
+      facets[f.name] = [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 50).map(([value, count]) => ({ value, count }))
+    }
+  }
+  if (Object.keys(fields).length) list = list.filter((d) => fieldMatch(d, fields))
+  const counts: Record<string, number> = {}
+  for (const d of list) { const s = sub(d).status ?? 'new'; counts[s] = (counts[s] ?? 0) + 1 }
+  if (o.status) list = list.filter((d) => (sub(d).status ?? 'new') === o.status)
+  sortSubmissions(list, o)
+  const limit = Math.min(Math.max(1, o.limit || 50), 100_000), offset = Math.max(0, o.offset || 0)
+  return { total: list.length, submissions: list.slice(offset, offset + limit), counts, ...(facets ? { facets } : {}) }
+}
+
+/** The search, the work queue (assignee, due) and the period: the filters every form has. */
+function narrow<D extends Record<string, unknown>>(app: App, ctx: Ctx, type: string, docs: D[], o: SubmissionFilter): D[] {
+  let list = docs
   if (o.search) {
     const q = o.search.toLowerCase()
     list = list.filter((d) => JSON.stringify(d).toLowerCase().includes(q))
@@ -119,16 +206,38 @@ export function listSubmissions(app: App, ctx: Ctx, type: string, o: { status?: 
     const today = todayIn(ctx)
     list = list.filter((d) => { const s = sub(d); return !!s.followUp && s.followUp <= today && !closed.has(s.status ?? 'new') })
   }
-  const counts: Record<string, number> = {}
-  for (const d of list) { const s = sub(d).status ?? 'new'; counts[s] = (counts[s] ?? 0) + 1 }
-  if (o.status) list = list.filter((d) => (sub(d).status ?? 'new') === o.status)
-  const received = (d: Record<string, unknown>) => String(sub(d).receivedAt ?? d._createdAt)
+  if (o.from || o.to) {
+    list = list.filter((d) => {
+      const ms = Date.parse(receivedOf(d))
+      return Number.isFinite(ms) && (!o.from || ms >= Date.parse(o.from)) && (!o.to || ms <= Date.parse(o.to))
+    })
+  }
+  return list
+}
+
+function sortSubmissions(list: Record<string, unknown>[], o: Pick<SubmissionFilter, 'sort' | 'order'>) {
   const dir = o.order === 'asc' ? -1 : 1
   const follow = (d: Record<string, unknown>) => sub(d).followUp ?? '9999-12-31'
   list.sort((a, b) => (o.sort === 'status' ? String(sub(a).status ?? 'new').localeCompare(String(sub(b).status ?? 'new')) * -dir : 0)
-    || (o.sort === 'followUp' ? follow(a).localeCompare(follow(b)) * -dir : 0) || received(b).localeCompare(received(a)) * dir)
-  const limit = Math.min(Math.max(1, o.limit || 50), 100_000), offset = Math.max(0, o.offset || 0)
-  return { total: list.length, submissions: list.slice(offset, offset + limit), counts }
+    || (o.sort === 'followUp' ? follow(a).localeCompare(follow(b)) * -dir : 0) || receivedOf(b).localeCompare(receivedOf(a)) * dir)
+}
+
+/**
+ * TES-799: one list across every form the caller may read (Submissions › All forms): the search, the work queue
+ * (assignee, due), the period and a status value, newest first, paged. Each submission keeps its `_type`; `forms` counts
+ * the matches per form type (before the status filter).
+ */
+export function searchSubmissions(app: App, ctx: Ctx, o: Omit<SubmissionFilter, 'fields' | 'facets' | 'id'>) {
+  const types = app.schemas.get(ctx.project.id).documentTypes().filter((t) => t.visibility === 'private' && t.form?.enabled && app.content.canReadType(ctx, t.name, 'private'))
+  const names = new Set(types.map((t) => t.name))
+  const docs = [...app.store.load(ctx.ds).values()].filter((d) => names.has(d._type) && !d._id.startsWith('drafts.'))
+  let list = types.flatMap((t) => narrow(app, ctx, t.name, docs.filter((d) => d._type === t.name), o))
+  const forms: Record<string, number> = {}
+  for (const d of list) forms[d._type] = (forms[d._type] ?? 0) + 1
+  if (o.status) list = list.filter((d) => (sub(d).status ?? 'new') === o.status)
+  sortSubmissions(list, o)
+  const limit = Math.min(Math.max(1, o.limit || 50), 1000), offset = Math.max(0, o.offset || 0)
+  return { total: list.length, submissions: list.slice(offset, offset + limit), forms }
 }
 
 export function setSubmissionStatus(app: App, ctx: Ctx, type: string, ids: unknown, status: unknown) {

@@ -31,6 +31,8 @@ import { FolderBreadcrumb, FolderTree, MoveToDialog, SubfolderTiles, isAssetDrag
 import { EMPTY_FILTERS, NO_FILTERS, ROOT_FOLDER, downloadZip, filtersFromParams, filtersToParams, mediaApi, useInvalidateMedia, useMediaList, type LibraryAsset, type MediaFilters } from '@/components/media/api'
 import { ViewToggle, type MediaView } from '@/components/media/MediaToolbar'
 import { MediaListHeader } from '@/components/media/MediaListHeader' // TES-779
+import { useListDisplay, type ListDisplay } from '@/components/app/list-header'
+import { groupRows, type ListDisplaySpec } from '@/lib/list-view'
 import { StorageView } from '@/components/media/StorageView'
 import { AssetDetailDialog } from '@/components/media/AssetDetailDialog'
 import { DeleteAssetsDialog } from '@/components/media/dialogs'
@@ -76,7 +78,11 @@ export function MediaPage() {
   const setOpenId = (id: string | null) => setParams((cur) => { const n = new URLSearchParams(cur); if (id) n.set('asset', id); else n.delete('asset'); return n }, { replace: !!id && !!params.get('asset') })
 
   const list = useMediaList(filters, { enabled: mode !== 'storage' && !other })
-  const assets = useMemo(() => list.data?.pages.flatMap((pg) => pg.assets) ?? [], [list.data])
+  // TES-797: the list layout's Group by and columns (Display). Grouped rows are ordered here, so the page's indices
+  // (selection ranges, the keyboard, drag) are the shown ones.
+  const display = useListDisplay(MEDIA_DISPLAY)
+  const loaded = useMemo(() => list.data?.pages.flatMap((pg) => pg.assets) ?? [], [list.data])
+  const assets = useMemo(() => (view === 'list' && display.group ? groupRows(loaded, MEDIA_GROUP[display.group].key).rows : loaded), [loaded, view, display.group])
   const first = list.data?.pages[0]
   const total = first?.total
   const canWrite = p.can('assets:write')
@@ -268,7 +274,7 @@ export function MediaPage() {
         )}
       </div>
       {/* TES-779: the list header; it stays at the top while the grid scrolls, so the bulk bar that takes its place does too. */}
-      <MediaListHeader className="sticky top-0 z-20 -mx-1 bg-background px-1 py-1.5" value={filters} facets={first?.facets} total={total} onChange={setFilters} view={view} onView={setView}
+      <MediaListHeader className="sticky top-0 z-20 -mx-1 bg-background px-1 py-1.5" value={filters} facets={first?.facets} total={total} onChange={setFilters} view={view} onView={setView} display={view === 'list' ? display : undefined}
         selection={{ count: selectedAssets.length, total: assets.length, onSelectAll: () => setSelected(new Set(assets.map((a) => a._id))), onClear: () => setSelected(new Set()),
           actions: <BulkActions selected={selectedAssets} canWrite={canWrite} onDelete={() => setDeleteOpen(true)} onMove={() => setMoveIds(selectedAssets.map((a) => a._id))} /> }} />
       <SubfolderTiles value={folder} onSelect={setFolder} canWrite={canWrite} />
@@ -291,7 +297,7 @@ export function MediaPage() {
                     onClick={(e) => onItemClick(i, e)} checked={selected.has(a._id)} onCheck={(e) => { e.stopPropagation(); toggle(i, e) }} selecting={selecting} selected={a._id === openId}
                     usage={a.usageCount} />
                 ))
-              : <MediaTable assets={assets} selected={selected} focusIdx={focusIdx} onSelect={setSelected} onClick={onItemClick} onKey={onItemKey} onDragStart={dragFrom} />}
+              : <MediaTable assets={assets} display={display} selected={selected} focusIdx={focusIdx} onSelect={setSelected} onClick={onItemClick} onKey={onItemKey} onDragStart={dragFrom} />}
           </div>
         )}
       <div ref={sentinel} aria-hidden />
@@ -345,8 +351,19 @@ function LoadingGrid({ view }: { view: 'grid' | 'list' }) {
   )
 }
 
-function MediaTable({ assets, selected, focusIdx, onSelect, onClick, onKey, onDragStart }: {
-  assets: LibraryAsset[]; selected: Set<string>; focusIdx: number
+/** TES-797: the list layout's Display: Group by (kind, usage, the month it was uploaded) and the columns (the name always shows). */
+const MEDIA_GROUP: Record<string, { label: string; key: (a: LibraryAsset) => string; title: (k: string) => string }> = {
+  kind: { label: 'Kind', key: (a) => a.kind, title: (k) => KIND_LABELS[k as LibraryAsset['kind']] ?? k },
+  usage: { label: 'Usage', key: (a) => (a.usageCount ? 'used' : 'unused'), title: (k) => (k === 'used' ? 'Used in documents' : 'Not used anywhere') },
+  month: { label: 'Month uploaded', key: (a) => a._createdAt.slice(0, 7), title: (k) => new Date(`${k}-01T12:00:00Z`).toLocaleDateString(DATE_LOCALE, { month: 'long', year: 'numeric' }) },
+}
+const MEDIA_DISPLAY = {
+  groups: Object.entries(MEDIA_GROUP).map(([id, g]) => ({ id, label: g.label })),
+  properties: [{ id: 'kind', label: 'Kind' }, { id: 'size', label: 'Size' }, { id: 'dimensions', label: 'Dimensions' }, { id: 'uploaded', label: 'Uploaded' }, { id: 'used', label: 'Used by' }],
+} satisfies ListDisplaySpec
+
+function MediaTable({ assets, display, selected, focusIdx, onSelect, onClick, onKey, onDragStart }: {
+  assets: LibraryAsset[]; display: ListDisplay; selected: Set<string>; focusIdx: number
   onSelect: (next: Set<string>) => void; onClick: (i: number, e: MouseEvent) => void; onKey: (i: number, e: KeyboardEvent<HTMLElement>) => void
   /** TES-546: drag rows onto a folder. */
   onDragStart: (i: number) => ((e: DragEvent) => void) | undefined
@@ -355,9 +372,10 @@ function MediaTable({ assets, selected, focusIdx, onSelect, onClick, onKey, onDr
   // tab stop of the page's own keyboard model (the same as the grid's: arrows, Shift+arrows, Space, Enter, ⌘A, Delete).
   return (
     <DataTable label="Media files" testId="media-list" rows={assets} rowKey={(a) => a._id} maxHeight={null} hidePager
+      group={display.group ? { id: display.group, key: MEDIA_GROUP[display.group].key, label: MEDIA_GROUP[display.group].title } : undefined}
       selection={{ selected, onChange: onSelect, label: (a) => `Select ${assetName(a)}`, allLabel: 'Select all loaded files' }}
       rowProps={(_, i) => ({ className: 'cursor-pointer', onClick: (e) => onClick(i, e), onMouseDown: (e) => { if (e.shiftKey) e.preventDefault() }, draggable: !!onDragStart(i), onDragStart: onDragStart(i) })}
-      columns={[
+      columns={display.columns([
         { id: 'name', header: 'Name', className: 'max-w-0', cell: (a, i) => (
           <button type="button" data-index={i} tabIndex={i === focusIdx ? 0 : -1} onKeyDown={(e) => onKey(i, e)} onClick={(e) => { e.stopPropagation(); onClick(i, e) }}
             className="flex w-full min-w-0 items-center gap-3 rounded-md text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
@@ -375,7 +393,7 @@ function MediaTable({ assets, selected, focusIdx, onSelect, onClick, onKey, onDr
         { id: 'uploaded', header: 'Uploaded', width: '9rem', showFrom: 'lg', className: 'text-muted-foreground', cell: (a) => <span title={fullDate(a._createdAt)}>{new Date(a._createdAt).toLocaleDateString(DATE_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' })}</span> },
         { id: 'used', header: <><span className="sr-only @lg:not-sr-only">Used by</span><span className="@lg:hidden" aria-hidden>Used</span></>, width: '5rem', align: 'right', className: 'tabular-nums',
           cell: (a) => <span className={cn(!a.usageCount && 'text-muted-foreground')}>{a.usageCount || '—'}</span> },
-      ] satisfies Column<LibraryAsset>[]} />
+      ] satisfies Column<LibraryAsset>[])} />
   )
 }
 

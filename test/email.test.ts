@@ -727,6 +727,34 @@ test('TES-604: masked recipients cannot be probed: log search, sort, events, sup
   await call('DELETE', `${E}/suppressions/${encodeURIComponent('zed.probe@hidden604.test')}`)
 })
 
+test('TES-799: the log filters by template and address; templates lists the names with counts; the address is for admins (HTTP and MCP)', async () => {
+  const a = await svc.send({ projectId: pid, source: 'notification', message: { to: 'tpl799@mail.test', subject: 'Tpl 799 a', text: 'x', tag: 'tpl799-assigned' } })
+  const b = await svc.send({ projectId: pid, source: 'notification', message: { to: 'other799@mail.test', subject: 'Tpl 799 b', text: 'x', tag: 'tpl799-digest' } })
+  const ids = async (qs: string, opts: { token?: string } = {}) => ((await call('GET', `${E}/messages?${qs}`, opts)).json.messages ?? []).map((m: any) => m.id)
+  assert.deepEqual(await ids('template=tpl799-assigned'), [a.id])
+  assert.deepEqual(new Set(await ids('template=tpl799-assigned,tpl799-digest')), new Set([a.id, b.id]))
+  assert.deepEqual(await ids(`to=${encodeURIComponent('other799@')}&q=799`), [b.id])
+  const page = await call('GET', `${E}/messages?pageSize=1`)
+  assert.ok(page.json.templates.some((t: any) => t.template === 'tpl799-digest' && t.count === 1), JSON.stringify(page.json.templates))
+  const bad = await call('GET', `${E}/messages?template=${Array.from({ length: 21 }, (_, i) => `t${i}`).join(',')}`)
+  assert.equal(bad.status, 400)
+  assert.ok(bad.json.error.hint)
+  // Denials: the address filter needs admin; anonymous callers and tokens without email:read get nothing.
+  const reader = await h.token(['email:read'])
+  assert.deepEqual(await ids('template=tpl799-digest', { token: reader }), [b.id], 'the template filter is for every reader')
+  assert.equal((await call('GET', `${E}/messages?to=other799`, { token: reader })).status, 403)
+  assert.equal((await call('GET', `${E}/messages?template=tpl799-digest`, { anonymous: true })).status, 401)
+  const noMail = await h.token(['content:read'])
+  assert.equal((await call('GET', `${E}/messages?template=tpl799-digest`, { token: noMail })).status, 403)
+  // MCP: template and to pass through list_email_messages.
+  const admin = await h.token(['admin'])
+  const l = (await call('POST', '/mcp?toolsets=all', { token: admin, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_email_messages', arguments: { template: ['tpl799-assigned'] } } } })).json
+  assert.equal(l.result.isError, false, l.result.content[0].text)
+  assert.deepEqual(l.result.structuredContent.messages.map((m: any) => m.id), [a.id])
+  const denied = (await call('POST', '/mcp?toolsets=all', { token: reader, body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'list_email_messages', arguments: { recipient: 'other799' } } } })).json
+  assert.equal(denied.result.isError, true)
+})
+
 // ------------------------------------------------------------------------------------------------ automation, CLI, SDK, domain, retention, SSRF
 test('automation email.send: log entries linked to the run, ids in the step output', async () => {
   // As the owner: enabling an automation with external side effects from a token waits for a human approval.

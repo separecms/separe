@@ -14,7 +14,8 @@ import { humanize, namedType } from '@/lib/schema'
 import { trashApi, trashKey, type TrashItem } from '@/lib/trash'
 import { Page, PageHeader, EmptyState } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
-import { ListHeader, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header' // TES-779
+import { ListHeader, useListDisplay, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header' // TES-779
+import type { ListDisplaySpec } from '@/lib/list-view'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -34,6 +35,11 @@ const TRASH_SPEC = { dims: [
   { id: 'when', label: 'Deleted', hint: 'How long ago it was deleted', single: true, values: WHEN.map(({ value, label }) => ({ value, label })) },
 ] } satisfies ListViewSpec
 const SORTS: ListSort[] = [{ id: 'deletedAt', label: 'Deleted', kind: 'time' }, { id: 'title', label: 'Title', kind: 'text', firstOrder: 'asc' }, { id: 'type', label: 'Type', kind: 'text', firstOrder: 'asc' }]
+/** TES-797: Display's Group by and the columns (the title always shows). */
+const TRASH_DISPLAY = {
+  groups: [{ id: 'type', label: 'Type' }, { id: 'by', label: 'Deleted by' }],
+  properties: [{ id: 'type', label: 'Type' }, { id: 'deletedAt', label: 'Deleted' }, { id: 'expires', label: 'Kept until' }],
+} satisfies ListDisplaySpec
 
 export function TrashPage() {
   const p = useProject()
@@ -66,6 +72,7 @@ function DocumentsTrash({ tabs, header }: { tabs: ReactNode; header: (intro: Rea
   const v = useListUrlState(TRASH_SPEC)
   const f = { q: v.q, type: v.dims.type?.in.join(',') ?? '', deletedBy: v.dims.by?.in[0] ?? '', when: v.dims.when?.in[0] ?? 'any' }
   const t = useTableState({ defaultSort: 'deletedAt', resetOn: v.query })
+  const display = useListDisplay(TRASH_DISPLAY)
   const tapi = useMemo(() => trashApi(p.pid, p.ds), [p.pid, p.ds])
   const from = useMemo(() => { const w = WHEN.find((x) => x.value === f.when); return w?.ms ? new Date(Date.now() - w.ms).toISOString() : undefined }, [f.when])
   const list = useQuery({
@@ -158,13 +165,14 @@ function DocumentsTrash({ tabs, header }: { tabs: ReactNode; header: (intro: Rea
       <ListHeader id="trash" view={v} dims={TRASH_SPEC.dims} search={{ placeholder: 'Search by title or id', label: 'Search the Trash' }}
         facets={(dim) => (dim === 'type' ? facets?.types.map((x) => ({ value: x.type, label: typeLabel(x.type), count: x.count }))
           : dim === 'by' ? facets?.deletedBy.map((x) => ({ value: x.id, label: x.label, count: x.count })) : undefined)}
-        sort={{ state: t, options: SORTS, defaultSort: 'deletedAt' }}
+        sort={{ state: t, options: SORTS, defaultSort: 'deletedAt' }} display={display}
         count={list.data ? `${list.data.total.toLocaleString()} ${list.data.total === 1 ? 'item' : 'items'}` : undefined}
         selection={{ count: selectedItems.length, total: pageIds.length, onSelectAll: () => setSelected(new Set(pageIds)), onClear: () => setSelected(new Set()), testId: 'trash-selection', actions: (<>
           {selectedItems.some(canRestore) && <Button size="sm" className="h-7" onClick={restoreSelected} disabled={!!busy}>{busy === 'bulk' ? <Loader2 className="animate-spin" /> : <RotateCcw />}Restore</Button>}
           {isAdmin && <Button size="sm" variant="destructive" className="h-7" onClick={() => purge(selectedItems)} disabled={!!busy}><Trash2 />Delete permanently</Button>}
         </>) }} />
-      <DataTable label="Trash" columns={columns} rows={items} total={list.data?.total} rowKey={(it) => it.id} state={t} loading={list.isLoading} fetching={list.isFetching}
+      <DataTable label="Trash" testId="trash-list" columns={display.columns(columns)} rows={items}
+        group={display.group ? { id: display.group, key: (it) => (display.group === 'type' ? it.type : it.deletedBy.label), label: (k) => (display.group === 'type' ? typeLabel(k) : k) } : undefined} total={list.data?.total} rowKey={(it) => it.id} state={t} loading={list.isLoading} fetching={list.isFetching}
         error={list.error} onRetry={() => list.refetch()} rowHref={itemHref} rowLabel={(it) => `Open ${it.title || 'Untitled'}`} selectedKey={cameFrom} itemLabel="items" pageKeys
         rowProps={(it) => ({ 'data-testid': 'trash-row', 'data-id': it.id })}
         selection={{ selected, onChange: setSelected, label: (it) => `Select ${it.title || it.id}` }}

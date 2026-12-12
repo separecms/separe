@@ -168,9 +168,22 @@ test('media: upload date filter, kind filter and list view', async ({ page, api 
   const table = page.getByTestId('media-list')
   for (const col of ['Name', 'Kind', 'Size', 'Dimensions', 'Uploaded']) await expect(table.getByRole('columnheader', { name: col })).toBeVisible()
   await expect(table.getByRole('row').filter({ hasText: name })).toContainText('Vector')
+  // TES-797: the list layout's Group by and Properties (columns), in the URL.
   await page.getByTestId('list-display').click()
+  await page.getByTestId('list-display-group').click()
+  await page.getByRole('option', { name: 'Kind' }).click()
+  await page.getByTestId('list-prop-dimensions').click()
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/group=kind/)
+  await expect(page).toHaveURL(/props=/)
+  await expect(table.getByTestId('table-group')).toHaveCount(1)
+  await expect(table.getByTestId('table-group')).toContainText('Vector')
+  await expect(table.getByRole('columnheader', { name: 'Dimensions' })).toHaveCount(0)
+  await page.getByTestId('list-display').click()
+  await page.getByTestId('list-display-reset-view').click()
   await page.getByTestId('list-layout-grid').click()
   await page.keyboard.press('Escape')
+  await expect(page).not.toHaveURL(/group=|props=/)
 })
 
 test('media: an animated GIF shows a badge, plays on hover, and has Play/Pause in the preview', async ({ page, api }) => {

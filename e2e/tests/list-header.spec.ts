@@ -59,6 +59,30 @@ test('list header: search, filter chip, sort, the URL, Copy link and J / K / X s
     expect(link.searchParams.get('when')).toBe('24h')
     expect(link.searchParams.get('sort')).toBe('title')
 
+    // TES-797: Display's Group by and Properties, in the URL; Reset goes back to the list's default.
+    const table = page.getByTestId('trash-list')
+    await expect(table.getByRole('columnheader', { name: 'Kept until' })).toBeVisible()
+    await page.getByTestId('list-display').click()
+    await page.getByTestId('list-display-group').click()
+    await page.getByRole('option', { name: 'Type' }).click()
+    await expect(page).toHaveURL(/group=type/)
+    await page.getByTestId('list-prop-expires').click()
+    await expect(page).toHaveURL(/props=/)
+    await page.keyboard.press('Escape')
+    await expect(table.getByTestId('table-group')).toHaveCount(1)
+    await expect(table.getByTestId('table-group')).toContainText('Author')
+    await expect(table.getByRole('columnheader', { name: 'Kept until' })).toHaveCount(0)
+    await page.reload()
+    await expect(table.getByTestId('table-group')).toHaveCount(1)
+    await expect(table.getByRole('columnheader', { name: 'Kept until' })).toHaveCount(0)
+    await page.getByTestId('list-display').click()
+    await page.getByTestId('list-display-reset-view').click()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0) // single-key shortcuts wait while a popover is open
+    await expect(page).not.toHaveURL(/group=|props=/)
+    await expect(table.getByTestId('table-group')).toHaveCount(0)
+    await expect(table.getByRole('columnheader', { name: 'Kept until' })).toBeVisible()
+
     // J / K move between rows, X selects; the bulk bar takes the header's place.
     await page.getByRole('heading', { level: 1, name: 'Trash' }).click()
     await page.keyboard.press('j')

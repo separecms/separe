@@ -27,6 +27,8 @@ test('public form submission appears in Submissions; change its status there', a
   await page.getByRole('textbox', { name: 'Search submissions' }).fill(name)
   const row = page.getByRole('link', { name: new RegExp(`^${name}`) })
   await expect(row).toContainText('New')
+  // Classic marks a new row with a dot (Calm does not: calm-studio.spec.ts).
+  await expect(page.getByTestId('submission-row').filter({ hasText: name }).getByTestId('submission-unread-dot')).toBeVisible()
   await row.click()
   await expect(page).toHaveURL(new RegExp(`/submissions/contact/${id}`))
   await expect(page.getByText(`Hello from ${name}`).first()).toBeVisible()
@@ -109,6 +111,57 @@ test('submissions: assign a submission to me, set a follow-up and add a note; it
   await page.getByRole('option', { name: 'Follow-up due' }).click()
   await expect(page).toHaveURL(/due=1/)
   await expect(row).toBeVisible()
+})
+
+// TES-799, TES-797: a form's own fields as filters with counts, the period, Group by; All forms searches every form.
+test('submissions: filter by a form field and the period; All forms finds a submission of any form', async ({ page, playwright }) => {
+  const name = uid('Across ')
+  const anon = await playwright.request.newContext()
+  const id = await submit(anon, name)
+  await anon.dispose()
+
+  // The newsletter's Topics (a multi-select) is a filter, with the count of each value.
+  await page.goto(studio('/submissions/newsletter'))
+  await page.getByTestId('add-filter').click()
+  await page.getByRole('option', { name: /^Topics/ }).click()
+  await page.getByRole('option', { name: /^Events/ }).click()
+  await page.getByRole('button', { name: 'Apply' }).click()
+  await expect(page).toHaveURL(/field\.topics=Events/)
+  await expect(page.getByTestId('filter-chip-field.topics')).toContainText('Events')
+  await expect(page.getByTestId('submission-row').first()).toBeVisible()
+  // The period: a preset, then Any time again; both in the URL.
+  await page.getByTestId('period-picker').click()
+  await page.getByRole('option', { name: 'Last 30 days' }).click()
+  await expect(page).toHaveURL(/range=30d/)
+  await page.getByTestId('period-picker').click()
+  await page.getByTestId('period-any-time').click()
+  await expect(page).not.toHaveURL(/range=/)
+  // Group by status: a heading per status.
+  await page.getByTestId('list-display').click()
+  await page.getByTestId('list-display-group').click()
+  await page.getByRole('option', { name: 'Status' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/group=status/)
+  await expect(page.getByTestId('submissions-group').first()).toBeVisible()
+
+  // All forms: one search across the forms; the row names its form and opens the submission.
+  await page.getByTestId('inbox-all-forms').click()
+  await expect(page).toHaveURL(/\/submissions\/all-forms/)
+  const list = page.getByTestId('submissions-all-forms')
+  await list.getByRole('textbox', { name: 'Search every form' }).fill(name)
+  await expect(page).toHaveURL(/[?&]q=/)
+  const row = list.getByTestId('submission-row').filter({ hasText: name })
+  await expect(list.getByTestId('submission-row')).toHaveCount(1)
+  await expect(row).toHaveCount(1)
+  await expect(row.getByTestId('submission-form')).toHaveText('Contact requests')
+  await page.getByTestId('list-display').click()
+  await page.getByTestId('list-display-group').click()
+  await page.getByRole('option', { name: 'Form' }).click()
+  await page.keyboard.press('Escape')
+  await expect(list.getByTestId('submissions-group')).toContainText('Contact requests')
+  await row.getByRole('link').click()
+  await expect(page).toHaveURL(new RegExp(`/submissions/all-forms/${id}\\?.*form=contact`))
+  await expect(page.getByText(`Hello from ${name}`).first()).toBeVisible()
 })
 
 // TES-742: the demo's "Route quote requests" automation adds a note; the note names the automation, not "Former member".

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # MCP: automations, analytics and email
@@ -178,12 +178,14 @@ The tools run the [email routes](../http-api/email.md#email) in-process as the a
 | Group | Tool | Permission | Annotations | Arguments |
 |---|---|---|---|---|
 | `email.manage` | `send_test_email` (confirm) | `email:manage` | destructive, open world | `recipient`, `settings?` |
-| `email.read` | `list_email_messages` | `email:read` | read-only | `scope?`, `organizationId?`, `status?`, `source?`, `q?`, `runId?`, `documentId?`, [paging](../mcp-tools.md#paging) |
+| `email.read` | `list_email_messages` | `email:read` | read-only | `scope?`, `organizationId?`, `status?`, `source?`, `q?`, `template?`, `recipient?`, `runId?`, `documentId?`, [paging](../mcp-tools.md#paging) |
 | `email.read` | `get_email_message` | `email:read` | read-only | `scope?`, `organizationId?`, `id` |
 | `email.manage` | `set_email_suppression` (confirm to remove) | `admin` | destructive | `address`, `suppressed`, `detail?` |
 
 - **`send_test_email`**: sends the test message now and returns `{ ok, message, transcript, error, steps }`. Report the failing step's `message` and `hint` ([steps](../http-api/email.md#steps-of-a-check)), not the transcript. `settings` tests unsaved changes. It really sends, so ask the user for the address. Without `admin`, it goes only to your own address or a project member's.
 - **`list_email_messages`**: the log, newest first, 20 per page by default, with status, source, provider, attempts, and errors with hints. `scope` picks the log: `project` (the default), `organization` (the organization's own mail: invitations, test emails, quota and token notices; its administrators, `organizationId` or the credential's organization) or `instance` (the server's account emails and notices; an instance admin's personal agent token).
+  - `template`: one or several templates (the message's tag, such as `submission-assigned`); the answer's `templates` lists the ones in the log with their counts.
+  - `recipient`: an address or a part of one (`@example.com`). Admins only, like searching by recipient: others get `403`.
 - **`get_email_message`**: delivery events, the transcript, and the body when stored and readable. Form mail needs read access to the submission type. Otherwise the result has `bodyHidden`. Unsubscribe links in bodies are `[redacted]`; an organization invitation's body is never shown to an agent.
 - **Sending again** (`email:manage`): `call_api` `POST /v1/projects/<project>/email/messages/<id>/resend` with `confirm: true` sends the stored body again to the original recipients. Needs body access too.
 - **Suppressions** (`email:read`): `call_api` `GET /v1/projects/<project>/email/suppressions` (query `q`) lists hard bounces, complaints and manual entries. Without `admin`, addresses are masked (`j***@example.com`, `masked: true`) and `q` searches by domain only: a `q` with an `@` answers `403`.

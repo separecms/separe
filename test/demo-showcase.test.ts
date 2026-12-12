@@ -83,6 +83,8 @@ test('content model: every field type, the page builder, taxonomies, page trees,
   for (const t of DEMO_FORMS) assert.deepEqual([schema.get(t)!.visibility, schema.get(t)!.form?.enabled], ['private', true], t)
   assert.deepEqual(app.admin.datasets(pid).map((d) => d.name).sort(), ['production', 'staging'])
   assert.equal(q(`count(*[_type in ${JSON.stringify(DEMO_FORMS)}])`, 'raw'), DEMO_SUBMISSIONS.length, 'form submissions in Submissions')
+  // TES-799: the field filter of the guide's demo walk-through (Newsletter signups › Topics › Events) finds several.
+  assert.ok(q('count(*[_type == "newsletter" && "Events" in topics])', 'raw') >= 2, 'newsletter signups for Events')
   // TES-784: the Next.js example has an app route for every contact page the submissions name (/contact, /survey).
   for (const page of new Set(DEMO_SUBMISSIONS.filter((s) => s.type === 'contact' && !s.page.startsWith('/blog/')).map((s) => s.page)))
     assert.ok(existsSync(join(import.meta.dirname, `../examples/next-site/app/[site]/[lang]${page}/page.tsx`)), `the example serves ${page}`)

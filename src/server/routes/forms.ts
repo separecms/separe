@@ -2,6 +2,7 @@
 //   POST   /p/:pid/v1/forms/:dataset/:type                  public form intake (JSON, urlencoded, multipart)
 //   GET    /p/:pid/v1/forms/:dataset                         form types with counts per status/form   (content:read)
 //   GET    /p/:pid/v1/forms/:dataset/:type/submissions       list submissions                          (content:read)
+//   GET    /p/:pid/v1/forms/:dataset/submissions             TES-799: one list across every readable form (content:read)
 //   GET    /p/:pid/v1/forms/:dataset/:type/export            CSV / JSON export                         (content:read)
 //   PATCH  /p/:pid/v1/forms/:dataset/:type/submissions       { ids, status?, assignee?, followUp? } bulk triage (content:publish)
 //   POST   /p/:pid/v1/forms/:dataset/:type/submissions/:id/notes        { text } internal note (TES-486)   (content:publish)
@@ -33,7 +34,8 @@ import { submitForm, formType, originAllowed, admitFormSubmission } from '../../
 import { verifyPrivateUrl, privateBlobKey, PRIVATE_FILE_RE } from '../../forms/signed.ts'
 import { signedAssetUrl } from '../../media/private.ts' // TES-022, TES-452
 import { eraseSubmissions } from '../../forms/retention.ts'
-import { submissionType, privateTypeNotGranted, formSummaries, listSubmissions, updateSubmissions, addSubmissionNote, deleteSubmissionNote } from '../../forms/submissions.ts'
+import { submissionType, privateTypeNotGranted, formSummaries, listSubmissions, searchSubmissions, readFieldFilters, updateSubmissions, addSubmissionNote, deleteSubmissionNote } from '../../forms/submissions.ts'
+import { readPeriod } from '../../lib/period.ts' // TES-799
 import { submissionsCsv } from '../../forms/export.ts'
 import { submissionsWithClient } from '../../client-details/record.ts' // TES-700
 import type { FormOptions } from '../../forms/types.ts'
@@ -133,6 +135,18 @@ export function registerForms(http: Http, app: App, h: Helpers) {
     return c.json({ forms, unread: forms.reduce((n, f) => n + f.unread, 0) })
   })
 
+  // TES-799: one list across every form the caller may read (Submissions › All forms): q, assignee, due, from, to,
+  // status, page / pageSize / sort (received, status, followUp) / order. Each submission keeps its _type.
+  http.get('/p/:pid/:ver/forms/:dataset/submissions', (c) => {
+    const ctx = ctxOf(c); need(ctx.access, 'content:read', ctx.ds.name)
+    const q = c.req.query()
+    const p = readPaging(q, { sorts: ['received', 'status', 'followUp'] as const, defaultSort: 'received', maxPageSize: 200 })
+    const r = searchSubmissions(app, ctx, { status: q.status || undefined, limit: p.pageSize, offset: p.offset, search: q.q?.slice(0, 200) || undefined, sort: p.sort, order: p.order,
+      assignee: q.assignee || undefined, due: bool(q.due), ...readPeriod(q) })
+    c.header('Cache-Control', 'private, no-store')
+    return c.json({ ...r, submissions: submissionsWithClient(app, ctx.ds.id, r.submissions, { withIp: !c.get('internal') }), ...pageInfo(p, r.total) })
+  })
+
   // WS-C (0.12): a test submission through the real pipeline (validation, consent, notification, webhook).
   http.post('/p/:pid/:ver/forms/:dataset/:type/test', async (c) => {
     const ctx = ctxOf(c)
@@ -212,7 +226,9 @@ export function registerForms(http: Http, app: App, h: Helpers) {
     const p = readPaging(q, { sorts: ['received', 'status', 'followUp'] as const, defaultSort: 'received' })
     // `id` narrows the list to one submission (the Studio's detail pane). TES-486: assignee (me, none, any, a user id) and due.
     const work = { assignee: q.assignee || undefined, due: bool(q.due) }
-    const r = listSubmissions(app, ctx, t.name, { status: q.status, limit: p.pageSize, offset: p.offset, search: q.q, sort: p.sort, order: p.order, id: q.id || undefined, ...work })
+    // TES-799: from / to (received), field.<name>=a,b (the form's text and select fields); facets=1 counts their values.
+    const r = listSubmissions(app, ctx, t.name, { status: q.status, limit: p.pageSize, offset: p.offset, search: q.q, sort: p.sort, order: p.order, id: q.id || undefined, ...work,
+      ...readPeriod(q), fields: readFieldFilters(t, q), facets: bool(q.facets) })
     // TES-700: the client details module's record of each submission as `_client` (the address left out for agents).
     return c.json({ ...r, submissions: submissionsWithClient(app, ctx.ds.id, r.submissions, { withIp: !c.get('internal') }), ...pageInfo(p, r.total) })
   })
@@ -224,7 +240,8 @@ export function registerForms(http: Http, app: App, h: Helpers) {
     // 0.54: `ids` (comma-separated, max 1000) exports only those submissions, e.g. the one open in Submissions.
     const ids = q.ids ? new Set(q.ids.split(',').map((s) => s.trim()).filter(Boolean)) : null
     if (ids && (ids.size === 0 || ids.size > 1000)) throw badRequest('ids must list 1 to 1000 submission ids, separated by commas', { hint: 'Leave ids out to export every submission of the form' })
-    let { submissions } = listSubmissions(app, ctx, t.name, { status: q.status, limit: 100_000, offset: 0, assignee: q.assignee || undefined, due: bool(q.due) })
+    // TES-799: the list's filters (search, period, form fields) export what the list shows.
+    let { submissions } = listSubmissions(app, ctx, t.name, { status: q.status, limit: 100_000, offset: 0, assignee: q.assignee || undefined, due: bool(q.due), search: q.q || undefined, ...readPeriod(q), fields: readFieldFilters(t, q) })
     if (ids) submissions = submissions.filter((d) => ids.has(String(d._id)))
     submissions = submissionsWithClient(app, ctx.ds.id, submissions, { withIp: !c.get('internal') }) // TES-700: `_client` (CSV: the client columns)
     const stamp = new Date().toISOString().slice(0, 10)

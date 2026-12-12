@@ -3,7 +3,9 @@
 // and closed ones. Approve or reject with a comment and the task's form; the waiting run continues.
 import { useEffect, useMemo } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
-import { ListChecks } from 'lucide-react'
+import { ListChecks, SearchX } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { TaskTabHeader, matchesSearch, useTaskTabView } from '@/components/tasks/TaskTabHeader'
 import { useProject } from '@/lib/project'
 import { display } from '@/lib/preview'
 import { useTask, useTasks, type AutomationTask, type TaskFilter, type TaskRecord } from '@/lib/automations'
@@ -32,9 +34,11 @@ export function AutomationTasks({ view: forced }: { view?: 'mine' | 'all' | 'clo
   const mine = useMemo(() => new Set((mineQ.data?.tasks ?? []).map((t) => t.id)), [mineQ.data])
   // A linked task (from a run, a notification or an email) that is not in the current list is shown on its own above it.
   const linked = useTask(p.pid, taskId)
-  const tasks = list.data?.tasks ?? []
+  const search = useTaskTabView() // TES-796: the tab's list header
+  const titles0 = useAutomationTitles()
+  const tasks = (list.data?.tasks ?? []).filter((t) => matchesSearch(search.q, t.title, t.description, titles0.get(t.automationId)))
   const extra = linked.data && !tasks.some((t) => t.id === linked.data!.id) ? linked.data : null
-  const titles = useAutomationTitles()
+  const titles = titles0
   const members = useProjectMembers(p.pid)
   const docs = useDocRefs([...tasks, ...(extra ? [extra] : [])].map((t) => t.documentId ?? ''))
   const decide = useDecide()
@@ -55,20 +59,23 @@ export function AutomationTasks({ view: forced }: { view?: 'mine' | 'all' | 'clo
   return (
     <div className="space-y-4" data-testid="automation-tasks">
       {!forced && (
-        // TES-730: the intro on the left and the filter on the right, like the other Tasks tabs.
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground">Approval steps of automations: a run waits here until someone decides.</p>
-          <ToggleGroup type="single" size="sm" variant="outline" value={view} onValueChange={(v) => v && setView(v as View)} aria-label="Show automation tasks">
-            <ToggleGroupItem value="mine" className="px-3 text-xs">For me</ToggleGroupItem>
-            {reader && <ToggleGroupItem value="all" className="px-3 text-xs">All open</ToggleGroupItem>}
-            <ToggleGroupItem value="closed" className="px-3 text-xs">Closed</ToggleGroupItem>
-          </ToggleGroup>
-        </div>
+        // TES-796: the list header of the Tasks tabs, the Show filter first.
+        <TaskTabHeader id="tasks-automations" view={search} noun="task" count={list.isLoading ? undefined : tasks.length} placeholder="Search task, automation…"
+          refresh={{ onRefresh: () => { void list.refetch() }, fetching: list.isFetching }}
+          intro="Approval steps of automations: a run waits here until someone decides."
+          show={(
+            <ToggleGroup type="single" size="sm" variant="outline" value={view} onValueChange={(v) => v && setView(v as View)} aria-label="Show automation tasks">
+              <ToggleGroupItem value="mine" className="px-3 text-xs">For me</ToggleGroupItem>
+              {reader && <ToggleGroupItem value="all" className="px-3 text-xs">All open</ToggleGroupItem>}
+              <ToggleGroupItem value="closed" className="px-3 text-xs">Closed</ToggleGroupItem>
+            </ToggleGroup>
+          )} />
       )}
         {extra && <TaskSection title="Linked task"><ul className="space-y-2">{card(extra)}</ul></TaskSection>}
         {notAvailable ? <EmptyState icon={ListChecks} title="Tasks are not available" variant="card">This server does not have approval tasks yet (Separe 0.10 or later).</EmptyState>
           : list.error ? <ErrorState error={list.error} onRetry={() => list.refetch()} />
           : list.isLoading ? <div className="space-y-2" aria-busy="true">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>
+          : !tasks.length && search.q ? <EmptyState icon={SearchX} title="Nothing matches the search" action={<Button size="sm" variant="outline" onClick={() => search.clearAll()}>Clear the search</Button>}>Try other words.</EmptyState>
           : !tasks.length ? (
             <EmptyState icon={ListChecks} title={view === 'closed' ? 'No closed tasks yet' : view === 'all' ? 'No open tasks' : 'Nothing waits for you'} variant="card">
               {view === 'closed' ? 'Approved, rejected, expired and cancelled tasks appear here.'

@@ -1,19 +1,19 @@
 // WS-I (TES-113): Submissions for form submissions: form types → (per form key) → list → detail.
 // Three panes on desktop (like the desk), one at a time on mobile. Keyboard: j/k move, x select, 1–9 set status, / search.
 // submissions/<form>/settings is the form's settings page (2026-11-16, it was a sheet).
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk } from '@/lib/queries'
 import { toast } from 'sonner'
-import { ArrowLeft, Bot, Download, ExternalLink, FileIcon, FlaskConical, Inbox as InboxIcon, Loader2, Lock, MoreHorizontal, Paperclip, Plus, Search, Settings2, Trash2 } from 'lucide-react'
+import { ArrowLeft, Bot, Download, ExternalLink, FileIcon, FlaskConical, Inbox as InboxIcon, Layers, Loader2, Lock, MoreHorizontal, Paperclip, Plus, Search, Settings2, Trash2, UserRound } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { api, studioHeaders } from '@/lib/api'
 import { singleKeyBlocked, useMediaQuery, useShortcut } from '@/lib/hooks'
 import { ago, fullDate } from '@/lib/time'
 import { namedType } from '@/lib/schema'
 import { display as displayValue, titleSelectExpr } from '@/lib/preview'
-import { formTypes, formsKey, label, sized, submissionsKey, updateSubmissions, useAssetHref, useFormSummaries, useSubmission, useSubmissions, type FormStatus, type FormSummary, type Submission, type SubmissionPatch } from '@/lib/forms'
+import { formTypes, formsKey, label, sized, submissionsKey, updateSubmissions, useAllSubmissions, useAssetHref, useFormSummaries, useSubmission, useSubmissions, type FormStatus, type FormSummary, type Submission, type SubmissionPatch } from '@/lib/forms'
 import { Pagination, useTableState } from '@/components/app/data-table'
 import type { AssetDoc, FieldDef, TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
@@ -39,10 +39,17 @@ import { Avatar } from '@/fields/UserInput'
 import { AssigneePicker, FollowUpChip, FollowUpInput, SubmissionNotes, useMemberName } from '@/components/forms/WorkQueue' // TES-486
 import { formatBytes } from '@/lib/format'
 import { TimeAgo } from '@/components/app/TimeAgo'
-import { ListHeader, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header' // TES-779
+import { ListHeader, useListDisplay, useListUrlState, type ListDisplay, type ListSort, type ListViewSpec } from '@/components/app/list-header' // TES-779
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { clientRows, type ClientDetails } from '@/components/client-details/ClientSummary' // TES-700
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
+import { PeriodPicker } from '@/components/app/filter-bar'
+import { LIST_RANGES, useListPeriod } from '@/lib/list-period' // TES-799
+import { groupRows, type ListDisplaySpec } from '@/lib/list-view' // TES-797
+import { useCalm } from '@/components/app/theme' // TES-800
+
+/** TES-799: the address of the list across every form (`submissions/all-forms`; a type name never has a hyphen). */
+const ALL_FORMS = 'all-forms'
 
 
 export function SubmissionsPage() {
@@ -54,6 +61,7 @@ export function SubmissionsPage() {
 function SubmissionsBody({ onCreate }: { onCreate: () => void }) {
   const p = useProject()
   const { type, id } = useParams()
+  const [sp] = useSearchParams()
   const wide = useMediaQuery('(min-width: 1024px)')
   const summaries = useFormSummaries(p.papi, p.pid, p.ds, p.can('content:read'))
   const navigate = useNavigate()
@@ -68,10 +76,14 @@ function SubmissionsBody({ onCreate }: { onCreate: () => void }) {
   if (summaries.error) return <>{title}<ErrorState className="m-6" error={summaries.error} onRetry={() => summaries.refetch()} /></>
   if (summaries.isLoading) return <>{title}<div className="space-y-2 p-6" aria-busy="true">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-10 w-72" />)}</div></>
   if (!summaries.data?.length) return <>{title}<NoForms onCreate={onCreate} /></>
-  const summary = summaries.data.find((s) => s.type === type)
-  const typeDef = type ? namedType(p.schema, type) : undefined
-  if (type && id === 'settings') return summary ? <FormSettingsPage key={type} form={summary} /> : <FormSettingsNotFound type={type} />
-  const list = summary && typeDef ? <SubmissionList summary={summary} typeDef={typeDef} selected={id} /> : <EmptyState className="h-full" icon={InboxIcon} title="Pick a form" />
+  // TES-799: All forms opens a submission in place; its form is the `form` parameter.
+  const all = type === ALL_FORMS
+  const formType = all ? sp.get('form') ?? undefined : type
+  const summary = summaries.data.find((s) => s.type === formType)
+  const typeDef = formType ? namedType(p.schema, formType) : undefined
+  if (type && !all && id === 'settings') return summary ? <FormSettingsPage key={type} form={summary} /> : <FormSettingsNotFound type={type} />
+  const list = all ? <AllFormsList forms={summaries.data} selected={id} />
+    : summary && typeDef ? <SubmissionList summary={summary} typeDef={typeDef} selected={id} /> : <EmptyState className="h-full" icon={InboxIcon} title="Pick a form" />
   const detail = summary && typeDef && id ? <SubmissionDetail key={id} typeDef={typeDef} id={id} summary={summary} /> : <EmptyState className="h-full" icon={InboxIcon} title="Select a submission">Use <Kbd>j</Kbd> / <Kbd>k</Kbd> to move through the list.</EmptyState>
   // 0.17: creating a form here is a live schema change: only when the schema is edited live (else defineForm in code).
   const pane = <FormsPane forms={summaries.data} onCreate={p.can('schema:write') && p.schemaOwner === 'live' ? onCreate : undefined} />
@@ -123,12 +135,16 @@ function NoForms({ onCreate }: { onCreate: () => void }) {
 function FormsPane({ forms, onCreate }: { forms: FormSummary[]; onCreate?: () => void }) {
   const p = useProject()
   const { type } = useParams()
+  const [sp] = useSearchParams()
+  const calm = useCalm()
+  const mineView = type === ALL_FORMS && sp.get('assignee') === 'me'
+  const assignedToMe = forms.reduce((n, f) => n + (f.assignedToMe ?? 0), 0)
   // 0.16 WS-J: both numbers are labelled ("3 new", then the total), at 375 px they were two bare numbers.
-  const item = (to: string, active: boolean, title: string, count: number, unread: number, newLabel: string, indent = false) => (
-    <Link to={to} aria-current={active ? 'page' : undefined}
+  const item = (to: string, active: boolean, title: string, count: number, unread: number, newLabel: string, indent = false, Icon = InboxIcon, testId?: string) => (
+    <Link to={to} aria-current={active ? 'page' : undefined} data-testid={testId}
       className={cn('flex h-8 items-center gap-2 rounded-md px-2.5 text-sm transition-colors max-md:h-10', indent && 'pl-8 text-[13px]',
         active ? 'bg-accent font-medium text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')}>
-      {!indent && <InboxIcon className="size-4 shrink-0" />}
+      {!indent && <Icon className="size-4 shrink-0" />}
       <span className="flex-1 truncate">{title}</span>
       {unread > 0 && <span className="max-w-28 shrink-0 truncate rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground tabular-nums" data-testid="submissions-unread">{unread} {newLabel}</span>}
       <span className="min-w-6 shrink-0 text-right text-xs tabular-nums text-muted-foreground" title={`${count} ${count === 1 ? 'submission' : 'submissions'} in total`}>{count}<span className="sr-only"> in total</span></span>
@@ -142,14 +158,21 @@ function FormsPane({ forms, onCreate }: { forms: FormSummary[]; onCreate?: () =>
         {onCreate && <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Create a form" onClick={onCreate}><Plus /></Button></TooltipTrigger><TooltipContent>Create a form</TooltipContent></Tooltip>}
       </div>
       <nav aria-label="Forms" className="flex-1 space-y-3 overflow-y-auto p-2">
+        {/* TES-799: one list across every form; TES-800 (Calm): "Assigned to me" is one view across the forms, in its URL. */}
+        {forms.length > 1 || calm ? (
+          <div className="space-y-0.5 border-b pb-2" data-testid="submissions-views">
+            {forms.length > 1 && item(p.to('submissions', ALL_FORMS), type === ALL_FORMS && !mineView, 'All forms', forms.reduce((n, f) => n + f.total, 0), 0, '', false, Layers, 'inbox-all-forms')}
+            {calm && item(`${p.to('submissions', ALL_FORMS)}?assignee=me`, mineView, 'Assigned to me', assignedToMe, 0, '', false, UserRound, 'inbox-mine')}
+          </div>
+        ) : null}
         {forms.map((f) => {
           const first = f.statuses[0]?.value
           const newLabel = label(f.statuses[0]?.title, p.defaultLocale, first || 'new').toLowerCase()
           return (
             <div key={f.type} className="space-y-0.5">
               {item(p.to('submissions', f.type), type === f.type, f.title, f.total, f.unread, newLabel)}
-              {/* TES-486: the open items assigned to me, one click away. */}
-              {(f.assignedToMe ?? 0) > 0 && (
+              {/* TES-486: the open items assigned to me, one click away (Classic; Calm has one view across the forms, TES-800). */}
+              {!calm && (f.assignedToMe ?? 0) > 0 && (
                 <Link to={`${p.to('submissions', f.type)}?assignee=me`} className="flex h-7 items-center gap-2 rounded-md pr-2.5 pl-8 text-[13px] text-muted-foreground hover:bg-accent/60 hover:text-foreground max-md:h-9" data-testid="inbox-mine">
                   <span className="flex-1 truncate">Assigned to me</span><span className="text-xs tabular-nums">{f.assignedToMe}</span>
                 </Link>
@@ -185,6 +208,33 @@ function heading(t: TypeDef, d: Submission): { title: string; subtitle: string; 
  */
 const QUEUE_VALUES = [{ value: 'me', label: 'Assigned to me' }, { value: 'none', label: 'Unassigned' }, { value: 'any', label: 'Assigned to anyone' }]
 const SORTS: ListSort[] = [{ id: 'received', label: 'Received', kind: 'time' }, { id: 'followUp', label: 'Follow-up date', kind: 'time', firstOrder: 'asc' }, { id: 'status', label: 'Status', kind: 'text', firstOrder: 'asc' }]
+const QUEUE_DIMS = [
+  { id: 'assignee', label: 'Assignee', hint: 'Who works on it', single: true, values: QUEUE_VALUES },
+  { id: 'due', label: 'Follow-up', hint: 'A follow-up date that has come', single: true, values: [{ value: '1', label: 'Follow-up due' }] },
+]
+/** TES-797: what a row shows (Display › Properties) and how the rows group. `form` is the All forms list's. */
+const ROW_PROPS = [
+  { id: 'details', label: 'Details' }, { id: 'excerpt', label: 'Message' }, { id: 'received', label: 'Received' }, { id: 'status', label: 'Status' },
+  { id: 'assignee', label: 'Assignee' }, { id: 'followUp', label: 'Follow-up' }, { id: 'files', label: 'Attachments' },
+]
+const FORM_DISPLAY = { groups: [{ id: 'status', label: 'Status' }, { id: 'assignee', label: 'Assignee' }], properties: ROW_PROPS } satisfies ListDisplaySpec
+const ALL_DISPLAY = { groups: [{ id: 'form', label: 'Form' }, { id: 'status', label: 'Status' }, { id: 'assignee', label: 'Assignee' }], properties: [{ id: 'form', label: 'Form' }, ...ROW_PROPS] } satisfies ListDisplaySpec
+
+/**
+ * TES-799: the form's fields a list filters by (the server's filterFields, src/forms/submissions.ts): its text fields and
+ * its select fields (one value, or several of a list). URL and API parameter: `field.<name>=a,b`.
+ */
+function filterFieldsOf(t: TypeDef): { name: string; title: string; options?: { value: string; label: string }[] }[] {
+  const listOf = (o: unknown) => {
+    const list = (o as { list?: unknown } | undefined)?.list
+    return Array.isArray(list) ? list.map((x) => (typeof x === 'string' ? { value: x, label: x } : { value: String(x?.value ?? ''), label: String(x?.title ?? x?.value ?? '') })).filter((x) => x.value) : undefined
+  }
+  return t.fields.filter((f) => !f.readOnly && !f.hidden).flatMap((f) => {
+    if (f.type === 'string') return [{ name: f.name, title: f.title ?? f.name, options: listOf(f.options) }]
+    if (f.type === 'array' && f.of?.length === 1 && f.of[0].type === 'string' && listOf(f.options)) return [{ name: f.name, title: f.title ?? f.name, options: listOf(f.options) }]
+    return []
+  })
+}
 
 function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; typeDef: TypeDef; selected?: string }) {
   const p = useProject()
@@ -192,11 +242,15 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
   const navigate = useNavigate()
   const [sp, setSp] = useSearchParams()
   const statuses = summary.statuses
+  const fieldDefs = useMemo(() => filterFieldsOf(typeDef), [typeDef])
   const spec = useMemo(() => ({ dims: [
-    { id: 'assignee', label: 'Assignee', hint: 'Who works on it', single: true, values: QUEUE_VALUES },
-    { id: 'due', label: 'Follow-up', hint: 'A follow-up date that has come', single: true, values: [{ value: '1', label: 'Follow-up due' }] },
-  ] }) satisfies ListViewSpec, [])
+    ...QUEUE_DIMS,
+    ...fieldDefs.map((f) => ({ id: `field.${f.name}`, label: f.title, hint: f.options ? 'A choice of the form' : 'What the sender typed', ...(f.options ? { values: f.options } : {}) })),
+  ] }) satisfies ListViewSpec, [fieldDefs])
   const v = useListUrlState(spec)
+  const period = useListPeriod() // TES-799: when it was received (Any time by default)
+  const display = useListDisplay(FORM_DISPLAY) // TES-797
+  const fields = useMemo(() => Object.fromEntries(fieldDefs.flatMap((f) => (v.dims[`field.${f.name}`]?.in.length ? [[f.name, v.dims[`field.${f.name}`]!.in]] : []))), [fieldDefs, v.dims])
   const status = statuses.some((s) => s.value === sp.get('status')) ? sp.get('status')! : 'all'
   const setStatusView = (value: string) => setSp((cur) => { const n = new URLSearchParams(cur); if (value === 'all') n.delete('status'); else n.set('status', value); n.delete('page'); return n }, { replace: true })
   // TES-486: the work queue (URL: ?assignee=me|none|any, ?due=1); a due list reads best by its follow-up date.
@@ -208,10 +262,18 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
   useAssistantLocation({ screen: 'submissions', label: `Submissions › ${typeDef.title ?? typeDef.name}`, selection: sel, params: { type: typeDef.name, search: v.q, submission: selected } })
   const [busy, setBusy] = useState(false)
   // TES-364: the server filters (status, search, queue), sorts and pages; page, page size and sort live in the URL.
-  const t = useTableState({ defaultSort: due ? 'followUp' : 'received', defaultOrder: due ? 'asc' : 'desc', resetOn: [typeDef.name, status, v.query] })
-  const q = useSubmissions(p.papi, p.pid, p.ds, typeDef.name, { status: status === 'all' ? undefined : status, q: v.q || undefined, ...t.query, ...(due ? { due: true } : {}), ...(assignee ? { assignee } : {}) })
+  const t = useTableState({ defaultSort: due ? 'followUp' : 'received', defaultOrder: due ? 'asc' : 'desc', resetOn: [typeDef.name, status, v.query, period.query] })
+  const q = useSubmissions(p.papi, p.pid, p.ds, typeDef.name, { status: status === 'all' ? undefined : status, q: v.q || undefined, ...t.query, ...(due ? { due: true } : {}), ...(assignee ? { assignee } : {}),
+    ...period.query, fields, facets: fieldDefs.length > 0 })
   const statusOf = (d: Submission) => d._submission?.status ?? statuses[0]?.value
-  const rows = q.data?.submissions ?? []
+  // TES-797: grouped rows are reordered, so J / K follow what is shown.
+  const groupKey = (d: Submission) => (display.group === 'assignee' ? d._submission?.assignee ?? '' : statusOf(d) ?? '')
+  const rows = useMemo(() => { const r = q.data?.submissions ?? []; return display.group ? groupRows(r, groupKey).rows : r }, [q.data, display.group]) // eslint-disable-line react-hooks/exhaustive-deps
+  const fieldFacets = (dim: string) => {
+    if (!dim.startsWith('field.')) return undefined
+    const f = fieldDefs.find((x) => `field.${x.name}` === dim)
+    return q.data?.facets?.[dim.slice(6)]?.map((x) => ({ value: x.value, label: f?.options?.find((o) => o.value === x.value)?.label ?? x.value, count: x.count }))
+  }
   const counts = q.data?.counts ?? {}
   const allCount = Object.values(counts).reduce((n, x) => n + x, 0)
   useEffect(() => setSel(new Set()), [status, typeDef.name])
@@ -243,7 +305,9 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
   }
   const exportAs = async (format: 'csv' | 'json') => {
     try {
-      const params = new URLSearchParams({ format, ...(status !== 'all' ? { status } : {}), ...(assignee ? { assignee } : {}), ...(due ? { due: 'true' } : {}) })
+      // TES-799: the export follows the search, the period and the field filters too.
+      const params = new URLSearchParams({ format, ...(status !== 'all' ? { status } : {}), ...(assignee ? { assignee } : {}), ...(due ? { due: 'true' } : {}), ...(v.q ? { q: v.q } : {}), ...period.query,
+        ...Object.fromEntries(Object.entries(fields).map(([k, x]) => [`field.${k}`, x.join(',')])) })
       const res = await fetch(`${p.papi.base}/forms/${p.ds}/${typeDef.name}/export?${params}`, { credentials: 'same-origin', headers: studioHeaders('', 'studio.submissions.export') })
       if (!res.ok) throw new Error(`Export failed (${res.status})`)
       saveBlob(await res.blob(), `${typeDef.name}-${new Date().toISOString().slice(0, 10)}.${format}`)
@@ -275,7 +339,7 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
         <DropdownMenu>
           <Tooltip><TooltipTrigger asChild><DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="Export"><Download /></Button></DropdownMenuTrigger></TooltipTrigger><TooltipContent>Export</TooltipContent></Tooltip>
           <DropdownMenuContent align="end">
-            <DropdownMenuLabel className="text-xs text-muted-foreground">Export {status === 'all' && !assignee && !due ? 'all' : 'filtered'}</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Export {status === 'all' && !v.count && !period.active ? 'all' : 'filtered'}</DropdownMenuLabel>
             <DropdownMenuItem onSelect={() => exportAs('csv')}>CSV (Excel, Sheets)</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => exportAs('json')}>JSON</DropdownMenuItem>
           </DropdownMenuContent>
@@ -293,8 +357,9 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
             </TabsList>
           </Tabs>
         </div>
-        <ListHeader id="submissions" compact view={v} dims={spec.dims} search={{ placeholder: 'Search submissions…', label: 'Search submissions' }}
-          sort={{ state: t, options: SORTS, defaultSort: due ? 'followUp' : 'received', defaultOrder: due ? 'asc' : 'desc' }}
+        <ListHeader id="submissions" compact view={v} dims={spec.dims} facets={fieldFacets} search={{ placeholder: 'Search submissions…', label: 'Search submissions' }}
+          leading={<PeriodPicker value={period.value} ranges={LIST_RANGES} anyTime compact onChange={period.set} />}
+          sort={{ state: t, options: SORTS, defaultSort: due ? 'followUp' : 'received', defaultOrder: due ? 'asc' : 'desc' }} display={display}
           selection={canEdit ? { count: sel.size, total: rows.length, onSelectAll: () => setSel(new Set(rows.map((d) => d._id))), onClear: () => setSel(new Set()), testId: 'submissions-selection', actions: (<>
             <AssigneePicker compact value={undefined} label="Assign the selected submissions" onChange={(a) => assign([...sel], a)} />
             <DropdownMenu>
@@ -307,47 +372,153 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {q.error ? <ErrorState className="m-3" error={q.error} onRetry={() => q.refetch()} />
           : q.isLoading ? <div className="space-y-1 p-2">{Array.from({ length: 8 }, (_, i) => <div key={i} className="flex items-center gap-3 p-2"><Skeleton className="size-4 rounded" /><div className="flex-1 space-y-1.5"><Skeleton className="h-3.5 w-3/5" /><Skeleton className="h-3 w-2/5" /></div></div>)}</div>
-          : rows.length === 0 ? (v.q ? <EmptyState icon={Search} title="No matches" action={<Button size="sm" variant="outline" onClick={v.clearAll}>Clear filters</Button>}>Nothing matches “{v.q}”.</EmptyState>
-            : assignee || due ? <EmptyState icon={InboxIcon} title="Nothing here" action={<Button size="sm" variant="outline" onClick={v.clearAll}>Show every submission</Button>}>{assignee === 'me' ? 'Nothing is assigned to you.' : assignee === 'none' ? 'Every submission has someone on it.' : assignee === 'any' ? 'Nothing is assigned yet.' : 'No follow-up is due.'}</EmptyState>
+          : rows.length === 0 ? (v.q || Object.keys(fields).length || period.active ? <EmptyState icon={Search} title="No matches" action={<Button size="sm" variant="outline" onClick={() => { v.clearAll(); period.clear() }}>Clear filters</Button>}>{v.q ? <>Nothing matches “{v.q}”.</> : 'No submission matches these filters.'}</EmptyState>
+            : assignee || due ?<EmptyState icon={InboxIcon} title="Nothing here" action={<Button size="sm" variant="outline" onClick={v.clearAll}>Show every submission</Button>}>{assignee === 'me' ? 'Nothing is assigned to you.' : assignee === 'none' ? 'Every submission has someone on it.' : assignee === 'any' ? 'Nothing is assigned yet.' : 'No follow-up is due.'}</EmptyState>
             : <EmptyState icon={InboxIcon} title={status === 'all' ? 'No submissions yet' : 'Nothing here'} action={status === 'all' ? undefined : <Button size="sm" variant="outline" onClick={() => setStatusView('all')}>Show every status</Button>}>{status === 'all' ? 'New submissions from your website appear here. Open “Form settings” for the endpoint and snippets.' : 'No submissions with this status.'}</EmptyState>)
           : (
             <ul role="list" className={cn('p-1.5', q.isPlaceholderData && 'opacity-60 transition-opacity')}>
               {canEdit && <li className="flex items-center gap-3 px-2 pb-1"><Checkbox checked={allChecked} onCheckedChange={(v) => setSel(v === true ? new Set(rows.map((d) => d._id)) : new Set())} aria-label="Select all" /><span className="text-xs text-muted-foreground">Select all</span></li>}
-              {rows.map((d) => {
-                const h = heading(typeDef, d)
-                const m = d._submission ?? {}
-                const isNew = statusOf(d) === statuses[0]?.value
-                return (
-                  <li key={d._id} className={cn('group flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors', selected === d._id ? 'bg-accent' : 'hover:bg-accent/60')}>
-                    {canEdit && <Checkbox checked={sel.has(d._id)} onCheckedChange={(v) => setSel((s) => { const n = new Set(s); v === true ? n.add(d._id) : n.delete(d._id); return n })} aria-label={`Select ${h.title}`} />}
-                    <Link to={p.to('submissions', typeDef.name, d._id) + qs({})} aria-current={selected === d._id ? 'page' : undefined} className="flex min-w-0 flex-1 items-center gap-3">
-                      <span className="min-w-0 flex-1">
-                        <span className={cn('flex min-w-0 items-center gap-1.5 text-sm', isNew ? 'font-semibold' : 'font-medium text-foreground/90')}>
-                          {isNew && <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />}
-                          <span className="truncate">{h.title}</span>
-                          {m.test && <span className="shrink-0 rounded border px-1 text-[10px] font-medium text-muted-foreground">Test</span>}
-                        </span>
-                        <span className="block truncate text-xs text-muted-foreground">{[h.subtitle, m.formTitle, m.page].filter(Boolean).join(' · ') || ' '}</span>
-                        {h.excerpt && <span className="mt-0.5 block truncate text-xs text-foreground/70">{h.excerpt}</span>}
-                      </span>
-                      <span className="flex shrink-0 flex-col items-end gap-1">
-                        <TimeAgo date={m.receivedAt ?? d._createdAt} className="text-[11px] text-muted-foreground tabular-nums" />
-                        <span className="flex items-center gap-1">
-                          {(m.files?.length ?? 0) > 0 && <Paperclip className="size-3 text-muted-foreground" aria-label="Has attachments" />}
-                          {m.followUp && <FollowUpChip date={m.followUp} />}
-                          {m.assignee && <span title={`Assigned to ${memberName(m.assignee)}`}><Avatar id={m.assignee} name={memberName(m.assignee) || '?'} className="size-4 text-[8px]" /><span className="sr-only">Assigned to {memberName(m.assignee)}</span></span>}
-                          <StatusPill status={statusOf(d)} statuses={statuses} locale={p.defaultLocale} />
-                        </span>
-                      </span>
-                    </Link>
-                  </li>
-                )
-              })}
+              {rows.map((d, i) => (
+                <Fragment key={d._id}>
+                  {display.group && (i === 0 || groupKey(rows[i - 1]) !== groupKey(d)) && (
+                    <GroupHeading>{display.group === 'assignee' ? (d._submission?.assignee ? memberName(d._submission.assignee) : 'Unassigned') : <StatusPill status={statusOf(d)} statuses={statuses} locale={p.defaultLocale} />}</GroupHeading>
+                  )}
+                  <SubmissionRow d={d} typeDef={typeDef} statuses={statuses} display={display} to={p.to('submissions', typeDef.name, d._id) + qs({})} active={selected === d._id}
+                    check={canEdit ? { checked: sel.has(d._id), onChange: (on) => setSel((s) => { const n = new Set(s); if (on) n.add(d._id); else n.delete(d._id); return n }) } : undefined} />
+                </Fragment>
+              ))}
             </ul>
           )}
       </div>
       {!q.error && (q.data?.total ?? 0) > 0 && (
         <Pagination className="shrink-0 border-t px-3 py-2" page={t.page} pageSize={t.pageSize} total={q.data?.total} pageSizes={[25, 50, 100]} onPage={t.setPage} onPageSize={t.setPageSize} itemLabel="submissions" busy={q.isFetching} />
+      )}
+    </div>
+  )
+}
+
+/** A group's heading row in a submissions list (Display › Group by). */
+function GroupHeading({ children }: { children: ReactNode }) {
+  return <li className="flex items-center gap-2 px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground first:pt-1" data-testid="submissions-group">{children}</li>
+}
+
+/**
+ * One submission in a list (a form's, or All forms): its title (bold while it is new), the details, the message, and
+ * the received time, attachments, follow-up, assignee and status, each shown as Display › Properties says. TES-800: the
+ * Calm look has no unread dot; the bolder title and the form's count say what is new.
+ */
+function SubmissionRow({ d, typeDef, statuses, display, to, active, check, formTitle }: {
+  d: Submission; typeDef: TypeDef; statuses: FormStatus[]; display: ListDisplay; to: string; active: boolean
+  check?: { checked: boolean; onChange: (on: boolean) => void }
+  /** All forms: the submission's form. */
+  formTitle?: string
+}) {
+  const p = useProject()
+  const calm = useCalm()
+  const memberName = useMemberName()
+  const h = heading(typeDef, d)
+  const m = d._submission ?? {}
+  const status = m.status ?? statuses[0]?.value
+  const isNew = status === statuses[0]?.value
+  const show = display.visible
+  return (
+    <li className={cn('group flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors', active ? 'bg-accent' : 'hover:bg-accent/60')} data-testid="submission-row" data-unread={isNew ? 'true' : undefined}>
+      {check && <Checkbox checked={check.checked} onCheckedChange={(v) => check.onChange(v === true)} aria-label={`Select ${h.title}`} />}
+      <Link to={to} aria-current={active ? 'page' : undefined} className="flex min-w-0 flex-1 items-center gap-3">
+        <span className="min-w-0 flex-1">
+          <span className={cn('flex min-w-0 items-center gap-1.5 text-sm', isNew ? 'font-semibold' : 'font-medium text-foreground/90')}>
+            {isNew && !calm && <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden data-testid="submission-unread-dot" />}
+            <span className="truncate">{h.title}</span>
+            {m.test && <span className="shrink-0 rounded border px-1 text-[10px] font-medium text-muted-foreground">Test</span>}
+            {formTitle && show('form') && <span className="shrink-0 rounded border px-1 text-[10px] font-normal text-muted-foreground" data-testid="submission-form">{formTitle}</span>}
+          </span>
+          {show('details') && <span className="block truncate text-xs text-muted-foreground">{[h.subtitle, m.formTitle, m.page].filter(Boolean).join(' · ') || ' '}</span>}
+          {show('excerpt') && h.excerpt && <span className="mt-0.5 block truncate text-xs text-foreground/70">{h.excerpt}</span>}
+        </span>
+        <span className="flex shrink-0 flex-col items-end gap-1">
+          {show('received') && <TimeAgo date={m.receivedAt ?? d._createdAt} className="text-[11px] text-muted-foreground tabular-nums" />}
+          <span className="flex items-center gap-1">
+            {show('files') && (m.files?.length ?? 0) > 0 && <Paperclip className="size-3 text-muted-foreground" aria-label="Has attachments" />}
+            {show('followUp') && m.followUp && <FollowUpChip date={m.followUp} />}
+            {show('assignee') && m.assignee && <span title={`Assigned to ${memberName(m.assignee)}`}><Avatar id={m.assignee} name={memberName(m.assignee) || '?'} className="size-4 text-[8px]" /><span className="sr-only">Assigned to {memberName(m.assignee)}</span></span>}
+            {show('status') && <StatusPill status={status} statuses={statuses} locale={p.defaultLocale} />}
+          </span>
+        </span>
+      </Link>
+    </li>
+  )
+}
+
+/**
+ * TES-799: every form's submissions in one list (`submissions/all-forms`): one search, the period, who it is assigned
+ * to and the follow-up (GET …/forms/:dataset/submissions; the same filters as list_submissions without a type). A row
+ * opens in place (its form is `?form=`). TES-800: in the Calm look, "Assigned to me" is this list with assignee=me.
+ * Status changes and deletions stay in each form's own list, where its statuses are.
+ */
+function AllFormsList({ forms, selected }: { forms: FormSummary[]; selected?: string }) {
+  const p = useProject()
+  const navigate = useNavigate()
+  const [sp] = useSearchParams()
+  const spec = useMemo(() => ({ dims: QUEUE_DIMS }) satisfies ListViewSpec, [])
+  const v = useListUrlState(spec)
+  const period = useListPeriod()
+  const display = useListDisplay(ALL_DISPLAY)
+  const memberName = useMemberName()
+  const assignee = v.dims.assignee?.in[0]
+  const due = !!v.dims.due
+  const t = useTableState({ defaultSort: due ? 'followUp' : 'received', defaultOrder: due ? 'asc' : 'desc', resetOn: [v.query, period.query] })
+  const q = useAllSubmissions(p.papi, p.pid, p.ds, { q: v.q || undefined, ...t.query, ...(due ? { due: true } : {}), ...(assignee ? { assignee } : {}), ...period.query })
+  const byType = useMemo(() => new Map(forms.map((f) => [f.type, f])), [forms])
+  const types = useMemo(() => new Map(forms.map((f) => [f.type, namedType(p.schema, f.type)])), [forms, p.schema])
+  const statusOf = (d: Submission) => d._submission?.status ?? byType.get(d._type)?.statuses[0]?.value ?? ''
+  const groupKey = (d: Submission) => (display.group === 'form' ? d._type : display.group === 'assignee' ? d._submission?.assignee ?? '' : `${d._type}\u0000${statusOf(d)}`)
+  const rows = useMemo(() => { const r = (q.data?.submissions ?? []).filter((d) => types.get(d._type)); return display.group ? groupRows(r, groupKey).rows : r }, [q.data, display.group, types]) // eslint-disable-line react-hooks/exhaustive-deps
+  const mine = assignee === 'me'
+  useAssistantLocation({ screen: 'submissions', label: mine ? 'Submissions › Assigned to me' : 'Submissions › All forms', params: { search: v.q, submission: selected } })
+  const qs = (extra: Record<string, string | null>) => { const n = new URLSearchParams(sp); for (const [k, x] of Object.entries(extra)) if (x === null) n.delete(k); else n.set(k, x); return n.toString() ? `?${n}` : '' }
+  const href = (d: Submission) => p.to('submissions', ALL_FORMS, d._id) + qs({ form: d._type })
+  const idx = rows.findIndex((d) => d._id === selected)
+  useShortcut('list.next', (e) => { e.preventDefault(); const d = rows[Math.min(idx + 1, rows.length - 1)]; if (d) navigate(href(d)) })
+  useShortcut('list.prev', (e) => { e.preventDefault(); const d = rows[Math.max(idx - 1, 0)]; if (d) navigate(href(d)) })
+  const filtered = !!(v.q || v.count || period.active)
+  const total = q.data?.total
+  return (
+    <div className="flex h-full flex-col" data-testid="submissions-all-forms">
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
+        <Button variant="ghost" size="icon-sm" asChild className="lg:hidden" aria-label="Back to forms"><Link to={p.to('submissions')}><ArrowLeft /></Link></Button>
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{mine ? 'Assigned to me' : 'All forms'}{total !== undefined && <span className="ml-2 font-normal text-muted-foreground tabular-nums">{total}</span>}</h2>
+      </div>
+      <div className="shrink-0 space-y-2 border-b px-2 pt-2 pb-2">
+        <ListHeader id="submissions-all" compact view={v} dims={spec.dims} search={{ placeholder: 'Search…', label: 'Search every form' }}
+          leading={<PeriodPicker value={period.value} ranges={LIST_RANGES} anyTime compact onChange={period.set} />}
+          sort={{ state: t, options: SORTS, defaultSort: due ? 'followUp' : 'received', defaultOrder: due ? 'asc' : 'desc' }} display={display}
+          count={total !== undefined ? `${total.toLocaleString()} ${total === 1 ? 'submission' : 'submissions'}` : undefined} />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {q.error ? <ErrorState className="m-3" error={q.error} onRetry={() => q.refetch()} />
+          : q.isLoading ? <div className="space-y-1 p-2">{Array.from({ length: 8 }, (_, i) => <div key={i} className="flex-1 space-y-1.5 p-2"><Skeleton className="h-3.5 w-3/5" /><Skeleton className="h-3 w-2/5" /></div>)}</div>
+          : rows.length === 0 ? (filtered && !(mine && !v.q && v.count === 1 && !period.active)
+            ? <EmptyState icon={Search} title="No matches" action={<Button size="sm" variant="outline" onClick={() => { v.clearAll(); period.clear() }}>Clear filters</Button>}>No submission of any form matches these filters.</EmptyState>
+            : <EmptyState icon={InboxIcon} title={mine ? 'Nothing is assigned to you' : 'No submissions yet'}>{mine ? 'Submissions someone assigns to you, in any form, appear here.' : 'New submissions from your website’s forms appear here.'}</EmptyState>)
+          : (
+            <ul role="list" className={cn('p-1.5', q.isPlaceholderData && 'opacity-60 transition-opacity')}>
+              {rows.map((d, i) => {
+                const f = byType.get(d._type)!
+                return (
+                  <Fragment key={d._id}>
+                    {display.group && (i === 0 || groupKey(rows[i - 1]) !== groupKey(d)) && (
+                      <GroupHeading>{display.group === 'form' ? f.title : display.group === 'assignee' ? (d._submission?.assignee ? memberName(d._submission.assignee) : 'Unassigned')
+                        : <>{f.title}<StatusPill status={statusOf(d)} statuses={f.statuses} locale={p.defaultLocale} /></>}</GroupHeading>
+                    )}
+                    <SubmissionRow d={d} typeDef={types.get(d._type)!} statuses={f.statuses} display={display} to={href(d)} active={selected === d._id} formTitle={display.group === 'form' ? undefined : f.title} />
+                  </Fragment>
+                )
+              })}
+            </ul>
+          )}
+      </div>
+      {!q.error && (total ?? 0) > 0 && (
+        <Pagination className="shrink-0 border-t px-3 py-2" page={t.page} pageSize={t.pageSize} total={total} pageSizes={[25, 50, 100]} onPage={t.setPage} onPageSize={t.setPageSize} itemLabel="submissions" busy={q.isFetching} />
       )}
     </div>
   )

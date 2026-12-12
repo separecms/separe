@@ -2,7 +2,7 @@
 // desktop and phone widths, without horizontal scroll. The modules are not toggled here: the instance setting is shared
 // by every spec running at the same time.
 import type { Page } from '@playwright/test'
-import { test, expect, studio, PID } from '../support/fixtures.ts'
+import { test, expect, studio, PID, uid, seeded, createDoc, groq } from '../support/fixtures.ts'
 
 async function noHorizontalScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
@@ -61,4 +61,43 @@ test('Tasks: agent drafts, requests and automations in one screen', async ({ pag
   await page.getByRole('radio', { name: 'Closed' }).click()
   await expect(page).toHaveURL(/view=closed/)
   await noHorizontalScroll(page)
+})
+
+// TES-796, TES-797: decide several tasks at once. The confirm step lists what happens to each (the route's dry run);
+// rejecting takes a reason. Display groups All by kind; the per-kind tabs have the list header.
+test('Tasks: select agent drafts, check, then reject them together with a reason', async ({ page, api, playwright }) => {
+  const tag = uid('Bulk ')
+  const agent = await playwright.request.newContext({ baseURL: seeded.url, extraHTTPHeaders: { authorization: `Bearer ${seeded.tokens!.agent}` } })
+  const ids = [await createDoc(agent, 'author', { name: `${tag} One` }), await createDoc(agent, 'author', { name: `${tag} Two` })]
+  await agent.dispose()
+
+  await page.goto(studio(`/tasks?q=${encodeURIComponent(tag)}`))
+  const table = page.getByTestId('tasks-all-list')
+  await expect(page.getByTestId('list-count')).toHaveText('2 tasks')
+  await page.getByTestId('list-display').click()
+  await page.getByTestId('list-display-group').click()
+  await page.getByRole('option', { name: 'Kind' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/group=kind/)
+  await expect(table.getByTestId('table-group')).toHaveCount(1)
+  await table.getByTestId('select-all').click()
+  const bar = page.getByTestId('tasks-selection')
+  await expect(bar).toContainText('2 selected')
+  await bar.getByTestId('tasks-bulk-reject').click()
+  const dialog = page.getByTestId('tasks-bulk-dialog')
+  await expect(dialog.getByTestId('tasks-bulk-item')).toHaveCount(2)
+  await expect(dialog.getByTestId('tasks-bulk-item').first()).toHaveAttribute('data-ok', 'true')
+  await expect(dialog.getByTestId('tasks-bulk-list')).toContainText('The draft is discarded')
+  await dialog.getByTestId('tasks-bulk-reason').fill('Off topic')
+  await dialog.getByTestId('tasks-bulk-confirm').click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('[data-sonner-toast]').filter({ hasText: 'Rejected 2 tasks' })).toBeVisible()
+  await expect(page.getByTestId('list-count')).toHaveText('0 tasks')
+  for (const id of ids) await expect.poll(() => groq(api, '*[_id == $id][0]._id', 'raw', { id: `drafts.${id}` })).toBeNull()
+
+  // A per-kind tab: the list header with its own search in the URL.
+  await page.getByRole('tab', { name: /Agent drafts|Drafts/ }).click()
+  await expect(page.getByTestId('tasks-drafts-header')).toBeVisible()
+  await page.getByTestId('tasks-drafts-header').getByRole('textbox').fill('nothing-matches-this')
+  await expect(page).toHaveURL(/q=nothing-matches-this/)
 })

@@ -241,7 +241,9 @@ These tools are not in the core set. Call them by name, or load their toolset:
   - `q` searches the title, the summary, who asked and the document. `type` (document types), `requestedBy` (the `requestedBy.id` of tasks) and `olderThanDays` narrow the list. They are the parameters of the Studio's **Tasks › All**, so a link from the Studio reads as a call.
   - It holds drafts agents wrote that wait for a person, this credential's tool calls that wait for approval or got a decision (with the result), automation approval steps, and single-document schedules that failed (`mine: true`: the ones you scheduled).
   - Each task has `id`, `kind`, `status`, `title`, `document`, `canDecide` and `details` (a tool call's `tool`, `args`, `status` and `result`). `full: true` adds each held call's approval `preview` and an AI proposal's `view`.
-- **`decide_task`** `{ id, decision, comment?, input? }`: destructive. `decision`: `approve`, `reject` or `cancel`.
+- **`decide_task`** `{ id | ids, decision, comment?, input?, dryRun? }`: destructive. `decision`: `approve`, `reject` or `cancel`.
+  - `ids` (up to 100) decides several tasks with the same decision, each on its own: `{ decision, ok, failed, results: [{ id, ok, task | error }] }`.
+  - `dryRun: true` decides nothing (read-only, so a policy never holds it). It says per task what the decision would do (`outcome`) or the error it would answer. Check with it before a bulk decision.
   - Approve or reject an automation approval step whose step sets `allowAgents`. `input` answers its form.
   - Or cancel one of your own pending tool calls. A policy never holds that cancel.
   - Or reject a failed schedule (`schedule:<id>`): that cancels it (`content:publish`). To run it again, move it with `reschedule_calendar_entry` or make a new one with `schedule_document`.

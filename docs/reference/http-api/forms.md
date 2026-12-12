@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-11
 ---
 
 # HTTP API: forms and submissions
@@ -21,6 +21,7 @@ These routes belong to the `forms` [module](../../self-hosting/modules.md#forms-
 |---|---|---|---|---|
 | POST | `/p/:projectId/v1/forms/:dataset/:type` | A, T | none, or a token with `content:create` for the type (or `content:write` + `content:publish`) | Submit a form: JSON, `application/x-www-form-urlencoded` or `multipart/form-data` (files). |
 | GET | `/p/:projectId/v1/forms/:dataset` | S, T | `content:read` | `{ forms, unread }`. |
+| GET | `/p/:projectId/v1/forms/:dataset/submissions` | S, T | `content:read` | The submissions of every form you may read in one list, newest first, [paged](../http-api.md#paged-lists). |
 | GET | `/p/:projectId/v1/forms/:dataset/:type/submissions` | S, T | `content:read` | The submissions, newest first, [paged](../http-api.md#paged-lists). |
 | GET | `/p/:projectId/v1/forms/:dataset/:type/export` | S, T | `content:read` | Download as CSV, or JSON with `?format=json`. |
 | PATCH | `/p/:projectId/v1/forms/:dataset/:type/submissions` | S, T | `content:publish` | Triage several submissions: status, assignee and follow-up date. |
@@ -47,8 +48,21 @@ These routes belong to the `forms` [module](../../self-hosting/modules.md#forms-
   - its endpoint, settings and embed `snippets` `{ html, fetch, server, next }`.
 
   The top-level `unread` sums them: the Studio's Submissions badge.
-- **GET `/p/:projectId/v1/forms/:dataset/:type/submissions`**: filters are `?status=&form=&q=`, plus the work queue filters below. A token whose type scope does not name the type gets `403 private_type_not_granted`.
-- **GET `/p/:projectId/v1/forms/:dataset/:type/export`**: takes `?status=&form=&assignee=&due=`. `?ids=<id>,<id>` exports only those submissions (1–1000; one id names the file after it).
+- **GET `/p/:projectId/v1/forms/:dataset/submissions`**: the Studio's **All forms** and **Assigned to me** views. It searches every form type whose private type your credential may read; the others are left out without an error.
+  - Filters: `q`, `status`, `from`, `to` and the work queue filters below. `sort`: `received` (the default), `status` or `followUp`; `pageSize` up to 200.
+  - The answer is `{ submissions, total, forms, page, pageSize, pages, sort, order }`. Each submission keeps its `_type`; `forms` counts the matches per form type.
+- **GET `/p/:projectId/v1/forms/:dataset/:type/submissions`**: filters are `?status=&form=&q=`, plus the period, the field filters and the work queue filters below. A token whose type scope does not name the type gets `403 private_type_not_granted`.
+  - `from` and `to`: when it was received, as ISO 8601 dates or times (both ends included; a date alone in `to` includes that whole day, UTC). A value that is not a date, or `from` after `to`, answers `400 bad_request` with a hint.
+  - `field.<name>=<value>,<value>`: the form's own text and select fields (a submission matches when the field holds one of the values exactly; a multi-select matches when one of its values does). A field the form does not have, or one of another kind, answers `400 bad_request`; `details.fields` lists the fields you can filter by.
+  - `facets=1` adds `facets: { <field>: [{ value, count }] }`: the values of each filter field under the other filters, the 50 most common.
+
+  ```bash
+  # Newsletter signups for Events received in November, with the counts of each field's values
+  curl "$SEPARE/p/$PROJECT/v1/forms/production/newsletter/submissions?field.topics=Events&from=2026-11-01&to=2026-11-30&facets=1" \
+    -H "Authorization: Bearer $TOKEN"
+  ```
+
+- **GET `/p/:projectId/v1/forms/:dataset/:type/export`**: takes `?status=&form=&assignee=&due=&q=&from=&to=` and the `field.<name>` filters, so it exports what the list shows. `?ids=<id>,<id>` exports only those submissions (1–1000; one id names the file after it).
 - **PATCH `/p/:projectId/v1/forms/:dataset/:type/submissions`**: the body is `{ ids, status?, assignee?, followUp?, dryRun? }`. Send at least one of `status`, `assignee` and `followUp`. The server keeps them in `_submission` with the status, so GROQ reads them too (`_submission.assignee == $me`).
   - `assignee`: the user id or email address of a project member whose role may read the form (an address matches only people with access to the project; the error echoes what you sent), `"me"` (the person your credential acts for) or `null` to unassign. Anyone else is `422 invalid_assignee`. A new assignee other than you gets an email with a link to Submissions, never the submitted data. `_submission.assignedAt` and `assignedBy` record the change.
   - `followUp`: a date (`YYYY-MM-DD`) or `null` (`422 invalid_follow_up`).

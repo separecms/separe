@@ -359,12 +359,25 @@ The tabs are views of the queue. **All** comes first: every open task in one tab
 
 - **Search** the title, the summary, who asked and the document.
 - **Filter** by kind, by who asked (**Requested by**), by the document's type, and by how long the task has waited (**Waiting**).
-- **Display** has the sort, the density and **Refresh**.
+- **Display** has the sort, **Group by** (kind, who asked or document type), **Properties** (the kind, the document, who asked and the time), the density and **Refresh**.
 - A row opens the tab of its kind, where you decide it with its preview.
 
 The search and the filters are in the address, with the names of the [Tasks route](../reference/http-api/automations-and-webhooks.md#tasks) (`q`, `kind`, `type`, `requestedBy`, `olderThanDays`). An agent asks `list_tasks` for the same view.
 
-The other tabs, one per kind:
+The other tabs, one per kind, have the list header too: a search over the rows of the tab, the count, **Refresh** and **Copy link to this view**.
+
+### Decide several at once
+
+In **All** and **Agent drafts**, tick the tasks you may decide. The checkbox in the header (in **Agent drafts**, next to the count of drafts) selects all of them.
+
+1. Click **Approve** or **Reject** in the bulk bar.
+2. Read the check. Before anything changes, the dialog lists each task with what will happen, such as *The draft is published*, or why it cannot be decided. Those are skipped.
+3. When rejecting, write an optional reason. It is stored with each task.
+4. Confirm. Each task is decided on its own: one that fails does not stop the others, and the summary says how many were decided.
+
+Agents do the same with `decide_task` and `ids`, checking first with `dryRun: true`.
+
+The tabs per kind:
 
 - **Agent drafts** (kind `draft_review`): a draft written by a token or OAuth connection, directly or through `run_agent_action`. Each shows the agent, when it changed, which fields differ from the published version, validation errors, and whether a person has edited it since.
   - **Approve** publishes the draft (`content:publish`). Invalid drafts cannot be approved.
@@ -413,6 +426,12 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/tasks/decide" \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{ "ids": ["review:production:hello-world"], "decision": "approve" }'
+
+# Check what rejecting them would do: nothing changes, each result has its outcome or error.
+curl -X POST "$SEPARE/v1/projects/$PROJECT/tasks/decide" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "ids": ["review:production:a1", "review:production:a2"], "decision": "reject", "dryRun": true }'
 
 # Reject several at once. Each result says whether it worked.
 curl -X POST "$SEPARE/v1/projects/$PROJECT/tasks/decide" \

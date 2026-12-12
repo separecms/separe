@@ -25,7 +25,7 @@ Drafts, publishing and history are on [Drafts and publishing](../drafts-and-publ
 In the Studio:
 
 1. Open **Trash** in the sidebar.
-2. Find the document. Search by title or id, or use **Filter** for the type, who deleted it and when. **Display** sorts by when it was deleted, the title or the type. The list header is the same as on every list ([Lists and views](../studio/lists-and-views.md#the-list-header)), with **Copy link to this view**.
+2. Find the document. Search by title or id, or use **Filter** for the type, who deleted it and when. **Display** sorts by when it was deleted, the title or the type, groups the rows by type or by who deleted them, and picks the columns. The list header is the same as on every list ([Lists and views](../studio/lists-and-views.md#the-list-header)), with **Copy link to this view**.
 3. Select it. It opens on [its own page](#the-item-page) with its last version, read-only.
 4. Choose **Restore**.
 
@@ -205,6 +205,8 @@ The Trash has a tab for each collaboration module that is on: **Comments**, **No
 - **Comments:** your own trashed comments; a project admin sees everyone's. Each row names the document the comment is on.
 - **Notes:** the notes you deleted; a project admin also sees deleted shared notes. Someone else's personal note never shows, not even to an admin.
 - **Discussions:** discussions and replies you moved to the Trash; a project admin sees everyone's. Discussions belong to the project, so the Trash of every dataset shows them.
+
+Each tab has the [list header](../studio/lists-and-views.md#the-list-header): search by text or title, **Display** (the order by when it was deleted, **Group by** kind or who deleted it, and the columns), the count and **Copy link to this view**.
 
 **Restore** puts an item back where it was: a comment into its thread, a note with its links, a discussion with its replies, a reply into its discussion.
 

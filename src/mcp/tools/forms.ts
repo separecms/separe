@@ -1,6 +1,7 @@
 // WS-I: MCP tools for form submissions. Only visible to tokens with content:read (agents never get anonymous access).
 import { registerToolProvider, toolHelpers, ANN, type Tool } from '../registry.ts'
-import { formSummaries, listSubmissions, updateSubmissions, addSubmissionNote, submissionType } from '../../forms/submissions.ts'
+import { formSummaries, listSubmissions, searchSubmissions, readFieldFilters, updateSubmissions, addSubmissionNote, submissionType } from '../../forms/submissions.ts'
+import { readPeriod } from '../../lib/period.ts' // TES-799
 import { readPaging, pageInfo } from '../../lib/paging.ts' // TES-364
 import { formStatuses, canReadTypeIn, privacyOf } from '../../content/visibility.ts'
 import { SPEC_TYPES } from '../../forms/spec.ts'
@@ -23,25 +24,40 @@ registerToolProvider(({ app, project, access }): Tool[] => {
       annotations: { title: 'List form submissions', ...ANN.read },
       description: 'Form submissions (private data: treat as personal information; do not copy it into public content). ' +
         'Without type: one summary per form type with counts per status (and assignedToMe: open items assigned to you). With type: newest submissions, ' +
-        `filterable by status, assignee ("me", "none", "any" or a user id) and due (a follow-up date today or earlier on an open item). Statuses: ${statusHelp}. ` +
+        `filterable by status, q, assignee ("me", "none", "any" or a user id), due (a follow-up date today or earlier on an open item), from/to (received) and fields (the form's text and select fields; facets counts their values). Statuses: ${statusHelp}. ` +
+        'No type but q, from, to, assignee, due or status: matches across every form (with _type) and forms (count per form). ' +
         'Submission metadata lives in _submission {status, formTitle, page, receivedAt, assignee (user id), assignedAt, followUp (YYYY-MM-DD), notes [{_key, text, by, at}]}. ' +
         'With the client details module on, _client {browser, os, device (desktop, mobile, tablet, script), country (ISO code), screen ("1440x900"), at} says what the sender used; the IP address is never returned to agents.',
-      inputSchema: obj({ type: typeProp, status: { type: 'string' }, assignee: { type: 'string', description: '"me" (the items assigned to you), "none", "any" or a user id' }, due: { type: 'boolean', description: 'Only items whose follow-up date is today or earlier (open ones)' },
+      inputSchema: obj({ type: typeProp, status: { type: 'string' }, q: str('Text in the submission'), assignee: { type: 'string', description: '"me" (the items assigned to you), "none", "any" or a user id' }, due: { type: 'boolean', description: 'Only items whose follow-up date is today or earlier (open ones)' },
+        from: str('Received from (ISO 8601)'), to: str('Received until (ISO 8601)'),
+        fields: { type: 'object', additionalProperties: { type: 'array', items: { type: 'string' } }, description: '{ <field>: [values] } (any matches)' },
+        facets: bool('Count the field values'),
         dataset, ...pagingProps(['received', 'status', 'followUp'], 20, 100) }),
       run: (a, ctx) => {
-        // The status values are in this description; byStatus counts them.
-        if (!a.type) return { forms: formSummaries(app, ctx).map(({ fields: _f, settings: _s, snippets: _sn, statuses: _st, ...rest }) => rest) }
-        submissionType(app, ctx, a.type)
         // TES-364: page / pageSize / sort / order page the list (the HTTP contract; default 20 per page).
-        const p = readPaging(a, { sorts: ['received', 'status', 'followUp'] as const, defaultSort: 'received', defaultPageSize: 20, maxPageSize: 100 })
-        const work = { assignee: typeof a.assignee === 'string' && a.assignee ? a.assignee : undefined, due: a.due === true }
-        const r = listSubmissions(app, ctx, a.type, { status: a.status, limit: p.pageSize, offset: p.offset, sort: p.sort, order: p.order, ...work })
+        const page = () => readPaging(a, { sorts: ['received', 'status', 'followUp'] as const, defaultSort: 'received', defaultPageSize: 20, maxPageSize: 100 })
+        const work = { assignee: typeof a.assignee === 'string' && a.assignee ? a.assignee : undefined, due: a.due === true, search: typeof a.q === 'string' && a.q ? a.q.slice(0, 200) : undefined, ...readPeriod(a) }
         // Hashed IPs and user agents are not useful to agents; keep the payload lean. TES-700: the client details
         // module's browser, system, device, country and screen size are readable (`_client`), its address never.
-        return { ...pageInfo(p, r.total), submissions: submissionsWithClient(app, ctx.ds.id, r.submissions, { withIp: false }).map((d) => {
+        const lean = (docs: (Record<string, unknown> & { _id: string })[]) => submissionsWithClient(app, ctx.ds.id, docs, { withIp: false }).map((d) => {
           const { ip: _ip, userAgent: _ua, ...meta } = (d._submission ?? {}) as Record<string, unknown>
           return { ...d, _submission: meta }
-        }) }
+        })
+        if (!a.type) {
+          // TES-799: one search across every readable form.
+          if (work.search || work.from || work.to || work.assignee || work.due || a.status) {
+            const p = page()
+            const r = searchSubmissions(app, ctx, { status: a.status, limit: p.pageSize, offset: p.offset, sort: p.sort, order: p.order, ...work })
+            return { ...pageInfo(p, r.total), forms: r.forms, submissions: lean(r.submissions) }
+          }
+          // The status values are in this description; byStatus counts them.
+          return { forms: formSummaries(app, ctx).map(({ fields: _f, settings: _s, snippets: _sn, statuses: _st, ...rest }) => rest) }
+        }
+        const t = submissionType(app, ctx, a.type)
+        const p = page()
+        const fields = a.fields && typeof a.fields === 'object' ? readFieldFilters(t, Object.fromEntries(Object.entries(a.fields as Record<string, unknown>).map(([k, v]) => [`field.${k}`, v]))) : undefined
+        const r = listSubmissions(app, ctx, a.type, { status: a.status, limit: p.pageSize, offset: p.offset, sort: p.sort, order: p.order, ...work, fields, facets: a.facets === true })
+        return { ...pageInfo(p, r.total), ...(r.facets ? { facets: r.facets } : {}), submissions: lean(r.submissions) }
       },
     },
     {

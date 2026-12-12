@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-11
 ---
 
 # HTTP API reference
@@ -189,7 +189,8 @@ A cursor stays only where a list cannot count:
 | `GET /p/:projectId/v1/comments/:dataset` | `threads` | `time` (see [Comments](http-api/collaboration.md#comments)) | `documentId`, `status`, `awaiting`; at most 200 per page |
 | `GET /v1/projects/:projectId/discussions` | `discussions` | `time` (pinned stay first) | `filter`, `category`, `q`; 50 per page, at most 100 |
 | `GET /p/:projectId/v1/notes/:dataset` | `notes` | `created` (pinned stay first) | `notebook`, `visibility`, `pinned`, `q`, `linkedTo`; at most 200 per page |
-| `GET /p/:projectId/v1/forms/:dataset/:type/submissions` | `submissions` | `received`, `status`, `followUp` | `status`, `q`, `assignee`, `due`; `counts` per status (after the search); `id` returns one submission |
+| `GET /p/:projectId/v1/forms/:dataset/:type/submissions` | `submissions` | `received`, `status`, `followUp` | `status`, `q`, `assignee`, `due`, `from`, `to`, `field.<name>`, `facets`; `counts` per status (after the search); `id` returns one submission |
+| `GET /p/:projectId/v1/forms/:dataset/submissions` | `submissions` | `received`, `status`, `followUp` | every readable form: `status`, `q`, `assignee`, `due`, `from`, `to`; `forms` counts per form; at most 200 per page |
 | `GET /p/:projectId/v1/profiles/:dataset` | `profiles` | `name` | public profiles |
 | `GET /p/:projectId/v1/profiles/:dataset/:user/content` | `documents` | `date` | `type` |
 | `GET /p/:projectId/v1/assets/:dataset` | `assets` | `created` (upload time), `name` (`asc` by default), `size` | the [library filters](http-api/assets.md#media-library) and `facets` |

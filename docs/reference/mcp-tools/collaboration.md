@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # MCP: forms and collaboration
@@ -63,8 +63,11 @@ See [Let an agent set up your form](../../guides/forms.md#let-an-agent-set-up-yo
   - The answer: `type` (`name`, `title`, `enabled`), `settings`, `fields`, `changes`, `impact`, `forceRequired`, `warnings` and `endpoint` (the URL; `get_form` has the snippets).
 - **`get_form`** `{ type, dataset? }`: the form as a field list (the shape `create_form` takes), its `settings`, the schema `owner` (`code`: change the fields in `defineForm`), the endpoint and snippets. No submissions. Only for callers who read its submissions (`form_not_found` otherwise).
 - **`send_test_submission`** `{ type, fields?, dataset? }`: sends sample values (or yours, merged over them) through the real intake: validation, consent, files, notification email and webhook. Stored with `_submission.test: true`. A `422 validation_failed` names each `field`.
-- **`list_submissions`** `{ type?, status?, assignee?, due?, dataset? }` and [paging](../mcp-tools.md#paging): `sort` is `received`, `status` or `followUp`. `pageSize` defaults to 20, max 100.
-  - Without `type`: one summary per form, with counts per status (`byStatus`, `unread` = new) and `assignedToMe`. The status values are in the tool's description.
+- **`list_submissions`** `{ type?, status?, q?, assignee?, due?, from?, to?, fields?, facets?, dataset? }` and [paging](../mcp-tools.md#paging): `sort` is `received`, `status` or `followUp`. `pageSize` defaults to 20, max 100.
+  - Without `type` and without a filter: one summary per form, with counts per status (`byStatus`, `unread` = new) and `assignedToMe`. The status values are in the tool's description.
+  - Without `type` but with `q`, `from`, `to`, `assignee`, `due` or `status`: one search across every form you may read. Each submission has its `_type`, and `forms` counts the matches per form.
+  - `from` and `to` (ISO 8601): when it was received. A bad value answers `400 bad_request` with a hint.
+  - With `type`, `fields` filters by the form's own text and select fields (`{ "topics": ["Events"] }`; one of the values matches), and `facets: true` counts the values of each such field.
   - With `type`: the newest submissions. Hashed IPs and user agents are left out. With the [client details module](../../guides/client-details.md), each has `_client` (browser, system, device, country, screen size), never the IP address.
   - `assignee`: `"me"`, `"none"`, `"any"` or a user id. `due: true`: open submissions whose follow-up date is today or earlier.
   - Private data: the token's `types.read` must name the type.

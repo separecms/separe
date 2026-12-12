@@ -125,6 +125,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'POST /v1/projects/:pid/schema/deploy',
   'POST /v1/projects/:pid/schema/types/:name/members',
   'POST /v1/projects/:pid/snapshots/:id/restore',
+  'POST /v1/projects/:pid/tasks/decide', // TES-796
   'POST /v1/projects/:pid/transfer',
   'POST /v1/projects/:pid/translation/glossary',
   'POST /v1/projects/:pid/translation/jobs',

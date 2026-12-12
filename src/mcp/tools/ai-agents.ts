@@ -91,8 +91,8 @@ registerToolProvider((tc: ToolContext): Tool[] => {
       // 0.121: id reads one run or conversation.
       name: 'list_ai_runs', toolset: 'ai', untrustedOutput: true, title: 'List AI runs', group: 'ai.runs', module: 'ai', perm: 'content:read', ann: 'read',
       description: 'AI runs, newest first: your own, or every run of the project for project admins. Each Studio assistant turn is a run of the assistant; with the agents module, custom agents run in the background (kind background). ' +
-        'Filters: agent (id or slug), status, trigger (studio, mcp, api, automation, schedule), kind (background or assistant), thread (the runs of one conversation), parent (the runs a run delegated to another agent), tree (a top-level run and every run below it), q (words in the run id, its task or its error); sort time (default) or cost, order asc or desc. Each run has its status, waiting (a held call, or child_run: it waits for a run it delegated to), parentRunId, rootRunId, depth, steps, tokens, cost, reserved budget and writes. ' +
-        'kind "conversation": the Studio assistant\'s conversations instead (audit, project admins; paged, newest activity first): user, title, message count, tokens, cost, model, last activity; filters user, model, from, to, q; instance: true for every project (instance admins). ' +
+        'Filters: agent (id or slug), status, trigger (studio, mcp, api, automation, schedule), kind (background or assistant), thread (the runs of one conversation), parent (the runs a run delegated to another agent), tree (a top-level run and every run below it), q (words in the run id, its task or its error), from/to (start); sort time (default) or cost, order asc or desc. Each run has its status, waiting (a held call, or child_run: it waits for a run it delegated to), parentRunId, rootRunId, depth, steps, tokens, cost, reserved budget and writes. ' +
+        'kind "conversation": the Studio assistant\'s conversations instead (audit, project admins; paged, newest activity first): user, title, message count, tokens, cost, model, last activity; filters user, model, from/to (last active), q; instance: true for every project (instance admins). ' +
         'id: one run in full: its steps (model calls with their AI log call id, tool calls with an argument summary, held calls: approvals are Tasks ids aicall:<id>), its result, the documents it wrote, the runs it delegated to (children) and its tree (rootRunId, depth, treeCostUsd); ' +
         'a conversation id (conv_…) returns that conversation read-only (project admins): messages, tool steps, proposals, citations, tokens, cost. Reading another person\'s run or conversation is recorded (ai.run_viewed, ai.conversation_viewed).',
       props: {
@@ -102,7 +102,7 @@ registerToolProvider((tc: ToolContext): Tool[] => {
         parent: str('A run id: the runs it delegated to'), tree: str('A top-level run id: it and every run below it'),
         document: str('A document id: the runs handed it (start_ai_run documents)'), active: bool('Only queued, running or waiting runs'),
         instance: bool('Conversations of every project (instance admins)'), projectId: str('With instance: only this project'), user: str('A user id'),
-        model: str('The last model'), from: str('Last activity from (ISO 8601)'), to: str('Last activity until (ISO 8601)'),
+        model: str('The last model'), from: str('From, ISO 8601'), to: str('Until, ISO 8601'),
         ...pagingProps(CONVERSATION_SORTS, 20, 200),
         q: str('Runs: words in the run id, its task or its error. Conversations: words in the title or a message'),
         sort: str('Runs: time (default, newest first) or cost. Conversations: updated (default), created, messages, tokens or cost', { enum: [...new Set([...RUN_SORTS, ...CONVERSATION_SORTS])] }),
@@ -114,7 +114,7 @@ registerToolProvider((tc: ToolContext): Tool[] => {
           auditor(tc)
           return { method: 'GET', path: a.instance ? `/v1/instance/ai/conversations/${enc(a.id)}` : `/p/${pid}/v1/ai/assistant/conversations/${enc(a.id)}` }
         }
-        if (a.kind !== 'conversation') return { method: 'GET', path: `/v1/projects/${pid}/ai/runs`, query: { agent: a.agent, status: a.status, trigger: a.trigger, kind: a.kind, thread: a.thread, parent: a.parent, tree: a.tree, document: a.document, active: a.active ? '1' : undefined, q: a.q, sort: a.sort, order: a.order } }
+        if (a.kind !== 'conversation') return { method: 'GET', path: `/v1/projects/${pid}/ai/runs`, query: { agent: a.agent, status: a.status, trigger: a.trigger, kind: a.kind, thread: a.thread, parent: a.parent, tree: a.tree, document: a.document, active: a.active ? '1' : undefined, q: a.q, from: a.from, to: a.to, sort: a.sort, order: a.order } }
         auditor(tc)
         const query = { user: a.user, model: a.model, from: a.from, to: a.to, q: a.q, ...pagingQuery(a), pageSize: a.pageSize ?? 20 }
         return a.instance ? { method: 'GET', path: '/v1/instance/ai/conversations', query: { ...query, project: a.projectId } }

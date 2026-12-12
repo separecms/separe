@@ -291,9 +291,9 @@ export function SearchInput({ value, onChange, placeholder, label, className, sh
   useEffect(() => { if ((value ?? '') !== v.trim() && (value ?? '') !== q) setV(value ?? '') }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
   useShortcut('search', (e) => { e.preventDefault(); ref.current?.focus() }, shortcut) // TES-786
   return (
-    <SearchField className={className ?? 'min-w-0 flex-1 basis-full sm:max-w-xs sm:basis-48'} ref={ref} value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} inputClassName="h-8 pr-8" aria-label={label} aria-keyshortcuts="/">
+    <SearchField className={className ?? 'min-w-0 flex-1 basis-full sm:max-w-xs sm:basis-48'} ref={ref} value={v} onChange={(e) => setV(e.target.value)} placeholder={placeholder} inputClassName="h-8 pr-8" aria-label={label} aria-keyshortcuts={shortcut ? "/" : undefined}>
       {v ? <button type="button" aria-label="Clear the search" onClick={() => { setV(''); onChange(null) }} className="absolute top-1/2 right-2 -translate-y-1/2 rounded-sm text-muted-foreground hover:text-foreground"><X className="size-3.5" /></button>
-        : <Kbd className="absolute top-1/2 right-2 hidden -translate-y-1/2 sm:inline-flex">/</Kbd>}
+        : shortcut && <Kbd className="absolute top-1/2 right-2 hidden -translate-y-1/2 sm:inline-flex">/</Kbd>}
     </SearchField>
   )
 }
@@ -312,9 +312,10 @@ export interface PeriodValue { range: string | null; from?: string; to?: string;
 export interface PeriodPreset { id: string; label: string; short: string; kind: 'relative' | 'calendar' }
 export type PeriodPatch = { range?: string | null; from?: string | null; to?: string | null; tz?: string | null }
 
-function rangeLabel(f: PeriodValue, ranges: PeriodPreset[]): string {
+function rangeLabel(f: PeriodValue, ranges: PeriodPreset[], anyTime?: boolean): string {
   if (f.range) return ranges.find((r) => r.id === f.range)?.label ?? f.range
   const a = f.from ? Date.parse(f.from) : NaN, b = f.to ? Date.parse(f.to) : Date.now()
+  if (anyTime && !f.from && !f.to) return 'Any time'
   if (Number.isNaN(a)) return 'Custom period'
   const fmt = (ms: number) => utcToZoned(ms, f.tz).replace('T', ' ')
   return `${fmt(a)} – ${f.to ? fmt(b) : 'now'}`
@@ -323,7 +324,11 @@ const ymdLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).pad
 const fromYmd = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) }
 
 /** The period: presets (last 15 minutes … 12 months, calendar days and months) or a custom from/to, in a time zone. */
-export function PeriodPicker({ value: f, ranges, onChange, note }: { value: PeriodValue; ranges: PeriodPreset[]; onChange: (patch: PeriodPatch) => void; note?: string }) {
+export function PeriodPicker({ value: f, ranges, onChange, note, anyTime, compact }: { value: PeriodValue; ranges: PeriodPreset[]; onChange: (patch: PeriodPatch) => void; note?: string
+  /** TES-798: a list's period can be Any time (no period: its default). */
+  anyTime?: boolean
+  /** A narrow list (Submissions): the clock alone while it is Any time, and no time zone next to a period. */
+  compact?: boolean }) {
   const [open, setOpen] = useState(false)
   const [tz, setTz] = useState(f.tz)
   // The custom period as wall-clock dates and times in the chosen zone.
@@ -345,20 +350,27 @@ export function PeriodPicker({ value: f, ranges, onChange, note }: { value: Peri
     setOpen(false)
   }
   const selected: DateRange | undefined = c.from ? { from: fromYmd(c.from), to: c.to ? fromYmd(c.to) : undefined } : undefined
-  const label = rangeLabel(f, ranges)
+  const label = rangeLabel(f, ranges, anyTime)
+  const any = !!anyTime && !f.range && !f.from && !f.to
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="max-w-full min-w-0 justify-start" aria-label={`Period: ${label}, time zone ${f.tz}`} data-testid="period-picker">
+        <Button variant="outline" size={compact && any ? 'icon-sm' : 'sm'} className={cn('max-w-full min-w-0', !(compact && any) && 'justify-start')} aria-label={`Period: ${label}, time zone ${f.tz}`} title={compact ? `Period: ${label}` : undefined} data-testid="period-picker">
           <Clock className="opacity-60" />
-          <span className="truncate">{label}</span>
-          <span className="shrink-0 text-xs font-normal text-muted-foreground" title={f.tz}>{tzShort(f.tz)}</span>
-          <ChevronDown className="opacity-50" />
+          {!(compact && any) && <span className="truncate">{label}</span>}
+          {!compact && <span className="shrink-0 text-xs font-normal text-muted-foreground" title={f.tz}>{tzShort(f.tz)}</span>}
+          {!(compact && any) && <ChevronDown className="opacity-50" />}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" collisionPadding={16} className="w-auto max-w-[calc(100vw-2rem)] p-0">
         <div className="flex max-h-[min(36rem,80svh)] flex-col overflow-y-auto sm:flex-row">
           <div className="border-b p-2 sm:w-44 sm:border-r sm:border-b-0" role="listbox" aria-label="Preset periods">
+            {anyTime && (
+              <button type="button" role="option" aria-selected={any} onClick={() => { onChange({ range: null, from: null, to: null }); setOpen(false) }} data-testid="period-any-time"
+                className={cn('mb-1 flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', any && 'bg-accent font-medium')}>
+                Any time{any && <Check className="size-3.5" />}
+              </button>
+            )}
             {(['relative', 'calendar'] as const).map((kind) => (
               <div key={kind} className="mb-1 last:mb-0">
                 <p className="px-2 pt-1 pb-1 text-[11px] font-medium text-muted-foreground uppercase">{kind === 'relative' ? 'Last' : 'Calendar'}</p>

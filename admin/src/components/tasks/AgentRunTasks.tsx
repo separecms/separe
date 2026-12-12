@@ -25,6 +25,7 @@ import { qk } from '@/lib/queries'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { ApprovalBadge, ApprovalCard, ApprovalQueue, CallArgs, HIDDEN_ARGS } from '@/components/agent/ApprovalQueue'
+import { matchesSearch, useTaskTabView } from './TaskTabHeader'
 
 interface CallDetails {
   approvalId: string; runId: string; agent: { id: string; slug: string; name: string } | null; tool: string; reason: string; dataset: string
@@ -60,12 +61,15 @@ export function AgentRunTasks() {
       void qc.invalidateQueries({ queryKey: ['docs', p.pid] })
     } catch (e) { toastError(e) } finally { setBusy(null) }
   }
+  const view = useTaskTabView() // TES-796: the tab's list header
+  const shown = (q.data?.tasks ?? []).filter((t) => matchesSearch(view.q, t.title, t.summary, t.requestedBy?.label, (t.details as { tool?: string }).tool))
   return (
     <>
       <ApprovalQueue testId="agent-run-tasks" intro="Calls custom agents may not make on their own, and changes they propose. The run waits until you decide." filter={filter} waiting="open" onFilter={setFilter}
-        error={q.error} onRetry={() => q.refetch()} loading={q.isLoading} count={q.data?.tasks.length ?? 0}
+        error={q.error} onRetry={() => q.refetch()} loading={q.isLoading} count={shown.length}
+        header={{ id: 'tasks-agents', view, noun: 'task', total: q.data?.tasks.length ?? 0, onRefresh: () => { void q.refetch() }, fetching: q.isFetching, placeholder: 'Search agent, tool, change…' }}
         empty={{ icon: Bot, waiting: 'Nothing waits for you', all: 'Nothing yet', testId: 'agent-run-tasks-empty', text: 'When a custom agent wants to publish, delete or change settings, or proposes a change, it waits here until a person decides.' }}>
-        {q.data?.tasks.map((t) => (
+        {shown.map((t) => (
           <li key={t.id}>{t.kind === 'ai_call'
             ? <CallItem t={t} busy={busy} onDecide={(decision) => setPending({ task: t, decision })} />
             : <ProposalItem t={t} busy={busy} onDecide={(decision) => void decide(t, decision)} />}</li>
