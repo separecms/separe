@@ -8,7 +8,7 @@ import { SeeAsMenuItem } from '@/components/app/SeeAs' // TES-493
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Download, FileJson, FileSpreadsheet, Filter, IdCard, Loader2, Mail, MoreHorizontal, RotateCw, ShieldCheck, UserCog, UserMinus, UserPlus, Users, XCircle } from 'lucide-react'
+import { Download, FileJson, FileSpreadsheet, Filter, Hand, IdCard, Loader2, Mail, MoreHorizontal, RotateCw, ShieldCheck, UserCog, UserMinus, UserPlus, Users, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useAuth } from '@/lib/auth'
@@ -32,6 +32,7 @@ import { toastError } from '@/lib/toast'
 import { profilesApi, projectProfilesKey } from '@/lib/profiles'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { UserAvatar } from '@/components/app/UserAvatar'
+import { welcomeApi } from '@/lib/welcome-state' // TES-778
 
 /** The role select of a form (the invite dialog): names only. Changing a member's role uses ChangeRoleDialog. */
 function RoleSelect({ value, onChange, label, className, roles, id }: { value: string; onChange: (v: string) => void; label: string; className?: string; roles: RoleOptions; id?: string }) {
@@ -107,6 +108,10 @@ function MembersTable() {
     if (!(await confirmDialog({ title: `Remove ${m.email}?`, description: 'They lose access to this project. Their user account stays.', confirmLabel: 'Remove member', destructive: true }))) return
     try { await p.papi.send(`/members/${m.id}`, { method: 'DELETE' }); toast.success('Member removed'); reload() } catch (e) { toastError(e) }
   }
+  // TES-778: the member sees the welcome and the tour again at their next visit (DELETE …/members/:uid/onboarding).
+  const resetWelcome = async (m: MemberRow) => {
+    try { await welcomeApi.resetMember(p.pid, m.id); toast.success(`${m.name || m.email} sees the welcome again`, { description: 'At their next visit, on any device.' }) } catch (e) { toastError(e) }
+  }
   const columns: Column<MemberRow>[] = [
     // TES-472: in a narrow table the name and email give way (truncated) and Status and Joined come later. The column
     // takes the width the others leave (width 100%, max-width 0: the table never grows for a long name), so a name is
@@ -137,6 +142,7 @@ function MembersTable() {
           <DropdownMenuItem asChild><Link to={memberTo(m)}><IdCard />{p.moduleOn('profiles') ? 'Open profile' : 'Open member'}</Link></DropdownMenuItem>
           {canChangeRole(p, me, m) && <DropdownMenuItem onSelect={() => setChanging(m)} data-testid="member-change-role"><UserCog />Change role…</DropdownMenuItem>}
           {!me?.seeAs && m.status === 'active' && !(m.role === 'owner' && !m.roleId && p.role !== 'owner') && <SeeAsMenuItem target={{ user: m, projectId: p.pid, role: m.roleName ?? m.role }} />}
+          <DropdownMenuItem onSelect={() => resetWelcome(m)} data-testid="member-reset-welcome"><Hand />Show the welcome again</DropdownMenuItem>
           <DropdownMenuItem variant="destructive" onSelect={() => remove(m)}><UserMinus />Remove from project</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

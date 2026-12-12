@@ -130,6 +130,48 @@ export function accountConnection(origin: string, projectId?: string) {
     json: JSON.stringify({ mcpServers: { separe: { type: 'http', url } } }, null, 2),
   }
 }
+/** TES-778: the clients the "Connect your agent" step offers, in its order. */
+export const AGENT_CLIENTS = [
+  { id: 'claude', label: 'Claude' }, { id: 'cursor', label: 'Cursor' }, { id: 'codex', label: 'Codex' },
+  { id: 'chatgpt', label: 'ChatGPT' }, { id: 'other', label: 'Other' },
+] as const
+export type AgentClientId = (typeof AGENT_CLIENTS)[number]['id']
+/** One part of a client's setup: a snippet to copy, or a link that installs the server in one click. */
+export type AgentClientPart = { kind: 'code'; label: string; code: string; lang?: string } | { kind: 'link'; label: string; href: string }
+/**
+ * TES-778: the exact setup per client, from the same account connection as accountConnection() (OAuth, no secret), and
+ * the formats `separe mcp configure` writes (sdk/cli/mcp-configure.ts). `remote`: the client connects from its own
+ * servers, so the MCP URL must be public HTTPS.
+ */
+export function agentClientSetup(id: AgentClientId, origin: string, projectId?: string): { parts: AgentClientPart[]; note: string; remote: boolean } {
+  const c = accountConnection(origin, projectId)
+  switch (id) {
+    case 'claude': return {
+      parts: [{ kind: 'code', label: 'Claude Code, in a terminal', code: c.claudeCode, lang: 'bash' }, { kind: 'code', label: 'claude.ai and Claude Desktop: MCP server URL', code: c.url }],
+      note: 'In claude.ai or Claude Desktop: Settings › Connectors › Add custom connector, then paste the URL.', remote: true,
+    }
+    case 'cursor': return {
+      parts: [
+        { kind: 'link', label: 'Add to Cursor', href: `cursor://anysphere.cursor-deeplink/mcp/install?name=separe&config=${btoa(JSON.stringify({ type: 'http', url: c.url }))}` },
+        { kind: 'code', label: '.cursor/mcp.json', code: JSON.stringify({ mcpServers: { separe: { type: 'http', url: c.url } } }, null, 2), lang: 'json' },
+      ],
+      note: 'The link opens Cursor and asks to add the server. Or add the JSON to .cursor/mcp.json in your project.', remote: false,
+    }
+    case 'codex': return {
+      // Codex has no project scope (sdk/cli/mcp-configure.ts): the URL's ?project= makes this project the default.
+      parts: [{ kind: 'code', label: 'In a terminal', code: `npx separe mcp configure --url ${origin} --client codex`, lang: 'bash' }, { kind: 'code', label: '~/.codex/config.toml', code: `[mcp_servers.separe]\nurl = "${c.url}"`, lang: 'toml' }],
+      note: 'Then sign in once with: codex mcp login separe', remote: false,
+    }
+    case 'chatgpt': return {
+      parts: [{ kind: 'code', label: 'MCP server URL', code: c.url }],
+      note: 'In ChatGPT, turn on developer mode in the settings of apps and connectors, then create a connector with this URL.', remote: true,
+    }
+    default: return {
+      parts: [{ kind: 'code', label: 'MCP server URL', code: c.url }, { kind: 'code', label: 'JSON config', code: c.json, lang: 'json' }],
+      note: 'Any client that speaks MCP over HTTP with OAuth works. Most take the URL; some read the JSON.', remote: false,
+    }
+  }
+}
 export interface ApprovalRequest {
   id: string; projectId: string | null; credential: { kind: 'token' | 'personal'; id: string; label: string }; userId: string | null; tool: string; args: Record<string, unknown>
   summary: string; status: 'pending' | 'approved' | 'rejected' | 'failed' | 'cancelled' | 'expired'; result: unknown; decidedBy: string | null; decidedAt: string | null; createdAt: string; expiresAt: string

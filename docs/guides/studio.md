@@ -15,6 +15,7 @@ The Studio is a React app (shadcn/ui, Tailwind, TanStack Query, `@portabletext/e
 - [Projects and navigation](#projects-and-navigation)
 - [Organizations](#organizations)
 - [Help](#help)
+- [Your first minutes](#your-first-minutes)
 - [Dashboard](#dashboard)
 - [Media library](#media-library)
 - [Schema](#schema)
@@ -429,6 +430,51 @@ Open **Help** with the question mark on the right of the top bar, from the accou
 - Pages render tables, highlighted code with a copy button, Mermaid diagrams and callouts.
 - Links between pages stay inside the Studio. Links to source files show the repository path.
 - Inside a project, the Help button opens the guide for the current tool. Schema opens Content modeling, Media opens Media library, Submissions opens Forms and private data, and so on.
+- Inside a project, **Welcome and tour** on the Help home opens the welcome again, takes the tour, or starts both over ([Your first minutes](#your-first-minutes)).
+
+## Your first minutes
+
+The first time you open a project, the Studio welcomes you. It shows once per person, on any device. Someone invited to a project sees it after accepting the invitation.
+
+**1. Welcome.** What you do in this project and two or three places to start. The Studio picks it from your permissions; it asks nothing:
+
+- **Editor**, who writes content: Content, Media and the editing guide.
+- **Developer**, who may change the schema: Schema, Query and Settings › API.
+- **Admin**, who administers the project: Members, the Getting started checklist and Settings.
+
+**2. Connect your agent.** Optional for everyone: **Skip this step** costs nothing.
+
+1. Pick your client: **Claude**, **Cursor**, **Codex**, **ChatGPT** or **Other** (any MCP client).
+2. Copy its snippet, or use the one-click link (Cursor).
+3. Run it. The step waits for your agent's first call and shows **Connected** when it arrives.
+
+The agent signs in as you, with your role, and writes drafts; people publish. More options (toolsets, tokens for robots) are behind **every way to connect** and in [Connect an agent](../getting-started/connect-an-agent.md).
+
+**3. The tour.** Five stops on the real screen, one sentence each:
+
+1. The project switcher.
+2. **Content**.
+3. **Ask**, the assistant.
+4. **Tasks**. While nothing waits for you, the tour shows Search, which opens Tasks.
+5. **Help**. In the Calm look, the account menu, where Help is.
+
+Use **Next** and **Back** or the arrow keys. **Esc** or **Skip tour** ends it. A stop whose control is not on screen is left out: the Ask button with the AI module off, or the sidebar on a narrow window.
+
+**Skip** closes the welcome at any step. To see it again:
+
+- **Help › Welcome and tour**: **Show the welcome**, **Take the tour**, or **Start over** (both show again at your next visit, on every device).
+- A project admin: **Settings › Members**, the member's **⋯** menu, **Show the welcome again**.
+
+What you have seen is stored on the server, per person:
+
+```text
+GET    /v1/auth/onboarding
+PATCH  /v1/auth/onboarding
+DELETE /v1/auth/onboarding
+DELETE /v1/projects/:projectId/members/:userId/onboarding
+```
+
+Details: [Accounts › Welcome and tour](../reference/http-api/accounts.md#welcome-and-tour).
 
 ## Dashboard
 

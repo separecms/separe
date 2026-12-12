@@ -252,6 +252,7 @@ const SUMMARIES = {
   'member.removed': (d, l) => `Removed ${d.email ?? l} from the project`,
   'member.exported': (d) => `Exported ${d.selected ? 'the selected' : 'the'} members${typeof d.count === 'number' ? ` (${d.count})` : ''}${d.format ? ` as ${String(d.format).toUpperCase()}` : ''}`,
   'member.role_changed': (d, l) => `Changed the role of ${d.email ?? l}${d.role ?? d.to ? ` to ${d.role ?? d.to}` : ''}`,
+  'member.onboarding_reset': (d, l) => `Showed the welcome to ${d.email ?? l} again`, // TES-778
   'invite.created': (d, l) => `Invited ${d.email ?? l}${str(d.role) ? ` as ${d.role}` : ''}`,
   'invite.resent': (d, l) => `Sent the invitation to ${d.email ?? l} again`,
   'invite.revoked': (d, l) => `Withdrew the invitation of ${d.email ?? l}`,

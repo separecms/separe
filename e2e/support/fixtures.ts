@@ -1,5 +1,5 @@
 // Shared fixtures: the seeded server, a signed-in Studio page and an admin API client.
-import { test as base, expect, request, type APIRequestContext, type Locator, type Page } from '@playwright/test'
+import { test as base, expect, request, type APIRequestContext, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { AUTH_FILE, SERVERS_FILE, TMP, type ServerInfo } from './paths.ts'
@@ -29,7 +29,31 @@ export async function adminApi(baseURL = seeded.url, state: string = AUTH_FILE):
 export const MAP_STUB_STYLE = { version: 8, name: 'e2e', sources: {}, layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#dde6ec' } }] }
 export const MAP_STYLE_HOST = 'https://tiles.openfreemap.org/**'
 
-export const test = base.extend<{ api: APIRequestContext }>({
+/**
+ * TES-778: new people get a welcome dialog and a tour on their first visit to a project. They would cover the screens
+ * every other spec tests, so every browser context of the specs sets the Studio's switch (admin/src/lib/welcome.ts
+ * WELCOME_TEST_SWITCH) before any page runs: the default context and every `browser.newContext()` of a spec.
+ * onboarding.spec.ts turns it off again with `welcomeOn(context)`.
+ */
+export const WELCOME_SWITCH = 'separe.e2e.noWelcome'
+const welcomeOff = (context: BrowserContext) => context.addInitScript((key) => { try { localStorage.setItem(key, '1') } catch { /* about:blank */ } }, WELCOME_SWITCH)
+/** onboarding.spec.ts: this context sees the welcome like a real first visit. */
+export const welcomeOn = (context: BrowserContext) => context.addInitScript((key) => { try { localStorage.removeItem(key) } catch { /* about:blank */ } }, WELCOME_SWITCH)
+const PATCHED = Symbol('welcome-off')
+
+export const test = base.extend<{ api: APIRequestContext }, { browser: Browser }>({
+  browser: [async ({ browser }, use) => {
+    const b = browser as Browser & { [PATCHED]?: true }
+    if (!b[PATCHED]) {
+      const newContext = b.newContext.bind(b)
+      b.newContext = async (...args) => { const c = await newContext(...args); await welcomeOff(c); return c }
+      const newPage = b.newPage.bind(b)
+      b.newPage = async (...args) => { const pg = await newPage(...args); await welcomeOff(pg.context()); return pg }
+      b[PATCHED] = true
+    }
+    await use(b)
+  }, { scope: 'worker' }],
+  context: async ({ context }, use) => { await welcomeOff(context); await use(context) },
   baseURL: seeded.url,
   storageState: AUTH_FILE,
   page: async ({ page }, use) => {
