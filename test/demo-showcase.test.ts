@@ -597,18 +597,16 @@ test('the SEO audit of a fresh demo is strong and honest, in English and German'
   const audit = async (query: string) => {
     const res = await http.request(`http://localhost:4400/plugins/seo/${pid}/audit?${query}`, { headers: { authorization: `Bearer ${seeded.agentToken}` } })
     assert.equal(res.status, 200)
-    return await res.json() as { documents: number; averageScore: number; byRating: { good: number; ok: number; bad: number }; issues: { code: string; documents: string[] }[]; results: { id: string; score: number; rating: string }[] }
+    return await res.json() as { documents: number; averageScore: number; byRating: { good: number; ok: number; bad: number }; issues: { code: string; documents: string[] }[]; results: { id: string; score: number }[] }
   }
   for (const query of ['site=main', 'site=blog', 'site=main&lang=de', 'site=blog&lang=de']) {
     const a = await audit(query)
     assert.ok(a.documents > 0, query)
     assert.ok(a.averageScore >= 85 && a.averageScore < 100, `${query}: average ${a.averageScore}`)
-    // TES-790: the short policies and the event page have URLs, so they are audited too: honestly "ok", not good.
-    const short = ['cookie-policy', 'field-showcase', 'privacy-policy', 'terms-of-use']
-    const rest = a.results.filter((r) => !short.includes(r.id))
-    assert.ok(rest.filter((r) => r.rating === 'good').length >= rest.length * 0.8, `${query}: ${JSON.stringify(a.byRating)}`)
-    assert.ok(a.byRating.good >= a.documents * 0.75, `${query}: ${JSON.stringify(a.byRating)}`)
+    assert.ok(a.byRating.good >= a.documents * 0.8, `${query}: ${JSON.stringify(a.byRating)}`)
     assert.equal(a.byRating.bad, 0, query)
+    // TES-810: the event page is on the main site only (its document's sites): the Journal's audit leaves it out.
+    assert.equal(a.results.some((r) => r.id === 'field-showcase'), query.startsWith('site=main'), query)
   }
   // Not a fake 100: the topics without SEO texts are listed, and the front pages use the site's title template.
   const main = await audit('site=main')
@@ -618,8 +616,7 @@ test('the SEO audit of a fresh demo is strong and honest, in English and German'
   const untitled = main.issues.find((i) => i.code === 'missing_meta_title')?.documents ?? []
   const pending = Object.entries(TOPIC_SEO).filter(([, t]) => !t.seo).map(([slug]) => `topic-${slug}`)
   assert.ok(pending.length > 0)
-  // TES-790: the policies have no SEO texts either: their titles go through the site's title template.
-  assert.deepEqual([...untitled].sort(), [...pending, 'home', 'cookie-policy', 'privacy-policy', 'terms-of-use'].sort())
+  assert.deepEqual([...untitled].sort(), [...pending, 'home'].sort())
   assert.ok(main.results.some((r) => r.score < 70), 'a few pages still need work')
   assert.ok(!main.issues.some((i) => i.code === 'duplicate_title' || i.code === 'duplicate_description' || i.code === 'missing_alt_text'))
 })

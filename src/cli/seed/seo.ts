@@ -209,3 +209,22 @@ export const AUTHOR_SEO: Record<string, PageSeo> = {
       'Grace Hopper leitet die Workshops des Studios hinter der Separe Demo und den Praxisteil des Content Summit. Lesen Sie, was sie schreibt und lehrt.'),
     L('Grace Hopper', 'Grace Hopper')),
 }
+
+/**
+ * TES-810: the policies' SEO texts (/legal/{slug}), by id. The policies are written in English; the German site shows
+ * them in English, and its SEO texts say so.
+ */
+export const POLICY_SEO: Record<string, PageSeo> = {
+  'privacy-policy': seo(L('Personal data in the Separe Demo: our privacy policy', 'Personenbezogene Daten: Datenschutz der Separe Demo'),
+    L('Our privacy policy explains which personal data the Separe Demo keeps from its forms, why we keep it, for how long, and how to have it deleted.',
+      'Welche personenbezogene Daten die Separe Demo aus ihren Formularen speichert, warum, wie lange und wie Sie die Löschung verlangen (auf Englisch).'),
+    L('personal data', 'personenbezogene Daten')),
+  'terms-of-use': seo(L('Terms of use for the sample content of the Separe Demo', 'Nutzungsbedingungen für die Beispielinhalte der Demo'),
+    L('The terms of use for the Separe Demo websites: you may read, share and link to our sample content, but you may not present it as your own work.',
+      'Die Nutzungsbedingungen der Separe Demo: Sie dürfen unsere Beispielinhalte lesen, teilen und verlinken, aber nicht als eigene ausgeben (auf Englisch).'),
+    L('sample content', 'Beispielinhalte')),
+  'cookie-policy': seo(L('Cookie policy: the one cookie the Separe Demo sets', 'Cookie-Richtlinie: das eine Cookie der Separe Demo'),
+    L('The Separe Demo sets no tracking cookies. This cookie policy lists the one session cookie editors get in draft mode, and when it is removed again.',
+      'Die Separe Demo setzt keine Tracking-Cookies. Die Cookie-Richtlinie nennt das eine Sitzungscookie für den Entwurfsmodus der Redaktion (auf Englisch).'),
+    L('cookie policy', 'Cookie-Richtlinie')),
+}
