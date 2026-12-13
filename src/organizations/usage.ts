@@ -3,9 +3,13 @@
 // organization_usage every few seconds (write-behind; a crash loses at most that window).
 import type { App } from '../server/context.ts'
 import { monthOf, type OrganizationQuotas, type QuotaKey } from './store.ts'
-import { quotaExceeded, memberCountFor, type OrgCaller } from './access.ts'
+import { quotaExceeded, memberCountFor, limitedMemberIds, type OrgCaller } from './access.ts'
 import { stmt } from '../store/sqlite/db.ts' // feat/comment-attachments
 import { builtinFileSources } from '../files/registry.ts' // TES-587
+import { budgetStates, periodBounds } from '../ai/budget.ts' // TES-831
+import { spendByProjectSince } from '../ai/log.ts' // TES-831
+import { projectAiSettings } from '../ai/access.ts' // TES-831
+import { moduleEnabled } from '../modules.ts' // TES-831
 import '../files/sources/index.ts' // TES-587: the built-in file sources register themselves
 
 interface OrganizationUsage { projects: number; members: number; storageBytes: number
@@ -233,11 +237,77 @@ export function usageOf(app: App, organizationId: string): OrganizationUsage {
  * TES-714: the usage a caller may see: the whole organization's, or for a caller limited to some projects only those
  * projects (their storage, the members it may see) and no request count (it is kept per organization).
  */
-export function usageFor(app: App, caller: OrgCaller): OrganizationUsage {
-  if (!caller.projects) return usageOf(app, caller.organization.id)
-  const mine = new Set(caller.projects)
-  const storage = sumStorage(storageRows(app, caller.organization.id).filter((r) => mine.has(r.projectId)))
+export function usageFor(app: App, caller: OrgCaller, rows?: StorageRow[]): OrganizationUsage {
+  if (!caller.projects && !rows) return usageOf(app, caller.organization.id)
+  const mine = caller.projects ? new Set(caller.projects) : null
+  const all = rows ?? storageRows(app, caller.organization.id)
+  const storage = sumStorage(mine ? all.filter((r) => mine.has(r.projectId)) : all)
+  if (!mine) return { projects: app.identity.orgs.projectCount(caller.organization.id), members: app.identity.orgs.memberCount(caller.organization.id), storageBytes: storage.total, storageBySource: storage.bySource, apiRequestsThisMonth: apiRequestsThisMonth(app, caller.organization.id) }
   return { projects: mine.size, members: memberCountFor(app, caller), storageBytes: storage.total, storageBySource: storage.bySource, apiRequestsThisMonth: null, scope: 'projects' }
+}
+
+/** TES-831: how many months of API requests the usage detail returns (this month and the 11 before it). */
+export const USAGE_MONTHS = 12
+
+/** The `count` months up to and including `now`'s month, oldest first (YYYY-MM, UTC as monthOf counts them). */
+export function lastMonths(count: number, now = new Date()): string[] {
+  const out: string[] = []
+  for (let i = count - 1; i >= 0; i--) out.push(monthOf(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1))))
+  return out
+}
+
+/**
+ * TES-831: the organization's usage page (GET /v1/organizations/:oid?usage=detail, MCP get_organization
+ * { usage: true }): the totals of usageFor (`usage`), and in `detail` per project its storage by source and, where the AI module is on, its
+ * AI spend in its budget period; members by role; API requests per month. Follows the caller like usageFor: a caller
+ * limited to some projects sees those projects and no request history; AI spend and pending invitations are for the
+ * organization's administrators and the superadmin.
+ */
+export function usageDetail(app: App, caller: OrgCaller) {
+  const oid = caller.organization.id
+  const orgs = app.identity.orgs
+  const rows = storageRows(app, oid)
+  const usage = usageFor(app, caller, rows)
+  const limited = !!caller.projects
+  const admin = (caller.role === 'administrator' || caller.superadmin) && !limited
+  const ids = caller.projects ?? orgs.projectIds(oid)
+  const perProject = sumStorage(rows).byProjectSource
+  const aiProjects = admin ? ids.filter((pid) => moduleEnabled(app, 'ai', pid)) : []
+  const budgets = budgetStates(app, new Map(aiProjects.map((pid) => [pid, projectAiSettings(app, pid).budget ?? null])))
+  const month = periodBounds('month')
+  const monthSpend = admin ? spendByProjectSince(app, month.start) : new Map<string, { usd: number; calls: number }>()
+  const aiOf = (pid: string) => {
+    if (!aiProjects.includes(pid)) return null
+    const m = monthSpend.get(pid) ?? { usd: 0, calls: 0 }
+    const b = budgets.get(pid)
+    return { monthUsd: m.usd, monthCalls: m.calls, budget: b && b.limitUsd !== null ? { limitUsd: b.limitUsd, period: b.period, spentUsd: b.spentUsd, over: b.over, resetsAt: b.resetsAt } : null }
+  }
+  const projects = ids.map((pid) => app.admin.project(pid)).filter((p) => !!p).map((p) => {
+    const bySource = { ...Object.fromEntries(storageSources().map((s) => [s, 0])), ...(perProject.get(p!.id) ?? {}) }
+    return {
+      id: p!.id, name: p!.name, archived: !!p!.archivedAt,
+      storageBytes: Object.values(bySource).reduce((n, b) => n + b, 0), storageBySource: bySource,
+      ...(admin ? { ai: aiOf(p!.id) } : {}),
+    }
+  }).sort((x, y) => y.storageBytes - x.storageBytes || x.name.localeCompare(y.name))
+  const visible = limitedMemberIds(app, caller)
+  const roles = { administrator: 0, developer: 0, member: 0 } as Record<string, number>
+  for (const m of orgs.members(oid)) if (!visible || visible.has(m.userId)) roles[m.role] = (roles[m.role] ?? 0) + 1
+  let apiRequestsByMonth: { month: string; requests: number }[] | null = null
+  if (!limited) {
+    flushUsage(app)
+    const months = lastMonths(USAGE_MONTHS)
+    const stored = new Map(orgs.apiRequestsSince(oid, months[0]).map((r) => [r.month, r.requests]))
+    apiRequestsByMonth = months.map((month) => ({ month, requests: stored.get(month) ?? 0 }))
+  }
+  return {
+    usage,
+    detail: {
+      members: { byRole: roles, pendingInvitations: admin ? app.identity.store.organizationInvitations(oid, 'pending').length : null },
+      projects, apiRequestsByMonth,
+      ai: admin ? { month: month.start.slice(0, 7), projects: aiProjects.length, monthUsd: Math.round(aiProjects.reduce((n, pid) => n + (monthSpend.get(pid)?.usd ?? 0), 0) * 1e6) / 1e6, monthCalls: aiProjects.reduce((n, pid) => n + (monthSpend.get(pid)?.calls ?? 0), 0) } : null,
+    },
+  }
 }
 
 /** Throws 409 quota_exceeded when adding `adding` to the current usage would pass the quota (none set = no limit). */

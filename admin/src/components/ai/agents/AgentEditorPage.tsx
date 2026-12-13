@@ -1,14 +1,16 @@
 // TES-551 (M2): one custom agent on its own page, Settings › AI › Agents › <agent> (settings/ai/agents/<slug>, and
 // settings/ai/agents/new to create one). Every field of the agent: name, slug (create only), description, on/off,
 // instructions, role and scope, tools (toolsets, allow, deny), autonomy and what waits for a person, its budget and the
-// seven per-run limits. Each change is checked with a dry run (the server's own validation, so its errors and hints show
-// at the field) before Save is offered. The side column shows the owner, the credential, why it is paused and the spend
-// in its budget period; Run starts a run, Delete removes it (its runs stay). TES-626: below, project admins find the
-// agent's Evals (its eval cases and eval runs, components/ai/evals/EvalsView; ?evalRun=<id>, ?fromRun=<run id>).
+// per-run limits. Each change is checked with a dry run (the server's own validation, so its errors and hints show at the
+// field) before Save is offered. One column (TES-820): an existing agent's spend, state, owner, credential and ids sit in
+// a strip under the header; the single tools and the per-run limits fold away until they are needed. A required field
+// shows its error once it was left or after a Create; Run starts a run, Delete removes it (its runs stay). TES-626:
+// below, project admins find the agent's Evals (its eval cases and eval runs, components/ai/evals/EvalsView;
+// ?evalRun=<id>, ?fromRun=<run id>).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, CheckCircle2, Copy, Eye, FlaskConical, Info, ListTree, Loader2, Lock, Play, RotateCcw, Save, SearchX, ShieldAlert, Trash2, TriangleAlert } from 'lucide-react'
+import { Bot, CheckCircle2, ChevronRight, Copy, Eye, FlaskConical, ListTree, Loader2, Lock, Play, RotateCcw, Save, SearchX, ShieldAlert, Trash2, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ApiError } from '@/lib/api'
@@ -16,6 +18,7 @@ import { agentApi, agentKeys, SPECIAL_TOOLSETS } from '@/lib/agent'
 import { documentTypes } from '@/lib/schema'
 import { ago } from '@/lib/time'
 import { fmtUsd, PERIOD_LABEL, PERIOD_NOUN, type BudgetPeriod } from '@/lib/ai-governance'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { instructionKeys } from '@/lib/instructions'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
 import {
@@ -32,7 +35,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { SectionCard } from '@/components/app/common'
-import { BackLink, DetailHeader, DetailMissing, DetailSkeleton, FactList, FactRow, IdRow } from '@/components/app/detail-page'
+import { BackLink, DetailHeader, DetailMissing, DetailSkeleton, IdRow } from '@/components/app/detail-page'
 import { confirmDialog } from '@/components/app/confirm'
 import { BudgetBar } from '@/components/ai/parts'
 import { MultiPicker, type PickOption } from '@/components/ai/instructions/parts'
@@ -49,6 +52,8 @@ interface Draft {
   limits: Record<keyof AgentLimits, string>
 }
 const SLUG_RE = /^[a-z][a-z0-9-]{1,39}$/
+/** Fields a fresh form leaves empty: their errors wait until the field was left or a Create was tried. */
+const GATED = new Set(['name', 'slug'])
 const slugOf = (name: string) => slugify(name, 40)
 const limitsText = (l: AgentLimits) => Object.fromEntries(LIMIT_FIELDS.map((f) => [f.key, String(l[f.key])])) as Draft['limits']
 
@@ -141,6 +146,7 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
   const [saving, setSaving] = useState(false)
   const [running, setRunning] = useState(false)
   const seq = useRef(0)
+  const fid = (x: string) => `agent-${x}`
 
   // The dry run: the server checks the draft (role within yours, autonomy, scope, tool names) and saves nothing.
   useEffect(() => {
@@ -174,9 +180,27 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
     return f
   }
   const serverField = fieldOf(refused)
-  const err = (field: string): string | undefined => local[field] ?? (serverField === field && refused ? `${refused.message}${refused.hint ? `. ${refused.hint}` : ''}` : undefined)
+  // A required field (the name, and the slug made from it) shows its error once it was left or after a Create, not on a
+  // fresh form; a value typed out of range shows at once.
+  const [touched, setTouched] = useState<Record<string, boolean>>({})
+  const [attempted, setAttempted] = useState(false)
+  const touch = (field: string) => () => setTouched((t) => (t[field] ? t : { ...t, [field]: true }))
+  const shown = (field: string) => attempted || !GATED.has(field) || !!touched[field] || (field === 'slug' && !!touched.name)
+  const shownLocal = Object.keys(local).filter(shown)
+  const err = (field: string): string | undefined => (shown(field) ? local[field] : undefined) ?? (serverField === field && refused ? `${refused.message}${refused.hint ? `. ${refused.hint}` : ''}` : undefined)
   const ready = check.state === 'ok' && check.key === reqKey && !Object.keys(local).length
 
+  const submit = () => {
+    const first = Object.keys(local)[0]
+    if (first) {
+      setAttempted(true)
+      const el = document.getElementById(fid(first.startsWith('limits.') ? `limit-${first.slice(7)}` : first))
+      if (first.startsWith('limits.')) setLimitsOpen(true)
+      requestAnimationFrame(() => { el?.focus(); el?.scrollIntoView({ block: 'center', behavior: 'smooth' }) })
+      return
+    }
+    void save()
+  }
   const save = async () => {
     if (!ready) return
     setSaving(true)
@@ -229,13 +253,19 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
   const datasetOptions: PickOption[] = p.datasets.map((x) => ({ value: x.name, label: x.name }))
   const typeOptions: PickOption[] = documentTypes(p.schema).map((t) => ({ value: t.name, label: t.title ?? t.name }))
   const disabled = !canWrite
-  const fid = (s: string) => `agent-${s}`
   const title = creating ? (d.name.trim() || 'New agent') : agent!.name
+  const limitErrors = LIMIT_FIELDS.some((f) => err(`limits.${f.key}`))
+  const [limitsOpen, setLimitsOpen] = useState(false)
+  const [singleOpen, setSingleOpen] = useState(() => !!(saved.allow.length || saved.deny.length))
+  const limitsSummary = `${d.limits.maxSteps} model calls · ${d.limits.maxToolCalls} tool calls · ${d.limits.maxRunMinutes} min · ${Number.isFinite(Number(d.limits.maxRunUsd)) ? fmtUsd(Number(d.limits.maxRunUsd)) : d.limits.maxRunUsd} a run · ${d.limits.runsPerDay} runs a day`
+  const singleSummary = d.allow.length || d.deny.length
+    ? [d.allow.length && `${d.allow.length} also allowed`, d.deny.length && `${d.deny.length} never allowed`].filter(Boolean).join(' · ')
+    : 'Allow or block one tool on top of the toolsets'
 
   return (
-    <div className="space-y-6 pb-4" data-testid="agent-editor" data-state="ready" data-agent={agent?.slug ?? 'new'}>
+    <div className="max-w-4xl space-y-5 pb-4" data-testid="agent-editor" data-state="ready" data-agent={agent?.slug ?? 'new'}>
       <DetailHeader back={back}
-        leading={<span className={cn('flex size-10 items-center justify-center rounded-xl border', agent?.enabled === false ? 'bg-muted text-muted-foreground' : 'border-brand/20 bg-brand/10 text-brand')} aria-hidden><Bot className="size-5" /></span>}
+        icon={Bot}
         title={title}
         badges={<>
           <Badge variant="secondary" className="font-normal">Custom agent</Badge>
@@ -243,7 +273,7 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
           {agent && !agent.enabled && <Badge variant="outline" className="font-normal text-muted-foreground">Off</Badge>}
           {agent?.paused && <Badge variant="outline" className="border-amber-500/40 font-normal text-amber-700 dark:text-amber-400">Turned off by Separe</Badge>}
         </>}
-        subtitle={agent ? <>Version {agent.version} · updated <TimeAgo date={agent.updatedAt} /></> : 'A named agent with its own instructions, tools, role, autonomy and budget.'}
+        subtitle={agent ? <>Version {agent.version} · created <TimeAgo date={agent.createdAt} /> · updated <TimeAgo date={agent.updatedAt} /></> : 'Its own instructions, tools, role, autonomy and budget.'}
         actions={agent && <>
           <Button variant="outline" size="sm" asChild><Link to={`${p.to('settings', 'ai', 'calls')}?show=runs&agent=${encodeURIComponent(agent.slug)}`} data-testid="agent-runs"><ListTree />Runs</Link></Button>
           {p.can('admin') && <Button variant="outline" size="sm" asChild><Link to={`${p.to('settings', 'ai', 'instructions', 'prompt')}?surface=agent_run&agent=${encodeURIComponent(agent.slug)}`} data-testid="agent-preview-prompt"><Eye />Preview prompt</Link></Button>}
@@ -258,195 +288,183 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
         </div>
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <form className="min-w-0 space-y-6" onSubmit={(e) => { e.preventDefault(); void save() }} aria-label={`${title}: settings`}>
-          <SectionCard title="About" description="How people and automations find it.">
-            <div className="grid gap-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field id={fid('name')} label="Name" error={err('name')}>
-                  <Input id={fid('name')} value={d.name} maxLength={60} disabled={disabled} onChange={(e) => set({ name: e.target.value, ...(creating && !d.slugTouched ? { slug: slugOf(e.target.value) } : {}) })}
-                    placeholder="SEO reviewer" aria-invalid={!!err('name') || undefined} data-testid="agent-name" />
-                </Field>
-                <Field id={fid('slug')} label="Slug" error={err('slug')} hint={creating ? 'Names the agent in automations, MCP and URLs. It cannot change later.' : 'Fixed when the agent was created.'}>
-                  <Input id={fid('slug')} value={creating ? d.slug : agent!.slug} maxLength={40} disabled={disabled || !creating} className="font-mono" onChange={(e) => set({ slug: e.target.value.toLowerCase(), slugTouched: true })}
-                    placeholder="seo-reviewer" aria-invalid={!!err('slug') || undefined} data-testid="agent-slug" />
-                </Field>
-              </div>
-              <Field id={fid('description')} label="Description" error={err('description')}>
-                <Textarea id={fid('description')} rows={2} maxLength={500} value={d.description} disabled={disabled} onChange={(e) => set({ description: e.target.value })} placeholder="What it is for, for the people who read this page" data-testid="agent-description" />
+      {agent && <StatusStrip agent={agent} />}
+
+      <form className="min-w-0 space-y-5" onSubmit={(e) => { e.preventDefault(); submit() }} noValidate aria-label={`${title}: settings`}>
+        <SectionCard title="About"
+          actions={(
+            <label htmlFor={fid('enabled')} className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+              <Switch id={fid('enabled')} checked={d.enabled} onCheckedChange={(v) => set({ enabled: v })} disabled={disabled} aria-describedby={fid('enabled-hint')} data-testid="agent-enabled-switch" />
+              {d.enabled ? 'On' : 'Off'}
+            </label>
+          )}>
+          <div className="grid gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field id={fid('name')} label="Name" error={err('name')}>
+                <Input id={fid('name')} value={d.name} maxLength={60} disabled={disabled} onBlur={touch('name')} onChange={(e) => set({ name: e.target.value, ...(creating && !d.slugTouched ? { slug: slugOf(e.target.value) } : {}) })}
+                  placeholder="e.g. SEO reviewer" aria-invalid={!!err('name') || undefined} data-testid="agent-name" />
               </Field>
-              <label htmlFor={fid('enabled')} className="flex items-start gap-3 rounded-lg border px-3 py-2.5">
-                <Switch id={fid('enabled')} checked={d.enabled} onCheckedChange={(v) => set({ enabled: v })} disabled={disabled} className="mt-0.5" data-testid="agent-enabled-switch" />
-                <span className="space-y-0.5"><span className="block text-sm font-medium">On</span><span className="block text-xs text-muted-foreground">Off: no new run starts and active runs stop before their next step. Settings and runs are kept.</span></span>
-              </label>
+              <Field id={fid('slug')} label="Slug" error={err('slug')} hint={creating ? 'For automations, MCP and URLs. Fixed once created.' : 'Fixed when the agent was created.'}>
+                <Input id={fid('slug')} value={creating ? d.slug : agent!.slug} maxLength={40} disabled={disabled || !creating} className="font-mono" onBlur={touch('slug')} onChange={(e) => set({ slug: e.target.value.toLowerCase(), slugTouched: true })}
+                  placeholder="made from the name" aria-invalid={!!err('slug') || undefined} data-testid="agent-slug" />
+              </Field>
             </div>
-          </SectionCard>
-
-          <SectionCard title="Instructions" description="Its job and how to do it, always in its prompt after the server’s, the organization’s and the project’s instructions.">
-            {agent?.template && (
-              <div className="mb-4 flex flex-col gap-2 rounded-lg border bg-muted/30 px-3 py-2.5 text-sm sm:flex-row sm:items-center" data-testid="agent-template" data-locked={agent.template.locked}>
-                {agent.template.locked ? <Lock className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : <Copy className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
-                <p className="min-w-0 flex-1">
-                  Copied from the organization template <code className="font-mono text-xs">{agent.template.slug}</code> (version {agent.template.version}).{' '}
-                  <span className="text-muted-foreground">{agent.template.locked ? 'The template locks these instructions: add instructions of your own next to them in Settings › AI › Instructions.' : 'The copy is this project’s to change.'}</span>
-                </p>
-                {canWrite && <Button type="button" variant="outline" size="sm" onClick={fromTemplate} disabled={updating || dirty} title={dirty ? 'Save your changes first' : undefined} data-testid="agent-update-from-template">{updating && <Loader2 className="animate-spin" />}Update from template</Button>}
-              </div>
-            )}
-            <Field id={fid('instructions')} label="Instructions" srLabel error={err('instructions')} hint={`${d.instructions.length.toLocaleString('en')} / 8,000 characters. Longer reference material goes into on-request instructions of the agent (Settings › AI › Instructions).`}>
-              <Textarea id={fid('instructions')} rows={8} value={d.instructions} disabled={disabled || !!agent?.template?.locked} onChange={(e) => set({ instructions: e.target.value })} className="font-mono text-[13px]"
-                placeholder={'You review blog posts for SEO.\n- Check the title and the meta description.\n- Write the fixes as drafts; never publish.'} aria-invalid={!!err('instructions') || undefined} data-testid="agent-instructions" />
+            <Field id={fid('description')} label="Description" error={err('description')}>
+              <Textarea id={fid('description')} rows={2} maxLength={500} value={d.description} disabled={disabled} onChange={(e) => set({ description: e.target.value })} className="min-h-0" placeholder="e.g. Checks the SEO title and description of blog posts" data-testid="agent-description" />
             </Field>
-          </SectionCard>
+            <p id={fid('enabled-hint')} className={cn('text-xs text-muted-foreground', d.enabled && 'sr-only')}>Off: no new run starts and active runs stop before their next step. Its settings and runs are kept.</p>
+          </div>
+        </SectionCard>
 
-          <SectionCard title="Access" description="The agent acts with its own credential: this role, in these datasets and types. Never more than you have.">
-            <div className="grid gap-5">
-              <fieldset className="grid gap-2" aria-describedby={err('role') ? `${fid('role')}-err` : undefined}>
-                <legend className="mb-1 text-sm font-medium">Role</legend>
-                <RadioGroup value={d.role} onValueChange={(v) => set({ role: v as AgentRole, ...(v !== 'editor' && d.autonomy === 'auto' ? { autonomy: 'approve' as Autonomy } : {}) })} disabled={disabled} className="grid gap-2 sm:grid-cols-3">
-                  {(['viewer', 'contributor', 'editor'] as const).map((r) => (
-                    <Choice key={r} id={fid(`role-${r}`)} value={r} checked={d.role === r} title={ROLE_LABEL[r]} hint={ROLE_HINT[r]} disabled={disabled} testId={`agent-role-${r}`} />
-                  ))}
-                </RadioGroup>
-                {err('role') && <p id={`${fid('role')}-err`} className="text-xs text-destructive" data-testid="agent-error-role">{err('role')}</p>}
-              </fieldset>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="grid gap-1.5">
-                  <Label htmlFor={fid('datasets')}>Datasets</Label>
-                  <MultiPicker id={fid('datasets')} label="Datasets" values={d.datasets} options={datasetOptions} onChange={(v) => set({ datasets: v })} placeholder="Every dataset" disabled={disabled} />
-                  <p className="text-xs text-muted-foreground">{d.datasets.length ? 'Only these.' : 'None picked: every dataset.'}</p>
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor={fid('read-types')}>Reads types</Label>
-                  <MultiPicker id={fid('read-types')} label="Reads types" values={d.readTypes} options={typeOptions} onChange={(v) => set({ readTypes: v })} placeholder="Every type" disabled={disabled} />
-                  <p className="text-xs text-muted-foreground">{d.readTypes.length ? 'Only these.' : 'None picked: every type.'}</p>
-                </div>
-                <div className="grid gap-1.5 sm:col-span-2">
-                  <Label htmlFor={fid('write-types')}>Writes types</Label>
-                  <MultiPicker id={fid('write-types')} label="Writes types" values={d.writeTypes} options={typeOptions} onChange={(v) => set({ writeTypes: v })} placeholder="Every type it reads" disabled={disabled || d.role === 'viewer'} />
-                  <p className="text-xs text-muted-foreground">{d.role === 'viewer' ? 'A viewer writes nothing.' : d.writeTypes.length ? 'Only these.' : 'None picked: every type it reads.'}</p>
-                </div>
-              </div>
-              {err('scope') && <p className="text-xs text-destructive">{err('scope')}</p>}
+        <SectionCard title="Instructions" description="Its job and how to do it. They follow the server’s, the organization’s and the project’s instructions.">
+          {agent?.template && (
+            <div className="mb-4 flex flex-col gap-2 rounded-lg border bg-muted/30 px-3 py-2.5 text-sm sm:flex-row sm:items-center" data-testid="agent-template" data-locked={agent.template.locked}>
+              {agent.template.locked ? <Lock className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : <Copy className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+              <p className="min-w-0 flex-1">
+                Copied from the organization template <code className="font-mono text-xs">{agent.template.slug}</code> (version {agent.template.version}).{' '}
+                <span className="text-muted-foreground">{agent.template.locked ? 'The template locks these instructions: add instructions of your own next to them in Settings › AI › Instructions.' : 'The copy is this project’s to change.'}</span>
+              </p>
+              {canWrite && <Button type="button" variant="outline" size="sm" onClick={fromTemplate} disabled={updating || dirty} title={dirty ? 'Save your changes first' : undefined} data-testid="agent-update-from-template">{updating && <Loader2 className="animate-spin" />}Update from template</Button>}
             </div>
-          </SectionCard>
+          )}
+          <Field id={fid('instructions')} label="Instructions" srLabel error={err('instructions')} hint={<>{d.instructions.length.toLocaleString('en')} / 8,000 characters. Longer reference material goes into the agent’s on-request instructions (Settings › AI › Instructions).</>}>
+            <Textarea id={fid('instructions')} rows={6} value={d.instructions} disabled={disabled || !!agent?.template?.locked} onChange={(e) => set({ instructions: e.target.value })} className="font-mono text-[13px]"
+              placeholder={'For example:\nYou review blog posts for SEO. Check the title and the meta description.\nWrite the fixes as drafts; never publish.'} aria-invalid={!!err('instructions') || undefined} data-testid="agent-instructions" />
+          </Field>
+        </SectionCard>
 
-          <SectionCard title="Tools" description="What it may call: toolsets, plus single tools to add or take away. The agent tools themselves are never offered to an agent.">
-            <div className="grid gap-4">
-              <div className="grid gap-1.5">
-                <Label htmlFor={fid('toolsets')}>Toolsets</Label>
-                <MultiPicker id={fid('toolsets')} label="Toolsets" values={d.toolsets} options={toolsetOptions} onChange={(v) => set({ toolsets: v })} placeholder="Add a toolset" invalid={unknownToolsets} disabled={disabled} />
-                <p className="text-xs text-muted-foreground">Core tools read, write drafts and publish documents and assets. Add a toolset (Releases and schedules, Media, Translation and localization…) for more; each tool is in one toolset.{!d.toolsets.length && ' None picked: the core tools.'}</p>
-                {unknownToolsets.length > 0 && (
-                  <p className="text-xs text-destructive" role="alert" data-testid="agent-toolsets-unknown">
-                    {unknownToolsets.map((v) => `“${v}”`).join(', ')} {unknownToolsets.length > 1 ? 'are not toolsets' : 'is not a toolset'} and {unknownToolsets.length > 1 ? 'give' : 'gives'} no tools. Remove {unknownToolsets.length > 1 ? 'them' : 'it'} and pick a toolset instead; saving is refused until then.
-                  </p>
-                )}
-                {!!agent?.toolList?.leftOut.length && (
-                  <div className="flex min-w-0 items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs" role="status" data-testid="agent-tools-left-out">
-                    <TriangleAlert className="mt-px size-3.5 shrink-0 text-amber-600" aria-hidden />
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="font-medium">{agent.toolList.leftOut.length} {agent.toolList.leftOut.length === 1 ? 'tool is' : 'tools are'} left out: a run is offered at most {agent.toolList.max} tools, cut by name</p>
-                      <p className="break-words text-muted-foreground">{agent.toolList.leftOut.join(', ')}. Remove a toolset or never allow tools it does not need.</p>
-                    </div>
-                  </div>
-                )}
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="grid gap-1.5">
-                  <Label htmlFor={fid('allow')}>Also allow</Label>
-                  <MultiPicker id={fid('allow')} label="Also allow" values={d.allow} options={tools} onChange={(v) => set({ allow: v })} placeholder="Add a tool" free disabled={disabled} />
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor={fid('deny')}>Never allow</Label>
-                  <MultiPicker id={fid('deny')} label="Never allow" values={d.deny} options={[...groups, ...tools]} onChange={(v) => set({ deny: v })} placeholder="Add a tool or group" free disabled={disabled} />
-                </div>
-              </div>
-              {err('tools') && <p className="text-xs text-destructive">{err('tools')}</p>}
-            </div>
-          </SectionCard>
-
-          <SectionCard title="Autonomy" description="How far it goes without a person. Deleting, people, tokens, agents, settings and AI configuration always wait for a person, at every level.">
-            <div className="grid gap-5">
-              <RadioGroup value={d.autonomy} onValueChange={(v) => set({ autonomy: v as Autonomy })} disabled={disabled} className="grid gap-2 sm:grid-cols-3" aria-label="Autonomy">
-                {(['suggest', 'approve', 'auto'] as const).map((a) => (
-                  <Choice key={a} id={fid(`autonomy-${a}`)} value={a} checked={d.autonomy === a} title={AUTONOMY_LABEL[a]} hint={AUTONOMY_HINT[a]} testId={`agent-autonomy-${a}`}
-                    disabled={disabled || (a === 'auto' && d.role !== 'editor')} reason={a === 'auto' && d.role !== 'editor' ? 'Needs the Editor role: an agent that acts on its own must be allowed to publish.' : undefined} />
+        <SectionCard title="Access" description="It works with a credential of its own and never does more than you can. You become its owner; if you lose that access, Separe turns it off.">
+          <div className="grid gap-5">
+            <fieldset className="grid gap-2" aria-describedby={err('role') ? `${fid('role')}-err` : undefined}>
+              <legend className="mb-1 text-sm font-medium">Role</legend>
+              <RadioGroup value={d.role} onValueChange={(v) => set({ role: v as AgentRole, ...(v !== 'editor' && d.autonomy === 'auto' ? { autonomy: 'approve' as Autonomy } : {}) })} disabled={disabled} className="grid gap-2 sm:grid-cols-3">
+                {(['viewer', 'contributor', 'editor'] as const).map((r) => (
+                  <Choice key={r} id={fid(`role-${r}`)} value={r} checked={d.role === r} title={ROLE_LABEL[r]} hint={ROLE_HINT[r]} disabled={disabled} testId={`agent-role-${r}`} />
                 ))}
               </RadioGroup>
-              {err('autonomy') && <p className="text-xs text-destructive" data-testid="agent-error-autonomy">{err('autonomy')}</p>}
-              <div className="grid gap-1.5">
-                <Label htmlFor={fid('approval')}>Ask a person first</Label>
-                <MultiPicker id={fid('approval')} label="Ask a person first" values={d.requireApproval} options={approvalOptions} onChange={(v) => set({ requireApproval: v })} placeholder="Add a tool or group" free disabled={disabled || d.autonomy === 'suggest'} />
-                <p className="text-xs text-muted-foreground">{d.autonomy === 'suggest' ? 'With Suggest every change waits as a proposal.' : 'Calls to these wait in Tasks until a person approves them, also with Auto (take an entry off to let the agent act alone). New agents ask before publishing, admin changes, media and automations. The policy of whoever starts a run always applies too.'}</p>
+              {err('role') && <p id={`${fid('role')}-err`} className="text-xs text-destructive" data-testid="agent-error-role">{err('role')}</p>}
+            </fieldset>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid content-start gap-1.5">
+                <Label htmlFor={fid('datasets')}>Datasets</Label>
+                <MultiPicker id={fid('datasets')} label="Datasets" fill values={d.datasets} options={datasetOptions} onChange={(v) => set({ datasets: v })} placeholder="Every dataset" disabled={disabled} />
+              </div>
+              <div className="grid content-start gap-1.5">
+                <Label htmlFor={fid('read-types')}>Reads types</Label>
+                <MultiPicker id={fid('read-types')} label="Reads types" fill values={d.readTypes} options={typeOptions} onChange={(v) => set({ readTypes: v })} placeholder="Every type" disabled={disabled} />
+              </div>
+              <div className="grid content-start gap-1.5">
+                <Label htmlFor={fid('write-types')}>Writes types</Label>
+                <MultiPicker id={fid('write-types')} label="Writes types" fill values={d.writeTypes} options={typeOptions} onChange={(v) => set({ writeTypes: v })} placeholder="Every type it reads" disabled={disabled || d.role === 'viewer'} />
+                {d.role === 'viewer' && <p className="text-xs text-muted-foreground">A viewer writes nothing.</p>}
               </div>
             </div>
-          </SectionCard>
+            {err('scope') && <p className="text-xs text-destructive">{err('scope')}</p>}
+          </div>
+        </SectionCard>
 
-          <SectionCard title="Budget and limits" description="Its own share of the project’s AI budget, and what one run may use. A run stops when it reaches a limit.">
-            <div className="grid gap-5">
-              <div className="grid gap-3">
-                <label htmlFor={fid('own-budget')} className="flex items-start gap-3">
-                  <Switch id={fid('own-budget')} checked={d.ownBudget} onCheckedChange={(v) => set({ ownBudget: v })} disabled={disabled} className="mt-0.5" data-testid="agent-own-budget" />
-                  <span className="space-y-0.5"><span className="block text-sm font-medium">A budget of its own</span><span className="block text-xs text-muted-foreground">Off: only the project’s budget limits it.</span></span>
-                </label>
-                {d.ownBudget && (
-                  <div className="flex flex-wrap items-end gap-2 pl-0 sm:pl-12">
-                    <div className="grid gap-1.5">
-                      <Label htmlFor={fid('budget')}>Limit</Label>
-                      <div className="relative">
-                        <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-muted-foreground" aria-hidden>$</span>
-                        <Input id={fid('budget')} inputMode="decimal" value={d.budgetLimit} onChange={(e) => set({ budgetLimit: e.target.value })} disabled={disabled} className="h-8 w-32 pl-6 tabular-nums" aria-invalid={!!err('budget') || undefined} data-testid="agent-budget" />
-                      </div>
-                    </div>
-                    <div className="grid gap-1.5">
-                      <Label htmlFor={fid('period')}>Per</Label>
-                      <Select value={d.budgetPeriod} onValueChange={(v) => set({ budgetPeriod: v as BudgetPeriod })} disabled={disabled}>
-                        <SelectTrigger id={fid('period')} size="sm" className="w-28"><SelectValue /></SelectTrigger>
-                        <SelectContent position="popper">{(['day', 'week', 'month'] as const).map((x) => <SelectItem key={x} value={x}>{PERIOD_LABEL[x]}</SelectItem>)}</SelectContent>
-                      </Select>
-                    </div>
-                    {err('budget') && <p className="w-full text-xs text-destructive">{err('budget')}</p>}
+        <SectionCard title="Tools" description="What it may call. The agent tools themselves are never offered to an agent.">
+          <div className="grid gap-4">
+            <div className="grid gap-1.5">
+              <Label htmlFor={fid('toolsets')}>Toolsets</Label>
+              <MultiPicker id={fid('toolsets')} label="Toolsets" values={d.toolsets} options={toolsetOptions} onChange={(v) => set({ toolsets: v })} placeholder="Add a toolset" invalid={unknownToolsets} disabled={disabled} />
+              <p className="text-xs text-muted-foreground">Core tools read, write drafts and publish documents and assets. Add a toolset (Releases and schedules, Media, Translation…) for more.{!d.toolsets.length && ' None picked: the core tools.'}</p>
+              {unknownToolsets.length > 0 && (
+                <p className="text-xs text-destructive" role="alert" data-testid="agent-toolsets-unknown">
+                  {unknownToolsets.map((v) => `“${v}”`).join(', ')} {unknownToolsets.length > 1 ? 'are not toolsets' : 'is not a toolset'} and {unknownToolsets.length > 1 ? 'give' : 'gives'} no tools. Remove {unknownToolsets.length > 1 ? 'them' : 'it'} and pick a toolset instead; saving is refused until then.
+                </p>
+              )}
+              {!!agent?.toolList?.leftOut.length && (
+                <div className="flex min-w-0 items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs" role="status" data-testid="agent-tools-left-out">
+                  <TriangleAlert className="mt-px size-3.5 shrink-0 text-amber-600" aria-hidden />
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="font-medium">{agent.toolList.leftOut.length} {agent.toolList.leftOut.length === 1 ? 'tool is' : 'tools are'} left out: a run is offered at most {agent.toolList.max} tools, cut by name</p>
+                    <p className="break-words text-muted-foreground">{agent.toolList.leftOut.join(', ')}. Remove a toolset or never allow tools it does not need.</p>
                   </div>
-                )}
-              </div>
-              <fieldset className="grid gap-3">
-                <legend className="mb-2 text-sm font-medium">Per run</legend>
-                <div className="grid grid-cols-1 gap-x-4 gap-y-3 min-[420px]:grid-cols-2 xl:grid-cols-3">
-                  {LIMIT_FIELDS.map((f) => (
-                    <div key={f.key} className="grid content-start gap-1" data-field={`limits.${f.key}`}>
-                      <Label htmlFor={fid(`limit-${f.key}`)} className="text-xs">{f.label}</Label>
-                      <Input id={fid(`limit-${f.key}`)} inputMode={f.money ? 'decimal' : 'numeric'} value={d.limits[f.key]} disabled={disabled} className="h-8 tabular-nums"
-                        onChange={(e) => set({ limits: { ...d.limits, [f.key]: e.target.value } })} aria-invalid={!!err(`limits.${f.key}`) || undefined} aria-describedby={`${fid(`limit-${f.key}`)}-h`} data-testid={`agent-limit-${f.key}`} />
-                      <p id={`${fid(`limit-${f.key}`)}-h`} className={cn('text-[11px]', err(`limits.${f.key}`) ? 'text-destructive' : 'text-muted-foreground')}>{err(`limits.${f.key}`) ?? f.hint}</p>
-                    </div>
-                  ))}
                 </div>
-              </fieldset>
+              )}
             </div>
-          </SectionCard>
+            <Fold title="Single tools" summary={singleSummary} open={singleOpen || !!err('tools')} onOpenChange={setSingleOpen} testId="agent-single-tools">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid content-start gap-1.5">
+                  <Label htmlFor={fid('allow')}>Also allow</Label>
+                  <MultiPicker id={fid('allow')} label="Also allow" fill values={d.allow} options={tools} onChange={(v) => set({ allow: v })} placeholder="Add a tool" free disabled={disabled} />
+                </div>
+                <div className="grid content-start gap-1.5">
+                  <Label htmlFor={fid('deny')}>Never allow</Label>
+                  <MultiPicker id={fid('deny')} label="Never allow" fill values={d.deny} options={[...groups, ...tools]} onChange={(v) => set({ deny: v })} placeholder="Add a tool or group" free disabled={disabled} />
+                </div>
+              </div>
+              {err('tools') && <p className="mt-2 text-xs text-destructive">{err('tools')}</p>}
+            </Fold>
+          </div>
+        </SectionCard>
 
-          {canWrite && (creating || dirty) && (
-            <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-xl border bg-background/95 px-3 py-2.5 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-background/80" data-testid="agent-savebar">
-              <CheckLine check={check} reqKey={reqKey} local={local} refused={refused} serverField={serverField} creating={creating} />
-              <span className="flex-1" />
-              {!creating && <Button type="button" variant="ghost" size="sm" onClick={() => setD(saved)} disabled={saving}><RotateCcw />Undo</Button>}
-              {creating && <Button type="button" variant="ghost" size="sm" asChild><Link to={p.to('settings', 'ai', 'agents')}>Cancel</Link></Button>}
-              <Button type="submit" size="sm" disabled={saving || !ready} data-testid="agent-save">{saving ? <Loader2 className="animate-spin" /> : <Save />}{creating ? 'Create agent' : 'Save'}</Button>
+        <SectionCard title="Autonomy" description="How far it goes without a person. Deleting, people, tokens, agents, settings and AI setup always wait for a person.">
+          <div className="grid gap-5">
+            <RadioGroup value={d.autonomy} onValueChange={(v) => set({ autonomy: v as Autonomy })} disabled={disabled} className="grid gap-2 sm:grid-cols-3" aria-label="Autonomy">
+              {(['suggest', 'approve', 'auto'] as const).map((a) => (
+                <Choice key={a} id={fid(`autonomy-${a}`)} value={a} checked={d.autonomy === a} title={AUTONOMY_LABEL[a]} hint={AUTONOMY_HINT[a]} testId={`agent-autonomy-${a}`}
+                  disabled={disabled || (a === 'auto' && d.role !== 'editor')} reason={a === 'auto' && d.role !== 'editor' ? 'Needs the Editor role.' : undefined} />
+              ))}
+            </RadioGroup>
+            {err('autonomy') && <p className="text-xs text-destructive" data-testid="agent-error-autonomy">{err('autonomy')}</p>}
+            <div className="grid gap-1.5">
+              <Label htmlFor={fid('approval')}>Ask a person first</Label>
+              <MultiPicker id={fid('approval')} label="Ask a person first" values={d.requireApproval} options={approvalOptions} onChange={(v) => set({ requireApproval: v })} placeholder="Add a tool or group" free disabled={disabled || d.autonomy === 'suggest'} />
+              <p className="text-xs text-muted-foreground">{d.autonomy === 'suggest' ? 'With Suggest, every change waits as a proposal.' : 'Calls to these wait in Tasks until a person approves them, also with Auto. The policy of whoever starts a run applies too.'}</p>
             </div>
-          )}
-        </form>
+          </div>
+        </SectionCard>
 
-        <aside className="min-w-0 space-y-4 lg:sticky lg:top-4" aria-label="Status">
-          {agent ? <StatusColumn agent={agent} /> : (
-            <div className="space-y-2 rounded-xl border bg-card px-4 py-3.5 text-xs text-muted-foreground">
-              <p className="flex items-center gap-1.5 text-sm font-medium text-foreground"><Info className="size-4" aria-hidden />Before it runs</p>
-              <p>You become its owner: it can never do more than you can, and Separe turns it off if you lose that access.</p>
-              <p>It gets a credential of its own; every change it makes is recorded as the agent.</p>
+        <SectionCard title="Budget and limits" description="A run stops when it reaches a limit.">
+          <div className="grid gap-4">
+            <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
+              <label htmlFor={fid('own-budget')} className="flex cursor-pointer items-center gap-3">
+                <Switch id={fid('own-budget')} checked={d.ownBudget} onCheckedChange={(v) => set({ ownBudget: v })} disabled={disabled} data-testid="agent-own-budget" />
+                <span className="text-sm font-medium">A budget of its own</span>
+              </label>
+              {d.ownBudget ? (
+                <div className="flex items-center gap-2">
+                  <div className="relative">
+                    <span className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-sm text-muted-foreground" aria-hidden>$</span>
+                    <Input id={fid('budget')} aria-label="Budget limit in US dollars" inputMode="decimal" value={d.budgetLimit} onChange={(e) => set({ budgetLimit: e.target.value })} disabled={disabled} className="h-8 w-24 pl-6 tabular-nums" aria-invalid={!!err('budget') || undefined} data-testid="agent-budget" />
+                  </div>
+                  <span className="text-sm text-muted-foreground">per</span>
+                  <Select value={d.budgetPeriod} onValueChange={(v) => set({ budgetPeriod: v as BudgetPeriod })} disabled={disabled}>
+                    <SelectTrigger id={fid('period')} aria-label="Budget period" size="sm" className="w-24"><SelectValue /></SelectTrigger>
+                    <SelectContent position="popper">{(['day', 'week', 'month'] as const).map((x) => <SelectItem key={x} value={x}>{PERIOD_LABEL[x]}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+              ) : <span className="text-xs text-muted-foreground">Only the project’s budget limits it.</span>}
+              {err('budget') && <p className="w-full text-xs text-destructive">{err('budget')}</p>}
             </div>
-          )}
-        </aside>
-      </div>
+            <Fold title="Limits per run" summary={limitsSummary} open={limitsOpen || limitErrors} onOpenChange={setLimitsOpen} testId="agent-limits">
+              <div className="grid grid-cols-1 gap-x-4 gap-y-3 min-[420px]:grid-cols-2 lg:grid-cols-4">
+                {LIMIT_FIELDS.map((f) => (
+                  <div key={f.key} className="grid content-start gap-1" data-field={`limits.${f.key}`}>
+                    <Label htmlFor={fid(`limit-${f.key}`)} className="text-xs">{f.label}</Label>
+                    <Input id={fid(`limit-${f.key}`)} inputMode={f.money ? 'decimal' : 'numeric'} value={d.limits[f.key]} disabled={disabled} className="h-8 tabular-nums"
+                      onChange={(e) => set({ limits: { ...d.limits, [f.key]: e.target.value } })} aria-invalid={!!err(`limits.${f.key}`) || undefined} aria-describedby={`${fid(`limit-${f.key}`)}-h`} data-testid={`agent-limit-${f.key}`} />
+                    <p id={`${fid(`limit-${f.key}`)}-h`} className={cn('text-[11px]', err(`limits.${f.key}`) ? 'text-destructive' : 'text-muted-foreground')}>{err(`limits.${f.key}`) ?? f.hint}</p>
+                  </div>
+                ))}
+              </div>
+            </Fold>
+          </div>
+        </SectionCard>
+
+        {canWrite && (creating || dirty) && (
+          <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-xl border bg-background/95 px-3 py-2.5 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-background/80" data-testid="agent-savebar">
+            <CheckLine check={check} reqKey={reqKey} local={local} shownLocal={shownLocal} refused={refused} serverField={serverField} creating={creating} />
+            <span className="flex-1" />
+            {!creating && <Button type="button" variant="ghost" size="sm" onClick={() => setD(saved)} disabled={saving}><RotateCcw />Undo</Button>}
+            {creating && <Button type="button" variant="ghost" size="sm" asChild><Link to={p.to('settings', 'ai', 'agents')}>Cancel</Link></Button>}
+            <Button type="submit" size="sm" disabled={saving || (!Object.keys(local).length && !ready)} data-testid="agent-save">{saving ? <Loader2 className="animate-spin" /> : <Save />}{creating ? 'Create agent' : 'Save'}</Button>
+          </div>
+        )}
+      </form>
+
       {agent && p.can('admin') && (
         <section className="space-y-4 border-t pt-6" aria-labelledby="agent-evals-title" data-testid="agent-evals">
           <div className="space-y-1">
@@ -461,31 +479,59 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
   )
 }
 
-function StatusColumn({ agent: a }: { agent: AgentView }) {
+/** An existing agent at a glance, under the header: its spend, state, owner and credential, then its ids. */
+function StatusStrip({ agent: a }: { agent: AgentView }) {
   const s = a.spend
   return (
-    <>
-      {s && (
-        <section className="space-y-2 rounded-xl border bg-card px-4 py-3.5" aria-labelledby="agent-spend-title" data-testid="agent-spend">
-          <h2 id="agent-spend-title" className="text-sm font-semibold">Spend</h2>
-          <BudgetBar spent={s.spentUsd} limit={s.limitUsd} period={s.period} resetsAt={s.resetsAt} />
-          <p className="text-xs text-muted-foreground tabular-nums">{s.runs} run{s.runs === 1 ? '' : 's'} {PERIOD_NOUN[s.period]}{s.reservedUsd > 0 ? ` · ${fmtUsd(s.reservedUsd)} held by active runs` : ''}</p>
-        </section>
-      )}
-      <FactList label="Agent" testId="agent-facts" ids={<>{a.credential && <IdRow label="Credential" value={a.credential.id} />}<IdRow label="Agent id" value={a.id} /></>}>
-        <FactRow label="Owner">{a.owner ? a.owner.label : <span className="text-muted-foreground">None</span>}</FactRow>
-        <FactRow label="Acts as">{a.credential ? a.credential.label : <span className="flex items-center gap-1 text-amber-700 dark:text-amber-400"><ShieldAlert className="size-3.5" aria-hidden />No credential: save to make one</span>}</FactRow>
-        <FactRow label="State">{a.paused ? <span className="text-amber-700 dark:text-amber-400">Turned off by Separe</span> : a.enabled ? <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="size-3.5" aria-hidden />On</span> : 'Off'}</FactRow>
-        <FactRow label="Created"><TimeAgo date={a.createdAt} /></FactRow>
-      </FactList>
-    </>
+    <section aria-label="Agent" className="min-w-0 rounded-xl border bg-card" data-testid="agent-facts">
+      <dl className="grid divide-y sm:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))] sm:divide-x sm:divide-y-0">
+        <Cell label="Spend" testId="agent-spend">
+          {s ? <>
+            <BudgetBar spent={s.spentUsd} limit={s.limitUsd} period={s.period} resetsAt={s.resetsAt} />
+            <p className="mt-1 text-xs text-muted-foreground tabular-nums">{s.runs} run{s.runs === 1 ? '' : 's'} {PERIOD_NOUN[s.period]}{s.reservedUsd > 0 ? ` · ${fmtUsd(s.reservedUsd)} held by active runs` : ''}</p>
+          </> : <span className="text-muted-foreground">The project’s budget only</span>}
+        </Cell>
+        <Cell label="State">{a.paused ? <span className="text-amber-700 dark:text-amber-400">Turned off by Separe</span> : a.enabled ? <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="size-3.5" aria-hidden />On</span> : 'Off'}</Cell>
+        <Cell label="Owner">{a.owner ? a.owner.label : <span className="text-muted-foreground">None</span>}</Cell>
+        <Cell label="Acts as">{a.credential ? a.credential.label : <span className="flex items-center gap-1 text-amber-700 dark:text-amber-400"><ShieldAlert className="size-3.5 shrink-0" aria-hidden />No credential: save to make one</span>}</Cell>
+      </dl>
+      <dl className="grid gap-x-6 gap-y-1 border-t bg-muted/30 px-4 py-2 sm:grid-cols-2" aria-label="Technical ids">
+        {a.credential && <IdRow label="Credential" value={a.credential.id} />}
+        <IdRow label="Agent id" value={a.id} />
+      </dl>
+    </section>
   )
 }
 
-function CheckLine({ check, reqKey, local, refused, serverField, creating }: { check: Check; reqKey: string; local: Record<string, string>; refused: ApiError | null; serverField: string | null; creating: boolean }) {
+function Cell({ label, children, testId }: { label: string; children: ReactNode; testId?: string }) {
+  return (
+    <div className="min-w-0 space-y-1 px-4 py-3" data-testid={testId}>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-sm [overflow-wrap:anywhere]">{children}</dd>
+    </div>
+  )
+}
+
+/** A part of a section that folds away: its title and a one-line summary of what is inside. */
+function Fold({ title, summary, open, onOpenChange, testId, children }: { title: string; summary: string; open: boolean; onOpenChange: (open: boolean) => void; testId: string; children: ReactNode }) {
+  return (
+    <Collapsible open={open} onOpenChange={onOpenChange} className="rounded-lg border" data-testid={testId} data-open={open || undefined}>
+      <CollapsibleTrigger className="group flex w-full min-w-0 items-center gap-2 rounded-lg px-3 py-2 text-left outline-none hover:bg-accent/40 focus-visible:ring-[3px] focus-visible:ring-ring/50">
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" aria-hidden />
+        <span className="shrink-0 text-sm font-medium">{title}</span>
+        <span className="min-w-0 truncate text-xs text-muted-foreground">{summary}</span>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="border-t px-3 py-3">{children}</CollapsibleContent>
+    </Collapsible>
+  )
+}
+
+function CheckLine({ check, reqKey, local, shownLocal, refused, serverField, creating }: { check: Check; reqKey: string; local: Record<string, string>; shownLocal: string[]; refused: ApiError | null; serverField: string | null; creating: boolean }) {
   const box = 'flex min-w-0 items-start gap-1.5 text-xs'
-  const n = Object.keys(local).length
-  if (n) return <p className={cn(box, 'text-destructive')} data-testid="agent-check" data-state="invalid"><TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden />{n === 1 ? Object.values(local)[0] : `${n} fields need a fix.`}</p>
+  const n = shownLocal.length
+  // A fresh form is not wrong yet: say what it needs, in plain text, until a field was left or Create was tried.
+  if (!n && Object.keys(local).length) return <p className={cn(box, 'text-muted-foreground')} data-testid="agent-check" data-state="incomplete">{local.name ? (creating ? 'Name the agent to create it.' : 'Name the agent to save it.') : Object.values(local)[0]}</p>
+  if (n) return <p className={cn(box, 'text-destructive')} data-testid="agent-check" data-state="invalid"><TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden />{n === 1 ? local[shownLocal[0]] : `${n} fields need a fix.`}</p>
   if (refused) {
     return (
       <p className={cn(box, 'text-destructive')} data-testid="agent-check" data-state="refused" data-code={refused.code} role="alert">

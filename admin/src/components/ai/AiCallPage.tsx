@@ -59,7 +59,7 @@ function CallBody({ d, back, scope, paths }: { d: AiCallDetail; back: ReactNode;
   return (
     <div className="@container space-y-6" data-testid="ai-call-page" data-state="ready" data-id={c.id}>
       <DetailHeader back={back}
-        leading={<span className="flex size-10 items-center justify-center rounded-full bg-violet-500/10 text-violet-700 dark:text-violet-300" aria-hidden><Bot className="size-5" /></span>}
+        icon={Bot}
         title={<>{featureLabel(c.feature)} <span className="font-normal text-muted-foreground">by</span> {callWho(c)}</>}
         badges={<><AiStatusBadge status={c.status} />{c.fallback && <Badge variant="outline" className="border-amber-500/40 font-normal text-amber-700 dark:text-amber-400">Fallback answered</Badge>}</>}
         subtitle={<>{model ? <span className="font-mono text-xs">{model}</span> : 'No model'} · <TimeAgo date={c.ts} title={`${fmtFull(c.ts)} (${displayTz()})`} /></>}

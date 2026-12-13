@@ -105,7 +105,7 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
   return (
     <div className="@container space-y-6" data-testid="run-page" data-state="ready" data-id={r.id} data-status={r.status}>
       <DetailHeader back={back}
-        leading={<span className="flex size-10 items-center justify-center rounded-full bg-violet-500/10 text-violet-700 dark:text-violet-300" aria-hidden><Bot className="size-5" /></span>}
+        icon={Bot}
         title={<>{r.agent?.name ?? 'A deleted agent'} <span className="font-normal text-muted-foreground">run</span></>}
         badges={<>
           <RunStatusBadge status={r.status} />

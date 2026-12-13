@@ -309,6 +309,11 @@ export class OrganizationStore {
     return Number(this.#get('SELECT api_requests FROM organization_usage WHERE organization_id = ? AND month = ?', organizationId, month)?.api_requests ?? 0)
   }
   /** Add counted requests (write-behind; the in-memory counter in ./usage.ts batches them). */
+  /** TES-831: the stored API requests per month from `fromMonth` (YYYY-MM) on, oldest first; months without requests are absent. */
+  apiRequestsSince(organizationId: string, fromMonth: string): { month: string; requests: number }[] {
+    return this.#all('SELECT month, api_requests FROM organization_usage WHERE organization_id = ? AND month >= ? ORDER BY month', organizationId, fromMonth)
+      .map((r) => ({ month: r.month as string, requests: Number(r.api_requests) }))
+  }
   addApiRequests(organizationId: string, month: string, n: number) {
     runDeferred(this.db, 'INSERT INTO organization_usage (organization_id, month, api_requests) VALUES (?,?,?) ON CONFLICT (organization_id, month) DO UPDATE SET api_requests = organization_usage.api_requests + excluded.api_requests',
       organizationId, month, n)
