@@ -18,6 +18,12 @@ async function noHorizontalScroll(page: Page) {
   expect(overflow).toBeLessThanOrEqual(1)
 }
 /** The folder tree with its New folder button: the pane (desktop), or the sheet on phones (opened here). */
+/** TES-825: at the top level the pane's tree says "All files" (selected); the breadcrumb shows only on a phone or inside a folder. */
+async function atTop(page: Page) {
+  if (isPhoneWidth(page)) await expect(page.getByTestId('folder-breadcrumb')).toContainText('All files')
+  else { await expect(page.getByTestId('media-pane').locator('[data-folder="all"]')).toHaveAttribute('aria-selected', 'true'); await expect(page.getByTestId('folder-breadcrumb')).toHaveCount(0) }
+}
+
 async function tree(page: Page): Promise<Locator> {
   if (!isPhoneWidth(page)) return page.getByRole('complementary', { name: 'Media folders' })
   await page.getByTestId('folders-sheet-open').click()
@@ -33,7 +39,7 @@ test('folders: create and nest, move by selection and by drag or keyboard, renam
   const a = await uploadSvg(api, `fa-${tag}.svg`, '#e11d48')
   const b = await uploadSvg(api, `fb-${tag}.svg`, '#2563eb')
   await page.goto(studio('/media'))
-  await expect(page.getByTestId('folder-breadcrumb')).toContainText('All files')
+  await atTop(page)
 
   // Create a folder: the library opens it, empty.
   await (await tree(page)).getByTestId('folder-new').click()
@@ -102,7 +108,7 @@ test('folders: create and nest, move by selection and by drag or keyboard, renam
   const del = page.getByTestId('folder-delete-dialog')
   await expect(del).toContainText('It holds 2 files and 1 folder')
   await del.getByTestId('folder-delete-confirm').click()
-  await expect(page.getByTestId('folder-breadcrumb')).toContainText('All files')
+  await atTop(page)
   await expect.poll(() => folderOf(api, a._id)).toBeNull()
   await expect.poll(() => folderOf(api, b._id)).toBeNull()
   const left = await api.get(`/p/${PID}/v1/assets/production/folders`)
@@ -187,7 +193,7 @@ test('folders: the pane next to the navigation works like the Content pane', asy
   await expect(pane.locator('[aria-selected="true"]')).toHaveCount(0)
   await pane.locator('[data-folder="all"]').click()
   await expect(page).not.toHaveURL(/files=other/)
-  await expect(page.getByTestId('folder-breadcrumb')).toContainText('All files')
+  await atTop(page)
   await expect(pane.locator('[data-folder="all"]')).toHaveAttribute('aria-selected', 'true')
 
   // The place and width of the Content pane.

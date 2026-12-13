@@ -214,6 +214,8 @@ export function MediaPage() {
   const narrowed = !!(filters.kind.length || filters.mime.length || filters.tags.length || filters.uploader.length || filters.usage || filters.alt || filters.duplicates || filters.similarTo || filters.date)
   const filtered = !!filters.q || narrowed
   const clearAll = () => setFilters({ q: '', ...NO_FILTERS })
+  // TES-825: an empty library is only its empty state: no toolbar, no folder row (nothing to filter, sort or select).
+  const emptyLibrary = !list.error && !list.isLoading && assets.length === 0 && !filtered && !folder && !(folders.children.get(null)?.length)
 
   return (
     // TES-701: the folders pane and the library side by side (drop files anywhere on both). 0.16 WS-J: the library is the
@@ -265,7 +267,8 @@ export function MediaPage() {
         </div>
         <StorageView onShow={showFiltered} onOpen={(id) => setOpenId(id)} onUpload={canWrite ? () => fileInput.current?.click() : undefined} />
       </> : <div className="min-w-0 space-y-5">
-      <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1">
+      {/* TES-825: at the top level the pane's tree already says "All files"; the breadcrumb shows inside a folder. */}
+      {!emptyLibrary && (!wide || !!folder) && <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1">
         {!wide && <Button size="sm" variant="outline" onClick={() => setFolderSheet(true)} data-testid="folders-sheet-open"><FolderTreeIcon />Folders</Button>}
         <div className="min-w-40 flex-1"><FolderBreadcrumb value={folder} onSelect={setFolder} canWrite={canWrite} actions={folderActions} /></div>
         {folder && folder !== ROOT_FOLDER && (folders.children.get(folder)?.length ?? 0) > 0 && (
@@ -273,11 +276,11 @@ export function MediaPage() {
             <Switch checked={filters.subfolders} onCheckedChange={(v) => setFilters({ subfolders: v })} data-testid="folder-subfolders" /><span className="sm:hidden">Subfolders</span><span className="hidden sm:inline">Include subfolders</span>
           </Label>
         )}
-      </div>
+      </div>}
       {/* TES-779: the list header; it stays at the top while the grid scrolls, so the bulk bar that takes its place does too. */}
-      <MediaListHeader className="sticky top-0 z-20 -mx-1 bg-background px-1 py-1.5" value={filters} facets={first?.facets} total={total} onChange={setFilters} view={view} onView={setView} display={view === 'list' ? display : undefined}
+      {!emptyLibrary && <MediaListHeader className="sticky top-0 z-20 -mx-1 bg-background px-1 py-1.5" value={filters} facets={first?.facets} total={total} onChange={setFilters} view={view} onView={setView} display={view === 'list' ? display : undefined}
         selection={{ count: selectedAssets.length, total: assets.length, onSelectAll: () => setSelected(new Set(assets.map((a) => a._id))), onClear: () => setSelected(new Set()),
-          actions: <BulkActions selected={selectedAssets} canWrite={canWrite} onDelete={() => setDeleteOpen(true)} onMove={() => setMoveIds(selectedAssets.map((a) => a._id))} /> }} />
+          actions: <BulkActions selected={selectedAssets} canWrite={canWrite} onDelete={() => setDeleteOpen(true)} onMove={() => setMoveIds(selectedAssets.map((a) => a._id))} /> }} />}
       <SubfolderTiles value={folder} onSelect={setFolder} canWrite={canWrite} />
 
       {list.error ? <ErrorState error={list.error} onRetry={() => { void list.refetch(); if (folderQuery.error) void folderQuery.refetch() }} />

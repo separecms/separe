@@ -80,7 +80,7 @@ From 1024 px, the folder tree is the **Media** pane next to the app navigation, 
 - A folder lists its files and the files of every folder below it. Its subfolders show as tiles above the files.
 - Turn **Include subfolders** off to list only the files directly inside the folder.
 - **Not in a folder** lists the files at the top level.
-- The breadcrumb above the filters leads back up. Its **⋯** menu acts on the open folder.
+- Inside a folder, the breadcrumb above the filters leads back up. Its **⋯** menu acts on the open folder.
 - The folder is in the URL, such as `/media?folder=fld_…`, so a folder view can be bookmarked. `&sub=0` lists only the files directly inside it. `?folder=root` is the top level.
 - Search and filters work inside the open folder.
 
