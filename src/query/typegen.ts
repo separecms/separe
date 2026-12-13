@@ -9,6 +9,7 @@ import { expandSchema, getFieldType, type TypegenCtx } from '../schema/fields/in
 import { itemTypeExtras } from '../schema/pagebuilder.ts'
 import { GEOJSON_TYPES, coordinatesTs, geometryOf } from '../schema/fields/shared/geometry.ts' // TES-385
 import { isCondition } from '../schema/fields/shared/conditions.ts'
+import { imagePointsOptions } from '../schema/fields/shared/points.ts' // TES-573
 import { bylineRoles } from '../schema/byline.ts' // TES-569
 import { toggleBodyMembers } from '../schema/fields/types/notion-blocks.ts' // TES-722
 import { columnBodyMembers } from '../schema/fields/types/notion-layout.ts' // TES-723
@@ -142,8 +143,15 @@ function buildModel(def: SchemaDefinition, locales: string[]): Model {
         return f.multiple ?? f.options?.multiple ? arr(ref(new Map([['_key', req(STRING)]]))) : ref()
       }
       case 'slug': return { k: 'object', name: 'Slug', fields: () => new Map([['_type', req(lit('slug'))], ['current', req(STRING)]]) }
-      case 'image': return { k: 'object', name: 'SepareImage', extra, fields: () => new Map([['_type', opt(lit('image'))], ['asset', req({ k: 'ref', to: ['separe.imageAsset'] })],
-        ['crop', opt({ k: 'ts', text: 'ImageCrop' })], ['hotspot', opt({ k: 'ts', text: 'ImageHotspot' })], ['alt', opt(STRING)]]) }
+      case 'image': {
+        // TES-573: `options.points` adds the points (positions on the original image, each a reference or a URL).
+        const points = imagePointsOptions(f)
+        const withPoints = points ? new Map([...(extra ?? []), ['points', opt(arr({ k: 'object', name: 'SepareImagePoint', fields: () => new Map([
+          ['_type', opt(lit('imagePoint'))], ['_key', req(STRING)], ['x', req(NUMBER)], ['y', req(NUMBER)],
+          ['ref', opt({ k: 'ref', to: points.to.map((x) => x.type) })], ['href', opt(STRING)], ['label', opt(union([STRING, { k: 'localized', of: STRING }]))]]) }))] as [string, F]]) : extra
+        return { k: 'object', name: 'SepareImage', extra: withPoints, fields: () => new Map([['_type', opt(lit('image'))], ['asset', req({ k: 'ref', to: ['separe.imageAsset'] })],
+          ['crop', opt({ k: 'ts', text: 'ImageCrop' })], ['hotspot', opt({ k: 'ts', text: 'ImageHotspot' })], ['alt', opt(STRING)]]) }
+      }
       case 'file': return { k: 'object', name: 'SepareFile', extra, fields: () => new Map([['_type', opt(lit('file'))], ['asset', req({ k: 'ref', to: ['separe.fileAsset'] })]]) }
       // TES-351: the article blocks and embed as objects, so projections into them are typed.
       case 'embed': return { k: 'object', name: 'SepareEmbed', fields: () => new Map([['_type', opt(lit('embed'))], ['url', req(STRING)],

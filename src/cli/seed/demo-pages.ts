@@ -299,9 +299,16 @@ export function demoPageSections(m: PageMedia, logos: { key: string; name: strin
     'web-design': [
       // src/cli/seed/showcase.ts: the "Services rewrite" release changes this section's text (by its key).
       { _type: 'richText', _key: 'web-design-text', content: { en: WEB_DESIGN_TEXT } },
-      { _type: 'mediaText', variant: 'image', heading: { en: 'Pages your editors assemble themselves' },
+      { _type: 'mediaText', _key: 'lookbook', variant: 'image', heading: { en: 'Pages your editors assemble themselves' },
         text: { en: 'We design a library of sections for your brand. Editors put pages together from them, and every page stays on brand.' },
-        points: { en: ['Sections with variants and presets', 'Accessible by default', 'Fast on a slow phone'] }, image: m.img('pages') },
+        points: { en: ['Sections with variants and presets', 'Accessible by default', 'Fast on a slow phone'] },
+        // TES-573: a lookbook of the section library: each point on the picture links to a page that uses that section.
+        image: { ...m.img('pages'), points: [
+          { _type: 'imagePoint', _key: 'hero', x: 0.36, y: 0.25, ref: ref('home'), label: { en: 'A split hero, as on the home page' } },
+          { _type: 'imagePoint', _key: 'cards', x: 0.5, y: 0.55, ref: ref('services'), label: { en: 'Feature cards, as on Services' } },
+          { _type: 'imagePoint', _key: 'cta', x: 0.36, y: 0.79, ref: ref('careers'), label: { en: 'A call to action, as on Careers' } },
+          { _type: 'imagePoint', _key: 'list', x: 0.76, y: 0.39, href: '/guide', label: { en: 'Editors pick sections from a list' } },
+        ] } },
       { _type: 'steps', variant: 'steps', heading: { en: 'From sketch to launch' }, items: [
         step({ en: 'Weeks 1-2' }, { en: 'Content first' }, { en: 'An audit of what you have and a content model.' }),
         step({ en: 'Weeks 3-4' }, { en: 'Design' }, { en: 'Sections and pages, tested with real content.' }),

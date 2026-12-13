@@ -469,6 +469,16 @@ html.dark .logos img { filter: brightness(0) invert(1); }
 .media-text__media { overflow: hidden; padding: clamp(14px, 2.4vw, 28px) 0 0 clamp(14px, 2.4vw, 28px); border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--paper-2); }
 .media-text__media img { width: 100%; border-radius: 12px 0 0 0; border: 1px solid var(--line); border-width: 1px 0 0 1px; }
 .media-text__media--video { padding: 0; background: #0D1026; }
+/* TES-573: image points (a lookbook): numbered links on the picture, the label on hover and focus. */
+.points-figure { position: relative; }
+.points { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; pointer-events: none; }
+.point { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; }
+.point__link { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font: 600 13px/1 var(--font-text); text-decoration: none; border: 2px solid var(--paper); box-shadow: var(--shadow-card); transition: transform .15s ease; }
+.point__link:hover, .point__link:focus-visible { transform: scale(1.12); }
+.point__link:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.point__label { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); white-space: nowrap; padding: 6px 10px; border-radius: 8px; background: var(--ink); color: var(--paper); font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .15s ease; }
+.point:hover .point__label, .point:focus-within .point__label { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .point__link, .point__label { transition: none; } }
 .media-text__media--video video { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
 .checks { display: grid; gap: 12px; margin: 24px 0 0; padding: 0; list-style: none; }
 .checks li { position: relative; padding-left: 28px; color: var(--ink-2); }

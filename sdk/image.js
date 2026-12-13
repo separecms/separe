@@ -404,3 +404,39 @@ export function getImageDimensions(source) {
   const { width, height } = parsed.asset
   return { width, height, aspectRatio: width / height }
 }
+
+const labelText = (l, lang) => {
+  if (typeof l === 'string') return l
+  if (!isObj(l)) return ''
+  if (lang && typeof l[lang] === 'string' && l[lang]) return l[lang]
+  const first = Object.values(l).find((v) => typeof v === 'string' && v)
+  return typeof first === 'string' ? first : ''
+}
+
+/**
+ * TES-573: the points of an image field (`options.points`) placed on the picture a page shows. A point's `x` and `y`
+ * are fractions of the original image; this maps them into the area the image builder requests: the crop area, or with
+ * `width` and `height` the window centred on the hotspot (the same rectangle as `image(source).width(w).height(h)`).
+ * Each point gets `left` and `top` (fractions of the shown picture), `style` (`{ left: "42%", top: "31%" }` for an
+ * absolutely placed marker), `visible` (false when crop or hotspot cut it away), `label` in `lang` and `href`: the
+ * point's own, else what the query put on it (`"href": coalesce(href, separe::url(ref, $lang))`, or a dereferenced
+ * `ref->{url}`), else `resolveHref(point)`.
+ */
+export function imagePoints(image, opts = {}) {
+  const points = isObj(image) && Array.isArray(image.points) ? image.points.filter(isObj) : []
+  const parsed = points.length ? parseSource(image) : null
+  if (!parsed) return []
+  const a = parsed.asset
+  const rect = computeRect(parsed, opts.width, opts.height)
+  const out = []
+  for (const p of points) {
+    if (typeof p.x !== 'number' || typeof p.y !== 'number') continue
+    const left = round4((p.x * a.width - rect.left) / rect.width)
+    const top = round4((p.y * a.height - rect.top) / rect.height)
+    const ref = isObj(p.ref) ? p.ref : null
+    const own = typeof p.href === 'string' && p.href ? p.href : ref && typeof ref.href === 'string' ? ref.href : ref && typeof ref.url === 'string' ? ref.url : null
+    const href = own ?? (typeof opts.resolveHref === 'function' ? opts.resolveHref(p) ?? null : null)
+    out.push({ ...p, left, top, style: { left: pct(left), top: pct(top) }, visible: left >= 0 && left <= 1 && top >= 0 && top <= 1, label: labelText(p.label, opts.lang), href })
+  }
+  return out
+}

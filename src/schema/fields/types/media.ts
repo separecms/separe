@@ -1,10 +1,12 @@
 // image, file and embed (oEmbed). A gallery is the `gallery` type (article.ts) or, Sanity style, an array of images with
 // options.layout "grid".
-import { defineFieldType, keyNames, setting, type AnyField, type FieldIssue, type ValueCtx } from '../registry.ts'
+import { defineFieldType, json, keyNames, setting, type AnyField, type FieldIssue, type MetaIssue, type ValueCtx } from '../registry.ts'
 import { isObj } from '../../../lib/json.ts'
-import { checkSettings } from '../check.ts'
+import { checkSettings, checkTargets, settingPath } from '../check.ts'
 import type { FieldDef } from '../../types.ts'
 import { formatBytes } from '../shared/values.ts'
+import { isExternalHref } from '../shared/link.ts'
+import { IMAGE_POINT_KEYS, IMAGE_POINTS_OPTION_KEYS, imagePointsOptions, type ImagePointsOptions } from '../shared/points.ts'
 import { embedProvider as detectProvider, expandProviders, SOCIAL_PROVIDERS } from '../../../../sdk/embed.js' // TES-388: one provider table for server, Studio and sites
 
 const IMAGE_KEYS = ['asset', 'hotspot', 'crop', '_type', '_key']
@@ -13,10 +15,80 @@ function validateAsset(kind: 'image' | 'file', value: unknown, f: AnyField, ctx:
   if (!isObj(value)) return [ctx.mismatch(`{"_type":"${kind}","asset":{"_ref":"..."}}`, value)]
   if (isObj(value.asset)) ctx.asset(kind, value.asset._ref, f.options?.accept as string | undefined, 'asset', setting<number>(f, 'maxSize'))
   const fields = f.fields ?? []
-  const extra = new Set([...IMAGE_KEYS, 'alt'].filter((k) => !fields.some((x) => x.name === k)))
+  const points = kind === 'image' ? imagePointsOptions(f) : null
+  const extra = new Set([...IMAGE_KEYS, 'alt', ...(points ? ['points'] : [])].filter((k) => !fields.some((x) => x.name === k)))
   ctx.fields(fields, value, extra)
   // An image's own focal point and crop: the same rules as a gallery's images and the media library's defaults.
-  return kind === 'image' ? focalPointIssues(value, '') : []
+  if (kind !== 'image') return []
+  return [...focalPointIssues(value, ''), ...(points && value.points !== undefined && value.points !== null ? pointIssues(value.points, points, ctx) : [])]
+}
+
+const POINT_HINT = 'A point is { "x": 0-1, "y": 0-1, "ref"?: { "_type": "reference", "_ref": "<document id>" }, "href"?: "https://…", "label"?: "…" }: x and y are fractions of the original image (0,0 top left), with a document or a URL (not both) or at least a label'
+
+/** TES-573: the points of an image value (options.points). Reference checks are the validator's own (missing, type, drafts). */
+function pointIssues(points: unknown, o: ImagePointsOptions, ctx: ValueCtx): FieldIssue[] {
+  if (!Array.isArray(points)) return [{ code: 'invalid_image_point', level: 'error', at: 'points', received: points, message: 'points must be an array of points', hint: POINT_HINT }]
+  const out: FieldIssue[] = []
+  if (o.max !== undefined && points.length > o.max) out.push({ code: 'too_many_image_points', level: 'error', at: 'points', received: points.length, message: `This image allows at most ${o.max} point${o.max === 1 ? '' : 's'}; it has ${points.length}`, hint: 'Remove points, or raise options.points.max in the schema' })
+  // Without `to`, a point may reference any document type of the project (never the media library's assets).
+  const to = o.to.length ? o.to : ctx.schema.documentTypes().filter((t) => !t.name.startsWith('separe.')).map((t) => ({ type: t.name }))
+  points.forEach((p, i) => {
+    const at = `points[${i}]`
+    const bad = (sub: string, message: string, received?: unknown, hint = POINT_HINT) => out.push({ code: 'invalid_image_point', level: 'error', at: sub ? `${at}.${sub}` : at, message, hint, ...(received !== undefined ? { received } : {}) })
+    if (!isObj(p)) { bad('', 'A point must be an object { x, y, ref?, href?, label? }', p); return }
+    for (const k of ['x', 'y'] as const) {
+      const v = p[k]
+      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 1) bad(k, `${k} must be a number from 0 to 1 (a fraction of the image's ${k === 'x' ? 'width' : 'height'})`, v)
+    }
+    if (p.ref !== undefined && p.href !== undefined) bad('', 'A point links to a document (ref) or a URL (href), not both', undefined, 'Keep ref or href')
+    if (p.ref !== undefined) ctx.reference({ type: 'reference', to }, p.ref, `${at}.ref`)
+    if (p.href !== undefined) {
+      if (!o.links) bad('href', 'This field\'s points link to documents only', p.href, `Use "ref": { "_type": "reference", "_ref": "<id of a ${to.map((t) => t.type).join(' or ') || 'document'}>" }`)
+      else if (typeof p.href !== 'string' || !isExternalHref(p.href.trim())) bad('href', 'href must be an http(s) URL or a path starting with "/"', p.href)
+    }
+    const label = p.label
+    if (label !== undefined && typeof label !== 'string' && !(isObj(label) && Object.values(label).every((x) => typeof x === 'string'))) bad('label', 'label must be a string or an object of texts by language ({ "en": "…" })', label)
+    const hasLabel = typeof label === 'string' ? !!label.trim() : isObj(label) && Object.values(label).some((x) => typeof x === 'string' && x.trim())
+    if (p.ref === undefined && p.href === undefined && !hasLabel) bad('', 'A point needs a document (ref), a URL (href) or a label')
+    for (const k of Object.keys(p)) if (!IMAGE_POINT_KEYS.has(k)) out.push({ code: 'unknown_field', level: 'warning', at: `${at}.${k}`, expected: keyNames(IMAGE_POINT_KEYS) })
+  })
+  return out
+}
+
+/** TES-573: meta-validation of options.points (true, or { to, links, max, weak }). */
+function checkPoints(f: AnyField, path: string, documentTypes: Set<string>): MetaIssue[] {
+  const raw = setting(f, 'points')
+  if (raw === undefined || raw === true || raw === false) return []
+  const at = settingPath(f, 'points', path)
+  if (!isObj(raw)) return [{ path: at, code: 'invalid_image_points_option', message: 'points must be true or an object { to?, links?, max?, weak? }', hint: 'Write "points": true (any document or URL) or "points": { "to": [{ "type": "product" }], "max": 8 }' }]
+  const out: MetaIssue[] = []
+  for (const k of Object.keys(raw)) if (!IMAGE_POINTS_OPTION_KEYS.has(k)) out.push({ path: `${at}.${k}`, message: `Unknown points setting "${k}" (to, links, max, weak)` })
+  if (raw.to !== undefined) out.push(...checkTargets(raw.to, `${at}.to`, documentTypes))
+  for (const k of ['links', 'weak']) if (raw[k] !== undefined && typeof raw[k] !== 'boolean') out.push({ path: `${at}.${k}`, message: `${k} must be true or false` })
+  if (raw.max !== undefined && (typeof raw.max !== 'number' || !Number.isInteger(raw.max) || raw.max < 1)) out.push({ path: `${at}.max`, message: 'max must be a whole number of at least 1' })
+  if (raw.links === false && raw.to === undefined) out.push({ path: `${at}.links`, message: 'With links: false, points need "to": the document types they link to' })
+  if ((f.fields ?? []).some((x) => x.name === 'points')) out.push({ path: `${path}.fields`, message: 'An image field with points cannot have a sub-field named "points"' })
+  return out
+}
+
+/** TES-573: write-time shape of points: `_type`, references from plain ids, coordinates rounded to four decimals. */
+function normalizePoints(v: Record<string, unknown>, o: ImagePointsOptions) {
+  if (!Array.isArray(v.points)) return
+  for (const p of v.points) {
+    if (!isObj(p)) continue
+    p._type = 'imagePoint'
+    if (typeof p.ref === 'string') p.ref = p.ref.trim() ? { _type: 'reference', _ref: p.ref.trim() } : undefined
+    if (isObj(p.ref)) {
+      if (typeof p.ref._ref !== 'string' && typeof p.ref._id === 'string') { p.ref._ref = p.ref._id; delete p.ref._id }
+      p.ref._type = 'reference'
+      if (typeof p.ref._ref === 'string') p.ref._ref = p.ref._ref.replace(/^drafts\./, '')
+      if (o.weak) p.ref._weak = true
+    }
+    if (p.ref === undefined) delete p.ref
+    if (typeof p.href === 'string') { p.href = p.href.trim(); if (!p.href) delete p.href }
+    if (typeof p.label === 'string' && !p.label.trim()) delete p.label
+    for (const k of ['x', 'y']) if (typeof p[k] === 'number' && Number.isFinite(p[k]) && (p[k] as number) >= 0 && (p[k] as number) <= 1) p[k] = Math.round((p[k] as number) * 10000) / 10000
+  }
 }
 
 function normalizeAsset(kind: 'image' | 'file') {
@@ -30,6 +102,8 @@ function normalizeAsset(kind: 'image' | 'file') {
         if (typeof v.asset._id === 'string' && !v.asset._ref) v.asset = { _type: 'reference', _ref: v.asset._id }
       }
       if (f.fields) ctx.fields(f.fields, v)
+      const points = kind === 'image' ? imagePointsOptions(f) : null
+      if (points) normalizePoints(v, points)
     }
     return v
   }
@@ -75,18 +149,41 @@ export function focalPointIssues(image: Record<string, unknown>, at: string): Fi
   return out
 }
 
+const pointTargets = (o: ImagePointsOptions) => o.to.map((t) => t.type)
+
+/** TES-573: how to write the points of this field, for agents. */
+export function imagePointsHint(o: ImagePointsOptions): string {
+  const to = pointTargets(o)
+  const target = `"ref":{"_type":"reference","_ref":"<id of a ${to.join(' or ') || 'document'}>"}${o.links ? ' or "href":"https://…"' : ''}`
+  return `"points"?:[{"x":0.42,"y":0.61,${target},"label"?:"…"}] (x and y: fractions 0-1 of the original image, 0,0 top left; one target per point${o.max ? `; at most ${o.max}` : ''}; a plain id string is accepted for ref)`
+}
+
 export const imageType = defineFieldType({
   name: 'image', title: 'Image', category: 'content',
-  description: 'An image asset reference with optional hotspot, crop, alt and extra fields.',
-  checkDef: (f, ctx) => assetCheck(f, ctx.path, ctx.checkFields),
+  description: 'An image asset reference with optional hotspot, crop, alt and extra fields. options.points adds points on the image (x, y as fractions of the original image), each linked to a document (ref) or a URL (href), with an optional label.',
+  checkDef: (f, ctx) => [...assetCheck(f, ctx.path, ctx.checkFields), ...checkPoints(f, ctx.path, ctx.documentTypes)],
   isEmpty: isEmptyAsset,
   validate: (v, f, ctx) => validateAsset('image', v, f, ctx),
   normalize: normalizeAsset('image'),
-  tsType: (f, ctx) => (f.fields?.length ? `SepareImage & ${ctx.objectLiteral(f.fields)}` : 'SepareImage'),
-  agentHint: () => '{"_type":"image","asset":{"_type":"reference","_ref":"image-…"},"alt"?:"…"}; call upload_asset first and use its "imageValue"; an asset id string is accepted',
+  tsType: (f, ctx) => {
+    const points = imagePointsOptions(f)
+    const own = points ? `{ points?: SepareImagePoint<${pointTargets(points).map((t) => json(t)).join(' | ') || 'string'}>[] }` : ''
+    const parts = ['SepareImage', ...(f.fields?.length ? [ctx.objectLiteral(f.fields)] : []), ...(own ? [own] : [])]
+    return parts.join(' & ')
+  },
+  agentHint: (f) => {
+    const points = imagePointsOptions(f)
+    return `{"_type":"image","asset":{"_type":"reference","_ref":"image-…"},"alt"?:"…"${points ? `,${imagePointsHint(points)}` : ''}}; call upload_asset first and use its "imageValue"; an asset id string is accepted`
+  },
   describe: (f, ctx) => describeAsset('image', f, ctx),
   translatable: () => false,
-  optionsSchema: { type: 'object', properties: { hotspot: { type: 'boolean', title: 'Hotspot and crop' }, accept: { type: 'string', default: 'image/*', title: 'Accepted MIME types' }, maxSize: { type: 'integer', minimum: 1, title: 'Maximum file size (bytes)' } } },
+  groq: 'Points: image.points[]{..., "href": coalesce(href, separe::url(ref, $lang)), ref->{_type, title}}; x and y are fractions of the original image (separe/image imagePoints maps them through crop and hotspot).',
+  optionsSchema: { type: 'object', properties: {
+    hotspot: { type: 'boolean', title: 'Hotspot and crop' }, accept: { type: 'string', default: 'image/*', title: 'Accepted MIME types' }, maxSize: { type: 'integer', minimum: 1, title: 'Maximum file size (bytes)' },
+    points: { title: 'Points on the image (true, or { to, links, max, weak })', anyOf: [{ type: 'boolean' }, { type: 'object', properties: {
+      to: { type: 'array', items: { type: 'object', properties: { type: { type: 'string' } }, required: ['type'] }, title: 'Document types a point may link to (default: any)' },
+      links: { type: 'boolean', default: true, title: 'Points may link to a URL' }, max: { type: 'integer', minimum: 1, title: 'Most points per image' }, weak: { type: 'boolean', title: 'Weak references' } } }] },
+  } },
 })
 
 export const fileType = defineFieldType({
@@ -107,7 +204,8 @@ function describeAsset(kind: string, f: AnyField, _ctx: unknown): string {
   const req = (x: FieldDef) => { const v = x.validation; return (v == null ? [] : Array.isArray(v) ? v : [v]).some((r) => !('expr' in r) && !('plugin' in r) && (r as { required?: unknown }).required === true) }
   const extra = (f.fields ?? []).map((x) => x.name + (req(x) ? '*' : ''))
   const max = setting<number>(f, 'maxSize') // TES-233: agents see the limit in the digest
-  const base = extra.length ? `${kind}{${extra.join(',')}}` : kind
+  const points = kind === 'image' ? imagePointsOptions(f) : null
+  const base = (extra.length ? `${kind}{${extra.join(',')}}` : kind) + (points ? `+points→${pointTargets(points).join('|') || 'any'}${points.links ? '|url' : ''}${points.max ? `≤${points.max}` : ''}` : '')
   return typeof max === 'number' ? `${base} ≤${formatBytes(max)}` : base
 }
 

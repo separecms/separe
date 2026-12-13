@@ -159,7 +159,9 @@ export const PAGE_SECTIONS: MemberDef[] = [
     eyebrow, heading(true),
     { name: 'text', type: 'text', localized: true, options: { rows: 4 } },
     { name: 'points', type: 'array', localized: true, of: [{ type: 'string' }], description: 'A short checklist under the text.' },
-    image(),
+    // TES-573: image points: numbered markers on the picture that link to a page, a post or a URL (a lookbook).
+    { name: 'image', type: 'image', options: { hotspot: true, points: { to: [{ type: 'page' }, { type: 'post' }], max: 6 } },
+      description: 'Add points to the image to link parts of it to a page, a post or a URL.' },
     clip('The video of the Video variant: an upload or a link.'),
     { name: 'cta', type: 'cta' },
   ],

@@ -29,7 +29,10 @@ const LINK = `{ "label": separe::locale(label, $lang), href }`
 const SECTIONS = `separe::visible(sections)[]{
     _type, _key, variant, display, reverse,
     "eyebrow": separe::locale(eyebrow, $lang), "heading": separe::locale(heading, $lang), "subheading": separe::locale(subheading, $lang), "intro": separe::locale(intro, $lang), "text": separe::locale(text, $lang), "points": separe::locale(points, $lang), "hours": separe::locale(hours, $lang), "note": separe::locale(note, $lang),
-    "image": image${IMAGE},
+    // The media-and-text image's points (a lookbook): each with its label and a link, from the point's own URL or the
+    // URL of the page or post it references. The position is relative to the whole image; imagePoints() places it.
+    "image": image{..., "alt": separe::imageAlt(@, $lang), "lqip": asset->metadata.lqip, "dimensions": asset->metadata.dimensions,
+      "points": points[]{ _key, x, y, "label": coalesce(separe::locale(label, $lang), separe::locale(ref->title, $lang)), "href": coalesce(href, separe::url(ref, $lang, $site)) } },
     "cta": cta${LINK}, "primary": primary${LINK}, "secondary": secondary${LINK},
     "items": items[]{ _key, "title": separe::locale(title, $lang), "text": separe::locale(text, $lang), icon, value, "label": separe::locale(label, $lang), "question": separe::locale(question, $lang), "answer": separe::locale(answer, $lang), name, "role": separe::locale(role, $lang), "avatar": avatar${IMAGE} },
     "plans": plans[]{ _key, "name": separe::locale(name, $lang), price, "unit": separe::locale(unit, $lang), "text": separe::locale(text, $lang), "features": separe::locale(features, $lang), featured, "cta": cta${LINK} },

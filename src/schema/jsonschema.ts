@@ -43,6 +43,8 @@ const SHARED: Record<string, JS> = {
       _type: { const: 'image' }, asset: { $ref: '#/$defs/separe.reference' }, alt: { type: 'string' },
       crop: { type: 'object', properties: { top: { type: 'number' }, bottom: { type: 'number' }, left: { type: 'number' }, right: { type: 'number' } } },
       hotspot: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' } } },
+      // TES-573: points of a field with options.points (x, y: fractions of the original image)
+      points: { type: 'array', items: { type: 'object', required: ['x', 'y'], properties: { _type: { const: 'imagePoint' }, _key: { type: 'string' }, x: { type: 'number', minimum: 0, maximum: 1 }, y: { type: 'number', minimum: 0, maximum: 1 }, ref: { $ref: '#/$defs/separe.reference' }, href: { type: 'string' }, label: { anyOf: [{ type: 'string' }, { type: 'object', additionalProperties: { type: 'string' } }] } } } },
     },
   },
   'separe.file': { type: 'object', required: ['asset'], properties: { _type: { const: 'file' }, asset: { $ref: '#/$defs/separe.reference' } } },

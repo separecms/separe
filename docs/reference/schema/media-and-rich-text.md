@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Schema: media, rich text and other field types
@@ -56,6 +56,54 @@ Stored value:
 - An image field that sets neither `hotspot` nor `crop` uses the image's [default hotspot and crop](../../guides/images-and-media/images.md#defaults-on-the-asset) from the media library.
 - `accept` is a comma-separated list of MIME types or patterns (`image/svg+xml,image/png`, `video/*`).
 - `maxSize` is the largest file in bytes (`5242880` = 5 MB). Larger assets fail validation with `asset_too_large`. The Studio refuses them before uploading, and uploads with `?maxSize=` get `413 asset_too_large`.
+
+### Image points
+
+`options.points` adds numbered points to an image: each one links a spot on the picture to a document or a URL, for a lookbook or a shoppable photo. The guide is [Image points](../../guides/images-and-media/images.md#image-points).
+
+```json
+{ "name": "photo", "type": "image",
+  "options": { "hotspot": true, "points": { "to": [{ "type": "product" }], "max": 8 } } }
+```
+
+`points` is `true` or an object:
+
+- `to`: the document types a point may reference, like a reference field's `to`. Left out, a point may reference any document type of the project.
+- `links`: `false` allows references only, no URLs (it needs `to`). Default `true`.
+- `max`: the most points an image may have.
+- `weak`: `true` stores weak references, so a point never blocks deleting its target.
+
+Stored value (on the image, next to `hotspot` and `crop`):
+
+```json
+{
+  "_type": "image",
+  "asset": { "_type": "reference", "_ref": "image-…-1600x1000-jpg" },
+  "points": [
+    { "_type": "imagePoint", "_key": "a1", "x": 0.42, "y": 0.61,
+      "ref": { "_type": "reference", "_ref": "linen-shirt" }, "label": "Linen shirt" },
+    { "_type": "imagePoint", "_key": "b2", "x": 0.7, "y": 0.3, "href": "https://example.com/hat" }
+  ]
+}
+```
+
+- `x` and `y` are fractions 0–1 of the **original** image, from its left and top edges. The crop and the hotspot do not move them; the website maps them onto the picture it shows (`imagePoints` in [`separe/image`](../sdk/media-and-rich-text.md#image-points)).
+- Each point has a `ref` or an `href`, not both. `href` is an `http(s)` URL or a path (`/sale`). A point with only a `label` is allowed (a note on the picture).
+- `label` is a string, or a localized object (`{ "en": "…", "de": "…" }`).
+- On write, `_type` and `_key` are added, `x` and `y` are rounded to four places, a `ref` given as an id string becomes a reference, and `drafts.` is taken off its id.
+- A point's reference is a reference like any other: it shows in backlinks (`get_backlinks`), and a published document that a point references cannot be deleted (`409 reference_integrity`) unless the option has `weak: true`.
+- Checks: `invalid_image_point` (with a hint that has the shape), `too_many_image_points`, and the reference checks of a reference field (`reference_missing`, `reference_type`). Points on an image field without the option warn `unknown_field`.
+- Query the targets with `->`:
+
+  ```groq
+  *[_id == $id][0]{ photo{..., "points": points[]{ _key, x, y,
+    "label": coalesce(separe::locale(label, $lang), separe::locale(ref->title, $lang)),
+    "href": coalesce(href, separe::url(ref, $lang)),
+    "product": ref->{ title, price } } } }
+  ```
+
+- **TypeScript:** `separe typegen` types the field as `SepareImage & { points?: SepareImagePoint<"product">[] }`, and query types follow the projection.
+- **Agents** write points with the normal write tools; the schema digest of `get_schema` shows the shape. The AI action `points` (`run_agent_action`) suggests points from the image ([AI actions](../../guides/ai-agents.md#actions)).
 
 ## block (Portable Text)
 

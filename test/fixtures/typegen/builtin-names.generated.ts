@@ -7,6 +7,7 @@ export interface ImageCrop { top: number; bottom: number; left: number; right: n
 export interface ImageHotspot { x: number; y: number; width: number; height: number }
 export interface SepareImage { _type?: "image"; asset: Reference<"separe.imageAsset">; crop?: ImageCrop; hotspot?: ImageHotspot; alt?: string }
 export interface SepareFile { _type?: "file"; asset: Reference<"separe.fileAsset"> }
+export interface SepareImagePoint<T extends string = string> { _type?: "imagePoint"; _key: string; /** 0–1 of the original image width */ x: number; /** 0–1 of the original image height */ y: number; ref?: Reference<T>; href?: string; label?: string | Localized<string> }
 export interface PortableTextSpan { _type: "span"; _key: string; text: string; marks?: string[] }
 export interface SepareMention<T extends string = string> { _type: "mention"; _key: string; _ref: string; _weak?: boolean; /** _key of a block in the target */ block?: string; /** target type */ __to?: T }
 export interface SeparePersonMention { _type: "mention"; _key: string; /** user id; null for anonymous readers */ user: string | null }

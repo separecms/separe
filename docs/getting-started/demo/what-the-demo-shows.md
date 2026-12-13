@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-12
+updated: 2026-12-13
 ---
 
 # What the demo shows
@@ -31,6 +31,7 @@ What `npm run seed` creates, the logins and how to reset the demo are on [The de
 - **Article blocks:** the post *Readable type for long articles*. A callout, a gallery, an embed, code, a table, a video and a divider.
 - **Media posts:** *Scouting the summit venue* is a photo story with a mosaic and a carousel whose images have crops and hotspots. *Video on a fast website* has a video block with a poster, code, a table and an embed. *Separe Sessions 1* is a podcast episode: the audio field with a cover and three chapters, in the new *Podcast* category.
 - **Focal points in a gallery:** the post body's gallery block has `options.hotspot`. In *Scouting the summit venue*, open the mosaic: each image has **Hotspot & crop**, and the castle, the gate and the stage have their own focal point (marked on the tile). The tiles are cut around it, like the website's squares ([Focal points in a gallery](../../guides/images-and-media/images.md#focal-points-in-a-gallery)).
+- **Image points (a lookbook):** the media-and-text section's image has `options.points`. On **Web design**, the picture of a page built from sections has four numbered points: the hero, the cards and the call to action link to pages that use them, and the section list links to `/guide`. Open the section's image and **Points** to move one with the arrow keys or link it elsewhere; the website shows the points as links on the picture ([Image points](../../guides/images-and-media/images.md#image-points)).
 - **Audio:** the post *Hello world* has an audio version (**Listen**), the podcast episode a cover and chapters, the Journal's front page an audio section, and the field showcase a jingle. All play a three-note chime the seed synthesizes, so the demo needs no download ([Audio](../../guides/images-and-media/video-and-audio.md#audio)).
 - **Transcript:** the podcast episode *Separe Sessions 1* has a stored transcript of three timed lines. Its player shows them as captions, and search finds the episode by what is said. **Transcribe** needs an OpenAI connection in **Server admin › AI**; the seed calls no model ([Transcripts](../../guides/images-and-media/video-and-audio.md#transcripts)). The server serves the lines as WebVTT:
 

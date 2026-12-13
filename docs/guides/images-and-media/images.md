@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Media library: images
@@ -24,6 +24,7 @@ export TOKEN=<token>
 - [Named presets](#named-presets)
 - [Hotspot and crop](#hotspot-and-crop)
 - [The image URL builder](#the-image-url-builder)
+- [Image points](#image-points)
 - [Placeholders and colours](#placeholders-and-colours)
 
 ## Using assets in documents
@@ -567,6 +568,61 @@ square.crop('entropy').url()
 - A field without its own crop and hotspot uses the asset's defaults.
 - `{ "preset": "card" }` asks for a [named preset](#named-presets).
 - See [GROQ-lite: Image URLs](../../reference/groq-lite.md#image-urls).
+
+## Image points
+
+Image points are numbered markers on a picture, each linked to a document or a URL: a lookbook whose products link to their pages, a floor plan whose rooms link to their descriptions, a screenshot whose parts link to the guide.
+
+1. Turn them on for an image field. `to` names the document types a point may link to:
+
+   ```json
+   { "name": "photo", "type": "image",
+     "options": { "hotspot": true, "points": { "to": [{ "type": "product" }], "max": 8 } } }
+   ```
+
+   `"points": true` allows any document type and URLs. The other settings (`links: false` for documents only, `weak`) are in the [schema reference](../../reference/schema/media-and-rich-text.md#image-points). In the type builder, it is **Points on the image** in the image field's settings.
+
+2. In the Studio, the image field gets a **Points** button. It opens the picture with its points:
+   - **Mouse:** click the picture to add a point, drag a marker to move it.
+   - **Keyboard:** **Add point** puts one in the middle. Tab moves between the markers, the arrow keys move the focused one (Shift: in steps of 10%), Delete removes it.
+   - **The selected point** has its **Label** and its target: **Document** (the reference picker, limited to the `to` types) or **URL**. **Remove** deletes it.
+   - Each marker is a button named after its number, label and position, for example "Point 2: Linen hat, 70% from the left, 30% from the top".
+   - The thumbnail of the field shows the markers, and the summary under it counts the points.
+
+3. Publish. A point's document is a reference like any other: it is in the target's backlinks, and the target cannot be deleted while a published document points at it.
+
+### Suggest points with AI
+
+With AI on in the project, **Suggest points** in the Points dialog asks the vision model what the picture shows. A keyword search then links each point to a document of the allowed types. The suggestion opens as a diff: accept it, reject it or ask again. Existing points stay; new ones are added after them, up to `max`.
+
+Agents use the same action: `run_agent_action { action: "points", documentId, path, dryRun: true }` returns the proposal, and running it without `dryRun` writes it to the draft ([AI actions](../ai-agents.md#actions)). Agents can also write `points` directly with the normal write tools.
+
+### Points on the website
+
+Points are stored relative to the **original** image (`x` and `y`, fractions 0–1). The crop and the hotspot do not move them, so one set of points works at every size. Query the points with their links:
+
+```groq
+*[_id == $id][0]{ photo{..., "points": points[]{ _key, x, y,
+  "label": coalesce(separe::locale(label, $lang), separe::locale(ref->title, $lang)),
+  "href": coalesce(href, separe::url(ref, $lang)) } } }
+```
+
+Then place them on the picture you show with `imagePoints` from `separe/image`. It maps each point through the crop (and, with `width` and `height`, through the window cut around the hotspot):
+
+```tsx
+import { imagePoints } from 'separe/image'
+
+<figure style={{ position: 'relative' }}>
+  <img src={urlFor(photo).width(1200).url()} alt={photo.alt ?? ''} />
+  {imagePoints(photo).filter((p) => p.visible && p.href).map((p, i) => (
+    <a key={p._key} href={p.href!} aria-label={p.label} style={{ position: 'absolute', ...p.style, translate: '-50% -50%' }}>{i + 1}</a>
+  ))}
+</figure>
+```
+
+Without the SDK, the position on a cropped picture is `(x − crop.left) / (1 − crop.left − crop.right)` across and `(y − crop.top) / (1 − crop.top − crop.bottom)` down. A point outside 0–1 is cut away.
+
+The demo's Web design page has one: the picture of a page built from sections links each section to a page that uses it ([What the demo shows](../../getting-started/demo/what-the-demo-shows.md)).
 
 ## Placeholders and colours
 

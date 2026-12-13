@@ -48,7 +48,7 @@ export interface FieldTypeInfo { name: string; title?: string; description?: str
 
 /** Options the panel has its own control for (per kind), so the generated form does not ask twice. */
 const OWN_CONTROLS: Record<string, string[]> = {
-  select: ['list', 'layout'], multiSelect: ['list', 'layout'], tags: ['list', 'layout'], slug: ['source'], longText: ['rows'], image: ['hotspot'], gallery: ['hotspot'], file: ['accept'], user: ['multiple'],
+  select: ['list', 'layout'], multiSelect: ['list', 'layout'], tags: ['list', 'layout'], slug: ['source'], longText: ['rows'], image: ['hotspot', 'points'], gallery: ['hotspot'], file: ['accept'], user: ['multiple'],
   phone: ['inputType'], boolean: ['consent', 'consentText'],
 }
 /** Kinds the palette shapes itself (rich text, lists, references): their array and reference options stay in JSON. */
@@ -374,7 +374,11 @@ function FieldForm({ draft, found, ctx, problems, readOnly, canLocalize, canRena
         )}
 
         {kind === 'longText' && <Section title="Size"><Row label="Rows" htmlFor={`${id}-rows`} hint="The height of the box."><NumberBox id={`${id}-rows`} min={1} value={options.rows} onChange={(v) => setOption('rows', v, `rows-${f._k}`)} /></Row></Section>}
-        {kind === 'image' && <Section title="Image"><Toggle label="Focal point and crop" hint="Editors mark what must stay visible when the image is cropped." checked={options.hotspot === true} onChange={(v) => setOption('hotspot', v)} /></Section>}
+        {kind === 'image' && <Section title="Image">
+          <Toggle label="Focal point and crop" hint="Editors mark what must stay visible when the image is cropped." checked={options.hotspot === true} onChange={(v) => setOption('hotspot', v)} />
+          {/* TES-573: points (shoppable images); which types a point may link to, a URL switch and a maximum are in the JSON (options.points) */}
+          <Toggle label="Points on the image" hint="Editors mark items on the image and link each to a document or a URL, as in a shoppable lookbook." checked={options.points === true || isObj(options.points)} onChange={(v) => setOption('points', v ? (isObj(options.points) ? options.points : true) : undefined)} />
+        </Section>}
         {/* TES-685: the image field's switch, for each image of a gallery */}
         {kind === 'gallery' && <Section title="Images"><Toggle label="Focal point and crop" hint="Editors mark what must stay visible when each image is cropped." checked={options.hotspot === true} onChange={(v) => setOption('hotspot', v)} /></Section>}
         {kind === 'file' && <Section title="File"><Row label="Accepted files" htmlFor={`${id}-accept`} hint='MIME types, e.g. "application/pdf". Empty: any file.'><Input id={`${id}-accept`} value={String(options.accept ?? '')} onChange={(e) => setOption('accept', e.target.value, `accept-${f._k}`)} /></Row></Section>}
