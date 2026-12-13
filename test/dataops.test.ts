@@ -915,7 +915,7 @@ describe('CLI', () => {
 
   test('TES-467: destructive commands need --yes without a terminal, ask on one, and change nothing when declined', async () => {
     const { dataopsCli } = await import('../src/cli/dataops.ts')
-    const { setConfirmIo } = await import('../src/cli/confirm.ts')
+    const { setConfirmIo } = await import('../sdk/cli/confirm.ts')
     const dir = mk('cli-confirm')
     const seeded = hostedApp(dir)
     const { project } = await seedProject(seeded)

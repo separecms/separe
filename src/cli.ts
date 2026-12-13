@@ -13,7 +13,7 @@ import { str } from '../sdk/cli/args.ts'
 import { banner, styleHelp, quietCliWarnings, printError, CliError, takeGlobalFlags, notice, say, success, printReport, withProgress, errWidth, cutTo, plural } from '../sdk/cli/tty.ts'
 import { VERSION } from './version.ts'
 import { helpText } from './cli/help.ts'
-import { printAsInvoked, invokedName } from './cli/invoked.ts'
+import { printAsInvoked } from './cli/invoked.ts'
 import { adoptSecretKeyFile } from './setup/secret-key.ts'
 
 takeGlobalFlags(process.argv) // TES-747: --no-color on every command (seed and serve too)
@@ -21,27 +21,29 @@ const [first = 'help', ...rest] = process.argv.slice(2)
 const cmd = first === '--help' || first === '-h' ? 'help' : first
 printAsInvoked(cmd, rest) // TES-690: started as separe-server, help and hints say separe-server <command>
 quietCliWarnings() // AA: no node:sqlite ExperimentalWarning, no MODULE_TYPELESS_PACKAGE_JSON for a site's separe.config.ts
+// TES-818: `demo website` is the example's command (sdk/cli/example.ts); `demo` alone seeds the Demo site here.
+const demoWebsite = cmd === 'demo' && rest[0] === 'website'
 const { values } = parseArgs({
   args: rest, allowPositionals: true, strict: false,
   options: {
-    'media-cache': { type: 'string' }, 'fetch-media': { type: 'boolean' }, organization: { type: 'string' }, refresh: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+    photos: { type: 'boolean' }, organization: { type: 'string' }, refresh: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
   },
 })
-// TES-467: serve and seed are parsed here, so their flags are checked here too: an unknown flag is an error.
+// TES-467: serve and demo are parsed here, so their flags are checked here too: an unknown flag is an error.
 const OWN_FLAGS: Record<string, Record<string, { type: 'string' | 'boolean'; short?: string }>> = {
   serve: { help: { type: 'boolean', short: 'h' } },
-  seed: { 'media-cache': { type: 'string' }, 'fetch-media': { type: 'boolean' }, organization: { type: 'string' }, refresh: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } }, // TES-811: --json
+  demo: { photos: { type: 'boolean' }, organization: { type: 'string' }, refresh: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } }, // TES-811: --json
 }
-if (OWN_FLAGS[cmd]) { try { parseFlags({ args: rest, allowPositionals: false, options: OWN_FLAGS[cmd] }) } catch (e) { printError(e, { json: rest.includes('--json') }); process.exit(1) } }
+if (OWN_FLAGS[cmd] && !demoWebsite) { try { parseFlags({ args: rest, allowPositionals: false, options: OWN_FLAGS[cmd] }) } catch (e) { printError(e, { json: rest.includes('--json') }); process.exit(1) } }
 
-// serve and seed are dispatched here, so their --help is too: it must never start a server or seed a project.
-const OWN_HELP = new Set(['serve', 'seed'])
+// serve and demo are dispatched here, so their --help is too: it must never start a server or seed a project.
+const OWN_HELP = new Set(['serve', 'demo'])
 
 // One-shot commands use the key file the server generated when SEPARE_SECRET_KEY is unset (stored credentials,
 // signed URLs). Servers create it in start(); init and doctor read it themselves.
-if (!['serve', 'init', 'doctor', 'upgrade', 'help'].includes(cmd) && !(OWN_HELP.has(cmd) && values.help)) { try { adoptSecretKeyFile(loadConfig()) } catch { /* the command reports configuration errors */ } }
+if (!['serve', 'init', 'doctor', 'upgrade', 'help'].includes(cmd) && !(OWN_HELP.has(cmd) && values.help && !demoWebsite)) { try { adoptSecretKeyFile(loadConfig()) } catch { /* the command reports configuration errors */ } }
 
-if (OWN_HELP.has(cmd) && values.help) { console.log(helpText(cmd)); process.exit(0) }
+if (OWN_HELP.has(cmd) && values.help && !demoWebsite) { console.log(helpText(cmd)); process.exit(0) }
 
 if (cmd === 'serve') { const b = banner(VERSION, 'Starting the server', { compact: true }); if (b) console.log(`\n${b}\n`) }
 if (cmd === 'serve' && loadedEnv) console.log(`  Config: ${loadedEnv.file} (${loadedEnv.keys.length} variable${loadedEnv.keys.length === 1 ? '' : 's'})`) // WS-O
@@ -49,7 +51,7 @@ if (cmd === 'serve' && loadedEnv) console.log(`  Config: ${loadedEnv.file} (${lo
 if (cmd === '--version' || cmd === '-v' || cmd === 'version') { console.log(VERSION); process.exit(0) } // AA
 
 // The server's modules (about half a second to load) only for a command that runs: help, --version, a command's
-// --help, a flag error of serve or seed (above) and an unknown command answer without them. Importing
+// --help, a flag error of serve or demo (above) and an unknown command answer without them. Importing
 // src/cli/local-server.ts registers them for the commands that work without --url (AA, sdk/cli/local-backend.ts).
 const asksForHelp = rest.includes('--help') || rest.includes('-h')
 if (cmd !== 'help' && !asksForHelp && CLI_COMMANDS.some((c) => c.name === cmd)) await import('./cli/local-server.ts')
@@ -70,27 +72,25 @@ switch (cmd) {
     break
   case 'init': process.exit(await (await import('./cli/init.ts')).initCli(rest)) // WS-O: setup wizard
   case 'doctor': process.exit(await (await import('./cli/doctor.ts')).doctorCli(rest)) // WS-O: health checks
-  case 'site-address': process.exit(await (await import('./cli/site-address.ts')).siteAddressCli(rest)) // TES-396: show, check, set
-  case 'modules': process.exit(await (await import('./cli/modules.ts')).modulesCli(rest)) // TES-517: list, on, off
-  case 'sign-in': process.exit(await (await import('./cli/sign-in.ts')).signInCli(rest)) // TES-537: list, on, off (on password: the way back in)
+  case 'instance': process.exit(await (await import('./cli/instance.ts')).instanceCli(rest)) // TES-818: address, modules, sign-in, storage
   case 'upgrade': process.exit(await (await import('./cli/upgrade.ts')).upgradeCli(rest)) // TES-355: npm installs; prints the steps elsewhere
-  case 'seed': {
+  case 'demo': {
+    if (demoWebsite) process.exit(await (await import('../sdk/cli/example.ts')).exampleCli(rest.slice(1))) // TES-780: the demo's website
     const { seed } = await import('./cli/seed.ts')
     const { App } = await import('./server/context.ts')
-    // TES-724: --refresh needs --organization; --dry-run needs --refresh (a plain seed has nothing to preview).
+    // TES-724: --refresh needs --organization; --dry-run needs --refresh (a plain demo has nothing to preview).
     const json = !!values.json // TES-811
-    if (values.refresh && values.organization === undefined) fail('--refresh needs --organization', 'separe-server seed --organization "<the demo organization>" --refresh')
-    if (values['dry-run'] && !values.refresh) fail('--dry-run goes with --refresh', 'separe-server seed --organization "<the demo organization>" --refresh --dry-run')
+    if (rest.some((a) => !a.startsWith('-'))) fail(`Unknown command: separe demo ${rest.find((a) => !a.startsWith('-'))}`, 'separe demo (the Demo site) or separe demo website (its Next.js website)')
+    if (values.refresh && values.organization === undefined) fail('--refresh needs --organization', 'separe demo --organization "<the demo organization>" --refresh')
+    if (values['dry-run'] && !values.refresh) fail('--dry-run goes with --refresh', 'separe demo --organization "<the demo organization>" --refresh --dry-run')
     const app = new App(loadConfig())
     const earlier = app.admin.listProjects().filter((p) => p.name === 'Demo site')
-    // TES-550: the demo media cache when it is there; --media-cache off draws every picture. TES-654: --fetch-media fills it first.
-    const cacheFlag = str(values['media-cache'])
-    if (values['fetch-media'] && cacheFlag === 'off') fail('--fetch-media and --media-cache off do not go together', 'Leave out --media-cache off to seed with the photos, or --fetch-media to seed with the drawn pictures')
+    // TES-550: the demo media cache when it is there (else drawn pictures). TES-654, TES-818: --photos fills it first.
     const { defaultDemoMediaDir, fetchDemoMediaForSeed } = await import('./cli/demo-media.ts')
-    const cacheDir = cacheFlag === 'off' ? undefined : resolve(cacheFlag ?? defaultDemoMediaDir())
-    if (values['fetch-media'] && cacheDir) await fetchDemoMediaForSeed(cacheDir)
+    const cacheDir = resolve(defaultDemoMediaDir())
+    if (values.photos) await fetchDemoMediaForSeed(cacheDir)
     // A flag the table above does not name parses as `true` (strict: false): never seed the plain demo by mistake.
-    if (values.organization !== undefined && typeof values.organization !== 'string') fail('--organization needs a name', 'separe-server seed --organization "Demo"')
+    if (values.organization !== undefined && typeof values.organization !== 'string') fail('--organization needs a name', 'separe demo --organization "Demo"')
     const organization = str(values.organization)
     if (values.refresh && organization !== undefined) {
       const { refreshDemo, printRefresh } = await import('./cli/seed-refresh.ts')
@@ -131,54 +131,37 @@ switch (cmd) {
       say()
       printReport([{ heading: 'Demo content', rows: [['Sign in:', 'the demo people cannot sign in. Create tokens for it in the Studio (Settings › API › Tokens).'], images] }])
     }
-    if (again.length) say(`\n! This data directory already had a Demo site (${again.join(', ')}); this run added another one. To start over with one demo, stop the server, delete ${app.config.dataDir} and seed again.`)
+    if (again.length) say(`\n! This data directory already had a Demo site (${again.join(', ')}); this run added another one. To start over with one demo, stop the server, delete ${app.config.dataDir} and run separe demo again.`)
     break
   }
   case 'users': process.exit(await (await import('./cli/users.ts')).usersCli(rest)) // 0.17: was create-user
   case 'tokens': process.exit(await (await import('./cli/tokens.ts')).tokensCli(rest)) // 0.17: was token
   case 'embeds': process.exit(await (await import('./cli/embeds.ts')).embedsCli(rest)) // WS-G (TES-179)
-  case 'search': process.exit(await (await import('./cli/search.ts')).searchCli(rest)) // TES-432
   case 'typegen': process.exit(await (await import('../sdk/cli/typegen.ts')).typegenCli(rest)) // moved to sdk/cli/typegen.ts (AA)
   case 'documents': process.exit(await (await import('../sdk/cli/documents.ts')).documentsCli(rest)) // 0.17: validate, query, get
-  // WS-A (TES-002): schema as code + plugins
-  case 'schema':
-  case 'plugins': {
-    const { schemaCli } = await import('../sdk/cli/schema.ts')
-    process.exit(await schemaCli([cmd, ...rest]))
-  }
-  case 'routes': process.exit(await (await import('../sdk/cli/routes.ts')).routesCli(rest)) // WS-K
-  case 'skills': process.exit(await (await import('../sdk/cli/skills.ts')).skillsCli(rest)) // TES-270
+  case 'schema': process.exit(await (await import('../sdk/cli/schema.ts')).schemaCli(rest)) // WS-A (TES-002): diff, deploy, pull
+  case 'deploy': process.exit(await (await import('../sdk/cli/deploy.ts')).deployCli(rest)) // TES-818: schema, settings, automations, dictionary, plugins
+  case 'pull': process.exit(await (await import('../sdk/cli/deploy.ts')).pullCli(rest)) // TES-818: settings, automations, routes, firewall
+  case 'agents': process.exit(await (await import('../sdk/cli/agents.ts')).agentsCli(rest)) // TES-818: MCP and skills for coding agents
   case 'login':
   case 'logout':
-  case 'whoami':
-  case 'mcp': process.exit(await (await import('../sdk/cli/login.ts')).loginCli(cmd, rest)) // TES-344
+  case 'whoami': process.exit(await (await import('../sdk/cli/login.ts')).loginCli(cmd, rest)) // TES-344
   case 'firewall': process.exit(await (await import('../sdk/cli/firewall.ts')).firewallCli(rest)) // WS-F (TES-269)
-  case 'database': process.exit(await (await import('./cli/database.ts')).databaseCli(rest)) // TES-460: maintenance (status, optimize, analyze, check, vacuum, reindex)
-  case 'storage': process.exit(await (await import('./cli/storage.ts')).storageCli(rest)) // 0.17: storage move (was migrate to-files|from-files, migrate-store)
-  case 'automations': process.exit(await (await import('./cli/automations.ts')).automationsCli(rest)) // TES-281 (WS-M)
-  case 'i18n': process.exit(await (await import('./cli/i18n.ts')).i18nCli(rest)) // WS-I 0.15: separe i18n extract
+  case 'database': process.exit(await (await import('./cli/database.ts')).databaseCli(rest)) // TES-460: status, maintenance, search index
   case 'cors': process.exit(await (await import('../sdk/cli/cors.ts')).corsCli(rest)) // 0.17
-  case 'media': process.exit(await (await import('../sdk/cli/media.ts')).mediaCli(rest)) // TES-707
-  case 'preview-links': process.exit(await (await import('../sdk/cli/preview-links.ts')).previewLinksCli(rest)) // TES-561
-  case 'project': { // TES-535: settings as code (the client's part); TES-698: create and list on the server
-    const sub = rest.find((a) => !a.startsWith('-'))
-    if (sub === 'settings') process.exit(await (await import('../sdk/cli/project.ts')).projectCli(rest))
-    process.exit(await (await import('./cli/project.ts')).projectServerCli(rest))
-  }
+  case 'media': process.exit(await (await import('../sdk/cli/media.ts')).mediaCli(rest)) // TES-705: upload
+  case 'project': process.exit(await (await import('./cli/project.ts')).projectServerCli(rest)) // TES-698: create and list
   case 'api': process.exit(await (await import('../sdk/cli/api.ts')).apiCli(rest)) // TES-517: every route, remote or local
-  case 'example': process.exit(await (await import('../sdk/cli/example.ts')).exampleCli(rest)) // TES-780: the demo's website
-  // 0.17: data ops grouped like Sanity's CLI (src/cli/dataops.ts)
-  case 'dataset': process.exit(await (await import('./cli/dataops.ts')).dataopsCli('dataset', rest))
-  case 'backup': process.exit(await (await import('./cli/dataops.ts')).dataopsCli('backup', rest))
-  case 'migration': process.exit(await (await import('./cli/dataops.ts')).dataopsCli('migration', rest))
+  // 0.17: data ops grouped like Sanity's CLI (sdk/cli/dataops.ts; TES-818: the client CLI runs them over HTTP)
+  case 'dataset':
+  case 'backup':
+  case 'migration': process.exit(await (await import('../sdk/cli/dataops.ts')).dataopsCli(cmd, rest))
   case 'help': {
     // `separe` with no arguments (and `separe help`): the banner on a terminal, the plain list when piped. TES-811:
     // never on --help, in both CLIs.
     const b = first === '--help' || first === '-h' ? null : banner(VERSION)
-    console.log(b ? `\n${b}\n\n${styleHelp(cliHelp().replace(/^Separe CMS\n\n/, ''))}` : styleHelp(cliHelp()))
-    // TES-747: `npx separe` in a server directory runs this CLI too; say that both names are one CLI, and which name
-    // the docs give the server commands, so `separe init` here and `separe-server init` there do not look like two tools.
-    if (invokedName() === 'separe') console.log('\nThe same commands run as separe-server <command>, the name the docs use for the server commands (init, serve, seed, doctor, backup …).\nWebsite commands (login, schema, typegen, mcp …) are written separe <command>.')
+    // TES-818: the start screen (a terminal only): whether this directory has a setup, and the one next step.
+    console.log(b ? `\n${b}\n\n${startBlock()}\n\n${styleHelp(cliHelp().replace(/^Separe CMS\n\n/, ''))}` : styleHelp(cliHelp()))
     break
   }
   default: { // a typo or a name from another tool: say so and suggest, never the whole list with exit code 0
@@ -193,6 +176,12 @@ switch (cmd) {
 // Servers never reach this line. Wait for stdout to drain first (pipes are asynchronous on macOS), so the printed
 // output is never cut off.
 if (cmd !== 'serve') process.stdout.write('', () => process.exit(process.exitCode ?? 0))
+
+/** TES-818: the start screen's first block: a setup here (./.env) means serve, none means init or the demo. */
+function startBlock(): string {
+  if (loadedEnv) return `  This directory has a setup (${loadedEnv.file}).\n  Next: separe serve   (the Studio at ${loadConfig().publicUrl}/admin/)`
+  return '  No setup in this directory yet.\n  Next: separe init    (or try it first: separe demo, then separe serve)'
+}
 
 /** WS-O: configuration errors at start (a weak setup token, a bad database URL) print the message and the fix, not a stack. */
 async function startOrExplain(overrides: Parameters<typeof start>[0]) {
@@ -241,7 +230,7 @@ function failWith(e: unknown): never {
 }
 
 /**
- * TES-811: `separe seed --json`. The shape (stable; fields are only added): the project, the database, the instance
+ * TES-811: `separe demo --json`. The shape (stable; fields are only added): the project, the database, the instance
  * admin's login when this run created it, the organizations, the tokens (not with --organization, which prints none),
  * the image sizes and the earlier Demo sites of this data directory.
  */

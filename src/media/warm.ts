@@ -15,9 +15,11 @@
 // When: after an upload (a new image asset) and after a document that uses images is published, in the running server
 // (start() in src/main.ts), unless settings.media.warm.enabled is false. The work waits for a pause in writes: it is
 // planned once no write was committed for WARM_QUIET_MS, at most WARM_MAX_WAIT_MS after the first image came in, so a
-// run of publishes (an editor's bulk action, an agent, an import with notify) is not slowed by the sizes of its images. Imports, restores and promotions without
-// notify (quiet writes) start nothing; `POST /p/:pid/v1/assets/:dataset/warm`, MCP call_api and
-// `separe media warm` warm explicitly (a document, assets, or everything published in a dataset).
+// run of publishes (an editor's bulk action, an agent, an import with notify) is not slowed by the sizes of its images.
+// TES-818: an import, a restore or a promotion (quiet writes) warms its dataset's published images when it finishes
+// (afterBulk): at once in the running server, else (a CLI process that ends) handed over to the server's next start.
+// `POST /p/:pid/v1/assets/:dataset/warm` and MCP call_api warm explicitly (a document, assets, or everything published
+// in a dataset).
 //
 // How: as background transforms (src/media/media.ts transformInBackground): behind every visitor, never in the last
 // free slot, at most `maxBackground` sizes pending, and only while the transform cache is below 80 % of
@@ -293,6 +295,21 @@ class ImageWarm {
     }
     this.#schedule() // what was planned is journaled again; what was made or dropped is gone from the file
     return planned
+  }
+
+  /**
+   * TES-818: after an import, a restore or a promotion, the published images of the dataset: planned now in the
+   * running server (start() was called), else handed over to the server's next start. Never throws: the content is
+   * written already, and the sizes are made on request otherwise.
+   */
+  afterBulk(ctx: Ctx): void {
+    try {
+      if (!warmSettings(ctx.project.settings.media).enabled) return
+      const items = this.publishedImages(ctx)
+      if (!items.length) return
+      if (this.#stop) this.warm(ctx, items, {}).catch((e) => console.warn(`[separe] warming image sizes failed: ${(e as Error).message}`))
+      else this.handOver(ctx, items)
+    } catch (e) { console.warn(`[separe] warming image sizes failed: ${(e as Error).message}`) }
   }
 
   /**

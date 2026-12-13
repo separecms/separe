@@ -1,9 +1,11 @@
+// SPDX-License-Identifier: MIT
+
 // TES-467 (owner decision 2026-11-17): the one confirmation of destructive CLI commands. A command that deletes or
 // overwrites data runs only with --yes, or after a person on a terminal says yes to a question that names what goes.
 // Without a terminal (cron, CI, an agent) and without --yes it stops with exit code 1 and the hint to add --yes, so a
 // scheduled job never deletes anything nobody confirmed. Dry runs never ask.
 import { createInterface } from 'node:readline/promises'
-import { CliError } from '../../sdk/cli/tty.ts'
+import { CliError } from './tty.ts'
 
 export interface ConfirmIo {
   /** A person can answer (stdin is a terminal). */

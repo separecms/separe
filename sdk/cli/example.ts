@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
 
-// TES-780: `separe example [dir]`: the demo project's website (the Next.js example, examples/next-site) next to any
+// TES-780, TES-818: `separe demo website [dir]`: the demo project's website (the Next.js example, examples/next-site) next to any
 // Separe server, in one command. It downloads the example of the server's release from GitHub (or copies --from a
 // folder), pins `separe` to the server's version, creates the read, browser and forms tokens over the API, writes
 // .env.local (mode 600; tokens are never printed), allows the CORS origin and runs npm install and npm run dev.
 // Creating tokens needs a project admin: an admin token (--token, SEPARE_TOKEN), or this machine's data directory as
 // the instance admin where the server is installed (also when --url names this same server). `separe login` never
-// holds admin, so with it the tokens are passed with --read-token, --browser-token and --forms-token.
+// holds admin.
 // What the example needs (folder, tokens, secrets, types) is in ./demo-website.ts. docs/reference/cli/server.md#example
 import { spawn } from 'node:child_process'
 import { chmodSync, existsSync, lstatSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -26,7 +26,7 @@ import { helpText } from './help.ts'
 
 export const DEFAULT_EXAMPLE_DIR = 'separe-demo-website'
 
-const NEEDS_ADMIN_HINT = 'Pass an admin token of the project with --token (Settings › API › Tokens, role Admin), run the command where the server is installed (npx separe-server example …, as the instance admin), or pass the three tokens with --read-token, --browser-token and --forms-token'
+const NEEDS_ADMIN_HINT = 'separe demo website --token <an admin token of the project> (Settings › API › Tokens, role Admin), or run it where the server is installed: npx separe-server demo website (as the instance admin)'
 
 export interface ExampleDeps {
   /** Local mode: this App instead of opening the data directory (tests); createHttpApp() must have run. */
@@ -63,10 +63,10 @@ const originOf = (url: string) => { try { return new URL(url).origin } catch { r
 async function sameServerLocally(values: Record<string, unknown>, cfg: LoadedConfig | undefined, deps: ExampleDeps, url: string): Promise<{ api: CliApi; view: ProjectView } | null> {
   if (!deps.app) {
     if (!hasLocalServer()) return null
-    try { if (!existsSync(localServer('separe example').loadConfig().dataDir)) return null } catch { return null } // never create a data directory here
+    try { if (!existsSync(localServer('separe demo website').loadConfig().dataDir)) return null } catch { return null } // never create a data directory here
   }
   let local
-  try { local = await localApi(values, cfg, deps, 'separe example') } catch { return null }
+  try { local = await localApi(values, cfg, deps, 'separe demo website') } catch { return null }
   try {
     const project = local.project()
     const view = await local.request<ProjectView>('GET', `/v1/projects/${encodeURIComponent(project)}`)
@@ -81,13 +81,13 @@ async function openServer(values: Record<string, unknown>, deps: ExampleDeps, cw
   const cfg = await loadSiteConfig(values, cwd)
   const remote = siteRemote(values, cfg, { local: !!deps.app, fetch: deps.fetch })
   if (!remote) {
-    const api = await apiTarget(values, cfg, deps, { command: 'separe example' })
+    const api = await apiTarget(values, cfg, deps, { command: 'separe demo website' })
     const view = await api.call<ProjectView>('GET', '')
     return { api, url: serverUrlOf(view), via: 'local', view }
   }
   let http: Server | null = null
   if (remote.token || remote.login) {
-    const api = await apiTarget(values, cfg, deps, { command: 'separe example', tokenHint: NEEDS_ADMIN_HINT })
+    const api = await apiTarget(values, cfg, deps, { command: 'separe demo website', tokenHint: NEEDS_ADMIN_HINT })
     http = { api, url: remote.url, via: 'http', view: await api.call<ProjectView>('GET', '') }
   }
   if (!http?.view.permissions.includes('admin') && deps.localFallback !== false) {
@@ -192,7 +192,7 @@ function pointAliases(dir: string, warnings: string[]) {
 export function envFileText(o: { url: string; project: string; dataset: string; tokens: Record<WebsiteTokenKey, string>; previewSecret: string; now?: Date }): string {
   const specs = websiteTokens([])
   return [
-    `# The Separe demo's website, written by separe example on ${(o.now ?? new Date()).toISOString().slice(0, 10)}. Never commit this file.`,
+    `# The Separe demo's website, written by separe demo website on ${(o.now ?? new Date()).toISOString().slice(0, 10)}. Never commit this file.`,
     `SEPARE_URL=${o.url}`,
     `SEPARE_PROJECT_ID=${o.project}`,
     `SEPARE_DATASET=${o.dataset}`,
@@ -256,23 +256,23 @@ export async function exampleCli(argv: string[], print: (line: string) => void =
   try {
     parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
       url: { type: 'string' }, project: { type: 'string' }, token: { type: 'string' }, config: { type: 'string' }, dataset: { type: 'string' },
-      ref: { type: 'string' }, from: { type: 'string' }, 'read-token': { type: 'string' }, 'browser-token': { type: 'string' }, 'forms-token': { type: 'string' },
-      force: { type: 'boolean' }, 'no-install': { type: 'boolean' }, 'no-start': { type: 'boolean' }, 'dry-run': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+      ref: { type: 'string' }, from: { type: 'string' },
+      force: { type: 'boolean' }, 'no-install': { type: 'boolean' }, 'dry-run': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } })
   } catch (e) { printError(e, { print }); return 1 }
   const { values: v, positionals } = parsed
-  if (v.help) { print(helpText('example', { dir: DEFAULT_EXAMPLE_DIR, origin: EXAMPLE_ORIGIN, repository: EXAMPLE_REPOSITORY })); return 0 }
+  if (v.help) { print(helpText('demo website', { dir: DEFAULT_EXAMPLE_DIR, origin: EXAMPLE_ORIGIN, repository: EXAMPLE_REPOSITORY })); return 0 }
   const json = !!v.json
   const cwd = deps.cwd ?? process.cwd()
   let server: Server | undefined
   let createdDir: string | null = null
   try {
-    if (positionals.length > 1) throw new CliError('separe example takes one folder', { code: 'bad_flag', hint: `separe example [dir] (default ${DEFAULT_EXAMPLE_DIR})` })
+    if (positionals.length > 1) throw new CliError('separe demo website takes one folder', { code: 'bad_flag', hint: `separe demo website [dir] (default ${DEFAULT_EXAMPLE_DIR})` })
     if (str(v.ref) && str(v.from)) throw new CliError('Pass --ref or --from, not both', { code: 'bad_flag', hint: '--ref downloads a tag of the repository; --from copies a folder on this machine' })
     const dir = resolve(cwd, positionals[0] ?? DEFAULT_EXAMPLE_DIR)
     const from = str(v.from) ? resolve(cwd, str(v.from)!) : undefined
     if (from && (dir === from || dir.startsWith(`${from}/`))) throw new CliError('The target folder is inside --from', { code: 'bad_flag', hint: 'Choose a folder outside the example you copy from' })
-    const given: Partial<Record<WebsiteTokenKey, string>> = { read: str(v['read-token']), browser: str(v['browser-token']), forms: str(v['forms-token']) }
+    const given: Partial<Record<WebsiteTokenKey, string>> = {}
 
     // 1. The server: its version, the project, whether it is the demo, and who may do what.
     server = await openServer(v, deps, cwd)
@@ -284,7 +284,7 @@ export async function exampleCli(argv: string[], print: (line: string) => void =
     const docTypes = schema.schema.types.filter((t) => t.type === 'document').map((t) => t.name)
     if (!hasDemoContentModel(docTypes)) {
       throw new CliError(`Project "${view.project.name}" (${view.project.id}) is not the demo: the example renders the demo's content model`, { status: 409, code: 'example_not_demo',
-        hint: 'Run it for the Demo site (separe-server seed creates it; pass its id with --project). For your own project, start from the Next.js guide instead: docs/guides/frameworks/nextjs.md' })
+        hint: 'Run it for the Demo site (separe demo creates it where the server is installed; pass its id with --project). For your own project, start from the Next.js guide instead: docs/guides/frameworks/nextjs.md' })
     }
     const dataset = str(v.dataset) ?? view.project.settings.defaultDataset ?? 'production'
     if (!view.datasets.some((d) => d.name === dataset)) throw new CliError(`Project ${view.project.id} has no dataset ${dataset}`, { code: 'bad_flag', hint: `Datasets: ${view.datasets.map((d) => d.name).join(', ')}` })
@@ -304,8 +304,8 @@ export async function exampleCli(argv: string[], print: (line: string) => void =
 
     // 2. The folder: new or empty (or --force).
     const exists = existsSync(dir)
-    if (exists && !statSync(dir).isDirectory()) throw new CliError(`${dir} is a file`, { code: 'example_dir_not_empty', hint: 'Pass another folder: separe example <dir>' })
-    if (exists && readdirSync(dir).length && !v.force) throw new CliError(`${relative(cwd, dir) || '.'} is not empty`, { code: 'example_dir_not_empty', hint: 'Pass a new folder (separe example <dir>), or --force to replace the example\'s files and .env.local there' })
+    if (exists && !statSync(dir).isDirectory()) throw new CliError(`${dir} is a file`, { code: 'example_dir_not_empty', hint: 'Pass another folder: separe demo website <dir>' })
+    if (exists && readdirSync(dir).length && !v.force) throw new CliError(`${relative(cwd, dir) || '.'} is not empty`, { code: 'example_dir_not_empty', hint: 'Pass a new folder (separe demo website <dir>), or --force to replace the example\'s files and .env.local there' })
 
     const ref = str(v.ref) ?? `v${version}`
     const plan: ExamplePlan = {
@@ -318,7 +318,7 @@ export async function exampleCli(argv: string[], print: (line: string) => void =
       tokens: tokens.map(({ key, env, label, permissions, types, action }) => ({ key, env, label, permissions, ...(types ? { types } : {}), action })),
       cors, envFile: join(dir, '.env.local'),
       env: ['SEPARE_URL', 'SEPARE_PROJECT_ID', 'SEPARE_DATASET', ...tokens.map((t) => t.env), 'SEPARE_PREVIEW_SECRET', 'SEPARE_WEBHOOK_SECRET'],
-      install: !v['no-install'], start: !v['no-start'], warnings,
+      install: !v['no-install'], start: !v['no-install'], warnings,
     }
     if (plan.dryRun) { if (json) print(JSON.stringify(plan, null, 2)); else printPlan(plan, cwd, print); return 0 }
 
@@ -379,6 +379,6 @@ function printPlan(p: ExamplePlan, cwd: string, print: (line: string) => void) {
   Tokens:      ${p.tokens.map((t) => `${t.action === 'create' ? 'create' : 'use the given'} "${t.label}" (${t.permissions.join(', ')}${types(t)}) as ${t.env}`).join('\n               ')}
   CORS:        ${p.cors.action === 'present' ? `${p.cors.origin} is allowed` : p.cors.action === 'add' ? `allow ${p.cors.origin}` : `not checked (needs an admin)`}
   .env.local:  ${p.env.join(', ')} (mode 600)
-  Then:        ${[p.install && 'npm install', p.start && `npm run dev (${EXAMPLE_ORIGIN})`].filter(Boolean).join(', ') || 'nothing (--no-install --no-start)'}`)
+  Then:        ${[p.install && 'npm install', p.start && `npm run dev (${EXAMPLE_ORIGIN})`].filter(Boolean).join(', ') || 'nothing (--no-install)'}`)
   for (const w of p.warnings) print(`! ${w}`)
 }
