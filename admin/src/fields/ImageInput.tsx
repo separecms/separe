@@ -1,6 +1,6 @@
 // Image field: thumbnail card, upload (drag & drop), media-library picker, hotspot/crop editor, inline extra fields (alt…).
 import { useRef, useState } from 'react'
-import { Crop, ImageIcon, ImagePlus, Info, Library, Loader2, MoreHorizontal, Trash2, Upload } from 'lucide-react'
+import { Crop, ImageIcon, ImagePlus, Info, Library, Loader2, MapPin, MoreHorizontal, Trash2, Upload } from 'lucide-react'
 import { Link } from 'react-router'
 import { assetUrl, imageDims, resolveFields, withQuery } from '@/lib/schema'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ import { useForm, type WidgetProps } from './context'
 import { FieldList } from './Field'
 import { inheritedOf } from './inherited'
 import { focusSummary, imageFocus, ImageFocusDialog, type FocusSource } from './focal'
+import { ImagePointsDialog, PointMarkers, imagePointsOptions, pointsSummary } from './ImagePoints'
 import { DropTarget, libraryAlt, maxSizeOf, tooLarge, useAltLang, useAssetDoc, useUpload, withLibraryAlt, withoutAsset } from './assets'
 import { formatBytes as formatLimit } from '@separecms/fields' // field limits in the server's own wording
 import { isPrivateDocument, isPrivateRef, sized, useAssetHref } from '@/lib/forms'
@@ -48,6 +49,12 @@ export function ImageInput({ field, value, onChange, path, readOnly, level }: Wi
   // 0.43 (TES-413): the type's featured image (the editor passes options.featured): a wide preview cropped like a
   // share card (1.91 : 1) around the focal point, with the actions below it.
   const featured = !!field.options?.featured
+  // TES-573: points on the image (options.points), edited in their own dialog; read-only people can look at them.
+  const pointsOpt = imagePointsOptions(field)
+  const [pointing, setPointing] = useState(false)
+  const pointsButton = pointsOpt && (
+    <Button type="button" size="sm" variant="outline" onClick={() => setPointing(true)} data-testid="image-points"><MapPin />Points</Button>
+  )
   const replaceMenu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild><Button type="button" size="sm" variant="outline" disabled={busy}>{busy ? <Loader2 className="animate-spin" /> : <ImagePlus />}Replace</Button></DropdownMenuTrigger>
@@ -83,16 +90,18 @@ export function ImageInput({ field, value, onChange, path, readOnly, level }: Wi
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t px-3 py-2">
               <div className="min-w-0 flex-1 basis-40">
                 <p className="truncate text-sm font-medium">{asset.data?.originalFilename ?? ref}</p>
-                <p className="truncate text-xs text-muted-foreground">{dims ? `${dims.w} × ${dims.h} · ${dims.ext.toUpperCase()}` : ''}{asset.data?.size ? ` · ${formatBytes(asset.data.size)}` : ''}{hs ? ` · focal point ${Math.round(hs.x * 100)}% × ${Math.round(hs.y * 100)}%` : ''}{inherited ? ' · library default' : ''}</p>
+                <p className="truncate text-xs text-muted-foreground">{dims ? `${dims.w} × ${dims.h} · ${dims.ext.toUpperCase()}` : ''}{asset.data?.size ? ` · ${formatBytes(asset.data.size)}` : ''}{hs ? ` · focal point ${Math.round(hs.x * 100)}% × ${Math.round(hs.y * 100)}%` : ''}{inherited ? ' · library default' : ''}{pointsOpt ? ` · ${pointsSummary(value, pointsOpt).toLowerCase()}` : ''}</p>
                 {oversize && <p className="text-xs text-destructive" role="alert">{oversize}</p>}
               </div>
               {!readOnly && (
                 <div className="flex items-center gap-2" data-testid="image-actions">
                   {field.options?.hotspot && <Button type="button" size="sm" variant="outline" aria-label="Hotspot & crop" onClick={() => setEditing(true)}><Crop /><span className="hidden @min-[24rem]/featured:inline">Hotspot & crop</span><span className="@min-[24rem]/featured:hidden">Crop</span></Button>}
+                  {pointsButton}
                   {replaceMenu}
                   {moreMenu}
                 </div>
               )}
+              {readOnly && pointsButton}
             </div>
           </div>
         ) : ref ? (
@@ -103,7 +112,8 @@ export function ImageInput({ field, value, onChange, path, readOnly, level }: Wi
               <span className={cn('relative block max-h-full max-w-full', !dims ? 'size-full' : dims.w / dims.h >= 4 / 3 ? 'w-full' : 'h-full', dims && checker)}
                 style={dims ? { aspectRatio: `${dims.w} / ${dims.h}` } : undefined} data-testid="image-thumb">
                 <img src={sized(url, 'w=480&auto=format')} alt={value?.alt || inheritedAlt} className="size-full object-contain" />
-                {hs && <span className="pointer-events-none absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-primary shadow" style={{ left: `${hs.x * 100}%`, top: `${hs.y * 100}%` }} />}
+                {pointsOpt && <PointMarkers value={value} />}
+                {hs && !pointsOpt && <span className="pointer-events-none absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-primary shadow" style={{ left: `${hs.x * 100}%`, top: `${hs.y * 100}%` }} />}
               </span>
             </button>
             <div className="@container/info flex min-w-0 flex-1 flex-col gap-1">
@@ -111,13 +121,16 @@ export function ImageInput({ field, value, onChange, path, readOnly, level }: Wi
               <p className="text-xs text-muted-foreground">{dims ? `${dims.w} × ${dims.h} · ${dims.ext.toUpperCase()}` : ''}{asset.data?.size ? ` · ${formatBytes(asset.data.size)}` : ''}</p>
               {oversize && <p className="text-xs text-destructive" role="alert">{oversize}</p>}
               {field.options?.hotspot && <p className="text-xs text-muted-foreground">{focusSummary(focus)}</p>}
+              {pointsOpt && <p className="text-xs text-muted-foreground" data-testid="image-points-summary">{pointsSummary(value, pointsOpt)}</p>}
               {!readOnly && (
                 <div className="mt-auto flex items-center gap-2 pt-3" data-testid="image-actions">{/* TES-335: one row; the crop label shortens in a narrow card */}
                   {field.options?.hotspot && <Button type="button" size="sm" variant="outline" aria-label="Hotspot & crop" onClick={() => setEditing(true)}><Crop /><span className="hidden @min-[19rem]/info:inline">Hotspot & crop</span><span className="@min-[19rem]/info:hidden">Crop</span></Button>}
+                  {pointsButton}
                   {replaceMenu}
                   {moreMenu}
                 </div>
               )}
+              {readOnly && pointsOpt && <div className="mt-auto pt-3">{pointsButton}</div>}
             </div>
           </div></div>
         ) : (
@@ -153,6 +166,7 @@ export function ImageInput({ field, value, onChange, path, readOnly, level }: Wi
       {ref && !isPrivateRef(ref) && <AssetDetailDialog id={details ? ref : null} open={details} onOpenChange={setDetails}
         fullPageHref={f.to('media', ref)} onGone={(newId) => { if (newId) setAsset({ _id: newId }); setDetails(false) }} />}
       <AssetPickerDialog private={isPrivateDocument(f.typeDef, f.doc)} open={picker} onOpenChange={setPicker} kind="image" accept={accept} maxSize={maxSize} onSelect={(a) => { setAsset(a); setPicker(false) }} />
+      {pointing && ref && pointsOpt && <ImagePointsDialog field={field} url={url} value={value} path={path} onChange={onChange} onClose={() => setPointing(false)} />}
       {editing && ref && <ImageFocusDialog url={url} value={value} focus={focus} onChange={onChange} onClose={() => setEditing(false)} />}
     </div>
   )

@@ -6,7 +6,7 @@ import { sentenceCase } from './labels'
 import type { CredentialOrigin, Token, TypeScope, ValidationIssue } from './types'
 import type { ClientDetails } from '@/components/client-details/ClientSummary' // TES-700
 
-export type AgentActionName = 'generate' | 'transform' | 'translate' | 'altText' | 'summarize' | 'seo'
+export type AgentActionName = 'generate' | 'transform' | 'translate' | 'altText' | 'summarize' | 'seo' | 'points'
 export interface AgentTag { kind: 'token' | 'llm'; tokenId?: string; label?: string; via?: string; client?: string; action?: string; provider?: string; model?: string; userId?: string }
 /**
  * GET …/agent/status. 0.37 (TES-372/374): per caller. `enabled` (= `canUse`): this person may use AI here now (ai:use,

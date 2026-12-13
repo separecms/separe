@@ -104,7 +104,7 @@ export function DropTarget({ onFile, disabled, children, className }: { onFile: 
 
 /** Remove the asset but keep extra fields (and _key inside arrays). */
 export function withoutAsset(value: any) {
-  const { asset: _a, hotspot: _h, crop: _c, ...rest } = value ?? {}
+  const { asset: _a, hotspot: _h, crop: _c, points: _p, ...rest } = value ?? {} // TES-573: points belong to the picture
   const meaningful = Object.keys(rest).filter((k) => k !== '_type' && k !== '_key')
   return meaningful.length || rest._key ? rest : undefined
 }
