@@ -458,7 +458,7 @@ export const STREAM_ROUTES: Record<string, string> = {
   'GET /v1/instance/firewall/traffic/live': 'list_traffic reads the newest security traffic (from: the time of your last read for what is new); call_api GET /v1/instance/firewall/traffic is the same list',
   'GET /v1/instance/analytics/live': 'call_api GET /v1/instance/analytics/overview reads the recent traffic, GET /v1/instance/analytics/requests the newest requests',
   'GET /v1/projects/:pid/ai/runs/:id/events': 'list_ai_runs { id } reads the run with its steps; read it again until its status is final',
-  'POST /p/:pid/:ver/ai/assistant/:dataset': 'The Studio assistant\'s chat stream is for the Studio: call the tools you need directly',
+  'POST /p/:pid/:ver/ai/assistant/:dataset': 'Ask the assistant with ask_assistant (one JSON answer), or call the tools you need directly',
 }
 
 export interface RouteInfo {

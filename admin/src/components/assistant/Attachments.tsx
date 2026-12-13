@@ -1,6 +1,7 @@
 // TES-770: files attached to a message in the chat: by the paperclip, by paste and by drop. Each one uploads at once
 // (the server checks its kind from the bytes, its size and whether the model reads it) and shows as a chip with what it
-// costs in tokens; the message sends their ids. Images and PDFs only when the model reads them; text files always.
+// costs in tokens; the message sends their ids. Images only when the model sees them; text files always; TES-815: PDFs
+// always, as the file for a model that reads PDF files and as their text for any other (the chip says "as text").
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { FileText, ImageIcon, Loader2, Paperclip, X, AlertCircle, FileType2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -42,7 +43,7 @@ export function useAttachments(api: Api, info: AssistantStatus['attachments']) {
       const key = `${Date.now()}-${Math.random().toString(36).slice(2)}`
       // The model's capabilities first, so the person learns it before the upload (the server checks again).
       const no = image && !info?.images ? 'This model does not read images; pick a model that does in AI settings'
-        : pdf && !info?.pdf ? 'This model does not read PDF files; paste the text instead'
+        : pdf && !info?.pdf ? 'Attaching PDFs needs a model; ask an instance admin to set one up in Server admin › AI'
         : !image && !pdf && !TEXT_EXT.test(f.name) && !f.type.startsWith('text/') && f.type !== 'application/json' ? 'Attach an image, a PDF or a text file (txt, md, csv, json)' : null
       added.push({ key, name: f.name || (image ? 'Pasted image' : 'File'), size: f.size, status: no ? 'error' : 'uploading', error: no ?? undefined, preview: image && !no ? URL.createObjectURL(f) : undefined })
       if (!no) api.upload(f).then((att) => patch(key, { status: 'ready', att })).catch((e) => patch(key, { status: 'error', error: describeError(e).title, failure: e }))
@@ -88,6 +89,10 @@ export function AttachmentChips({ items, onRemove }: { items: Pending[]; onRemov
             <span className="min-w-0 truncate">{p.name}</span>
             {p.status === 'uploading' && <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" aria-label="Uploading" />}
             {p.status === 'ready' && p.att && <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">{fmtSize(p.att.size)} · ~{fmtTokens(p.att.estTokens)} tokens</span>}
+            {p.status === 'ready' && p.att?.readAs === 'text' && (
+              <Tooltip><TooltipTrigger asChild><span className="shrink-0 rounded bg-background px-1 text-[10px] text-muted-foreground" tabIndex={0} data-testid="assistant-attachment-as-text">as text</span></TooltipTrigger>
+                <TooltipContent className="max-w-64">This model does not read PDF files, so it gets the PDF's text. Layout, images and tables are not kept.</TooltipContent></Tooltip>
+            )}
             <Button type="button" variant="ghost" size="icon-xs" className="size-5" aria-label={`Remove ${p.name}`} onClick={() => onRemove(p.key)}><X className="size-3" /></Button>
           </li>
         ))}

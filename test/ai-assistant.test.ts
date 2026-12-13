@@ -613,6 +613,7 @@ test('TES-378 retention: the daily AI job deletes old conversations with their p
 const longConversation = (title: string) => {
   const store = svcOf().store
   const c = store.create({ projectId: pid, userId: editor.user.id, dataset: 'production', title })
+  store.rename(c.id, title) // TES-815: a title the person set, so the fourth turn does not retitle (one model call less)
   const blank = { steps: [], proposals: [], citations: [], transcript: [], inputTokens: 0, outputTokens: 0, cachedTokens: 0, costUsd: 0, callIds: [], model: null, error: null }
   for (let i = 1; i <= 3; i++) {
     store.addMessage({ ...blank, conversationId: c.id, role: 'user', content: `OLD-${i} ${'x'.repeat(60_000)}` })

@@ -116,7 +116,14 @@ export interface Conversation extends Totals {
   persona: string | null
   /** TES-770: an earlier turn read untrusted input (the "Remember this?" card warns and offers no direct save for everyone). */
   tainted: boolean
+  /**
+   * TES-815: where the title came from: `first` (the person's first message), `auto` (written by the model after the
+   * third turn), `kept` (that attempt failed; the first title stays) or `person` (renamed; never replaced).
+   */
+  titleSource: TitleSource
 }
+/** TES-815: see Conversation.titleSource. */
+export type TitleSource = 'first' | 'auto' | 'kept' | 'person'
 export interface Message extends Totals {
   id: string; conversationId: string; seq: number; role: 'user' | 'assistant'; content: string
   steps: StepView[]; proposals: ProposalView[]; citations: Citation[]; transcript: ChatMessage[]
@@ -139,6 +146,7 @@ const toConversation = (r: Row): Conversation => ({
   clearedSeq: r.cleared_seq === null || r.cleared_seq === undefined ? null : num(r.cleared_seq),
   persona: r.persona ?? null,
   tainted: num(r.tainted) === 1,
+  titleSource: r.title_source === 'auto' || r.title_source === 'kept' || r.title_source === 'person' ? r.title_source : 'first',
 })
 /** A pending proposal past its expiry reads as expired (the row says so once someone tries it). */
 const viewOf = (p: ProposalView, now: string): ProposalView => (p.status === 'pending' && p.expiresAt && p.expiresAt < now ? { ...p, status: 'expired' } : p)
@@ -185,7 +193,16 @@ export class ConversationStore {
     const r = this.db.prepare('SELECT * FROM ai_threads WHERE id = ?').get(id) as Row | undefined
     return r ? toConversation(r) : null
   }
-  rename(id: string, title: string) { this.db.prepare('UPDATE ai_threads SET title = ? WHERE id = ?').run(title.slice(0, 200), id) }
+  /** The person renames a conversation (TES-815: its title is theirs from now on, never retitled). */
+  rename(id: string, title: string) { this.db.prepare('UPDATE ai_threads SET title = ?, title_source = ? WHERE id = ?').run(title.slice(0, 200), 'person', id) }
+  /**
+   * TES-815: the one retitle after the third turn: `title` replaces the first message's (null keeps it, marked `kept`).
+   * Only while the title is still the first message's: a rename in the meantime wins. Answers whether it changed.
+   */
+  retitle(id: string, title: string | null): boolean {
+    const r = this.db.prepare('UPDATE ai_threads SET title = COALESCE(?, title), title_source = ? WHERE id = ? AND title_source IS NULL').run(title === null ? null : title.slice(0, 200), title === null ? 'kept' : 'auto', id)
+    return Number(r.changes) > 0 && title !== null
+  }
   /** TES-770: called before a conversation is deleted (its attachments go with it: src/ai/assistant/attachments.ts). */
   onDelete: ((id: string) => void) | null = null
   /** A conversation with its messages, proposals and (TES-551 review) its runs and their steps: the person's text is in them too. */

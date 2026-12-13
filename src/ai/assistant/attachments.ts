@@ -3,7 +3,10 @@
 // Flow: POST …/ai/assistant/attachments uploads one file (raw body or multipart `file`) and answers a pending
 // attachment (aiatt_…, the uploader's, kept a day); the next message names it (`attachments: ["aiatt_…"]`) and it joins
 // that message and its conversation. The model gets it in that message only: images and PDFs as the provider's own
-// content parts, text files as data in the message. Later turns read a note that it was attached.
+// content parts, text files as data in the message. Later turns read a note that it was attached. TES-815: a model that
+// does not read PDF files gets the PDF's text instead (src/media/pdf-text.ts), as data like a text file, kept in the
+// history; a PDF without readable text is refused for it at upload, before the message is sent. MCP (ask_assistant)
+// attaches media assets the caller may read: fromAsset() puts the asset's file through the same upload and checks.
 //
 // Security:
 //  - The kind comes from the bytes (src/media/detect.ts sniff), never from the name: PNG, JPEG, WebP and GIF images,
@@ -13,16 +16,20 @@
 //    only, in the scope it was uploaded in. It never becomes a media asset, so no upload permission is bypassed.
 //  - Deleted with its conversation (and so by the AI retention), with the person's account, or after a day unsent.
 //  - Untrusted: a turn with an attachment is tainted like a read of untrusted content (src/ai/runtime/taint.ts).
-//  - The model must read it: an image needs a model that sees images, a PDF one that reads PDFs (422 with a hint).
+//  - The model must read it: an image needs a model that sees images (422 with a hint); a PDF goes as the file to a
+//    model that reads PDFs, as its text to any other (422 when it has no text Separe can read).
 import { readFileSync } from 'node:fs'
 import sharp from 'sharp'
 import type { App } from '../../server/context.ts'
+import type { Ctx } from '../../content/service.ts'
+import { assertMediaMaySend } from '../media-privacy.ts'
 import type { ChatAttachment, LlmProvider } from '../provider.ts'
 import { attachmentSupport, attachmentsUnreadable } from '../provider.ts'
 import { SepareError } from '../../lib/errors.ts'
 import { newId, nowIso } from '../../lib/ids.ts'
 import { stmt } from '../../store/sqlite/db.ts'
 import { sniff } from '../../media/detect.ts'
+import { pdfText } from '../../media/pdf-text.ts'
 import { blobDelete, blobLocalPath, blobPut } from '../../media/media.ts'
 import { wrapData } from './prompt.ts'
 
@@ -36,6 +43,8 @@ export const ATTACHMENT_LIMITS = {
   imageBytes: 5 * 1024 * 1024,
   pdfBytes: 10 * 1024 * 1024,
   textBytes: 200 * 1024,
+  /** TES-815: characters of a PDF's text a model that does not read PDF files gets (the rest is cut, with a note). */
+  pdfTextChars: 100_000,
   /** An upload not sent with a message is deleted after this. */
   pendingMs: 24 * 3600_000,
   /** File name characters kept. */
@@ -54,6 +63,8 @@ export interface AttachmentView {
   /** About how many input tokens the model reads for it (images and PDFs are not free). */
   estTokens: number
   createdAt: string
+  /** TES-815: a PDF the model reads as its text (this model does not read PDF files); left out otherwise. */
+  readAs?: 'text'
 }
 interface Row { id: string; user_id: string; project_id: string | null; conversation_id: string | null; message_id: string | null; name: string; mime: string; kind: AttachmentKind; size: number; width: number | null; height: number | null; est_tokens: number; blob_key: string; created_at: string }
 
@@ -104,7 +115,8 @@ export class AssistantAttachments {
     if (o.bytes.byteLength > max) throw attachmentTooLarge(o.bytes.byteLength, max)
     const can = attachmentSupport(o.provider)
     if (kind === 'image' && !can.images) throw attachmentsUnreadable('image')
-    if (kind === 'pdf' && !can.pdf) throw attachmentsUnreadable('pdf')
+    // TES-815: a PDF for a model that reads it as text: its text is read now, so a scan is refused before sending.
+    const asText = kind === 'pdf' && can.pdf === 'text' ? pdfAsText(o.bytes) : null
     this.sweep()
     const waiting = Number((stmt(this.app.admin.db, `SELECT COUNT(*) AS n FROM ai_attachments WHERE user_id = ? AND message_id IS NULL AND ${o.projectId === null ? 'project_id IS NULL' : 'project_id = ?'}`)
       .get(...(o.projectId === null ? [o.userId] : [o.userId, o.projectId])) as { n: number }).n)
@@ -116,10 +128,28 @@ export class AssistantAttachments {
     const id = newId('aiatt')
     const key = blobKey(o.projectId, id, mime)
     await blobPut(this.app.privateBlobs, key, o.bytes)
-    const row: Row = { id, user_id: o.userId, project_id: o.projectId, conversation_id: null, message_id: null, name: cleanName(o.name, mime), mime, kind, size: o.bytes.byteLength, width: w, height: h, est_tokens: estimate(kind, o.bytes, w, h), blob_key: key, created_at: nowIso() }
+    const row: Row = { id, user_id: o.userId, project_id: o.projectId, conversation_id: null, message_id: null, name: cleanName(o.name, mime), mime, kind, size: o.bytes.byteLength, width: w, height: h, est_tokens: asText ? Math.ceil(asText.text.length / 4) : estimate(kind, o.bytes, w, h), blob_key: key, created_at: nowIso() }
     stmt(this.app.admin.db, 'INSERT INTO ai_attachments (id, user_id, project_id, conversation_id, message_id, name, mime, kind, size, width, height, est_tokens, blob_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(row.id, row.user_id, row.project_id, null, null, row.name, row.mime, row.kind, row.size, row.width, row.height, row.est_tokens, row.blob_key, row.created_at)
-    return view(row)
+    return asText ? { ...view(row), readAs: 'text' } : view(row)
+  }
+
+  /**
+   * TES-815 (MCP ask_assistant): a media asset of the dataset as a waiting upload of this person, through upload()'s
+   * checks (the kind from the bytes, the limits, what the model reads). The caller may read the asset (404 otherwise,
+   * as for any document); a private asset stays private (its bytes are copied to the attachment's private blob).
+   */
+  async fromAsset(o: { ctx: Ctx; assetId: string; userId: string; provider: Pick<LlmProvider, 'canSeeImages' | 'canReadPdf'> }): Promise<AttachmentView> {
+    const id = o.assetId.replace(/^drafts\./, '')
+    const raw = this.app.store.load(o.ctx.ds)
+    const doc = raw.get(id) as Record<string, unknown> | undefined
+    const missing = () => new SepareError(404, 'not_found', `Asset ${id} not found in ${o.ctx.ds.name}`, { hint: 'Upload the file with upload_asset (or list_assets) and send its _id in attachments' })
+    if (!doc || (doc._type !== 'separe.imageAsset' && doc._type !== 'separe.fileAsset') || !this.app.content.canRead(o.ctx, doc as never)) throw missing()
+    // The one rule of every AI feature that sends a file: never a private file, a private dataset's only when allowed.
+    assertMediaMaySend(this.app, o.ctx.project.id, o.ctx.ds, doc as { _id: string; private?: unknown })
+    const file = await assetFile(this.app, o.ctx, doc)
+    if (!file) throw missing()
+    return this.upload({ userId: o.userId, projectId: o.ctx.project.id, bytes: file, name: typeof doc.originalFilename === 'string' ? doc.originalFilename : id, provider: o.provider })
   }
 
   /** One attachment of this person in this scope, or 404 (someone else's does not exist for them). */
@@ -158,17 +188,25 @@ export class AssistantAttachments {
     if (rows.some((r) => r.message_id)) throw new SepareError(409, 'ai_attachment_sent', 'An attachment was sent with another message already', { hint: 'Upload the file again to send it once more' })
     const can = attachmentSupport(o.provider)
     if (rows.some((r) => r.kind === 'image') && !can.images) throw attachmentsUnreadable('image')
-    if (rows.some((r) => r.kind === 'pdf') && !can.pdf) throw attachmentsUnreadable('pdf')
     const parts: ChatAttachment[] = []
     const texts: string[] = []
+    const views: AttachmentView[] = []
     for (const r of rows) {
       const path = await blobLocalPath(this.app.privateBlobs, r.blob_key)
       if (!path) throw notFound()
       const bytes = readFileSync(path)
       if (r.kind === 'text') texts.push(`The person attached the file "${r.name}":\n${wrapData(`attachment:${r.name}`, new TextDecoder().decode(bytes))}`)
+      else if (r.kind === 'pdf' && can.pdf === 'text') {
+        // TES-815: this model does not read PDF files: the PDF's text, as data (kept in the history like a text file).
+        const t = pdfAsText(bytes)
+        texts.push(`The person attached the PDF "${r.name}" (${t.pages} page${t.pages === 1 ? '' : 's'}); this is its text${t.truncated ? `, cut after ${ATTACHMENT_LIMITS.pdfTextChars.toLocaleString('en')} characters` : ''} (layout, images and tables are not kept):\n${wrapData(`attachment:${r.name}`, t.text)}`)
+        views.push({ ...view(r), readAs: 'text' })
+        continue
+      }
       else parts.push({ kind: r.kind, mediaType: r.mime, data: bytes.toString('base64'), name: r.name })
+      views.push(view(r))
     }
-    return { ids: unique, parts, text: texts.join('\n\n'), views: rows.map(view) }
+    return { ids: unique, parts, text: texts.join('\n\n'), views: rows.map((r) => views.find((v) => v.id === r.id) ?? view(r)) }
   }
 
   /** Tie loaded attachments to the message they were sent with (only unsent ones: two requests never both claim one). */
@@ -221,6 +259,20 @@ export function assistantAttachments(app: App): AssistantAttachments {
   let s = services.get(app)
   if (!s) services.set(app, (s = new AssistantAttachments(app)))
   return s
+}
+
+/** TES-815: the text of a PDF for a model that does not read PDF files, or 422 llm_pdf_unavailable when it has none. */
+function pdfAsText(bytes: Uint8Array): { text: string; pages: number; truncated: boolean } {
+  const t = pdfText(bytes, { maxChars: ATTACHMENT_LIMITS.pdfTextChars })
+  if (!t) throw attachmentsUnreadable('pdf')
+  return t
+}
+
+/** TES-815: the bytes of a media asset's file (downloaded into the cache first on S3), or null when the file is gone. */
+async function assetFile(app: App, ctx: Ctx, doc: Record<string, unknown>): Promise<Uint8Array | null> {
+  if (typeof doc.path !== 'string' || !doc.path) return null
+  const path = await blobLocalPath(app.blobs, app.blobKey(ctx.project.id, doc.path))
+  return path ? readFileSync(path) : null
 }
 
 /** The note later turns read in place of an attachment (the model saw it in the message it came with). */

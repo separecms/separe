@@ -8,7 +8,7 @@ import { nowIso } from '../lib/ids.ts'
 import { stmt } from '../store/sqlite/db.ts'
 import type { Action } from '../content/service.ts'
 import type { AgentTag } from '../store/types.ts'
-import { parseJsonColumn, str as s } from '../lib/json.ts'
+import { isObj, parseJsonColumn, str as s } from '../lib/json.ts'
 
 export const PROPOSAL_SOURCES = ['conversation', 'run', 'action'] as const
 export type ProposalSource = (typeof PROPOSAL_SOURCES)[number]
@@ -84,4 +84,21 @@ export function proposalStore(db: DatabaseSync): ProposalStore {
   let p = stores.get(db)
   if (!p) stores.set(db, (p = new ProposalStore(db)))
   return p
+}
+
+/**
+ * TES-770: a proposal's actions with only the kept fields: an edit's set and unset, a new document's attributes.
+ * TES-815: shared by the assistant's proposals and the editor's AI assist (apply some of the fields).
+ */
+export function keptFields(actions: StoredProposal['actions'], keep: ReadonlySet<string>): StoredProposal['actions'] {
+  return actions.map((a) => {
+    const x = a as Record<string, unknown>
+    if (x.actionType === 'edit' && isObj(x.patch)) {
+      const set = isObj(x.patch.set) ? Object.fromEntries(Object.entries(x.patch.set).filter(([k]) => keep.has(k))) : {}
+      const unset = Array.isArray(x.patch.unset) ? (x.patch.unset as string[]).filter((k) => keep.has(k)) : []
+      return { ...x, patch: { ...(Object.keys(set).length ? { set } : {}), ...(unset.length ? { unset } : {}) } } as typeof a
+    }
+    if (x.actionType === 'create' && isObj(x.attributes)) return { ...x, attributes: Object.fromEntries(Object.entries(x.attributes).filter(([k]) => keep.has(k))) } as typeof a
+    return a
+  })
 }

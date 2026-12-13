@@ -583,18 +583,23 @@ export function openAiChatBody(req: ChatRequest, o: { model: string; name: strin
 }
 
 /**
- * TES-770: the model cannot read what was attached: images (422 llm_vision_unavailable, as for AI actions) or PDFs
- * (422 llm_pdf_unavailable). The hint says where to pick a model that can.
+ * TES-770: the model cannot read what was attached: images (422 llm_vision_unavailable, as for AI actions). TES-815: a
+ * PDF goes to a model that does not read PDF files as its text, so `pdf` is only refused when the file has no text
+ * Separe can read (422 llm_pdf_unavailable: a scan, or fonts without a Unicode map). The hint says what to do instead.
  */
 export function attachmentsUnreadable(kind: 'image' | 'pdf'): SepareError {
   return kind === 'image'
     ? new SepareError(422, 'llm_vision_unavailable', 'This model does not read images', { hint: 'Pick a model that does in AI settings (Server admin › AI: turn on "Accepts images" for it, or add one as a fallback), or describe the image in words' })
-    : new SepareError(422, 'llm_pdf_unavailable', 'This model does not read PDF files', { hint: 'Paste the text of the PDF instead, or pick an Anthropic, OpenAI or OpenRouter model that accepts images in AI settings (Server admin › AI)' })
+    : new SepareError(422, 'llm_pdf_unavailable', 'This model does not read PDF files, and this PDF has no text Separe can read (a scan or an image)', { hint: 'Paste the text you need into the message, or pick a model that reads PDF files in Server admin › AI (Anthropic, OpenAI or OpenRouter, with "Accepts images" on)' })
 }
 
-/** TES-770: can this provider (a chain, a governed wrapper or a single model) read images and PDFs in a chat? */
-export function attachmentSupport(p: Pick<LlmProvider, 'canSeeImages' | 'canReadPdf'>): { images: boolean; pdf: boolean } {
-  return { images: p.canSeeImages !== false, pdf: p.canSeeImages !== false && p.canReadPdf === true }
+/**
+ * TES-770, TES-815: what a provider (a chain, a governed wrapper or a single model) reads in a chat, the one place the
+ * assistant, its status and its MCP path ask: images when it sees them; a PDF as the file itself (`native`: Anthropic
+ * document blocks, OpenAI and OpenRouter file parts, on a model not marked text-only) or else as its extracted text.
+ */
+export function attachmentSupport(p: Pick<LlmProvider, 'canSeeImages' | 'canReadPdf'>): { images: boolean; pdf: 'native' | 'text' } {
+  return { images: p.canSeeImages !== false, pdf: p.canSeeImages !== false && p.canReadPdf === true ? 'native' : 'text' }
 }
 
 // ------------------------------------------------------------------------------------------------ fallback chain (0.22)

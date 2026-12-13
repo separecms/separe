@@ -28,7 +28,7 @@ const TOOLSETS: Record<string, [number, number]> = {
   'automations': [12, 11400],
   'email': [7, 8300],
   'analytics': [10, 25300],
-  'ai': [28, 45400], // TES-770: draft_ai_action and the documents of start_ai_run (delegate); the AI log's filters on list_ai_calls and get_ai_usage (range, provider, agent, cost, latency, q, run, exclude, sort, compare): no new tool, descriptions shortened
+  'ai': [29, 46800], // TES-815: ask_assistant (the assistant's turn as one JSON answer, with media assets as attachments: call_api cannot read the chat stream). TES-770: draft_ai_action and the documents of start_ai_run (delegate); the AI log's filters on list_ai_calls and get_ai_usage (range, provider, agent, cost, latency, q, run, exclude, sort, compare): no new tool, descriptions shortened
   'admin': [32, 59900], // TES-767: update_settings names the instance section security
   'instance': [26, 37800],
   'organizations': [8, 9400],

@@ -198,7 +198,8 @@ test('assistant experience: suggestions, step cards, numbered citations, Remembe
     await panel.getByTestId('assistant-input').press('Enter')
     await expect(panel.getByTestId('assistant-answer').last()).toContainText('about tea')
     await expect(panel.getByTestId('assistant-message-attachments').last()).toContainText('notes.md')
-    const sent = requests.at(-1).messages as { role: string; content: unknown }[]
+    // TES-815: the third turn also retitles the conversation (a call of its own); the turn's request is the last other one.
+    const sent = requests.filter((r) => !JSON.stringify(r.messages?.[0] ?? '').includes('short title for a conversation')).at(-1).messages as { role: string; content: unknown }[]
     expect(JSON.stringify(sent.filter((m) => m.role === 'user').at(-1))).toContain('attachment:notes.md')
     // The chat read a file: the person's own Remember warns, and offers no project save.
     const cards = await panel.getByTestId('assistant-remember').count()

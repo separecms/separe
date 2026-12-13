@@ -3,7 +3,7 @@
 // route of src/server/routes/ai-agents.ts (in-process, as the caller), so the route decides who may do what. The tools
 // are in the toolset "ai" (not the core set), and on the fixed floor for
 // agents' own runs: an agent never manages agents or starts, cancels or reverts runs without a person.
-import { registerToolProvider, type Tool, type ToolContext } from '../registry.ts'
+import { ANN, registerToolProvider, type Tool, type ToolContext } from '../registry.ts'
 import { AUTONOMY_LEVELS } from '../../ai/autonomy.ts'
 import { RUN_SORTS, RUN_STATUSES, RUN_TRIGGERS } from '../../ai/runtime/store.ts'
 import { AGENT_ROLES, LIMIT_RANGES } from '../../ai/custom-agents.ts'
@@ -124,6 +124,19 @@ registerToolProvider((tc: ToolContext): Tool[] => {
           : { method: 'GET', path: `/p/${pid}/v1/ai/assistant/conversations`, query: { ...query, all: '1' } }
       },
     }, (a) => (a.instance && !a.mine && (a.id ? isConversation(a.id) : a.kind === 'conversation') ? 'instance' : null)),
+    // TES-815: the Studio assistant over MCP, for a person's own connection: the same turn, one JSON answer.
+    apiTool(tc, {
+      name: 'ask_assistant', toolset: 'ai', title: 'Ask the project\'s AI assistant', group: 'ai.runs', module: 'ai', perm: 'content:read', ann: { ...ANN.write, openWorldHint: true },
+      description: 'One chat turn with the Studio assistant, as yourself (a personal or OAuth connection; project tokens 403). It is in your conversations (list_ai_runs { kind: "conversation", mine: true }); conversationId continues one. ' +
+        'run: a run to ask about. attachments: media asset ids (max 4) with the upload\'s checks; private files are never sent. ' +
+        'Returns answer, citations, proposals, waiting (calls that wait for your click in the Studio), title, usage, error. Spends the AI budget.',
+      props: { message: str('At most 8,000 characters', { maxLength: 8000 }), conversationId: str('conv_… of yours'), documentId: str('The open document'), dataset: str('Default: the project default'),
+        run: { type: 'object', properties: { kind: { type: 'string', enum: ['agent', 'automation'] }, id: { type: 'string' } }, required: ['kind', 'id'] },
+        attachments: strs('Media asset ids'), persona: str('Persona id') },
+      required: ['message'],
+      call: (a) => ({ method: 'POST', path: `/p/${pid}/v1/ai/assistant/${enc(a.dataset || tc.project.settings.defaultDataset)}`, query: { format: 'json' },
+        body: { message: a.message, conversationId: a.conversationId, documentId: a.documentId, run: a.run, persona: a.persona, assets: a.attachments } }),
+    }),
     apiTool(tc, {
       name: 'start_ai_run', toolset: 'ai', title: 'Start an AI agent run', group: 'ai.runs', module: 'agents', perm: 'content:read', ann: 'write',
       description: 'Start a background run of a custom agent: it works on task (and input, wrapped as data) in dataset with its own credential, its tools, autonomy and limits, and returns at once (status queued); follow it with list_ai_runs { id }. ' +

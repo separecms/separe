@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-12
+updated: 2026-12-13
 ---
 
 # AI assistant
@@ -11,7 +11,7 @@ It only sees and does what you may. Nothing changes until you say so:
 - **Edits to documents and the content model are proposals.** You see a diff and apply it to the draft, or discard it.
 - **Every other change waits for your click.** Publishing, a comment, a note or a release shows as a card with **Run** and **Cancel** ([Other changes](#other-changes-run-or-cancel)).
 
-For agents outside the Studio, read [Agent policies, AI actions and Tasks](ai-agents.md).
+For agents outside the Studio, read [Agent policies, AI actions and Tasks](ai-agents.md). Your own agent can talk to the assistant too ([Ask it from your agent](#ask-it-from-your-agent)).
 
 **On this page**
 
@@ -22,6 +22,7 @@ For agents outside the Studio, read [Agent policies, AI actions and Tasks](ai-ag
 - [Attach files](#attach-files)
 - [Save a chat as an action](#save-a-chat-as-an-action)
 - [Continue a run in the chat](#continue-a-run-in-the-chat)
+- [Ask it from your agent](#ask-it-from-your-agent)
 - [What it can do](#what-it-can-do)
 - [Outside projects](#outside-projects)
 - [Personas](#personas)
@@ -155,6 +156,14 @@ The suggestions follow what you may do:
 - Outside projects, server questions only for instance admins; organization questions only for organization admins.
 - A persona's own starters replace them ([Personas](#personas)).
 
+## Conversation titles
+
+A new conversation is named after your first message. After its third turn the assistant gives it a better title, once.
+
+- The title is a few words in the conversation's language.
+- A conversation you renamed keeps your name.
+- Writing the title is one short model call on the project's AI budget, in the AI log as purpose `title`. It is skipped when the budget is used up; a failed call keeps the first title and is not tried again.
+
 ## Search your conversations
 
 Click the clock in the panel's header to list your conversations. The box at the top searches the titles and the messages of your own conversations here: this project, or outside projects.
@@ -180,10 +189,23 @@ Click the clock in the panel's header to list your conversations. The box at the
 Attach a file to a message with the paperclip under the message box, by pasting it, or by dropping it on the box.
 
 - **Images** (PNG, JPEG, WebP, GIF) when the model accepts images.
-- **PDF files** when the model reads them (Anthropic, OpenAI and OpenRouter models).
+- **PDF files** with every model. Anthropic, OpenAI and OpenRouter models read the file itself. Any other model gets the PDF's text.
 - **Text files** (plain text, Markdown, CSV, JSON) with every model.
 
 Each file shows as a chip with its size and its cost in tokens. Images and PDFs are read as input tokens too, so a large image costs as much as a long text.
+
+### PDFs read as text
+
+A model that does not read PDF files gets the text Separe reads from the PDF. Its chip says **as text**.
+
+- Layout, images and tables are not kept: the model reads the words in order.
+- At most 100,000 characters of a PDF go to the model; the rest is cut, and the model is told.
+- The text stays in the conversation, so later turns read it again, like a text file.
+- A PDF without text (a scan, a photo of a page) is refused when you attach it, before anything is sent: `422 llm_pdf_unavailable`. Paste the text you need, or pick a model that reads PDF files.
+
+On OpenRouter, a model without its own PDF reading gets the file through OpenRouter's PDF parser, which may cost extra (OpenRouter's pricing).
+
+**Which models read PDF files:** Anthropic models, OpenAI models, and OpenRouter models, when **Accepts images** is not off for the model in **Server admin › AI**. Gemini and other models through an OpenAI-compatible connection get the text.
 
 | Limit | Value |
 |---|---|
@@ -231,6 +253,23 @@ Over HTTP, the turn's body takes `run`:
 ```
 
 `kind` is `agent` or `automation`. A run you cannot read is `404`; a wrong shape is `400 invalid_run`.
+
+## Ask it from your agent
+
+Your own agent (a personal agent token or an OAuth connection) asks the assistant with the MCP tool `ask_assistant`. It is the same chat as in the Studio, with your access and the project's AI budget.
+
+```json
+{ "message": "Which posts have no excerpt?", "conversationId": "conv_…" }
+```
+
+- **One answer:** the tool waits for the turn and returns `answer`, `citations`, `proposals`, `waiting`, `title`, `usage` and `error`.
+- **Your conversation:** it is in your list in the Studio. Leave out `conversationId` to start one.
+- **Nothing changes without you:** proposals and calls in `waiting` wait for your click in the Studio panel.
+- **A run as context:** `run: { "kind": "agent" | "automation", "id": "…" }`, as [Continue a run in the chat](#continue-a-run-in-the-chat). A run started by another credential is `404` unless you are a project admin.
+- **Attachments:** `attachments` takes up to 4 media asset ids. They get the same checks as an upload: the kind, the limits, and what the model reads. Private files are never sent (`422 ai_private_media`), and a private dataset's files only when the project allows it.
+- **Who may ask:** a person's own connection only. A project token, or an AI agent's own credential, gets `403 forbidden` with a hint.
+
+Over HTTP the same turn answers one JSON object with `?format=json` ([For developers: the API](#for-developers-the-api)).
 
 ## What it can do
 
@@ -666,7 +705,7 @@ Instance admins can use the assistant in every project when the server has an LL
 
 Answers stream as they are written. When a model fails before it answers, the next model of the project's chain takes over.
 
-The assistant is a Studio feature for people signed in. API tokens get `403 forbidden`. Agents have the same tools over [MCP](../reference/mcp-tools.md).
+The assistant talks to people: in the Studio, or through a person's own connection with `ask_assistant` ([Ask it from your agent](#ask-it-from-your-agent)). Project tokens and AI agents' own credentials get `403 forbidden`. Agents have the same tools over [MCP](../reference/mcp-tools.md).
 
 ### When it does not answer
 
@@ -856,7 +895,10 @@ The definitions stay the same between the calls of a conversation until a toolse
 
 ## For developers: the API
 
-Send a message. The route takes `{ message, conversationId?, documentId?, run? }` and needs a Studio session, not an API token (the cookie is `separe_session`, or `separe_session_<port>` on `localhost` with a port):
+Send a message. The route takes `{ message, conversationId?, documentId?, run?, attachments?, assets? }`. It needs a Studio session (the cookie is `separe_session`, or `separe_session_<port>` on `localhost` with a port) or a person's own connection (a personal agent token or an OAuth connection). A project token gets `403 forbidden`.
+
+- `attachments`: ids of files uploaded for the chat (`aiatt_…`).
+- `assets`: media asset ids of the dataset, checked like an upload ([Ask it from your agent](#ask-it-from-your-agent)).
 
 ```bash
 curl -N -X POST "$SEPARE/p/$PROJECT/v1/ai/assistant/production" \
@@ -915,6 +957,8 @@ The events:
                     destructive, status: "pending", expiresAt } }
   ```
 
+- **`title`**: `{ id, title }`. The conversation got a better title after its third turn ([Conversation titles](#conversation-titles)). It comes before `done`.
+
 - **`error`**: `{ code, message, hint? }`. The turn failed. The error is stored with the message.
 
 - **`done`**: the last event.
@@ -929,6 +973,15 @@ The events:
   ```
 
   `runSummary` is the run in counts; each stored answer has it too. The run's steps are `GET /v1/projects/:pid/ai/runs/:id`.
+
+With `?format=json` the same turn answers one JSON object when it ends, instead of the stream:
+
+```text
+{ conversationId, title, created, answer, citations, proposals, waiting, steps,
+  context, usage, model, tainted, messageId, runId, error }
+```
+
+`error` is `null`, or `{ code, message, hint? }` when the turn failed after it started. Checks before the turn starts (access, the AI gate, the rate limit) answer a plain error with its status.
 
 Apply or discard a proposal with `{ conversationId }`:
 

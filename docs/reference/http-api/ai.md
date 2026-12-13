@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-12
+updated: 2026-12-13
 ---
 
 # HTTP API: agents and AI actions
@@ -72,6 +72,7 @@ AI is the `ai` [module](../../self-hosting/modules.md#ai-ai-on-by-default), on b
   - `actionsAgent.enabled` is false while the project's built-in `actions` agent is off: AI actions, saved AI actions, bulk `runAction` and `ai.saved_action` then answer `403 ai_agent_disabled`, and the Studio hides them.
 - **POST `/p/:projectId/v1/agent/action/:dataset`**:
   - `dryRun` returns a proposal. `{ "apply": "<proposalId>" }` applies a previewed result, and `{ "discard": "<proposalId>" }` drops it. Proposals are stored, so a restart does not lose them.
+  - `{ "apply": "<proposalId>", "paths": [...] }` writes only those fields of a suggestion that changes one existing document; the answer has `appliedPaths`. Paths that are not fields of the suggestion, or a suggestion that creates a document, answer `400 bad_request` (`details.fields` lists the fields).
   - Errors: `409 llm_not_configured`, `403 ai_disabled`, `403 ai_forbidden` and `402 ai_budget_exceeded`. Applying: `404 proposal_not_found` (someone else's or unknown), `409 proposal_decided` (applied or discarded already) and `410 proposal_expired` (after 30 minutes).
   - Every model call is in the [AI log](#project-ai-and-the-ai-log).
 - **GET `/v1/projects/:projectId/agent/tools`**: Token limits and policies: [Tokens](projects.md#tokens).
@@ -988,8 +989,8 @@ The Studio's assistant panel: a chat with tool calling that acts with the caller
 
 | Method | Path | Auth | Permission | Description |
 |---|---|---|---|---|
-| GET | `/p/:pid/v1/ai/assistant/status?dataset=` | S | `content:read` | Can **you** use the assistant here. |
-| POST | `/p/:pid/v1/ai/assistant/:dataset` | S | `content:read` + `ai:use` | One assistant turn, streamed. |
+| GET | `/p/:pid/v1/ai/assistant/status?dataset=` | S, T | `content:read` | Can **you** use the assistant here. |
+| POST | `/p/:pid/v1/ai/assistant/:dataset?format=` | S, T | `content:read` + `ai:use` | One assistant turn, streamed; `format=json`: one JSON answer when the turn ends. T: only a person's own connection (a personal agent token or OAuth), never a project token (`403 forbidden`). Body: `{ message, conversationId?, documentId?, location?, persona?, run?, attachments?, assets? }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/apply` | S | `content:write`; a schema change: `schema:write` | Apply a proposal of your conversation: `{ conversationId, force?, paths? }`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/proposals/:id/discard` | S | `content:write`; a schema change: `content:read` | Discard it: `{ conversationId }` → `{ ok, status: "discarded" }`. Activity: `ai.proposal_discarded`. |
 | POST | `/p/:pid/v1/ai/assistant/:dataset/calls/:id/run` | S | The person who asked, with every permission of the call | Run a held call of your conversation once, with your access: `{ conversationId }` → `{ ok, status: "ran" \| "failed", call, error? }`. |
@@ -1128,7 +1129,10 @@ Content-Type: application/octet-stream
 
 - The kind is read from the bytes, never from the name: PNG, JPEG, WebP and GIF images, PDF, and UTF-8 text (plain, Markdown, CSV, JSON). Anything else is `415 ai_attachment_type`.
 - Limits: 5 MB for an image, 10 MB for a PDF, 200 KB for a text file (`413 ai_attachment_too_large`); 4 on a message; 10 waiting to be sent (`ai_attachment_limit`). An unsent upload is removed after 24 hours.
-- Images need a model that accepts images (`422 llm_vision_unavailable`), PDFs a model that reads them (`422 llm_pdf_unavailable`): Anthropic, OpenAI and OpenRouter.
+- Images need a model that accepts images (`422 llm_vision_unavailable`).
+- A PDF goes to a model that reads PDF files (Anthropic, OpenAI, OpenRouter) as the file. Any other model gets its text (at most 100,000 characters), and the answer has `readAs: "text"`. A PDF without text Separe can read (a scan) is refused at upload: `422 llm_pdf_unavailable`.
+- The status (`GET …/ai/assistant/status`) says what may be attached: `attachments: { images, pdf, pdfAs: "file" | "text", text, limits }`.
+- `assets` on a turn attaches media asset ids of the dataset (up to 4 with `attachments`): the asset must be one you may read (`404 not_found`), never a private file (`422 ai_private_media`), and gets the upload's checks.
 - `estTokens` is an estimate of what the file costs as input. Images and PDFs are read as tokens too.
 - Attachments are private: only the person who uploaded them reads them, in the scope they were uploaded in (another person, project or scope: `404 ai_attachment_not_found`). Agents and tokens get `403 human_required`.
 - They are stored as private files and deleted with their conversation, with the person's AI data, and by the AI log retention.

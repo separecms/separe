@@ -119,7 +119,7 @@ test('the person picks per conversation: stored on it, the next message keeps it
   ev = await ask({ message: 'And now?', conversationId: conv.id }, editor)
   assert.equal(of(ev, 'conversation')[0].persona.id, 'short')
   ev = await ask({ message: 'Explain it', conversationId: conv.id, persona: 'detailed' }, editor)
-  assert.match(sys(fake.requests.at(-1)!), /Answer as "Detailed"/)
+  assert.match(sys(fake.requests.filter((r) => !sys(r).startsWith('You write a short title')).at(-1)!), /Answer as "Detailed"/) // TES-815: the third turn also retitles
   const read = await call('GET', `/p/${pid}/v1/ai/assistant/conversations/${conv.id}`, { ...editor })
   assert.equal(read.json.conversation.persona, 'detailed')
   assert.deepEqual(read.json.messages.filter((m: any) => m.role === 'user').map((m: any) => m.persona), ['short', 'short', 'detailed'])

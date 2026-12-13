@@ -222,7 +222,7 @@ test('an editor is not offered admin tools; the tool list stays bounded; loading
   assert.ok(assistant(app).offered(ownerBox, r.loaded).length <= MAX_ASSISTANT_TOOLS)
 })
 
-test('coverage: for a project owner every MCP tool of the project (except decide_task and call_tool) is in the core set or a loadable toolset', async () => {
+test('coverage: for a project owner every MCP tool of the project (except decide_task, call_tool and ask_assistant) is in the core set or a loadable toolset', async () => {
   const access = accessOf(owner)
   const box = assistant(app).prompt(ctxOf(access), projectAiSettings(app, pid), null, null).box
   const listed = ((await handleMcp(app, access, { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { toolsets: 'all' })).json as { result: { tools: { name: string }[] } }).result.tools.map((t) => t.name)
@@ -230,7 +230,7 @@ test('coverage: for a project owner every MCP tool of the project (except decide
   const cred = { kind: 'local', id: access.author, label: access.author, user: null, client: null, policy: { requireApproval: [] }, multi: false, projects: () => [app.project(pid)], access: () => access,
     defaultProjectId: () => pid, instancePrincipal: () => null, organizationPrincipal: () => null, organizationId: null, ref: { kind: 'token', id: access.author } }
   const outside = new Set(globalProviders.flatMap((g) => g({ app, credential: cred as never, catalog: true })).filter((t) => !t.scoped).map((t) => t.name))
-  const expected = listed.filter((n) => !NEVER_FOR_AGENTS.has(n) && n !== 'call_tool' && !outside.has(n)) // TES-708: call_tool is MCP only
+  const expected = listed.filter((n) => !NEVER_FOR_AGENTS.has(n) && n !== 'call_tool' && n !== 'ask_assistant' && !outside.has(n)) // TES-708: call_tool is MCP only; TES-815: so is ask_assistant (a person asking the assistant)
   assert.ok(expected.length > 200, `${expected.length} project tools`)
   const own = new Set(box.own.map((t) => t.name))
   const loadable = new Set(box.catalog.flatMap((e) => toolsOfName(box, e.name).map((t) => t.name)))

@@ -67,12 +67,12 @@ export function registerAgents(http: Http, app: App, h: Helpers) {
     })
   })
 
-  /** Body: an AgentActionRequest, or { apply: proposalId } / { discard: proposalId } for previewed suggestions. */
+  /** Body: an AgentActionRequest, or { apply: proposalId, paths? } / { discard: proposalId } for previewed suggestions. */
   http.post('/p/:pid/:ver/agent/action/:dataset', async (c) => {
     const ctx = pctx(c)
     need(ctx.access, 'content:write', ctx.ds.name)
     const b = await body(c)
-    if (typeof b.apply === 'string') return c.json(svc.actions.apply(ctx, b.apply))
+    if (typeof b.apply === 'string') return c.json(svc.actions.apply(ctx, b.apply, b.paths)) // TES-815: paths applies some of the fields
     if (typeof b.discard === 'string') { svc.actions.discard(ctx, b.discard); return c.json({ ok: true }) }
     svc.takeActionSlot(ctx.access)
     const dryRun = b.dryRun === true || h.bool(c.req.query('dryRun'))

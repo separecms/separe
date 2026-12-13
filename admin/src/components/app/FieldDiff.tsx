@@ -1,8 +1,12 @@
 // TES-770: one diff of a field value everywhere a change waits for a person (the assistant's proposals, agent runs in
 // Tasks, AI actions): text as words removed and added in place (the word diff of @separecms/pt-diff, the one of a
 // document's history), rich text as its plain text, and any other value as before and after. WordDiff is the words
-// part, shared with the history's rich-text view (screens/editor/PtDiffView.tsx).
+// part, shared with the history's rich-text view (screens/editor/PtDiffView.tsx). TES-815: FieldChangeList is the list of
+// a proposal's fields (a FieldDiff each, a checkbox each when the person may keep some), shared by the assistant's
+// proposal cards and the editor's AI assist dialog.
+import { useState, type ReactNode } from 'react'
 import { diffWords, type WordOp } from '@separecms/pt-diff'
+import { Checkbox } from '@/components/ui/checkbox'
 import { cn } from '@/lib/utils'
 
 /** An inline object as the diff names it (⟦@doc:<id>⟧, ⟦@user:<id>⟧, ⟦[type]⟧) shown as a chip. */
@@ -66,5 +70,63 @@ export function FieldDiff({ before, after, className }: { before: unknown; after
         <span className="sr-only">Proposed: </span>{ja ? <ins className="no-underline">{ja}</ins> : <span className="text-muted-foreground italic">Cleared</span>}
       </div>
     </div>
+  )
+}
+
+/** TES-815: one field of a proposal: `key` is unique in the list (a path, or a document and a path). */
+export interface FieldChangeItem { key: string; label: string; path?: string; before: unknown; after: unknown; badge?: ReactNode }
+
+const NONE: ReadonlySet<string> = new Set()
+/**
+ * TES-815: which fields of a proposal the person keeps (all at first): the checkboxes' state and what to apply. A new
+ * `scope` (another proposal, a regenerated suggestion) starts again with every field ticked.
+ */
+export function useFieldSelection(keys: readonly string[], scope?: unknown) {
+  const [state, setState] = useState<{ scope: unknown; skipped: ReadonlySet<string> }>({ scope, skipped: NONE })
+  const skipped = Object.is(state.scope, scope) ? state.skipped : NONE
+  const kept = keys.filter((k) => !skipped.has(k))
+  const toggle = (key: string, on: boolean) => setState((s) => {
+    const n = new Set(Object.is(s.scope, scope) ? s.skipped : NONE)
+    if (on) n.delete(key); else n.add(key)
+    return { scope, skipped: n }
+  })
+  /** The kept keys when some were unticked; undefined when all are kept (apply the proposal as a whole). */
+  const partial = kept.length < keys.length ? kept : undefined
+  return { skipped, kept, toggle, partial }
+}
+
+/**
+ * TES-815: the changed fields of a proposal, a FieldDiff each. `selection`: a checkbox per field, the unticked ones
+ * dimmed (Apply writes the ticked ones); `notApplied`: fields an applied proposal left out. `size` "md" is the dialog's
+ * (labels with the field path), "sm" the chat card's.
+ */
+export function FieldChangeList({ changes, selection, notApplied, max = 12, size = 'sm', idPrefix, className }: {
+  changes: FieldChangeItem[]
+  selection?: { skipped: ReadonlySet<string>; toggle: (key: string, on: boolean) => void; disabled?: boolean }
+  notApplied?: ReadonlySet<string> | null
+  max?: number; size?: 'sm' | 'md'; idPrefix: string; className?: string
+}) {
+  return (
+    <ul className={cn(size === 'md' ? 'space-y-4' : 'space-y-2.5', className)}>
+      {changes.slice(0, max).map((c) => {
+        const off = selection ? selection.skipped.has(c.key) : !!notApplied?.has(c.key)
+        const id = `${idPrefix}-${c.key}`
+        return (
+          <li key={c.key} className="space-y-1" data-testid="proposal-change" data-path={c.path ?? c.key} data-skipped={off || undefined}>
+            <div className="flex min-w-0 items-center gap-2">
+              {selection && <Checkbox id={id} checked={!off} onCheckedChange={(v) => selection.toggle(c.key, v === true)} disabled={selection.disabled} aria-label={`Apply ${c.label}`} data-testid="proposal-keep" />}
+              <label htmlFor={selection ? id : undefined} className={cn('flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5', size === 'md' ? 'text-sm font-medium' : 'text-xs font-medium text-muted-foreground', off && 'line-through')}>
+                <span className="truncate">{c.label}</span>
+                {size === 'md' && c.path && <code className="truncate font-mono text-xs font-normal text-muted-foreground">{c.path}</code>}
+                {c.badge}
+              </label>
+              {off && !selection && <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">Not applied</span>}
+            </div>
+            <FieldDiff before={c.before} after={c.after} className={cn(off && 'opacity-50')} />
+          </li>
+        )
+      })}
+      {changes.length > max && <li className="text-xs text-muted-foreground">and {changes.length - max} more fields</li>}
+    </ul>
   )
 }

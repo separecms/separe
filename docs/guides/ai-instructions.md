@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Instructions and saved AI actions
@@ -547,8 +547,9 @@ Saved actions belong to a dataset: production and staging keep their own. A data
 
 1. Open the ✨ menu of the field or the document.
 2. Pick the action. An action with `{{input}}` asks for the text first.
-3. The Studio saves pending edits, the model writes, and a dialog shows **Current** and **Suggested** side by side.
-4. Choose **Accept** (⌘↵) to write the draft, **Reject** to drop it, or **Regenerate** to ask again.
+3. The Studio saves pending edits, the model writes, and a dialog shows each changed field: the words removed and added, as in the assistant's proposals.
+4. When the suggestion changes several fields of one document, untick the ones you do not want. **Accept** writes the ticked fields only.
+5. Choose **Accept** (⌘↵) to write the draft, **Reject** to drop it, or **Regenerate** to ask again.
 
 Nothing is published. The run counts toward the project's AI budget, and shows in **Settings › AI › Usage** and **Settings › AI › Calls** as the feature `saved_action`.
 
@@ -664,6 +665,15 @@ curl -X POST "$SEPARE/p/$PROJECT/v1/agent/action/production" \
 ```
 
 Only the caller who previewed it can apply it, within 30 minutes. Proposals are stored, so a server restart does not lose them.
+
+To apply some fields only, send their paths. The answer's `appliedPaths` lists what was written:
+
+```json
+{ "apply": "<proposalId>", "paths": ["seo.metaTitle"] }
+```
+
+- `paths` must be fields of the suggestion (`400 bad_request` lists them in `details.fields`).
+- Only a suggestion that changes one existing document applies in part. One that creates a document applies as a whole (`400 bad_request`).
 
 ### Errors
 
