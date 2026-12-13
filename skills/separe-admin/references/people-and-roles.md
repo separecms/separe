@@ -99,11 +99,11 @@ How people sign in to the Studio: **Email and password** (`password`) and **Magi
 - `get_settings` with `scope: "instance"` and `section: "signin"`: each method (`enabled`, `usable`, `problem` such as no email transport), the email status, and `passwordOff.checks`: what turning password sign-in off needs.
 - `update_settings` with `scope: "instance"`, `section: "signin"` and `value: { methods: { magic_link: true } }`: `dryRun: true` first, then `confirm: true` after the user agreed. The magic link needs a transport in Server admin › Email ([email](email.md)).
 - **Links only** (`methods: { password: false }`) is refused with `409 sign_in_lockout` until every check is met: the magic link is on, the server's transport delivers (SMTP or a provider, not the dev inbox or the server log), a test email went out after the last change to the email settings, and the person you act for has a verified address (they signed in once with a link). Read `details.checks`, tell the user what is missing, and never try to work around it.
-- Turning password sign-in off keeps everyone's password but makes it unusable; resets are refused. Tell the user the way back: `separe-server sign-in on password` on the server.
+- Turning password sign-in off keeps everyone's password but makes it unusable; resets are refused. Tell the user the way back: `separe-server instance on password` on the server.
 - You never ask for or use a sign-in link: the routes refuse agents (`403 people_only`). When a person cannot get a link, check `list_user_sign_ins` (`reason`: `other_browser`, `link_expired`, `link_used`) and the email log.
 - The magic link has no organization or project switch (`400 instance_only_module`): sign-in comes before either applies.
 - Sensitive changes in the Studio (a restore, downloading an archive with the secret key, two-factor authentication, an email change, a password) need a person's "Confirm it's you" ([step-up](../../../docs/self-hosting/security.md#step-up-confirmation)): you get `403 step_up_people_only`. Tell the user to do it in the Studio. You change the site address and the sign-in methods with `confirm: true`, without it.
-- A person locked out without a password: an admin on the server runs `separe-server sign-in on password`, then `separe-server users reset-link <address>`.
+- A person locked out without a password: an admin on the server runs `separe-server instance on password`, then `separe-server users reset-link <address>`.
 
 ## See as another user (people only)
 

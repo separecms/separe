@@ -192,7 +192,7 @@ export function createHttpApp(app: App) {
   // log, caching) sees the normal form in c.req.path. Unknown project ids and other paths keep their path and are refused
   // by the project-host branch of the authentication middleware below. c.req.url keeps the address the client used.
   const badBase = baseDomainProblem(app.config.baseDomain)
-  if (badBase) throw new SepareError(500, 'invalid_base_domain', `The base domain of project hosts: ${badBase}`, { hint: 'Set a domain such as api.example.com (with a wildcard DNS record *.api.example.com) in Server admin › Site address, or turn project hosts off: separe-server site-address base-domain off' })
+  if (badBase) throw new SepareError(500, 'invalid_base_domain', `The base domain of project hosts: ${badBase}`, { hint: 'Set a domain such as api.example.com (with a wildcard DNS record *.api.example.com) in Server admin › Site address, or turn project hosts off: separe-server instance base-domain off' })
   // TES-464: the host is X-Forwarded-Host only from a trusted proxy (SEPARE_TRUSTED_PROXIES), else the Host header.
   const peerOf = (env: unknown) => (env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming?.socket?.remoteAddress
   const http = new Hono<Env>({

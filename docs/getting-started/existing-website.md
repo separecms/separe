@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Add Separe to an existing website
@@ -53,7 +53,7 @@ This is one Node process with SQLite, or Postgres and S3 later. Editors sign in 
 Want content to try first? This creates the demo project with posts, pages, authors and images, and prints the project ID and tokens. Run it in `my-cms`:
 
 ```bash
-npx separe-server seed
+npx separe-server demo
 ```
 
 ### With Docker Compose
@@ -194,7 +194,7 @@ The site applies the redirects in one of three ways ([Redirect manager](../guide
 - **Next.js:** `createSepareProxy` reads a snapshot and applies redirects before your routes ([URLs and routing: Next.js](../guides/urls-and-routing.md#9-nextjs)). Pull the snapshot with:
 
   ```bash
-  npx separe routes pull --out separe.routing.json
+  npx separe pull routes --out separe.routing.json
   ```
 
 - **Any server:** in the 404 handler, call `client.routes.resolve(path)`, or `GET /p/:projectId/v1/routes/:dataset/resolve?path=`. For a moved page it answers with `status: 308` and `redirect` ([Resolving URLs](../guides/urls-and-routing.md#6-resolving-urls)).
@@ -226,7 +226,7 @@ Each source has its own page, and [Migrating to Separe](../guides/migrating/READ
 **WordPress.** Convert ACF field groups to types, then move the posts from the WP REST API with the mutate API, keeping their dates ([Migrating from WordPress](../guides/migrating/wordpress.md)).
 
 ```bash
-npx -p @separecms/server separe-server schema import-acf acf-export.json --out schemaTypes/acf.ts
+npx -p @separecms/server separe-server migration import-acf acf-export.json --out schemaTypes/acf.ts
 ```
 
 **Sanity.** Export the dataset and import the archive as it is, assets included ([Migrating from Sanity](../guides/migrating/sanity.md)).
@@ -349,18 +349,14 @@ If you want them: pages that refresh while an editor types, or a widget that sho
 
 ## 7. Let coding agents work on the content
 
-A coding agent in the site's repository (Claude Code, Cursor, Codex, VS Code) can model content, deploy the schema, import content and write drafts. Give it two things:
+A coding agent in the site's repository (Claude Code, Cursor, Codex, VS Code) can model content, deploy the schema, import content and write drafts. Give it two things, the MCP server and the client skills. Sign in once, then connect the agents:
 
 ```bash
-npx separe mcp configure --scope project   # .mcp.json, .cursor/mcp.json and others; OAuth, no secret in files
-npx separe skills install                  # the client skills into .claude/skills
+npx separe login --url https://cms.example.com
+npx separe agents --scope project   # .mcp.json, .cursor/mcp.json and others (OAuth, no secret in files), and the skills in .claude/skills
 ```
 
-`mcp configure` reads the server from `SEPARE_URL`. This signs in and does both in one step:
-
-```bash
-npx separe login --mcp --skills
-```
+`separe agents` takes the server from `--url`, `SEPARE_URL` or your login.
 
 Over MCP, the agent reads the schema and writes drafts with your permissions. Publishing, schema changes and admin are yours to choose on the consent screen ([Connect an agent](connect-an-agent.md#3-choose-what-the-agent-may-do)). To let the agent run the whole setup, point it at the [Quickstart for AI coding agents](ai-coding-agents.md).
 

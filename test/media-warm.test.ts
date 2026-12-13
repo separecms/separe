@@ -398,7 +398,7 @@ test('HTTP: private datasets stay behind their signature; private files are neve
   assert.deepEqual(p2.json.skipped, [{ id: fake, reason: 'private' }])
 })
 
-test('MCP call_api on the warm route and the separe media warm command', async () => {
+test('MCP call_api on the warm route; the CLI has no warm command (the server warms by itself)', async () => {
   const editor = await h.token(['content:read', 'content:write', 'assets:write'])
   const rpc = await h.call('POST', '/mcp?toolsets=media', { token: editor, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'call_api', arguments: { method: 'POST', path: `/p/${h.pid}/v1/assets/production/warm`, body: { all: true }, dryRun: true } } } })
   assert.equal(rpc.status, 200, rpc.text)
@@ -410,17 +410,29 @@ test('MCP call_api on the warm route and the separe media warm command', async (
   const denied = await h.call('POST', '/mcp?toolsets=media', { token: reader, body: { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'call_api', arguments: { method: 'POST', path: `/p/${h.pid}/v1/assets/production/warm`, body: { all: true } } } } })
   assert.ok(denied.json.error || denied.json.result?.isError, 'a read token cannot warm')
 
-  assert.ok(CLI_COMMANDS.some((c) => c.name === 'media' && c.subcommands?.includes('warm') && c.client))
-  const lines: string[] = []
-  const code = await mediaCli(['warm', '--all', '--project', h.pid, '--dry-run'], (l) => lines.push(l), { app: h.app, cwd: h.dir })
-  assert.equal(code, 0, lines.join('\n'))
-  assert.match(lines.join('\n'), /Dry run: \d+ would be made/)
-  const json: string[] = []
-  assert.equal(await mediaCli(['warm', '--assets', 'image-nope', '--project', h.pid, '--json'], (l) => json.push(l), { app: h.app, cwd: h.dir }), 0)
-  assert.equal(JSON.parse(json.join('\n')).skippedCount, 1)
-  const bad: string[] = []
-  assert.equal(await mediaCli(['warm', '--project', h.pid], (l) => bad.push(l), { app: h.app, cwd: h.dir }), 1)
-  assert.match(bad.join('\n'), /--document <id>, --assets <id,id,…> or --all/)
+  assert.deepEqual(CLI_COMMANDS.find((c) => c.name === 'media')?.subcommands, ['upload'])
+  const err: string[] = []
+  assert.equal(await mediaCli(['warm', '--project', h.pid], () => {}, { app: h.app, cwd: h.dir, error: (l) => err.push(l) }), 1)
+  assert.match(err.join('\n'), /Unknown command: separe media warm/)
+})
+
+test('after an import, a restore or a promotion (afterBulk): the published images are warmed, or handed over to the next start', async () => {
+  const { systemCtx } = await import('../src/dataops/core.ts')
+  const warm = imageWarm(h.app)
+  const img = await upload('production', await noise(430, 300))
+  assert.equal((await h.call('POST', `${P}/data/mutate/production`, { body: { mutations: [{ createOrReplace: { _id: 'bulk-1', _type: 'post', title: 'Bulk', cover: { _type: 'image', asset: { _ref: img._id } } } }] } })).status, 200)
+  const project = h.app.project(h.pid)
+  const ctx = systemCtx(h.app, project, h.app.dataset(project, 'production'))
+  // No running server in this process (a CLI import): the images go to the journal for the server's next start.
+  warm.stop()
+  warm.afterBulk(ctx)
+  const journal = JSON.parse(readFileSync(warm.journalPath, 'utf8')).images as { p: string; items: { assetId: string }[] }[]
+  assert.ok(journal.some((e) => e.p === h.pid && e.items.some((i) => i.assetId === img._id)), 'handed over')
+  // In the running server: made at once.
+  warm.start({ quietMs: 0 })
+  warm.afterBulk(ctx)
+  await idle()
+  assert.equal((await h.call('POST', `${P}/assets/production/warm`, { body: { assetIds: [img._id], dryRun: true } })).json.toMake, 0, 'made after the bulk write')
 })
 
 test('metrics: imageTransforms carries the interim and background counts', async () => {

@@ -363,8 +363,6 @@ interface RunResult {
   warnings: string[]
   /** --dry-run: what would happen besides writing files. */
   actions?: string[]
-  /** TES-344: --agent-skills and --mcp (opt-in). */
-  agents?: { skills?: { name: string; status: string }[]; mcp?: { client: string; status: string; target: string; detail?: string }[] }
 }
 
 export async function initCli(argv: string[]): Promise<number> {
@@ -377,7 +375,6 @@ export async function initCli(argv: string[]): Promise<number> {
       'admin-email': { type: 'string' }, 'admin-name': { type: 'string' }, 'admin-password': { type: 'string' }, 'admin-password-file': { type: 'string' }, project: { type: 'string' },
       with: { type: 'string' }, 'database-url': { type: 'string' }, 'database-schema': { type: 'string' }, 's3-url': { type: 'string' },
       domain: { type: 'string' },
-      'agent-skills': { type: 'boolean' }, mcp: { type: 'boolean' }, // TES-344
       template: { type: 'string' }, // TES-360
     } })
   } catch (e) {
@@ -431,12 +428,6 @@ export async function initCli(argv: string[]): Promise<number> {
       const early = validateConfig({ ...cfg, publicUrl: 'http://localhost:4400', where: 'local' }).filter((i) => i.path === 'with' || i.path === 'template')
       if (early.length) throw invalid(early)
       await wizard(prompter(), cfg, { where: !!v.server || fromConfig.where, url: !!s('public-url') || fromConfig.url, admin: !!s('admin-email') || fromConfig.admin, template: !!s('template') || fromConfig.template })
-      // TES-344: like `sanity init`, offer the agent setup (opt-in; --agent-skills and --mcp skip the questions).
-      if (!v['agent-skills'] && !v.mcp && process.stdin.isTTY) { // never with piped answers (scripts, tests)
-        const p = prompter()
-        v['agent-skills'] = await p.confirm('Install the Separe agent skills for coding agents (.claude/skills)?', false)
-        v.mcp = await p.confirm('Add this server to the coding agents on this machine over MCP (Claude Code, Cursor, VS Code, Codex …)?', false)
-      }
     } else {
       const b = json ? null : banner(VERSION, 'Set up a new instance') // a terminal only; never with --json
       if (b) { out(''); out(b) }
@@ -446,7 +437,7 @@ export async function initCli(argv: string[]): Promise<number> {
     cfg.publicUrl = cfg.publicUrl.replace(/\/$/, '')
     const issues = validateConfig(cfg)
     if (issues.length) throw invalid(issues)
-    return await execute(cfg, { dryRun: !!v['dry-run'], json, force: !!v.force, test: !v['no-test'], interactive, agentSkills: !!v['agent-skills'], mcp: !!v.mcp })
+    return await execute(cfg, { dryRun: !!v['dry-run'], json, force: !!v.force, test: !v['no-test'], interactive })
   } catch (e) {
     if (e instanceof Cancelled) {
       out(''); out(`  ${sym.skip()} Cancelled. Nothing was written.`)
@@ -471,7 +462,7 @@ function fail(e: unknown, json: boolean): number {
   return 1
 }
 
-async function execute(cfg: InitConfig, o: { dryRun: boolean; json: boolean; force: boolean; test: boolean; interactive: boolean; agentSkills?: boolean; mcp?: boolean }): Promise<number> {
+async function execute(cfg: InitConfig, o: { dryRun: boolean; json: boolean; force: boolean; test: boolean; interactive: boolean }): Promise<number> {
   const docker = has(cfg, 'docker')
   const envPath = join(cfg.dir, '.env')
   const result: RunResult = { ok: true, dryRun: o.dryRun, dir: cfg.dir, where: cfg.where, storage: storageOf(cfg), with: cfg.with, publicUrl: cfg.publicUrl, studioUrl: `${cfg.publicUrl}/admin/`, files: [], env: [], generated: [], tests: [], admin: null, setup: null, project: null, schema: null, next: [], warnings: [] }
@@ -594,26 +585,11 @@ async function execute(cfg: InitConfig, o: { dryRun: boolean; json: boolean; for
   }
 
   if (!adminNow) result.setup = { tokenIn: `${envPath} (SEPARE_SETUP_TOKEN)` }
-  if (o.agentSkills || o.mcp) result.agents = await progress('Setting up the coding agents', () => agentSetup(cfg, o), 'Set up the coding agents')
   result.next = nextSteps(cfg, result)
   result.warnings = [...new Set(result.warnings)]
   if (o.json) { console.log(JSON.stringify(result, null, 2)); return 0 }
   printSummary(cfg, result, gen, o)
   return 0
-}
-
-/** TES-344: the opt-in agent setup: skills into <dir>/.claude/skills, the MCP server into the local coding agents. */
-async function agentSetup(cfg: InitConfig, o: { dryRun: boolean; agentSkills?: boolean; mcp?: boolean }): Promise<NonNullable<RunResult['agents']>> {
-  const r: NonNullable<RunResult['agents']> = {}
-  if (o.agentSkills) {
-    const { installSkills, listSkills } = await import('../skills/index.ts')
-    r.skills = o.dryRun ? listSkills().map((x) => ({ name: x.name, status: 'planned' })) : installSkills(join(cfg.dir, '.claude', 'skills'), { audience: 'all' }).map((x) => ({ name: x.name, status: x.status }))
-  }
-  if (o.mcp) {
-    const { configureMcp } = await import('../../sdk/cli/mcp-configure.ts')
-    r.mcp = configureMcp({ mcpUrl: `${cfg.publicUrl}/mcp`, dryRun: o.dryRun, cwd: cfg.dir }).map(({ client, status, target, detail }) => ({ client, status, target, ...(detail ? { detail } : {}) }))
-  }
-  return r
 }
 
 /**
@@ -699,7 +675,7 @@ function nextSteps(cfg: InitConfig, r: RunResult): string[] {
   else if (r.project) steps.push(`Model the content in ${file} (starter schema "${cfg.template}", deployed to ${r.project.name}); deploy changes with npx separe login, then npx separe schema deploy (https://separe.dev/docs/getting-started/quick-start)`)
   else steps.push(`Create a project in the Studio, set its id as projectId in ${file} (starter schema "${cfg.template}") and deploy it: npx separe login, then npx separe schema deploy (https://separe.dev/docs/getting-started/quick-start)`)
   steps.push('Set up email (invitations, password resets) in Server admin › Email and, for AI features, a provider in Server admin › AI (https://separe.dev/docs/self-hosting/email, https://separe.dev/docs/guides/ai)')
-  steps.push(`Connect a frontend (https://separe.dev/docs/guides/frameworks/nextjs) or your coding agent: npx separe mcp configure --url ${cfg.publicUrl} (https://separe.dev/docs/getting-started/ai-coding-agents)`)
+  steps.push(`Connect a frontend (https://separe.dev/docs/guides/frameworks/nextjs) or your coding agents: npx separe agents --url ${cfg.publicUrl} (https://separe.dev/docs/getting-started/ai-coding-agents)`)
   steps.push(`Check the setup any time: ${startCommand(cfg) === 'npm start' && cfg.dir !== ROOT ? 'npm run doctor' : cfg.dir === ROOT ? 'npm run separe -- doctor' : INSTALLED ? 'npx separe-server doctor' : 'separe doctor'}`)
   return steps
 }
@@ -737,12 +713,6 @@ function printSummary(cfg: InitConfig, r: RunResult, gen: Generated, o: { dryRun
     out('')
     out(`  ${c.bold('Setup token')} ${c.dim('(the Studio asks for it once; it is also in .env)')}`)
     out(`    ${c.bold(c.accent(gen.setupToken))}`)
-  }
-  if (r.agents?.skills) { out(''); out(`  ${c.bold('Agent skills')} ${c.dim(`(${join(cfg.dir, '.claude', 'skills')})`)}`); out(`    ${r.agents.skills.map((x) => `${x.name} ${c.dim(x.status)}`).join(', ')}`) }
-  if (r.agents?.mcp) {
-    out(`\n  ${c.bold('MCP')} ${c.dim(`${cfg.publicUrl}/mcp`)}`)
-    if (!r.agents.mcp.length) out(`    ${c.dim('No coding agent found on this machine; later: npx separe mcp configure --url ' + cfg.publicUrl)}`)
-    for (const m of r.agents.mcp) out(`    ${m.status === 'conflict' || m.status === 'skipped' ? sym.warn() : sym.ok()} ${m.client} ${c.dim(m.status)}${m.detail ? ` ${c.dim(m.detail)}` : ''}`)
   }
   if (r.warnings.length) { out(''); out(`  ${c.bold('Warnings')}`); for (const wmsg of r.warnings) out(`    ${sym.warn()} ${wmsg}`) }
   out('')

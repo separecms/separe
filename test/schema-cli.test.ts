@@ -1,4 +1,4 @@
-// WS-A (TES-001/002): `separe schema diff | deploy | pull` and `separe plugins list`, locally and against a server.
+// WS-A (TES-001/002): `separe schema diff | deploy | pull` and the plugins part of `separe deploy`, locally and against a server.
 import '../src/cli/local-server.ts' // AA: commands without --url run the server in-process (sdk/cli/local-backend.ts)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -75,7 +75,7 @@ test('TES-236: schema deploy also deploys the Structure from the config (dry run
   assert.match(deploy.stdout, /Deployed the Structure \(version 1, 3 top-level items\)/)
   // Nothing changed: both are up to date; diff --exit-code is clean.
   const again = await cli(['schema', 'deploy'], at)
-  assert.match(again.stdout, /Nothing to deploy/)
+  assert.match(again.stdout, /Schema: up to date/)
   assert.match(flat(again.stdout), /Structure: 3 top-level items, valid, up to date/)
   assert.equal((await cli(['schema', 'diff', '--exit-code'], at)).code, 0)
   // A structure-only change shows in diff and dry runs, and deploys on its own.
@@ -118,7 +118,7 @@ test('invalid schemas fail with paths and exit 1', async () => {
   assert.match(flat(r.stderr), /types\[1\]\.fields\[3\]\.type: Unknown field type "picture"[^\n]*\(unknown_field_type\)/)
   assert.match(r.stderr, /\n {6}hint: .*format: "field-types"/, 'TES-686: the hint of the issue under it')
   let usage = ''
-  assert.equal(await schemaCli(['schema'], (s) => { usage += s }), 1, 'the usage, in-process (it opens nothing)')
+  assert.equal(await schemaCli([], (s) => { usage += s }), 1, 'the usage, in-process (it opens nothing)')
   assert.match(usage, /separe schema diff/)
   // TES-473: without --url, the server CLI opens this machine's data directory (like the other commands).
   const empty = join(dir, 'empty-data')
@@ -127,10 +127,10 @@ test('invalid schemas fail with paths and exit 1', async () => {
   assert.match(noTarget.stderr, /No projects in this data directory/)
 })
 
-test('TES-473: schema pull and plugins list work on the local data directory without --url', async () => {
+test('TES-473: schema pull and separe api work on the local data directory without --url', async () => {
   const data = join(dir, 'hosted-data')
   const app = new App(loadConfig({ dataDir: data, publicUrl: 'http://127.0.0.1' }))
-  const owner = app.admin.createUser({ email: 'o@hosted.test', name: 'Owner', status: 'active' })
+  const owner = app.admin.createUser({ email: 'o@hosted.test', name: 'Owner', status: 'active', isInstanceAdmin: true })
   const a = app.admin.createProject({ name: 'Hosted A', ownerId: owner.id })
   const b = app.admin.createProject({ name: 'Hosted B', ownerId: owner.id })
   app.schemas.save(a.id, { types: [{ name: 'note', type: 'document', fields: [{ name: 'title', type: 'string' }] }] } as never, { author: 'test', via: 'code' } as never)
@@ -142,14 +142,12 @@ test('TES-473: schema pull and plugins list work on the local data directory wit
   const pulled = await cli(['schema', 'pull', '--format', 'json', '--project', a.id], { cwd: dir, env })
   assert.equal(pulled.code, 0, pulled.stderr)
   assert.deepEqual(JSON.parse(pulled.stdout).types.map((t: any) => t.name), ['note'])
-  const plugins = await cli(['plugins', 'list', '--project', b.id, '--json'], { cwd: dir, env })
+  const plugins = await cli(['api', 'GET', 'plugins', '--project', b.id], { cwd: dir, env })
   assert.equal(plugins.code, 0, plugins.stderr)
-  const listed = JSON.parse(plugins.stdout)
-  assert.match(listed.target, /hosted-data \(project /)
-  assert.ok(listed.installed.some((p: any) => p.name === "seo"), "the built-in plugins of the data directory")
+  assert.ok(JSON.parse(plugins.stdout).plugins.some((p: any) => p.name === "seo"), "the built-in plugins of the data directory")
 })
 
-test('remote: diff and deploy over HTTP with a token, plugins list --check', async () => {
+test('remote: diff and deploy over HTTP with a token, the plugins part of separe deploy', async () => {
   const app = new App(loadConfig({ dataDir: join(dir, 'server'), publicUrl: 'http://127.0.0.1' }))
   app.setupToken = 'setup-1'
   await app.plugins.register([{ name: 'seo', version: '1.0.0' } as never])
@@ -183,15 +181,13 @@ test('remote: diff and deploy over HTTP with a token, plugins list --check', asy
     const withStructure = await cli(['schema', 'deploy', '--structure', sfile], { cwd: site, env })
     assert.equal(withStructure.code, 0, withStructure.stderr)
     assert.match(withStructure.stdout, /Deployed the Structure \(version 1/)
-    // 0.17: the schema owner. A live takeover needs an admin token; then a deploy needs --takeover.
-    assert.equal((await cli(['schema', 'owner', 'live'], { cwd: site, env })).code, 1, 'schema:write cannot take over')
+    // 0.17: the schema owner (schema diff names it). A live takeover needs an admin token (PUT schema/owner); then a deploy needs --takeover.
+    assert.match((await cli(['schema', 'diff'], { cwd: site, env })).stdout, /owner code: deployed from code/)
+    const own = (token: string) => cli(['api', 'PUT', 'schema/owner', '--data', '{"owner": "live"}'], { cwd: site, env: { CMS_TOKEN: token } })
+    assert.equal((await own(secret)).code, 1, 'schema:write cannot take over')
     const { secret: adminSecret } = app.admin.createToken({ projectId: pid, label: 'ci-admin', permissions: ['admin'] })
-    const shown = await cli(['schema', 'owner'], { cwd: site, env })
-    assert.match(shown.stdout, /Schema owner: code/)
-    const dryOwn = await cli(['schema', 'owner', 'live', '--dry-run'], { cwd: site, env: { CMS_TOKEN: adminSecret } })
-    assert.match(dryOwn.stdout, /Would change the schema owner: code → live/)
     assert.equal(app.schemas.owner(pid), 'code')
-    assert.equal((await cli(['schema', 'owner', 'live'], { cwd: site, env: { CMS_TOKEN: adminSecret } })).code, 0)
+    assert.equal((await own(adminSecret)).code, 0)
     assert.equal(app.schemas.owner(pid), 'live')
     const blocked = await cli(['schema', 'deploy'], { cwd: site, env })
     assert.equal(blocked.code, 2, blocked.stdout + blocked.stderr)
@@ -203,10 +199,10 @@ test('remote: diff and deploy over HTTP with a token, plugins list --check', asy
     // Flags override the config.
     const viaFlags = await cli(['schema', 'diff', '--url', url, '--project', pid, '--token', secret, '--exit-code'], { cwd: dir })
     assert.equal(viaFlags.code, 1) // no local schema in dir → error
-    const list = await cli(['plugins', 'list', '--check'], { cwd: site, env })
-    assert.equal(list.code, 1)
+    const list = await cli(['deploy', '--only', 'plugins', '--dry-run', '--exit-code'], { cwd: site, env })
+    assert.equal(list.code, 1, list.stdout + list.stderr)
     assert.match(list.stdout, /seo +1\.0\.0 +yes +yes/)
-    assert.match(flat(list.stdout), /missing is declared .* but not installed/)
+    assert.match(flat(list.stderr), /missing is declared .* but not installed/)
   } finally {
     server.close()
     await app.plugins.dispose()
@@ -253,12 +249,12 @@ test('TES-300: a config or schema file that cannot import a package prints the e
   const site = join(dir, 'missing-pkg')
   mkdirSync(site)
   writeFileSync(join(site, 'separe.config.ts'), "import seo from 'separe-plugin-does-not-exist'\nexport default { projectId: 'local', schema: [], plugins: [seo] }\n")
-  for (const args of [['schema', 'diff'], ['plugins', 'list'], ['schema', 'pull', '--format', 'structure']]) {
+  for (const args of [['schema', 'diff'], ['deploy', '--dry-run'], ['schema', 'pull', '--format', 'structure']]) {
     const r = await cli(args, { cwd: site })
     assert.equal(r.code, 1, `${args.join(' ')}: ${r.stderr}`)
     assert.doesNotMatch(r.stderr, /ERR_INVALID_ARG_TYPE|at file:/)
     assert.match(r.stderr, /Cannot find package 'separe-plugin-does-not-exist'/)
-    assert.match(flat(r.stderr), /hint: Install the package where separe\.config\.ts lives: cd .+ && npm install separe-plugin-does-not-exist/)
+    assert.match(flat(r.stderr), /Next: Install the package where separe\.config\.ts lives: cd .+ && npm install separe-plugin-does-not-exist/)
   }
   // A --schema module with a bad import (no config): the same, instead of process.exit('ERR_MODULE_NOT_FOUND').
   const bare = join(dir, 'missing-pkg-schema')
@@ -267,5 +263,5 @@ test('TES-300: a config or schema file that cannot import a package prints the e
   const r = await cli(['schema', 'diff', '--schema', join(bare, 'schema.ts')], { cwd: bare, env: localData('missing-pkg-schema') })
   assert.equal(r.code, 1, r.stderr)
   assert.doesNotMatch(r.stderr, /ERR_INVALID_ARG_TYPE/)
-  assert.match(flat(r.stderr), /hint: .*npm install @acme\/not-here *$/)
+  assert.match(flat(r.stderr), /Next: .*npm install @acme\/not-here *$/)
 })

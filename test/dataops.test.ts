@@ -1,5 +1,6 @@
 // WS-E data ops: tar, secrets, schedules/retention, export/import (Separe + Sanity), snapshots, restore,
 // promote, migrations as code, field rename, REST + MCP surface.
+import '../src/cli/local-server.ts' // TES-818: the data commands (sdk/cli/dataops.ts) run locally through it
 import { test, describe, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -783,9 +784,9 @@ describe('identity and plugin data', () => {
 
 // ------------------------------------------------------------------ CLI
 describe('CLI', () => {
-  test('dataset, backup, migration and storage move in local mode', async () => {
-    const { dataopsCli } = await import('../src/cli/dataops.ts')
-    const { storageCli } = await import('../src/cli/storage.ts')
+  test('dataset, backup, migration and instance move in local mode', async () => {
+    const { dataopsCli } = await import('../sdk/cli/dataops.ts')
+    const { instanceCli } = await import('../src/cli/instance.ts')
     const dir = mk('cli')
     const seeded = hostedApp(dir)
     const { project } = await seedProject(seeded)
@@ -813,7 +814,7 @@ describe('CLI', () => {
       assert.equal(await dataopsCli('dataset', ['promote', '--project', project.id, '--from', 'staging', '--to', 'production', '--dry-run']), 0)
       assert.equal(await dataopsCli('dataset', ['import', join(work, 'p.tar.gz'), '--project', project.id, '--dataset', 'staging', '--source-dataset', 'staging']), 0)
       assert.equal(await dataopsCli('migration', ['run', join(import.meta.dirname, 'fixtures', 'migrations', 'shout-titles.js'), '--project', project.id, '--dry-run']), 0)
-      assert.equal(await storageCli(['move', '--to', 'files']), 1, 'file mode is gone: --to files is unknown')
+      assert.equal(await instanceCli(['move', '--to', 'files']), 1, 'file mode is gone: --to files is unknown')
       assert.equal(await dataopsCli('dataset', ['import', join(work, 'missing.tar.gz'), '--project', project.id]), 1)
       assert.equal(await dataopsCli('backup', ['targets', 'test', 'local', '--project', project.id]), 0)
       assert.ok(out.some((l) => /OK: Write, read, list and delete succeeded/.test(l)))
@@ -824,7 +825,7 @@ describe('CLI', () => {
   })
 
   test('2026-12-02: a local restore validates with the plugins of the server (no "unknown type" for a plugin type)', async () => {
-    const { dataopsCli } = await import('../src/cli/dataops.ts')
+    const { dataopsCli } = await import('../sdk/cli/dataops.ts')
     const dir = mk('cli-plugins')
     const seeded = hostedApp(dir)
     await seeded.plugins.loadFromEnv()
@@ -857,7 +858,7 @@ describe('CLI', () => {
   })
 
   test('2026-12-02: local commands that write content run next to a server, which serves their result', async () => {
-    const { dataopsCli } = await import('../src/cli/dataops.ts')
+    const { dataopsCli } = await import('../sdk/cli/dataops.ts')
     const { acquireLease, releaseLease, holderId } = await import('../src/store/leases.ts')
     const dir = mk('cli-running')
     const server = hostedApp(dir)
@@ -889,7 +890,7 @@ describe('CLI', () => {
   })
 
   test('TES-541: a local promotion of more than 500 documents returns when their validation is complete', async () => {
-    const { dataopsCli } = await import('../src/cli/dataops.ts')
+    const { dataopsCli } = await import('../sdk/cli/dataops.ts')
     const dir = mk('cli-validate')
     const seeded = hostedApp(dir)
     const { project } = await seedProject(seeded)
@@ -914,8 +915,8 @@ describe('CLI', () => {
   })
 
   test('TES-467: destructive commands need --yes without a terminal, ask on one, and change nothing when declined', async () => {
-    const { dataopsCli } = await import('../src/cli/dataops.ts')
-    const { setConfirmIo } = await import('../src/cli/confirm.ts')
+    const { dataopsCli } = await import('../sdk/cli/dataops.ts')
+    const { setConfirmIo } = await import('../sdk/cli/confirm.ts')
     const dir = mk('cli-confirm')
     const seeded = hostedApp(dir)
     const { project } = await seedProject(seeded)
@@ -945,7 +946,7 @@ describe('CLI', () => {
       for (const [name, run] of cases) {
         out.length = 0
         assert.equal(await run(), 1, name)
-        assert.match(flat(out.join('\n')), /needs confirmation[\s\S]*hint: Add --yes/, name)
+        assert.match(flat(out.join('\n')), /needs confirmation[\s\S]*Next: Add --yes/, name)
       }
       assert.equal((await snapshots()).length, 1, 'the snapshot is still there')
       // Dry runs never ask.

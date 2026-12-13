@@ -230,7 +230,7 @@ test('links only: saving the email transport needs verify: true', async () => {
   app.identity.mailer.transport = smtp
 })
 
-test('recovery: separe-server users reset-link prints a one-time link (after sign-in on password)', async () => {
+test('recovery: separe-server users reset-link prints a one-time link (after instance on password)', async () => {
   const cli = (...args: string[]) => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(import.meta.dirname, '../src/cli.ts'), ...args], {
     encoding: 'utf8', env: { ...process.env, SEPARE_DATA_DIR: app.config.dataDir, SEPARE_PUBLIC_URL: 'http://cms.test', SEPARE_ENV_FILE: 'none', SEPARE_TRUSTED_PROXIES: '' }, timeout: 60_000,
   })
@@ -238,8 +238,8 @@ test('recovery: separe-server users reset-link prints a one-time link (after sig
   const refused = cli('users', 'reset-link', 'nopw@rev.test', '--json')
   assert.equal(refused.status, 1)
   assert.equal(JSON.parse(refused.stderr || refused.stdout).error.code, 'password_sign_in_disabled')
-  assert.match(JSON.parse(refused.stderr || refused.stdout).error.hint, /sign-in on password/)
-  assert.equal(cli('sign-in', 'on', 'password').status, 0)
+  assert.match(JSON.parse(refused.stderr || refused.stdout).error.hint, /instance on password/)
+  assert.equal(cli('instance', 'on', 'password').status, 0)
   const ok = cli('users', 'reset-link', 'nopw@rev.test')
   assert.equal(ok.status, 0, ok.stderr)
   const url = /(http:\/\/cms\.test\/admin\/reset#ticket=\S+)/.exec(ok.stdout)?.[1]

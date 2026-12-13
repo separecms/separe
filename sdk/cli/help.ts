@@ -2,7 +2,9 @@
 
 // TES-814: the one help page of both CLIs. Every `separe <command> --help` (and `separe-server <command> --help`) is
 // rendered here from its definition in ./help-pages.ts: the title, then the sections Usage, Options, Examples and
-// Target, always in that order, with the same headings and spacing. No command writes its help text by hand.
+// Advanced, always in that order, with the same headings and spacing, and the one-line Target last (TES-818). No
+// command writes its help text by hand. The options every command takes (--url, --project, --token, --dataset,
+// --config, --json, --dry-run, --yes, --no-color) are printed once, by `separe --help`.
 //
 //   Documents: query, write and validate content        the title (bold on a colour terminal)
 //     One transaction per command. …                    about: paragraphs under the title
@@ -18,8 +20,10 @@
 //   Examples
 //     separe documents get post-1                      command lines to copy, never wrapped
 //
-//   Target
-//     --url <server> --project <id> …                  what the command talks to: a server, this machine's data
+//   Advanced
+//     --from <folder>    a local copy (maintainers)    rescue and maintainer flags, out of the first screen
+//
+//   Target: the server of separe.config.ts, …        what the command talks to, one line
 //
 // Every body line sits two columns under its heading. Pure text layout on top of ./layout.ts; colour only on a colour
 // terminal (tty.ts decides), never in piped output.
@@ -43,14 +47,16 @@ export interface HelpPage {
   options?: readonly HelpRow[]
   /** Command lines to copy (never wrapped). */
   examples?: readonly HelpText[]
-  /** What the command talks to: a server over HTTP, this machine's data directory, files. */
+  /** TES-818: maintainer and rescue flags, in a section of their own at the end. */
+  advanced?: readonly HelpRow[]
+  /** What the command talks to: a server over HTTP, this machine's data directory, files. One short sentence per audience. */
   target: readonly HelpText[]
   /** The fields that differ in the client CLI (`separe`, the separe package), when tagging rows is not enough. */
   client?: Partial<Omit<HelpPage, 'client'>>
 }
 
-/** The section headings, in their order. */
-export const HELP_SECTIONS = ['Usage', 'Options', 'Examples', 'Target'] as const
+/** The section headings, in their order (Target is one line after them: `Target: …`). */
+export const HELP_SECTIONS = ['Usage', 'Options', 'Examples', 'Advanced'] as const
 
 let audience: HelpAudience = 'server'
 /** The client CLI (sdk/cli/client.ts) sets `client`: its pages leave out what only the server CLI runs. */
@@ -104,18 +110,21 @@ export function renderHelp(page: HelpPage, opts: RenderHelpOptions = {}): string
     return lines
   }))
 
-  const options = (p.options ?? []).filter(keepRow).map(([flag, what]) => [fill(flag), fill(what ?? '')] as const)
+  const optionRows = (rows: readonly HelpRow[] | undefined) => (rows ?? []).filter(keepRow).map(([flag, what]) => [fill(flag), fill(what ?? '')] as const)
+  const options = optionRows(p.options), advanced = optionRows(p.advanced)
   const maxCol = Math.min(OPTION_MAX_COL, Math.floor(width / 2))
-  const fits = options.map(([f]) => f.length).filter((n) => BODY + n + 2 <= maxCol)
+  const fits = [...options, ...advanced].map(([f]) => f.length).filter((n) => BODY + n + 2 <= maxCol)
   const col = fits.length ? BODY + Math.max(...fits) + 2 : BODY + 4
-  section('Options', options.map(([flag, what]) => {
+  const optionLines = (rows: (readonly [string, string])[]) => rows.map(([flag, what]) => {
     if (!what) return wrap(flag, width, BODY, BODY + 4)
     if (BODY + flag.length + 2 <= col) return `${' '.repeat(BODY)}${flag.padEnd(col - BODY)}${wrap(what, width, col, col).slice(col)}`
     return `${wrap(flag, width, BODY, BODY + 4)}\n${wrap(what, width, col, col)}`
-  }))
-
+  })
+  section('Options', optionLines(options))
   section('Examples', (p.examples ?? []).filter(keep).map((e) => `${' '.repeat(BODY)}${text(e)}`))
-  section('Target', p.target.filter(keep).map((t) => wrap(text(t), width, BODY, BODY)))
+  section('Advanced', optionLines(advanced))
+  const target = p.target.filter(keep).map(text).join(' ')
+  if (target) out.push('', wrap(`${bold('Target:')} ${target}`, width, 0, BODY))
   return out.join('\n')
 }
 

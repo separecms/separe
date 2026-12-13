@@ -53,7 +53,7 @@ import { securityNoticeEmail } from '../../email/templates.ts'
 
 /** TES-537: 409 sign_in_lockout for an instance transport that delivers nothing while sign-in is by link only. */
 const linksNeedEmail = () => new SepareError(409, 'sign_in_lockout', 'Sign-in is by email link only: the server needs a transport that delivers', {
-  hint: 'Turn password sign-in on first (Server admin › Sign-in methods), or choose SMTP or an email provider. The way back on the server: separe-server sign-in on password' })
+  hint: 'Turn password sign-in on first (Server admin › Sign-in methods), or choose SMTP or an email provider. The way back on the server: separe-server instance on password' })
 import { unsubscribeKinds } from '../../email/notifications.ts'
 import { RateLimiter, networkKey } from '../../lib/rate-limit.ts'
 import { clientIp } from '../../identity/request.ts'
@@ -385,7 +385,7 @@ export function registerEmail(http: Http, app: App, h: Helpers) {
     if (!passwordSignInEnabled(app) && typeof patch.kind === 'string' && !deliversVia(patch.kind)) throw linksNeedEmail()
     // TES-537 (review): and a change is saved only after the server checked the transport works (verify: true).
     if (transportChange && !passwordSignInEnabled(app) && !dry && flag(verify, 'verify') !== true) throw new SepareError(409, 'sign_in_lockout', 'Sign-in is by email link only: check the new email settings before they are saved', {
-      hint: 'Send verify: true with the change (Separe connects to the server or provider first), or turn password sign-in on first (Server admin › Sign-in methods). The way back on the server: separe-server sign-in on password' })
+      hint: 'Send verify: true with the change (Separe connects to the server or provider first), or turn password sign-in on first (Server admin › Sign-in methods). The way back on the server: separe-server instance on password' })
     if (!dry) {
       // TES-537 (second review): the server's email decides where sign-in and confirmation links go. A person confirms
       // with the password or a code (never a link, which this very change could redirect); agents with confirm: true.

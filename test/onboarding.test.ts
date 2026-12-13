@@ -779,7 +779,7 @@ test('doctor in a Docker install on a computer: the server in the container, nev
     c = await doctor({ SEPARE_PUBLIC_URL: 'http://localhost:4400', SEPARE_HOST_PORT: '4410' })
     assert.equal(c.status, 'warn')
     assert.match(c.message, /http:\/\/localhost:4400 is not the address of this install: Docker publishes it on 127\.0\.0\.1:4410\. A copy restored from another install keeps that install's site address/)
-    assert.match(c.hint!, /Server admin › Site address, or docker compose exec separe separe-server site-address set http:\/\/localhost:4410/)
+    assert.match(c.hint!, /Server admin › Site address, or docker compose exec separe separe-server instance address set http:\/\/localhost:4410/)
     assert.deepEqual(asked, [], 'nothing to fetch: the answer on 4400 in the container would be this server, not the address')
 
     // Outside a container nothing changes: the address itself is fetched, and the hint is `separe serve`.

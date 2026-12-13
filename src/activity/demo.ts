@@ -1,4 +1,4 @@
-// 0.34 (N1, TES-365): a believable activity history for the demo seed (`npm run seed`), so Project › Activity has
+// 0.34 (N1, TES-365): a believable activity history for the demo seed (`npm run demo`), so Project › Activity has
 // something to show: Studio editors writing and publishing, an MCP agent drafting (coalesced edits, a bulk patch, a
 // denied publish and a failed call), an automation, a plugin, a bulk publish, media uploads, sign-ins and admin
 // changes over the last weeks. Rows are written to the log directly with past times (they describe what a team would

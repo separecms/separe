@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Database statistics
@@ -340,7 +340,7 @@ Optimize and analyze:
 
 ```bash
 separe-server database optimize
-separe-server database analyze
+separe-server database optimize
 ```
 
 See what a full vacuum needs before you run it (`--dry-run` works with every action):
@@ -363,7 +363,7 @@ What `vacuum` runs:
 
 `--database analytics` runs an action on `analytics.db` instead of the main database. `--json` prints the result as JSON.
 
-`separe-server database migrations` is read-only and not maintenance. It lists the schema migrations the database has applied and the ones the next start applies ([Deployment: database migrations](deployment.md#database-migrations)).
+`separe-server database status` is read-only and not maintenance. It lists the schema migrations the database has applied and the ones the next start applies ([Deployment: database migrations](deployment.md#database-migrations)).
 
 Ctrl-C (or stopping the container) ends the command: the run is recorded as interrupted and the lock is released. An interrupted SQLite vacuum rolls back; nothing is lost.
 

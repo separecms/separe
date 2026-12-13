@@ -63,7 +63,7 @@ const SHOTS = [
   ['cli-init', 'separe-server init', server('init', '--yes', '--dry-run', '--admin-email', 'you@example.com', '--project', 'My site', '--template', 'blog', '--port', '4400'), { cwd: join(TMP, 'my-cms'), env: { SEPARE_ENV_FILE: 'none' }, show: 'npx separe-server init --yes --dry-run --admin-email you@example.com --project "My site" --template blog' }],
   ['cli-login', 'separe login', client('login', '--no-browser'), { env: { HOME }, killAfter: 4000, wrap: true, show: 'npx separe login --no-browser' }],
   ['cli-doctor', 'separe-server doctor', server('doctor'), { cwd: join(TMP, 'my-cms'), env: serverEnv, show: 'npx separe-server doctor' }],
-  ['cli-mcp-configure', 'separe mcp configure', client('mcp', 'configure', '--client', 'claude-code,cursor,vscode', '--dry-run'), { env: { HOME }, show: 'npx separe mcp configure --client claude-code,cursor,vscode --dry-run' }],
+  ['cli-mcp-configure', 'separe agents mcp', client('agents', 'mcp', '--client', 'claude-code,cursor,vscode', '--dry-run'), { env: { HOME }, show: 'npx separe agents mcp --client claude-code,cursor,vscode --dry-run' }],
   ['cli-schema-deploy', 'separe schema deploy', client('schema', 'deploy', '--dry-run'), { show: 'npx separe schema deploy --dry-run' }],
   ['cli-dataset-export', 'separe-server dataset export', server('dataset', 'export', '--project', info.projectId, '--out', 'production.tar.gz'), { cwd: join(TMP, 'my-cms'), env: serverEnv, show: `npx separe-server dataset export --project ${info.projectId} --out production.tar.gz` }],
 ].filter(([name]) => !only.length || only.includes(name))

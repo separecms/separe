@@ -1,7 +1,7 @@
 // TES-332: types for the framework-agnostic website firewall (sdk/firewall/site.js, `separe/firewall/site`).
 import type { FirewallDecision, FirewallProgram, FirewallRule, FirewallMode, TokenBuckets } from '../firewall.js'
 
-/** `GET /v1/projects/:pid/firewall/snapshot` (or `separe firewall pull`): the website rules, presets expanded, lists inlined. */
+/** `GET /v1/projects/:pid/firewall/snapshot` (or `separe pull firewall`): the website rules, presets expanded, lists inlined. */
 export interface SiteFirewallSnapshot { version?: string; generatedAt?: string; mode: FirewallMode; listsVersion?: string; rules: FirewallRule[]; report?: { path: string; intervalSeconds: number } }
 export interface SiteFirewallDecisionResult extends FirewallDecision { monitor: boolean }
 

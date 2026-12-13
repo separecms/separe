@@ -42,7 +42,7 @@ export function StoragePanel() {
           : <div className="space-y-2">
               <p className="text-sm"><span className="font-semibold tabular-nums">{formatBytes(u.total)}</span> <span className="text-muted-foreground">in {u.projects.length} {u.projects.length === 1 ? 'project' : 'projects'}</span></p>
               <SourceUsage rows={u.sources.map((s) => ({ id: s.id, label: s.label, bytes: u.bySource[s.id] ?? 0 }))} />
-              <p className="text-xs text-muted-foreground">Move every file to another storage with <code className="font-mono">separe-server storage move</code>; orphaned private files are listed in each project's Media › Other files.</p>
+              <p className="text-xs text-muted-foreground">Move every file to another storage with <code className="font-mono">separe-server instance move</code>; orphaned private files are listed in each project's Media › Other files.</p>
             </div>}
       </SectionCard>
       <DataTable label="Storage by project" testId="instance-storage-projects" rows={u?.projects} rowKey={(p) => p.id} loading={usage.isLoading} error={usage.error} onRetry={() => usage.refetch()}

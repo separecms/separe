@@ -1,12 +1,12 @@
 ---
-updated: 2026-12-12
+updated: 2026-12-13
 ---
 
 # The demo project
 
-The seed creates the **Demo site**: a company website and its blog, with sample content for every feature of Separe. Use it to explore the Studio, try the API and run the examples in these docs.
+`separe demo` creates the **Demo site**: a company website and its blog, with sample content for every feature of Separe. Use it to explore the Studio, try the API and run the examples in these docs.
 
-> **Local demos only.** The demo logins use the password `demo`, and the seed prints its tokens. Change the password before the server is reachable from the internet, or start from scratch ([Reset the demo](#reset-the-demo)).
+> **Local demos only.** The demo logins use the password `demo`, and `separe demo` prints its tokens. Change the password before the server is reachable from the internet, or start from scratch ([Reset the demo](#reset-the-demo)).
 
 **On this page**
 
@@ -29,33 +29,33 @@ The seed creates the **Demo site**: a company website and its blog, with sample 
 In an npm project (made with `npm create separe`):
 
 ```bash
-npx separe-server seed
+npx separe-server demo
 ```
 
-In a checkout of this repository, seed and start with the demo config, `plugins/separe.config.mjs`:
+In a checkout of this repository, create the demo and start with the demo config, `plugins/separe.config.mjs`:
 
 ```bash
 export SEPARE_CONFIG=plugins/separe.config.mjs
-npm run seed
+npm run demo
 npm start
 ```
 
-Then open `http://localhost:4400/admin/`. The seed takes 10 to 20 seconds.
+Then open `http://localhost:4400/admin/`. The demo takes 10 to 20 seconds to create.
 
-- The seed makes the WebP sizes of the demo's images, and the server makes their AVIF sizes in its first minute. The website's pages never wait for an image ([Sizes before the first visitor](../guides/images-and-media/delivery.md#sizes-before-the-first-visitor)).
-- The demo config loads the example plugin Blocks kit, which the Demo site uses, and SEO insights. A plain `npm run seed` works too. It leaves out the Blocks kit content ([Modules and plugins](#modules-and-plugins)).
+- `separe demo` makes the WebP sizes of the demo's images, and the server makes their AVIF sizes in its first minute. The website's pages never wait for an image ([Sizes before the first visitor](../guides/images-and-media/delivery.md#sizes-before-the-first-visitor)).
+- The demo config loads the example plugin Blocks kit, which the Demo site uses, and SEO insights. A plain `npm run demo` works too. It leaves out the Blocks kit content ([Modules and plugins](#modules-and-plugins)).
 
 ### Real photos and videos
 
-The seed draws its pictures, so it needs no download. For real photos and videos from Pexels, seed with `--fetch-media`. It fills the demo media cache first.
+The demo draws its pictures, so it needs no download. For real photos and videos from Pexels, add `--photos`. It fills the demo media cache first.
 
 ```bash
-npx separe-server seed --fetch-media    # in a checkout: npm run seed -- --fetch-media
+npx separe-server demo --photos    # in a checkout: npm run demo -- --photos
 ```
 
 - **What it downloads:** 28 photos and 7 videos, about 77 MB, into `~/.cache/separe/demo-media`. It checks every file's SHA-256 and makes a PNG with transparency, a WebP, an AVIF and an animated GIF from them.
-- **Once:** the next seeds use the cache and download nothing, with or without `--fetch-media`. The flag keeps the files that match and fetches only what is missing.
-- **Without it:** the seed draws every picture. The flag `--media-cache off` does that even when the cache is there.
+- **Once:** the next runs use the cache and download nothing, with or without `--photos`. The flag keeps the files that match and fetches only what is missing.
+- **Without the cache:** the demo draws every picture. To draw them while the cache is there, move `~/.cache/separe/demo-media` away.
 
 With the cache, the photos take the place of the drawn pictures, and the demo shows more (**Media library › With the demo media** under [What the demo shows](demo/what-the-demo-shows.md)). Details: [Demo media](../guides/images-and-media.md#demo-media).
 
@@ -82,23 +82,23 @@ Login is by email. Every demo login uses the password `demo`.
   - **Members:** `freya@example.com` (Freya Nilsson), an editor of the Acme website, and `mateo@example.com` (Mateo Rossi), a contributor.
   - Acme's people never see the Demo organization, and the Demo site's team never sees Acme.
 
-The seed prints every login. Sign in as a team member to see what their role allows. Or stay signed in as the admin and use **Server admin › Users › (a user) › See as this user** ([See as another user](../guides/access-control/members.md#see-as-another-user)).
+`separe demo` prints every login. Sign in as a team member to see what their role allows. Or stay signed in as the admin and use **Server admin › Users › (a user) › See as this user** ([See as another user](../guides/access-control/members.md#see-as-another-user)).
 
-The seed prints five new tokens of the Demo site:
+It prints five new tokens of the Demo site:
 
-- **Demo agent:** an agent token with the contributor's permissions. It reads, writes drafts and uploads assets, and reads the private handbook and the form submissions. It neither publishes nor changes the schema. The seed prints a `claude mcp add` command for it, and next to it the `tokens create` command for an agent that also changes the schema ([Change the schema with an agent](#change-the-schema-with-an-agent)).
+- **Demo agent:** an agent token with the contributor's permissions. It reads, writes drafts and uploads assets, and reads the private handbook and the form submissions. It neither publishes nor changes the schema. It prints a `claude mcp add` command for it, and next to it the `tokens create` command for an agent that also changes the schema ([Change the schema with an agent](#change-the-schema-with-an-agent)).
 - **Next.js read token:** `content:read`, for draft mode on the website. It reads no private type.
 - **Live preview (browser):** `content:read`, for draft-mode live preview in the browser (`SEPARE_BROWSER_TOKEN`). It reads no private type.
 - **Website forms (write-only):** creates form submissions and reads nothing (`SEPARE_FORMS_TOKEN`).
 - **Form export:** `content:read` on `production`, and it may read the seven form types. It never reads the handbook. [Export the submissions with it](#export-the-submissions-with-the-form-export-token).
 
-The seed also allows the CORS origin `http://localhost:3000`, where the Next.js example runs.
+The demo also allows the CORS origin `http://localhost:3000`, where the Next.js example runs.
 
 ### Change the schema with an agent
 
 The Demo agent writes drafts only. The demo's schema is managed in code: its owner is `code`, and the source is the Next.js example's `separe.config.ts`. So `upsert_type` from an agent answers `409 schema_managed_in_code`, and its dry run shows the change with a warning.
 
-1. Create a token that may change the schema. The seed prints this command with the project id:
+1. Create a token that may change the schema. `separe demo` prints this command with the project id:
 
    ```bash
    npx separe-server tokens create --project <project id> --role developer
@@ -111,13 +111,14 @@ The Demo agent writes drafts only. The demo's schema is managed in code: its own
      npx separe schema pull --out schema.ts
      ```
 
-   - **Live, in the Studio and over MCP:** an admin hands the schema over. Then `upsert_type` saves.
+   - **Live, in the Studio and over MCP:** an admin hands the schema over with **Edit in the Studio** on the Schema screen. Then `upsert_type` saves. From the command line, with an admin token (`--role admin`):
 
      ```bash
-     npx separe-server schema owner live --project <project id>
+     npx separe api PUT schema/owner --data '{"owner": "live", "dryRun": true}' --project <project id>
+     npx separe api PUT schema/owner --data '{"owner": "live"}' --project <project id>
      ```
 
-     Or use `set_schema_owner { owner: "live", dryRun: true }`, then `confirm: true`, with an admin token (`--role admin`).
+     An agent uses `set_schema_owner { owner: "live", dryRun: true }`, then `confirm: true`.
 
 [Owner: code or live](../guides/content-modeling/deploying.md#owner-code-or-live) explains both.
 
@@ -129,7 +130,7 @@ curl -c cookies.txt -X POST http://localhost:4400/v1/auth/login \
   -d '{ "email": "demo@example.com", "password": "demo" }'
 ```
 
-The full seed output: [CLI: seed](../reference/cli/server.md#seed).
+The full output: [CLI: demo](../reference/cli/server.md#demo).
 
 ## What the demo shows
 
@@ -139,14 +140,14 @@ The Demo site is the showcase of every feature. The checklist, with where to loo
 
 ## The website
 
-The Next.js example in the repository, [`examples/next-site`](../../examples/next-site), is the website of the Demo site. It shows every website feature of Separe on the seed's content, and it follows the seed: when the demo changes, the website changes with it. It looks like [separe.dev](https://separe.dev): the Cobalt Room brand, the Funnel and DM Mono fonts, light and dark (the switch in the header).
+The Next.js example in the repository, [`examples/next-site`](../../examples/next-site), is the website of the Demo site. It shows every website feature of Separe on the demo's content, and it follows the demo: when the demo changes, the website changes with it. It looks like [separe.dev](https://separe.dev): the Cobalt Room brand, the Funnel and DM Mono fonts, light and dark (the switch in the header).
 
 **Preview needs it.** The Studio's **Preview** and **Presentation** show this website at `http://localhost:3000`. Until it runs there, Preview says that the website is not running and shows the command below. The npm packages do not contain the example: it is in the Separe repository.
 
-Set it up and start it with one command. The seed prints it with your project id:
+Set it up and start it with one command. `separe demo` prints it with your project id:
 
 ```bash
-npx separe example --url http://localhost:4400 --project <id> --token <admin token>
+npx separe demo website --url http://localhost:4400 --project <id> --token <admin token>
 ```
 
 It does five things:
@@ -157,13 +158,13 @@ It does five things:
 4. Writes `.env.local` (mode 600; the tokens are not printed).
 5. Runs `npm install` and `npm run dev`.
 
-Creating tokens needs a project admin. Pass an admin token with `--token`. Where the server is installed, leave `--token` out: the command uses this machine's data as the instance admin. Without an admin, pass the three tokens with `--read-token`, `--browser-token` and `--forms-token`. To see the plan first, add `--dry-run`. All the flags: [`separe example`](../reference/cli/server.md#example).
+Creating tokens needs a project admin. Pass an admin token with `--token`. Where the server is installed, leave `--token` out: the command uses this machine's data as the instance admin. To see the plan first, add `--dry-run`. To write the files without installing or starting anything, add `--no-install`. All the flags: [`separe demo website`](../reference/cli/server.md#demo-website).
 
 The website is at `http://localhost:3000`, and the Journal at `http://blog.localhost:3000`.
 
 > **The Studio on https elsewhere.** Preview runs in your browser, so a Studio on another computer can show a website on `localhost:3000` of yours. A Studio on `https://` loads it in a frame: the browser can block the draft-mode cookie of a site that is not on https ([Visual editing: troubleshooting](../guides/visual-editing.md#troubleshooting)). The command checks that the server allows `http://localhost:3000` (CORS) and adds it when it can.
 
-**From a checkout of the repository.** To work on the example itself, run it from `examples/next-site` against a local demo. Build this checkout's client with `node scripts/pack.mjs`, seed and start the server with `SEPARE_CONFIG=plugins/separe.config.mjs`, copy `.env.example` to `.env.local` with the seed's project id and tokens, then run `npm install` and `npm run dev:local` ([the example's README](../../examples/next-site/README.md#in-the-separe-checkout)).
+**From a checkout of the repository.** To work on the example itself, run it from `examples/next-site` against a local demo. Build this checkout's client with `node scripts/pack.mjs`, create the demo and start the server with `SEPARE_CONFIG=plugins/separe.config.mjs`, copy `.env.example` to `.env.local` with the demo's project id and tokens, then run `npm install` and `npm run dev:local` ([the example's README](../../examples/next-site/README.md#in-the-separe-checkout)).
 
 Open `http://localhost:3000/demo`. It lists every feature with a link to where it appears on the site and to its Studio screen. In short:
 
@@ -238,7 +239,7 @@ Details: [Private types and datasets](../guides/access-control/private-content.m
 
 ### Export the submissions with the Form export token
 
-1. Set the address, the project id and the **Export token** from the seed output, and the query: the newsletter signups that want event news.
+1. Set the address, the project id and the **Export token** from the output of `separe demo`, and the query: the newsletter signups that want event news.
 
    ```bash
    export SEPARE=http://localhost:4400
@@ -256,7 +257,7 @@ Details: [Private types and datasets](../guides/access-control/private-content.m
      --data-urlencode "query=$QUERY"
    ```
 
-   The answer from a fresh seed:
+   The answer from a fresh demo:
 
    ```json
    {
@@ -313,7 +314,7 @@ Details: [Private types and datasets](../guides/access-control/private-content.m
      "cacheTags": ["separe:<project id>:type:handbook"] }
    ```
 
-The ids, dates and times depend on when you seed.
+The ids, dates and times depend on when you create the demo.
 
 ## Sites and languages
 
@@ -353,9 +354,9 @@ Each type shows one part of the content model.
 - **`country`** (Country): a flat code list of 8 countries with ISO codes (`SK`, `CZ`, …) and flags.
 - **`fieldShowcase`** (Field showcase): every field type in one document, *Content Summit 2026*.
 - **`handbook`** (Handbook page): a private knowledge base, a private type in `production` (`visibility: 'private'`). 32 Notion-style pages in a tree four levels deep (`tree: { maxDepth: 4 }`), with icons, covers, eighteen properties, the computed properties *Related from*, *Tasks*, *Open tasks*, *Next task due* and *Overdue*, the posts' article blocks in the body and eight saved views. Its covers and images are generated gradients in the media library. [Knowledge base](../guides/knowledge-base.md), [Notion-style pages](../guides/notion-style-pages.md).
-- **`task`** (Task): the handbook's tasks, a private Notion-style type. Eight tasks with a status, an assignee, a due date, points and written notes (`notes`, the page's text), each pointing at a handbook page (`page`, with `inverse: { name: 'tasks' }`). Their due dates follow the day of the seed. Two views: *Board* (by status) and *All tasks*. [Rollups and formulas](../guides/notion-style-pages/connected-pages.md#rollups-and-formulas).
+- **`task`** (Task): the handbook's tasks, a private Notion-style type. Eight tasks with a status, an assignee, a due date, points and written notes (`notes`, the page's text), each pointing at a handbook page (`page`, with `inverse: { name: 'tasks' }`). Their due dates follow the day the demo was created. Two views: *Board* (by status) and *All tasks*. [Rollups and formulas](../guides/notion-style-pages/connected-pages.md#rollups-and-formulas).
 - **`guide`** (Guide page): a translatable page tree. Nine English pages (two of them private: *Internal notes* and *Launch checklist*) and five German translations. [Translatable page trees](../guides/knowledge-base.md#translatable-page-trees).
-- **`policy`** (Policy): published legal texts, locked in the schema (`options.locked: true`): the privacy policy, the terms of use and the cookie policy, each with a version and an *in effect from* date. The seed writes them before it deploys the lock. [Locked types](../guides/content-modeling/deploying.md#locked-types).
+- **`policy`** (Policy): published legal texts, locked in the schema (`options.locked: true`): the privacy policy, the terms of use and the cookie policy, each with a version and an *in effect from* date. The demo writes them before it deploys the lock. [Locked types](../guides/content-modeling/deploying.md#locked-types).
 - **`pressRelease`** (Press release): announcements with an embargo (`options.embargo: "embargoUntil"`). One published, one under embargo with its publish scheduled for the embargo time. The website does not show them. [Embargoes](../guides/drafts-and-publishing.md#embargoes).
 - **`contact`** (Contact requests): a website form, defined in code with `defineForm`. Private, like every form type: eight submissions. [Forms](../guides/forms.md).
 - **`consultation`** (Consultation requests): a form with a topic, a date, a file upload and its own statuses. Five submissions.
@@ -384,7 +385,7 @@ Form submissions are read in **Submissions** in the sidebar. Content also lists 
 
 ## Modules and plugins
 
-The seed turns on every optional module: AI, AI agents (with the demo's SEO reviewer), Forms, Automations, Firewall, Translation workflow, Analytics, User profiles, the Publishing calendar, Comments, Discussions, Notes, Feeds, Type locks, Client details, the Magic link and the Reachability probe. It does so only when nobody chose the modules yet, that is, nothing is saved in **Server admin › Modules & plugins** ([Modules](../self-hosting/modules.md)).
+The demo turns on every optional module: AI, AI agents (with the demo's SEO reviewer), Forms, Automations, Firewall, Translation workflow, Analytics, User profiles, the Publishing calendar, Comments, Discussions, Notes, Feeds, Type locks, Client details, the Magic link and the Reachability probe. It does so only when nobody chose the modules yet, that is, nothing is saved in **Server admin › Modules & plugins** ([Modules](../self-hosting/modules.md)).
 
 **Server admin › Sign-in methods** shows both ways to sign in on: **Email and password** and **Magic link**. The demo admin keeps its password. On a local server the dev inbox prints each sign-in link to the server console: choose **Email me a sign-in link** on the sign-in page, then open the link from the console in the same browser ([Sign-in methods](../guides/sign-in-methods.md)).
 
@@ -392,21 +393,21 @@ The built-in plugins load as on any instance:
 
 - **SEO**: the site defaults in the site settings, content analysis, sitemaps and robots ([SEO](../guides/seo.md)).
 - **GEO**: the sites' `llms.txt` with their summaries, and AI crawler rules ([AI visibility (GEO)](../guides/geo.md)).
-- **Share images**: generated share cards ([Share images](../guides/share-images.md)). Off in new projects, but the seed turns it on for the demo project, with the demo logo. Posts and pages use a template defined in their schema (`options.og`).
+- **Share images**: generated share cards ([Share images](../guides/share-images.md)). Off in new projects, but the demo turns it on for the demo project, with the demo logo. Posts and pages use a template defined in their schema (`options.og`).
 
 The demo config, `plugins/separe.config.mjs`, loads two more plugins:
 
-- **Blocks kit**: the example plugin of [Custom blocks and sections](../extending/custom-blocks-and-sections.md), from `examples/plugins/blocks-kit`. Only a checkout of the repository has it: the npm package and the Docker image load the config without it. It is off in new projects. The seed turns it on in the Demo site and uses its pricing table and call to action ([What the demo shows](demo/what-the-demo-shows.md#content-model)).
-- **SEO insights**: Search Console data and link suggestions. It is off in new projects; the seed turns it on in the Demo site. The Search Console data needs a Google key. Set it with **Configure** on the SEO insights row in **Server admin › Modules & plugins** ([SEO insights](../guides/seo-insights.md)).
+- **Blocks kit**: the example plugin of [Custom blocks and sections](../extending/custom-blocks-and-sections.md), from `examples/plugins/blocks-kit`. Only a checkout of the repository has it: the npm package and the Docker image load the config without it. It is off in new projects. The demo turns it on in the Demo site and uses its pricing table and call to action ([What the demo shows](demo/what-the-demo-shows.md#content-model)).
+- **SEO insights**: Search Console data and link suggestions. It is off in new projects; the demo turns it on in the Demo site. The Search Console data needs a Google key. Set it with **Configure** on the SEO insights row in **Server admin › Modules & plugins** ([SEO insights](../guides/seo-insights.md)).
 
-Seed and start a checkout with the demo config: [Create it](#create-it).
+Create the demo and start a checkout with the demo config: [Create it](#create-it).
 
 ## The AI assistant
 
 AI is on for the demo project, for owners, admins and editors. The assistant is called *Demo assistant* (the name of the `assistant` agent), follows the editorial handbook, and has the demo's [instructions](demo/what-the-demo-shows.md#agents-and-ai), its persona included.
 
 - **Knowledge source:** the private type `handbook` in `production` (**Settings › AI**). The assistant reads it as you, so it answers from the handbook for every member who may read it.
-- **No model is seeded.** Set up a provider in **Server admin › AI** first.
+- **No model is set up.** Set up a provider in **Server admin › AI** first.
 - Try it: ask "How long may a meta description be?". The answer cites *Titles, excerpts and meta descriptions*.
 - More questions the handbook answers: "Where do I set the focal point of an image?" (*Images and media*), "What does a reviewer check?" (*Review and approval*) and "What do I do in my first week?" (*Onboarding*).
 - Try the rest of Separe: ask "In which notes am I mentioned and waiting for my reply?" or "What is in the launch checklist note?". The assistant loads the notes and notification tools for it ([toolsets](../guides/ai-assistant.md#all-of-separe-toolsets)). Ask it to reply to the checklist's discussion: the reply waits as a card until you click **Run** ([Other changes](../guides/ai-assistant.md#other-changes-run-or-cancel)).
@@ -416,11 +417,11 @@ More: [AI assistant](../guides/ai-assistant.md), [Knowledge base](../guides/know
 
 ## Reset the demo
 
-Running the seed again adds another Demo site and keeps everything else. The team's logins and Acme Agency are reused. To start over, stop the server, move the data directory away and seed again:
+Running `separe demo` again adds another Demo site and keeps everything else. The team's logins and Acme Agency are reused. To start over, stop the server, move the data directory away and create the demo again:
 
 ```bash
 mv data data.old
-npm run seed
+npm run demo
 ```
 
 Docker: [Reset and reseed](../self-hosting/local.md#reset-and-reseed).

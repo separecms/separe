@@ -1,7 +1,7 @@
 // TES-396 (0.42): the site address (src/setup/site-address.ts) and the first-run wizard's progress (src/setup/wizard.ts).
 // Instance admins only. The infrastructure endpoints (the TLS ask endpoint, the check token, the redirect from the
 // previous address) are middleware in src/server/http.ts, before authentication.
-// MCP: get_instance_status (reads), call_api on these routes. CLI: separe site-address.
+// MCP: get_instance_status (reads), call_api on these routes. CLI: separe instance (address, base-domain).
 // Site address guard: changing the address, the base domain or ending the redirect early asks a signed-in person for
 // a step-up confirmation (TES-537: src/auth/step-up.ts, the Studio's StepUpDialog); agents with confirm: true need none.
 import type { Http, Helpers } from './shared.ts'

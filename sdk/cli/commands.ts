@@ -7,153 +7,99 @@
 
 import { PIPED_WIDTH, wrap } from './layout.ts'
 
+/** The sections of the top-level help, in their order. */
+export const SERVER_GROUPS = ['Start', 'Website and code', 'Data', 'Server'] as const
+export const CLIENT_GROUPS = ['Connect', 'Code', 'Content', 'Data'] as const
+
 export interface CliCommand {
   name: string
-  /** Subcommands, when the command takes one (`separe schema diff`). */
+  /** Subcommands, when the command takes one (`separe schema diff`), or the parts of `separe pull <part>`. */
   subcommands?: string[]
-  /** Help lines: [usage, summary]. */
-  help: [string, string][]
+  /** TES-818: the section of `separe-server --help` it is listed under. */
+  group: (typeof SERVER_GROUPS)[number]
+  /** One line for the top-level help: what the command is for, no flags (`<command> --help` has them). */
+  summary: string
   /**
    * AA (0.21): the part of the command in the client CLI of the separe package (sdk/cli/client.ts), which websites
-   * and plugin repositories install: the subcommands it runs (all when absent) and its help lines. Commands without
-   * `client` run on the server only (`separe-server`, @separecms/server or the Docker image).
+   * and plugin repositories install: the subcommands it runs (all when absent), its section and summary there.
+   * Commands without `client` run on the server only (`separe-server`, @separecms/server or the Docker image).
    */
-  client?: { subcommands?: string[]; help: [string, string][] }
+  client?: { subcommands?: string[]; group: (typeof CLIENT_GROUPS)[number]; summary?: string }
 }
 
+// TES-818: 27 commands in four groups. A command that talks to a server lists `client`; the rest run where the server
+// is installed. Every command's options are on its help page (./help-pages.ts, src/cli/help-pages.ts).
 export const CLI_COMMANDS: CliCommand[] = [
-  { name: 'init', help: [['separe init [--yes | --config setup.json] [--template clean|blog] [--dry-run] [--json]', 'set up an instance: .env, secrets, database, email, first admin and project, starter schema']] }, // WS-O
-  { name: 'doctor', help: [
-    ['separe doctor [--json] [--offline] [--send-test <email>]', 'check the configuration, storage, email, URL, clock, disk and backups'],
-    ['separe doctor --url <server> [--project --token]', 'check the way to a running server: health, versions, project, a query'],
-  ], client: { help: [['separe doctor [--url <server> --project <id> --token <token>] [--json]', 'check the way to the server: health, versions, project, a query']] } }, // WS-O; AA: --url
-  { name: 'serve', help: [['separe serve', 'start the server (SQLite or Postgres, multi-project, multi-user)']] },
-  { name: 'seed', help: [['separe seed [--fetch-media] [--media-cache <dir|off>] [--organization <name> [--refresh [--dry-run]]]', 'the Demo site: schema, content, images and settings for every feature (--fetch-media: real photos and videos from Pexels into the demo media cache first; --refresh: an organization\'s Demo site back to the current demo content, accounts untouched)']] },
-  // TES-780 (sdk/cli/example.ts): the demo's website next to any server
-  { name: 'example', help: [['separe example [dir] [--url <server> --project <id>] [--ref <tag> | --from <folder>] [--no-install] [--no-start] [--dry-run] [--json]', 'the demo\'s website: the Next.js example of the server\'s release, its tokens and .env.local, installed and started on localhost:3000 (Preview shows it)']],
-    client: { help: [['separe example [dir] [--url <server> --project <id>] [--ref <tag> | --from <folder>] [--no-install] [--no-start] [--dry-run] [--json]', 'the demo\'s website: the Next.js example of the server\'s release, its tokens and .env.local, installed and started on localhost:3000 (admin token)']] } },
-  // TES-355 (src/cli/upgrade.ts): npm installs upgrade themselves with a backup first; Docker and git checkouts get the steps
-  { name: 'upgrade', help: [['separe upgrade [--to <version|tgz>] [--dry-run] [--yes] [--rollback] [--restart <unit>] [--json]', 'upgrade an npm install: changelog span, database backup, npm install, verify; --rollback undoes it']] },
-  { name: 'site-address', subcommands: ['show', 'check', 'set', 'base-domain'], help: [ // TES-396 (src/cli/site-address.ts)
-    ['separe site-address show | check <address> [--json]', 'the address of this server; check: DNS and a token round-trip through it'],
-    ['separe site-address set <address> [--dry-run] [--grace-days 30] [--skip-checks] [--skip-certificate]', 'move the server to a new address (certificate, switch, 301 from the old one)'],
-    ['separe site-address base-domain <domain | off> [--dry-run]', 'project hosts: https://<projectId>.<domain>/v1/… (needs a wildcard DNS record)'],
-  ] },
-  { name: 'modules', subcommands: ['list', 'on', 'off'], help: [ // TES-517 (src/cli/modules.ts)
-    ['separe modules list [--json]', 'the optional modules of this server and whether each is on'],
-    ['separe modules on|off <module> [<module> …]', 'turn modules on or off for the whole server (off firewall: the way out of a firewall lockout)'],
-  ] },
-  { name: 'sign-in', subcommands: ['list', 'on', 'off'], help: [ // TES-537 (src/cli/sign-in.ts)
-    ['separe sign-in list [--json]', 'the sign-in methods of this server (password, magic_link) and whether each is on'],
-    ['separe sign-in on|off <method> [<method> …]', 'turn sign-in methods on or off (on password: the way back in when nobody can sign in)'],
-  ] },
-  { name: 'users', subcommands: ['create', 'reset-link'], help: [['separe users create --email --password [--name] [--admin]', 'a user in the database'], ['separe users reset-link <address> [--json]', 'a one-time link that sets the account\'s password (the way back in)']] },
-  { name: 'tokens', subcommands: ['create', 'list', 'revoke'], help: [
-    ['separe tokens create --project <id> [--role editor | --permissions a,b] [--datasets a,b]', 'an API token (+ MCP connect command)'],
-    ['separe tokens create --personal --email <user> [--projects p1,p2] [--datasets <project>=a,b]', 'personal agent token, datasets per project'],
-    ['separe tokens create --instance --scope read|ops [--expires-days 90]', 'instance token (tsi_…) for the whole server'], // TES-475
-    ['separe tokens list|revoke --instance [<id>]', 'list or revoke instance tokens'],
-  ] },
-  // TES-535 (sdk/cli/project.ts): project settings as code
-  { name: 'project', subcommands: ['create', 'list', 'settings'], help: [ // TES-698 (src/cli/project.ts): create and list on the server
-    ['separe project create <name> [--dataset <name>] [--organization <id>] [--json]', 'a new, empty project (local, or --url --token with an organization token); prints its id and the next steps'],
-    ['separe project list [--archived include|only] [--json]', 'the projects of this server'],
-    ['separe project settings pull|diff|push [--file separe.settings.json]', 'project settings, plugin options, roles and webhooks as one reviewable file (no secrets)'],
-  ], client: { subcommands: ['settings'], help: [['separe project settings pull|diff|push [--file separe.settings.json]', 'project settings, plugin options, roles and webhooks as one file (admin token)']] } },
-  { name: 'cors', subcommands: ['list', 'add', 'remove'], help: [['separe cors list|add|remove [<origin>]', 'browser origins allowed to call the API (remote: --url --project --token, or local)']],
-    client: { help: [['separe cors list|add|remove [<origin>]', 'browser origins allowed to call the API (admin token)']] } },
-  { name: 'search', subcommands: ['reindex', 'status'], help: [ // TES-432 (src/cli/search.ts)
-    ['separe search reindex [--project <id>] [--dataset <name>]', 'rebuild the full-text search index (every project and dataset without flags)'],
-    ['separe search status [--project <id>] [--json]', 'the search index of each dataset and the engine\'s features (typo tolerance, words inside words)'],
-  ] },
-  { name: 'media', subcommands: ['warm', 'upload'], help: [
-    ['separe media warm --document <id> | --assets <ids> | --all [--dataset <name>] [--dry-run] [--wait]', 'make the image sizes websites ask for before the first visitor (remote: --url --project --token, or local)'],
-    ['separe media upload <file> [<file> …] [--alt <text>] [--title <text>] [--folder <path>] [--json]', 'upload files to the media library and print their asset ids (remote: --url --project --token, or local)'],
-  ], // TES-707, TES-705 (sdk/cli/media.ts)
-    client: { help: [
-      ['separe media warm --document <id> | --assets <ids> | --all [--dataset <name>] [--dry-run] [--wait]', 'make the image sizes websites ask for before the first visitor (token with assets:write)'],
-      ['separe media upload <file> [<file> …] [--alt <text>] [--title <text>] [--folder <path>] [--json]', 'upload files to the media library and print their asset ids (token with assets:write)'],
-    ] } },
-  { name: 'preview-links', subcommands: ['list', 'create', 'extend', 'revoke'], help: [ // TES-561 (sdk/cli/preview-links.ts)
-    ['separe preview-links list|create|extend|revoke', 'links that show a draft or a release to someone without an account (the preview_links module; remote: --url --project --token, or local)'],
-  ], client: { help: [['separe preview-links list|create|extend|revoke', 'links that show a draft or a release to someone without an account (token with preview:share)']] } },
-  { name: 'embeds', subcommands: ['refresh'], help: [['separe embeds refresh --project <id> [--older-than-days 30] [--dry-run]', 're-resolve stale embed previews (cron)']] }, // WS-G (TES-179)
-  { name: 'typegen', help: [['separe typegen --project <id> [--url http://cms --token t] | --schema schema.json [--out types.ts] [--queries "src/**/*.ts"]', 'TypeScript types; flags default to SEPARE_PROJECT_ID, SEPARE_URL, SEPARE_READ_TOKEN']],
-    client: { help: [['separe typegen [--url <server> --project <id>] [--out types.ts] [--queries "src/**/*.ts"]', 'TypeScript types of the schema deployed on the server (SEPARE_URL, SEPARE_PROJECT_ID, or separe.config.ts)']] } },
-  { name: 'documents', subcommands: ['validate', 'query', 'get', 'create', 'patch', 'publish', 'unpublish', 'delete'], help: [
-    ['separe documents validate [--project <id>]', 'CI check: exits 1 if published content is invalid'],
-    ['separe documents query \'<GROQ>\' | get <id>', 'query or fetch documents (remote: --url --project --token, or local)'],
-    ['separe documents create <file | -> | patch <id> [<file>] [--set path=value]', 'write documents from a JSON or NDJSON file or standard input (--dry-run, --json)'],
-    ['separe documents publish | unpublish | delete <id> [<id> …]', 'the draft lifecycle, one transaction (--dry-run, --json)'],
-  ], client: { subcommands: ['query', 'get', 'create', 'patch', 'publish', 'unpublish', 'delete'], help: [
-    ['separe documents query \'<GROQ>\' | get <id>', 'query or fetch documents (--url --project --token)'],
-    ['separe documents create <file | -> | patch <id> [<file>] [--set path=value]', 'write documents from a JSON or NDJSON file or standard input (--dry-run, --json)'],
-    ['separe documents publish | unpublish | delete <id> [<id> …]', 'the draft lifecycle, one transaction (--dry-run, --json)'],
-  ] } },
-  { name: 'schema', subcommands: ['diff', 'deploy', 'pull', 'owner', 'import-acf'], help: [
-    ['separe schema diff|deploy|pull', 'schema and Structure as code against --url/--project or this machine\'s data (see separe schema --help); pull --format ts writes defineType / defineForm, --format structure the Structure'],
-    ['separe schema owner [code|live]', 'who owns the schema: code (deploy) or live (Studio, MCP); admin token to change'],
-    ['separe schema import-acf <file>', 'convert an ACF field group export to Sanity-style types [--out schema.ts]'],
-  ], client: { subcommands: ['diff', 'deploy', 'pull', 'owner'], help: [
-    ['separe schema diff|deploy|pull', 'schema and Structure as code against the server (--url --project --token or separe.config.ts; see separe schema --help)'],
-    ['separe schema owner [code|live]', 'who owns the schema: code (deploy) or live (Studio, MCP); admin token to change'],
-  ] } },
-  { name: 'plugins', subcommands: ['list'], help: [['separe plugins list', 'installed plugins vs. the plugins in separe.config.*']],
-    client: { help: [['separe plugins list', 'plugins on the server vs. the plugins in separe.config.*']] } },
-  { name: 'skills', subcommands: ['list', 'install'], help: [['separe skills list|install [--dir .claude/skills] [--audience client|server|all] [--from package|github] [--plugins --url <server>]', 'agent skills for Claude Code, Cursor, Codex and other agents (--plugins: also those of a server\'s plugins)']],
-    client: { help: [['separe skills list|install [--dir .claude/skills] [--from package|github] [--plugins --url <server>]', 'agent skills for Claude Code, Cursor, Codex and other agents (--plugins: also those of a server\'s plugins)']] } },
-  // TES-344: browser login for the CLI and MCP setup for coding agents (sdk/cli/login.ts, sdk/cli/mcp-configure.ts)
-  { name: 'login', help: [['separe login [--url <instance>] [--no-browser] [--skills] [--mcp]', 'sign in through the browser (OAuth); later commands use the stored login']], client: { help: [['separe login [--url <instance>] [--no-browser] [--skills] [--mcp]', 'sign in through the browser (OAuth); later commands use the stored login']] } },
-  { name: 'logout', help: [['separe logout [--url <instance> | --all]', 'revoke and delete a stored login']], client: { help: [['separe logout [--url <instance> | --all]', 'revoke and delete a stored login']] } },
-  { name: 'whoami', help: [['separe whoami [--url <instance>] [--json]', 'who the stored login is: user, auth method, projects and permissions']], client: { help: [['separe whoami [--url <instance>] [--json]', 'who the stored login is: user, auth method, projects and permissions']] } },
-  { name: 'mcp', subcommands: ['configure'], help: [['separe mcp configure [--url <instance>] [--client <ids>] [--scope user|project] [--project <id>] [--dry-run]', 'add the Separe MCP server to Claude Code, Cursor, VS Code, Codex and others (OAuth)']],
-    client: { help: [['separe mcp configure [--url <instance>] [--client <ids>] [--scope user|project] [--project <id>] [--dry-run]', 'add the Separe MCP server to Claude Code, Cursor, VS Code, Codex and others (OAuth)']] } },
-  // TES-517 (B16): one command for every HTTP route (sdk/cli/api.ts), instead of a command per route
-  { name: 'api', help: [['separe api <METHOD> <path> [--data <JSON|@file|->] [--query key=value]', 'call any HTTP route (remote: --url --project --token, or local); a path without a leading slash is under /v1/projects/<project>/']],
-    client: { help: [['separe api <METHOD> <path> [--data <JSON|@file|->] [--query key=value]', 'call any HTTP route of the server; a path without a leading slash is under /v1/projects/<project>/']] } },
-  // 0.17: data ops grouped like Sanity's CLI (src/cli/dataops.ts)
-  { name: 'dataset', subcommands: ['list', 'export', 'import', 'promote'], help: [['separe dataset list|export|import|promote', 'datasets: export and import archives (Separe, Sanity, NDJSON, a Notion export), a selection of documents (--ids, --query), promote staging → production']] },
-  { name: 'backup', subcommands: ['create', 'list', 'inspect', 'diff', 'download', 'delete', 'restore', 'prune', 'send', 'targets', 'schedule', 'server'], help: [
-    ['separe backup create|list|inspect|diff|download|delete|restore|prune', 'snapshots (separe backup --help)'],
-    ['separe backup send --target <separe target>', 'send a snapshot to another Separe server and restore it there'],
-    ['separe backup targets|schedule …', 'backup targets (local, S3, SFTP, FTP, rclone, another Separe) and snapshot schedules'],
-    ['separe backup server create|list|status|verify|restore', 'backups of the whole server; restore with the server stopped'], // TES-430
-  ] },
-  { name: 'migration', subcommands: ['run', 'rename-field'], help: [['separe migration run <file>|rename-field', 'content migrations: defineMigration() modules, field renames [--dry-run]']] },
-  { name: 'database', subcommands: ['migrations', 'status', 'optimize', 'analyze', 'check', 'vacuum', 'reindex', 'unlock'], help: [ // TES-460; TES-654: migrations
-    ['separe database migrations [--json]', 'schema migrations of the database: applied, pending on the next start, squashed baselines, unknown ones'],
-    ['separe database status|optimize|analyze|check|vacuum|reindex', 'database maintenance on the server: [--database main|analytics] [--dry-run] [--yes]'],
-    ['separe database unlock [--force]', 'clear a stuck maintenance lock and saving pause'],
-  ] },
-  { name: 'storage', subcommands: ['move'], help: [['separe storage move --to postgres://…|s3', 'move the data to Postgres, media to S3']] },
-  { name: 'routes', subcommands: ['pull', 'rebuild'], help: [['separe routes pull|rebuild', 'routing snapshot for the Next proxy / re-sync the route index']],
-    client: { subcommands: ['pull'], help: [['separe routes pull [--out separe.routing.json]', 'routing snapshot for the Next proxy (createSepareProxy)']] } },
-  { name: 'automations', subcommands: ['pull', 'push', 'validate', 'test'], help: [ // TES-281 (WS-M)
-    ['separe automations validate|push|pull [--dir automations]', 'automations as code: offline checks, save drafts (--dry-run, --enable), pull'],
-    ['separe automations test <id|file.json>', 'dry run of one automation (remote: --url --project --token, or local)'],
-  ] },
-  { name: 'i18n', subcommands: ['extract'], help: [ // WS-I 0.15
-    ['separe i18n extract [paths…] [--dry-run]', 'find t(\'key\', params, \'Fallback\') calls in code; list new, existing and unused keys; register the new ones'],
-  ] },
-  { name: 'firewall', subcommands: ['pull', 'lists', 'block', 'unblock', 'bans'], help: [
-    ['separe firewall pull', 'website rule snapshot for withSepareFirewall [--url --project --token --out]'],
-    ['separe firewall block|unblock <address|range>', 'ban a client (--duration 1h|24h|7d) or block it for good (permanent); unblock lifts both [--scope --reason --dry-run]'],
-    ['separe firewall bans', 'every ban of every scope: target, reason, until, hits'],
-    ['separe firewall lists [update]', 'curated user-agent lists: show, or update from --file / --from-sources / SEPARE_FIREWALL_LISTS_URL'],
-    ['separe firewall lists sources [set]', 'public list sources (ai-robots-txt, crawler-user-agents): show, or choose with set <ids|none>'],
-  ], client: { subcommands: ['pull'], help: [['separe firewall pull [--out separe.firewall.json]', 'website rule snapshot for withSepareFirewall']] } },
+  // Start
+  { name: 'init', group: 'Start', summary: 'set up this server: .env, database, first admin and project' }, // WS-O
+  { name: 'serve', group: 'Start', summary: 'start the server' },
+  { name: 'doctor', group: 'Start', summary: 'check this server; --url: the way to another one',
+    client: { group: 'Connect', summary: 'check the way to the server: health, versions, project, a query' } }, // WS-O; AA: --url
+  { name: 'demo', subcommands: ['website'], group: 'Start', summary: 'the Demo site; demo website: its Next.js website',
+    client: { subcommands: ['website'], group: 'Content', summary: 'the demo\'s Next.js website, set up and started' } }, // TES-818: was seed and example
+  { name: 'upgrade', group: 'Start', summary: 'upgrade this server, or roll the upgrade back' }, // TES-355
+  // Website and code
+  { name: 'login', group: 'Website and code', summary: 'sign in through the browser (logout signs out)', client: { group: 'Connect' } }, // TES-344
+  { name: 'logout', group: 'Website and code', summary: 'revoke and delete a stored login', client: { group: 'Connect' } },
+  { name: 'whoami', group: 'Website and code', summary: 'who the stored login is: user, projects, permissions', client: { group: 'Connect' } },
+  { name: 'agents', subcommands: ['mcp', 'skills'], group: 'Website and code', summary: 'add Separe to your coding agents: the MCP server and the skills', client: { group: 'Connect' } }, // TES-818
+  { name: 'schema', subcommands: ['diff', 'deploy', 'pull'], group: 'Website and code', summary: 'the schema, the Structure and the dashboard as code', client: { group: 'Code' } },
+  { name: 'deploy', group: 'Website and code', summary: 'schema, settings, automations and dictionary to the server', client: { group: 'Code' } }, // TES-818
+  { name: 'pull', subcommands: ['settings', 'automations', 'routes', 'firewall'], group: 'Website and code', summary: 'the server\'s settings, automations, routes or firewall as files', client: { group: 'Code' } }, // TES-818
+  { name: 'typegen', group: 'Website and code', summary: 'TypeScript types for the schema and your queries', client: { group: 'Code' } },
+  { name: 'documents', subcommands: ['validate', 'query', 'get', 'create', 'patch', 'publish', 'unpublish', 'delete'], group: 'Website and code', summary: 'query, get, create, patch, publish, unpublish, delete, validate',
+    client: { subcommands: ['query', 'get', 'create', 'patch', 'publish', 'unpublish', 'delete'], group: 'Content', summary: 'query, get, create, patch, publish, unpublish, delete' } },
+  { name: 'media', subcommands: ['upload'], group: 'Website and code', summary: 'upload files to the media library', client: { group: 'Content' } }, // TES-705
+  { name: 'cors', subcommands: ['list', 'add', 'remove'], group: 'Website and code', summary: 'the browser origins allowed to call the API', client: { group: 'Content' } },
+  { name: 'api', group: 'Website and code', summary: 'call any HTTP route', client: { group: 'Content' } }, // TES-517
+  // Data
+  { name: 'dataset', subcommands: ['list', 'export', 'import', 'promote'], group: 'Data', summary: 'list, export, import (Separe, Sanity, NDJSON, Notion), promote', client: { group: 'Data' } },
+  { name: 'backup', subcommands: ['create', 'list', 'show', 'delete', 'restore', 'prune', 'send', 'targets', 'schedule', 'server'], group: 'Data', summary: 'project snapshots, their targets and schedules; server backups',
+    client: { subcommands: ['create', 'list', 'show', 'delete', 'restore', 'prune', 'send'], group: 'Data', summary: 'project snapshots: create, list, show, restore, prune, send' } },
+  { name: 'migration', subcommands: ['run', 'rename-field', 'import-acf'], group: 'Data', summary: 'content migrations, field renames, ACF imports',
+    client: { subcommands: ['rename-field'], group: 'Data', summary: 'field renames (migration run: where the server is installed)' } },
+  // Server
+  { name: 'instance', subcommands: ['on', 'off', 'address', 'base-domain', 'move'], group: 'Server', summary: 'address, modules and sign-in methods on or off, move the storage' }, // TES-818
+  { name: 'project', subcommands: ['create', 'list'], group: 'Server', summary: 'create and list projects' }, // TES-698
+  { name: 'tokens', subcommands: ['create', 'list', 'revoke'], group: 'Server', summary: 'project, personal and instance tokens' },
+  { name: 'users', subcommands: ['create', 'reset-link'], group: 'Server', summary: 'create a user; a one-time password link' },
+  { name: 'database', subcommands: ['status', 'optimize', 'check', 'vacuum', 'reindex', 'unlock', 'rebuild-search'], group: 'Server', summary: 'status, maintenance, the search index' }, // TES-460
+  { name: 'firewall', subcommands: ['block', 'unblock', 'update-lists'], group: 'Server', summary: 'bans, blocks and the curated lists' },
+  { name: 'embeds', subcommands: ['refresh'], group: 'Server', summary: 're-resolve stale embed previews (cron)' }, // WS-G (TES-179)
 ]
 
+/** The options every command takes, printed once at the end of the top-level help (docs/reference/cli.md#global-options). */
+export const GLOBAL_OPTIONS = ['--url', '--project', '--token', '--dataset', '--config', '--json', '--dry-run', '--yes', '--no-color']
+export const CLIENT_GLOBAL_OPTIONS = ['--url', '--project', '--token', '--dataset', '--config', '--json', '--no-color']
+
 /**
- * What people type for a command that has another name: common words from other tools.
- * unknownCommand() suggests the command on the right.
+ * What people type for a command that has another name: common words from other tools, and (TES-818) the commands
+ * and subcommands of earlier releases. unknownCommand() suggests the command on the right; the old name still fails.
  */
-const OTHER_NAMES: Record<string, string> = {
+export const OTHER_NAMES: Record<string, string> = {
   start: 'serve', server: 'serve', run: 'serve', dev: 'serve', setup: 'init', install: 'init', create: 'init', update: 'upgrade', check: 'doctor', status: 'doctor',
-  user: 'users create', export: 'dataset export', import: 'dataset import',
-  promote: 'dataset promote', datasets: 'dataset list', preview: 'preview-links list', share: 'preview-links create', snapshot: 'backup create', snapshots: 'backup list', backups: 'backup list',
-  targets: 'backup targets', schedule: 'backup schedule', migrations: 'database migrations',
-  deploy: 'schema deploy', validate: 'documents validate', query: 'documents query', types: 'typegen', signin: 'login', website: 'example', signout: 'logout', auth: 'sign-in list', 'magic-link': 'sign-in list', // TES-537
+  user: 'users create', export: 'dataset export', import: 'dataset import', promote: 'dataset promote', datasets: 'dataset list',
+  snapshot: 'backup create', snapshots: 'backup list', backups: 'backup list', targets: 'backup targets', schedule: 'backup schedule', migrations: 'database status',
+  push: 'deploy', diff: 'schema diff', validate: 'documents validate', query: 'documents query', types: 'typegen', signin: 'login', website: 'demo website', signout: 'logout',
+  auth: 'instance', 'magic-link': 'instance', mcp: 'agents mcp', skills: 'agents skills', seed: 'demo', example: 'demo website', 'site-address': 'instance address',
+  modules: 'instance', 'sign-in': 'instance', storage: 'instance move', search: 'database rebuild-search', reindex: 'database rebuild-search',
+  routes: 'pull routes', automations: 'deploy', i18n: 'deploy', plugins: 'deploy', 'preview-links': 'api', settings: 'pull settings',
+  // subcommands that moved (TES-818): `separe <command> <subcommand>`
+  'schema owner': 'schema diff', 'schema import-acf': 'migration import-acf', 'project settings': 'deploy', 'firewall pull': 'pull firewall', 'firewall lists': 'firewall',
+  'firewall bans': 'firewall', 'database migrations': 'database status', 'database analyze': 'database optimize', 'backup inspect': 'backup show', 'backup diff': 'backup show',
+  'backup download': 'backup show', 'media warm': 'media upload', 'automations test': 'api', 'routes rebuild': 'api', 'routes pull': 'pull routes', 'automations pull': 'pull automations',
+  'automations push': 'deploy', 'automations validate': 'deploy', 'i18n extract': 'deploy', 'plugins list': 'deploy', 'skills install': 'agents skills', 'skills list': 'agents skills',
+  'mcp configure': 'agents mcp', 'search reindex': 'database rebuild-search', 'search status': 'database status', 'storage move': 'instance move', 'modules list': 'instance',
+  'modules on': 'instance on', 'modules off': 'instance off', 'sign-in list': 'instance', 'sign-in on': 'instance on', 'sign-in off': 'instance off',
+  'site-address show': 'instance', 'site-address check': 'instance address', 'site-address set': 'instance address', 'site-address base-domain': 'instance base-domain',
+  'preview-links list': 'api', 'preview-links create': 'api', 'preview-links extend': 'api', 'preview-links revoke': 'api',
+}
+
+/** TES-818: the runnable line for a command that moved to the MCP tools or `separe api`, with the route. */
+const API_FOR: Record<string, string> = {
+  'automations test': 'separe api POST automations/dry-run --data \'{"id": "<id>"}\' (or the MCP tool test_automation)',
+  'routes rebuild': 'separe api POST routes/rebuild',
+  'preview-links': 'separe api GET preview-links (or the MCP tools create_preview_link, list_preview_links, update_preview_link, revoke_preview_links)',
 }
 
 /** Edit distance (insert, delete, replace, swap of neighbours) between two short words. */
@@ -168,9 +114,10 @@ export function distance(a: string, b: string): number {
 }
 
 /**
- * The commands a mistyped or unknown word most likely means, best first (at most three), as "seed" or "backup restore":
- * another name for a command (OTHER_NAMES), a command name within a typo or two, a command the word starts, and the
- * commands that have the word as a subcommand (`restore` → `backup restore`).
+ * The commands a mistyped or unknown word most likely means, best first (at most three), as "demo" or "backup restore":
+ * another name for a command (OTHER_NAMES: also the commands of earlier releases, `schema owner`), a command name
+ * within a typo or two, a command the word starts, and the commands that have the word as a subcommand
+ * (`restore` → `backup restore`).
  */
 export function suggestCommands(input: string, commands: { name: string; subcommands?: string[] }[] = CLI_COMMANDS): string[] {
   const word = input.toLowerCase()
@@ -178,57 +125,86 @@ export function suggestCommands(input: string, commands: { name: string; subcomm
   const found: string[] = []
   const other = OTHER_NAMES[word]
   if (other && names.includes(other.split(' ')[0])) found.push(other)
+  if (word.includes(' ')) return found
   const close = names.map((n) => ({ n, d: distance(word, n) })).filter((x) => x.d <= (x.n.length <= 4 ? 1 : 2)).sort((a, b) => a.d - b.d).map((x) => x.n)
   found.push(...close, ...(word.length >= 3 ? names.filter((n) => n.startsWith(word)) : []))
   for (const c of commands) if (c.subcommands?.includes(word)) found.push(`${c.name} ${word}`)
   return [...new Set(found)].slice(0, 3)
 }
 
-/** The message and hint for a command that does not exist: `{ message, hint }` with the likely commands, else where the list is. */
+/**
+ * The message and hint for a command that does not exist: `{ message, hint }`. TES-818: the hint is the "Next:" line,
+ * a command to run: the likely command, else where the list is. A command that moved to `separe api` names the route.
+ */
 export function unknownCommand(input: string, commands: { name: string; subcommands?: string[] }[] = CLI_COMMANDS): { message: string; hint: string } {
+  const api = API_FOR[input] ?? API_FOR[input.split(' ')[0]]
+  if (api && commands.some((c) => c.name === 'api')) return { message: `Unknown command: separe ${input}`, hint: `${api} (separe --help lists the commands)` }
   const likely = suggestCommands(input, commands)
   return {
     message: `Unknown command: separe ${input}`,
-    hint: likely.length ? `Did you mean ${likely.map((c) => `separe ${c}`).join(' or ')}? separe --help lists the commands` : 'separe --help lists the commands',
+    hint: likely.length ? `${likely.map((c) => `separe ${c}`).join(' or ')} (separe --help lists the commands)` : 'separe --help lists the commands',
   }
 }
 
-/** The help of the server CLI, laid out for `width` columns (helpWidth: the terminal, or 80 when piped). */
+/**
+ * TES-818: the error for `separe <command> <subcommand>` when the subcommand does not exist: the command it moved to
+ * (OTHER_NAMES), else the command's help. Code unknown_command; exit code 1.
+ */
+export function unknownSubcommand(cmd: string, sub: string): { message: string; hint: string; code: 'unknown_command' } {
+  const moved = OTHER_NAMES[`${cmd} ${sub}`] || API_FOR[`${cmd} ${sub}`] ? unknownCommand(`${cmd} ${sub}`) : null
+  return { message: `Unknown command: separe ${cmd} ${sub}`, hint: moved?.hint ?? `separe ${cmd} --help (it lists the subcommands and options)`, code: 'unknown_command' }
+}
+
+/** One section of the top-level help: a heading and a line per command (name, then the summary from column 14). */
+function section(heading: string, rows: [string, string][], width: number): string {
+  return `${heading}\n${rows.map(([name, summary]) => name.length + 4 <= 14 ? `  ${name.padEnd(12)}${wrapText(summary, width, 14, 14).slice(14)}` : `  ${name}\n${wrapText(summary, width, 14, 14)}`).join('\n')}`
+}
+
+/**
+ * TES-818: the help of the server CLI, laid out for `width` columns (helpWidth: the terminal, or 80 when piped): the
+ * commands in four groups, one line each, then the options every command takes. Usage lines are `<command> --help`.
+ */
 export function cliHelp(width = helpWidth()): string {
-  return `Separe CMS\n\n${helpTable(CLI_COMMANDS.flatMap((c) => c.help), width, 40)}`
+  const groups = SERVER_GROUPS.map((g) => section(g, CLI_COMMANDS.filter((c) => c.group === g).map((c) => [c.name, c.summary]), width))
+  return `Separe CMS
+
+${groups.join('\n\n')}
+
+${wrapText(`Every command: ${GLOBAL_OPTIONS.join(' ')}`, width, 0, 2)}
+${wrapText('separe <command> --help shows its options. Docs: https://separe.dev/docs/reference/cli', width, 0, 2)}`
 }
 
 /** AA (0.21): the commands of the client CLI (sdk/cli/client.ts) with the subcommands it runs. */
-export function clientCommands(): { name: string; subcommands?: string[]; help: [string, string][] }[] {
-  return CLI_COMMANDS.filter((c) => c.client).map((c) => ({ name: c.name, subcommands: c.client!.subcommands ?? c.subcommands, help: c.client!.help }))
+export function clientCommands(): { name: string; subcommands?: string[]; group: (typeof CLIENT_GROUPS)[number]; summary: string }[] {
+  return CLI_COMMANDS.filter((c) => c.client).map((c) => ({ name: c.name, subcommands: c.client!.subcommands ?? c.subcommands, group: c.client!.group, summary: c.client!.summary ?? c.summary }))
 }
 
 /**
  * TES-746: whether a command line runs a website-side command, which reads ./.env.local before ./.env in both CLIs: a
- * command (and subcommand) the client CLI runs. `doctor` checks this machine's server unless it has --url.
+ * command (and subcommand) the client CLI runs. `doctor` checks this machine's server unless it has --url; `dataset`,
+ * `backup` and `migration` work on this machine's data unless they have --url (TES-818).
  */
 export function readsSiteEnv(argv: string[]): boolean {
   const [cmd, ...rest] = argv
   const c = clientCommands().find((x) => x.name === cmd)
   if (!c) return false
-  if (cmd === 'doctor') return rest.some((a) => a === '--url' || a.startsWith('--url='))
+  if (cmd === 'doctor' || c.group === 'Data') return rest.some((a) => a === '--url' || a.startsWith('--url='))
   const sub = rest.find((a) => !a.startsWith('-'))
+  if (cmd === 'demo') return sub === 'website' // the bare demo seeds this server's data directory
   const all = CLI_COMMANDS.find((x) => x.name === cmd)!.subcommands
   return !sub || !all?.includes(sub) || !!c.subcommands?.includes(sub)
 }
 
-/** The help of the client CLI: its commands, then the server's commands it does not run. */
+/** TES-818: the help of the client CLI: its commands in four groups, the options every command takes, and where the server's commands run. */
 export function clientHelp(width = helpWidth()): string {
-  const server = CLI_COMMANDS.filter((c) => !c.client).map((c) => c.name)
-  const partly = clientCommands().flatMap((c) => (CLI_COMMANDS.find((x) => x.name === c.name)!.subcommands ?? []).filter((s) => !c.subcommands?.includes(s)).map((s) => `${c.name} ${s}`))
-  return `${wrapText('Separe CLI (the separe package): website and plugin commands against a Separe server.', width, 0, 2)}
+  const groups = CLIENT_GROUPS.map((g) => section(g, clientCommands().filter((c) => c.group === g).map((c) => [c.name === 'demo' ? 'demo website' : c.name, c.summary]), width))
+  return `Separe CLI: your website's commands against a Separe server.
 
-${helpTable(clientCommands().flatMap((c) => c.help), width)}
+${groups.join('\n\n')}
 
-${wrapText('Target, first found wins: --url <server> --project <id> --token <token>, then the api block and projectId of separe.config.ts, then SEPARE_URL, SEPARE_PROJECT_ID, SEPARE_TOKEN (also read from ./.env.local and ./.env), then the stored separe login. `separe <command> --help` shows the options.', width, 2, 2)}
-
-${wrapText(`Server commands (${[...server, ...partly].join(', ')}) run where the server is installed:`, width, 0, 2)}
-${wrapText('npx separe-server <command> (npm install @separecms/server, or npm create separe), or in the Docker image.', width, 4, 6)}`
+${wrapText(`Every command: ${CLIENT_GLOBAL_OPTIONS.join(' ')}`, width, 0, 2)}
+${wrapText('Server commands (init, serve, instance, backup server …) run where the server is installed: npx separe-server <command>', width, 0, 2)}
+${wrapText('separe <command> --help shows its options. Docs: https://separe.dev/docs/reference/cli', width, 0, 2)}`
 }
 
 // ------------------------------------------------------------------ help layout (TES-380)

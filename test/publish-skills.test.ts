@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { buildSkillsTree, validateTree, diffTrees, formatDiff, pushMirror, filesUnder } from '../scripts/publish-skills.mjs'
 import { loadSkills, parseSkill, stampedRange } from '../src/skills/index.ts'
-import { skillsCli } from '../sdk/cli/skills.ts'
+import { agentsCli } from '../sdk/cli/agents.ts'
 import { VERSION } from '../src/version.ts'
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -163,26 +163,25 @@ test('push: commits and tags a local bare mirror once; install --from reads it b
   assert.equal(git('--git-dir', bare, 'tag', '-l', `v${VERSION}`), `v${VERSION}`)
   assert.throws(() => pushMirror({ repo: bare, allowUntagged: true, log: () => {} }), /already has v/, 'tags are never moved')
 
-  // separe skills install --from <git repository> at the tag: the mirrored copies, byte for byte.
+  // separe agents skills --from <git repository>: the mirrored copies (the default branch), byte for byte.
+  const skills = (args: string[], print: (s: string) => void = () => {}) => agentsCli(['skills', ...args], { print, env: { ...process.env, SEPARE_URL: '', SEPARE_CONFIG_DIR: join(tmp, 'no-logins') } })
   const site = join(tmp, 'site', '.claude', 'skills')
   let out = ''
-  assert.equal(await skillsCli(['install', '--from', bare, '--dir', site, '--json'], (s) => { out += s }), 0)
+  assert.equal(await skills(['--from', bare, '--dir', site, '--json'], (s) => { out += s }), 0)
   const res = JSON.parse(out)
-  assert.deepEqual(res.results.map((x: { name: string; status: string }) => [x.name, x.status]), CLIENT.map((n) => [n, 'installed']))
+  assert.deepEqual(res.skills.map((x: { name: string; status: string }) => [x.name, x.status]), CLIENT.map((n) => [n, 'installed']))
   assert.ok(!res.warning)
   const clone = join(tmp, 'clone')
   git('clone', '--quiet', bare, clone)
   for (const n of CLIENT) assert.equal(readFileSync(join(site, n, 'SKILL.md'), 'utf8'), readFileSync(join(clone, 'skills', n, 'SKILL.md'), 'utf8'))
-  // A missing ref fails with a hint; a plain folder needs no git.
-  out = ''
-  assert.equal(await skillsCli(['install', '--from', bare, '--ref', 'v0.0.1', '--dir', site], (s) => { out += s }), 1)
+  // A plain folder needs no git.
   const folder = join(tmp, 'tree-copy')
   buildSkillsTree(folder)
   const index = JSON.parse(readFileSync(join(folder, 'skills.json'), 'utf8'))
   writeFileSync(join(folder, 'skills.json'), JSON.stringify({ ...index, version: '0.1.0' }))
   out = ''
-  assert.equal(await skillsCli(['install', '--from', folder, '--dir', join(tmp, 'site2'), '--json'], (s) => { out += s }), 0)
-  assert.match(JSON.parse(out).warning, /mirrored from separe 0\.1\.0/)
+  assert.equal(await skills(['--from', folder, '--dir', join(tmp, 'site2'), '--json'], (s) => { out += s }), 0)
+  assert.match(JSON.parse(out).warnings.join('\n'), /mirrored from separe 0\.1\.0/)
 })
 
 test('ecosystem: the page lists every entry point of the separe package, every package, and every core skill with its kind', () => {

@@ -80,7 +80,7 @@ function up() {
 const [cmd, flag, ...rest] = process.argv.slice(2)
 if (cmd === 'up') up()
 else if (cmd === 'run') {
-  if (!flag) fail('run needs a command', 'For example: node scripts/dev-postgres.mjs run node src/cli.ts seed')
+  if (!flag) fail('run needs a command', 'For example: node scripts/dev-postgres.mjs run node src/cli.ts demo')
   up()
   const child = spawnSync(flag, rest, { stdio: 'inherit', env: { ...process.env, SEPARE_ENV_FILE: ENV_FILE } })
   process.exit(child.status ?? (child.signal ? 130 : 1))

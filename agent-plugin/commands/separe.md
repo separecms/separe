@@ -13,11 +13,11 @@ Ask the user for the address of their Separe server if you do not know it (the S
 ```bash
 npx separe login --url <url>          # browser sign-in; the user approves the project on the consent screen
 npx separe whoami                     # who you are, your projects, your permissions
-npx separe mcp configure --url <url>  # add <url>/mcp to the coding agents on this machine (OAuth, no token)
+npx separe agents mcp --url <url>     # add <url>/mcp to the coding agents on this machine (OAuth, no token)
 npx separe doctor                     # health, versions, project, a test query
 ```
 
-The plugin's MCP server reads its address from `SEPARE_MCP_URL` (default `http://localhost:4400/mcp`); `npx separe mcp configure` is the reliable way to point an agent at another server. Over MCP, start with the `whoami` and `get_project_context` tools; `search_docs` and `read_docs` search and read the Separe documentation of that server.
+The plugin's MCP server reads its address from `SEPARE_MCP_URL` (default `http://localhost:4400/mcp`); `npx separe agents mcp --url <url>` is the reliable way to point an agent at another server. Over MCP, start with the `whoami` and `get_project_context` tools; `search_docs` and `read_docs` search and read the Separe documentation of that server.
 
 ## 2. Pick the skill
 

@@ -20,7 +20,7 @@ import { loadSkills, parseSkill, installSkills, renderSkillFile, minVersionOf, s
 import { VERSION } from '../src/version.ts'
 import { headingsOf } from '../src/server/routes/docs.ts'
 import { docFrontMatter } from '../src/lib/markdown.ts'
-import { skillsCli } from '../sdk/cli/skills.ts'
+import { agentsCli } from '../sdk/cli/agents.ts'
 import { seededDemo } from './demo-seed.ts' // one seed per test run, a copy per file
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -383,25 +383,24 @@ test('distribution: separe skills install copies skills and never overwrites edi
   assert.equal(installSkills(target, { names: ['separe-media'], force: true })[0].status, 'updated')
   assert.throws(() => installSkills(target, { names: ['nope'] }), /Unknown skill/)
 
-  // The CLI wrapper: exit codes and output.
+  // The CLI wrapper (TES-818: separe agents skills): exit codes and output. No server here: no plugin skills.
+  const noServer = { ...process.env, SEPARE_URL: '', SEPARE_CONFIG_DIR: join(dir, 'no-logins') }
+  const agents = (args: string[], print: (s: string) => void = () => {}) => agentsCli(args, { print, env: noServer })
   let out = ''
   writeFileSync(file, 'local edit')
-  assert.equal(await skillsCli(['install', 'separe-media', '--dir', target], (s) => { out += s }), 1)
+  assert.equal(await agents(['skills', 'separe-media', '--dir', target], (s) => { out += s }), 1)
   assert.match(out, /skipped/)
   out = ''
-  assert.equal(await skillsCli(['list'], (s) => { out += s }), 0)
-  for (const n of EXPECTED) assert.match(out, new RegExp(`^${n} +${CLIENT.includes(n) ? 'client' : 'server'} `, 'm'))
-  assert.equal(await skillsCli(['frobnicate'], () => {}), 1)
-  // Without names the CLI installs the client skills only; --audience all adds the server skills.
+  assert.equal(await agents(['skills', '--list'], (s) => { out += s + '\n' }), 0)
+  for (const n of CLIENT) assert.match(out, new RegExp(`^${n} +separe `, 'm'))
+  assert.equal(await agents(['frobnicate']), 1)
+  // Without names the CLI installs the client skills only (server skills are served by the server over MCP).
   const fresh = join(dir, 'site4')
   out = ''
-  assert.equal(await skillsCli(['install', '--dir', fresh, '--json'], (s) => { out += s }), 0)
-  assert.deepEqual(JSON.parse(out).results.map((r: { name: string }) => r.name), CLIENT)
+  assert.equal(await agents(['skills', '--dir', fresh, '--json'], (s) => { out += s }), 0)
+  assert.deepEqual(JSON.parse(out).skills.map((r: { name: string }) => r.name), CLIENT)
   assert.ok(!existsSync(join(fresh, 'separe-admin')))
-  assert.equal(await skillsCli(['install', '--dir', fresh, '--audience', 'all'], () => {}), 0)
-  assert.ok(existsSync(join(fresh, 'separe-admin', 'SKILL.md')))
-  assert.equal(await skillsCli(['install', '--audience', 'everyone'], () => {}), 1)
-  assert.equal(await skillsCli(['install', '--ref', 'v1.0.0', '--dir', fresh], () => {}), 1, '--ref needs --from')
+  assert.equal(await agents(['skills', '--ref', 'v1.0.0', '--dir', fresh]), 1, 'no --ref: --from takes a folder or a git URL')
 })
 
 test('distribution: install copies references/ files of a skill and rewrites their links too', () => {
@@ -523,39 +522,36 @@ test('plugin skills: served at /v1/skills and as MCP resources only where the pl
   setInstancePlugins(app, { 'ai-assets': true })
 })
 
-test('TES-327: separe skills install --plugins adds the skills of the plugins that are on in a server', async () => {
+test('TES-327: separe agents skills adds the skills of the plugins that are on in a known server', async () => {
   const fetch = (u: string, i?: RequestInit) => Promise.resolve(http.request(u, i))
   const target = join(dir, 'site-plugins')
+  const env = { ...process.env, SEPARE_URL: '', SEPARE_CONFIG_DIR: join(dir, 'no-logins') }
+  const agents = (args: string[], print: (s: string) => void = () => {}) => agentsCli(args, { print, env, fetch })
   let out = ''
   // Plugin skills come in whatever their audience; without names the package's client skills come too.
-  assert.equal(await skillsCli(['install', '--plugins', '--url', 'http://cms.test', '--dir', target, '--json'], (s) => { out += s }, { fetch }), 0)
-  const results = JSON.parse(out).results as { name: string; status: string; plugin?: string }[]
+  assert.equal(await agents(['skills', '--url', 'http://cms.test', '--dir', target, '--json'], (s) => { out += s }), 0)
+  const results = JSON.parse(out).skills as { name: string; status: string; plugin?: string }[]
   assert.deepEqual(results.filter((r) => r.plugin).map((r) => [r.name, r.plugin, r.status]), [['seo', 'seo', 'installed'], ['geo', 'geo', 'installed'], ['og', 'og', 'installed'], ['blocks-kit', 'blocks-kit', 'installed'], ['ai-assets', 'ai-assets', 'installed']])
   assert.deepEqual(results.filter((r) => !r.plugin).map((r) => r.name), CLIENT)
   assert.equal(readFileSync(join(target, 'geo', 'SKILL.md'), 'utf8'), await (await http.request('http://cms.test/v1/skills/geo')).text())
   // Names pick plugin skills too; a second run is unchanged; a local edit is kept unless --force.
   out = ''
-  assert.equal(await skillsCli(['install', 'geo', '--plugins', '--url', 'http://cms.test', '--dir', target, '--json'], (s) => { out += s }, { fetch }), 0)
-  assert.deepEqual(JSON.parse(out).results.map((r: { name: string; status: string }) => [r.name, r.status]), [['geo', 'unchanged']])
+  assert.equal(await agents(['skills', 'geo', '--url', 'http://cms.test', '--dir', target, '--json'], (s) => { out += s }), 0)
+  assert.deepEqual(JSON.parse(out).skills.map((r: { name: string; status: string }) => [r.name, r.status]), [['geo', 'unchanged']])
   writeFileSync(join(target, 'geo', 'SKILL.md'), 'local edit')
-  assert.equal(await skillsCli(['install', 'geo', '--plugins', '--url', 'http://cms.test', '--dir', target], () => {}, { fetch }), 1)
+  assert.equal(await agents(['skills', 'geo', '--url', 'http://cms.test', '--dir', target]), 1)
   assert.equal(readFileSync(join(target, 'geo', 'SKILL.md'), 'utf8'), 'local edit')
-  assert.equal(await skillsCli(['install', 'geo', '--plugins', '--url', 'http://cms.test', '--dir', target, '--force'], () => {}, { fetch }), 0)
-  // list --plugins names the plugin; a plugin that is off for the instance is not offered.
+  assert.equal(await agents(['skills', 'geo', '--url', 'http://cms.test', '--dir', target, '--force']), 0)
+  // --list names the plugin; a plugin that is off for the instance is not offered.
   const { setInstancePlugins } = await import('../src/plugins/enablement.ts')
   setInstancePlugins(app, { 'ai-assets': false })
   out = ''
-  assert.equal(await skillsCli(['list', '--plugins', '--url', 'http://cms.test'], (s) => { out += s }, { fetch }), 0)
-  assert.match(out, /^geo +server +\(plugin geo\) /m)
+  assert.equal(await agents(['skills', '--list', '--url', 'http://cms.test'], (s) => { out += s + '\n' }), 0)
+  assert.match(out, /^geo +plugin geo /m)
   assert.doesNotMatch(out, /ai-assets/)
   setInstancePlugins(app, { 'ai-assets': true })
-  // Without a server: a clear error with a hint; --url alone is refused.
-  const env = process.env.SEPARE_URL
-  delete process.env.SEPARE_URL
-  try {
-    assert.equal(await skillsCli(['install', '--plugins', '--dir', target], () => {}), 1)
-    assert.equal(await skillsCli(['install', '--url', 'http://cms.test', '--dir', target], () => {}), 1)
-  } finally { if (env !== undefined) process.env.SEPARE_URL = env }
+  // MCP needs a server: without one, a clear error and exit 1.
+  assert.equal(await agents(['mcp', '--dry-run']), 1)
   // Links to the skill's own files (separe://skill/<name>/<file> when served) become relative again in the copy.
   const { fetchPluginSkill } = await import('../sdk/cli/skills.ts')
   const served: Record<string, string> = {

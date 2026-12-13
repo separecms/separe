@@ -1,4 +1,4 @@
-// 0.17: `separe users create` (was `separe create-user`): a user in the database (SEPARE_DATA_DIR or
+// 0.17: `separe users create`: a user in the database (SEPARE_DATA_DIR or
 // SEPARE_DATABASE_URL). Useful when the setup token is lost or to script an install.
 import { parseArgs } from '../../sdk/cli/args.ts'
 import { CliError, printError, say, success } from '../../sdk/cli/tty.ts'
@@ -34,7 +34,7 @@ export async function usersCli(argv: string[]): Promise<number> {
     let checked: ReturnType<typeof checkNewAccount>
     try { checked = checkNewAccount(app, { email, password }) } catch (e) {
       // The same error codes as the route, with the hint of the command line.
-      const hint = e instanceof SepareError ? { password_sign_in_disabled: 'Turn it on first: separe-server sign-in on password', user_exists: 'Use another address. A lost password: "Forgot password?" on the sign-in page, or an instance admin sets one in the Studio (Server admin › Users)' }[e.code] : undefined
+      const hint = e instanceof SepareError ? { password_sign_in_disabled: 'Turn it on first: separe-server instance on password', user_exists: 'Use another address. A lost password: "Forgot password?" on the sign-in page, or an instance admin sets one in the Studio (Server admin › Users)' }[e.code] : undefined
       throw e instanceof SepareError && hint ? new CliError(e.code === 'user_exists' ? `A user with the email ${email} exists already` : e.message, { code: e.code, hint }) : e
     }
     const { user, noticed } = await createAccount(app, { email: checked.email, password: checked.password!, name: str(v.name), isInstanceAdmin: !!v.admin,
@@ -51,7 +51,7 @@ export async function usersCli(argv: string[]): Promise<number> {
 
 /**
  * TES-537: a one-time password link printed on the server, for an account that cannot sign in otherwise (no password,
- * and email or sign-in links do not work). Password sign-in must be on: run `separe sign-in on password` first.
+ * and email or sign-in links do not work). Password sign-in must be on: run `separe-server instance on password` first.
  */
 async function resetLink(address: string | undefined, json: boolean): Promise<number> {
   const { App } = await import('../server/context.ts')
@@ -62,7 +62,7 @@ async function resetLink(address: string | undefined, json: boolean): Promise<nu
     if (!email) throw new CliError('Name the account: separe users reset-link <address>', { code: 'bad_request', hint: 'e.g. separe-server users reset-link admin@example.com' })
     app = new App(loadConfig())
     const { passwordSignInEnabled } = await import('../auth/sign-in-methods.ts')
-    if (!passwordSignInEnabled(app)) throw new CliError('Password sign-in is off on this server, so a password link would not work', { code: 'password_sign_in_disabled', hint: 'Turn it on first: separe-server sign-in on password' })
+    if (!passwordSignInEnabled(app)) throw new CliError('Password sign-in is off on this server, so a password link would not work', { code: 'password_sign_in_disabled', hint: 'Turn it on first: separe-server instance on password' })
     const u = app.admin.userByEmail(email)
     if (!u) throw new CliError(`No account has the address ${email}`, { code: 'not_found', hint: 'Check the address, or create an instance admin: separe-server users create --email <address> --password <…> --admin' })
     if (u.status === 'disabled') throw new CliError(`${email} is disabled`, { code: 'account_disabled', hint: 'An instance admin enables it in Server admin › Users first' })

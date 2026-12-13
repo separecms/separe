@@ -475,7 +475,7 @@ export function changeAffects(app: App, from: string, to: string, graceDays: num
   return [
     { id: 'sessions', title: 'Studio sign-ins', impact: 'Browser sessions belong to an address: everyone signs in again on the new address. The person who makes the change from the Studio gets a one-time link that keeps them signed in (10 minutes).', count: sessions },
     { id: 'oauth', title: 'Agents connected with OAuth', impact: `OAuth tokens (MCP clients, separe login) are bound to ${fromOrigin}/mcp and ${fromOrigin}/v1: those agents connect again. Personal agent tokens and API tokens keep working.`, count: grants },
-    { id: 'mcp', title: 'MCP endpoint', impact: `The MCP URL becomes ${to}/mcp. Update the agents' configuration (separe mcp configure does it).` },
+    { id: 'mcp', title: 'MCP endpoint', impact: `The MCP URL becomes ${to}/mcp. Update the agents' configuration (separe agents mcp does it).` },
     { id: 'emails', title: 'Links in emails', impact: `New emails link to ${to}. Links already sent (invitations, password resets) keep working through the redirect ${grace}.` },
     { id: 'websites', title: 'Websites and apps', impact: `Point SEPARE_URL (the API address) of your websites at ${to}. Requests to the old address are redirected ${grace}.` },
     { id: 'cors', title: 'CORS origins', impact: cors.length ? 'These allowed origins name the old address; replace them in the project settings.' : 'No allowed origin names the old address.', count: cors.length, items: cors },

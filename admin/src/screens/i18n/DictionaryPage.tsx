@@ -1,7 +1,7 @@
 // TES-247: Content → Dictionary. UI strings of the website (menu labels, buttons, "{count} items") per language, with
 // plural forms per language (CLDR categories from Intl.PluralRules), placeholder checks and the TypeScript key union.
 // Websites read it with getDictionary(locale) / t() from separe/next.
-// WS-I 0.15: keys a website registered in development (createMissingKeyReporter) or `separe i18n extract` found in the
+// WS-I 0.15: keys a website registered in development (createMissingKeyReporter) or `separe deploy` (i18n.extract) found in the
 // code are marked "new" until an editor reviews them: the "New" filter with its count, a badge per key, "Mark reviewed".
 // 0.55: a key opens on a page of its own (translations/dictionary/<key>, a new one at …/~new) instead of a side sheet,
 // like the other detail pages: the address can be shared, and the back link keeps the list's search and filter (both
@@ -121,7 +121,7 @@ export function DictionaryPage() {
           </EmptyState>
         ) : !rows.length && filter === 'new' && !search.trim() ? (
           <EmptyState icon={Sparkles} title="No new strings" variant="card">
-            Strings your website registers in development, or that <code className="text-xs">separe i18n extract</code> finds in its code, wait here until someone reviews them.
+            Strings your website registers in development, or that <code className="text-xs">separe deploy</code> finds in its code, wait here until someone reviews them.
           </EmptyState>
         ) : !rows.length ? <EmptyState icon={Search} title="Nothing matches" variant="card">Try another search or filter.</EmptyState>
         : (

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Astro
@@ -8,7 +8,7 @@ Build a server-rendered Astro site on Separe. It reads posts, caches published q
 
 To add Separe to a site that already runs on Astro, read [Add Separe to an existing website](../../getting-started/existing-website.md) too. It covers the schema in the site's repository, URLs and redirects, the content import and going live.
 
-Every file of the site is on this page (Astro 7, `@astrojs/node`). It queries the demo project that `npm run seed` creates. The tested reference site is the Next.js example, [`examples/next-site`](../../../examples/next-site), which uses the same demo project.
+Every file of the site is on this page (Astro 7, `@astrojs/node`). It queries the demo project that `npm run demo` creates. The tested reference site is the Next.js example, [`examples/next-site`](../../../examples/next-site), which uses the same demo project.
 
 **On this page**
 
@@ -70,7 +70,7 @@ Then set the variables:
 ```bash
 # .env (server-only)
 SEPARE_URL=http://localhost:4400
-SEPARE_PROJECT_ID=7cr5wa0e            # your project id (the seed prints it)
+SEPARE_PROJECT_ID=7cr5wa0e            # your project id (`separe demo` prints the demo's)
 SEPARE_READ_TOKEN=tsk_...             # content:read, for draft mode
 SEPARE_PREVIEW_SECRET=change-me       # Settings › Websites › Draft preview (the demo's is change-me)
 SEPARE_WEBHOOK_SECRET=<a secret>      # openssl rand -hex 16; the same value in the webhook

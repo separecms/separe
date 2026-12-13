@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// TES-002: `separe schema diff | deploy | pull` and `separe plugins list`.
+// TES-002: `separe schema diff | deploy | pull`. TES-818: `separe deploy` runs the same schema step (planSchemaDeploy) and
+// compares the plugins (comparePlugins).
 // Targets: a remote server (--url/--project/--token or the config's api block) or, where the server is installed,
 // this machine's data directory.
 // Exit codes: 0 ok · 1 error (or, with --exit-code, `diff` found changes) · 2 deploy blocked: a breaking change would make
@@ -19,9 +20,9 @@ import { writeOut, writeErr, CliError, printError, reflow, outWidth, c, plural, 
 import { str } from './args.ts'
 import { siteRemote, remoteJson, remoteFetch, projectPath, loadSiteConfig, type Remote, type FetchLike } from './remote.ts'
 import { loadStructureFile, toStructure } from './structure.ts'
-import { localServer, localEngine, hasLocalServer } from './local-backend.ts'
+import { localServer, hasLocalServer } from './local-backend.ts'
+import { unknownSubcommand } from './commands.ts'
 import { SepareError } from './errors.ts'
-import type { SchemaOwner } from '../../src/schema/owner.ts'
 import type { DashboardDeployOutcome, DashboardChange } from '../../src/dashboards/service.ts'
 import { helpText } from './help.ts'
 
@@ -31,9 +32,8 @@ export const EXIT = { ok: 0, error: 1, changes: 1, blocked: 2 } as const
 export type DeployResult = SchemaSaveResult & { structure?: StructureOutcome; dashboard?: DashboardDeployOutcome }
 /** What a deploy sends besides the schema: undefined leaves a part as it is, null sets its default. */
 interface DeployParts { structure: unknown; dashboard: unknown }
-type Owner = 'code' | 'live'
 
-interface Target {
+export interface Target {
   label: string
   /** Stored (user) schema, without plugin types. */
   pull(): Promise<{ version: number; schema: SchemaDefinition }>
@@ -41,17 +41,12 @@ interface Target {
   code(pulled: { version: number; schema: SchemaDefinition }): Promise<string>
   /** POST /schema/deploy: the schema and (unless undefined) the Structure and the dashboard (null = the default one). */
   deploy(def: SchemaDefinition, parts: DeployParts, opts: { dryRun: boolean; force: boolean; takeover: boolean }): Promise<DeployResult>
-  owner(): Promise<SchemaOwner>
-  setOwner(owner: SchemaOwner, dryRun: boolean): Promise<{ from: SchemaOwner; owner: SchemaOwner; changed: boolean; saved: boolean; note: string; types: string[] }>
-  plugins(): Promise<{ name: string; version: string; enabled: boolean; title?: string }[]>
   /** TES-148: JSON Schema 2020-12 of the stored documents. */
   jsonSchema(): Promise<unknown>
   /** The stored Structure: `custom` is what was deployed or edited, `structure` what is in effect (the default when none is). */
   structure(): Promise<{ custom: unknown; structure: unknown; source: string; version: number }>
   /** TES-725: the project dashboard as defineDashboard code (GET /v1/dashboards/project/<id>/definition/code). */
   dashboardCode(): Promise<string>
-  dashboardOwner(): Promise<Owner>
-  setDashboardOwner(owner: Owner, dryRun: boolean): Promise<{ from: Owner; owner: Owner; changed: boolean; saved: boolean; note: string }>
   close(): Promise<void>
 }
 
@@ -61,29 +56,24 @@ export async function schemaCli(argv: string[], out: (s: string) => void = write
     options: {
       config: { type: 'string' }, url: { type: 'string' }, project: { type: 'string' }, token: { type: 'string' },
       schema: { type: 'string' }, out: { type: 'string' }, format: { type: 'string' }, dataset: { type: 'string' }, structure: { type: 'string' }, 'skip-structure': { type: 'boolean' },
-      'skip-dashboard': { type: 'boolean' }, dashboard: { type: 'boolean' },
-      force: { type: 'boolean' }, takeover: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, 'exit-code': { type: 'boolean' }, json: { type: 'boolean' }, check: { type: 'boolean' }, help: { type: 'boolean' },
+      'skip-dashboard': { type: 'boolean' },
+      force: { type: 'boolean' }, takeover: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, 'exit-code': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean' },
     },
   })
-  const [group, sub] = positionals
+  const [sub] = positionals
   const print = (s = '') => out(reflow(s, outWidth()) + '\n') // TES-811: wrapped to the terminal
-  if (values.help || !sub) { out(helpText(group === 'plugins' ? 'plugins' : 'schema') + '\n'); return values.help ? EXIT.ok : EXIT.error }
+  const fail = (e: unknown) => { printError(e, { print: (l) => writeErr(`${l}\n`), json: !!values.json }); return EXIT.error }
+  if (values.help || !sub) { out(helpText('schema') + '\n'); return values.help ? EXIT.ok : EXIT.error }
+  if (!['diff', 'deploy', 'pull'].includes(sub)) return fail(new CliError(unknownSubcommand('schema', sub).message, unknownSubcommand('schema', sub)))
   let target: Target | undefined
   try {
-    // The ACF converter is engine code (AGPL): the server CLI runs it.
-    if (group === 'schema' && sub === 'import-acf') return localEngine('separe schema import-acf').importAcfCli(positionals[2], values, print)
     const cfg = await loadSiteConfig(values, process.cwd())
-    target = await resolveTarget(values, cfg, deps.fetch, { serverOnly: group === 'plugins' })
-    if (group === 'schema' && (sub === 'diff' || sub === 'deploy')) return await diffOrDeploy(sub, target, cfg, values, print)
-    if (group === 'schema' && sub === 'pull') return await pull(target, values, print)
-    if (group === 'schema' && sub === 'owner') return await ownerCmd(target, positionals[2], values, print)
-    if (group === 'plugins' && sub === 'list') return await listPlugins(target, cfg, values, print)
-    printError(new CliError(`Unknown command: separe ${group} ${sub}`, { code: 'unknown_command', hint: `separe ${group} --help shows the subcommands and options` }), { print: (l) => writeErr(`${l}\n`) })
-    return EXIT.error
+    target = await resolveTarget(values, cfg, deps.fetch)
+    if (sub === 'pull') return await pull(target, values, print)
+    return await diffOrDeploy(sub as 'diff' | 'deploy', target, cfg, values, print)
   } catch (e) {
     // TES-811: the one error layout (TES-686: schema issues, one per line with their code and hint, are its details)
-    printError(e, { print: (l) => writeErr(`${l}\n`), json: !!values.json })
-    return EXIT.error
+    return fail(e)
   } finally {
     await target?.close()
   }
@@ -91,14 +81,14 @@ export async function schemaCli(argv: string[], out: (s: string) => void = write
 
 // ------------------------------------------------------------------------------------------------ config & targets
 
-type Values = Record<string, string | boolean | undefined>
+export type Values = Record<string, string | boolean | undefined>
 
 /** A remote server in the CLI's one order (sdk/cli/remote.ts siteRemote()), else this machine's data directory. */
-async function resolveTarget(values: Values, cfg: LoadedConfig | undefined, fetch?: FetchLike, opts: { serverOnly?: boolean } = {}): Promise<Target> {
+async function resolveTarget(values: Values, cfg: LoadedConfig | undefined, fetch?: FetchLike): Promise<Target> {
   const remote = siteRemote(values, cfg, { fetch, read: 'fallback' })
   // TES-473: without a remote, the server CLI works on this machine's data directory, like the other commands (the
   // client CLI says it needs the server, and how to pass --url).
-  if (!remote) return localTarget(str(values.project) ?? cfg?.config.projectId ?? process.env.SEPARE_PROJECT_ID, opts)
+  if (!remote) return localTarget(str(values.project) ?? cfg?.config.projectId ?? process.env.SEPARE_PROJECT_ID)
   if (!remote.project) throw new CliError('No project: pass --project, set projectId in separe.config.ts, or SEPARE_PROJECT_ID')
   return remoteTarget(remote)
 }
@@ -110,7 +100,7 @@ function remoteTarget(r: Remote): Target {
       return await remoteJson(r, method, projectPath(r, path), { body })
     } catch (e) {
       if (!(e instanceof CliError)) throw e
-      if (e.status === 403) e.hint ??= path === '/schema/owner' ? 'Changing the schema owner needs an admin token' : 'The token needs schema:write (deploy) or content:read (diff/pull)'
+      if (e.status === 403) e.hint ??= 'The token needs schema:write (deploy) or content:read (diff/pull)'
       // A blocked deploy's changes are shown by the plan, not as error details.
       if (e.details && typeof e.details === 'object' && 'changes' in e.details) e.details = undefined
       throw e
@@ -118,12 +108,6 @@ function remoteTarget(r: Remote): Target {
   }
   // TES-725: the project dashboard has its own routes (/v1/dashboards/project/<id>).
   const dashboard = `/v1/dashboards/project/${encodeURIComponent(r.project!)}`
-  const dreq = async (method: string, path: string, body?: unknown) => {
-    try { return await remoteJson(r, method, `${dashboard}${path}`, { body }) } catch (e) {
-      if (e instanceof CliError && e.status === 403) e.hint ??= path === '/owner' ? 'Changing the dashboard owner needs an admin token' : 'The token needs content:read'
-      throw e
-    }
-  }
   return {
     label: `${r.url} (project ${r.project})`,
     async pull() {
@@ -134,9 +118,6 @@ function remoteTarget(r: Remote): Target {
       schema: def, ...(parts.structure === undefined ? {} : { structure: parts.structure }), ...(parts.dashboard === undefined ? {} : { dashboard: parts.dashboard }),
       dryRun: opts.dryRun, force: opts.force, takeover: opts.takeover,
     }),
-    async owner() { return (await req('GET', '/schema/owner')).owner },
-    setOwner: (owner, dryRun) => req('PUT', '/schema/owner', { owner, dryRun }),
-    async plugins() { return (await req('GET', '/plugins')).plugins },
     jsonSchema: () => req('GET', '/schema/json-schema'),
     structure: () => req('GET', '/structure'),
     async dashboardCode() {
@@ -145,8 +126,6 @@ function remoteTarget(r: Remote): Target {
         throw e
       }
     },
-    async dashboardOwner() { return (await dreq('GET', '')).dashboard.owner ?? 'live' },
-    setDashboardOwner: (owner, dryRun) => dreq('PUT', '/owner', { owner, dryRun }),
     async code() {
       try { return await (await remoteFetch(r, 'GET', projectPath(r, '/schema/code'), { headers: { accept: 'text/plain' } })).text() } catch (e) {
         if (e instanceof CliError && e.status === 403) e.hint ??= 'The token needs content:read'
@@ -158,18 +137,9 @@ function remoteTarget(r: Remote): Target {
 }
 
 /** This machine's data directory, opened in-process as the instance admin. */
-async function localTarget(projectId: string | undefined, opts: { serverOnly?: boolean } = {}): Promise<Target> {
+async function localTarget(projectId: string | undefined): Promise<Target> {
   const { loadConfig, App, structureService, schemaJsonSchema, localProjectId, schemaToCode, Dashboards, projectPlace, systemAccess } = localServer('separe schema without --url')
   const app = new App(loadConfig())
-  // TES-690: `plugins list` on a server without projects still lists what is installed, with the server-wide switch.
-  if (opts.serverOnly && !projectId && !app.admin.listProjects().length) {
-    await app.plugins.loadFromEnv()
-    return {
-      label: `${app.config.dataDir} (no projects yet: ENABLED is the server-wide switch)`,
-      async plugins() { return [...app.plugins.plugins.values()].map((lp) => ({ name: lp.name, version: lp.version, title: lp.def.title, enabled: app.plugins.instanceEnabled(lp.name) })) },
-      async close() { await app.plugins.dispose(); app.admin.db.close() },
-    } as Target
-  }
   let pid: string
   try {
     pid = localProjectId(app, projectId, 'SEPARE_DATA_DIR selects the data directory; --url targets a remote server')
@@ -208,20 +178,12 @@ async function localTarget(projectId: string | undefined, opts: { serverOnly?: b
       }
     },
     async code(pulled) { return schemaToCode(pulled.schema, pulled.version) },
-    async owner() { return app.schemas.owner(pid) },
-    async setOwner(owner, dryRun) { return app.schemas.setOwner(pid, owner, { dryRun }) },
     async jsonSchema() {
       const project = app.project(pid)
       return schemaJsonSchema(app.schemas.get(pid), { locales: project.settings.i18n.languages.map((l) => l.id), title: project.name })
     },
     async structure() { return structureService(app).state(pid) },
     async dashboardCode() { return dashboards.code(place()) },
-    async dashboardOwner() { return dashboards.view(place()).dashboard.owner },
-    async setDashboardOwner(owner, dryRun) { return dashboards.setOwner(place(), owner, { dryRun }) },
-    async plugins() {
-      const project = app.project(pid)
-      return [...app.plugins.plugins.values()].map((lp) => ({ name: lp.name, version: lp.version, title: lp.def.title, enabled: app.plugins.isEnabled(project, lp.name) }))
-    },
     async close() { await app.plugins.dispose(); app.admin.db.close() },
   }
 }
@@ -247,64 +209,99 @@ async function localSchema(values: Values, cfg: LoadedConfig | undefined): Promi
 /** Warnings the plan already shows with their hint (TES-343: stale Structure items, 0.17: removed fields with data). */
 const PLAN_WARNINGS = new Set(['fields_removed_with_data', 'structure_references_unknown_type'])
 
-async function diffOrDeploy(sub: 'diff' | 'deploy', target: Target, cfg: LoadedConfig | undefined, values: Values, print: (s?: string) => void): Promise<number> {
+/** TES-818: a schema deploy, planned: the dry run is printed (or not, with json), `apply` saves it. */
+export interface SchemaStep {
+  plan: DeployResult
+  /** Something would change: the schema, the Structure or the dashboard. */
+  changed: boolean
+  /** Why it cannot be saved as it is: exit code 2 (a live schema or dashboard without --takeover, breaking without --force), 1 (an invalid Structure or dashboard). */
+  stop?: { exit: number; reason: string }
+  /** Save it; resolves with the exit code (and prints the outcome unless json). */
+  apply(): Promise<{ exit: number; result: DeployResult | null }>
+}
+
+/** What `schema deploy` needs from a server: its label and the deploy route (a dry run or not). */
+export type SchemaDeployTarget = Pick<Target, 'label' | 'deploy'>
+
+/**
+ * The schema step of `separe schema diff|deploy` and of `separe deploy`: the dry run, printed as the plan (with the
+ * owner, the Structure and the dashboard), and what stands in the way of saving it.
+ */
+export async function planSchemaDeploy(target: SchemaDeployTarget, cfg: LoadedConfig | undefined, values: Values, print: (s?: string) => void, title = 'Schema deploy'): Promise<SchemaStep> {
   const local = await localSchema(values, cfg)
   const parts: DeployParts = { structure: await localStructure(values, cfg), dashboard: await localDashboard(values, cfg) }
   const takeover = !!values.takeover
   const plan = await target.deploy(local.schema, parts, { dryRun: true, force: false, takeover })
-  const dry = sub === 'diff' || !!values['dry-run']
   const changed = (p: DeployResult) => p.changes.length > 0 || !!p.structure?.changed || !!p.dashboard?.changed
   const liveBlock = plan.owner === 'live' && !takeover && !plan.firstDeploy // TES-468: a new project's first deploy takes it over
   // TES-725: a dashboard arranged in the Studio is replaced only with --takeover, like a live schema.
   const dashboardBlock = plan.dashboard?.code === 'dashboard_managed_live'
   const partError = (p: DeployResult) => (!!p.structure?.error && !p.structure.pendingSchema) || (!!p.dashboard?.error && !dashboardBlock)
-  if (values.json && dry) { print(JSON.stringify(plan, null, 2)); return sub === 'diff' && values['exit-code'] && changed(plan) ? EXIT.changes : partError(plan) && sub === 'deploy' ? EXIT.error : EXIT.ok }
   if (!values.json) {
-    print(`Schema ${sub}: ${local.from} → ${target.label} (server version ${plan.version}, owner ${plan.owner})`)
+    print(`${title}: ${local.from} → ${target.label} (server version ${plan.version}, owner ${plan.owner}: ${plan.owner === 'code' ? 'deployed from code' : 'edited live in the Studio or over MCP'})`)
     print(renderPlan(plan))
-    for (const w of plan.warnings ?? []) if (PLAN_WARNINGS.has(w.code)) writeErr(`! ${w.message}\n  hint: ${w.hint ?? ''}\n`)
+    for (const w of plan.warnings ?? []) if (PLAN_WARNINGS.has(w.code)) writeErr(`! ${w.message}\n  Next: ${w.hint ?? ''}\n`)
     // TES-514: what the change leaves in stored documents (nothing is removed by a deploy).
     const di = plan.dataIntegrity
     if (di && di.added.issues > 0) {
       const kinds = Object.entries(di.addedKinds).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(', ')
-      writeErr(`! This change leaves data the schema does not describe in stored documents (${kinds}); ${plural(di.documents, 'stored document version')} hold such data afterwards.\n  hint: ${di.hint ?? 'The Studio lists them in Schema › Data check'}\n`)
+      writeErr(`! This change leaves data the schema does not describe in stored documents (${kinds}); ${plural(di.documents, 'stored document version')} hold such data afterwards.\n  Next: ${di.hint ?? 'the Studio lists them in Schema › Data check'}\n`)
     }
     if (plan.structure) print(renderStructurePlan(plan.structure))
     if (plan.dashboard) print(renderDashboardPlan(plan.dashboard))
-    if (liveBlock) writeErr(`! The schema is edited live (owner "live"). Deploying replaces the live schema: run \`separe schema pull --out schema.ts\` to keep live changes, then deploy with --takeover.\n`)
-    if (dashboardBlock) writeErr('! The project dashboard was arranged in the Studio (owner "live"). Deploying replaces it: run `separe schema pull --format dashboard --out separe.dashboard.ts` to keep it, then deploy with --takeover.\n')
+    if (liveBlock) writeErr('! The schema is edited live (owner "live"). Deploying replaces the live schema.\n  Next: separe schema pull --out schema.ts (to keep the live changes), then deploy with --takeover\n')
+    if (dashboardBlock) writeErr('! The project dashboard was arranged in the Studio (owner "live"). Deploying replaces it.\n  Next: separe schema pull --format dashboard --out separe.dashboard.ts (to keep it), then deploy with --takeover\n')
   }
-  if (sub === 'diff') return values['exit-code'] && changed(plan) ? EXIT.changes : EXIT.ok
-  if (values['dry-run']) { print('Dry run: nothing was saved.'); return partError(plan) ? EXIT.error : EXIT.ok }
-  if (liveBlock) { if (values.json) print(JSON.stringify({ ...plan, saved: false, blocked: 'schema_managed_live' }, null, 2)); return EXIT.blocked }
-  if (dashboardBlock) { if (values.json) print(JSON.stringify({ ...plan, saved: false, blocked: 'dashboard_managed_live' }, null, 2)); return EXIT.blocked }
-  // TES-149: same rule as the API: --force is needed only when existing documents would fail validation.
-  if (plan.forceRequired && !values.force) {
-    const failing = Object.values(plan.impact).reduce((n, i) => n + i.wouldFail, 0)
-    writeErr(`✖ Breaking changes: ${plural(failing, 'document')} would fail validation. Fix them, or re-run with --force to deploy anyway.\n`)
-    if (values.json) print(JSON.stringify({ ...plan, saved: false, blocked: true }, null, 2))
-    return EXIT.blocked
+  const failing = Object.values(plan.impact).reduce((n, i) => n + i.wouldFail, 0)
+  const stop = liveBlock ? { exit: EXIT.blocked, reason: 'schema_managed_live' }
+    : dashboardBlock ? { exit: EXIT.blocked, reason: 'dashboard_managed_live' }
+      // TES-149: same rule as the API: --force is needed only when existing documents would fail validation.
+      : plan.forceRequired && !values.force ? { exit: EXIT.blocked, reason: `breaking: ${plural(failing, 'document')} would fail validation (fix them, or deploy with --force)` }
+        : partError(plan) ? { exit: EXIT.error, reason: plan.structure?.error ? 'the Structure is invalid' : 'the dashboard is invalid' } : undefined
+  return {
+    plan, changed: changed(plan), stop,
+    async apply() {
+      if (!changed(plan) && plan.owner === 'code') { if (!values.json) print('Schema: up to date.'); return { exit: EXIT.ok, result: null } }
+      const result = await target.deploy(local.schema, parts, { dryRun: false, force: !!values.force, takeover })
+      if (!values.json) {
+        print(result.saved ? `✓ Deployed schema version ${result.version}.` : 'Schema: up to date.')
+        for (const w of result.warnings ?? []) if (!PLAN_WARNINGS.has(w.code)) writeErr(`! ${w.message} (${w.paths.join(', ')})\n`)
+        if (takeover && plan.owner === 'live' && !plan.firstDeploy) print('✓ The schema is managed in code again (owner "code").')
+        else if (plan.firstDeploy) print('✓ The schema is managed in code from now on (owner "code"): change it in separe.config.ts and deploy.')
+        if (result.structure?.error) {
+          writeErr(`✖ Structure not deployed: ${result.structure.error}\n`)
+          if (Array.isArray(result.structure.issues)) for (const d of (result.structure.issues as { path?: string; message?: string }[]).slice(0, 20)) writeErr(`  ${d.path ?? ''}  ${d.message ?? JSON.stringify(d)}\n`)
+        } else if (result.structure) print(result.structure.saved ? `✓ Deployed the ${result.structure.source === 'default' ? 'default ' : ''}Structure (version ${result.structure.version}, ${result.structure.items} top-level items).` : 'Structure: up to date.')
+        const d = result.dashboard
+        if (d?.error) writeErr(`✖ Dashboard not deployed: ${d.code ? `${d.code}: ` : ''}${d.error}\n${d.hint ? `  Next: ${d.hint}\n` : ''}`)
+        else if (d) {
+          print(d.saved ? `✓ Deployed the ${d.source === 'default' ? 'default ' : ''}project dashboard (${plural(d.sections, 'section')}, ${plural(d.widgets, 'widget')}).` : 'Dashboard: up to date.')
+          if (d.saved && d.from === 'live') print('✓ The project dashboard is managed in code from now on (owner "code"): the Studio shows it read-only.')
+        }
+      }
+      return { exit: result.structure?.error || result.dashboard?.error ? EXIT.error : EXIT.ok, result }
+    },
   }
-  if (!changed(plan) && plan.owner === 'code') { if (values.json) print(JSON.stringify(plan, null, 2)); else print('Nothing to deploy.'); return EXIT.ok }
-  const result = await target.deploy(local.schema, parts, { dryRun: false, force: !!values.force, takeover })
-  if (values.json) print(JSON.stringify(result, null, 2))
-  else {
-    print(result.saved ? `✓ Deployed schema version ${result.version}.` : 'Schema: up to date.')
-    for (const w of result.warnings ?? []) if (!PLAN_WARNINGS.has(w.code)) writeErr(`! ${w.message} (${w.paths.join(', ')})\n`)
-    if (takeover && plan.owner === 'live' && !plan.firstDeploy) print('✓ The schema is managed in code again (owner "code").')
-    else if (plan.firstDeploy) print('✓ The schema is managed in code from now on (owner "code"): change it in separe.config.ts and deploy.')
-    if (result.structure?.error) {
-      writeErr(`✖ Structure not deployed: ${result.structure.error}\n`)
-      if (Array.isArray(result.structure.issues)) for (const d of (result.structure.issues as { path?: string; message?: string }[]).slice(0, 20)) writeErr(`  ${d.path ?? ''}  ${d.message ?? JSON.stringify(d)}\n`)
-    } else if (result.structure) print(result.structure.saved ? `✓ Deployed the ${result.structure.source === 'default' ? 'default ' : ''}Structure (version ${result.structure.version}, ${result.structure.items} top-level items).` : 'Structure: up to date.')
-    const d = result.dashboard
-    if (d?.error) writeErr(`✖ Dashboard not deployed: ${d.code ? `${d.code}: ` : ''}${d.error}\n${d.hint ? `  hint: ${d.hint}\n` : ''}`)
-    else if (d) {
-      print(d.saved ? `✓ Deployed the ${d.source === 'default' ? 'default ' : ''}project dashboard (${plural(d.sections, 'section')}, ${plural(d.widgets, 'widget')}).` : 'Dashboard: up to date.')
-      if (d.saved && d.from === 'live') print('✓ The project dashboard is managed in code from now on (owner "code"): the Studio shows it read-only.')
-    }
+}
+
+async function diffOrDeploy(sub: 'diff' | 'deploy', target: Target, cfg: LoadedConfig | undefined, values: Values, print: (s?: string) => void): Promise<number> {
+  const step = await planSchemaDeploy(target, cfg, values, print, `Schema ${sub}`)
+  const { plan } = step
+  const dry = sub === 'diff' || !!values['dry-run']
+  if (dry) {
+    if (values.json) print(JSON.stringify(plan, null, 2))
+    else if (sub === 'deploy') print('Dry run: nothing was saved.')
+    if (sub === 'diff') return values['exit-code'] && step.changed ? EXIT.changes : EXIT.ok
+    return step.stop?.exit === EXIT.error ? EXIT.error : EXIT.ok
   }
-  return result.structure?.error || result.dashboard?.error ? EXIT.error : EXIT.ok
+  if (step.stop) {
+    if (step.stop.exit === EXIT.blocked && plan.forceRequired && !values.force) writeErr(`✖ Breaking changes: ${step.stop.reason.replace(/^breaking: /, '')}.\n`)
+    if (values.json) print(JSON.stringify({ ...plan, saved: false, blocked: step.stop.exit === EXIT.blocked ? (step.stop.reason.startsWith('breaking') ? true : step.stop.reason) : undefined }, null, 2))
+    if (step.stop.exit === EXIT.blocked) return EXIT.blocked
+  }
+  const { exit, result } = await step.apply()
+  if (values.json) print(JSON.stringify(result ?? plan, null, 2))
+  return exit
 }
 
 /** TES-725: the dashboard to deploy: the config's `dashboard` (defineDashboard), null for the default; undefined leaves it as it is. */
@@ -322,7 +319,7 @@ const CHANGE_MARK: Record<DashboardChange['kind'], string> = {
   section_added: '+', section_removed: '-', section_changed: '~', section_moved: '>', widget_added: '+', widget_removed: '-', widget_changed: '~', widget_moved: '>',
 }
 function renderDashboardPlan(p: DashboardDeployOutcome): string {
-  if (p.error) return `\nDashboard: not deployed — ${p.code ? `${p.code}: ` : ''}${p.error}${p.hint ? `\n  hint: ${p.hint}` : ''}`
+  if (p.error) return `\nDashboard: not deployed — ${p.code ? `${p.code}: ` : ''}${p.error}${p.hint ? `\n  Next: ${p.hint}` : ''}`
   const what = p.source === 'default' ? 'the default dashboard' : `${plural(p.sections, 'section')}, ${plural(p.widgets, 'widget')}`
   const lines = [`\nDashboard: ${what}, valid, ${p.changed ? 'will be updated' : 'up to date'}${p.from === 'live' ? ' (from now on managed in code: the Studio shows it read-only)' : ''}.`]
   for (const c of (p.changes ?? []).slice(0, 40)) {
@@ -354,38 +351,6 @@ function renderStructurePlan(p: StructureOutcome): string {
   const warnings = Array.isArray(p.warnings) ? p.warnings.length : p.warnings ?? 0
   // 2026-12-02: without `structure` in the config, the deploy sets the default Structure (generated from the schema): say so.
   return `\nStructure: ${p.source === 'default' ? 'the default (generated from the schema), ' : ''}${plural(p.items, 'top-level item')}, valid${warnings ? ` with ${plural(warnings, 'warning')}` : ''}, ${p.changed ? 'will be updated' : 'up to date'}.`
-}
-
-async function ownerCmd(target: Target, next: string | undefined, values: Values, print: (s?: string) => void): Promise<number> {
-  if (values.dashboard) return dashboardOwnerCmd(target, next, values, print)
-  if (next === undefined) {
-    const owner = await target.owner()
-    if (values.json) print(JSON.stringify({ owner }))
-    else print(owner === 'code' ? 'Schema owner: code (deployed with `separe schema deploy`; live edits are refused).' : 'Schema owner: live (edited in the Studio or over MCP; `separe schema deploy` needs --takeover).')
-    return EXIT.ok
-  }
-  if (next !== 'code' && next !== 'live') throw new CliError('Usage: separe schema owner [code|live] [--dry-run]')
-  const r = await target.setOwner(next, !!values['dry-run'])
-  if (values.json) { print(JSON.stringify(r, null, 2)); return EXIT.ok }
-  print(r.changed ? `${values['dry-run'] ? 'Would change' : '✓ Changed'} the schema owner: ${r.from} → ${r.owner} (${plural(r.types.length, 'type')}).` : `The schema owner is already "${r.owner}".`)
-  if (r.changed) print(r.note)
-  return EXIT.ok
-}
-
-/** TES-725: `separe schema owner [code|live] --dashboard`: who arranges the project dashboard. */
-async function dashboardOwnerCmd(target: Target, next: string | undefined, values: Values, print: (s?: string) => void): Promise<number> {
-  if (next === undefined) {
-    const owner = await target.dashboardOwner()
-    if (values.json) print(JSON.stringify({ owner }))
-    else print(owner === 'code' ? 'Dashboard owner: code (deployed with `separe schema deploy`; the Studio shows it read-only).' : 'Dashboard owner: live (project admins arrange it in the Studio; once arranged, a deploy with `dashboard` needs --takeover).')
-    return EXIT.ok
-  }
-  if (next !== 'code' && next !== 'live') throw new CliError('Usage: separe schema owner [code|live] --dashboard [--dry-run]')
-  const r = await target.setDashboardOwner(next, !!values['dry-run'])
-  if (values.json) { print(JSON.stringify(r, null, 2)); return EXIT.ok }
-  print(r.changed ? `${values['dry-run'] ? 'Would change' : '✓ Changed'} the dashboard owner: ${r.from} → ${r.owner}.` : `The dashboard owner is already "${r.owner}".`)
-  if (r.changed) print(r.note)
-  return EXIT.ok
 }
 
 export function renderPlan(plan: SchemaSaveResult): string {
@@ -444,32 +409,37 @@ async function pull(target: Target, values: Values, print: (s?: string) => void)
   function out(s: string) { process.stdout.write(s) }
 }
 
-async function listPlugins(target: Target, cfg: LoadedConfig | undefined, values: Values, print: (s?: string) => void): Promise<number> {
-  const declared: { name: string; version: string; source: string }[] = []
+/** TES-818: the plugins separe.config.* names against the server's: the plugins part of `separe deploy`. */
+export interface PluginsComparison {
+  installed: { name: string; version: string; enabled: boolean; title?: string }[]
+  declared: { name: string; version: string; source: string }[]
+  problems: string[]
+}
+
+/** Compares `plugins` of separe.config.* with the plugins on the server (`installed`: GET /plugins of the project). */
+export async function comparePlugins(installed: PluginsComparison['installed'], cfg: LoadedConfig, label: string): Promise<PluginsComparison> {
+  const declared: PluginsComparison['declared'] = []
   const problems: string[] = []
-  for (const entry of cfg?.config.plugins ?? []) {
+  for (const entry of cfg.config.plugins ?? []) {
     try {
-      const r = hasLocalServer() ? await localServer('separe plugins list').resolvePluginEntry(entry as never, cfg!.dir) : await declaredPlugin(entry, cfg!.dir)
+      const r = hasLocalServer() ? await localServer('separe deploy').resolvePluginEntry(entry as never, cfg.dir) : await declaredPlugin(entry, cfg.dir)
       declared.push({ name: r.plugin.name, version: r.plugin.version, source: r.source })
     } catch (e) {
       problems.push(`config entry ${typeof entry === 'string' ? entry : ''} failed to load: ${(e as Error).message}`)
     }
   }
-  const installed = await target.plugins()
   for (const d of declared) {
     const s = installed.find((p) => p.name === d.name)
-    if (!s) problems.push(`${d.name} is declared in ${cfg!.file} but not installed on ${target.label}`)
+    if (!s) problems.push(`${d.name} is declared in ${cfg.file} but not installed on ${label}`)
     else if (s.version !== d.version) problems.push(`${d.name}: config has ${d.version}, server runs ${s.version}`)
     else if (!s.enabled) problems.push(`${d.name} is installed but disabled for this project`)
   }
-  if (values.json) print(JSON.stringify({ target: target.label, installed, declared, problems }, null, 2))
-  else {
-    print(`Plugins on ${target.label}:`)
-    if (!installed.length) print('  (none installed)')
-    else print(table(['NAME', 'VERSION', 'ENABLED', 'IN CONFIG'], installed.map((p) => [p.name, p.version, p.enabled ? 'yes' : 'no', declared.some((d) => d.name === p.name) ? 'yes' : ''])).join('\n'))
-    for (const p of problems) print(`! ${p}`)
-  }
-  return values.check && problems.length ? EXIT.error : EXIT.ok
+  return { installed, declared, problems }
+}
+
+/** The plugins as a table: name, version, enabled, in the config. */
+export function pluginsTable(c: PluginsComparison): string {
+  return table(['NAME', 'VERSION', 'ENABLED', 'IN CONFIG'], c.installed.map((p) => [p.name, p.version, p.enabled ? 'yes' : 'no', c.declared.some((d) => d.name === p.name) ? 'yes' : ''])).join('\n')
 }
 
 export { ConfigError }
@@ -500,4 +470,24 @@ async function declaredPlugin(entry: unknown, baseDir: string): Promise<{ plugin
   if (!isObj(use)) throw new CliError(`Plugin entry ${source === 'inline' ? '' : `"${source}" `}is not a plugin object (export default definePlugin({...}))`)
   const plugin = definePlugin(use as never) as { name: string; version: string }
   return { plugin: { name: plugin.name, version: plugin.version }, source: source === 'inline' ? `inline:${plugin.name}` : source }
+}
+
+/** TES-818: the schema deploy over a CliApi (the route POST /schema/deploy, remote or in-process): `separe deploy`'s schema part. */
+export function schemaDeployVia(api: { label: string; call<T = any>(method: string, path: string, body?: unknown): Promise<T> }): SchemaDeployTarget {
+  return {
+    label: api.label,
+    async deploy(def, parts, opts) {
+      try {
+        return await api.call<DeployResult>('POST', '/schema/deploy', {
+          schema: def, ...(parts.structure === undefined ? {} : { structure: parts.structure }), ...(parts.dashboard === undefined ? {} : { dashboard: parts.dashboard }),
+          dryRun: opts.dryRun, force: opts.force, takeover: opts.takeover,
+        })
+      } catch (e) {
+        const x = e as { status?: number; hint?: string; details?: unknown }
+        if (x.status === 403) x.hint ??= 'The token needs schema:write'
+        if (x.details && typeof x.details === 'object' && 'changes' in x.details) x.details = undefined
+        throw e
+      }
+    },
+  }
 }

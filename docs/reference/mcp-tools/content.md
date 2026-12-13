@@ -295,7 +295,7 @@ The translation workflow read `list_translation_jobs` is in this group too ([Tra
   - Only empty values, unless `overwrite`. Slugs only when listed in `fields`.
 - **`set_translation_sync`** `{ id, unlink?, link?, dryRun?, dataset? }`: `id` is a translation of a `translationSync` type. Edits its `_syncUnlinked`. Returns `{ unlinked, linked }`. Linked fields get the source value on the next save.
 - **`register_dictionary_keys`** `{ keys?, files?, functions?, lang?, dryRun? }`: registers keys a website uses but the dictionary lacks. `content:publish` includes the permission.
-  - From `keys` (`[{ key, defaultValue?, description?, params? }]`), or found in `files` (`[{ path, content }]`, ≤ 300 files, 4 MB) like [`separe i18n extract`](../cli/content.md#i18n).
+  - From `keys` (`[{ key, defaultValue?, description?, params? }]`), or found in `files` (`[{ path, content }]`, ≤ 300 files, 4 MB) like the dictionary part of [`separe deploy`](../cli/content.md#deploy).
   - New keys only, with `status: "new"` and `source: "extract"`.
   - Returns `{ dryRun, lang, created, existing, extracted?: { keys, dynamic, invalid, conflicts } }`.
   - At most 1000 keys per call. The [registration limits](../http-api/sites-and-localization.md#ui-dictionary) apply.

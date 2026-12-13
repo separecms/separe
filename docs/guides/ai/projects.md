@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-13
 ---
 
 # Server AI: projects, budgets and the AI log
@@ -96,7 +96,7 @@ How changes are checked:
 
 `GET /v1/instance/ai/projects` (instance admins) lists every project's `enabled`, `models`, `budget`, `logRetentionDays`, roles and assistant (the `assistant` agent's `enabled` and `name`), and its budget period's spend (`spend`, the same shape as `usage`). It also has the server's chain (`models`) and connections (`connections`).
 
-The demo project (`npm run seed`) has AI on for owners, admins and editors, with the assistant on and [layered instructions](../../getting-started/demo/what-the-demo-shows.md#agents-and-ai). It shows once an instance admin sets up a provider here. The seed never contains a key.
+The demo project (`npm run demo`) has AI on for owners, admins and editors, with the assistant on and [layered instructions](../../getting-started/demo/what-the-demo-shows.md#agents-and-ai). It shows once an instance admin sets up a provider here. The demo never contains a key.
 
 ### Project models
 

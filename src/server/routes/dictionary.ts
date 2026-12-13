@@ -4,8 +4,10 @@
 //                                                           (0.121: the one write; null deletes a key, `missing` lists keys that were not there)
 //   GET    /v1/projects/:pid/i18n/dictionary/types          TypeScript: DictionaryKey + DictionaryParams (content:read)
 //   GET    /p/:pid/:ver/i18n/dictionary                     ?locale=sk&prefix=   delivery: resolved with fallbacks, cached + ETagged
-// WS-I 0.15: missing-key registration (i18next saveMissing), for websites in development and `separe i18n extract`:
-//   POST   /p/:pid/:ver/i18n/dictionary/missing             { keys: [{ key, defaultValue?, description?, params? }], source?, lang?, dryRun? }
+// WS-I 0.15: missing-key registration (i18next saveMissing), for websites in development and the dictionary part of
+// `separe deploy` (TES-818):
+//   POST   /p/:pid/:ver/i18n/dictionary/missing             { keys: [{ key, defaultValue?, description?, params? }], files?: [{ path, content }], functions?, source?, lang?, dryRun? }
+//          files: source code the server scans for t('key', …, 'Fallback') calls (src/i18n/extract.ts), at most 300 files and 4 MB
 //          (dictionary:register; content:publish implies it. TES-517: the only registration route; the management twin is gone)
 // Registration creates new keys only (status "new"), never changes an existing one, answers with key names the caller
 // sent (created / existing) and nothing else, and is rate limited per credential.
@@ -21,6 +23,7 @@ import { projectTag, projectScoped } from '../../cache/tags.ts'
 import { announceChange } from '../../i18n/notify.ts'
 import { RateLimiter, perMinute } from '../../lib/rate-limit.ts'
 import { principalKey, type Access } from '../../auth/permissions.ts'
+import { extractKeys, DEFAULT_FUNCTIONS } from '../../i18n/extract.ts'
 import type { Env, Http, Helpers } from './shared.ts'
 
 import { checkApiVersion } from './shared.ts'
@@ -45,9 +48,22 @@ const registerLimiter = new RateLimiter()
 /**
  * WS-I 0.15: register missing keys (POST …/i18n/dictionary/missing and the MCP tool register_dictionary_keys).
  * Needs dictionary:register. Rate limited per credential and project; audited; announces the change like other writes.
+ * TES-818: `files` ([{ path, content }]) are scanned for t('key', …, 'Fallback') calls first (`functions`: the names to
+ * look for); the answer then has `extracted`: every key found with its first use, and the calls that cannot be registered.
  */
-export function registerMissingKeys(app: App, project: Project, a: Access, b: { keys?: unknown; source?: unknown; lang?: unknown; dryRun?: unknown }, batch?: number) {
+export function registerMissingKeys(app: App, project: Project, a: Access, b: { keys?: unknown; files?: unknown; functions?: unknown; source?: unknown; lang?: unknown; dryRun?: unknown }, batch?: number) {
   if (!b || typeof b !== 'object') throw badRequest('Body must be { "keys": [{ "key": "nav.contact", "defaultValue": "Contact" }] }')
+  const files = (Array.isArray(b.files) ? b.files : []) as { path?: unknown; content?: unknown }[]
+  if (files.length > 300 || files.reduce((n, f) => n + String(f?.content ?? '').length, 0) > 4_000_000) {
+    throw new SepareError(413, 'too_large', 'At most 300 files and 4 MB of source per call', { hint: 'Send the files in several calls, or extract the keys yourself and pass keys' })
+  }
+  const functions = Array.isArray(b.functions) && b.functions.length ? b.functions.map(String) : DEFAULT_FUNCTIONS
+  const found = files.length ? extractKeys(files.map((f) => ({ path: String(f?.path ?? ''), content: String(f?.content ?? '') })), functions) : null
+  const keys = [...(Array.isArray(b.keys) ? b.keys : []), ...(found?.keys ?? []).map((k) => ({ key: k.key, ...(k.defaultValue !== undefined ? { defaultValue: k.defaultValue } : {}), ...(k.params.length ? { params: k.params } : {}) }))]
+  if (found && !keys.length) return { dryRun: b.dryRun === true, created: [] as string[], existing: [] as string[], extracted: extracted(found) }
+  if (!keys.length) throw new SepareError(400, 'bad_request', 'No keys: pass keys, or files that call t(\'key\')', { hint: 'keys: [{ "key": "nav.contact", "defaultValue": "Contact" }]' })
+  const seen = new Set<string>()
+  const unique = keys.filter((k: { key?: unknown }) => typeof k?.key !== 'string' || !seen.has(k.key) && !!seen.add(k.key))
   const who = principalKey(a.principal) ?? 'anonymous'
   const d = registerLimiter.take(`${project.id}:${who}`, perMinute(REGISTER_RATE))
   if (!d.ok) {
@@ -57,12 +73,22 @@ export function registerMissingKeys(app: App, project: Project, a: Access, b: { 
   }
   if (b.source !== undefined && b.source !== 'auto' && b.source !== 'extract') throw badRequest('source is "auto" (reported at runtime) or "extract" (found in source code)')
   if (b.lang !== undefined && typeof b.lang !== 'string') throw badRequest('lang is a language id, e.g. "en"')
-  const r = app.dictionary.register(project, b.keys, { source: b.source as 'auto' | 'extract' | undefined, lang: b.lang as string | undefined, dryRun: b.dryRun === true, author: a.author ?? null, batch })
+  const source = (b.source ?? (found ? 'extract' : undefined)) as 'auto' | 'extract' | undefined
+  const r = app.dictionary.register(project, unique, { source, lang: b.lang as string | undefined, dryRun: b.dryRun === true, author: a.author ?? null, batch: batch ?? (found ? 1000 : undefined) })
   if (!r.dryRun && r.created.length) {
     announceChange(app, project, 'dictionary', app.admin.datasets(project.id))
-    try { app.activity.record({ action: 'dictionary.register', projectId: project.id, target: { type: 'dictionary', id: r.created.length === 1 ? r.created[0] : '' }, details: { source: b.source ?? 'auto', lang: r.lang, created: r.created.slice(0, 100) }, actor: a }) } catch { /* audit is best effort */ }
+    try { app.activity.record({ action: 'dictionary.register', projectId: project.id, target: { type: 'dictionary', id: r.created.length === 1 ? r.created[0] : '' }, details: { source: source ?? 'auto', lang: r.lang, created: r.created.slice(0, 100) }, actor: a }) } catch { /* audit is best effort */ }
   }
-  return r
+  return found ? { ...r, extracted: extracted(found) } : r
+}
+
+/** What a scan found: every key with its default value, params and first use, and the calls that cannot be registered. */
+function extracted(found: ReturnType<typeof extractKeys>) {
+  return {
+    keys: found.keys.length,
+    found: found.keys.map((k) => ({ key: k.key, ...(k.defaultValue !== undefined ? { defaultValue: k.defaultValue } : {}), ...(k.params.length ? { params: k.params } : {}), file: k.uses[0]?.file, line: k.uses[0]?.line })),
+    dynamic: found.dynamic, invalid: found.invalid, conflicts: found.conflicts,
+  }
 }
 
 /** Test hook: forget rate-limit buckets. */

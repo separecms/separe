@@ -340,17 +340,17 @@ const detailValue = (v: unknown): string => {
 }
 
 /**
- * TES-811: print an error the same way in every command, the sentence first:
+ * TES-811, TES-818: print an error the same way in every command, the sentence first and the next step after it:
  *
  *     ✖ Unexpected "]" (at 11)
- *       query_parse_error · HTTP 400            (muted: the stable code, and the status of a server's answer)
  *         *[_type == ]{title}                   (a query error: the query with a caret under the position)
  *                    ^
- *       hint: GROQ-lite example: …
+ *       Next: GROQ-lite example: …              (the hint: what to run or do next)
+ *       query_parse_error · HTTP 400            (muted, last: the stable code, and the status of a server's answer)
  *
- * Then the details: validation issues one per line, document ids, other details as `key: value` lines (at most 20;
- * --json prints them all), and last `hint:` with the next step. Lines are wrapped to the terminal with a hanging
- * indent. With `json` the error goes to `print` as errorJson(). `print` defaults to standard error.
+ * The details come between the sentence and Next: validation issues one per line, document ids, other details as
+ * `key: value` lines (at most 20; --json prints them all). Lines are wrapped to the terminal with a hanging indent.
+ * With `json` the error goes to `print` as errorJson() (unchanged). `print` defaults to standard error.
  */
 export function printError(e: unknown, opts: { print?: (line: string) => void; json?: boolean; width?: number } = {}): void {
   const print = opts.print ?? ((line: string) => console.error(tint(line, errColorOn)))
@@ -361,7 +361,6 @@ export function printError(e: unknown, opts: { print?: (line: string) => void; j
   if (opts.json) { print(JSON.stringify(errorJson(x), null, 2)); return }
   print(wrap(nameFilter.err(`${FAIL_GLYPH} ${flagMessage(x.message)}`), width, 0, 2))
   const code = x.code && x.code !== 'error' ? x.code : ''
-  if (code || typeof x.status === 'number') print(muted(`  ${[code, typeof x.status === 'number' ? `HTTP ${x.status}` : ''].filter(Boolean).join(' · ')}`))
   const line = (l: string) => print(reflow(`  ${l}`, width, 'err'))
   const d = x.details as { issues?: unknown; ids?: unknown; errors?: unknown; query?: unknown; pos?: unknown } | unknown[] | null | undefined
   if (Array.isArray(d)) for (const l of detailLines(d)) line(l)
@@ -385,7 +384,8 @@ export function printError(e: unknown, opts: { print?: (line: string) => void; j
     for (const k of keys.slice(0, DETAIL_LINES)) line(muted(`${k}: ${detailValue(rest[k])}`))
     if (keys.length > DETAIL_LINES) line(`… and ${keys.length - DETAIL_LINES} more (--json prints them all)`)
   }
-  if (x.hint) print(reflow(`  hint: ${x.hint}`, width, 'err'))
+  if (x.hint) print(wrap(nameFilter.err(`  Next: ${x.hint}`), width, 2, 8))
+  if (code || typeof x.status === 'number') print(muted(`  ${[code, typeof x.status === 'number' ? `HTTP ${x.status}` : ''].filter(Boolean).join(' · ')}`))
 }
 
 export class Cancelled extends Error { constructor() { super('Cancelled'); this.name = 'Cancelled' } }

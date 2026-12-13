@@ -26,7 +26,7 @@ Guide: [Migrating from WordPress](../../../docs/guides/migrating/wordpress.md).
 Export the field groups (**ACF › Tools › Export Field Groups › Export As JSON**, or the theme's `acf-json/` folder) and convert them. No running server is needed, but the converter is part of the server package, so run the server CLI:
 
 ```bash
-npx -p @separecms/server separe-server schema import-acf acf-export.json --out schema/acf.ts
+npx -p @separecms/server separe-server migration import-acf acf-export.json --out schema/acf.ts
 ```
 
 - The output is `defineType` code, one export per type. The report lists every conversion and everything under "Not imported / needs attention" (custom choice values, image dimension limits, location rules, seamless clones). Read it with the user; nothing is dropped silently.

@@ -1,6 +1,6 @@
 # From other sources
 
-Separe has dedicated tooling for WordPress schemas (`separe-server schema import-acf`) and Sanity archives (`dataset import`). Every other source goes through the same script pattern: extract to disk, transform to Separe documents, import with transactions ([general](general.md), [import-scripts](import-scripts.md)). Start from the closest pattern below.
+Separe has dedicated tooling for WordPress schemas (`separe-server migration import-acf`) and Sanity archives (`dataset import`). Every other source goes through the same script pattern: extract to disk, transform to Separe documents, import with transactions ([general](general.md), [import-scripts](import-scripts.md)). Start from the closest pattern below.
 
 Guide: [Migrating from other CMSes and spreadsheets](../../../docs/guides/migrating/other-sources.md).
 

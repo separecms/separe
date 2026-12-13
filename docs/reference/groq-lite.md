@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-13
 ---
 
 # GROQ-lite reference
@@ -8,7 +8,7 @@ GROQ-lite is the query language of Separe. This page is its exact reference. For
 
 The HTTP query endpoint, the SDK's `client.fetch()`, the MCP `query` tool, webhook filters and validation rules all use GROQ-lite. It is a subset of [GROQ](https://www.sanity.io/docs/groq) with the same syntax and semantics for the parts it implements, plus a few `separe::` helpers.
 
-Examples run against the demo project (`npm run seed`).
+Examples run against the demo project (`npm run demo`).
 
 **On this page**
 

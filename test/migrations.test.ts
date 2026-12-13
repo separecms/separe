@@ -228,7 +228,7 @@ for (const t of targets) {
     console.log = (l: unknown) => { said.push(String(l)) }
     try { db = open(squashed) } finally { console.log = log } // the first start after the squash: stamped, nothing re-run
     assert.deepEqual(applied(db), ['000_baseline.sql', 'squash:0.90.0'])
-    // TES-745: the server says it in one line (the installer repeats it), and doctor and `database migrations` agree.
+    // TES-745: the server says it in one line (the installer repeats it), and doctor and `database status` agree.
     assert.deepEqual(said.filter((l) => l.includes('stamped')).map((l) => l.replace(/^\[separe\] (The database|The Postgres schema) \S+: /, '')),
       ['recognized the database of an earlier release (latest migration 001_sample.sql) and stamped it to the baseline of 0.90.0; nothing changed in the data'])
     assert.equal(describeApplied(applied(db)), 'the baseline of 0.90.0')
@@ -286,7 +286,7 @@ for (const t of targets) {
       assert.ok(e instanceof SepareError)
       assert.equal(e.code, 'database_schema_unknown')
       assert.match(e.message, /squashed baseline of 0\.90\.0: its schema is not the schema of 000_baseline\.sql in the squash record\. Nothing was changed/)
-      assert.match(String(e.hint), /database migrations/)
+      assert.match(String(e.hint), /database status/)
       return true
     })
     db = open.raw() // the database is as it was
@@ -303,25 +303,25 @@ for (const t of targets) {
   })
 }
 
-test('separe-server database migrations: no database, up to date, and a database the server would refuse (exit 1)', () => {
+test('separe-server database status: no database, up to date, and a database the server would refuse (exit 1)', () => {
   const dir = mkdtempSync(join(tmpdir(), 'separe-migrate-status-'))
   const cli = (...args: string[]) => {
     const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(import.meta.dirname, '..', 'src', 'cli.ts'), 'database', ...args], { encoding: 'utf8', env: { ...process.env, SEPARE_DATA_DIR: dir, SEPARE_DATABASE_URL: 'sqlite:', SEPARE_DATABASE_SCHEMA: '' } })
     return { code: r.status, out: r.stdout, err: r.stderr }
   }
-  let r = cli('migrations')
+  let r = cli('status')
   assert.equal(r.code, 0, r.err)
   assert.match(r.out, new RegExp(`No database yet: the server creates it on the first start, with ${realFiles('sqlite').length} migration\\(s\\) \\(${realFiles('sqlite').join(', ').replace(/\./g, '\\.')}`))
   const db = openDatabase(join(dir, 'separe.db'))
-  r = cli('migrations', '--json')
+  r = cli('status', '--json')
   assert.equal(r.code, 0, r.err)
-  const s = JSON.parse(r.out)
+  const s = JSON.parse(r.out).migrations
   assert.equal(s.state, 'current')
   assert.deepEqual(s.applied.map((a: { name: string }) => a.name).sort(), realApplied('sqlite'))
   assert.deepEqual(s.pending, [])
   db.prepare("INSERT INTO _migrations_applied (name, applied_at) VALUES ('099_from_a_newer_release.sql', ?)").run(now)
   db.close()
-  r = cli('migrations')
+  r = cli('status')
   assert.equal(r.code, 1)
   assert.match(r.out, /Unknown to this version \(1\): 099_from_a_newer_release\.sql/)
   assert.match(r.out, /The server will not start on this database/)

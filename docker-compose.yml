@@ -40,7 +40,7 @@ services:
       - path: .env
         required: false
     environment:
-      # The site address is a setting (Server admin › Site address, `separe site-address set`); SEPARE_PUBLIC_URL in .env, when
+      # The site address is a setting (Server admin › Site address, `separe instance address set`); SEPARE_PUBLIC_URL in .env, when
       # set, wins and locks it.
       # Separe's port is published on loopback only and reached otherwise only by Caddy on the Compose network (a
       # private address), so Caddy's X-Forwarded-* headers are trusted; a request from anywhere else cannot set them.

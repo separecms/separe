@@ -57,7 +57,7 @@ export const DEMO_TEAM: readonly DemoPerson[] = [
 ]
 /**
  * 2026-12-04: a demo account made in this run gets its name in parts: the first word of `name` as the first name, the
- * rest as the last name, plus `extra`. An account that was there before (a real person, `separe seed --organization`)
+ * rest as the last name, plus `extra`. An account that was there before (a real person, `separe demo --organization`)
  * keeps its name as it is.
  */
 export function seedNameParts(app: App, user: User, name: string, extra: DemoPerson['names'] = {}): User {
@@ -110,7 +110,7 @@ let demoHash: Promise<string> | null = null
 /** One hash of the demo password for every account (hashing is the slow part). */
 export const demoPasswordHash = () => (demoHash ??= hashPassword('demo'))
 /**
- * The demo people of this run cannot sign in: one random password nobody knows instead of "demo" (`separe seed
+ * The demo people of this run cannot sign in: one random password nobody knows instead of "demo" (`separe demo
  * --organization`, a demo next to real projects on a server people can reach).
  */
 export function demoPeopleWithoutLogin() { demoHash = hashPassword(randomBytes(32).toString('base64url')) }

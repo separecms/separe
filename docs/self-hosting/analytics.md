@@ -8,7 +8,7 @@ See how a project's API is used: how many requests it gets and from whom, how fa
 
 The data stays on your server. Read it in the Studio under **Analytics** (the sidebar's Insights section), over HTTP, or through an agent. For process metrics in Prometheus, read [Performance and caching: monitoring](performance-and-caching.md#monitoring) instead.
 
-> **Optional module.** Analytics is off until an instance admin turns it on in **Server admin › Modules & plugins**, with `separe-server modules on analytics` on the server, or with the `modules` section of MCP `update_settings` with `scope: "instance"`. While it is off, its screens, routes (`404 module_disabled`) and MCP tools are hidden. See [Optional modules](modules.md).
+> **Optional module.** Analytics is off until an instance admin turns it on in **Server admin › Modules & plugins**, with `separe-server instance on analytics` on the server, or with the `modules` section of MCP `update_settings` with `scope: "instance"`. While it is off, its screens, routes (`404 module_disabled`) and MCP tools are hidden. See [Optional modules](modules.md).
 
 **On this page**
 
@@ -691,7 +691,7 @@ Analytics is stored in `analytics.db` in the data directory. It is separate from
 
 ### Demo history
 
-The demo project (`separe seed`) comes with about six months of synthetic history. It is generated straight into the rollups and the request log.
+The demo project (`separe demo`) comes with about six months of synthetic history. It is generated straight into the rollups and the request log.
 
 - The last 31 days are in full detail, and the months before per hour. So [usage](../reference/http-api/activity-and-analytics.md#usage) shows several months, and every grouped view and filter covers the whole range, exactly as recorded traffic would.
 - The traffic: a website with a daily rhythm, Studio editors, an MCP agent, form posts, bots, a slow query after a "deploy", and a short burst of server errors.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// TES-344: `separe mcp configure` adds the Separe MCP server (<instance>/mcp) to the coding agents on this machine,
+// TES-344: `separe agents mcp` adds the Separe MCP server (<instance>/mcp) to the coding agents on this machine,
 // like `sanity mcp configure`. Only the URL is written: every supported client does OAuth (dynamic client
 // registration + PKCE) against the server on first use, so no secret ever lands in a config file.
 //

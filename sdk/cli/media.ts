@@ -1,31 +1,18 @@
 // SPDX-License-Identifier: MIT
 
-// TES-707: `separe media warm`: make the image sizes websites ask for before the first visitor does (after an import,
-// a restore, or in a deploy). Remote over HTTP (POST /p/:projectId/v1/assets/:dataset/warm, a token with assets:write)
-// or local on this machine's data directory, where the command waits until the sizes are made (no server keeps going
-// after it). docs/guides/images-and-media/delivery.md#sizes-before-the-first-visitor
+// TES-818: the image sizes are the server's: it makes them after uploads, publishes, imports and restores (src/media/warm.ts).
 // TES-705: `separe media upload <file…>`: each file to POST /p/:projectId/v1/assets/{images|files}/:dataset (images by
 // their extension, --kind to choose), printing the asset ids to reference. docs/reference/cli/content.md#media
 import { readFileSync } from 'node:fs'
 import { basename, extname, resolve } from 'node:path'
-import { parseArgs, refuseFlags, str } from './args.ts'
+import { parseArgs, str } from './args.ts'
 import type { App } from '../../src/server/context.ts'
 import { CliError, printError, say } from './tty.ts'
 import { apiTarget, loadSiteConfig, type CliApi } from './remote.ts'
+import { unknownSubcommand } from './commands.ts'
 import { helpText } from './help.ts'
 
-export const MEDIA_SUBCOMMANDS = ['warm', 'upload']
-/** The flags of one subcommand only (refuseFlags). */
-const MEDIA_FLAGS: Record<string, string[]> = {
-  alt: ['upload'], title: ['upload'], folder: ['upload'], kind: ['upload'],
-  document: ['warm'], assets: ['warm'], all: ['warm'], 'dry-run': ['warm'], wait: ['warm'],
-}
-
-interface WarmReport {
-  dryRun: boolean; dataset: string; images: number; sizes: number; cached: number; toMake?: number
-  queued?: number; pending?: number; dropped?: number; cacheFull?: number; made?: number
-  skipped: { id: string; reason: string }[]; skippedCount: number
-}
+export const MEDIA_SUBCOMMANDS = ['upload']
 
 export interface MediaCliDeps {
   app?: App
@@ -40,54 +27,15 @@ export async function mediaCli(argv: string[], print: (line: string) => void = s
   try {
     parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
       url: { type: 'string' }, project: { type: 'string' }, token: { type: 'string' }, config: { type: 'string' }, dataset: { type: 'string' },
-      document: { type: 'string' }, assets: { type: 'string' }, all: { type: 'boolean' },
-      'dry-run': { type: 'boolean' }, wait: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+      json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
       alt: { type: 'string' }, title: { type: 'string' }, folder: { type: 'string' }, kind: { type: 'string' },
     } })
-  } catch (e) { printError(e, { print }); return 1 }
+  } catch (e) { printError(e, deps.error ? { print: deps.error } : {}); return 1 }
   const { values: v, positionals } = parsed
   const [sub, ...files] = positionals
   if (v.help || !sub) { print(helpText('media')); return v.help ? 0 : 1 }
-  if (!MEDIA_SUBCOMMANDS.includes(sub)) { printError(new CliError(`Unknown command: separe media ${sub}`, { code: 'unknown_command', hint: `separe media --help shows the subcommands and options` }), { print }); return 1 }
-  if (sub === 'upload') return upload(files, v, print, deps)
-  let api: CliApi | undefined
-  try {
-    refuseFlags(v, 'media', sub, MEDIA_FLAGS)
-    const picked = [str(v.document) ? 'document' : '', str(v.assets) ? 'assets' : '', v.all ? 'all' : ''].filter(Boolean)
-    if (picked.length !== 1) throw new CliError('Say which images to warm: --document <id>, --assets <id,id,…> or --all', { code: 'bad_request', hint: 'separe media warm --all --dry-run counts the sizes of every published image of the dataset' })
-    const dataset = encodeURIComponent(str(v.dataset) ?? process.env.SEPARE_DATASET ?? 'production')
-    api = await apiTarget(v, await loadSiteConfig(v, deps.cwd ?? process.cwd()), deps, { tokenHint: 'Warming image sizes needs a token with assets:write (an editor token): pass --token, or set SEPARE_TOKEN', command: 'separe media warm' })
-    const local = api.label.startsWith('local ')
-    const dryRun = !!v['dry-run']
-    const body = {
-      ...(str(v.document) ? { documentId: str(v.document) } : {}),
-      ...(str(v.assets) ? { assetIds: str(v.assets)!.split(',').map((x) => x.trim()).filter(Boolean) } : {}),
-      ...(v.all ? { all: true } : {}),
-      ...(dryRun ? { dryRun: true } : {}),
-      ...(!dryRun && (v.wait || local) ? { wait: true } : {}),
-    }
-    const r = await api.request<WarmReport>('POST', `/p/${encodeURIComponent(api.project)}/v1/assets/${dataset}/warm`, body)
-    if (v.json) { print(JSON.stringify(r, null, 2)); return 0 }
-    print(summary(r, api.label))
-    return 0
-  } catch (e) {
-    printError(e, { print })
-    return 1
-  } finally {
-    api?.close()
-  }
-}
-
-function summary(r: WarmReport, label: string): string {
-  const lines = [`${r.images} image${r.images === 1 ? '' : 's'} in ${r.dataset} (${label}): ${r.sizes} size${r.sizes === 1 ? '' : 's'}, ${r.cached} already made`]
-  if (r.dryRun) lines.push(`Dry run: ${r.toMake ?? 0} would be made`)
-  else {
-    lines.push(`✓ Queued ${r.queued ?? 0}${r.pending ? `, ${r.pending} already queued` : ''}${r.made !== undefined ? `; made ${r.made}` : ''}`)
-    if (r.dropped) lines.push(`! ${r.dropped} not queued: the background queue is full. Run the command again later.`)
-    if (r.cacheFull) lines.push(`! ${r.cacheFull} not queued: the image cache is above 80 % of SEPARE_IMAGE_CACHE_MB. Give it more room, or these are made on request.`)
-  }
-  if (r.skippedCount) lines.push(`Skipped ${r.skippedCount}: ${r.skipped.slice(0, 5).map((s) => `${s.id} (${s.reason})`).join(', ')}${r.skippedCount > 5 ? ', …' : ''}`)
-  return lines.join('\n')
+  if (!MEDIA_SUBCOMMANDS.includes(sub)) { const u = unknownSubcommand('media', sub); printError(new CliError(u.message, u), deps.error ? { print: deps.error } : {}); return 1 }
+  return upload(files, v, print, deps)
 }
 
 // ------------------------------------------------------------------------------------------------ upload
@@ -102,8 +50,7 @@ async function upload(files: string[], v: Record<string, unknown>, print: (line:
   let api: CliApi | undefined
   const error = deps.error ? { print: deps.error } : {}
   try {
-    refuseFlags(v, 'media', 'upload', MEDIA_FLAGS, { 'dry-run': 'An upload has no dry run: the same bytes uploaded twice give one asset' })
-    if (!files.length) throw new CliError('Usage: separe media upload <file> [<file> …]', { code: 'bad_request', hint: 'Pass the files to upload, e.g. separe media upload hero.jpg brochure.pdf --alt "…"' })
+    if (!files.length) throw new CliError('separe media upload needs one or more files', { code: 'bad_request', hint: 'separe media upload hero.jpg brochure.pdf --alt "…"' })
     const kind = str(v.kind)
     if (kind && kind !== 'image' && kind !== 'file') throw new CliError(`--kind ${kind}: expected image or file`, { code: 'bad_flag', hint: 'Without --kind, images go by their extension (jpg, png, webp, avif, gif, svg) and the rest as files' })
     const cwd = deps.cwd ?? process.cwd()

@@ -1,4 +1,4 @@
-// The Structure of the Separe demo project (`npm run seed`), as code: the navigation editors see in Content.
+// The Structure of the Separe demo project (`npm run demo`), as code: the navigation editors see in Content.
 // `npm run schema:deploy` deploys it with the schema. Without `structure` in separe.config.ts a deploy sets the
 // default Structure. Start one from a Structure arranged in the Studio with `separe schema pull --format structure`.
 // Guide: docs/guides/structure.md#structure-in-code-definestructure in the Separe repository.

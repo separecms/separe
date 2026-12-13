@@ -1,5 +1,5 @@
 // Config as code (TES-001): find and load separe.config.{ts,mts,mjs,js,json}. Shared by the client CLI (schema
-// diff/deploy/pull, typegen, plugins list) and the server, which adds plugin resolution (src/plugins/config.ts).
+// diff/deploy/pull, typegen, the plugins part of deploy) and the server, which adds plugin resolution (src/plugins/config.ts).
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'

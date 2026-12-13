@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Content modeling: deploying and evolving a schema
@@ -225,7 +225,7 @@ export default defineConfig({
 - **`schema`**: The content model: an array of types, `{ types }` or `defineSchema(...)`.
 - **`structure`**: The Studio's [Structure](../structure.md): `defineStructure(...)`, a builder function or plain JSON.
 - **`dashboard`**: The project dashboard: `defineDashboard(...)` from `separe/dashboard`, or `null` for the default one ([Define the dashboard in code](../dashboards.md#define-the-dashboard-in-code)).
-- **`plugins`**: On a server, the instance plugins. In a site, what `separe plugins list --check` expects ([Plugins](../../extending/plugins.md)).
+- **`plugins`**: On a server, the instance plugins. In a site, the plugins `separe deploy` compares with the server ([Plugins](../../extending/plugins.md)).
 
 The helpers come from `separe/schema`. They return their argument unchanged and give you autocompletion. They also catch mistakes when the config loads, such as a field without `type`, a duplicate type name or a validation function:
 
@@ -256,6 +256,13 @@ npx separe schema deploy --force    # apply even when existing documents would f
 
 - The diff runs on the server as a dry run, so **impact** counts the real documents that would fail.
 - `deploy` follows the same rule as the API (`POST /v1/projects/:pid/schema/deploy`). A breaking change that would make existing documents fail stops with exit code `2`, unless you pass `--force`. Any other change deploys.
+
+`separe deploy` deploys the schema together with the rest of the repository: the settings file, the automations and the dictionary ([Project settings as code](../settings-as-code.md)). It checks every part before it saves one:
+
+```bash
+npx separe deploy --dry-run   # every part; nothing is saved
+npx separe deploy
+```
 
 [Evolving a schema](#evolving-a-schema) explains the change classes. The full list is in [Schema changes and impact](../../reference/schema/checks-and-changes.md#schema-changes-and-impact).
 
@@ -345,7 +352,7 @@ Exit codes:
 - **`1`**: an error (invalid schema, Structure or dashboard, network or auth failure), or `diff --exit-code` found changes.
 - **`2`**: `deploy` refused. Documents would fail validation without `--force`, or the schema or dashboard is edited live without `--takeover`.
 
-A config that cannot be loaded (a missing package, a syntax error) prints the error with a hint and exits `1` ([CLI reference](../../reference/cli/content.md#schema-and-plugins)).
+A config that cannot be loaded (a missing package, a syntax error) prints the error with a hint and exits `1` ([CLI reference](../../reference/cli/content.md#schema)).
 
 ### CI
 
@@ -386,7 +393,7 @@ jobs:
   npm run schema:deploy
   ```
 
-Against a freshly seeded project (`npm run seed`), the diff reports no changes. `npm test` checks that it stays that way.
+Against a fresh demo project (`npm run demo`), the diff reports no changes. `npm test` checks that it stays that way.
 
 ## Owner: code or live
 
@@ -417,16 +424,16 @@ A dry run of a live write still runs while the owner is `code`: `PUT …/schema?
 A project that is managed in code but has no repository can hand the schema to the Studio. That is a project built by an agent over MCP, or by people who never touch code. An admin does it, with a dry run first:
 
 ```bash
-npx separe schema owner                    # show the owner
-npx separe schema owner live --dry-run     # what changes hands
-npx separe schema owner live
+npx separe schema diff                                                          # shows the owner
+npx separe api PUT schema/owner --data '{"owner": "live", "dryRun": true}'     # what changes hands
+npx separe api PUT schema/owner --data '{"owner": "live"}'
 ```
 
 Other ways to do the same:
 
 - **Edit in the Studio** on the Schema screen;
 - the MCP tool `set_schema_owner` (project admins);
-- this request:
+- the same request over HTTP:
 
   ```http
   PUT /v1/projects/<project>/schema/owner
@@ -471,5 +478,5 @@ Without `--takeover`, a deploy over a live schema exits `2` and changes nothing.
 To hand the schema back without deploying:
 
 ```bash
-npx separe schema owner code
+npx separe api PUT schema/owner --data '{"owner": "code"}'
 ```

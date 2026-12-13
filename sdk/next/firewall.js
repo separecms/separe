@@ -13,7 +13,7 @@ import { createSiteFirewall, firewallDecision, compileSnapshot, defaultClientIp,
  *   })
  *
  * Options: `snapshot` (static, instead of apiUrl/projectId/token), `fallbackSnapshot` (a bundled snapshot from
- * `separe firewall pull`: used from the first request until the CMS answers, and whenever it is unreachable),
+ * `separe pull firewall`: used from the first request until the CMS answers, and whenever it is unreachable),
  * `revalidate` (seconds, default 60), `timeoutMs` for the first fetch (default 1500; without a fallback the firewall
  * fails open until a snapshot arrives), `report` (default true),
  * `reportInterval` (seconds, default 30), `getIp`, `getCountry`, `skip(pathname)`, `onDecision(decision, request)`,

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Social embeds
@@ -293,7 +293,7 @@ npx separe-server embeds refresh --project <id> --dry-run   # resolve and report
 npx separe-server embeds refresh --project <id> --limit 100
 ```
 
-One run resolves at most `--limit` links (default 25, at most 200). The output's `remaining` says how many are left, so run it from cron. `--older-than-days` changes the age ([CLI: embeds](../reference/cli/content.md#embeds)).
+One run resolves at most `--limit` links (default 25, at most 200). The output's `remaining` says how many are left, so run it from cron. `--older-than-days` changes the age ([CLI: embeds](../reference/cli/server.md#embeds)).
 
 - A refresh never erases a field the network stopped sending. A post saved with a caption keeps it.
 - A new thumbnail replaces the stored one, with its size. If the answer has no thumbnail, the stored one stays.

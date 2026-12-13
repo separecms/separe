@@ -1,6 +1,6 @@
 # Next.js with Separe
 
-Next.js (App Router) is the one framework with dedicated Separe helpers, named and shaped like `next-sanity`'s: `separe/next`, `separe/next/live`, `separe/next/revalidate` and `separe/next/visual-editing`. Every other stack uses the framework-neutral entry points. The complete, tested site is `examples/next-site` in the Separe repository, the demo project's website; the long-form guide is [Next.js](../../../docs/guides/frameworks/nextjs.md). For a server with the demo project, `npx separe example --url <server> --project <id> --token <admin token>` downloads it at the server's version, creates its tokens, writes `.env.local` and starts it on `http://localhost:3000`, where Preview shows it ([`separe example`](../../../docs/reference/cli/server.md#example)). It is a reference to read, not a starter for a new site.
+Next.js (App Router) is the one framework with dedicated Separe helpers, named and shaped like `next-sanity`'s: `separe/next`, `separe/next/live`, `separe/next/revalidate` and `separe/next/visual-editing`. Every other stack uses the framework-neutral entry points. The complete, tested site is `examples/next-site` in the Separe repository, the demo project's website; the long-form guide is [Next.js](../../../docs/guides/frameworks/nextjs.md). For a server with the demo project, `npx separe demo website --url <server> --project <id> --token <admin token>` downloads it at the server's version, creates its tokens, writes `.env.local` and starts it on `http://localhost:3000`, where Preview shows it ([`separe demo website`](../../../docs/reference/cli/server.md#demo-website)). It is a reference to read, not a starter for a new site.
 
 `separe/next`, `separe/next/live` and `separe/next/revalidate` are server-only: they hold the helpers that read tokens and secrets. Import them in Server Components, Route Handlers, Server Actions and `proxy.ts` (or in `lib/separe.ts`, which only those import), never in a `'use client'` module. The package exports them under the `react-server` condition; elsewhere each helper throws `SepareServerOnlyError` (with the fix) when it is called or rendered, and a browser logs a console error in development. Pass plain data to client components as props. Scripts outside Next.js run `node --conditions=react-server`.
 
@@ -251,7 +251,7 @@ Feeds (the `feeds` module, RSS, Atom and JSON Feed): rewrite `/feed.:ext(xml|ato
 ## Languages, sites and URLs
 
 - Put the language in the route (`app/[lang]/…`) and pass `$lang` to every query.
-- To let the CMS own URLs: `createSepareProxy()` in `proxy.ts` (Next.js 16; `middleware.ts` before), one `app/[lang]/[[...path]]/page.tsx` that calls `resolveRoute()`, `buildAlternates()` for hreflang and `separeSitemap()`. The proxy reads a routing snapshot; refresh it after language, URL or redirect changes with `npx separe routes pull --out separe.routing.json`.
+- To let the CMS own URLs: `createSepareProxy()` in `proxy.ts` (Next.js 16; `middleware.ts` before), one `app/[lang]/[[...path]]/page.tsx` that calls `resolveRoute()`, `buildAlternates()` for hreflang and `separeSitemap()`. The proxy reads a routing snapshot; refresh it after language, URL or redirect changes with `npx separe pull routes --out separe.routing.json`.
 - UI strings: `const { t } = await getDictionary(lang)`, then `t('key', params, 'Default text')`.
 - Several sites from one project: map the host to a site id in the proxy and filter with `$site in _sites`. The proxy reads the `Host` header; pass `trustForwardedHost: true` only behind a reverse proxy you run that sets `X-Forwarded-Host` ([the host behind a proxy](../../../docs/guides/urls-and-routing.md#the-host-behind-a-proxy)).
 
@@ -293,7 +293,7 @@ export const proxy = withSepareFirewall(createSepareProxy({ config: routing }), 
 })
 ```
 
-For edge or static deployments, bundle a snapshot at build time: `npx separe firewall pull --out separe.firewall.json` and pass it as `fallbackSnapshot`. Changing the rules is a server task. See [Firewall: on your website](../../../docs/self-hosting/firewall.md#on-your-website-nextjs).
+For edge or static deployments, bundle a snapshot at build time: `npx separe pull firewall --out separe.firewall.json` and pass it as `fallbackSnapshot`. Changing the rules is a server task. See [Firewall: on your website](../../../docs/self-hosting/firewall.md#on-your-website-nextjs).
 
 ## Types
 

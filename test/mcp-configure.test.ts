@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, existsSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { configureMcp, detectClients, parseClients } from '../sdk/cli/mcp-configure.ts'
-import { loginCli } from '../sdk/cli/login.ts'
+import { agentsCli } from '../sdk/cli/agents.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'separe-mcp-configure-'))
 test.after(() => rmSync(root, { recursive: true, force: true }))
@@ -109,34 +109,34 @@ test('mcp configure: Claude Code goes through its CLI (user scope) or .mcp.json 
   assert.deepEqual(json(join(cwd, '.vscode', 'mcp.json')).servers.separe, { type: 'http', url: URL_ })
 })
 
-test('mcp configure: the CLI wrapper (--url, --client, --dry-run, --json, exit codes)', async () => {
+test('agents mcp: the CLI wrapper (--url, --client, --dry-run, --json, exit codes)', async () => {
   const { h, env } = home('e')
   mkdirSync(join(h, '.cursor'), { recursive: true })
   let out = ''
   const print = (l: string) => { out += l + '\n' }
-  assert.equal(await loginCli('mcp', ['configure', '--url', 'https://cms.example.com/', '--dry-run', '--json'], { env, print }), 0)
+  assert.equal(await agentsCli(['mcp', '--url', 'https://cms.example.com/', '--dry-run', '--json'], { env, print }), 0)
   const plan = JSON.parse(out)
   assert.equal(plan.url, URL_)
-  assert.equal(plan.results[0].status, 'planned')
+  assert.equal(plan.mcp[0].status, 'planned')
   assert.ok(!existsSync(join(h, '.cursor', 'mcp.json')))
   out = ''
-  assert.equal(await loginCli('mcp', ['configure', '--url', 'https://cms.example.com', '--client', 'cursor,opencode'], { env, print }), 0)
+  assert.equal(await agentsCli(['mcp', '--url', 'https://cms.example.com', '--client', 'cursor,opencode'], { env, print }), 0)
   assert.match(out, /Cursor\s+added/)
   assert.deepEqual(json(join(h, '.config', 'opencode', 'opencode.json')).mcp.separe, { type: 'remote', url: URL_, enabled: true })
-  assert.equal(await loginCli('mcp', ['configure', '--client', 'emacs', '--url', 'https://cms.example.com'], { env, print: () => {} }), 1)
-  assert.equal(await loginCli('mcp', ['configure'], { env: { HOME: h }, print: () => {} }), 1, 'no URL and no login')
+  assert.equal(await agentsCli(['mcp', '--client', 'emacs', '--url', 'https://cms.example.com'], { env, print: () => {} }), 1)
+  assert.equal(await agentsCli(['mcp'], { env: { HOME: h }, print: () => {} }), 1, 'no URL and no login')
   assert.deepEqual(parseClients('claude,code'), ['claude-code', 'vscode'])
   assert.equal(parseClients('all')!.length, 7)
 })
 
-test('mcp configure: a repository gets its project as the default (--scope project, separe.config, --project) (TES-446)', async () => {
+test('agents mcp: a repository gets its project as the default (--scope project, separe.config, --project) (TES-446)', async () => {
   const { h, env } = home('repo-default')
   const cwd = join(root, 'repo-default-site')
   mkdirSync(cwd, { recursive: true })
   writeFileSync(join(cwd, 'separe.config.json'), JSON.stringify({ projectId: 'acmesite' }))
   let out = ''
   const print = (l: string) => { out += l + '\n' }
-  assert.equal(await loginCli('mcp', ['configure', '--url', 'https://cms.example.com', '--scope', 'project', '--client', 'claude-code,cursor', '--json'], { env, print, cwd }), 0)
+  assert.equal(await agentsCli(['mcp', '--url', 'https://cms.example.com', '--scope', 'project', '--client', 'claude-code,cursor', '--json'], { env, print, cwd }), 0)
   const r = JSON.parse(out)
   assert.equal(r.url, `${URL_}?project=acmesite`)
   assert.equal(r.projectFrom, 'config')
@@ -144,11 +144,11 @@ test('mcp configure: a repository gets its project as the default (--scope proje
   assert.equal(json(join(cwd, '.cursor', 'mcp.json')).mcpServers.separe.url, `${URL_}?project=acmesite`)
   // --project wins; the user scope never reads the repository's config.
   out = ''
-  assert.equal(await loginCli('mcp', ['configure', '--url', 'https://cms.example.com', '--scope', 'project', '--project', 'other1', '--client', 'cursor', '--force', '--dry-run', '--json'], { env, print, cwd }), 0)
+  assert.equal(await agentsCli(['mcp', '--url', 'https://cms.example.com', '--scope', 'project', '--project', 'other1', '--client', 'cursor', '--force', '--dry-run', '--json'], { env, print, cwd }), 0)
   assert.equal(JSON.parse(out).url, `${URL_}?project=other1`)
   out = ''
   mkdirSync(join(h, '.cursor'), { recursive: true })
-  assert.equal(await loginCli('mcp', ['configure', '--url', 'https://cms.example.com', '--client', 'cursor', '--dry-run', '--json'], { env, print, cwd }), 0)
+  assert.equal(await agentsCli(['mcp', '--url', 'https://cms.example.com', '--client', 'cursor', '--dry-run', '--json'], { env, print, cwd }), 0)
   assert.equal(JSON.parse(out).url, URL_)
-  assert.equal(await loginCli('mcp', ['configure', '--url', 'https://cms.example.com', '--project', 'bad id!', '--client', 'cursor'], { env, print: () => {}, cwd }), 1)
+  assert.equal(await agentsCli(['mcp', '--url', 'https://cms.example.com', '--project', 'bad id!', '--client', 'cursor'], { env, print: () => {}, cwd }), 1)
 })

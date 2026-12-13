@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Quickstart: AI coding agents
@@ -41,8 +41,8 @@ No Separe server yet? The user starts one with `npm create separe` ([Quick start
    npm init -y                                                    # only in a new, empty folder
    npm install separe
    npx separe login --url <url>
-   npx separe mcp configure --url <url> --scope project --dry-run # shows the files it would write
-   npx separe mcp configure --url <url> --scope project           # this repository only
+   npx separe agents mcp --url <url> --scope project --dry-run   # shows the files it would write
+   npx separe agents mcp --url <url> --scope project             # this repository only
    ```
 
    `--scope project` writes the repository's own MCP files. Without it, the command adds the server to the user-level configuration of every coding agent on the machine: run that form only when the user asks for it, and with `--dry-run` first.
@@ -54,7 +54,7 @@ No Separe server yet? The user starts one with `npm create separe` ([Quick start
 6. Once `separe.config.ts` names the project (`projectId`), run the project-scope command again to make it the repository's default project, then reload MCP:
 
    ```bash
-   npx separe mcp configure --url <url> --scope project
+   npx separe agents mcp --url <url> --scope project
    ```
 
    Project tools then act in this project without a `project` argument. Other projects of the user stay reachable when the user asks for them.
@@ -67,7 +67,7 @@ No Separe server yet? The user starts one with `npm create separe` ([Quick start
    npx separe-server tokens create --project <id> --role developer
    ```
 
-   Or ask the user for one from **Settings › API › Tokens** in the Studio. On the demo project, the **Agent token** the seed prints writes drafts only: step 4 needs this `developer` token, and the seed prints the command with the demo's project id.
+   Or ask the user for one from **Settings › API › Tokens** in the Studio. On the demo project, the **Agent token** that `separe demo` prints writes drafts only: step 4 needs this `developer` token, and `separe demo` prints the command with the demo's project id.
 2. Put it in `.env.local` of the repository. The CLI reads `.env.local`, then `.env`:
 
    ```bash
@@ -90,7 +90,7 @@ What the two commands do:
 - **`separe login`** opens the browser. Pass `--no-browser` to print the address instead. The user signs in to the Studio and approves the request on the consent screen. They choose the project, or several projects in any of their organizations. The grant never includes administration.
 
   The CLI stores the login in `~/.config/separe/credentials.json`, readable only by the user. It uses the login for `schema deploy`, `typegen` and the other commands, so no token goes into `.env`.
-- **`separe mcp configure`** adds `<url>/mcp` to the coding agents installed on this machine: Claude Code, Cursor, VS Code, Codex CLI, Gemini CLI, OpenCode and Windsurf. It writes only the URL. Each agent asks the user to sign in with OAuth the first time it uses the server. One connection reaches every project the user chooses, in all their organizations. Read and drafts are preselected; the user ticks more.
+- **`separe agents mcp`** adds `<url>/mcp` to the coding agents installed on this machine: Claude Code, Cursor, VS Code, Codex CLI, Gemini CLI, OpenCode and Windsurf. It writes only the URL. Each agent asks the user to sign in with OAuth the first time it uses the server. One connection reaches every project the user chooses, in all their organizations. Read and drafts are preselected; the user ticks more.
   - Add `--scope project` to write the repository's files instead: `.mcp.json`, `.cursor/mcp.json` and `.vscode/mcp.json`. With a `separe.config.*` that names `projectId`, the URL gets `?project=<id>`: the repository's default project.
   - Add `--project <id>` to name the default project yourself.
   - Add `--dry-run` to see the change first.
@@ -98,10 +98,10 @@ What the two commands do:
 ## 3. Install the skills
 
 ```bash
-npx separe skills install
+npx separe agents skills
 ```
 
-This copies the client skills into `.claude/skills/`. For other agents, pass `--dir .cursor/skills` or another folder.
+This copies the client skills into `.claude/skills/`, with the plugin skills of the server you signed in to. For other agents, pass `--dir .cursor/skills` or another folder.
 
 - Read `separe-best-practices` before you write Separe code. Load only the reference files its Quick Reference points to.
 - `separe-content-modeling` helps with the model.
@@ -173,10 +173,11 @@ npx separe doctor --url <url>
 
 **`schema deploy` answers `409 schema_managed_in_code`, or says the owner is `live`.** The schema is edited in the Studio. Ask the user before taking it back to code with `--takeover`.
 
-**The MCP server does not show up in the agent.** Reload the agent. A config with comments is reported with the line to add by hand. To see what is configured:
+**The MCP server does not show up in the agent.** Reload the agent. A config with comments is reported with the line to add by hand. To see the agents it finds and what it would write:
 
 ```bash
-npx separe mcp configure --dry-run
+npx separe agents --list
+npx separe agents mcp --dry-run
 ```
 
 **`separe whoami` says the login is no longer valid.** The grant was revoked or expired. Sign in again:

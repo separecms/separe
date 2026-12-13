@@ -195,11 +195,13 @@ describe('packed tarballs', () => {
     // the engine to come back.
     // TES-518: 460 kB with the dashboard widget types. 0.94.1: 471 kB with the cache-tag type analysis (TES-607) and
     // the linear Portable Text scanners (TES-606). TES-811: 506 kB with the CLI output kit (sdk/cli/layout.ts); 520 kB
-    // still fails if the engine (about +200 kB) comes back.
-    assert.ok(p.size < 520 * 1024, `separe packs to ${p.size} bytes (budget 520 kB)`)
+    // still fails if the engine (about +200 kB) comes back. TES-818: 528 kB with the data commands over HTTP
+    // (sdk/cli/dataops.ts), deploy, pull and agents in the client; 560 kB still fails if the engine comes back.
+    assert.ok(p.size < 560 * 1024, `separe packs to ${p.size} bytes (budget 560 kB)`)
     // TES-607: 1.40 MB unpacked with the type analysis of separeFetch's cache tags. TES-780: 1.52 MB with `separe example`
-    // (its tar reader and the demo website's definition); 1.6 MB still fails if the engine comes back.
-    assert.ok(p.unpackedSize < 1.6 * 1024 * 1024, `separe unpacks to ${p.unpackedSize} bytes (budget 1.6 MB)`)
+    // (its tar reader and the demo website's definition). TES-818: 1.66 MB with the data commands, deploy, pull and agents
+    // in the client; 1.75 MB still fails if the engine comes back.
+    assert.ok(p.unpackedSize < 1.75 * 1024 * 1024, `separe unpacks to ${p.unpackedSize} bytes (budget 1.75 MB)`)
     for (const f of files) {
       assert.ok(inSeparePackage(f), `${f} does not belong in separe (sdk/, the client skills and the GEO and SEO Next.js helpers only)`)
       assert.ok(!/^(lib|src)\//.test(f), `server module in separe: ${f}`)
@@ -295,9 +297,9 @@ describe('packed tarballs', () => {
     assert.equal(tg.status, 1)
     assert.match(tg.stderr.replace(/\n\s*/g, ' '), /needs the Separe engine, which is part of @separecms\/server/) // TES-811: wrapped at 80 columns
     assert.match(tg.stderr, /npm install --save-dev @separecms\/server/)
-    const acf = cli('schema', 'import-acf', 'x.json')
+    const acf = cli('migration', 'import-acf', 'x.json')
     assert.equal(acf.status, 1)
-    assert.match(acf.stderr, /separe schema import-acf runs where the Separe server is installed/)
+    assert.match(acf.stderr, /separe migration import-acf runs where the Separe server is installed/)
 
     // The types: a TypeScript consumer imports every entry point from node_modules (what a website's tsc does).
     const m = m0

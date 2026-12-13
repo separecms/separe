@@ -4,7 +4,7 @@
 import { SepareError } from '../../lib/errors.ts'
 import { registerToolProvider, toolHelpers, ANN, type Tool } from '../registry.ts'
 import { dictionaryView, setDictionary, registerMissingKeys } from '../../server/routes/dictionary.ts'
-import { extractKeys, DEFAULT_FUNCTIONS } from '../../i18n/extract.ts' // WS-I 0.15
+import { DEFAULT_FUNCTIONS } from '../../i18n/extract.ts' // WS-I 0.15
 import { redirectReport } from '../../server/routes/redirects.ts'
 import { callApi } from '../dispatch.ts'
 import type { Ctx } from '../../content/service.ts'
@@ -55,7 +55,7 @@ registerToolProvider(({ app, project }): Tool[] => {
       run: (a, ctx) => setDictionary(app, app.project(project.id), a, ctx.access),
     },
     {
-      // WS-I 0.15: like `separe i18n extract`: register keys found in a website's source code.
+      // WS-I 0.15: like the dictionary part of `separe deploy` (i18n.extract in separe.config.ts): register keys found in a website's source code.
       name: 'register_dictionary_keys', toolset: 'i18n', title: 'Register missing UI dictionary keys', group: 'content.write', perm: 'dictionary:register',
       annotations: { title: 'Register missing UI dictionary keys', ...ANN.update },
       description: 'Add UI strings a website uses but the dictionary lacks. Creates new keys only, marked "new" for editors to translate; never changes an existing key. ' +
@@ -70,17 +70,11 @@ registerToolProvider(({ app, project }): Tool[] => {
         dryRun,
       }),
       run: (a, ctx) => {
-        const files = (Array.isArray(a.files) ? a.files : []) as { path: string; content: string }[]
-        if (files.length > 300 || files.reduce((n, f) => n + String(f?.content ?? '').length, 0) > 4_000_000) {
-          throw new SepareError(413, 'too_large', 'At most 300 files and 4 MB of source per call', { hint: 'Send the files in several calls, or extract the keys yourself and pass keys' })
-        }
-        const found = files.length ? extractKeys(files.map((f) => ({ path: String(f.path), content: String(f.content ?? '') })), Array.isArray(a.functions) && a.functions.length ? a.functions : DEFAULT_FUNCTIONS) : null
-        const keys = [...(Array.isArray(a.keys) ? a.keys : []), ...(found?.keys ?? []).map((k) => ({ key: k.key, ...(k.defaultValue !== undefined ? { defaultValue: k.defaultValue } : {}), ...(k.params.length ? { params: k.params } : {}) }))]
-        if (!keys.length) throw new SepareError(400, 'bad_request', 'No keys: pass keys, or files that call t(\'key\')', { hint: found?.dynamic.length ? `${found.dynamic.length} call(s) use a dynamic key, e.g. ${found.dynamic[0].code}` : 'keys: [{ "key": "nav.contact", "defaultValue": "Contact" }]' })
-        const seen = new Set<string>()
-        const unique = keys.filter((k: { key?: unknown }) => typeof k?.key !== 'string' || !seen.has(k.key) && !!seen.add(k.key))
-        const r = registerMissingKeys(app, app.project(project.id), ctx.access, { keys: unique, source: 'extract', lang: a.lang, dryRun: a.dryRun === true }, 1000)
-        return found ? { ...r, extracted: { keys: found.keys.length, dynamic: found.dynamic, invalid: found.invalid, conflicts: found.conflicts } } : r
+        const r = registerMissingKeys(app, app.project(project.id), ctx.access, { keys: a.keys, files: a.files, functions: a.functions, source: 'extract', lang: a.lang, dryRun: a.dryRun === true }, 1000)
+        // The tool's answer keeps the counts of a scan; the keys found are in created and existing.
+        if (!('extracted' in r) || !r.extracted) return r
+        const { found: _found, ...extracted } = r.extracted
+        return { ...r, extracted }
       },
     },
     // ---------------------------------------------------------------- copy between locales / translation sync

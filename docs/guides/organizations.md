@@ -98,10 +98,10 @@ Separe keeps organizations private from each other, and people private inside an
 
 ## Members and invitations
 
-Examples on this page run against the [demo project](../getting-started/demo.md) (`separe seed`).
+Examples on this page run against the [demo project](../getting-started/demo.md) (`separe demo`).
 
 - The demo project is in the **Demo organization** (id `org_default`).
-- The seed also creates **Acme Agency** (slug `acme`), with one project, *Acme website*, and its own administrator, `acme@example.com` with the password `demo`. Use it to try the organization switcher and transfers (below).
+- The demo also creates **Acme Agency** (slug `acme`), with one project, *Acme website*, and its own administrator, `acme@example.com` with the password `demo`. Use it to try the organization switcher and transfers (below).
 
 Sign in as the demo admin, `demo@example.com`, who is the superadmin:
 
@@ -662,7 +662,7 @@ curl -b cookies.txt -X PATCH "$SEPARE/v1/organizations/org_default/tokens/otk_�
 
 ## Connections
 
-People connect agents with their own account: an OAuth connection (`npx separe mcp configure`, claude.ai connectors) or a personal agent token (`tsu_…`). One such connection can span several organizations. Each organization keeps control of its part.
+People connect agents with their own account: an OAuth connection (`npx separe agents mcp`, claude.ai connectors) or a personal agent token (`tsu_…`). One such connection can span several organizations. Each organization keeps control of its part.
 
 ### What a connection reaches
 

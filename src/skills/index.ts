@@ -67,7 +67,7 @@ Step-by-step procedures for common Separe tasks. Read one before you start that 
 ${server.map(line).join('\n')}
 
 ### Client skills (coding agents in a website or plugin repository; no MCP needed)
-Install them into the repository with \`npx separe skills install\` or \`npx skills add ${SKILLS_REPO}\`.
+Install them into the repository with \`npx separe agents skills\` or \`npx skills add ${SKILLS_REPO}\`.
 ${client.map(line).join('\n')}
 `
 }

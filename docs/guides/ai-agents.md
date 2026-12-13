@@ -51,7 +51,7 @@ Rules for these calls:
 Connect once per Separe server with your account:
 
 ```bash
-npx separe mcp configure --url https://cms.example.com
+npx separe agents mcp --url https://cms.example.com
 ```
 
 On the consent screen choose **All my projects** (every organization, including projects and organizations you join later) or **Choose organizations and projects**. Read and drafts are preselected. Tick publishing or admin yourself.

@@ -636,7 +636,7 @@ export class SearchService {
   }
 
   /**
-   * Rebuild a dataset's index from its documents (a schema change, `separe-server search reindex`, the admin route,
+   * Rebuild a dataset's index from its documents (a schema change, `separe-server database rebuild-search`, the admin route,
    * MCP refresh_search_index), in place: the facts of every row first, then the rows of each document replaced in
    * chunks of about CHUNK_MS (searches meanwhile find every document, and say `indexing`), then the rows of documents
    * that are gone. Writes during the rebuild index themselves. One task per dataset at a time: a second call waits

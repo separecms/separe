@@ -1,5 +1,5 @@
 // WS-O (TES-201, TES-203): Account › Connections. TES-446: the place for your account-wide agent connections. One
-// connection per Separe server (OAuth from `npx separe mcp configure`, or a personal agent token) reaches every
+// connection per Separe server (OAuth from `npx separe agents mcp`, or a personal agent token) reaches every
 // organization and project you choose, as you; each organization's administrators can revoke it there.
 // /account/connections?agent-token=new opens the create dialog (&role=same preselects "Same as my role": the new-project
 // screen links here, an instance admin's token with it lets an agent call create_project).

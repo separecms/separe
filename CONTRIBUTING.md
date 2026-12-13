@@ -30,7 +30,7 @@ cd separe
 npm install
 npm --prefix plugins/og install   # the share card renderer (satori) of the built-in Share images plugin
 npm run build:admin     # once, so the server can serve the Studio
-npm run seed            # demo project; prints logins and tokens (npm run seed -- --media adds Pexels photos and videos; needs network)
+npm run demo            # demo project; prints logins and tokens (npm run demo -- --photos adds Pexels photos and videos; needs network)
 npm run dev             # server with --watch on http://localhost:4400
 ```
 
@@ -55,11 +55,11 @@ npm run dev:pg          # starts Postgres 17 in Docker, then runs the server on 
 The first run creates the container `separe-dev-pg` (Postgres 17 on `127.0.0.1:5432`, data in the volume `separe-dev-pg-data`) and writes `SEPARE_DATABASE_URL` to `~/.config/separe/dev.env`. `dev:pg` and `separe:pg` start their command with `SEPARE_ENV_FILE` pointing at that file:
 
 ```bash
-npm run separe:pg -- seed       # the demo project, in Postgres
+npm run separe:pg -- demo       # the demo project, in Postgres
 npm run separe:pg -- doctor
 ```
 
-**Do not put the database URL into `.env` in the checkout.** Every CLI started in the checkout reads `./.env`: the client CLI, and the CLIs that unit tests start from the repository root. A development database there leaks into them. That is why the file lives outside the checkout, and why plain `npm run dev`, `npm run seed` and `npm test` stay on SQLite.
+**Do not put the database URL into `.env` in the checkout.** Every CLI started in the checkout reads `./.env`: the client CLI, and the CLIs that unit tests start from the repository root. A development database there leaks into them. That is why the file lives outside the checkout, and why plain `npm run dev`, `npm run demo` and `npm test` stay on SQLite.
 
 Manage the container with `scripts/dev-postgres.mjs`:
 
@@ -83,7 +83,7 @@ What to know:
 
 ```text
 src/
-  cli.ts            the full CLI, separe-server in the package (serve, seed, users, tokens, typegen, documents, dataset, backup, …)
+  cli.ts            the full CLI, separe-server in the package (serve, demo, users, tokens, typegen, documents, dataset, backup, …)
   cli/              the server-only commands, and local-server.ts: what the CLI's local mode and the engine register
   main.ts           server start; config.ts reads the environment
   server/           context.ts (composition root), http.ts (Hono app), routes/<area>.ts
@@ -340,7 +340,7 @@ Write down each problem with a screenshot, how bad it is and a proposed fix, and
 
 ### The Next.js example
 
-`examples/next-site` is the website of the demo project: every website feature of Separe on the seed's content (see its README and `/demo` in the running app). Keep it in sync with the seed: a change to the demo content, schema, languages, sites, forms or redirects updates the example in the same change (its schema, `lib/forms.ts`, `lib/queries.ts` and the generated `lib/separe.types.ts`, `separe.routing.json` from `separe routes pull`).
+`examples/next-site` is the website of the demo project: every website feature of Separe on the seed's content (see its README and `/demo` in the running app). Keep it in sync with the seed: a change to the demo content, schema, languages, sites, forms or redirects updates the example in the same change (its schema, `lib/forms.ts`, `lib/queries.ts` and the generated `lib/separe.types.ts`, `separe.routing.json` from `separe pull routes`).
 
 Two checks cover it:
 
@@ -485,7 +485,7 @@ Rules for the SQL:
 - **A database that has applied only the baseline** must have the baseline's schema (`BASELINE_SCHEMA`, or the last squash record's). A database made by 0.82 or older records the same file name for another schema, and the start stops with `database_schema_unknown` before anything runs. The same holds for a database changed outside the migrations, so a test that needs extra rows uses tables of the schema, never a table of its own.
 - **A failing migration** is rolled back, and the start stops with `migration_failed` and a hint. The files before it stay applied. The server never runs half-migrated.
 - **A database with migrations this version does not know** stops the start with `database_schema_unknown`. Such a database was made by a newer release, by 0.68 or older, or by a build that is not a release.
-- `separe-server database migrations` and `separe-server doctor` show what is applied and what is pending.
+- `separe-server database status` and `separe-server doctor` show what is applied and what is pending.
 
 ### The side databases
 
@@ -521,7 +521,7 @@ Every new large optional area is built as a **core module** from the start, thro
 
 - **What counts:** a separate area many instances do not need, or one with its own costs or risks: personal data, public endpoints, external services, AI spend. Today: automations, firewall, email providers, translation workflow, analytics, presentation, backups, AI, forms and the Inbox, user profiles, the publishing calendar. Next in line: search (TES-432), real-time collaboration (TES-434), website users and members, payments and commerce, multi-agent workflows.
 - **What does not:** core content work (releases, scheduling, webhooks, activity, tasks, MCP), features a project opts into in its schema (Notion-style types, page trees, taxonomies) and plugins, which already have their own switch.
-- **The switch:** on for the instance (Server admin › Modules & plugins, `separe-server modules on <module>`), off per organization, off per project (unless it is instance-only, like backups).
+- **The switch:** on for the instance (Server admin › Modules & plugins, `separe-server instance on <module>`), off per organization, off per project (unless it is instance-only, like backups).
 - **While off:** no Studio screens, navigation or settings, no MCP tools, routes answer `404 module_disabled` with a hint, and no background jobs run.
 - **Done means:** tests for each level and the gated routes and tools, an e2e that turns it off and on, a section in `docs/self-hosting/modules.md` saying what it adds and what stays when it is off, and an upgrade rule for instances that already store a module list.
 
@@ -702,8 +702,8 @@ skills/<name>/
 - **The HTTP API and MCP tools references** are an index page (`docs/reference/http-api.md`, `docs/reference/mcp-tools.md`: conventions, authentication, errors, paging, toolsets) and one page per area in the folder of the same name. A new route or tool goes on its area's page. A new area gets its own page, listed on the index page and in `docs/README.md`. Inbound links name the area page and its anchor (`../reference/http-api/assets.md#media-library`).
 - **Long pages are split into a folder of the same name** (`docs/guides/studio.md` and `docs/guides/studio/`, like the HTTP API reference). The page at the old path stays as the overview, with a list of the pages, so links to it keep working. Inbound links name the page that holds the section (`../guides/studio/editor.md#writing-mode`). Add the old page to `SPLIT` in `scripts/check-docs-links.mjs`: the changelog and the release notes keep their links to its old anchors. Aim for pages under about 6,000 words.
 - **A page that moves to another folder** leaves an entry in `docs/redirects.json` (`{ "<old path>": "<new path>" }`, relative to `docs/`). Help, `read_docs`, the `separe://docs/` resources and `/v1/docs/page` serve the new page for the old path, and the history links to the old path are checked against the new page. Every other link names the new path.
-- Screenshots of the CLI (`docs/images/cli-*.webp`) are real output: `node scripts/cli-screenshots.mjs [name …]` starts a throwaway seeded server, runs each command under a pseudo-terminal with colour forced, renders the ANSI output in a terminal frame with headless Chromium (needs `npm ci` in `e2e`) and writes WebP files. Run it again when CLI output, the banner or the brand palette changes; add a shot to its `SHOTS` list. The Studio screenshots (`docs/images/studio-*.png`) come from `node scripts/studio-screenshots.mjs [name …]`: headless Chromium signs in to the local demo (`npm run seed`, the server on :4400 with `plugins/separe.config.mjs` and the Next.js example on :3000) at 1440 × 900, scale 2. For the run it turns on Presentation and Automations and adds the Lead routing automation, then puts both back; the ✨ AI assist shot comes from a throwaway seeded server with a placeholder LLM connection. Run it again when the Studio's look or the seed changes; add a shot to its `SHOTS` list.
-- Examples in docs should be runnable against the seed project (`npm run seed`), or create on the same page what they use (like the [Quickstart](docs/getting-started/quick-start.md)). Show real output trimmed with `…`, never a stale version number.
+- Screenshots of the CLI (`docs/images/cli-*.webp`) are real output: `node scripts/cli-screenshots.mjs [name …]` starts a throwaway seeded server, runs each command under a pseudo-terminal with colour forced, renders the ANSI output in a terminal frame with headless Chromium (needs `npm ci` in `e2e`) and writes WebP files. Run it again when CLI output, the banner or the brand palette changes; add a shot to its `SHOTS` list. The Studio screenshots (`docs/images/studio-*.png`) come from `node scripts/studio-screenshots.mjs [name …]`: headless Chromium signs in to the local demo (`npm run demo`, the server on :4400 with `plugins/separe.config.mjs` and the Next.js example on :3000) at 1440 × 900, scale 2. For the run it turns on Presentation and Automations and adds the Lead routing automation, then puts both back; the ✨ AI assist shot comes from a throwaway seeded server with a placeholder LLM connection. Run it again when the Studio's look or the seed changes; add a shot to its `SHOTS` list.
+- Examples in docs should be runnable against the demo project (`npm run demo`), or create on the same page what they use (like the [Quickstart](docs/getting-started/quick-start.md)). Show real output trimmed with `…`, never a stale version number.
 - A change to the demo seed (`src/cli/seed.ts`: types, datasets, sites, languages, organizations, logins, Structure, modules) updates [The demo project](docs/getting-started/demo.md) in the same change. `test/demo-docs.test.ts` fails when the page and its parts in `docs/getting-started/demo/` miss a seeded document type, dataset, organization, project, site, language or login.
 - Never put a guessable secret in an example (setup tokens, `SEPARE_TOKEN`, `SEPARE_SECRET_KEY`): generate it (`openssl rand -hex 16`) or read it from the server log, and mark values that are for local use only.
 - **Write for scanning.** Readers skim for the command or the setting they need. Every page follows these rules:

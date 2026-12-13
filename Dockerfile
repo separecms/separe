@@ -121,7 +121,7 @@ ENV NODE_ENV=production \
     XDG_CACHE_HOME=/tmp/.cache \
     PATH=/app/node_modules/.bin:$PATH
 WORKDIR /app
-# A font and a fontconfig setup for sharp's SVG rasterizer (seed demo images and section previews contain text); the font
+# A font and a fontconfig setup for sharp's SVG rasterizer (the demo's images and section previews contain text); the font
 # cache is built here, so a read-only root filesystem works. npm, npx, corepack and yarn are removed: the server never runs
 # them, and they are the largest source of scanner findings in the base image.
 RUN apt-get update \
@@ -151,7 +151,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 # Node is PID 1 and handles SIGTERM itself (src/cli.ts: stops the workers, closes the database, exits 0). Compose adds
 # `init: true` so child processes are reaped as well.
 STOPSIGNAL SIGTERM
-# Any CLI command works: docker run --rm -v separe-data:/data <image> seed | backup create …; inside a running
+# Any CLI command works: docker run --rm -v separe-data:/data <image> demo | backup create …; inside a running
 # container `separe-server <command>` (and `separe`, which hands over to it) are on the PATH.
 ENTRYPOINT ["node", "--disable-warning=ExperimentalWarning", "/app/node_modules/@separecms/server/src/cli.js"]
 CMD ["serve"]

@@ -822,7 +822,7 @@ export function documentPaths(cfg: RoutingConfig, type: TypeLike, doc: RouteDoc,
   return out
 }
 
-/** Public routing snapshot (no secrets): what the Next proxy embeds (`separe routes pull`). */
+/** Public routing snapshot (no secrets): what the Next proxy embeds (`separe pull routes`). */
 export interface PublicRoutingConfig {
   site: string
   strategy: Strategy

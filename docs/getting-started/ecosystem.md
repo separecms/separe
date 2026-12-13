@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Ecosystem
@@ -61,15 +61,15 @@ The client is MIT so that a website or a plugin can have any license; the server
 ### Two commands: `separe` and `separe-server`
 
 - **`separe`** (the `separe` package) runs website and plugin commands against a running server over HTTP:
-  - `schema diff|deploy|pull|owner`, `plugins list`, `typegen`;
-  - `skills list|install`;
+  - `deploy` (the schema, settings, automations, dictionary and plugins of the repository) and `pull settings|automations|routes|firewall`;
+  - `schema diff|deploy|pull`, `typegen`;
   - `documents query|get|create|patch|publish|unpublish|delete`;
-  - `media upload|warm`;
-  - `project settings pull|diff|push`, `cors list|add|remove`;
-  - `routes pull`, `firewall pull`;
+  - `media upload`, `cors list|add|remove`;
+  - `dataset`, `backup` and `migration rename-field`;
+  - `demo website` (the demo's Next.js website);
   - `api` (any route of the HTTP API);
-  - `doctor`;
-  - `login`, `logout`, `whoami` and `mcp configure`: a browser sign-in and the MCP setup of the local coding agents.
+  - `doctor --url`;
+  - `login`, `logout`, `whoami` and `agents`: a browser sign-in, and the MCP setup and skills of the local coding agents.
 
   It finds the server in the [target order](../reference/cli.md#target-order):
 
@@ -79,7 +79,7 @@ The client is MIT so that a website or a plugin can have any license; the server
   4. the stored login.
 
   A server command such as `separe init` or `separe backup create` stops with the error code `server_only` and says where it runs.
-- **`separe-server`** (the `@separecms/server` package) is the full CLI: every command above plus `init`, `serve`, `seed`, users, tokens, datasets, backups, migrations and the rest.
+- **`separe-server`** (the `@separecms/server` package) is the full CLI: every command above plus `init`, `serve`, `demo`, `instance`, users, tokens, the database, the firewall and the rest.
 - **In a server project**, where `@separecms/server` is installed, `separe` hands every command to `separe-server`. So `npx separe init` and `npx separe serve` work there too. `SEPARE_CLIENT_ONLY=1` turns that hand-over off.
 
 The commands and their flags: [CLI reference](../reference/cli.md).
@@ -132,7 +132,7 @@ The `separe` CLI ships in the same package. In a site:
 ```bash
 npx separe schema deploy
 npx separe typegen
-npx separe skills install
+npx separe agents skills
 ```
 
 The server commands (`init`, `serve` and operations) come with `@separecms/server` ([Two commands](#two-commands-separe-and-separe-server)).
@@ -168,13 +168,13 @@ What each one holds, and where to find it:
 - **Agent quickstart**: connect, install the skills, model, deploy, sample content, hand off.
   - Where: [Quickstart: AI coding agents](ai-coding-agents.md), and `<server>/llms/ai-coding-agents.md`.
 - **MCP server**: the [core tools](../reference/mcp-tools/core-tools.md#core-tools) (with `whoami`, `search_docs` and `read_docs`), toolsets, `call_api` for every route, resources (schema, docs, skills) and the project's agent instructions.
-  - Where: `<server>/mcp` ([Connect an agent](connect-an-agent.md)). `npx separe mcp configure` adds it to the local coding agents.
+  - Where: `<server>/mcp` ([Connect an agent](connect-an-agent.md)). `npx separe agents` adds it to the local coding agents.
 - **Server skills**: procedures for agents connected over MCP.
   - Where: MCP resources `separe://skill/<name>` and `separe://skill/<name>/references/<topic>.md`, and `GET /v1/skills`.
 - **Client skills**: procedures for coding agents in a website or plugin repository, without MCP.
-  - Where: `npx separe skills install`, `npx skills add separecms/separe-skills`, or [the plugin](#the-separe-plugin).
+  - Where: `npx separe agents skills`, `npx skills add separecms/separe-skills`, or [the plugin](#the-separe-plugin).
 - **Plugin skills**: procedures for a plugin's tools. They are server skills, served only where the plugin is on.
-  - Where: the same as server skills. In a repository, `npx separe skills install --plugins --url <server>`.
+  - Where: the same as server skills. In a repository, `npx separe agents skills --url <server>` installs them with the client skills.
 - **`/llms.txt`**: per project, it adds the schema digest, a GROQ-lite cheat sheet and the write rules.
   - Where: `<server>/llms.txt` and `<server>/p/<projectId>/v1/llms.txt`.
 - **Documentation**: the same text as Help in the Studio.
@@ -202,7 +202,7 @@ It brings the client skills, four slash commands and the Separe MCP server:
 
 | Command | What it does |
 |---|---|
-| `/separe` | Orientation: what Separe is, how to connect (`separe login`, `separe mcp configure`), which skill to load. |
+| `/separe` | Orientation: what Separe is, how to connect (`separe login`, `separe agents`), which skill to load. |
 | `/separe-deploy-schema` | `schema diff`, explain breaking changes and their impact, then `schema deploy` with the user's consent. |
 | `/separe-typegen` | Types for the schema and every `defineQuery()` result, wired into the build. |
 | `/separe-review` | Review a website or plugin repository against the best practices. |
@@ -210,7 +210,7 @@ It brings the client skills, four slash commands and the Separe MCP server:
 The MCP server is your own instance, so the plugin reads its address from `SEPARE_MCP_URL` (default `http://localhost:4400/mcp`). Set it before starting the agent, or add the server to every coding agent on the machine:
 
 ```bash
-npx separe mcp configure --url <server>
+npx separe agents mcp --url <server>
 ```
 
 - Cursor reads `.cursor-plugin/plugin.json`, and asks for `SEPARE_MCP_URL` as a plugin variable.
@@ -223,15 +223,14 @@ npx separe mcp configure --url <server>
 - **Setting up a website on Separe end to end**: the [agent quickstart](ai-coding-agents.md), then the client skills.
 
   ```bash
-  npx separe login
-  npx separe mcp configure
-  npx separe skills install
+  npx separe login --url <server>
+  npx separe agents
   ```
 
 - **Building a website or app on Separe** (Next.js, Astro, SvelteKit, Nuxt, any stack): client skill `separe-best-practices`, with its framework, image, Portable Text, visual editing and live references. Install it in the site's repository, or use the plugin:
 
   ```bash
-  npx separe skills install
+  npx separe agents skills
   ```
 
 - **Changing the content model in a site's repository**: client skills `separe-content-modeling` and `separe-best-practices` (the `schema` reference; CLI `schema diff` and `schema deploy`). Installed the same way.
@@ -243,11 +242,7 @@ npx separe mcp configure --url <server>
 - **Administering projects, tokens, webhooks, plugins, or a schema without a repository**: server skill `separe-admin`. Connect over MCP with an admin role and an agent policy.
 - **Building automations**: server skill `separe-automations`. Connect over MCP.
 
-A coding agent can use both kinds: client skills in the repository, plus an MCP connection for content and settings. The `separe` package carries only the client skills. To install the server skills too, run this where `@separecms/server` is installed:
-
-```bash
-npx separe-server skills install --audience all
-```
+A coding agent can use both kinds: client skills in the repository, plus an MCP connection for content and settings. The `separe` package carries only the client skills. The server skills come over the MCP connection.
 
 ## Versioning
 
@@ -255,7 +250,7 @@ npx separe-server skills install --audience all
 - **Client skills are tagged the same.** `separecms/separe-skills` gets tag `vX.Y.Z` for Separe `vX.Y.Z`.
   - Each client skill states the lowest `separe` version it targets in `metadata.separe-version`.
   - Published and installed copies are stamped with the range they were tested with, for example `>=0.122.0 <0.123.0`.
-  - `npx separe skills install --from github` fetches the tag of the installed package and warns on a mismatch.
+  - `npx separe agents skills` installs the skills of the installed `separe` package, so they match its version.
 - **Server skills match the server.** They ship inside the server, so a connected agent always reads the skills of the version it talks to.
 - **Plugins declare a range.** A plugin's `manifest.json` has `compatibility: { separe, pluginApi, node }`. The server refuses to load a plugin outside it (`plugin_incompatible`). Third-party plugins also set `peerDependencies: { "separe": ">=…" }` ([Plugin catalog format](../reference/plugin-catalog.md#the-manifest)).
 

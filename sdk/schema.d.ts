@@ -406,7 +406,7 @@ export interface SepareConfig {
   projectId?: string
   /** Default dataset for CLI commands. */
   dataset?: string
-  /** Remote server used by `separe schema …` and `separe plugins list`. */
+  /** Remote server used by `separe deploy`, `separe pull` and `separe schema …`. */
   api?: {
     url: string
     /** Name of the env var holding a token with `schema:write` (default `SEPARE_TOKEN`). */
@@ -423,6 +423,22 @@ export interface SepareConfig {
    * is. `null`: the default dashboard, managed in code.
    */
   dashboard?: import('./dashboard.js').Dashboard | { sections: import('./dashboard.js').DashboardSection[] } | null
+  /** TES-818: the project settings file `separe deploy` sends and `separe pull settings` writes (default `separe.settings.json`). */
+  settings?: string
+  /**
+   * TES-818: the automations `separe deploy` sends: a folder of `<id>.json` files (default `automations`), or the
+   * definitions themselves. A definition with `enabled: true` is enabled after the deploy.
+   */
+  automations?: string | Record<string, unknown>[]
+  /** TES-818: the dictionary part of `separe deploy`. */
+  i18n?: {
+    /**
+     * Register the translation keys found in the code: `true` reads `src` (or the repository) with the default
+     * functions; an object names the folders (`paths`), the translation functions, the file extensions, the language
+     * of the default texts and whether to list keys the code no longer uses (`unused`).
+     */
+    extract?: true | { paths?: string[]; functions?: string[]; ext?: string[]; lang?: string; unused?: boolean }
+  }
 }
 
 /**

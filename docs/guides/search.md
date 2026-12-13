@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Search
@@ -350,7 +350,7 @@ The rebuild replaces rows in place, in the background. A dataset of up to 200 do
 Rebuild an index by hand:
 
 ```bash
-npx separe-server search reindex --project <id> --dataset production
+npx separe-server database rebuild-search --project <id> --dataset production
 ```
 
 Without flags it rebuilds every dataset of every project. A server that runs meanwhile notices the rebuild and compares its documents with the index once.
@@ -361,13 +361,13 @@ Admins can also start a rebuild over HTTP or with the MCP tool `refresh_search_i
 POST /v1/projects/<id>/search/reindex
 ```
 
-Show the state of each index:
+Show the state of each index, with the schema migrations and the maintenance of the database:
 
 ```bash
-npx separe-server search status --project <id>
+npx separe-server database status
 ```
 
-`separe-server storage move` and server backups of Postgres do not copy the index. The target rebuilds it from the documents.
+`separe-server instance move` and server backups of Postgres do not copy the index. The target rebuilds it from the documents.
 
 ## Postgres
 

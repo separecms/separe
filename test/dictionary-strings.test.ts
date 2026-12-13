@@ -1,6 +1,6 @@
 // WS-I 0.15: auto-registered dictionary strings. POST …/i18n/dictionary/missing (create-only, idempotent, capped,
 // rate limited, audited), the dictionary:register permission, the Studio's "new" status, the SDK reporter, the
-// code extractor (separe i18n extract) and the MCP tool register_dictionary_keys.
+// code extractor (the dictionary part of separe deploy) and the MCP tool register_dictionary_keys.
 import '../src/cli/local-server.ts' // AA: commands without --url run the server in-process (sdk/cli/local-backend.ts)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -13,7 +13,7 @@ import { createHttpApp } from '../src/server/http.ts'
 import { resetRegisterLimiter, REGISTER_RATE } from '../src/server/routes/dictionary.ts'
 import { REGISTER_LIMITS } from '../src/i18n/dictionary.ts'
 import { extractCalls, extractKeys } from '../src/i18n/extract.ts'
-import { i18nCli, sourceFiles } from '../src/cli/i18n.ts'
+import { deployCli, sourceFiles } from '../sdk/cli/deploy.ts'
 import { createTranslator, createMissingKeyReporter } from '../sdk/i18n.js'
 import { createClient } from '../sdk/index.js'
 import { createMissingKeysHandler } from '../sdk/next/index.js'
@@ -353,34 +353,38 @@ test('extract: JS, TSX, Vue, Astro and Svelte fixtures; comments, dynamic and in
   assert.deepEqual(extractCalls(`function t(k) {}; const x = t('real.key')`, 'x.js').calls.map((c) => c.key), ['real.key'])
 })
 
-test('cli: separe i18n extract --dry-run lists new, existing and unused keys and registers nothing; without it registers', async () => {
+test('cli: separe deploy --only dictionary --dry-run lists new, existing and unused keys and registers nothing; without it registers', async () => {
   resetRegisterLimiter()
   const before = (await view()).entries.length
-  let out = ''
-  const code = await i18nCli(['extract', 'src', '--dry-run', '--url', 'http://cms.test', '--project', pid, '--token', token(['content:read', 'dictionary:register'])], (s) => { out += s }, { cwd: FIX, fetch: inproc })
-  assert.equal(code, 0, out)
-  assert.match(out, /Scanned 5 file\(s\)/)
-  assert.match(out, /\+ vue\.text {2}"Hello" {2}\(src\/components\/Card\.vue:3\)/)
-  assert.match(out, /New \(dry run, not registered\)/)
-  assert.match(out, /- nav\.home/) // unused: in the dictionary, not in the code
-  assert.match(out, /dynamic key/)
-  assert.match(out, /different fallbacks/)
+  // test/fixtures/i18n-extract/separe.config.json: i18n.extract with paths ["src"]
+  const deploy = async (args: string[], perms: string[]) => {
+    let out = ''
+    const code = await deployCli(['--only', 'dictionary', ...args, '--url', 'http://cms.test', '--project', pid, '--token', token(perms)], { cwd: FIX, fetch: inproc, out: (s) => { out += s } })
+    return { code, out }
+  }
+  const dry = await deploy(['--dry-run'], ['content:read', 'dictionary:register'])
+  assert.equal(dry.code, 0, dry.out)
+  assert.match(dry.out, /5 files with calls/)
+  assert.match(dry.out, /\+ vue\.text {2}"Hello" {2}\(src\/components\/Card\.vue:3\)/)
+  assert.match(dry.out, /Dry run: nothing was saved/)
+  assert.match(dry.out, /- nav\.home/) // unused: in the dictionary, not in the code
+  assert.match(dry.out, /dynamic key/)
+  assert.match(dry.out, /different fallbacks/)
   assert.equal((await view()).entries.length, before)
   // JSON output and a register-only token (no listing of unused keys).
-  let json = ''
-  assert.equal(await i18nCli(['extract', 'src', '--dry-run', '--json', '--url', 'http://cms.test', '--project', pid, '--token', token(['dictionary:register'])], (s) => { json += s }, { cwd: FIX, fetch: inproc }), 0, json)
-  const j = JSON.parse(json)
+  const json = await deploy(['--dry-run', '--json'], ['dictionary:register'])
+  assert.equal(json.code, 0, json.out)
+  const j = JSON.parse(json.out).parts.dictionary
   assert.equal(j.unused, null)
   assert.ok(j.new.includes('vue.text') && j.existing.includes('nav.contact'))
   // For real.
-  out = ''
-  assert.equal(await i18nCli(['extract', 'src', '--url', 'http://cms.test', '--project', pid, '--token', token(['dictionary:register'])], (s) => { out += s }, { cwd: FIX, fetch: inproc }), 0, out)
-  assert.match(out, /Registered \d+ new key\(s\)/)
+  const real = await deploy([], ['dictionary:register'])
+  assert.equal(real.code, 0, real.out)
+  assert.match(real.out, /✓ Dictionary: \d+ new keys? registered/)
   const e = (await view('?prefix=vue.text')).entries[0]
   assert.deepEqual([e.messages.en, e.status, e.source], ['Hello', 'new', 'extract'])
-  // Bad usage.
-  assert.equal(await i18nCli(['nope'], () => {}), 1)
-  assert.equal(await i18nCli(['--help'], () => {}), 0)
+  // Again: nothing new.
+  assert.match((await deploy([], ['dictionary:register'])).out, /Everything is up to date/)
 })
 
 test('cli fixtures: every file the extractor test lists exists', () => {

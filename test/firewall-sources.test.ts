@@ -402,7 +402,7 @@ test('MCP (TES-677): get_firewall reads the sources and history; update_firewall
 })
 
 // ---------------------------------------------------------------- the CLI
-test('separe firewall lists sources [set] and update --from-sources --dry-run', async () => {
+test('separe firewall and firewall update-lists --sources [--dry-run]', async () => {
   const prev = process.env.SEPARE_DATA_DIR
   process.env.SEPARE_DATA_DIR = h.dir
   const log = console.log, err = console.error
@@ -410,18 +410,19 @@ test('separe firewall lists sources [set] and update --from-sources --dry-run', 
   console.log = (...a: unknown[]) => { out.push(a.join(' ')) }
   console.error = (...a: unknown[]) => { out.push(a.join(' ')) }
   try {
-    assert.equal(await firewallCli(['lists', 'sources', 'set', 'nope']), 1)
-    assert.equal(await firewallCli(['lists', 'sources', 'set', 'none']), 0)
+    assert.equal(await firewallCli(['update-lists', '--sources', 'nope']), 1)
+    assert.equal(await firewallCli(['update-lists', '--sources', 'ai-robots-txt', '--dry-run']), 0)
+    assert.match(out.join('\n'), /Dry run: the sources would be ai-robots-txt/)
+    assert.equal(await firewallCli(['update-lists', '--sources', 'none']), 0)
     assert.match(out.join('\n'), /Sources: none/)
-    assert.equal(await firewallCli(['lists', 'sources']), 0)
-    assert.match(out.join('\n'), /\[ \] ai-robots-txt\s+MIT/)
-    // Nothing selected and no lists URL: no download, up to date.
-    assert.equal(await firewallCli(['lists', 'update', '--from-sources', '--dry-run']), 0)
-    assert.match(out.join('\n'), /The lists are up to date/)
-    assert.equal(await firewallCli(['lists', 'update', '--from-sources', '--reset']), 1)
-    assert.equal(await firewallCli(['lists', 'sources', 'set', 'ai-robots-txt']), 0)
+    assert.equal(await firewallCli([]), 0)
+    assert.match(out.join('\n'), /off\s+ai-robots-txt\s+MIT/)
+    // Nothing selected and no lists URL: no download, nothing to update.
+    assert.equal(await firewallCli(['update-lists', '--dry-run']), 0)
+    assert.match(out.join('\n'), /nothing to update/)
+    assert.equal(await firewallCli(['update-lists', '--sources', 'ai-robots-txt', '--reset']), 1)
   } finally { console.log = log; console.error = err; if (prev === undefined) delete process.env.SEPARE_DATA_DIR; else process.env.SEPARE_DATA_DIR = prev }
-  assert.deepEqual(fw.listSources().selected, ['ai-robots-txt'])
+  assert.deepEqual(fw.listSources().selected, [])
   assert.ok(fw.listsHistory(5).some((e) => e.action === 'firewall.lists.sources' && e.actor.label === 'cli'))
 })
 

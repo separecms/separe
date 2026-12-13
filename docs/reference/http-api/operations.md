@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-13
 ---
 
 # HTTP API: operations
@@ -90,7 +90,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 - **PATCH `/v1/instance/modules`**: modules left out keep their state. The defaults are `ai`, `forms`, `discussions` and `type_locks` on, the others off.
   - `400 bad_request` for unknown names, a value other than `true`, `false` or `null`, and for `magic_link`: switch it with [`PATCH /v1/instance/sign-in-methods`](accounts.md#sign-in-methods). Nothing is changed.
   - Turning `type_locks` off unlocks every locked type; the answer then has `warnings` that name the projects.
-  - On the host: `separe-server modules on|off` ([CLI](../cli/server.md#modules)). MCP: `update_settings { scope: "instance", section: "modules" }`.
+  - On the host: `separe-server instance on|off` ([CLI](../cli/server.md#instance)). MCP: `update_settings { scope: "instance", section: "modules" }`.
 - **GET `/v1/instance/doctor`**: no secrets. MCP: `get_instance_status { part: "health" }` (with `offline=1`).
 
   ```text

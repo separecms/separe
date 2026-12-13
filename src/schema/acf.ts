@@ -1,5 +1,5 @@
 // WS-L: convert Advanced Custom Fields (WordPress) field groups to Sanity-style types (0.17: CLI only,
-// `separe schema import-acf <export.json> --out schema.ts`, which you then deploy). Pure: no I/O.
+// `separe migration import-acf <export.json> --out schema.ts`, which you then deploy). Pure: no I/O.
 // Location rules become types (post_type → document type, options_page → singleton, taxonomy → a document type with
 // the taxonomy option, block → object type); every field type maps to a Sanity type (docs/guides/migrating/wordpress.md has the table) and
 // anything that has no equivalent is listed in the report instead of being dropped silently.

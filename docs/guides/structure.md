@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Structure: design the Studio navigation
@@ -84,7 +84,7 @@ By default the Structure lists your singletons and document types. A custom Stru
 
 **Settings › Structure** in the Studio shows a preview of the deployed Structure and its JSON ([Inspect the structure](#inspect-the-structure)).
 
-The demo project (`npm run seed`) ships with a Structure like this one.
+The demo project (`npm run demo`) ships with a Structure like this one.
 
 Form submissions are read in the **Submissions** screen in the sidebar, not in the Structure. A custom Structure can still add a folder of them ([recipe](#a-submissions-folder-3-levels)).
 

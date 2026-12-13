@@ -1,9 +1,9 @@
 // TES-550: the demo's real photos and videos from Pexels. The files never go into the repository (the Pexels License
 // does not allow redistributing them as a collection); the manifest does (./seed/demo-media.json): per file the
 // Pexels id, the photographer, the page and file URLs, the SHA-256 and size, the format and frame, what it
-// demonstrates and its alt text. `separe-server seed --fetch-media` downloads the files into a cache outside the
+// demonstrates and its alt text. `separe-server demo --photos` downloads the files into a cache outside the
 // repository, checks them against the manifest and derives the extra formats with sharp (a PNG cut-out, WebP, AVIF,
-// an animated GIF). `separe-server seed` uses the cache when it is there (./seed/photos.ts) and otherwise keeps the
+// an animated GIF). `separe-server demo` uses the cache when it is there (./seed/photos.ts) and otherwise keeps the
 // pictures it draws. Tests, the gates and the seed itself never touch the network.
 import { createHash } from 'node:crypto'
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -372,7 +372,7 @@ export async function readDemoMediaCache(dir: string, manifest: DemoMediaManifes
 }
 
 /**
- * TES-550, TES-654: `separe seed --fetch-media`: fill the cache before the seed. It downloads the files of the manifest
+ * TES-550, TES-654: `separe demo --photos`: fill the cache before the seed. It downloads the files of the manifest
  * (src/cli/seed/demo-media.json), checks their size and SHA-256 and derives a PNG cut-out, WebP, AVIF and an animated
  * GIF; safe to run again (it keeps what matches and continues a broken download). Prints a summary; false when files
  * failed or the manifest is over its limits (the seed then uses the files that are there).
@@ -390,6 +390,6 @@ export async function fetchDemoMediaForSeed(dir: string, deps: { fetch?: typeof 
   print(`  Files:    ${count('cached')} cached, ${count('downloaded') + count('resumed')} downloaded${count('resumed') ? ` (${count('resumed')} resumed)` : ''}, ${count('failed')} failed`)
   print(`  Derived:  ${report.derived.filter((d) => d.status === 'made' || d.status === 'cached').length} of ${report.derived.length}`)
   print(`  Size:     ${MB(report.totalBytes)} of ${MB(DEMO_MEDIA_LIMITS.totalBytes)}${report.downloadedBytes ? `, ${MB(report.downloadedBytes)} downloaded in ${(report.ms / 1000).toFixed(1)} s` : ''}`)
-  if (!report.ok) print('  Some files failed; seed again with --fetch-media to retry them. This seed uses the files that are there.')
+  if (!report.ok) print('  Some files failed; run separe demo --photos again to retry them. This demo uses the files that are there.')
   return report.ok
 }

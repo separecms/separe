@@ -66,8 +66,8 @@ test('project create (remote): an organization token creates; a project token is
   assert.match(refused.err, /Project tokens cannot create projects/)
 })
 
-test('project create and list are server-only subcommands of project (settings stays in the client)', () => {
+test('project create and list are server commands (a project\'s settings: separe pull settings and separe deploy)', () => {
   const c = CLI_COMMANDS.find((x) => x.name === 'project')!
-  assert.deepEqual(c.subcommands, ['create', 'list', 'settings'])
-  assert.deepEqual(c.client?.subcommands, ['settings'])
+  assert.deepEqual(c.subcommands, ['create', 'list'])
+  assert.equal(c.client, undefined)
 })

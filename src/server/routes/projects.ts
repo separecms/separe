@@ -69,7 +69,7 @@ import { clientDetailsOf } from '../../client-details/record.ts' // TES-700
  */
 const OWN_ROUTE: Record<string, string> = {
   // 0.17: the schema owner changes only through its own route (a dry run, a takeover note, admins only).
-  schemaOwner: 'PUT /v1/projects/<project>/schema/owner { "owner": "live" | "code", "dryRun": true } (CLI `separe schema owner`, MCP set_schema_owner)',
+  schemaOwner: 'PUT /v1/projects/<project>/schema/owner { "owner": "live" | "code", "dryRun": true } (CLI `separe api PUT schema/owner`, MCP set_schema_owner)',
   ai: 'Change AI settings with PATCH /v1/projects/<project>/ai (MCP update_settings section "ai"); enabled, models and the budget need an instance admin',
   forms: 'Change form settings with PATCH /v1/projects/<project>/forms/<type> (MCP update_form)',
   firewall: 'PATCH /v1/projects/<project>/firewall { "mode"?, "presets"?, "rules"?, "autoBan"?, "dryRun": true } (MCP update_firewall; get_firewall reads it)',
