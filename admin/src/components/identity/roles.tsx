@@ -3,7 +3,7 @@
 // AlertDialog: who gets what, and what blocks it), the multi-address field of bulk invitations with its preview, and
 // the dialog that edits a custom role in a project or an organization.
 import type { ReactNode } from 'react'
-import { AlertTriangle, ArrowRight, Building2, CheckCircle2, CircleSlash, FolderKanban, Loader2, MailCheck, MailPlus, MailWarning, Minus, UserCheck, UserMinus, UserPlus } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Building2, Check, CheckCircle2, CircleSlash, FolderKanban, Loader2, MailCheck, MailPlus, MailWarning, Minus, UserCheck, UserMinus, UserPlus } from 'lucide-react'
 import { PERMISSION_INFO, MAX_BULK_INVITES, parseEmailList, type CustomRole, type InviteLine, type MemberChange, type MemberPlan, type RoleSource } from '@/lib/identity'
 import { describeError } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
@@ -19,6 +19,8 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { ErrorState } from '@/components/app/StateScreen' // TES-808
+import type { Column } from '@/components/app/data-table'
+import { ScopeChips } from './badges'
 
 export const roleTitle = (r: string) => r.charAt(0).toUpperCase() + r.slice(1)
 
@@ -32,6 +34,45 @@ export function RoleSourceBadge({ source, className }: { source: RoleSource | 'b
       {org ? <Building2 className="size-3" aria-hidden /> : <FolderKanban className="size-3" aria-hidden />}{org ? 'Organization' : 'Project'}
     </Badge>
   )
+}
+
+/** TES-824: one cell of the permission matrix: a check (amber with "scoped" when the role is limited to some types) or a dash. */
+export function PermissionMark({ on, scoped }: { on: boolean; scoped?: boolean }) {
+  if (!on) return <Minus className="mx-auto size-4 text-muted-foreground/40" aria-label="No" />
+  return <span className="inline-flex items-center gap-1" aria-label={scoped ? 'Yes, limited to some types' : 'Yes'}><Check className={cn('size-4', scoped ? 'text-amber-600' : 'text-emerald-600')} />{scoped && <span className="text-[10px] text-amber-700 dark:text-amber-400">scoped</span>}</span>
+}
+
+/**
+ * TES-824: the one role row of the roles tables (a project's Roles, the organization's Roles): the name with its source
+ * and use, the description, then the dataset and type scopes. `datasets` is left out where roles have none.
+ */
+export function RoleCell({ name, source, builtin, used, description, datasets, types }: {
+  name: string; source?: RoleSource | null; builtin?: boolean; used?: string; description?: string
+  datasets?: string[] | null; types?: { read: string[] | null; write: string[] | null }
+}) {
+  if (builtin) return <div className="flex items-center gap-2 font-medium capitalize">{name}<Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal normal-case">built-in</Badge></div>
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-1.5 font-medium [overflow-wrap:anywhere]">{name}<RoleSourceBadge source={source} />{used && <span className="text-xs font-normal text-muted-foreground">{used}</span>}</div>
+      {description && <div className="max-w-xs text-xs text-muted-foreground [overflow-wrap:anywhere]">{description}</div>}
+      {types && (
+        <div className="mt-1 flex flex-col gap-0.5">
+          {datasets !== undefined && <ScopeChips label="Datasets" values={datasets} />}
+          <ScopeChips label="Reads" values={types.read} empty="All types" none="No types" />
+          <ScopeChips label="Writes" values={types.write} empty="All types" none="No types" />
+        </div>
+      )}
+    </>
+  )
+}
+
+/** TES-824: the permission columns of a roles table, one per permission; `mark` draws a cell (PermissionMark by default). */
+export function permissionColumns<R extends { permissions: string[] }>(opts: { only?: string[]; mark?: (r: R, perm: string) => ReactNode; scoped?: (r: R, perm: string) => boolean } = {}): Column<R>[] {
+  const has = (r: R, id: string) => r.permissions.includes(id) || r.permissions.includes('admin')
+  return PERMISSION_INFO.filter((x) => !opts.only || opts.only.includes(x.id)).map((x) => ({
+    id: `perm:${x.id}`, header: <span title={x.desc}>{x.label}</span>, align: 'center' as const, className: 'align-top', headerClassName: 'text-xs',
+    cell: (r: R) => <span data-perm={x.id}>{opts.mark?.(r, x.id) ?? <PermissionMark on={has(r, x.id)} scoped={opts.scoped?.(r, x.id)} />}</span>,
+  }))
 }
 
 /**

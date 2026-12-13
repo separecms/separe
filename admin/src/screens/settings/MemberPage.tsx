@@ -23,7 +23,7 @@ import type { FieldDef, TypeDef, ValidationIssue } from '@/lib/types'
 import { accountApi, memberKey, membersApi, type MemberDetail } from '@/lib/identity'
 import { nameDraft, namesBody, sameDraft, type NameDraft } from '@/lib/names'
 import { NameFields, nameErrorOf } from '@/components/identity/NameFields'
-import { AUDIENCE_LABEL, issuesOf, profilesApi, projectProfileKey, projectProfilesKey, type Audience, type BasicData, type ProfileIssue, type ProjectProfile } from '@/lib/profiles'
+import { AUDIENCE_LABEL, BASIC_LABEL, issuesOf, profilesApi, projectProfileKey, projectProfilesKey, type Audience, type BasicData, type ProfileIssue, type ProjectProfile } from '@/lib/profiles'
 import { ORG_ROLE_INFO, type OrgRole } from '@/lib/organizations'
 import { slugify } from '@/lib/slug'
 import { fullDate } from '@/lib/time'
@@ -277,7 +277,7 @@ function MemberDetailView({ member: m, profile: data, profileError, onRetryProfi
                         <Input id="qe-name" value={basics.displayName ?? ''} onChange={(e) => setBasics((b) => ({ ...b, displayName: e.target.value }))} placeholder={m.name} maxLength={120} autoComplete="off" />
                       </Field>
                     )}
-                    <Field id="qe-title" label="Role or title" error={err('title')}>
+                    <Field id="qe-title" label={BASIC_LABEL.title} error={err('title')}>
                       <Input id="qe-title" value={basics.title ?? ''} onChange={(e) => setBasics((b) => ({ ...b, title: e.target.value }))} placeholder="Managing editor" maxLength={120} />
                     </Field>
                     <Field id="qe-pronouns" label="Pronouns" error={err('pronouns')}>
@@ -304,7 +304,7 @@ function MemberDetailView({ member: m, profile: data, profileError, onRetryProfi
                 {profilesOn && (profileError ? <Row label="Profile" wide><ErrorState error={profileError} onRetry={onRetryProfile} /></Row> : (
                   <>
                     {profile?.name && profile.name !== m.name && <Row label="Name on profiles">{profile.name}</Row>}
-                    <Row label="Role or title">{profile?.title ?? <Empty>Not shared</Empty>}</Row>
+                    <Row label={BASIC_LABEL.title}>{profile?.title ?? <Empty>Not shared</Empty>}</Row>
                     <Row label="Pronouns">{profile?.pronouns ?? <Empty>Not shared</Empty>}</Row>
                     <Row label="Bio" wide>{profile?.bio ? <span className="whitespace-pre-line">{profile.bio}</span> : <Empty>{self ? 'Nothing yet. Add a few sentences with Quick edit.' : 'Not shared'}</Empty>}</Row>
                     <Row label="Links" wide>

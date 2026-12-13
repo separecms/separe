@@ -7,12 +7,11 @@ import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { TypeScopeEditor, allTypes } from '@/components/access/TypeScopeEditor' // C15
 import type { TypeScope } from '@/lib/types'
-import { PERMISSION_INFO, type BuiltinRole, type CustomRole } from '@/lib/identity'
+import { type BuiltinRole, type CustomRole } from '@/lib/identity'
 import { orgSettingsPath } from '@/lib/organizations'
-import { RoleEditorDialog, RoleSourceBadge } from '@/components/identity/roles' // feat/org-roles
+import { RoleCell, RoleEditorDialog, permissionColumns } from '@/components/identity/roles' // feat/org-roles; TES-824 the shared role row
 import { useProjectAi } from '@/lib/ai-governance' // 0.37 (TES-374)
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
@@ -20,7 +19,6 @@ import { DataTable, type Column } from '@/components/app/data-table'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { EmptyState, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
-import { ScopeChips } from '@/components/identity/badges'
 import { ReadOnlyNotice, SettingsHeader } from '../settings/shared'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -50,14 +48,11 @@ export function RolesSettings() {
     if (!(await confirmDialog({ title: `Delete the role “${r.name}”?`, description: r.members ? `${r.members} member(s) with this role fall back to viewer (read-only). You can give them another role afterwards.` : 'No members use this role.', confirmLabel: 'Delete role', destructive: true }))) return
     try { await p.papi.send(`/roles/${r.id}`, { method: 'DELETE' }); toast.success('Role deleted'); reload() } catch (e) { toastError(e) }
   }
-  const has = (perms: string[], id: string) => perms.includes(id) || perms.includes('admin')
   // 0.37 (TES-374): `ai:use` is never in a role's own list (but a custom role may carry it): it comes from Settings › AI.
   const ai = useProjectAi(p.pid)
   const aiRoles = ai.data?.settings.roles ?? []
   const aiOn = !!ai.data?.settings.enabled
-  const cell = (r: { id: string; permissions: string[] }, x: { id: string }, scoped = false) => x.id === 'ai:use'
-    ? <AiMark on={aiRoles.includes(r.id) || (r.permissions.includes('ai:use'))} active={aiOn} loading={ai.isLoading} />
-    : <Mark on={has(r.permissions, x.id)} scoped={scoped} />
+  const aiCell = (r: { id: string; permissions: string[] }) => <AiMark on={aiRoles.includes(r.id) || (r.permissions.includes('ai:use'))} active={aiOn} loading={ai.isLoading} />
   return (
     <div className="space-y-6">
       <SettingsHeader title="Roles" description="What each role may do. Custom roles can be limited to datasets and document types, e.g. a “Blog editor” who can only write and publish posts. Roles of the organization are offered in all its projects; they are changed in the organization's settings."
@@ -69,19 +64,9 @@ export function RolesSettings() {
             rowProps={(r) => ({ 'data-testid': 'role-row', 'data-role': r.name, 'data-source': r.builtin ? 'builtin' : r.source ?? 'project' })}
             rows={[...q.data.builtin.map((r) => ({ ...r, builtin: true as const })), ...q.data.roles.map((r) => ({ ...r, source: 'project' as const, builtin: false as const })), ...orgRoles.map((r) => ({ ...r, builtin: false as const }))]}
             columns={[
-              { id: 'role', header: 'Role', className: 'min-w-44 align-top', cell: (r) => r.builtin
-                ? <div className="flex items-center gap-2 font-medium capitalize">{r.name}<Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal normal-case">built-in</Badge></div>
-                : <>
-                  <div className="flex flex-wrap items-center gap-1.5 font-medium">{r.name}<RoleSourceBadge source={r.source} /><span className="text-xs font-normal text-muted-foreground">{r.members ? `${r.members} member${r.members === 1 ? '' : 's'}` : ''}</span></div>
-                  {r.description && <div className="max-w-xs truncate text-xs text-muted-foreground">{r.description}</div>}
-                  <div className="mt-1 flex flex-col gap-0.5">
-                    <ScopeChips label="Datasets" values={r.datasets} />
-                    <ScopeChips label="Reads" values={r.types.read} empty="All types" none="No types" />
-                    <ScopeChips label="Writes" values={r.types.write} empty="All types" none="No types" />
-                  </div>
-                </> },
-              ...PERMISSION_INFO.map((x) => ({ id: `perm:${x.id}`, header: <span title={x.desc}>{x.label}</span>, align: 'center', className: 'align-top', headerClassName: 'text-xs',
-                cell: (r: RoleRow) => <span data-perm={x.id}>{cell(r, x, !r.builtin && !!r.types.write && ['content:write', 'content:publish'].includes(x.id))}</span> } satisfies Column<RoleRow>)),
+              { id: 'role', header: 'Role', className: 'min-w-44 align-top', cell: (r) => r.builtin ? <RoleCell name={r.name} builtin />
+                : <RoleCell name={r.name} source={r.source} used={r.members ? `${r.members} member${r.members === 1 ? '' : 's'}` : ''} description={r.description} datasets={r.datasets} types={r.types} /> },
+              ...permissionColumns<RoleRow>({ mark: (r, id) => id === 'ai:use' ? aiCell(r) : undefined, scoped: (r, id) => !r.builtin && !!r.types.write && ['content:write', 'content:publish'].includes(id) }),
               { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', className: 'align-top', cell: (r) => isOrgRole(r) ? (oid ? <Button variant="ghost" size="icon-sm" asChild title="Change it in the organization's settings"><Link to={orgSettingsPath(oid, 'roles')} aria-label={`${r.name}: open the organization's roles`}><Pencil /></Link></Button> : null) : !r.builtin && !ro && (
                 <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for ${r.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
                   <DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => setEditing(r)}><Pencil />Edit</DropdownMenuItem><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onSelect={() => remove(r)}><Trash2 />Delete</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
@@ -99,11 +84,6 @@ export function RolesSettings() {
       <RoleDialog role={editing} onClose={() => setEditing(null)} onSaved={reload} />
     </div>
   )
-}
-
-function Mark({ on, scoped }: { on: boolean; scoped?: boolean }) {
-  if (!on) return <Minus className="mx-auto size-4 text-muted-foreground/40" aria-label="No" />
-  return <span className="inline-flex items-center gap-1" aria-label={scoped ? 'Yes, limited to some types' : 'Yes'}><Check className={cn('size-4', scoped ? 'text-amber-600' : 'text-emerald-600')} />{scoped && <span className="text-[10px] text-amber-700 dark:text-amber-400">scoped</span>}</span>
 }
 
 /** Use AI: ticked in Settings › AI; dimmed while the project has AI off. */

@@ -35,7 +35,7 @@ A profile is what a person shares about themselves. It has two parts.
 
 - display name (the account name when empty)
 - picture
-- role or title
+- job title
 - bio (plain text, up to 2,000 characters)
 - pronouns
 - links (up to 12, each with a label and an address)
@@ -93,7 +93,7 @@ Over HTTP the parts are `names` on `PATCH /v1/auth/me` and `PATCH /v1/instance/u
 **Account › Profile** holds the account part, after your name and email.
 
 - **Who sees this?** at the top explains the three audiences and says whether a website shows your profile today.
-- **Identity** has the picture, display name, role or title, pronouns and bio.
+- **Identity** has the picture, display name, job title, pronouns and bio.
 - **Contact and links** has your phone number and your links. One audience covers all the links.
 - Each field has a **Who sees it** picker next to it (under it on a phone), with what the choice does in a few words.
 - **Save profile** saves the whole form. It is off until you change something; **Discard** undoes the changes. A picture is saved at once.
@@ -108,8 +108,8 @@ A phone number has digits, spaces and `+ - ( ) . /`, with 3 to 20 digits, such a
 
 **Settings › Members**, then a row, opens the member's page. **Profiles**, then a card, opens the same page.
 
-- **The header**: the picture, the name, the role or title, the project role, the status and whether the profile is public. The person and the people who may change their account part change the picture here (the camera button). **Quick edit** and the link to the full profile are next to it.
-- **Basics**: the display name and its [parts](#names) (first name, middle name, last name, nickname), role or title, pronouns, bio and links.
+- **The header**: the picture, the name, the job title, the project role, the status and whether the profile is public. The person and the people who may change their account part change the picture here (the camera button). **Quick edit** and the link to the full profile are next to it.
+- **Basics**: the display name and its [parts](#names) (first name, middle name, last name, nickname), job title, pronouns, bio and links.
 - **Contact**: the email address and the phone number. Neither is ever shown on a website.
 - **On the website**: the **Public on the website** switch and the [slug](#public-profiles).
 - **Team profile**: the project's [custom fields](#custom-fields).
@@ -117,7 +117,7 @@ A phone number has digits, spaces and `+ - ( ) . /`, with 3 to 20 digits, such a
 
 From 1024 px up, **Details** is a column on the right. On a phone the sections stack.
 
-**Quick edit** changes the name parts (for yourself and instance admins), role or title, pronouns, bio and phone number in place, and **Save profile** saves them together with the project part. An organization administrator gets the profile's display name instead of the name parts. It shows only to the people who may change the account part or the name ([Who edits what](#who-edits-what)). Links, the picture's audience and each field's audience are in the full profile: **Account › Profile** for yourself, **Server admin › Users** for instance admins, and a side panel for an organization administrator.
+**Quick edit** changes the name parts (for yourself and instance admins), job title, pronouns, bio and phone number in place, and **Save profile** saves them together with the project part. An organization administrator gets the profile's display name instead of the name parts. It shows only to the people who may change the account part or the name ([Who edits what](#who-edits-what)). Links, the picture's audience and each field's audience are in the full profile: **Account › Profile** for yourself, **Server admin › Users** for instance admins, and a side panel for an organization administrator.
 
 Who sees the page:
 

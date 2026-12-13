@@ -9,13 +9,12 @@ import { Building2, Loader2, MoreHorizontal, Pencil, Plus, ShieldPlus, Trash2 } 
 import { toast } from 'sonner'
 import { ApiError } from '@/lib/api'
 import { orgApi, orgKeys } from '@/lib/organizations'
-import { PERMISSION_INFO, type OrgRoleDef } from '@/lib/identity'
+import { type OrgRoleDef } from '@/lib/identity'
 import { ANY_TYPE, type TypeScope } from '@/lib/types'
 import { TypeScopeFields, allTypes } from '@/components/access/TypeScopeEditor'
-import { RoleEditorDialog, roleTitle } from '@/components/identity/roles'
+import { RoleCell, RoleEditorDialog, permissionColumns, roleTitle } from '@/components/identity/roles' // TES-824: the role row of project Roles
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -23,7 +22,6 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { DataTable, type Column } from '@/components/app/data-table'
 import { EmptyState, ErrorState } from '@/components/app/common'
-import { ScopeChips } from '@/components/identity/badges'
 import { SettingsHeader } from '@/screens/settings/shared'
 import { toastError } from '@/lib/toast'
 import { useOrg } from './context'
@@ -32,7 +30,6 @@ interface Draft { name: string; description: string; permissions: string[]; type
 const fromRole = (r?: OrgRoleDef): Draft => r
   ? { name: r.name, description: r.description, permissions: r.permissions, types: { read: r.types.read, write: r.types.write } }
   : { name: '', description: '', permissions: ['content:read', 'content:write'], types: allTypes(false) }
-const permLabel = (id: string) => PERMISSION_INFO.find((x) => x.id === id)?.label ?? id
 const used = (r: OrgRoleDef) => [r.members && `${r.members} member${r.members === 1 ? '' : 's'}`, r.projects && `${r.projects} project${r.projects === 1 ? '' : 's'}`, r.invitations && `${r.invitations} invitation${r.invitations === 1 ? '' : 's'}`].filter(Boolean).join(' · ') || 'Not assigned'
 
 export function OrgRoles() {
@@ -44,21 +41,9 @@ export function OrgRoles() {
   const reload = () => qc.invalidateQueries({ queryKey: orgKeys.roles(oid) })
   const roles = q.data?.roles ?? []
   const columns: Column<OrgRoleDef>[] = [
-    { id: 'role', header: 'Role', cell: (r) => (
-      <div className="min-w-0 space-y-1">
-        <div className="font-medium [overflow-wrap:anywhere]">{r.name}</div>
-        {r.description && <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{r.description}</div>}
-        <div className="text-xs text-muted-foreground @2xl:hidden">{r.permissions.length} permissions · {used(r)}</div>
-      </div>
-    ) },
-    { id: 'permissions', header: 'Permissions', showFrom: '2xl', cell: (r) => (
-      <div className="flex max-w-xs flex-wrap gap-1">{r.permissions.map((x) => <Badge key={x} variant="secondary" className="h-5 px-1.5 text-[10px] font-normal">{permLabel(x)}</Badge>)}</div>
-    ) },
-    { id: 'types', header: 'Document types', showFrom: 'lg', cell: (r) => (
-      <div className="flex flex-col gap-0.5"><ScopeChips label="Reads" values={r.types.read} empty="All types" none="No types" /><ScopeChips label="Writes" values={r.types.write} empty="All types" none="No types" /></div>
-    ) },
-    { id: 'used', header: 'Used', showFrom: '2xl', className: 'text-sm text-muted-foreground', cell: (r) => used(r) },
-    { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (r) => canManage && (
+    { id: 'role', header: 'Role', className: 'min-w-44 align-top', cell: (r) => <RoleCell name={r.name} used={used(r)} description={r.description} types={r.types} /> },
+    ...permissionColumns<OrgRoleDef>({ only: q.data?.permissions, scoped: (r, id) => !!r.types.write && ['content:write', 'content:publish'].includes(id) }),
+    { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', className: 'align-top', cell: (r) => canManage && (
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for ${r.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end">

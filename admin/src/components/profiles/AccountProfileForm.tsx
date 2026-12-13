@@ -224,7 +224,7 @@ function Loaded({ uid, self, data, accountName, onSaved }: { uid: string; self: 
               <Row label="Display name" htmlFor={`${id}-name`} audience={audience('displayName')} error={issues.get('displayName')} hint={`The name on ${your} profile. Empty: the account name.`}>
                 <Input id={`${id}-name`} value={basic.displayName ?? ''} onChange={(e) => set('displayName', e.target.value)} placeholder={accountName} maxLength={120} disabled={!canEdit} autoComplete="off" />
               </Row>
-              <Row label="Role or title" htmlFor={`${id}-title`} audience={audience('title')} error={issues.get('title')}>
+              <Row label={BASIC_LABEL.title} htmlFor={`${id}-title`} audience={audience('title')} error={issues.get('title')}>
                 <Input id={`${id}-title`} value={basic.title ?? ''} onChange={(e) => set('title', e.target.value)} placeholder="Managing editor" maxLength={120} disabled={!canEdit} />
               </Row>
               <Row label="Pronouns" htmlFor={`${id}-pronouns`} audience={audience('pronouns')} error={issues.get('pronouns')}>

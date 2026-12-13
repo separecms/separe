@@ -122,7 +122,7 @@ test('a member page: sections, quick edits of your own profile, the phone, and t
     // Your own page: Quick edit changes the title and adds a phone number; the slug checks for collisions.
     await page.goto(studio(`/settings/members/members/${me.id}`))
     await page.getByTestId('member-quick-edit').click()
-    await page.getByLabel('Role or title').fill('Demo administrator')
+    await page.getByLabel('Job title').fill('Demo administrator')
     await page.getByTestId('member-phone-input').fill('=1+2')
     await page.getByTestId('member-save').click()
     await expect(page.getByRole('alert').filter({ hasText: /phone/i })).toBeVisible()

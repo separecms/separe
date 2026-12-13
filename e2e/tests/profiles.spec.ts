@@ -54,7 +54,7 @@ test('Account › Profile: basic fields, who sees each, the picture and validati
 
     await form.getByLabel('Label of link 1').fill('Website')
     await form.getByLabel('Address of link 1').fill('https://example.com/demo-admin')
-    await form.getByRole('textbox', { name: 'Role or title', exact: true }).fill('Demo administrator')
+    await form.getByRole('textbox', { name: 'Job title', exact: true }).fill('Demo administrator')
     await form.getByRole('textbox', { name: 'Pronouns', exact: true }).fill('they/them')
     // TES-513: "Who sees this?" explains the audiences once; every field's picker names its audience in plain words.
     const legend = form.getByTestId('audience-legend')
@@ -98,7 +98,7 @@ test('Account › Profile: basic fields, who sees each, the picture and validati
     expect((await page.request.get(saved.profile.avatar.url)).headers()['content-type']).toBe('image/webp')
 
     await page.reload()
-    await expect(page.getByTestId('profile-form').getByRole('textbox', { name: 'Role or title', exact: true })).toHaveValue('Demo administrator')
+    await expect(page.getByTestId('profile-form').getByRole('textbox', { name: 'Job title', exact: true })).toHaveValue('Demo administrator')
     await expect(page.getByTestId('account-profile-projects')).toContainText('Demo site')
     await noHorizontalScroll(page)
   } finally {
@@ -188,12 +188,12 @@ test('Server admin › Users › a user: an instance admin sees and edits the pr
     await expect(page).toHaveURL(/[?&]tab=profile/)
     const section = page.getByTestId('user-profile-details')
     await expect(section.getByRole('heading', { name: 'Profile', exact: true })).toBeVisible()
-    await expect(section.getByRole('textbox', { name: 'Role or title', exact: true })).toHaveValue('Managing editor')
+    await expect(section.getByRole('textbox', { name: 'Job title', exact: true })).toHaveValue('Managing editor')
     await expect(section.getByTestId('audience-pronouns')).toContainText('Their team')
     await expect(section.getByTestId('audience-legend')).toContainText('Only them and admins')
     await expect(section.getByTestId('audience-preview')).toContainText('Their profile is public in Demo site')
     await expect(section.getByTestId('account-profile-projects')).toContainText('Demo site')
-    await section.getByRole('textbox', { name: 'Role or title', exact: true }).fill('Editor in chief')
+    await section.getByRole('textbox', { name: 'Job title', exact: true }).fill('Editor in chief')
     await section.getByTestId('profile-save').click()
     await expect(page.getByText('Profile saved')).toBeVisible()
     expect((await (await api.get(`/v1/profiles/${mira.id}`)).json()).profile.title).toBe('Editor in chief')

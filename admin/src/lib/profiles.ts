@@ -27,7 +27,7 @@ export const AUDIENCE_LABEL: Record<Audience, string> = { public: 'Everyone (web
 export const BASIC_FIELDS = ['displayName', 'avatar', 'title', 'bio', 'pronouns', 'links', 'phone'] as const
 export type BasicField = (typeof BASIC_FIELDS)[number]
 export const BASIC_LABEL: Record<BasicField, string> = {
-  displayName: 'Display name', avatar: 'Picture', title: 'Role or title', bio: 'Bio', pronouns: 'Pronouns', links: 'Links', phone: 'Phone',
+  displayName: 'Display name', avatar: 'Picture', title: 'Job title', bio: 'Bio', pronouns: 'Pronouns', links: 'Links', phone: 'Phone',
 }
 /** 2026-12-04: contact details are never on a website: their audience is the team or only the person and admins. */
 export const NEVER_PUBLIC = new Set<BasicField>(['phone'])
