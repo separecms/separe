@@ -1,0 +1,479 @@
+// TES-773 (first cut): standing goals of custom AI agents, in dry-run mode. A goal is a plain statement ("every product
+// has a description") with a deterministic check (./check.ts) that finds the documents missing it. A check writes a
+// report: which documents miss the goal, what the agent would do (the plan) and what that would cost (the estimate).
+// It never writes content and never calls a model. A person (or their agent connection) can then run the fixes: a
+// normal run of the agent (src/ai/runtime/runner.ts) at autonomy suggest, handed the documents, whose changes are
+// proposals that wait in Tasks; every check of a run (budgets, limits, kill switches, the starter's access) holds.
+//
+// When goals are checked:
+//   - on their schedule (the shape of an automation's schedule trigger, src/automations/time.ts), by the worker job
+//     ai-goal-checks, and after matching events (a document published, an asset uploaded) heard by a commit listener
+//     that only marks the goal (`pending_since`); the job checks it, at most once per GOALS.minGapMs;
+//   - only while the goal is on (off by default), its agent is on and no kill switch or module stops agents; a due
+//     check that is skipped moves on to its next time without a report;
+//   - on demand (POST …/goals/:goal/check, MCP check_ai_goal), on or off, at most once per GOALS.manualGapMs.
+//
+// Goals are managed like their agent: project admins, never an agent's own credential (403 self_modification), only
+// while the agents module is on (hard rule 10: hidden while it is off).
+import type { App } from '../../server/context.ts'
+import type { Access } from '../../auth/permissions.ts'
+import type { Ctx } from '../../content/service.ts'
+import type { Doc } from '../../query/index.ts'
+import { assertCan, can, inDatasetScope, principalKey } from '../../auth/permissions.ts'
+import { SepareError, clientError } from '../../lib/errors.ts'
+import { nowIso } from '../../lib/ids.ts'
+import { isObj } from '../../lib/json.ts'
+import { baseOf } from '../../lib/names.ts'
+import { moduleEnabled, requireModule } from '../../modules.ts'
+import { prepareQuery } from '../../query/index.ts'
+import { ASSET_TYPES } from '../../schema/builtins.ts'
+import { isDocI18n } from '../../schema/i18n.ts'
+import { nextScheduleFire } from '../../automations/time.ts'
+import { getAgent, agentOfProject, type AgentProfile } from '../agents.ts'
+import { agentAccess, agentTokenOf } from '../custom-agents.ts'
+import { agentsStopped } from '../kill.ts'
+import { estimateCost, plainText } from '../estimate.ts'
+import { agentRunner, MAX_RUN_DOCUMENTS } from '../runtime/runner.ts'
+import { GoalStore, type Goal, type GoalEvent, type GoalFields, type GoalSchedule, type GoalSpec, type GoalTrigger, type Report } from './store.ts'
+import { GOAL_CHECK_KINDS, runCheck } from './check.ts'
+
+export { GOAL_CHECK_KINDS }
+export const GOAL_EVENTS = ['document.published', 'asset.uploaded'] as const
+/** Tunables (tests change them). */
+export const GOALS = {
+  /** Checks after events and on a schedule come at most this often per goal. */
+  minGapMs: 15 * 60_000,
+  /** A check on demand at most this often per goal. */
+  manualGapMs: 10_000,
+  /** The worker's tick. */
+  tickMs: 60_000,
+  /** Goals one tick checks at most. */
+  perTick: 20,
+  /** Goals per agent. */
+  perAgent: 10,
+  /** Reports kept per goal (and every report whose fixes ran). */
+  reportsKept: 20,
+  /** Documents a report keeps. */
+  reportDocuments: 200,
+  /** Documents of a report summary (the agent page). */
+  sample: 5,
+  /** A schedule's everyMinutes at least. */
+  minEveryMinutes: 60,
+}
+/** The estimate's basis: what one fix run is assumed to read and write. */
+const PROMPT_CHARS = 12_000
+const TOKENS_PER_DOCUMENT = 300
+
+const FIELDS = ['title', 'check', 'fix', 'dataset', 'schedule', 'events', 'enabled']
+const READ_ONLY = ['id', 'agent', 'goal', 'mode', 'nextCheckAt', 'lastCheckedAt', 'pending', 'createdAt', 'updatedAt', 'lastReport', 'dryRun']
+const store = (app: App) => new GoalStore(app.admin.db)
+const bad = (field: string, message: string, hint?: string) => new SepareError(400, 'invalid_ai_goal', `${field}: ${message}`, { details: { field },
+  hint: hint ?? 'docs/guides/custom-agents.md#standing-goals lists the fields of a goal' })
+const goalNotFound = (id: string, agent: AgentProfile) => new SepareError(404, 'ai_goal_not_found', `No goal ${JSON.stringify(id)} of the ${agent.name} agent`, {
+  hint: `GET /v1/projects/${agent.projectId}/ai/agents/${agent.slug}/goals (MCP list_ai_goals { agent: "${agent.slug}" }) lists them` })
+
+// ------------------------------------------------------------------------------------------------ access
+
+/** Goals are managed by project admins, never by an agent's own credential, only for custom agents, with the agents module on. */
+function assertManager(app: App, access: Access, agent: AgentProfile) {
+  requireModule(app, 'agents', access.projectId)
+  if (agentTokenOf(access)) throw new SepareError(403, 'self_modification', 'An AI agent cannot manage standing goals', { hint: 'A person (or another credential) sets the goals an agent works toward' })
+  assertCan(access, 'admin')
+  if (agent.kind !== 'custom') throw new SepareError(422, 'ai_agent_not_runnable', `The built-in ${agent.name} agent has no standing goals`, { hint: 'Standing goals belong to custom agents (the agents module)' })
+}
+
+/** Readers: project admins (a report names documents the agent can read). */
+export function assertGoalReader(app: App, access: Access, agent: AgentProfile) {
+  requireModule(app, 'agents', access.projectId)
+  if (!can(access, 'admin')) throw new SepareError(403, 'forbidden', 'Standing goals and their reports are for project admins', { details: { required: 'admin' }, hint: 'Ask a project admin of this project' })
+  if (agent.kind !== 'custom') throw new SepareError(422, 'ai_agent_not_runnable', `The built-in ${agent.name} agent has no standing goals`, { hint: 'Standing goals belong to custom agents (the agents module)' })
+}
+
+// ------------------------------------------------------------------------------------------------ validation
+
+/** The next scheduled check: the schedule's next time, never sooner than GOALS.minGapMs from now. */
+export function nextCheck(schedule: GoalSchedule | null, now: number): string | null {
+  if (!schedule) return null
+  let next = nextScheduleFire(schedule, now)
+  if (next !== null && next < now + GOALS.minGapMs) next = nextScheduleFire(schedule, now + GOALS.minGapMs - 1)
+  return next === null ? null : new Date(next).toISOString()
+}
+
+function readTypes(app: App, projectId: string, v: unknown, kind: string): string[] | undefined {
+  if (v === undefined || v === null) return undefined
+  if (!Array.isArray(v) || v.length > 20 || v.some((x) => typeof x !== 'string')) throw bad('check.types', 'must be a list of at most 20 document types', 'For example ["product"]; leave it out for every type')
+  const schema = app.schemas.get(projectId)
+  const known = new Set([...schema.documentTypes().map((t) => t.name), ...ASSET_TYPES])
+  const unknown = (v as string[]).filter((t) => !known.has(t))
+  if (unknown.length) throw bad('check.types', `unknown document type ${unknown[0]}`, `Types: ${schema.documentTypes().map((t) => t.name).join(', ')}`)
+  if (kind === 'translations') {
+    const flat = (v as string[]).filter((t) => !isDocI18n(schema.get(t)))
+    if (flat.length) throw bad('check.types', `${flat[0]} is not translated document by document`, 'A translations check reads types with i18n: "document"')
+  }
+  return v.length ? [...new Set(v as string[])] : undefined
+}
+
+function readSpec(app: App, projectId: string, v: unknown): GoalSpec {
+  if (!isObj(v)) throw bad('check', 'must be { kind, filter?, types? }', 'For example { "kind": "query", "types": ["product"], "filter": "!defined(description)" }')
+  const extra = Object.keys(v).filter((k) => !['kind', 'filter', 'types'].includes(k))
+  if (extra.length) throw bad(`check.${extra[0]}`, 'unknown field (kind, filter, types)')
+  const kind = v.kind
+  if (!(GOAL_CHECK_KINDS as readonly unknown[]).includes(kind)) {
+    throw bad('check.kind', `must be one of ${GOAL_CHECK_KINDS.join(', ')}`, 'query: a GROQ-lite filter true for each document that misses the goal; validation: documents with validation errors; references: documents that reference missing documents; translations: outdated or missing translations')
+  }
+  const types = readTypes(app, projectId, v.types, kind as string)
+  if (kind === 'query') {
+    const filter = typeof v.filter === 'string' ? v.filter.trim() : ''
+    if (!filter || filter.length > 2000) throw bad('check.filter', 'must be a GROQ-lite filter of 1 to 2,000 characters, true for a document that misses the goal', 'For example "!defined(description) || length(description) < 50"')
+    try { prepareQuery(filter) } catch (e) { throw bad('check.filter', `does not parse: ${(e as Error).message}`, 'Write the filter as inside *[…], for example "!defined(seo.description)"') }
+    return { kind, filter, ...(types ? { types } : {}) }
+  }
+  if (v.filter !== undefined && v.filter !== null && v.filter !== '') throw bad('check.filter', `only a query check has a filter (this is ${String(kind)})`)
+  return { kind: kind as Exclude<GoalSpec['kind'], 'query'>, ...(types ? { types } : {}) }
+}
+
+function readSchedule(v: unknown): GoalSchedule | null {
+  if (v === undefined || v === null) return null
+  if (!isObj(v)) throw bad('schedule', 'must be null or { cron, timezone? } or { everyMinutes }', 'For example { "cron": "0 7 * * *", "timezone": "Europe/Bratislava" } (every day at 07:00)')
+  const extra = Object.keys(v).filter((k) => !['cron', 'everyMinutes', 'timezone'].includes(k))
+  if (extra.length) throw bad(`schedule.${extra[0]}`, 'unknown field (cron, everyMinutes, timezone)')
+  if ((v.cron === undefined) === (v.everyMinutes === undefined)) throw bad('schedule', 'needs cron or everyMinutes (one of them)')
+  if (v.everyMinutes !== undefined && (typeof v.everyMinutes !== 'number' || !Number.isInteger(v.everyMinutes) || v.everyMinutes < GOALS.minEveryMinutes || v.everyMinutes > 43_200)) {
+    throw bad('schedule.everyMinutes', `must be a whole number of minutes from ${GOALS.minEveryMinutes} to 43,200 (30 days)`, 'A goal is checked at most once an hour on a schedule; events check it sooner')
+  }
+  if (v.cron !== undefined && (typeof v.cron !== 'string' || !v.cron.trim())) throw bad('schedule.cron', 'must be a cron expression', 'Five fields, e.g. "0 7 * * 1" (Mondays 07:00)')
+  if (v.timezone !== undefined && typeof v.timezone !== 'string') throw bad('schedule.timezone', 'must be an IANA time zone name')
+  const s: GoalSchedule = { ...(v.cron !== undefined ? { cron: (v.cron as string).trim() } : { everyMinutes: v.everyMinutes as number }), ...(v.timezone ? { timezone: v.timezone as string } : {}) }
+  nextScheduleFire(s, Date.now()) // 422 invalid_cron / invalid_timezone with their hints
+  return s
+}
+
+/** Check a goal's fields (`prev`: the goal it changes). */
+export function validateGoal(app: App, agent: AgentProfile, b: Record<string, unknown>, prev: Goal | null): GoalFields {
+  const unknown = Object.keys(b).filter((k) => !FIELDS.includes(k) && !READ_ONLY.includes(k))
+  if (unknown.length) throw bad(unknown[0], `unknown field (fields: ${FIELDS.join(', ')})`)
+  const has = (k: string) => k in b && b[k] !== undefined
+  const title = has('title') ? (typeof b.title === 'string' ? b.title.trim() : '') : prev?.title ?? ''
+  if (!title || title.length > 200) throw bad('title', 'must be the goal in plain words, 1 to 200 characters', 'For example "Every product has a description and alt texts"')
+  const spec = has('check') ? readSpec(app, agent.projectId, b.check) : prev?.spec
+  if (!spec) throw bad('check', 'is required: what finds the documents that miss the goal', 'For example { "kind": "query", "types": ["product"], "filter": "!defined(description)" }')
+  const fix = has('fix') ? b.fix : prev?.fix ?? ''
+  if (typeof fix !== 'string' || fix.length > 2000) throw bad('fix', 'must be a text of at most 2,000 characters: how the agent fixes a document')
+  let dataset = prev?.dataset ?? null
+  if (has('dataset') || b.dataset === null) {
+    dataset = b.dataset === null || b.dataset === '' ? null : typeof b.dataset === 'string' ? b.dataset : ''
+    if (dataset !== null) {
+      const known = app.admin.datasets(agent.projectId).map((d) => d.name)
+      if (!known.includes(dataset)) throw bad('dataset', `unknown dataset ${JSON.stringify(dataset)}`, `Datasets: ${known.join(', ')} (null: the project's default)`)
+      const acc = agentAccess(app, agent)
+      if (acc && !inDatasetScope(acc, dataset)) throw bad('dataset', `the agent cannot work in ${dataset}`, 'Pick a dataset of the agent\'s scope, or widen the agent\'s datasets')
+    }
+  }
+  const schedule = has('schedule') || b.schedule === null ? readSchedule(b.schedule) : prev?.schedule ?? null
+  let events: GoalEvent[] = prev?.events ?? []
+  if (has('events')) {
+    if (!Array.isArray(b.events) || b.events.some((e) => !(GOAL_EVENTS as readonly unknown[]).includes(e))) throw bad('events', `must be a list of ${GOAL_EVENTS.join(', ')}`, 'For example ["document.published"]; [] for none')
+    events = [...new Set(b.events as GoalEvent[])]
+  }
+  const enabled = has('enabled') ? b.enabled : prev?.enabled ?? false
+  if (typeof enabled !== 'boolean') throw bad('enabled', 'must be true or false')
+  const same = prev && JSON.stringify(prev.schedule) === JSON.stringify(schedule) && prev.enabled === enabled
+  const nextCheckAt = !enabled || !schedule ? null : same && prev!.nextCheckAt ? prev!.nextCheckAt : nextCheck(schedule, Date.now())
+  return { title, spec, fix: fix.trim(), dataset, schedule, events, enabled, nextCheckAt }
+}
+
+// ------------------------------------------------------------------------------------------------ views
+
+const reportSummary = (r: Report) => ({
+  id: r.id, trigger: r.trigger, status: r.status, examined: r.examined, missing: r.missing, sample: r.data.documents.slice(0, GOALS.sample),
+  error: r.data.error, plan: r.data.plan, estimate: r.data.estimate, fixRunId: r.fixRunId, createdAt: r.createdAt,
+})
+export const reportView = (r: Report) => ({ ...reportSummary(r), goalId: r.goalId, dataset: r.data.dataset, ms: r.data.ms, documents: r.data.documents, truncated: r.data.truncated, fix: r.data.fix ?? null, sample: undefined })
+
+export function goalView(g: Goal, agent: AgentProfile, last: Report | null) {
+  return {
+    id: g.id, agent: { id: agent.id, slug: agent.slug, name: agent.name }, title: g.title, check: g.spec, fix: g.fix, dataset: g.dataset, schedule: g.schedule, events: g.events,
+    enabled: g.enabled, mode: 'dry_run' as const, nextCheckAt: g.nextCheckAt, lastCheckedAt: g.lastCheckedAt, pending: !!g.pendingSince, createdAt: g.createdAt, updatedAt: g.updatedAt,
+    lastReport: last ? reportSummary(last) : null,
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ the listener's cache
+
+/** The goals of a project that listen to events, kept a short while (a commit in a project without one makes no query). */
+const listening = new WeakMap<App, Map<string, { at: number; goals: Goal[] }>>()
+const LISTEN_TTL_MS = 30_000
+function listeningGoals(app: App, projectId: string): Goal[] {
+  let m = listening.get(app)
+  if (!m) listening.set(app, (m = new Map()))
+  const hit = m.get(projectId)
+  if (hit && Date.now() - hit.at < LISTEN_TTL_MS) return hit.goals
+  const goals = store(app).listening(projectId)
+  m.set(projectId, { at: Date.now(), goals })
+  return goals
+}
+const forget = (app: App, projectId: string) => { listening.get(app)?.delete(projectId) }
+
+// ------------------------------------------------------------------------------------------------ CRUD
+
+export function listGoals(app: App, access: Access, agent: AgentProfile) {
+  assertGoalReader(app, access, agent)
+  const goals = store(app).ofAgent(agent.id)
+  const last = store(app).latest(goals.map((g) => g.id))
+  return { goals: goals.map((g) => goalView(g, agent, last.get(g.id) ?? null)), mode: 'dry_run' as const, max: GOALS.perAgent }
+}
+
+export function getGoal(app: App, access: Access, agent: AgentProfile, id: string) {
+  assertGoalReader(app, access, agent)
+  const g = store(app).get(agent.projectId, id)
+  if (!g || g.agentId !== agent.id) throw goalNotFound(id, agent)
+  const reports = store(app).reports(g.id, 10)
+  return { goal: goalView(g, agent, reports[0] ?? null), reports: reports.map(reportSummary) }
+}
+
+export function createGoal(app: App, access: Access, agent: AgentProfile, body: Record<string, unknown>, opts: { dryRun?: boolean } = {}) {
+  assertManager(app, access, agent)
+  const f = validateGoal(app, agent, body, null)
+  if (store(app).countOf(agent.id) >= GOALS.perAgent) {
+    throw new SepareError(422, 'ai_goal_limit', `The ${agent.name} agent has ${GOALS.perAgent} standing goals, the most an agent has`, { details: { max: GOALS.perAgent }, hint: 'Delete a goal it no longer needs, or give the goal to another agent' })
+  }
+  if (opts.dryRun) {
+    const now = nowIso()
+    return { goal: goalView({ id: '(new)', projectId: agent.projectId, agentId: agent.id, ...f, lastCheckedAt: null, pendingSince: null, createdBy: principalKey(access.principal), createdAt: now, updatedAt: now }, agent, null), created: true, dryRun: true }
+  }
+  const g = store(app).insert(agent.projectId, agent.id, f, principalKey(access.principal))
+  forget(app, agent.projectId)
+  app.activity.record({ action: 'ai.goal_created', category: 'settings', projectId: agent.projectId, actor: access, target: { type: 'ai_goal', id: g.id, label: g.title },
+    summary: `Gave the ${agent.name} agent the goal "${g.title}"${g.enabled ? '' : ' (off)'}`, details: { agent: agent.slug, goal: g.id, check: g.spec.kind, enabled: g.enabled } })
+  return { goal: goalView(g, agent, null), created: true }
+}
+
+function goalOf(app: App, agent: AgentProfile, id: string): Goal {
+  const g = store(app).get(agent.projectId, id)
+  if (!g || g.agentId !== agent.id) throw goalNotFound(id, agent)
+  return g
+}
+
+export function updateGoal(app: App, access: Access, agent: AgentProfile, id: string, body: Record<string, unknown>, opts: { dryRun?: boolean } = {}) {
+  assertManager(app, access, agent)
+  const g = goalOf(app, agent, id)
+  const f = validateGoal(app, agent, body, g)
+  const was: Record<string, unknown> = { title: g.title, check: g.spec, fix: g.fix, dataset: g.dataset, schedule: g.schedule, events: g.events, enabled: g.enabled }
+  const now: Record<string, unknown> = { title: f.title, check: f.spec, fix: f.fix, dataset: f.dataset, schedule: f.schedule, events: f.events, enabled: f.enabled }
+  const changed = FIELDS.filter((k) => JSON.stringify(was[k]) !== JSON.stringify(now[k]))
+  const last = store(app).reports(g.id, 1)[0] ?? null
+  if (!changed.length || opts.dryRun) {
+    return { goal: goalView({ ...g, title: f.title, spec: f.spec, fix: f.fix, dataset: f.dataset, schedule: f.schedule, events: f.events, enabled: f.enabled, nextCheckAt: f.nextCheckAt }, agent, last), changed, ...(opts.dryRun ? { dryRun: true } : {}) }
+  }
+  const saved = store(app).update(g, f)
+  forget(app, agent.projectId)
+  app.activity.record({ action: 'ai.goal_updated', category: 'settings', projectId: agent.projectId, actor: access, target: { type: 'ai_goal', id: g.id, label: saved.title },
+    summary: `Changed the goal "${saved.title}" of the ${agent.name} agent (${changed.join(', ')})`, details: { agent: agent.slug, goal: g.id, fields: changed, enabled: saved.enabled } })
+  return { goal: goalView(saved, agent, last), changed }
+}
+
+export function deleteGoal(app: App, access: Access, agent: AgentProfile, id: string, opts: { dryRun?: boolean } = {}) {
+  assertManager(app, access, agent)
+  const g = goalOf(app, agent, id)
+  const reports = store(app).reports(g.id, 1000).length
+  if (opts.dryRun) return { deleted: false, dryRun: true, goal: goalView(g, agent, null), reports }
+  store(app).delete(g.id)
+  forget(app, agent.projectId)
+  app.activity.record({ action: 'ai.goal_deleted', category: 'settings', projectId: agent.projectId, actor: access, target: { type: 'ai_goal', id: g.id, label: g.title },
+    summary: `Deleted the goal "${g.title}" of the ${agent.name} agent`, details: { agent: agent.slug, goal: g.id, reports } })
+  return { deleted: true, goal: { id: g.id, title: g.title }, reports }
+}
+
+export function getReport(app: App, access: Access, agent: AgentProfile, goalId: string, reportId: string) {
+  assertGoalReader(app, access, agent)
+  const g = goalOf(app, agent, goalId)
+  const r = store(app).report(agent.projectId, reportId)
+  if (!r || r.goalId !== g.id) {
+    throw new SepareError(404, 'ai_goal_report_not_found', `No report ${JSON.stringify(reportId)} of this goal`, { hint: `GET …/ai/agents/${agent.slug}/goals/${g.id} lists its newest reports (MCP list_ai_goals { agent, goal })` })
+  }
+  return { report: reportView(r), goal: goalView(g, agent, null) }
+}
+
+// ------------------------------------------------------------------------------------------------ the check and its report
+
+/** How many documents one fix run is handed: the agent's writes per run, at most MAX_RUN_DOCUMENTS. */
+const batchOf = (agent: AgentProfile) => Math.max(1, Math.min(MAX_RUN_DOCUMENTS, agent.limits.maxWritesPerRun || 1))
+
+/** The task of a fix run: the goal, how to fix, and that it proposes. */
+export function fixTask(g: Pick<Goal, 'title' | 'fix'>): string {
+  return [
+    `Standing goal: "${g.title}".`,
+    g.fix || 'Change each document you were handed so it meets the goal.',
+    'A check found that the documents you were handed miss this goal. Propose a change for each one (propose_edit) and change nothing else. When a document needs facts you cannot know, say so in your report instead of guessing.',
+  ].join('\n')
+}
+
+/** Why the fixes cannot run now (the agent off, a kill switch, its budget), or null. */
+function fixBlocked(app: App, agent: AgentProfile): { code: string; message: string; hint?: string } | null {
+  const stopped = agentsStopped(app, agent.projectId)
+  if (stopped) return { code: stopped.code, message: stopped.message, ...(stopped.hint ? { hint: stopped.hint } : {}) }
+  if (!agent.enabled) return { code: 'ai_agent_disabled', message: `The ${agent.name} agent is turned off`, hint: 'Turn the agent on to run the fixes' }
+  const spend = agentRunner(app).agentSpend(agent)
+  if (spend.remainingUsd !== null && spend.remainingUsd < agent.limits.maxRunUsd) {
+    return { code: 'ai_budget_exceeded', message: `The ${agent.name} agent has ${spend.remainingUsd.toFixed(2)} USD left of its budget; a run reserves ${agent.limits.maxRunUsd.toFixed(2)}`, hint: `It resets at ${spend.resetsAt.replace('T', ' ').slice(0, 16)} UTC, or a project admin raises the agent's budget` }
+  }
+  return null
+}
+
+function planOf(app: App, agent: AgentProfile, g: Goal, missing: number) {
+  const batch = batchOf(agent)
+  const documents = Math.min(missing, batch)
+  const blocked = missing ? fixBlocked(app, agent) : null
+  return {
+    autonomy: 'suggest' as const, batch, documents, runs: Math.ceil(missing / batch), task: fixTask(g),
+    summary: missing
+      ? `${agent.name} would get the first ${documents} of ${missing} document${missing === 1 ? '' : 's'} and propose a change for each one. Nothing is written: every proposal waits in Tasks for a person.${missing > batch ? ` ${Math.ceil(missing / batch)} runs would cover all of them.` : ''}`
+      : 'Every document meets the goal: nothing to do.',
+    canFix: missing > 0 && !blocked, blocked,
+  }
+}
+
+function estimateOf(app: App, agent: AgentProfile, ctx: Ctx | null, ids: string[]) {
+  if (!ctx || !ids.length) return null
+  const docs = app.store.load(ctx.ds)
+  const chars = ids.reduce((n, id) => n + plainText(docs.get(`drafts.${id}`) ?? docs.get(id) ?? null).length, 0)
+  const steps = ids.length + 2
+  const e = estimateCost(app, agent.projectId, { inputChars: steps * PROMPT_CHARS + 2 * chars, outputTokens: ids.length * TOKENS_PER_DOCUMENT, maxOutputTokens: Math.min(steps * agent.limits.maxOutputTokens, ids.length * 2000),
+    basis: `one run on ${ids.length} document${ids.length === 1 ? '' : 's'}: ${steps} model calls with about 3,000 tokens of prompt and tools each, each document's text read twice, about ${TOKENS_PER_DOCUMENT} tokens written per document` })
+  return { ...e, capUsd: agent.limits.maxRunUsd }
+}
+
+/** Check a goal now and store its report. Never writes content, never calls a model. */
+export function checkGoal(app: App, agent: AgentProfile, g: Goal, trigger: GoalTrigger): Report {
+  const t0 = performance.now()
+  const project = app.project(g.projectId)
+  const dsName = g.dataset ?? project.settings.defaultDataset
+  let ctx: Ctx | null = null
+  let result = { examined: 0, missing: 0, documents: [] as { id: string; type: string; title: string; why?: string }[] }
+  let error: { code: string; message: string; hint?: string } | null = null
+  try {
+    const acc = agentAccess(app, agent)
+    if (!acc) throw new SepareError(409, 'ai_agent_credential_missing', `The ${agent.name} agent has no credential`, { hint: 'A project admin saves the agent again, which creates a new one' })
+    if (!app.admin.dataset(g.projectId, dsName) || !inDatasetScope(acc, dsName)) throw new SepareError(403, 'forbidden', `The ${agent.name} agent cannot read dataset ${dsName}`, { hint: 'Pick a dataset of the agent\'s scope for the goal' })
+    ctx = { project, ds: app.dataset(project, dsName), access: acc }
+    result = runCheck(app, ctx, g.spec, GOALS.reportDocuments)
+  } catch (e) {
+    const ce = clientError(e, `goal ${g.id}`)
+    error = { code: ce.code, message: ce.message, ...(ce.hint ? { hint: ce.hint } : {}) }
+  }
+  const plan = error ? null : planOf(app, agent, g, result.missing)
+  const estimate = error ? null : estimateOf(app, agent, ctx, result.documents.slice(0, batchOf(agent)).map((d) => d.id))
+  const ms = Math.round(performance.now() - t0)
+  return store(app).addReport({ goalId: g.id, projectId: g.projectId, trigger, status: error ? 'error' : 'ok', examined: result.examined, missing: result.missing,
+    data: { documents: result.documents, truncated: result.missing > result.documents.length, plan, estimate, error, dataset: dsName, ms } }, GOALS.reportsKept)
+}
+
+/** A check on demand (HTTP, MCP): project admins, on or off, at most once per GOALS.manualGapMs. */
+export function checkGoalNow(app: App, access: Access, agent: AgentProfile, id: string) {
+  assertManager(app, access, agent)
+  const g = goalOf(app, agent, id)
+  const since = g.lastCheckedAt ? Date.now() - Date.parse(g.lastCheckedAt) : Infinity
+  if (since >= 0 && since < GOALS.manualGapMs) { // a time ahead of this clock (another process's) does not hold it
+    throw new SepareError(429, 'ai_goal_check_rate_limited', 'This goal was checked a moment ago', { details: { lastCheckedAt: g.lastCheckedAt, retryAfterMs: GOALS.manualGapMs },
+      hint: `Wait ${Math.ceil(GOALS.manualGapMs / 1000)} seconds, or read its newest report (GET …/goals/${g.id})` })
+  }
+  store(app).checked(g.id, nowIso())
+  const r = checkGoal(app, agent, g, 'manual')
+  app.activity.record({ action: 'ai.goal_checked', category: 'agents', projectId: agent.projectId, actor: access, target: { type: 'ai_goal', id: g.id, label: g.title },
+    summary: `Checked the goal "${g.title}" of the ${agent.name} agent: ${r.status === 'error' ? 'the check failed' : `${r.missing} of ${r.examined} miss it`}`, details: { agent: agent.slug, goal: g.id, report: r.id, missing: r.missing } })
+  return { report: reportView(r), goal: goalView(store(app).get(g.projectId, g.id)!, agent, r) }
+}
+
+// ------------------------------------------------------------------------------------------------ the fixes
+
+/**
+ * Run the fixes of a report as proposals: a run of the agent at autonomy suggest, handed the report's documents (the
+ * first batch, or `documents` among them) that still exist and that the caller can read. 409 when the report has
+ * nothing to fix or its fixes already ran; the run's own checks (ai:use, the starter covers the agent, budgets, limits,
+ * kill switches) answer as for any run.
+ */
+export function fixGoal(app: App, access: Access, agent: AgentProfile, id: string, body: Record<string, unknown>) {
+  assertManager(app, access, agent)
+  const g = goalOf(app, agent, id)
+  const extra = Object.keys(body).filter((k) => !['report', 'documents'].includes(k))
+  if (extra.length) throw new SepareError(400, 'bad_request', `Unknown field ${extra[0]} (report, documents)`, { hint: '{ "report": "<report id>" } (default: the newest), "documents": [ids of the report] (default: the first batch)' })
+  const report = typeof body.report === 'string' ? store(app).report(agent.projectId, body.report) : store(app).reports(g.id, 1)[0] ?? null
+  if (!report || report.goalId !== g.id) {
+    if (typeof body.report === 'string') throw new SepareError(404, 'ai_goal_report_not_found', `No report ${JSON.stringify(body.report)} of this goal`, { hint: 'The goal lists its newest reports' })
+    throw new SepareError(409, 'ai_goal_not_checked', 'The goal has no report yet', { hint: `Check it first: POST …/goals/${g.id}/check (MCP check_ai_goal)` })
+  }
+  if (report.fixRunId) throw new SepareError(409, 'ai_goal_fix_started', 'The fixes of this report already ran', { details: { runId: report.fixRunId }, hint: 'Follow that run (its proposals wait in Tasks), or check the goal again for a new report' })
+  if (report.status !== 'ok' || !report.missing) throw new SepareError(409, 'ai_goal_nothing_to_fix', report.status === 'ok' ? 'Every document met the goal in this report' : 'The check of this report failed', { hint: 'Check the goal again for a new report' })
+  const project = app.project(agent.projectId)
+  const ds = app.dataset(project, report.data.dataset)
+  const ctx: Ctx = { project, ds, access }
+  const raw = app.store.load(ds)
+  const readable = (rid: string) => { const d: Doc | undefined = raw.get(`drafts.${rid}`) ?? raw.get(rid); return !!d && app.content.canRead(ctx, d) }
+  let ids = report.data.documents.map((d) => d.id)
+  if (body.documents !== undefined) {
+    if (!Array.isArray(body.documents) || body.documents.some((x) => typeof x !== 'string')) throw new SepareError(400, 'bad_request', 'documents must be a list of document ids of the report')
+    const wanted = new Set((body.documents as string[]).map(baseOf))
+    const outside = [...wanted].filter((x) => !ids.includes(x))
+    if (outside.length) throw new SepareError(422, 'ai_goal_document_not_in_report', `Document ${outside[0]} is not in this report`, { hint: 'Pick documents the report lists' })
+    ids = ids.filter((x) => wanted.has(x))
+  }
+  ids = ids.filter(readable).slice(0, batchOf(agent))
+  if (!ids.length) throw new SepareError(409, 'ai_goal_nothing_to_fix', 'None of the report\'s documents exists any more or you can read it', { hint: 'Check the goal again for a new report' })
+  const run = agentRunner(app).startRun(access, { agent: agent.id, task: fixTask(g), documents: ids, dataset: ds.name, autonomy: 'suggest' })
+  store(app).setFix(report, run.id, { by: principalKey(access.principal) ?? 'unknown', at: nowIso(), documents: ids.length })
+  app.activity.record({ action: 'ai.goal_fix_started', category: 'agents', projectId: agent.projectId, actor: access, target: { type: 'ai_goal', id: g.id, label: g.title },
+    summary: `Started the fixes of the goal "${g.title}" as proposals (${ids.length} document${ids.length === 1 ? '' : 's'})`, details: { agent: agent.slug, goal: g.id, report: report.id, runId: run.id, documents: ids } })
+  return { run: { id: run.id, status: run.status, autonomy: run.autonomy, documents: ids }, report: reportView(store(app).report(agent.projectId, report.id)!) }
+}
+
+// ------------------------------------------------------------------------------------------------ events and the worker
+
+/**
+ * The commit listener (src/server/context.ts): a published document of a goal's types, or a new asset, marks the
+ * goals of the dataset that listen to that event. After the commit; never fails the write.
+ */
+export function installAiGoals(app: App) {
+  app.content.listen({ name: 'ai-goals', drafts: true, inTransaction: false, run: (ctx, write, events) => {
+    const goals = listeningGoals(app, ctx.project.id)
+    if (!goals.length || !moduleEnabled(app, 'agents', ctx.project.id)) return
+    const published = events.filter((e) => e.op === 'published' && !ASSET_TYPES.has(String(e.doc._type))).map((e) => String(e.doc._type))
+    const uploaded = write.upserts.some((d) => ASSET_TYPES.has(String(d._type)) && !(write.previous?.get(d._id)))
+    if (!published.length && !uploaded) return
+    const ids = goals.filter((g) => {
+      if ((g.dataset ?? ctx.project.settings.defaultDataset) !== ctx.ds.name) return false
+      if (write.agent?.agentId === g.agentId) return false // its own writes never wake it
+      const types = g.spec.types
+      return (g.events.includes('document.published') && published.some((t) => !types?.length || types.includes(t)))
+        || (g.events.includes('asset.uploaded') && uploaded)
+    }).map((g) => g.id)
+    if (ids.length) store(app).markPending(ids, nowIso())
+  } })
+}
+
+/** One pass of the worker: check the due goals (each claimed by one process). Returns the reports it wrote. */
+export function goalTick(app: App, now = Date.now()): Report[] {
+  const out: Report[] = []
+  const st = store(app)
+  const at = new Date(now).toISOString()
+  for (const g of st.due(at, new Date(now - GOALS.minGapMs).toISOString(), GOALS.perTick)) {
+    let next: string | null = null
+    try { next = nextCheck(g.schedule, now) } catch { next = null }
+    if (!st.claim(g, next, at)) continue // another process took it
+    const project = app.admin.project(g.projectId)
+    if (!project || project.archivedAt || app.admin.suspendedOrganization(project.id)) continue
+    const agent = agentOfProject(app, g.projectId, g.agentId)
+    // Skipped (moved on to its next time without a report) while the agent is off or a switch stops agents.
+    if (!agent || agent.kind !== 'custom' || !agent.enabled || agentsStopped(app, g.projectId)) continue
+    const trigger: GoalTrigger = g.nextCheckAt && g.nextCheckAt <= at ? 'schedule' : 'event'
+    try { out.push(checkGoal(app, agent, g, trigger)) } catch (e) { console.error(`[separe] goal ${g.id} check failed:`, (e as Error).message) }
+  }
+  return out
+}
+
+/** Start the worker (main.ts). */
+export function startAiGoalChecks(app: App): () => void {
+  return app.jobs.every('ai-goal-checks', { intervalMs: GOALS.tickMs, firstMs: 30_000, module: 'agents', run: () => { goalTick(app) } })
+}
+
+/** An agent of the project by id or slug, for the routes (404 ai_agent_not_found). */
+export const agentForGoals = (app: App, access: Access, id: string) => getAgent(app, access.projectId, id)

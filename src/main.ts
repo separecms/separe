@@ -40,6 +40,7 @@ import { JOB_LIMITS } from './plugins/jobs.ts' // TES-534
 import { startNotices } from './email/notices.ts' // TES-530
 import { backfillImageHashes } from './media/similar.ts' // TES-548
 import { agentRunner } from './ai/runtime/runner.ts' // TES-551 (M2): background runs of AI agents
+import { startAiGoalChecks } from './ai/goals/service.ts' // TES-773
 import { startAiMemoryJobs } from './ai/memory.ts' // TES-551 (M4): expired proposals
 import { startTelemetryExport } from './ai/evals/otel.ts' // TES-551 (M5)
 
@@ -79,6 +80,7 @@ export async function start(overrides: Partial<Config> = {}) {
   startReleaseScheduler(app) // TES-010: scheduled releases and document schedules (catch-up on start)
   automations(app).start() // TES-281: automation runs (resumes runs and waits left by a previous process)
   agentRunner(app).start() // TES-551 (M2): background runs of AI agents (resumes runs a previous process left)
+  startAiGoalChecks(app) // TES-773: standing goals of agents, checked on their schedule and after events (reports only)
   startAiMemoryJobs(app) // TES-551 (M4): proposed instructions nobody decided expire after 30 days
   startTelemetryExport(app) // TES-551 (M5): the optional OTLP trace export of the AI log (off by default)
   emailService(app).start() // WS-N: email outbox (retries, retention)

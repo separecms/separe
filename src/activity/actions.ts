@@ -185,6 +185,10 @@ const SUMMARIES = {
   'ai.agent_template_deleted': (_d, l) => `Deleted the AI agent template ${l ? quote(l) : ''}`.trim(),
   'ai.recipe_installed': (d, l) => `Installed the workflow recipe ${l ? quote(l) : ''}${Array.isArray(d.created) && d.created.length ? ` (${d.created.length} new agents)` : ''}`.replace(/\s+/g, ' ').trim(),
   'ai.agent_template_copied': (d, l) => `Added the AI agent ${l ? quote(l) : ''} from the organization template ${str(d.template) ? quote(String(d.template)) : ''}`.replace(/\s+/g, ' ').trim(),
+  // TES-773: standing goals of agents (the label is the goal's title).
+  ...family('ai', { goal_created: 'Added', goal_updated: 'Changed', goal_deleted: 'Deleted' }, (_d, l) => the('standing goal', l)),
+  'ai.goal_checked': (d, l) => `Checked ${the('standing goal', l)}${num(d.missing) !== null ? `: ${count(d.missing, 'document')} miss it` : ''}`,
+  'ai.goal_fix_started': (d, l) => `Started the fixes of ${the('standing goal', l)} as proposals${Array.isArray(d.documents) ? ` (${count(d.documents.length, 'document')})` : ''}`,
   'ai.run_delegated': (d, l) => `An AI agent${str(d.from) ? ` (${String(d.from)})` : ''} handed a task to ${l ? `the AI agent ${quote(l)}` : 'another AI agent'}`, // TES-551 (M6)
   ...family('instance', {
     ai_updated: (d) => `Changed the server's AI settings${fields(d.fields)}`, ai_reset: () => 'Reset the server\'s AI settings',

@@ -179,6 +179,10 @@ const RECORDED: [RegExp, string][] = [
   [/^POST \/v1\/projects\/:pid\/ai\/runs$/, "'ai.run_started'"],
   [/^POST \/v1\/projects\/:pid\/ai\/runs\/:id\/cancel$/, "'ai.run_cancelled'"],
   [/^POST \/v1\/projects\/:pid\/ai\/runs\/:id\/revert$/, "'ai.run_reverted'"],
+  // TES-773: standing goals of custom agents (src/ai/goals/service.ts).
+  [/^POST \/v1\/projects\/:pid\/ai\/agents\/:id\/goals$/, "'ai.goal_created'"], [/^PUT \/v1\/projects\/:pid\/ai\/agents\/:id\/goals\/:goal$/, "'ai.goal_updated'"],
+  [/^DELETE \/v1\/projects\/:pid\/ai\/agents\/:id\/goals\/:goal$/, "'ai.goal_deleted'"], [/^POST \/v1\/projects\/:pid\/ai\/agents\/:id\/goals\/:goal\/check$/, "'ai.goal_checked'"],
+  [/^POST \/v1\/projects\/:pid\/ai\/agents\/:id\/goals\/:goal\/fix$/, "'ai.goal_fix_started'"],
   // TES-551 (M6): organization agent templates and their copies (src/ai/agent-templates.ts).
   [/^POST \/v1\/organizations\/:oid\/ai\/agent-templates$/, "'ai.agent_template_created'"], [/^PUT \/v1\/organizations\/:oid\/ai\/agent-templates\/:id$/, "'ai.agent_template_updated'"],
   [/^DELETE \/v1\/organizations\/:oid\/ai\/agent-templates\/:id$/, "'ai.agent_template_deleted'"], [/^POST \/v1\/projects\/:pid\/ai\/agents\/from-template$/, "'ai.agent_template_copied'"],

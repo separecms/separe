@@ -14,6 +14,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'DELETE /v1/organizations/:oid/ai/agent-templates/:id',
   'DELETE /v1/organizations/:oid/ai/instructions/:id',
   'DELETE /v1/projects/:pid/ai/agents/:id',
+  'DELETE /v1/projects/:pid/ai/agents/:id/goals/:goal', // TES-773
   'DELETE /v1/projects/:pid/ai/evals/cases/:id',
   'DELETE /v1/projects/:pid/ai/instructions/:id',
   'DELETE /v1/projects/:pid/analytics',
@@ -95,6 +96,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'POST /v1/organizations/:oid/members',
   'POST /v1/projects/:pid/ai/actions/:id/run',
   'POST /v1/projects/:pid/ai/agents',
+  'POST /v1/projects/:pid/ai/agents/:id/goals', // TES-773
   'POST /v1/projects/:pid/ai/agents/:id/update-from-template',
   'POST /v1/projects/:pid/ai/agents/from-template',
   'POST /v1/projects/:pid/ai/evals/cases',
@@ -139,6 +141,7 @@ export const DRY_RUN_ROUTES: ReadonlySet<string> = new Set([
   'PUT /v1/organizations/:oid/ai/agent-templates/:id',
   'PUT /v1/organizations/:oid/ai/instructions/:id',
   'PUT /v1/projects/:pid/ai/agents/:id',
+  'PUT /v1/projects/:pid/ai/agents/:id/goals/:goal', // TES-773
   'PUT /v1/projects/:pid/ai/evals/cases/:id',
   'PUT /v1/projects/:pid/ai/instructions/:id',
   'PUT /v1/projects/:pid/automations/:id',

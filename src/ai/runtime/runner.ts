@@ -126,6 +126,11 @@ export interface StartRunInput {
    * The starter must be able to read each one; the run names them in its task and reads them with its own access.
    */
   documents?: unknown
+  /**
+   * TES-773: the run works at this autonomy or the agent's, whichever is lower (it never raises it): the fixes of a
+   * standing goal run at suggest, so every change waits as a proposal.
+   */
+  autonomy?: Autonomy
 }
 
 /** TES-772: documents one run is handed at most. */
@@ -284,7 +289,7 @@ export class AgentRunner {
     if (pErr) throw withScope(pErr, 'project')
     const run = this.reserveAndCreate(agent, reserve, () => this.runs.createQueued({ projectId: pid, dataset, agentId: agent.id, agentVersion: agent.version, trigger: input.trigger ?? (access.principal.kind === 'user' ? 'studio' : 'api'),
       // The key every check compares with (read, cancel, revert): principalKey (a personal credential's per-project view is token:<id>).
-      automationRunId: input.automationRunId ?? null, starter: principalKey(access.principal) ?? refKey(starter), userId: starter.kind === 'user' ? starter.id : null, task, input: input.input, autonomy: agent.autonomy,
+      automationRunId: input.automationRunId ?? null, starter: principalKey(access.principal) ?? refKey(starter), userId: starter.kind === 'user' ? starter.id : null, task, input: input.input, autonomy: input.autonomy ? lowerAutonomy(agent.autonomy, input.autonomy) : agent.autonomy,
       dryRun: !!input.dryRun, budgetUsd: reserve, starterAs: starter, reservedUsd: reserve, state: initialState(), documents: handed.ids }))
     if (input.taintedBy) recordTaint(this.runs, run.id, { tool: input.taintedBy, reason: input.taintReason ?? 'automation_trigger' })
     else {
@@ -458,10 +463,10 @@ export class AgentRunner {
     // TES-551 (M6): a run at the deepest level is not offered delegate_to_agent.
     const tools = agentRunTools(app, project, agentAcc, agent.tools).filter((t) => t.name !== DELEGATE_TOOL || run.depth < DELEGATION.maxDepth)
     // A delegated run works at the lower of its agent's autonomy and its parent's (fixed when it started), and its
-    // ask-first list adds every agent's above it.
-    const autonomy: Autonomy = run.parentRunId ? lowerAutonomy(agent.autonomy, run.autonomy) : agent.autonomy
+    // ask-first list adds every agent's above it. TES-773: a run started at a lower autonomy (a goal's fixes) keeps it.
+    const autonomy: Autonomy = lowerAutonomy(agent.autonomy, run.autonomy)
     const inherited = above.flatMap((p) => (p.agentId ? agentOfProject(app, pid, p.agentId)?.requireApproval ?? [] : []))
-    const eff: AgentProfile = run.parentRunId ? { ...agent, autonomy, requireApproval: [...new Set([...agent.requireApproval, ...inherited])] } : agent
+    const eff: AgentProfile = run.parentRunId ? { ...agent, autonomy, requireApproval: [...new Set([...agent.requireApproval, ...inherited])] } : autonomy !== agent.autonomy ? { ...agent, autonomy } : agent
     let r: 'continue' | 'stop' | 'wait'
     if (state.pending.length) r = await this.#toolStep(run, eff, ctx, tools, state, starterAcc)
     else if (state.final) { this.#end(run, 'succeeded', { result: this.#result(run, state) }, state); return 'stop' }

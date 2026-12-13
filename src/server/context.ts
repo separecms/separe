@@ -50,6 +50,7 @@ import { trashAssetFiles } from '../content/trash.ts' // 0.40 (TES-387)
 import { repairChain } from '../media/versions.ts' // TES-545
 import { openMainDatabase, openBlobStorage } from '../store/backends.ts' // P (TES-013)
 import { automations } from '../automations/service.ts' // TES-281
+import { installAiGoals } from '../ai/goals/service.ts' // TES-773: events mark standing goals for a check
 import { emailService, type EmailService } from '../email/service.ts' // WS-N
 import { installInstanceEmail } from '../email/instance.ts' // 0.19 (WS-Q)
 import { installSessionSettings } from '../identity/session-settings.ts' // TES-429
@@ -208,6 +209,7 @@ export class App {
     installDiscussions(this) // TES-585: discussion notifications in the bell
     installSearch(this) // TES-432: the search index follows every commit
     installRunWrites(this) // TES-551 (M2): the documents an AI agent run writes (revert_ai_run)
+    installAiGoals(this) // TES-773: a published document or a new asset marks the standing goals that listen for it
     this.plugins = new PluginRuntime(this) // WS-A: after content/schemas so it can attach its hooks
     releases(this) // TES-010: release perspectives (release:<id>) for queries
     automations(this) // TES-281: automation triggers (commit, release and schema hooks); the worker starts in main.ts
