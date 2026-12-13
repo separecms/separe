@@ -21,7 +21,7 @@ import { fmtUsd, fmtTokens } from '@/lib/ai-governance'
 import { fmtFull, displayTz } from '@/lib/analytics-filters'
 import { aiActivityList } from '@/lib/detail-pages'
 import { docPath } from '@/lib/links'
-import { fullDate, DATE_LOCALE } from '@/lib/time'
+import { fullDate, timeOnly } from '@/lib/time'
 import {
   HOLD_REASON, RUN_TRIGGER_LABEL, aiAgentKeys, aiRunsApi, fmtDuration, isActive, starterLabel, useRunEvents,
   type RevertPlan, type RunApprovalRow, type RunChild, type RunDetail, type RunStepRow, type RunWriteRow,
@@ -236,7 +236,7 @@ function StepRow({ s, logTo }: { s: RunStepRow; logTo: string | null }) {
         {s.argsSummary && <p className="line-clamp-2 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]" title={s.argsSummary}>{s.argsSummary}</p>}
         {s.error && <p className={cn('text-xs [overflow-wrap:anywhere]', s.status === 'held' || s.status === 'skipped' ? 'text-muted-foreground' : 'text-red-700 dark:text-red-400')}>{s.error}</p>}
         <p className="flex flex-wrap items-center gap-x-3 text-[11px] text-muted-foreground tabular-nums">
-          <span title={fullDate(s.startedAt)}>{new Date(s.startedAt).toLocaleTimeString(DATE_LOCALE, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
+          <span title={fullDate(s.startedAt)}>{timeOnly(s.startedAt, { seconds: true })}</span>
           {ms !== null && <span>{fmtDuration(ms)}</span>}
           {s.resultChars !== null && <span>{s.resultChars.toLocaleString('en')} characters back</span>}
           {logTo && <Link to={logTo} className="underline-offset-4 hover:text-foreground hover:underline" data-testid="run-step-call">AI log entry</Link>}

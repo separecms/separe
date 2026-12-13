@@ -13,7 +13,7 @@ import { useQuery } from '@tanstack/react-query'
 import { BookText, Database, Eye, Inbox, Plus } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError } from '@/lib/api'
-import { ago, fullDate } from '@/lib/time'
+import { ago, fullDate, dateOnly } from '@/lib/time'
 import { previewApi, instructionKeys, instructionsApi, useInstructionList, LEVEL_LABEL, SURFACE_LABEL, type BudgetHit, type Instruction, type InstructionDraft, type InstructionScope } from '@/lib/instructions'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -268,7 +268,7 @@ function Row({ i, inherited, by, dropped, dataset, agentName, onOpen }: { i: Ins
             ? i.expiresAt && <TimeAgo date={i.expiresAt} prefix="Expires " className="text-[11px] text-muted-foreground tabular-nums" data-testid="instruction-expires" />
             : <>
               {'lastUsedAt' in i && <span className="text-[11px] text-muted-foreground tabular-nums" title={i.lastUsedAt ? fullDate(i.lastUsedAt) : undefined} data-testid="instruction-last-used">{i.lastUsedAt ? `Used ${ago(i.lastUsedAt)}` : 'Not used yet'}</span>}
-              {i.expiresAt && !i.expired && <span className="text-[11px] text-muted-foreground tabular-nums" title={fullDate(i.expiresAt)} data-testid="instruction-expires">Until {new Date(i.expiresAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>}
+              {i.expiresAt && !i.expired && <span className="text-[11px] text-muted-foreground tabular-nums" title={fullDate(i.expiresAt)} data-testid="instruction-expires">Until {dateOnly(i.expiresAt)}</span>}
             </>}
         </span>
       </button>

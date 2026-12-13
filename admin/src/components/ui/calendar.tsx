@@ -4,6 +4,7 @@ import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react
 import { DayButton, DayPicker, getDefaultClassNames } from 'react-day-picker'
 import { cn } from '@/lib/utils'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { firstDayOfWeek, formatDate, localYmd } from '@/lib/time'
 
 function Calendar({ className, classNames, showOutsideDays = true, captionLayout = 'label', buttonVariant = 'ghost', formatters, components, ...props }:
   React.ComponentProps<typeof DayPicker> & { buttonVariant?: React.ComponentProps<typeof Button>['variant'] }) {
@@ -13,7 +14,8 @@ function Calendar({ className, classNames, showOutsideDays = true, captionLayout
       showOutsideDays={showOutsideDays}
       className={cn('group/calendar bg-background p-3 [--cell-size:--spacing(8)] [[data-slot=popover-content]_&]:bg-transparent', className)}
       captionLayout={captionLayout}
-      formatters={{ formatMonthDropdown: (date) => date.toLocaleString('default', { month: 'short' }), ...formatters }}
+      weekStartsOn={firstDayOfWeek()}
+      formatters={{ formatMonthDropdown: (date) => formatDate(date, { month: 'short' }), ...formatters }}
       classNames={{
         root: cn('w-fit', d.root),
         months: cn('relative flex flex-col gap-4 md:flex-row', d.months),
@@ -60,7 +62,7 @@ function CalendarDayButton({ className, day, modifiers, ...props }: React.Compon
   const ref = React.useRef<HTMLButtonElement>(null)
   React.useEffect(() => { if (modifiers.focused) ref.current?.focus() }, [modifiers.focused])
   return (
-    <Button ref={ref} variant="ghost" size="icon" data-day={day.date.toLocaleDateString()}
+    <Button ref={ref} variant="ghost" size="icon" data-day={localYmd(day.date)}
       data-selected-single={modifiers.selected && !modifiers.range_start && !modifiers.range_end && !modifiers.range_middle}
       data-range-start={modifiers.range_start} data-range-end={modifiers.range_end} data-range-middle={modifiers.range_middle}
       className={cn(

@@ -24,7 +24,7 @@ import { useStepUpRetry, type StepUpProof } from '@/components/identity/StepUp' 
 import { TargetCards, TargetDialog, describeTarget, type TargetsApi } from '@/components/dataops/BackupTargets'
 import { formatBytes } from '@/lib/format'
 import { SaveBar } from '@/components/app/SaveBar'
-import { DATE_LOCALE } from '@/lib/time'
+import { fullDate } from '@/lib/time'
 
 interface Form {
   frequency: Frequency; time: string; weekday: number
@@ -78,7 +78,7 @@ function SettingsForm({ v }: { v: BackupsView }) {
   const s3 = v.environment.media === 's3'
   return (
     <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); void save() }} data-testid="backups-settings-form">
-      <Section title="Schedule" description={`Times are UTC. ${v.nextRunAt && !dirty ? `Next run: ${new Date(v.nextRunAt).toLocaleString(DATE_LOCALE, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })} UTC.` : ''}`}>
+      <Section title="Schedule" description={`Times are UTC. ${v.nextRunAt && !dirty ? `Next run: ${fullDate(v.nextRunAt)} your time.` : ''}`}>
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-2"><Label htmlFor="bk-frequency">Frequency</Label>
             <Select value={f.frequency} onValueChange={(x) => set('frequency', x as Frequency)}><SelectTrigger id="bk-frequency" className="w-full"><SelectValue /></SelectTrigger>

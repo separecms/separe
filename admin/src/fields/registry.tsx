@@ -1,6 +1,7 @@
 // L2 (TES-180): the Studio field registry. One entry per field type (core or plugin): the input, a one-line
 // summary for collapsed rows and lists, an icon and the builder's presets and defaults. Type metadata (title,
 // category, options schema) lives in lib/fieldtypes.ts and is shared with the schema builder.
+import { fullDate } from '@/lib/time'
 import { lazy, Suspense, type ComponentType } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { fieldTypeMeta, normalizeChoices, opt, type FieldPreset } from '@/lib/fieldtypes'
@@ -170,7 +171,7 @@ const core: FieldTypeEntry[] = [
   { type: 'range', Input: RangeInput, Summary: (v, f) => `${opt(f, 'prepend') ?? ''}${v}${opt(f, 'append') ? ` ${opt(f, 'append')}` : ''}` },
   { type: 'boolean', Input: BooleanInput, Summary: (v, f) => (v ? opt(f, 'onLabel') ?? 'Yes' : opt(f, 'offLabel') ?? 'No') },
   { type: 'date', Input: DateInput, Summary: (v, f) => displayDate(f, v, 'date') ?? String(v) }, // TES-232
-  { type: 'datetime', Input: DateTimeInput, Summary: (v, f) => { const shown = displayDate(f, v, 'datetime'); if (shown) return shown; const d = new Date(v); return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString() } },
+  { type: 'datetime', Input: DateTimeInput, Summary: (v, f) => { const shown = displayDate(f, v, 'datetime'); if (shown) return shown; return fullDate(v) || String(v) } },
   { type: 'time', Input: TimeInput },
   { type: 'color', Input: ColorInput },
   { type: 'slug', Input: SlugInput, Summary: (v) => v?.current ?? '' },

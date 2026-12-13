@@ -10,7 +10,7 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { preferencesApi, preferencesKey, usePreferences, type PreferenceInput, type PreferenceList, type PreferenceSave } from '@/lib/ai-memory'
 import { renderedChars, SURFACE_LABEL, type Instruction, type Surface } from '@/lib/instructions'
-import { ago, fullDate, DATE_LOCALE } from '@/lib/time'
+import { ago, dateOnly, fullDate } from '@/lib/time'
 import { saveBlob } from '@/lib/download'
 import { toastError } from '@/lib/toast'
 import { Button } from '@/components/ui/button'
@@ -38,7 +38,7 @@ const isExpired = (i: Pick<Instruction, 'expiresAt'>) => !!i.expiresAt && Date.p
 /** The always-on characters the person's prompts carry: enabled, active, not expired. */
 const alwaysChars = (rows: Instruction[], skip?: string) => rows.filter((i) => i.id !== skip && i.enabled && !isExpired(i)).reduce((n, i) => n + renderedChars(i.title, i.body), 0)
 const dateOf = (iso?: string | null) => (iso ? iso.slice(0, 10) : '')
-const dayLabel = (iso: string) => new Date(iso).toLocaleDateString(DATE_LOCALE, { dateStyle: 'medium', timeZone: 'UTC' })
+const dayLabel = (iso: string) => dateOnly(iso, { timeZone: 'UTC' })
 
 /** Saved with warnings (it looks like personal data, or links to an unknown site): saved anyway, but say so. */
 function showWarnings(r: Pick<PreferenceSave, 'warnings'>) {

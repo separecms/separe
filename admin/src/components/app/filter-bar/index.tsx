@@ -12,6 +12,7 @@
 //
 // A DimSource describes the dimensions (label, hint, closed value sets, monospace, prefix matching), how values read
 // and where suggestions come from (facets of the current filters, with counts).
+import { browserZone } from '@/lib/time'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { DateRange } from 'react-day-picker'
@@ -340,7 +341,7 @@ export function PeriodPicker({ value: f, ranges, onChange, note, anyTime, compac
   }
   const [c, setC] = useState(init)
   useEffect(() => { if (open) { setTz(f.tz); setC(init()) } }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
-  const tzParam = (z: string) => (z === Intl.DateTimeFormat().resolvedOptions().timeZone ? null : z)
+  const tzParam = (z: string) => (z === browserZone() ? null : z)
   const pick = (r: string) => { onChange({ range: r, from: null, to: null, tz: tzParam(tz) }); setOpen(false) }
   const fromMs = zonedToUtc(`${c.from}T${c.fromTime || '00:00'}`, tz), toMs = zonedToUtc(`${c.to}T${c.toTime || '23:59'}`, tz)
   const invalid = !c.from || !c.to || Number.isNaN(fromMs) || Number.isNaN(toMs) ? 'Pick a start and an end' : fromMs >= toMs ? 'The end is before the start' : null

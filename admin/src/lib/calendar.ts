@@ -4,7 +4,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import type { Release } from './releases'
-import { DATE_LOCALE } from '@/lib/time'
+import { dayIn, formatDate, timeOnly } from '@/lib/time'
 
 export const CALENDAR_KINDS = ['publish', 'unpublish', 'release', 'planned', 'published', 'embargo'] as const
 export type CalendarKind = (typeof CALENDAR_KINDS)[number]
@@ -87,13 +87,9 @@ export const daysBetween = (from: string, to: string): string[] => {
   return out
 }
 /** The day of an instant in a time zone. */
-export const dateIn = (iso: string, tz: string): string => {
-  try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)) } catch { return iso.slice(0, 10) }
-}
+export const dateIn = (iso: string, tz: string): string => dayIn(tz, iso)
 /** Today in a time zone. */
-export const todayIn = (tz: string): string => {
-  try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()) } catch { return new Date().toISOString().slice(0, 10) }
-}
+export const todayIn = (tz: string): string => dayIn(tz)
 /** The days a mode shows around a day: whole weeks of the month, one week, or the month. */
 export function rangeOf(mode: CalendarMode, date: string): { from: string; to: string } {
   if (mode === 'week') { const from = weekStart(date); return { from, to: addDays(from, 6) } }
@@ -103,8 +99,7 @@ export function rangeOf(mode: CalendarMode, date: string): { from: string; to: s
   return { from, to: addDays(weekStart(last), 6) }
 }
 export const stepDate = (mode: CalendarMode, date: string, dir: 1 | -1): string => (mode === 'week' ? addDays(date, 7 * dir) : addMonths(date, dir))
-const utc = (date: string) => new Date(`${date}T12:00:00Z`)
-const fmt = (date: string, o: Intl.DateTimeFormatOptions) => utc(date).toLocaleDateString(DATE_LOCALE, { timeZone: 'UTC', ...o })
+const fmt = (date: string, o: Intl.DateTimeFormatOptions) => formatDate(date, o)
 export const dayLabel = (date: string) => fmt(date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
 export const shortDay = (date: string) => fmt(date, { weekday: 'short', month: 'short', day: 'numeric' })
 export const weekdayName = (date: string, long = false) => fmt(date, { weekday: long ? 'long' : 'short' })
@@ -114,10 +109,8 @@ export function rangeLabel(mode: CalendarMode, date: string): string {
   const sameMonth = from.slice(0, 7) === to.slice(0, 7)
   return `${fmt(from, { month: 'short', day: 'numeric' })} – ${fmt(to, sameMonth ? { day: 'numeric' } : { month: 'short', day: 'numeric' })}, ${to.slice(0, 4)}`
 }
-/** "09:00" in a time zone. */
-export const timeIn = (iso: string, tz: string): string => {
-  try { return new Date(iso).toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' }) } catch { return iso.slice(11, 16) }
-}
+/** "9:00 AM" / "09:00" in a time zone. */
+export const timeIn = (iso: string, tz: string): string => timeOnly(iso, { timeZone: tz })
 
 // ---------------------------------------------------------------- labels and colours
 export const KIND_LABEL: Record<CalendarKind, string> = { publish: 'Scheduled publish', unpublish: 'Scheduled unpublish', release: 'Release', planned: 'Planned draft', published: 'Published', embargo: 'Embargo ends' }

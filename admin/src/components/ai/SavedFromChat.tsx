@@ -2,6 +2,7 @@
 // "Saved from a chat on 11 Dec 2026", with a link to the chat. The person who saved it opens the conversation in the
 // assistant; an admin of the level opens it read-only on the AI calls page (recorded as an audit view). Everyone else
 // sees the sentence without the link (the server leaves the conversation out of what they read).
+import { dateOnly } from '@/lib/time'
 import { useNavigate } from 'react-router'
 import { MessageSquareText } from 'lucide-react'
 import { openAssistant } from '@/lib/assistant'
@@ -9,7 +10,7 @@ import type { Instruction } from '@/lib/instructions'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 
-const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+const day = (iso: string) => dateOnly(iso)
 
 /** Was it saved from a chat (the person's click on "Remember"), rather than proposed by a model? */
 export const savedFromChat = (i: Pick<Instruction, 'proposal' | 'status'>) => i.status !== 'pending' && i.proposal?.via === 'assistant' && i.proposal.reason === 'Saved from a chat'

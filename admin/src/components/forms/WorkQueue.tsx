@@ -5,7 +5,7 @@ import { CalendarClock, Check, ChevronsUpDown, Loader2, StickyNote, Trash2, User
 import { useProject } from '@/lib/project'
 import { useAuth } from '@/lib/auth'
 import type { SubmissionNote } from '@/lib/forms'
-import { fullDate, DATE_LOCALE } from '@/lib/time'
+import { fullDate, shortDate } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { Avatar } from '@/fields/UserInput'
 import { Button } from '@/components/ui/button'
@@ -95,7 +95,7 @@ export function FollowUpInput({ value, onChange, disabled }: { value: string | n
 export function FollowUpChip({ date }: { date: string }) {
   const today = todayLocal()
   const late = date < today
-  const label = date === today ? 'Today' : new Date(`${date}T12:00:00`).toLocaleDateString(DATE_LOCALE, { month: 'short', day: 'numeric' })
+  const label = date === today ? 'Today' : shortDate(date)
   return (
     <span className={cn('inline-flex items-center gap-0.5 rounded border px-1 text-[10px] font-medium tabular-nums', late || date === today ? 'border-amber-500/50 text-amber-700 dark:text-amber-400' : 'text-muted-foreground')}
       title={`Follow up ${late ? 'was due' : 'on'} ${fullDate(`${date}T12:00:00`)}`}>

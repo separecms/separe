@@ -2,6 +2,7 @@
 // in the chosen time zone, and the paged-list shape. Pure functions: the URL state hook is screens/analytics/shared.tsx.
 import { readDims, type DimFilter } from './list-view'
 import { formatBytes } from './format'
+import { allZones as zones, browserZone, formatDate, validZone, wallClock, zoneName, zonedToUtc as toUtc } from './time'
 
 // ------------------------------------------------------------------------------------------------ periods
 export type RangeKey = '15m' | '1h' | '6h' | '24h' | '7d' | '30d' | '90d' | '1y' | 'today' | 'yesterday' | 'thisMonth' | 'lastMonth'
@@ -107,7 +108,7 @@ export interface AnalyticsFilters {
 /** Parameters of an analytics API call (filters plus paging and view options). */
 export type ApiQuery = Record<string, string | number | undefined>
 
-export const browserTz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' } })()
+export const browserTz = browserZone()
 
 /** URL parameters that are not filters (paging, view options, the selected row). */
 export const VIEW_PARAMS = new Set(['page', 'pageSize', 'sort', 'order', 'sel', 'metrics', 'groupBy', 'interval', 'chart', 'live', 'section', 'failing', 'searchIn', 'months'])
@@ -176,34 +177,15 @@ let TZ = browserTz
 /** The analytics page sets the zone its filters chose; every formatter below uses it. */
 export function setDisplayTz(tz: string) { TZ = validTz(tz) ? tz : browserTz }
 export const displayTz = () => TZ
-export function validTz(tz: string): boolean { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return true } catch { return false } }
+export const validTz = validZone
 /** Every zone the browser knows (for the picker), with UTC first. */
-export function allZones(): string[] {
-  try { return ['UTC', ...(Intl as unknown as { supportedValuesOf(k: string): string[] }).supportedValuesOf('timeZone').filter((z) => z !== 'UTC')] } catch { return ['UTC', browserTz] }
-}
+export const allZones = zones
 /** Short zone name at a moment: "CET", "GMT+1", "UTC". */
-export function tzShort(tz = TZ, at = new Date()): string {
-  if (tz === 'UTC') return 'UTC'
-  try { return new Intl.DateTimeFormat('en', { timeZone: tz, timeZoneName: 'short' }).formatToParts(at).find((p) => p.type === 'timeZoneName')?.value ?? tz } catch { return tz }
-}
-/** Offset of a zone at a UTC instant, in minutes. */
-function offsetMin(tz: string, utc: number): number {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(utc)).map((x) => [x.type, x.value]))
-  return (Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - Math.floor(utc / 1000) * 1000) / 60000
-}
+export const tzShort = (tz = TZ, at = new Date()): string => zoneName(tz, at)
 /** A wall-clock time ("2026-11-13T09:30") in a zone → epoch ms. */
-export function zonedToUtc(local: string, tz = TZ): number {
-  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(local)
-  if (!m) return NaN
-  const guess = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0))
-  const first = guess - offsetMin(tz, guess) * 60000
-  return guess - offsetMin(tz, first) * 60000
-}
-/** Epoch ms → wall-clock "YYYY-MM-DDTHH:mm" in a zone (for datetime inputs). */
-export function utcToZoned(ms: number, tz = TZ): string {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value]))
-  return `${p.year}-${p.month}-${p.day}T${String(+p.hour % 24).padStart(2, '0')}:${p.minute}`
-}
+export const zonedToUtc = (local: string, tz = TZ): number => toUtc(local, tz)
+/** Epoch ms → wall-clock "YYYY-MM-DDTHH:mm" in a zone (for date and time inputs). */
+export const utcToZoned = (ms: number, tz = TZ): string => wallClock(ms, tz)
 
 // ------------------------------------------------------------------------------------------------ formatting
 const nf = new Intl.NumberFormat('en', { maximumFractionDigits: 1 })
@@ -215,7 +197,8 @@ export const fmtPct = (r: number | null | undefined, digits = 1) => (r == null ?
 export const fmtRate = (n: number | null | undefined) => (n == null ? '–' : n >= 100 ? `${Math.round(n)}/s` : `${nf.format(n)}/s`)
 /** Binary units like every size in the Studio, with the '–' of the other analytics formats. */
 export const fmtBytes = (n: number | null | undefined) => (n == null ? '–' : formatBytes(n))
-const dt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en', { timeZone: TZ, hourCycle: 'h23', ...o })
+/** TES-821: the Studio's date format (lib/time.ts), in the display zone. */
+const dt = (o: Intl.DateTimeFormatOptions) => ({ format: (d: Date) => formatDate(d, { timeZone: TZ, ...o }) })
 /** Axis / tooltip label for a bucket, by the bucket size (seconds), in the display zone. */
 export function fmtTime(t: number, interval: number, long = false): string {
   const d = new Date(t)
@@ -225,7 +208,7 @@ export function fmtTime(t: number, interval: number, long = false): string {
   return long ? dt({ month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d) : dt({ hour: '2-digit', minute: '2-digit' }).format(d)
 }
 /** Day of a time in the display zone (for day ticks and separators). */
-export const dayOf = (t: number | string) => dt({ year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t))
+export const dayOf = (t: number | string) => wallClock(t, TZ).slice(0, 10)
 /** "Nov 13, 14:03:22" in the display zone (list rows); seconds when `seconds`. */
 export const fmtDateTime = (iso: string | number, seconds = true) => dt({ month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}) }).format(new Date(iso))
 /** "14:03:22" in the display zone. */
@@ -238,7 +221,7 @@ export function fmtFull(iso: string | number): string {
 /** "Nov 2026" for a month key "2026-11". */
 export const fmtMonth = (key: string, long = false) => {
   const [y, m] = key.split('-').map(Number)
-  return new Date(Date.UTC(y, (m || 1) - 1, 15)).toLocaleDateString('en', { month: long ? 'long' : 'short', year: 'numeric', timeZone: 'UTC' })
+  return formatDate(`${y}-${String(m || 1).padStart(2, '0')}-15`, { month: long ? 'long' : 'short', year: 'numeric' })
 }
 
 // ------------------------------------------------------------------------------------------------ paged lists

@@ -24,7 +24,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { FormError } from '@/components/project-setup/parts'
-import { DATE_LOCALE } from '@/lib/time'
+import { dayTime } from '@/lib/time'
 
 /** What the server takes as a confirmation besides a confirmed session. */
 export interface StepUpProof { currentPassword?: string; code?: string }
@@ -49,10 +49,7 @@ const ALWAYS_ASKS: ReadonlySet<StepUpAction> = new Set<StepUpAction>(['restore',
 export const alwaysAsks = (action: StepUpAction) => ALWAYS_ASKS.has(action)
 
 /** "3:45 PM" today, "Dec 2, 3:45 PM" another day. */
-export function stepUpUntilText(iso: string): string {
-  const d = new Date(iso)
-  return new Date().toDateString() === d.toDateString() ? d.toLocaleTimeString(DATE_LOCALE, { hour: 'numeric', minute: '2-digit' }) : d.toLocaleString(DATE_LOCALE, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-}
+export const stepUpUntilText = (iso: string): string => dayTime(iso)
 
 /** TES-693: "Ask me again": end this session's remembered confirmation now. */
 export async function forgetStepUp(): Promise<StepUpState> { return api<StepUpState>('/v1/auth/step-up/remember', { method: 'DELETE' }) }

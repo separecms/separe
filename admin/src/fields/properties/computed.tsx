@@ -6,7 +6,7 @@ import { Check, Minus } from 'lucide-react'
 import type { FieldDef } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { Chip } from './compact'
-import { DATE_LOCALE } from '@/lib/time'
+import { dateOnly, fullDate } from '@/lib/time'
 
 /** The calculations of a rollup, in plain words (the server's list: src/schema/computed.ts ROLLUP_CALCS). */
 export const ROLLUP_CALCS: { value: string; title: string; needs: 'none' | 'any' | 'number' | 'date' | 'boolean' }[] = [
@@ -47,9 +47,8 @@ const isPercent = (field: FieldDef) => { const c = opts(field).calc; return c ==
 
 function formatDay(v: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v)
-  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString(DATE_LOCALE, { year: 'numeric', month: 'short', day: 'numeric' })
-  const d = new Date(v)
-  return Number.isNaN(d.getTime()) ? v : d.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  if (m) return dateOnly(v)
+  return fullDate(v) || v
 }
 
 const text = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : v && typeof v === 'object' && typeof (v as { _ref?: unknown })._ref === 'string' ? String((v as { _ref: string })._ref) : JSON.stringify(v))

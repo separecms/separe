@@ -2,7 +2,7 @@
 // or datetime value by days (a datetime keeps its wall-clock time). Pure (only layoutRange.ts), so
 // test/pages-database.test.ts runs it under Node. The ranges themselves are in layoutRange.ts (the desk loads that one).
 import { daysFrom, plusDays, plusMonths, timelineRange, type TimelineZoom } from './layoutRange.ts'
-import { DATE_LOCALE } from '../../lib/time.ts'
+import { formatDate, zoneOffset } from '../../lib/time.ts'
 
 export { daysFrom, plusDays, timelineRange }
 export type { CalendarMode, LayoutNav, TimelineZoom } from './layoutRange.ts'
@@ -15,7 +15,7 @@ export const DAY_PX: Record<TimelineZoom, number> = { week: 72, month: 28, quart
 export const stepTimeline = (zoom: TimelineZoom, date: string, dir: 1 | -1) => (zoom === 'week' ? plusDays(date, 7 * dir) : plusMonths(date, (zoom === 'month' ? 1 : 3) * dir))
 /** "November 2026", "Q4 2026" or "Nov 16 – 29, 2026". */
 export function timelineLabel(zoom: TimelineZoom, date: string): string {
-  const d = (s: string, o: Intl.DateTimeFormatOptions) => new Date(`${s}T12:00:00Z`).toLocaleDateString(DATE_LOCALE, { timeZone: 'UTC', ...o })
+  const d = (s: string, o: Intl.DateTimeFormatOptions) => formatDate(s, o)
   if (zoom === 'quarter') return `Q${Math.floor((Number(date.slice(5, 7)) - 1) / 3) + 1} ${date.slice(0, 4)}`
   if (zoom === 'month') return d(date, { month: 'long', year: 'numeric' })
   const r = timelineRange('week', date)
@@ -25,15 +25,7 @@ export function timelineLabel(zoom: TimelineZoom, date: string): string {
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const DAY_MS = 86_400_000
 
-/** A time zone's offset from UTC at an instant, in minutes (east positive). */
-export function zoneOffset(ms: number, tz: string): number {
-  try {
-    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
-      .formatToParts(new Date(ms)).map((x) => [x.type, x.value]))
-    const local = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour) % 24, Number(p.minute), Number(p.second))
-    return Math.round((local - Math.floor(ms / 1000) * 1000) / 60_000)
-  } catch { return 0 }
-}
+export { zoneOffset }
 
 /** The day of an instant in a time zone. */
 const dayIn = (ms: number, tz: string) => new Date(ms + zoneOffset(ms, tz) * 60_000).toISOString().slice(0, 10)

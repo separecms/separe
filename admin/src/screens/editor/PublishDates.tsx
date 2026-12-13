@@ -7,7 +7,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { CalendarClock, Info } from 'lucide-react'
 import { useProject } from '@/lib/project'
-import { ago, fullDate, DATE_LOCALE } from '@/lib/time'
+import { ago, dateOnly, fullDate, shortDate as compact } from '@/lib/time'
 import { localDay } from '@/lib/datefilter'
 import type { DocInfo, FieldDef, TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
@@ -36,13 +36,9 @@ export function publishedInstant(field: FieldDef, value: unknown): string | null
   return Number.isFinite(t) ? new Date(t).toISOString() : null
 }
 
-const shortDate = (iso: string, withTime: boolean) => new Date(iso).toLocaleString(DATE_LOCALE, withTime ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' })
+const shortDate = (iso: string, withTime: boolean) => (withTime ? fullDate(iso) : dateOnly(iso))
 /** Footer label: "Dec 1, 9:00 AM" this year, "Jan 15, 2020" otherwise. */
-const compactDate = (iso: string, withTime: boolean) => {
-  const d = new Date(iso)
-  const thisYear = d.getFullYear() === new Date().getFullYear()
-  return d.toLocaleString(DATE_LOCALE, { month: 'short', day: 'numeric', ...(thisYear ? {} : { year: 'numeric' }), ...(withTime && thisYear ? { hour: 'numeric', minute: '2-digit' } : {}) })
-}
+const compactDate = (iso: string, withTime: boolean) => (withTime && new Date(iso).getFullYear() === new Date().getFullYear() ? compact(iso, { time: true }) : compact(iso))
 const pad = (n: number) => String(n).padStart(2, '0')
 const localTime = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
 

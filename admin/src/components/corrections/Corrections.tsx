@@ -4,6 +4,7 @@
 //     (a note, "Minor change, no note", or Cancel). The server never asks: the prompt helps editors, it enforces nothing.
 //   - OptionalNote (TES-688): the same note as an optional, collapsed block of the Schedule dialog and the bulk Publish
 //     dialog, where nobody is there to ask when the publish runs.
+import { fullDate } from '@/lib/time'
 import { useRef, useState, type ReactNode } from 'react'
 import { ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -47,7 +48,7 @@ export function correctionsOf(value: unknown): Correction[] {
     .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
 }
 
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const when = (iso: string) => fullDate(iso)
 
 // ---------------------------------------------------------------- the form (kind, text, date)
 
