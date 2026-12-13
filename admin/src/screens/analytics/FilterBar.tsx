@@ -12,9 +12,10 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
-  AddFilter as CoreAddFilter, ExportMenu as CoreExportMenu, FilterChip as CoreFilterChip, PeriodPicker, SearchInput, TextChip, type DimSource, type FilterDimDef,
+  AddFilter as CoreAddFilter, ExportMenu as CoreExportMenu, FilterChip as CoreFilterChip, PeriodPicker, SearchInput, TextChip, TimeZonePicker, type DimSource, type FilterDimDef,
 } from '@/components/app/filter-bar'
 import { cn } from '@/lib/utils'
+import { browserZone } from '@/lib/time'
 import { SavedFilters } from '@/components/app/filter-bar/SavedFilters'
 import { useAnalyticsSource } from './source'
 import { hiddenLabel, queryWithout, useFilters, type ExportSpec } from './shared'
@@ -31,7 +32,8 @@ const split = (v: string | null) => (v ? v.split(',').filter(Boolean) : [])
 
 export function FilterBar({ exportSpec, periodNote, requestLog, className }: {
   exportSpec: ExportSpec | null
-  /** Shown instead of the period picker's effect, e.g. on Usage (calendar months). */
+  /** TES-820: the period does not apply here (Usage counts calendar months, Live shows what arrives): the bar shows only
+   *  the time zone, with this note, instead of the period and comparison pickers. */
   periodNote?: string
   /** The request log (Requests, not grouped): its own dimensions (duration) join the Filter menu. */
   requestLog?: boolean
@@ -54,8 +56,12 @@ export function FilterBar({ exportSpec, periodNote, requestLog, className }: {
   return (
     <div role="group" aria-label="Filters" className={cn('space-y-2', className)} data-testid="analytics-filters">
       <div className="flex flex-wrap items-center gap-2">
-        <DateRangePicker f={f} note={periodNote} />
-        <CompareSelect f={f} />
+        {periodNote ? (
+          <div className="flex min-w-0 items-center gap-2" data-testid="analytics-zone-only">
+            <div className="w-56 min-w-0"><TimeZonePicker value={f.tz} onChange={(z) => set({ tz: z === browserZone() ? null : z })} /></div>
+            <span className="hidden text-xs text-muted-foreground xl:inline">{periodNote}</span>
+          </div>
+        ) : <><DateRangePicker f={f} /><CompareSelect f={f} /></>}
         <SearchBox />
         <AddFilter extra={requestLog ? REQUEST_LOG_DIMS : NONE} extraValue={(d) => (d === 'ms' ? ms ?? undefined : undefined)} onExtra={(_, v) => setMs(v)} />
         <HiddenSources f={f} onChange={(h, show) => set({ [h]: show ? 'show' : null })} />
