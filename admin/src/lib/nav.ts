@@ -138,7 +138,9 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 ]
 export const SETTINGS_GROUPS: SettingsGroup[] = ['Project', 'Access', 'Operations']
 
-const usable = (p: ProjectCtxValue, use: string | undefined) => !use || p.can(use) || p.can('admin')
+// A suspended organization's project is read-only (`can` grants only reads): its administrators still see every
+// section, read only, rather than losing their settings.
+const usable = (p: ProjectCtxValue, use: string | undefined) => !use || p.can(use) || p.can('admin') || (p.suspended && (p.role === 'admin' || p.role === 'owner'))
 const tabAllowed = (p: ProjectCtxValue, t: SettingsTab) => (!t.perm || p.can(t.perm)) && usable(p, t.use) && (!t.module || p.moduleOn(t.module)) && (!t.when || t.when(p))
 
 /** The settings sections this person sees in this project, each with the tabs they see. */
