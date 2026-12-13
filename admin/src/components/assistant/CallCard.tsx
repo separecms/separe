@@ -1,9 +1,9 @@
 // 2026-11-24 (assistant tools): a tool call of the assistant that changes something (publishing, a comment, a note, a
 // setting, …) and waits for the person: the tool, why it waits and its arguments, with Run and Cancel. Run makes exactly
 // this call once, with the person's access; nothing happens before the click. Content edits are proposals instead
-// (ProposalCard).
+// (ProposalCard). TES-825: no tool-name chip and no internal ids in the outcome (data-tool keeps the tool for tests).
 import { AlertCircle, Check, Clock, Copy, Loader2, Play, ShieldAlert, Wrench, X } from 'lucide-react'
-import type { HeldCall } from '@/lib/assistant'
+import { plainResult, type HeldCall } from '@/lib/assistant'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -18,6 +18,9 @@ const REASON: Record<string, string> = {
   egress: 'Reaches outside Separe: fetches an address or sends data out',
 }
 
+/** "Ran" and the call's outcome in plain words (no internal ids). */
+export const ranText = (result?: string | null) => { const r = result ? plainResult(result) : ''; return r && r !== 'Done' ? `Ran: ${r}` : 'Ran' }
+
 export function CallCard({ call: c, busy, secrets, onRun, onCancel }: { call: HeldCall; busy: 'run' | 'cancel' | null; secrets?: { path: string; value: string }[]; onRun: () => void; onCancel: () => void }) {
   const Icon = c.destructive ? ShieldAlert : Wrench
   const pending = c.status === 'pending'
@@ -29,7 +32,6 @@ export function CallCard({ call: c, busy, secrets, onRun, onCancel }: { call: He
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="text-sm font-medium break-words">{c.title}</span>
-            <Badge variant="outline" className="max-w-full shrink truncate font-mono text-[10px]">{c.tool}</Badge>
             {c.dryRun && <Badge variant="secondary" className="text-[10px]" data-testid="call-dry-run">Dry run</Badge>}
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground">{REASON[c.reason] ?? 'Needs your approval'}{c.dryRun && '. A dry run: it checks the call, and the change itself needs another card.'}</p>
@@ -53,7 +55,7 @@ export function CallCard({ call: c, busy, secrets, onRun, onCancel }: { call: He
         </div>
       ) : (
         <div className="mt-2 text-xs" role="status" data-testid="call-outcome">
-          {c.status === 'ran' && <p className="flex items-start gap-1.5 text-emerald-700 dark:text-emerald-300"><Check className="mt-0.5 size-3.5 shrink-0" /><span className="min-w-0 [overflow-wrap:anywhere]">Ran{c.result ? `: ${c.result}` : ''}</span></p>}
+          {c.status === 'ran' && <p className="flex items-start gap-1.5 text-emerald-700 dark:text-emerald-300"><Check className="mt-0.5 size-3.5 shrink-0" /><span className="min-w-0 [overflow-wrap:anywhere]">{ranText(c.result)}</span></p>}
           {c.status === 'ran' && !!secrets?.length && (
             <SecretOnce compact className="mt-2" testId="call-secrets" title="Shown once: copy it now" description="The assistant did not see it, and it is not kept in the conversation.">
               {secrets.map((x) => (
@@ -67,7 +69,7 @@ export function CallCard({ call: c, busy, secrets, onRun, onCancel }: { call: He
           )}
           {c.status === 'failed' && (
             <div className="text-destructive">
-              <p className="flex items-start gap-1.5"><AlertCircle className="mt-0.5 size-3.5 shrink-0" /><span className="min-w-0 [overflow-wrap:anywhere]">Failed: {c.error?.message ?? c.result ?? 'the call failed'}</span></p>
+              <p className="flex items-start gap-1.5"><AlertCircle className="mt-0.5 size-3.5 shrink-0" /><span className="min-w-0 [overflow-wrap:anywhere]">Failed: {c.error?.message ?? ((c.result ? plainResult(c.result) : '') || 'the call failed')}</span></p>
               {c.error?.hint && <p className="mt-0.5 pl-5 text-muted-foreground [overflow-wrap:anywhere]">{c.error.hint}</p>}
             </div>
           )}
