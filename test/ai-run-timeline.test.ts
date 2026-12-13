@@ -123,6 +123,7 @@ test('a run in the timeline: step detail and cost, the report (changed, waits, f
   const rep = d.json.report
   assert.equal(rep.outcome, 'working', 'a waiting run is still at work')
   assert.equal(rep.changed.documents, 1)
+  assert.equal(rep.changed.items[0].title, 'Agent post', 'the report names a changed document by its title')
   assert.equal(rep.waiting.approvals, 1)
   assert.equal(rep.waiting.items[0].taskId.startsWith('aicall:'), true)
   assert.equal(rep.failed.steps, 1)

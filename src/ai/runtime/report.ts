@@ -16,8 +16,9 @@ export interface RunReport {
   outcome: ReportOutcome
   /** One plain line: "Changed 2 documents · 1 proposal waits for review · 1 step failed". */
   line: string
-  changed: { documents: number; created: number; applied: number; items: { dataset: string; documentId: string; type: string | null; created: boolean; writes: number }[] }
-  waiting: { proposals: number; approvals: number; runs: number; items: { kind: 'proposal' | 'approval' | 'run'; id: string; label: string; documentId?: string; taskId?: string }[] }
+  /** `title`: the document's title for the viewer (withTitles), null when it is gone or they may not read it. */
+  changed: { documents: number; created: number; applied: number; items: { dataset: string; documentId: string; type: string | null; created: boolean; writes: number; title?: string | null }[] }
+  waiting: { proposals: number; approvals: number; runs: number; items: { kind: 'proposal' | 'approval' | 'run'; id: string; label: string; documentId?: string; dataset?: string; title?: string | null; taskId?: string }[] }
   failed: { run: { code: string; message: string } | null; steps: number; runs: number; items: { kind: 'step' | 'run'; id: string; label: string; error: string | null }[] }
 }
 
@@ -76,7 +77,7 @@ export function runReport(db: DatabaseSync, runs: RunStore, run: Run, steps: Run
     waiting: {
       proposals: pendingProposals.length, approvals: approvals.length, runs: activeChildren.length,
       items: [
-        ...pendingProposals.map((p) => ({ kind: 'proposal' as const, id: p.id, label: p.summary || `A change to ${p.documentId}`, documentId: p.documentId })),
+        ...pendingProposals.map((p) => ({ kind: 'proposal' as const, id: p.id, label: p.summary || `A change to ${p.documentId}`, documentId: p.documentId, dataset: p.dataset })),
         ...approvals.map((a) => ({ kind: 'approval' as const, id: a.id, label: a.summary || a.tool, taskId: `aicall:${a.id}` })),
         ...activeChildren.map((c) => ({ kind: 'run' as const, id: c.id, label: c.task.slice(0, 120) })),
       ].slice(0, REPORT_ITEMS),
@@ -88,6 +89,15 @@ export function runReport(db: DatabaseSync, runs: RunStore, run: Run, steps: Run
         ...failedChildren.map((c) => ({ kind: 'run' as const, id: c.id, label: c.task.slice(0, 120), error: c.error?.message ?? c.status })),
       ].slice(0, REPORT_ITEMS),
     },
+  }
+}
+
+/** The report with the titles of the documents it names, from `titleOf` (which decides what the viewer may read). */
+export function withTitles(r: RunReport, titleOf: (dataset: string, documentId: string) => string | null): RunReport {
+  return {
+    ...r,
+    changed: { ...r.changed, items: r.changed.items.map((w) => ({ ...w, title: titleOf(w.dataset, w.documentId) })) },
+    waiting: { ...r.waiting, items: r.waiting.items.map((w) => (w.documentId && w.dataset ? { ...w, title: titleOf(w.dataset, w.documentId) } : w)) },
   }
 }
 
