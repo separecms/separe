@@ -997,9 +997,8 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
         )}
         {/* footer */}
         <footer data-testid="editor-footer" className="@container/editor-footer flex shrink-0 flex-wrap items-center gap-3 border-t bg-background/95 px-3 py-2 backdrop-blur sm:px-4">
-          {versionMode
-            ? <span className="inline-flex h-[22px] items-center gap-1.5 rounded-md border border-violet-500/30 bg-violet-500/10 px-2 text-xs font-medium text-violet-800 dark:text-violet-200"><Layers2 className="size-3" />Release version</span>
-            : <StatusBadge status={info.status} />}
+          {/* TES-825: in a release the header's picker and the banner say so; the footer adds no third mark. */}
+          {!versionMode && <StatusBadge status={info.status} />}
           <SaveIndicator state={autosave.state} savedAt={autosave.savedAt} updatedAt={updatedAt} compact />
           <DocumentInfoButton id={id} info={info} typeDef={typeDef} doc={doc} />{/* 0.29: in the footer, so the header stays on one line */}
           <ScheduleChip id={id} canPublish={canPublish} />

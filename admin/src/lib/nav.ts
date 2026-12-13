@@ -77,10 +77,15 @@ export const navShown = (p: ProjectCtxValue, s: NavState, t: NavItem) => navAllo
 export const allTools = (p: ProjectCtxValue) => [DASHBOARD_NAV, ...PROJECT_NAV].filter((t) => navAllowed(p, t))
 
 export type SettingsGroup = 'Project' | 'Access' | 'Operations'
-export interface SettingsTab { id: string; label: string; perm?: string; module?: ModuleName; when?: (p: ProjectCtxValue) => boolean }
+/**
+ * TES-825: `use` is the permission a person needs to do something on the page. People without it (and without admin)
+ * would only read it, so it is not in their settings at all; `perm` is the permission to open it at all.
+ */
+export interface SettingsTab { id: string; label: string; perm?: string; use?: string; module?: ModuleName; when?: (p: ProjectCtxValue) => boolean }
 export interface SettingsSection {
   id: string; label: string; icon: LucideIcon; group: SettingsGroup; hint: string
   perm?: string
+  /** TES-825: see SettingsTab.use */ use?: string
   module?: ModuleName
   /** shown only when true */ when?: (p: ProjectCtxValue) => boolean
   /** Sub-pages of the section, the first one is the default (settings/<section>/<tab>). */
@@ -92,20 +97,20 @@ export interface SettingsSection {
  * origins and webhooks, like Sanity's manage → API), so the list stays short.
  */
 export const SETTINGS_SECTIONS: SettingsSection[] = [
-  { id: 'general', label: 'General', icon: Settings2, group: 'Project', hint: 'Name, project ID, default dataset, archive and delete' },
-  { id: 'websites', label: 'Websites', icon: MonitorSmartphone, group: 'Project', hint: 'Connect a website: its address, draft previews and sites' },
+  { id: 'general', label: 'General', icon: Settings2, group: 'Project', use: 'schema:write', hint: 'Name, project ID, default dataset, archive and delete' },
+  { id: 'websites', label: 'Websites', icon: MonitorSmartphone, group: 'Project', use: 'schema:write', hint: 'Connect a website: its address, draft previews and sites' },
   { id: 'languages', label: 'Languages & URLs', icon: Languages, group: 'Project', hint: 'Languages, fallbacks, URL structure and redirects',
-    tabs: [{ id: 'languages', label: 'Languages & URLs' }, { id: 'redirects', label: 'Redirects' }] },
-  { id: 'structure', label: 'Structure', icon: PanelsTopLeft, group: 'Project', hint: 'The navigation editors see in Content' },
-  { id: 'media', label: 'Media', icon: Image, group: 'Project', hint: 'Image optimization, photo metadata, upload limits, alt text and the map style of map fields' }, // QQ; TES-517: Maps folded in
+    tabs: [{ id: 'languages', label: 'Languages & URLs', use: 'schema:write' }, { id: 'redirects', label: 'Redirects', use: 'content:publish' }] },
+  { id: 'structure', label: 'Structure', icon: PanelsTopLeft, group: 'Project', use: 'schema:write', hint: 'The navigation editors see in Content' },
+  { id: 'media', label: 'Media', icon: Image, group: 'Project', use: 'admin', hint: 'Image optimization, photo metadata, upload limits, alt text and the map style of map fields' }, // QQ; TES-517: Maps folded in
   // 0.99 (TES-557): RSS, Atom and JSON feeds of the website (the feeds module).
-  { id: 'feeds', label: 'Feeds', icon: Rss, group: 'Project', module: 'feeds', hint: 'RSS, Atom and JSON feeds: which types have one, full text, term and author feeds, WebSub and the feed URLs' },
+  { id: 'feeds', label: 'Feeds', icon: Rss, group: 'Project', module: 'feeds', use: 'admin', hint: 'RSS, Atom and JSON feeds: which types have one, full text, term and author feeds, WebSub and the feed URLs' },
   // 0.37 (TES-374): AI governance of the project. Instructions opens the effective prompt (project admins); Agents has
   // the built-in assistant and actions and the custom agents (the agents module), each custom agent with its eval cases
   // and eval runs; Usage has the numbers and charts (admin or analytics:read); Calls lists the calls (admin or
   // activity:read), the conversations (admin) and the runs (own runs, all for admins). settings/ai/activity redirects.
   { id: 'ai', label: 'AI', icon: Sparkles, group: 'Project', module: 'ai', hint: 'Who may use AI, instructions, the assistant\'s personas, the assistant, the actions and custom agents with their evals, knowledge sources, the usage, and the calls, conversations and runs',
-    tabs: [{ id: 'settings', label: 'Settings' }, { id: 'instructions', label: 'Instructions' }, { id: 'personas', label: 'Personas' }, { id: 'agents', label: 'Agents' }, { id: 'usage', label: 'Usage', when: (p) => p.can('analytics:read') }, { id: 'calls', label: 'Calls' }] },
+    tabs: [{ id: 'settings', label: 'Settings', use: 'admin' }, { id: 'instructions', label: 'Instructions' }, { id: 'personas', label: 'Personas', use: 'admin' }, { id: 'agents', label: 'Agents' }, { id: 'usage', label: 'Usage', when: (p) => p.can('analytics:read') }, { id: 'calls', label: 'Calls' }] },
   { id: 'members', label: 'Members', icon: Users, group: 'Access', hint: 'People with access and their roles',
     // TES-483: profiles of the members (the profiles module); every member sees the tab and edits their own.
     tabs: [{ id: 'members', label: 'Members' }, { id: 'roles', label: 'Roles' }, { id: 'profiles', label: 'Profiles', module: 'profiles' }] },
@@ -114,14 +119,14 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     tabs: [{ id: 'links', label: 'Links' }, { id: 'settings', label: 'Settings', perm: 'admin' }] },
   // TES-628: Connections connects external MCP clients; "Agents" is only Separe's own AI agents (Settings › AI › Agents).
   { id: 'api', label: 'API', icon: KeyRound, group: 'Access', hint: 'Tokens, connections of MCP clients, CORS origins and webhooks',
-    tabs: [{ id: 'tokens', label: 'Tokens' }, { id: 'connections', label: 'Connections' }, { id: 'cors', label: 'CORS origins' }, { id: 'webhooks', label: 'Webhooks' }] },
+    tabs: [{ id: 'tokens', label: 'Tokens', use: 'admin' }, { id: 'connections', label: 'Connections' }, { id: 'cors', label: 'CORS origins', use: 'admin' }, { id: 'webhooks', label: 'Webhooks', use: 'admin' }] },
   // TES-517 (A3): delivery only. The log and the suppression list are Insights › Email log (PROJECT_NAV).
   { id: 'email', label: 'Email', icon: Mail, group: 'Operations', perm: 'email:read', hint: 'How this project sends email: provider, sender, branding and the domain check' },
   // TES-517 (A4): the project's module switches (they were at the bottom of General) and its plugins on one page, as in
   // Admin and the organization; a plugin's settings open with Configure on its card (settings/plugin-settings/<name>).
-  { id: 'plugins', label: 'Modules & plugins', icon: Puzzle, group: 'Operations', hint: 'Turn modules and plugins on or off for this project, and configure plugins' },
+  { id: 'plugins', label: 'Modules & plugins', icon: Puzzle, group: 'Operations', use: 'admin', hint: 'Turn modules and plugins on or off for this project, and configure plugins' },
   { id: 'data', label: 'Data', icon: Database, group: 'Operations', hint: 'Datasets, backups, export and import',
-    tabs: [{ id: 'datasets', label: 'Datasets' }, { id: 'backups', label: 'Backups' }, { id: 'transfer', label: 'Export / Import' }, { id: 'promote', label: 'Promote' }] },
+    tabs: [{ id: 'datasets', label: 'Datasets', use: 'admin' }, { id: 'backups', label: 'Backups', use: 'admin' }, { id: 'transfer', label: 'Export / Import' }, { id: 'promote', label: 'Promote', use: 'admin' }] },
   // TES-517 (B14): every log's retention on one page (activity, analytics, email, AI, revision history and the Trash,
   // webhook deliveries, automation runs, form submissions); the values stay in their own settings.
   { id: 'retention', label: 'Data retention', icon: Timer, group: 'Operations', perm: 'admin', hint: 'How long each log, the revision history and the Trash are kept' },
@@ -133,11 +138,12 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 ]
 export const SETTINGS_GROUPS: SettingsGroup[] = ['Project', 'Access', 'Operations']
 
-const tabAllowed = (p: ProjectCtxValue, t: SettingsTab) => (!t.perm || p.can(t.perm)) && (!t.module || p.moduleOn(t.module)) && (!t.when || t.when(p))
+const usable = (p: ProjectCtxValue, use: string | undefined) => !use || p.can(use) || p.can('admin')
+const tabAllowed = (p: ProjectCtxValue, t: SettingsTab) => (!t.perm || p.can(t.perm)) && usable(p, t.use) && (!t.module || p.moduleOn(t.module)) && (!t.when || t.when(p))
 
 /** The settings sections this person sees in this project, each with the tabs they see. */
 export const visibleSettings = (p: ProjectCtxValue): SettingsSection[] => SETTINGS_SECTIONS
-  .filter((t) => (!t.perm || p.can(t.perm)) && (!t.module || p.moduleOn(t.module)) && (!t.when || t.when(p)))
+  .filter((t) => (!t.perm || p.can(t.perm)) && usable(p, t.use) && (!t.module || p.moduleOn(t.module)) && (!t.when || t.when(p)))
   .map((t) => (t.tabs ? { ...t, tabs: t.tabs.filter((x) => tabAllowed(p, x)) } : t))
   .filter((t) => !t.tabs || t.tabs.length > 0)
 
