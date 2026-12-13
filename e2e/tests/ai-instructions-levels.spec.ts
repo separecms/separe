@@ -172,6 +172,13 @@ test('the organization’s AI instructions list its own level', async ({ page })
   await expect(page.getByTestId('instructions-view')).toHaveAttribute('data-scope', 'organization')
   await expect(page.getByTestId('instructions-new')).toBeVisible()
   await noOverflow(page)
+  // TES-823: tabs like Server admin › AI; Pause all agents sits on Agents, with the templates.
+  await page.getByTestId('org-ai-tab-agents').click()
+  await expect(page).toHaveURL(/\/settings\/ai\/agents$|\/instance\/organization\/ai\/agents$/)
+  await expect(page.getByTestId('org-agents-pause')).toBeVisible()
+  await page.getByTestId('org-ai-tab-personas').click()
+  await expect(page.getByTestId('personas')).toBeVisible()
+  await expect(page.getByTestId('org-agents-pause')).toHaveCount(0)
 })
 
 /** A page signed in as one of the demo team (password "demo"). */

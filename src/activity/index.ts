@@ -1,9 +1,8 @@
 // 0.34 (N1, TES-365): wiring of the activity log into the App: the content commit listener, the IP privacy mode
-// (project events follow settings.analytics.ip; instance and organization events the instance activity setting), and
+// (TES-823: the client details policy of the event's level, src/client-details/settings.ts addressMode), and
 // the plugin whose code is writing (via "plugin"). TES-485: which categories each level records (settings.activity
 // .categories, bounded by the instance's logging limits).
 import type { App } from '../server/context.ts'
-import { effectiveAnalytics } from '../analytics/settings.ts'
 import { onContentCommit } from './content.ts'
 import { effectiveActivity, instanceActivitySettings } from './settings.ts'
 import { loggingLimits } from './limits.ts'
@@ -11,6 +10,8 @@ import type { Category } from './types.ts'
 import { subKey } from '../lib/keys.ts'
 import { secretKeyFile } from '../setup/secret-key.ts'
 import { captureClient } from '../client-details/record.ts' // TES-700
+import { addressMode } from '../client-details/settings.ts' // TES-823
+import type { IpMode } from '../lib/ip-privacy.ts'
 import { authorLabels } from '../identity/author-label.ts' // 0.121
 
 export function installActivity(app: App) {
@@ -21,14 +22,18 @@ export function installActivity(app: App) {
     if (!instance || Date.now() - instance.at > 10_000) instance = { s: instanceActivitySettings(app.admin.db, limits()), at: Date.now() }
     return instance.s
   }
+  // The policy per level, read again after 10 seconds or when it changes (PATCH …/client-details calls ipModeChanged).
+  const modes = new Map<string, { m: IpMode; at: number }>()
   log.ipMode = (pid) => {
-    if (pid) {
-      const p = app.admin.project(pid)
-      if (p) return effectiveAnalytics(p.settings?.analytics, limits()).ip
-    }
-    return inst().ip
+    const key = pid && app.admin.project(pid) ? pid : ''
+    const hit = modes.get(key)
+    if (hit && Date.now() - hit.at < 10_000) return hit.m
+    const m = addressMode(app, key ? { projectId: key } : {})
+    if (modes.size > 1000) modes.clear()
+    modes.set(key, { m, at: Date.now() })
+    return m
   }
-  log.ipModeChanged = () => { instance = null }
+  log.ipModeChanged = () => { modes.clear(); instance = null }
   log.ipKey = () => subKey('ip-daily', secretKeyFile(app.config)).toString('base64url') // TES-666: keyed like the forms' IP hash
   log.categoryEnabled = (pid, oid, category: Category) => {
     let cats: Category[]

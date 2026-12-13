@@ -404,7 +404,7 @@ Create the demo and start a checkout with the demo config: [Create it](#create-i
 
 ## The AI assistant
 
-AI is on for the demo project, for owners, admins and editors. The assistant is called *Demo assistant* (the name of the `assistant` agent), follows the editorial handbook, and has the demo's [instructions](demo/what-the-demo-shows.md#agents-and-ai), its persona included.
+The demo project may use the server's models, for owners, admins and editors. The assistant is called *Demo assistant* (the name of the `assistant` agent), follows the editorial handbook, and has the demo's [instructions](demo/what-the-demo-shows.md#agents-and-ai), its persona included.
 
 - **Knowledge source:** the private type `handbook` in `production` (**Settings › AI**). The assistant reads it as you, so it answers from the handbook for every member who may read it.
 - **No model is set up.** Set up a provider in **Server admin › AI** first.

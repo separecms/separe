@@ -25,7 +25,7 @@ registerToolProvider((tc): Tool[] => {
     {
       name: 'geocode_address', toolset: 'content', untrustedOutput: true, egress: true, title: 'Find coordinates for an address', group: 'content.read', perm: 'content:read',
       annotations: { title: 'Find coordinates for an address', ...ANN.read, openWorldHint: true },
-      description: 'Address search for `geopoint` fields (OpenStreetMap Nominatim, or the geocoder set in Server admin › Address search). Returns up to `limit` results { lat, lng, address, type }. ' +
+      description: 'Address search for `geopoint` fields (OpenStreetMap Nominatim, or the geocoder set in Server admin › Site address › Address search). Returns up to `limit` results { lat, lng, address, type }. ' +
         'Write the chosen one as { "_type": "geopoint", "lat": …, "lng": … } (fields with options.geometry other than "point" store GeoJSON: [lng, lat]). Nothing is saved; the server paces requests (about one per second) and caches results.',
       inputSchema: toolHelpers.obj({ q: str('Address or place, e.g. "Hlavné námestie, Bratislava"'), limit: int('Results (1–10, default 5)', { minimum: 1, maximum: 10 }), lang: str('Preferred result language, e.g. "sk" or "en-GB"') }, ['q']),
       run: (a) => callApi(tc.app, tc.access.principal, { method: 'GET', path: '/v1/geocode', query: { q: a.q, limit: a.limit, lang: a.lang } }),

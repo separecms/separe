@@ -183,7 +183,7 @@ export class App {
     applyBaseDomain(this) // TES-417: the stored base domain of project hosts
     // WS-N: the dev inbox is the default transport on a loopback SEPARE_PUBLIC_URL.
     const devEmail = /^https?:\/\/(localhost|127\.[\d.]+|\[::1\])(:\d+)?(\/|$)/i.test(config.publicUrl)
-    installSessionSettings(this) // TES-429: session limits from the environment and Server admin › Sessions (before the identity service prunes)
+    installSessionSettings(this) // TES-429: session limits from the environment and Server admin › Sign-in methods › Sessions (before the identity service prunes)
     this.identity = new Identity(this.admin, { publicUrl: config.publicUrl, devEmail }) // WS-B
     this.identity.aiContext = (pid) => aiAccessContext(this, pid) // 0.37 (TES-372): ai:use per project
     this.identity.agentLink = (a) => linkedAccess(this, a) // TES-551 (M3): tokens that act as a custom agent

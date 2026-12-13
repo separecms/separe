@@ -1,4 +1,4 @@
-// TES-655: Server admin › Address search, for instance admins. The geocoder map fields use to find an address: the public
+// TES-655: Server admin › Site address › Address search, for instance admins. The geocoder map fields use to find an address: the public
 // OpenStreetMap Nominatim (default), another Nominatim-compatible search, or off. Agents use get_settings /
 // update_settings (scope instance, section geocode).
 import { useEffect, useState, type FormEvent } from 'react'

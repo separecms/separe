@@ -31,7 +31,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 400 | `param_reserved` | A query parameter named `identity`: `$identity` is set by the server ([GROQ-lite: identity](../../groq-lite.md#identity)). |
 | 400 | `invalid_cache_settings` | Invalid `settings.cache` (with a hint). |
 | 400 | `invalid_media_settings` | Invalid `settings.media`; `details.setting` names the key, the hint lists every media setting and its range. |
-| 400 | `invalid_analytics_settings` | Invalid `settings.analytics`, including alert rules and unknown webhook ids (with a hint). |
+| 400 | `invalid_analytics_settings` | Invalid `settings.analytics`, including alert rules and unknown webhook ids, and `ip`, which the client details settings decide (with a hint). |
 | 400 | `invalid_dashboard` | A project dashboard's definition of the wrong shape (`PUT /v1/dashboards/project/<project>/definition`, or `settings.dashboard` in a settings file, an archive or a snapshot): an unknown key, no sections or more than 12, more than 24 widgets in a section or 48 in all, a width outside 3–12, a title longer than 80 characters, a key used twice, or a widget that cannot repeat placed twice (`details.path`; with a hint). |
 | 400 | `invalid_map_settings` | Invalid `settings.map`: an unknown key, a style that is not an https URL (http only for localhost), an origin that is not https, or an API key with spaces (with a hint). |
 | 400 | `invalid_history_settings` | Invalid `settings.history`, or bad `days` / `keepLast` for a retention run (with a hint). |
@@ -68,7 +68,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 400 | `invalid_asset_field` | Asset metadata of the wrong type or too long, or a field that cannot be edited. |
 | 400, 404 | `invalid_ticket` | Invite or reset ticket expired or used (`404` from `POST /v1/auth/accept-invite/check`). |
 | 404 | `invalid_unsubscribe_link` | A one-click unsubscribe link that is incomplete, changed or names an unknown kind ([Emails reference](../../emails.md#one-click-unsubscribe)). |
-| 400 | `mt_not_configured` | Translation job with the AI provider (`llm`) while it is not ready: no LLM in Server admin › AI, AI off for the project, or the caller may not use AI. |
+| 400 | `mt_not_configured` | Translation job with the AI provider (`llm`) while it is not ready: no LLM in Server admin › AI, the project not allowed to use the server's models, or the caller may not use AI. |
 | 401 | `unauthorized` | No credentials where they are needed. A valid credential that is not enough (a project token on an instance route) gets `403 forbidden`. |
 | 401 | `invalid_token` | Unknown or expired bearer token (also `tsu_`/`tso_` secrets outside `/mcp`, and expired or revoked instance tokens). |
 | 400 | `expiry_required` | Creating an instance token without `expiresInDays` (1 to 365). |
@@ -189,7 +189,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 422 | `embed_token_required` | Instagram or Facebook refused a request without a Meta app token; set one in Settings › Media › Social embeds. |
 | 422 | `invalid_embed_settings` | A Meta app token that is not 10–512 characters without spaces, or an unknown embed setting. |
 | 502 | `embed_failed`, `geocode_failed` | oEmbed / geocoding upstream failure (timeout, bad response). |
-| 503 | `geocode_disabled` | Address search is off on this server (Server admin › Address search). |
+| 503 | `geocode_disabled` | Address search is off on this server (Server admin › Site address › Address search). |
 | 422 | `invalid_geocode_settings` | `PATCH /v1/instance/geocode` with a value that is not a setting: an unknown key, `enabled` that is not true or false, a `url` that is not a plain http(s) URL. `details.field` names it. |
 | 422 | `invalid_search_engine_settings` | `PATCH /v1/instance/search-engines` with an unknown key, or `hideMedia` that is not true or false. `details.field` names it. |
 | 403 | `type_not_allowed` | A write to a type outside `types.write`, or a token or role granting types beyond your own scope. |

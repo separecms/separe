@@ -84,7 +84,7 @@ What to know:
 Each level has its own screen:
 
 - **Server admin › AI › Instructions**: the server's instructions, for instance admins.
-- **Organization settings › AI instructions**: the organization's. Everyone who sees the organization reads them; its administrators change them. The server's instructions the organization inherits are shown read-only under **From the server**: replace an unlocked one by its slug.
+- **Organization settings › AI › Instructions**: the organization's. Everyone who sees the organization reads them; its administrators change them. The server's instructions the organization inherits are shown read-only under **From the server**: replace an unlocked one by its slug.
 - **Settings › AI › Instructions**: the project's, its datasets' and its agents', and what the project inherits from the server and its organization. Everyone who may read content sees the list; project admins change it.
 
 The project's list is grouped: **From the server**, **From the organization**, **This project**, **Dataset**, and one group per agent. While some instructions are proposed or unused, **All**, **Proposed** and **Unused** filter it. **Seen from** picks the dataset the list and the budget look from.

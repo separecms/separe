@@ -1,4 +1,4 @@
-// TES-655: the address search of map fields (GET /v1/geocode) as an instance setting: Server admin › Address search,
+// TES-655: the address search of map fields (GET /v1/geocode) as an instance setting: Server admin › Site address › Address search,
 // GET/PATCH /v1/instance/geocode and update_settings { scope: "instance", section: "geocode" }. One row of `meta`:
 // { enabled: false } turns it off; { url } uses another Nominatim-compatible search; nothing stored is the public
 // OpenStreetMap Nominatim. A private address works only where the operator allows private networks

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Activity log
@@ -392,7 +392,7 @@ PATCH /v1/instance/activity/settings
 
 - **Project:** `settings.activity`. `PATCH /v1/projects/:pid` sets it too.
 - **Organization:** the organization's own events.
-- **Instance:** instance events, events of deleted projects, and `ip`.
+- **Instance:** instance events and events of deleted projects.
 
 A project's `retentionDays` changes only through [Data retention](../reference/http-api/documents.md#data-retention), or MCP `update_settings` with `section: "retention"`:
 
@@ -470,7 +470,8 @@ curl -X PATCH "$SEPARE/v1/projects/$PROJECT/activity/settings" \
 
 Instance admins set the most any project or organization may log in **Server admin › Activity › Limits**, with `PUT /v1/instance/logging` or with the MCP tool `update_settings` (`scope: "instance"`, section `logging`):
 
-- **IP addresses at most** (`maxIp`): `full` (no limit), `truncate`, `hash` or `none`. It caps the project's analytics IP setting, which project events follow, and the instance's own setting.
+IP addresses are not a limit here: the server's [client details](client-details.md#the-ip-address) setting is the most any organization or project keeps.
+
 - **Activity retention at most** (`activity.maxRetentionDays`, 7–3650).
 - **Always recorded** (`activity.requiredCategories`): categories no level may turn off. `security` and `access` always.
 - **Agents' reads allowed** (`activity.agentReads`).
@@ -481,7 +482,6 @@ Instance admins set the most any project or organization may log in **Server adm
 curl -X PUT "$SEPARE/v1/instance/logging" \
   -H "Authorization: Bearer $INSTANCE_ADMIN_TOKEN" -H 'Content-Type: application/json' \
   -d '{
-    "maxIp": "truncate",
     "activity": {
       "maxRetentionDays": 365,
       "requiredCategories": ["settings"],
@@ -495,13 +495,13 @@ curl -X PUT "$SEPARE/v1/instance/logging" \
 How limits apply:
 
 - **New values above a limit** are refused: `400 logging_limit_exceeded`, with the setting and the limit in `details`.
-- **Stored values above a limit** are read as the limit at once: a lower retention shortens the next archive run, a lower IP mode applies to the next event.
+- **Stored values above a limit** are read as the limit at once: a lower retention shortens the next archive run.
 - **The Studio** disables what a limit forbids, with the reason.
 - **Defaults** limit nothing. `PUT` with `null` resets them. Every change is recorded as `instance.logging_limits_updated`.
 
 ## Privacy
 
-- **IP addresses** follow the project's analytics setting `settings.analytics.ip`. The default is `truncate` (IPv4 /24, IPv6 /48). The other values are `hash`, `full` and `none`. Instance and organization events follow the instance setting `ip` (default `truncate`).
+- **IP addresses** follow the [client details](client-details.md#the-ip-address) setting `ip` of the event's level: the project's, the organization's or the server's. The default is truncated (IPv4 /24, IPv6 /48); the others are hashed (a keyed hash that changes every day) and not kept. The full address is never kept. The activity settings show the mode as *Follows Client details*, with a link.
 - **Form submissions** are `document.created` events without a title, IP address or user agent ([Forms](forms/submissions.md#activity-and-live-updates)).
 - **Never stored:**
   - content values. Only field paths and the document title are kept, and private types such as form submissions keep no title;

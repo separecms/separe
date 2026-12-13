@@ -64,19 +64,32 @@ export function InstanceBackupsPanel() {
 }
 
 
+/** TES-825: the server's warnings as one amber notice listing them (a failure keeps its own red one). "No server backup
+ *  yet" is left out: the Last backup line and the empty archive list already say it, with Back up now next to them. */
+const RED = new Set(['failing', 'verify_failed', 'passphrase_unreadable'])
 export function Warnings({ v }: { v: BackupsView }) {
-  if (!v.warnings.length) return null
+  const shown = v.warnings.filter((w) => w.code !== 'never')
+  if (!shown.length) return null
+  const red = shown.filter((w) => RED.has(w.code))
+  const amber = shown.filter((w) => !RED.has(w.code))
+  const line = (w: BackupsView['warnings'][number]) => <>{w.message}{(w.hint || w.at) && <span className="text-muted-foreground">. {w.at && `Last one: ${fullDate(w.at)}. `}{w.hint}</span>}</>
   return (
     <div className="space-y-2" data-testid="backups-warnings">
-      {v.warnings.map((w) => {
-        const bad = ['failing', 'verify_failed', 'passphrase_unreadable'].includes(w.code)
-        // A warning reads as one (amber), as on the other screens; failures stay red.
-        return (
-        <Alert key={w.code} variant={bad ? 'destructive' : 'default'} className={bad ? undefined : 'border-amber-500/40 bg-amber-500/5 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400'} data-code={w.code}>
+      {red.map((w) => (
+        <Alert key={w.code} variant="destructive" data-code={w.code}>
           <TriangleAlert /><AlertTitle>{w.message}</AlertTitle>{(w.hint || w.at) && <AlertDescription>{w.at && `Last one: ${fullDate(w.at)}. `}{w.hint}</AlertDescription>}
         </Alert>
-        )
-      })}
+      ))}
+      {amber.length === 1 ? (
+        <Alert className="border-amber-500/40 bg-amber-500/5 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400" data-code={amber[0].code}>
+          <TriangleAlert /><AlertTitle>{amber[0].message}</AlertTitle>{(amber[0].hint || amber[0].at) && <AlertDescription>{amber[0].at && `Last one: ${fullDate(amber[0].at)}. `}{amber[0].hint}</AlertDescription>}
+        </Alert>
+      ) : amber.length > 1 && (
+        <Alert className="border-amber-500/40 bg-amber-500/5 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400">
+          <TriangleAlert /><AlertTitle>{amber.length} things to check</AlertTitle>
+          <AlertDescription><ul className="list-disc space-y-1 pl-4">{amber.map((w) => <li key={w.code} data-code={w.code}>{line(w)}</li>)}</ul></AlertDescription>
+        </Alert>
+      )}
     </div>
   )
 }

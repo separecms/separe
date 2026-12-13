@@ -24,7 +24,6 @@ import { useSetupStatus } from '@/lib/siteAddress'
 type Props = { ctx: DashboardContexts['organization'] }
 
 /** TES-517 (B15): what is left to set up on the server (instance admins), first on the dashboard until it is done or hidden. */
-export { ServerGettingStarted as ServerSetupWidget } from '@/components/onboarding/GettingStarted'
 
 const projectPath = (p: OrgProjectRef, tail = '') => `/p/${encodeURIComponent(p.id)}/${encodeURIComponent(p.dataset)}${tail}`
 export const newProjectPath = (oid: string) => `/new?org=${encodeURIComponent(oid)}`

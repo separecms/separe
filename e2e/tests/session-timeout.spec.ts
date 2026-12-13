@@ -42,7 +42,7 @@ async function shortenSession(page: Page, left: () => number, expired: () => boo
   await page.route('**/v1/auth/session', patch)
 }
 
-/** Session behaviour, the same at every width: the mobile project runs only the Server admin › Sessions screen below. */
+/** Session behaviour, the same at every width: the mobile project runs only the Server admin › Sign-in methods › Sessions screen below. */
 const desktopOnly = () => test.skip(test.info().project.name !== 'desktop', 'session behaviour, not layout: the desktop run covers it')
 
 test('Remember me: unchecked a browser-session cookie, checked a persistent one; the sessions list says which', async ({ page }) => {
@@ -176,14 +176,18 @@ test('no lost edits: a save refused because the session ended is kept on the dev
   }
 })
 
-test('Server admin › Sessions: the limits with their source; a change is saved and reset', async ({ page }) => {
+test('Server admin › Sign-in methods › Sessions: the limits with their source; a change is saved and reset', async ({ page }) => {
   await signInWithApi(page)
   const csrf = (await (await page.request.get('/v1/auth/me')).json()).csrfToken as string
   try {
+    // TES-825: a part of Sign-in methods; the old address takes you there.
     await page.goto('/admin/instance/sessions')
-    await expect(page.getByRole('heading', { name: 'Sessions', level: 1 })).toBeVisible()
+    await expect(page).toHaveURL(/\/instance\/sign-in#sessions$/)
+    await expect(page.getByRole('heading', { name: 'Sessions', level: 2 })).toBeVisible()
     const max = page.locator('#session-maxDays')
-    await expect(page.locator('#session-idleMinutes')).toHaveValue('720')
+    // TES-820: 720 minutes are asked as 12 hours.
+    await expect(page.locator('#session-idleMinutes')).toHaveValue('12')
+    await expect(page.getByTestId('session-idle-unit')).toHaveText('hours')
     await expect(page.locator('#session-rememberDays')).toHaveValue('30')
     await expect(max).toHaveValue('90')
     // TES-693: "Don't ask again" is offered for 60 minutes by default.

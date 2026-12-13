@@ -827,13 +827,23 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
         const schedules = db.all('SELECT project_id, enabled, last_status, last_error FROM backup_schedules')
         if (!projects.length) add('backups', 'skip', 'No projects yet')
         else {
-          const covered = new Set(schedules.filter((s) => Number(s.enabled) === 1 || s.enabled === true).map((s) => String(s.project_id)))
+          const on = (s: Record<string, unknown>) => Number(s.enabled) === 1 || s.enabled === true
+          const covered = new Set(schedules.filter(on).map((s) => String(s.project_id)))
           const missing = projects.filter((p) => !covered.has(String(p.id)))
-          const failing = schedules.filter((s) => s.last_status && !['ok', 'success', 'succeeded', 'running'].includes(String(s.last_status)))
+          // TES-820: the words of Server admin › Backups › Projects. A project whose schedules are all turned off is paused,
+          // not unscheduled, and a turned-off schedule's old failure is not a failure now.
+          const hasAny = new Set(schedules.map((s) => String(s.project_id)))
+          const paused = missing.filter((p) => hasAny.has(String(p.id)))
+          const none = missing.filter((p) => !hasAny.has(String(p.id)))
+          const failing = schedules.filter((s) => on(s) && s.last_status && !['ok', 'success', 'succeeded', 'running'].includes(String(s.last_status)))
           // TES-791: the hint names the screen the Studio's button opens (backupsScreenLabel): one project's or Server admin's.
           const failedIn = [...new Set(failing.map((s) => String(s.project_id)))]
           if (failing.length) add('backups', 'warn', `${count(failing.length, 'snapshot schedule')} failed on the last run: ${String(failing[0].last_error ?? failing[0].last_status).slice(0, 120)}`, { hint: `Check ${failedIn.length === 1 ? 'the schedule in' : 'the schedules in'} ${backupsScreenLabel(failedIn.length)}, or \`separe backup schedule list --project <id>\``, details: { projects: failedIn } })
-          else if (missing.length) add('backups', 'warn', `No snapshot schedule for ${missing.map((p) => `"${p.name}"`).slice(0, 4).join(', ')}${missing.length > 4 ? ` and ${missing.length - 4} more` : ''}`, { hint: `${missing.length === 1 ? 'Add one' : 'Add one per project'} in ${backupsScreenLabel(missing.length)}, or \`separe backup schedule add --project <id> --name nightly --cron "0 3 * * *" --target <target>\` (docs/self-hosting/backups-and-migration.md)`, details: { projects: missing.map((p) => String(p.id)), names: Object.fromEntries(missing.map((p) => [String(p.id), String(p.name)])) } })
+          else if (missing.length) {
+            const names = (list: typeof missing) => `${list.map((p) => `"${p.name}"`).slice(0, 4).join(', ')}${list.length > 4 ? ` and ${list.length - 4} more` : ''}`
+            const message = [none.length ? `No snapshot schedule for ${names(none)}` : '', paused.length ? `${none.length ? 'schedules paused' : 'Snapshot schedules paused'} for ${names(paused)}` : ''].filter(Boolean).join('; ')
+            add('backups', 'warn', message, { hint: `${paused.length && !none.length ? `Turn ${paused.length === 1 ? 'a schedule' : 'the schedules'} on again` : missing.length === 1 ? 'Add one' : 'Add one per project'} in ${backupsScreenLabel(missing.length)}, or \`separe backup schedule add --project <id> --name nightly --cron "0 3 * * *" --target <target>\` (docs/self-hosting/backups-and-migration.md)`, details: { projects: missing.map((p) => String(p.id)), paused: paused.map((p) => String(p.id)), names: Object.fromEntries(missing.map((p) => [String(p.id), String(p.name)])) } })
+          }
           else add('backups', 'ok', `Every project has a snapshot schedule (${schedules.length})`)
         }
       } catch (e) { add('backups', 'skip', `Cannot read schedules: ${(e as Error).message}`) }

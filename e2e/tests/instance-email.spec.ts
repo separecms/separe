@@ -18,7 +18,7 @@ test('Server admin › Email: kind switch shows each kind\'s fields; Test connec
   await page.goto('/admin/instance/email')
   await expect(page.getByTestId('admin-nav-email')).toHaveAttribute('aria-current', 'page')
   await expect(page.getByTestId('instance-email-status')).toContainText('Server log')
-  await expect(page.getByTestId('instance-email-source')).toHaveText('Server admin › Email')
+  await expect(page.getByTestId('instance-email-source')).toHaveText(/^(Saved|Default)$/) // TES-823: never a link to this page
   await expect(page.getByTestId('instance-email-kind')).toContainText('Server log')
 
   await pickKind(page, 'SMTP')
@@ -120,7 +120,7 @@ test('Server admin › Email: the settings are always editable (no environment l
   await page.goto('/admin/instance/email')
   await expect(page.getByTestId('instance-email-locked')).toHaveCount(0)
   await expect(page.getByTestId('instance-email-form')).toBeVisible()
-  await expect(page.getByTestId('instance-email-source')).toContainText(/Server admin › Email|Default/)
+  await expect(page.getByTestId('instance-email-source')).toHaveText(/^(Saved|Default)$/)
   await expect(page.getByTestId('instance-email-log')).toBeVisible()
   await noHorizontalScroll(page)
 })
@@ -146,10 +146,10 @@ test('TES-655: Server admin › Email › Organizations turns organization trans
   await noHorizontalScroll(page)
 })
 
-test('TES-655: Server admin › Address search picks the geocoder', async ({ page, api }) => {
+test('TES-655: Server admin › Site address › Address search picks the geocoder', async ({ page, api }) => {
   test.skip(test.info().project.name === 'mobile', 'a server-wide setting: one project changes it (layout.spec checks the page at 375 px)')
-  await page.goto('/admin/instance/geocode')
-  await expect(page.getByRole('heading', { name: 'Address search', level: 1 })).toBeVisible()
+  await page.goto('/admin/instance/site#address-search')
+  await expect(page.getByRole('heading', { name: 'Address search', level: 2 })).toBeVisible()
   await expect(page.getByTestId('geocode-public')).toBeChecked()
   await page.getByTestId('geocode-custom').click()
   await page.getByTestId('geocode-url').fill('https://geo.example.com/search')
@@ -164,7 +164,7 @@ test('TES-655: Server admin › Address search picks the geocoder', async ({ pag
   await noHorizontalScroll(page)
 })
 
-test('TES-765: Server admin › Search engines: the administration is never indexed; media may be hidden and stays crawlable', async ({ page, api }) => {
+test('TES-765: Server admin › Site address › Search engines: the administration is never indexed; media may be hidden and stays crawlable', async ({ page, api }) => {
   test.skip(test.info().project.name === 'mobile', 'a server-wide setting: one project changes it')
   const robots = await page.request.get('/robots.txt')
   expect(robots.headers()['content-type']).toMatch(/^text\/plain/)
@@ -173,8 +173,10 @@ test('TES-765: Server admin › Search engines: the administration is never inde
   for (const line of ['Allow: /images/', 'Allow: /plugins/', 'Disallow: /admin', 'Disallow: /v1/', 'Disallow: /mcp']) expect(txt).toContain(line)
   expect(txt).not.toMatch(/^Disallow: \/$/m)
   expect((await page.request.get('/admin/')).headers()['x-robots-tag']).toBe('noindex, nofollow')
+  // TES-825: a part of Site address; the old address takes you there.
   await page.goto('/admin/instance/search-engines')
-  await expect(page.getByRole('heading', { name: 'Search engines', level: 1 })).toBeVisible()
+  await expect(page).toHaveURL(/\/instance\/site#search-engines$/)
+  await expect(page.getByRole('heading', { name: 'Search engines', level: 2, exact: true })).toBeVisible()
   await expect(page.getByTestId('search-engines-administration')).toContainText('Not indexed')
   await expect(page.getByTestId('search-engines-files')).toContainText('Not indexed')
   await expect(page.getByTestId('search-engines-media')).toContainText('May be indexed')

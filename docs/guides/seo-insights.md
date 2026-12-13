@@ -362,7 +362,7 @@ Reading needs `content:read`:
 Writing needs `content:write`:
 
 - `POST /sync`: refresh now. It waits up to 25 seconds, then answers `running: true` and finishes in the background.
-- `POST /documents/:id/title-suggestions` `{ url? }`: three SEO titles from the server's AI. It needs AI on for you in the project.
+- `POST /documents/:id/title-suggestions` `{ url? }`: three SEO titles from the server's AI. It needs AI for you in the project (`ai:use`, and the project allowed to use the server's models).
 
 Admins:
 

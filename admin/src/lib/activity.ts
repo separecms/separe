@@ -3,6 +3,7 @@
 // The wire contract is internal/PLAN-0.34.md § Studio ↔ API contract; normalize() reads it tolerantly (and the 0.33
 // audit entry shape), so the Studio keeps working while the server's fields settle.
 import { api } from './api'
+import type { IpPolicyMode } from '@/components/client-details/IpPolicyNote' // TES-823
 import { savedViewsApi } from './saved-views'
 import { actionLabel } from './identity'
 import { readDims } from './list-view'
@@ -72,20 +73,18 @@ export interface ArchiveMonth {
   download: string | null
 }
 export interface ArchiveInfo { months: ArchiveMonth[]; retentionDays: number | null; archiveMonths: number | null; /** TES-370: false deletes older events instead. */ archiveEnabled: boolean; filtered: boolean }
-export type ActivityIp = 'truncate' | 'hash' | 'full' | 'none'
-/** GET/PATCH …/activity/settings: retention, whether older events are archived and for how long (instance: also the IP mode). */
+/** GET/PATCH …/activity/settings: retention and whether older events are archived and for how long. */
 export interface ActivitySettings {
-  retentionDays: number; archiveMonths: number; archiveEnabled: boolean; ip?: ActivityIp
+  retentionDays: number; archiveMonths: number; archiveEnabled: boolean
   /** TES-485: the categories recorded (security and access always). */
   categories: string[]
   /** TES-485, projects: record agents' MCP read calls as mcp.read events. */
   agentReads?: boolean
 }
 /** TES-485: what the instance allows (GET …/activity/settings `limits`). */
-export interface InstanceLimits { maxRetentionDays: number; requiredCategories: string[]; agentReads: boolean; exports: boolean; maxIp?: ActivityIp }
+export interface InstanceLimits { maxRetentionDays: number; requiredCategories: string[]; agentReads: boolean; exports: boolean }
 /** TES-485: the instance's logging limits (GET/PUT /v1/instance/logging). */
 export interface LoggingLimits {
-  maxIp: ActivityIp
   activity: { maxRetentionDays: number; requiredCategories: string[]; agentReads: boolean; exports: boolean }
   analytics: { maxRetentionDays: number; logParams: boolean }
 }
@@ -97,6 +96,8 @@ export interface ActivitySettingsInfo {
   /** TES-485: the instance's limits for this level; `level` is project, organization or instance. */
   instanceLimits: InstanceLimits
   level: ActivityScope
+  /** TES-823: how addresses are kept here: the client details policy (`ip` of …/client-details). */
+  ip: IpPolicyMode
   canManage: boolean
   /** TES-370: where archive files are copied (empty: the data folder only; missing: not shown to this reader). */
   backupTargets?: ArchiveTarget[]
@@ -289,26 +290,25 @@ const qs = (q: ApiQuery) => {
   return p.toString()
 }
 const LIMITS = { retentionDays: [7, 3650] as [number, number], archiveMonths: [0, 1200] as [number, number] }
-const IPS = new Set(['truncate', 'hash', 'full', 'none'])
 function settingsOf(v: unknown, def: ActivitySettings): ActivitySettings {
   const o = obj(v) ?? {}
   const arch = obj(o.archive)
-  const ip = str(o.ip)
   const enabled = typeof o.archiveEnabled === 'boolean' ? o.archiveEnabled : def.archiveEnabled
   const cats = Array.isArray(o.categories) ? o.categories.map(String) : def.categories
   return { retentionDays: num(o.retentionDays) ?? def.retentionDays, archiveMonths: num(o.archiveMonths ?? arch?.months) ?? def.archiveMonths, archiveEnabled: enabled, categories: cats,
-    ...(typeof o.agentReads === 'boolean' ? { agentReads: o.agentReads } : {}), ...(ip && IPS.has(ip) ? { ip: ip as ActivityIp } : {}) }
+    ...(typeof o.agentReads === 'boolean' ? { agentReads: o.agentReads } : {}) }
 }
 export const ALL_CATEGORIES = Object.keys(CATEGORY_LABEL)
 function toSettings(raw: Record<string, unknown>): ActivitySettingsInfo {
   const defaults = settingsOf(raw.defaults, { retentionDays: 90, archiveMonths: 60, archiveEnabled: true, categories: Object.keys(CATEGORY_LABEL) })
   const targets = Array.isArray(raw.backupTargets) ? raw.backupTargets.map((t) => { const o = obj(t) ?? {}; return { id: str(o.id) ?? '', name: str(o.name) ?? '', kind: str(o.kind) ?? '' } }).filter((t) => t.id) : undefined
   const l = obj(raw.limits) ?? {}
-  const maxIp = str(l.maxIp)
   const instanceLimits: InstanceLimits = { maxRetentionDays: num(l.maxRetentionDays) ?? LIMITS.retentionDays[1], requiredCategories: Array.isArray(l.requiredCategories) ? l.requiredCategories.map(String) : ['security', 'access'],
-    agentReads: l.agentReads !== false, exports: l.exports !== false, ...(maxIp && IPS.has(maxIp) ? { maxIp: maxIp as ActivityIp } : {}) }
+    agentReads: l.agentReads !== false, exports: l.exports !== false }
   const level = (str(raw.level) ?? 'project') as ActivityScope
+  const ipMode = str(obj(raw.ip)?.mode)
   return { settings: settingsOf(raw.settings ?? raw, defaults), defaults, limits: { ...LIMITS, retentionDays: [LIMITS.retentionDays[0], Math.min(LIMITS.retentionDays[1], instanceLimits.maxRetentionDays)] }, instanceLimits, level,
+    ip: ipMode === 'hashed' || ipMode === 'none' ? ipMode : 'truncated',
     canManage: raw.canManage !== false, ...(targets ? { backupTargets: targets } : {}) }
 }
 function toArchive(raw: Record<string, unknown>): ArchiveInfo {

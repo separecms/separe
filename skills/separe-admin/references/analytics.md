@@ -40,7 +40,7 @@ How to read a slow site: [Reading a slow site](../../../docs/self-hosting/analyt
 
 ## Settings
 
-`update_settings { section: "analytics", value: { … } }` with `enabled`, `sampleRate` (0–1), `ip` (`truncate`, `hash`, `full`, `none`), `logParams`, `logReads` (false: only writes in the request log), `logAgents` (false: no MCP requests in the request log), `slowQueryMs`. Invalid values return `400 invalid_analytics_settings`; values above the instance's logging limits `400 logging_limit_exceeded`. Keep the privacy defaults (`ip: "truncate"`, `logParams: false`) unless the user asks otherwise ([Privacy](../../../docs/self-hosting/analytics.md#privacy)).
+`update_settings { section: "analytics", value: { … } }` with `enabled`, `sampleRate` (0–1), `logParams`, `logReads` (false: only writes in the request log), `logAgents` (false: no MCP requests in the request log), `slowQueryMs`. Invalid values return `400 invalid_analytics_settings`; values above the instance's logging limits `400 logging_limit_exceeded`. Client IPs are not set here: they follow section `clientDetails` (`ip`: `truncated`, `hashed` or `none`). Keep the privacy default `logParams: false` unless the user asks otherwise ([Privacy](../../../docs/self-hosting/analytics.md#privacy)).
 
 Retention: how long the request log is kept (1–90 days) changes only with `update_settings { section: "retention", value: { analytics: 14 } }`. The `analytics` section shows `retentionDays` and refuses another value with that hint.
 

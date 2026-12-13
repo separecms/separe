@@ -59,7 +59,7 @@ The page says the same thing whether or not an account has that address, so nobo
 
 Turn **Email and password** off to sign everyone in with links. Separe allows it only when nobody can be locked out. The page lists the checks:
 
-1. **Magic link is on.**
+1. **Magic link can be used.** It is on, and its links can leave the server (the next check). While email stays on the server, the method shows **Cannot be used**.
 2. **Email leaves the server.** SMTP or an email provider. The dev inbox and the server log keep mail on the server.
 3. **A test email was delivered.** Send one through the saved settings in **Server admin › Email** after the last change there, and check that it arrived. A dry run or an organization's test does not count.
 4. **Your address is verified.** Sign in once with a link sent to your address. **Send me a sign-in link** on the page sends one.

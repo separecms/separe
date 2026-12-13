@@ -1,5 +1,5 @@
 // TES-517 (B14): GET/PATCH /v1/projects/:pid/retention lists every log with how long it is kept and changes the
-// values where they are stored (the activity, analytics, email, AI and history settings), with each area's limits and
+// values where they are stored (the activity, analytics, email, AI, history, client details and preview link settings), with each area's limits and
 // permissions; denial paths; the MCP settings section "retention".
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -63,7 +63,7 @@ test('the list: every log with its days, limits and where it is stored', async (
   const ids = r.json.items.map((i: { id: string }) => i.id)
   for (const id of ['activity', 'email', 'ai', 'history', 'trash', 'webhooks']) assert.ok(ids.includes(id), `${id} in ${ids}`)
   assert.ok(!ids.includes('analytics'), 'the analytics module is off by default: its log is not listed')
-  assert.deepEqual(r.json.keys, ['activity', 'analytics', 'email', 'ai', 'history', 'historyKeepLast'])
+  assert.deepEqual(r.json.keys, ['activity', 'analytics', 'email', 'ai', 'clientDetails', 'previewLinks', 'history', 'historyKeepLast'])
   const a = item(r.json, 'activity')
   assert.deepEqual([a.days, a.kept, a.editable, a.min, a.max, a.setting, a.href], [90, '90 days', true, 7, 3650, 'settings.activity.retentionDays', 'activity'])
   assert.match(a.after, /archive/)
@@ -158,6 +158,47 @@ test('one write path: the areas\' own settings routes keep the retention in effe
   assert.deepEqual([item(r.json, 'activity').days, item(r.json, 'email').days, item(r.json, 'ai').days], [60, 21, 45])
   // The organization and the instance have no Data retention page: their activity settings keep the days.
   assert.equal((await call('PATCH', '/v1/instance/activity/settings', { session: owner, body: { retentionDays: 120 } })).status, 200)
+})
+
+test('TES-823: client details and ended preview links are rows too, with the same one write path', async () => {
+  const P = `/v1/projects/${pid}`
+  const off = (await call('GET', R(), { session: owner })).json
+  assert.equal(item(off, 'clientDetails'), undefined, 'no row while the client details module is off')
+  assert.equal((await call('PATCH', '/v1/instance/modules', { session: owner, body: { modules: { client_details: true, preview_links: true } } })).status, 200)
+  try {
+    const list = (await call('GET', R(), { session: owner })).json
+    const cd = item(list, 'clientDetails'), pl = item(list, 'previewLinks')
+    assert.deepEqual([cd.days, cd.editable, cd.min, cd.max, cd.href], [90, true, 1, 90, 'settings/client-details'], 'the server keeps client details 90 days at most by default')
+    assert.deepEqual([pl.days, pl.editable, pl.min, pl.max, pl.href], [30, true, 1, 365, 'settings/preview-links'])
+    assert.ok(list.keys.includes('clientDetails') && list.keys.includes('previewLinks'))
+    // The instance's client details cap is the row's maximum.
+    assert.equal((await call('PATCH', '/v1/instance/client-details', { session: owner, body: { retentionDays: 60 } })).status, 200)
+    const capped = await call('PATCH', R(), { session: owner, body: { clientDetails: 61 } })
+    assert.equal(capped.status, 422)
+    assert.equal(capped.json.error.details.max, 60)
+    const r = await call('PATCH', R(), { session: owner, body: { clientDetails: 14, previewLinks: 7 } })
+    assert.equal(r.status, 200, JSON.stringify(r.json))
+    assert.deepEqual([item(r.json, 'clientDetails').days, item(r.json, 'previewLinks').days], [14, 7])
+    assert.equal((await call('GET', `${P}/client-details`, { session: owner })).json.effective.retentionDays, 14)
+    assert.equal((await call('GET', `${P}/preview-links/settings`, { session: owner })).json.effective.retentionDays, 7)
+    // Their own routes keep the value in effect and refuse another with the way here; other keys still change there.
+    for (const [path, key] of [[`${P}/client-details`, 'clientDetails'], [`${P}/preview-links/settings`, 'previewLinks']]) {
+      const x = await call('PATCH', path, { session: owner, body: { retentionDays: 45 } })
+      assert.equal(x.status, 400, JSON.stringify(x.json))
+      assert.equal(x.json.error.details.key, key)
+      assert.match(x.json.error.hint, new RegExp(`/retention \\{ "${key}": 45`))
+    }
+    assert.equal((await call('PATCH', `${P}/client-details`, { session: owner, body: { retentionDays: 14, forms: false } })).status, 200)
+    assert.equal((await call('PATCH', `${P}/preview-links/settings`, { session: owner, body: { releases: false } })).status, 200)
+    // The organization and the server keep their client details days on Client details: they are the defaults and the cap.
+    assert.equal((await call('PATCH', '/v1/instance/client-details', { session: owner, body: { retentionDays: null } })).status, 200)
+    // Denied: a project admin's editor cannot read or change the rows.
+    assert.equal((await call('PATCH', R(), { session: editor, body: { previewLinks: 3 } })).status, 403)
+  } finally {
+    await call('PATCH', `${P}/client-details`, { session: owner, body: { forms: null } })
+    await call('PATCH', `${P}/preview-links/settings`, { session: owner, body: { releases: null } })
+    assert.equal((await call('PATCH', '/v1/instance/modules', { session: owner, body: { modules: { client_details: null, preview_links: null } } })).status, 200)
+  }
 })
 
 test('TES-527: revision history has the same one write path: days and keepLast through …/retention, grouping stays a project setting', async () => {

@@ -302,7 +302,7 @@ The Studio shows an organization in three places: its home (**Projects › All p
 Most servers have one organization. While the server has exactly one, the Studio leaves out what only matters with several:
 
 - **No switcher** and no **All organizations**. The logo and **Projects** open the organization's home. `/admin/organizations` opens it too.
-- **Server admin › Organization**: for the instance admin, the organization's sections are a group of Server admin, after **People**: General, Projects, Usage, Activity, Members, Roles, Tokens & connections, Approvals, Modules & plugins, Email and AI instructions. Each is at `/admin/instance/organization/<section>`, and links to Organization settings open them there.
+- **Server admin › Organization**: for the instance admin, the organization's sections are a group of Server admin, after **People**: General, Projects, Usage, Activity, Members, Roles, Tokens & connections, Approvals, Modules & plugins, Email, AI and Client details (while its module is on). Each is at `/admin/instance/organization/<section>`, and links to Organization settings open them there.
 - **Account** opens on **Profile** and has no Overview.
 - Other administrators of the organization keep **Settings** in the top bar ([Organization settings](#organization-settings)).
 
@@ -325,7 +325,7 @@ The mode follows the number of organizations, not a setting. Create a second one
 The home is a dashboard in one order of importance. Every number is shown once.
 
 - **Header**: the organization's name and your role (*Superadmin access* where the instance admin is not a member). Under the name: the number of members, and the pending invitations for administrators. The member count opens the Members page for people who manage the organization.
-- **Actions**: **New project** (developers and administrators) is the main one. **Invite people** (administrators) opens the invitation dialog on the Members page (`/admin/organizations/<id>/settings/members?invite=1`). **Organization settings** opens the settings.
+- **Actions**: **New project** (developers and administrators) is the main one. **Invite people** (administrators) opens the invitation dialog on the Members page (`/admin/organizations/<id>/settings/members?invite=1`). **Organization settings** opens the settings. On a server with one organization, the instance admin also gets **Server needs attention (n)** while the server's quick checks warn or fail or its Getting started has open steps; it opens Server admin › Health, where the server's checklist, backups, disk and updates are.
 - **Projects**: the organization's projects, one per row, with each project's setup progress and health ([The project list](studio.md#the-project-list)). The heading shows how many there are, and how many need attention when some do. **Show archived** appears when some are archived.
 - **Needs your attention**: one list of what waits for you. New form submissions per project come first, then the tasks you can decide. A document with several open tasks (an agent's draft and an approval step, say) is one row that names what each needs. Each row opens the project's Submissions or Tasks.
 - **Usage** (administrators of the organization): projects, API requests this month and storage, against the quotas where they exist. **Usage details** opens Organization settings › Usage.
@@ -335,7 +335,7 @@ On a desktop **Needs your attention** and **Usage** sit side by side; on a phone
 
 Members see only the projects they can open, and only the numbers their role allows. The same data is `GET /v1/organizations/<id>/overview` and the MCP tool `get_organization { overview: true }` ([Organizations › The organization home](#the-organization-home)).
 
-**All organizations.** **All organizations** (`/admin/organizations`, in the switcher and in ⌘K) lists every organization you can open with its projects, the current one first. The instance admin sees every organization. Each group shows:
+**All organizations.** **All organizations** (`/admin/organizations`, in the switcher and in ⌘K) lists every organization you can open with its projects, the current one first. The instance admin sees every organization, and **Server needs attention (n)** in the header while the server does (it opens Server admin › Health). Each group shows:
 
 - the organization's name, which opens its home, and an **Open** button;
 - your organization role. On organizations they are not a member of, the instance admin sees *Superadmin access* instead;
@@ -399,11 +399,16 @@ The sections:
   - **Waiting** and **All** tabs. Each card says what the call would do, which agent asked and when it expires; **Approve** runs it with the agent's access, **Reject** drops it.
   - Administrators get an email for each new call. Calls in a project wait in that project's **Tasks**.
   - Who: administrators and instance admins.
-- **AI instructions**: the [instructions](ai-instructions.md#the-instructions-screens) every AI in the organization's projects follows, after the server's and before each project's own. A locked one is binding policy no project can replace.
+- **AI**: three tabs, as in Server admin › AI.
+  - **Instructions**: the [instructions](ai-instructions.md#the-instructions-screens) every AI in the organization's projects follows, after the server's and before each project's own. A locked one is binding policy no project can replace.
+  - **Personas**: how the assistant answers in the organization's projects ([Personas](ai-assistant.md#personas)).
+  - **Agents**: **Pause all agents**, the organization's [kill switch](custom-agents.md#kill-switches), and the [agent templates](custom-agents.md) its projects copy.
   - Who: everyone who sees the organization reads them; administrators change them.
 - **Modules & plugins**: the optional modules, and the plugins of the [plugin catalog](../extending/plugins.md) that the server runs, on or off for this organization's projects. The same tabs, filters and groups as Server admin; turning something off asks first.
   - An organization only turns things off. Items the server keeps off are greyed and stay off.
   - A project admin can still turn a module off for one project.
+  - Who: administrators.
+- **Client details**: while the [client details](client-details.md) module is on for the organization, what its projects record about the client, how every log keeps IP addresses, and how long client details are kept, within the server's limits.
   - Who: administrators.
 - **Activity**: what happened in the organization and its projects (members, tokens, modules, projects).
   - It has the [Activity](activity.md#in-the-studio) page's timeline, filters, export and archive.

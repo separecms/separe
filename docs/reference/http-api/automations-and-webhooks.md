@@ -249,7 +249,7 @@ Errors of the automation routes come in the usual envelope; codes marked **run**
 | 500 | `secret_unreadable` | **run**: a secret cannot be decrypted (`SEPARE_SECRET_KEY` changed) | Set the secret again |
 | 400 | `secret_key_missing` | Secrets API (and backup-target credentials) without `SEPARE_SECRET_KEY` on the server | Set `SEPARE_SECRET_KEY` and restart |
 | 409 | `llm_not_configured` | **run**: an AI step without an LLM provider | Set up a provider in **Server admin › AI** |
-| 403 | `ai_disabled` | **run**: an AI step in a project with AI off | An instance admin turns AI on for the project (`PATCH /v1/projects/:pid/ai`) |
+| 403 | `ai_disabled` | **run**: an AI step in a project that may not use the server's models | An instance admin allows the project to use them (`PATCH /v1/projects/:pid/ai`) |
 | 402 | `ai_budget_exceeded` | **run**: the project spent its AI budget for the period | Wait for `details.resetsAt` (UTC), or raise `budget.limitUsd` (`0` = unlimited) |
 | 502 | `agent_output_invalid` | **run**: the model's answer did not match the labels or the extract schema | Retry, or sharpen the instruction |
 | 502 | `http_error`, `http_unreachable` | **run**: the remote side answered 4xx/5xx (`failOnStatus`), or could not be reached | Set `retry` on the step; check the URL |

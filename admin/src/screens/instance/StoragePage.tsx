@@ -1,4 +1,4 @@
-// TES-587: Server admin › Storage. Where the server keeps its files (local disk or S3, from GET /v1/instance/storage) and
+// TES-587: Server admin › Database & storage › Stored files (TES-825; Server admin › Database & storage › Stored files before). Where the server keeps its files (local disk or S3, from GET /v1/instance/storage) and
 // how much every project stores, by source: the media library, comment attachments, form uploads, files of private
 // documents (GET /v1/instance/storage/usage). Each project opens on its Media › Other files. Instance admins only.
 import { useQuery } from '@tanstack/react-query'
@@ -34,7 +34,7 @@ export function StoragePanel() {
   const m = status.data?.media
   return (
     <div className="space-y-6" data-testid="instance-storage">
-      <PageHeader title="Storage" description="Every stored file of this server by project and source, as the organizations' storage quotas count them." />
+      <PageHeader title="Stored files" description="Every stored file of this server by project and source, as the organizations' storage quotas count them." />
       <SectionCard title={<span className="flex items-center gap-2"><HardDrive className="size-4 text-muted-foreground" />Where files are kept</span>}
         description={m ? (m.kind === 's3' ? <>S3 bucket <span className="font-mono">{m.bucket}</span>{m.prefix ? <> under <span className="font-mono">{m.prefix}</span></> : null}</> : <>Local disk{m.location ? <>: <span className="font-mono break-all">{m.location}</span></> : null}</>) : undefined}>
         {usage.error ? <ErrorState error={usage.error} onRetry={() => usage.refetch()} />

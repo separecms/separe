@@ -462,7 +462,7 @@ npx separe-server doctor --only migrations
 
 What the `migrations` check says:
 
-- **Warning before the restart**: "Restart the server to apply N migration(s)", with their names. The new files are on disk, and the server applies them when it starts. Server admin › Health shows the same warning while the old process still runs, and Server admin › Database names the pending files.
+- **Warning before the restart**: "Restart the server to apply N migration(s)", with their names. The new files are on disk, and the server applies them when it starts. Server admin › Health shows the same warning while the old process still runs, and Server admin › Database & storage names the pending files.
 - **Failure** only when the server would refuse the database: it records migrations this version does not know (a newer release made it), or its schema does not match the baseline or the squash record (`database_schema_unknown`).
 - **A migration that fails at start** stops the server. It shows in the log (`migration_failed`), not in Health.
 

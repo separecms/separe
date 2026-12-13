@@ -1,4 +1,4 @@
-// Server admin › Database (2026-11-16): the database dashboard. The overview (engine, sizes by area and by table,
+// Server admin › Database & storage (2026-11-16): the database dashboard. The overview (engine, sizes by area and by table,
 // databases, health facts, quick links with the way to Maintenance) and no horizontal page scroll. TES-642: one page
 // with Overview and Maintenance; no table browser and no row preview. Runs on desktop and at 375 px.
 import { test, expect, adminNav } from '../support/fixtures.ts'

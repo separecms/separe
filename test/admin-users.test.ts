@@ -338,8 +338,9 @@ test('sign-in history: method, device, country only behind a trusted proxy, IP i
   assert.equal(own.status, 200)
   assert.equal(own.json.total, 3)
 
-  // IP mode none: new sign-ins have no address, and the admin's session list hides addresses too.
-  assert.equal((await owner.call('PATCH', '/v1/instance/activity/settings', { ip: 'none' })).status, 200)
+  // IP policy none (TES-823: the client details policy): new sign-ins have no address, and the admin's session list hides addresses too.
+  assert.equal((await owner.call('PATCH', '/v1/instance/modules', { modules: { client_details: true } })).status, 200)
+  assert.equal((await owner.call('PATCH', '/v1/instance/client-details', { ip: 'none', forms: false, security: false })).status, 200)
   const again = new Client()
   again.headers = { 'user-agent': MAC, 'x-forwarded-for': '192.0.2.10' }
   await again.login('carol@cms.test', 'carol-password-1')
@@ -350,7 +351,8 @@ test('sign-in history: method, device, country only behind a trusted proxy, IP i
   assert.ok(ss.every((s: any) => s.ip === null), 'IP mode none hides session addresses from admins')
   const mine = (await again.call('GET', '/v1/auth/account')).json.sessions
   assert.ok(mine.some((s: any) => s.ip === '192.0.2.10' && s.current), 'the person sees their own full address')
-  assert.equal((await owner.call('PATCH', '/v1/instance/activity/settings', { ip: 'truncate' })).status, 200)
+  assert.equal((await owner.call('PATCH', '/v1/instance/client-details', { ip: null, forms: null, security: null })).status, 200)
+  assert.equal((await owner.call('PATCH', '/v1/instance/modules', { modules: { client_details: null } })).status, 200)
   assert.equal((await again.call('POST', '/v1/auth/logout')).status, 200)
 })
 

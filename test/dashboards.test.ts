@@ -213,10 +213,9 @@ test('organization dashboards: anyone in the organization reads; outsiders get 4
   const O = `/v1/dashboards/organization/${oid}`
   const r = await call('GET', O)
   assert.equal(r.status, 200, r.text)
-  assert.deepEqual(ids(r), ['server-setup', 'projects', 'attention', 'usage', 'activity', 'pulse.note'])
+  assert.deepEqual(ids(r), ['projects', 'attention', 'usage', 'activity', 'pulse.note'])
   const e = await call('GET', O, as(editor))
   assert.equal(e.status, 200, e.text)
-  assert.ok(!ids(e).includes('server-setup'), 'the superadmin\'s widget stays hidden')
   assert.ok(!ids(e).includes('usage'), 'the organization\'s usage is its administrators\' (TES-820)')
   const data = await call('GET', `${O}/widgets/projects/data`, as(editor))
   assert.equal(data.status, 200, data.text)

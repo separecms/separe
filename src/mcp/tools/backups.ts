@@ -35,7 +35,7 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }): GlobalTool[] =>
       '- status: the running backup with its progress, the last run (status, size, duration, error and hint), the last success, the next run, the settings (a passphrase is never shown), the targets, the free space of the backup disk and warnings, each with a hint. Follow run_server_backup with it.\n' +
       '- archives: every server backup archive, newest first: id, time, size and original size, media and secret key inside, encryption, compression, targets and the last verification.\n' +
       '- restore: the state of a restore a person started (maintenance, the running job and its phase, a pending restore, the last one and its safety backup, whether Separe can restart itself). Starting one is for people only.\n' +
-      '- projects: every project grouped by organization with its targets, schedules, snapshots, last failure and a status (ok, failing, unscheduled, off).\n' +
+      '- projects: every project grouped by organization with its targets, schedules, snapshots, last failure and a status (ok, failing, paused: every schedule is turned off, unscheduled: none, off: backups turned off).\n' +
       '- history: one timeline of server backups and project snapshots, newest first; filters kind, project, status, source, from, to; paged (pageSize default 50, max 200).\n' +
       '- usage: the space backups use per target and project, the disk, bytes written per day, and what retention deletes next.',
       toolHelpers.obj({ part: { type: 'string', enum: [...PARTS], description: `${PARTS.join(', ')} (default status)` },

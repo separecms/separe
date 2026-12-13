@@ -417,6 +417,14 @@ test('the lock-out guard: password sign-in goes off only with every check met', 
   const real = app.identity.mailer.transport
   app.identity.mailer.transport = { name: 'capture', send: async () => ({ id: 'c' }) }
   assert.equal(checks(await off()).transport, false)
+  // TES-820: with no transport (the server log) the magic link is on but cannot be used: its check says so too.
+  app.identity.mailer.transport = { name: 'log', send: async () => ({ id: 'l' }) }
+  const logOnly = checks(await off())
+  assert.equal(logOnly.magic_link, false)
+  assert.equal(logOnly.transport, false)
+  const noMail = (await call('GET', '/v1/instance/sign-in-methods')).json
+  assert.equal(noMail.methods.find((m: any) => m.id === 'magic_link').usable, false)
+  assert.equal(noMail.passwordOff.checks.find((c: any) => c.id === 'magic_link').ok, false, 'the chip and the checklist agree')
   app.identity.mailer.transport = real
   // A test email delivered through this transport.
   assert.equal((await call('POST', '/v1/instance/email/test', { body: {} })).status, 200)

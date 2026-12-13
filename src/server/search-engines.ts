@@ -9,7 +9,7 @@
 //   anything else (plugin routes, preview links, llms.txt, errors of unknown paths)
 //                                     crawlable, X-Robots-Tag: noindex, nofollow
 //
-// One instance setting, stored in `meta` (Server admin › Search engines, GET/PATCH /v1/instance/search-engines,
+// One instance setting, stored in `meta` (Server admin › Site address › Search engines, GET/PATCH /v1/instance/search-engines,
 // update_settings { scope: "instance", section: "searchEngines" }), never an environment variable:
 //
 //   { hideMedia: false }  the default, as above

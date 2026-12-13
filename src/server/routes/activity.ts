@@ -16,6 +16,7 @@
 //   GET  …/:id              one event with links to the document, the revision diff and the request
 //   GET  /v1/projects/:pid/activity/documents/:id?dataset=   per-document activity for readers of the document (editors)
 import type { Context } from 'hono'
+import { effectiveClientDetails } from '../../client-details/settings.ts' // TES-823: the IP policy
 import { createGzip } from 'node:zlib'
 import { createReadStream } from 'node:fs'
 import { Readable } from 'node:stream'
@@ -490,8 +491,10 @@ export function registerActivity(http: Http, app: App, h: Helpers) {
     const backupTargets = rd.level === 'project' ? (rd.manage ? await archiveTargets(app, { projectId: rd.pid }) : undefined) : []
     const lim = loggingLimits(app.admin.db)
     // TES-485: `limits` is what the instance allows this level (the Studio disables what is above it).
-    const limits = { maxRetentionDays: lim.activity.maxRetentionDays, requiredCategories: lim.activity.requiredCategories, agentReads: lim.activity.agentReads, exports: lim.activity.exports, ...(rd.level === 'instance' ? { maxIp: lim.maxIp } : {}) }
-    return c.json({ settings: settingsOf(rd), stored: storedOf(rd), defaults: rd.level === 'instance' ? INSTANCE_ACTIVITY_DEFAULTS : ACTIVITY_DEFAULTS, limits, level: rd.level, canManage: rd.manage, ...(backupTargets ? { backupTargets } : {}) })
+    const limits = { maxRetentionDays: lim.activity.maxRetentionDays, requiredCategories: lim.activity.requiredCategories, agentReads: lim.activity.agentReads, exports: lim.activity.exports }
+    // TES-823: how addresses are kept here, from the client details policy (the one place it is set).
+    const ip = { mode: effectiveClientDetails(app, { projectId: rd.pid, organizationId: rd.oid }).ip, follows: 'client_details' as const }
+    return c.json({ settings: settingsOf(rd), stored: storedOf(rd), defaults: rd.level === 'instance' ? INSTANCE_ACTIVITY_DEFAULTS : ACTIVITY_DEFAULTS, limits, ip, level: rd.level, canManage: rd.manage, ...(backupTargets ? { backupTargets } : {}) })
   }
   /** PATCH (TES-485) merges the keys it sends into the stored ones; null clears a key (its default again). */
   const patchSettings = async (c: Context<Env>, rd: Reader) => {
@@ -512,7 +515,7 @@ export function registerActivity(http: Http, app: App, h: Helpers) {
       orgCaller(app, rd.principal, rd.oid!, 'administrator', { write: true })
       const org = app.identity.orgs.get(rd.oid!)!
       app.identity.orgs.update(org.id, { settings: { ...org.settings, activity: next ?? undefined } as typeof org.settings })
-    } else { setInstanceActivitySettings(app.admin.db, next); log().ipModeChanged?.() }
+    } else setInstanceActivitySettings(app.admin.db, next)
     log().record({ action: 'activity.settings_updated', category: 'settings', projectId: rd.pid, organizationId: rd.oid ?? undefined, actor: rd.principal,
       target: { type: rd.level, id: rd.pid ?? rd.oid ?? 'instance' }, details: { ...(next ?? { reset: true }) } })
     return getSettings(c, rd)

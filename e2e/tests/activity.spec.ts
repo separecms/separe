@@ -98,7 +98,7 @@ test('activity: a coalesced edit shows its count, time span and changed fields',
   await page.goto(studio(`/activity?target=${encodeURIComponent(id)}`))
   const row = page.locator(`[data-testid=activity-row][data-id="${ev.id}"]`)
   await expect(row.getByTestId('coalesced')).toHaveAttribute('data-count', String(ev.count))
-  await expect(row.getByTestId('coalesced')).toContainText(/edited \d+ times, \d\d:\d\d–\d\d:\d\d/)
+  await expect(row.getByTestId('coalesced')).toContainText(/edited \d+ times, \d{1,2}:\d\d( ?[AP]M)?–\d{1,2}:\d\d( ?[AP]M)?/)
   // 0.121 (H): the fields by their schema titles, the paths on hover.
   await expect(shown(row, 'field-paths')).toContainText('Excerpt')
   await expect(shown(row, 'field-paths')).toContainText('Title')

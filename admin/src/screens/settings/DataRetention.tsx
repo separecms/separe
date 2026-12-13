@@ -1,6 +1,6 @@
 // TES-517 (B14): Settings › Data retention. Every log and store of the project that deletes by age, in one list:
 // how long it keeps data, what happens to older data, and where the data is read. The days are edited here and saved
-// where they were (activity, analytics, email, AI and history settings) through one route, PATCH
+// where they were (activity, analytics, email, AI, history, client details and preview link settings) through one route, PATCH
 // /v1/projects/:pid/retention (agents: update_settings { section: "retention" }). Fixed and per-item values are
 // listed with where they are set. Below the list: how revision history is kept and grouped, and the clean-up.
 import { useEffect, useMemo, useState } from 'react'
@@ -56,7 +56,7 @@ export function DataRetentionSettings() {
       const r = await p.papi.send<RetentionList>('/retention', { method: 'PATCH', body: Object.fromEntries(changed.map((i) => [i.id, draft[i.id]])) })
       qc.setQueryData(retentionKey(p.pid), r)
       // The values live in other settings too: refresh the screens that show them.
-      await Promise.all([qc.invalidateQueries({ queryKey: qk.project(p.pid) }), qc.invalidateQueries({ queryKey: ['history-retention', p.pid] }), qc.invalidateQueries({ queryKey: ['activity'] }), qc.invalidateQueries({ queryKey: ['analytics'] }), qc.invalidateQueries({ queryKey: ['email'] })])
+      await Promise.all([qc.invalidateQueries({ queryKey: qk.project(p.pid) }), qc.invalidateQueries({ queryKey: ['history-retention', p.pid] }), qc.invalidateQueries({ queryKey: ['activity'] }), qc.invalidateQueries({ queryKey: ['analytics'] }), qc.invalidateQueries({ queryKey: ['email'] }), qc.invalidateQueries({ queryKey: ['client-details'] }), qc.invalidateQueries({ queryKey: ['preview-links'] })])
       toast.success('Retention saved')
     } catch (e) { toastError(e) } finally { setBusy(false) }
   }

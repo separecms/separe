@@ -63,7 +63,8 @@ const dashboardDefinition = (c: Ctx) => `/v1/dashboards/project/${encodeURICompo
 
 /** DEAD-7 (0.121): the manual of the clientDetails section, the same at the project, organization and instance. */
 const CLIENT_DETAILS_ABOUT = 'the client details module (TES-700): what Separe records about the client of form submissions (area forms) and of activity entries, sessions and token use (area security): browser, operating system, device type, country and the IP address, never in full. ' +
-      'Value: { forms: true | false, security: true | false, ip: "truncated" (the last IPv4 octet and the last 80 IPv6 bits dropped, the default) | "hashed" (a keyed hash), retentionDays: 1–3650 (default 90) }; keys left out keep their value, null takes the level above again. ' +
+      'ip is also the one IP policy of this level: the activity log, the analytics request log, sessions and token use keep addresses the same way. ' +
+      'Value: { forms: true | false, security: true | false, ip: "truncated" (the last IPv4 octet and the last 80 IPv6 bits dropped, the default) | "hashed" (a keyed hash) | "none" (not kept), retentionDays: 1–3650 (default 90; a project\'s is read only here: set it in section retention, key clientDetails) }; keys left out keep their value, null takes the level above again. ' +
       'An area is off where any level turns it off; the instance\'s ip and retentionDays are the most an organization or project may choose (400 invalid_client_details with details.max). dryRun: true returns the settings in effect after the change without saving. ' +
       'Reading returns settings (this level), effective, cap, defaults and geoip { database, trustedProxy } (where a country comes from; neither: no country is recorded)'
 
@@ -97,8 +98,8 @@ const PROJECT: Record<string, Section> = {
     about: 'revision history: { retention, days, keepLast, groupWindowMinutes } and the last clean-up. Only groupWindowMinutes (minutes; 0 = no grouping) changes here: retention, days and keepLast are read only (set them in section retention: { history: days | null, historyKeepLast }; another value here is 400 with a hint)' },
   // TES-517 (B14): every log's retention in one list and the one place that changes it; the values are stored in their own sections.
   retention: { read: '/retention', merge: '/retention', dryRun: true, admin: true, group: 'settings',
-    about: 'how long the project keeps each log, in one list. Reading returns items: [{ id, title, days, kept, after, editable, min, max, note, setting }] for the activity log, the analytics request log, the email log, the AI log and conversations (instance admins set it), ' +
-      'revision history and the Trash, webhook deliveries, automation runs and form submissions. value: { activity?, analytics?, email?, ai?: days, history?: days | null, historyKeepLast?: 1–100000 } changes only the logs named (history: null keeps every revision; historyKeepLast: the newest revisions per document that always stay, however old; the history item shows it as keepLast); each value is saved where it was (the activity, analytics, email, ai and history sections) with that section\'s limits. This is the only way to change a log\'s retention: the activity, analytics, email, ai and history sections and the project section show the values but refuse another one (400 with a hint here). ' +
+    about: 'how long the project keeps each log, in one list. Reading returns items: [{ id, title, days, kept, after, editable, min, max, note, setting }] for the activity log, the analytics request log, the email log, the AI log and conversations (instance admins set it), client details and ended preview links (while their modules are on), ' +
+      'revision history and the Trash, webhook deliveries, automation runs and form submissions. value: { activity?, analytics?, email?, ai?, clientDetails?, previewLinks?: days, history?: days | null, historyKeepLast?: 1–100000 } changes only the logs named (history: null keeps every revision; historyKeepLast: the newest revisions per document that always stay, however old; the history item shows it as keepLast); each value is saved where it was (the activity, analytics, email, ai, clientDetails, previewLinks and history sections) with that section\'s limits. This is the only way to change a log\'s retention: the activity, analytics, email, ai and history sections and the project section show the values but refuse another one (400 with a hint here). ' +
       '422 invalid_retention names the allowed range; 409 retention_unavailable for a log whose module is off. Fixed and per-item values (webhook deliveries, automation runs, forms) are listed with where they are set' },
   // TES-385: the map style of map (geopoint) fields in the Studio; stored in the project settings.
   map: { read: '', merge: '', group: 'settings', in: (v) => ({ settings: { map: v } }), out: (r) => r.project?.settings?.map ?? {},
@@ -134,7 +135,7 @@ const PROJECT: Record<string, Section> = {
       'Options are not here: get_plugin_settings and update_plugin_settings. list_plugin_catalog says what each plugin does' },
   translation: { read: '/translation/settings', merge: '/translation/settings', module: 'translation', dryRun: true, group: 'settings', about: 'translation jobs: { defaultProvider: "llm" (the server\'s AI; its model is the "translation" purpose of the instance ai section) | "agent" (an agent over MCP) | null (automatic: llm when the project can use AI, else agent) }' },
   analytics: { read: '/analytics/settings', merge: '/analytics/settings', module: 'analytics', group: 'analytics',
-    about: 'analytics: { enabled, sampleRate (0–1, share of requests in the raw request log), retentionDays (read only here: set it in section retention), ip (truncate | hash | full | none), logParams, logReads (false: only writes in the request log), logAgents (false: no MCP and agent requests in the request log), slowQueryMs, alerts }; values above the instance limits answer 400 logging_limit_exceeded' },
+    about: 'analytics: { enabled, sampleRate (0–1, share of requests in the raw request log), retentionDays (read only here: set it in section retention), logParams, logReads (false: only writes in the request log), logAgents (false: no MCP and agent requests in the request log), slowQueryMs, alerts }; values above the instance limits answer 400 logging_limit_exceeded' },
   // TES-485: what the activity log records and keeps.
   activity: { read: '/activity/settings', merge: '/activity/settings', group: 'settings', out: (r) => r.settings ?? r,
     about: 'activity log: { retentionDays (default 90; read only here: set it in section retention), archiveEnabled (default true), archiveMonths (0 = forever, default 60), categories (the categories recorded; null = all; security and access always), agentReads (record agents\' MCP read calls as mcp.read events, default false) }; values above the instance limits answer 400 logging_limit_exceeded' },
@@ -145,7 +146,7 @@ const PROJECT: Record<string, Section> = {
       'send_test_email answers steps the same way' },
   // 0.37 (TES-372): AI governance of the project.
   ai: { read: '/ai', merge: '/ai', module: 'ai', dryRun: true, admin: true, group: 'ai',
-    about: 'AI governance: settings { enabled, models ([{ provider: <connection id>, model, vision?, priceInput?, priceOutput? }] in order, up to 10, or null = the server\'s chain), budget ({ limitUsd, period: day | week | month } or null; 0 = unlimited), roles (role names and custom role ids that may use AI), ' +
+    about: 'AI governance: settings { enabled (allowed to use the server\'s models; the ai module is the on/off of AI itself), models ([{ provider: <connection id>, model, vision?, priceInput?, priceOutput? }] in order, up to 10, or null = the server\'s chain), budget ({ limitUsd, period: day | week | month } or null; 0 = unlimited), roles (role names and custom role ids that may use AI), ' +
       'assistant { enabled, name, persona }, knowledge { sources: [{ dataset, types? }] }, logRetentionDays (read only here: set it in section retention) }, effective (what is in effect for you, with the connections for admins) and usage (the budget\'s current period). ' +
       'The value is the settings keys; keys left out keep their value, assistant and knowledge merge one level. Project admins change roles, assistant and knowledge; enabled, models and budget need an instance admin (403 otherwise). ' +
       'ALWAYS dryRun first (400 invalid_ai_settings with details.field and a hint; returns preview and changed); check a new model set with test_ai before saving it' },
@@ -170,7 +171,7 @@ const PROJECT: Record<string, Section> = {
   previewLinks: { read: '/preview-links/settings', merge: '/preview-links/settings', module: 'preview_links', dryRun: true, group: 'settings',
     about: 'the preview links module (TES-561): links that show a draft or a release to someone without an account, on a read-only page of this server. ' +
       'Value: { defaultExpiryDays: 1–365 (default 7; how long a new link is valid when its creator names no expiry), maxExpiryDays: 1–365 (default 30; the longest a link may be valid, counted from when it is made or changed; links that exist keep their expiry), ' +
-      'releases: true | false (default true; false: only single documents are shared, and links of releases stop opening), retentionDays: 1–365 (default 30; days an expired or revoked link stays in the lists before it is deleted) }; ' +
+      'releases: true | false (default true; false: only single documents are shared, and links of releases stop opening), retentionDays (default 30; days an expired or revoked link stays in the lists before it is deleted; read only here: set it in section retention, key previewLinks) }; ' +
       'keys left out keep their value, null takes the default again; defaultExpiryDays cannot exceed maxExpiryDays (400 invalid_preview_link_settings). dryRun: true returns the settings after the change without saving. ' +
       'Reading returns settings (stored), effective, defaults, ranges, limits and canCopy (whether this server can show a link again). The links themselves: create_preview_link, list_preview_links, update_preview_link, revoke_preview_links' },
   // 0.99 (TES-557): Settings › Feeds (the feeds module).
@@ -292,9 +293,9 @@ const INSTANCE: Record<string, Section> = {
       if (value.activity !== undefined) await callApi(c.env.app, c.as(), { method: 'PATCH', path: '/v1/instance/activity/settings', body: value.activity })
       return loggingView(c)
     },
-    about: 'what the server records: { activity: { retentionDays, archiveEnabled, archiveMonths, categories, ip } (the instance\'s own activity log; merged, null clears a key), ' +
-      'limits: { maxIp (none < hash < truncate < full), activity: { maxRetentionDays, requiredCategories, agentReads, exports }, analytics: { maxRetentionDays, logParams } } (the ceiling for every project and organization; the whole object, null resets every limit) }. ' +
-      'Lowering a limit applies at once: stored project settings above it are read as the limit' },
+    about: 'what the server records: { activity: { retentionDays, archiveEnabled, archiveMonths, categories } (the instance\'s own activity log; merged, null clears a key), ' +
+      'limits: { activity: { maxRetentionDays, requiredCategories, agentReads, exports }, analytics: { maxRetentionDays, logParams } } (the ceiling for every project and organization; the whole object, null resets every limit) }. ' +
+      'Lowering a limit applies at once: stored project settings above it are read as the limit. IP addresses are not set here: they follow section clientDetails' },
   // DUP-1 (0.121): the settings only; the status (runs, targets, space, warnings) is get_server_backups.
   backups: { read: '/v1/instance/backups', merge: '/v1/instance/backups/settings', group: 'instance', out: (r) => r?.settings ?? r,
     about: 'server backups: { frequency: off | hourly | every6h | every12h | daily | weekly, time ("HH:MM" UTC), weekday (0 = Sunday), retention: { keepLast, keepDaily, keepWeekly, keepMonthly } (preview_server_backup_retention shows what the next prune deletes), media, s3Media: auto | manifest | copy (auto, the default: a full copy of the files when the S3 endpoint is on this server or its private network, a list of the objects otherwise), ' +
@@ -312,16 +313,16 @@ const INSTANCE: Record<string, Section> = {
       'Reading lists every installed plugin with enabled and source, and stored (what the server saved). Installing: call_api POST /v1/instance/plugins/<name>/install; options: update_plugin_settings { scope: "instance" }' },
   // TES-700: Server admin › Client details (the module's own settings; its switch is section "modules").
   clientDetails: { read: '/v1/instance/client-details', merge: '/v1/instance/client-details', module: 'client_details', dryRun: true, confirm: true, group: 'instance', about: CLIENT_DETAILS_ABOUT },
-  // TES-655: Server admin › Address search.
+  // TES-655: Server admin › Site address › Address search.
   geocode: { read: '/v1/instance/geocode', merge: '/v1/instance/geocode', dryRun: true, group: 'instance',
     about: 'the address search of map fields (GET /v1/geocode, geocode_address): { enabled: true | false (false answers 503 geocode_disabled), url: a Nominatim-compatible search URL, or null for the public OpenStreetMap Nominatim }. ' +
       'A private address (a self-hosted Nominatim on the local network) works only where the operator allows private networks. Reading returns settings, effective (the URL in use) and default' },
   embeds: { read: '/v1/instance/embed/settings', merge: '/v1/instance/embed/settings', dryRun: true, group: 'instance',
     about: 'the default Meta app token for Instagram and Facebook embeds of every project: { metaToken } (null removes it)' },
-  // TES-767: the security log behind Server admin › Sign-ins and Live traffic.
+  // TES-767: the security log behind Server admin › Live traffic.
   security: { read: '/v1/instance/security/settings', merge: '/v1/instance/security/settings', dryRun: true, group: 'instance', out: (r) => r.settings,
     about: 'the security log (list_sign_ins, list_traffic): { retentionDays: 1-90 (default 7; events keep full client addresses, deleted hourly after that), reverseDns: true | false (default true: look up host names of client addresses, cached an hour), traffic: true | false (default true: with the firewall module on, record firewall decisions, probes, refused requests and bans) }; null puts a value back to its default' },
-  // TES-765: Server admin › Search engines.
+  // TES-765: Server admin › Site address › Search engines.
   searchEngines: { read: '/v1/instance/search-engines', merge: '/v1/instance/search-engines', dryRun: true, group: 'instance',
     about: 'search engines and this server: the administration (Studio, APIs, MCP, OAuth, sign-in) is always noindex and disallowed in robots.txt; public images, thumbs and share cards are indexable, public files noindex, all crawlable for link previews. ' +
       '{ hideMedia: false (default) | true (images, thumbs and share cards get noindex too) }. Reading returns settings, paths (what each kind answers) and robotsTxt' },

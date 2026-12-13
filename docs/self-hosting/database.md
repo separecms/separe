@@ -4,7 +4,7 @@ updated: 2026-12-13
 
 # Database statistics
 
-**Server admin › Database** shows what is inside the server's databases. You see the engine and its version, where the data lives, how big each part is, and every table with its rows and size. **Maintenance** runs optimize, integrity checks, vacuum and index rebuilds, one at a time.
+**Server admin › Database & storage** shows what is inside the server's databases. You see the engine and its version, where the data lives, how big each part is, and every table with its rows and size. **Maintenance** runs optimize, integrity checks, vacuum and index rebuilds, one at a time.
 
 The Studio never shows the rows of a table. To read them, use `sqlite3` or `psql` on the server ([Read the tables](#read-the-tables)).
 
@@ -175,7 +175,7 @@ Change data only through Separe: the Studio, the API, MCP and the CLI keep histo
 
 ## Maintenance
 
-**Server admin › Database › Maintenance** runs maintenance on two databases:
+**Server admin › Database & storage › Maintenance** runs maintenance on two databases:
 
 - **Main database**: `separe.db` on SQLite, or the tables of Separe's schema on Postgres.
 - **Analytics**: `analytics.db`, the request log and its rollups. It is an SQLite file on every engine, Postgres included.
@@ -186,7 +186,7 @@ Only instance admins see the page. Each action shows what it does, what it locks
 
 ### Run an action
 
-1. Open **Server admin › Database › Maintenance**.
+1. Open **Server admin › Database & storage › Maintenance**.
 2. Pick the action and press **Run…** (a check says **Check…**).
 3. Read the confirmation: what it locks, the estimate, what waits while it runs, and any warning.
 4. Confirm. A heavy action asks **Confirm it's you** first, with your password, a two-factor code or a link by email.

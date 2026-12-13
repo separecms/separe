@@ -423,7 +423,7 @@ Change them in one of these places:
 ```bash
 curl -X PATCH "$SEPARE/v1/projects/$PROJECT/analytics/settings" \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
-  -d '{ "sampleRate": 0.25, "ip": "hash" }'
+  -d '{ "sampleRate": 0.25, "logParams": false }'
 ```
 
 How long the request log is kept is set in one place only: [Data retention](../reference/http-api/documents.md#data-retention) (Studio: **Settings › Data retention**). The settings routes above show `retentionDays` and accept the value in effect. Another value is `400` with a hint.
@@ -439,7 +439,6 @@ curl -X PATCH "$SEPARE/v1/projects/$PROJECT/retention" \
 - **`enabled`** (default: `true`): Off: nothing new is recorded for the project. Stored data ages out.
 - **`sampleRate`** (default: `1`): Share of requests written to the request log (0–1).
 - **`retentionDays`** (default: `7`): Days the request log is kept (1–90). Set it on Data retention only (above).
-- **`ip`** (default: `truncate`): How client IPs are stored. See [Privacy](#privacy).
 - **`logParams`** (default: `false`): Store GROQ parameter values with the request log and query samples.
 - **`logReads`** (default: `true`): Write reads (GET, HEAD, OPTIONS and GROQ queries) to the request log. Off: only writes are logged one by one.
 - **`logAgents`** (default: `true`): Write agents' requests (MCP and agent credentials) to the request log. The statistics count them either way.
@@ -590,14 +589,13 @@ The same data is available over `GET /v1/instance/analytics/*` ([HTTP API refere
 
 ## Privacy
 
-Client IPs follow `settings.analytics.ip`:
+Client IPs follow the project's [client details](../guides/client-details.md#the-ip-address) setting `ip`, the one IP policy of the project (else its organization's, else the server's). The analytics settings show it as *Follows Client details*, with a link, and `GET …/analytics/settings` returns it as `ip: { mode, follows: "client_details" }`.
 
-- **`truncate`** (default): the network only, `203.0.113.0` (IPv4 /24) or `2001:db8:85a3::` (IPv6 /48). A rough origin, without identifying a person.
-- **`hash`**: `h:` and a keyed hash that changes every day. It counts repeat visitors within a day. The address cannot be recovered: the key is a secret of this server (for the activity log, derived from the [secret key](install-and-configure.md#the-secret-key)), never a fixed value.
-- **`full`**: the address. For investigating abuse. An IP address is personal data under the GDPR, so say so in your privacy policy.
-- **`none`**: nothing.
+- **Truncated** (default): the network only, `203.0.113.0` (IPv4 /24) or `2001:db8:85a3::` (IPv6 /48). A rough origin, without identifying a person.
+- **Hashed**: `h:` and a keyed hash that changes every day. It counts repeat visitors within a day. The address cannot be recovered: the key is a secret of this server (for the activity log, derived from the [secret key](install-and-configure.md#the-secret-key)), never a fixed value.
+- **Not kept**: nothing.
 
-The instance's logging limits can forbid the more identifying modes (`maxIp`). A project then gets the most identifying mode allowed instead.
+The full address is never kept. `ip` in the analytics settings is refused with `400 invalid_analytics_settings` and a hint to the client details route.
 
 What else to know:
 

@@ -22,10 +22,10 @@ const widest = (page: Page) => page.evaluate(() => {
 const SCREENS = [
   // 0.17: the project list is /projects and the instance pages are one Server admin area (/instance/<tab>).
   '/admin/projects', '/admin/organizations', '/admin/instance/users', '/admin/account', '/admin/instance/health', '/admin/instance/analytics', '/admin/instance/firewall', '/admin/instance/email', '/admin/instance/modules', '/admin/instance/plugins/seo', '/admin/instance/plugin-settings/seo-insights', '/admin/instance/ai', '/admin/instance/activity', '/admin/instance/activity/archive', '/admin/instance/activity/settings',
-  '/admin/instance/database', '/admin/instance/database/maintenance', // Server admin › Database (TES-460: Maintenance)
+  '/admin/instance/database', '/admin/instance/database/maintenance', // Server admin › Database & storage (TES-460: Maintenance)
   '/admin/instance/tokens', // TES-475: Server admin › Tokens
   '/admin/instance/sign-in', // TES-537: Server admin › Sign-in methods
-  '/admin/instance/geocode', // TES-655: Server admin › Address search
+  '/admin/instance/site', '/admin/instance/traffic/sign-ins', '/admin/instance/database/files', // TES-825: Site address (with Search engines and Address search), Live traffic › Sign-ins, Stored files
   studio('/dashboard'), studio('/content'), studio('/content/collections/post/hello-world'), studio('/media'), studio('/releases'),
   studio('/calendar'), studio('/calendar?view=week'), studio('/calendar?view=list'), // TES-501: the publishing calendar
   studio('/translations/status'), studio('/translations/jobs'), studio('/translations/review'), studio('/translations/glossary'), studio('/translations/dictionary'), studio('/schema/post'), studio('/query'),

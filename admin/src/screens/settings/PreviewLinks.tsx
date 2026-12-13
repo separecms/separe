@@ -17,7 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ActionError, EmptyState, ErrorState } from '@/components/app/common'
 import { PreviewLinkList, revokeLinks } from '@/components/preview-links/PreviewLinks'
-import { SettingRow, SettingsHeader } from './shared'
+import { KeptFor, SettingRow, SettingsHeader } from './shared'
 
 const SORTS: { id: string; label: string; sort: PreviewLinkSort; order: 'asc' | 'desc' }[] = [
   { id: 'newest', label: 'Newest first', sort: 'createdAt', order: 'desc' },
@@ -129,13 +129,12 @@ function SettingsForm() {
   const v = q.data
   const [def, setDef] = useState('')
   const [max, setMax] = useState('')
-  const [keep, setKeep] = useState('')
   const [releases, setReleases] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const reset = (x: PreviewLinkSettingsView) => {
     setDef(x.settings.defaultExpiryDays ? String(x.settings.defaultExpiryDays) : ''); setMax(x.settings.maxExpiryDays ? String(x.settings.maxExpiryDays) : '')
-    setKeep(x.settings.retentionDays ? String(x.settings.retentionDays) : ''); setReleases(x.effective.releases)
+    setReleases(x.effective.releases)
   }
   useEffect(() => { if (v) reset(v) }, [v]) // eslint-disable-line react-hooks/exhaustive-deps
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
@@ -148,9 +147,8 @@ function SettingsForm() {
   const change: Record<string, unknown> = {}
   if ((num(def) ?? undefined) !== v.settings.defaultExpiryDays) change.defaultExpiryDays = num(def)
   if ((num(max) ?? undefined) !== v.settings.maxExpiryDays) change.maxExpiryDays = num(max)
-  if ((num(keep) ?? undefined) !== v.settings.retentionDays) change.retentionDays = num(keep)
   if (releases !== v.effective.releases) change.releases = releases === v.defaults.releases ? null : releases
-  const invalid = bad(def, 'defaultExpiryDays') || bad(max, 'maxExpiryDays') || bad(keep, 'retentionDays') || defOver
+  const invalid = bad(def, 'defaultExpiryDays') || bad(max, 'maxExpiryDays') || defOver
   const disabled = !v.canManage || busy
   const save = async (e: FormEvent) => {
     e.preventDefault()
@@ -182,8 +180,9 @@ function SettingsForm() {
         <SettingRow label="Share releases" htmlFor="pl-releases" description="Off: only single documents are shared, and links of releases stop opening until it is on again.">
           <Switch id="pl-releases" checked={releases} onCheckedChange={setReleases} disabled={disabled} data-testid="pl-releases" />
         </SettingRow>
-        <SettingRow label="Keep ended links" htmlFor="pl-keep" description="Expired and revoked links stay in the list this long, then they are deleted.">
-          {days('pl-keep', keep, setKeep, 'retentionDays')}
+        {/* TES-823: one home for retention: Data retention (PATCH …/retention { previewLinks }). */}
+        <SettingRow label="Keep ended links" description="Expired and revoked links stay in the list this long, then they are deleted.">
+          <KeptFor kept={`${v.effective.retentionDays} day${v.effective.retentionDays === 1 ? '' : 's'}`} to={v.canManage ? p.to('settings', 'retention') : null} />
         </SettingRow>
       </div>
       {error ? <ActionError error={error} /> : null}

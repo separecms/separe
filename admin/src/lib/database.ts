@@ -1,4 +1,4 @@
-// Server admin › Database (2026-11-16): the read-only database statistics of the instance (GET /v1/instance/database…).
+// Server admin › Database & storage (2026-11-16): the read-only database statistics of the instance (GET /v1/instance/database…).
 // Server: src/store/inspect/. Screens: screens/instance/DatabasePage.tsx.
 import { useQuery } from '@tanstack/react-query'
 import { api } from './api'

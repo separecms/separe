@@ -91,6 +91,9 @@ test('setup wizard: token, account, site address; the checklist on the dashboard
   await expect(result).toContainText('No DNS record yet')
   await expect(page.getByTestId('wizard-site-use')).toBeDisabled()
   // TES-440: after a check, the skip options are offered; skipping the checks would allow the change.
+  // TES-825: folded under "Behind a proxy?" (no proxy was seen).
+  await expect(page.getByTestId('wizard-site-options')).toHaveCount(0)
+  await page.getByTestId('wizard-proxy-toggle').click()
   await expect(page.getByTestId('wizard-site-options')).toContainText('Skip the certificate')
   await page.getByTestId('wizard-skip-checks').click()
   await expect(page.getByTestId('wizard-site-use')).toBeEnabled()
@@ -101,8 +104,12 @@ test('setup wizard: token, account, site address; the checklist on the dashboard
   await expect(page.getByRole('heading', { name: 'Site address', level: 1 })).toBeVisible()
   await page.getByTestId('wizard-skip').click()
 
-  // The wizard is over. The dashboard's Getting started lists the rest: email is next, then the first project and backups.
+  // The wizard is over. TES-823: the home says the server needs attention; Server admin › Health has Getting started,
+  // which lists the rest: email is next, then the first project and backups.
   await expect(page).toHaveURL(/\/admin\/(projects|organizations\/[^/]+)$/)
+  await expect(page.getByTestId('server-attention')).toContainText(/Server needs attention \(\d+\)/)
+  await page.getByTestId('server-attention').click()
+  await expect(page).toHaveURL(/\/admin\/instance\/health$/)
   const checklist = page.getByTestId('server-getting-started')
   await expect(checklist).toContainText('1 of 4 done') // the address was kept: a decision
   await expect(checklist.getByTestId('next-step-title')).toHaveText('Send real email')
@@ -110,10 +117,11 @@ test('setup wizard: token, account, site address; the checklist on the dashboard
   await expect(checklist.getByTestId('checklist-backups').getByRole('link', { name: 'Set up' })).toHaveAttribute('href', /\/admin\/instance\/backups\/settings$/)
   await expect(checklist.getByTestId('checklist-site_address')).toHaveCount(0)
   await expect(checklist.getByTestId('checklist-email')).not.toContainText('capture') // TES-758: plain words, not the transport's name
+  await shot(page, info, '04-checklist')
   // TES-758: the checklist asks for the first project, so the projects list does not ask again in a card of its own.
+  await page.goto(`${server.url}/admin/projects`)
   await expect(page.getByTestId('first-project')).toHaveCount(0)
   await expect(page.getByTestId('org-projects-empty')).toBeVisible()
-  await shot(page, info, '04-checklist')
   // The wizard does not open again.
   await page.goto(`${server.url}/admin/`)
   await expect(page).not.toHaveURL(/\/setup$/)
@@ -122,7 +130,8 @@ test('setup wizard: token, account, site address; the checklist on the dashboard
   expect(setup.active).toBe(false)
   expect(setup.checklist.items.map((i: { id: string; done: boolean }) => [i.id, i.done])).toEqual([['site_address', true], ['email', false], ['project', false], ['backups', false]])
 
-  // The first project, from the checklist: a name (with "Let an agent create it" beside it).
+  // The first project, from the checklist on Server admin › Health: a name (with "Let an agent create it" beside it).
+  await page.goto(`${server.url}/admin/instance/health`)
   await page.getByTestId('server-getting-started').getByTestId('checklist-project').getByRole('link', { name: 'Set up' }).click()
   await expect(page.getByRole('heading', { name: 'New project', level: 1 })).toBeVisible()
   await expect(page.getByTestId('agent-create')).toContainText('create_project')
@@ -134,8 +143,8 @@ test('setup wizard: token, account, site address; the checklist on the dashboard
   await expect(page.getByRole('heading', { name: 'E2E company', level: 1 })).toBeVisible()
   await expect(page.getByTestId('getting-started')).toBeVisible()
   await expect(page.getByTestId('next-step-title')).toHaveText('Define your content model')
-  // Back on the organization dashboard the server's checklist moved on; hiding it is per person.
-  await page.goto(`${server.url}/admin/projects`)
+  // Back on Server admin › Health the server's checklist moved on; hiding it is per person.
+  await page.goto(`${server.url}/admin/instance/health`)
   await expect(page.getByTestId('server-getting-started')).toContainText('2 of 4 done')
   await page.getByTestId('server-getting-started').getByRole('button', { name: 'Hide the checklist' }).click()
   await expect(page.getByTestId('server-getting-started')).toHaveCount(0)

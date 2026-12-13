@@ -1,4 +1,4 @@
-// TES-429: Server admin › Sessions, for instance admins. How long Studio sign-ins last: the idle timeout of a session without
+// TES-429: Server admin › Sign-in methods › Sessions (TES-825: a part of that page), for instance admins. How long Studio sign-ins last: the idle timeout of a session without
 // "Remember me", the Remember-me lifetime and the absolute maximum. TES-693: and how long "Don't ask again" in the
 // "Confirm it's you" dialog lasts (stepUpMinutes, 0 = not offered). A longer one asks for a confirmation itself.
 // Agents use get_settings / update_settings (scope instance, section sessions).
@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Switch } from '@/components/ui/switch'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ActionError, ErrorState } from '@/components/app/common'
 import { PageHeader, SectionCard } from '@/components/app/layout'
@@ -34,12 +35,20 @@ const FIELDS: { id: TimeoutField; label: string; unit: string; help: (v: number)
 /** TES-693: besides 0 (off), the shortest "Don't ask again" (the server's STEP_UP_REMEMBER_MIN). */
 const STEP_UP_MIN = 5
 const KEY = ['instance-sessions'] as const
-type Form = Record<TimeoutField, string> & { stepUpOn: boolean; stepUpMinutes: string }
+/** TES-820: the idle timeout is asked in hours when it is whole hours (720 minutes reads as 12 hours), else in minutes. */
+type IdleUnit = 'minutes' | 'hours'
+type Form = Record<TimeoutField, string> & { idleUnit: IdleUnit; stepUpOn: boolean; stepUpMinutes: string }
 
-const formOf = (v: SessionSettingsView): Form => ({
-  ...Object.fromEntries(FIELDS.map((f) => [f.id, String(v.settings[f.id])])) as Record<TimeoutField, string>,
-  stepUpOn: v.settings.stepUpMinutes > 0, stepUpMinutes: String(v.settings.stepUpMinutes > 0 ? v.settings.stepUpMinutes : v.defaults.stepUpMinutes),
-})
+const formOf = (v: SessionSettingsView): Form => {
+  const hours = v.settings.idleMinutes % 60 === 0
+  return {
+    ...Object.fromEntries(FIELDS.map((f) => [f.id, String(v.settings[f.id])])) as Record<TimeoutField, string>,
+    idleMinutes: String(hours ? v.settings.idleMinutes / 60 : v.settings.idleMinutes), idleUnit: hours ? 'hours' : 'minutes',
+    stepUpOn: v.settings.stepUpMinutes > 0, stepUpMinutes: String(v.settings.stepUpMinutes > 0 ? v.settings.stepUpMinutes : v.defaults.stepUpMinutes),
+  }
+}
+/** A field's value as the API counts it (the idle timeout in minutes). */
+const valueOf = (f: Form, id: TimeoutField) => (id === 'idleMinutes' && f.idleUnit === 'hours' ? Number(f[id]) * 60 : Number(f[id]))
 
 export function SessionsPanel() {
   const qc = useQueryClient()
@@ -52,7 +61,7 @@ export function SessionsPanel() {
   useEffect(() => { if (v) setForm(formOf(v)) }, [v])
   const stepUpValue = (f: Form) => (f.stepUpOn ? Number(f.stepUpMinutes) : 0)
   const body = (f: Form, s: SessionSettingsView): Record<string, number> => ({
-    ...Object.fromEntries(FIELDS.filter((x) => f[x.id] !== String(s.settings[x.id])).map((x) => [x.id, Number(f[x.id])])),
+    ...Object.fromEntries(FIELDS.filter((x) => valueOf(f, x.id) !== s.settings[x.id]).map((x) => [x.id, valueOf(f, x.id)])),
     ...(stepUpValue(f) !== s.settings.stepUpMinutes ? { stepUpMinutes: stepUpValue(f) } : {}),
   })
   const changed = !!v && !!form && Object.keys(body(form, v)).length > 0
@@ -99,20 +108,31 @@ export function SessionsPanel() {
               <div className="space-y-5">
                 {FIELDS.map((f) => {
                   const r = v.ranges[f.id]
-                  const n = Number(form[f.id])
-                  const valid = Number.isInteger(n) && n >= r.min && n <= r.max
+                  const hours = f.id === 'idleMinutes' && form.idleUnit === 'hours'
+                  const n = valueOf(form, f.id)
+                  const valid = Number.isInteger(n) && form[f.id].trim() !== '' && n >= r.min && n <= r.max
                   return (
                     <div key={f.id} className="grid gap-2 sm:grid-cols-[minmax(0,14rem)_1fr] sm:gap-6">
                       <div className="space-y-1">
                         <Label htmlFor={`session-${f.id}`} className="flex flex-wrap items-center gap-2">{f.label}
                           {v.source[f.id] === 'default' && <Badge variant="secondary" className="font-normal">Default</Badge>}
                         </Label>
-                        <p className="text-xs text-muted-foreground">{valid ? f.help(n) : `A whole number of ${r.unit} from ${r.min} to ${r.max}.`}</p>
+                        <p className="text-xs text-muted-foreground">{valid ? f.help(n) : hours ? `From ${durationWords(r.min)} to ${durationWords(r.max)}: a whole number of hours, or choose minutes.` : `A whole number of ${r.unit} from ${r.min} to ${r.max}.`}</p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <Input id={`session-${f.id}`} type="number" inputMode="numeric" min={r.min} max={r.max} step={1} required className="w-32" value={form[f.id]}
+                        <Input id={`session-${f.id}`} type="number" inputMode="numeric" min={hours ? 1 : r.min} max={hours ? Math.floor(r.max / 60) : r.max} step={1} required className="w-32" value={form[f.id]}
                           aria-invalid={!valid || undefined} onChange={(e) => setForm({ ...form, [f.id]: e.target.value })} />
-                        <span className="text-sm text-muted-foreground">{f.unit}</span>
+                        {f.id === 'idleMinutes' ? (
+                          <Select value={form.idleUnit} onValueChange={(u) => {
+                            // Keep the length when the unit changes: 12 hours become 720 minutes and back.
+                            const m = valueOf(form, 'idleMinutes')
+                            const next = u as IdleUnit
+                            setForm({ ...form, idleUnit: next, idleMinutes: Number.isFinite(m) && form.idleMinutes.trim() ? String(next === 'hours' ? Math.max(1, Math.round(m / 60)) : m) : form.idleMinutes })
+                          }}>
+                            <SelectTrigger className="w-28" aria-label="Unit of the idle timeout" data-testid="session-idle-unit"><SelectValue /></SelectTrigger>
+                            <SelectContent><SelectItem value="minutes">minutes</SelectItem><SelectItem value="hours">hours</SelectItem></SelectContent>
+                          </Select>
+                        ) : <span className="text-sm text-muted-foreground">{f.unit}</span>}
                       </div>
                     </div>
                   )

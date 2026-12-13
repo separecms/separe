@@ -31,7 +31,7 @@ export type AlertMetric = 'error_rate' | 'p95' | 'server_errors'
 export interface AlertRule { id: string; metric: AlertMetric; threshold: number; windowMinutes?: number; minRequests?: number; cooldownMinutes?: number; group?: string; dataset?: string; label?: string; enabled?: boolean }
 export interface AlertSettings { rules: AlertRule[]; email: string[]; webhooks: string[] }
 export interface Settings {
-  enabled: boolean; sampleRate: number; retentionDays: number; ip: 'truncate' | 'hash' | 'full' | 'none'; logParams: boolean; slowQueryMs: number; alerts: AlertSettings
+  enabled: boolean; sampleRate: number; retentionDays: number; logParams: boolean; slowQueryMs: number; alerts: AlertSettings
   /** TES-485: reads (GET, HEAD, queries) and agents' requests in the raw request log (default true). */
   logReads?: boolean; logAgents?: boolean
 }
@@ -99,7 +99,9 @@ export interface SettingsInfo {
   webhooks: { id: string; name: string; enabled: boolean }[]
   storage: { rows: Record<string, number>; oldestRequest: string | null } | null
   /** TES-485: what the instance allows (settings above it are disabled). */
-  limits?: { maxRetentionDays: number; maxIp: Settings['ip']; logParams: boolean }
+  limits?: { maxRetentionDays: number; logParams: boolean }
+  /** TES-823: how the request log keeps addresses: the project's client details policy. */
+  ip?: { mode: 'truncated' | 'hashed' | 'none'; follows: 'client_details' }
   /** TES-298: the project's email delivery (alert emails use the project's email settings). */
   emailStatus?: AlertEmailStatus
 }

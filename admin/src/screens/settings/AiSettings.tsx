@@ -214,9 +214,9 @@ function StateBanner({ view: v }: { view: ProjectAiView }) {
   }
   if (!s.enabled) {
     return (
-      <Alert data-testid="ai-state" data-state="off"><CircleAlert /><AlertTitle>AI is off for this project</AlertTitle>
+      <Alert data-testid="ai-state" data-state="off"><CircleAlert /><AlertTitle>This project may not use the server's models yet</AlertTitle>
         <AlertDescription>
-          <p>An instance admin decides whether a project uses AI, with which models and within which budget. {e.isInstanceAdmin ? 'You are one: turn it on below.' : 'Ask an instance admin (the people who run this Separe server) to turn it on in Server admin › AI › Projects.'}</p>
+          <p>An instance admin decides whether a project may use the server's models, which ones and within which budget. {e.isInstanceAdmin ? 'You are one: allow it below.' : 'Ask an instance admin (the people who run this Separe server) to allow it in Server admin › AI › Projects.'}</p>
           {e.isInstanceAdmin && <p className="text-muted-foreground">Until then only instance admins use AI here.</p>}
         </AlertDescription></Alert>
     )

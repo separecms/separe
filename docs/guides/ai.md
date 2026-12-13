@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Server AI (Server admin › AI)
@@ -18,7 +18,7 @@ Separe has one LLM setup per server. It runs:
 
 The setup has four provider kinds (Anthropic, OpenAI, OpenRouter and any OpenAI-compatible endpoint), a main model with ordered fallbacks, and prices for cost reporting. It is stored in the admin database and applied without a restart, like [Server admin › Email](../self-hosting/email.md#server-email). The LLM has no environment variables.
 
-Each [project](ai/projects.md#projects) has AI off until an instance admin turns it on. It can have its own models and a budget, its admin chooses the roles that may use AI, and every call is in its [AI log](ai/projects.md#the-ai-log).
+Each [project](ai/projects.md#projects) may not use the server's models until an instance admin allows it (**Allowed to use the server's models**). It can have its own models and a budget, its admin chooses the roles that may use AI, and every call is in its [AI log](ai/projects.md#the-ai-log).
 
 Every call follows the [instructions](../guides/ai-instructions.md) of the server, the organization and the project.
 
@@ -89,7 +89,7 @@ What to know:
 - **The budget counts across projects.** The save measures the always-on instructions of every prompt of every project against the 24,000-character limit. It is never refused for a project's budget: it saves with the warning `ai_instructions_over_budget`, and `details.projects` names the projects now over. Those projects' prompts keep the server's instructions and leave out their own most specific always-on ones that no longer fit ([Budget and limits](../guides/ai-instructions.md#budget-and-limits)).
 - **Organizations** have the same at `/v1/organizations/:oid/ai/instructions`, for their administrators.
 - The routes are `GET|POST /v1/instance/ai/instructions`, `GET|PUT|DELETE …/:id`, `GET …/:id/versions` and `POST …/:id/restore`. Agents use the instruction tools with `level: "instance"` and an instance admin's personal agent token.
-- The Studio's screen for them is **Server admin › AI › Instructions** ([The instructions screens](../guides/ai-instructions.md#the-instructions-screens)). An organization's are in **Organization settings › AI instructions**.
+- The Studio's screen for them is **Server admin › AI › Instructions** ([The instructions screens](../guides/ai-instructions.md#the-instructions-screens)). An organization's are in **Organization settings › AI › Instructions**.
 
 Organization administrators see the server's instructions their organization inherits, read-only, on their instructions page (`inherited` in `GET /v1/organizations/:oid/ai/instructions`). They cannot change them; they can replace an unlocked one in their organization by its slug.
 
@@ -100,7 +100,7 @@ The `agents` [module](../self-hosting/modules.md#ai-agents-agents) (off by defau
 What an instance admin decides:
 
 - **The module**: Server admin › Modules & plugins › AI agents.
-- **Pause all agents**: Server admin › AI. Every custom agent run on the server stops before its next step, and none starts, until you resume. The assistant and AI actions keep working.
+- **Pause all agents**: Server admin › AI › Agents. Every custom agent run on the server stops before its next step, and none starts, until you resume. The assistant and AI actions keep working.
 
   ```http
   PUT /v1/instance/ai/agents/pause

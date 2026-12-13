@@ -588,9 +588,9 @@ export function diskLowEmail(o: { to: string; server: string; /** the machine wh
     details: o.details,
     preheader: `${o.free} free of ${o.total} (${o.percent}) on ${o.host}.`,
     heading: 'A server disk is almost full',
-    paragraphs: [`The disk of the data directory on ${o.host} (${o.server}) has ${o.free} free of ${o.total} (${o.percent}).`, 'When it is full, uploads, backups and saving content stop working. Free space or grow the volume. Server admin › Database shows what takes the space.'],
+    paragraphs: [`The disk of the data directory on ${o.host} (${o.server}) has ${o.free} free of ${o.total} (${o.percent}).`, 'When it is full, uploads, backups and saving content stop working. Free space or grow the volume. Server admin › Database & storage shows what takes the space.'],
     rows: [{ label: 'Host', value: o.host }, { label: 'Directory', value: o.path }],
-    button: { label: 'Open Server admin › Database', url: o.url },
+    button: { label: 'Open Server admin › Database & storage', url: o.url },
     footer: 'You receive this because you are an instance admin. It is sent once per host until the disk has room again.',
     ...(o.manage ? { manage: manageOf(o.manage, 'Turn off server alerts') } : {}),
   })

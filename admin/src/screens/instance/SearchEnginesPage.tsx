@@ -1,4 +1,4 @@
-// TES-765: Server admin › Search engines, for instance admins. The administration (the Studio, the APIs, MCP, OAuth,
+// TES-765: Server admin › Site address › Search engines, for instance admins. The administration (the Studio, the APIs, MCP, OAuth,
 // sign-in) is never indexed: always X-Robots-Tag: noindex, nofollow and disallowed in robots.txt. Public images, thumbs
 // and share cards may be indexed (one switch hides them too); public files are crawlable but never indexed. Agents
 // use get_settings / update_settings (scope instance, section searchEngines); GET/PATCH /v1/instance/search-engines.

@@ -317,6 +317,13 @@ test('projects: the per-project switch, snapshot compression, the history and th
     assert.equal(ops.store.schedule(project.id, sched.id)!.lastStatus, null)
     svc.setProjectBackups(project.id, true, undefined, 'admin@test')
     await ops.snapshots.create(project.id, {})
+    // TES-820: a schedule that exists but is turned off makes the project "paused", not "unscheduled" or struck through.
+    const statusOf = () => svc.overview().groups.flatMap((g) => g.projects).find((p) => p.id === project.id)!.status
+    assert.equal(statusOf(), 'ok')
+    ops.updateSchedule(project.id, sched.id, { enabled: false })
+    assert.equal(statusOf(), 'paused')
+    assert.equal(svc.overview().summary.paused, 1)
+    ops.updateSchedule(project.id, sched.id, { enabled: true })
     // History: project snapshots (ok and refused), with sizes and who made them.
     const h = svc.history({ kind: 'project', projectId: project.id })
     assert.ok(h.items.some((x) => x.status === 'skipped' && x.error && /turned project backups off/.test(x.error)))

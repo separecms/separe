@@ -154,7 +154,7 @@ test('TES-692: the Transport card checks the own transport and shows its steps; 
   await devInbox(api)
   await page.goto(studio('/settings/email'))
   const card = page.locator('#email-transport')
-  await expect(card.getByTestId('email-source')).toHaveText('Project settings')
+  await expect(card).toContainText('The project sends through its own provider.') // TES-823: said once, in the description
   await card.getByTestId('project-email-verify').click()
   const checked = page.locator('[data-testid="project-email-result"][data-result="verify"]')
   await expect(checked).toContainText('The connection works')
@@ -196,7 +196,7 @@ test('TES-692: a project on Inherit shows the inherited transport with Send test
   const pid = (await (await api.post('/v1/projects', { data: { name: uid('Inherit ') } })).json()).project.id
   await page.goto(`/admin/p/${pid}/production/settings/email`)
   const card = page.locator('#email-transport')
-  await expect(card.getByTestId('email-source')).toHaveText('Inherited')
+  await expect(card).toContainText('The project inherits')
   await expect(card.getByTestId('email-inherits')).toBeVisible()
   await expect(card.getByTestId('project-email-send-test')).toBeVisible()
   await expect(card.getByTestId('project-email-verify')).toHaveCount(0)

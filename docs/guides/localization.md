@@ -736,7 +736,7 @@ Each result is checked against the glossary. Issues (`glossary_term_missing`, `g
 A job has one of two providers:
 
 - **AI (`llm`)**: the server's LLM translates.
-  - Setup: an instance admin sets the models in **Server admin › AI**, and turns AI on for the project ([Server AI](ai.md)).
+  - Setup: an instance admin sets the models in **Server admin › AI**, and allows the project to use the server's models ([Server AI](ai.md)).
   - Model: the chain chosen for **Translation** in Server admin › AI › Use for, else the default chain ([A model per purpose](ai/models.md#a-model-per-purpose)). A project with its own models uses those.
   - Glossary: part of the prompt, then checked.
   - Each call is in the [AI log](ai/projects.md#the-ai-log) as `translate`, and counts toward the project's AI budget.
@@ -746,7 +746,7 @@ A job has one of two providers:
 
 **The default provider** is the one a job uses when you do not choose:
 
-- AI, when the project can use it: the server has an LLM, the AI module is on, and AI is on for the project.
+- AI, when the project can use it: the server has an LLM, the AI module is on, and the project may use the server's models.
 - Otherwise the agent. A caller that may not use the project's AI (a token without `ai:use`) also gets the agent.
 
 A project admin can fix the default on the **Settings** tab of **Translations** (the last tab), or over the API:

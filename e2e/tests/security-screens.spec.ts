@@ -17,8 +17,8 @@ const row = (page: Page, sel: string) => page.locator(`[data-testid="security-ev
 const detail = (page: Page) => page.locator('[data-testid="event-detail"]:visible').first()
 
 test('sign-ins: summary, a top list as a filter, an event\'s details, the client sheet and the Block preview', async ({ page }) => {
-  await page.goto('/admin/instance/sign-ins?range=7d')
-  await expect(page.getByRole('heading', { name: 'Sign-ins', level: 1 })).toBeVisible()
+  await page.goto('/admin/instance/traffic/sign-ins?range=7d')
+  await expect(page.getByRole('tab', { name: 'Sign-ins', selected: true })).toBeVisible()
   const summary = page.getByTestId('security-summary')
   await expect(summary).toContainText('Unknown account')
   await noOverflow(page)
@@ -60,7 +60,7 @@ test('sign-ins: summary, a top list as a filter, an event\'s details, the client
   await expect(dialog).toBeHidden()
 
   // Leave the address out (Alt-click in a top list; here through the URL the chip writes).
-  await page.goto(`/admin/instance/sign-ins?range=7d&not.ip=${SPRAYER}`)
+  await page.goto(`/admin/instance/traffic/sign-ins?range=7d&not.ip=${SPRAYER}`)
   await expect(page.locator(`[data-testid="security-events"] [data-ip="${SPRAYER}"]:visible`)).toHaveCount(0)
   await expect(row(page, '[data-result="success"]')).toBeVisible()
 })

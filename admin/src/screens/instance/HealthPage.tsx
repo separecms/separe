@@ -15,6 +15,7 @@ import { useAuth } from '@/lib/auth'
 import { ago, fullDate } from '@/lib/time'
 import { plural } from '@/lib/format'
 import { helpHref } from '@/lib/docs'
+import { InstanceDashboard } from '@/components/dashboard/InstanceDashboard'
 import { CHECK_STATUS, areaIcon, type CheckStatus, type HealthCallResult, type HealthCheck, type HealthReport } from '@/lib/health'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -286,7 +287,7 @@ export function HealthPanel() {
   const areaTitle = (id = '') => areas.find((a) => a.id === id)?.title ?? ''
   return (
     <>
-      <PageHeader title="Health" description={<>The checks of <code className="font-mono text-xs">separe-server doctor</code>, run by the server on itself: configuration, security, database, storage, email, network, backups and the version.</>} />
+      <PageHeader title="Health" description={<>The checks of <code className="font-mono text-xs">separe-server doctor</code>, run by the server on itself: configuration, security, database, storage, email, network, backups and the version; then the server's setup, backups, disk and updates.</>} />
       {q.error && !r ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : !r ? <Loading /> : (
         <div className="space-y-6" aria-busy={q.isFetching}>
           {q.error && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
@@ -307,6 +308,8 @@ export function HealthPanel() {
               </div>
             </div>
           )}
+          {/* TES-823: the server's setup, backups, disk and updates live here only (after what needs attention); the homes link to this page. */}
+          <InstanceDashboard exclude={['instance-health']} title="Setup, backups, disk and updates" />
           <div className="space-y-3">
             {passed.length > 0 && <QuietSection status="ok" checks={passed} areas={areas} title="Passed checks" description="Grouped by area, with what each one found" testId="health-passed" />}
             {skipped.length > 0 && <QuietSection status="skip" checks={skipped} areas={areas} title="Skipped" description="Not run here, with the reason" testId="health-skipped" />}

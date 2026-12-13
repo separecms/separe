@@ -123,7 +123,7 @@ test('settings: two providers (AI, agent); the default is AI when the project ca
   await h.call('PATCH', `/v1/projects/${pid}/ai`, { body: { enabled: false } })
   const off = await h.call('GET', `${T}/settings`)
   assert.equal(off.json.defaultProvider, 'agent')
-  assert.match(off.json.providers[0].reason, /turned off/)
+  assert.match(off.json.providers[0].reason, /not allowed to use the server's models/)
   await h.call('PATCH', `/v1/projects/${pid}/ai`, { body: { enabled: true } })
   agents(app).setProvider(null)
   assert.equal((await h.call('GET', `${T}/settings`)).json.defaultProvider, 'agent')

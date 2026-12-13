@@ -1,5 +1,5 @@
 // TES-587: stored bytes by source (the media library and each file source), as the organization's storage quota counts
-// them: one stacked bar and a row per source. Used by Media › Storage, Organization › Usage and Server admin › Storage.
+// them: one stacked bar and a row per source. Used by Media › Storage, Organization › Usage and Server admin › Database & storage › Stored files.
 import { cn } from '@/lib/utils'
 import { formatBytes } from '@/lib/format'
 

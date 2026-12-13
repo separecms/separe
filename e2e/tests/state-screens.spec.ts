@@ -178,7 +178,7 @@ test('a failed save: the compact action error with the server’s words, the cod
   await page.route((u) => u.pathname === '/v1/instance/search-engines', (route) => (route.request().method() === 'PATCH'
     ? route.fulfill({ status: 409, headers: { 'x-request-id': 'e2e-req-809' }, json: { error: { code: 'settings_conflict', message: 'Someone else saved these settings', hint: 'Reload the page, then save again' } } })
     : route.fallback()))
-  await page.goto('/admin/instance/search-engines')
+  await page.goto('/admin/instance/site#search-engines')
   await page.getByTestId('search-engines-hide-media').click()
   await page.getByTestId('search-engines-save').click()
   const error = page.getByTestId('action-error')

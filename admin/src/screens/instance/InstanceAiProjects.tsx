@@ -22,7 +22,8 @@ import { cn } from '@/lib/utils'
 import { SearchField } from '@/components/app/SearchField'
 
 type StateFilter = 'all' | 'on' | 'off' | 'over'
-const FILTERS: { id: StateFilter; label: string }[] = [{ id: 'all', label: 'All projects' }, { id: 'on', label: 'AI on' }, { id: 'off', label: 'AI off' }, { id: 'over', label: 'Over budget' }]
+// TES-823: the switch is whether a project may use the server's models (the AI module is the on/off of AI itself).
+const FILTERS: { id: StateFilter; label: string }[] = [{ id: 'all', label: 'All projects' }, { id: 'on', label: 'Allowed' }, { id: 'off', label: 'Not allowed' }, { id: 'over', label: 'Over budget' }]
 const GRID = '@4xl:grid-cols-[minmax(0,1.3fr)_4.5rem_minmax(0,1.4fr)_minmax(0,1.4fr)_5.5rem_2.5rem]'
 export const projectAiHref = (pid: string) => `/instance/ai/projects/${encodeURIComponent(pid)}`
 
@@ -45,7 +46,7 @@ export function InstanceAiProjects() {
   return (
     <div className="space-y-4" data-testid="ai-projects">
       {d.connections.length === 0 && (
-        <Alert data-testid="ai-projects-no-models"><ServerCog /><AlertTitle>No model is set up on this server</AlertTitle><AlertDescription><p>Projects can turn AI on, but nothing answers until you add a provider and a model.</p><Button asChild size="sm" variant="outline" className="mt-2"><Link to="/instance/ai">Set up providers</Link></Button></AlertDescription></Alert>
+        <Alert data-testid="ai-projects-no-models"><ServerCog /><AlertTitle>No model is set up on this server</AlertTitle><AlertDescription><p>Projects can be allowed to use the server's models, but nothing answers until you add a provider and a model.</p><Button asChild size="sm" variant="outline" className="mt-2"><Link to="/instance/ai">Set up providers</Link></Button></AlertDescription></Alert>
       )}
       <div className="flex flex-wrap items-center gap-2">
         <SearchField className="min-w-0 flex-1 sm:max-w-xs" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search projects" aria-label="Search projects" inputClassName="h-8" data-testid="ai-projects-search" />
@@ -54,7 +55,7 @@ export function InstanceAiProjects() {
           <SelectContent position="popper">{FILTERS.map((f) => <SelectItem key={f.id} value={f.id}>{f.label}</SelectItem>)}</SelectContent>
         </Select>
         {archivedCount > 0 && <label className="flex items-center gap-2 text-sm text-muted-foreground"><Switch checked={archived} onCheckedChange={setArchived} aria-label="Show archived projects" />Archived ({archivedCount})</label>}
-        <span className="ml-auto text-xs text-muted-foreground">{on} of {d.projects.length - archivedCount} with AI on</span>
+        <span className="ml-auto text-xs text-muted-foreground">{on} of {d.projects.length - archivedCount} allowed</span>
       </div>
       {d.projects.length === 0 ? (
         <EmptyState icon={FolderOpen} title="No projects yet" variant="card">Projects appear here as soon as someone creates one.</EmptyState>
@@ -63,14 +64,14 @@ export function InstanceAiProjects() {
       ) : (
         <div className="@container rounded-xl border bg-card">
           <div className={cn('hidden gap-3 border-b px-4 py-2 text-xs font-medium text-muted-foreground @4xl:grid', GRID)} aria-hidden>
-            <span>Project</span><span>AI</span><span>Models</span><span>Budget</span><span>Log kept</span><span />
+            <span>Project</span><span>Allowed</span><span>Models</span><span>Budget</span><span>Log kept</span><span />
           </div>
           <ul className="divide-y" aria-label="Projects and their AI settings">
             {rows.map((p) => <ProjectRow key={p.id} p={p} />)}
           </ul>
         </div>
       )}
-      <p className="text-xs text-muted-foreground">Instance admins always use AI, also in projects with AI off. Open a project for its models, budget, roles, assistant and log.</p>
+      <p className="text-xs text-muted-foreground">Allowed: the project may use the server's models. Instance admins always may, also in projects that are not allowed. Open a project for its models, budget, roles, assistant and log.</p>
     </div>
   )
 }
@@ -88,7 +89,7 @@ function ProjectRow({ p }: { p: InstanceAiProject }) {
     setBusy(true)
     try {
       await projectAiApi.put(p.id, { enabled })
-      toast.success(`AI ${enabled ? 'on' : 'off'} for ${p.name}`)
+      toast.success(enabled ? `${p.name} may use the server's models` : `${p.name} may not use the server's models`)
       await qc.invalidateQueries({ queryKey: aiKeys.projects })
       void qc.invalidateQueries({ queryKey: aiKeys.project(p.id) })
     } catch (e) { const x = describeError(e); toast.error(x.title, { description: x.description }) } finally { setBusy(false) }
@@ -105,9 +106,9 @@ function ProjectRow({ p }: { p: InstanceAiProject }) {
           {p.assistant.enabled && <Badge variant="secondary" className="h-4 px-1 text-[10px] font-normal">{p.assistant.name}</Badge>}
         </div>
       </div>
-      <Cell label="AI" htmlFor={`${id}-on`}>
+      <Cell label="Allowed to use the server's models" htmlFor={`${id}-on`}>
         <span className="flex items-center gap-1.5">
-          <Switch id={`${id}-on`} checked={p.enabled} onCheckedChange={toggle} disabled={busy} aria-label={`AI for ${p.name}`} data-testid="ai-project-enabled" />
+          <Switch id={`${id}-on`} checked={p.enabled} onCheckedChange={toggle} disabled={busy} aria-label={`${p.name} is allowed to use the server's models`} data-testid="ai-project-enabled" />
           {busy && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
         </span>
       </Cell>

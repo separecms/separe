@@ -6,7 +6,8 @@
 //   GET    /v1/projects/:pid/preview-links            ?dataset= &document= | &release= &status=active,expiring,… &q= &sort= &order= &page= &pageSize=
 //   POST   /v1/projects/:pid/preview-links            { document | release, dataset?, label?, expiresInDays? | expiresAt? } → 201 { link, url }
 //   GET    /v1/projects/:pid/preview-links/settings   the settings in effect (preview:share reads, admin changes)
-//   PATCH  /v1/projects/:pid/preview-links/settings   { defaultExpiryDays?, maxExpiryDays?, releases?, retentionDays?, dryRun? } (null: the default)
+//   PATCH  /v1/projects/:pid/preview-links/settings   { defaultExpiryDays?, maxExpiryDays?, releases?, dryRun? } (null: the default; retentionDays
+//                                                     only through PATCH /v1/projects/:pid/retention { previewLinks }, TES-823)
 //   POST   /v1/projects/:pid/preview-links/revoke     { ids: [...] } revoke several at once
 //   GET    /v1/projects/:pid/preview-links/:id
 //   PATCH  /v1/projects/:pid/preview-links/:id        { label?, expiresInDays? | expiresAt? }
@@ -31,6 +32,7 @@ import { previewPage, statusPage, type PreviewPage } from '../../preview-links/p
 import {
   PREVIEW_LINK_DEFAULTS, PREVIEW_LINK_RANGES, effectivePreviewLinkSettings, mergePreviewLinkSettings, projectPreviewLinkSettings, setProjectPreviewLinkSettings,
 } from '../../preview-links/settings.ts'
+import { guardRetention } from './retention.ts'
 
 const SORTS = ['createdAt', 'expiresAt', 'lastOpenedAt', 'openCount', 'label', 'target', 'status'] as const
 const STATUS_ORDER: Record<PreviewLinkStatus, number> = { expiring: 0, active: 1, suspended: 2, expired: 3, revoked: 4 }
@@ -95,7 +97,13 @@ export function registerPreviewLinks(http: Http, app: App, h: Helpers) {
     const b = await h.body<Record<string, unknown>>(c)
     if (Array.isArray(b)) throw new SepareError(400, 'invalid_preview_link_settings', 'Preview link settings must be an object', { hint: 'Send { "defaultExpiryDays"?, "maxExpiryDays"?, "releases"?, "retentionDays"? }' })
     const { dry, rest } = dryRunOf(c, b)
-    const next = mergePreviewLinkSettings(projectPreviewLinkSettings(app, a.projectId), rest)
+    // TES-823: how long ended links stay is set on Data retention (PATCH …/retention { previewLinks }).
+    // Invalid values are refused first (400 invalid_preview_link_settings).
+    const cur = projectPreviewLinkSettings(app, a.projectId)
+    const next = mergePreviewLinkSettings(cur, rest)
+    if ('retentionDays' in rest && !(rest.retentionDays === null && cur.retentionDays === undefined)) {
+      guardRetention(c, a.projectId, 'previewLinks', 'retentionDays', rest.retentionDays, effectivePreviewLinkSettings(cur).retentionDays)
+    }
     if (dry) return c.json({ ...settingsView(a.projectId, a, next), dryRun: true })
     setProjectPreviewLinkSettings(app, a.projectId, next)
     svc.cleanUp() // a shorter retention applies at once

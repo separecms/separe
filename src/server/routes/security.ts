@@ -91,7 +91,7 @@ export function registerSecurity(http: Http, app: App, h: Helpers) {
     const log = securityLog(app)
     log.flush()
     const e = log.store.get(c.req.param('id'))
-    if (!e) throw new SepareError(404, 'security_event_not_found', 'No such security event', { hint: 'Events are kept for the retention of the security log (Server admin › Sign-ins › Settings); list them with GET /v1/instance/security/sign-ins' })
+    if (!e) throw new SepareError(404, 'security_event_not_found', 'No such security event', { hint: 'Events are kept for the retention of the security log (Server admin › Live traffic › Sign-ins › Settings); list them with GET /v1/instance/security/sign-ins' })
     return c.json({ event: viewEvent(e, { lists: log.lists(), name: (id) => { const u = app.admin.userById(id); return u ? u.name || u.email : null } }) })
   })
 

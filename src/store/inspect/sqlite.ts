@@ -1,4 +1,4 @@
-// Server admin › Database (2026-11-16): read-only inspection of an SQLite file (separe.db, analytics.db,
+// Server admin › Database & storage (2026-11-16): read-only inspection of an SQLite file (separe.db, analytics.db,
 // firewall-shared.db). Every function takes a connection opened with { readOnly: true }: nothing here can write.
 //
 // Sizes come from the dbstat virtual table (Node's SQLite has it): one pass over every page gives each table's and

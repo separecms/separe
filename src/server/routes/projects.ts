@@ -302,7 +302,7 @@ export function registerProjects(http: Http, app: App, h: Helpers) {
     // TES-673: the role or permission list and the datasets, checked as the CLI checks them (src/auth/project-tokens.ts).
     const checked = checkProjectToken(app, a.projectId, b)
     const { role, perms } = checked
-    // 0.37 (TES-372): admins grant ai:use without holding it (it only works while the project has AI on).
+    // 0.37 (TES-372): admins grant ai:use without holding it (it only works while the project may use the server's models).
     for (const p of perms) if (!can(a, p) && !(p === 'ai:use' && can(a, 'admin'))) throw forbidden(p)
     let datasets = checked.datasets
     // WS-O: no escalation through new tokens: a creator limited to some datasets or types can only mint tokens within them.

@@ -434,8 +434,9 @@ test.describe('admin area', () => {
     await expect(admin.getByTestId('admin-nav-users')).toBeVisible()
     await expect(admin.getByTestId('admin-nav-modules')).toBeVisible()
     for (const t of ['analytics', 'firewall']) await expect(page.getByTestId(`admin-nav-${t}`), t).toHaveCount(0)
-    // Security keeps Sessions (0.45, TES-429, not a module); only the Firewall leaves it.
-    await expect(admin.getByTestId('admin-nav-group-security').getByTestId('admin-nav-sessions')).toBeVisible()
+    // Security keeps Sign-in methods (with Sessions) and Live traffic, which shows its Sign-ins tab only (TES-825); only the Firewall leaves it.
+    await expect(admin.getByTestId('admin-nav-group-security').getByTestId('admin-nav-sign-in')).toBeVisible()
+    await expect(admin.getByTestId('admin-nav-group-security').getByTestId('admin-nav-traffic')).toBeVisible()
     expect(await moduleLinks(page.locator('body'))).toEqual([])
     if (isPhone(page)) await page.keyboard.press('Escape')
     await page.goto('/admin/instance/analytics')

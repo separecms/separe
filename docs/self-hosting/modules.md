@@ -299,7 +299,7 @@ It has two areas, each with a switch:
 - **forms**: each submission, shown in Submissions;
 - **security**: the device and country of activity entries made in a request, the country of sessions, and the client of the last use of project tokens, personal tokens and OAuth connections.
 
-The server's IP mode and retention are the most an organization or project may choose. The settings are in **Server admin › Client details**, an organization's **Modules & plugins**, a project's **Settings › Client details**, and the section `clientDetails` of MCP `update_settings`.
+The server's IP mode and retention are the most an organization or project may choose. The settings are in **Server admin › Client details**, **Organization settings › Client details**, a project's **Settings › Client details** (its days on **Settings › Data retention**), and the section `clientDetails` of MCP `update_settings`.
 
 When off: Separe records what it records without the module. Submissions keep the keyed hash of the sender's IP and the user agent, and sign-ins keep their device and the proxy's country in the activity log. The settings routes answer `404 module_disabled` and the settings are hidden. Details recorded earlier are still shown, and the daily retention job keeps deleting them when their time is up.
 

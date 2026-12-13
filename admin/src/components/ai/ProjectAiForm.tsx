@@ -112,10 +112,10 @@ export function ProjectAiForm({ view: v, ctx, audience }: { view: ProjectAiView;
         <div className="grid gap-5" data-testid="ai-access">
           <label className="flex items-start justify-between gap-4" htmlFor="ai-enabled">
             <span className="space-y-0.5">
-              <span className="flex flex-wrap items-center gap-2 text-sm font-medium">AI for this project<Owner who="instance" /></span>
-              <span className="block text-sm text-muted-foreground">When on, the roles below may use AI actions, the assistant, AI translation and AI plugins.</span>
+              <span className="flex flex-wrap items-center gap-2 text-sm font-medium">Allowed to use the server's models<Owner who="instance" /></span>
+              <span className="block text-sm text-muted-foreground">Set by an instance admin. When on, the roles below may use AI actions, the assistant, AI translation and AI plugins with the server's models.</span>
             </span>
-            <Switch id="ai-enabled" checked={draft.enabled} onCheckedChange={(x) => set('enabled', x)} disabled={!inst} data-testid="ai-enabled-switch" aria-label="AI for this project" />
+            <Switch id="ai-enabled" checked={draft.enabled} onCheckedChange={(x) => set('enabled', x)} disabled={!inst} data-testid="ai-enabled-switch" aria-label="Allowed to use the server's models" />
           </label>
           <RolesField pid={ctx.pid} roles={draft.roles} onChange={(r) => set('roles', r)} disabled={!proj} />
           <label className="flex items-start justify-between gap-4 border-t pt-4" htmlFor="ai-private-media">

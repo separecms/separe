@@ -86,7 +86,7 @@ import { registerHistory } from './routes/history.ts' // WS-R (TES-014)
 import { registerRetention } from './routes/retention.ts' // TES-517 (B14)
 import { registerTrash } from './routes/trash.ts' // 0.40 (TES-387)
 import { registerStorage } from './routes/storage.ts' // P (TES-013)
-import { registerDatabase } from './routes/database.ts' // Server admin › Database (read-only statistics)
+import { registerDatabase } from './routes/database.ts' // Server admin › Database & storage (read-only statistics)
 import { registerBackups } from './routes/backups.ts' // TES-430
 import { firewall } from '../firewall/index.ts' // WS-W
 import { registerPreview } from './routes/preview.ts' // TES-009
@@ -326,7 +326,7 @@ export function createHttpApp(app: App) {
 
   // TES-357: X-Request-Id on every response (before analytics, which records the id).
   http.use('*', requestIdMiddleware())
-  // TES-765: /robots.txt on every host and X-Robots-Tag on every response (Server admin › Search engines). Outside
+  // TES-765: /robots.txt on every host and X-Robots-Tag on every response (Server admin › Site address › Search engines). Outside
   // everything else, so errors, redirects, maintenance answers and the Studio's files carry the header too.
   http.use('*', searchEnginesMiddleware(app))
   // TES-396 (0.42): infrastructure answered on any host, before analytics, the firewall and authentication.
@@ -795,7 +795,7 @@ export function createHttpApp(app: App) {
   registerRetention(http, app, h) // TES-517 (B14): every log's retention in one list
   registerTrash(http, app, h) // 0.40 (TES-387): the Trash (deleted documents and media)
   registerStorage(http, app, h) // P (TES-013): database and media backends (instance admins)
-  registerDatabase(http, app, h) // Server admin › Database: read-only statistics (sizes by area and table) and maintenance (instance admins)
+  registerDatabase(http, app, h) // Server admin › Database & storage: read-only statistics (sizes by area and table) and maintenance (instance admins)
   registerBackups(http, app, h) // TES-430: server backups (instance admins)
   registerPreview(http, app, h) // TES-009: preview origins, document preview targets, draft-mode tokens
   registerAutomations(http, app, h) // TES-281 (WS-M): automations API and incoming hooks

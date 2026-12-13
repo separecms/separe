@@ -217,6 +217,8 @@ export function fmtTime(t: number, interval: number, long = false): string {
 export const dayOf = (t: number | string) => wallClock(t, TZ).slice(0, 10)
 /** "Nov 13, 14:03:22" in the display zone (list rows); seconds when `seconds`. */
 export const fmtDateTime = (iso: string | number, seconds = true) => dt({ month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}) }).format(new Date(iso))
+/** "14:03" / "2:03 PM" in the display zone. */
+export const fmtHm = (iso: string | number) => dt({ hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
 /** "14:03:22" in the display zone. */
 export const fmtClock = (iso: string | number) => dt({ hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(iso))
 /** "Nov 13, 2026, 2:03:22.481 PM CET" / "13 Nov 2026, 14:03:22.481 CET": a moment in full, in the display zone. */

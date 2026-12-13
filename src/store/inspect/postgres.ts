@@ -1,4 +1,4 @@
-// Server admin › Database (2026-11-16): read-only inspection of the Postgres schema Separe uses, through the connection the
+// Server admin › Database & storage (2026-11-16): read-only inspection of the Postgres schema Separe uses, through the connection the
 // server already has (src/store/postgres/db.ts; native SQL through its worker, no dialect translation). Only the
 // current schema is listed. Sizes are Postgres' own: pg_table_size (heap, TOAST, free space and visibility maps) and
 // pg_indexes_size. Row counts are exact (COUNT(*)) for tables the statistics put under EXACT_ROWS_LIMIT rows, else
