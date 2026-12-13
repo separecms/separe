@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-13
 ---
 
 # MCP: credentials, projects and policies

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-12
+updated: 2026-12-13
 ---
 
 # Error codes: general, content and delivery
