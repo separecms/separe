@@ -1,6 +1,6 @@
 // TES-778: the welcome dialog: what this person does here, by role (lib/welcome.ts welcomeRole: editor, developer or
 // admin, from the project permissions) with two or three first actions.
-// TES-825: one step. Developers and admins also get "Connect your agent" (the full ConnectAgentDialog); the tour no
+// TES-825: one step. Developers and admins also get "Connect your agent" (ConnectAgentDialog by client); the tour no
 // longer follows the welcome: Help › Welcome and tour starts it, and the dashboard's checklist carries the setup.
 // Get started (or a first action) marks the welcome done; Esc or the close button skips it; Help opens it again.
 import { Link } from 'react-router'
@@ -70,7 +70,7 @@ export default function WelcomeDialog({ mode }: { mode: 'auto' | 'replay' }) {
         </div>
         <p className="text-xs text-muted-foreground">A one-minute tour of what is where is in Help › Welcome and tour.</p>
         <DialogFooter className="gap-2">
-          {role !== 'editor' && <ConnectAgentDialog><Button variant="outline" data-testid="welcome-agent"><Bot />Connect your agent</Button></ConnectAgentDialog>}
+          {role !== 'editor' && <ConnectAgentDialog byClient><Button variant="outline" data-testid="welcome-agent"><Bot />Connect your agent</Button></ConnectAgentDialog>}
           <Button onClick={done} data-welcome-primary="" data-testid="welcome-done">Get started<ArrowRight /></Button>
         </DialogFooter>
       </DialogContent>

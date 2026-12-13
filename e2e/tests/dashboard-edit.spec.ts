@@ -118,6 +118,7 @@ test('edit mode: add a section, a Text and a Query widget, move, resize and remo
   await textTile.getByTestId('dashboard-editor-tile-menu').click()
   await page.getByRole('menuitemradio', { name: 'Full width' }).click()
   await expect(textTile).toHaveAttribute('data-width', '12')
+  await expect(page.getByRole('menu')).toHaveCount(0) // the menu has faded out before the next one opens
 
   // Move the Query widget up from its menu by keyboard, then back down by its drag handle.
   const queryTile = editor(page).locator(`[data-edit-key="${queryKey}"]`)

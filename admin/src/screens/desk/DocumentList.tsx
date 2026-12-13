@@ -251,8 +251,10 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
 
   const fixedItems = useMemo<ListItem[]>(() => fixedRows.map((r) => itemOfDocRow(r)), [fixedRows])
   // TES-636: view tabs once the type has a second view; until then the view's settings sit next to Filter.
-  // TES-825: the strip also shows while the one view has unsaved changes (its tab's ⋯ saves or resets them).
-  const tabs = viewsMode && !s.viewsQ.error && (hasSeveralViews(s) || s.dirty)
+  // TES-825: the strip also shows while the one view has unsaved changes (its tab's ⋯ saves or resets them); View
+  // settings stay next to Filter until there is a second view, so an open panel is not moved by its own change.
+  const several = viewsMode && !s.viewsQ.error && hasSeveralViews(s)
+  const tabs = several || (viewsMode && !s.viewsQ.error && s.dirty)
   const viewSettings = viewsMode && !s.viewsQ.error && s.draft ? (
     <ViewSettings draft={s.draft} fields={s.fields} images={s.images} unavailable={s.unavailable} choices={s} recordFields={s.recordFields} shown={b.shownIds.filter((c) => !(kind === 'board' && c === s.draft?.groupBy))}
       onLayout={s.setLayout} onChange={s.change} onColumns={(columns) => s.change({ columns })} />
@@ -319,7 +321,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
         <PaneCollapseButton />
       </div>
       <SubmissionsNote typeDef={typeDef} />
-      {tabs && <ViewTabs s={s} compact menuAdd after={calm ? undefined : viewSettings} invalid={b.invalid} />}
+      {tabs && <ViewTabs s={s} compact menuAdd after={calm || !several ? undefined : viewSettings} invalid={b.invalid} />}
       {calm ? (
         // TES-794: the one toolbar of a Content list (content-list.tsx), as in the wide list.
         <ContentListToolbar compact search={{ value: url.q, onChange: (q) => url.write({ q }) }} filter={filterButton} menu={listMenu} clearAll={url.clearFilters}
@@ -342,7 +344,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
           visibility={perDocument ? { value: visFilter, onChange: setVisFilter } : undefined}
           date={datable ? { value: dateFilter, options: dateOptions, onChange: setDateFilter } : undefined}
           properties={viewsMode && s.draft ? { count: viewFilters, render: (open) => <FilterRows draft={s.draft!} fields={s.fields} lang={p.defaultLocale} onChange={s.change} open={open} /> } : undefined} />
-        {!tabs && viewSettings}
+        {!several && viewSettings}
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button variant="outline" size="icon-sm" aria-label="List actions" data-testid="doc-list-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">

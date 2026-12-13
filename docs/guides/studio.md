@@ -458,7 +458,7 @@ The welcome is one step: what you do in this project and two or three places to 
 - **Developer**, who may change the schema: Schema, Query and Settings › API.
 - **Admin**, who administers the project: Members, the Getting started checklist and Settings.
 
-Developers and admins also get **Connect your agent**. It opens the same dialog as the account menu: pick your client, copy its snippet and run it ([Connect an agent](../getting-started/connect-an-agent.md)). The agent signs in as you, with your role, and writes drafts; people publish.
+Developers and admins also get **Connect your agent**. It opens the Connect an agent dialog with a choice of client: pick Claude, Cursor, Codex, ChatGPT or another MCP client, copy its snippet and run it ([Connect an agent](../getting-started/connect-an-agent.md)). The agent signs in as you, with your role, and writes drafts; people publish.
 
 **Get started** or a place to start closes the welcome. **Esc** skips it.
 

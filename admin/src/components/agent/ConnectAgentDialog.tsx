@@ -79,8 +79,8 @@ export function ConnectAgentSteps({ projectId, className }: { projectId?: string
 
 /**
  * TES-778: the same account connection, by client: pick Claude, Cursor, Codex, ChatGPT or another MCP client and get its
- * exact snippet or one-click link (lib/agent.ts agentClientSetup). The welcome's "Connect your agent" step uses it;
- * ConnectAgentDialog stays the full set of options (toolsets, robots).
+ * exact snippet or one-click link (lib/agent.ts agentClientSetup). The welcome's "Connect your agent" dialog leads with it
+ * (ConnectAgentDialog byClient); the other places show the general steps with the toolsets.
  */
 export function ConnectAgentClients({ projectId, className }: { projectId?: string; className?: string }) {
   const [client, setClient] = useState<AgentClientId>('claude')
@@ -137,9 +137,10 @@ function ToolsetPicker({ url }: { url: string }) {
 
 /**
  * The dialog around the steps. Inside a project (or with `projectId`) the connection defaults to that project and the
- * robot path is a project token; elsewhere it is a personal agent token.
+ * robot path is a project token; elsewhere it is a personal agent token. `byClient` (the welcome) leads with the
+ * snippet per client (ConnectAgentClients) instead of the general steps.
  */
-export function ConnectAgentDialog({ children, projectId }: { children: ReactNode; projectId?: string }) {
+export function ConnectAgentDialog({ children, projectId, byClient }: { children: ReactNode; projectId?: string; byClient?: boolean }) {
   const [open, setOpen] = useState(false)
   const p = useOptionalProject()
   const pid = projectId ?? p?.pid
@@ -160,7 +161,7 @@ export function ConnectAgentDialog({ children, projectId }: { children: ReactNod
               : 'Claude Code, Cursor, claude.ai or any MCP client signs in as you and reaches the projects you choose, in all your organizations.'}
           </DialogDescription>
         </DialogHeader>
-        <ConnectAgentSteps projectId={pid} />
+        {byClient ? <ConnectAgentClients projectId={pid} /> : <ConnectAgentSteps projectId={pid} />}
         <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3 sm:flex-row sm:items-center" data-testid="connect-robot">
           <KeyRound className="hidden size-4 shrink-0 text-muted-foreground sm:block" aria-hidden />
           <p className="min-w-0 flex-1 text-sm text-muted-foreground"><span className="font-medium text-foreground">A robot instead? </span>{robot.text}</p>

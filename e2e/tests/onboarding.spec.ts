@@ -138,6 +138,7 @@ test('an admin: the admin welcome, replay from Help, and starting a member\'s we
 
     // The member has finished theirs.
     await openProject(theirs)
+    await expect(theirs.getByTestId('welcome-dialog')).toBeVisible()
     const theirSkip = saved(theirs)
     await theirs.keyboard.press('Escape')
     await theirSkip
