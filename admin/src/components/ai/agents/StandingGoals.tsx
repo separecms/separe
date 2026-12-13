@@ -147,7 +147,7 @@ function GoalRow({ goal: g, canWrite, onEdit, onReport, onChanged }: { goal: Goa
         <div className="flex shrink-0 items-center gap-1.5">
           {canWrite && <Button variant="outline" size="sm" onClick={check} disabled={checking} data-testid="goal-check">{checking ? <Loader2 className="animate-spin" /> : <RefreshCw />}Check now</Button>}
           {canWrite && <Button variant="ghost" size="icon-sm" onClick={onEdit} aria-label={`Edit “${g.title}”`} data-testid="goal-edit"><Pencil /></Button>}
-          <Switch checked={g.enabled} disabled={!canWrite || toggling} onCheckedChange={toggle} aria-label={`Check “${g.title}” on its own`} data-testid="goal-toggle" />
+          <Switch checked={g.enabled} disabled={!canWrite} aria-busy={toggling} onCheckedChange={(on) => { if (!toggling) void toggle(on) }} aria-label={`Check “${g.title}” on its own`} data-testid="goal-toggle" />
         </div>
       </div>
       <LastReport report={r} onOpen={r ? () => onReport(r.id) : undefined} />

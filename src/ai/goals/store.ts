@@ -1,5 +1,6 @@
 // TES-773: the rows of standing goals and their reports (ai_agent_goals, ai_agent_goal_reports; migration 058). Plain
 // SQL on the admin database, the same text on SQLite and Postgres. The service (./service.ts) decides who may do what.
+import type { AiEstimate } from '../estimate.ts'
 import type { DatabaseSync } from 'node:sqlite'
 import { newId, nowIso } from '../../lib/ids.ts'
 import { parseJsonColumn, str as s } from '../../lib/json.ts'
@@ -25,12 +26,18 @@ export interface Goal {
 
 /** One document of a report: its id, type, title and why it misses the goal. */
 export interface ReportDocument { id: string; type: string; title: string; why?: string }
+export interface ReportPlan {
+  autonomy: 'suggest'; batch: number; documents: number; runs: number; task: string; summary: string; canFix: boolean
+  blocked: { code: string; message: string; hint?: string } | null
+}
 export interface ReportData {
   documents: ReportDocument[]
   /** More documents missed the goal than a report keeps. */
   truncated: boolean
-  plan: unknown
-  estimate: unknown
+  /** What the agent would do (null when the check failed). */
+  plan: ReportPlan | null
+  /** The first fix run's estimated cost (null when the check failed or found nothing). */
+  estimate: (AiEstimate & { capUsd: number }) | null
   error: { code: string; message: string; hint?: string } | null
   dataset: string
   ms: number
