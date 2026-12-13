@@ -325,7 +325,7 @@ The mode follows the number of organizations, not a setting. Create a second one
 The home is a dashboard in one order of importance. Every number is shown once.
 
 - **Header**: the organization's name and your role (*Superadmin access* where the instance admin is not a member). Under the name: the number of members, and the pending invitations for administrators. The member count opens the Members page for people who manage the organization.
-- **Actions**: **New project** (developers and administrators) is the main one. **Invite people** (administrators) opens the invitation dialog on the Members page (`/admin/organizations/<id>/settings/members?invite=1`). **Organization settings** opens the settings.
+- **Actions**: **New project** (developers and administrators) is the main one. **Invite people** (administrators) opens the invitation dialog on the Members page (`/admin/organizations/<id>/settings/members?invite=1`). **Organization settings** opens the settings. On a server with one organization, the instance admin also gets **Server needs attention (n)** while the server's quick checks warn or fail or its Getting started has open steps; it opens Server admin › Health, where the server's checklist, backups, disk and updates are.
 - **Projects**: the organization's projects, one per row, with each project's setup progress and health ([The project list](studio.md#the-project-list)). The heading shows how many there are, and how many need attention when some do. **Show archived** appears when some are archived.
 - **Needs your attention**: one list of what waits for you. New form submissions per project come first, then the tasks you can decide. A document with several open tasks (an agent's draft and an approval step, say) is one row that names what each needs. Each row opens the project's Submissions or Tasks.
 - **Usage**: projects, API requests this month and storage, against the quotas where they exist. **Usage details** opens Organization settings › Usage.
@@ -335,7 +335,7 @@ On a desktop **Needs your attention** and **Usage** sit side by side; on a phone
 
 Members see only the projects they can open, and only the numbers their role allows. The same data is `GET /v1/organizations/<id>/overview` and the MCP tool `get_organization { overview: true }` ([Organizations › The organization home](#the-organization-home)).
 
-**All organizations.** **All organizations** (`/admin/organizations`, in the switcher and in ⌘K) lists every organization you can open with its projects, the current one first. The instance admin sees every organization. Each group shows:
+**All organizations.** **All organizations** (`/admin/organizations`, in the switcher and in ⌘K) lists every organization you can open with its projects, the current one first. The instance admin sees every organization, and **Server needs attention (n)** in the header while the server does (it opens Server admin › Health). Each group shows:
 
 - the organization's name, which opens its home, and an **Open** button;
 - your organization role. On organizations they are not a member of, the instance admin sees *Superadmin access* instead;

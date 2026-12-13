@@ -96,17 +96,17 @@ test('instance widgets are the superadmin\'s: an organization administrator, an 
   assert.equal((await data(I, 'backups', { token })).status, 403)
   assert.equal((await data(I, 'storage', { token })).status, 403)
   assert.equal((await data(I, 'updates', { anonymous: true })).status, 401)
-  // The superadmin's server checklist is not on the organization dashboard of an organization administrator either.
-  hidden(await data(O, 'server-setup', as(orgAdmin)))
+  // TES-823: the server checklist is not an organization widget at all (Server admin › Health has it).
+  assert.equal((await data(O, 'server-setup')).status, 404)
 })
 
 // ------------------------------------------------------------------------------------------------ organization
 
-test('organization: projects, attention, usage and activity; the server checklist is the superadmin\'s', async () => {
+test('organization: projects, attention, usage and activity; no server widget', async () => {
   const r = await call('GET', O, as(orgAdmin))
   assert.equal(r.status, 200, r.text)
   assert.deepEqual(ids(r), ['projects', 'attention', 'usage', 'activity'])
-  assert.deepEqual(ids(await call('GET', O)), ['server-setup', 'projects', 'attention', 'usage', 'activity'])
+  assert.deepEqual(ids(await call('GET', O)), ['projects', 'attention', 'usage', 'activity'])
   const e = await call('GET', O, as(editor))
   assert.deepEqual(ids(e), ['projects', 'attention', 'usage'], 'an editor reads no project\'s activity')
 })

@@ -70,8 +70,8 @@ test('the superadmin: switching organization changes the home and its URL; All o
   await expect(page.getByTestId(`project-${acme.projectId}`)).toHaveCount(0)
   await expect(page.getByTestId('org-activity')).toBeVisible() // the seed records activity; the superadmin reads it all
   // One order of importance: the projects, what needs the person, usage, recent activity. No stat cards repeat them.
-  await expect(page.getByTestId('server-getting-started')).toBeVisible()
-  expect(await widgets(page)).toEqual(['server-setup', 'projects', 'attention', 'usage', 'activity']) // TES-517 (B15): the server checklist, for the superadmin
+  await expect(page.getByTestId('server-getting-started')).toHaveCount(0) // TES-823: on Server admin › Health
+  expect(await widgets(page)).toEqual(['projects', 'attention', 'usage', 'activity'])
   await expect(page.locator('[data-testid^="org-stat-"]')).toHaveCount(0)
   const [projects, attention, usage, activity] = [await box(page, 'org-projects'), await box(page, 'org-attention'), await box(page, 'org-usage-card'), await box(page, 'org-activity-card')]
   expect(projects.y).toBeLessThan(attention.y)

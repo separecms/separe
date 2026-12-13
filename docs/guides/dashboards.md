@@ -8,7 +8,7 @@ Separe has three dashboards, each built from widgets:
 
 - **The project dashboard**: the first screen of a project.
 - **The organization dashboard**: the organization's home.
-- **The instance dashboard**: on **All organizations**, for the superadmin.
+- **The instance dashboard**: on **Server admin › Health**, for the superadmin.
 
 Every dashboard follows your role: you see only the widgets your permissions, modules and plugins allow. A project admin can arrange the project dashboard: sections, widgets, their widths, headings and settings. A developer can define it in code instead, next to the schema. The organization and instance dashboards are fixed. Agents read every widget's data over MCP and arrange the project dashboard too, and plugins add widgets of their own.
 
@@ -204,15 +204,16 @@ The Demo site's dashboard is arranged in three sections:
 
 ### Organization dashboard
 
-- **Getting started with the server** (the superadmin): site address, email, first project, backups.
-- **Projects**: the projects you can open, with setup progress and health. Without projects it offers the first one. While the server's Getting started asks for it, it only says there are none yet.
+- **Projects**: the projects you can open, with setup progress and health. Without projects it offers the first one. While the server's Getting started (on Server admin › Health) asks for it, it only says there are none yet.
 - **Needs your attention**: open tasks you may decide and new form submissions.
 - **Usage**: projects, API requests and storage against the quotas.
 - **Recent activity**: events across the projects whose activity you may read.
 
 ### Instance dashboard
 
-The instance dashboard is on **All organizations**, above the list of organizations. Only the superadmin sees it.
+The instance dashboard is on **Server admin › Health**, above the checks, as *Setup, backups, disk and updates*. Only the superadmin sees it. The Health page shows every check itself, so it leaves out the **Server health** card, which agents still read with `get_widget_data`.
+
+The homes stay quiet: the organization home (on a server with one organization) and **All organizations** show one link, **Server needs attention (n)**, while quick checks warn or fail or steps of Getting started are open. It opens Server admin › Health.
 
 - **Getting started with the server**: what is left to set up.
 - **Server health**: the server's quick checks (configuration, database, email transport, disk, backups, network exposure) and the ones that warn or fail. Each one opens the screen that fixes it, when there is one. It makes no outbound calls and does not scan the content; **Server admin › Health** runs every check, data integrity included.
@@ -220,7 +221,7 @@ The instance dashboard is on **All organizations**, above the list of organizati
 - **Disk and storage**: free space on the disks that hold the data and the backups, the database (SQLite or Postgres, and whether it answers), and how much media the organizations hold, on disk or in S3. **Storage** opens Server admin › Database & storage › Stored files.
 - **Updates**: the running version and the newest release, from the last daily update check. The widget never asks the network itself; until the first check it says **Not checked yet** and when the next one runs. Nothing is installed.
 
-The Getting started checklist is on both the instance and the organization dashboard. After the setup the superadmin lands on an organization's home, not on All organizations, so the checklist stays where they look first. It hides itself in both places once it is done or hidden.
+After the setup wizard, the superadmin lands on the organization's home, where **Server needs attention** leads to the checklist. It hides itself once it is done or hidden.
 
 ## Agents
 

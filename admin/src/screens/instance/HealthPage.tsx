@@ -15,6 +15,7 @@ import { useAuth } from '@/lib/auth'
 import { ago, fullDate } from '@/lib/time'
 import { plural } from '@/lib/format'
 import { helpHref } from '@/lib/docs'
+import { InstanceDashboard } from '@/components/dashboard/InstanceDashboard'
 import { CHECK_STATUS, areaIcon, type CheckStatus, type HealthCallResult, type HealthCheck, type HealthReport } from '@/lib/health'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -291,6 +292,8 @@ export function HealthPanel() {
         <div className="space-y-6" aria-busy={q.isFetching}>
           {q.error && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
           <StatusHeader r={r} offline={offline} setOffline={setOffline} running={q.isFetching} onRun={() => q.refetch()} />
+          {/* TES-823: the server's setup, backups, disk and updates live here only; the homes link to this page. */}
+          <InstanceDashboard exclude={['instance-health']} title="Setup, backups, disk and updates" />
           {attention.length ? (
             <section aria-labelledby="health-attention-title" className="space-y-3">
               <SectionTitle id="health-attention-title" aside="Failures first, then warnings">Needs attention <span className="ml-1 rounded-full bg-muted px-2 py-px text-xs font-normal tabular-nums text-muted-foreground">{attention.length}</span></SectionTitle>

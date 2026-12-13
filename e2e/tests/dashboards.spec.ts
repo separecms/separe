@@ -213,21 +213,25 @@ test('Server admin › Modules & plugins: the plugins that add dashboard widgets
   expect(await overflowX(page)).toBeLessThanOrEqual(0)
 })
 
-test('the instance dashboard on All organizations: the server checklist, health, backups, disk and storage, and updates', async ({ page }) => {
+test('the instance dashboard on Server admin › Health: backups, disk and storage, and updates; the homes link there', async ({ page }) => {
+  // TES-823: All organizations has no server cards, only the link while something needs attention.
   await page.goto('/admin/organizations')
+  await expect(page.getByTestId('project-groups')).toBeVisible()
+  await expect(page.getByTestId('instance-dashboard')).toHaveCount(0)
+  const attention = page.getByTestId('server-attention')
+  if (await attention.count()) await expect(attention).toHaveAttribute('href', /\/instance\/health$/)
+  await page.goto('/admin/instance/health')
   const dash = page.getByTestId('instance-dashboard')
-  await expect(dash.getByRole('heading', { name: 'This server' })).toBeVisible()
-  await expect(dash.getByTestId('instance-health').getByRole('heading', { name: 'Server health' })).toBeVisible()
-  await expect(dash.getByTestId('instance-health').getByRole('link', { name: 'Health' })).toHaveAttribute('href', /\/instance\/health$/)
+  await expect(dash.getByRole('heading', { name: 'Setup, backups, disk and updates' })).toBeVisible()
+  await expect(dash.getByTestId('instance-health')).toHaveCount(0) // the page has every check itself
   await expect(dash.getByTestId('instance-backups-body')).toContainText('Last server backup')
   await expect(dash.getByTestId('instance-updates-body')).toContainText('Running')
   // TES-661: Disk and storage: the data disk, the database and the media in use.
   const storage = dash.getByTestId('instance-storage-body')
   await expect(storage).toContainText(/Data (and backups )?disk/)
   await expect(storage).toContainText(/SQLite|Postgres/)
-  await expect(dash.getByTestId('instance-storage').getByRole('link', { name: 'Storage' })).toHaveAttribute('href', /\/instance\/storage$/)
+  await expect(dash.getByTestId('instance-storage').getByRole('link', { name: 'Stored files' })).toHaveAttribute('href', /\/instance\/database\/files$/)
   await expect(dash.getByRole('button', { name: 'Customize' })).toHaveCount(0)
-  await expect(page.getByTestId('project-groups')).toBeVisible()
   expect(await overflowX(page)).toBeLessThanOrEqual(0)
 })
 

@@ -32,12 +32,12 @@ test('one organization: no switcher or All organizations; its sections in Server
   await expect(page.getByTestId('org-switcher')).toHaveCount(0)
   await expect(page.getByTestId('org-nav-settings')).toHaveCount(0)
   await expect(page.getByTestId('home-logo')).toHaveAttribute('href', '/admin/projects')
-  // The organization home, where the superadmin lands, has the instance dashboard below the organization's.
+  // The organization home, where the superadmin lands: TES-823, no server cards (they are on Server admin › Health),
+  // only "Server needs attention (n)" while something does.
   await expect(page).toHaveURL(new RegExp(`/admin/organizations/${oid}$`))
-  const server = page.getByTestId('instance-dashboard')
-  await expect(server.getByRole('heading', { name: 'This server' })).toBeVisible()
-  await expect(server.getByTestId('instance-health').getByRole('heading', { name: 'Server health' })).toBeVisible()
-  await expect(server.getByTestId('server-getting-started')).toHaveCount(0) // the organization dashboard has the server checklist once
+  await expect(page.getByTestId('org-home-title')).toBeVisible()
+  await expect(page.getByTestId('instance-dashboard')).toHaveCount(0)
+  await expect(page.getByTestId('server-getting-started')).toHaveCount(0)
   // /organizations is not a page of its own.
   await page.goto('/admin/organizations')
   await expect(page).not.toHaveURL(/\/admin\/organizations\/?$/)
@@ -115,8 +115,8 @@ test('a second organization brings the switcher, All organizations and Organizat
     await expect(page).toHaveURL(/\/admin\/instance\/organizations$/)
     await page.goto('/admin/organizations')
     await expect(page.getByRole('heading', { name: 'All organizations', level: 1 })).toBeVisible()
-    // The instance dashboard is on All organizations again, not on an organization's home.
-    await expect(page.getByTestId('instance-dashboard')).toBeVisible()
+    // TES-823: neither home has the server cards; Server admin › Health has them.
+    await expect(page.getByTestId('instance-dashboard')).toHaveCount(0)
     await page.goto(`/admin/organizations/${second}`)
     await expect(page.getByTestId('org-home-title')).toBeVisible()
     await expect(page.getByTestId('instance-dashboard')).toHaveCount(0)
