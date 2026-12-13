@@ -87,8 +87,8 @@ export interface ProposalInfo {
   by: string | null; byLabel: string | null
   /** The person behind the proposing credential (a session, a personal agent token, an OAuth grant): erasure and export. */
   userId?: string | null
-  /** assistant (the Studio assistant offered it), agent_run, mcp. */
-  via: 'assistant' | 'agent_run' | 'mcp'
+  /** assistant (the Studio assistant offered it), agent_run, mcp; review (TES-771): a person's reason for rejecting AI work in Tasks. */
+  via: 'assistant' | 'agent_run' | 'mcp' | 'review'
   agent?: string | null; runId?: string | null; threadId?: string | null
   /** The project it was proposed in (user-level proposals have no project of their own). */
   projectId?: string | null

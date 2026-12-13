@@ -500,7 +500,7 @@ function Effect({ check, dirty, creating, prev, tooLong }: { check: Check; dirty
 
 // ------------------------------------------------------------------------------------------------ a proposal
 
-const VIA: Record<string, string> = { assistant: 'the assistant', agent_run: 'an agent run', mcp: 'an MCP agent' }
+const VIA: Record<string, string> = { assistant: 'the assistant', agent_run: 'an agent run', mcp: 'an MCP agent', review: 'a rejection in Tasks' }
 /** TES-551 (M4): who proposed the instruction, why, and until when it waits. */
 function ProposalBanner({ i }: { i: Instruction }) {
   const p = i.proposal

@@ -26,14 +26,24 @@ export interface StoredProposal {
   result: unknown
   idempotencyKey: string | null
   status: ProposalStatus; createdAt: string; expiresAt: string; decidedAt: string | null; decidedBy: string | null
+  /** TES-771: how a person decided it (054_review_decisions): the reason of a rejection, the fields kept or edited. */
+  decision: ProposalDecision | null
 }
+
+/**
+ * TES-771: a person's decision on a proposal, beyond its status. `reason`: why it was rejected (the agent reads it on its
+ * run); `appliedPaths`/`skippedPaths`: the fields kept when only some were applied; `editedPaths`: fields the person
+ * changed before approving (written as the person, so the history and the AI stamp say a person wrote them);
+ * `instructionId`: the proposed instruction the reason became.
+ */
+export interface ProposalDecision { reason?: string; appliedPaths?: string[]; skippedPaths?: string[]; editedPaths?: string[]; instructionId?: string }
 
 type Row = Record<string, unknown>
 const toProposal = (r: Row): StoredProposal => ({
   id: String(r.id), projectId: String(r.project_id), dataset: String(r.dataset), source: r.source as ProposalSource, conversationId: s(r.conversation_id), messageId: s(r.message_id),
   runId: s(r.run_id), owner: String(r.owner), userId: s(r.user_id), documentId: String(r.document_id), actions: parseJsonColumn(r.actions, []), tag: parseJsonColumn(r.tag, {} as AgentTag),
   summary: String(r.summary ?? ''), result: parseJsonColumn(r.result, null), idempotencyKey: s(r.idempotency_key), status: r.status as ProposalStatus, createdAt: String(r.created_at),
-  expiresAt: String(r.expires_at), decidedAt: s(r.decided_at), decidedBy: s(r.decided_by),
+  expiresAt: String(r.expires_at), decidedAt: s(r.decided_at), decidedBy: s(r.decided_by), decision: parseJsonColumn(r.decision, null),
 })
 
 export type NewProposal = Pick<StoredProposal, 'projectId' | 'dataset' | 'source' | 'owner' | 'documentId' | 'actions' | 'tag'> &
@@ -65,6 +75,15 @@ export class ProposalStore {
   transition(id: string, from: ProposalStatus, to: ProposalStatus, by?: string | null): boolean {
     const r = stmt(this.db, 'UPDATE ai_proposals SET status = ?, decided_at = ?, decided_by = ? WHERE id = ? AND status = ?').run(to, to === 'pending' ? null : nowIso(), to === 'pending' ? null : by ?? null, id, from)
     return Number(r.changes) === 1
+  }
+  /** TES-771: record how a person decided it (merged into what is there). */
+  setDecision(id: string, d: ProposalDecision) {
+    const cur = this.get(id)?.decision ?? {}
+    stmt(this.db, 'UPDATE ai_proposals SET decision = ? WHERE id = ?').run(JSON.stringify({ ...cur, ...d }), id)
+  }
+  /** TES-771: the proposals of a run, oldest first (what became of them: the run page, get_ai_run). */
+  forRun(runId: string): StoredProposal[] {
+    return (stmt(this.db, 'SELECT * FROM ai_proposals WHERE run_id = ? ORDER BY created_at, id').all(runId) as Row[]).map(toProposal)
   }
   /** A pending proposal past its expiry reads as expired. */
   statusOf(p: StoredProposal, now = nowIso()): ProposalStatus { return p.status === 'pending' && p.expiresAt < now ? 'expired' : p.status }
