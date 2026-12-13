@@ -167,7 +167,7 @@ export function registerData(http: Http, app: App, h: Helpers) {
     const ctx = pctx(c)
     const anonymous = ctx.access.principal.kind === 'anonymous'
     const readAll = !anonymous && can(ctx.access, 'content:read', ctx.ds.name)
-    if (!readAll && ctx.ds.visibility !== 'public') throw readRefusal.privateDataset(ctx.ds.name)
+    if (!readAll && ctx.ds.visibility !== 'public') throw readRefusal.privateDataset(ctx.ds.name, ctx.access)
     // WS-I: non-readers go through the public view (no drafts, no private types, no private assets).
     const docs = app.content.documentsFor(ctx, ids).filter((d) => d && (readAll || !d._id.startsWith('drafts.')))
     noteTypes(c, docs.map((d) => d!._type)) // TES-361: analytics records the document types a request read

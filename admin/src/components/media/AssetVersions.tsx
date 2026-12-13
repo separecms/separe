@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { EmptyState } from '@/components/app/common'
+import { ActionError, EmptyState } from '@/components/app/common'
 import { toastError } from '@/lib/toast'
 import { mediaApi, useInvalidateMedia, type AssetDetail, type AssetVersion, type ReplaceResult } from './api'
 import { ScopeChoice } from './dialogs'
@@ -119,7 +119,7 @@ function RestoreVersionDialog({ currentId, version, onOpenChange, onRestored }: 
               <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{versionName(version)}</p><p className="text-xs text-muted-foreground">{[version.size != null ? formatBytes(version.size) : null, version.dimensions ? `${version.dimensions.width} × ${version.dimensions.height}` : null].filter(Boolean).join(' · ')}</p></div>
             </div>
             {!plan && !error && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Checking which documents use the file…</p>}
-            {!!error && <p className="flex gap-2 rounded-md bg-destructive/10 p-2.5 text-sm text-destructive" role="alert"><AlertTriangle className="size-4 shrink-0" />{(error as Error).message || 'The version cannot be restored'}</p>}
+            {error != null && <ActionError error={error} title="The version cannot be restored" />}
             {plan?.aspectRatioChanged && (
               <p className="flex gap-2 rounded-md bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-300"><AlertTriangle className="size-4 shrink-0" />The aspect ratio differs. Crops and focal points set in documents are kept as fractions; check how they look.</p>
             )}

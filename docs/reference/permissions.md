@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-13
 ---
 
 # Permissions reference
@@ -35,20 +35,20 @@ Separe turns the principal into a set of permission strings for the project, opt
 | `content:create` | Write-only: create private documents | – |
 | `assets:write` | Upload, edit and delete assets | `content:read` |
 | `schema:write` | Change the schema | `content:read` |
-| `analytics:read` | Read analytics | `content:read` |
+| `analytics:read` | Read analytics | – |
 | `admin` | Project administration | all of the above |
-| `firewall:write` | Read and change the firewall | `content:read` |
-| `automations:read` | Read automations and runs | `content:read` |
-| `automations:write` | Change automations | `content:read` |
-| `automations:run` | Start, retry and cancel runs | `content:read` |
-| `email:read` | Read the email log and settings | `content:read` |
-| `email:manage` | Change email settings, send and resend | `content:read` |
-| `activity:read` | Read the activity log | `content:read` |
-| `files:manage` | Manage the files outside the media library | `content:read` |
-| `ai:use` | Use the server's LLM | `content:read` |
-| `discussions:read` | Read the project's discussions (module `discussions`) | `content:read` |
+| `firewall:write` | Read and change the firewall | – |
+| `automations:read` | Read automations and runs | – |
+| `automations:write` | Change automations | – |
+| `automations:run` | Start, retry and cancel runs | – |
+| `email:read` | Read the email log and settings | – |
+| `email:manage` | Change email settings, send and resend | – |
+| `activity:read` | Read the activity log | – |
+| `files:manage` | Manage the files outside the media library | – |
+| `ai:use` | Use the server's LLM | – |
+| `discussions:read` | Read the project's discussions (module `discussions`) | – |
 | `discussions:write` | Start discussions, reply, react, follow (module `discussions`) | `discussions:read` |
-| `preview:share` | Make and manage preview links (module `preview_links`) | `content:read` |
+| `preview:share` | Make and manage preview links (module `preview_links`) | – |
 | `dictionary:register` | Write-only: register missing UI dictionary keys | – |
 
 ### What each permission covers
@@ -91,7 +91,10 @@ Separe turns the principal into a set of permission strings for the project, opt
 
 ### How permissions combine
 
-- Any permission set with something other than `content:create` and `dictionary:register` implicitly includes `content:read`.
+- `content:write`, `content:publish`, `assets:write` and `schema:write` include `content:read`. No other permission does.
+- The module permissions (`analytics:read`, `firewall:write`, `automations:*`, `email:*`, `activity:read`, `files:manage`, `ai:use`, `discussions:*`, `preview:share`) cover their own area only. A credential that holds only such permissions reads content like an anonymous visitor: published documents of public datasets. Drafts, private datasets, history, the schema and the project need `content:read` (`403 forbidden` with `required: "content:read"`).
+- Give a token `content:read` as well when it needs to read content, for example an automations or email token whose work refers to documents. Enabling an automation whose steps read content needs it too.
+- Over MCP, such a credential lists the tools of its permissions (for example `get_analytics_overview`), `whoami`, `list_projects` and the tools that check each call themselves: `call_api`, `call_tool`, `describe_api` and `get_settings`. The server instructions leave out the content model, and resources and prompts need `content:read`.
 - `content:publish` includes `dictionary:register`.
 - `discussions:write` includes `discussions:read`.
 - `admin` expands to every permission except `ai:use`. The project's AI settings decide `ai:use`.
@@ -386,7 +389,7 @@ A request without credentials can only:
 - download assets of public datasets (`/images/...`, `/files/...`). Assets of private datasets need a signed URL ([Private datasets](../guides/images-and-media/other-files-and-privacy.md#private-datasets));
 - read `llms.txt` and `schema.json` when the project sets `exposeSchema: true`.
 
-Anything else returns `401 unauthorized`. This "published read" is not a permission you can grant to a token. A token with `content:read` already includes it.
+Anything else returns `401 unauthorized`. This "published read" is not a permission you can grant to a token. A token with `content:read` already includes it. A token without `content:read` (a write-only form token excepted) gets the same published read, and `403 forbidden` for everything else.
 
 ## What each operation needs
 

@@ -24,7 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { EmptyState, ErrorState, SectionCard } from '@/components/app/common'
+import { ActionError, EmptyState, ErrorState, SectionCard } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
 
@@ -148,11 +148,7 @@ function TemplateDialog({ oid, template: t, onClose, onSaved }: { oid: string; t
             <Switch id="tpl-locked" checked={d.locked} onCheckedChange={(v) => set('locked', v)} className="mt-0.5" data-testid="tpl-locked" />
             <span className="space-y-0.5"><span className="block text-sm font-medium">Lock the instructions</span><span className="block text-xs text-muted-foreground">Projects cannot change the copies' instructions; they take a newer text with Update from template. A lock puts the text in the prompt; it does not make a model obey.</span></span>
           </label>
-          {error && (
-            <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm" data-testid="tpl-error" data-code={error.code}>
-              <p className="font-medium text-destructive [overflow-wrap:anywhere]">{error.message}</p>{error.hint && <p className="text-xs text-muted-foreground">{error.hint}</p>}
-            </div>
-          )}
+          {error && <ActionError error={error} data-testid="tpl-error" />}
         </form>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>
@@ -195,7 +191,7 @@ export function CopyTemplateDialog({ open, onClose }: { open: boolean; onClose: 
           <DialogTitle>Add an agent from a template</DialogTitle>
           <DialogDescription>Your organization's agents, ready to copy. The copy belongs to this project; a locked template keeps its instructions.</DialogDescription>
         </DialogHeader>
-        {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
+        {q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
           : !q.data ? <div className="space-y-2" aria-busy="true" aria-label="Loading templates"><Skeleton className="h-14" /><Skeleton className="h-14" /></div>
           : q.data.length === 0 ? <EmptyState size="compact" icon={Bot} title="No templates in your organization" data-testid="copy-template-empty">Organization administrators add them in Organization settings › AI instructions.</EmptyState>
           : (
@@ -217,11 +213,7 @@ export function CopyTemplateDialog({ open, onClose }: { open: boolean; onClose: 
                   <div className="grid gap-1.5"><Label htmlFor="ct-slug">Slug</Label><Input id="ct-slug" value={slug} maxLength={40} onChange={(e) => setSlug(e.target.value)} className="font-mono" data-testid="copy-template-slug" /></div>
                 </div>
               )}
-              {error && (
-                <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm" data-testid="copy-template-error" data-code={error.code}>
-                  <p className="font-medium text-destructive [overflow-wrap:anywhere]">{error.message}</p>{error.hint && <p className="text-xs text-muted-foreground">{error.hint}</p>}
-                </div>
-              )}
+              {error && <ActionError error={error} data-testid="copy-template-error" />}
             </form>
           )}
         <DialogFooter>

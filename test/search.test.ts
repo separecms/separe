@@ -338,7 +338,7 @@ test('read rules: write-only tokens and tokens of another dataset', async () => 
   assert.equal(w.json.error.code, 'write_only_token')
   const other = await find({ q: 'harbor', facets: ['type'] }, { token: otherDatasetToken })
   assert.ok(!ids(other).includes('m1') && !ids(other).includes('n-private'), 'no content:read here: the public view')
-  assert.equal((await h.call('POST', S, { body: { q: 'harbor', perspective: 'drafts' }, token: otherDatasetToken })).status, 401)
+  assert.equal((await h.call('POST', S, { body: { q: 'harbor', perspective: 'drafts' }, token: otherDatasetToken })).status, 403) // TES-816: a credential is refused, not asked for one
 })
 
 test('the index follows every write path: edit, unpublish, delete to the Trash, restore', async () => {

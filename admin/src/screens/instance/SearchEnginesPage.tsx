@@ -77,6 +77,8 @@ export function SearchEnginesPanel() {
                 </div>
                 <Switch id="se-hide-media" checked={hideMedia} onCheckedChange={setHideMedia} data-testid="search-engines-hide-media" />
               </div>
+              {/* TES-813: the save error right above the Save button of this card, not at the end of the page. */}
+              {error ? <ActionError error={error} className="mt-4" /> : null}
             </SectionCard>
             <SectionCard title="What search engines see" description="X-Robots-Tag on each response, and what robots.txt lets crawlers fetch.">
               <ul className="divide-y">
@@ -88,7 +90,6 @@ export function SearchEnginesPanel() {
             <SectionCard title="robots.txt" description="What this server answers at /robots.txt, on every host.">
               <pre className="overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs" data-testid="search-engines-robots">{v.robotsTxt}</pre>
             </SectionCard>
-            {error ? <ActionError error={error} /> : null}
           </form>
         )}
     </>

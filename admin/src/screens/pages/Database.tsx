@@ -107,14 +107,10 @@ export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane, ac
   const selection = selectable ? { picked: sel.picked, toggle: sel.toggle, stop: sel.stop, selectAll: sel.selectAll, clear: () => sel.setPicked(new Set()), selecting: sel.selecting } : undefined
   const barOpen = selectable && (sel.selecting || sel.picked.size > 0)
   /**
-   * "New": Classic adds an inline row (table) or card (board); a list or gallery, and every layout in Calm (TES-807),
-   * creates the document and opens it.
+   * "New" creates the document and opens it, in every layout and both looks (TES-807, TES-810). The quick entry
+   * under a table's rows and in a board column stays for adding by title.
    */
-  const onNew = () => {
-    const inline = calm ? null : document.querySelector<HTMLElement>('[data-testid=view-new-row],[data-testid=board-new]')
-    if (inline && (kind === 'table' || kind === 'board')) { inline.click(); return }
-    s.createPage('').then((id) => navigate(hrefFor(id))).catch(() => {})
-  }
+  const onNew = () => { s.createPage('').then((id) => navigate(hrefFor(id))).catch(() => {}) }
   const trail = crumbs.slice(0, -1)
   const structure = useStructureCrumbs() // TES-793: crumbs of folded structure panes show them
   // TES-794 (Calm): the sort of Display, as in the pane (a view's own sort, or the structure's order for a default view).

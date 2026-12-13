@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-13
 ---
 
 # HTTP API: querying and live content
@@ -187,7 +187,7 @@ The options are those above except `site`, `terms`, `facets`, `projection` and `
 - **`pageSize`**: hits per project and dataset, default 5, at most 50.
 - **`archived`**: `true` adds archived projects.
 
-The answer: `{ query, perspective, groups: [{ project: { id, name }, dataset, total, capped?, matched, hits, indexing? }], total, searched, skipped: [{ project, dataset?, reason }], truncated?, ms }`. Groups come best first (by their best hit, or their newest with `sort=updatedAt`); a group without matches is left out. At most 50 datasets are searched (`truncated: { datasets, hint }` beyond). A credential runs at most 60 searches a minute (`429 rate_limited`).
+The answer: `{ query, perspective, groups: [{ project: { id, name }, dataset, total, capped?, matched, hits, indexing? }], total, searched, skipped: [{ project, dataset?, reason }], truncated?, ms }`. Groups come best first (by their best hit, or their newest with `sort=updatedAt`); a group without matches is left out. Private datasets the caller cannot read are not in its reach and not listed in `skipped`. At most 50 datasets are searched (`truncated: { datasets, hint }` beyond). A credential runs at most 60 searches a minute (`429 rate_limited`).
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" \

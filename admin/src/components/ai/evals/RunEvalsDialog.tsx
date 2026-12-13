@@ -11,7 +11,7 @@ import { Link } from 'react-router'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { FlaskConical, Gavel, Loader2, Play, Square } from 'lucide-react'
 import { toast } from 'sonner'
-import { ApiError, describeError } from '@/lib/api'
+import { ApiError } from '@/lib/api'
 import { fmtUsd } from '@/lib/ai-governance'
 import { evalKeys, evalsApi, useEvalRun, type EvalRun, type EvalRunInput } from '@/lib/ai-memory'
 import { useOptionalProject } from '@/lib/project'
@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { EmptyState, ErrorState } from '@/components/app/common'
+import { ActionError, EmptyState, ErrorState } from '@/components/app/common'
 import { ModuleOff } from '@/components/app/ModuleOff'
 import { cn } from '@/lib/utils'
 import { EvalRunResults } from './EvalRunResults'
@@ -120,12 +120,7 @@ function EstimateStage({ pid, input, judge, setJudge, onCancel, onStarted }: {
               <p className="text-xs text-muted-foreground">The runs count towards each agent&rsquo;s runs per day and its budget.</p>
             </>
           )}
-        {error != null && (
-          <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm" data-testid="run-evals-error" data-code={error instanceof ApiError ? error.code : undefined}>
-            <p className="font-medium text-destructive">{describeError(error).title}</p>
-            {error instanceof ApiError && error.hint && <p className="text-xs text-muted-foreground">{error.hint}</p>}
-          </div>
-        )}
+        {error != null && <ActionError error={error} data-testid="run-evals-error" />}
       </div>
       <DialogFooter className="shrink-0 border-t px-4 py-3 sm:px-6">
         <Button variant="outline" onClick={onCancel} disabled={busy}>Cancel</Button>

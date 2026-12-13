@@ -14,7 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import { EmptyState, ErrorState } from '@/components/app/common'
+import { ActionError, EmptyState, ErrorState } from '@/components/app/common'
 import { toastError } from '@/lib/toast'
 
 export function RecipesDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -74,11 +74,7 @@ export function RecipesDialog({ open, onClose }: { open: boolean; onClose: () =>
               })}
             </ul>
           )}
-        {error && (
-          <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm" data-testid="recipe-error" data-code={error.code}>
-            <p className="font-medium text-destructive [overflow-wrap:anywhere]">{error.message}</p>{error.hint && <p className="text-xs text-muted-foreground">{error.hint}</p>}
-          </div>
-        )}
+        {error && <ActionError error={error} data-testid="recipe-error" />}
         <DialogFooter><Button variant="outline" onClick={() => { onClose(); setError(null) }} disabled={!!busy}>Close</Button></DialogFooter>
       </DialogContent>
     </Dialog>
