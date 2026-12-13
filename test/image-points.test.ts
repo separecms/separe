@@ -119,3 +119,29 @@ test('typegen, JSON Schema, agent hint and digest describe the points', () => {
   assert.equal(imagePointLabel({ label: { en: 'Hi', sk: 'Ahoj' } }, 'sk'), 'Ahoj')
   assert.equal(imagePointLabel({ label: { en: 'Hi' } }, 'sk'), 'Hi')
 })
+
+test('SDK imagePoints: positions through the crop and the hotspot window, labels in a language, hrefs', async () => {
+  const { imagePoints } = await import('../sdk/image.js')
+  const base = { _type: 'image', asset: { _type: 'reference', _ref: 'image-abc-1000x500-jpg' } }
+  const pts = [
+    { _key: 'a', x: 0.5, y: 0.5, ref: { _ref: 'shirt', href: '/products/linen-shirt' }, label: { en: 'Shirt', sk: 'Košeľa' } },
+    { _key: 'b', x: 0.05, y: 0.2, href: 'https://shop.test/hat', label: 'Hat' },
+    { _key: 'c', x: 0.9, y: 0.9, ref: { _ref: 'bag' } },
+  ]
+  // No crop: the points stay where they are.
+  const plain = imagePoints({ ...base, points: pts }, { lang: 'sk' })
+  assert.deepEqual(plain.map((p) => [p.left, p.top, p.visible, p.label, p.href]), [[0.5, 0.5, true, 'Košeľa', '/products/linen-shirt'], [0.05, 0.2, true, 'Hat', 'https://shop.test/hat'], [0.9, 0.9, true, '', null]])
+  assert.deepEqual(plain[0].style, { left: '50%', top: '50%' })
+  // A crop of 10 % on the left: x is measured from the crop's edge; a point inside the cut is not visible.
+  const cropped = imagePoints({ ...base, crop: { top: 0, bottom: 0, left: 0.1, right: 0 }, points: pts })
+  assert.equal(cropped[0].left, 0.4444)
+  assert.equal(cropped[1].visible, false)
+  // A square window (500 × 500) centred on a hotspot at the right: the left half is cut away.
+  const square = imagePoints({ ...base, hotspot: { x: 0.75, y: 0.5, width: 0.1, height: 0.1 }, points: pts }, { width: 500, height: 500, resolveHref: (p) => `/p/${p.ref?._ref}` })
+  assert.equal(square[0].left, 0)
+  assert.equal(square[2].left, 0.8)
+  assert.equal(square[1].visible, false)
+  assert.equal(square[2].href, '/p/bag')
+  assert.deepEqual(imagePoints({ ...base }), [])
+  assert.deepEqual(imagePoints(null), [])
+})

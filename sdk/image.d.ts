@@ -131,3 +131,39 @@ export declare function ladderWidth(width: number, max?: number): number
 export declare function separeImageLoader(props: { src: string; width: number; quality?: number }): string
 export declare function hotspotToObjectPosition(image: { hotspot?: Partial<ImageHotspot> | null; crop?: Partial<ImageCrop> | null; asset?: object | null } | null | undefined): string
 export declare function getImageDimensions(source: ImageSource): { width: number; height: number; aspectRatio: number } | null
+
+/** TES-573: a point of an image field with `options.points`, as stored (x and y: fractions 0–1 of the original image). */
+export interface ImagePoint {
+  _type?: 'imagePoint'
+  _key: string
+  x: number
+  y: number
+  /** A document reference, or the document itself when the query dereferenced it (`ref->{title, url}`). */
+  ref?: { _type?: 'reference'; _ref?: string; href?: string; url?: string; [k: string]: unknown } | null
+  href?: string
+  label?: string | Record<string, string>
+  [k: string]: unknown
+}
+/** A point placed on the shown picture by `imagePoints`. */
+export type PlacedImagePoint<P extends ImagePoint = ImagePoint> = Omit<P, 'label'> & {
+  /** Fraction of the shown picture's width from its left edge (outside 0–1 when cut away). */
+  left: number
+  /** Fraction of the shown picture's height from its top edge (outside 0–1 when cut away). */
+  top: number
+  /** `{ left: "42%", top: "31%" }` for an absolutely placed marker. */
+  style: { left: string; top: string }
+  /** False when the crop or the hotspot window cuts the point away. */
+  visible: boolean
+  /** The label in `lang` ('' when none). */
+  label: string
+  /** The point's URL: its own `href`, the one the query projected on it or its `ref`, else `resolveHref(point)`; null when none. */
+  href: string | null
+}
+/**
+ * The points of an image field placed on the picture the image builder requests: the crop area, or with `width` and
+ * `height` the window centred on the hotspot (the rectangle of `image(source).width(w).height(h)`).
+ */
+export declare function imagePoints<P extends ImagePoint = ImagePoint>(
+  image: { asset?: object | null; crop?: Partial<ImageCrop> | null; hotspot?: Partial<ImageHotspot> | null; points?: P[] | null } | null | undefined,
+  options?: { width?: number; height?: number; lang?: string; resolveHref?: (point: P) => string | null | undefined },
+): PlacedImagePoint<P>[]
