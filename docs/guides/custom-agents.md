@@ -585,8 +585,8 @@ Content-Type: application/json
 
 {
   "title": "Every blog post has an SEO description",
-  "check": { "kind": "query", "types": ["post"], "filter": "!defined(seo.metaDescription.en)" },
-  "fix": "Write an English SEO description of 120 to 158 characters from the post's title and excerpt.",
+  "check": { "kind": "query", "types": ["post"], "filter": "!defined(seo.metaDescription) || length(seo.metaDescription) < 120" },
+  "fix": "Write an SEO description of 120 to 158 characters from the post's title and excerpt.",
   "schedule": { "cron": "0 7 * * 1", "timezone": "Europe/Bratislava" },
   "events": ["document.published"],
   "enabled": true

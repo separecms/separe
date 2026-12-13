@@ -327,7 +327,7 @@ function planOf(app: App, agent: AgentProfile, g: Goal, missing: number) {
   return {
     autonomy: 'suggest' as const, batch, documents, runs: Math.ceil(missing / batch), task: fixTask(g),
     summary: missing
-      ? `${agent.name} would get the first ${documents} of ${missing} document${missing === 1 ? '' : 's'} and propose a change for each one. Nothing is written: every proposal waits in Tasks for a person.${missing > batch ? ` ${Math.ceil(missing / batch)} runs would cover all of them.` : ''}`
+      ? `${agent.name} would get ${missing > batch ? `the first ${documents} of ${missing} documents` : missing === 1 ? 'the document' : `the ${missing} documents`} and propose a change for ${missing === 1 ? 'it' : 'each one'}. Nothing is written: every proposal waits in Tasks for a person.${missing > batch ? ` ${Math.ceil(missing / batch)} runs would cover all of them.` : ''}`
       : 'Every document meets the goal: nothing to do.',
     canFix: missing > 0 && !blocked, blocked,
   }

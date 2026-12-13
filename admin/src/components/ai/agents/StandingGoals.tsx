@@ -37,7 +37,7 @@ import { MultiPicker, type PickOption } from '@/components/ai/instructions/parts
 
 // ------------------------------------------------------------------------------------------------ schedules
 type SchedulePreset = 'none' | 'hourly' | 'daily' | 'weekly' | 'custom'
-const PRESET_LABEL: Record<SchedulePreset, string> = { none: 'Only on demand and after events', hourly: 'Every hour', daily: 'Every day at 07:00', weekly: 'Every Monday at 07:00', custom: 'Custom (cron)' }
+const PRESET_LABEL: Record<SchedulePreset, string> = { none: 'Not scheduled', hourly: 'Every hour', daily: 'Every day at 07:00', weekly: 'Every Monday at 07:00', custom: 'Custom (cron)' }
 const PRESET_CRON: Partial<Record<SchedulePreset, string>> = { daily: '0 7 * * *', weekly: '0 7 * * 1' }
 const localZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' } }
 
@@ -245,7 +245,7 @@ function GoalDialog({ agent, goal, onClose, onSaved }: { agent: AgentView; goal:
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
             <div className="space-y-1.5">
               <Label htmlFor={`${id}-title`}>Goal</Label>
-              <Input id={`${id}-title`} value={d.title} onChange={(e) => set({ title: e.target.value })} placeholder="Every product has a description" maxLength={200} autoFocus aria-invalid={!!errAt('title')} data-testid="goal-title-input" />
+              <Input id={`${id}-title`} value={d.title} onChange={(e) => set({ title: e.target.value })} placeholder="e.g. Every product has a description" maxLength={200} autoFocus aria-invalid={!!errAt('title')} data-testid="goal-title-input" />
               {errAt('title') && <p className="text-xs text-destructive">{errAt('title')}</p>}
             </div>
 
@@ -259,13 +259,16 @@ function GoalDialog({ agent, goal, onClose, onSaved }: { agent: AgentView; goal:
                     <SelectContent>{(Object.keys(GOAL_CHECK_LABEL) as GoalCheckKind[]).map((k) => <SelectItem key={k} value={k}>{GOAL_CHECK_LABEL[k]}</SelectItem>)}</SelectContent>
                   </Select>
                 </div>
-                <MultiPicker id={`${id}-types`} label="Document types" fill values={d.types} options={typeOptions} onChange={(v) => set({ types: v })} placeholder="Every type" />
+                <div className="grid content-start gap-1.5">
+                  <Label htmlFor={`${id}-types`} className="text-xs text-muted-foreground">In types</Label>
+                  <MultiPicker id={`${id}-types`} label="Document types" fill values={d.types} options={typeOptions} onChange={(v) => set({ types: v })} placeholder="Every type" />
+                </div>
               </div>
               <p className="text-xs text-muted-foreground">{GOAL_CHECK_HINT[d.kind]}</p>
               {d.kind === 'query' && (
                 <div className="space-y-1.5">
                   <Label htmlFor={`${id}-filter`} className="text-xs text-muted-foreground">Misses the goal when</Label>
-                  <Textarea id={`${id}-filter`} value={d.filter} onChange={(e) => set({ filter: e.target.value })} rows={2} className="font-mono text-xs" placeholder='!defined(description) || length(description) < 40' aria-invalid={!!errAt('check')} data-testid="goal-filter" />
+                  <Textarea id={`${id}-filter`} value={d.filter} onChange={(e) => set({ filter: e.target.value })} rows={2} className="font-mono text-xs" placeholder='e.g. !defined(description) || length(description) < 40' aria-invalid={!!errAt('check')} data-testid="goal-filter" />
                 </div>
               )}
               {errAt('check') && <p className="text-xs text-destructive">{errAt('check')}</p>}
@@ -273,7 +276,7 @@ function GoalDialog({ agent, goal, onClose, onSaved }: { agent: AgentView; goal:
 
             <div className="space-y-1.5">
               <Label htmlFor={`${id}-fix`}>How to fix it <span className="font-normal text-muted-foreground">(optional)</span></Label>
-              <Textarea id={`${id}-fix`} value={d.fix} onChange={(e) => set({ fix: e.target.value })} rows={3} maxLength={2000} placeholder="Write a two-sentence description from the product's name and category." data-testid="goal-fix" />
+              <Textarea id={`${id}-fix`} value={d.fix} onChange={(e) => set({ fix: e.target.value })} rows={3} maxLength={2000} placeholder="e.g. Write a two-sentence description from the product's name and category." data-testid="goal-fix" />
               <p className="text-xs text-muted-foreground">Part of the task when you run the fixes. The agent proposes a change for each document; a person applies it in Tasks.</p>
             </div>
 
@@ -304,11 +307,11 @@ function GoalDialog({ agent, goal, onClose, onSaved }: { agent: AgentView; goal:
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <Label htmlFor={`${id}-cron`} className="text-xs text-muted-foreground">Cron</Label>
-                    <Input id={`${id}-cron`} value={d.cron} onChange={(e) => set({ cron: e.target.value })} className="font-mono text-xs" placeholder="0 7 * * 1-5" aria-invalid={!!errAt('schedule')} data-testid="goal-cron" />
+                    <Input id={`${id}-cron`} value={d.cron} onChange={(e) => set({ cron: e.target.value })} className="font-mono text-xs" placeholder="e.g. 0 7 * * 1-5" aria-invalid={!!errAt('schedule')} data-testid="goal-cron" />
                   </div>
                   <div className="space-y-1.5">
                     <Label htmlFor={`${id}-zone`} className="text-xs text-muted-foreground">Time zone</Label>
-                    <Input id={`${id}-zone`} value={d.zone} onChange={(e) => set({ zone: e.target.value })} placeholder="Europe/Bratislava" />
+                    <Input id={`${id}-zone`} value={d.zone} onChange={(e) => set({ zone: e.target.value })} placeholder="e.g. Europe/Bratislava" />
                   </div>
                 </div>
               )}
