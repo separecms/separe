@@ -3,7 +3,7 @@
 // so test/query-builder.test.ts runs this file under plain Node (structural types only; the one import is relative).
 // 0.54: the operators and the conditions they write live in src/query/filter-ops.ts, shared with saved database views.
 import { filterCondition, filterOpsFor, opNeedsValue, sortableKind, type FilterKind, type FilterOp } from '../../../../src/query/filter-ops.ts' // relative: test/ imports this file under Node
-import { humanize } from '../../lib/labels.ts' // TES-472
+import { sentenceCase } from '../../lib/labels.ts' // TES-472
 
 /** The parts of a schema field the builder reads (admin/src/lib/types.ts FieldDef / MemberDef). */
 export interface FieldLike {
@@ -58,7 +58,7 @@ export interface BuilderContext { schema: SchemaLike; locales: LocaleLike[]; def
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/
 const STRINGY = new Set(['string', 'text', 'url', 'email', 'color', 'country', 'time'])
-const titleOf = (f: FieldLike) => f.title || humanize(f.name || f.type)
+const titleOf = (f: FieldLike) => f.title || sentenceCase(f.name || f.type)
 const namedType = (schema: SchemaLike, name: string) => schema.types.find((t) => t.name === name)
 
 /** A string literal the GROQ-lite lexer reads back exactly (it knows \" \\ \n \t \r \uXXXX). */
@@ -110,7 +110,7 @@ const objectFields = (f: FieldLike, schema: SchemaLike): FieldLike[] | null => {
 /** System fields that lead the list: the ID, `_type` for "any type", `_lang` for one-document-per-language types (when the project has more than one language). */
 function systemFields(type: TypeLike | undefined, ctx: BuilderContext): BuilderField[] {
   const out: BuilderField[] = [{ path: '_id', label: 'ID', kind: 'string', top: true, system: true }]
-  if (!type) out.push({ path: '_type', label: 'Type', kind: 'string', top: true, system: true, list: ctx.types.map((t) => ({ value: t, title: namedType(ctx.schema, t)?.title || humanize(t) })) })
+  if (!type) out.push({ path: '_type', label: 'Type', kind: 'string', top: true, system: true, list: ctx.types.map((t) => ({ value: t, title: namedType(ctx.schema, t)?.title || sentenceCase(t) })) })
   if (type?.i18n === 'document' && ctx.locales.length > 1) out.push({ path: '_lang', label: 'Language', kind: 'string', top: true, system: true, list: ctx.locales.map((l) => ({ value: l.id, title: l.title || l.id })) })
   return out
 }

@@ -18,7 +18,7 @@ const SHOW: Record<ShowFrom, string> = {
   sm: 'hidden @sm:table-cell', md: 'hidden @md:table-cell', lg: 'hidden @lg:table-cell', xl: 'hidden @xl:table-cell',
   '2xl': 'hidden @2xl:table-cell', '3xl': 'hidden @3xl:table-cell', '4xl': 'hidden @4xl:table-cell', '5xl': 'hidden @5xl:table-cell',
 }
-const ALIGN = { left: 'text-left', right: 'text-right', center: 'text-center' } as const
+const ALIGN = { left: 'text-left', right: 'text-right whitespace-nowrap', center: 'text-center' } as const // TES-820: numbers do not wrap ("1.2 / ms")
 /** TES-820: a header keeps the header's type whatever a column's cell classes say (`text-sm`, a colour, `font-mono`). */
 const HEAD_TEXT = 'text-xs font-medium font-sans tracking-normal text-muted-foreground'
 

@@ -10,7 +10,7 @@
 // Only import-free relative imports: the shapes below are the parts of lib/types.ts (TypeDef, FieldDef, MemberDef) this
 // file reads, so node loads it without the Studio's aliases.
 import { treeRows, typeTree, type Structure, type TypeTreeNode } from '../../components/structure/typeTree.ts'
-import { sentenceCase as humanize } from '../../lib/labels.ts'
+import { sentenceCase } from '../../lib/labels.ts'
 
 interface Rule { required?: unknown; min?: number | string; max?: number | string; length?: number; regex?: string; regexName?: string; integer?: boolean; unique?: boolean; level?: 'error' | 'warning' }
 /** A field or an array member (lib/types.ts FieldDef / MemberDef). */
@@ -34,9 +34,9 @@ export interface TypeDef {
 export interface SchemaDef { types: TypeDef[] }
 
 /** "publishedAt" → "Published at" (sentence case, like the Studio's copy; TES-472: lib/labels.ts). */
-export { humanize }
+export { sentenceCase }
 const isObj = (v: unknown): v is Record<string, any> => typeof v === 'object' && v !== null && !Array.isArray(v)
-export const typeTitle = (t: Pick<TypeDef, 'title' | 'name'> | undefined, fallback = '') => (t ? t.title || humanize(t.name) : fallback)
+export const typeTitle = (t: Pick<TypeDef, 'title' | 'name'> | undefined, fallback = '') => (t ? t.title || sentenceCase(t.name) : fallback)
 
 // ------------------------------------------------------------------------------------------------ the list
 
@@ -141,20 +141,20 @@ export function describeField(f: AnyField, schema?: SchemaDef): FieldTypeInfo {
   if (f.type === 'array') {
     const of = f.of ?? []
     if (of.some((m) => m.type === 'block')) {
-      const extra = of.filter((m) => m.type !== 'block').map((m) => m.title || (m.name ? humanize(m.name) : typeTitle(named(schema, m.type), TITLES[m.type] ?? humanize(m.type))))
+      const extra = of.filter((m) => m.type !== 'block').map((m) => m.title || (m.name ? sentenceCase(m.name) : typeTitle(named(schema, m.type), TITLES[m.type] ?? sentenceCase(m.type))))
       return { kind: 'portableText', label: 'Rich text', ...(extra.length ? { members: extra } : {}) }
     }
     if (list.length) return { kind: 'selectMany', label: 'Select (several)', options: list }
     if (f.options?.layout === 'tags' && of.every((m) => m.type === 'string')) return { kind: 'tags', label: 'Tags' }
     if (of.length && of.every((m) => m.type === 'reference')) return { kind: 'references', label: f.taxonomy ? 'Terms' : 'References', targets: [...new Set(of.flatMap(refTargets).concat(f.taxonomy ? [f.taxonomy] : []))] }
     if (of.length && of.every((m) => m.type === 'image')) return { kind: 'images', label: f.options?.layout === 'grid' ? 'Images (grid)' : 'Images' }
-    const members = of.map((m) => m.title || (m.name ? humanize(m.name) : typeTitle(named(schema, m.type), TITLES[m.type] ?? humanize(m.type))))
+    const members = of.map((m) => m.title || (m.name ? sentenceCase(m.name) : typeTitle(named(schema, m.type), TITLES[m.type] ?? sentenceCase(m.type))))
     return { kind: 'array', label: 'List', members }
   }
   const obj = named(schema, f.type)
   if (obj?.type === 'object') return { kind: 'object', label: typeTitle(obj), objectType: obj.name }
   if (f.type === 'string' && f.options?.inputType === 'tel') return { kind: 'phone', label: 'Phone' }
-  return { kind: f.type, label: TITLES[f.type] ?? humanize(f.type) }
+  return { kind: f.type, label: TITLES[f.type] ?? sentenceCase(f.type) }
 }
 
 /** The rules and flags of a field, compact: "required", "max 160", "unique", "pattern"… */
