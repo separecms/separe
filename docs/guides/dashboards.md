@@ -206,7 +206,7 @@ The Demo site's dashboard is arranged in three sections:
 
 - **Projects**: the projects you can open, with setup progress and health. Without projects it offers the first one. While the server's Getting started (on Server admin › Health) asks for it, it only says there are none yet.
 - **Needs your attention**: open tasks you may decide and new form submissions.
-- **Usage**: projects, API requests and storage against the quotas.
+- **Usage** (administrators of the organization): projects, API requests and storage against the quotas.
 - **Recent activity**: events across the projects whose activity you may read.
 
 ### Instance dashboard

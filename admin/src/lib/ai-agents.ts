@@ -78,8 +78,8 @@ export type ReportOutcome = 'working' | 'done' | 'review' | 'failed' | 'nothing'
 export interface RunReportLine { outcome: ReportOutcome; line: string }
 /** TES-772: the report of a run, computed on the server from its records. */
 export interface RunReport extends RunReportLine {
-  changed: { documents: number; created: number; applied: number; items: { dataset: string; documentId: string; type: string | null; created: boolean; writes: number }[] }
-  waiting: { proposals: number; approvals: number; runs: number; items: { kind: 'proposal' | 'approval' | 'run'; id: string; label: string; documentId?: string; taskId?: string }[] }
+  changed: { documents: number; created: number; applied: number; items: { dataset: string; documentId: string; type: string | null; created: boolean; writes: number; title?: string | null }[] }
+  waiting: { proposals: number; approvals: number; runs: number; items: { kind: 'proposal' | 'approval' | 'run'; id: string; label: string; documentId?: string; dataset?: string; title?: string | null; taskId?: string }[] }
   failed: { run: { code: string; message: string } | null; steps: number; runs: number; items: { kind: 'step' | 'run'; id: string; label: string; error: string | null }[] }
 }
 export interface RunResult { answer?: string; proposals?: string[]; writes?: number; toolCalls?: number; model?: string | null; delegations?: { runId: string; agentId: string | null; status: RunStatus; costUsd: number }[]; treeCostUsd?: number }

@@ -1,15 +1,11 @@
-// TES-472: one place for the labels the Studio makes from schema names, where five copies used to live (lib/schema.ts,
-// fields/pt/insert-items.ts, screens/query/builder.ts, screens/schema/model.ts, lib/presentation.ts). Their outputs
-// are kept: test/humanize-labels.test.ts compares both functions with a snapshot of the old copies for every name in
-// the demo schema and the built-in types. No imports, so Node's test runner loads it.
-// Two other label helpers stay apart on purpose, because their outputs differ: detail-pages.ts keeps acronyms
-// (`seoURL` → "Seo URL"), and the automation step forms split keys on dots.
+// TES-472, TES-820: the one helper that makes a label from a schema or settings name, where nine copies used to live
+// (lib/schema.ts, fields/pt/insert-items.ts, screens/query/builder.ts, screens/schema/model.ts, lib/presentation.ts,
+// lib/detail-pages.ts, lib/assistant-location.ts, the automation step forms and the dashboard widgets). Labels are in
+// sentence case, as the owner writes them ("Published at", never "Published At"); acronyms stay ("Seo URL", "H1 title").
+// test/humanize-labels.test.ts checks it against a snapshot of the old copies. No imports, so Node's test runner loads it.
 
-/** A name as a label, keeping the case of each word: `publishedAt` → "Published At", `og_image` → "Og image". */
-export const humanize = (s: string): string => String(s ?? '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().replace(/^./, (c) => c.toUpperCase())
-
-/** A name as a label in sentence case: `publishedAt` → "Published at", `h1Title` → "H1 title". */
-export const sentenceCase = (s: string): string => {
-  const t = String(s ?? '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase()
-  return t.charAt(0).toUpperCase() + t.slice(1)
-}
+/** A name as a label in sentence case: `publishedAt` → "Published at", `og_image` → "Og image", `seoURL` → "Seo URL". */
+export const sentenceCase = (s: string): string => String(s ?? '')
+  .replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_.-]+/g, ' ').trim().split(/\s+/)
+  .map((w, i) => (/^[A-Z0-9]{2,}$/.test(w) ? w : i === 0 ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : w.toLowerCase()))
+  .join(' ')

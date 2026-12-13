@@ -385,7 +385,7 @@ The same timeline shows:
 
 The report is computed from the run's records. No model is asked. It says:
 
-- **Changed:** the documents the run wrote (each linked), and the proposals a person applied.
+- **Changed:** the documents the run wrote, by their titles and each linked (a document you may not read shows its id), and the proposals a person applied.
 - **Waits for you:** proposals to review and calls held for a person (both in **Tasks**), and delegated runs still working.
 - **Failed:** the run itself, its failed steps and its failed delegated runs. A click on a failed step scrolls to it in the timeline.
 - **Stopped at the step limit:** the agent's `maxSteps` rounds ran out before it finished, so the model had to answer early. The timeline has a note at that round, and when nothing changed and nothing waits the outcome is **Failed**, not **Done: nothing changed**. Give it more steps, or a smaller task.

@@ -24,6 +24,12 @@ import { requestColumns } from './Requests'
 type Go = (tab: string, params?: Record<string, string>) => void
 const TOP = 8
 
+/** The firewall line under Firing alerts: blocked and rate-limited requests counted apart. */
+const firewallLine = (blocked: number, limited: number) => {
+  const parts = [blocked ? `${fmtCount(blocked)} blocked` : '', limited ? `${fmtCount(limited)} rate-limited` : ''].filter(Boolean)
+  return parts.length ? `${parts.join(' · ')} by the firewall` : 'see Alerts'
+}
+
 export function OverviewTab({ go, alertsPath }: { go: Go; /** The project's alert settings; none on the instance page. */ alertsPath?: string }) {
   const src = useAnalyticsSource()
   const navigate = useNavigate()
@@ -87,7 +93,7 @@ export function OverviewTab({ go, alertsPath }: { go: Go; /** The project's aler
         <Kpi loading={loading} icon={<Activity className="size-3.5" />} label="Throughput" value={t ? fmtRate(t.requests / seconds) : '–'} sub={t && <span>{fmtCount(Math.round((t.requests / seconds) * 60))}/min average</span>} />
         <Kpi loading={loading} icon={<Gauge className="size-3.5" />} label="Query cache hits" value={fmtPct(t?.cacheHitRatio, 0)} sub={t && <span>{fmtBytes(t.bytes)} sent</span>} />
         <Kpi loading={loading} icon={<BellRing className="size-3.5" />} label="Firing alerts" value={o ? String(firing) : '–'} onClick={alertsPath ? () => navigate(alertsPath) : undefined}
-          className={cn(firing > 0 && 'border-red-500/40 bg-red-500/5')} sub={o && <span>{t!.blocked + t!.rateLimited ? `${fmtCount(t!.blocked + t!.rateLimited)} blocked by the firewall` : 'see Alerts'}</span>} />
+          className={cn(firing > 0 && 'border-red-500/40 bg-red-500/5')} sub={o && <span>{firewallLine(t!.blocked, t!.rateLimited)}</span>} />
       </div>
       {f.compare && <p className="-mt-2 text-xs text-muted-foreground">Changes compare with: {COMPARE_LABEL[f.compare].toLowerCase()}.</p>}
 

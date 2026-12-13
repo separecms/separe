@@ -4,7 +4,7 @@
 import { test, after, before, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
-import { TOUR_STEPS, WELCOME_COPY, agentConnectedSince, resolveTour, welcomeActions, welcomeRole } from '../admin/src/lib/welcome.ts'
+import { TOUR_STEPS, WELCOME_COPY, agentConnectedSince, resolveTour, welcomeActions, welcomeLead, welcomeRole } from '../admin/src/lib/welcome.ts'
 import { WELCOME_SINCE_KEY, welcomeOnInvite, welcomeState } from '../src/setup/welcome.ts'
 
 const who = (perms: string[], admin = false) => ({ admin, can: (x: string) => admin || perms.includes(x) })
@@ -16,6 +16,10 @@ describe('the Studio side', () => {
     assert.equal(welcomeRole(who(['content:read', 'content:write'])), 'editor')
     assert.equal(welcomeRole(who(['content:read'])), 'editor', 'a viewer reads the editor\'s welcome')
     assert.notEqual(WELCOME_COPY.editor.lead, WELCOME_COPY.admin.lead)
+    // TES-820: the editor's line is for people who publish; a viewer and a contributor read what their role does.
+    assert.equal(welcomeLead('editor', who(['content:read', 'content:write', 'content:publish']).can), WELCOME_COPY.editor.lead)
+    assert.match(welcomeLead('editor', who(['content:read']).can), /does not change them/)
+    assert.match(welcomeLead('editor', who(['content:read', 'content:write']).can), /an editor or admin publishes them/)
     assert.ok(WELCOME_COPY.editor.agent.length < WELCOME_COPY.developer.agent.length + 200)
   })
 

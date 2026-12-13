@@ -10,7 +10,7 @@ import { toast } from 'sonner'
 import { api, describeError } from '@/lib/api'
 import { useProject } from '@/lib/project'
 import { qk } from '@/lib/queries'
-import { humanize } from '@/lib/schema'
+import { sentenceCase } from '@/lib/schema'
 import type { TypeDef } from '@/lib/types'
 import { arrayTargets, type FieldTarget } from './field-targets'
 import { Badge } from '@/components/ui/badge'
@@ -45,7 +45,7 @@ export function PluginTypesCard({ plugin, pluginTitle }: { plugin: string; plugi
             <li key={t.name} className="flex flex-col gap-3 px-3 py-3 sm:flex-row sm:items-start" data-testid="plugin-type" data-type={t.name}>
               <Icon className="mt-0.5 hidden size-4 shrink-0 text-muted-foreground sm:block" aria-hidden />
               <div className="min-w-0 flex-1 space-y-1.5">
-                <p className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">{t.title ?? humanize(t.name)}<code className="font-mono text-xs font-normal text-muted-foreground">{t.name}</code></p>
+                <p className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">{t.title ?? sentenceCase(t.name)}<code className="font-mono text-xs font-normal text-muted-foreground">{t.name}</code></p>
                 {(t.preview?.description ?? t.description) && <p className="text-xs text-muted-foreground">{t.preview?.description ?? t.description}</p>}
                 {used.length ? (
                   <ul className="flex flex-wrap gap-1.5" aria-label={`Fields that use ${t.title ?? t.name}`} data-testid="plugin-type-used">
@@ -74,7 +74,7 @@ function AddToFieldDialog({ member, targets, onClose }: { member: TypeDef; targe
   const [check, setCheck] = useState<{ key: string; result?: AddResult; error?: unknown } | null>(null)
   const [busy, setBusy] = useState(false)
   const target = sorted.find((x) => `${x.type}.${x.field}` === choice)
-  const title = member.title ?? humanize(member.name)
+  const title = member.title ?? sentenceCase(member.name)
   const call = (t: FieldTarget, dryRun: boolean) => api<AddResult>(`/v1/projects/${p.pid}/schema/types/${encodeURIComponent(t.type)}/members`, { method: 'POST', body: { field: t.field, member: member.name, dryRun } })
   const pick = async (key: string) => {
     setChoice(key)

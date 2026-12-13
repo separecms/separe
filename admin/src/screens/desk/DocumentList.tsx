@@ -72,6 +72,9 @@ export interface DeskListPane { title: string; icon?: string; spec: DocumentList
 /** Pane width (px) from which a table or board view shows as itself instead of compact rows. */
 const WIDE = 640
 
+
+/** The New label: for screen readers only while the list pane is narrower than 24rem (TES-820). */
+const NEW_LABEL = '@max-sm/list:sr-only'
 export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; selected?: string; pane?: DeskListPane }) {
   const p = useProject()
   const navigate = useNavigate()
@@ -284,11 +287,13 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
 
   return (
     <div ref={rootRef} className="flex h-full flex-col" data-testid="desk-list" data-mode={viewsMode ? 'views' : 'fixed'} data-shown={viewsMode ? shown : 'rows'}>
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
+      {/* TES-820: a container; in a narrow pane New keeps its label for screen readers only and the list's name may wrap
+          to a second line, so "Contact requests" is not cut to "Contact r…". */}
+      <div className="@container/list flex h-12 shrink-0 items-center gap-2 border-b px-3">
         <Button variant="ghost" size="icon-sm" asChild className="lg:hidden" aria-label="Back"><Link to={pane?.backHref ?? p.to('content')}><ArrowLeft /></Link></Button>
         <Icon className="size-4 shrink-0 text-muted-foreground" />
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <h2 className="min-w-0 truncate text-sm font-semibold">{listTitle}{!calm && total !== undefined && !isPerSite(typeDef) && <span className="ml-2 font-normal text-muted-foreground tabular-nums" data-testid="doc-count">{total.toLocaleString()}</span>}</h2>
+          <h2 className="min-w-0 truncate text-sm font-semibold @max-sm/list:line-clamp-2 @max-sm/list:leading-tight @max-sm/list:whitespace-normal" title={typeof listTitle === 'string' ? listTitle : undefined}>{listTitle}{!calm && total !== undefined && !isPerSite(typeDef) && <span className="ml-2 font-normal text-muted-foreground tabular-nums" data-testid="doc-count">{total.toLocaleString()}</span>}</h2>
           {isPrivate(typeDef) && <PrivateIcon />}
           <TypeLockIcon type={typeDef.name} />
           <TemporaryUnlockLabel type={typeDef.name} className="hidden truncate sm:inline" />
@@ -296,18 +301,18 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
         <SubmissionsShortcut typeDef={typeDef} />
         {canWrite && createTypes.length > 1 ? (
           <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button size="sm" disabled={creating}>{creating ? <Loader2 className="animate-spin" /> : <Plus />}New</Button></DropdownMenuTrigger>
+            <DropdownMenuTrigger asChild><Button size="sm" disabled={creating}>{creating ? <Loader2 className="animate-spin" /> : <Plus />}<span className={NEW_LABEL}>New</span></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuLabel className="text-xs text-muted-foreground">Create</DropdownMenuLabel>
               {createTypes.map((t) => { const TIcon = typeIcon(t); return <DropdownMenuItem key={t.name} onSelect={() => create(t)}><TIcon />{t.title ?? t.name}{isPrivate(t) && <PrivateIcon inline className="ml-auto" />}</DropdownMenuItem> })}
             </DropdownMenuContent>
           </DropdownMenu>
         ) : canWrite && createTypes.length === 1 && (templatesFor(p, createTypes[0])
-          ? <NewButton typeDef={createTypes[0]} onBlank={() => create()} busy={creating} hrefFor={hrefFor} testId="doc-list-new"
+          ? <NewButton typeDef={createTypes[0]} onBlank={() => create()} busy={creating} hrefFor={hrefFor} testId="doc-list-new" labelClassName={NEW_LABEL}
               onCreated={async (id) => { await qc.invalidateQueries({ queryKey: ['docs', p.pid, p.ds, createTypes[0].name] }); invalidateDesk(qc, p.pid, p.ds); navigate(hrefFor(id)) }}
               view={viewsMode && s.draft && createTypes[0].name === typeDef.name ? { name: s.draft.name, template: s.draft.template ?? null, set: (template) => s.change({ template }) } : undefined} />
           : <Tooltip><TooltipTrigger asChild>
-            <Button size="sm" onClick={() => create()} disabled={creating}>{creating ? <Loader2 className="animate-spin" /> : <Plus />}New</Button>
+            <Button size="sm" onClick={() => create()} disabled={creating}>{creating ? <Loader2 className="animate-spin" /> : <Plus />}<span className={NEW_LABEL}>New</span></Button>
           </TooltipTrigger><TooltipContent>Create a new {createTypes[0].title ?? createTypes[0].name}{(pane && Object.keys(pane.spec.initialValues).length) || viewFilters ? ' in this list' : ''}</TooltipContent></Tooltip>
         )}
         {expandHref && (

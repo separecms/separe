@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # HTTP API: comments, discussions and notes
@@ -275,7 +275,7 @@ One discussion:
 
 **GET `/v1/projects/:projectId/discussions`**
 
-- `filter`: `unread`, `mine` (you started it or wrote in it), `following`, `answered`, `unanswered` or `waiting` ([Waiting for me](../../guides/discussions.md#waiting-for-me)).
+- `filter`: `unread`, `mine` (you started it or wrote in it), `following`, `answered`, `unanswered` (open, no answer marked and no reply from anyone but its author) or `waiting` ([Waiting for me](../../guides/discussions.md#waiting-for-me)).
 - `category`: a category id, or `none` for the discussions without one.
 - `q`: words in titles and posts (at most 200 characters, any case). A search finds at most 500 discussions and stops there.
 - `page` and `pageSize` (default 50, at most 100) page the list ([Paged lists](../http-api.md#paged-lists)). `limit` and `offset` answer `400 bad_request`.

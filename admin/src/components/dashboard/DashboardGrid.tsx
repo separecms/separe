@@ -4,6 +4,8 @@
 // its widgets without gaps, like the WordPress dashboard. Below `lg` the columns dissolve (`contents`) and the widgets
 // follow the dashboard's order in one column. A widget that renders nothing takes no cell (`empty:hidden`).
 // TES-730: the two columns end on one line; the last widget of the shorter column grows to it.
+// TES-820: a column whose widgets all render nothing is hidden, and the other one takes the whole row (one track per
+// visible column), so a lone widget is never squeezed into one half beside an empty one.
 import type { DashboardItem } from './types'
 
 type Cell = DashboardItem & { order: number }
@@ -24,12 +26,12 @@ export function DashboardGrid({ items, label, testId }: { items: DashboardItem[]
     else if (Array.isArray(last)) last[last[0].length > last[1].length ? 1 : 0].push(c)
     else rows.push([[c], []])
   })
-  const column = 'contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4'
+  const column = 'contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4 lg:[&:not(:has(>:not(:empty)))]:hidden'
   return (
     <div role="group" aria-label={label} className="flex min-w-0 flex-col gap-4" data-testid={testId}>
       {rows.map((r) => Array.isArray(r)
         ? (
-          <div key={r[0][0].key} className="contents lg:grid lg:grid-cols-2 lg:items-stretch lg:gap-4" style={{ order: r[0][0].order }}>
+          <div key={r[0][0].key} className="contents lg:grid lg:auto-cols-fr lg:grid-flow-col lg:items-stretch lg:gap-4" style={{ order: r[0][0].order }}>
             <div className={column}>{r[0].map((c) => <WidgetCell key={c.key} c={c} />)}</div>
             <div className={column}>{r[1].map((c) => <WidgetCell key={c.key} c={c} />)}</div>
           </div>

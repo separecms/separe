@@ -194,6 +194,7 @@ test('a member sees only the projects they can open and no administrator actions
   await expect(page.getByTestId('org-members').getByRole('link')).toHaveCount(0) // and so is the members page
   await expect(page.getByTestId(`project-${a.projects[0].id}`)).toBeVisible()
   await expect(page.getByTestId(`project-${a.projects[1].id}`)).toHaveCount(0)
+  await expect(page.getByTestId('project-members')).toHaveCount(0) // TES-820: only a project's admins see its members, so no empty column
   await expect(page.getByTestId('org-home-new-project')).toHaveCount(0)
   await expect(page.getByTestId('org-home-invite')).toHaveCount(0)
   await expect(page.getByTestId('org-activity')).toHaveCount(0)
@@ -203,7 +204,7 @@ test('a member sees only the projects they can open and no administrator actions
   await page.getByTestId('home-logo').click()
   await expect(page).toHaveURL(new RegExp(`/admin/organizations/${a.id}$`))
   await expect(page.getByTestId('org-attention-empty')).toBeVisible()
-  expect(await widgets(page)).toEqual(['projects', 'attention', 'usage']) // no activity widget without the permission
+  expect(await widgets(page)).toEqual(['projects', 'attention']) // no activity without the permission; usage is the administrators' (TES-820)
   await noHorizontalScroll(page)
   // Another organization's home is not found.
   await page.goto(`/admin/organizations/${seeded.organizations!.acme!.id}`)

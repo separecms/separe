@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Image as ImageIcon, Inbox, Mail, Send, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { useAuth } from '@/lib/auth'
-import { emailApi, emailKeys, useEmailSettings, providerLabel, STATUS_META, SOURCE_LABEL, type EmailMessage, type EmailStatus } from '@/lib/email'
+import { emailApi, emailKeys, useEmailSettings, providerLabel, STATUS_META, SOURCE_LABEL, statusLabel, type EmailMessage, type EmailStatus } from '@/lib/email'
 import { detailHref } from '@/lib/detail-pages'
 import { clearListView } from '@/lib/list-view'
 import { Button } from '@/components/ui/button'
@@ -22,9 +22,9 @@ import { cn } from '@/lib/utils'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { ToneBadge } from '@/components/app/ToneBadge'
 
-export function EmailStatusBadge({ status, className }: { status: EmailStatus; className?: string }) {
+export function EmailStatusBadge({ status, provider, className }: { status: EmailStatus; /** The message's transport: a kept message says where it was kept. */ provider?: string; className?: string }) {
   const m = STATUS_META[status] ?? { label: status, tone: 'violet' }
-  return <ToneBadge tone={m.tone} className={cn('shrink-0 font-medium', className)}>{m.label}</ToneBadge>
+  return <ToneBadge tone={m.tone} className={cn('shrink-0 font-medium', className)}>{statusLabel({ status, provider })}</ToneBadge>
 }
 
 type Scope = 'project' | 'instance'
@@ -79,7 +79,7 @@ export function EmailLog({ onConfigure }: { onConfigure?: () => void }) {
   const columns: Column<EmailMessage>[] = [
     { id: 'email', header: 'Email', primary: true, className: 'w-full max-w-0', cell: (m) => (
       <div className="min-w-0 space-y-1 py-0.5">
-        <div className="flex min-w-0 items-center gap-2"><EmailStatusBadge status={m.status} className="h-5 text-[10px]" /><span className="truncate text-sm font-medium">{m.subject}</span></div>
+        <div className="flex min-w-0 items-center gap-2"><EmailStatusBadge status={m.status} provider={m.provider} className="h-5 text-[10px]" /><span className="truncate text-sm font-medium">{m.subject}</span></div>
         <div className="max-w-full truncate text-xs text-muted-foreground">to {m.to.join(', ')}{m.originalTo ? ` (meant for ${m.originalTo.join(', ')})` : ''}</div>
         {m.error && m.status !== 'suppressed' && <div className="truncate text-xs text-destructive">{m.error.message}</div>}
       </div>
@@ -100,7 +100,7 @@ export function EmailLog({ onConfigure }: { onConfigure?: () => void }) {
       )}
       <LogList testId="email-list" label="Emails" columns={columns} rows={list.data?.messages} total={list.data?.total} rowKey={(m) => m.id} state={t} itemLabel="emails" maxHeight={null} pageKeys dense={density.value === 'compact'}
         loading={list.isLoading} fetching={list.isFetching && !list.isLoading} error={list.error} onRetry={() => list.refetch()}
-        rowHref={(m) => hrefOf(m.id)} rowLabel={(m) => `${m.subject}, to ${m.to.join(', ')}, ${STATUS_META[m.status]?.label ?? m.status}`} rowProps={(m) => ({ 'data-email': m.id })}
+        rowHref={(m) => hrefOf(m.id)} rowLabel={(m) => `${m.subject}, to ${m.to.join(', ')}, ${statusLabel(m)}`} rowProps={(m) => ({ 'data-email': m.id })}
         retention={scope === 'project' && days ? { kept: `${days} day${days === 1 ? '' : 's'}`, to: p.can('admin') ? p.to('settings', 'retention') : null } : undefined}
         header={(
           // TES-779: the list header: search, Filter (status, source) with chips, Display (sort, density), the menu.

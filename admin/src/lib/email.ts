@@ -94,6 +94,8 @@ export const STATUS_META: Record<EmailStatus, { label: string; tone: Tone }> = {
   queued: { label: 'Queued', tone: 'info' }, sent: { label: 'Sent', tone: 'ok' }, captured: { label: 'Dev inbox', tone: 'violet' }, delivered: { label: 'Delivered', tone: 'ok' },
   failed: { label: 'Failed', tone: 'bad' }, bounced: { label: 'Bounced', tone: 'bad' }, complained: { label: 'Spam complaint', tone: 'bad' }, suppressed: { label: 'Suppressed', tone: 'warn' },
 }
+/** TES-820: a message's status as people read it: a kept message says where it was kept (the dev inbox or the server log). */
+export const statusLabel = (m: { status: EmailStatus; provider?: string }) => (m.status === 'captured' && m.provider === 'log' ? 'Server log' : STATUS_META[m.status]?.label ?? m.status)
 export const SOURCE_LABEL: Record<string, string> = {
   automation: 'Automation', form: 'Form', alert: 'Automation alert', analytics: 'Analytics alert', invite: 'Invitation', account: 'Account', test: 'Test', plugin: 'Plugin', resend: 'Resent', system: 'Server notice', notification: 'Notification', // TES-530
 }

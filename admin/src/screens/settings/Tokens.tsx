@@ -4,6 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ExternalLink, KeyRound, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
+import { typeLabel as schemaTypeLabel } from '@/lib/schema'
+import { permissionDescription, permissionLabel } from '@/lib/identity'
 import type { Token, TokenCreated, TokenRole } from '@/lib/types'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -78,6 +80,7 @@ export function TokensSettings() {
   const openNew = () => { setStartKind('api'); setOpen(true) }
   const agents = useAgentList(p.pid, !!q.data?.tokens.some((x) => x.actsAsAgentId))
   const agentNames = new Map((agents.data?.agents ?? []).map((a) => [a.id, a.name]))
+  const typeLabel = (type: string) => schemaTypeLabel(p.schema, type)
   const revoke = async (t: Token) => {
     if (!(await confirmDialog({ title: `Revoke “${t.label}”?`, description: 'Apps and agents using this token stop working immediately.', confirmLabel: 'Revoke token', destructive: true }))) return
     try { await p.papi.send(`/tokens/${t.id}`, { method: 'DELETE' }); toast.success('Token revoked'); qc.invalidateQueries({ queryKey: ['tokens', p.pid] }) } catch (e) { toastError(e) }
@@ -88,7 +91,7 @@ export function TokensSettings() {
       <ReadOnlyNotice />
       <ApiAddress />
       {!ro && (
-        <DataTable label="API tokens" columns={tokenColumns(revoke, agentNames)} rows={q.data?.tokens} total={q.data?.total} rowKey={(x) => x.id} state={t} itemLabel="tokens" maxHeight={null}
+        <DataTable label="API tokens" columns={tokenColumns(revoke, agentNames, typeLabel)} rows={q.data?.tokens} total={q.data?.total} rowKey={(x) => x.id} state={t} itemLabel="tokens" maxHeight={null}
           loading={q.isLoading} fetching={q.isFetching && !q.isLoading} error={q.error} onRetry={() => q.refetch()} rowProps={() => ({ 'data-testid': 'token-row' })}
           empty={<EmptyState icon={KeyRound} title="No tokens yet" action={<Button onClick={openNew}><Plus />Create a token</Button>}>Create a read token for your website, or a token for a robot or a form.</EmptyState>} />
       )}
@@ -97,11 +100,11 @@ export function TokensSettings() {
   )
 }
 
-function tokenColumns(revoke: (t: Token) => void, agentNames: Map<string, string> = new Map()): Column<Token>[] {
+function tokenColumns(revoke: (t: Token) => void, agentNames: Map<string, string> = new Map(), typeLabel: (type: string) => string = (t) => t): Column<Token>[] {
   return [
     { id: 'label', header: 'Token', sortable: true, firstOrder: 'asc', cell: (t) => <TokenName label={t.label} prefix={t.prefix}><OriginLine origin={t.origin ?? null} className="max-w-56" /></TokenName> },
-    { id: 'role', header: 'Role', sortable: true, firstOrder: 'asc', cell: (t) => <div className="flex max-w-xs flex-wrap gap-1">{t.role ? <Badge variant={t.role === 'admin' || t.role === 'developer' ? 'outline' : 'secondary'} className={t.role === 'admin' || t.role === 'developer' ? 'border-amber-500/40 text-amber-700 dark:text-amber-400' : ''}>{TOKEN_ROLES.find((r) => r.role === t.role)?.title ?? t.role}</Badge> : null}{t.actsAsAgentId ? <Badge variant="outline" className="font-normal" title="It works as this custom agent: the agent's role, tools, approvals and switch apply (PATCH …/tokens/<id> { agentId })" data-testid="token-agent">acts as {agentNames.get(t.actsAsAgentId) ?? (agentNames.size ? 'a deleted agent' : 'an agent')}</Badge> : null}{t.permissions.includes('content:create') && t.types?.write?.length ? <Badge variant="outline" className="h-auto max-w-full rounded-md font-mono text-[11px] font-normal break-words whitespace-normal">creates: {t.types.write.join(', ')}</Badge> : null}{!t.role && t.permissions.map((x) => <Badge key={x} variant={POWERFUL.has(x) ? 'outline' : 'secondary'} className={POWERFUL.has(x) ? 'border-amber-500/40 font-mono text-[11px] font-normal text-amber-700 dark:text-amber-400' : 'font-mono text-[11px] font-normal'}>{x}</Badge>)}</div> },
-    { id: 'types', header: 'Document types', showFrom: 'lg', className: 'max-w-56 text-xs text-muted-foreground', cell: (t) => (t.permissions.includes('admin') ? 'Every type' : t.permissions.includes('content:create') ? 'Creates only' : describeTypes(t.types)) },
+    { id: 'role', header: 'Role', sortable: true, firstOrder: 'asc', cell: (t) => <div className="flex max-w-xs flex-wrap gap-1">{t.role ? <Badge variant={t.role === 'admin' || t.role === 'developer' ? 'outline' : 'secondary'} className={t.role === 'admin' || t.role === 'developer' ? 'border-amber-500/40 text-amber-700 dark:text-amber-400' : ''}>{TOKEN_ROLES.find((r) => r.role === t.role)?.title ?? t.role}</Badge> : null}{t.actsAsAgentId ? <Badge variant="outline" className="font-normal" title="It works as this custom agent: the agent's role, tools, approvals and switch apply (PATCH …/tokens/<id> { agentId })" data-testid="token-agent">acts as {agentNames.get(t.actsAsAgentId) ?? (agentNames.size ? 'a deleted agent' : 'an agent')}</Badge> : null}{t.permissions.includes('content:create') && t.types?.write?.length ? <Badge variant="outline" className="h-auto max-w-full rounded-md text-[11px] font-normal break-words whitespace-normal">Creates: {t.types.write.map(typeLabel).join(', ')}</Badge> : null}{!t.role && t.permissions.map((x) => <Badge key={x} variant={POWERFUL.has(x) ? 'outline' : 'secondary'} title={permissionDescription(x) ?? x} className={POWERFUL.has(x) ? 'border-amber-500/40 text-[11px] font-normal text-amber-700 dark:text-amber-400' : 'text-[11px] font-normal'}>{permissionLabel(x)}</Badge>)}</div> },
+    { id: 'types', header: 'Document types', showFrom: 'lg', className: 'max-w-56 text-xs text-muted-foreground', cell: (t) => (t.permissions.includes('admin') ? 'Every type' : t.permissions.includes('content:create') ? 'Creates only' : describeTypes(t.types, true, typeLabel)) },
     { id: 'datasets', header: 'Datasets', showFrom: 'md', cell: (t) => (t.datasets?.length ? t.datasets.join(', ') : <span className="text-muted-foreground">All</span>) },
     // TES-700: the client of the last use (the client details module), under the time.
     { id: 'lastUsed', header: 'Last used', sortable: true, showFrom: 'sm', className: 'text-muted-foreground', cell: (t) => <div className="min-w-0 space-y-0.5"><TimeAgo date={t.lastUsedAt} fallback="Never" />{t.lastUsedAt ? <ClientLine client={t.lastUsedClient} className="flex max-w-56" /> : null}</div> },

@@ -9,7 +9,7 @@ import { Building2, Loader2, MoreHorizontal, Pencil, Plus, ShieldPlus, Trash2 } 
 import { toast } from 'sonner'
 import { ApiError } from '@/lib/api'
 import { orgApi, orgKeys } from '@/lib/organizations'
-import { PERMISSION_INFO, type OrgRoleDef } from '@/lib/identity'
+import { permissionLabel, type OrgRoleDef } from '@/lib/identity'
 import { ANY_TYPE, type TypeScope } from '@/lib/types'
 import { TypeScopeFields, allTypes } from '@/components/access/TypeScopeEditor'
 import { RoleEditorDialog, roleTitle } from '@/components/identity/roles'
@@ -32,7 +32,6 @@ interface Draft { name: string; description: string; permissions: string[]; type
 const fromRole = (r?: OrgRoleDef): Draft => r
   ? { name: r.name, description: r.description, permissions: r.permissions, types: { read: r.types.read, write: r.types.write } }
   : { name: '', description: '', permissions: ['content:read', 'content:write'], types: allTypes(false) }
-const permLabel = (id: string) => PERMISSION_INFO.find((x) => x.id === id)?.label ?? id
 const used = (r: OrgRoleDef) => [r.members && `${r.members} member${r.members === 1 ? '' : 's'}`, r.projects && `${r.projects} project${r.projects === 1 ? '' : 's'}`, r.invitations && `${r.invitations} invitation${r.invitations === 1 ? '' : 's'}`].filter(Boolean).join(' · ') || 'Not assigned'
 
 export function OrgRoles() {
@@ -52,7 +51,7 @@ export function OrgRoles() {
       </div>
     ) },
     { id: 'permissions', header: 'Permissions', showFrom: '2xl', cell: (r) => (
-      <div className="flex max-w-xs flex-wrap gap-1">{r.permissions.map((x) => <Badge key={x} variant="secondary" className="h-5 px-1.5 text-[10px] font-normal">{permLabel(x)}</Badge>)}</div>
+      <div className="flex max-w-xs flex-wrap gap-1">{r.permissions.map((x) => <Badge key={x} variant="secondary" className="h-5 px-1.5 text-[10px] font-normal">{permissionLabel(x)}</Badge>)}</div>
     ) },
     { id: 'types', header: 'Document types', showFrom: 'lg', cell: (r) => (
       <div className="flex flex-col gap-0.5"><ScopeChips label="Reads" values={r.types.read} empty="All types" none="No types" /><ScopeChips label="Writes" values={r.types.write} empty="All types" none="No types" /></div>

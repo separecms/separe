@@ -249,6 +249,9 @@ test('lists: pinned first, filters (unread, mine, following, answered, unanswere
   // A reply from the viewer: no longer waiting; the contributor (author) now waits.
   assert.equal((await h.call('POST', `${D}/${d2}/replies`, { token: writeToken, body: { body: 'A token reply' } })).status, 201)
   assert.deepEqual(await ids(other, 'filter=waiting'), [d2], 'someone else wrote last in a discussion you started')
+  // TES-820: a reply from someone else takes a discussion out of Unanswered (announcements and ideas people answered).
+  const after = (await h.call('GET', D, as(viewer))).json
+  assert.deepEqual([await ids(viewer, 'filter=unanswered'), after.counts.unanswered], [[], 0])
 })
 
 test('notifications: mentions and followers in the bell; emails by kind and switches; read with the discussion', async () => {

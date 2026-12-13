@@ -95,7 +95,7 @@ test('editor header: plugin panels open from their button and the AI menu; one r
       await page.keyboard.press('Escape')
       await page.getByTestId('publish-menu').click()
       await page.getByTestId('menu-release').click()
-      await expect(page.getByRole('menuitemradio', { name: 'Draft' })).toBeVisible()
+      await expect(page.getByRole('menuitemradio', { name: 'Published' })).toBeVisible() // TES-820: a published document's main version
       await page.keyboard.press('Escape')
     }
     await bar.getByRole('button', { name: 'SEO insights', exact: true }).click()

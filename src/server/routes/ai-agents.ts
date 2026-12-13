@@ -40,7 +40,8 @@ import { revertRun } from '../../ai/runtime/revert.ts'
 import { runApprovals } from '../../ai/runtime/approvals.ts'
 import { proposalStore } from '../../ai/proposals.ts' // TES-771
 import { RUN_SORTS, RUN_STATUSES, RUN_TRIGGERS, type Run, type RunStep } from '../../ai/runtime/store.ts'
-import { agentActivity, reportLine, runReport } from '../../ai/runtime/report.ts' // TES-772
+import { agentActivity, reportLine, runReport, withTitles } from '../../ai/runtime/report.ts' // TES-772
+import { titleReader } from '../../agent/review.ts' // TES-772: the report names documents by their titles
 import { callsOfRun } from '../../ai/log.ts' // TES-772: the cost of each model call of a run
 import { redact } from '../../lib/redact.ts'
 import { callScope } from '../../activity/scope.ts' // an MCP tool call (start_ai_run): trigger mcp
@@ -323,7 +324,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     return c.json({
       run: runOut(r, names),
       steps: stepsOut(r, steps),
-      report: runReport(app.admin.db, runs(), r, steps), // TES-772
+      report: withTitles(runReport(app.admin.db, runs(), r, steps), titleReader(app, a)), // TES-772
       ...(r.background ? {
         approvals: runApprovals(app.admin.db).list(a.projectId, { runId: r.id }).map((x) => ({ ...x, args: redact(x.args), taskId: `aicall:${x.id}` })),
         writes: runs().writes(r.id).map(({ before: _b, ...w }) => ({ ...w, created: _b === null })),

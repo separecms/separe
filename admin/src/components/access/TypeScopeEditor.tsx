@@ -22,11 +22,11 @@ const holdsPrivate = (t: { visibility?: string; perDocumentVisibility?: boolean 
 export const allTypes = (credential: boolean): TypeScope => (credential ? { read: [ANY_TYPE], write: null } : { read: null, write: null })
 
 /** A short description of a scope for lists ("Every type", "Reads post, author; writes post"). */
-export function describeTypes(s: TypeScope | null | undefined, credential = true): string {
+export function describeTypes(s: TypeScope | null | undefined, credential = true, /** TES-820: a type's title (default its name). */ title: (type: string) => string = (t) => t): string {
   if (!s || (s.read === null && s.write === null)) return credential ? 'Every type, private content included' : 'Every type'
-  const named = (s.read ?? []).filter((t) => t !== ANY_TYPE)
+  const named = (s.read ?? []).filter((t) => t !== ANY_TYPE).map(title)
   const reads = s.read === null ? 'every type' : s.read.includes(ANY_TYPE) ? `every type${named.length ? ` + private ${named.join(', ')}` : ''}` : named.join(', ') || 'nothing'
-  const writes = s.write === null ? '' : `; writes ${s.write.join(', ') || 'nothing'}`
+  const writes = s.write === null ? '' : `; writes ${s.write.map(title).join(', ') || 'nothing'}`
   return `Reads ${reads}${writes}`
 }
 

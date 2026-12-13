@@ -9,7 +9,7 @@ import { ChevronRight, EyeOff, Globe, PenOff, Puzzle, Rows3, Sparkles, Split } f
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import { childNodes, describeField, humanize, fieldFlags, fieldLayout, fieldNode, pluginOf, typeTitle, type BuiltinSource, type FieldDef, type Fieldset, type FieldNode, type LayoutSection, type NamedField, type SchemaDef } from './model'
+import { childNodes, describeField, sentenceCase, fieldFlags, fieldLayout, fieldNode, pluginOf, typeTitle, type BuiltinSource, type FieldDef, type Fieldset, type FieldNode, type LayoutSection, type NamedField, type SchemaDef } from './model'
 import { fieldIcon } from './icons'
 
 interface TreeCtx { schema: SchemaDef; builtins: Map<string, BuiltinSource>; hrefOf: (type: string) => string; expand: 'auto' | 'all' | 'none' }
@@ -57,7 +57,7 @@ function TypeSummary({ field }: { field: FieldDef }) {
             </button>
           </PopoverTrigger>
           <PopoverContent className="w-64 p-3" align="start">
-            <p className="mb-2 text-xs font-medium text-muted-foreground">Options of {field.title || ('name' in field && field.name ? humanize(field.name) : 'this field')}</p>
+            <p className="mb-2 text-xs font-medium text-muted-foreground">Options of {field.title || ('name' in field && field.name ? sentenceCase(field.name) : 'this field')}</p>
             <ul className="flex flex-wrap gap-1">{d.options.map((o) => <li key={o} className="rounded-md border bg-muted/40 px-1.5 py-0.5 font-mono text-xs">{o}</li>)}</ul>
           </PopoverContent>
         </Popover>
@@ -97,7 +97,7 @@ function Row({ node, depth }: { node: FieldNode; depth: number }) {
   const d = describeField(field, schema)
   const Icon = fieldIcon(d.kind)
   const name = 'name' in field ? field.name : undefined
-  const title = field.title || (name ? humanize(name) : d.objectType ? typeTitle(schema.types.find((t) => t.name === d.objectType)) : d.label)
+  const title = field.title || (name ? sentenceCase(name) : d.objectType ? typeTitle(schema.types.find((t) => t.name === d.objectType)) : d.label)
   const builtin = depth === 0 && name ? builtins.get(name) : undefined
   const description = field.description?.replace(/\*\*?|`/g, '')
   return (
@@ -137,7 +137,7 @@ function Row({ node, depth }: { node: FieldNode; depth: number }) {
 function FieldsetRow({ fieldset, fields, depth }: { fieldset: Fieldset; fields: NamedField[]; depth: number }) {
   const { schema, expand } = useTree()
   const [open, setOpen] = useState(expand !== 'none')
-  const title = fieldset.title || humanize(fieldset.name)
+  const title = fieldset.title || sentenceCase(fieldset.name)
   return (
     <li className="min-w-0" data-fieldset={fieldset.name}>
       <div className="flex min-w-0 items-center gap-2 py-2 pr-3">

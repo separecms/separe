@@ -121,6 +121,27 @@ export function diffRefs(app: App, access: Access, dataset: string, values: unkn
   return out
 }
 
+/**
+ * TES-772: a document's title as the viewer sees it (a run report's Changed and Waits for you): the draft's title or the
+ * published one's, null when the document is gone or the viewer may not read it. One view per dataset, reused.
+ */
+export function titleReader(app: App, access: Access): (dataset: string, documentId: string) => string | null {
+  const project = app.project(access.projectId)
+  const schema = app.schemas.get(project.id)
+  const locale = project.settings.i18n.defaultLanguage
+  const views = new Map<string, ReturnType<App['content']['viewFor']> | null>()
+  return (dataset, documentId) => {
+    if (!views.has(dataset)) {
+      const ds = app.admin.dataset(project.id, dataset)
+      views.set(dataset, ds ? app.content.viewFor({ project, ds, access }, 'raw') : null)
+    }
+    const view = views.get(dataset)
+    const id = documentId.startsWith('drafts.') ? documentId.slice(7) : documentId
+    const doc = view ? (view.byId(`drafts.${id}`) ?? view.byId(id)) : null
+    return doc ? documentTitle(schema.get(String(doc._type)), doc, locale) || null : null
+  }
+}
+
 // ---------------------------------------------------------------- a rejection's reason as a proposed instruction
 
 /**

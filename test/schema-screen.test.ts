@@ -4,11 +4,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  builtinSources, childNodes, count, describeField, fieldFlags, fieldLayout, filterSections, groupsOf, humanize, orderedNames, schemaSections, typeTraits, usedBy,
+  builtinSources, childNodes, count, describeField, fieldFlags, fieldLayout, filterSections, groupsOf, sentenceCase, orderedNames, schemaSections, typeTraits, usedBy,
 } from '../admin/src/screens/schema/model.ts'
 import type { FieldDef, SchemaDef, TypeDef, TypeTreeNode } from '../admin/src/screens/schema/model.ts'
 
-const doc = (name: string, extra: Partial<TypeDef> = {}): TypeDef => ({ name, type: 'document', title: humanize(name), fields: [], ...extra })
+const doc = (name: string, extra: Partial<TypeDef> = {}): TypeDef => ({ name, type: 'document', title: sentenceCase(name), fields: [], ...extra })
 const TYPES: TypeDef[] = [
   doc('siteSettings', { singleton: 'perSite' }), doc('page', { tree: { maxDepth: 4 } }), doc('post'), doc('author'), doc('category'),
   doc('topic', { taxonomy: { hierarchical: true } }), doc('handbook', { visibility: 'private', editor: { mode: 'document' } }),
@@ -79,7 +79,7 @@ test('field types in words', () => {
   assert.deepEqual(d({ type: 'array', of: [{ type: 'hero' }, { type: 'cta', name: 'button', title: 'Button' }] }), { kind: 'array', label: 'List', members: ['Hero', 'Button'] })
   assert.deepEqual(d({ type: 'cta' }), { kind: 'object', label: 'Call to action', objectType: 'cta' })
   assert.deepEqual(d({ type: 'datetime' }), { kind: 'datetime', label: 'Date and time' })
-  assert.equal(humanize('publishedAt'), 'Published at')
+  assert.equal(sentenceCase('publishedAt'), 'Published at')
 })
 
 test('rules and flags, compact', () => {

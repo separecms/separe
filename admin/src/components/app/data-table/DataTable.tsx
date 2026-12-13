@@ -1,7 +1,7 @@
 // 0.32 (TES-362, TES-364): the Studio's paged table. API and usage: index.ts.
 import { Fragment, useEffect, useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { Link, useHref, useNavigate, type To } from 'react-router'
-import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ErrorState } from '@/components/app/common'
@@ -18,7 +18,9 @@ const SHOW: Record<ShowFrom, string> = {
   sm: 'hidden @sm:table-cell', md: 'hidden @md:table-cell', lg: 'hidden @lg:table-cell', xl: 'hidden @xl:table-cell',
   '2xl': 'hidden @2xl:table-cell', '3xl': 'hidden @3xl:table-cell', '4xl': 'hidden @4xl:table-cell', '5xl': 'hidden @5xl:table-cell',
 }
-const ALIGN = { left: 'text-left', right: 'text-right', center: 'text-center' } as const
+const ALIGN = { left: 'text-left', right: 'text-right whitespace-nowrap', center: 'text-center' } as const // TES-820: numbers do not wrap ("1.2 / ms")
+/** TES-820: a header keeps the header's type whatever a column's cell classes say (`text-sm`, a colour, `font-mono`). */
+const HEAD_TEXT = 'text-xs font-medium font-sans tracking-normal text-muted-foreground'
 
 export interface Column<T> {
   /** Stable id; also the sort key sent to the server unless `sortKey` is set. */
@@ -39,7 +41,7 @@ export interface Column<T> {
   title?: string
   /** The cell that holds the row's link (rowHref); default the first column. */
   primary?: boolean
-  /** Classes for the cells (td) and the header (th). */
+  /** Classes for the cells (td) and the header (th); the header keeps its own size, weight and colour. */
   className?: string
   headerClassName?: string
 }
@@ -145,7 +147,10 @@ export function DataTable<T>(input: DataTableProps<T>) {
   const cardAt = cards ? CARD_AT[cards.below ?? 'md'] : null
   const box = useRef<HTMLDivElement>(null)
   const cardsBox = useRef<HTMLUListElement>(null)
-  const fade = useScrollFade<HTMLDivElement>() // TES-468: a table wider than its box fades at the edge with more columns
+  // TES-468: a table wider than its box fades at the edge with more columns; TES-820: and a button there scrolls to them.
+  const [edges, setEdges] = useState({ start: false, end: false })
+  const fade = useScrollFade<HTMLDivElement>(true, (start, end) => setEdges((e) => (e.start === start && e.end === end ? e : { start, end })))
+  const scrollCols = (dir: 1 | -1) => box.current?.scrollBy({ left: dir * Math.max(160, box.current.clientWidth * 0.6), behavior: 'smooth' })
   const anchor = useRef<number | null>(null)
   const columns = selection ? [selectColumn(props, anchor), ...props.columns] : props.columns
   const [active, setActive] = useState(0)
@@ -227,6 +232,8 @@ export function DataTable<T>(input: DataTableProps<T>) {
       )}
       <div className={cn('relative overflow-hidden bg-card', !flush && 'rounded-xl border', cardAt?.[0])}>
         {fetching && rows && <div className="absolute inset-x-0 top-0 z-20 h-0.5 overflow-hidden" aria-hidden><div className="h-full w-full animate-pulse bg-primary/50 motion-reduce:animate-none" /></div>}
+        {edges.start && <ScrollColumns dir={-1} onClick={() => scrollCols(-1)} />}
+        {edges.end && <ScrollColumns dir={1} onClick={() => scrollCols(1)} />}
         <div ref={mergeRefs(box, fade)} data-slot="table-container" onKeyDown={onKeyDown} className={cn('relative w-full overflow-auto', maxHeight && 'sm:max-h-(--dt-max-h)')} style={maxHeight ? ({ '--dt-max-h': maxHeight } as React.CSSProperties) : undefined}>
           <table className="w-full border-separate border-spacing-0 text-sm" aria-label={label} aria-busy={showSkeleton || fetching || undefined} aria-rowcount={total !== undefined ? total + 1 : undefined}>
             <thead className="text-xs text-muted-foreground">
@@ -238,7 +245,7 @@ export function DataTable<T>(input: DataTableProps<T>) {
                   return (
                     <th key={c.id} scope="col" title={c.sortable ? undefined : c.title} style={c.width ? { width: c.width } : undefined}
                       aria-sort={sorted ? (state!.order === 'asc' ? 'ascending' : 'descending') : undefined}
-                      className={cn('sticky top-0 z-10 h-9 border-b bg-muted/60 px-3 font-medium whitespace-nowrap backdrop-blur supports-[backdrop-filter]:bg-muted/50', colCls(c), c.headerClassName)}>
+                      className={cn('sticky top-0 z-10 h-9 border-b bg-muted/60 px-3 font-medium whitespace-nowrap backdrop-blur supports-[backdrop-filter]:bg-muted/50', colCls(c), HEAD_TEXT, c.headerClassName)}>
                       {c.sortable && state ? (
                         <button type="button" title={c.title} onClick={() => state.toggleSort(key, c.firstOrder)}
                           className={cn('-mx-1.5 inline-flex h-7 items-center gap-1 rounded-md px-1.5 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', sorted && 'text-foreground', c.align === 'right' && 'flex-row-reverse')}>
@@ -391,5 +398,17 @@ function Row<T>({ row, index, props, columns, colCls, padY, primaryIdx, tabStop,
         </td>
       ))}
     </tr>
+  )
+}
+
+/** TES-820: the hint that a table has more columns past an edge, in the header row; a click scrolls to them. */
+function ScrollColumns({ dir, onClick }: { dir: 1 | -1; onClick: () => void }) {
+  const Icon = dir > 0 ? ChevronRight : ChevronLeft
+  return (
+    <button type="button" onClick={onClick} aria-label={dir > 0 ? 'Scroll to the next columns' : 'Scroll to the previous columns'} title={dir > 0 ? 'More columns' : 'Previous columns'}
+      data-testid={dir > 0 ? 'table-scroll-end' : 'table-scroll-start'}
+      className={cn('absolute top-1.5 z-30 flex size-6 items-center justify-center rounded-full border bg-background text-muted-foreground shadow-sm hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', dir > 0 ? 'right-1.5' : 'left-1.5')}>
+      <Icon className="size-3.5" aria-hidden />
+    </button>
   )
 }

@@ -249,7 +249,8 @@ export function vacuumNeeds(f: TargetFacts): { onDisk: number; onTemp: number } 
 const pausesWrites = (def: ActionDef) => def.engine === 'sqlite' && def.heavy
 
 export function seconds(s: number): string {
-  if (s < 90) return `about ${Math.max(1, Math.round(s))} seconds`
+  if (s < 1.5) return 'about a second' // TES-820: never "about 1 seconds"
+  if (s < 90) return `about ${Math.round(s)} seconds`
   if (s < 5400) return `about ${Math.round(s / 60)} minutes`
   return `about ${(s / 3600).toFixed(1)} hours`
 }

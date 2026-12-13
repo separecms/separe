@@ -1,7 +1,7 @@
 // WS-G page builder: pure helpers shared by the section picker and the item cards.
 // Mirrors src/schema/pagebuilder.ts on the server (keep the rules in sync).
 import type { FieldDef, MemberDef, MemberPreset, MemberVariant, SchemaDef } from '@/lib/types'
-import { assetUrl, clone, humanize, isObj, kindOf, memberTitle, memberTypeName, newMemberValue, resolveFields, studioAssetUrl, withQuery } from '@/lib/schema'
+import { assetUrl, clone, sentenceCase, isObj, kindOf, memberTitle, memberTypeName, newMemberValue, resolveFields, studioAssetUrl, withQuery } from '@/lib/schema'
 import { newKey } from '@/lib/pt'
 import { VARIANT_FIELD, currentVariant as variantOf, effectiveMember, memberVariants as variantsOf, usesPresentation } from './inherit'
 
@@ -11,7 +11,7 @@ export { VARIANT_FIELD, effectiveMember }
 
 export const memberVariants = (m?: MemberDef, schema?: SchemaDef): MemberVariant[] => variantsOf(m, schema)
 export const hasVariants = (m?: MemberDef, schema?: SchemaDef) => memberVariants(m, schema).length > 0
-export const variantTitle = (v: MemberVariant) => v.title || humanize(v.value)
+export const variantTitle = (v: MemberVariant) => v.title || sentenceCase(v.value)
 /** The item's variant: its own value, else the field's initial value, else the first one. */
 export const currentVariant = (m: MemberDef | undefined, item: any, schema?: SchemaDef) => variantOf(m, item, schema)
 
@@ -128,7 +128,7 @@ function autoDescription(m: MemberDef, schema: SchemaDef | undefined) {
   if (k === 'reference') return `Link to ${(m.to ?? []).map((t) => t.type).join(', ')}`
   if (k === 'image') return 'An image'
   const fields = resolveFields(m, schema)
-  return fields.length ? fields.slice(0, 4).map((f) => f.title ?? humanize(f.name)).join(', ') : ''
+  return fields.length ? fields.slice(0, 4).map((f) => f.title ?? sentenceCase(f.name)).join(', ') : ''
 }
 
 /** Categories in first-seen order; "Other" last. */
