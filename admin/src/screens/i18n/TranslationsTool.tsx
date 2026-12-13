@@ -1,23 +1,24 @@
 // 0.17: one Translations tool (it was three sidebar entries and a hidden page). TES-641: one row of tabs: Status (the
 // per-type matrix), Jobs, Review and Glossary (the translation workflow, shown while the translation module is on) and
-// Dictionary (the website's UI strings). The sidebar shows the tool when the project has more than one language.
+// Dictionary (the website's UI strings), then Settings for admins (TES-824). The sidebar shows the tool when the project has more than one language.
 // Paths: translations/status/<type>, translations/jobs[/<id>], translations/review, translations/glossary,
 // translations/dictionary[/<key>].
 import { Navigate, useNavigate, useParams } from 'react-router'
-import { BookA, BookOpenCheck, BookType, Grid3x3, ListChecks, type LucideIcon } from 'lucide-react'
+import { BookA, BookOpenCheck, BookType, Grid3x3, ListChecks } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { documentTypes } from '@/lib/schema'
 import { isDocI18n } from '@/lib/sites'
-import { Badge } from '@/components/ui/badge'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { PageTabs, SETTINGS_TAB, type PageTab } from '@/components/app/PageTabs' // TES-824
+import { HeadingLevel, PageHeader } from '@/components/app/layout'
+import { TranslationSettings } from '@/screens/translation/dialogs'
 import { TranslationsPage } from './TranslationsPage'
 import { DictionaryKeyPage, DictionaryPage } from './DictionaryPage'
 import { TranslationHub, useTranslationOverview, type WorkflowTab } from '@/screens/translation/TranslationHub'
 import { JobPage } from '@/screens/translation/JobPage'
 import { ModuleOff } from '@/components/app/ModuleOff'
 
-type Tab = 'status' | WorkflowTab | 'dictionary'
-const WORKFLOW = new Set<string>(['jobs', 'review', 'glossary'])
+type Tab = 'status' | WorkflowTab | 'dictionary' | 'settings'
+const WORKFLOW = new Set<string>(['jobs', 'review', 'glossary', 'settings'])
 
 export function TranslationsTool() {
   const p = useProject()
@@ -26,7 +27,7 @@ export function TranslationsTool() {
   const workflow = p.moduleOn('translation')
   const overview = useTranslationOverview(workflow)
   const review = overview.data?.review ?? 0
-  const tabs: { id: Tab; label: string; icon: LucideIcon; count?: number }[] = [
+  const tabs: PageTab<Tab>[] = [
     { id: 'status', label: 'Status', icon: Grid3x3 },
     ...(workflow ? [
       { id: 'jobs' as const, label: 'Jobs', icon: ListChecks },
@@ -34,6 +35,7 @@ export function TranslationsTool() {
       { id: 'glossary' as const, label: 'Glossary', icon: BookType },
     ] : []),
     { id: 'dictionary', label: 'Dictionary', icon: BookA },
+    ...(workflow && p.can('admin') ? [SETTINGS_TAB] : []), // TES-824: Settings is the last tab of a module page
   ]
   const docI18n = documentTypes(p.schema).some((t) => isDocI18n(t))
   const fallback: Tab = docI18n ? 'status' : workflow ? 'jobs' : 'dictionary'
@@ -44,20 +46,15 @@ export function TranslationsTool() {
   if (!current) return <Navigate to={p.to('translations', fallback)} replace />
   return (
     <div className="flex h-full flex-col" data-testid="translations-tool">
-      <div className="shrink-0 overflow-x-auto overflow-y-hidden px-4 pt-2 [scrollbar-width:none] sm:px-6">
-        <Tabs value={current.id} onValueChange={(v) => navigate(p.to('translations', v))}>
-          <TabsList aria-label="Translations">
-            {tabs.map((t) => (
-              <TabsTrigger key={t.id} value={t.id} className="gap-1.5" data-testid={`translations-tab-${t.id}`}>
-                <t.icon className="size-4" />{t.label}
-                {!!t.count && <Badge variant="secondary" className="h-4 min-w-4 px-1 text-[10px] tabular-nums" aria-label={`${t.count} waiting`}>{t.count}</Badge>}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+      {/* TES-824: the module page pattern: the title above the tabs; each tab's own header is a second-level heading. */}
+      <div className="shrink-0 space-y-4 px-4 pt-5 sm:px-6">
+        <PageHeader title="Translations" description="Which documents exist in each language, translation jobs and their review, the glossary, and the website's UI strings." />
+        <PageTabs label="Translations" testIdPrefix="translations-tab-" tabs={tabs} value={current.id} onChange={(v) => navigate(p.to('translations', v))} />
       </div>
       <div className="min-h-0 flex-1">
-        {current.id === 'status' ? <TranslationsPage /> : current.id === 'dictionary' ? <DictionaryPage /> : <TranslationHub key={current.id} tab={current.id} />}
+        <HeadingLevel.Provider value={2}>
+          {current.id === 'status' ? <TranslationsPage /> : current.id === 'dictionary' ? <DictionaryPage /> : current.id === 'settings' ? <TranslationSettings /> : <TranslationHub key={current.id} tab={current.id} />}
+        </HeadingLevel.Provider>
       </div>
     </div>
   )

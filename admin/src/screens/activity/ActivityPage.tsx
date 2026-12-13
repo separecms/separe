@@ -6,14 +6,14 @@
 import { useMemo, type ReactNode } from 'react'
 import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Archive, Gauge, History, Lock, SlidersHorizontal } from 'lucide-react'
+import { Archive, Gauge, History, Lock } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { useProject } from '@/lib/project'
 import { activityApi } from '@/lib/activity'
 import { setDisplayTz } from '@/lib/analytics-filters'
 import { orgApi, orgKeys } from '@/lib/organizations'
 import { isActivityTab } from '@/lib/detail-pages'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { PageTabs, SETTINGS_TAB, type PageTab } from '@/components/app/PageTabs' // TES-824
 import { EmptyState, Page, PageHeader } from '@/components/app/common'
 import { useOrg } from '@/screens/organizations/context'
 import { ArchivePanel } from './ArchivePanel'
@@ -33,12 +33,12 @@ function ActivityView({ tab: tabParam, description, headerless }: { tab?: string
   const navigate = useNavigate()
   const { f } = useActivityFilters()
   setDisplayTz(f.tz) // before the views render: every time below is in the chosen zone
-  const tabs: { id: Tab; label: string; icon: typeof History }[] = [
+  const tabs: PageTab<Tab>[] = [
     { id: 'events', label: 'Events', icon: History },
     { id: 'archive', label: 'Archive', icon: Archive },
-    ...(src.settingsTab ? [{ id: 'settings' as const, label: 'Settings', icon: SlidersHorizontal }] : []),
     // TES-485: what projects and organizations may log at most (instance admins).
     ...(src.scope === 'instance' ? [{ id: 'limits' as const, label: 'Limits', icon: Gauge }] : []),
+    ...(src.settingsTab ? [SETTINGS_TAB] : []), // TES-824: Settings is the last tab of a module page
   ]
   const tab: Tab = tabs.some((t) => t.id === tabParam) ? (tabParam as Tab) : 'events'
   if (tabParam && tabParam !== tab) return <Navigate replace to={{ pathname: src.path(), search: loc.search }} />
@@ -53,13 +53,7 @@ function ActivityView({ tab: tabParam, description, headerless }: { tab?: string
       {!headerless && (
         <PageHeader title="Activity" description={description} />
       )}
-      <div className="-mx-4 min-w-0 overflow-x-auto overflow-y-hidden px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
-        <Tabs value={tab} onValueChange={(v) => go(v as Tab)}>
-          <TabsList aria-label="Activity views">
-            {tabs.map((t) => <TabsTrigger key={t.id} value={t.id} className="gap-1.5" data-testid={`activity-tab-${t.id}`}><t.icon className="size-4" />{t.label}</TabsTrigger>)}
-          </TabsList>
-        </Tabs>
-      </div>
+      <PageTabs label="Activity views" testIdPrefix="activity-tab-" tabs={tabs} value={tab} onChange={go} />
       <div key={tab}>
         {tab === 'events' ? <EventsView />
           : tab === 'archive' ? <ArchivePanel />

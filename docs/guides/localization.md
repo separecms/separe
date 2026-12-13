@@ -749,7 +749,7 @@ A job has one of two providers:
 - AI, when the project can use it: the server has an LLM, the AI module is on, and AI is on for the project.
 - Otherwise the agent. A caller that may not use the project's AI (a token without `ai:use`) also gets the agent.
 
-A project admin can fix the default in the translation settings (the gear on **Translations › Jobs**), or over the API:
+A project admin can fix the default on the **Settings** tab of **Translations** (the last tab), or over the API:
 
 ```bash
 curl -X PATCH "$SEPARE/v1/projects/$PROJECT/translation/settings" \

@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Settings2, Sparkles } from 'lucide-react'
+import { Plus, Sparkles } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { trKeys, translationApi } from '@/lib/translation'
 import { Button } from '@/components/ui/button'
@@ -12,7 +12,7 @@ import { Page, PageHeader } from '@/components/app/common'
 import { JobsTab } from './JobsTab'
 import { ReviewTab } from './ReviewTab'
 import { GlossaryTab } from './GlossaryTab'
-import { NewJobDialog, SettingsDialog } from './dialogs'
+import { NewJobDialog } from './dialogs'
 
 export type WorkflowTab = 'jobs' | 'review' | 'glossary'
 
@@ -34,13 +34,12 @@ export function TranslationHub({ tab }: { tab: WorkflowTab }) {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const overview = useTranslationOverview()
-  const [dialog, setDialog] = useState<'job' | 'settings' | 'term' | null>(null)
+  const [dialog, setDialog] = useState<'job' | 'term' | null>(null)
   const canWrite = p.can('content:write')
   const refresh = () => qc.invalidateQueries({ queryKey: trKeys.all(p.pid) })
 
   const actions = (
     <>
-      {p.can('admin') && <Button variant="ghost" size="icon-sm" onClick={() => setDialog('settings')} aria-label="Translation settings" title="Translation settings" data-testid="translation-settings"><Settings2 /></Button>}
       {canWrite && tab !== 'glossary' && <Button size="sm" onClick={() => setDialog('job')} disabled={!overview.data?.types.length} data-testid="new-job"><Sparkles />Translate</Button>}
       {canWrite && tab === 'glossary' && <Button size="sm" onClick={() => setDialog('term')}><Plus />Add term</Button>}{/* the page's primary action in the header, as on the other tabs */}
     </>
@@ -53,7 +52,6 @@ export function TranslationHub({ tab }: { tab: WorkflowTab }) {
         : tab === 'review' ? <ReviewTab onChange={refresh} />
         : <GlossaryTab adding={dialog === 'term'} onAddingChange={(o) => setDialog(o ? 'term' : null)} />}
       <NewJobDialog open={dialog === 'job'} onOpenChange={(o) => setDialog(o ? 'job' : null)} overview={overview.data} onStarted={(id) => { refresh(); navigate(p.to('translations', 'jobs', id)) }} />
-      <SettingsDialog open={dialog === 'settings'} onOpenChange={(o) => setDialog(o ? 'settings' : null)} />
     </Page>
   )
 }

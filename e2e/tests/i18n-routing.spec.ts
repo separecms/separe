@@ -10,7 +10,7 @@ async function noHorizontalScroll(page: Page) {
 test('Dictionary: add a key with a text per language; the delivery API serves it', async ({ page, api }) => {
   const key = `e2e.${uid('k')}`
   await page.goto(studio('/translations/dictionary'))
-  await expect(page.getByRole('heading', { name: 'Dictionary', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Dictionary', level: 2 })).toBeVisible()
   await expect(page.getByText('nav.contact').filter({ visible: true }).first()).toBeVisible()
   await noHorizontalScroll(page)
 

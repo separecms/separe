@@ -173,7 +173,7 @@ There are four tabs: **Overview**, **Requests**, **Queries** and **Usage**.
   - → shows the formatted query in place. Enter opens the [query's page](#the-query-detail-page).
 - **Usage:** like Sanity's project usage page. Requests per calendar month (in your time zone) by source, month over month, the cached share, data sent and MCP calls, and the documents, assets and asset storage per dataset.
 
-**Settings** (the button next to the title, `…/analytics/settings`) has two sections:
+**Settings** (the last tab, `…/analytics/settings`) has two sections:
 
 - **Recording:** the [recording and privacy settings](#settings), the storage, and [erasing analytics data](#erasing-analytics-data).
 - **Alerts** (`…/analytics/settings/alerts`): what is firing, the [alert rules](#alerts) and their channels, a test alert, and the history of fired and resolved alerts.

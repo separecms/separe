@@ -16,7 +16,7 @@ test('Dictionary: auto-registered strings show under “New” and leave it once
   expect((await r.json()).created).toEqual([title, cta])
 
   await page.goto(studio('/translations/dictionary'))
-  await expect(page.getByRole('heading', { name: 'Dictionary', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Dictionary', level: 2 })).toBeVisible()
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
   const newTab = page.getByTestId('dictionary-filter-new')
   await expect(newTab.getByLabel(/\d+ new/)).toBeVisible() // the count

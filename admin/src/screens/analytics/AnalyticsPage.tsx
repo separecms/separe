@@ -6,12 +6,11 @@
 // TES-517 (0.70): four tabs. Overview, Requests (the log, grouped by a dimension, or live), Queries and Usage; the
 // alert rules and their history are a section of the project's analytics settings (…/analytics/settings/alerts).
 import { useState, type ReactNode } from 'react'
-import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
-import { BarChart3, CalendarRange, Lock, ScrollText, Settings2, Sparkles, type LucideIcon } from 'lucide-react'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
+import { BarChart3, CalendarRange, Lock, ScrollText, Sparkles, type LucideIcon } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { REQUEST_DIM_KEYS, setDisplayTz, VIEW_PARAMS } from '@/lib/analytics'
-import { Button } from '@/components/ui/button'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { PageTabs, SETTINGS_TAB } from '@/components/app/PageTabs' // TES-824
 import { EmptyState, Page, PageHeader } from '@/components/app/common'
 import { ExportProvider, useFilters, type ExportSpec } from './shared'
 import { AnalyticsSourceProvider, useAnalyticsSource, useProjectSource } from './source'
@@ -60,7 +59,7 @@ export function AnalyticsView({ tabs, tab: tabParam, item, title, description, s
   /** TES-357/358: the URL's item (a request id under requests, a query fingerprint under queries, a section under settings). */
   item?: string
   title: string; description: ReactNode
-  /** Project pages: the analytics settings page (…/analytics/settings, …/analytics/settings/alerts) and its header button. */
+  /** Project pages: the Settings tab (…/analytics/settings, …/analytics/settings/alerts), the last one. */
   settings?: boolean
   /** Controls placed before the filter bar (the instance page's project picker). */
   extraFilters?: ReactNode
@@ -98,19 +97,10 @@ export function AnalyticsView({ tabs, tab: tabParam, item, title, description, s
     : <UsageTab />
   return (
     <ExportProvider value={setExportSpec}>
-      {onSettings
-        ? <PageHeader title="Analytics settings" back={{ to: src.path('overview'), label: 'Back to analytics' }} description="What this project records, for how long, what it keeps private, and when it alerts you." />
-        : <PageHeader title={title} description={description}
-            actions={settings ? <Button variant="outline" size="sm" asChild><Link to={src.path('settings')}><Settings2 />Settings</Link></Button> : undefined} />}
-      {!onSettings && (
-        <div className="-mx-4 min-w-0 overflow-x-auto overflow-y-hidden px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
-          <Tabs value={tab} onValueChange={(v) => go(v)}>
-            <TabsList aria-label="Analytics views">
-              {visible.map((t) => <TabsTrigger key={t.id} value={t.id} className="gap-1.5" title={t.hint}><t.icon className="size-4" />{t.label}</TabsTrigger>)}
-            </TabsList>
-          </Tabs>
-        </div>
-      )}
+      {/* TES-824: the module page pattern: the title above the tabs, Settings the last tab. */}
+      <PageHeader title={title} description={description} />
+      <PageTabs label="Analytics views" value={onSettings ? 'settings' : tab} onChange={(v) => go(v)}
+        tabs={[...visible, ...(settings ? [SETTINGS_TAB] : [])]} testIdPrefix="analytics-tab-" />
       {showBar && (
         <div className="flex flex-col gap-2 lg:flex-row lg:items-start">
           {extraFilters}

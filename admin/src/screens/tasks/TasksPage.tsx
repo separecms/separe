@@ -12,7 +12,7 @@ import { docSlug } from '@/lib/docs'
 import { agentApi, agentKeys } from '@/lib/agent'
 import { tasksApi, taskKeys } from '@/lib/tasks'
 import { Button } from '@/components/ui/button'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { PageTabs } from '@/components/app/PageTabs' // TES-824
 import { Page, PageHeader } from '@/components/app/common'
 import { ReviewQueue } from '@/components/agent/ReviewQueue'
 import { ApprovalRequests } from '@/components/agent/ApprovalRequests'
@@ -43,25 +43,21 @@ export function TasksPage() {
   const fallback: Tab = taskId || params.get('view') ? 'automations' : 'all'
   const tab: Tab = (requested === 'automations' && !automationsOn) ? 'all' : requested ?? (fallback === 'automations' && !automationsOn ? 'all' : fallback)
   const kinds: TaskKind[] = ['draft_review', 'tool_call', ...(agentsOn ? ['ai_call', 'ai_proposal'] as const : []), ...(aiOn || count('ai_instruction') > 0 ? ['ai_instruction'] as const : []), ...(automationsOn ? ['automation_step'] as const : []), 'schedule_failed']
-  const n = (k: number) => <span className="ml-1 font-normal text-muted-foreground tabular-nums">{k}</span>
   return (
     <Page data-testid="tasks-page">
       <PageHeader title="Tasks"
         description="Everything that waits for a person: what AI agents propose and ask for (Needs you), drafts written by AI agents, agent tool calls that need approval, approval steps of automations, and schedules that failed."
         actions={<Button variant="ghost" size="sm" asChild><Link to={`${p.to('help')}/${docSlug('guides/ai-agents.md')}#tasks`}><BookOpen />Guide</Link></Button>} />
       {/* A view swap starts from a clean URL: the filters of All are its own. */}
-      <Tabs value={tab} onValueChange={(v) => setParams(v === 'all' ? {} : { tab: v }, { replace: true })}>
-        <div className="overflow-x-auto">
-          <TabsList variant="line" className="h-8 max-w-none" aria-label="Views" data-testid="tasks-views">
-            <TabsTrigger value="all" className="text-xs" data-testid="tasks-tab-all">All{n(counts.data?.tasks.length ?? 0)}</TabsTrigger>
-            <TabsTrigger value="review" className="text-xs" data-testid="tasks-tab-review">Needs you{n(reviewCount)}</TabsTrigger>
-            <TabsTrigger value="drafts" className="text-xs">Agent drafts{n(count('draft_review'))}</TabsTrigger>
-            <TabsTrigger value="requests" className="text-xs">Requests{n(count('tool_call'))}</TabsTrigger>
-            {automationsOn && <TabsTrigger value="automations" className="text-xs">Automations{n(count('automation_step'))}</TabsTrigger>}
-            <TabsTrigger value="schedules" className="text-xs" data-testid="tasks-tab-schedules">Failed schedules{n(count('schedule_failed'))}</TabsTrigger>
-          </TabsList>
-        </div>
-      </Tabs>
+      <PageTabs label="Views" testId="tasks-views" testIdPrefix="tasks-tab-" value={tab} onChange={(v) => setParams(v === 'all' ? {} : { tab: v }, { replace: true })}
+        tabs={[
+          { id: 'all', label: 'All', count: counts.data?.tasks.length },
+          { id: 'review', label: 'Needs you', count: reviewCount },
+          { id: 'drafts', label: 'Agent drafts', count: count('draft_review') },
+          { id: 'requests', label: 'Requests', count: count('tool_call') },
+          ...(automationsOn ? [{ id: 'automations' as const, label: 'Automations', count: count('automation_step') }] : []),
+          { id: 'schedules', label: 'Failed schedules', count: count('schedule_failed') },
+        ]} />
       {tab === 'all' ? <AllTasks kinds={kinds} open={counts.data?.tasks} /> : tab === 'drafts' ? <ReviewQueue q={reviews} /> : tab === 'requests' ? <ApprovalRequests /> : tab === 'schedules' ? <FailedSchedules /> : tab === 'review' ? <ReviewInbox /> : <AutomationTasks />}
       {!automationsOn && tab === 'automations' && <p className="flex items-center gap-2 text-sm text-muted-foreground"><ListChecks className="size-4" />Automation approvals appear here when the automations module is on.</p>}
     </Page>

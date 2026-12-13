@@ -272,9 +272,9 @@ test('TES-764: scanners are hidden with the Studio, out of Errors, and the menu 
 
 test('analytics: settings page and the dashboard card', async ({ page }) => {
   await page.goto(studio('/analytics'))
-  await page.getByTestId('analytics-page').getByRole('link', { name: 'Settings', exact: true }).click()
+  await page.getByTestId('analytics-page').getByRole('tab', { name: 'Settings', exact: true }).click() // TES-824: the last tab
   await expect(page).toHaveURL(/\/analytics\/settings$/)
-  await expect(page.getByRole('heading', { name: 'Analytics settings', level: 1 })).toBeVisible()
+  await expect(page.getByTestId('analytics-settings')).toBeVisible()
   await page.getByLabel('Request log sampling').click()
   await page.getByRole('option', { name: 'Half (50%)' }).click()
   await page.getByRole('button', { name: 'Save settings' }).click()

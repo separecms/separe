@@ -66,7 +66,7 @@ test('project analytics settings: alert rules, test alert and erase with typed c
   const created = await (await api.post('/v1/projects', { data: { name: uid('Alerts ') } })).json()
   const pid = created.project.id
   await page.goto(`/admin/p/${pid}/production/analytics/settings/alerts`)
-  await expect(page.getByRole('heading', { name: 'Analytics settings', level: 1 })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Settings', exact: true })).toHaveAttribute('aria-selected', 'true') // TES-824
   await expect(page.getByRole('heading', { name: 'Alerts', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Add rule' }).click()
   const dialog = page.getByRole('dialog')

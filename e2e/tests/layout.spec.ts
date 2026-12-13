@@ -116,7 +116,7 @@ test('submissions: one page heading with the forms, a form and a submission open
 
 test('dictionary: the list scrolls to its last key', async ({ page }) => {
   await page.goto(studio('/translations/dictionary'))
-  await expect(page.getByRole('heading', { name: 'Dictionary', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Dictionary', level: 2 })).toBeVisible()
   const scroller = page.getByTestId('dictionary-page')
   await expect(scroller).toHaveCSS('overflow-y', 'auto')
   await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight })

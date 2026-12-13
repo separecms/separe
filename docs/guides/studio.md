@@ -641,17 +641,18 @@ References to a taxonomy use a searchable tree picker.
 
 ## Translations
 
-**Translations** is in the sidebar when the project has more than one language. It has one row of tabs:
+**Translations** is in the sidebar when the project has more than one language. Its title is above one row of tabs:
 
 - **Status** (`translations/status`): for types with document-level translations, a matrix of source documents × languages. Each cell is *up to date*, *outdated* (the source changed after the translation) or *missing*. Links open or create each translation. See [Localization](localization.md#translation-status).
-- **Jobs** (`translations/jobs`): bulk translation jobs. **Translate** starts one, and the gear holds the translation settings. See [Localization](localization.md#jobs).
+- **Jobs** (`translations/jobs`): bulk translation jobs. **Translate** starts one. See [Localization](localization.md#jobs).
   - A job opens on a page of its own, `translations/jobs/<id>`: its progress, languages and provider, and every document with its status, segments, memory hits and glossary issues.
   - **Accept** and **Reject** decide a translation in review right there, like the **Review** tab. **Cancel job**, **Resume** and **Review all** are in the header.
 - **Review** (`translations/review`): translations waiting for a person. The tab shows how many wait.
 - **Glossary** (`translations/glossary`): terms every translation keeps the same, or never translates.
 - **Dictionary** (`translations/dictionary`): the website's UI strings per language. Click a key to open its page and edit its text in every language. See [Localization](localization.md#ui-dictionary).
+- **Settings** (`translations/settings`, admins): the default provider of a job, and whether each provider is ready.
 
-Jobs, Review and Glossary are the translation module. They show only while it is on.
+Jobs, Review, Glossary and Settings are the translation module. They show only while it is on.
 
 ## Activity
 

@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
-import { ErrorState } from '@/components/app/common'
+import { ErrorState, SectionCard } from '@/components/app/common'
 
 
 function useTrApi() {
@@ -149,14 +149,15 @@ export function NewJobDialog({ open, onOpenChange, overview, onStarted }: { open
 
 // ------------------------------------------------------------------------------------------------ settings
 
-export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+/** TES-824: the Settings tab of Translations (the last tab, for admins): the default provider and each provider's state. */
+export function TranslationSettings() {
   const p = useProject()
   const tr = useTrApi()
   const qc = useQueryClient()
-  const q = useQuery({ queryKey: [...trKeys.all(p.pid), 'settings'], queryFn: () => tr.settings(), enabled: open })
+  const q = useQuery({ queryKey: [...trKeys.all(p.pid), 'settings'], queryFn: () => tr.settings() })
   const [provider, setProvider] = useState('')
   const [busy, setBusy] = useState(false)
-  useEffect(() => { if (open && q.data) setProvider(q.data.defaultProvider) }, [open, q.data])
+  useEffect(() => { if (q.data) setProvider(q.data.defaultProvider) }, [q.data])
   const save = async () => {
     setBusy(true)
     try {
@@ -167,41 +168,34 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   }
   const s = q.data
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md" data-testid="translation-settings">
-        <DialogHeader>
-          <DialogTitle>Translation settings</DialogTitle>
-          <DialogDescription>Who translates a job when you do not choose: the server's AI or an agent connected over MCP.</DialogDescription>
-        </DialogHeader>
-        {q.isLoading ? <div className="flex justify-center p-6"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
-          : q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
-          : s && (
-          <div className="grid gap-5">
-            <div className="grid gap-1.5">
-              <Label>Default provider</Label>
-              <div className="flex gap-2">
-                <Select value={provider} onValueChange={setProvider}>
-                  <SelectTrigger className="min-w-0 flex-1" aria-label="Default provider"><SelectValue /></SelectTrigger>
-                  <SelectContent>{s.providers.map((x) => <SelectItem key={x.name} value={x.name}>{x.title}</SelectItem>)}</SelectContent>
-                </Select>
-                <Button variant="outline" disabled={busy || provider === s.defaultProvider} onClick={save}>{busy && <Loader2 className="animate-spin" />}Save</Button>
-              </div>
-            </div>
-            <ul className="grid gap-2" aria-label="Providers">
-              {s.providers.map((x) => (
-                <li key={x.name} className="rounded-md border px-3 py-2 text-sm" data-testid={`translation-provider-${x.name}`}>
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{x.title}</span>
-                    <Badge variant={x.ready ? 'secondary' : 'outline'}>{x.ready ? 'Ready' : 'Not ready'}</Badge>
-                  </span>
-                  <span className="mt-0.5 block text-xs text-muted-foreground">{x.ready ? x.description : x.reason}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="text-xs text-muted-foreground">An instance admin chooses the model the AI provider uses in Server admin › AI › Use for.</p>
+    <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6" data-testid="translation-settings">
+    <SectionCard title="Default provider" description="Who translates a job when you do not choose: the server's AI or an agent connected over MCP." className="max-w-2xl">
+      {q.isLoading ? <div className="flex justify-center p-6"><Loader2 className="size-5 animate-spin text-muted-foreground" /></div>
+        : q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
+        : s && (
+        <div className="grid gap-5">
+          <div className="flex gap-2">
+            <Select value={provider} onValueChange={setProvider}>
+              <SelectTrigger className="min-w-0 flex-1 sm:max-w-72" aria-label="Default provider"><SelectValue /></SelectTrigger>
+              <SelectContent>{s.providers.map((x) => <SelectItem key={x.name} value={x.name}>{x.title}</SelectItem>)}</SelectContent>
+            </Select>
+            <Button variant="outline" disabled={busy || provider === s.defaultProvider} onClick={save}>{busy && <Loader2 className="animate-spin" />}Save</Button>
           </div>
-        )}
-      </DialogContent>
-    </Dialog>
+          <ul className="grid gap-2" aria-label="Providers">
+            {s.providers.map((x) => (
+              <li key={x.name} className="rounded-md border px-3 py-2 text-sm" data-testid={`translation-provider-${x.name}`}>
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{x.title}</span>
+                  <Badge variant={x.ready ? 'secondary' : 'outline'}>{x.ready ? 'Ready' : 'Not ready'}</Badge>
+                </span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">{x.ready ? x.description : x.reason}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted-foreground">An instance admin chooses the model the AI provider uses in Server admin › AI › Use for.</p>
+        </div>
+      )}
+    </SectionCard>
+    </div>
   )
 }

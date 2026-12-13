@@ -7,13 +7,13 @@
 // Delivery offers the server default, SMTP, the dev inbox and the API providers; delivery events show for an API
 // provider.
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
-import { BookOpen, MailSearch, Settings2 } from 'lucide-react'
+import { BookOpen, MailSearch, MailX } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { docSlug } from '@/lib/docs'
 import { useEmailSettings, providerLabel } from '@/lib/email'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { PageTabs, SETTINGS_TAB } from '@/components/app/PageTabs' // TES-824
 import { Page, PageHeader } from '@/components/app/common'
 import { SettingsHeader } from '@/screens/settings/shared'
 import { EmailLog } from './EmailLog'
@@ -50,32 +50,25 @@ export function EmailSettingsSection() {
   )
 }
 
-/** Insights › Email log (/p/<pid>/<ds>/email[/suppressions] and …/email/log/<message-id>). */
+/**
+ * Insights › Email log (/p/<pid>/<ds>/email[/suppressions|/settings] and …/email/log/<message-id>). TES-824: the module
+ * page pattern: the title above the tabs, Settings (the delivery settings of Settings › Email) the last tab.
+ */
 export function ProjectEmailLogPage() {
   const p = useProject()
   const navigate = useNavigate()
   const { tab, item } = useParams()
   if (tab === 'log' && item) return <Page><ProjectEmailMessagePage key={item} id={item} /></Page>
-  if (tab && tab !== 'suppressions') return <Navigate to={p.to('email')} replace />
-  const current = tab === 'suppressions' ? 'suppressions' : 'log'
+  if (tab && tab !== 'suppressions' && tab !== 'settings') return <Navigate to={p.to('email')} replace />
+  const current = tab === 'suppressions' || tab === 'settings' ? tab : 'log'
   return (
     <Page>
       <div className="space-y-5" data-testid="email-page">
         <PageHeader title="Email log" description="Every email this project sends: automations, form notifications, alerts and tests, and what happened to each message."
-          actions={<>
-            <ProviderBadge />
-            <Button variant="outline" size="sm" asChild><Link to={p.to('settings', 'email')} data-testid="email-open-settings"><Settings2 />Delivery settings</Link></Button>
-            <GuideLink />
-          </>} />
-        <div className="min-w-0">
-            <Tabs value={current} onValueChange={(v) => navigate(p.to('email', ...(v === 'log' ? [] : [v])))}>
-              <TabsList aria-label="Email log views">
-                <TabsTrigger value="log" data-testid="email-tab-log">Log</TabsTrigger>
-                <TabsTrigger value="suppressions" data-testid="email-tab-suppressions">Suppressions</TabsTrigger>
-              </TabsList>
-            </Tabs>
-        </div>
-        {current === 'log' ? <EmailLog onConfigure={() => navigate(p.to('settings', 'email'))} /> : <Suppressions />}
+          actions={<><ProviderBadge /><GuideLink /></>} />
+        <PageTabs label="Email log views" value={current} onChange={(v) => navigate(p.to('email', ...(v === 'log' ? [] : [v])))}
+          tabs={[{ id: 'log', label: 'Log', icon: MailSearch, testId: 'email-tab-log' }, { id: 'suppressions', label: 'Suppressions', icon: MailX, testId: 'email-tab-suppressions' }, { ...SETTINGS_TAB, testId: 'email-open-settings' }]} />
+        {current === 'log' ? <EmailLog onConfigure={() => navigate(p.to('email', 'settings'))} /> : current === 'suppressions' ? <Suppressions /> : <EmailSettingsForm />}
       </div>
     </Page>
   )
