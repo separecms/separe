@@ -232,7 +232,7 @@ test('agents: create an agent, run it from an automation, approve its held call 
     await expect(run.getByTestId('run-facts')).toContainText('2 tool calls')
     // TES-772: the report on top (it changed the document; nothing waits), the timeline's total.
     await expect(run.getByTestId('run-report')).toHaveAttribute('data-outcome', 'done')
-    await expect(run.getByTestId('run-report-changed')).toContainText(doc)
+    await expect(run.getByTestId('run-report-changed-doc')).toHaveAttribute('title', doc) // by its title; the id in the tooltip
     await expect(run.getByTestId('run-timeline-total')).toContainText('2 model calls')
     if (mobile) await noOverflow(page)
     await shot(page, 'run-detail', mobile)
