@@ -31,7 +31,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 400 | `param_reserved` | A query parameter named `identity`: `$identity` is set by the server ([GROQ-lite: identity](../../groq-lite.md#identity)). |
 | 400 | `invalid_cache_settings` | Invalid `settings.cache` (with a hint). |
 | 400 | `invalid_media_settings` | Invalid `settings.media`; `details.setting` names the key, the hint lists every media setting and its range. |
-| 400 | `invalid_analytics_settings` | Invalid `settings.analytics`, including alert rules and unknown webhook ids (with a hint). |
+| 400 | `invalid_analytics_settings` | Invalid `settings.analytics`, including alert rules and unknown webhook ids, and `ip`, which the client details settings decide (with a hint). |
 | 400 | `invalid_dashboard` | A project dashboard's definition of the wrong shape (`PUT /v1/dashboards/project/<project>/definition`, or `settings.dashboard` in a settings file, an archive or a snapshot): an unknown key, no sections or more than 12, more than 24 widgets in a section or 48 in all, a width outside 3–12, a title longer than 80 characters, a key used twice, or a widget that cannot repeat placed twice (`details.path`; with a hint). |
 | 400 | `invalid_map_settings` | Invalid `settings.map`: an unknown key, a style that is not an https URL (http only for localhost), an origin that is not https, or an API key with spaces (with a hint). |
 | 400 | `invalid_history_settings` | Invalid `settings.history`, or bad `days` / `keepLast` for a retention run (with a hint). |

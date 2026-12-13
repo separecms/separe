@@ -625,7 +625,7 @@ Every sign-in and failed attempt for an existing account is in the [activity log
   - `locked`: the attempt that used up the allowance. Further attempts get `429 rate_limited` and are not recorded.
 - `method`: `password`, `password+totp`, `password+recovery_code`, `magic_link`, `magic_link+totp`, `magic_link+recovery_code` (a sign-in link), `invitation` (accepting an invitation) or `setup`.
 - `reason` of a failed sign-in link: `link_expired`, `link_used`, `other_browser` or `account_inactive`.
-- `ip`: as the activity log stores it, in the instance's IP mode: `truncate` (the default), `hash`, `full` or `none`. Set it in Server admin › Activity › Settings.
+- `ip`: as the activity log stores it, by the server's [client details](../../guides/client-details.md#the-ip-address) setting `ip`: truncated (the default), hashed or `null` (not kept). Set it in Server admin › Client details.
 - `device`: browser, operating system and `type` (`desktop`, `mobile`, `tablet`, `script`, `unknown`), parsed from the user agent.
 - `country`: an ISO 3166 code from the geo header of a CDN or proxy (`cf-ipcountry`, `x-vercel-ip-country`, `cloudfront-viewer-country` or `x-country-code`). It is set only when the request comes from a proxy in [`SEPARE_TRUSTED_PROXIES`](../../self-hosting/security.md#trusted-proxies), otherwise it is `null`. The sign-in history does not use the firewall's GeoIP database.
 - `session`: the id of the session the sign-in opened (sessions lists show its country and method).

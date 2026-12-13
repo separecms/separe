@@ -147,7 +147,7 @@ The settings screen says which of the two holds on your server. [Configuration](
 - **Default expiry** (`defaultExpiryDays`): how long a new link is valid when its maker does not choose. 7 days.
 - **Longest expiry** (`maxExpiryDays`): the longest a link may be valid, counted from the moment it is made or changed. 30 days. Links that exist keep their expiry.
 - **Share releases** (`releases`): on. Off: only single documents are shared, and the links of releases stop opening until it is on again.
-- **Keep ended links** (`retentionDays`): how long expired and revoked links stay in the list before they are deleted. 30 days.
+- **Keep ended links** (`retentionDays`): how long expired and revoked links stay in the list before they are deleted. 30 days. It is shown here and changed on **Settings › Data retention** (`PATCH /v1/projects/<project>/retention { "previewLinks": 14 }`).
 
 Each number is between 1 and 365 days. The default expiry cannot be longer than the longest one. Every link has an expiry: there is no link without an end.
 

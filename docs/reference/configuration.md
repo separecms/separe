@@ -328,11 +328,11 @@ Use a long random preview secret, and set the same value as `SEPARE_PREVIEW_SECR
   - `enabled`: default `true`.
   - `sampleRate`: 0–1, the share of requests written to the request log. Default `1`.
   - `retentionDays`: the request log, 1–90. Default `7`.
-  - `ip`: `truncate` (the default), `hash`, `full` or `none`.
   - `logParams`: store GROQ parameter values. Default `false`.
   - `logReads`: write reads (GET and GROQ queries) to the request log. Default `true`.
   - `logAgents`: write agents' requests (MCP) to the request log. Default `true`.
-  - `retentionDays`, `ip` and `logParams` stay within the instance's [logging limits](../guides/activity.md#limits) (`400 logging_limit_exceeded`).
+  - `retentionDays` and `logParams` stay within the instance's [logging limits](../guides/activity.md#limits) (`400 logging_limit_exceeded`).
+  - Client IPs follow the project's [client details](../guides/client-details.md#the-ip-address) setting `ip`; `ip` here is refused.
   - `slowQueryMs`: default `200`.
   - `alerts`: up to 20 rules, 10 addresses and 5 webhooks ([Alerts](../self-hosting/analytics.md#alerts)):
 

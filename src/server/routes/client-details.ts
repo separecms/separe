@@ -6,7 +6,8 @@
 //   GET   /v1/organizations/:oid/client-details     organization administrators
 //   PATCH /v1/organizations/:oid/client-details     the same keys, within the instance's cap
 //   GET   /v1/projects/:pid/client-details          project admins
-//   PATCH /v1/projects/:pid/client-details          the same keys, within the instance's cap
+//   PATCH /v1/projects/:pid/client-details          the same keys, within the instance's cap; retentionDays only through
+//                                                   PATCH /v1/projects/:pid/retention { clientDetails } (TES-823, Data retention)
 //
 // Every answer: { level, settings (what this level stored), effective (what is in effect here), cap (the instance's ip
 // and retentionDays, the most any level may choose), defaults, geoip (whether a country source exists), canManage }.
@@ -24,6 +25,7 @@ import {
   setInstanceClientDetails, setOrganizationClientDetails, setProjectClientDetails, type ClientDetailsSettings, type ClientLevel,
 } from '../../client-details/settings.ts'
 import { runClientRetention } from '../../client-details/record.ts'
+import { guardRetention } from './retention.ts'
 
 interface Target { level: ClientLevel; pid: string | null; oid: string | null; manage: boolean; principal: Principal }
 
@@ -59,7 +61,12 @@ export function registerClientDetails(http: Http, app: App, h: Helpers) {
     if (!t.manage) throw new SepareError(403, 'forbidden', 'Changing the client details settings needs an administrator', { details: { required: 'admin' }, hint: 'Ask an administrator of this level to change them; you can read them' })
     const b = await h.body(c)
     const { dryRun, ...change } = (b ?? {}) as Record<string, unknown>
-    const next = mergeClientDetails(stored(t), change, level, level === 'instance' ? null : instanceEffective(app))
+    const next = mergeClientDetails(stored(t), change, level, level === 'instance' ? null : instanceEffective(app)) // invalid values first
+    // TES-823: a project's retention is set on Data retention (PATCH …/retention { clientDetails }); null on a project without
+    // its own value changes nothing. The organization's and the server's stay here: they are the defaults and the cap.
+    if (level === 'project' && 'retentionDays' in change && !(change.retentionDays === null && stored(t).retentionDays === undefined)) {
+      guardRetention(c, t.pid!, 'clientDetails', 'retentionDays', change.retentionDays, effectiveClientDetails(app, { projectId: t.pid }).retentionDays)
+    }
     if (dryRun === true || h.bool(c.req.query('dryRun'))) return c.json({ ...view(t, next, effectiveClientDetails(app, { projectId: t.pid, organizationId: t.oid }, { level, settings: next })), dryRun: true })
     if (level === 'project') setProjectClientDetails(app, t.pid!, next)
     else if (level === 'organization') setOrganizationClientDetails(app, t.oid!, next)

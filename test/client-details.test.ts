@@ -134,13 +134,16 @@ test('settings: the instance caps the IP mode and the retention; organization an
   assert.equal(tooMuch.json.error.code, 'invalid_client_details')
   assert.equal(tooMuch.json.error.details.max, 'hashed')
   assert.equal((await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { retentionDays: 61 } })).json.error.code, 'invalid_client_details')
+  // TES-823: a project's days are set on Data retention (PATCH …/retention { clientDetails }), within the cap.
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { retentionDays: 30 } })).json.error.details.key, 'clientDetails')
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/retention`, { body: { clientDetails: 61 } })).json.error.code, 'invalid_retention')
   assert.equal((await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { ip: 'full' } })).json.error.code, 'invalid_client_details', 'the full address is no mode')
   assert.equal((await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { nope: 1 } })).status, 400)
   // A dry run says what would be in effect and saves nothing.
-  const dry = await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { retentionDays: 7, dryRun: true } })
+  const dry = await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { ip: 'none', dryRun: true } })
   assert.equal(dry.json.dryRun, true)
-  assert.equal(dry.json.effective.retentionDays, 7)
-  assert.equal((await call('GET', `/v1/projects/${pid}/client-details`)).json.effective.retentionDays, 60)
+  assert.equal(dry.json.effective.ip, 'none')
+  assert.equal((await call('GET', `/v1/projects/${pid}/client-details`)).json.effective.ip, 'hashed')
   // Hashed: the same address gives the same value in the project, and it is not the address.
   const a = await submit({ email: 'h1@x.test' }, '198.51.100.20'), b = await submit({ email: 'h2@x.test' }, '198.51.100.20')
   await settle()

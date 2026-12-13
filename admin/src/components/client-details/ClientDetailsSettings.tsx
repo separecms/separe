@@ -16,7 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { ActionError, ErrorState } from '@/components/app/common'
-import { SettingRow } from '@/screens/settings/shared'
+import { KeptFor, SettingRow } from '@/screens/settings/shared'
 
 export type ClientIpMode = 'truncated' | 'hashed' | 'none'
 interface Settings { forms?: boolean; security?: boolean; ip?: ClientIpMode; retentionDays?: number }
@@ -34,8 +34,11 @@ export interface ClientDetailsView {
 const ABOVE = { instance: 'the default', organization: 'the server', project: 'the organization or the server' } as const
 const RANK: Record<ClientIpMode, number> = { none: 0, hashed: 1, truncated: 2 }
 
-/** `path`: the level's route (/v1/instance/client-details, /v1/organizations/<id>/client-details, /v1/projects/<id>/client-details). */
-export function ClientDetailsSettings({ path }: { path: string }) {
+/**
+ * `path`: the level's route (/v1/instance/client-details, /v1/organizations/<id>/client-details, /v1/projects/<id>/client-details).
+ * `retentionTo` (projects, TES-823): the project's Data retention page, where its days are set; the form shows them with a link.
+ */
+export function ClientDetailsSettings({ path, retentionTo }: { path: string; retentionTo?: string | null }) {
   const qc = useQueryClient()
   const key = ['client-details', path]
   const q = useQuery({ queryKey: key, queryFn: () => api<ClientDetailsView>(path) })
@@ -56,7 +59,8 @@ export function ClientDetailsSettings({ path }: { path: string }) {
   if (!v) return <div className="space-y-3" aria-busy="true" aria-label="Loading the client details settings"><Skeleton className="h-40" /><Skeleton className="h-40" /></div>
 
   const instance = v.level === 'instance'
-  const daysNum = days.trim() ? Number(days) : null
+  const daysElsewhere = v.level === 'project' // TES-823: a project's days are set on Data retention
+  const daysNum = !daysElsewhere && days.trim() ? Number(days) : null
   const maxDays = instance ? 3650 : v.cap.retentionDays
   const daysBad = daysNum !== null && !(Number.isInteger(daysNum) && daysNum >= 1 && daysNum <= maxDays)
   const next: Settings = {
@@ -65,7 +69,7 @@ export function ClientDetailsSettings({ path }: { path: string }) {
     ...(daysNum !== null ? { retentionDays: daysNum } : {}),
   }
   const change: Record<string, unknown> = {}
-  for (const k of ['forms', 'security', 'ip', 'retentionDays'] as const) {
+  for (const k of (daysElsewhere ? ['forms', 'security', 'ip'] : ['forms', 'security', 'ip', 'retentionDays']) as ('forms' | 'security' | 'ip' | 'retentionDays')[]) {
     const was = v.settings[k], now = next[k]
     // An area switch at its default (on) is not stored: the level above decides.
     const nowStored = (k === 'forms' || k === 'security') && now === true ? undefined : now
@@ -116,13 +120,19 @@ export function ClientDetailsSettings({ path }: { path: string }) {
             <span><span className="font-medium">Not kept</span><span className="block text-xs text-muted-foreground">No address in client details, activity entries, sessions or the request log. The security log still keeps addresses for a few days to block attacks.</span></span></label>
         </RadioGroup>
         </SettingRow>
-        <SettingRow label="Retention" htmlFor="cd-days" description={`Client details are deleted after this many days; the records themselves stay. ${instance ? 'Organizations and projects can keep them shorter, never longer.' : `This server keeps them ${v.cap.retentionDays} days at most.`}`}>
+        {daysElsewhere ? (
+          <SettingRow label="Retention" description={`Client details are deleted after this many days; the records themselves stay. This server keeps them ${v.cap.retentionDays} days at most.`}>
+            <KeptFor kept={`${v.effective.retentionDays} day${v.effective.retentionDays === 1 ? '' : 's'}`} to={v.canManage ? retentionTo ?? null : null} />
+          </SettingRow>
+        ) : (
+        <SettingRow label="Retention" htmlFor="cd-days" description={`Client details are deleted after this many days; the records themselves stay. ${instance ? 'Organizations and projects can keep them shorter, never longer.' : `This server keeps them ${v.cap.retentionDays} days at most. Each project sets its own on its Data retention page.`}`}>
           <div className="max-w-xs space-y-1.5">
           <Input id="cd-days" type="number" inputMode="numeric" min={1} max={maxDays} placeholder={`${instance ? v.defaults.retentionDays : v.effective.retentionDays} (${instance ? 'default' : 'in effect'})`}
             value={days} onChange={(e) => setDays(e.target.value)} disabled={disabled} aria-invalid={daysBad || undefined} data-testid="cd-days" />
           {daysBad && <p className="text-xs text-destructive">A whole number from 1 to {maxDays}.</p>}
           </div>
         </SettingRow>
+        )}
       </div>
       {error ? <ActionError error={error} /> : null}
       <div className="flex justify-end">{v.canManage ? <Button type="submit" disabled={disabled || !changed || daysBad} data-testid="client-details-save">{busy && <Loader2 className="animate-spin" />}Save</Button> : <p className="text-xs text-muted-foreground">Only administrators change these settings.</p>}</div>

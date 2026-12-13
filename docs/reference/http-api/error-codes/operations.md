@@ -111,11 +111,11 @@ The result of a restore applied at a start (`last.code` in the status) can also 
 | Status | Code | When it happens · what to do |
 |---|---|---|
 | 400 | `logging_limit_exceeded` | A setting above the instance's logging limits. `details.setting` and `details.limit` say which; choose a value within the limit. |
-| 400 | `invalid_logging_limits` | `PUT /v1/instance/logging` with an unknown key or a value out of range. |
+| 400 | `invalid_logging_limits` | `PUT /v1/instance/logging` with an unknown key (`maxIp` included: the client details settings decide how addresses are kept) or a value out of range. |
 | 400 | `invalid_client_details` | `PATCH …/client-details` with an unknown key, a value out of range (`forms` and `security` booleans, `ip` `truncated` or `hashed`, `retentionDays` 1–3650), or more than the server allows. |
 | 403 | `activity_export_disabled` | The instance turned activity exports off (`activity.exports`). Read the events instead, or ask an instance admin. |
 | 409 | `too_many_saved_filters` | At most 50 saved filters per log and person or token. Delete one with `DELETE /v1/views/:kind/:id`. |
-| 400 | `invalid_activity_settings` | `settings.activity` or `PATCH …/activity/settings` with an unknown key or a value out of range (`retentionDays` 7–3650, `archiveMonths` 0–1200, `archiveEnabled` a boolean, `ip` `truncate`, `hash`, `full` or `none`). |
+| 400 | `invalid_activity_settings` | `settings.activity` or `PATCH …/activity/settings` with an unknown key or a value out of range (`retentionDays` 7–3650, `archiveMonths` 0–1200, `archiveEnabled` a boolean). `ip` is refused, with a hint to the client details settings, which decide how addresses are kept. |
 | 404 | `archive_not_found` | No archived activity for that month (or scope). List the months with `GET …/activity/archives`; recent months are still in the live log. |
 | 404 | `archive_missing` | The archive index lists the month but the file is not on this server. A copy may be on the project's backup targets under `activity/`. |
 | 500 | `archive_verification_failed` | The archive job could not verify a month's file after writing (count or checksum); the file was truncated back and the events stay in the database. |

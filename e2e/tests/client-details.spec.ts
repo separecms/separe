@@ -48,22 +48,28 @@ test('client details: a submission shows the visitor\'s browser and screen; the 
     await expect(page.getByRole('heading', { name: 'Client details', exact: true })).toBeVisible()
     await expect(page.getByTestId('client-details-settings')).toBeVisible()
     await noOverflow(page)
-    await page.getByTestId('cd-days').fill('30')
+    // TES-823: the IP policy is chosen here (it also decides the activity and request logs); the days are on Data retention.
+    await page.getByTestId('cd-ip-hashed').click()
     await page.getByTestId('client-details-save').click()
     await expect(page.getByText('Client details settings saved')).toBeVisible()
-    await expect.poll(async () => (await (await api.get(`${base}/client-details`)).json()).effective.retentionDays).toBe(30)
-    // More than the server keeps is refused with the limit.
-    await page.getByTestId('cd-days').fill('5000')
-    await expect(page.getByText(/A whole number from 1 to \d+/)).toBeVisible()
-    await expect(page.getByTestId('client-details-save')).toBeDisabled()
+    await expect.poll(async () => (await (await api.get(`${base}/client-details`)).json()).effective.ip).toBe('hashed')
+    const kept = page.getByTestId('client-details-settings').getByTestId('kept-for')
+    await expect(kept).toContainText('90 days')
+    await kept.getByRole('link', { name: 'Change in Data retention' }).click()
+    await expect(page.locator('[data-testid="retention-row"][data-id="clientDetails"]')).toBeVisible()
   } finally {
-    expect((await api.patch(`${base}/client-details`, { data: { retentionDays: null } })).status()).toBe(200)
+    expect((await api.patch(`${base}/client-details`, { data: { ip: null } })).status()).toBe(200)
   }
 
   // Server admin › Client details.
   await page.goto('/admin/instance/client-details')
   await expect(page.getByRole('heading', { name: 'Client details', exact: true })).toBeVisible()
   await expect(page.getByTestId('cd-ip-truncated')).toBeVisible()
+  await expect(page.getByTestId('cd-ip-none')).toBeVisible()
+  // More than ten years is refused with the limit.
+  await page.getByTestId('cd-days').fill('5000')
+  await expect(page.getByText(/A whole number from 1 to \d+/)).toBeVisible()
+  await expect(page.getByTestId('client-details-save')).toBeDisabled()
   await noOverflow(page)
 
   // Off for the project: no settings section, the route answers 404 module_disabled.

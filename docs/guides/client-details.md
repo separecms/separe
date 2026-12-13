@@ -57,14 +57,14 @@ Two areas, each with its own switch.
 
 - browser, operating system and device type (desktop, mobile, tablet, script), parsed from the user agent,
 - the country,
-- the IP address, [truncated or hashed](#the-ip-address),
+- the IP address, [truncated, hashed or not at all](#the-ip-address),
 - the screen size, when the website [sends it](#the-screen-size-of-a-form).
 
 Test submissions from the Studio, MCP or the API are skipped: they come from your team, not a visitor.
 
 **Security**:
 
-- **Activity entries:** the device and country of every entry made in a request (a person, a token or an agent changing something). The entry's IP address stays the activity log's own, by its [privacy setting](activity.md#privacy). Entries made by the server itself (jobs, schedules) have no client.
+- **Activity entries:** the device and country of every entry made in a request (a person, a token or an agent changing something). The entry's IP address follows [the IP address](#the-ip-address) setting, as every log does. Entries made by the server itself (jobs, schedules) have no client.
 - **Sessions:** the country of each sign-in session, shown in Account › Sessions and an admin's view of a person's sessions.
 - **Token use:** the client of the last use of each project token (OAuth connections to one project included), personal agent token and multi-project OAuth connection: device, country and the IP address. It is updated at most once a minute per token, sooner when the client changes.
 
@@ -76,10 +76,24 @@ What is never recorded by this module:
 
 ## The IP address
 
-Two modes. The full address is not one of them.
+The `ip` setting is the one IP policy of its level. It decides how these keep an address:
+
+- client details (submissions, token use);
+- the [activity log](activity.md#privacy);
+- the [analytics request log](../self-hosting/analytics.md);
+- sessions and token use.
+
+The [security log](../self-hosting/security.md) is the exception: it keeps full addresses for a few days, to block attacks.
+
+Three modes. The full address is not one of them.
 
 - **Truncated** (the default): the last IPv4 octet and the last 80 bits of an IPv6 address are dropped. `203.0.113.77` is kept as `203.0.113.0`, and `2001:db8:1234:5678::1` as `2001:db8:1234::`. It names the network, not the device.
 - **Hashed**: a keyed hash (HMAC-SHA256 with a key derived from `SEPARE_SECRET_KEY`), scoped per project, organization or the server. The same address gives the same value within a project, so repeat senders stand out. Without the key, the hash cannot be turned back into an address.
+- **Not kept** (`"none"`): no address at all.
+
+The activity and analytics settings show the mode in effect as *Follows Client details* with a link here.
+
+While the module is off, the stored setting still applies, truncated by default. To choose another mode, turn the module on; switch its **Forms** and **Security** areas off if you want no other client details recorded.
 
 ## The country
 
@@ -132,14 +146,14 @@ The value is checked whether the module is on or not: two whole numbers from 1 t
 The same settings exist for the server, an organization and a project:
 
 - **Server:** Server admin › Client details. The server's IP mode and retention are the most any organization or project may choose.
-- **Organization:** Organization settings › Modules & plugins, below the switches (administrators), while the module is on there.
-- **Project:** Settings › Client details (project admins).
+- **Organization:** Organization settings › Client details (administrators), while the module is on there.
+- **Project:** Settings › Client details (project admins). Its days are set on **Settings › Data retention**, which this page links to.
 
 The settings:
 
 - **`forms`**, **`security`** (`true` or `false`, default `true`): an area is recorded where no level turns it off.
-- **`ip`** (`"truncated"` or `"hashed"`, default `"truncated"`): the project's choice, else the organization's, else the server's. A level that asks for more than the server allows is refused (`400 invalid_client_details`, `details.max`).
-- **`retentionDays`** (1 to 3650, default 90): the project's, else the organization's, else the server's. The server's value is the longest any level keeps.
+- **`ip`** (`"truncated"`, `"hashed"` or `"none"`, default `"truncated"`): the project's choice, else the organization's, else the server's. A level that asks for more than the server allows is refused (`400 invalid_client_details`, `details.max`).
+- **`retentionDays`** (1 to 3650, default 90): the project's, else the organization's, else the server's. The server's value is the longest any level keeps. A project's value changes only on [Data retention](../reference/http-api/documents.md#data-retention): `PATCH /v1/projects/:projectId/retention { "clientDetails": 30 }`.
 
 Sessions, personal tokens and multi-project OAuth connections belong to an account, not to a project, so they follow the server's settings.
 
@@ -177,7 +191,7 @@ PATCH /v1/projects/:projectId/client-details
 
 - **Who:** an instance admin, an organization administrator, a project admin (`admin`). Anyone else gets `403 forbidden`.
 - **While the module is off** there: `404 module_disabled`.
-- **PATCH body:** `{ forms?, security?, ip?, retentionDays?, dryRun? }`. Keys left out keep their value, `null` takes the level above again. `dryRun: true` returns the settings in effect after the change and saves nothing. Each change is recorded as `client_details.settings_updated`.
+- **PATCH body:** `{ forms?, security?, ip?, retentionDays?, dryRun? }`. A project's `retentionDays` is read only here: another value than the one in effect is `400 bad_request` with a hint to `PATCH …/retention`. Keys left out keep their value, `null` takes the level above again. `dryRun: true` returns the settings in effect after the change and saves nothing. Each change is recorded as `client_details.settings_updated`.
 
 The answer:
 
@@ -186,13 +200,18 @@ The answer:
   geoip: { database, trustedProxy } }
 ```
 
-Use the stricter IP mode and a shorter retention in one project, with `SEPARE` (the server's address), `PROJECT` and `TOKEN` set:
+Use the stricter IP mode in one project, and a shorter retention, with `SEPARE` (the server's address), `PROJECT` and `TOKEN` set:
 
 ```bash
 curl -X PATCH "$SEPARE/v1/projects/$PROJECT/client-details" \
   -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' \
-  -d '{ "ip": "hashed", "retentionDays": 30 }'
+  -d '{ "ip": "hashed" }'
+
+curl -X PATCH "$SEPARE/v1/projects/$PROJECT/retention" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "clientDetails": 30 }'
 ```
 
 With MCP, `get_settings` and `update_settings`, section `clientDetails`, scope `project`, `organization` or `instance`:
@@ -202,7 +221,7 @@ With MCP, `get_settings` and `update_settings`, section `clientDetails`, scope `
   "tool": "update_settings",
   "arguments": {
     "section": "clientDetails",
-    "value": { "ip": "hashed", "retentionDays": 30 },
+    "value": { "ip": "hashed" },
     "dryRun": true
   }
 }

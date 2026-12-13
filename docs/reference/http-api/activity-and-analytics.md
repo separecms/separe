@@ -46,11 +46,11 @@ Who did what, where and how: the activity log of a project, an organization or t
   ```
 
   `deleted` counts events removed without an archive, where `archiveEnabled` is `false`.
-- **PATCH `…/activity/settings`**: the body is `{ retentionDays?, archiveMonths?, archiveEnabled?, categories?, agentReads?, ip? }`; keys left out keep their value. The answer is as for GET.
+- **PATCH `…/activity/settings`**: the body is `{ retentionDays?, archiveMonths?, archiveEnabled?, categories?, agentReads? }`; keys left out keep their value. The answer is as for GET.
   - `archiveEnabled: false` deletes events past the retention period instead of archiving them.
   - `categories` lists the categories this level records (`null`: all). `security` and `access` are always recorded.
   - `agentReads` (projects only) records agents' MCP read calls as `mcp.read` events.
-  - `ip` is for the instance only.
+  - `ip` is refused (`400 invalid_activity_settings`): addresses follow the [client details](../../guides/client-details.md#the-ip-address) setting `ip` of the level.
   - `null` for a key puts it back to its default.
   - Invalid values: `400 invalid_activity_settings`. Values above the instance's logging limits: `400 logging_limit_exceeded`.
 - **PATCH `…/activity/settings`**: the same keys, merged into the stored settings.
@@ -84,7 +84,8 @@ Who did what, where and how: the activity log of a project, an organization or t
 - **GET `…/activity/archives/:month`**: Narrowed readers get it filtered. Recorded as `activity.exported`. `404 archive_not_found`, `404 archive_missing`
 - **Exports and archive downloads** answer `403 activity_export_disabled` for projects and organizations when the instance turned exports off.
 - **GET `…/activity/settings`**: `settings` are in effect (bounded by the instance's limits) and `stored` is what this level saved.
-  - `limits` is what the instance allows this level: `{ maxRetentionDays, requiredCategories, agentReads, exports, maxIp? }`.
+  - `limits` is what the instance allows this level: `{ maxRetentionDays, requiredCategories, agentReads, exports }`.
+  - `ip` is how this level's events keep addresses: `{ mode, follows: "client_details" }`, `mode` being `truncated`, `hashed` or `none`.
   - `backupTargets` (`[{ id, name, kind }]`) is where this level's archive files are copied.
     - For a project, its backup targets. Only for project admins. Otherwise it is left out.
     - At the organization and instance level, `[]`. Their archives stay in the data folder.
@@ -96,8 +97,8 @@ Logging limits (instance admins): the most projects and organizations may log.
 | GET | `/v1/instance/logging` | instance admin | `{ limits, stored, defaults }`. |
 | PUT | `/v1/instance/logging` | instance admin | Replace the limits (`null` resets them). Recorded as `instance.logging_limits_updated`. |
 
-- **The limits**: `{ maxIp, activity: { maxRetentionDays, requiredCategories, agentReads, exports }, analytics: { maxRetentionDays, logParams } }`.
-  - `maxIp` is the most identifying IP mode allowed (`none` < `hash` < `truncate` < `full`).
+- **The limits**: `{ activity: { maxRetentionDays, requiredCategories, agentReads, exports }, analytics: { maxRetentionDays, logParams } }`.
+  - IP addresses are not a limit: the server's client details setting `ip` caps every level. `maxIp` is refused (`400 invalid_logging_limits`).
   - Stored settings above a limit are read as the limit. New ones answer `400 logging_limit_exceeded`.
   - Invalid values: `400 invalid_logging_limits`.
 
@@ -213,7 +214,7 @@ Recorded requests carry `tag` (`?tag=` or `X-Separe-Tag`, `[A-Za-z0-9._-]{1,75}`
 | GET | `…/analytics/export` | S, T | `analytics:read` | Export every matching row. |
 | GET | `…/analytics/alerts` | S, T | `analytics:read` | The events page (`items`, `page`, `pageSize`, `total`, `pages`; `order=asc` for oldest first). |
 | GET | `…/analytics/settings` | S, T | `analytics:read` | The analytics settings and storage. |
-| PATCH | `…/analytics/settings` | S, T | `admin` | Merge `{ enabled?, sampleRate?, retentionDays?, ip?, logParams?, slowQueryMs?, alerts? }` into `settings.analytics` (400 `invalid_analytics_settings`). |
+| PATCH | `…/analytics/settings` | S, T | `admin` | Merge `{ enabled?, sampleRate?, retentionDays?, logParams?, slowQueryMs?, alerts? }` into `settings.analytics` (400 `invalid_analytics_settings`; `ip` is refused, see the next item). |
 | POST | `…/analytics/alerts/test` | S, T | `admin` | Sends a test notification to the alert channels: `{ email: [{ to, ok, error? }], webhooks: [{ id, queued, reason? }], emailDelivers, emailStatus }`. |
 | DELETE | `/v1/projects/:projectId/analytics` | S, T | `admin` | Erases the project's analytics. |
 | GET | `/v1/instance/analytics/{overview,timeseries,routes,queries,queries/:fingerprint,requests,agents,alerts,facets,explore,usage,export}` | S, I | instance admin; an `ops` instance token reads every view but `requests` and `export` | The same over every project (`alerts`: `{ range, firing, events }` with `projectName`). |
@@ -301,8 +302,11 @@ Recorded requests carry `tag` (`?tag=` or `X-Separe-Tag`, `[A-Za-z0-9._-]{1,75}`
   ```text
   { settings, stored, defaults,
     instance: { enabled, minuteDays, hourDays, maxLogRate, flushMs, minuteStatsHours, alertMs, emailDelivers },
-    webhooks: [{ id, name, enabled }], storage: { rows, oldestRequest }, emailStatus }
+    webhooks: [{ id, name, enabled }], storage: { rows, oldestRequest }, emailStatus,
+    ip: { mode, follows: "client_details" } }
   ```
+
+  `ip` is how the request log keeps addresses: the project's [client details](../../guides/client-details.md#the-ip-address) setting (`truncated`, `hashed` or `none`), changed with `PATCH /v1/projects/:projectId/client-details`.
 
   `emailDelivers` and `emailStatus` (`{ mode, ok, provider, inherited, sandbox, message, hint }`) describe the project's email, which alert emails go through ([delivery status](../../self-hosting/email.md#delivery-status)). Not only the server transport.
 - **GET `…/analytics/queries/:fingerprint`**: one query in depth. MCP: `list_analytics_queries { fingerprint }`.
