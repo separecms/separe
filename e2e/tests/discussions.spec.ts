@@ -81,13 +81,12 @@ test('the sidebar entry with its unread badge, the list, filters, category, sear
   await expect(row.getByTestId('discussion-unread')).toBeVisible()
   await noSideScroll(page)
 
-  // Filters: unanswered lists it, answered does not (the empty state), then back to all.
+  // Filters: unanswered lists it; answered has nothing, so it is not offered (TES-825); then back to all.
   const pick = async (f: string) => {
     if (await page.getByTestId('discussion-filter').isVisible()) await page.getByTestId(`discussion-filter-${f}`).click()
     else { await page.getByTestId('discussion-filter-select').click(); await page.getByRole('option', { name: new RegExp(`^${f === 'all' ? 'All' : f[0].toUpperCase() + f.slice(1)}`) }).click() }
   }
-  await pick('answered')
-  await expect(page.getByTestId('discussions-empty')).toBeVisible()
+  await expect(page.getByTestId('discussion-filter-answered')).toHaveCount(0)
   await pick('unanswered')
   await expect(row).toBeVisible()
   await pick('all')

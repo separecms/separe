@@ -47,6 +47,8 @@ export function DiscussionsPage() {
   const canWrite = p.can('discussions:write')
   const admin = p.can('admin')
   const counts = list.data?.counts
+  // TES-825: a view with nothing in it is no choice: All, the chosen view and the views with discussions show.
+  const views = DISCUSSION_FILTERS.filter((f) => f === 'all' || f === filter || !counts || counts[f] > 0)
   const filtered = filter !== 'all' || !!category || !!q
   const rows = list.data?.discussions ?? []
   useAssistantLocation({ screen: 'discussions', label: 'Discussions', params: { shown: list.data ? rows.length : undefined } }) // filter, category and search are in the URL
@@ -58,23 +60,23 @@ export function DiscussionsPage() {
             {admin && <Button variant="outline" onClick={() => setCategoriesOpen(true)} data-testid="discussion-categories"><Tags />Categories</Button>}
             {canWrite && <Button onClick={() => set('new', '1')} data-testid="discussion-new"><Plus />New discussion</Button>}
           </>} />
-        {/* Two rows: what to show (chips from 1024 px, a select below), then search and the category. */}
+        {/* Two rows: what to show (chips from 1024 px, a select below; only the views with discussions), then search and the category. */}
         <div className="space-y-3">
-          <div className="-mx-1 hidden overflow-x-auto px-1 pb-1 [scrollbar-width:thin] lg:block">
+          {views.length > 1 && <div className="-mx-1 hidden overflow-x-auto px-1 pb-1 [scrollbar-width:thin] lg:block">
             <ToggleGroup type="single" variant="outline" size="sm" value={filter} onValueChange={(v) => { if (v) set('filter', v === 'all' ? '' : v) }} aria-label="Show" data-testid="discussion-filter">
-              {DISCUSSION_FILTERS.map((f) => (
+              {views.map((f) => (
                 <ToggleGroupItem key={f} value={f} className="gap-1.5 px-2.5 whitespace-nowrap" data-testid={`discussion-filter-${f}`}>
                   {f === 'waiting' && <Clock className="size-3.5" aria-hidden />}{FILTER_LABELS[f]}
                   {counts && <span className="text-xs text-muted-foreground tabular-nums">{counts[f]}</span>}
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
-          </div>
+          </div>}
           <Toolbar label="Filters">
           <SearchField className="w-full sm:w-72" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search titles and posts" aria-label="Search discussions" inputClassName="h-8" data-testid="discussion-search" />
           <Select value={filter} onValueChange={(v) => set('filter', v === 'all' ? '' : v)}>
             <SelectTrigger size="sm" className="min-w-0 flex-1 sm:w-44 sm:flex-none lg:hidden" aria-label="Show" data-testid="discussion-filter-select"><SelectValue /></SelectTrigger>
-            <SelectContent>{DISCUSSION_FILTERS.map((f) => <SelectItem key={f} value={f}>{FILTER_LABELS[f]}{counts ? ` (${counts[f]})` : ''}</SelectItem>)}</SelectContent>
+            <SelectContent>{views.map((f) => <SelectItem key={f} value={f}>{FILTER_LABELS[f]}{counts ? ` (${counts[f]})` : ''}</SelectItem>)}</SelectContent>
           </Select>
           {!!cats.data?.length && (
             <Select value={category || ANY} onValueChange={(v) => set('category', v === ANY ? '' : v)}>
