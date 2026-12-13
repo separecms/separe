@@ -44,6 +44,11 @@ const src = urlFor(post.mainImage).width(800).url()
 - When the browser crops instead (`object-fit: cover`), set `object-position` from `hotspotToObjectPosition(image)`.
 - A gallery image (`photos.images[]`) is an image value: pass it to `urlFor(img)` and `hotspotToObjectPosition(img)` as it is, and its own crop and hotspot apply. Editors set them per image when the gallery has `options: { hotspot: true }` ([Focal points in a gallery](../../../docs/guides/images-and-media/images.md#focal-points-in-a-gallery)).
 
+## Image points
+
+- An image field with `options.points` has `points: [{ _key, x, y, ref?, href?, label? }]`. Query a label and a link per point: `photo{..., "points": points[]{ _key, x, y, "label": coalesce(separe::locale(label, $lang), separe::locale(ref->title, $lang)), "href": coalesce(href, separe::url(ref, $lang)) }}`.
+- `x` and `y` are relative to the original image. Place them with `imagePoints(image, { width?, height?, lang? })` from `separe/image`: it maps them through the crop (and the hotspot window when you pass both `width` and `height`, the same as the builder) and gives `style` (`{ left, top }` in per cent), `visible` and `href`. Draw links absolutely positioned over a `position: relative` wrapper of the image ([Image points](../../../docs/guides/images-and-media/images.md#image-points)).
+
 ## Responsive images
 
 - Ask for widths of the ladder (`IMAGE_WIDTHS`: 256, 384, 640, 750, 828, 1080, 1200, 1920, 2048, 3840, and smaller ones for icons). The server makes these sizes ahead of the first visitor, so pages never wait for a transform ([The width ladder](../../../docs/guides/images-and-media/delivery.md#the-width-ladder)). Odd widths (`.width(1998)`) stay exact, but every visitor of a new page waits for them.

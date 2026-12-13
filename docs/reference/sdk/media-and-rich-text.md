@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # SDK: images, media and rich text
@@ -98,6 +98,30 @@ A field that sets neither `crop` nor `hotspot` uses the asset's [default hotspot
 - **`getImageDimensions`**: `(source) => { width, height, aspectRatio } | null`. Original dimensions parsed from the asset id.
 - **`hotspotFocal`**: `({ asset, crop, hotspot }) => { rect, focal }`. The crop area in pixels, and the hotspot centre inside it as `{ x, y }` fractions (`null` when centred). It is what `crop('focalpoint')` sends without `focalPoint()`.
 - **`computeRect`**: `(parsed, width?, height?) => { left, top, width, height }`. The source rectangle, exposed for tests.
+
+### Image points
+
+`imagePoints(image, options?)` places the [points of an image](../schema/media-and-rich-text.md#image-points) on the picture the builder requests. Points are stored relative to the original image; this maps them through the crop, or with `width` and `height` through the window cut around the hotspot (the same rectangle as `image(source).width(w).height(h)`).
+
+```tsx
+import { imagePoints } from 'separe/image'
+
+const points = imagePoints(look.photo, { lang: 'en' })
+// [{ _key: 'a1', x: 0.42, y: 0.61, left: 0.4444, top: 0.61, style: { left: '44.44%', top: '61%' },
+//    visible: true, label: 'Linen shirt', href: '/products/linen-shirt', … }]
+
+<figure style={{ position: 'relative' }}>
+  <img src={urlFor(look.photo).width(1200).url()} alt={look.photo.alt ?? ''} />
+  {points.filter((p) => p.visible && p.href).map((p, i) => (
+    <a key={p._key} href={p.href!} aria-label={p.label} style={{ position: 'absolute', ...p.style, translate: '-50% -50%' }}>{i + 1}</a>
+  ))}
+</figure>
+```
+
+- Options: `width` and `height` (the requested size, for the hotspot window), `lang` (the label's language when it is localized), `resolveHref(point)` (a URL for a point the query did not give one).
+- Each point keeps its fields and adds `left` and `top` (fractions of the shown picture), `style` (`{ left, top }` in per cent), `visible` (`false` when the crop or the window cuts it away), `label` (a string, `''` when none) and `href`.
+- `href` is the point's own URL, else the URL the query projected on it (`href`, or `ref->{ "href": … }` / `url`), else `resolveHref(point)`, else `null`.
+- An image without an asset or without points gives `[]`.
 
 ### Where the URL points
 

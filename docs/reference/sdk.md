@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # SDK reference
@@ -52,7 +52,7 @@ Each export has one entry point, listed here. The Next.js entries hold only what
 
 ### Media and rich text
 
-- **`separe/image`** (`sdk/image.js`): `createImageUrlBuilder`, `separeImageLoader`, `IMAGE_WIDTHS`, `ladderWidth`, `hotspotToObjectPosition`, `getImageDimensions`, `computeRect`, `hotspotFocal`.
+- **`separe/image`** (`sdk/image.js`): `createImageUrlBuilder`, `separeImageLoader`, `IMAGE_WIDTHS`, `ladderWidth`, `hotspotToObjectPosition`, `getImageDimensions`, `computeRect`, `hotspotFocal`, `imagePoints`.
 - **`separe/og`** (`sdk/og.js`): `defineOgTemplate`, `h`, `Fragment`, `slot`, `fit`, `checkOgTemplate`, `checkOgTheme`, `checkOgTypeOptions`, `bindOgTemplate` and the constants `OG_VALUES`, `OG_THEME_KEYS`, `OG_BINDINGS`, `OG_ELEMENTS`, `OG_SIZE`, `OG_LIMITS`: share card templates for the [Share images](share-images.md#templates) plugin. `separe/og/jsx-runtime` and `separe/og/jsx-dev-runtime` are their JSX runtime (`jsx`, `jsxs`, `jsxDEV`, `Fragment`).
 - **`separe/video`** (`sdk/video.js`): `resolveVideo`, `videoToHTML`, `videoToMarkdown`, `videoTracks`, `videoEmbedUrl`, `videoProvider`, `fileAssetUrl`, `muxPlaybackId`, `VIDEO_PROVIDERS`, `VIDEO_TRACK_KINDS` ([details](sdk/media-and-rich-text.md#video)).
 - **`separe/audio`** (`sdk/audio.js`): `resolveAudio`, `audioToHTML`, `audioToMarkdown`, `formatDuration`, `isoDuration` ([details](sdk/media-and-rich-text.md#audio)).

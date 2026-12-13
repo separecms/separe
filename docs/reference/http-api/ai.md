@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-12
+updated: 2026-12-13
 ---
 
 # HTTP API: agents and AI actions
@@ -13,7 +13,7 @@ Credentials, errors, paging and the other conventions of every route are on the 
 
 ## Agents and AI actions
 
-AI actions (`generate`, `transform`, `translate`, `summarize`, `seo`, `altText`) run on the server through a configured LLM provider and write only drafts. Full details: [AI agents](../../guides/ai-agents.md#ai-actions).
+AI actions (`generate`, `transform`, `translate`, `summarize`, `seo`, `altText`, `points`) run on the server through a configured LLM provider and write only drafts. Full details: [AI agents](../../guides/ai-agents.md#ai-actions).
 
 AI is the `ai` [module](../../self-hosting/modules.md#ai-ai-on-by-default), on by default. While it is off, `/p/:projectId/v1/agent/action/…`, `/p/:projectId/v1/ai/assistant/…`, `/v1/projects/:projectId/ai…` and `/v1/instance/ai…` answer `404 module_disabled`. `GET /p/:projectId/v1/agent/status` still answers, with `enabled: false` and `reason: "module_disabled"`.
 

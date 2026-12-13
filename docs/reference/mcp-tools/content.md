@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-12
+updated: 2026-12-13
 ---
 
 # MCP: content tools
@@ -316,7 +316,7 @@ The translation workflow read `list_translation_jobs` is in this group too ([Tra
   - Returns `{ refreshed, failed, skipped, remaining }`. Call again while `remaining` > 0.
   - A refused request keeps the stored snapshot (`failed`, `embed_provider_refused`).
 - **`run_agent_action`**: offered only when an LLM provider is configured and the credential may use AI in the project (`ai:use`; the project needs AI on). Results land in drafts.
-  - `action`: `generate`, `transform`, `translate`, `summarize`, `seo` or `altText`.
+  - `action`: `generate`, `transform`, `translate`, `summarize`, `seo`, `altText` or `points` (suggests [image points](../../guides/images-and-media/images.md#image-points) for `{ documentId, path }`; `dryRun: true` returns them as a proposal to review).
   - Other arguments: `type?`, `documentId?`, `instruction?`, `paths?`, `locale?`, `from?`, `to?`, `protectedPhrases?`, `assetId?`, `path?`, `maxLength?`, `dryRun?` and `dataset?`.
   - Errors, with hints: `403 ai_disabled`, `403 ai_forbidden`, `402 ai_budget_exceeded` and `409 llm_not_configured`.
 - **`import_notion`** `{ base64 | url, dryRun?, pageType?, publish?, overwrite?, columns?, dataset? }`: a Notion export (Markdown & CSV `.zip`, at most 20 MB, as `base64` or from a public `url`) into this dataset ([Migrating from Notion](../../guides/migrating/notion.md#import-an-export)). Destructive hint: an import replaces drafts.

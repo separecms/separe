@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Validation codes
@@ -305,6 +305,8 @@ Codes from the [field type registry](schema/field-types.md#field-types). Every i
 | `audio_cover_disabled` | warning | An `audio` value has a `cover` on a field with `options.cover: false`. | Remove `cover`. |
 | `invalid_audio_transcript` | error | The `transcript` of an audio or video value has a `lang` that is not a language tag, or a segment without `start ≤ end` or `text`. | Fix the line in the Studio's **Transcript** panel, or transcribe again. |
 | `invalid_hotspot_crop` | error | An image's or a gallery image's `hotspot` or `crop` is not an object of fractions 0–1, or the crop leaves nothing. | Send `hotspot` `{ x, y, width, height }` and `crop` `{ top, bottom, left, right }`, or leave both out for the library's default. |
+| `invalid_image_point` | error | A point of an image with `options.points` is not `{ x, y, ref | href, label? }`: `x` or `y` outside 0–1, both `ref` and `href`, an `href` that is not a URL or a path, an `href` on a field with `links: false`, a label that is not text, or neither a target nor a label. A `ref` gets the reference checks (`reference_missing`, `reference_type`). | The hint has the shape. `x` and `y` are fractions of the original image. |
+| `too_many_image_points` | error | An image has more points than `options.points.max`. | Remove points. |
 | `invalid_geopoint` | error | `lat` is outside −90…90 or `lng` outside −180…180. | |
 | `invalid_geometry` | error | A map field's GeoJSON value is invalid. | GeoJSON puts longitude first. |
 | `outside_bounds` | error | A map position lies outside the field's `options.bounds`. | |

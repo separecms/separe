@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Schema: field types
@@ -68,8 +68,8 @@ For each type: the stored value, the settings with their defaults, and the valid
 ### Content types
 
 - **`image`, `file`**: store asset reference objects.
-  - Settings: `options.accept` (an image defaults to `image/*`), `maxSize` (bytes), `hotspot` (images); `fields`.
-  - Rules: `required` (asset present), `maxSize`.
+  - Settings: `options.accept` (an image defaults to `image/*`), `maxSize` (bytes), `hotspot` (images), `points` (images: linked points on the picture, [image points](media-and-rich-text.md#image-points)); `fields`.
+  - Rules: `required` (asset present), `maxSize`, `invalid_image_point` and `too_many_image_points` (points).
 - **`embed`**: stores the URL and a preview.
   - Settings: `options.providers` (allow-list, preset `social`).
   - Rules: `required`.

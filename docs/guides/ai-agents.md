@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Agent policies, AI actions and Tasks
@@ -315,6 +315,7 @@ curl -X POST "$SEPARE/p/$PROJECT/v1/agent/action/production" \
 - **`seo`** with `{documentId, paths?}`: writes `seo.metaTitle` and `seo.metaDescription`, or the paths given.
 - **`altText`** with `{documentId, path}`: writes the image field's `alt` sub-field, from the image itself.
 - **`altText`** with `{assetId}`: writes nothing and returns a suggestion.
+- **`points`** with `{documentId, path, instruction?}`: suggests [image points](images-and-media/images.md#image-points) for an image field with `options.points`. The model looks at the image and names what it sees; a keyword search links each point to a document of the allowed types. The points are added after the existing ones, and the image's own values stay. Run it with `dryRun: true` for a proposal to review.
 
 What actions can write:
 
