@@ -155,7 +155,7 @@ export const adminOrgItemOpen = (i: AdminNavItem, section: string | undefined, s
 export function organizationGroup(name: string): AdminNavGroup {
   return { id: 'organization', label: 'Organization', items: visibleOrgSections(orgAccess(null, true)).map((s) => ({
     id: `organization-${s.id}` as AdminOrgItemId, label: s.label, icon: s.icon, hint: `${s.hint} (${name})`, keywords: `organization ${name} ${s.id}`, to: adminOrgPath(s.id), orgSection: s.id,
-    wide: s.id === 'activity',
+    wide: s.id === 'activity', ...(s.module ? { module: s.module } : {}), // TES-823: Client details while its module is on
   })) }
 }
 export const findAdminItem = (id: string | undefined) => ADMIN_ITEMS.find((i) => adminItemOwns(i, id))

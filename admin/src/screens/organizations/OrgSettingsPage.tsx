@@ -27,6 +27,7 @@ import { SuspendedNotice } from '@/components/organizations/QuotaAlert'
 import { cn } from '@/lib/utils'
 import { OrgCtx, type OrgPageCtx } from './context'
 import { ORG_SCREENS, orgPageCtx } from './sections'
+import { useOrgModuleOn } from './OrgClientDetails'
 
 const TITLE = 'Organization settings'
 const COLLAPSED_KEY = 'orgNav.collapsed'
@@ -70,6 +71,7 @@ export function OrgSettingsPage() {
   const ctx = useMemo<OrgPageCtx | null>(() => (q.data ? orgPageCtx(oid, q.data, superadmin, (s, x) => `${orgSettingsPath(oid)}/${s}${x ? `/${x}` : ''}`) : null), [q.data, oid, superadmin])
   // TES-624: while the server has one organization, the instance admin finds its sections in Server admin.
   const single = useSingleOrganization()
+  const moduleOn = useOrgModuleOn(q.data?.organization.settings) // TES-823: module sections show while their module is on
 
   // 0.18: anyone who is really in the organization may leave it (the last administrator gets 409 last_administrator).
   const orgs = useOrganizations()
@@ -116,7 +118,7 @@ export function OrgSettingsPage() {
     )
   }
 
-  const sections = visibleOrgSections(ctx.access)
+  const sections = visibleOrgSections(ctx.access, moduleOn)
   const current = sections.find((s) => s.id === section)
   // TES-809: a section that does not exist says so in the settings layout; one this role may not open goes to the first.
   const unknown = !!section && !ORG_SECTIONS.some((s) => s.id === section)

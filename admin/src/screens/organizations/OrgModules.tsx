@@ -20,7 +20,6 @@ import { DetailBlock, LearnMore, DetailLinks, ModulesPluginsLayout, PLUGIN_GROUP
 import { SettingsHeader } from '@/screens/settings/shared'
 import { toastError } from '@/lib/toast'
 import { useOrg } from './context'
-import { ClientDetailsSettings } from '@/components/client-details/ClientDetailsSettings' // TES-700
 
 /** One entry of GET /v1/plugins/catalog (plugin API v2): only loaded plugins can be switched per organization. */
 interface CatalogPlugin { name: string; title?: string; description?: string; version?: string | null; icon?: string | null; iconUrl?: string | null; category?: string | null; docs?: string | null; llm?: string | null; status?: 'loaded' | 'available' | 'error'; instance?: { enabled: boolean } }
@@ -107,14 +106,6 @@ export function OrgModules() {
             empty: <EmptyState icon={Puzzle} title="No plugins installed" variant="card">An instance admin installs plugins in Server admin › Modules & plugins.</EmptyState>,
           }} />
       </div>
-      {/* TES-700: the client details module's settings for the organization's projects, while it is on here. */}
-      {canManage && orgOn('client_details') && (
-        <section className="mt-10 space-y-4" aria-labelledby="org-client-details" data-testid="org-client-details">
-          <div className="space-y-1"><h2 id="org-client-details" className="text-base font-semibold">Client details</h2>
-            <p className="text-sm text-muted-foreground">What the projects of {org.name} record about the client of submissions, activity and token use, within the server's limits. A project can narrow it further.</p></div>
-          <ClientDetailsSettings path={`/v1/organizations/${encodeURIComponent(oid)}/client-details`} />
-        </section>
-      )}
     </>
   )
 }

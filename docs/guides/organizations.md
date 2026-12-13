@@ -302,7 +302,7 @@ The Studio shows an organization in three places: its home (**Projects › All p
 Most servers have one organization. While the server has exactly one, the Studio leaves out what only matters with several:
 
 - **No switcher** and no **All organizations**. The logo and **Projects** open the organization's home. `/admin/organizations` opens it too.
-- **Server admin › Organization**: for the instance admin, the organization's sections are a group of Server admin, after **People**: General, Projects, Usage, Activity, Members, Roles, Tokens & connections, Approvals, Modules & plugins, Email and AI instructions. Each is at `/admin/instance/organization/<section>`, and links to Organization settings open them there.
+- **Server admin › Organization**: for the instance admin, the organization's sections are a group of Server admin, after **People**: General, Projects, Usage, Activity, Members, Roles, Tokens & connections, Approvals, Modules & plugins, Email, AI instructions and Client details (while its module is on). Each is at `/admin/instance/organization/<section>`, and links to Organization settings open them there.
 - **Account** opens on **Profile** and has no Overview.
 - Other administrators of the organization keep **Settings** in the top bar ([Organization settings](#organization-settings)).
 
@@ -404,6 +404,8 @@ The sections:
 - **Modules & plugins**: the optional modules, and the plugins of the [plugin catalog](../extending/plugins.md) that the server runs, on or off for this organization's projects. The same tabs, filters and groups as Server admin; turning something off asks first.
   - An organization only turns things off. Items the server keeps off are greyed and stay off.
   - A project admin can still turn a module off for one project.
+  - Who: administrators.
+- **Client details**: while the [client details](client-details.md) module is on for the organization, what its projects record about the client, how every log keeps IP addresses, and how long client details are kept, within the server's limits.
   - Who: administrators.
 - **Activity**: what happened in the organization and its projects (members, tokens, modules, projects).
   - It has the [Activity](activity.md#in-the-studio) page's timeline, filters, export and archive.

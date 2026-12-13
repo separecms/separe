@@ -13,6 +13,7 @@ import { SuspendedNotice } from '@/components/organizations/QuotaAlert'
 import { ORG_SECTIONS, adminOrgPath, orgApi, orgKeys, useSingleOrganization, visibleOrgSections } from '@/lib/organizations'
 import { OrgCtx, type OrgPageCtx } from './context'
 import { ORG_SCREENS, orgPageCtx } from './sections'
+import { useOrgModuleOn } from './OrgClientDetails'
 
 const loading = <div className="space-y-4" aria-busy="true" aria-label="Loading the organization"><Skeleton className="h-7 w-56" /><Skeleton className="h-4 w-80 max-w-full" /><Skeleton className="h-64 rounded-xl" /></div>
 
@@ -22,10 +23,11 @@ export function AdminOrganizationPanel() {
   const oid = single.org?.id ?? ''
   const q = useQuery({ queryKey: orgKeys.detail(oid), queryFn: () => orgApi.get(oid), enabled: !!oid })
   const ctx = useMemo<OrgPageCtx | null>(() => (q.data ? orgPageCtx(oid, q.data, true, adminOrgPath, true) : null), [q.data, oid])
+  const moduleOn = useOrgModuleOn(q.data?.organization.settings) // TES-823
   if (!single.org) return single.loading ? loading : <Navigate to="/instance/organizations" replace />
   if (q.error) return <ErrorState error={q.error} onRetry={() => q.refetch()} />
   if (!ctx) return loading
-  const sections = visibleOrgSections(ctx.access)
+  const sections = visibleOrgSections(ctx.access, moduleOn)
   const current = sections.find((s) => s.id === section)
   // TES-809: a section that does not exist says so; one this role may not open goes to the first.
   if (!current) return section && !ORG_SECTIONS.some((s) => s.id === section)
