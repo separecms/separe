@@ -16,11 +16,12 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useBuilder } from './context'
 import {
-  addBranch, autoLayout, branchesOf, connect, disconnect, duplicateStep, hasBranchList, isContainer, NODE_H, NODE_W, outline, placeholderId, positionsFor, setPosition, successor,
+  addBranch, autoLayout, branchesOf, connect, disconnect, duplicateStep, hasBranchList, isContainer, moveStep, NODE_H, NODE_W, outline, placeholderId, positionsFor, setPosition, successor,
   toggleDisabled, TRIGGER, type Branch,
 } from './graph'
 import { groupOf, stepIcon, triggerIcon } from './meta'
 import { StepStatusIcon } from './RunViews'
+import { RowMenu } from './StepsView'
 
 type StepData = { step: Step; meta?: StepTypeMeta; issues: ValidationIssue[]; status?: StepStatus; branches: Branch[]; container: boolean; branchList: boolean; canWrite: boolean }
 type TriggerData = { title: string; summary: string; type: string; issues: ValidationIssue[] }
@@ -149,8 +150,18 @@ function Flow() {
     if (b.def.steps.length !== count) setCount(b.def.steps.length)
   }, [b.def.steps.length, b.selection.node]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // TES-825: the canvas is the one step editor, so it has the keyboard moves too: Alt+↑/↓ moves the selected step
+  // within its branch (Tab focuses the nodes, Enter opens one, Delete removes it).
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const id = b.selection.node
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !id || id === TRIGGER || !b.canWrite) return
+    e.preventDefault()
+    e.stopPropagation()
+    b.edit((d) => moveStep(d, id, e.key === 'ArrowUp' ? -1 : 1, b.metas))
+  }
+
   return (
-    <div className="size-full" data-testid="canvas">
+    <div className="size-full" data-testid="canvas" onKeyDownCapture={onKeyDown}>
       <ReactFlow<AnyNode, Edge<EdgeData>>
         nodes={nodes} edges={derived.edges} nodeTypes={NODE_TYPES} edgeTypes={EDGE_TYPES} colorMode={resolved} fitView fitViewOptions={{ padding: 0.2, maxZoom: 1.1 }} minZoom={0.2} maxZoom={1.75}
         onNodesChange={onNodesChange} onNodeDragStop={onNodeDragStop} onConnect={onConnect} isValidConnection={isValidConnection} onBeforeDelete={onBeforeDelete}
@@ -158,12 +169,13 @@ function Flow() {
         onPaneClick={() => b.select(null)}
         nodesConnectable={b.canWrite} deleteKeyCode={b.canWrite ? ['Delete', 'Backspace'] : null} proOptions={{ hideAttribution: true }}
         defaultEdgeOptions={{ type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16 } }}
-        ariaLabelConfig={{ 'node.a11yDescription.default': 'Press Enter to select this node and open it in the side panel; the steps view lists the same steps.' }}
+        ariaLabelConfig={{ 'node.a11yDescription.default': 'Press Enter to open this step in the side panel. Alt and an arrow key moves the selected step up or down; Delete removes it.' }}
       >
         <Background gap={20} size={1} />
         <Controls showInteractive={false} position="bottom-left" />
-        <MiniMap pannable zoomable position="bottom-right" className="hidden! xl:block!" style={{ width: 160, height: 110 }} ariaLabel="Mini map"
-          nodeColor={(n) => (n.type === 'trigger' ? 'var(--brand)' : n.type === 'ph' ? 'transparent' : 'var(--input)')} nodeBorderRadius={6} />{/* TES-335: brand tokens, not indigo */}
+        {/* TES-825: a mini map only when the flow is larger than the screen usually shows */}
+        {b.def.steps.length >= MINIMAP_FROM && <MiniMap pannable zoomable position="bottom-right" className="hidden! xl:block!" style={{ width: 160, height: 110 }} ariaLabel="Mini map"
+          nodeColor={(n) => (n.type === 'trigger' ? 'var(--brand)' : n.type === 'ph' ? 'transparent' : 'var(--input)')} nodeBorderRadius={6} />}{/* TES-335: brand tokens, not indigo */}
         {b.canWrite && (
           <Panel position="top-left" className="flex gap-1.5">
             <Button size="sm" onClick={() => b.addStep(b.selection.node && b.selection.node !== TRIGGER ? { after: b.selection.node } : { end: true })} data-testid="canvas-add-step"><Plus />Add step</Button>
@@ -175,6 +187,8 @@ function Flow() {
   )
 }
 
+/** TES-825: the mini map shows from this many steps on. */
+const MINIMAP_FROM = 8
 const xy = (p?: [number, number]) => ({ x: p?.[0] ?? 0, y: p?.[1] ?? 0 })
 function edge(source: string, handle: string, target: string, data: EdgeData, label?: string): Edge<EdgeData> {
   return {
@@ -228,6 +242,8 @@ const StepNodeView = memo(function StepNodeView({ id, data, selected }: NodeProp
           <Button size="icon-sm" variant="ghost" aria-label="Duplicate" title="Duplicate" onClick={() => { const r = duplicateStep(b.def, id, b.metas); b.edit(() => r.def); b.select(r.id) }}><CopyPlus /></Button>
           <Button size="icon-sm" variant="ghost" aria-label={step.disabled ? 'Enable step' : 'Disable step'} title={step.disabled ? 'Enable' : 'Disable'} onClick={() => b.edit((d) => toggleDisabled(d, id))}>{step.disabled ? <Eye /> : <EyeOff />}</Button>
           <Button size="icon-sm" variant="ghost" className="text-destructive hover:text-destructive" aria-label="Delete step" title="Delete" onClick={() => b.removeStep(id)}><Trash2 /></Button>
+          {/* TES-825: moving up, down and to another branch, which the steps tab used to offer */}
+          <RowMenu step={step} first={false} last={false} />
         </NodeToolbar>
       )}
       <div data-canvas-node={id} data-step-type={step.type} data-status={status}
@@ -239,6 +255,8 @@ const StepNodeView = memo(function StepNodeView({ id, data, selected }: NodeProp
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5"><span className="truncate text-sm font-medium" title={step.title || meta?.title || step.type}>{step.title || meta?.title || step.type}</span><Issues issues={issues} /></span>
           <span className="block truncate font-mono text-[11px] text-muted-foreground">{step.id} · {data.branchList ? `${branches.length} branches` : step.type}</span>
+          {/* TES-774: the first problem in words on the node, not only as a count */}
+          {issues[0] && <span className={cn('block truncate text-[11px]', errors ? 'text-destructive' : 'text-amber-700 dark:text-amber-400')} title={issues.map((i) => i.message).join('\n')} data-testid="node-issue">{issues[0].message}</span>}
         </span>
         {status && <StepStatusIcon status={status} />}
         {container ? (

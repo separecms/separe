@@ -102,6 +102,10 @@ test('moveStep reorders within the sequence; moveToSequence moves between branch
   d = moveStep(lead(), 'lead', -1)
   assert.deepEqual(outline(d).map((t) => t.id), ['lead', 'classify', 'isEshop', 'done'])
   assert.equal(moveStep(lead(), 'classify', -1).steps[0].id, 'classify', 'the first step stays first')
+  // TES-825: saved canvas positions follow the move (the two steps swap places); without positions nothing is added.
+  const placed = { ...lead(), ui: { positions: { classify: [0, 100], lead: [0, 200], isEshop: [0, 300] } as Record<string, [number, number]> } }
+  assert.deepEqual(moveStep(placed, 'lead', -1).ui?.positions, { classify: [0, 200], lead: [0, 100], isEshop: [0, 300] })
+  assert.equal(moveStep(lead(), 'lead', -1).ui, lead().ui)
   d = moveToSequence(lead(), 'done', { parent: 'isEshop', key: 'then' })
   assert.deepEqual((d.steps.find((s) => s.id === 'isEshop') as unknown as { then: string[] }).then, ['slack', 'done'])
 })

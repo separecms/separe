@@ -28,13 +28,13 @@ import type {
 } from './definition/types.ts'
 import { stepTypes, triggerTypes, validateDefinition } from './meta.ts'
 import { AutomationStore, TERMINAL, type AutomationRow, type PausedState, type RunRow, type TaskRow, type RunSort } from './store.ts'
-import { AutomationEngine, compile, framesFor, limits } from './engine.ts'
+import { AutomationEngine, compile, framesFor, initialState, limits } from './engine.ts'
 import { TriggerDispatcher } from './triggers.ts'
 import { AutomationSecrets, secretNames, checkSecretHosts, secretHostAllowed } from './secrets.ts'
 import { redactorFor } from './redact.ts'
 import { checkJsonSchema } from './jsonschema.ts'
 import { nextScheduleFire, parseCron, checkZone, parseDuration } from './time.ts'
-import { evaluateCondition } from './expr.ts'
+import { evaluateCondition, tryExplain, type ConditionExplanation } from './expr.ts'
 import { stepTypesFor, withPluginHints } from './plugin-steps.ts' // WS-K (0.10): plugin steps per project
 import { alertSummary, alertIssues, automationAlerts } from './alerts.ts' // WS-K (0.10): failure alerts
 import { agentOfProject } from '../ai/agents.ts' // TES-551 (M2): the ai.agent step
@@ -598,20 +598,27 @@ export class AutomationServiceImpl implements AutomationService {
     if (input.documentId) { const r = this.#documentScope(project, access, def, String(input.documentId)); scope = r.scope; documentId = r.doc._id.replace(/^drafts\./, '') }
     else if (input.sample !== undefined && input.sample !== null) scope = { type: def.trigger.type, ...(typeof input.sample === 'object' && !Array.isArray(input.sample) ? input.sample as Record<string, unknown> : { value: input.sample }) }
     else scope = { type: def.trigger.type, at: new Date(this.engine.now()).toISOString(), ...(def.trigger.type === 'schedule' ? { previousAt: row?.lastFireAt ?? null } : {}), input: null }
+    // TES-774: the input of a manual, mcp or incoming run, also next to a document.
+    if (input.input !== undefined) scope.input = input.input
     if (Buffer.byteLength(JSON.stringify(scope)) > limits.maxPayload) throw new SepareError(422, 'payload_too_large', 'The sample is too large', { hint: `Keep the sample under ${Math.round(limits.maxPayload / 1024)} KB: only the fields the automation reads` })
     const now = new Date(this.engine.now()).toISOString()
     const id = `run_${randomBytes(10).toString('hex')}`
     let filterOk = true
     let filterError: string | null = null
+    let explain: ConditionExplanation | undefined
     if (def.trigger.filter) {
+      const fscope = { trigger: scope, steps: {}, vars: {}, automation: { id: def.id, version }, run: { id, attempt: 1, dryRun: true, depth: 0 } }
+      const fctx = { view: this.app.content.viewFor({ project, ds, access }, 'published'), identity: access.author, delta: { before: (scope.before ?? null) as never, after: (scope.after ?? null) as never, operation: (scope.operation ?? 'update') as never } }
       try {
-        filterOk = evaluateCondition(def.trigger.filter, { trigger: scope, steps: {}, vars: {}, automation: { id: def.id, version }, run: { id, attempt: 1, dryRun: true, depth: 0 } },
-          { view: this.app.content.viewFor({ project, ds, access }, 'published'), identity: access.author, delta: { before: (scope.before ?? null) as never, after: (scope.after ?? null) as never, operation: (scope.operation ?? 'update') as never } }, scope)
+        filterOk = evaluateCondition(def.trigger.filter, fscope, fctx, scope)
       } catch (e) { filterOk = false; filterError = (e as Error).message }
+      // TES-774: why the event would not start a run: the filter's checks and the values they read.
+      if (!filterOk && !filterError) explain = tryExplain(def.trigger.filter, fscope, fctx, scope)
     }
     const status: RunStatus = filterOk ? 'queued' : filterError ? 'failed' : 'cancelled'
     this.store.insertRun({ id, projectId: project.id, automationId: def.id, version, dataset: ds.name, status, dryRun: true, triggerType: def.trigger.type, triggerSummary: `dry run${documentId ? ` on ${documentId}` : ''}`,
-      documentId, scope, state: null, error: filterOk ? null : filterError ? { code: 'trigger_filter_error', message: filterError } : { code: 'trigger_filter_false', message: 'The trigger filter is false for this event: a real event would not start a run' },
+      documentId, scope, state: input.ai ? { ...initialState(), ai: true } : null,
+      error: filterOk ? null : filterError ? { code: 'trigger_filter_error', message: filterError } : { code: 'trigger_filter_false', message: 'The trigger filter is false for this event: a real event would not start a run', ...(explain ? { explain } : {}) },
       waiting: null, depth: 0, perform, dueAt: null, dedupeKey: null, startedBy: access.author, startedAt: now, finishedAt: filterOk ? null : now })
     // Dry runs execute as the caller (never with more than the caller has), with every step in dry-run mode.
     if (filterOk) await this.engine.execute(id, { def, access, credential: null })
@@ -644,8 +651,13 @@ export class AutomationServiceImpl implements AutomationService {
     const depth = access.agent?.automation ? Number(access.agent.depth ?? 1) : 0
     const enq = { project, automation: row, def, version: row.activeVersion, dataset: ds.name, triggerType: def.trigger.type, summary: `${def.trigger.type === 'mcp' ? 'agent' : 'manual'} run by ${this.#who(access)}`, documentId: ids[0] ?? null, scope, depth, startedBy: access.author }
     if (def.trigger.filter) {
-      const ok = evaluateCondition(def.trigger.filter, { trigger: scope, steps: {}, vars: {}, automation: { id: def.id, version: row.activeVersion }, run: { id: '', attempt: 1, dryRun: false, depth } }, { view: this.app.content.view(ds, 'published'), identity: access.author }, scope)
-      if (!ok) throw new SepareError(422, 'trigger_filter_false', 'The trigger filter is false for this input; the automation did not run', { hint: 'Check trigger.filter against the input and documents' })
+      const fscope = { trigger: scope, steps: {}, vars: {}, automation: { id: def.id, version: row.activeVersion }, run: { id: '', attempt: 1, dryRun: false, depth } }
+      const fctx = { view: this.app.content.view(ds, 'published'), identity: access.author }
+      const ok = evaluateCondition(def.trigger.filter, fscope, fctx, scope)
+      if (!ok) {
+        const explain = tryExplain(def.trigger.filter, fscope, fctx, scope) // TES-774: why it did not match
+        throw new SepareError(422, 'trigger_filter_false', 'The trigger filter is false for this input; the automation did not run', { ...(explain ? { details: { explain } } : {}), hint: 'Check trigger.filter against the input and documents (details.explain shows each check and the values it read)' })
+      }
     }
     const r = this.engine.enqueue({ ...enq, dueAt: new Date(this.engine.now()).toISOString() })
     if (!r) throw new SepareError(429, 'automation_queue_full', 'Too many runs are queued for this automation', { hint: 'Wait for queued runs to finish' })

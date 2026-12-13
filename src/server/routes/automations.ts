@@ -125,7 +125,9 @@ export function registerAutomations(http: Http, app: App, h: Helpers) {
       if (!can(a, 'automations:run')) throw new SepareError(403, 'forbidden', 'Missing permission: automations:run (needed for perform)', { details: { required: 'automations:run' }, hint: 'Drop perform to simulate every step, or use a credential with automations:run' })
     }
     if (o.documentId !== undefined && typeof o.documentId !== 'string') throw badRequest('documentId must be a string')
-    return { ...(o.sample !== undefined ? { sample: o.sample } : {}), ...(typeof o.documentId === 'string' ? { documentId: o.documentId } : {}), ...(perform?.length ? { perform } : {}) }
+    if (o.ai !== undefined && typeof o.ai !== 'boolean') throw badRequest('ai must be a boolean')
+    return { ...(o.sample !== undefined ? { sample: o.sample } : {}), ...(typeof o.documentId === 'string' ? { documentId: o.documentId } : {}), ...(perform?.length ? { perform } : {}),
+      ...(o.input !== undefined ? { input: o.input } : {}), ...(o.ai === true ? { ai: true } : {}) }
   }
   const runFilter = (c: Context<Env>) => {
     const status = c.req.query('status')?.split(',').map((s) => s.trim()).filter(Boolean)

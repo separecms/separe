@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # MCP: automations, analytics and email
@@ -25,11 +25,11 @@ Groups: `automations.read`, `automations.write`, `automations.manage` and `autom
 | `automations.read` | `list_automation_step_types` | `automations:read` | read-only | `types?` |
 | `automations.read` | `list_automations` | `automations:read` | read-only | – |
 | `automations.read` | `get_automation` | `automations:read` | read-only | `id`, `versions?` |
-| `automations.write` | `test_automation` | `automations:write` | idempotent | `id` or `definition`, `documentId?`, `sample?` |
+| `automations.write` | `test_automation` | `automations:write` | idempotent | `id` or `definition`, `documentId?`, `sample?`, `input?`, `ai?` |
 | `automations.write` | `upsert_automation` | `automations:write` | idempotent | `definition`, `ifVersion?`, `dryRun?` |
 | `automations.manage` | `set_automation_enabled` | `automations:write` | destructive | `id`, `enabled`, `version?` |
 | `automations.manage` | `rotate_automation_hook_key` (confirm) | `automations:write` | destructive | `id`, `signingSecret?`, `secret?`, `clear?` |
-| `automations.run` | `run_automation` | `automations:run` | open world | `id`, `input?`, `documentId?`, `documentIds?` |
+| `automations.run` | `run_automation` | `automations:run` | open world | `id`, `input?`, `documentId?`, `documentIds?`, `dryRun?` |
 | `automations.read` | `list_automation_runs` | `automations:read` | read-only | `id?`, `status?`, `documentId?`, [paging](../mcp-tools.md#paging) |
 | `automations.read` | `get_automation_run` | `automations:read` | read-only | `runId` |
 | `automations.run` | `retry_automation_run` | `automations:run` | | `runId`, `fromStep?` |
@@ -42,6 +42,9 @@ Groups: `automations.read`, `automations.write`, `automations.manage` and `autom
 - **`list_automations`**: id, title, enabled, trigger type, versions, pending approval, last run, 24-hour counts, a pause and the open or acknowledged [failure alert](../../guides/automations/runs-and-security.md#failure-alerts) (`alert`: state, failures, since, `lastRunId`, error).
 - **`get_automation`**: the draft definition and state. `versions: true` adds the saved versions.
 - **`test_automation`**: every step's input, output and `dryRun` (`ran`, `simulated`, `skipped`). No `perform`: nothing is ever sent over MCP.
+  - `input` is `$trigger.input`, also next to `documentId`.
+  - `ai: true` runs the AI steps (except `ai.agent`) on the configured model. Their writes stay simulated.
+  - `if` and `filter` outputs have `explain`, and a trigger filter that does not match ends the test with `error.explain` ([Why a condition matched](../../guides/automations/runs-and-security.md#why-a-condition-matched)).
 - **`upsert_automation`**: saves a draft version and returns the automation's summary. `409 version_mismatch` when `ifVersion` is stale. `400 invalid_automation` with the issues.
   - `dryRun: true` saves nothing and validates: `valid`, `issues` (path, code, message, hint, level), `needs`, `sideEffects` and the saved automation's current `draftVersion`.
 - **`set_automation_enabled`**: turns an automation on or off.
@@ -49,6 +52,7 @@ Groups: `automations.read`, `automations.write`, `automations.manage` and `autom
   - An agent credential enabling external or destructive steps gets `approval.state: "pending"`. The request in Tasks names `set_automation_enabled` with `{ id, enabled, version }` and runs when a person approves. Do not retry.
   - `enabled: false` stops new runs. Runs in progress finish. The definition and the history are kept.
 - **`run_automation`**: a real run of an enabled automation (`mcp` and `manual` triggers).
+  - `dryRun: true` tests the same run on the saved draft instead, without side effects, as `test_automation` with `id` does. It needs `automations:write`, and the automation need not be enabled.
 - **`list_automation_runs`**: newest first, without the trigger payload (`get_automation_run` has it).
 - **`get_automation_run`**: every step with its input (secrets redacted), output, error and timings.
 - **`retry_automation_run`**: for failed, timed-out or cancelled runs.

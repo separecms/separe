@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Automation reference
@@ -528,7 +528,7 @@ Plugins can add their own steps, named `plugin:<plugin>/<step>` (for example `pl
 
 #### `if`
 
-**If / else.** Branch on a condition. `then` and `else` are lists of step ids that run as a branch; afterwards the flow continues after the `if` step. Output: { result, branch }. Example: { "id": "big", "type": "if", "with": { "condition": { "expr": "$trigger.submission.budget >= 10000" } }, "then": ["notify"], "else": ["log"] }.
+**If / else.** Branch on a condition. `then` and `else` are lists of step ids that run as a branch; afterwards the flow continues after the `if` step. Output: { result, branch, explain } (explain: the checks of the condition and the values they read). Example: { "id": "big", "type": "if", "with": { "condition": { "expr": "$trigger.submission.budget >= 10000" } }, "then": ["notify"], "else": ["log"] }.
 
 - Side effect: **none** · dry run: runs (no side effects) · needs: nothing · branches: `then`, `else`
 
@@ -540,6 +540,7 @@ Output (`$steps.<id>`):
 
 - **`result`** (boolean, required): The evaluated condition.
 - **`branch`** (`"then"` | `"else"`, required): then or else.
+- **`explain`** (object): Why the condition matched or not: { expr, result, checks: [{ expr, result, values: [{ expr, value }] }] }. Each check is a part of the condition between && and ||; values are what it read (long values are shortened).
 
 Example:
 
@@ -557,7 +558,7 @@ Example:
 
 #### `switch`
 
-**Switch.** Pick one branch by value: `with.value` (usually an expression) is turned into text and compared with the keys of `cases` (each a list of step ids); `default` runs when no key matches. Output: { value, case } (case is the matching key or null). Example: { "type": "switch", "with": { "value": { "expr": "$steps.classify.label" } }, "cases": { "eshop": ["slack"], "website": ["mail"] }, "default": ["log"] }.
+**Switch.** Pick one branch by value: `with.value` (usually an expression) is turned into text and compared with the keys of `cases` (each a list of step ids); `default` runs when no key matches. Output: { value, case } (case is the matching key or null; then cases lists the keys the value was compared with). Example: { "type": "switch", "with": { "value": { "expr": "$steps.classify.label" } }, "cases": { "eshop": ["slack"], "website": ["mail"] }, "default": ["log"] }.
 
 - Side effect: **none** · dry run: runs (no side effects) · needs: nothing · branches: `cases`, `default`
 
@@ -569,6 +570,7 @@ Output (`$steps.<id>`):
 
 - **`value`** (any, required): The evaluated value.
 - **`case`** (string | null, required): The matching case key, or null when default ran.
+- **`cases`** (string[]): When no case matched: the keys the value was compared with.
 
 Example:
 
@@ -700,7 +702,7 @@ Example:
 
 #### `filter`
 
-**Continue only if.** End the run quietly (successfully) unless the condition is true. Use it for conditions that need data from earlier steps; conditions on the event itself belong in trigger.filter. Output: { passed }.
+**Continue only if.** End the run quietly (successfully) unless the condition is true. Use it for conditions that need data from earlier steps; conditions on the event itself belong in trigger.filter. Output: { passed, explain } (explain: the checks of the condition and the values they read).
 
 - Side effect: **none** · dry run: runs (no side effects) · needs: nothing
 
@@ -711,6 +713,7 @@ Example:
 Output (`$steps.<id>`): 
 
 - **`passed`** (boolean, required): Whether the run continued.
+- **`explain`** (object): Why the condition matched or not: { expr, result, checks: [{ expr, result, values: [{ expr, value }] }] }. Each check is a part of the condition between && and ||; values are what it read (long values are shortened).
 
 Example:
 

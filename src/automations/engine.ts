@@ -61,6 +61,8 @@ const MAX_TIMEOUT_S = 86_400
 const DEFAULT_STEP_TIMEOUT_S = 60
 const MAX_STEP_TIMEOUT_S = 600
 const TIME_LEASE = 'automations'
+/** TES-774: AI steps a dry run may run on the model (DryRunInput.ai): they write only when not in a dry run. ai.agent stays mocked. */
+export const AI_IN_DRY_RUNS = new Set(['ai.action', 'ai.saved_action', 'ai.classify', 'ai.extract'])
 /** forEach with.concurrency: at most this many items at a time. */
 const MAX_CONCURRENCY = 10
 
@@ -127,7 +129,7 @@ export function framesFor(c: Compiled, stepId: string): Frame[] {
   return [...parent, { list: at.list, index: at.pos }]
 }
 
-const initialState = (): RunState => ({ frames: [{ list: 'root', index: 0 }], steps: {}, vars: {}, attempts: {}, seq: 0, executed: 0, activeMs: 0 })
+export const initialState = (): RunState => ({ frames: [{ list: 'root', index: 0 }], steps: {}, vars: {}, attempts: {}, seq: 0, executed: 0, activeMs: 0 })
 
 const metaOf = (() => {
   let map: Map<string, StepTypeMeta> | null = null
@@ -460,7 +462,8 @@ export class AutomationEngine {
             wait: (until, reason, extra) => { control.wait = { stepId, until, reason, kind: extra?.kind ?? (reason === 'delay' ? 'delay' : undefined), ...(extra?.taskId ? { taskId: extra.taskId } : {}), ...(extra?.waitId ? { waitId: extra.waitId } : {}) } },
             mark: (m) => { control.mode = m },
           }
-          if (dryStep && meta.dryRun === 'skip') {
+          // TES-774: a dry run asked to run its AI steps on the model runs them in dry-run mode (their writes stay simulated).
+          if (dryStep && meta.dryRun === 'skip' && !(state.ai && AI_IN_DRY_RUNS.has(step.type))) {
             output = runner.mock ? runner.mock(input) : { mocked: true }
             control.mode = 'skipped'
             // TES-589: what the mocked AI step would cost (model price × input size); never fails the dry run.

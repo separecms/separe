@@ -25,7 +25,8 @@ const FORMAT = [
   'set: every key of with becomes $vars.<key>. forEach: $item and $index inside the body; with.concurrency (1-10) runs items side by side.',
   'parallel: branches is a list of step-id lists that run at the same time; their outputs are available after the parallel step, not in sibling branches.',
   'approval waits for a person (a task in Tasks; branch on $steps.<id>.decision == "approved"); waitFor waits for an event ($event in its filter) with a timeout. Both wait durably.',
-  'Workflow: upsert_automation { dryRun: true } (validation) → test_automation on a real document or submission → upsert_automation (draft) → set_automation_enabled { enabled: true }.',
+  'Workflow: upsert_automation { dryRun: true } (validation) → test_automation on a real document or submission (or run_automation { dryRun: true } for a saved one) → upsert_automation (draft) → set_automation_enabled { enabled: true }.',
+  'Debugging: get_automation_run shows each step\'s input and output; if and filter outputs have explain (each check of the condition with the values it read); retry_automation_run { fromStep } continues a failed run from a step.',
   'Without a tool (call_api): DELETE /v1/projects/<project>/automations/<id>; secrets PUT|DELETE …/automation-secrets/<NAME> { value, hosts? }; alerts GET …/automation-alerts, POST …/automation-alerts/<id>/acknowledge.',
 ].join('\n')
 
@@ -99,10 +100,14 @@ registerToolProvider((tc: ToolContext): Tool[] => {
     },
     t({ name: 'test_automation', toolset: 'automations', untrustedOutput: true, egress: true, title: 'Dry-run automation', group: 'automations.write', module: 'automations', perm: 'automations:write', ann: 'update',
       description: 'Test an automation without side effects: pass id (the saved draft) or definition (unsaved), and the event to test with: documentId (content and date triggers build $trigger from that document) or sample (a $trigger payload, e.g. { "submission": { … } } for form.submitted). ' +
-        'Every step reports its input, output and what the dry run did: ran (logic, queries), simulated (content writes validated but not saved, delays not waited) or skipped (AI calls, HTTP, webhooks, email: mocked output, e.g. ai.classify returns its first label). Over MCP nothing is ever really sent. Dry-run on a real document or submission before you save, once per branch.',
-      props: { id: str('Saved automation id (dry-runs its draft)'), definition: objectArg('An unsaved definition (instead of id)'), documentId: str('Build $trigger from this document'), sample: objectArg('A $trigger payload to test with') },
+        'Every step reports its input, output and what the dry run did: ran (logic, queries), simulated (content writes validated but not saved, delays not waited) or skipped (AI calls, HTTP, webhooks, email: mocked output, e.g. ai.classify returns its first label). Over MCP nothing is ever really sent. ' +
+        'ai: true runs ai.action, ai.saved_action, ai.classify and ai.extract on the configured model (it costs what a real run costs; their writes stay simulated); without it, the step\'s input shows what the model would receive and the output has a cost estimate. ' +
+        'if and filter steps return explain: each check of the condition with the values it read, so you can say why a branch was taken; a trigger filter that does not match ends the test with error.code trigger_filter_false and error.explain. ' +
+        'Dry-run on a real document or submission before you save, once per branch.',
+      props: { id: str('Saved automation id (dry-runs its draft)'), definition: objectArg('An unsaved definition (instead of id)'), documentId: str('Build $trigger from this document'), sample: objectArg('A $trigger payload to test with'),
+        input: objectArg('$trigger.input, for manual, mcp and incoming triggers (also next to documentId)'), ai: bool('Run the AI steps on the configured model (costs money; writes stay simulated)') },
       call: (a, pid) => {
-        const input = { ...(a.documentId ? { documentId: a.documentId } : {}), ...(a.sample !== undefined ? { sample: a.sample } : {}) }
+        const input = { ...(a.documentId ? { documentId: a.documentId } : {}), ...(a.sample !== undefined ? { sample: a.sample } : {}), ...(a.input !== undefined ? { input: a.input } : {}), ...(a.ai === true ? { ai: true } : {}) }
         if (!a.definition && !a.id) throw new SepareError(400, 'bad_request', 'test_automation needs id (a saved automation) or definition (an unsaved one)', { hint: 'Pass the definition you validated, or the id of the saved automation' })
         return { method: 'POST', path: `${base(pid)}/automations/dry-run`, body: { ...(a.definition ? { definition: a.definition } : { id: a.id }), ...input } }
       } }),
@@ -143,9 +148,12 @@ registerToolProvider((tc: ToolContext): Tool[] => {
         : { method: 'POST', path: `${base(pid)}/automations/${enc(a.id)}/hook-key`, body: {} }) }),
     t({ name: 'run_automation', toolset: 'automations', untrustedOutput: true, egress: true, title: 'Run automation', group: 'automations.run', module: 'automations', perm: 'automations:run', ann: { ...ANN.write, openWorldHint: true },
       description: 'Start a real run of an enabled automation now (manual and mcp triggers; input is validated against the trigger\'s input schema). documentId / documentIds run it for documents (manual document buttons). ' +
-        'This performs the steps for real; use test_automation to test. Returns the run; follow it with get_automation_run.',
-      props: { id, input: objectArg('Input for the run (manual/mcp/incoming triggers)'), documentId: str('Run for this document'), documentIds: strs('Run for these documents') }, required: ['id'],
-      call: (a, pid) => ({ method: 'POST', path: `${base(pid)}/automations/${enc(a.id)}/run`, body: { input: a.input, documentId: a.documentId, documentIds: a.documentIds } }) }),
+        'This performs the steps for real. dryRun: true tests the same run on the saved draft instead, without side effects (as test_automation with id; needs automations:write; the first of documentIds is used). Returns the run; follow it with get_automation_run.',
+      props: { id, input: objectArg('Input for the run (manual/mcp/incoming triggers)'), documentId: str('Run for this document'), documentIds: strs('Run for these documents'), dryRun: bool('Test the run on the saved draft without side effects') }, required: ['id'],
+      call: (a, pid) => (a.dryRun === true
+        // TES-774: a dry run of this run (the saved draft; writes simulated, external calls mocked, nothing sent).
+        ? { method: 'POST', path: `${base(pid)}/automations/dry-run`, body: { id: a.id, ...(a.input !== undefined ? { input: a.input } : {}), ...((a.documentId ?? a.documentIds?.[0]) ? { documentId: a.documentId ?? a.documentIds[0] } : {}) } }
+        : { method: 'POST', path: `${base(pid)}/automations/${enc(a.id)}/run`, body: { input: a.input, documentId: a.documentId, documentIds: a.documentIds } }) }),
     t({ name: 'list_automation_runs', toolset: 'automations', untrustedOutput: true, title: 'List automation runs', group: 'automations.read', module: 'automations', perm: 'automations:read', ann: 'read',
       description: 'Runs, newest first: status (queued, running, waiting, succeeded, failed, cancelled, timed_out), trigger summary, error and timings. Filter by automation id, status or documentId.',
       props: { id: str('Only runs of this automation'), status: strs('Only these statuses', { enum: RUN_STATUSES }), documentId: str('Only runs for this document'), ...pagingProps(['time', 'status', 'automation', 'finished']) },

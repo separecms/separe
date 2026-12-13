@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ActionError, CopyButton, EmptyState, ErrorState, Page, SectionCard } from '@/components/app/common'
 import { JsonTree } from '@/components/app/JsonTree'
-import { RunActions, RunStatusBadge, StepTimeline, WaitingNotice, runHref } from '@/components/automations/RunViews'
+import { ConditionWhy, RunActions, RunStatusBadge, StepTimeline, WaitingNotice, runHref, runWhy } from '@/components/automations/RunViews'
 import { triggerIcon } from '@/components/automations/meta'
 import { useDocType } from '@/components/structure/api'
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -82,7 +82,9 @@ function RunBody({ run, title }: { run: Run; title?: string }) {
   const stepTypes = useStepTypes(p.pid)
   const metas = new Map((stepTypes.data ?? []).map((m) => [m.type, m]))
   const titles = new Map((automation.data?.draft.steps ?? []).map((s) => [s.id, s.title ?? '']))
-  const canRun = p.can('automations:run')
+  // TES-774: a dry run is tested again (automations:write); a real run is retried (automations:run).
+  const canAct = run.dryRun ? p.can('automations:write') : p.can('automations:run')
+  const why = runWhy(run)
   const TriggerIcon = triggerIcon(run.trigger.type)
   const active = isActive(run.status)
   const input = (run.trigger as { input?: unknown }).input
@@ -105,7 +107,7 @@ function RunBody({ run, title }: { run: Run; title?: string }) {
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <ContinueInChatButton run={{ kind: 'automation', id: run.id, label: `${title ?? run.automationId} run` }} />
-            {canRun && <RunActions pid={p.pid} run={run} onNewRun={(id) => navigate(runHref(p.to, { id, automationId: run.automationId }, search))} />}
+            {canAct && <RunActions pid={p.pid} run={run} onNewRun={(id) => navigate(runHref(p.to, { id, automationId: run.automationId }, search))} />}
           </div>
         </div>
       </header>
@@ -113,6 +115,7 @@ function RunBody({ run, title }: { run: Run; title?: string }) {
       {run.error && (
         <ActionError error={run.error} data-testid="run-error">
           {run.error.stepId && <p className="text-xs text-muted-foreground">Step <code className="font-mono">{run.error.stepId}</code></p>}
+          {why && <ConditionWhy explain={why} title="Why the trigger filter did not match" />}
         </ActionError>
       )}
       {run.waiting && run.status === 'waiting' && <WaitingNotice pid={p.pid} run={run} automation={automation.data} />}

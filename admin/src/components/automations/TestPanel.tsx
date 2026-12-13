@@ -1,6 +1,7 @@
 // TES-281: the test panel. Pick a real document (search), a form submission or a pasted sample, then dry-run the working
 // definition (unsaved edits included). Content writes are simulated and external calls skipped, unless "really perform"
-// is ticked for that step. Each step's input, output and status show here and on the canvas.
+// is ticked for that step. Each step's input, output and status show here and on the canvas. TES-774: AI steps run on
+// the model only when "Run AI steps on the model" is on (their writes stay simulated); conditions say why they matched.
 import { useState } from 'react'
 import { Coins, FileText, FlaskConical, Inbox, Loader2, Play, TriangleAlert, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -17,11 +18,14 @@ import { cn } from '@/lib/utils'
 import { useBuilder } from './context'
 import { sampleFor } from './graph'
 import { JsonValue } from './SchemaForm'
-import { RunStatusBadge, StepTimeline } from './RunViews'
+import { ConditionWhy, RunStatusBadge, StepTimeline, runWhy } from './RunViews'
+import { Switch } from '@/components/ui/switch'
 import { toastError } from '@/lib/toast'
 
 type Source = 'document' | 'submission' | 'sample'
 const DOC_TRIGGERS = ['content.changed', 'content.matches', 'date.relative', 'manual']
+/** TES-774: the AI steps a dry run can run on the model (src/automations/engine.ts AI_IN_DRY_RUNS). */
+const AI_IN_DRY_RUNS = new Set(['ai.action', 'ai.saved_action', 'ai.classify', 'ai.extract'])
 
 export function TestPanel({ run, onRun, onClose }: { run: Run | null; onRun: (r: Run | null) => void; onClose?: () => void }) {
   const b = useBuilder()
@@ -33,6 +37,8 @@ export function TestPanel({ run, onRun, onClose }: { run: Run | null; onRun: (r:
   const tmeta = b.triggerTypes.find((x) => x.type === t.type)
   const [sample, setSample] = useState<unknown>(() => sampleFor(tmeta?.scopeSchema))
   const [perform, setPerform] = useState<string[]>([])
+  const [ai, setAi] = useState(false)
+  const aiSteps = p.moduleOn('ai') ? b.def.steps.filter((s) => !s.disabled && AI_IN_DRY_RUNS.has(s.type)) : []
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const effectful = b.def.steps.filter((s) => !s.disabled && b.metas.get(s.type) && b.metas.get(s.type)!.dryRun !== 'run')
@@ -42,7 +48,7 @@ export function TestPanel({ run, onRun, onClose }: { run: Run | null; onRun: (r:
   const go = async () => {
     setBusy(true); setError(null)
     try {
-      const input = { ...(source === 'sample' ? { sample } : { documentId: docId!.id }), ...(perform.length ? { perform } : {}) }
+      const input = { ...(source === 'sample' ? { sample } : { documentId: docId!.id }), ...(perform.length ? { perform } : {}), ...(ai && aiSteps.length ? { ai: true } : {}) }
       const r = await automationsApi(b.pid).dryRun(b.def, input)
       onRun(r)
       if (!isActive(r.status)) toast[r.status === 'succeeded' ? 'success' : 'error'](r.status === 'succeeded' ? 'Test run succeeded' : `Test run ${r.status}`)
@@ -98,13 +104,24 @@ export function TestPanel({ run, onRun, onClose }: { run: Run | null; onRun: (r:
             )}
           </fieldset>
         )}
+        {aiSteps.length > 0 && (
+          <label className="flex items-start justify-between gap-3 rounded-lg border p-3" data-testid="test-ai">
+            <span className="space-y-0.5">
+              <span className="block text-sm font-medium">Run AI steps on the model</span>
+              <span className="block text-xs text-muted-foreground">{ai
+                ? <>{aiSteps.map((s) => s.id).join(', ')} {aiSteps.length === 1 ? 'asks' : 'ask'} the configured model and {aiSteps.length === 1 ? 'costs' : 'cost'} what a real run costs. Writes stay simulated.</>
+                : <>Off: AI steps are mocked. Their input shows what the model would receive, with a cost estimate.</>}</span>
+            </span>
+            <Switch checked={ai} onCheckedChange={setAi} aria-label="Run AI steps on the model" />
+          </label>
+        )}
         <Button className="w-full" onClick={go} disabled={busy || !ready || !b.canWrite} data-testid="run-test">{busy ? <Loader2 className="animate-spin" /> : <Play />}{perform.length ? 'Run test (performs ticked steps)' : 'Run dry run'}</Button>
         {!b.canWrite && <p className="text-xs text-muted-foreground">Testing needs automations:write.</p>}
         {error != null && <ErrorState size="compact" error={error} />}
         {run && (
           <section className="space-y-2" aria-live="polite">
             <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-medium">Result</h3><RunStatusBadge status={run.status} /></div>
-            {run.error && <ActionError error={run.error} />}
+            {run.error && <ActionError error={run.error}>{runWhy(run) && <ConditionWhy explain={runWhy(run)!} title="Why the trigger filter did not match" />}</ActionError>}
             {run.aiEstimate && <AiEstimate e={run.aiEstimate} />}
             <StepTimeline run={run} metas={b.metas} titles={new Map(b.def.steps.map((s) => [s.id, s.title ?? '']))} onFocusStep={(id) => b.select(id)} />
           </section>

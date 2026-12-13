@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Automations in the Studio
@@ -17,7 +17,7 @@ What each of the three permissions allows is under [Permissions](runs-and-securi
 The list shows each automation's:
 
 - trigger, and an **Enabled** switch;
-- last run, and runs and failures in the last 24 hours;
+- last run, and runs and failures in the last 24 hours (*Never ran* until the first run);
 - *Draft changes*, when the saved draft differs from the active version;
 - *Approval pending*: enabling waits for an admin;
 - *Failing*: a [failure alert](#alerts-in-the-studio) is open.
@@ -32,7 +32,7 @@ Its **Runs** tab is the project-wide run history. **Secrets** holds the encrypte
 
 1. Click **New automation** and pick the **Trigger**: what starts a run. A trigger that needs settings (a schedule, a date, a condition) starts from its example.
 2. Give it a title. The id is derived from it, and cannot change later. Agents and the API use it. Click **Create automation**.
-3. The builder opens on the **Canvas**, or on the **Steps** view on a phone. Click the trigger to set what starts a run, for example **Content changed** with types `post` and events `published`.
+3. The builder opens on its **Steps** tab: the canvas. Click the trigger to set what starts a run, for example **Content changed** with types `post` and events `published`.
 4. Click **Add step**. The palette is grouped like the canvas colours steps, and searchable. Pick a step, and its form opens in the side panel. A field takes a fixed value, an expression or a secret:
    - an **expression** is GROQ evaluated when the step runs, for example `"Published: " + $trigger.document.title`. Type `$` (or press `Ctrl+Space`) to complete `$trigger` fields, earlier steps' outputs (`$steps.<id>.…`), `$vars` and, inside a **For each**, `$item`. The braces button lists the same, plus GROQ functions;
    - a **secret** is picked from the project's secrets (**New secret…** adds one), and never appears in run logs;
@@ -40,24 +40,25 @@ Its **Runs** tab is the project-wide run history. **Secrets** holds the encrypte
    - a long text field, such as the body of **Send email**, is a text box that grows and keeps line breaks. A blank line starts a new paragraph.
 5. Branch with **If**, **Switch**, **For each** or **Parallel**.
    - On the canvas, drag from a branch handle (`then`, `else`, a case, `each item`, `branch 1`) to a step, or click the dashed **Add to …** placeholder under an empty branch.
-   - In the steps view, use **Add** next to a branch, or a row's **Move to branch** menu.
    - Dragging from a step's bottom handle sets `next`.
    - [Parallel branches, waits and approvals](#parallel-branches-waits-and-approvals-in-the-builder) has the details for those step types.
-6. Watch the validation status in the header, and the **Problems** bar. Clicking a problem opens the step, and focuses the field.
-7. Click **Save draft** (`⌘S`). Every save is a version. The **Versions** tab compares them side by side, and restores and enables older ones. The **JSON** tab shows the same definition, and valid edits there update the canvas.
+6. Watch the validation status in the header, and the **Problems** bar. A step with a problem shows the first one on its node, in red for an error. Clicking a problem opens the step, and focuses the field.
+7. Click **Save draft** (`⌘S`). Every save is a version. The **Versions** tab compares them side by side, and restores and enables older ones.
 
 ### The builder's views
 
-The builder shows the same automation in four views, then its **Runs** and **Versions** tabs:
+The builder has four tabs: **Steps**, **Settings**, **Runs** and **Versions**.
 
-- **Canvas** (768 px and wider): the trigger and a node per step, coloured by group (logic, content, AI, people, outbound, plugins).
+- **Steps** is the canvas: the trigger and a node per step, coloured by group (logic, content, AI, people, outbound, plugins).
   - Dashed edges show where a branch rejoins the main flow.
   - Select a node for **Add after**, **Duplicate**, **Disable** and **Delete**. `Delete` and `Backspace` delete too.
   - Dragging saves positions in `ui.positions`. **Tidy up** lays the steps out again. Definitions without positions, for example written by an agent, are laid out automatically.
-  - The minimap and zoom-to-fit sit in the corners.
-- **Steps**: an indented outline. It is the default on phones, and the keyboard way to edit. `↑`/`↓` move between rows, `Alt+↑`/`Alt+↓` reorder within a branch, `Enter` opens a step and `Delete` removes it.
-- **JSON**: the raw definition. Edits that parse update the other views at once.
+  - Zoom-to-fit sits in a corner. A minimap joins it from eight steps on.
+  - With the keyboard: `Tab` moves between the nodes, `Enter` opens one, `Alt+↑`/`Alt+↓` moves the selected step within its branch, and `Delete` removes it.
+  - Below 768 px, an indented outline of the same steps stands in for the canvas.
 - **Settings**: title, description, concurrency, run timeout, error handling, run retention, the run-as credential, and [Alerts](#alerts-in-the-studio).
+
+**Edit as JSON**, in the `⋯` menu, opens the raw definition in a side sheet. It is the same JSON agents write with `upsert_automation`. Paste a definition there to replace the steps: edits that parse update the canvas at once, and the validation sits beside them.
 
 The side panel is the selected step's form, generated from its JSON Schema (a sheet on narrow screens). Durations get a number and a unit. Its **Flow** tab sets `next`, error handling, retries and the timeout.
 
@@ -71,7 +72,9 @@ The **Versions** tab lists every version with who saved it and when. The selecte
 
 Each step shows its status on the canvas, and in a timeline with its resolved input and its output. Content steps are simulated. External steps (email, HTTP, webhooks, AI) are skipped, with a mocked output.
 
-Tick **Really perform** for a step only when you want that one side effect for real. The panel warns before external calls. Performing needs `automations:run`.
+- **If** and **Continue only if** steps say why they went the way they did: each check of the condition, its result, and the values it read ([Why a condition matched](runs-and-security.md#why-a-condition-matched)). A trigger filter that does not match says the same above the steps.
+- **Run AI steps on the model** (shown when the automation has AI steps and AI is on) asks the configured model for real, so the branches follow its real answers. It costs what a real run costs. Their writes stay simulated. Off, the AI steps are mocked, and their input shows what the model would receive.
+- Tick **Really perform** for a step only when you want that one side effect for real. The panel warns before external calls. Performing needs `automations:run`.
 
 ### Enable it and watch runs
 
@@ -87,6 +90,7 @@ The **Runs** tab, per automation and project-wide on the Automations page, lists
 - Open one for its page (`/automations/<id>/runs/<run>`): the status, version, start, end and duration, the trigger and its input, what a waiting run waits for, and the step timeline with each step's input, output, error, attempts and timing. Open runs refresh every 1.5 seconds. Its back link returns to the list with its filters and page, which are in the list's address (`runs.status`, `runs.doc`, `runs.page`).
 - A retry is a new run, and its page opens.
 - **Retry** a failed run from the start, from the failed step, or from any step after you fix the definition.
+- A test run (the flask icon) has **Test again** instead: it tests the saved draft once more with the same document or trigger data. It needs `automations:write`.
 - **Cancel** a running or waiting one.
 - Both need `automations:run`.
 
@@ -100,9 +104,8 @@ The **Runs** tab, per automation and project-wide on the Automations page, lists
 
 - **Parallel** starts with two branches.
   - On the canvas, they are drawn side by side under the step. The edge to the step after the branches leaves from the bottom-right handle of the parallel or if step, and runs around the branches.
-  - In the steps view, they are nested lists (`branch 1`, `branch 2`, …).
-  - Add a branch with the columns button in the node's toolbar, or with **Add branch** in the steps view or in the side panel. Remove one with its `×`. Its steps stay, and move to the main flow.
-  - Move a step between branches by dragging from a branch handle on the canvas, or with **Move to branch** in the steps view.
+  - Add a branch with the columns button in the node's toolbar, or with **Add branch** in the side panel. Remove one with its `×`. Its steps stay, and move to the main flow.
+  - Move a step between branches by dragging from a branch handle on the canvas.
   - **Fail fast** (on by default) cancels the other branches when one fails.
   - A step in one branch cannot read the outputs of a sibling branch, because they may not have run yet. So completion offers only the steps before the parallel step. The steps after it read every branch's outputs.
 - **Wait for an event** (`waitFor`):

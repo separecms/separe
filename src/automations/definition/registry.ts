@@ -35,21 +35,24 @@ const docOut = (extra: S = {}, required: string[] = []) => obj({ id: str('Docume
 
 // ------------------------------------------------------------------------------------------------ step types
 
+/** TES-774: why a condition matched or not (if, filter): its checks and the values they read. */
+const explainSchema = () => open('Why the condition matched or not: { expr, result, checks: [{ expr, result, values: [{ expr, value }] }] }. Each check is a part of the condition between && and ||; values are what it read (long values are shortened).')
+
 const STEPS: StepTypeMeta[] = [
   // ---------------------------------------------------------------- logic
   {
     type: 'if', group: 'logic', title: 'If / else', sideEffect: 'none', needs: [], dryRun: 'run', branches: ['then', 'else'],
     description: 'Branch on a condition. `then` and `else` are lists of step ids that run as a branch; afterwards the flow continues after the `if` step. ' +
-      'Output: { result, branch }. Example: { "id": "big", "type": "if", "with": { "condition": { "expr": "$trigger.submission.budget >= 10000" } }, "then": ["notify"], "else": ["log"] }.',
+      'Output: { result, branch, explain } (explain: the checks of the condition and the values they read). Example: { "id": "big", "type": "if", "with": { "condition": { "expr": "$trigger.submission.budget >= 10000" } }, "then": ["notify"], "else": ["log"] }.',
     withSchema: { ...obj({ condition: condition('The condition; truthy runs then.') }, ['condition']), examples: [{ condition: { expr: '$trigger.submission.budget >= 10000' } }] },
-    outputSchema: obj({ result: bool('The evaluated condition.'), branch: str('then or else.', { enum: ['then', 'else'] }) }, ['result', 'branch']),
+    outputSchema: obj({ result: bool('The evaluated condition.'), branch: str('then or else.', { enum: ['then', 'else'] }), explain: explainSchema() }, ['result', 'branch']),
   },
   {
     type: 'switch', group: 'logic', title: 'Switch', sideEffect: 'none', needs: [], dryRun: 'run', branches: ['cases', 'default'],
     description: 'Pick one branch by value: `with.value` (usually an expression) is turned into text and compared with the keys of `cases` (each a list of step ids); `default` runs when no key matches. ' +
-      'Output: { value, case } (case is the matching key or null). Example: { "type": "switch", "with": { "value": { "expr": "$steps.classify.label" } }, "cases": { "eshop": ["slack"], "website": ["mail"] }, "default": ["log"] }.',
+      'Output: { value, case } (case is the matching key or null; then cases lists the keys the value was compared with). Example: { "type": "switch", "with": { "value": { "expr": "$steps.classify.label" } }, "cases": { "eshop": ["slack"], "website": ["mail"] }, "default": ["log"] }.',
     withSchema: { ...obj({ value: any('Value to compare with the case keys (as text; null becomes "null").') }, ['value']), examples: [{ value: { expr: '$steps.classify.label' } }] },
-    outputSchema: obj({ value: any('The evaluated value.'), case: { type: ['string', 'null'], description: 'The matching case key, or null when default ran.' } }, ['value', 'case']),
+    outputSchema: obj({ value: any('The evaluated value.'), case: { type: ['string', 'null'], description: 'The matching case key, or null when default ran.' }, cases: { type: 'array', items: { type: 'string' }, description: 'When no case matched: the keys the value was compared with.' } }, ['value', 'case']),
   },
   {
     type: 'forEach', group: 'logic', title: 'For each', sideEffect: 'none', needs: [], dryRun: 'run', branches: ['body'],
@@ -89,9 +92,9 @@ const STEPS: StepTypeMeta[] = [
   },
   {
     type: 'filter', group: 'logic', title: 'Continue only if', sideEffect: 'none', needs: [], dryRun: 'run',
-    description: 'End the run quietly (successfully) unless the condition is true. Use it for conditions that need data from earlier steps; conditions on the event itself belong in trigger.filter. Output: { passed }.',
+    description: 'End the run quietly (successfully) unless the condition is true. Use it for conditions that need data from earlier steps; conditions on the event itself belong in trigger.filter. Output: { passed, explain } (explain: the checks of the condition and the values they read).',
     withSchema: { ...obj({ condition: condition('Continue when true.') }, ['condition']), examples: [{ condition: { expr: 'count($steps.recent.result) > 0' } }] },
-    outputSchema: obj({ passed: bool('Whether the run continued.') }, ['passed']),
+    outputSchema: obj({ passed: bool('Whether the run continued.'), explain: explainSchema() }, ['passed']),
   },
   {
     type: 'delay', group: 'logic', title: 'Delay', sideEffect: 'none', needs: [], dryRun: 'run',

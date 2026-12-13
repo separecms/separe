@@ -260,8 +260,19 @@ export function setPosition(def: Def, id: string, at: [number, number]): Def {
   return { ...def, ui: { ...(def.ui ?? {}), positions: { ...(def.ui?.positions ?? {}), [id]: [Math.round(at[0]), Math.round(at[1])] } } }
 }
 
-/** Moves a step one place up or down within its sequence (the main flow or its branch). */
+/** Moves a step one place up or down within its sequence (the main flow or its branch). TES-825: on the canvas the two
+ *  steps also swap their saved positions, so the moved step is drawn where it now runs. */
 export function moveStep(def: Def, id: string, dir: -1 | 1, metas?: Map<string, StepTypeMeta>): Def {
+  const moved = moveInSequence(def, id, dir, metas)
+  if (moved === def) return def
+  const seq = sequence(def, placesOf(def, metas).get(id)!, metas)
+  const other = seq[seq.indexOf(id) + dir]
+  const pos = def.ui?.positions
+  if (!pos?.[id] || !pos?.[other]) return moved
+  return { ...moved, ui: { ...(moved.ui ?? {}), positions: { ...pos, [id]: pos[other], [other]: pos[id] } } }
+}
+
+function moveInSequence(def: Def, id: string, dir: -1 | 1, metas?: Map<string, StepTypeMeta>): Def {
   const place = placesOf(def, metas).get(id)
   if (!place) return def
   const seq = sequence(def, place, metas)
