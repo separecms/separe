@@ -75,6 +75,26 @@ test('the result summary of a plain tool result', () => {
   assert.equal(resultSummary({ dryRun: true, results: [{ id: 'a', operation: 'publish' }, { id: 'b', operation: 'publish' }] }), 'Checked: 2 changes')
 })
 
+test('a run the step limit stopped says so: a note in the timeline, "Stopped at the step limit" and outcome failed in its report', async () => {
+  const u = await call('PUT', `${A}/helper`, { body: { limits: { maxSteps: 2 } } })
+  assert.equal(u.status, 200, u.text)
+  fake.script = [
+    () => ({ calls: [{ name: 'query', args: { query: '*[_type == "post"]{_id}' } }] }),
+    () => ({ calls: [{ name: 'get_document', args: { id: 'p1' } }] }),
+    () => ({ text: 'I will start by reading the documents.' }),
+  ]
+  const id = await start({ agent: 'helper', task: 'Read every post' })
+  await runner.runToEnd(id)
+  const d = await call('GET', `${R}/${id}`, as(editor))
+  assert.equal(d.status, 200, d.text)
+  assert.equal(d.json.run.status, 'succeeded')
+  const notes = (d.json.steps as any[]).filter((s) => s.kind === 'note' && s.name === 'step_limit')
+  assert.equal(notes.length, 1, 'one note, at the round the limit forced the answer')
+  assert.equal(d.json.report.outcome, 'failed', 'nothing done because the limit stopped it is not "nothing changed"')
+  assert.match(d.json.report.line, /^Stopped at the step limit$/)
+  assert.equal((await call('PUT', `${A}/helper`, { body: { limits: { maxSteps: 8 } } })).status, 200)
+})
+
 test('a run in the timeline: step detail and cost, the report (changed, waits, failed), over HTTP and MCP', async () => {
   fake.script = [
     () => ({ text: 'Looking.', calls: [{ name: 'query', args: { query: '*[_type == "post"]{_id, title}' } }], cost: 0.002 }),

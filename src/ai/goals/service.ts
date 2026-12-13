@@ -305,6 +305,7 @@ export function fixTask(g: Pick<Goal, 'title' | 'fix'>): string {
     `Standing goal: "${g.title}".`,
     g.fix || 'Change each document you were handed so it meets the goal.',
     'A check found that the documents you were handed miss this goal. Propose a change for each one (propose_edit) and change nothing else. When a document needs facts you cannot know, say so in your report instead of guessing.',
+    'Work in few rounds, your steps are limited: read all the documents in one round (every get_document call at once), then propose every change in the next round (one propose_edit per document, all at once), then report.',
   ].join('\n')
 }
 

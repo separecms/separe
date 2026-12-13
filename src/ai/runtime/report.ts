@@ -43,6 +43,8 @@ export function runReport(db: DatabaseSync, runs: RunStore, run: Run, steps: Run
   const failedSteps = steps.filter((s) => s.status === 'error')
   const failedChildren = children.filter((c) => (TERMINAL_FAIL as readonly string[]).includes(c.status))
   const runFailed = (TERMINAL_FAIL as readonly string[]).includes(run.status)
+  // The step limit ended it: the model had to answer without finishing the task.
+  const stepLimit = steps.find((s) => s.kind === 'note' && s.name === 'step_limit')
 
   const parts: string[] = []
   if (active) parts.push(run.status === 'queued' ? 'Queued' : run.status === 'waiting' ? 'Waiting' : `Working: ${plural(run.steps, 'step')} so far`)
@@ -57,10 +59,11 @@ export function runReport(db: DatabaseSync, runs: RunStore, run: Run, steps: Run
   if (pendingProposals.length) parts.push(`${plural(pendingProposals.length, 'proposal')} ${pendingProposals.length === 1 ? 'waits' : 'wait'} for review`)
   if (approvals.length) parts.push(`${plural(approvals.length, 'call')} ${approvals.length === 1 ? 'waits' : 'wait'} for approval`)
   if (activeChildren.length && !active) parts.push(`${plural(activeChildren.length, 'delegated run')} still working`)
+  if (stepLimit && !active) parts.push('Stopped at the step limit')
   if (failedSteps.length) parts.push(`${plural(failedSteps.length, 'step')} failed`)
   if (failedChildren.length) parts.push(`${plural(failedChildren.length, 'delegated run')} failed`)
   const waits = pendingProposals.length + approvals.length + activeChildren.length
-  const outcome: ReportOutcome = active ? 'working' : runFailed ? 'failed' : waits ? 'review' : writes.length || applied ? 'done' : 'nothing'
+  const outcome: ReportOutcome = active ? 'working' : runFailed ? 'failed' : waits ? 'review' : writes.length || applied ? 'done' : stepLimit ? 'failed' : 'nothing'
   if (!parts.length) parts.push(run.status === 'succeeded' ? 'Nothing changed' : run.status)
 
   return {

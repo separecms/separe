@@ -388,6 +388,7 @@ The report is computed from the run's records. No model is asked. It says:
 - **Changed:** the documents the run wrote (each linked), and the proposals a person applied.
 - **Waits for you:** proposals to review and calls held for a person (both in **Tasks**), and delegated runs still working.
 - **Failed:** the run itself, its failed steps and its failed delegated runs. A click on a failed step scrolls to it in the timeline.
+- **Stopped at the step limit:** the agent's `maxSteps` rounds ran out before it finished, so the model had to answer early. The timeline has a note at that round, and when nothing changed and nothing waits the outcome is **Failed**, not **Done: nothing changed**. Give it more steps, or a smaller task.
 
 The first line names the outcome: **Working**, **Done**, **Done: it waits for you**, **Failed** or **Done: nothing changed**. Over HTTP, `GET /v1/projects/<project>/ai/runs/<run>` returns it as `report`:
 
@@ -681,6 +682,7 @@ GET /v1/projects/<project>/ai/agents/seo-reviewer/goals/<goal>/reports/<report>
 
 - At autonomy **suggest**, whatever the agent's own autonomy: it proposes each change, and a person applies it in **Tasks**. A direct write is refused.
 - Handed the report's documents (the first run's worth), with the goal and **How to fix it** as its task.
+- Its task asks it to read all the documents in one round and propose every change in the next, so a few steps cover many documents. If the run still stops at the step limit (its report says so), raise the agent's `maxSteps` or pick fewer documents.
 - With the checks of any run: your `ai:use`, the agent within your access, its budget, its runs per day and the kill switches.
 
 ```http

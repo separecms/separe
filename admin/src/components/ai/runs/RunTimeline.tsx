@@ -29,7 +29,7 @@ export const runPath = (to: (...parts: string[]) => string, id: string) => to('s
 export function stepName(s: Pick<RunStepRow, 'kind' | 'name'>): { label: string; mono: boolean } {
   if (s.kind === 'model') return { label: 'Model call', mono: false }
   if (s.kind === 'compaction') return { label: s.name === 'clear_tool_results' ? 'Cleared old tool results' : 'Summarized earlier rounds', mono: false }
-  if (s.kind === 'note') return { label: s.name === 'tainted' ? 'Read untrusted input' : s.name, mono: false }
+  if (s.kind === 'note') return { label: s.name === 'tainted' ? 'Read untrusted input' : s.name === 'step_limit' ? 'Stopped at the step limit' : s.name, mono: false }
   const label = stepLabel({ tool: s.name })
   return { label, mono: label === s.name }
 }

@@ -509,6 +509,8 @@ export class AgentRunner {
     if (typeof provider.chat !== 'function') { this.#end(run, 'failed', { error: err('llm_chat_unavailable', 'The configured model does not support chat', 'Add a chat model in Server admin › AI') }, state); return 'stop' }
     const forced = state.round >= agent.limits.maxSteps
     if (forced) state.messages.push({ role: 'user', content: `[Separe] The step limit of ${agent.limits.maxSteps} rounds is reached. Finish now with your report; do not call tools.` })
+    // A run stopped by the step limit says so in its timeline and its report (src/ai/runtime/report.ts), not only to the model.
+    if (forced && state.round === agent.limits.maxSteps) { const n = this.runs.startStep(run.id, 'note', 'step_limit', `stopped at the step limit of ${agent.limits.maxSteps} rounds`); this.runs.finishStep(run.id, n.seq, { status: 'ok' }) }
     const { compiled, offered } = agentRunPrompt(app, agent, ctx, tools, new Date(this.now()))
     const system = compiled.segments.map((x) => ({ id: x.id, text: x.text, cache: x.cache }))
     const from = run.parentRunId ? this.runs.get(run.parentRunId) : null
