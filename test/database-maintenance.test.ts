@@ -346,7 +346,7 @@ test('CLI: separe-server database status, a dry run, a check, the lock and --yes
   const { databaseCli } = await import('../src/cli/database.ts')
   const bare = await inProcess(() => databaseCli([]))
   assert.equal(bare.code, 1, 'a bare group exits 1')
-  assert.match(bare.out, /separe-server database status/)
+  assert.match(bare.out, /separe database status/) // TES-473: help names commands `separe <command>`
   const status = cli('status', '--json')
   assert.equal(status.status, 0, status.stderr)
   const view = JSON.parse(status.stdout)

@@ -67,7 +67,7 @@ export async function schemaCli(argv: string[], out: (s: string) => void = write
   })
   const [group, sub] = positionals
   const print = (s = '') => out(reflow(s, outWidth()) + '\n') // TES-811: wrapped to the terminal
-  if (values.help || !sub) { console.log(helpText(group === 'plugins' ? 'plugins' : 'schema')); return values.help ? EXIT.ok : EXIT.error }
+  if (values.help || !sub) { out(helpText(group === 'plugins' ? 'plugins' : 'schema') + '\n'); return values.help ? EXIT.ok : EXIT.error }
   let target: Target | undefined
   try {
     // The ACF converter is engine code (AGPL): the server CLI runs it.

@@ -360,7 +360,7 @@ describe('separe init', () => {
     assert.match(readFileSync(join(d, 'separe.config.ts'), 'utf8'), /projectId: process\.env\.SEPARE_PROJECT_ID/)
     assert.match(r.out, /Create the instance admin me@int\.test/)
     assert.match(r.out, /Separe is set up/)
-    assert.match(r.out, /Admin {3}me@int\.test {3}password \S{20,}/)
+    assert.match(r.out, /Admin: +me@int\.test\n +Password: +\S{20,}/)
     assert.equal(mode(join(d, '.env')), '600')
     // "later": the admin is created in the Studio with the setup token.
     const later = dirFor('init-later')
