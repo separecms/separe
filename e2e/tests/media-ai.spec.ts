@@ -254,13 +254,16 @@ test('the file page: Fill missing metadata and a field\'s ✨ come back for revi
     await expect.poll(async () => { const d = await stored(); return { alt: d.altText, tags: d.tags, x: d.hotspot?.x } })
       .toEqual({ alt: 'Fishing boats in a small harbour', tags: ['harbour', 'fishing boats', 'blue sky'], x: 0.4 })
 
-    // A field's ✨: one action for that field; Reject changes nothing.
+    // A field's ✨: one action for that field, shown against the unsaved value; Reject keeps the form as it is.
+    await page.locator('#asset-alt').fill('Boats')
     await page.locator('[data-testid=asset-field-ai][data-field=altText]').click()
     await page.getByRole('menuitem', { name: /Generate alt text/ }).click()
     await expect(review).toContainText('Fishing boats in a small harbour')
     await review.getByRole('button', { name: 'Reject' }).click()
     await expect(review).toBeHidden()
-    await expect(page.getByTestId('asset-save')).toBeDisabled()
+    await expect(page.locator('#asset-alt')).toHaveValue('Boats')
+    await page.getByTestId('asset-save-bar').getByRole('button', { name: 'Reset' }).click()
+    await expect(page.locator('#asset-alt')).toHaveValue('Fishing boats in a small harbour')
 
     // A private dataset that may not send its files: the menu says why and where to allow it.
     const vault = await api.post(`/p/${PID}/v1/assets/images/vault?filename=${uid('vault-')}.png`, { data: png(64, 40), headers: { 'content-type': 'image/png' } })
