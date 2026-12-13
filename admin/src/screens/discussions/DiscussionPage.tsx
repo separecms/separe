@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Bell, BellOff, CheckCircle2, CircleOff, History, Lock, MessagesSquare, Pencil, Pin, Trash2 } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, CircleOff, History, Lock, MessagesSquare, Pencil, Pin, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ago } from '@/lib/time'
@@ -28,7 +28,8 @@ import { CommentItem } from '@/components/comments/Thread'
 import { CommentComposer } from '@/components/comments/CommentComposer'
 import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
-import { CategoryBadge, DiscussionApi, People, StateIcons } from './parts'
+import { CategoryBadge, DiscussionApi, StateIcons } from './parts'
+import { FollowersSection } from '@/components/app/FollowersSection' // TES-824
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { useAssistantLocation } from '@/lib/assistant-location' // TES-776
 
@@ -225,17 +226,10 @@ function Aside({ d, onChanged }: { d: DiscussionView; onChanged: () => Promise<u
           )
           : d.category ? <CategoryBadge category={d.category} /> : <p className="text-sm text-muted-foreground">None</p>}
       </section>
-      <section className="space-y-2" data-testid="discussion-followers">
-        <h2 className="text-xs font-medium text-muted-foreground">Followers <span className="tabular-nums">{d.followers.length}</span></h2>
-        {d.followers.length ? <People people={d.followers} max={8} label="Followers" /> : <p className="text-sm text-muted-foreground">Nobody follows it.</p>}
-        {d.can.follow && (
-          <Button variant="outline" size="sm" className="w-full" disabled={busy === 'follow'} data-testid={d.following ? 'discussion-unfollow' : 'discussion-follow'}
-            onClick={() => void run('follow', () => api.follow(d.id, !d.following), d.following ? 'You no longer follow it' : 'You follow it: replies notify you')}>
-            {d.following ? <><BellOff />Unfollow</> : <><Bell />Follow</>}
-          </Button>
-        )}
-        <p className="text-xs text-muted-foreground">Followers hear about every reply. You follow what you start or reply to.</p>
-      </section>
+      <FollowersSection people={d.followers} following={!!d.following} canFollow={d.can.follow} busy={busy === 'follow'}
+        onFollow={(f) => void run('follow', () => api.follow(d.id, f), f ? 'You follow it: replies notify you' : 'You no longer follow it')}
+        empty="Nobody follows it." hint="Followers hear about every reply. You follow what you start or reply to."
+        testIds={{ section: 'discussion-followers', follow: 'discussion-follow', unfollow: 'discussion-unfollow' }} />
       {d.can.moderate && (
         <section className="space-y-3" aria-label="Moderation">
           <h2 className="text-xs font-medium text-muted-foreground">Moderation</h2>

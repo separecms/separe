@@ -9,10 +9,9 @@ import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Bell, BellOff, BellRing, Check, Clock, Folder, History, Loader2, Lock, MoreHorizontal, Pin, Plus, Trash2, UserPlus, Users, X } from 'lucide-react'
+import { ArrowLeft, BellRing, Check, Clock, Folder, History, Loader2, Lock, MoreHorizontal, Pin, Plus, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
-import { useAuth } from '@/lib/auth'
 import { qk, useProjectMembers } from '@/lib/queries'
 import { ApiError } from '@/lib/api'
 import { ago, fullDate } from '@/lib/time'
@@ -24,6 +23,7 @@ import type { Doc, TypeDef } from '@/lib/types'
 import { FormCtx, issueIndex, type FormContextValue } from '@/fields/context'
 import { CompactReferences } from '@/fields/ReferenceInput'
 import { Avatar } from '@/fields/UserInput'
+import { FollowersSection } from '@/components/app/FollowersSection' // TES-824
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -274,51 +274,43 @@ async function confirmShare(to: 'personal' | 'shared', note: NoteDetail, onUpdat
   if (ok) await onUpdate({ visibility: to }, to === 'shared' ? 'Shared with the project' : 'Only you can read it now')
 }
 
+/** TES-824: the note's followers on the shared FollowersSection, with Add people for a shared note. */
 function Subscribers({ note, onReplace }: { note: NoteDetail; onReplace: (n: NoteDetail) => void }) {
   const p = useProject()
-  const { me } = useAuth()
   const api = notesApi(p.pid, p.ds)
   const [open, setOpen] = useState(false)
   const people = useQuery({ queryKey: [...noteKeys.note(p.pid, p.ds, note.id), 'people'], queryFn: () => api.people(note.id), enabled: open, staleTime: 30_000 })
   const run = async (fn: () => Promise<NoteDetail>, done?: string) => { try { onReplace(await fn()); if (done) toast.success(done) } catch (e) { toastError(e) } }
   const ids = new Set(note.subscriberList.map((s) => s.id))
   return (
-    <Section title={`Subscribers · ${note.subscriberList.length}`} testId="note-subscribers"
-      action={note.can.subscribe && (note.subscribed
-        ? <Button variant="ghost" size="xs" onClick={() => void run(() => api.follow(note.id, false), 'You no longer follow this note')} data-testid="note-unsubscribe"><BellOff />Unfollow</Button>
-        : <Button variant="ghost" size="xs" onClick={() => void run(() => api.follow(note.id, true), 'You follow this note')} data-testid="note-subscribe"><Bell />Follow</Button>)}>
-      <ul className="space-y-1.5">
-        {note.subscriberList.map((s) => (
-          <li key={s.id} className="group flex items-center gap-2 text-sm" data-testid="note-subscriber">
-            <Avatar id={s.id} name={s.name} /><span className="min-w-0 flex-1 truncate">{s.name}{s.id === me?.user.id && <span className="text-muted-foreground"> (you)</span>}</span>
-            {note.can.edit && s.id !== me?.user.id && <Button variant="ghost" size="icon-xs" className="opacity-60 group-hover:opacity-100 focus-visible:opacity-100" aria-label={`Remove ${s.name}`} onClick={() => void run(() => api.follow(note.id, false, [s.id]))}><X /></Button>}
-          </li>
-        ))}
-        {!note.subscriberList.length && <li className="text-sm text-muted-foreground">Nobody follows this note.</li>}
-      </ul>
-      {note.can.edit && note.visibility === 'shared' && (
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger asChild><Button variant="outline" size="sm" className="w-full" data-testid="note-add-subscriber"><UserPlus />Add people</Button></PopoverTrigger>
-          <PopoverContent className="w-72 p-0" align="end">
-            <Command>
-              <CommandInput placeholder="Find a person…" />
-              <CommandList>
-                {people.isLoading ? <div className="flex justify-center p-4"><Loader2 className="size-4 animate-spin text-muted-foreground" /></div>
-                  : people.error ? <ErrorState size="compact" framed={false} className="p-3" title="Could not load the people" error={people.error} onRetry={() => people.refetch()} /> : <CommandEmpty>Nobody else can read this note.</CommandEmpty>}
-                <CommandGroup>
-                  {(people.data ?? []).filter((x: PersonRef) => !ids.has(x.id)).map((x: PersonRef) => (
-                    <CommandItem key={x.id} value={`${x.name} ${x.id}`} onSelect={() => { setOpen(false); void run(() => api.follow(note.id, true, [x.id]), `${x.name} follows this note`) }} className="gap-2">
-                      <Avatar id={x.id} name={x.name} /><span className="truncate">{x.name}</span>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              </CommandList>
-            </Command>
-          </PopoverContent>
-        </Popover>
-      )}
-      <p className="text-xs text-muted-foreground">Subscribers hear about changes, comments and reminders.</p>
-    </Section>
+    <div className="border-b pb-4 last:border-b-0">
+      <FollowersSection people={note.subscriberList} following={!!note.subscribed} canFollow={note.can.subscribe}
+        onFollow={(f) => void run(() => api.follow(note.id, f), f ? 'You follow this note' : 'You no longer follow this note')}
+        onRemove={note.can.edit ? (s) => void run(() => api.follow(note.id, false, [s.id])) : undefined}
+        empty="Nobody follows this note." hint="Followers hear about changes, comments and reminders."
+        testIds={{ section: 'note-subscribers', follow: 'note-subscribe', unfollow: 'note-unsubscribe', person: 'note-subscriber' }}
+        add={note.can.edit && note.visibility === 'shared' && (
+          <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild><Button variant="outline" size="sm" className="w-full" data-testid="note-add-subscriber"><UserPlus />Add people</Button></PopoverTrigger>
+            <PopoverContent className="w-72 p-0" align="end">
+              <Command>
+                <CommandInput placeholder="Find a person…" />
+                <CommandList>
+                  {people.isLoading ? <div className="flex justify-center p-4"><Loader2 className="size-4 animate-spin text-muted-foreground" /></div>
+                    : people.error ? <ErrorState size="compact" framed={false} className="p-3" title="Could not load the people" error={people.error} onRetry={() => people.refetch()} /> : <CommandEmpty>Nobody else can read this note.</CommandEmpty>}
+                  <CommandGroup>
+                    {(people.data ?? []).filter((x: PersonRef) => !ids.has(x.id)).map((x: PersonRef) => (
+                      <CommandItem key={x.id} value={`${x.name} ${x.id}`} onSelect={() => { setOpen(false); void run(() => api.follow(note.id, true, [x.id]), `${x.name} follows this note`) }} className="gap-2">
+                        <Avatar id={x.id} name={x.name} /><span className="truncate">{x.name}</span>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                </CommandList>
+              </Command>
+            </PopoverContent>
+          </Popover>
+        )} />
+    </div>
   )
 }
 

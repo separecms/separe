@@ -120,7 +120,7 @@ The page is on the left: the cover, the icon, the title, the properties and the 
 - **Pinned to top**: pinned notes come first on the Notes screen.
 - **Who can read it**: **Personal** or **Shared**.
 - **Linked documents**: the documents the note is about.
-- **Subscribers**, **Versions** and **Reminders**: see below.
+- **Followers**, **Versions** and **Reminders**: see below ([Subscribers](#subscribers)).
 
 Below the text is the [discussion](#discussion).
 
@@ -161,7 +161,7 @@ Links are weak references: deleting a document keeps the note. Linked notes do n
 
 ## Subscribers
 
-Notes have **subscribers**, and [discussions](discussions.md#follow-unread-and-notifications) have **followers**. They work alike. The note page lists them under **Subscribers**, and its buttons say **Follow** and **Unfollow**.
+The people who subscribe to a note are its followers. The note page lists them under **Followers**, the same block as a [discussion's](discussions.md#follow-unread-and-notifications), with **Follow** and **Unfollow**. An editor removes someone with the cross next to the name and adds people with **Add people** (on a shared note).
 
 Subscribers hear about a note:
 

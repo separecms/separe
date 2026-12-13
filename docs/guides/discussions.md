@@ -129,7 +129,7 @@ Both are moderation:
 
 ## Follow, unread and notifications
 
-**Follow** a discussion to hear about every new reply, and **Unfollow** to stop. The buttons are in the right column, with the list of **Followers**. The **subscribers** of [notes](notes.md#subscribers) work the same way.
+**Follow** a discussion to hear about every new reply, and **Unfollow** to stop. The buttons are in the right column, with the list of **Followers**. A [note's](notes.md#subscribers) followers show in the same block.
 
 - You follow the discussions you start and the ones you reply in. Once you unfollow, a later reply of yours does not follow it again.
 - You follow a discussion when a post mentions you, also a post edited to add you. This works after an unfollow too: a mention asks for your attention.
