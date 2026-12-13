@@ -64,7 +64,7 @@ stateDiagram-v2
 2. Open a document. In the editor header, use the release menu (**Add to release**) to put the document into an active release. The version starts from the current draft.
 
    To add many documents, select them in the document list and choose **Actions › Add to release…** ([Bulk actions](studio/lists-and-views.md#bulk-actions)). Documents already in the release are skipped.
-3. Use the perspective switcher next to the release menu to switch the form between the draft and the document's version in a release. Edits then save to that version, and the draft stays as it is.
+3. Use the perspective switcher next to the release menu to switch the form between the draft and the document's version in a release. Edits then save to that version, and the draft stays as it is. While you edit a version, the release menu shows the release's name and a bar under the header says **Editing the version in** *release*, with **Back to draft** (and the planned time of a scheduled release). The footer's **Open release** opens it.
 
    The release stays selected while you open other documents, so you can go through a release document by document. Opening a document from the release's page selects the release too. A document that is not in the selected release opens as its draft, as usual: the switcher says **Draft**, and a quiet line above the form names the release. **Add** there puts the document into the release; the **×** stops viewing the release, so every document opens as its draft again.
 4. Open the release and publish it, or schedule it. A scheduled release is locked, so schedule it once its documents are in.

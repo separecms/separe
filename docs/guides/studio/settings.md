@@ -25,11 +25,14 @@ The tour of the other screens, and the list of these pages, is on [Studio](../st
   - **Name** is what the Studio calls you. **Save** is off until you change it.
   - Only instance admins can change their own address: **Change email** sends a confirmation link to the new one.
   - Everyone else asks an instance admin, who changes it in [Server admin › Users](../access-control/accounts.md#instance-user-administration).
-  - **Profile** (while the profiles module is on): picture, display name, role, pronouns, bio and links, each with a **Who sees it** picker, and **In your projects**. See [Edit your profile](../profiles.md#edit-your-profile).
+  - **Profile** (while the profiles module is on): the same form goes on with your picture, role, pronouns, bio and links, one audience with **Customise per field**, and **In your projects**. One **Save profile** saves the name and the profile. See [Edit your profile](../profiles.md#edit-your-profile).
 - **Security** (`/admin/account/security`): your password and two-factor authentication with recovery codes. Changing either signs out your other sessions. A password change also revokes your agent tokens and connected apps, unless you untick **Also revoke my agent tokens and connected apps**.
 - **Sessions** (`/admin/account/sessions`): active sessions (sign out one, or **Sign out everywhere**, which also revokes your agent tokens and connected apps) and the sign-in history table: result, when, device, location and method.
   - A session where you ticked **Don't ask again** in "Confirm it's you" says **Not asked to confirm changes until** a time. On this session, **Ask me again** ends it now ([Don't ask again](../../self-hosting/security.md#dont-ask-again)).
-- **Notifications** (`/admin/account/notifications`): one switch per kind of email about your work (assignments, approvals, alerts, failed scheduled publishing, expiring tokens; server and quota alerts for admins). Save is off until you change something. Account and security emails always go out ([Emails reference](../../reference/emails.md#notification-settings)).
+- **Notifications** (`/admin/account/notifications`): one choice per kind of email about your work, in three groups: **Your work** (assignments, approvals, failed scheduled publishing, expiring tokens), **Mentions and replies**, and **Administration** (webhooks, organizations, server and quota alerts for admins).
+  - Each kind is **Right away**, **In the daily digest** (the kinds that can wait) or **Off**.
+  - The digest's hour and time zone show once a kind goes to the digest.
+  - Save is off until you change something. Account and security emails always go out ([Emails reference](../../reference/emails.md#notification-settings)).
 - **AI** (`/admin/account/ai`): your own preferences that every AI you use follows ("Answer in Slovak"), with an optional limit to some surfaces and an expiry date; the proposals the assistant or an agent made for you, to accept (with changes) or reject; and **Download my AI data** ([Your preferences](../ai-instructions.md#your-preferences)).
 - **Connections** (`/admin/account/connections`): your account-wide agent connections ([Connect an agent](../../getting-started/connect-an-agent.md#manage-your-connections)).
   - **Connect a coding agent** shows `npx separe agents mcp` and the MCP URL for connectors.
@@ -84,7 +87,14 @@ The search field:
 - While there is a query, the matches replace the groups.
 - **Enter** opens the first match. **Escape** clears the field.
 
-Roles that only read keep their read-only pages, in either look.
+Each person sees the sections they can use. An admin sees them all. Without the admin role, a section or tab is listed only with the permission its work needs:
+
+- **General**, **Websites**, **Languages & URLs** and **Structure**: `schema:write` (developers read them there).
+- **Redirects**: `content:publish`, which edits them.
+- **Media**, **Feeds**, **Modules & plugins**, the AI settings and personas, API tokens, CORS origins and webhooks, and Data's datasets, backups and promote: admins only.
+- **Members**, **AI › Instructions**, **AI › Agents**, **AI › Calls**, **API › Connections** and **Data › Export / Import** stay for everyone who may open them.
+
+An address of a section that is not listed opens your first section.
 
 The sections:
 

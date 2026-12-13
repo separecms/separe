@@ -336,14 +336,14 @@ It removes the plugin's routes, MCP tools, hooks, validators, schema types, fiel
 Server admin › Modules & plugins › *plugin* (`/admin/instance/plugins/<name>`) is the plugin's page. The header has the icon, title, version, category, author (or the First-party badge), licence, compatibility and status. It has **Install** or **Uninstall** and the instance on/off switch. Plugins from `separe.config` and built-ins say why they cannot be uninstalled here. The sections:
 
 - **Overview**: the plugin's README.
-- **What it adds**: Studio panels and menus, field types, MCP tools with their titles, automation steps and skills. Routes and raw names are under a collapsed **For developers**.
-- **Permissions**: one plain line per permission.
+- **What it adds**: Studio panels and menus, field types, MCP tools with their titles, automation steps and skills. Routes, raw names and the permission ids are under a collapsed **For developers**.
+- **Permissions**: one plain line per permission (hover it for its id).
 - **Network access**: the hosts it may call and what each is for. It also lists hosts that come from options, such as a base URL an admin sets.
 - **Settings**: where the plugin's settings are. Its server-wide pages link to its settings screen while the plugin is on; the project pages are listed by name. It also names the keys the server's `separe.config` sets. The header has a **Settings** button too.
 - **Where it's on**: organizations and projects, with links to their Settings › Modules & plugins.
 - **Changelog**: the plugin's `CHANGELOG.md`, newest first. Each version is a collapsible row; the newest is open, and the installed version is marked. Versions beyond the first five are behind **Show all**.
-- **About** (on the side): the source, the version (a link to the changelog), what it needs, the licence and links.
-- **Health**: load errors, warnings and recent errors.
+- **About** (on the side): what it needs, when it was installed, its links, and its health while nothing is wrong.
+- **Health**: load errors, warnings and recent errors, as a card of its own when there are some.
 - **Install**: shows what the plugin uses (permissions, hosts, the server LLM) before it installs. The plugin works at once, without a restart.
 - **Uninstall**: warns when project schemas use the plugin's types, and says when a restart is recommended.
 
@@ -381,7 +381,7 @@ On a settings page:
 - Some pages show a live preview beside the form. It follows every unsaved change.
 - A page that is empty says what to do first, for example "No deploy targets yet".
 - Each field says where its value comes from: **Set for this project**, **Server default, set in code** (the server's `separe.config.*` entry), or nothing for the plugin's default. **Reset** goes back to the server default, else the plugin's default.
-- Some settings are easier to change next to their result. Then the page says where they are edited and links there, for example **Open Share images** for the look of share cards, or **Open AI visibility** for llms.txt.
+- Some settings are easier to change next to their result. Then the page says where they are edited and links there, for example **Open Share images** for the look of share cards, or **Open AI visibility** for llms.txt. When every page of a plugin is edited in the same tool, the settings are one card with that link instead of tabs (Share images: its templates and brand).
 - Secrets are write-only: **Saved · sk-a…abcd**, **Replace**, **Remove**.
 - The save bar lists the unsaved changes, with **Discard** and **Save** (⌘S). Leaving the page with unsaved changes asks first.
 - Plugin tools (SEO, AI visibility, Search insights, AI assets) have a **Settings** button in their header.
