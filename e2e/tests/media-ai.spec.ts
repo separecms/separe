@@ -218,8 +218,9 @@ test('AI tags: suggest on the image\'s AI tab, accept one, then all; the Tags ta
   } finally { await context.close(); await api.dispose() }
 })
 
-// TES-837: the AI area of a media file's page. The ✨ AI menu lists the registry's actions (core alt text, AI Assets'
-// tags and focal point); Fill missing metadata runs them for the empty fields and shows one review; accepted values go
+// TES-837: the AI area of a media file's page. The ✨ AI menu lists the registry's actions (core alt text, core title
+// and description, AI Assets' tags and focal point); Fill missing metadata runs them for the empty fields and shows one
+// review; accepted values go
 // into the form and only Save writes them. A field's ✨ runs one action; Reject leaves the form as it was. A file of a
 // private dataset says why AI is off.
 test('the file page: Fill missing metadata and a field\'s ✨ come back for review; Save writes them; a private dataset says why AI is off', async ({ browser }, info) => {
@@ -235,6 +236,8 @@ test('the file page: Fill missing metadata and a field\'s ✨ come back for revi
     await page.getByTestId('asset-ai-menu').click()
     await expect(page.getByTestId('asset-ai-fill-missing')).toBeVisible()
     await expect(page.getByTestId('asset-ai-action-core.alt-text')).toBeVisible()
+    await expect(page.getByTestId('asset-ai-action-core.title-description')).toBeVisible()
+    await expect(page.getByTestId('asset-ai-fill-missing')).toContainText('Alt text, Title, Description, Tags, Focal point')
     await expect(page.getByTestId('asset-ai-action-plugin:ai-assets.tags')).toBeVisible()
     await expect(page.getByTestId('asset-ai-action-plugin:ai-assets.focal-point')).toBeVisible()
     await page.getByTestId('asset-ai-fill-missing').click()
@@ -242,17 +245,36 @@ test('the file page: Fill missing metadata and a field\'s ✨ come back for revi
     await expect(review).toContainText('Fishing boats in a small harbour')
     await expect(review).toContainText('harbour, fishing boats, blue sky')
     await expect(review).toContainText('Focal point 40% × 40%')
-    await expect(review).toContainText('No AI action fills Title, Description')
+    // The title and the description come from the core describeImage action (one diff each).
+    await expect(review.getByText('Title', { exact: true })).toBeVisible()
+    await expect(review.getByText('Description', { exact: true })).toBeVisible()
+    await expect(review).not.toContainText('No AI action fills')
+    expect(calls.some((c) => c.path.endsWith('/chat/completions') && c.body.includes('__title') && c.body.includes('__description'))).toBe(true)
     await shot(page, 'asset-ai-review-desktop.png')
     await review.getByTestId('ai-assist-accept').click()
     await expect(review).toBeHidden()
     await expect(page.locator('#asset-alt')).toHaveValue('Fishing boats in a small harbour')
+    await expect(page.locator('#asset-title')).toHaveValue('Fishing boats in a small harbour')
+    await expect(page.locator('#asset-desc')).toHaveValue('Fishing boats in a small harbour')
     await expect(page.getByTestId('asset-hotspot-summary')).toContainText('Focal point 40% × 40%')
     expect((await stored()).altText ?? '').toBe('') // accepted into the form, not saved
+    expect((await stored()).title ?? '').toBe('')
     await page.getByTestId('asset-save').click()
     await expect(page.getByText('File details saved')).toBeVisible()
-    await expect.poll(async () => { const d = await stored(); return { alt: d.altText, tags: d.tags, x: d.hotspot?.x } })
-      .toEqual({ alt: 'Fishing boats in a small harbour', tags: ['harbour', 'fishing boats', 'blue sky'], x: 0.4 })
+    await expect.poll(async () => { const d = await stored(); return { alt: d.altText, title: d.title, description: d.description, tags: d.tags, x: d.hotspot?.x } })
+      .toEqual({ alt: 'Fishing boats in a small harbour', title: 'Fishing boats in a small harbour', description: 'Fishing boats in a small harbour', tags: ['harbour', 'fishing boats', 'blue sky'], x: 0.4 })
+    // The ✨ next to Title asks the core action for the title only; accepting fills the form, the description stays.
+    await page.locator('#asset-title').fill('Boats')
+    await page.locator('#asset-desc').fill('Kept')
+    await page.locator('[data-testid=asset-field-ai][data-field=title]').click()
+    await page.getByRole('menuitem', { name: /Generate title and description/ }).click()
+    await expect(review).toContainText('Fishing boats in a small harbour')
+    await expect(review.getByText('Description', { exact: true })).toHaveCount(0)
+    await review.getByTestId('ai-assist-accept').click()
+    await expect(review).toBeHidden()
+    await expect(page.locator('#asset-title')).toHaveValue('Fishing boats in a small harbour')
+    await expect(page.locator('#asset-desc')).toHaveValue('Kept')
+    await page.getByTestId('asset-save-bar').getByRole('button', { name: 'Reset' }).click()
 
     // A field's ✨: one action for that field, shown against the unsaved value; Reject keeps the form as it is.
     await page.locator('#asset-alt').fill('Boats')

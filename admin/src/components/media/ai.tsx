@@ -4,7 +4,7 @@
 // each field an action fills. An action only proposes; the proposal is reviewed as a diff per field in the editor's AI
 // review dialog (JobView), and accepted fields go into the form, which Save writes.
 import { createContext, useContext, useMemo, useState, type ComponentType, type ReactNode } from 'react'
-import { ImageIcon, Sparkles, Wand2 } from 'lucide-react'
+import { ImageIcon, Sparkles, Type, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { agentApi, useAgentStatus } from '@/lib/agent'
@@ -38,7 +38,10 @@ const FIELD_LABEL: Record<AssetMetadataField, string> = { altText: 'Alt text', t
 /** The fields "Fill missing metadata" looks at (credit, source and licence are facts a model cannot know). */
 const FILLABLE: AssetMetadataField[] = ['altText', 'title', 'description', 'tags', 'hotspot']
 
-/** The core AI actions: alt text from the project's AI (the agent action `altText` on an image asset, one call per language). */
+/**
+ * The core AI actions, from the project's AI on an image asset as dry runs: alt text (the agent action `altText`, one
+ * call per language) and the title and description (`describeImage`, one call for the fields asked for).
+ */
 function useCoreActions(): AssetAiEntry[] {
   const p = useProject()
   return useMemo(() => [{
@@ -53,6 +56,13 @@ function useCoreActions(): AssetAiEntry[] {
         model = r.model ?? model
       }
       return { values: { altText }, model }
+    },
+  }, {
+    id: 'core.title-description', title: 'Generate title and description', icon: Type, kinds: ['image'], fills: ['title', 'description'], permission: 'ai:use', module: 'ai', order: 20,
+    run: async (t: AssetAiTarget) => {
+      const paths = t.fields.filter((f) => f === 'title' || f === 'description')
+      const r = await agentApi(p.papi).run(t.dataset, { action: 'describeImage', assetId: t.asset._id, paths, locale: t.locales[0], dryRun: true })
+      return { values: { title: r.suggestion?.title, description: r.suggestion?.description }, model: r.model ?? null }
     },
   }], [p.papi])
 }

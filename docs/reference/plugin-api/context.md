@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-13
 ---
 
 # Plugin API: the plugin context, jobs and widgets
@@ -175,7 +175,7 @@ if (ctx.llm.available) {
 
 **Core AI actions**. `ctx.llm.action(request, { provider? })` runs the pipeline behind [`run_agent_action`](../../guides/ai-agents.md) as the caller.
 
-- The actions are `generate`, `transform`, `translate`, `summarize`, `seo` and `altText`.
+- The actions are `generate`, `transform`, `translate`, `summarize`, `seo`, `altText` and `describeImage`.
 - It uses an output schema from the content model and validation with one retry, and writes to **drafts** only.
 - The request is the `run_agent_action` request (`documentId`, `paths`, `instruction`, `locale`, `from`, `to`, `path`, `maxLength`, …) plus `context`. `context` is reference material (up to 24,000 characters). It goes into a `<context>` block that the system prompt marks as data.
 

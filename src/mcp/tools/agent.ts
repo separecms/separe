@@ -23,6 +23,7 @@ registerToolProvider(({ app, project, access }) => {
         '- summarize: {documentId, paths?, maxLength?} writes a summary into excerpt/summary/description\n' +
         '- seo: {documentId, paths?} writes meta title/description\n' +
         '- altText: {documentId, path} (image field) writes alt text from the image; {assetId} returns a suggestion only\n' +
+        '- describeImage: {assetId, paths?: ["title", "description"], locale?, instruction?} proposes a title and a description for an image asset from the image; a suggestion only, nothing is written (write it with update_assets)\n' +
         '- points: {documentId, path, instruction?} (an image field with options.points) adds points on the image: the model marks the items it sees, each with a label, linked to a document of the allowed types found by keyword search (review the links); dryRun: true returns the proposal only\n' +
         'Paths look like "title", "seo.metaDescription" or "title.en"; localized fields without a locale use `locale` (default: project default).',
       inputSchema: obj({
