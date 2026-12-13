@@ -5,7 +5,7 @@ import { useState, type MouseEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Bot, ChevronRight, CircleCheck, Cog, FileText, KeyRound, Puzzle, ShieldX, SquareTerminal, TriangleAlert, User, UserX, Webhook, Workflow } from 'lucide-react'
 import { actValueLabel, ACT_DIM, OUTCOME_LABEL, VIA_HINT, VIA_LABEL, type ActDim, type ActivityDoc, type ActivityEvent } from '@/lib/activity'
-import { fmtClock, fmtFull, tzShort, displayTz } from '@/lib/analytics-filters'
+import { fmtHm, fmtFull, tzShort, displayTz } from '@/lib/analytics-filters'
 import { initials } from '@/lib/format'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -111,13 +111,13 @@ export function OutcomeBadge({ e, showSuccess, className }: { e: Pick<ActivityEv
 }
 
 // ------------------------------------------------------------------------------------------------ time
-/** A time in the display zone ("14:03"), the absolute moment and zone on hover and focus. */
+/** A time in the display zone ("14:03" / "2:03 PM"), the absolute moment and zone on hover and focus. */
 export function EventTime({ iso, children, className }: { iso: string; children?: ReactNode; className?: string }) {
   const full = `${fmtFull(iso)} (${displayTz()})`
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <time dateTime={iso} tabIndex={-1} aria-label={full} className={cn('whitespace-nowrap tabular-nums', className)}>{children ?? fmtClock(iso).slice(0, 5)}</time>
+        <time dateTime={iso} tabIndex={-1} aria-label={full} className={cn('whitespace-nowrap tabular-nums', className)}>{children ?? fmtHm(iso)}</time>
       </TooltipTrigger>
       <TooltipContent>{full}</TooltipContent>
     </Tooltip>
