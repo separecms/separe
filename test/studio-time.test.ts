@@ -15,7 +15,7 @@ import { dateLocaleOf, readerDate } from '../src/lib/time-zone.ts'
 const AT = '2026-12-08T09:05:03Z'
 // ICU writes narrow and thin spaces ("9:05\u202fAM", "Dec 1\u2009–\u20098"); compare the text as people read it.
 const plain = (s: string) => s.replace(/[\u2009\u202f\u00a0]/g, ' ')
-const equal = (actual: string, expected: string, msg?: string) => assert.equal(plain(actual), expected, msg)
+const equal = (actual: string, expected: string, msg = `${JSON.stringify(plain(actual))} should be ${JSON.stringify(expected)}`) => assert.equal(plain(actual), expected, msg)
 const utc = { timeZone: 'UTC' }
 
 test('the locale follows the browser: English keeps its own, others by their clock', () => {
