@@ -212,6 +212,7 @@ test('assistant compaction: old tool results are cleared first (no model call), 
   const svc = (await import('../src/ai/assistant/service.ts')).assistant(app)
   const owner = app.admin.userByEmail('owner@sec.test')!
   const c = svc.store.create({ projectId: pid, userId: owner.id, dataset: 'production', title: 'Tool heavy' })
+  svc.store.rename(c.id, 'Tool heavy') // TES-815: a title the person set: no retitle call after the third turn
   const blank = { steps: [], proposals: [], citations: [], inputTokens: 0, outputTokens: 0, cachedTokens: 0, costUsd: 0, callIds: [], model: null, error: null }
   for (let i = 1; i <= 4; i++) {
     const big = i <= 2 ? `BIG-${i} ${'z'.repeat(70_000)}` : `SMALL-${i}`

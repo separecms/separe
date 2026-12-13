@@ -109,8 +109,11 @@ export function surfaceTools(app: App, project: Project, access: Access, surface
  * agents get a limited one (reads, and writes in the groups of their toolsets: ToolContext.apiLimit).
  */
 export const NEVER_FOR_AGENTS = new Set(['decide_task'])
-/** TES-708: MCP-only tools the agent runtime never offers (the assistant loads toolsets, custom agents have theirs). */
-const MCP_ONLY = new Set(['call_tool'])
+/**
+ * TES-708: MCP-only tools the agent runtime never offers (the assistant loads toolsets, custom agents have theirs).
+ * TES-815: ask_assistant is a person's own connection talking to the assistant; the assistant and agents never get it.
+ */
+const MCP_ONLY = new Set(['call_tool', 'ask_assistant'])
 /** TES-551 (M2): most tools a custom agent's run offers the model (selection gets worse beyond a few dozen). */
 export const MAX_AGENT_TOOLS = 80
 
