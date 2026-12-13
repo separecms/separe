@@ -99,7 +99,7 @@ export function nextCheck(schedule: GoalSchedule | null, now: number): string | 
   return next === null ? null : new Date(next).toISOString()
 }
 
-function readTypes(app: App, projectId: string, v: unknown, kind: string): string[] | undefined {
+function checkTypes(app: App, projectId: string, v: unknown, kind: string): string[] | undefined {
   if (v === undefined || v === null) return undefined
   if (!Array.isArray(v) || v.length > 20 || v.some((x) => typeof x !== 'string')) throw bad('check.types', 'must be a list of at most 20 document types', 'For example ["product"]; leave it out for every type')
   const schema = app.schemas.get(projectId)
@@ -121,7 +121,7 @@ function readSpec(app: App, projectId: string, v: unknown): GoalSpec {
   if (!(GOAL_CHECK_KINDS as readonly unknown[]).includes(kind)) {
     throw bad('check.kind', `must be one of ${GOAL_CHECK_KINDS.join(', ')}`, 'query: a GROQ-lite filter true for each document that misses the goal; validation: documents with validation errors; references: documents that reference missing documents; translations: outdated or missing translations')
   }
-  const types = readTypes(app, projectId, v.types, kind as string)
+  const types = checkTypes(app, projectId, v.types, kind as string)
   if (kind === 'query') {
     const filter = typeof v.filter === 'string' ? v.filter.trim() : ''
     if (!filter || filter.length > 2000) throw bad('check.filter', 'must be a GROQ-lite filter of 1 to 2,000 characters, true for a document that misses the goal', 'For example "!defined(description) || length(description) < 50"')
