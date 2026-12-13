@@ -256,8 +256,75 @@ export interface AssetPanelProps {
    */
   replaced(newId: string): void
 }
-/** 0.30: a tab on the asset detail (Media, the image field's "Image details", pickers). */
-export interface AssetPanel { name: string; title: string; icon?: IconRef; kinds?: MediaAssetKind[]; component: ComponentType<AssetPanelProps> }
+/**
+ * A section of a media file's details (Media › file, the quick look of image fields and pickers). TES-837: core
+ * sections and plugin panels share one registry: `placement` `tab` (default) is a tab under the preview, `side` a card
+ * in the side column with the metadata; `order` sorts within the placement (core sections use 10 to 60, plugins
+ * default to 100); `kinds` limits it to asset kinds; `permission` hides it from people without that permission.
+ */
+export interface AssetPanel {
+  name: string; title: string; icon?: IconRef; kinds?: MediaAssetKind[]; component: ComponentType<AssetPanelProps>
+  placement?: 'tab' | 'side'
+  order?: number
+  permission?: string
+}
+
+/** TES-837: the metadata fields of a media file that an AI action fills (`altText`: every language; `source`: its name and URL). */
+export type AssetMetadataField = 'altText' | 'title' | 'description' | 'tags' | 'creditLine' | 'source' | 'license' | 'hotspot'
+
+/** What an AI action works on: the file, the person's current (maybe unsaved) values and what to fill. */
+export interface AssetAiTarget {
+  projectId: string
+  dataset: string
+  asset: StudioAsset
+  kind: MediaAssetKind
+  /** The project's locales, default first. */
+  locales: string[]
+  /** `altText`: the languages to write (all, one from a field's ✨ menu, or the empty ones for "Fill missing metadata"). */
+  altTextLocales: string[]
+  /** The fields asked for (a subset of the action's `fills`). */
+  fields: AssetMetadataField[]
+  /** The values in the form now, unsaved edits included. */
+  values: AssetAiValues
+  /** True for "Fill missing metadata": fill empty fields only. */
+  missingOnly: boolean
+}
+
+/** Proposed or current values: `altText` per language (locale → text); `hotspot` as fractions. */
+export interface AssetAiValues {
+  altText?: Record<string, string>
+  title?: string
+  description?: string
+  tags?: string[]
+  creditLine?: string
+  source?: { name?: string; url?: string }
+  license?: string
+  hotspot?: { x: number; y: number; width: number; height: number } | null
+}
+
+/** What `run` resolves with: a proposal per field, nothing saved; the person accepts or rejects each field. */
+export interface AssetAiProposal { values: AssetAiValues; model?: string | null; note?: string }
+
+/**
+ * TES-837: an AI action on a media file, in the file's ✨ menus (the AI menu of the details, and the ✨ of each field it
+ * fills). Its proposal is shown as a diff per field; accepted values go into the form and Save writes them. Hidden while
+ * the AI module is off (`module`, default `ai`), from people without `permission` (default `ai:use`) and for other kinds.
+ */
+export interface AssetAiAction {
+  name: string
+  title: string
+  icon?: IconRef
+  /** Asset kinds it applies to (default: all). */
+  kinds?: MediaAssetKind[]
+  /** The fields it fills. */
+  fills: AssetMetadataField[]
+  permission?: string
+  module?: string
+  /** Sorts the actions (core: 10 to 50; plugins default to 100). "Fill missing metadata" uses the first action per field. */
+  order?: number
+  /** Make the proposal; nothing may be saved. A rejection shows its error and hint. */
+  run(target: AssetAiTarget): Promise<AssetAiProposal>
+}
 
 export interface AssetSourceProps {
   /** `image` for image fields and galleries, `file` for file and link fields. */
@@ -312,8 +379,10 @@ export interface StudioPluginDefinition {
   arrayItemPreviews?: ArrayItemPreview[]
   /** 0.30: buttons in the media library's toolbar and selection bar. */
   mediaActions?: MediaAction[]
-  /** 0.30: tabs on the asset detail. */
+  /** 0.30: sections of the asset detail (TES-837: tabs or side cards). */
   assetPanels?: AssetPanel[]
+  /** TES-837: AI actions on a media file (the ✨ menus of the file's details). */
+  assetAiActions?: AssetAiAction[]
   /** 0.30: tabs in the asset picker of image, file and gallery fields. */
   assetSources?: AssetSource[]
   /** 0.30: badges after the document title in the editor header. */

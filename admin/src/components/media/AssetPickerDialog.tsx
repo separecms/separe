@@ -123,7 +123,7 @@ export function AssetPickerDialog({ open, onOpenChange, kind, accept, onSelect, 
         )}
       </DialogContent>
       <AssetDetailDialog id={info} open={!!info} onOpenChange={(o) => { if (!o) setInfo(null) }}
-        onUse={(d) => { setInfo(null); choose(d.asset) }}
+        onUse={(d) => { setInfo(null); choose(d.asset) }} fullPageHref={info ? p.to('media', info) : undefined}
         nav={(() => { const i = assets.findIndex((a) => a._id === info); return i < 0 ? undefined : { prev: i > 0 ? () => setInfo(assets[i - 1]._id) : undefined, next: i < assets.length - 1 ? () => setInfo(assets[i + 1]._id) : undefined } })()} />
     </Dialog>
   )

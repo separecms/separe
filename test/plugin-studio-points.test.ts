@@ -57,3 +57,21 @@ test('TES-803: a document panel may give its own count (useBadge), typed in both
   assert.match(read('e2e/support/plugins/studio-points-example/studio/index.js'), /documentPanels: \[\{ name: 'words'[^\n]*useBadge:/)
   assert.match(read('docs/reference/plugin-api/studio.md'), /documentPanels: \[\{ name, title, icon\?, types\?, component, useBadge\? \}\]/)
 })
+
+test('TES-837: asset panels have a placement and an order; asset AI actions are an extension point with typings', () => {
+  assert.ok((EXTENSION_POINTS as readonly string[]).includes('studio.assetAiActions'))
+  for (const f of ['sdk/studio.d.ts', 'admin/src/components/plugins/types.ts']) {
+    const src = read(f)
+    assert.ok(src.includes('assetAiActions?: AssetAiAction[]'), `${f}: assetAiActions`)
+    assert.match(src, /placement\?: 'tab' \| 'side'/, `${f}: AssetPanel.placement`)
+    for (const s of ['export interface AssetAiAction', 'export interface AssetAiTarget', 'export interface AssetAiProposal']) assert.ok(src.includes(s), `${f}: ${s}`)
+  }
+  // AI Assets registers its alt text, tags and focal point there (results come back for review; nothing is saved).
+  const ai = read('plugins/ai-assets/studio/index.js')
+  assert.ok(ai.includes('assetAiActions:'))
+  const manifest = JSON.parse(read('plugins/ai-assets/manifest.json'))
+  assert.ok(manifest.extensionPoints.includes('studio.assetAiActions'))
+  assert.deepEqual(manifest.provides.studio.assetAiActions, ['alt-text', 'tags', 'focal-point'])
+  assert.deepEqual(checkManifest(manifest).errors, [])
+  assert.match(read('docs/reference/plugin-api/studio.md'), /assetAiActions: \[\{ name, title, fills/)
+})

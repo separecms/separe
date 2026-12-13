@@ -34,13 +34,15 @@ import { cn } from '@/lib/utils'
 
 type Req = Omit<AgentActionRequest, 'documentId' | 'dryRun'>
 /** What the review dialog shows, from a core agent action or a plugin's proposal. */
-interface View { changes: AssistChange[]; suggestion?: { altText: string; assetId: string }; validationErrors: number; model?: string | null; tokens?: number; note?: string; canAccept: boolean
+export interface View { changes: AssistChange[]; suggestion?: { altText: string; assetId: string }; validationErrors: number; model?: string | null; tokens?: number; note?: string; canAccept: boolean
   /** TES-815: the person may keep some of the fields (a core or saved action's suggestion for one existing document). */
   canChoose?: boolean }
 /** `accept(paths)`: the kept fields' paths, or none for the whole suggestion. */
-interface Produced { view: View; accept?: (paths?: string[]) => Promise<unknown>; discard?: () => void | Promise<void> }
-interface Job {
+export interface Produced { view: View; accept?: (paths?: string[]) => Promise<unknown>; discard?: () => void | Promise<void> }
+export interface Job {
   title: string; plugin?: string
+  /** TES-837: the review line under the title (default: the draft's). */
+  review?: string
   ask?: { label?: string; placeholder?: string }
   phase: 'ask' | 'loading' | 'ready' | 'error' | 'applying'
   produce: (instruction?: string) => Promise<Produced>
@@ -201,7 +203,8 @@ function AgentAssistProviderOn({ id, typeDef, locale, readOnly, flush, onApplied
   )
 }
 
-function JobView({ job, model, onInstruction, onRetry, onAccept, onClose }: { job: Job; model?: string | null; onInstruction: (s: string) => void; onRetry: () => void; onAccept: (paths?: string[]) => void; onClose: () => void }) {
+/** The review dialog's body: ask, loading, error, and the proposal as a field diff (TES-837: the media file's AI actions use it too). */
+export function JobView({ job, model, onInstruction, onRetry, onAccept, onClose }: { job: Job; model?: string | null; onInstruction: (s: string) => void; onRetry: () => void; onAccept: (paths?: string[]) => void; onClose: () => void }) {
   const p = useProject()
   const [text, setText] = useState(job.instruction ?? '')
   const r = job.result?.view
@@ -212,7 +215,7 @@ function JobView({ job, model, onInstruction, onRetry, onAccept, onClose }: { jo
     <>
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2"><Sparkles className={cn('size-4', AI_TINT)} />{job.title}</DialogTitle>
-        <DialogDescription>{job.phase === 'ask' ? (job.ask?.label ?? 'Describe what you want. The result is shown for review before anything changes.') : 'Review the suggestion. Accepting writes it to the draft; nothing is published.'}</DialogDescription>
+        <DialogDescription>{job.phase === 'ask' ? (job.ask?.label ?? 'Describe what you want. The result is shown for review before anything changes.') : (job.review ?? 'Review the suggestion. Accepting writes it to the draft; nothing is published.')}</DialogDescription>
       </DialogHeader>
       {job.phase === 'ask' && (
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (text.trim()) onInstruction(text.trim()) }}>
@@ -262,7 +265,7 @@ function JobView({ job, model, onInstruction, onRetry, onAccept, onClose }: { jo
                 </>
               ) : (
                 <Button onClick={() => onAccept(sel.partial)} disabled={job.phase === 'applying' || !r.canAccept || (choose && !sel.kept.length)} title={choose && !sel.kept.length ? 'Tick a field to accept, or reject the suggestion' : undefined} data-testid="ai-assist-accept">
-                  {job.phase === 'applying' ? <Loader2 className="animate-spin" /> : <Check />}{choose && sel.partial ? `Accept ${sel.kept.length} of ${r.changes.length}` : 'Accept'} <Kbd className="ml-1 border-primary-foreground/20 bg-transparent text-primary-foreground/80">{modKey}↵</Kbd></Button>
+                  {job.phase === 'applying' ? <Loader2 className="animate-spin" /> : <Check />}{choose && sel.partial ? `Accept ${sel.kept.length} of ${r.changes.length}` : choose ? 'Accept all' : 'Accept'} <Kbd className="ml-1 border-primary-foreground/20 bg-transparent text-primary-foreground/80">{modKey}↵</Kbd></Button>
               )}
             </div>
           </DialogFooter>
@@ -273,7 +276,7 @@ function JobView({ job, model, onInstruction, onRetry, onAccept, onClose }: { jo
 }
 
 /** TES-335: the AI accent in brand tokens (cobalt on light, sky on dark), not violet. */
-const AI_TINT = 'text-brand'
+export const AI_TINT = 'text-brand'
 
 const TEXT_KINDS = new Set(['string', 'text', 'url', 'email', 'slug'])
 function assistable(field: FieldDef, kind: string): 'text' | 'image' | 'value' | null {
@@ -483,7 +486,7 @@ export function AgentDocMenu({ typeDef, openPanel = null, onTogglePanel }: { typ
   )
 }
 
-const AI_OFF_TEXT: Record<string, string> = {
+export const AI_OFF_TEXT: Record<string, string> = {
   ai_disabled: 'AI assist is off for this project.',
   ai_forbidden: 'Your role cannot use AI assist in this project.',
   ai_budget_exceeded: 'AI assist is paused: the project\'s AI budget is spent until the period resets.',

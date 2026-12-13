@@ -15,7 +15,7 @@ const patchAsset = async (api: APIRequestContext, id: string, body: Record<strin
   expect(res.ok(), await res.text()).toBeTruthy()
 }
 
-test('media live: an asset added through the API appears without a reload; its new alt text shows in the open details', async ({ page, api }) => {
+test('media live: an asset added through the API appears without a reload; its new alt text shows on the open file page', async ({ page, api }) => {
   const tag = uid('live-')
   await page.goto(studio(`/media?q=${tag}`))
   await expect(page.getByTestId('media-page')).toBeVisible()
@@ -26,7 +26,7 @@ test('media live: an asset added through the API appears without a reload; its n
   await expect(tile).toBeVisible({ timeout: 15_000 })
 
   await tile.click()
-  const dialog = page.getByRole('dialog', { name: 'Asset details' })
+  const dialog = page.getByTestId('asset-page')
   const alt = dialog.locator('#asset-alt')
   await expect(alt).toHaveValue('')
   await patchAsset(api, a._id, { altText: 'Set by an agent' })
@@ -37,8 +37,8 @@ test('media live: an asset added through the API appears without a reload; its n
   await patchAsset(api, a._id, { description: 'Written elsewhere' })
   await expect(dialog.getByTestId('asset-changed-elsewhere')).toBeVisible({ timeout: 15_000 })
   await expect(dialog.locator('#asset-title')).toHaveValue('My title')
-  await dialog.getByRole('button', { name: 'Save changes' }).click()
-  await expect(page.getByText('Asset saved')).toBeVisible()
+  await dialog.getByTestId('asset-save').click()
+  await expect(page.getByText('File details saved')).toBeVisible()
   await expect.poll(() => groq(api, '*[_id == $id][0]{title, description, altText}', 'raw', { id: a._id }))
     .toEqual({ title: 'My title', description: 'Written elsewhere', altText: 'Set by an agent' })
   await expect(dialog.getByTestId('asset-changed-elsewhere')).toHaveCount(0)
@@ -78,7 +78,7 @@ test('image field: an empty alt shows the media library\'s alt text, follows its
 })
 
 for (const width of [1280, 375]) {
-  test(`image field: clicking the image opens the asset details; saved alt text shows in the field (${width} px)`, async ({ page, api }) => {
+  test(`image field: clicking the image opens the quick look; saved alt text shows in the field (${width} px)`, async ({ page, api }) => {
     await page.setViewportSize({ width, height: width < 500 ? 812 : 900 })
     const name = `${uid('details-')}.png`
     const asset = await upload(api, name, 90, 60)
@@ -87,13 +87,13 @@ for (const width of [1280, 375]) {
     const field = page.locator('[data-path="mainImage.alt"]').first()
     await expect(field.locator('input')).toBeVisible() // no library alt yet: a plain input
     await page.getByTestId('image-details').click()
-    const dialog = page.getByRole('dialog', { name: 'Asset details' })
+    const dialog = page.getByRole('dialog', { name: 'File details' })
     await expect(dialog.getByTestId('asset-detail-title')).toHaveText(name)
     for (const tab of ['Details', 'Usage', 'URLs', 'History']) await expect(dialog.getByRole('tab', { name: tab })).toBeVisible()
     await dialog.locator('#asset-alt').fill('Saved in the details')
     await dialog.locator('#asset-title').fill('Details title')
-    await dialog.getByRole('button', { name: 'Save changes' }).click()
-    await expect(page.getByText('Asset saved')).toBeVisible()
+    await dialog.getByTestId('asset-save').click()
+    await expect(page.getByText('File details saved')).toBeVisible()
     if (width < 500) expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()

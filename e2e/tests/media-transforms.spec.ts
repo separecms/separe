@@ -78,14 +78,16 @@ test('near-duplicates: the upload warns, Review opens Similar images, the filter
   await expect(toast).toBeVisible({ timeout: 15_000 })
   await expect(toast).toContainText('Uploaded anyway')
   await toast.getByRole('button', { name: 'Review' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Asset details' })
+  // Review opens the copy's page; its Similar tab lists the original.
+  const dialog = page.getByTestId('asset-page')
   await expect(dialog.getByTestId('asset-detail-title')).toHaveText('hero-small.jpg')
+  await dialog.getByTestId('asset-tab-similar').click()
   const similar = dialog.getByTestId('asset-similar')
-  await expect(similar.getByRole('heading', { name: 'Similar images' })).toBeVisible()
   await expect(similar.getByTestId('asset-similar-item')).toHaveCount(1)
   await expect(similar.getByTestId('asset-similar-item')).toContainText('hero.jpg')
   await expect(similar.getByTestId('asset-similar-item')).toContainText('% alike')
   await page.keyboard.press('Escape')
+  await expect(page.getByTestId('media-page')).toBeVisible()
 
   // An unrelated picture is not flagged.
   await page.getByTestId('media-upload-input').setInputFiles([{ name: 'other.png', mimeType: 'image/png', buffer: await picture(9).png().toBuffer() }])
@@ -104,6 +106,7 @@ test('near-duplicates: the upload warns, Review opens Similar images, the filter
 
   // The original's full page lists the copy, and Show all filters the library to its look-alikes.
   await page.goto(`/admin/p/${pid}/production/media/${heroId}`)
+  await page.getByTestId('asset-tab-similar').click()
   await expect(page.getByTestId('asset-similar-item')).toContainText('hero-small.jpg')
   await page.getByTestId('asset-similar').getByRole('link', { name: 'Show all' }).click()
   await expect(page).toHaveURL(new RegExp(`similarTo=${heroId}`))

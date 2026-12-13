@@ -78,10 +78,10 @@ test('image details: Optimization states, Optimize keeps references, hidden whil
   expect(act.ok(), await act.text()).toBeTruthy()
   await setMedia(api, pid, { upload: { resize: true, maxDimension: 1024 } })
 
-  // OO's details dialog opened from the image field shows the same Optimization block.
+  // The quick look opened from the image field shows the same Optimization section.
   await page.goto(`/admin/p/${pid}/production/content/post/post-1`)
   await page.getByTestId('image-details').click()
-  const fieldDialog = page.getByRole('dialog', { name: 'Asset details' })
+  const fieldDialog = page.getByRole('dialog', { name: 'File details' })
   await expect(fieldDialog.getByTestId('asset-optimization-upload')).toContainText('uploaded before optimization existed')
   await expect(fieldDialog.getByTestId('asset-optimize')).toBeVisible()
   await page.keyboard.press('Escape')

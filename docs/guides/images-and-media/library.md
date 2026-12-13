@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Media library: the library and uploads
@@ -21,7 +21,7 @@ export TOKEN=<token>
 - [The library](#the-library)
 - [Folders](#folders)
 - [Storage overview](#storage-overview)
-- [The asset detail](#the-asset-detail)
+- [The file page](#the-file-page)
 - [Uploading](#uploading)
 - [File kinds](#file-kinds)
 - [SVG safety](#svg-safety)
@@ -52,7 +52,7 @@ The library has the Studio's [list header](../studio/lists-and-views.md#the-list
 - **Select** with the checkbox on a tile, Ctrl/⌘-click or Space. Shift-click or Shift+arrow selects a range. Ctrl/⌘+A selects everything loaded. Esc clears.
 - **The selection bar** takes the place of the header while files are selected. It adds or removes tags, sets the credit and licence (**Credits**), downloads the originals as one ZIP, and deletes. Files still in use are listed and kept unless you choose **Delete anyway**. See [Bulk edits](#bulk-edits).
 - **Keyboard and drop.** Arrow keys move between tiles, and Enter opens the detail. Drag files anywhere on the page to upload them.
-- **Live.** Files that another tab, another person or an agent uploads, edits or deletes appear without a reload: in the library, the asset detail, the pickers and image fields.
+- **Live.** Files that another tab, another person or an agent uploads, edits or deletes appear without a reload: in the library, the file page, the pickers and image fields.
   - Unsaved edits in the open detail are kept, and a note says the asset changed elsewhere.
   - **Save changes** then sends only the fields you edited, so it does not undo the other change.
 
@@ -169,7 +169,7 @@ The overview shows how much space the media takes and where it goes:
   - Their **Show** links open the library with the matching filter: `?usage=unused` and `?alt=missing`.
 - **Storage by kind:** one stacked bar and a row per kind with files, size and share.
 - **Growth:** the storage at the end of each of the last 12 months (**Total**), or the bytes uploaded per month (**Added**). It is computed from the upload dates of the files that exist today, so deleted files are not counted and a month never shows a drop.
-- **Largest files:** the 20 biggest files with kind, dimensions, size and how many documents use them. A row opens the asset detail.
+- **Largest files:** the 20 biggest files with kind, dimensions, size and how many documents use them. A row opens the file's page.
   - An **Optimize** badge marks an image stored larger than the upload limit. The [Optimize](delivery.md#in-the-studio) action makes it smaller.
   - The badge is shown to people who can edit assets, while **Resize large uploads** is on.
 - **Project storage**, when the project has more than one dataset: files and size per dataset you can read, and the total stored for the project. Datasets share files, so a file in two datasets is stored, and counted, once.
@@ -189,41 +189,76 @@ GET /p/:projectId/v1/assets/:dataset/stats?months=12&largest=20
 
 Agents use `get_media_stats` (see [Media for agents](../images-and-media.md#media-for-agents)).
 
-## The asset detail
+## The file page
 
-Click a file to open its detail as a large dialog.
+Click a file to open its page, `/p/<project>/<dataset>/media/<assetId>`. It is a link you can share.
 
-- The URL gets `?asset=<id>`. ← and → move to the previous and next file of the current view.
-- **Open full page**, or `/p/<project>/<dataset>/media/<assetId>`, shows the same view as a page you can link to.
-- Pickers in image and file fields open it too, with a **Use this file** button.
-- In an image field, clicking the image opens the same detail over the editor: alt text, title, description, tags, credit, usage, URLs and history. What you save there shows in the field at once.
-- In an image field, **Hotspot & crop** stays a button of its own. The field's **⋯** menu has **Image details** and **Open in media library**.
+- **Back to the library** (or Esc) returns to the library with its search, filters, sort, folder and scroll position. The file you came from has the focus.
+- **← n / m →** in the header, or the ← and → keys, move to the previous and next file of the list you came from.
+- An old link with `?asset=<id>` opens the page.
 
-The detail has these parts:
+The page has a fixed layout at desktop width:
 
-- **Preview by kind:**
-  - images and SVGs with zoom (fit, 25 % to 400 %) on a checkerboard, white or dark background. Animated images play, with **Play/Pause** over the image (see [Animated images](images.md#animated-images));
-  - PDFs with the first page and an inline viewer;
-  - video with a player and **Use current frame as poster**;
-  - audio with the [audio field's player](video-and-audio.md#the-player) (speed, keyboard), the codec, format, duration and size;
-  - CSV, JSON, Markdown and text files of up to 512 KB with an excerpt;
-  - other files with an icon and a download button.
-- **Details:**
-  - title, alt text, description, tags, and credit, source and licence. Alt text has one input per project locale. It is the default for every image field that leaves its own alt empty (see [Alt text](images.md#alt-text));
-  - for raster images, the **default focal point and crop** (see [Hotspot and crop](images.md#hotspot-and-crop));
-  - for images, the **Optimization** block (see [Image optimization](delivery.md#in-the-studio));
-  - for raster images, **Similar images**: files of the library that look like this one (see [Near-duplicates](#near-duplicates));
-  - the file facts: kind, MIME type, size, dimensions, duration, codec, pages, dominant colour, PDF title and author, EXIF camera, lens, exposure and date taken, uploader, upload and update dates, id and SHA-1. The location from EXIF is shown only to people who can edit assets.
-- **Usage:** the documents that reference the file, with draft and published state, linked to the editor.
-- **URLs:** the optimized URL (what websites get), the original and download URLs, transform presets (the project's [named presets](images.md#named-presets) first), a builder for width, height, fit, format and quality, and snippets (Markdown, HTML, and the field value as JSON).
+- **The header:** the name, kind, dimensions, size and age, the position in the list, **Edit** (still raster images), **Download** and the **⋯** menu.
+- **Left:** the preview, and under it the tabs **File**, **Usage**, **URLs and sizes**, **Versions**, **History**, **Similar** and the tabs of plugins.
+- **Right:** **Details**, the metadata you edit, in sections you can fold, with one **Save changes** bar (⌘S). Nothing is written until you save, and leaving with unsaved changes asks first.
+
+### Quick look
+
+Image fields and the image and file pickers open the same view in a large dialog, so you stay in the editor.
+
+- The dialog has a **Details** tab with the same sections and the same save bar, then the tabs of the page.
+- **Open the full page** goes to the file's page.
+- Pickers add **Use this file**.
+- In an image field, clicking the image opens the quick look. What you save there shows in the field at once. **Hotspot & crop** stays a button of its own; the field's **⋯** menu has **Image details** and **Open in media library**.
+
+### Details
+
+The sections of the right column:
+
+- **Alt text** (images and SVGs): one text per project language, each with its language code. It is the default for every image field that leaves its own alt empty (see [Alt text](images.md#alt-text)). A missing default alt text is flagged.
+- **Title, description and tags.**
+- **Credit and licence:** credit line, source, source URL and licence. Folded while empty.
+- **Focal point and crop** (raster images): the default for image fields without their own (see [Hotspot and crop](images.md#hotspot-and-crop)). **Set** or **Edit** opens the editor; the values go into the form and **Save changes** writes them.
+- **Optimization** (images): see [Image optimization](delivery.md#in-the-studio).
+
+If someone else changes the file while you edit, a note says so. Your unsaved edits stay; saving writes only the fields you changed.
+
+### AI in the details
+
+With the [AI module](../ai-agents.md) on and a model set up, the **AI** menu next to **Details** and the ✨ buttons next to the fields write metadata for you. They work like the ✨ menus of the document editor ([AI actions](../ai-agents.md#ai-actions)).
+
+- **Fill missing metadata** runs, in one go, an action for each empty field it can fill: alt text, tags and a focal point. The fields no action fills are named in the review.
+- The menu also lists each action on its own: **Generate alt text** (alt text in each language, from the project's AI), and with [AI Assets](../../extending/ai-assets.md) on, **Write alt text in every language**, **Suggest tags** and **Suggest focal point**.
+- A field's ✨ runs the actions for that field only.
+- **Results come back for review.** The review shows a diff per field: tick the ones to keep, then **Accept all** (or **Accept 1 of 3**), or **Reject**. Accepted values go into the form; **Save changes** writes them.
+- When AI cannot run, the menu says why and where to turn it on: the AI module (**Settings › Modules & plugins**), the model (**Server admin › AI**), or the files of a private dataset (**Settings › AI › Access**).
+
+Plugins add actions to the same menus ([Asset AI actions](../../reference/plugin-api/studio.md#asset-ai-actions)). Agents use the MCP tools instead: `run_agent_action` with `altText` and an `assetId`, and the AI Assets tools.
+
+### Tabs
+
+- **File:** the facts: kind, MIME type, size, dimensions, duration, codec, pages, dominant colour, PDF title and author, EXIF camera, lens, exposure and date taken, uploader, upload and update dates, id and SHA-1. The location from EXIF is shown only to people who can edit assets.
+- **Usage:** the documents that reference the file, with draft and published state, linked to the editor. **Replace file** and **Delete** are here too.
+- **URLs and sizes:** the optimized URL (what websites get), the original and download URLs, transform presets (the project's [named presets](images.md#named-presets) first), a builder for width, height, fit, format and quality, and snippets (Markdown, HTML, and the field value as JSON).
 - **Versions:** shown once the file was replaced. The earlier files, newest first, with **Restore** (see [Versions](#versions)).
 - **History:** upload and metadata edits, with author and time.
-- **Plugin tabs**: enabled plugins can add tabs here. AI Assets adds **AI**.
+- **Similar** (raster images): files of the library that look like this one (see [Near-duplicates](#near-duplicates)).
+- **Plugin sections:** enabled plugins add tabs or sections of the right column. AI Assets adds the **AI** tab (origin, **Edit with AI**, tag suggestions).
   - Plugins can also add buttons next to **Upload** and in the selection bar.
   - They can add tabs in the image and file picker next to **Media library**. AI Assets adds **Generate**.
   - See [Media library and document points](../../reference/plugin-api/studio.md#media-library-and-document-points).
-- **The ⋯ menu** copies the URL or id, opens the original, **edits the image**, **replaces the file** and deletes it.
-- **Edit** (still raster images, the file in use): rotate, flip, crop and scale down, saved as a new version ([Editing an image](#editing-an-image)). With AI Assets on, the **AI** tab adds **Edit with AI**.
+
+### The preview
+
+- images and SVGs with zoom (fit, 25 % to 400 %) on a checkerboard, white or dark background. Animated images play, with **Play/Pause** over the image (see [Animated images](images.md#animated-images));
+- PDFs with the first page and an inline viewer;
+- video with a player and **Use current frame as poster**;
+- audio with the [audio field's player](video-and-audio.md#the-player) (speed, keyboard), the codec, format, duration and size;
+- CSV, JSON, Markdown and text files of up to 512 KB with an excerpt;
+- other files with an icon and a download button.
+
+The **⋯** menu copies the URL or id, opens the original, exports the file, **edits the image**, **replaces the file** and deletes it. **Edit** (still raster images, the file in use): rotate, flip, crop and scale down, saved as a new version ([Editing an image](#editing-an-image)).
 
 ## Uploading
 
@@ -381,7 +416,7 @@ Separe warns when an image looks like one already in the library: a re-saved, re
 Where it shows:
 
 - **Uploads in the Studio:** a warning names the look-alike, in the library, in pickers and in image fields. In the library, **Review** opens the new file's detail.
-- **The asset detail:** **Similar images** lists them with a preview and how alike they are. **Show all** opens the library filtered to them.
+- **The file page:** the **Similar** tab lists them with a preview and how alike they are. **Show all** opens the library filtered to them.
 - **The library:** the **Near-duplicates** filter lists every image that has a look-alike (`?duplicates=1`). Its count shows while it is on.
 - **The upload response:** `similar`, with at most 5 look-alikes. MCP `upload_asset` returns them too.
 - **Agents:** `list_similar_assets { id }` for one image, and `list_similar_assets` without `id` for every image with a look-alike.
@@ -407,7 +442,7 @@ The hash can be fooled. Flat graphics and plain gradients can look alike, and an
 
 Change an asset's metadata in one of these ways:
 
-- **Studio:** the asset detail.
+- **Studio:** the file page.
 - **HTTP:** a `PATCH` on the asset.
 
   ```bash
@@ -533,7 +568,7 @@ A replace:
 
 Every replace keeps the earlier file, unless `deleteOld` removed it. The versions of a file are that chain, newest first: the file in use, the one it replaced, and so on.
 
-- **Studio:** the **Versions** tab of the asset detail. Each earlier file has a preview, its size and when it was replaced.
+- **Studio:** the **Versions** tab of the file page. Each earlier file has a preview, its size and when it was replaced.
 - **MCP:** `get_asset` returns `versions`.
 - **HTTP:** the asset detail (`GET /assets/:dataset/:assetId`) returns `versions`.
 

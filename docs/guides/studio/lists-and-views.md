@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Studio: lists and views
@@ -266,7 +266,7 @@ Any document or media file can travel to another project, on this server or anot
    - the editor's document menu (the **⋯** button next to **Publish**);
    - a document list's selection bar (**⋯ → Select documents…**, then **Actions › Export JSON**);
    - the media library's selection bar;
-   - the asset detail's **⋯** menu.
+   - the **⋯** menu of a file's page.
 2. Choose whether to include the documents they reference.
 3. Choose whether to export published versions only.
 4. Choose whether to include the files. It is on by default. Without them the archive is smaller, and it imports into a project that already has the same files.

@@ -32,6 +32,7 @@ export const EXTENSION_POINTS = [
   'studio', 'studio.fieldComponents', 'studio.fieldTypes', 'studio.documentActions', 'studio.documentPanels', 'studio.tools', 'studio.dashboardWidgets', 'studio.stylesheets', 'studio.assistActions', 'studio.portableTextBlocks',
   'studio.mediaActions', 'studio.assetPanels', 'studio.assetSources', 'studio.documentBadges', 'studio.documentViews', // 0.30
   'studio.arrayItemPreviews', // 2026-11-22
+  'studio.assetAiActions', // TES-837
 ] as const
 
 const KNOWN_KEYS = new Set(['$schema', 'manifestVersion', 'name', 'version', 'title', 'description', 'author', 'license', 'keywords', 'icon', 'category', 'homepage', 'repository', 'docs',

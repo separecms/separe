@@ -534,23 +534,19 @@ From 1024 px the **Media** pane sits next to the app navigation, like the Conten
   - download them as a ZIP;
   - export them as an archive ([Export and import documents](studio/lists-and-views.md#export-and-import-documents));
   - delete them. Files in use are listed first.
-- **Pickers**: image and file fields use the same filters. A picker opens the detail with a **Use this file** button.
+- **Pickers**: image and file fields use the same filters. A picker opens a file's quick look with a **Use this file** button.
 
-### Asset detail
+### A file's page
 
-Click a file to open the **asset detail** in a large dialog. ← and → move between files. **Open full page** gives a link to `/media/<assetId>`. The detail holds:
+Click a file to open its page, `/media/<assetId>`. **Back to the library** (or Esc) returns with the filters and scroll position kept. ← and → move between the files of that list.
 
-- a zoomable preview, by kind;
-- the metadata form: alt text per locale, title, description, tags, credit, source and licence;
-- file facts and EXIF;
-- **Usage**, with links to the documents;
-- **URLs**, with a transform builder and snippets;
-- **History**;
-- **Replace file** and **Delete**, in the ⋯ menu.
+- **Left:** a zoomable preview by kind, then the tabs **File** (facts and EXIF), **Usage** (the documents, **Replace file**, **Delete**), **URLs and sizes** (a transform builder and snippets), **Versions**, **History**, **Similar** and plugin tabs.
+- **Right:** **Details**, in sections: alt text per language, title, description and tags, credit and licence, the default focal point and crop, and **Optimization** for images. One **Save changes** (⌘S) writes them.
+- **AI:** the **AI** menu (**Fill missing metadata** and each action) and the ✨ next to the fields propose values for review; accepted values go into the form until you save.
 
-Images also show an **Optimization** block: how the upload was resized and what websites receive. It has **Optimize** for an oversized image uploaded before optimization ([Image optimization](images-and-media/delivery.md#image-optimization)).
+Image fields and pickers open the same view as a **quick look** dialog, with **Open the full page** (and **Use this file** in pickers). Details: [The file page](images-and-media/library.md#the-file-page).
 
-The library and the open detail update live when files change elsewhere. Unsaved edits in the detail are kept, with a note.
+The library and the open file update live when files change elsewhere. Unsaved edits are kept, with a note.
 
 ## Schema
 

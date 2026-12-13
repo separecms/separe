@@ -270,7 +270,7 @@ To move a few documents and their media instead of a whole dataset, export a [se
 
 The source token needs `content:read`. The target token needs `content:write`, `assets:write` for the files, and `content:publish` for `--as published`. Without `--url`, both commands work on this machine's data directory.
 
-In the Studio, **Export…** is in the editor's document menu, in a document list (**⋯ › Select documents…**, then **Actions › Export JSON**), in the media library's selection bar, and in the asset details **⋯** menu. It downloads the archive.
+In the Studio, **Export…** is in the editor's document menu, in a document list (**⋯ › Select documents…**, then **Actions › Export JSON**), in the media library's selection bar, and in the **⋯** menu of a file's page. It downloads the archive.
 
 Agents use `export_dataset` with `ids` (or `query`) and `archive: true`, then `import_archive` with the archive's `base64` in the other project.
 

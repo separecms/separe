@@ -3,7 +3,7 @@
 Generate images into the media library, write alt text in every project locale, tag images with what they show (also on upload), and set focal points from the subject. It works from the Studio and for agents over MCP. AI Assets is a first-party, optional Separe plugin. It is off until a project enables it and sets an image provider with its API key.
 
 - **Providers:** OpenAI Images (GPT Image), Google Gemini (Nano Banana), Stability AI, Replicate, any OpenAI-compatible gateway, and a mock for tests and demos.
-- **Studio:** a **Generate** tab in the image picker of every image field, **Generate image** next to **Upload** in Media, **Generate alt text**, **Suggest tags** and **Suggest focal points** for the selected images, an **AI** tab on an image's details (with tag suggestions to accept), and an **AI assets** page with bulk alt text, a tag review list and usage (the Studio's media extension points, 0.30).
+- **Studio:** a **Generate** tab in the image picker of every image field, **Generate image** next to **Upload** in Media, **Generate alt text**, **Suggest tags** and **Suggest focal points** for the selected images, alt text, tags and a focal point in the ✨ **AI** menus of an image's details (proposed for review, saved with the details), an **AI** tab on an image's details (with tag suggestions to accept), and an **AI assets** page with bulk alt text, a tag review list and usage (the Studio's media extension points, 0.30).
 - **Agents:** `ai_assets_status`, `ai_assets_generate_image`, `ai_assets_edit_image`, `ai_assets_describe_image`, `ai_assets_suggest_tags` and `ai_assets_suggest_hotspot`, with dry runs.
 - **Safety:** keys are secret options, outbound calls are pinned to each provider's hosts and go through the core SSRF guard, results are size- and type-checked, there is a daily image limit per project, and every generation's cost goes to the audit log.
 
@@ -64,8 +64,8 @@ Tests: `test/plugin-ai-assets.test.ts`. Every provider is mocked, so the tests m
 | `author`, `license`, `keywords`, `icon`, `category` | Listing data; `icon` is `./icon.svg`, the plugin's own SVG icon ([Icons](../../docs/reference/plugin-catalog.md#icons)) |
 | `builtin`, `defaultEnabled` | `false`, `false`: an optional plugin that the instance installs and projects enable |
 | `compatibility` | `{ separe: ">=0.59.0 <1.0.0", pluginApi: 2, node: ">=24" }` |
-| `extensionPoints` | `options`, `routes`, `mcpTools`, `studio.assetSources`, `studio.mediaActions`, `studio.assetPanels`, `studio.tools`, `studio.stylesheets`, `skills` |
-| `provides` | `routes`, `mcpTools`, `mcpToolset` (`ai-assets`), and the Studio slots (`assetSources: ["generate"]`, `mediaActions: ["generate", "alt-text", "focal-points"]`, `assetPanels: ["ai"]`, `tools: ["studio"]`) |
+| `extensionPoints` | `options`, `routes`, `mcpTools`, `studio.assetSources`, `studio.mediaActions`, `studio.assetPanels`, `studio.assetAiActions`, `studio.tools`, `studio.stylesheets`, `skills` |
+| `provides` | `routes`, `mcpTools`, `mcpToolset` (`ai-assets`), and the Studio slots (`assetSources: ["generate"]`, `mediaActions: ["generate", "alt-text", "focal-points", "tags"]`, `assetPanels: ["ai"]`, `assetAiActions: ["alt-text", "tags", "focal-point"]`, `tools: ["studio"]`) |
 | `options` | The options schema (Separe fields), rendered as the settings form; secret options hold the keys |
 | `firstParty`, `entry`, `studio` | Extra fields: first-party, and the server and Studio modules |
 | `permissions` | Extra: what reading (`content:read`) and writing (`assets:write`) need |

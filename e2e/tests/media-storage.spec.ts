@@ -42,14 +42,13 @@ test('Storage view: totals, kinds, growth, largest files, Show links and live up
   await expect(page.getByTestId('storage-kinds')).toContainText('Images')
   await expect(page.getByTestId('storage-kinds')).toContainText('PDFs')
   await expect(view.getByRole('img', { name: /Storage at the end of each month/ })).toBeVisible()
-  // The largest file first; it opens the asset details.
+  // The largest file first; it opens the file's page, and Esc comes back to the overview.
   const largest = page.getByTestId('storage-largest')
   await expect(largest.getByRole('button').first()).toHaveAccessibleName(/^Open big-photo\.png/)
   await largest.getByRole('button', { name: /^Open big-photo\.png/ }).click()
-  const dialog = page.getByRole('dialog', { name: 'Asset details' })
-  await expect(dialog).toBeVisible()
+  await expect(page.getByTestId('asset-detail-title')).toHaveText('big-photo.png')
   await page.keyboard.press('Escape')
-  await expect(dialog).toBeHidden()
+  await expect(page.getByTestId('asset-page')).toHaveCount(0)
   await expect(view).toBeVisible()
 
   // Live: a new upload elsewhere updates the overview without a reload.

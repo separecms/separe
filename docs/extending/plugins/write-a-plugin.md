@@ -659,7 +659,8 @@ List what it uses in the manifest:
 
 The other slots:
 
-- `assetPanels`: a tab on an asset's details;
+- `assetPanels`: a section of a media file's page, as a tab or in the side column;
+- `assetAiActions`: an AI action in the ✨ menus of a file's details, whose proposal the person reviews before saving;
 - `assetSources`: a tab in the image and file picker that hands an asset to the field, like an Unsplash or Drive source;
 - `documentViews`: a tab next to the form.
 
