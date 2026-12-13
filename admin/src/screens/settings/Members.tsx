@@ -31,7 +31,9 @@ import { ReadOnlyNotice, SettingsHeader } from './shared'
 import { toastError } from '@/lib/toast'
 import { profilesApi, projectProfilesKey } from '@/lib/profiles'
 import { TimeAgo } from '@/components/app/TimeAgo'
-import { UserAvatar } from '@/components/app/UserAvatar'
+import { ACCOUNT_STATUS, StatusChip } from '@/components/app/ToneBadge' // TES-824
+import { PersonCell } from '@/components/app/UserAvatar' // TES-824
+import { ProfileVisibilityBadge } from '@/components/profiles/ProfileVisibility'
 import { welcomeApi } from '@/lib/welcome-state' // TES-778
 
 /** The role select of a form (the invite dialog): names only. Changing a member's role uses ChangeRoleDialog. */
@@ -117,9 +119,8 @@ function MembersTable() {
     // takes the width the others leave (width 100%, max-width 0: the table never grows for a long name), so a name is
     // cut only when the row has no room for it.
     { id: 'name', header: 'Member', sortable: true, firstOrder: 'asc', className: 'w-full max-w-0', cell: (m) => (
-      <div className="flex min-w-0 items-center gap-3"><UserAvatar name={m.name} email={m.email} src={avatars.get(m.id)} className="hidden size-8 shrink-0 @2xl:flex" fallbackClassName="text-xs" />
-        <div className="min-w-0 flex-1"><div className="flex min-w-0 items-center gap-1.5 font-medium" data-testid="member-name"><span className="truncate">{m.name || '—'}</span>{m.id === me?.user.id && <span className="shrink-0 text-xs font-normal text-muted-foreground">(you)</span>}{m.twoFactor && <ShieldCheck className="size-3.5 shrink-0 text-emerald-600" aria-label="Two-factor on" />}</div>
-          <div className="truncate text-xs text-muted-foreground">{m.email}</div></div></div>) },
+      <PersonCell name={m.name} email={m.email} src={avatars.get(m.id)} you={m.id === me?.user.id} nameTestId="member-name"
+        badges={m.twoFactor && <ShieldCheck className="size-3.5 shrink-0 text-emerald-600" aria-label="Two-factor on" />} />) },
     { id: 'role', header: 'Role', sortable: true, firstOrder: 'asc', cell: (m) => (
       // A label: the role changes in a dialog (⋯ › Change role…, the member's page, the selection bar).
       <div className="flex max-w-20 flex-wrap items-center gap-1.5 sm:max-w-56" data-testid="member-role" /* a long role name is cut here, not the member's name: 80 px on a phone fits the built-in role names and leaves a 16-character name whole */>
@@ -128,9 +129,9 @@ function MembersTable() {
       </div>) },
     // 2026-12-04: the profile's public flag (the member page's "Public profile"); hidden in a narrow table like Status.
     ...(profilesOn ? [{ id: 'profile', header: 'Profile', sortable: true, firstOrder: 'desc', showFrom: 'xl', cell: (m) => (
-      <Badge variant="outline" className={m.profilePublic ? '' : 'text-muted-foreground'} data-testid="member-profile">{m.profilePublic ? 'Public' : 'Private'}</Badge>) } satisfies Column<MemberRow>] : []),
+      <ProfileVisibilityBadge isPublic={!!m.profilePublic} testId="member-profile" />) } satisfies Column<MemberRow>] : []),
     // TES-743: account details (status, second factor, sign-ins) are for admins; the list leaves them out for others.
-    ...(ro ? [] : [{ id: 'status', header: 'Status', showFrom: 'lg', cell: (m) => <Badge variant="outline" className="capitalize">{m.status}</Badge> } satisfies Column<MemberRow>]),
+    ...(ro ? [] : [{ id: 'status', header: 'Status', showFrom: 'lg', cell: (m) => <StatusChip status={m.status} map={ACCOUNT_STATUS} /> } satisfies Column<MemberRow>]),
     { id: 'joined', header: 'Joined', sortable: true, showFrom: '3xl', className: 'whitespace-nowrap text-muted-foreground', cell: (m) => <TimeAgo date={m.joinedAt} /> },
     // TES-493: one menu per row, so the role select and the actions fit at 375 px. "See as this user" is for admins: not
     // as an owner unless they are one, not as an account that is not active, never while already seeing as someone.
@@ -162,11 +163,11 @@ function MembersTable() {
         </Select>
         {profilesOn && (
           <Select value={profileFilter} onValueChange={(v) => { setProfileFilter(v as typeof profileFilter); setSelected(new Set()) }}>
-            <SelectTrigger size="sm" className="w-40" aria-label="Filter by profile" data-testid="member-profile-filter"><SelectValue>{profileFilter === 'all' ? 'All profiles' : profileFilter === 'public' ? 'Public profiles' : 'Private profiles'}</SelectValue></SelectTrigger>
+            <SelectTrigger size="sm" className="w-40" aria-label="Filter by profile" data-testid="member-profile-filter"><SelectValue>{profileFilter === 'all' ? 'All profiles' : profileFilter === 'public' ? 'Public profiles' : 'Team-only profiles'}</SelectValue></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All profiles</SelectItem>
               <SelectItem value="public">Public profiles</SelectItem>
-              <SelectItem value="private">Private profiles</SelectItem>
+              <SelectItem value="private">Team-only profiles</SelectItem>
             </SelectContent>
           </Select>
         )}

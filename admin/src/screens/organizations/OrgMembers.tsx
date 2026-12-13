@@ -25,7 +25,7 @@ import { confirmDialog } from '@/components/app/confirm'
 import { SettingsHeader } from '@/screens/settings/shared'
 import { toastError } from '@/lib/toast'
 import { useOrg } from './context'
-import { UserAvatar } from '@/components/app/UserAvatar'
+import { PersonCell } from '@/components/app/UserAvatar' // TES-824
 import { OrgInviteDialog, SetRoleInProjects } from './OrgBulk' // feat/org-roles
 
 const LAST_ADMIN_TITLE = 'An organization needs at least one administrator'
@@ -115,14 +115,9 @@ export function OrgMembers() {
           rowProps={(m) => ({ 'data-testid': `org-member-${m.email}` })}
           columns={[
             { id: 'member', header: 'Member', cell: (m) => (
-              <div className="flex min-w-0 items-center gap-3">
-                <UserAvatar name={m.name} email={m.email} className="size-8 shrink-0" fallbackClassName="text-[11px] font-semibold" />
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-1.5 font-medium"><span className="truncate">{m.name || m.email}</span>{m.userId === me?.user.id && <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal">You</Badge>}{m.role === 'administrator' && admins === 1 && <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal" title="The only administrator: make someone else an administrator before changing this role">Last administrator</Badge>}</div>
-                  {m.name && <div className="truncate text-xs text-muted-foreground">{m.email}</div>}
-                  {phone && <div className="mt-2">{role(m, 'w-40')}</div>}
-                </div>
-              </div>
+              <PersonCell name={m.name} email={m.email} you={m.userId === me?.user.id}
+                badges={m.role === 'administrator' && admins === 1 && <Badge variant="outline" className="h-5 px-1.5 text-[10px] font-normal" title="The only administrator: make someone else an administrator before changing this role">Last administrator</Badge>}
+                below={phone && <div className="mt-2">{role(m, 'w-40')}</div>} />
             ) },
             ...(phone ? [] : [{ id: 'role', header: 'Role', width: '11rem', cell: (m) => role(m, 'w-36') } satisfies Column<OrgMember>]),
             { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (m) => canManage && (

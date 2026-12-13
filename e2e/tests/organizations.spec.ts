@@ -428,7 +428,7 @@ test('the superadmin manages organizations in Server admin › Organizations', a
   await expect(page.getByTestId('admin-nav-organizations')).toHaveAttribute('aria-current', 'page')
   await expect(page.getByTestId('admin-nav-modules')).toBeAttached()
   const table = page.getByTestId('admin-organizations')
-  await expect(table.getByTestId(`admin-org-${full.id}`)).toContainText('Active')
+  await expect(table.getByTestId(`admin-org-${full.id}`)).not.toContainText('Suspended') // TES-824: no chip while active
   await noHorizontalScroll(page)
 
   // Create.

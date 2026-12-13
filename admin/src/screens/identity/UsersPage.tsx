@@ -36,7 +36,7 @@ import { toastError } from '@/lib/toast'
 import { useAdminRoleStepUp, useStepUpRetry } from '@/components/identity/StepUp' // TES-596
 import { useProjectRoles } from '@/lib/queries'
 import { TimeAgo } from '@/components/app/TimeAgo'
-import { UserAvatar } from '@/components/app/UserAvatar'
+import { PersonCell } from '@/components/app/UserAvatar' // TES-824
 import { SearchField } from '@/components/app/SearchField'
 
 const STATUSES = ['all', 'active', 'disabled', 'invited', 'admins']
@@ -85,10 +85,7 @@ function UsersList() {
       projectId: writeIds(projectIds) ?? undefined, organizationId: writeIds(orgIds) ?? undefined, ...t.query } }) })
   const columns: Column<UserRow>[] = [
     { id: 'name', header: 'User', sortable: true, firstOrder: 'asc', primary: true, cell: (u) => (
-      <div className="flex items-center gap-3"><UserAvatar name={u.name} email={u.email} className="size-8" fallbackClassName="text-xs" />
-        <div className="min-w-0"><div className="flex items-center gap-1.5 truncate font-medium">{u.name || '—'}{u.id === me?.user.id && <span className="text-xs font-normal text-muted-foreground">(you)</span>}
-{u.twoFactor && <ShieldCheck className="size-3.5 text-emerald-600" aria-label="2FA on" />}</div>
-          <div className="truncate text-xs text-muted-foreground">{u.email}</div></div></div>) },
+      <PersonCell name={u.name} email={u.email} you={u.id === me?.user.id} badges={u.twoFactor && <ShieldCheck className="size-3.5 text-emerald-600" aria-label="2FA on" />} />) },
     { id: 'status', header: 'Status', sortable: true, firstOrder: 'asc', showFrom: 'sm', cell: (u) => <UserStatus status={u.status} /> },
     // TES-791: the highest role at a glance; its tooltip lists every role.
     { id: 'role', header: 'Role', showFrom: 'md', title: 'The highest role the person holds', cell: (u) => <RoleCell user={u} /> },

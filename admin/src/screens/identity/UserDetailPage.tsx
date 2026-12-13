@@ -47,12 +47,13 @@ import { accountProfileKey, profilesApi } from '@/lib/profiles'
 import { useProjectRoles, useProjects } from '@/lib/queries'
 import { SaveBar } from '@/components/app/SaveBar'
 import { TimeAgo } from '@/components/app/TimeAgo'
-import { ToneBadge } from '@/components/app/ToneBadge'
-import { UserAvatar } from '@/components/app/UserAvatar'
+import { ACCOUNT_STATUS, StatusChip, ToneBadge } from '@/components/app/ToneBadge'
+import { UserAvatar, YouMarker } from '@/components/app/UserAvatar'
 
 
+/** TES-824: a chip only when the account is not active. */
 export function UserStatus({ status }: { status: string }) {
-  return <ToneBadge tone={status === 'active' ? 'ok' : status === 'disabled' ? 'bad' : 'none'} className="capitalize">{status}</ToneBadge>
+  return <StatusChip status={status} map={ACCOUNT_STATUS} />
 }
 
 /** Actions shared by the users table's row menu and the user page. */
@@ -223,7 +224,7 @@ function UserDetailBody({ d, self }: { d: UserDetail; self: boolean }) {
       <DetailHeader back={<BackToUsers />}
         leading={<UserAvatar name={u.name} email={u.email} src={avatar} className="size-14" fallbackClassName="text-lg" />}
         title={u.name || u.email}
-        badges={<>{self && <Badge variant="secondary">You</Badge>}<UserStatus status={u.status} />{u.isInstanceAdmin && <Badge variant="secondary"><ShieldCheck />Instance admin</Badge>}</>}
+        badges={<>{self && <YouMarker />}<UserStatus status={u.status} />{u.isInstanceAdmin && <Badge variant="secondary"><ShieldCheck />Instance admin</Badge>}</>}
         subtitle={<>
           {u.name && <p>{u.email}</p>}
           <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs" data-testid="user-key-facts">
@@ -393,7 +394,7 @@ function AccountFacts({ d }: { d: UserDetail }) {
     <div className="min-w-0" data-testid="user-facts">
       <SectionCard title="Account" description="Status and security at a glance.">
         <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
-          <Fact label="Status"><UserStatus status={u.status} /></Fact>
+          <Fact label="Status">{u.status === 'active' ? 'Active' : <UserStatus status={u.status} />}</Fact>
           <Fact label="Instance admin">{u.isInstanceAdmin ? 'Yes' : 'No'}</Fact>
           <Fact label="Two-factor">{d.twoFactor ? <span className="text-emerald-700 dark:text-emerald-400">On</span> : 'Off'}</Fact>
           <Fact label="Password">{d.hasPassword ? 'Set' : 'Not set'}</Fact>

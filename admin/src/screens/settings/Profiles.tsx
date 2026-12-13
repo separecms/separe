@@ -4,13 +4,14 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Globe, SlidersHorizontal, Users } from 'lucide-react'
+import { SlidersHorizontal, Users } from 'lucide-react'
+import { ProfileVisibilityBadge } from '@/components/profiles/ProfileVisibility' // TES-824
+import { YouMarker } from '@/components/app/UserAvatar'
 import { useProject } from '@/lib/project'
 import { useAuth } from '@/lib/auth'
 import type { TypeDef } from '@/lib/types'
 import { profilesApi, projectProfilesKey, type Profile } from '@/lib/profiles'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/app/common'
 import { SettingsHeader } from './shared'
@@ -20,7 +21,7 @@ import { SearchField } from '@/components/app/SearchField'
 function ProfileAvatar({ profile, className }: { profile: Pick<Profile, 'name' | 'avatar'>; className?: string }) {
   return <UserAvatar name={profile.name} src={profile.avatar?.url} className={className} />
 }
-const publicBadge = (p: Profile) => (p.public ? <Badge variant="secondary"><Globe />Public</Badge> : <Badge variant="outline">Team only</Badge>)
+const publicBadge = (p: Profile) => <ProfileVisibilityBadge isPublic={!!p.public} />
 
 export function ProfilesSettings() {
   const p = useProject()
@@ -40,7 +41,7 @@ export function ProfilesSettings() {
         className="flex h-full min-w-0 items-start gap-3 rounded-xl border bg-card p-4 transition-colors hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
         <ProfileAvatar profile={x} className="size-11" />
         <span className="min-w-0 flex-1 space-y-1">
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="truncate text-sm font-medium">{x.name ?? 'No name yet'}</span>{own && <span className="text-xs text-muted-foreground">(you)</span>}</span>
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="truncate text-sm font-medium">{x.name ?? 'No name yet'}</span>{own && <YouMarker />}</span>
           {x.title && <span className="block truncate text-sm text-muted-foreground">{x.title}</span>}
           <span className="flex flex-wrap items-center gap-1.5 pt-0.5">{publicBadge(x)}</span>
         </span>

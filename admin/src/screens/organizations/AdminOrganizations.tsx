@@ -11,7 +11,7 @@ import { formatQuotaValue, isSlugTaken, orgApi, orgKeys, orgSettingsPath, orgsUn
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/ui/badge'
+import { ToneBadge } from '@/components/app/ToneBadge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -44,7 +44,7 @@ export function OrganizationsPanel() {
       <div className="text-xs text-muted-foreground sm:hidden">{o.projectCount} project{o.projectCount === 1 ? '' : 's'} · {o.memberCount} member{o.memberCount === 1 ? '' : 's'}</div></> },
     { id: 'projects', header: 'Projects', sortable: true, align: 'right', showFrom: 'sm', width: '6rem', className: 'tabular-nums', cell: (o) => o.projectCount },
     { id: 'members', header: 'Members', sortable: true, align: 'right', showFrom: 'sm', width: '6rem', className: 'tabular-nums', cell: (o) => o.memberCount },
-    { id: 'status', header: 'Status', width: '7rem', cell: (o) => (o.suspended ? <Badge variant="outline" className="gap-1 border-warning/50 text-warning"><Ban className="size-3" />Suspended</Badge> : <Badge variant="secondary">Active</Badge>) },
+    { id: 'status', header: 'Status', width: '7rem', cell: (o) => (o.suspended && <ToneBadge tone="warn" className="gap-1"><Ban className="size-3" />Suspended</ToneBadge>) },
     { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', cell: (o) => (
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions for ${o.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>

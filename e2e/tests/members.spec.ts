@@ -30,7 +30,7 @@ test('Settings › Members: a row opens the member, the role is a label, Profile
   expect(typeof miraPublic).toBe('boolean')
   if (!phone) {
     await expect(page.getByRole('columnheader', { name: 'Profile' })).toBeVisible()
-    await expect(row.getByTestId('member-profile')).toHaveText(miraPublic ? 'Public' : 'Private')
+    await expect(row.getByTestId('member-profile')).toHaveText(miraPublic ? 'Public' : 'Team only')
   }
   await noHorizontalScroll(page)
   // The names are not cut while the row has room (on a phone too): the Member column takes what Role and the menu leave

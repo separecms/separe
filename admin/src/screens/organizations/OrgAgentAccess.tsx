@@ -22,15 +22,15 @@ import { SettingsHeader } from '@/screens/settings/shared'
 import { toastError } from '@/lib/toast'
 import { useOrg } from './context'
 import { TimeAgo } from '@/components/app/TimeAgo'
-import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
+import { StatusChip, type StatusInfo } from '@/components/app/ToneBadge'
 
 const KIND: Record<OrgAgentConnection['kind'], { label: string; icon: typeof Bot }> = {
   oauth: { label: 'Connected app', icon: Link2 },
   project_grant: { label: 'Connected app (one project)', icon: Link2 },
   personal_token: { label: 'Personal agent token', icon: KeyRound },
 }
-const STATUS: Record<OrgAgentConnection['status'], { label: string; tone: Tone }> = {
-  active: { label: 'Active', tone: 'ok' },
+const STATUS: Record<OrgAgentConnection['status'], StatusInfo> = {
+  active: null, // TES-824: no chip for the normal state
   revoked: { label: 'Revoked here', tone: 'bad' },
   disabled: { label: 'Off (setting)', tone: 'warn' },
 }
@@ -79,14 +79,13 @@ export function OrgAgentAccess() {
           <ul className="divide-y rounded-xl border bg-card" data-testid="org-agent-connections">
             {q.data!.connections.map((c) => {
               const k = KIND[c.kind]
-              const st = STATUS[c.status]
               return (
                 <li key={c.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start" data-testid="org-agent-connection">
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-muted"><k.icon className="size-4" aria-hidden /></span>
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium"><span className="max-w-full min-w-0 truncate">{c.client ?? c.label}</span>
                       <Badge variant="outline" className="h-5 text-[10px] font-normal">{k.label}</Badge>
-                      <ToneBadge tone={st.tone} className="h-5 text-[10px] font-normal">{st.label}</ToneBadge></div>
+                      <StatusChip status={c.status} map={STATUS} className="h-5 text-[10px] font-normal" /></div>
                     <div className="truncate text-xs text-muted-foreground">{c.user.name ? `${c.user.name} · ` : ''}{c.user.email}</div>
                     <div className="text-xs break-words text-muted-foreground">{c.projects ? c.projects.map((p) => p.name).join(', ') : 'All of their projects here'}{c.permissions ? '' : ' · what their role allows'}</div>
                     {c.permissions && <PermissionBadges perms={c.permissions} />}

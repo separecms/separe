@@ -14,7 +14,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Camera, ExternalLink, Globe, IdCard, Loader2, Mail, MoreHorizontal, Pencil, Phone, ShieldCheck, ShieldOff, SlidersHorizontal, Trash2, Upload, UserCog, UserMinus, UserRound, X } from 'lucide-react'
+import { Camera, ExternalLink, IdCard, Loader2, Mail, MoreHorizontal, Pencil, Phone, ShieldCheck, ShieldOff, SlidersHorizontal, Trash2, Upload, UserCog, UserMinus, UserRound, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useAuth } from '@/lib/auth'
@@ -43,6 +43,9 @@ import { SaveBar } from '@/components/app/SaveBar'
 import { SlugField, type SlugCheck } from '@/components/app/SlugField'
 import { UserAvatar } from '@/components/app/UserAvatar'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { ACCOUNT_STATUS, StatusChip } from '@/components/app/ToneBadge' // TES-824
+import { ProfileVisibilityBadge } from '@/components/profiles/ProfileVisibility'
+import { YouMarker } from '@/components/app/UserAvatar'
 import { SeeAsMenuItem } from '@/components/app/SeeAs'
 import { confirmDialog } from '@/components/app/confirm'
 import { RoleSourceBadge, roleTitle } from '@/components/identity/roles'
@@ -52,7 +55,6 @@ import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 
 const AUDIENCE_SHORT: Record<Audience, string> = { public: 'Everyone (websites)', members: 'The team', private: 'Only the person and admins' }
-const STATUS_LABEL: Record<string, string> = { active: 'Active', invited: 'Invited', disabled: 'Disabled' }
 type Basics = Pick<BasicData, 'displayName' | 'title' | 'pronouns' | 'bio' | 'phone'>
 const BASIC_KEYS = ['displayName', 'title', 'pronouns', 'bio', 'phone'] as const
 
@@ -235,9 +237,9 @@ function MemberDetailView({ member: m, profile: data, profileError, onRetryProfi
             <div className="flex flex-wrap items-center gap-1.5" data-testid="member-badges">
               <Badge variant="secondary">{roleLabel}</Badge>
               {m.roleSource === 'organization' && <RoleSourceBadge source="organization" />}
-              {m.status && <Badge variant={m.status === 'disabled' ? 'destructive' : 'outline'} data-testid="member-status">{STATUS_LABEL[m.status] ?? m.status}</Badge>}
-              {profile && (profile.public ? <Badge variant="outline"><Globe />Public profile</Badge> : <Badge variant="outline">Team only</Badge>)}
-              {self && <Badge variant="outline">You</Badge>}
+              {m.status && <StatusChip status={m.status} map={ACCOUNT_STATUS} data-testid="member-status" />}
+              {profile && <ProfileVisibilityBadge isPublic={!!profile.public} />}
+              {self && <YouMarker />}
             </div>
           </div>
           <div className={cn('flex shrink-0 flex-wrap items-center gap-2 sm:self-start', menu && 'sm:pr-10')} data-testid="detail-actions">

@@ -153,7 +153,7 @@ test('Organization settings › Tokens & connections: list the agent connections
     await page.goto(`/admin/organizations/${oid}/settings/tokens`)
     const row = page.getByTestId('org-agent-connection').filter({ hasText: label })
     await expect(row).toContainText('Personal agent token')
-    await expect(row).toContainText('Active')
+    await expect(row).not.toContainText('Revoked here') // TES-824: no chip while active
     expect(await noHorizontalScroll(page)).toBe(true)
     await row.getByRole('button', { name: /^Revoke/ }).click()
     await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke here' }).click()

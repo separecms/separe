@@ -16,13 +16,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ErrorState } from '@/components/app/common'
 import { SectionCard } from '@/components/app/layout'
 import { cn } from '@/lib/utils'
 import { SaveBar } from '@/components/app/SaveBar'
 import { UserAvatar } from '@/components/app/UserAvatar'
+import { ProfileVisibilityBadge } from './ProfileVisibility' // TES-824
 
 export const AUDIENCE_ICON = { public: Globe, members: Users, private: Lock } as const
 const MAX_LINKS = 12
@@ -267,7 +267,7 @@ function Loaded({ uid, self, data, accountName, onSaved }: { uid: string; self: 
                 <FolderKanban className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <Link to={`/p/${encodeURIComponent(p.id)}/settings/members/profiles/${encodeURIComponent(data.profile._id)}`} className="min-w-0 flex-1 basis-40 truncate rounded-sm text-sm font-medium outline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring">{p.name}</Link>
                 <span className="shrink-0 text-xs text-muted-foreground">{p.customFields > 0 ? `${p.customFields} custom field${p.customFields === 1 ? '' : 's'}` : 'No custom fields'}</span>
-                <Badge variant={p.public ? 'secondary' : 'outline'} className="shrink-0">{p.public ? 'Public on the website' : 'Team only'}</Badge>
+                <ProfileVisibilityBadge isPublic={!!p.public} className="shrink-0" />
               </li>
             ))}
           </ul>
