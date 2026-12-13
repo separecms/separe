@@ -106,10 +106,12 @@ export interface PickOption { value: string; label: string; hint?: string }
  * Several values from a list (types, fields, languages), shown as removable chips. `free` also takes a typed value
  * (the server and organization levels have no schema to pick from).
  */
-export function MultiPicker({ id, label, values, options, onChange, placeholder, free, disabled, invalid }: {
+export function MultiPicker({ id, label, values, options, onChange, placeholder, free, disabled, invalid, fill }: {
   id: string; label: string; values: string[]; options: PickOption[]; onChange: (v: string[]) => void; placeholder: string; free?: boolean; disabled?: boolean
   /** Values to mark as not valid (TES-713: a stored name that is not a toolset). */
   invalid?: string[]
+  /** The add button takes its column's width (pickers side by side in a grid) instead of a fixed one. */
+  fill?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [q, setQ] = useState('')
@@ -136,7 +138,7 @@ export function MultiPicker({ id, label, values, options, onChange, placeholder,
       {!disabled && (
         <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setQ('') }}>
           <PopoverTrigger asChild>
-            <Button id={id} type="button" variant="outline" size="sm" className="w-full justify-between font-normal text-muted-foreground sm:w-72" aria-label={`${label}: add`}>
+            <Button id={id} type="button" variant="outline" size="sm" className={cn('w-full justify-between font-normal text-muted-foreground', !fill && 'sm:w-72')} aria-label={`${label}: add`}>
               <span className="flex items-center gap-1.5"><Plus className="size-3.5" />{placeholder}</span><ChevronsUpDown className="size-3.5 opacity-60" />
             </Button>
           </PopoverTrigger>
