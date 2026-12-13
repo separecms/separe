@@ -386,7 +386,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 - An owner's address changes nothing (`409 already_owner`). To change an owner's role, an owner uses **Change role** on the member.
 - The instance admin reaches every project without being a member, so adding their known account changes nothing (`409 instance_admin_not_member`) and uses no seat of the organization.
 
-Invitations have their own tab with their status: `pending`, `accepted`, `revoked` or `expired`. The actions:
+**Settings › Members › Invitations** (admins) lists them with their status: `pending`, `accepted`, `revoked` or `expired`. Sending invitations opens it. The actions:
 
 - **Resend**: creates a new link (the old one stops working), extends the expiry by 7 days and emails it again. It also revives an expired invitation.
 - **Revoke**: the link stops working.

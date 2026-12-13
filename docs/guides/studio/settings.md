@@ -114,8 +114,9 @@ The sections:
     - You can add an extra attribution line. A live preview shows the result.
 - **Feeds**: with the feeds module. The RSS, Atom and JSON feeds of the website ([Feeds](../feeds.md), [Custom feeds](../custom-feeds.md)).
 - **AI**: whether the project has AI, who may use it, its models, budget, knowledge sources, instructions, agents and AI activity. It has four tabs: **Settings**, **Instructions**, **Agents** and **Activity** ([Server AI › Settings › AI in a project](../ai/projects.md#settings--ai-in-a-project)).
-- **Members**: two or three tabs.
-  - **Members** has the members and invitations, with invitations to a pasted list and bulk role changes ([Inviting people](../access-control/members.md#inviting-people), [Bulk changes](../access-control/members.md#in-a-project)).
+- **Members**: up to four tabs.
+  - **Members** has the members, with invitations to a pasted list and bulk role changes ([Inviting people](../access-control/members.md#inviting-people), [Bulk changes](../access-control/members.md#in-a-project)).
+  - **Invitations** (admins): the invitations and their status, with **Resend** and **Revoke**.
   - **Roles** has the custom roles with their permissions and scopes, and lists the organization's roles ([Custom roles](../access-control/members.md#custom-roles)). Every role select lists **Built-in**, **Project roles** and **Organization roles**.
   - **Profiles**, with the profiles module: the members' profiles ([Profiles](../profiles.md)).
 - **API**: four tabs.

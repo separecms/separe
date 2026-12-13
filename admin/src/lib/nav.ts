@@ -108,7 +108,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     tabs: [{ id: 'settings', label: 'Settings' }, { id: 'instructions', label: 'Instructions' }, { id: 'personas', label: 'Personas' }, { id: 'agents', label: 'Agents' }, { id: 'usage', label: 'Usage', when: (p) => p.can('analytics:read') }, { id: 'calls', label: 'Calls' }] },
   { id: 'members', label: 'Members', icon: Users, group: 'Access', hint: 'People with access and their roles',
     // TES-483: profiles of the members (the profiles module); every member sees the tab and edits their own.
-    tabs: [{ id: 'members', label: 'Members' }, { id: 'roles', label: 'Roles' }, { id: 'profiles', label: 'Profiles', module: 'profiles' }] },
+    tabs: [{ id: 'members', label: 'Members' }, { id: 'invitations', label: 'Invitations', perm: 'admin' }, { id: 'roles', label: 'Roles' }, { id: 'profiles', label: 'Profiles', module: 'profiles' }] }, // TES-825: Invitations is a tab of its own, not a tab inside Members
   // TES-561: preview links (the preview_links module): every link of the project, and for admins the expiry settings.
   { id: 'preview-links', label: 'Preview links', icon: Link2, group: 'Access', perm: 'preview:share', module: 'preview_links', hint: 'Links that show a draft or a release to someone without an account: who has one, when it ends, revoke',
     tabs: [{ id: 'links', label: 'Links' }, { id: 'settings', label: 'Settings', perm: 'admin' }] },

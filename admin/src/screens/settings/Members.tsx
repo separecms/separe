@@ -6,7 +6,7 @@ import { useAdminRoleStepUp } from '@/components/identity/StepUp' // TES-596 (th
 import { ChangeRoleDialog, ROLE_DESC, RolePicker, canChangeRole, useRoleOptions, type RoleOptions } from '@/components/identity/ChangeRoleDialog'
 import { SeeAsMenuItem } from '@/components/app/SeeAs' // TES-493
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, FileJson, FileSpreadsheet, Filter, Hand, IdCard, Loader2, Mail, MoreHorizontal, RotateCw, ShieldCheck, UserCog, UserMinus, UserPlus, Users, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
@@ -19,7 +19,6 @@ import { ago, fullDate } from '@/lib/time'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -46,26 +45,44 @@ function RoleSelect({ value, onChange, label, className, roles, id }: { value: s
   )
 }
 
+/** Settings › Members › Members: the people of the project. TES-825: invitations are the next tab, not a tab inside. */
 export function MembersSettings() {
   const p = useProject()
   const ro = !p.can('admin')
-  const [tab, setTab] = useState<'members' | 'invitations'>('members')
-  const [inviteOpen, setInviteOpen] = useState(false)
-  const invites = useQuery({ queryKey: ['invitations', p.pid], queryFn: () => p.papi.get<{ invitations: Invitation[] }>('/invitations').then((r) => r.invitations), enabled: !ro })
-  const pending = invites.data?.filter((i) => i.status === 'pending').length ?? 0
   return (
     <div className="space-y-6">
       <SettingsHeader plain title="Members" description={<>People with access to this project and their roles. Define project-specific roles under <Link to={p.to('settings', 'members', 'roles')} className="underline underline-offset-4">Roles</Link>.</>}
-        actions={!ro && <Button onClick={() => setInviteOpen(true)} data-testid="invite-members"><UserPlus />Invite member</Button>} />
+        actions={!ro && <InviteButton />} />
       <ReadOnlyNotice />
-      {!ro && (
-        <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
-          <TabsList><TabsTrigger value="members"><Users />Members</TabsTrigger><TabsTrigger value="invitations"><Mail />Invitations{pending > 0 && <Badge variant="secondary" className="h-4 px-1 text-[10px]">{pending}</Badge>}</TabsTrigger></TabsList>
-        </Tabs>
-      )}
-      {tab === 'members' || ro ? <MembersTable /> : <InvitationsTable q={invites} />}
-      <InviteDialog open={inviteOpen} onOpenChange={setInviteOpen} onDone={(invited) => { if (invited) setTab('invitations') }} />
+      <MembersTable />
     </div>
+  )
+}
+
+/** Settings › Members › Invitations (admins): pending and past invitations. */
+export function InvitationsSettings() {
+  const p = useProject()
+  const invites = useQuery({ queryKey: ['invitations', p.pid], queryFn: () => p.papi.get<{ invitations: Invitation[] }>('/invitations').then((r) => r.invitations) })
+  const pending = invites.data?.filter((i) => i.status === 'pending').length ?? 0
+  return (
+    <div className="space-y-6">
+      <SettingsHeader plain title="Invitations" description={<>People invited to this project who have not joined yet, and earlier invitations.{pending > 0 && <> {pending} pending.</>}</>}
+        actions={<InviteButton />} />
+      <InvitationsTable q={invites} />
+    </div>
+  )
+}
+
+/** Invite member…: after sending, the Invitations tab shows what went out. */
+function InviteButton() {
+  const p = useProject()
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button onClick={() => setOpen(true)} data-testid="invite-members"><UserPlus />Invite member</Button>
+      <InviteDialog open={open} onOpenChange={setOpen} onDone={(invited) => { if (invited) navigate(p.to('settings', 'members', 'invitations')) }} />
+    </>
   )
 }
 

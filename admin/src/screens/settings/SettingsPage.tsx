@@ -30,6 +30,7 @@ const DatasetsSettings = named(() => import('./Datasets'), 'DatasetsSettings')
 const DataRetentionSettings = named(() => import('./DataRetention'), 'DataRetentionSettings') // TES-517 (B14)
 const DatasetDetail = named(() => import('./DatasetDetail'), 'DatasetDetail')
 const MembersSettings = named(() => import('./Members'), 'MembersSettings')
+const InvitationsSettings = named(() => import('./Members'), 'InvitationsSettings')
 const TokensSettings = named(() => import('./Tokens'), 'TokensSettings')
 const CorsSettings = named(() => import('./Cors'), 'CorsSettings')
 const WebhooksSettings = named(() => import('./Webhooks'), 'WebhooksSettings')
@@ -74,6 +75,7 @@ const SCREENS: Record<string, (sub?: string, item?: string) => React.ReactElemen
   'ai/usage': () => <AiSettings tab="usage" />, // what AI cost and did: tiles, charts, breakdowns
   'ai/calls': (_sub, item) => <AiSettings tab="calls" item={item} />, // calls, conversations and runs; …/calls/<id> is one of them
   'members/members': (_sub, item) => (item ? <MemberPage key={item} uid={item} from="members" /> : <MembersSettings />), // settings/members/members/<user id>
+  'members/invitations': () => <InvitationsSettings />, // TES-825
   'members/roles': () => <RolesSettings />, // WS-C owns the screen
   'members/profiles': (_sub, item) => (item ? <MemberPage key={item} uid={item} from="profiles" /> : <ProfilesSettings />), // TES-483: settings/members/profiles/<user id>
   'api/tokens': () => <TokensSettings />, // WS-C owns the screen

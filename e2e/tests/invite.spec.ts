@@ -48,7 +48,7 @@ test('invite a member, accept the invitation, land in the project', async ({ pag
   await ctx.close()
 
   await page.reload()
-  // 0.17: Settings › Members has a section tab "Members" too; pick the list's own tab beside "Invitations".
+  // TES-825: Members and Invitations are tabs of Settings › Members.
   await page.getByRole('tablist').filter({ has: page.getByRole('tab', { name: /Invitations/ }) }).getByRole('tab', { name: /Members/ }).click()
   await expect(page.getByRole('row', { name: new RegExp(email) })).toBeVisible()
 })
