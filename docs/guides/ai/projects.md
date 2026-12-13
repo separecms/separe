@@ -291,7 +291,7 @@ Comma-separated values are OR; `not.<dim>` leaves values out (`not.status=ok`). 
 
 The Studio has a screen for each part of AI governance. The assistant itself, the chat panel that members use in the editor, is described in [AI assistant](../ai-assistant.md).
 
-Instance admins work in **Server admin › AI**. It has five pages in the Server admin sidebar. On phones, they are a row of links under the title. Each page is also in ⌘K as *Server admin › AI › …*.
+Instance admins work in **Server admin › AI**. It has seven pages in the Server admin sidebar. On phones, they are a row of links under the title. Each page is also in ⌘K as *Server admin › AI › …*.
 
 - **Providers** (`/admin/instance/ai`): the connections, keys, main model and fallbacks of the [set-up steps](../ai.md#set-it-up-in-the-studio), and **Use for**: the models of each [purpose](models.md#a-model-per-purpose).
 - **Projects** (`/admin/instance/ai/projects`): every project, with:
@@ -302,6 +302,8 @@ Instance admins work in **Server admin › AI**. It has five pages in the Server
 
   Search by name or id, and show only projects that are allowed, not allowed or over budget. A row opens [the project's AI page](#a-projects-ai-page). Below 1024 px, the rows stack.
 - **Instructions** (`/admin/instance/ai/instructions`): the server's [instructions](../ai-instructions.md#the-instructions-screens), with their state, versions and the **Locked** switch.
+- **Personas** (`/admin/instance/ai/personas`): how the assistant answers ([Personas](../ai-assistant.md#personas)).
+- **Agents** (`/admin/instance/ai/agents`): **Pause all agents**, the server's [kill switch](../custom-agents.md#kill-switches) of custom agents.
 - **Usage** (`/admin/instance/ai/usage`): what AI cost and did on the whole server.
   - **Tiles:** cost, calls, tokens in and out, and the average latency, each with its change against the period of the same length before (hover the change for the period).
   - **Charts:** cost and tokens per hour for 72 hours or less, per day up to four months, and per week beyond. A long period starts at its first call, so empty weeks do not fill the chart.

@@ -302,7 +302,7 @@ The Studio shows an organization in three places: its home (**Projects › All p
 Most servers have one organization. While the server has exactly one, the Studio leaves out what only matters with several:
 
 - **No switcher** and no **All organizations**. The logo and **Projects** open the organization's home. `/admin/organizations` opens it too.
-- **Server admin › Organization**: for the instance admin, the organization's sections are a group of Server admin, after **People**: General, Projects, Usage, Activity, Members, Roles, Tokens & connections, Approvals, Modules & plugins, Email, AI instructions and Client details (while its module is on). Each is at `/admin/instance/organization/<section>`, and links to Organization settings open them there.
+- **Server admin › Organization**: for the instance admin, the organization's sections are a group of Server admin, after **People**: General, Projects, Usage, Activity, Members, Roles, Tokens & connections, Approvals, Modules & plugins, Email, AI and Client details (while its module is on). Each is at `/admin/instance/organization/<section>`, and links to Organization settings open them there.
 - **Account** opens on **Profile** and has no Overview.
 - Other administrators of the organization keep **Settings** in the top bar ([Organization settings](#organization-settings)).
 
@@ -399,7 +399,10 @@ The sections:
   - **Waiting** and **All** tabs. Each card says what the call would do, which agent asked and when it expires; **Approve** runs it with the agent's access, **Reject** drops it.
   - Administrators get an email for each new call. Calls in a project wait in that project's **Tasks**.
   - Who: administrators and instance admins.
-- **AI instructions**: the [instructions](ai-instructions.md#the-instructions-screens) every AI in the organization's projects follows, after the server's and before each project's own. A locked one is binding policy no project can replace.
+- **AI**: three tabs, as in Server admin › AI.
+  - **Instructions**: the [instructions](ai-instructions.md#the-instructions-screens) every AI in the organization's projects follows, after the server's and before each project's own. A locked one is binding policy no project can replace.
+  - **Personas**: how the assistant answers in the organization's projects ([Personas](ai-assistant.md#personas)).
+  - **Agents**: **Pause all agents**, the organization's [kill switch](custom-agents.md#kill-switches), and the [agent templates](custom-agents.md) its projects copy.
   - Who: everyone who sees the organization reads them; administrators change them.
 - **Modules & plugins**: the optional modules, and the plugins of the [plugin catalog](../extending/plugins.md) that the server runs, on or off for this organization's projects. The same tabs, filters and groups as Server admin; turning something off asks first.
   - An organization only turns things off. Items the server keeps off are greyed and stay off.

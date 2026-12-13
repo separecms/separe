@@ -1,5 +1,5 @@
 // TES-551 (W-G2): the instructions of one level, with what it inherits. Server admin › AI › Instructions (the server),
-// Organization settings › AI instructions, and Settings › AI › Instructions (the project, its datasets and its agents,
+// Organization settings › AI › Instructions, and Settings › AI › Instructions (the project, its datasets and its agents,
 // seen from one dataset). Each row shows its state (active, locked by a higher level, replaced, switched off, off, over
 // budget), its activation and surfaces; a row opens the editor sheet (InstructionSheet), an inherited one its read-only
 // view with Replace here and Switch off here. `?open=<id>` opens one (the prompt preview links its sources here);

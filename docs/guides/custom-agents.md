@@ -292,8 +292,8 @@ Four switches stop custom agents. Queued and waiting runs end at once; a working
 
 - **An agent**: its **enabled** switch.
 - **The project**: Settings › AI › Agents › **Pause all agents** (project admins).
-- **The organization**: Organization settings › AI instructions › **Pause all agents** (its administrators).
-- **The server**: Server admin › AI › **Pause all agents** (instance admins).
+- **The organization**: Organization settings › AI › Agents › **Pause all agents** (its administrators).
+- **The server**: Server admin › AI › Agents › **Pause all agents** (instance admins).
 
 Over HTTP, one agent:
 

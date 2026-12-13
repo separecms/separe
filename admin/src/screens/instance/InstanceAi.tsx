@@ -21,6 +21,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Bot, CheckCircle2, ChevronDown, CircleX, Image as ImageIcon, Loader2, PlugZap, Plus, RotateCcw, Save, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { fullDate } from '@/lib/time'
+import { useInstanceModuleOn } from '@/lib/modules'
 import { instanceAiApi, instanceAiKey, useInstanceAi, KIND_LABEL, type InstanceAiView, type LlmConnection, type LlmKind, type LlmModelEntry, type LlmTestResult } from '@/lib/ai'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -85,12 +86,28 @@ const AI_PAGES: Record<string, { title: string; description: string; render: () 
   // TES-551 (W-G2): the server's instructions, first in every project's prompts (locked ones as binding policy).
   instructions: { title: 'AI instructions', description: 'Instructions every project on this server follows, before its organization’s and its own: plain language, legal lines, what never to write. Lock one to make it binding policy that no project can replace.', render: () => <InstructionsView scope={{ kind: 'instance' }} canWrite /> },
   personas: { title: 'AI personas', description: 'How the assistant answers, in every project and outside projects: Separe, Short, Detailed, Technical and the server’s own. Organizations and projects may switch them off and add their own.', render: () => <PersonasView scope={{ kind: 'instance' }} canWrite instructionsTo={adminHref('ai', 'instructions')} /> }, // TES-777
+  // TES-823: "Pause all agents" sits with the agents at every level: here, Organization settings › AI › Agents and a project's Settings › AI › Agents.
+  agents: { title: 'AI agents', description: 'Pause every custom agent on this server at once. Projects build their agents in Settings › AI › Agents; organizations keep templates in their AI settings.', render: () => <AgentsPage /> },
   usage: { title: 'AI usage', description: 'What AI cost and did on this server: cost, calls, tokens and latency against the period before, over time, and by model, feature, person or agent, and project.',
     render: () => <Suspense fallback={<Skeleton className="h-96 rounded-xl" />}><AiUsageView scope={INSTANCE} callsPath={INSTANCE_PATHS.calls} /></Suspense> },
   calls: { title: 'AI calls', description: 'Every call to a language model and every assistant conversation on this server, with their filters. Each call and conversation you open is recorded in the activity log.',
     render: () => <AiCallsView scope={INSTANCE} path={INSTANCE_PATHS.calls} kinds={['calls', 'conversations']} /> },
 }
 
+
+/** TES-551 (M2): the server's kill switch of custom AI agents. */
+function AgentsPage() {
+  const agentsOn = useInstanceModuleOn('agents')
+  return (
+    <div className="space-y-4">
+      {agentsOn === false && (
+        <Alert data-testid="instance-agents-module-off"><Bot /><AlertTitle>The AI agents module is off</AlertTitle>
+          <AlertDescription>No custom agent runs on this server now. The switch below still holds when the module is turned on again in Modules & plugins.</AlertDescription></Alert>
+      )}
+      <PauseCard scopeLabel="every project on this server" queryKey={pauseKey('instance')} get={() => pauseApi('instance').get()} set={(x) => pauseApi('instance').set(x)} canWrite testId="instance-agents-pause" />
+    </div>
+  )
+}
 
 function ProvidersPage() {
   const q = useInstanceAi()
@@ -100,8 +117,6 @@ function ProvidersPage() {
   return (
     <div className="space-y-6">
       <StatusCard view={v} />
-      {/* TES-551 (M2): the server's kill switch of custom AI agents. */}
-      <PauseCard scopeLabel="every project on this server" queryKey={pauseKey('instance')} get={() => pauseApi('instance').get()} set={(x) => pauseApi('instance').set(x)} canWrite testId="instance-agents-pause" />
       <SettingsForm view={v} key={`${v.updatedAt ?? 'default'}-${v.source}`} />
       {/* TES-551 (M5): the AI log as OpenTelemetry traces (off by default). */}
       <TraceExportCard />

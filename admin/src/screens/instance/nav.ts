@@ -128,6 +128,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { id: 'projects', label: 'Projects', hint: 'Which projects may use the server\'s models, its own models, budget per day, week or month, and log retention', keywords: 'budget enable models governance' },
       { id: 'instructions', label: 'Instructions', hint: 'Instructions every project on this server follows: tone, legal lines, binding policy', keywords: 'instructions policy lock rules prompt house rules guidance' }, // TES-551 (W-G2)
       { id: 'personas', label: 'Personas', hint: 'How the assistant answers: Separe, Short, Detailed, Technical and your own', keywords: 'persona voice style tone short detailed technical answer as' }, // TES-777
+      { id: 'agents', label: 'Agents', hint: 'Pause every custom agent on the server at once', keywords: 'kill switch pause resume stop custom agents runs emergency' }, // TES-823
       // The usage (numbers and charts) and the calls (the AI log and the assistant's conversations), each a page; the
       // former Activity page's addresses redirect to them (InstanceAi.tsx).
       { id: 'usage', label: 'Usage', hint: 'Cost, calls, tokens and latency over time, by model, feature, person or agent, and project', keywords: 'usage cost spend tokens charts budget latency cache trends activity', wide: true },

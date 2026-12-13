@@ -268,7 +268,7 @@ export const ORG_SECTIONS: OrgSection[] = [
   // TES-823: the client details module's settings, and the IP policy of every log, for the organization's projects (while the module is on).
   { id: 'client-details', label: 'Client details', icon: Fingerprint, group: 'Resources', hint: 'What the organization\'s projects record about the client, and how every log keeps IP addresses', allowed: (a) => a.admin, module: 'client_details' },
   // TES-551 (W-G2): instructions for every project of the organization (everyone who sees it reads them; administrators write).
-  { id: 'ai', label: 'AI instructions', icon: Sparkles, group: 'Resources', hint: 'Instructions every AI in the organization\'s projects follows: its voice and binding policy', allowed: () => true },
+  { id: 'ai', label: 'AI', icon: Sparkles, group: 'Resources', hint: 'Instructions, personas and agents of the organization\'s projects: their voice, binding policy and the agents\' kill switch', allowed: () => true },
 ]
 export const ORG_SECTION_GROUPS = ['Organization', 'Access', 'Resources'] as const
 /** `moduleOn`: whether a module is on for the organization; without it, module sections show (their screens say when it is off). */

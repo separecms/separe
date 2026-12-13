@@ -48,6 +48,10 @@ test('AI sub-pages, the Log list and the call page (intercepted), without horizo
     await (await side.isVisible() ? side : page.getByTestId(`ai-subnav-${sub}`)).click()
     await expect(page).toHaveURL(new RegExp(`/admin/instance/ai/${sub}`))
   }
+  // TES-823: Pause all agents has its own page, not Providers.
+  await link('agents')
+  await expect(page.getByRole('heading', { name: 'AI agents', level: 1 })).toBeVisible()
+  await expect(page.getByTestId('instance-agents-pause')).toBeVisible()
   await link('usage')
   await expect(page.getByRole('heading', { name: 'AI usage', level: 1 })).toBeVisible()
   await expect(page.getByTestId('ai-usage-tiles')).toBeVisible()

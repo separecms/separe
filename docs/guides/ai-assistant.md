@@ -363,7 +363,7 @@ Outside projects, you pick from the built-in personas and the server's own.
 Admins switch personas on and off, set the default and create their own:
 
 - **The server:** **Server admin › AI › Personas** (instance admins).
-- **An organization:** **Organization settings › AI instructions** (organization administrators).
+- **An organization:** **Organization settings › AI › Instructions** (organization administrators).
 - **A project:** **Settings › AI › Personas** (project admins).
 
 The rules:
