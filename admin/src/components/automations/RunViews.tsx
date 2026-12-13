@@ -180,7 +180,7 @@ export function RunActions({ pid, run, onNewRun }: { pid: string; run: Run; onNe
     try {
       const r = await fn()
       qc.invalidateQueries({ queryKey: autoKeys.all(pid) })
-      if (r.id !== run.id) { toast.success('Run started', { description: `Run ${r.id}` }); onNewRun(r.id) } else toast.success(label === 'cancel' ? 'Run cancelled' : 'Done')
+      if (r.id !== run.id) { toast.success(r.dryRun ? 'Tested again' : 'Run started', { description: `Run ${r.id}` }); onNewRun(r.id) } else toast.success(label === 'cancel' ? 'Run cancelled' : 'Done')
     } catch (e) { toastError(e) } finally { setBusy(null) }
   }
   const failed = run.steps.find((s) => s.status === 'failed')

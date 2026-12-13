@@ -185,9 +185,18 @@ export function slugify(title: string): string {
 const withSteps = (def: Def, steps: Step[]): Def => ({ ...def, steps })
 const replaceStep = (def: Def, id: string, fn: (s: Step) => Step): Def => withSteps(def, def.steps.map((s) => (s.id === id ? fn(s) : s)))
 
-export type Where = { after: string } | { branch: { parent: string; key: string }; index?: number } | { end: true }
-/** Inserts a step: after another one (same sequence), into a branch, or at the end of the main flow. */
+/** Where a new step goes. `before` (with `after`): inserted on the connection between the two steps (TES-774), so a
+ *  `next` jump from `after` to `before` moves to the new step. `start`: the head of the main flow. */
+export type Where = { after: string; before?: string } | { branch: { parent: string; key: string }; index?: number } | { start: true } | { end: true }
+/** Inserts a step: after another one (same sequence), into a branch, at the start or at the end of the main flow. */
 export function addStep(def: Def, step: Step, where: Where = { end: true }, metas?: Map<string, StepTypeMeta>): Def {
+  if ('start' in where) return withSteps(def, [step, ...def.steps])
+  if ('after' in where && where.before !== undefined) {
+    const added = addStep(def, step, { after: where.after }, metas)
+    const src = def.steps.find((s) => s.id === where.after)
+    // An explicit jump on the connection: the source now flows into the new step, which jumps on.
+    return src?.next === where.before ? updateStep(updateStep(added, where.after, { next: undefined }), step.id, { next: where.before }) : added
+  }
   if ('branch' in where) {
     const { parent, key } = where.branch
     const steps = def.steps.map((s) => {
@@ -357,14 +366,17 @@ export function connect(def: Def, source: string, handle: string | null | undefi
   return next
 }
 
-/** Canvas edge removal: a `next` edge ends the flow there (next: null); a branch edge takes the step out of the branch. */
-export function disconnect(def: Def, source: string, handle: string | null | undefined, target: string, metas?: Map<string, StepTypeMeta>): Def {
-  if (source === TRIGGER) return def
-  if (!handle || handle === 'next') return updateStep(def, source, { next: null })
-  return replaceStep(def, source, (s) => {
-    const ids = branchesOf(s, metas?.get(s.type)).find((b) => b.key === handle)?.ids ?? []
-    return setBranch(s, handle, ids.filter((x) => x !== target))
-  })
+/** Canvas edge removal (TES-774), what the line means in the definition:
+ *  - a jump (`next: "<target>"`): the jump goes, and the flow continues with the step that follows the source;
+ *  - a step that simply follows the source: the flow (or branch) ends after the source (`next: null`). The steps after it
+ *    stay, unconnected, and validation reports them (`unreachable_step`) until they are connected again.
+ *  The trigger's line, branch lines (a branch starts with its first step) and joins out of a branch are not removable:
+ *  they are not a field of the definition, so they are left unchanged. */
+export function disconnect(def: Def, source: string, handle: string | null | undefined, target: string): Def {
+  const src = def.steps.find((s) => s.id === source)
+  if (!src || (handle && handle !== 'next')) return def
+  if (src.next === target) return updateStep(def, source, { next: undefined })
+  return updateStep(def, source, { next: null })
 }
 
 /** Renames a step and rewrites what points at it: branches, next, goto handlers, positions and `$steps.<id>` in expressions. */
@@ -463,6 +475,7 @@ export function placeNear(def: Def, where: Where, metas?: Map<string, StepTypeMe
   const pos = positionsFor(def, metas)
   let at: [number, number]
   if ('after' in where && pos[where.after]) at = [pos[where.after][0], pos[where.after][1] + NODE_H + GAP_Y]
+  else if ('start' in where && pos[TRIGGER]) at = [pos[TRIGGER][0], pos[TRIGGER][1] + NODE_H + GAP_Y]
   else if ('branch' in where && pos[where.branch.parent]) {
     const ph = pos[placeholderId(where.branch.parent, where.branch.key)]
     at = ph ?? [pos[where.branch.parent][0], pos[where.branch.parent][1] + NODE_H + GAP_Y]

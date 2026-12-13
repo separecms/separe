@@ -321,7 +321,7 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
         </Sheet>
       )}
       <StepPalette open={!!palette} onOpenChange={(o) => !o && setPalette(null)} stepTypes={stepTypes} onPick={pick}
-        context={palette && 'branch' in palette ? `Add to ${palette.branch.key.replace(/^cases\./, '')} of ${palette.branch.parent}` : palette && 'after' in palette ? `Add after ${palette.after}` : 'Add at the end'} />
+        context={paletteContext(palette)} />
       <Sheet open={jsonOpen} onOpenChange={setJsonOpen}>
         <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-4xl" data-testid="json-sheet">
           <SheetHeader className="border-b"><SheetTitle>Edit as JSON</SheetTitle><SheetDescription>The same definition agents write with upsert_automation. Paste a definition to replace the steps.</SheetDescription></SheetHeader>
@@ -500,4 +500,12 @@ function AlertSettings() {
       )}
     </section>
   )
+}
+
+/** The step palette's line about where the new step goes. */
+function paletteContext(where: Where | null): string {
+  if (!where || 'end' in where) return 'Add at the end'
+  if ('start' in where) return 'Add at the start'
+  if ('branch' in where) return `Add to ${where.branch.key.replace(/^cases\./, '')} of ${where.branch.parent}${where.index === 0 ? ', first' : ''}`
+  return where.before ? `Insert between ${where.after} and ${where.before}` : `Add after ${where.after}`
 }

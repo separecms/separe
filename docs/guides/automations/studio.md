@@ -55,6 +55,11 @@ The builder has four tabs: **Steps**, **Settings**, **Runs** and **Versions**.
   - Dragging saves positions in `ui.positions`. **Tidy up** lays the steps out again. Definitions without positions, for example written by an agent, are laid out automatically.
   - Zoom-to-fit sits in a corner. A minimap joins it from eight steps on.
   - With the keyboard: `Tab` moves between the nodes, `Enter` opens one, `Alt+↑`/`Alt+↓` moves the selected step within its branch, and `Delete` removes it.
+  - Hover or click a line between two steps for its actions. The line's tooltip says what it means.
+    - **Insert a step here** (`+`) puts the new step on the line: between the two steps, at the head of a branch, or at the start of the flow. On a jump (`next`), the step before flows into the new step, which jumps on.
+    - **Remove the connection** changes what the line means in the definition. A jump goes away, and the flow continues with the step that follows. A plain line ends the flow, or the branch, after the step before it (`next: null`). The steps after it stay where they are, unconnected, with a *can never run* problem until you connect them again.
+    - The lines into a branch, out of a branch and from the trigger have no remove action: they are not a field of the definition. Move or delete the step instead.
+    - With the keyboard: `Tab` reaches the lines too. `Enter` selects one, `Enter` again inserts a step there, and `Delete` removes it.
   - Below 768 px, an indented outline of the same steps stands in for the canvas.
 - **Settings**: title, description, concurrency, run timeout, error handling, run retention, the run-as credential, and [Alerts](#alerts-in-the-studio).
 
