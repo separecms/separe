@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// TES-344: `separe login | logout | whoami`, a browser sign-in for the CLI like `sanity login`, and `separe mcp
-// configure` (./mcp-configure.ts). The login is the server's own OAuth 2.1 flow (src/agent/oauth.ts): dynamic client
+// TES-344: `separe login | logout | whoami`, a browser sign-in for the CLI like `sanity login`. TES-818: connecting
+// coding agents is `separe agents` (./agents.ts), which reuses instanceOf and defaultProject from here. The login is the server's own OAuth 2.1 flow (src/agent/oauth.ts): dynamic client
 // registration, authorization code + PKCE S256 with a loopback redirect (RFC 8252: http://127.0.0.1:<random port>),
 // `state` and `iss` checked, resource <instance>/v1 (RFC 8707) so the grant works on the HTTP API as well as /mcp. The
 // user picks the project(s) or organization on the consent screen; the grant never has the admin scope. Tokens are
@@ -12,13 +12,11 @@ import { createServer, type Server } from 'node:http'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { hostname } from 'node:os'
 import { spawn } from 'node:child_process'
-import { resolve } from 'node:path'
-import { CliError, printError, writeOut, Prompter, banner, reflow, outWidth, success, plural } from './tty.ts'
+import { CliError, printError, writeOut, banner, reflow, outWidth, success, plural } from './tty.ts'
 import { VERSION } from './version.ts'
 import { envSources } from './env-file.ts'
 import { brandPage } from './brand-page.ts'
 import { instanceKey, listLogins, removeLogin, saveLogin, storedLogin, freshAccessToken, credentialsFile, type StoredLogin, type FetchLike } from './credentials.ts'
-import { configureMcp, parseClients, type ConfigureResult } from './mcp-configure.ts'
 import { helpText } from './help.ts'
 
 /** TES-361: as remote.ts (CLI_CLIENT), without importing it here. */
@@ -169,7 +167,7 @@ export async function login(url: string, deps: LoginDeps = {}): Promise<StoredLo
 }
 
 /** TES-446: the default project of a connection: --project, else (project scope) projectId of the repository's separe.config.*. */
-async function defaultProject(flag: string | undefined, scope: string, cwd: string): Promise<{ id?: string; from?: 'flag' | 'config' }> {
+export async function defaultProject(flag: string | undefined, scope: string, cwd: string): Promise<{ id?: string; from?: 'flag' | 'config' }> {
   if (flag) return { id: flag, from: 'flag' }
   if (scope !== 'project') return {}
   try {
@@ -180,7 +178,7 @@ async function defaultProject(flag: string | undefined, scope: string, cwd: stri
 }
 
 /** The instance a command is about: --url, SEPARE_URL, or the only stored login. */
-function instanceOf(values: { url?: unknown }, env: Record<string, string | undefined>): string {
+export function instanceOf(values: { url?: unknown }, env: Record<string, string | undefined>): string {
   const url = typeof values.url === 'string' && values.url ? values.url : env.SEPARE_URL
   if (url) return instanceKey(url)
   const all = listLogins(env)
@@ -195,19 +193,17 @@ function describeLogin(l: StoredLogin): string {
   return `${who} on ${l.issuer}${where ? `; ${where}` : ''}; scopes ${l.scope}`
 }
 
-/** `separe login | logout | whoami | mcp` (client and server CLI). */
-export async function loginCli(cmd: 'login' | 'logout' | 'whoami' | 'mcp', argv: string[], deps: LoginDeps & { cwd?: string } = {}): Promise<number> {
+/** `separe login | logout | whoami` (client and server CLI). */
+export async function loginCli(cmd: 'login' | 'logout' | 'whoami', argv: string[], deps: LoginDeps & { cwd?: string } = {}): Promise<number> {
   const env = deps.env ?? process.env
   const print = deps.print ?? ((l: string) => writeOut(reflow(l, outWidth()) + '\n')) // TES-811: wrapped to the terminal
   let parsed
   try {
     parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
-      url: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, 'no-browser': { type: 'boolean' }, skills: { type: 'boolean' }, mcp: { type: 'boolean' },
-      all: { type: 'boolean' }, client: { type: 'string' }, scope: { type: 'string' }, name: { type: 'string' }, force: { type: 'boolean' }, 'dry-run': { type: 'boolean' },
-      project: { type: 'string' }, // TES-446: the connection's default project (?project=)
+      url: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, 'no-browser': { type: 'boolean' }, all: { type: 'boolean' },
     } })
   } catch (e) { printError(e); return 1 }
-  const { values, positionals } = parsed
+  const { values } = parsed
   if (values.help) { (deps.print ?? console.log)(helpText(cmd, { credentials: credentialsFile(env).replace(env.HOME ?? '\0', '~') })); return 0 }
   const json = !!values.json
   const fail = (e: unknown) => { printError(e, json ? { json: true, print } : {}); return 1 }
@@ -217,24 +213,11 @@ export async function loginCli(cmd: 'login' | 'logout' | 'whoami' | 'mcp', argv:
       const head = !json && !deps.print ? banner(VERSION, `Sign in to ${url}`, { compact: true }) : null // a terminal only
       if (head) print(`\n${head}\n`) // TES-811: a blank line before and after the mark
       const l = await login(url, { ...deps, env, print: json ? () => {} : print, browser: !values['no-browser'] })
-      const follow: { skills?: unknown; mcp?: ConfigureResult[] } = {}
-      let skills = !!values.skills, mcp = !!values.mcp
-      if (!json && !skills && !mcp && process.stdin.isTTY && !deps.fetch) {
-        const p = new Prompter()
-        skills = await p.confirm('Install the Separe skills for coding agents into .claude/skills?', false)
-        mcp = await p.confirm('Add this server to your coding agents (Claude Code, Cursor, VS Code, Codex …) over MCP?', false)
-      }
-      if (skills) {
-        const { installSkills } = await import('./skills-lib.ts')
-        follow.skills = installSkills(resolve(deps.cwd ?? process.cwd(), '.claude/skills'), { audience: 'client' }).map((r) => ({ name: r.name, status: r.status }))
-      }
-      if (mcp) follow.mcp = configureMcp({ mcpUrl: `${l.issuer}/mcp`, env, cwd: deps.cwd })
-      if (json) print(JSON.stringify({ url: l.url, issuer: l.issuer, user: l.user ?? null, organization: l.organization ?? null, projects: l.projects ?? [], scope: l.scope, expiresAt: l.expiresAt, file: credentialsFile(env), ...follow }, null, 2))
+      if (json) print(JSON.stringify({ url: l.url, issuer: l.issuer, user: l.user ?? null, organization: l.organization ?? null, projects: l.projects ?? [], scope: l.scope, expiresAt: l.expiresAt, file: credentialsFile(env) }, null, 2))
       else {
         print(`\n${success(`Signed in as ${describeLogin(l)}`)}`)
-        print(`  Stored in ${credentialsFile(env)} (only you can read it). separe schema deploy, typegen and the other commands use it for ${l.url}.`)
-        if (follow.skills) for (const r of follow.skills as { name: string; status: string }[]) print(`  ✓ skill ${r.name}: ${r.status}`)
-        if (follow.mcp) printConfigure(follow.mcp, print)
+        print(`  Stored in ${credentialsFile(env)} (only you can read it). separe deploy, typegen and the other commands use it for ${l.url}.`)
+        print(`  Next: separe agents${values.url ? ` --url ${l.url}` : ''} (connects your coding agents to this server)`)
       }
       return 0
     }
@@ -269,33 +252,9 @@ export async function loginCli(cmd: 'login' | 'logout' | 'whoami' | 'mcp', argv:
       for (const p of (me?.projects ?? []) as { id: string; name: string; role: string | null; permissions: string[] }[]) print(`  ${p.name} (${p.id}): ${p.role ?? 'no role'} · ${p.permissions.join(', ')}`)
       return 0
     }
-    // mcp configure
-    if (positionals[0] !== 'configure') { (deps.print ?? console.log)(helpText('mcp')); return 1 } // TES-467: a bare group (or an unknown subcommand) exits 1
-    const scope = values.scope ?? 'user'
-    if (scope !== 'user' && scope !== 'project') throw new CliError(`--scope must be user or project (got "${scope}")`, { code: 'bad_request' })
-    const url = instanceOf(values, env)
-    const issuer = storedLogin(url, env)?.issuer ?? url
-    // TES-446: a repository's connection defaults to its project: --project, else projectId of separe.config.* (project scope).
-    const project = await defaultProject(values.project, scope, deps.cwd ?? process.cwd())
-    if (project.id && !/^[A-Za-z0-9_-]{1,64}$/.test(project.id)) throw new CliError(`"${project.id}" is not a project id`, { code: 'bad_request', hint: 'Project ids are letters, digits, - and _ (the Studio shows them under Settings › General)' })
-    const mcpUrl = `${issuer}/mcp${project.id ? `?project=${encodeURIComponent(project.id)}` : ''}`
-    const results = configureMcp({ mcpUrl, name: values.name, scope, clients: parseClients(values.client), dryRun: !!values['dry-run'], force: !!values.force, env, cwd: deps.cwd })
-    if (json) print(JSON.stringify({ url: mcpUrl, scope, project: project.id ?? null, projectFrom: project.from ?? null, dryRun: !!values['dry-run'], results }, null, 2))
-    else {
-      if (project.id) print(`Default project: ${project.id}${project.from === 'config' ? ' (projectId in separe.config)' : ''}. Tools act there unless the agent names another project.\n`)
-      printConfigure(results, print, !!values['dry-run'])
-    }
-    return results.some((r) => r.status === 'conflict') ? 1 : 0
+    return 1
   } catch (e) {
     const err = e as Error & { hint?: string; code?: string }
     return fail(err instanceof CliError ? err : new CliError(err.message, { code: err.code, hint: err.hint }))
   }
-}
-
-function printConfigure(results: ConfigureResult[], print: (l: string) => void, dryRun = false) {
-  if (!results.length) { print('No coding agent found (Claude Code, Cursor, VS Code, Codex CLI, Gemini CLI, OpenCode, Windsurf). Name one with --client.'); return }
-  const mark = { added: '✓', updated: '✓', unchanged: '·', planned: '→', conflict: '✖', skipped: '!' } as const
-  for (const r of results) print(`${mark[r.status]} ${r.label.padEnd(12)} ${r.status.padEnd(9)} ${r.target}${r.detail ? `\n    ${r.detail}` : ''}`)
-  if (dryRun) print('\nDry run: nothing was written.')
-  else if (results.some((r) => r.status === 'added' || r.status === 'updated')) print('\nEach agent asks you to sign in to Separe (OAuth) the first time it uses the server.')
 }

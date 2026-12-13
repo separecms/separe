@@ -412,7 +412,7 @@ PUT /v1/dashboards/project/:projectId/owner
 ```
 
 - **`GET …/definition/code`** (`schema:write`): the definition, stored or default, as a `separe.dashboard.ts` module of `defineDashboard` (`text/plain`). `separe schema pull --format dashboard` calls it; agents use `call_api`.
-- **`PUT …/owner`** (`admin`): `{ "owner": "code" | "live", "dryRun"?: true }`. `live` lets project admins arrange the dashboard again; `code` refuses the live writes. The definition stays. The answer is `{ from, owner, changed, dryRun, saved, note }`; the activity log records `dashboard.owner_changed`. `separe schema owner live --dashboard` calls it.
+- **`PUT …/owner`** (`admin`): `{ "owner": "code" | "live", "dryRun"?: true }`. `live` lets project admins arrange the dashboard again; `code` refuses the live writes. The definition stays. The answer is `{ from, owner, changed, dryRun, saved, note }`; the activity log records `dashboard.owner_changed`. `separe api PUT '/v1/dashboards/project/{project}/owner'` calls it.
 
 A deploy over a dashboard arranged in the Studio (owner `live` with a stored definition) reports `dashboard_managed_live` in its `dashboard` part unless it has `takeover: true`.
 

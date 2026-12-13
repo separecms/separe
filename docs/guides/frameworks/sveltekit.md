@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # SvelteKit
@@ -10,7 +10,7 @@ For a site that already runs on this stack, read [Add Separe to an existing webs
 
 **How it fits together.** The site reads posts in server `load` functions, so the read token stays on the server and pages hydrate with plain data. Published queries are cached until a webhook clears them. Drafts are previewed through `hooks.server.ts`, and visual editing refreshes with `invalidateAll()`.
 
-Every file of the site is on this page or linked from it (SvelteKit 3, `@sveltejs/adapter-node`). It queries the demo project that `npm run seed` creates, or the one from the [Quick start](../../getting-started/quick-start.md). The tested reference site is the Next.js example, [`examples/next-site`](../../../examples/next-site), which uses the same demo project.
+Every file of the site is on this page or linked from it (SvelteKit 3, `@sveltejs/adapter-node`). It queries the demo project that `npm run demo` creates, or the one from the [Quick start](../../getting-started/quick-start.md). The tested reference site is the Next.js example, [`examples/next-site`](../../../examples/next-site), which uses the same demo project.
 
 **On this page**
 
@@ -84,7 +84,7 @@ Then set them:
 ```bash
 # .env (server-only)
 SEPARE_URL=http://localhost:4400
-SEPARE_PROJECT_ID=7cr5wa0e                    # your project id (the seed prints it)
+SEPARE_PROJECT_ID=7cr5wa0e                    # your project id (`separe demo` prints the demo's)
 SEPARE_READ_TOKEN=tsk_...                     # content:read, for draft mode
 SEPARE_PREVIEW_SECRET=change-me               # Settings › Websites › Draft preview (the demo project's is change-me)
 SEPARE_WEBHOOK_SECRET=choose-a-webhook-secret

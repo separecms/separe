@@ -13,7 +13,7 @@
     "dev:pg": "node scripts/dev-postgres.mjs run node --watch --disable-warning=ExperimentalWarning src/cli.ts serve",
     "separe:pg": "node scripts/dev-postgres.mjs run node --disable-warning=ExperimentalWarning src/cli.ts",
     "start": "node --disable-warning=ExperimentalWarning src/cli.ts serve",
-    "seed": "node --disable-warning=ExperimentalWarning src/cli.ts seed",
+    "demo": "node --disable-warning=ExperimentalWarning src/cli.ts demo",
     "test": "node scripts/run-tests.mjs",
     "test:pg": "SEPARE_TEST_DB=postgres node scripts/run-tests.mjs",
     "typecheck": "tsc --noEmit",

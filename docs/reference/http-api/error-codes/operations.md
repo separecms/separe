@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-13
 ---
 
 # Error codes: operations
@@ -48,9 +48,9 @@ Export, import, snapshots, backup targets, promotion and migrations. See [Backup
 | 400 | `invalid_migration` | A migration file that does not default-export `defineMigration({ title, migrate })`, or returns an unknown operation. |
 | 500 | `database_schema_unknown` | At start: the database's migrations or schema do not match this version. |
 | 500 | `migration_failed` | At start: a schema migration failed (`details.migration`, `details.applied`). |
-| 500 | `migration_mismatch` | `separe storage move`: row counts differ after the copy; nothing was committed. Run it again; report it if it repeats. |
+| 500 | `migration_mismatch` | `separe instance move`: row counts differ after the copy; nothing was committed. Run it again; report it if it repeats. |
 
-- **`database_schema_unknown`**: The database records migrations this version does not have (`details.unknown`), its schema matches no step of a squash record (`details.squash`), or it has applied only the baseline but has another schema (`details.expected`: not made by a release, or changed outside the migrations). It was made by a newer release (upgrade Separe), or changed by hand (restore a backup made by a release). Nothing was changed. `separe-server database migrations` shows what it records.
+- **`database_schema_unknown`**: The database records migrations this version does not have (`details.unknown`), its schema matches no step of a squash record (`details.squash`), or it has applied only the baseline but has another schema (`details.expected`: not made by a release, or changed outside the migrations). It was made by a newer release (upgrade Separe), or changed by hand (restore a backup made by a release). Nothing was changed. `separe-server database status` shows what it records.
 - **`migration_failed`**: It was rolled back, the ones before it stay applied, and the server does not start. Fix the cause in the message and start again, or restore the backup taken before the upgrade ([Database migrations](../../../self-hosting/deployment.md#database-migrations)).
 
 - **`unsupported_archive`**: Upgrade the server, or export with a matching version.
@@ -198,7 +198,7 @@ Server admin › Database and `get_instance_status { part: "database" }` ([Datab
 | 400 | `invalid_event` | A delivery-event body is not the provider's JSON. |
 | 502 | `event_verification_unavailable` | The SNS signing certificate or the subscription URL could not be fetched; SNS retries. |
 | – | `email_suppressed`, `email_rate_limited` | In a log entry's `error`: the address is suppressed, or the project hit `rateLimitPerHour` and the message waits. |
-| – | `email_demo_seed` | In a log entry's `error`: the demo seed wrote the content that caused this email. The seed sends no email. |
+| – | `email_demo_seed` | In a log entry's `error`: the demo seed wrote the content that caused this email. The demo sends no email. |
 | – | `email_reserved_address` | In a log entry's `error`: the recipient is in a domain reserved for examples and tests (`example.com`, `.test`, `.invalid`). Nothing was sent. |
 
 - **`invalid_email_settings`**: An incomplete server setting (a provider without its key, SMTP without a host, an API provider without `fromAddress`) also lists `details.missing`.

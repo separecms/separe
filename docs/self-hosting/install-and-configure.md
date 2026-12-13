@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Install and configure
@@ -136,7 +136,13 @@ Each question shows its default in brackets, and Enter accepts it. Answers are c
    - Blog: also `post`, `page`, `author` and `category`, with `seo` on posts and pages.
    - The schema goes to `separe.config.ts` with a small Structure (`separe.config.mts` in a package that is not `"type": "module"`). `--template clean` or `--template blog` answers the question. [CLI: init](../reference/cli/server.md#init) lists the fields.
 
-On a terminal, init then offers two optional steps: install the Separe agent skills into `.claude/skills`, and add the server to the coding agents on this machine over MCP. Both default to no. `--agent-skills` and `--mcp` answer them.
+Coding agents are a step of their own. The last screen of init prints it:
+
+```bash
+npx separe agents --url https://cms.example.com
+```
+
+It adds the server to the coding agents on this machine over MCP and installs the Separe agent skills into `.claude/skills` ([Connect an agent](../getting-started/connect-an-agent.md)).
 
 A review screen then lists every file, every action and the `.env` (secrets hidden). Nothing is written until you confirm it.
 
@@ -308,11 +314,6 @@ Options:
 - **`--s3-url <url>`**: media in S3-compatible storage.
 - **`--domain <host>`**: the host name for TLS in the Caddyfile and `nginx.conf`, when the public URL is not `https://`.
 
-Coding agents:
-
-- **`--agent-skills`**: also install the Separe agent skills into `<dir>/.claude/skills`.
-- **`--mcp`**: also add `<public URL>/mcp` to the coding agents on this machine (Claude Code, Cursor, VS Code, Codex), with OAuth and never a token. The same as [`separe mcp configure`](../reference/cli.md).
-
 Paths and port:
 
 - **`--dir <path>`**: where `.env` and the deployment files go. Default: the current directory.
@@ -362,7 +363,6 @@ With `--json`, init prints one object:
 - **Secrets:** values in `env` are always `***`. Connection URLs show their host, with the password and the S3 key id replaced. The only secret in the output is `generatedPassword`, which nobody else knows.
 - **`setup.tokenIn`**: when the admin is left to the Studio, the `.env` that holds the setup token.
 - **`actions`** (with `--dry-run`): what would happen besides writing files, such as creating the admin.
-- **`agents`** (with `--agent-skills` or `--mcp`): `skills` and `mcp`, each a list with a `status` per skill or client.
 - **Errors** use the [error envelope](../reference/http-api.md#errors), `{ "ok": false, "error": { "code", "message", "details", "hint" } }`, with exit code `1`. A cancelled interactive run exits with `130`.
 
 ## Config file
@@ -659,7 +659,7 @@ Each check belongs to one area of the server: `configuration`, `security`, `data
 ### Data
 
 - **`database`**: SQLite or Postgres is reachable, with the round-trip time. *Fix:* start Postgres, or check `SEPARE_DATABASE_URL`.
-- **`migrations`**: every migration of this version is applied, and the database records none that this version does not have. It says what is applied as `database migrations` does, such as "Up to date: the baseline of 0.140.0". `details` lists the applied, pending and unknown ones. [`separe-server database migrations`](../reference/cli/data.md#schema-migrations) prints the whole list.
+- **`migrations`**: every migration of this version is applied, and the database records none that this version does not have. It says what is applied as `database status` does, such as "Up to date: the baseline of 0.140.0". `details` lists the applied, pending and unknown ones. [`separe-server database status`](../reference/cli/data.md#schema-migrations) prints the whole list.
   - **A warning:** "Restart the server to apply N migration(s)", with their names. The server applies them when it starts, so this only means it has not restarted since an upgrade. The same in the CLI and in Server admin › Health. *Fix:* restart the server.
   - **A failure:** the server would refuse the database (`database_schema_unknown`). It records migrations this version does not have (made by a newer Separe or by a build that is not a release), or its schema does not match the baseline or the squash record. *Fix:* upgrade Separe to the release that made the database, never downgrade a database; for an unknown schema, restore a backup made by a release.
   - **A migration that fails at start** stops the server with `migration_failed` in the log ([Database migrations](deployment.md#database-migrations)).

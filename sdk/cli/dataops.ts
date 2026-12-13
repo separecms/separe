@@ -1,36 +1,34 @@
-// CLI for data ops, grouped like Sanity's CLI (0.17):
+// SPDX-License-Identifier: MIT
+
+// CLI for data ops, grouped like Sanity's CLI (0.17); TES-818: in both CLIs (the separe package over HTTP).
 //   separe dataset   list | export | import | promote
-//   separe backup    create | list | inspect | diff | download | delete | restore | prune | send | targets … | schedule …
-//   separe migration run | rename-field
-// Local mode works on the data dir (SEPARE_DATA_DIR), also while a server runs on the same database: the server's
-// document mirror follows writes by other processes, and a write of either process that started from a version the
-// other replaced meanwhile is refused (2026-12-02, src/store/document-changes.ts). Remote mode: --url + --token (an
-// admin token of the project).
-import { parseArgs } from '../../sdk/cli/args.ts'
-import { createReadStream, createWriteStream, existsSync, statSync, mkdtempSync, rmSync, openSync, readSync, closeSync } from 'node:fs'
+//   separe backup    create | list | show | delete | restore | prune | send | targets … | schedule … | server …
+//   separe migration run | rename-field | import-acf
+// Remote mode: --url + --token (an admin token of the project), the same routes the Studio uses. Local mode (the server
+// CLI without --url) works on the data dir (SEPARE_DATA_DIR) through the server's own code (./local-backend.ts), also
+// while a server runs on the same database: the server's document mirror follows writes by other processes, and a write
+// of either process that started from a version the other replaced meanwhile is refused (2026-12-02,
+// src/store/document-changes.ts). targets, schedule, server, `migration run` and import-acf need the server package.
+import { parseArgs } from './args.ts'
+import { createReadStream, createWriteStream, existsSync, statSync, mkdtempSync, rmSync, openSync, readSync, closeSync, readFileSync } from 'node:fs'
 import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
 import { resolve, join, relative } from 'node:path'
 import { tmpdir } from 'node:os'
-import { loadConfig } from '../config.ts'
-import { App } from '../server/context.ts'
-import { dataops } from '../dataops/service.ts'
-import { streamExport } from '../dataops/archive.ts'
-import { importNotionFile } from './import.ts' // TES-654: Notion exports
-import { resolveSelection } from '../dataops/selection.ts'
-import { systemCtx } from '../dataops/core.ts'
-import { putToUrl } from '../dataops/targets/http-util.ts'
-import { loadMigration, runMigration, localAdapter, renameField, type MigrationAdapter, type MigrationSummary } from '../dataops/migrate.ts'
-import { localProjectId } from './local.ts'
-import { CliError, printError, plural, say, success, printTable, withProgress } from '../../sdk/cli/tty.ts'
-import { str as s, list, datasetsFlag, numberFlag, readJsonFile, outPath } from '../../sdk/cli/args.ts'
+import { CliError, printError, plural, say, success, printTable, withProgress } from './tty.ts'
+import { str as s, list, datasetsFlag, numberFlag, readJsonFile, outPath } from './args.ts'
 import { confirmDestructive, CANCELLED } from './confirm.ts'
-import { serverRemote, remoteFetch, remoteJson, remoteProject, remoteToken, projectPath, type Remote } from '../../sdk/cli/remote.ts'
+import { serverRemote, remoteFetch, remoteJson, remoteProject, remoteToken, projectPath, type Remote } from './remote.ts'
+import { localServer, localEngine } from './local-backend.ts'
+import { unknownSubcommand } from './commands.ts'
 import { helpText } from './help.ts'
+import type { App } from '../../src/server/context.ts'
+import type { MigrationAdapter, MigrationSummary } from '../../src/dataops/migrate.ts'
+import type { NotionImportReport } from '../../src/dataops/notion/import.ts'
 
 export const DATASET_SUBCOMMANDS = ['list', 'export', 'import', 'promote']
-export const BACKUP_SUBCOMMANDS = ['create', 'list', 'inspect', 'diff', 'download', 'delete', 'restore', 'prune', 'send', 'targets', 'schedule', 'server']
-export const MIGRATION_SUBCOMMANDS = ['run', 'rename-field']
+export const BACKUP_SUBCOMMANDS = ['create', 'list', 'show', 'delete', 'restore', 'prune', 'send', 'targets', 'schedule', 'server']
+export const MIGRATION_SUBCOMMANDS = ['run', 'rename-field', 'import-acf']
 
 /** Exports and snapshots hold everything of a project (drafts, private types, form entries): readable by the owner only. */
 const PRIVATE_FILE = { mode: 0o600 }
@@ -47,23 +45,27 @@ const OPTIONS = {
   target: { type: 'string' }, rescan: { type: 'boolean' }, against: { type: 'string' }, ids: { type: 'string' }, name: { type: 'string' }, kind: { type: 'string' },
   config: { type: 'string' }, encrypt: { type: 'boolean' }, cron: { type: 'string' }, 'keep-last': { type: 'string' }, 'keep-hourly': { type: 'string' },
   'keep-daily': { type: 'string' }, 'keep-weekly': { type: 'string' }, 'keep-monthly': { type: 'string' }, from: { type: 'string' }, to: { type: 'string' },
-  'delete-missing': { type: 'boolean' }, snapshot: { type: 'string' }, type: { type: 'string' }, redirects: { type: 'boolean' }, 'no-redirects': { type: 'boolean' }, // TES-744
+  'delete-missing': { type: 'boolean' }, snapshot: { type: 'string' }, type: { type: 'string' }, 'no-redirects': { type: 'boolean' }, // TES-744
   query: { type: 'string' }, references: { type: 'string' }, conflict: { type: 'string' }, as: { type: 'string' }, 'allow-remote-assets': { type: 'boolean' }, // TES-517 C13, TES-622
-  'page-type': { type: 'string' }, publish: { type: 'boolean' }, overwrite: { type: 'boolean' }, columns: { type: 'string' }, // TES-654: Notion exports
+  'page-type': { type: 'string' }, columns: { type: 'string' }, // TES-654: Notion exports
   help: { type: 'boolean', short: 'h' },
 } as const
 
 /** `separe dataset …`, `separe backup …` or `separe migration …`. Exit code 1 on errors and on a destructive step nobody confirmed (TES-467). */
 export async function dataopsCli(group: 'dataset' | 'backup' | 'migration', argv: string[]): Promise<number> {
   // TES-430: server backups have their own options: src/cli/server-backup.ts.
-  if (group === 'backup' && argv[0] === 'server') return (await import('./server-backup.ts')).serverBackupCli(argv.slice(1))
+  if (group === 'backup' && argv[0] === 'server') {
+    if (argv.includes('--help') || argv.includes('-h') || argv.length === 1) { console.log(helpText('backup server')); return argv.length === 1 ? 1 : 0 }
+    try { return await localServer('separe backup server').serverBackupCli(argv.slice(1)) } catch (e) { printError(e); return 1 }
+  }
   let parsed
   try { parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: OPTIONS }) } catch (e) { printError(e); return 1 }
   const v = parsed.values as Vals
   const [sub, ...pos] = parsed.positionals
   if (v.help || !sub) { console.log(helpText(group)); return v.help ? 0 : 1 }
-  if (!SUBCOMMANDS[group].includes(sub)) { printError(new CliError(`Unknown command: separe ${group} ${sub}`, { code: 'unknown_command', hint: `separe ${group} --help shows the subcommands and options` })); return 1 }
+  if (!SUBCOMMANDS[group].includes(sub)) { const u = unknownSubcommand(group, sub); printError(new CliError(u.message, u)); return 1 }
   try {
+    if (group === 'migration' && sub === 'import-acf') return localEngine('separe migration import-acf').importAcfCli(pos[0], { out: s(v.out), json: !!v.json }, (x = '') => console.log(x))
     const r = serverRemote(v)
     if (r) { remoteProject(r, 'Remote mode needs --url, --project and --token (or SEPARE_TOKEN)'); remoteToken(r, 'Remote mode needs an admin token of the project') }
     if (group === 'dataset') return await datasetCmd(sub, pos, v, r)
@@ -99,7 +101,8 @@ function print(v: Vals, data: unknown, human?: string) {
 
 /** The local servers this command opened (their background validation is awaited before it returns). */
 const opened: App[] = []
-async function openApp(v: Vals): Promise<{ app: App; pid: string }> {
+async function openApp(v: Vals, what = 'This command without --url'): Promise<{ app: App; pid: string }> {
+  const { App, loadConfig, localProjectId } = localServer(what)
   const app = new App(loadConfig())
   // The plugins of the server: without their types and validators a restore, an import or a field rename would
   // validate documents against half the schema and store "unknown type" errors in the issues report.
@@ -111,9 +114,12 @@ async function openApp(v: Vals): Promise<{ app: App; pid: string }> {
 }
 
 const need = (x: string | undefined, usage: string): string => {
-  if (!x) throw new CliError(`Usage: separe ${usage}`, { code: 'bad_request' })
+  if (!x) throw new CliError(`separe ${usage.replace(/ <.*/, '')} needs ${usage.match(/<([^>]+)>/)?.[1] ?? 'more'}`, { code: 'bad_request', hint: `separe ${usage}` })
   return x
 }
+
+/** The server's data operations on this machine (local mode). */
+const srv = (what: string) => localServer(what)
 
 // ------------------------------------------------------------------------------------------------ dataset
 
@@ -121,7 +127,7 @@ async function datasetCmd(sub: string, pos: string[], v: Vals, r: Remote | null)
   const dryRun = !!v['dry-run']
   switch (sub) {
     case 'list': {
-      const datasets: { name: string; visibility?: string }[] = r ? (await remoteJson(r, 'GET', projectPath(r, '/datasets'))).datasets : await (async () => { const { app, pid } = await openApp(v); return app.admin.datasets(pid) })()
+      const datasets: { name: string; visibility?: string }[] = r ? (await remoteJson(r, 'GET', projectPath(r, '/datasets'))).datasets : await (async () => { const { app, pid } = await openApp(v, 'separe dataset list without --url'); return app.admin.datasets(pid) })()
       print(v, datasets, datasets.map((d) => `${d.name.padEnd(24)} ${d.visibility ?? ''}`.trimEnd()).join('\n') || 'No datasets')
       return 0
     }
@@ -143,7 +149,8 @@ async function datasetCmd(sub: string, pos: string[], v: Vals, r: Remote | null)
         const res = await remoteFetch(r, 'POST', projectPath(r, '/export'), { query, body: selecting ? pick : {}, headers: { accept: 'application/gzip' } })
         await pipeline(Readable.fromWeb(res.body as never), createWriteStream(tmp, PRIVATE_FILE))
       } else {
-        const { app, pid } = await openApp(v)
+        const { app, pid } = await openApp(v, 'separe dataset export without --url')
+        const { dataops, resolveSelection, systemCtx } = srv('separe dataset export')
         const project = app.project(pid)
         const selection = selecting ? resolveSelection(app, systemCtx(app, project, app.dataset(project, single)!, 'cli'), pick) : undefined
         const { stream, done } = dataops(app).export(pid, { datasets, kind: single ? 'dataset' : 'project', assets: !v['no-assets'], drafts: !v['no-drafts'], types: list(v.types), selection, ...(v['with-comments'] ? { comments: { admin: true } } : {}) })
@@ -158,17 +165,17 @@ async function datasetCmd(sub: string, pos: string[], v: Vals, r: Remote | null)
     }
     case 'import': {
       const file = pos[0]
-      if (!file || !existsSync(file)) throw new CliError(file ? `No such file: ${file}` : 'Usage: separe dataset import <file.tar.gz | file.ndjson | notion-export.zip>', { code: 'bad_request' })
+      if (!file || !existsSync(file)) throw new CliError(file ? `No such file: ${file}` : 'separe dataset import needs a file: an export (.tar.gz), NDJSON or a Notion export (.zip)', { code: 'bad_request', hint: 'separe dataset import site.tar.gz --dataset staging --dry-run' })
       // TES-654: a Notion export is a .zip (Markdown & CSV); everything else is an archive (Separe, Sanity, NDJSON).
-      if (isZip(file)) return await importNotionFile(file, v, r, { open: () => openApp(v) })
+      if (isZip(file)) return await importNotionFile(file, v, r)
       return await importCmd(file, v, r)
     }
     case 'promote': {
       const from = s(v.from), to = s(v.to)
-      if (!from || !to) throw new CliError('Usage: separe dataset promote --from <dataset> --to <dataset>', { code: 'bad_request' })
+      if (!from || !to) throw new CliError('separe dataset promote needs --from and --to', { code: 'bad_request', hint: 'separe dataset promote --from staging --to production --dry-run' })
       if (v['delete-missing'] && !(await confirmDestructive(`the documents of ${to} that ${from} does not have (--delete-missing; a safety snapshot is taken first)`, { yes: !!v.yes, dryRun, json: !!v.json, command: 'separe dataset promote --delete-missing', preview: true }))) { console.error(CANCELLED); return 1 }
-      const body = { to, mode: s(v.mode), deleteMissing: !!v['delete-missing'], ids: list(v.ids), dryRun, ...(v['no-redirects'] ? { redirects: false } : v.redirects ? { redirects: true } : {}) }
-      const res = r ? await remoteJson(r, 'POST', projectPath(r, `/datasets/${encodeURIComponent(from)}/promote`), { body }) : await (async () => { const { app, pid } = await openApp(v); return dataops(app).promote(pid, from, to, { ...body, mode: body.mode as 'published', author: 'cli' }) })()
+      const body = { to, mode: s(v.mode), deleteMissing: !!v['delete-missing'], ids: list(v.ids), dryRun, ...(v['no-redirects'] ? { redirects: false } : {}) }
+      const res = r ? await remoteJson(r, 'POST', projectPath(r, `/datasets/${encodeURIComponent(from)}/promote`), { body }) : await (async () => { const { app, pid } = await openApp(v, 'separe dataset promote without --url'); return srv('separe dataset promote').dataops(app).promote(pid, from, to, { ...body, mode: body.mode as 'published', author: 'cli' }) })()
       const d = res.diff
       // TES-744: what happens to the redirects and the drafts is part of the summary.
       const rd = res.redirects
@@ -209,7 +216,8 @@ async function importCmd(file: string, v: Vals, r: Remote | null): Promise<numbe
       raw: { body: Readable.toWeb(createReadStream(file)) as never, type: 'application/gzip' },
     })
   } else {
-    const { app, pid } = await openApp(v)
+    const { app, pid } = await openApp(v, 'separe dataset import without --url')
+    const { dataops, systemCtx } = srv('separe dataset import')
     const project = app.project(pid)
     res = await dataops(app).import(systemCtx(app, project, app.dataset(project, s(v.dataset)), 'cli'), createReadStream(file), opts)
     if (!res.dryRun) app.activity.record({ action: 'dataops.import', projectId: pid, dataset: res.dataset, details: { format: res.format, counts: res.counts, conflict: res.conflict, as: res.as, schema: res.schema.applied, settings: res.settings }, actor: { kind: 'system', id: 'cli', label: 'separe dataset import' } })
@@ -233,10 +241,10 @@ async function importCmd(file: string, v: Vals, r: Remote | null): Promise<numbe
 async function backupCmd(sub: string, id: string | undefined, v: Vals, r: Remote | null): Promise<number> {
   const target = s(v.target) ?? 'local'
   const dryRun = !!v['dry-run']
-  if (['inspect', 'diff', 'download', 'delete', 'restore'].includes(sub)) need(id, `backup ${sub} <id>`)
+  if (['show', 'delete', 'restore'].includes(sub)) need(id, `backup ${sub} <id>`)
   const retention = sub === 'prune' ? retentionFlags(v) : undefined
-  const local = r ? null : await openApp(v)
-  const ops = local ? dataops(local.app) : null
+  const local = r ? null : await openApp(v, `separe backup ${sub} without --url`)
+  const ops = local ? srv('separe backup').dataops(local.app) : null
   const pid = local?.pid ?? r!.project!
   const p = (path: string) => projectPath(r!, path)
   const enc = encodeURIComponent
@@ -253,9 +261,24 @@ async function backupCmd(sub: string, id: string | undefined, v: Vals, r: Remote
       else printTable(all.map((x: any) => [x.id, x.targetId, x.kind, x.createdAt ? String(x.createdAt).slice(0, 16).replace('T', ' ') : '', x.summary.datasets.map((d: any) => `${d.name}:${d.documents}`).join(' '), x.label ?? '']), { header: ['ID', 'TARGET', 'KIND', 'CREATED', 'DOCUMENTS', 'LABEL'] })
       return 0
     }
-    case 'inspect': print(v, r ? await remoteJson(r, 'GET', p(`/snapshots/${enc(id!)}`), { query: { target } }) : await ops!.snapshots.inspect(pid, id!, target)); return 0
-    case 'diff': {
-      const against = s(v.against) ?? 'live'
+    case 'show': {
+      // TES-818: one command for a snapshot: what it holds, how it differs (--against), the archive itself (--out).
+      if (s(v.out)) {
+        const out = outPath(s(v.out)!, `snapshot-${id}.tar.gz`)
+        if (r) { const res = await remoteFetch(r, 'GET', p(`/snapshots/${enc(id!)}/download`), { query: { target }, headers: { accept: 'application/gzip' } }); await pipeline(Readable.fromWeb(res.body as never), createWriteStream(out, PRIVATE_FILE)) }
+        else {
+          const { source, cleanup } = await ops!.snapshots.exportSource(pid, id!, target)
+          try { const { stream, done } = srv('separe backup show').streamExport(source); await pipeline(stream, createWriteStream(out, PRIVATE_FILE)); await done } finally { cleanup() }
+        }
+        console.log(`Wrote ${out}`)
+        return 0
+      }
+      const against = s(v.against)
+      if (!against) {
+        const x = r ? await remoteJson(r, 'GET', p(`/snapshots/${enc(id!)}`), { query: { target } }) : await ops!.snapshots.inspect(pid, id!, target)
+        print(v, x, renderSnapshot(x))
+        return 0
+      }
       const d = r ? await remoteJson(r, 'GET', p(`/snapshots/${enc(id!)}/diff`), { query: { target, against } }) : await ops!.snapshots.diff(pid, id!, { target, against })
       print(v, d, `${id} → ${against}: schema ${plural(d.schema.changes, 'change')}${d.schema.breaking ? ' (breaking)' : ''}\n` + d.datasets.map((x: any) => `  ${x.name}: ${x.added} added, ${x.changed} changed, ${x.removed} removed, ${x.unchanged} unchanged\n` +
         x.changes.slice(0, 20).map((c: any) => `    ${c.op.padEnd(8)} ${c.id}${c.fields ? ` (${c.fields.join(', ')})` : ''}`).join('\n')).join('\n'))
@@ -282,16 +305,6 @@ async function backupCmd(sub: string, id: string | undefined, v: Vals, r: Remote
       print(v, res, `${res.retention ? `Deleted ${plural(res.retention.deleted.length, 'snapshot')}; ` : ''}removed ${plural(res.deletedBlobs, 'unreferenced blob')}, kept ${res.keptBlobs}${res.skipped ? ` (${res.skipped})` : ''}`)
       return 0
     }
-    case 'download': {
-      const out = outPath(s(v.out) ?? `snapshot-${id}.tar.gz`, `snapshot-${id}.tar.gz`)
-      if (r) { const res = await remoteFetch(r, 'GET', p(`/snapshots/${enc(id!)}/download`), { query: { target }, headers: { accept: 'application/gzip' } }); await pipeline(Readable.fromWeb(res.body as never), createWriteStream(out, PRIVATE_FILE)) }
-      else {
-        const { source, cleanup } = await ops!.snapshots.exportSource(pid, id!, target)
-        try { const { stream, done } = streamExport(source); await pipeline(stream, createWriteStream(out, PRIVATE_FILE)); await done } finally { cleanup() }
-      }
-      console.log(`Wrote ${out}`)
-      return 0
-    }
   }
   return 1
 }
@@ -299,21 +312,21 @@ async function backupCmd(sub: string, id: string | undefined, v: Vals, r: Remote
 /** `backup send`: a snapshot to another Separe server through a `separe` target (restored there). */
 async function sendCmd(v: Vals, r: Remote | null): Promise<number> {
   const target = s(v.target)
-  if (!target) throw new CliError('Usage: separe backup send --target <name of a "separe" target>', { code: 'bad_request' })
+  if (!target) throw new CliError('separe backup send needs --target: the name of a "separe" target', { code: 'bad_request', hint: 'separe backup send --target staging-server --dry-run' })
   const dryRun = !!v['dry-run']
   const body = { target, datasets: list(v.datasets), snapshotId: s(v.snapshot), schema: !v['no-schema'], settings: !v['no-settings'], dryRun }
-  const res = r ? await remoteJson(r, 'POST', projectPath(r, '/copy-to-server'), { body }) : await (async () => { const { app, pid } = await openApp(v); return dataops(app).copyToServer(pid, target, body) })()
+  const res = r ? await remoteJson(r, 'POST', projectPath(r, '/copy-to-server'), { body }) : await (async () => { const { app, pid } = await openApp(v, 'separe backup send without --url'); return srv('separe backup send').dataops(app).copyToServer(pid, target, body) })()
   print(v, res, `${dryRun ? '[dry run] ' : ''}Sent snapshot ${res.snapshotId} to ${res.target}\n` + (res.remote.datasets ?? []).map((d: any) => `  ${d.dataset}: ${d.upserted} upserted, ${d.deleted} deleted, ${d.unchanged} unchanged`).join('\n') +
     (res.remote.safetySnapshot ? `\n  remote safety snapshot: ${res.remote.safetySnapshot}` : ''))
   return 0
 }
 
 async function targetsCmd(pos: string[], v: Vals, r: Remote | null): Promise<number> {
-  if (r) throw new CliError('backup targets: run on the server (local mode)', { code: 'bad_request', hint: 'Over HTTP: /v1/projects/:projectId/targets' })
+  if (r) throw new CliError('separe backup targets runs where the server is installed', { code: 'server_only', hint: 'Over HTTP: separe api GET targets (or POST, DELETE targets/<name>)' })
   const [sub, name] = pos
   if (!['list', 'add', 'test', 'remove'].includes(sub ?? '')) { console.error(helpText('backup')); return 1 }
-  const { app, pid } = await openApp(v)
-  const ops = dataops(app)
+  const { app, pid } = await openApp(v, 'separe backup targets')
+  const ops = srv('separe backup targets').dataops(app)
   if (sub === 'list') { const all = ops.listTargets(pid); print(v, all, all.map((t) => `${t.name.padEnd(24)} ${t.kind.padEnd(8)} ${t.encrypt ? 'encrypted ' : ''}${t.lastTest ? (t.lastTest.ok ? 'ok' : `failing: ${t.lastTest.message}`) : ''}`).join('\n') || 'No targets'); return 0 }
   if (sub === 'add') {
     const cfg = s(v.config)
@@ -329,12 +342,12 @@ async function targetsCmd(pos: string[], v: Vals, r: Remote | null): Promise<num
 }
 
 async function scheduleCmd(pos: string[], v: Vals, r: Remote | null): Promise<number> {
-  if (r) throw new CliError('backup schedule: run on the server (local mode)', { code: 'bad_request', hint: 'Over HTTP: /v1/projects/:projectId/schedules' })
+  if (r) throw new CliError('separe backup schedule runs where the server is installed', { code: 'server_only', hint: 'Over HTTP: separe api GET schedules (or POST, DELETE schedules/<id>)' })
   const [sub, id] = pos
   if (!['list', 'add', 'run', 'remove'].includes(sub ?? '')) { console.error(helpText('backup')); return 1 }
   const retention = retentionFlags(v)
-  const { app, pid } = await openApp(v)
-  const ops = dataops(app)
+  const { app, pid } = await openApp(v, 'separe backup schedule')
+  const ops = srv('separe backup schedule').dataops(app)
   if (sub === 'list') { const all = ops.listSchedules(pid); print(v, all, all.map((x) => `${x.id}  ${x.name}  ${x.cron}  → ${x.targetId}  next ${x.nextRunAt ?? '-'}  last ${x.lastStatus ?? '-'}`).join('\n') || 'No schedules'); return 0 }
   if (sub === 'add') { const x = ops.createSchedule(pid, { name: s(v.name), cron: s(v.cron), target: s(v.target), datasets: list(v.datasets), retention }); print(v, x, `Added schedule ${x.id} (${x.cron}), next run ${x.nextRunAt}`); return 0 }
   if (sub === 'run') {
@@ -355,14 +368,15 @@ async function migrationCmd(sub: string, pos: string[], v: Vals, r: Remote | nul
   const dryRun = !!v['dry-run']
   if (sub === 'run') {
     const file = pos[0]
-    if (!file || !existsSync(file)) throw new CliError(file ? `No such file: ${file}` : 'Usage: separe migration run <migration.js>', { code: 'bad_request' })
+    if (!file || !existsSync(file)) throw new CliError(file ? `No such file: ${file}` : 'separe migration run needs a defineMigration() module', { code: 'bad_request', hint: 'separe migration run migrations/split-name.js --dry-run' })
+    const { loadMigration, runMigration, localAdapter } = localEngine('separe migration run', 'separe migration rename-field runs over HTTP.')
     const def = await loadMigration(file)
     let adapter, datasets: string[]
     if (r) {
       adapter = remoteAdapter(r)
       datasets = datasetsFlag(v) ?? ['production']
     } else {
-      const { app, pid } = await openApp(v)
+      const { app, pid } = await openApp(v, 'separe migration run without --url')
       adapter = localAdapter(app, pid, 'cli:migration')
       datasets = datasetsFlag(v) ?? [app.project(pid).settings.defaultDataset]
     }
@@ -375,9 +389,9 @@ async function migrationCmd(sub: string, pos: string[], v: Vals, r: Remote | nul
     return failed ? 1 : 0
   }
   const type = s(v.type), from = s(v.from), to = s(v.to)
-  if (!type || !from || !to) throw new CliError('Usage: separe migration rename-field --type <type> --from <field> --to <field>', { code: 'bad_request' })
+  if (!type || !from || !to) throw new CliError('separe migration rename-field needs --type, --from and --to', { code: 'bad_request', hint: 'separe migration rename-field --type post --from summary --to excerpt --dry-run' })
   const body = { type, from, to, datasets: datasetsFlag(v), schema: !v['no-schema'], dryRun }
-  const res = r ? await remoteJson(r, 'POST', projectPath(r, '/migrate/rename-field'), { body }) : await (async () => { const { app, pid } = await openApp(v); return renameField(app, pid, { ...body, author: 'cli' }) })()
+  const res = r ? await remoteJson(r, 'POST', projectPath(r, '/migrate/rename-field'), { body }) : await (async () => { const { app, pid } = await openApp(v, 'separe migration rename-field without --url'); return srv('separe migration rename-field').renameField(app, pid, { ...body, author: 'cli' }) })()
   print(v, res, `${dryRun ? '[dry run] ' : ''}${type}.${from} → ${to}${res.snapshot ? ` (snapshot ${res.snapshot})` : ''}${res.schemaUpdated ? ', schema updated' : ''}\n` + res.datasets.map((d: MigrationSummary) => `  ${summaryText(d)}`).join('\n'))
   return res.datasets.some((d: MigrationSummary) => d.errors.length) ? 1 : 0
 }
@@ -434,4 +448,89 @@ export function remoteAdapter(r: Remote, o: { /** tests */ renewMs?: number; /**
 function summaryText(s: MigrationSummary): string {
   return `${s.dryRun ? '[dry run] ' : ''}${s.title} on ${s.dataset}: ${s.scanned} scanned, ${s.changed} changed, ${plural(s.mutations, 'mutation')} in ${plural(s.transactions, 'transaction')}` +
     (s.snapshot ? `, snapshot ${s.snapshot}` : '') + (s.errors.length ? `\n  errors:\n    ${s.errors.slice(0, 20).map((e) => `${e.id ? `${e.id}: ` : ''}${e.message}`).join('\n    ')}` : '')
+}
+
+/** What a snapshot holds, for a person (the JSON with --json). */
+function renderSnapshot(x: any): string {
+  const snap = x.snapshot ?? x
+  const lines = [`Snapshot ${snap.id ?? ''}${snap.label ? ` "${snap.label}"` : ''} on ${snap.targetId ?? ''}${snap.createdAt ? `, ${String(snap.createdAt).slice(0, 16).replace('T', ' ')}` : ''}`]
+  for (const d of snap.summary?.datasets ?? []) lines.push(`  ${d.name}: ${plural(d.documents, 'document')}`)
+  if (snap.summary?.assets !== undefined) lines.push(`  ${plural(snap.summary.assets, 'asset')}`)
+  lines.push(`Next: separe backup show ${snap.id ?? '<id>'} --against live (what a restore changes)`)
+  return lines.join('\n')
+}
+
+/** Uploads a file to a presigned URL (PUT, the bytes as they are): `separe dataset export --put`. */
+async function putToUrl(url: string, file: string): Promise<void> {
+  const res = await fetch(url, { method: 'PUT', headers: { 'content-type': 'application/gzip' }, body: new Uint8Array(readFileSync(file)) as BodyInit })
+  await res.body?.cancel()
+  if (!res.ok) throw new CliError(`PUT to the presigned URL failed: HTTP ${res.status}`, { code: 'upload_failed', hint: 'Check that the URL is presigned for PUT and has not expired' })
+}
+
+// ------------------------------------------------------------------------------------------------ Notion (TES-482, TES-654)
+
+/**
+ * `separe dataset import <export.zip>`: a Notion export (Markdown & CSV) into one dataset, on this server's database
+ * (local) or through POST /p/:pid/v1/import/:dataset/notion (remote). A dry run prints the mapping report first; the
+ * import writes drafts (--as published publishes them). Importing again (ids notion-<Notion id>) leaves pages unchanged
+ * in Notion alone, edits made in Separe included (--conflict overwrite replaces them). Guide: docs/guides/migrating/notion.md
+ */
+export async function importNotionFile(file: string, v: Vals, remote: Remote | null): Promise<number> {
+  for (const flag of ['schema', 'settings', 'source-dataset', 'allow-remote-assets']) {
+    if (v[flag] !== undefined) throw new CliError(`--${flag} is for archives (.tar.gz, NDJSON)`, { code: 'bad_request', hint: 'A Notion export takes --page-type, --columns, --conflict overwrite and --as published' })
+  }
+  const conflict = s(v.conflict), as = s(v.as)
+  if (conflict && conflict !== 'skip' && conflict !== 'overwrite') throw new CliError(`--conflict ${conflict} is for archives; a Notion export takes skip or overwrite`, { code: 'bad_flag', hint: 'separe dataset import export.zip --conflict overwrite' })
+  if (as && as !== 'draft' && as !== 'published') throw new CliError(`--as ${as} is for archives; a Notion export takes draft or published`, { code: 'bad_flag', hint: 'separe dataset import export.zip --as published' })
+  const publish = as === 'published', overwrite = conflict === 'overwrite'
+  if (overwrite && !(await confirmDestructive(`the documents an earlier import of ${file} created, edits made in Separe included (--conflict overwrite)`, { yes: !!v.yes, dryRun: !!v['dry-run'], json: !!v.json, command: 'separe dataset import --conflict overwrite', preview: true }))) { console.error(CANCELLED); return 1 }
+  let columns: Record<string, Record<string, string>> | undefined
+  const c = s(v.columns)
+  if (c) {
+    try { columns = JSON.parse(c.startsWith('@') ? readFileSync(resolve(c.slice(1)), 'utf8') : c) } catch (e) { throw new CliError(`--columns is not JSON: ${(e as Error).message}`, { code: 'bad_request', hint: '--columns \'{"Tasks": {"Status": "status"}}\' or --columns @columns.json' }) }
+  }
+  const dryRun = !!v['dry-run']
+  const bytes = new Uint8Array(readFileSync(file))
+  let r: NotionImportReport
+  if (remote) {
+    const pid = remoteProject(remote, 'Remote mode needs --url, --project and --token (or SEPARE_TOKEN)')
+    remoteToken(remote, 'Remote mode needs a token with content:write')
+    // Without --dataset: the project's default dataset, as the local import and the other commands use.
+    const dataset = s(v.dataset) ?? (await remoteJson<{ project: { settings: { defaultDataset: string } } }>(remote, 'GET', `/v1/projects/${encodeURIComponent(pid)}`, { authHint: 'Finding the default dataset needs content:read; or pass --dataset' })).project.settings.defaultDataset
+    r = await remoteJson(remote, 'POST', `/p/${encodeURIComponent(pid)}/v1/import/${encodeURIComponent(dataset)}/notion`, {
+      query: { dryRun: dryRun ? '1' : undefined, pageType: s(v['page-type']), publish: publish ? '1' : undefined, overwrite: overwrite ? '1' : undefined, columns: columns ? JSON.stringify(columns) : undefined },
+      raw: { body: bytes as never, type: 'application/zip' },
+    }) as NotionImportReport
+  } else {
+    const { app, pid } = await openApp(v, 'separe dataset import without --url')
+    const { systemCtx, importNotion } = srv('separe dataset import')
+    const project = app.project(pid)
+    r = await importNotion(app, systemCtx(app, project, app.dataset(project, s(v.dataset)), 'cli'), bytes, { dryRun, pageType: s(v['page-type']), publish, overwrite, columns: columns as never })
+    if (!r.dryRun) app.activity.record({ action: 'dataops.import_notion', projectId: pid, dataset: r.dataset, details: { documents: r.documents, transactionIds: r.transactionIds ?? [] }, actor: { kind: 'system', id: 'cli', label: 'separe dataset import' } })
+  }
+  if (v.json) { console.log(JSON.stringify(r, null, 2)); return 0 }
+  console.log(notionReport(r))
+  return 0
+}
+
+/** The report for a person: the source, the types (with their fields), the documents, files and what falls back. */
+export function notionReport(r: NotionImportReport): string {
+  const out: string[] = []
+  out.push(`${r.dryRun ? 'Dry run (nothing written)' : 'Imported'} into ${r.dataset}: ${r.source.pages} pages, ${r.source.databases} databases (${r.source.rows} rows), ${r.source.files} files in the export`)
+  out.push('', 'Types:')
+  for (const t of r.types) {
+    out.push(`  ${t.action === 'create' ? '+' : '='} ${t.name} (${t.source === 'pages' ? 'pages' : `database “${t.title}”`})${t.action === 'reuse' ? ', exists' : ''}`)
+    for (const f of t.fields) if (f.column || t.action === 'create') out.push(`      ${f.name.padEnd(22)} ${f.type}${f.column ? `  ← ${f.column}${f.kind ? ` (${f.kind})` : ''}` : ''}`)
+  }
+  const d = r.documents
+  out.push('', `Documents: ${d.create} create, ${d.update} update, ${d.unchanged} unchanged, ${d.conflict} conflict (${Object.entries(d.byType).map(([t, n]) => `${t} ${n}`).join(', ')})`)
+  out.push(`Files: ${r.assets.files} (${r.assets.images} images, ${Math.round(r.assets.bytes / 1024)} KB)${r.dryRun ? '' : `, ${r.assets.uploaded} uploaded`}`)
+  out.push(`Links: ${r.links.rewritten} to imported pages, ${r.links.unresolved} not resolved`)
+  const u = Object.entries(r.unsupported)
+  if (u.length) { out.push('', 'Fell back or left out:'); for (const [k, x] of u) out.push(`  ${k.padEnd(24)} ${String(x.count).padStart(4)}  e.g. ${x.example}`) }
+  if (r.warnings.length) { out.push('', 'Warnings:'); for (const w of r.warnings) out.push(`  ${w.code}: ${w.message}`) }
+  if (r.source.skipped.length) { out.push('', 'Skipped:'); for (const x of r.source.skipped) out.push(`  ${x.reason}: ${x.path}`) }
+  if (r.invalid.length) out.push('', `${r.invalid.length} document(s) have validation errors; they are kept as drafts (fix them in the Studio).`)
+  if (r.published !== undefined) out.push('', `Published: ${r.published}`)
+  return out.join('\n')
 }

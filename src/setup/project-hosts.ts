@@ -11,7 +11,7 @@
 // - Certificates: Caddy's on-demand ask approves <existing projectId>.<base> only (never arbitrary labels, which would
 //   spend Let's Encrypt's rate limits). A DNS-challenge wildcard certificate works too (docs/self-hosting/project-hosts.md).
 // - One source: the stored setting (key instance.base_domain), set in Server admin › Site address, over MCP or with the CLI.
-// HTTP: PUT /v1/instance/site-address/base-domain · MCP: call_api · CLI: separe-server site-address base-domain
+// HTTP: PUT /v1/instance/site-address/base-domain · MCP: call_api · CLI: separe-server instance base-domain
 import { resolve4, resolve6 } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import type { App } from '../server/context.ts'

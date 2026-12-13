@@ -80,8 +80,8 @@ npx skills add ${SKILLS_REPO}@v${VERSION}                     # pinned to a Sepa
 In a repository that already depends on the \`separe\` package, the CLI installs the same skills without network access, matching the installed version:
 
 \`\`\`bash
-npx separe skills install                     # from the package, into .claude/skills
-npx separe skills install --from github       # from this repository, tag v<package version>
+npx separe agents skills                      # from the package, into .claude/skills
+npx separe agents                             # the skills and the Separe MCP server for the coding agents
 \`\`\`
 
 ## Plugin (Claude Code, Cursor, Codex)
@@ -93,7 +93,7 @@ This repository is also a plugin with the skills, slash commands and the Separe 
 /plugin install ${PLUGIN_NAME}@${MARKETPLACE_NAME}
 \`\`\`
 
-Commands: ${COMMANDS.map((c) => `\`/${c}\``).join(', ')}. The MCP server is your own Separe instance: set \`${MCP_URL_VAR}\` (default \`${MCP_DEFAULT}\`) before starting the agent, or run \`npx separe mcp configure --url <your server>\`, which adds it to Claude Code, Cursor, VS Code, Codex and others with OAuth. Cursor reads \`.cursor-plugin/\`, Codex \`.codex-plugin/\`.
+Commands: ${COMMANDS.map((c) => `\`/${c}\``).join(', ')}. The MCP server is your own Separe instance: set \`${MCP_URL_VAR}\` (default \`${MCP_DEFAULT}\`) before starting the agent, or run \`npx separe agents mcp --url <your server>\`, which adds it to Claude Code, Cursor, VS Code, Codex and others with OAuth. Cursor reads \`.cursor-plugin/\`, Codex \`.codex-plugin/\`.
 
 ## Skills
 
@@ -107,7 +107,7 @@ Agents connected to a Separe server over MCP (editing content, administration, t
 
 ## Version compatibility
 
-Tags follow Separe: \`v${VERSION}\` here is generated from Separe \`v${VERSION}\`. This version of the skills targets the \`separe\` package \`${range}\`; each \`SKILL.md\` states its own range in \`metadata.separe-version\`, and its documentation links point at the docs of the same version. Install the tag that matches your \`separe\` version (\`npx separe skills install --from github\` does that for you). \`skills.json\` lists the skills with their ranges for tools.
+Tags follow Separe: \`v${VERSION}\` here is generated from Separe \`v${VERSION}\`. This version of the skills targets the \`separe\` package \`${range}\`; each \`SKILL.md\` states its own range in \`metadata.separe-version\`, and its documentation links point at the docs of the same version. Install the tag that matches your \`separe\` version (\`npx separe agents skills --from github\` does that for you). \`skills.json\` lists the skills with their ranges for tools.
 
 ## Links
 

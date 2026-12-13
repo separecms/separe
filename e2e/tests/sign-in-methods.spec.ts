@@ -60,7 +60,7 @@ test('Server admin › Sign-in methods: both methods, what links-only needs, the
   const checks = page.getByTestId('password-off-checks')
   await expect(checks.locator('[data-check="magic_link"]')).toHaveAttribute('data-ok', 'true')
   await expect(checks.locator('[data-check="transport"]')).toHaveAttribute('data-ok', 'false')
-  await expect(page.getByTestId('sign-in-recovery-command')).toHaveText('separe-server sign-in on password')
+  await expect(page.getByTestId('sign-in-recovery-command')).toHaveText('separe-server instance on password')
   await noHorizontalScroll(page)
   await page.getByRole('switch', { name: 'Email and password sign-in' }).click()
   // TES-537 (part B): "Confirm it's you" first; the lock-out checks answer before anything changes.

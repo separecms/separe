@@ -27,12 +27,14 @@ test('separe --help, help and --version exit 0; the help lists client commands, 
   for (const a of ['--help', '-h', 'help']) {
     const r = client(a)
     assert.equal(r.code, 0, `${a}: ${r.all}`)
-    for (const c of clientCommands()) assert.ok(r.out.includes(`separe ${c.name}`), `help lists ${c.name}`)
-    assert.match(r.out.replace(/\s+/g, ' '), /Server commands \(init, serve, seed/)
-    assert.match(r.out, /npx separe-server <command>/)
+    // TES-818: grouped (Connect, Code, Content, Data), one line per command, the shared flags once.
+    for (const c of clientCommands()) assert.match(r.out, new RegExp(`^  ${c.name}\\b`, 'm'), `help lists ${c.name}`)
+    for (const g of ['Connect', 'Code', 'Content', 'Data']) assert.match(r.out, new RegExp(`^${g}$`, 'm'))
+    assert.match(r.out.replace(/\s+/g, ' '), /Every command: --url --project --token/)
+    assert.match(r.out.replace(/\s+/g, ' '), /Server commands \(init, serve, instance/)
+    assert.match(r.out.replace(/\s+/g, ' '), /npx separe-server <command>/)
   }
   assert.equal(client('--version').out.trim(), VERSION)
-  assert.match(clientHelp().replace(/\s+/g, ' '), /documents validate, schema import-acf, routes rebuild, firewall lists/)
 })
 
 test('TES-380: help wraps to the width with a hanging indent and never back to column 0', () => {
@@ -61,15 +63,16 @@ test('TES-380: help wraps to the width with a hanging indent and never back to c
     for (const [name, text] of [['separe', clientHelp(w)], ['separe-server', cliHelp(w)]] as const) {
       const lines = text.split('\n')
       assert.deepEqual(lines.filter((l) => l.length > w), [], `${name} help fits ${w} columns`)
-      // Only the title and the "Server commands" lead-in start at column 0; nothing wraps back there.
-      assert.deepEqual(lines.filter((l, i) => i > 0 && /^\S/.test(l) && !l.startsWith('Server commands')), [], `${name} at ${w}: no wrapped text at column 0`)
+      // Only the title, the group headings and the closing lines start at column 0; nothing wraps back there.
+      const own = /^(Connect|Code|Content|Data|Start|Website and code|Server|Every command:|Server commands|separe <command> --help)/
+      assert.deepEqual(lines.filter((l, i) => i > 0 && /^\S/.test(l) && !own.test(l)), [], `${name} at ${w}: no wrapped text at column 0`)
     }
   }
 })
 
 test('every client command answers --help with exit 0', () => {
   for (const c of clientCommands()) {
-    const args = c.name === 'plugins' ? ['plugins', 'list', '--help'] : [c.name, '--help']
+    const args = c.name === 'demo' ? ['demo', 'website', '--help'] : [c.name, '--help']
     const r = client(...args)
     assert.equal(r.code, 0, `separe ${args.join(' ')}: ${r.all}`)
     assert.ok(r.out.trim().length > 40, `separe ${args.join(' ')} prints its options`)
@@ -78,15 +81,15 @@ test('every client command answers --help with exit 0', () => {
 
 test('server commands and subcommands say where they run (exit 1, code server_only)', () => {
   const server = CLI_COMMANDS.filter((c) => !c.client).map((c) => c.name)
-  assert.ok(server.includes('init') && server.includes('serve') && server.includes('backup'))
-  for (const name of ['init', 'serve', 'backup', 'users']) {
+  assert.ok(server.includes('init') && server.includes('serve') && server.includes('instance'))
+  for (const name of ['init', 'serve', 'instance', 'users']) {
     const r = client(name)
     assert.equal(r.code, 1, name)
     assert.match(flat(r.err), new RegExp(`separe ${name} runs where the Separe server is installed`))
     assert.match(flat(r.err), /npm install @separecms\/server/)
-    assert.match(flat(r.err), new RegExp(`hint: Run npx separe-server ${name} where`), 'TES-811: the hint leads with the one command to run')
+    assert.match(flat(r.err), new RegExp(`Next: Run npx separe-server ${name} where`), 'TES-811: the hint leads with the one command to run')
   }
-  for (const [cmd, sub] of [['documents', 'validate'], ['routes', 'rebuild'], ['firewall', 'lists']]) {
+  for (const [cmd, sub] of [['documents', 'validate'], ['backup', 'server'], ['migration', 'run']]) {
     const r = client(cmd, sub)
     assert.equal(r.code, 1)
     assert.match(flat(r.err), new RegExp(`separe ${cmd} ${sub} runs where the Separe server is installed`))
@@ -105,7 +108,8 @@ test('local mode (no --url) needs the server: a clear message, not a crash', () 
     assert.match(schema.err, /--url <server>/)
     const cors = client('cors', 'list')
     assert.equal(cors.code, 1)
-    assert.match(flat(cors.all), /separe cors list without --url .*needs the Separe server/)
+    assert.match(flat(cors.all), /No server: separe cors list needs the URL of your Separe server/)
+    assert.match(flat(cors.all), /Next: Pass --url <server> --project <id>/)
     const typegen = client('typegen')
     assert.equal(typegen.code, 1)
     assert.match(typegen.all, /typegen needs a schema source/)
@@ -183,7 +187,7 @@ test('TES-495: without the engine, typegen reads the deployed schema, schema pul
     const alone = await run(['typegen'])
     assert.equal(alone.code, 1)
     assert.match(alone.err, /separe typegen from the schema in separe\.config\.\* needs the Separe engine, which is part of @separecms\/server/)
-    assert.match(alone.err, /hint: Deploy the schema \(separe schema deploy\) and run typegen against the server.*npm install --save-dev @separecms\/server/)
+    assert.match(alone.err, /Next: Deploy the schema \(separe schema deploy\) and run typegen against the server.*npm install --save-dev @separecms\/server/)
     // With a server: its deployed schema, and a line that says so (stderr, so --out and pipes stay clean).
     const target = { SEPARE_URL: url, SEPARE_PROJECT_ID: 'p1' }
     const remote = await run(['typegen'], target)
@@ -203,17 +207,17 @@ test('TES-495: without the engine, typegen reads the deployed schema, schema pul
     assert.equal(readFileSync(join(site, 'schema.ts'), 'utf8'), '// defineType code\n')
     assert.ok(seen.includes('GET /v1/projects/p1/schema/code'))
     assert.match(ts.out, /Wrote schema version 7 \(1 types\) to schema\.ts/)
-    // plugins list compares the config's plugins by name and version without the server's plugin loader.
-    const plugins = await run(['plugins', 'list', '--check', '--json'], target)
+    // The plugins part of deploy compares the config's plugins by name and version without the server's plugin loader.
+    const plugins = await run(['deploy', '--only', 'plugins', '--dry-run', '--json'], { ...target, SEPARE_TOKEN: 'developer-token' })
     assert.equal(plugins.code, 0, plugins.err + plugins.out)
-    assert.deepEqual(JSON.parse(plugins.out).declared, [{ name: 'demo-plugin', version: '1.0.0', source: 'inline:demo-plugin' }])
-    assert.deepEqual(JSON.parse(plugins.out).problems, [])
+    assert.deepEqual(JSON.parse(plugins.out).parts.plugins.declared, [{ name: 'demo-plugin', version: '1.0.0', source: 'inline:demo-plugin' }])
+    assert.deepEqual(JSON.parse(plugins.out).parts.plugins.problems, [])
     // Engine-only commands name the server package.
-    const acf = await run(['schema', 'import-acf', 'export.json'])
+    const acf = await run(['migration', 'import-acf', 'export.json'])
     assert.equal(acf.code, 1)
-    assert.match(acf.err, /separe schema import-acf runs where the Separe server is installed/)
+    assert.match(acf.err, /separe migration import-acf runs where the Separe server is installed/)
     // File mode is gone: --root is no option of any command.
-    const routes = await run(['routes', 'pull', '--root', site])
+    const routes = await run(['pull', 'routes', '--root', site])
     assert.equal(routes.code, 1)
     assert.match(routes.err, /--root/)
   } finally {

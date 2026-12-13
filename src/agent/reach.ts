@@ -69,7 +69,7 @@ export function partUnavailable(app: App, organizationId: string, why: 'revoked'
     })
     : new SepareError(403, 'agent_access_revoked', `An administrator of "${name}" revoked this connection there: it cannot act in ${where}`, {
       details: { organizationId, ...(projectId ? { projectId } : {}) },
-      hint: 'Ask an administrator of the organization why, then connect again (npx separe mcp configure, or a new token under Account › Connections)',
+      hint: 'Ask an administrator of the organization why, then connect again (npx separe agents mcp, or a new token under Account › Connections)',
     })
 }
 

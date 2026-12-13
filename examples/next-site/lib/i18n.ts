@@ -1,5 +1,5 @@
 // Sites, languages and URL structure for this app come from the CMS (Settings → Languages & URLs), as a static
-// snapshot: `npm run routes:pull` writes separe.routing.json (see `separe routes pull`). The proxy reads it, so
+// snapshot: `npm run routes:pull` writes separe.routing.json (see `separe pull routes`). The proxy reads it, so
 // it never calls the CMS per request; documents are resolved in the page (`routes()` in lib/separe.ts).
 // Edge-safe: no Node APIs, so proxy.ts can import it.
 import { localePath as sdkLocalePath, routeRequest, type ProxyOptions } from 'separe/next'

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 // TES-780: the demo project's website, the Next.js example of the Separe repository (examples/next-site), in one place:
-// what `separe example` downloads and writes (./example.ts), the tokens the seed creates for it (src/cli/seed.ts), and
+// what `separe demo website` downloads and writes (./example.ts), the tokens the seed creates for it (src/cli/seed.ts), and
 // the command the seed output and the Studio's Preview check (src/preview/check.ts) show. MIT and free of server code,
 // so the client CLI, the seed and the server import the same values.
 
@@ -47,7 +47,7 @@ export interface WebsiteToken {
 }
 
 /**
- * The three tokens of the example's .env.local, as the seed creates them and `separe example` does over the API.
+ * The three tokens of the example's .env.local, as the demo seed creates them and `separe demo website` does over the API.
  * `forms` are the project's form types: the forms token creates their submissions and reads nothing.
  */
 export function websiteTokens(forms: readonly string[]): WebsiteToken[] {
@@ -73,5 +73,5 @@ export function hasDemoContentModel(typeNames: Iterable<string>): boolean {
 
 /** The command that sets up and starts the demo's website for a project of a server (the seed output, Preview's check). */
 export function exampleCommand(serverUrl: string, projectId: string): string {
-  return `npx separe example --url ${serverUrl.replace(/\/+$/, '')} --project ${projectId}`
+  return `npx separe demo website --url ${serverUrl.replace(/\/+$/, '')} --project ${projectId}`
 }

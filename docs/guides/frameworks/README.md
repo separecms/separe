@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Framework guides
@@ -23,7 +23,7 @@ Separe works with any frontend. Content is plain HTTPS and JSON, and images come
 | Eleventy, Hugo, Jekyll, plain HTML | [Static sites and plain JavaScript](static-sites.md) | Build time; rebuild on publish |
 | Swift, Kotlin, PHP, Python, any language | [Mobile apps and other languages](other-languages.md) | HTTP API |
 
-You can follow a guide without a checkout of the repository. The tested reference site is the Next.js example, [`examples/next-site`](../../../examples/next-site). Like the guides' code, it queries the demo project that `npm run seed` creates.
+You can follow a guide without a checkout of the repository. The tested reference site is the Next.js example, [`examples/next-site`](../../../examples/next-site). Like the guides' code, it queries the demo project that `npm run demo` creates.
 
 ## Choosing a setup
 
@@ -65,7 +65,7 @@ Every guide has the same sections, so you can compare stacks or port a site:
 Agents building a site can install the `separe-best-practices` skill. Its framework references follow these guides.
 
 ```bash
-npx separe skills install separe-best-practices
+npx separe agents skills separe-best-practices
 ```
 
 See [Agent skills](../../getting-started/connect-an-agent.md#4-install-the-skills).

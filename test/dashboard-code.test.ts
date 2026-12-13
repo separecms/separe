@@ -2,7 +2,7 @@
 // with `separe schema deploy` (POST …/schema/deploy { dashboard }) and checked like a save in the Studio; the dry run
 // lists the changes against the dashboard in effect. A dashboard deployed from code is owned by code: the live write
 // routes and update_settings { section: "dashboard" } answer 409 dashboard_managed_in_code until an admin hands it back
-// (PUT …/owner, `separe schema owner live --dashboard`); a deploy over a dashboard arranged live needs --takeover. The
+// (PUT …/owner); a deploy over a dashboard arranged live needs --takeover. The
 // definition as code: GET …/definition/code, MCP call_api, `separe schema pull --format dashboard`.
 import '../src/cli/local-server.ts'
 import { test, after } from 'node:test'
@@ -225,7 +225,7 @@ test('the definition as code: GET …/definition/code (schema:write, also over M
   assert.equal((await mcp(reader)).isError, true, 'a reader without schema:write')
 })
 
-test('the CLI: deploy with a dry run and its diff, up to date, pull --format dashboard, owner --dashboard, the takeover', async () => {
+test('the CLI: deploy with a dry run and its diff, up to date, pull --format dashboard, a live dashboard and the takeover', async () => {
   const developer = await h.token(['schema:write', 'content:read'])
   const admin = await h.token(['admin'])
   const viaHttp = ((url: string, init?: RequestInit) => h.http.request(url, init)) as never
@@ -243,7 +243,7 @@ test('the CLI: deploy with a dry run and its diff, up to date, pull --format das
     process.stderr.write = ((s: string) => { out.push(String(s)); return true }) as typeof process.stderr.write
     const stdout = process.stdout.write.bind(process.stdout)
     process.stdout.write = ((s: string) => { out.push(String(s)); return true }) as typeof process.stdout.write
-    try { return { code: await schemaCli(['schema', ...args, '--config', config, '--token', token], (s) => out.push(s), { fetch: viaHttp }), out: out.join('') } } finally { process.stderr.write = err; process.stdout.write = stdout }
+    try { return { code: await schemaCli([...args, '--config', config, '--token', token], (s) => out.push(s), { fetch: viaHttp }), out: out.join('') } } finally { process.stderr.write = err; process.stdout.write = stdout }
   }
   writeConfig("defineDashboard({ sections: [section('Today', [widget('recently-edited', { width: 4 }), widget('text', { width: 8, title: 'House rules', settings: { text: '**Be kind.**' } })]), section('Blog', [widget('query', { width: 3, title: 'Posts', settings: { view: 'all-posts' } })])] })")
   const same = await run(['deploy'])
@@ -272,12 +272,9 @@ test('the CLI: deploy with a dry run and its diff, up to date, pull --format das
   const pulled = await run(['pull', '--format', 'dashboard', '--out', out])
   assert.equal(pulled.code, 0, pulled.out)
   assert.match(readFileSync(out, 'utf8'), /widget: 'tasks'/)
-  // owner --dashboard: shown with any token; changed by an admin; then the deploy needs --takeover.
-  assert.match((await run(['owner', '--dashboard'])).out, /Dashboard owner: code/)
-  assert.equal((await run(['owner', 'live', '--dashboard'])).code, 1, 'schema:write cannot hand it over')
-  const live = await run(['owner', 'live', '--dashboard'], admin)
-  assert.equal(live.code, 0, live.out)
-  assert.match(live.out, /Changed the dashboard owner: code → live/)
+  // An admin hands the dashboard to live editing (PUT …/owner); then the deploy needs --takeover.
+  assert.equal((await call('PUT', P + '/owner', { body: { owner: 'live' }, token: developer })).status, 403, 'schema:write cannot hand it over')
+  assert.equal((await call('PUT', P + '/owner', { body: { owner: 'live' }, token: admin })).status, 200)
   writeConfig("defineDashboard({ sections: [section('Today', [widget('tasks')])] })")
   const blocked = await run(['deploy'])
   assert.equal(blocked.code, 2, blocked.out)

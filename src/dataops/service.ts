@@ -15,7 +15,8 @@ import { importArchive, type ImportArchiveOptions } from './import.ts' // TES-62
 import type { Ctx } from '../content/service.ts'
 import { datasetFolders, mergeDatasetFolders, replaceDatasetFolders, keepTargetFolder } from '../media/folders.ts' // TES-546
 import { projectPolicy } from '../backups/policy.ts' // TES-430
-import { captureProject, contentKey, diffDocs, replaceDataset, ensureDataset, revalidate, isDraft, isAssetDoc } from './core.ts'
+import { captureProject, contentKey, diffDocs, replaceDataset, ensureDataset, revalidate, isDraft, isAssetDoc, systemCtx } from './core.ts'
+import { imageWarm } from '../media/warm.ts' // TES-818: image sizes after imports, restores and promotions
 import { assertDatasetWritable, freezeBy, withFreeze } from '../content/freeze.ts' // TES-536
 import { assertTypesUnlocked } from '../content/type-lock.ts' // TES-684
 import { assertNotEmbargoed } from '../content/embargo.ts' // TES-559
@@ -124,10 +125,12 @@ export class DataOps {
     const archive = await readArchive(body)
     const projectId = ctx.project.id
     try {
-      return await this.snapshots.lock(projectId, () => importArchive(this.app, ctx, archive, {
+      const r = await this.snapshots.lock(projectId, () => importArchive(this.app, ctx, archive, {
         ...opts,
         beforeOverwrite: async () => (await this.snapshots.create(projectId, { datasets: [ctx.ds.name], kind: 'safety', label: 'before import (overwrite)', by: freezeBy(ctx.access) })).id,
       }))
+      if (!opts.dryRun) imageWarm(this.app).afterBulk(ctx) // TES-818: the image sizes of what came in
+      return r
     } finally { archive.cleanup() }
   }
 
@@ -214,6 +217,7 @@ export class DataOps {
       const redirects = redirectsOf(false)
       if (redirects.carried && (redirects.created || redirects.updated)) announceChange(this.app, project, 'redirects', [dst])
       revalidate(this.app, projectId)
+      imageWarm(this.app).afterBulk(systemCtx(this.app, project, dst)) // TES-818: the image sizes of what came in
       return { from, to, mode, dryRun: false, safetySnapshot: safety, diff, result: r, draftsLeft: draftsLeft(), redirects }
     }))
   }
@@ -322,7 +326,15 @@ export class DataOps {
   }
 
   // ------------------------------------------------------------------ restore helpers
-  restore(projectId: string, id: string, opts: RestoreOptions) { return this.snapshots.restore(projectId, id, opts) }
+  async restore(projectId: string, id: string, opts: RestoreOptions) {
+    const r = await this.snapshots.restore(projectId, id, opts)
+    // TES-818: the image sizes of what came back.
+    if (!opts.dryRun) {
+      const project = this.app.project(projectId)
+      for (const d of r.datasets ?? []) { const ds = this.app.admin.dataset(projectId, d.dataset); if (ds) imageWarm(this.app).afterBulk(systemCtx(this.app, project, ds)) }
+    }
+    return r
+  }
 
   /** Live-vs-live diff between two datasets (promote preview without writing). */
   datasetDiff(projectId: string, from: string, to: string) {

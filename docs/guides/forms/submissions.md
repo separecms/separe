@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Forms: Submissions
@@ -243,11 +243,11 @@ The example uses MailerLite. Any service with an HTTP API works the same way.
    }
    ```
 
-3. Check it, save it and turn it on:
+3. Add `"enabled": true` to the file, so the deploy turns it on. Then check it and save it:
 
    ```bash
-   npx separe automations validate
-   npx separe automations push --enable
+   npx separe deploy --only automations --dry-run
+   npx separe deploy --only automations
    ```
 
 What to know:

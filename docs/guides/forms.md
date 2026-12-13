@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Forms and private data
@@ -799,7 +799,7 @@ Forms and submissions are the `forms` [module](../self-hosting/modules.md#forms-
 - **For the server:** **Server admin › Modules & plugins**, the MCP tool `update_settings` (`scope: "instance"`, section `modules`), or the CLI:
 
   ```bash
-  npx separe-server modules off forms
+  npx separe-server instance off forms
   ```
 
 - **For an organization:** **Organization settings › Modules & plugins**, or `PATCH /v1/organizations/:oid/modules` with the body below.

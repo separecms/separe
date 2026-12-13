@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Connect any frontend
@@ -178,7 +178,7 @@ The webhook (step 2 below) is the one step left. Settings can do each step by ha
 **The variables:**
 
 - **`SEPARE_URL`**: the Separe server, `http://localhost:4400` in development.
-- **`SEPARE_PROJECT_ID`**: the project id. `npm run seed` prints the demo's.
+- **`SEPARE_PROJECT_ID`**: the project id. `npm run demo` prints the demo's.
 - **`SEPARE_DATASET`**: the dataset, `production` when not set.
 - **`SEPARE_READ_TOKEN`**: a token with `content:read` (**Settings › API › Tokens › New token**). Draft mode reads drafts with it ([Tokens and CORS](#tokens-and-cors)).
 - **`SEPARE_PREVIEW_SECRET`**: the project's preview secret, from **Settings › Websites › Draft preview**. The demo project's is `change-me`.

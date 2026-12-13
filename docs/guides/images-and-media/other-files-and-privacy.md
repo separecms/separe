@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Media library: other files and privacy
@@ -146,7 +146,7 @@ Every built-in source counts toward the organization's [storage quota](../organi
 - in the organization's **Usage**;
 - in **Server admin › Storage**, per project and source.
 
-`separe-server storage move --to s3` moves every source's files with the library ([Storage](../../self-hosting/storage.md)).
+`separe-server instance move --to s3` moves every source's files with the library ([Storage](../../self-hosting/storage.md)).
 
 ### Other files over the API
 

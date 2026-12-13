@@ -1,13 +1,15 @@
-// 0.84 (W-H), TES-654: `separe-server database migrations`, the schema migrations of the server's database: what it
-// has applied, what the next start applies, the squashed baselines it is stamped to, and what this version does not
-// know (then the server refuses to start). Read-only: the database is opened without migrating it, as `separe doctor`
-// does. The migrations themselves run when the server starts (src/store/migrations.ts). In Docker:
-//   docker compose exec separe separe-server database migrations
+// 0.84 (W-H), TES-654, TES-818: the schema migrations part of `separe-server database status`: what the database has
+// applied, what the next start applies, the squashed baselines it is stamped to, and what this version does not know
+// (then the server refuses to start). Read-only: the database is opened without migrating it, as `separe doctor` does.
+// The migrations themselves run when the server starts (src/store/migrations.ts).
 // Content migrations (defineMigration) are `separe migration run`.
-import { printError, CliError } from '../../sdk/cli/tty.ts'
+import { CliError } from '../../sdk/cli/tty.ts'
 
-/** Prints the status (JSON with `json`); exit code 1 when the server would refuse the database. */
-export async function migrationsStatus(v: { json?: unknown }): Promise<number> {
+/** The migrations report: `json` for --json, `lines` for the terminal, `state` (current, pending, empty, unknown or none: no database yet). */
+export interface MigrationsReport { json: Record<string, unknown>; lines: string[]; state: string }
+
+/** The status of the schema migrations; throws database_unavailable when the database cannot be opened. */
+export async function migrationsReport(): Promise<MigrationsReport> {
 
   const { loadConfig } = await import('../config.ts')
   const { cliProbe } = await import('../setup/doctor.ts')
@@ -15,23 +17,19 @@ export async function migrationsStatus(v: { json?: unknown }): Promise<number> {
   const config = loadConfig()
   let probe: ReturnType<typeof cliProbe>
   try { probe = cliProbe(config) } catch (e) {
-    printError(new CliError(`The database cannot be opened: ${(e as Error).message}`, { code: 'database_unavailable', hint: (e as { hint?: string }).hint ?? 'Check SEPARE_DATABASE_URL (separe-server doctor --only database)' }))
-    return 1
+    throw new CliError(`The database cannot be opened: ${(e as Error).message}`, { code: 'database_unavailable', hint: (e as { hint?: string }).hint ?? 'Check SEPARE_DATABASE_URL (separe-server doctor --only database)' })
   }
   if (!probe) {
     const files = migrationNames(migrationsDir('sqlite'))
-    const out = { database: null, engine: 'sqlite', state: 'empty', applied: [], pending: files, squashes: [], unknown: [], baseline: null }
-    if (v.json) console.log(JSON.stringify(out, null, 2))
-    else console.log(`No database yet: the server creates it on the first start, with ${files.length} migration(s) (${files.join(', ')}).`)
-    return 0
+    return { state: 'none', json: { database: null, engine: 'sqlite', state: 'empty', applied: [], pending: files, squashes: [], unknown: [], baseline: null },
+      lines: [`No database yet: the server creates it on the first start, with ${files.length} migration(s) (${files.join(', ')}).`] }
   }
   try {
     let rows: { name: string; applied_at: string | null }[]
     try { rows = probe.all('SELECT name, applied_at FROM _migrations_applied').map((r) => ({ name: String(r.name), applied_at: r.applied_at === null ? null : String(r.applied_at) })) } catch { rows = [] }
     const s = migrationStatus(rows, migrationsDir(probe.kind), probe.kind, () => probe!.checksum())
-    if (v.json) { console.log(JSON.stringify({ database: probe.label, engine: probe.kind, ...s }, null, 2)); return s.state === 'unknown' ? 1 : 0 }
     const lines = [`Database: ${probe.label}`, '']
-    lines.push(`Applied (${s.applied.length}):`)
+    lines.push(`Migrations applied (${s.applied.length}):`)
     for (const a of s.applied) lines.push(`  ${a.name.padEnd(40)} ${a.appliedAt ?? ''}${isSquashMarker(a.name) ? '  (stamped: 000_baseline.sql is the baseline of this release)' : ''}`)
     if (!s.applied.length) lines.push('  none')
     lines.push('', `Pending (${s.pending.length}):`)
@@ -47,7 +45,6 @@ export async function migrationsStatus(v: { json?: unknown }): Promise<number> {
       : s.state === 'pending' ? 'The next start migrates the database. separe-server upgrade and the install script back it up first; after any other upgrade, back it up before you start.'
         : s.state === 'empty' ? 'An empty database: the next start creates the schema.'
           : 'The server will not start on this database. separe-server doctor --only migrations has the hint.')
-    console.log(lines.join('\n'))
-    return s.state === 'unknown' ? 1 : 0
+    return { state: s.state, json: { database: probe.label, engine: probe.kind, ...s }, lines }
   } finally { probe.close() }
 }

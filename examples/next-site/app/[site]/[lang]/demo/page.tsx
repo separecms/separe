@@ -70,7 +70,7 @@ const SECTIONS: { title: string; items: Item[] }[] = [
       studio: [['Submissions', 'submissions'], ['Quote requests', 'submissions/quoteRequest']] },
   ] },
   { title: 'Media', items: [
-    { title: 'Responsive images', text: 'Every image is resized and cropped by Separe (the next/image loader), with the editor\'s crop and hotspot and a blur placeholder. The seed draws them: flat illustrations, portraits and client logos (SVG), no downloads. With the demo media fetched (separe seed --fetch-media), photos from Pexels take their place, with a gallery on About, a wide hero on Services and one photo in five formats on Web design.', site: [['Readable type', '/blog/readable-type-for-long-articles'], ['Photo story', '/blog/scouting-the-summit-venue'], ['Web design', '/services/web-design']], studio: [['Media library', 'media']] },
+    { title: 'Responsive images', text: 'Every image is resized and cropped by Separe (the next/image loader), with the editor\'s crop and hotspot and a blur placeholder. The seed draws them: flat illustrations, portraits and client logos (SVG), no downloads. With the demo photos (separe demo --photos), photos from Pexels take their place, with a gallery on About, a wide hero on Services and one photo in five formats on Web design.', site: [['Readable type', '/blog/readable-type-for-long-articles'], ['Photo story', '/blog/scouting-the-summit-venue'], ['Web design', '/services/web-design']], studio: [['Media library', 'media']] },
     { title: 'Audio', text: '"Hello world" has an audio version, the podcast episode a cover and chapters, the Journal\'s front page an audio section and the summit a jingle (audio fields; resolveAudio() from separe/audio). The seed synthesizes a short chime for all of them.',
       site: [['Podcast', '/blog/separe-sessions-1'], ['The Journal', '/', 'blog'], ['Content Summit 2026', '/events/content-summit-2026']], studio: [['Hello world', 'content/post/hello-world']] },
     { title: 'Video', text: 'A video beside text on About (with a poster from the media library), a video block in "Video on a fast website" and a video field on the summit page. The clip is a CC0 sample from MDN, played from there; with the demo media fetched it is an uploaded Pexels clip, and the video guide adds a portrait (9:16) one.',
@@ -114,7 +114,7 @@ export default async function DemoPage({ params }: { params: Promise<{ site: str
           <div className="wrap">
             <p className="eyebrow">The Separe Demo</p>
             <h1 className="h1">What this demo shows</h1>
-            <p className="lead">This website is the Next.js example of the Separe repository, on the content of the demo project (<code>npm run seed</code>). Each feature links to where it appears on the site and to the Studio screen behind it.</p>
+            <p className="lead">This website is the Next.js example of the Separe repository, on the content of the demo project (<code>npm run demo</code>). Each feature links to where it appears on the site and to the Studio screen behind it.</p>
             <nav className="demo-nav" aria-label="Sections of this page">{SECTIONS.map((s) => <a key={s.title} href={`#${slug(s.title)}`}>{s.title}</a>)}</nav>
           </div>
         </header>

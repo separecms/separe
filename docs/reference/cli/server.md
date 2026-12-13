@@ -4,24 +4,24 @@ updated: 2026-12-13
 
 # CLI: setting up and running a server
 
-The commands that set up, check, upgrade and start a Separe server, and create its users, tokens and projects.
+The commands that set up, check, upgrade and start a Separe server, and run it: the instance's address, modules and storage, projects, users, tokens, CORS origins, the firewall and embeds.
 
-How to run the CLI, the flags every command shares, the targets and the overview of every command are on the [CLI reference](../cli.md).
+How to run the CLI, the options every command takes, the targets and the overview of every command are on the [CLI reference](../cli.md).
 
 **On this page**
 
 - [init](#init)
 - [doctor](#doctor)
-- [site-address](#site-address)
-- [modules](#modules)
-- [sign-in](#sign-in)
-- [upgrade](#upgrade)
 - [serve](#serve)
-- [seed](#seed)
+- [demo](#demo)
+- [upgrade](#upgrade)
+- [instance](#instance)
+- [project](#project)
 - [users](#users)
 - [tokens](#tokens)
 - [cors](#cors)
-- [project](#project)
+- [firewall](#firewall)
+- [embeds](#embeds)
 
 ## init
 
@@ -42,6 +42,13 @@ npx separe-server init --config setup.json --json
 - An existing `.env` is never overwritten without `--force`.
 - Email and the AI provider are not part of init: set them in **Server admin › Email** and **Server admin › AI**.
 
+The next steps it prints:
+
+```bash
+npx separe-server serve    # start the server
+npx separe agents          # connect your coding agents: the MCP server and the skills
+```
+
 ### The starter schema
 
 The starter schema (`--template`) goes into `separe.config.ts` in the server directory (`--dir`). When the nearest `package.json` is not `"type": "module"` (`npm init -y` writes `"commonjs"`), it goes into `separe.config.mts`, which Node loads as an ES module in any package.
@@ -53,7 +60,7 @@ With an admin and `--project`, init deploys it to the new project (schema owner 
 
 ```bash
 npx separe login           # or set SEPARE_TOKEN
-npx separe schema deploy
+npx separe deploy
 ```
 
 init never replaces existing schema code (`separe.config.ts`, `.mts`, `.mjs` or `.js`), not even with `--force`. It writes none where the `separe` package does not resolve. The result then says why in `warnings` and `schema.skipped`.
@@ -90,11 +97,6 @@ Places:
 - **`--data-dir <path>`**: the data directory. Default `./data`.
 - **`--port <n>`**: the port. Default 4400, or the next free one.
 
-Afterwards:
-
-- **`--agent-skills`**: also install the agent skills (client and server) into `<dir>/.claude/skills`. Asked on a terminal when neither this nor `--mcp` is given. Never asked with piped answers.
-- **`--mcp`**: also add `<public URL>/mcp` to the coding agents on this machine, like [`mcp configure`](login-and-agents.md#mcp-configure). It uses OAuth, so only the URL is written. `--dry-run` plans it.
-
 ### Exit codes
 
 - `0`: done.
@@ -119,7 +121,7 @@ The `memory` check says how much heap the datasets need and which `NODE_OPTIONS=
 
 - **`--offline`**: no outbound calls (SMTP, API keys, public URL, time server, S3 round trip).
 - **`--send-test <email>`**: also send a real test email.
-- **`--only <id,id>`**: run only these checks.
+- **`--only <id,id>`**: run only these checks. `separe doctor --help` lists the ids.
 - **`--strict`**: exit `1` on warnings too.
 - **`--url <server>`**: check the way to that running server instead ([Remote checks](#remote-checks)).
 - **`--json`**:
@@ -166,80 +168,246 @@ Exit codes: `1` when a check fails (or warns, with `--strict`), `2` for bad flag
 
 ![separe-server doctor on a terminal: the two-line mark and "doctor" with the version, then one line per check with a green tick, an amber warning with its fix, or a muted dash, and the summary](../../images/cli-doctor.webp)
 
-## site-address
+## serve
 
-The address of this server: the Studio is at `<address>/admin/`, the API at `/v1`, MCP at `/mcp`. Guide: [Site address](../../self-hosting/site-address.md).
-
-`site-address`, [`modules`](#modules) and [`sign-in`](#sign-in) run on the server and open its database, so they need no Studio and no sign-in. A running server picks a change up within seconds. In a Docker install, run them in the container:
+Starts the server (SQLite or Postgres, many projects and users). The Studio is at `<address>/admin/`, the API at `/v1` and MCP at `/mcp`. It stops on `SIGINT` (Ctrl+C) and `SIGTERM`.
 
 ```bash
-cd /opt/separe
-sudo docker compose exec separe separe-server site-address set cms.example.com
+npx separe-server serve
+SEPARE_PORT=8080 SEPARE_DATA_DIR=/var/lib/separe npx separe-server serve
 ```
+
+- It reads a `.env` in the current directory first, and prints its path.
+- On a fresh instance without `SEPARE_SETUP_TOKEN`, it prints a generated one-time setup token. A token from `SEPARE_SETUP_TOKEN` is never printed. A weak one stops the start with `setup_token_weak` when the public URL is not local ([The setup token](../../self-hosting/install-and-configure.md#the-setup-token)).
+- When the port is taken, it stops with one line and the fix:
+
+  ```text
+  ✖ Separe cannot start: port 4400 is already in use
+    Next: Another server (maybe Separe itself) listens there. Stop it, or start this one on another port …
+  ```
+
+Guides: [Run Separe locally](../../self-hosting/local.md), [Server providers](../../self-hosting/providers/README.md).
+
+## demo
+
+Creates the Demo site project on this server: schema, content, images, a team, tokens and settings for every feature. What it creates, with every login: [The demo project](../../getting-started/demo.md).
 
 ```bash
-npx separe-server site-address show
-npx separe-server site-address check cms.example.com
-npx separe-server site-address set cms.example.com --dry-run
-npx separe-server site-address set cms.example.com
-npx separe-server site-address base-domain api.example.com --dry-run
+# In a checkout: npm run demo
+npx separe-server demo
+# Real photos and videos instead of the drawn pictures
+npx separe-server demo --photos
+# The demo next to real projects, in a new organization
+npx separe-server demo --organization "Demo"
+# Bring that Demo site to the current demo content (dry run first)
+npx separe-server demo --organization "Demo" --refresh --dry-run
+# The demo's Next.js website
+npx separe demo website
 ```
 
-- **`show`**: the address, where it comes from (the setting, or `SEPARE_PUBLIC_URL`, which locks it), the previous address and its redirect, the media host and the server's addresses.
-- **`check <address>`**: DNS and a token round-trip on port 80 through the address. Names the cause of a failure. Exit code `1` when it fails.
-- **`set <address>`**: checks, gets the certificate (Caddy, on demand), switches, and redirects the old address with `301`.
-  - **`--dry-run`**: what the change affects, and the checks. Changes nothing.
-  - **`--grace-days <n>`**: how long the old address redirects, `0` to `365`. Default `30`.
-  - **`--skip-checks`**: no DNS check and no round-trip (a proxy in front that cannot pass the check path).
-  - **`--skip-certificate`**: no certificate warm-up (TLS ends at your own proxy).
-  - Both skip flags together store the address directly, without a redirect from a local default address. The install script does this before the first start.
-- **`base-domain <domain | off>`**: the base domain of [project hosts](../../self-hosting/project-hosts.md). Each project's API then also answers at `https://<projectId>.<domain>/v1`. `off` turns them off.
-  - **`--dry-run`**: looks up the wildcard DNS record (`*.<domain>`) and reports. Changes nothing.
+- **`--photos`**: real photos and videos from Pexels instead of the pictures the demo draws ([Demo media](#demo-media)).
+- **`--organization <name>`**: put the Demo site in a new organization of this name, on an instance that already has an admin and real projects. See [A demo next to real projects](#a-demo-next-to-real-projects).
+- **`--refresh`** (with `--organization`): bring the Demo site of that organization to the current demo content instead of creating it. See [Refresh the demo](#refresh-the-demo).
+- **`--dry-run`** (with `--refresh`): print what the refresh would change. Nothing is changed.
+- **`--json`**: print the result as JSON ([below](#demo-json)). No progress lines and no summary.
 
-Errors: `invalid_site_address`, `site_address_locked`, `site_address_unreachable`, `site_address_certificate_failed`, `invalid_base_domain` ([HTTP API: Site address error codes](../http-api/error-codes/operations.md#site-address-error-codes)).
+On a terminal, each long step shows a spinner and then its result (`✓ Seeded the Demo site`, `✓ Made 196 WebP image sizes`). Then the summary, in four sections: **Sign in**, **Demo content**, **Website** and **Tokens**.
 
-## modules
+```text
+✓ Seeded project "Demo site" (7cr5wa0e) on SQLite.
 
-The [optional modules](../../self-hosting/modules.md) of this server. It runs on the server, like [`site-address`](#site-address).
+Sign in
+  Studio:         http://localhost:4400/admin/
+  Admin:          demo@example.com / demo
+  Team:           password "demo": mira@example.com (editor), …
+  …
+
+Demo content
+  Analytics:      2,688,404 synthetic requests over six months, …
+  …
+  Images:         196 WebP sizes made in 1.0 s; the server makes the AVIF sizes
+                  of 34 images after it starts
+
+Website
+  Sites:          main (localhost:3000), blog (blog.localhost:3000) · languages
+                  en, de (/de)
+  Example:        the Next.js example on localhost:3000, which Preview shows: …
+                  npx separe demo website --url http://localhost:4400 --project 7cr5wa0e
+
+Tokens
+  Agent:          tsk_…
+                  Demo agent, drafts only: reads, writes drafts, uploads assets;
+                  no publishing or schema changes; …
+  Read:           tsk_…
+                  for Next.js draft mode
+  …
+  Schema agent:   a token that also changes the schema, as the AI coding agents
+                  quickstart needs; prints its MCP command; --role admin for
+                  settings
+                  separe-server tokens create --project 7cr5wa0e --role developer
+  Claude Code:    connect it with the Demo agent token (drafts only):
+                  claude mcp add --transport http separe http://localhost:4400/mcp --header "Authorization: Bearer tsk_…"
+```
+
+- The instance admin `demo@example.com` is created only when the instance has no admin yet.
+- The Demo agent writes drafts only. For schema changes, as in the [AI coding agents quickstart](../../getting-started/ai-coding-agents.md), create a developer token with the printed **Schema agent** command ([Change the schema with an agent](../../getting-started/demo.md#change-the-schema-with-an-agent)).
+- The password `demo` is for local demos only. Change it before the server is reachable from the internet.
+- On an instance where nobody chose the modules yet, the demo turns on every optional module.
+- Running `demo` again creates another Demo site, and says so with the ids of the earlier ones.
+- The **Website** line is the command that sets up and starts the demo's website, which Preview shows ([demo website](#demo-website)).
+
+To start over, see [Reset and reseed](../../self-hosting/local.md#reset-and-reseed).
+
+<a id="demo-json"></a>With `--json`, the command prints one JSON document:
+
+```json
+{
+  "project": { "id": "7cr5wa0e", "name": "Demo site" },
+  "database": "sqlite",
+  "organization": null,
+  "admin": { "email": "demo@example.com", "password": "demo" },
+  "organizations": { "demo": { "id": "org_…" }, "acme": { "id": "org_…", "projectId": "hyz813ui", "admin": { "email": "acme@example.com", "password": "demo" } } },
+  "tokens": { "agent": "tsk_…", "read": "tsk_…", "browser": "tsk_…", "forms": "tsk_…", "export": "tsk_…" },
+  "urls": { "studio": "http://localhost:4400/admin/", "api": "http://localhost:4400/p/7cr5wa0e/v1" },
+  "images": { "webp": 196, "avifPending": 34, "seconds": 1.6 },
+  "earlier": []
+}
+```
+
+- **`admin`**: the login when this run created the instance admin, else `null`.
+- **`organization`**: `{ "name" }` with `--organization`, else `null`.
+- **`tokens`**: `null` with `--organization`, which creates none.
+- **`earlier`**: the ids of the Demo sites this data directory had before.
+- With `--refresh`, `--json` prints the refresh report: what each dataset added, reset and kept.
+
+### demo website
+
+Sets up the demo's website, the Next.js example, next to a server and starts it. Preview and Presentation in the Studio show it at `http://localhost:3000`. It is a client command: `npx separe demo website` works without the server package.
 
 ```bash
-npx separe-server modules list
-npx separe-server modules list --json
-npx separe-server modules on automations analytics
-npx separe-server modules off firewall
+# The demo on a server, with an admin token of the project
+npx separe demo website --url https://cms.example.com --project 7cr5wa0e --token tsk_…
+# Where the server is installed: this machine's data, as the instance admin
+npx separe-server demo website --project 7cr5wa0e
+# Into another folder; write the files only
+npx separe demo website site --no-install
+# What it would do
+npx separe demo website --url http://localhost:4400 --project 7cr5wa0e --dry-run
 ```
 
-- **`list`**: every module, whether it is on, and whether that is the default or set for the server. `--json` prints `{ "modules": [{ "name", "enabled", "source" }] }`, where `source` is `default` or `instance`.
-- **`on <module> [<module> …]`**: turns the modules on for the whole server. An organization or a project can still turn one off for itself.
-- **`off <module> [<module> …]`**: turns them off for the whole server. `modules off firewall` is the way out when a [firewall](../../self-hosting/firewall.md#safety) rule locked everyone out of the Studio.
-- **`--json`**: on `on` and `off`, the resulting list.
+The steps:
 
-Errors:
+1. **Checks the project.** It reads the server's version (`/healthz`) and the project's schema. A project without the demo's content model stops with `example_not_demo`.
+2. **Gets the example.** It downloads the source archive of the server's release tag (`v<version>`) from `github.com/separecms/separe` and extracts only `examples/next-site` and the Blocks kit files it imports. The default folder is `./separe-demo-website`.
+3. **Pins the client.** `separe` in `package.json` becomes the server's exact version.
+4. **Creates three tokens** in the project, with the same permissions as the demo's:
+   - `SEPARE_READ_TOKEN` (*Next.js read token*): `content:read`.
+   - `SEPARE_BROWSER_TOKEN` (*Live preview (browser)*): `content:read`.
+   - `SEPARE_FORMS_TOKEN` (*Website forms (write-only)*): `content:create`, writes only the project's form types, reads nothing.
+5. **Allows the origin.** It adds `http://localhost:3000` to the project's CORS origins when it is missing.
+6. **Writes `.env.local`** with mode 600: `SEPARE_URL`, `SEPARE_PROJECT_ID`, `SEPARE_DATASET`, the three tokens, `SEPARE_PREVIEW_SECRET` (the project's preview secret) and `SEPARE_WEBHOOK_SECRET`. Tokens are never printed.
+7. **Starts it:** `npm install`, then `npm run dev`.
 
-- `unknown_module`: an unknown name. The error lists the names, and nothing changes.
-- `bad_request` for `magic_link`: it is a sign-in method, switched with [sign-in](#sign-in).
+Creating tokens and reading the preview secret need a project admin. The command finds one in this order:
 
-The change is in the audit log as `instance.modules`.
+- an admin token given with `--token`, `SEPARE_TOKEN` or the `api` block of `separe.config.ts`;
+- local mode: without `--url`, where the server is installed, it acts as the instance admin;
+- with `--url` and no admin credential, this machine's data, when the server package is installed here, its data directory holds the project and its public URL is the `--url` server.
 
-## sign-in
+A browser login (`separe login`) is never an admin. Without an admin, the command stops with `example_needs_admin`.
 
-The [sign-in methods](../../guides/sign-in-methods.md) of this server (Server admin › Sign-in methods). It runs on the server, like [`site-address`](#site-address).
+The flags:
+
+- **`[dir]`**: the folder to create. Default `separe-demo-website`.
+- **`--url`, `--project`, `--token`, `--config`**: the server, as for every command ([Target order](../cli.md#target-order)).
+- **`--dataset <name>`**: the dataset the website reads. Default: the project's default dataset.
+- **`--force`**: write into a folder that is not empty. Files of the example are replaced; other files stay.
+- **`--no-install`**: write the files only. No `npm install` and no `npm run dev`; the command prints how to start it.
+- **`--dry-run`**: print the plan. Nothing is downloaded, created or written.
+- **`--json`**: the plan or the result as JSON on standard output; npm's output goes to standard error.
+
+Advanced flags, for maintainers and offline work:
+
+- **`--ref <tag>`**: download this tag (or branch) of the repository instead of the server's release.
+- **`--from <folder>`**: copy the example from a local checkout's `examples/next-site` instead of downloading it.
+
+**A remote Studio on https.** Preview runs in the browser, so a Studio on another computer shows the website on your `localhost:3000`. The command checks the sites' preview URLs and says when one is not `http://localhost:3000`. A Studio on `https://` loads the website in a cross-site frame, where the browser can block the draft-mode cookie of an http site ([Visual editing: troubleshooting](../../guides/visual-editing.md#troubleshooting)).
+
+The extraction is safe for an archive from anywhere: no path outside the folder, no symlinks or hard links, at most 2,000 files, 16 MB per file and 64 MB in all.
+
+Errors (exit code `1`, with a `Next:` line; `--json` prints `{ "error": { "code", "message", "hint" } }`):
+
+- **`example_not_demo`**: the project does not have the demo's content model. Run it for the Demo site (`separe-server demo` creates it).
+- **`example_needs_admin`**: the credential cannot create tokens. Pass an admin token, or run it where the server is installed.
+- **`example_dir_not_empty`**: the folder has files. Pick another folder, or pass `--force`.
+- **`example_download_failed`**: GitHub did not answer with the archive (an unknown tag, or no network). Check `--ref`, or use `--from`.
+- **`example_not_found`**: the archive or folder has no `examples/next-site`.
+- **`example_install_failed`**: `npm install` failed. The example and its `.env.local` stay; fix the problem and run `npm install` there.
+- **`archive_invalid`**: the download is not a valid `.tar.gz`.
+- **`archive_unsafe`**: the archive has a path outside the folder, or a link.
+- **`archive_too_large`**: the archive is over a size limit.
+
+### A demo next to real projects
 
 ```bash
-npx separe-server sign-in list
-npx separe-server sign-in on password
-npx separe-server sign-in on magic_link
-npx separe-server sign-in off magic_link
+npx separe-server demo --organization "Demo"
 ```
 
-- **`list`**: each method (`password`, `magic_link`), whether it is on, and why it cannot be used (for example no email transport). `--json` prints `{ "methods": [...] }` as `GET /v1/instance/sign-in-methods` does.
-- **`on <method> [<method> …]`**: turns methods on. Always works. `sign-in on password` is the way back in when sign-in is by link only and email stopped working: everyone signs in with the password they had.
-- **`off <method> [<method> …]`**: turns methods off, under the same lock-out guard as the Studio (`sign_in_lockout`, exit code 1, with the missing checks). Password sign-in goes off only while the magic link is on, a delivering transport sent a test email, and an active instance admin has a verified address. The magic link cannot go off while password sign-in is off.
-- **`--json`**: on `on` and `off` too, the resulting list as JSON.
+Use it on a server people can reach, to have the demo content for tests beside your own projects.
 
-When every instance admin signs in without a password, turn password sign-in on, then print a one-time link that sets a password with [`users reset-link`](#users-reset-link).
+- The Demo site is created in a **new organization** with that name, owned by the instance's first admin. An organization with the same slug stops the command before anything is created (`409 conflict`). Its `Next:` line names `--refresh`.
+- **Nothing outside that organization changes.** The demo turns on no instance modules, writes no instance instruction, and creates no second organization (Acme Agency) and no connection of the admin's own.
+- **Accounts that exist are never changed.** The demo people (`mira@example.com` and the others) are created only when no account has their email, with a random password: they cannot sign in. People you add to the organization or the project later stay as they are.
+- **The demo is quiet.** It writes content the way people do, which would notify them. While it runs, no email is handed to a real provider (the email log shows each one as `suppressed`), and the accounts that existed before get no notifications of the demo project, under the bell or in a digest. Later emails to the demo people are never sent either: their addresses are in `example.com` ([Suppressions](../../self-hosting/email.md#suppressions)).
+- **No token is printed.** Create the tokens you need in **Settings › API › Tokens**.
+- **Modules:** the demo fills only the areas whose module is on. Turn on the modules you want to see (**Server admin › Modules**, or [`separe instance on`](#instance)) first; an area whose module is off (notes, comments, discussions, automations) is left out.
 
-Errors: `unknown_method`, `sign_in_lockout`. The change is in the activity log as `instance.sign_in_methods_updated`.
+### Refresh the demo
+
+After an upgrade the demo may have new content. Bring the organization's Demo site to it:
+
+```bash
+npx separe-server demo --organization "Demo" --refresh --dry-run
+npx separe-server demo --organization "Demo" --refresh
+```
+
+The dry run prints the same report as the refresh and changes nothing:
+
+```text
+Dry run: the refresh would bring the Demo site "Demo site" (7cr5wa0e) of the organization "Demo" to the current demo content. Nothing was changed.
+  Schema:     unchanged; types added by hand stay: handNote
+  production: 2 documents added, 3 reset to the seed, 0 removed (drafts the seed does not have), 412 unchanged (files included)
+              1 document made by hand and 45 form submissions stay; 0 files added, 38 files the site has stay as they are
+  Accounts:   none created; every existing account, member and role stays as it is
+```
+
+The refresh finds the organization by the slug of its name, and its Demo site: the project named "Demo site", or the organization's only project.
+
+**Accounts and members are never changed.** No account, membership, role or invitation is changed, overwritten, removed or reset. That holds for the demo people, for people added by hand and for their roles, also when you renamed a demo person or changed a role. Only a demo person with no account on the instance is created, as the first run does: with a random password, so they cannot sign in.
+
+**Content edited by hand:**
+
+- A document the demo has is reset to the demo's version, with its draft. Edits made to it by hand are replaced, and one deleted by hand comes back.
+- A document the demo does not have stays, and so do form submissions.
+- A file the site has stays as it is. A file the demo adds is put in the folder of the same path, or at the top level.
+- The schema gets the demo's types, and keeps the types added by hand.
+
+Before it writes, the refresh takes a snapshot of the project (**Settings › Data › Backups** restores it). Like the first run it is quiet: no emails, no notifications. Values that depend on the day (publish dates, embargoes) differ between runs, so a second refresh resets the few documents that have them.
+
+### Demo media
+
+Real photos and videos for the Demo site, from [Pexels](https://www.pexels.com/license/). What the demo does with them: [Real photos and videos](../../getting-started/demo.md#real-photos-and-videos).
+
+```bash
+npx separe-server demo --photos
+```
+
+- `--photos` downloads the files into the cache `~/.cache/separe/demo-media` (about 77 MB) before the demo is created. Without it the command never downloads anything.
+- Every run uses the cache when it is there. Without it, the demo draws its pictures.
+- The fetch reads the manifest `src/cli/seed/demo-media.json`, downloads each file and checks its size and SHA-256.
+- It is safe to run again: files that match are kept, and a broken download continues where it stopped.
+- When a file fails, the demo goes on with the files that are there.
+- The files never go into a repository. Only the manifest is in git.
 
 ## upgrade
 
@@ -263,7 +431,7 @@ What it does:
 1. Prints the changelog span, with its highlights and **Security** entries.
 2. Backs up the databases as a [server backup](../../self-hosting/server-backups.md) archive (**Before upgrade**), and stops when that fails. When the archive fails, it copies them into `<SEPARE_DATA_DIR>/upgrades/<time>-<from>-to-<to>/`.
 3. Runs `npm install --save-exact`.
-4. Verifies that the new version loads, and says what its next start does with the database ([what the line says](../../self-hosting/deployment.md#what-the-migrations-line-says)), as [`database migrations`](data.md#schema-migrations) does.
+4. Verifies that the new version loads, and says what its next start does with the database ([what the line says](../../self-hosting/deployment.md#what-the-migrations-line-says)), as [`database status`](data.md#schema-migrations) does.
 5. Records what `--rollback` needs in `<SEPARE_DATA_DIR>/upgrades/last.json`.
 
 It restarts the server only with `--restart <unit>`. In a Docker image or a git checkout, it changes nothing and prints the steps of the deployment guide instead.
@@ -272,28 +440,24 @@ In the container of an [install script](../../self-hosting/install-script.md#upg
 
 On such a server, `separe-server` on the host is the host command: `sudo separe-server upgrade` runs the install script, and every other command runs in the container ([The host command](../../self-hosting/install-script.md#the-host-command)).
 
-| Flag | Meaning |
-|---|---|
-| `--to <version>` | The version to install. Default: the latest from the [update check](../../self-hosting/deployment.md#learning-about-new-releases). |
-| `--to <file.tgz>` | A local `separe-server-<version>.tgz`. |
-| `--dry-run` | Show the plan and change nothing. |
-| `--yes`, `-y` | Do it without asking. |
-| `--rollback` | Undo the last upgrade. Destructive. |
-| `--restart <unit>` | Afterwards run `systemctl restart <unit>`. |
-| `--dir <path>` | The install directory. |
-| `--passphrase-file <file>` | `--rollback` of an encrypted archive whose stored passphrase cannot be read (or `SEPARE_BACKUP_PASSPHRASE`). |
-| `--json` | Print the plan and the result as JSON. |
+Flags:
 
-- **`--to <file.tgz>`**: a `separe-<version>.tgz` next to it is installed with it. The changelog and the migrations come from the tarball.
-- **`--yes`**: required when stdin is not a terminal, and with `--json`.
-- **`--rollback`**: puts the pre-upgrade database back and reinstalls the previous version. `--to` gives a tarball or version for it.
+- **`--to <version>`**: the version to install. Default: the latest from the [update check](../../self-hosting/deployment.md#learning-about-new-releases).
+- **`--dry-run`**: show the plan and change nothing.
+- **`--yes`**, **`-y`**: do it without asking. Required when stdin is not a terminal, and with `--json`.
+- **`--rollback`**: undo the last upgrade. Destructive: it puts the pre-upgrade database back and reinstalls the previous version. `--to` gives a tarball or version for it.
   - Every change since the upgrade is lost. The replaced database is kept next to the backup.
   - It refuses while a server answers on `SEPARE_PORT`.
   - A server backup archive is restored with the server's own restore (Postgres too). The files it replaces are kept in `<data>/pre-restore-<time>/`.
   - For a plain Postgres dump, it prints the `pg_restore` command instead of restoring.
-- **`--dir`**: the directory with `package.json` and `node_modules/@separecms/server`. Default: where the running `@separecms/server` is installed.
-- **`--json`**: `{ ok, dryRun, upgraded, rolledBack?, plan, result? }`.
-  - `plan.database.state` is `current`, `pending`, `unknown` (the new version refuses the database), `empty`, or `null` when it is not known yet.
+- **`--restart <unit>`**: afterwards run `systemctl restart <unit>`.
+- **`--json`**: `{ ok, dryRun, upgraded, rolledBack?, plan, result? }`. `plan.database.state` is `current`, `pending`, `unknown` (the new version refuses the database), `empty`, or `null` when it is not known yet.
+
+Advanced flags:
+
+- **`--to <file.tgz>`**: a local `separe-server-<version>.tgz`. A `separe-<version>.tgz` next to it is installed with it. The changelog and the migrations come from the tarball.
+- **`--dir <path>`**: the directory with `package.json` and `node_modules/@separecms/server`. Default: where the running `@separecms/server` is installed.
+- **`--passphrase-file <file>`**: `--rollback` of an encrypted archive whose stored passphrase cannot be read (or `SEPARE_BACKUP_PASSPHRASE`).
 
 Exit codes:
 
@@ -315,244 +479,138 @@ Error codes:
 - `passphrase_required`: `--rollback` of an encrypted archive whose passphrase cannot be read. Pass `--passphrase-file` or set `SEPARE_BACKUP_PASSPHRASE`.
 - `upgrade_not_npm`, `server_running`.
 
-## serve
+## instance
 
-Starts the server (SQLite or Postgres, many projects and users). It stops on `SIGINT` and `SIGTERM`.
+This server's address, its project hosts, its modules and sign-in methods, and where it stores its data. The same as **Server admin** in the Studio.
 
-```bash
-npx separe-server serve
-SEPARE_PORT=8080 SEPARE_DATA_DIR=/var/lib/separe npx separe-server serve
-```
-
-- It reads a `.env` in the current directory first, and prints its path.
-- On a fresh instance without `SEPARE_SETUP_TOKEN`, it prints a generated one-time setup token. A token from `SEPARE_SETUP_TOKEN` is never printed. A weak one stops the start with `setup_token_weak` when the public URL is not local ([The setup token](../../self-hosting/install-and-configure.md#the-setup-token)).
-- When the port is taken, it stops with one line and the fix:
-
-  ```text
-  ✖ Separe cannot start: port 4400 is already in use
-    hint: Another server (maybe Separe itself) listens there. Stop it, or start this one on another port …
-  ```
-
-Guides: [Run Separe locally](../../self-hosting/local.md), [Server providers](../../self-hosting/providers/README.md).
-
-## seed
-
-Creates the Demo site project: schema, content, images, a team, tokens and settings for every feature. What it creates, with every login: [The demo project](../../getting-started/demo.md).
+`instance` runs on the server and opens its database (`SEPARE_DATA_DIR` or `SEPARE_DATABASE_URL`, from the environment and `./.env`), so it needs no Studio and no sign-in. A running server picks a change up within a few seconds. In a Docker install, run it in the container:
 
 ```bash
-# In a checkout: npm run seed
-npx separe-server seed
-# Downloads the demo's real photos and videos first, then seeds with them
-npx separe-server seed --fetch-media
-# Only the pictures the seed draws, even when the demo media cache is there
-npx separe-server seed --media-cache off
-# The demo next to real projects, in a new organization
-npx separe-server seed --organization "Demo"
-# Bring that Demo site to the current demo content (dry run first)
-npx separe-server seed --organization "Demo" --refresh --dry-run
+cd /opt/separe
+sudo docker compose exec separe separe-server instance
 ```
 
-- **`--fetch-media`**: fill the [demo media](#demo-media) cache before the seed: real photos and videos from Pexels, about 77 MB, once. Without it the seed never downloads anything.
-- **`--media-cache <dir|off>`**: the demo media cache. Default: `~/.cache/separe/demo-media`, used when it is there. `off` uses only the drawn pictures.
-- **`--organization <name>`**: put the Demo site in a new organization of this name, on an instance that already has an admin and real projects. See [A demo next to real projects](#a-demo-next-to-real-projects).
-- **`--refresh`** (with `--organization`): bring the Demo site of that organization to the current demo content instead of creating it. See [Refresh the demo](#refresh-the-demo).
-- **`--dry-run`** (with `--refresh`): print what the refresh would change. Nothing is changed.
-- **`--json`**: print the result as JSON ([below](#seed-json)). No progress lines and no summary.
-- **`--help`**: print what the seed does. Nothing is created.
-
-On a terminal, each long step shows a spinner and then its result (`✓ Seeded the Demo site`, `✓ Made 196 WebP image sizes`). Then the summary, in four sections: **Sign in**, **Demo content**, **Website** and **Tokens**.
-
-```text
-✓ Seeded project "Demo site" (7cr5wa0e) on SQLite.
-
-Sign in
-  Studio:         http://localhost:4400/admin/
-  Admin:          demo@example.com / demo
-  Team:           password "demo": mira@example.com (editor), …
-  …
-
-Demo content
-  Analytics:      2,688,404 synthetic requests over six months, …
-  …
-  Images:         196 WebP sizes made in 1.0 s; the server makes the AVIF sizes
-                  of 34 images after it starts
-
-Website
-  Sites:          main (localhost:3000), blog (blog.localhost:3000) · languages
-                  en, de (/de)
-  Example:        the Next.js example on localhost:3000, which Preview shows: …
-                  npx separe example --url http://localhost:4400 --project 7cr5wa0e
-
-Tokens
-  Agent:          tsk_…
-                  Demo agent, drafts only: reads, writes drafts, uploads assets;
-                  no publishing or schema changes; …
-  Read:           tsk_…
-                  for Next.js draft mode
-  …
-  Schema agent:   a token that also changes the schema, as the AI coding agents
-                  quickstart needs; prints its MCP command; --role admin for
-                  settings
-                  separe-server tokens create --project 7cr5wa0e --role developer
-  Claude Code:    connect it with the Demo agent token (drafts only):
-                  claude mcp add --transport http separe http://localhost:4400/mcp --header "Authorization: Bearer tsk_…"
-```
-
-- The instance admin `demo@example.com` is created only when the instance has no admin yet.
-- The Demo agent writes drafts only. For schema changes, as in the [AI coding agents quickstart](../../getting-started/ai-coding-agents.md), create a developer token with the printed **Schema agent** command ([Change the schema with an agent](../../getting-started/demo.md#change-the-schema-with-an-agent)).
-- The password `demo` is for local demos only. Change it before the server is reachable from the internet.
-- On an instance where nobody chose the modules yet, the seed turns on every optional module.
-- Running `seed` again creates another Demo site, and says so with the ids of the earlier ones.
-- The **Website** line is the command that sets up and starts the demo's website, which Preview shows ([example](#example)).
-
-To start over, see [Reset and reseed](../../self-hosting/local.md#reset-and-reseed).
-
-<a id="seed-json"></a>With `--json`, the seed prints one JSON document:
-
-```json
-{
-  "project": { "id": "7cr5wa0e", "name": "Demo site" },
-  "database": "sqlite",
-  "organization": null,
-  "admin": { "email": "demo@example.com", "password": "demo" },
-  "organizations": { "demo": { "id": "org_…" }, "acme": { "id": "org_…", "projectId": "hyz813ui", "admin": { "email": "acme@example.com", "password": "demo" } } },
-  "tokens": { "agent": "tsk_…", "read": "tsk_…", "browser": "tsk_…", "forms": "tsk_…", "export": "tsk_…" },
-  "urls": { "studio": "http://localhost:4400/admin/", "api": "http://localhost:4400/p/7cr5wa0e/v1" },
-  "images": { "webp": 196, "avifPending": 34, "seconds": 1.6 },
-  "earlier": []
-}
-```
-
-- **`admin`**: the login when this run created the instance admin, else `null`.
-- **`organization`**: `{ "name" }` with `--organization`, else `null`.
-- **`tokens`**: `null` with `--organization`, which creates none.
-- **`earlier`**: the ids of the Demo sites this data directory had before.
-- With `--refresh`, `--json` prints the refresh report: what each dataset added, reset and kept.
-
-### A demo next to real projects
+### Show the instance
 
 ```bash
-npx separe-server seed --organization "Demo"
+npx separe-server instance
+npx separe-server instance --json
 ```
 
-Use it on a server people can reach, to have the demo content for tests beside your own projects.
+It prints:
 
-- The Demo site is created in a **new organization** with that name, owned by the instance's first admin. An organization with the same slug stops the seed before anything is created (`409 conflict`). Its hint names `--refresh`.
-- **Nothing outside that organization changes.** The seed turns on no instance modules, writes no instance instruction, and creates no second organization (Acme Agency) and no connection of the admin's own.
-- **Accounts that exist are never changed.** The demo people (`mira@example.com` and the others) are created only when no account has their email, with a random password: they cannot sign in. People you add to the organization or the project later stay as they are.
-- **The seed is quiet.** It writes content the way people do, which would notify them. While it runs, no email is handed to a real provider (the email log shows each one as `suppressed`), and the accounts that existed before get no notifications of the demo project, under the bell or in a digest. Later emails to the demo people are never sent either: their addresses are in `example.com` ([Suppressions](../../self-hosting/email.md#suppressions)).
-- **No token is printed.** Create the tokens you need in **Settings › API › Tokens**.
-- **Modules:** the seed fills only the areas whose module is on. Turn on the modules you want to see (**Server admin › Modules**) before you seed; an area whose module is off (notes, comments, discussions, automations) is left out.
+- **The site address**: the address, where it comes from (the setting, or `SEPARE_PUBLIC_URL`, which locks it), the previous address and its redirect, the media host, the server's addresses and how certificates are made.
+- **Project hosts**: the pattern, or `off`.
+- **One table of the switches**: every module and every sign-in method, whether it is on, its kind (`module` or `sign-in`), and a note. A module's note says whether its state is the default or set for the server. A sign-in method that is on but cannot be used (for example the magic link without an email transport) says why.
 
-### Refresh the demo
+`--json` prints `{ siteAddress, modules: [{ name, enabled, source }], signIn: [...] }`. `source` is `default` or `instance`; `signIn` is the list `GET /v1/instance/sign-in-methods` answers.
 
-After an upgrade the seed may have new content. Bring the organization's Demo site to it:
+### Modules and sign-in methods on or off
+
+The [optional modules](../../self-hosting/modules.md) and the [sign-in methods](../../guides/sign-in-methods.md) (`password`, `magic_link`) go on and off with the same two commands. One command can name several.
 
 ```bash
-npx separe-server seed --organization "Demo" --refresh --dry-run
-npx separe-server seed --organization "Demo" --refresh
+npx separe-server instance on automations analytics
+npx separe-server instance off firewall
+npx separe-server instance on password
+npx separe-server instance on magic_link
+npx separe-server instance off magic_link
 ```
 
-The dry run prints the same report as the refresh and changes nothing:
+- **`on <name> [<name> …]`**: turns modules or sign-in methods on for the whole server. An organization or a project can still turn a module off for itself.
+- **`off <name> [<name> …]`**: turns them off for the whole server.
+- **`--json`**: the resulting state, as `instance --json` prints it without the address.
 
-```text
-Dry run: the refresh would bring the Demo site "Demo site" (7cr5wa0e) of the organization "Demo" to the current demo content. Nothing was changed.
-  Schema:     unchanged; types added by hand stay: handNote
-  production: 2 documents added, 3 reset to the seed, 0 removed (drafts the seed does not have), 412 unchanged (files included)
-              1 document made by hand and 45 form submissions stay; 0 files added, 38 files the site has stay as they are
-  Accounts:   none created; every existing account, member and role stays as it is
-```
+Two ways back in:
 
-The refresh finds the organization by the slug of its name, and its Demo site: the project named "Demo site", or the organization's only project.
+- **`instance off firewall`** is the way out when a [firewall](../../self-hosting/firewall.md#safety) rule locked everyone out of the Studio.
+- **`instance on password`** is the way back in when sign-in is by link only and email stopped working: everyone signs in with the password they had. When every instance admin signs in without a password, turn password sign-in on, then print a one-time link that sets a password with [`users reset-link`](#users-reset-link).
 
-**Accounts and members are never changed.** No account, membership, role or invitation is changed, overwritten, removed or reset. That holds for the demo people, for people added by hand and for their roles, also when you renamed a demo person or changed a role. Only a demo person with no account on the instance is created, as the first run does: with a random password, so they cannot sign in.
+Rules:
 
-**Content edited by hand:**
+- An unknown name stops the command before anything changes: `unknown_module`. The error lists the modules and the sign-in methods in its details.
+- Turning a sign-in method off runs the same lock-out guard as the Studio (`sign_in_lockout`, exit code `1`, with the missing checks). Password sign-in goes off only while the magic link is on, a delivering transport sent a test email, and an active instance admin has a verified address. The magic link cannot go off while password sign-in is off.
+- Changes are in the activity log as `instance.modules` and `instance.sign_in_methods_updated`.
 
-- A document the seed has is reset to the seed's version, with its draft. Edits made to it by hand are replaced, and one deleted by hand comes back.
-- A document the seed does not have stays, and so do form submissions.
-- A file the site has stays as it is. A file the seed adds is put in the folder of the same path, or at the top level.
-- The schema gets the seed's types, and keeps the types added by hand.
+### Address and project hosts
 
-Before it writes, the refresh takes a snapshot of the project (**Settings › Data › Backups** restores it). Like the first run it is quiet: no emails, no notifications. Values that depend on the day (publish dates, embargoes) differ between runs, so a second refresh resets the few documents that have them.
-
-### Demo media
-
-Real photos and videos for the Demo site, from [Pexels](https://www.pexels.com/license/). What the seed does with them: [Real photos and videos](../../getting-started/demo.md#real-photos-and-videos).
+The address of this server: the Studio is at `<address>/admin/`, the API at `/v1`, MCP at `/mcp`. Guide: [Site address](../../self-hosting/site-address.md).
 
 ```bash
-npx separe-server seed --fetch-media
-# Another cache folder
-npx separe-server seed --fetch-media --media-cache ~/demo-media
+npx separe-server instance address check cms.example.com
+npx separe-server instance address set cms.example.com --dry-run
+npx separe-server instance address set cms.example.com
+npx separe-server instance base-domain api.example.com --dry-run
+npx separe-server instance base-domain off
 ```
 
-- The fetch reads the manifest `src/cli/seed/demo-media.json`, downloads each file into the cache and checks its size and SHA-256.
-- It is safe to run again: files that match are kept, and a broken download continues where it stopped.
-- When a file fails, the seed goes on with the files that are there.
-- The files never go into a repository. Only the manifest is in git.
+- **`address check <address>`**: DNS and a token round-trip on port 80 through the address. Names the cause of a failure. Exit code `1` when it fails.
+- **`address set <address>`**: checks, gets the certificate (Caddy, on demand), switches, and redirects the old address with `301`.
+  - **`--dry-run`**: what the change affects, and the checks. Changes nothing.
+  - **`--grace-days <n>`**: how long the old address redirects, `0` to `365`. Default `30`.
+- **`base-domain <domain | off>`**: the base domain of [project hosts](../../self-hosting/project-hosts.md). Each project's API then also answers at `https://<projectId>.<domain>/v1`. It needs a wildcard DNS record (`*.<domain>`). `off` turns them off.
+  - **`--dry-run`**: looks up the wildcard DNS record and reports. Changes nothing.
 
-## example
+Advanced flags of `address set`:
 
-Sets up the demo's website, the Next.js example, next to a server and starts it. Preview and Presentation in the Studio show it at `http://localhost:3000`. It is a client command: `npx separe example` works without the server package.
+- **`--skip-checks`**: no DNS check and no round-trip (a proxy in front that cannot pass the check path).
+- **`--skip-certificate`**: no certificate warm-up (TLS ends at your own proxy).
+- Both together store the address directly, without a redirect from a local default address. The install script does this before the first start.
+
+Errors: `invalid_site_address`, `site_address_locked`, `site_address_unreachable`, `site_address_certificate_failed`, `invalid_base_domain` ([HTTP API: Site address error codes](../http-api/error-codes/operations.md#site-address-error-codes)). Changes are in the activity log as `instance.site_address_changed` and `instance.base_domain_changed`.
+
+### Move the storage
+
+`instance move` moves an instance between storage kinds. `--to` names the destination. Stop the server first. Guide: [Storage: moving an existing instance](../../self-hosting/storage.md#moving-an-existing-instance).
 
 ```bash
-# The demo on a server, with an admin token of the project
-npx separe example --url https://cms.example.com --project 7cr5wa0e --token tsk_…
-# Where the server is installed: this machine's data, as the instance admin
-npx separe example --project 7cr5wa0e
-# What it would do
-npx separe example --url http://localhost:4400 --project 7cr5wa0e --dry-run
+# SQLite → Postgres
+npx separe-server instance move --to postgres://user:pass@host/db --dry-run
+npx separe-server instance move --to postgres://user:pass@host/db
+# Local media → S3: bucket and keys from SEPARE_S3_URL
+npx separe-server instance move --to s3 --dry-run
+npx separe-server instance move --to s3
 ```
 
-The steps:
+**`--to postgres://…`**: the SQLite database becomes an empty Postgres database.
 
-1. **Checks the project.** It reads the server's version (`/healthz`) and the project's schema. A project without the demo's content model stops with `example_not_demo`.
-2. **Gets the example.** It downloads the source archive of the server's release tag (`v<version>`) from `github.com/separecms/separe` and extracts only `examples/next-site` and the Blocks kit files it imports. The default folder is `./separe-demo-website`.
-3. **Pins the client.** `separe` in `package.json` becomes the server's exact version.
-4. **Creates three tokens** in the project, with the same permissions as the seed's:
-   - `SEPARE_READ_TOKEN` (*Next.js read token*): `content:read`.
-   - `SEPARE_BROWSER_TOKEN` (*Live preview (browser)*): `content:read`.
-   - `SEPARE_FORMS_TOKEN` (*Website forms (write-only)*): `content:create`, writes only the project's form types, reads nothing.
-5. **Allows the origin.** It adds `http://localhost:3000` to the project's CORS origins when it is missing.
-6. **Writes `.env.local`** with mode 600: `SEPARE_URL`, `SEPARE_PROJECT_ID`, `SEPARE_DATASET`, the three tokens, `SEPARE_PREVIEW_SECRET` (the project's preview secret) and `SEPARE_WEBHOOK_SECRET`. Tokens are never printed.
-7. **Starts it:** `npm install`, then `npm run dev`.
+- It runs in one transaction, in foreign-key order. The row count of every table is verified before it commits.
+- The target must be empty (`target_not_empty`).
+- `--dry-run`: count only. The SQLite file is opened read-only.
+- Afterwards, set `SEPARE_DATABASE_URL` (and `SEPARE_DATABASE_SCHEMA`) and start Separe. Analytics and the firewall's shared state stay in SQLite files in `SEPARE_DATA_DIR`.
 
-Creating tokens and reading the preview secret need a project admin. The command finds one in this order:
+**`--to s3`**: the local media directory moves to the bucket of `SEPARE_S3_URL`.
 
-- an admin token given with `--token`, `SEPARE_TOKEN` or the `api` block of `separe.config.ts`;
-- local mode: without `--url`, where the server is installed, it acts as the instance admin;
-- with `--url` and no admin credential, this machine's data, when the server package is installed here, its data directory holds the project and its public URL is the `--url` server.
+- It uploads files that are missing or differ in size, then lists the bucket to verify them. It can be repeated.
+- `--dry-run`: what it would upload.
+- Without `SEPARE_S3_URL` it stops with `s3_misconfigured`.
 
-A browser login (`separe login`) is never an admin. Without an admin, pass the tokens you have: `--read-token`, `--browser-token` and `--forms-token`. Then nothing is created, and the command only reads.
+Advanced flags:
 
-The flags:
+- **`--from <where>`**: `sqlite:<file>` (default `sqlite:$SEPARE_DATA_DIR/separe.db`) or `local:<folder>` (default `local:$SEPARE_DATA_DIR/blobs`).
+- **`--schema <name>`**: the Postgres schema to copy into. Default `SEPARE_DATABASE_SCHEMA`.
 
-- **`[dir]`**: the folder to create. Default `separe-demo-website`.
-- **`--url`, `--project`, `--token`, `--config`**: the server, as for every command ([Target order](../cli.md#target-order)).
-- **`--dataset <name>`**: the dataset the website reads. Default: the project's default dataset.
-- **`--ref <tag>`**: download this tag (or branch) of the repository instead of the server's release.
-- **`--from <folder>`**: copy the example from a local checkout's `examples/next-site` instead of downloading it.
-- **`--read-token`, `--browser-token`, `--forms-token`**: use these tokens instead of creating them.
-- **`--force`**: write into a folder that is not empty. Files of the example are replaced; other files stay.
-- **`--no-install`**: write the files only. **`--no-start`**: install, but do not start.
-- **`--dry-run`**: print the plan. Nothing is downloaded, created or written.
-- **`--json`**: the plan or the result as JSON on standard output; npm's output goes to standard error.
+Exit code `1` when anything fails or differs.
 
-**A remote Studio on https.** Preview runs in the browser, so a Studio on another computer shows the website on your `localhost:3000`. The command checks the sites' preview URLs and says when one is not `http://localhost:3000`. A Studio on `https://` loads the website in a cross-site frame, where the browser can block the draft-mode cookie of an http site ([Visual editing: troubleshooting](../../guides/visual-editing.md#troubleshooting)).
+## project
 
-The extraction is safe for an archive from anywhere: no path outside the folder, no symlinks or hard links, at most 2,000 files, 16 MB per file and 64 MB in all.
+Creates and lists projects. A project's settings as code are [`separe deploy`](content.md#deploy) and [`separe pull settings`](content.md#pull).
 
-Errors (exit code `1`, with a `hint`; `--json` prints `{ "error": { "code", "message", "hint" } }`):
+```bash
+npx separe-server project create "Acme website"
+npx separe-server project create "Acme website" --dataset live --organization org_acme
+npx separe-server project list
+npx separe-server project list --archived include --json
+npx separe-server project create "Acme website" --url https://cms.example.com --token $SEPARE_ORG_TOKEN
+```
 
-- **`example_not_demo`**: the project does not have the demo's content model. Run it for the Demo site (`separe-server seed`).
-- **`example_needs_admin`**: the credential cannot create tokens. Pass an admin token, run it where the server is installed, or pass the three tokens.
-- **`example_dir_not_empty`**: the folder has files. Pick another folder, or pass `--force`.
-- **`example_download_failed`**: GitHub did not answer with the archive (an unknown tag, or no network). Check `--ref`, or use `--from`.
-- **`example_not_found`**: the archive or folder has no `examples/next-site`.
-- **`example_install_failed`**: `npm install` failed. The example and its `.env.local` stay; fix the problem and run `npm install` there.
-- **`archive_invalid`**: the download is not a valid `.tar.gz`.
-- **`archive_unsafe`**: the archive has a path outside the folder, or a link.
-- **`archive_too_large`**: the archive is over a size limit.
+- **`create <name>`**: a new, empty project with one public dataset. It prints the project id and the next steps.
+  - **`--dataset <name>`**: the first dataset. Default `production`.
+  - **`--organization <id>`**: the organization. Needed when there are several: without it the command fails with `organization_required` and lists them.
+- **`list`**: the projects with their organization, without archived ones.
+  - **`--archived include|only`**: also, or only, archived projects.
+
+Without `--url`, both run on this machine's data directory as the instance admin. With `--url` and `--token`, they call `POST /v1/projects` and `GET /v1/projects`. The token must be one that may create projects: an organization token (`tsg_…`), or the personal token of an organization administrator or developer. A project token gets `403 forbidden` ([Create a project over the API](../../guides/projects.md#create-a-project-over-the-api)).
 
 ## users
 
@@ -575,7 +633,7 @@ npx separe-server users create --email jana@example.com --password 'a-long-passw
 The rules are those of the Studio and `POST /v1/instance/users`:
 
 - `user_exists`: the address already has a user.
-- `password_sign_in_disabled`: password sign-in is off. Turn it on first with `separe-server sign-in on password`.
+- `password_sign_in_disabled`: password sign-in is off. Turn it on first with `separe-server instance on password`.
 - The account is in the activity log as `user.created`.
 
 Add the user to projects in the Studio, or with `POST /v1/projects/:id/members`.
@@ -585,7 +643,7 @@ Add the user to projects in the Studio, or with `POST /v1/projects/:id/members`.
 Prints a one-time link that sets an account's password. It is the way back in for an account without a password when sign-in links do not work:
 
 ```bash
-npx separe-server sign-in on password
+npx separe-server instance on password
 npx separe-server users reset-link admin@example.com
 ```
 
@@ -605,14 +663,14 @@ npx separe-server tokens create --project 7cr5wa0e --label "CI import" \
 npx separe-server tokens create --project 7cr5wa0e --label "Website" --role viewer --datasets production
 ```
 
-| Flag | Default | Meaning |
-|---|---|---|
-| `--project <id>` | – | Project to create the token in. |
-| `--label <text>` | `CLI token` | Label shown in the Studio. |
-| `--role <role>` | – | A token role: `viewer`, `contributor`, `editor`, `developer` or `admin`. Not together with `--permissions`. |
-| `--permissions <list>` | `content:read,content:write,assets:write` | Comma-separated [permissions](../permissions.md#permission-strings); an unknown one is refused. |
-| `--datasets <list>` | all | Limit the token to these datasets (comma-separated, or repeat the flag). |
-| `--json` | – | Print the token and the connect command as JSON ([below](#tokens-json)). |
+Flags of a project token:
+
+- **`--project <id>`**: the project to create the token in.
+- **`--label <text>`**: the label shown in the Studio. Default `CLI token`.
+- **`--role <role>`**: a token role: `viewer`, `contributor`, `editor`, `developer` or `admin`. Not together with `--permissions`.
+- **`--permissions <list>`**: comma-separated [permissions](../permissions.md#permission-strings); an unknown one is refused. Default `content:read,content:write,assets:write`.
+- **`--datasets <list>`**: limit the token to these datasets (comma-separated, or repeat the flag). Default: every dataset.
+- **`--json`**: print the token and the connect command as JSON ([below](#tokens-json)).
 
 On a terminal, the command prints one success line, the token's facts and the connect command. The secret comes last, alone on its line:
 
@@ -644,42 +702,38 @@ npx separe-server tokens create --personal --email anna@example.com --label "Sta
   --projects 7cr5wa0e,k3f9a2b1 --datasets 7cr5wa0e=staging --datasets production --expires-days 30
 ```
 
-| Flag | Default | Meaning |
-|---|---|---|
-| `--email <address>` | – | The active user the token acts for. |
-| `--organizations <list>` | every organization of the user | The organizations the token reaches, with all of the user's projects there. |
-| `--projects <list>` | all of the user's projects | Limit the token to these projects (one part per organization of them). |
-| `--datasets <list>` | every dataset | Limit the token to these datasets. |
-| `--permissions <list>` | the user's role in each project | At most these permissions (`content:read` is always included). |
-| `--expires-days <n>` | `90` | Days until the token expires (1 to 3650), or `never`. |
+- **`--email <address>`**: the active user the token acts for.
+- **`--organizations <list>`**: the organizations the token reaches, with all of the user's projects there. Default: every organization of the user.
+- **`--projects <list>`**: limit the token to these projects (one part per organization of them). Default: all of the user's projects.
+- **`--datasets <list>`**: limit the token to these datasets. Without `=`, the datasets in every project. With `<projectId>=<list>`, the datasets in that project. Repeat the flag per project. A project with its own list ignores the general one.
+- **`--permissions <list>`**: at most these permissions (`content:read` is always included). Default: the user's role in each project.
+- **`--expires-days <n>`**: days until the token expires (1 to 3650), or `never`. Default `90`.
 
-- **`--organizations`** and **`--projects`**: without either, the token reaches every organization of the user, now and later; an instance admin's has the instance scope. Each organization's administrators can revoke it there ([Organizations: connections](../../guides/organizations.md#connections)).
-- **`--datasets`**: without `=`, the datasets in every project. With `<projectId>=<list>`, the datasets in that project. Repeat the flag per project. A project with its own list ignores the general one.
+Without `--organizations` or `--projects`, the token reaches every organization of the user, now and later; an instance admin's has the instance scope. Each organization's administrators can revoke it there ([Organizations: connections](../../guides/organizations.md#connections)).
 
 ### Instance tokens
 
-`--instance` creates an [instance token](../../guides/access-control/tokens.md#instance-tokens) (`tsi_…`), the same as Server admin › Security › Tokens. Run it on the server.
+`--instance` creates an [instance token](../../guides/access-control/tokens.md#instance-tokens) (`tsi_…`), the same as **Server admin › Security › Tokens**. Run it on the server.
 
 ```bash
-npx separe-server tokens create --instance --scope ops --label "Uptime monitor" --allow-ips 203.0.113.7
+npx separe-server tokens create --instance --scope ops --label "Uptime monitor"
 npx separe-server tokens create --instance --scope read --expires-days 30 --organizations org_default \
   --read-types '*,lead'
 npx separe-server tokens list --instance
 npx separe-server tokens revoke --instance itk_476wp2qqet8c2a1w4p87
 ```
 
-| Flag | Default | Meaning |
-|---|---|---|
-| `--scope read\|ops` | – | **Required.** `read`: the content of every project in reach. `ops`: health, metrics, analytics summaries, database statistics, backup status and updates. |
-| `--expires-days <n>` | `90` | Days until it expires, 1 to 365. There is no `never`. |
-| `--label <text>` | `Instance read token` or `Instance ops token` | Name shown in Server admin › Security › Tokens. |
-| `--description <text>` | – | What it is for and who holds it. |
-| `--organizations <list>` | every organization | Organization ids it is limited to. |
-| `--read-types <list>` | `*` | `read` only: the types it reads. `*` = every type without private content; name a private type to read it; `all` = everything. |
-| `--allow-ips <list>` | any address | IP addresses and CIDR ranges it may be used from. |
-| `--rate-limit <n>` | no limit | Requests per minute. |
+- **`--scope read|ops`**: required. `read`: the content of every project in reach. `ops`: health, metrics, analytics summaries, database statistics, backup status and updates (no content).
+- **`--expires-days <n>`**: days until it expires, 1 to 365. Default `90`. There is no `never`.
+- **`--label <text>`**: the name shown in Server admin › Security › Tokens. Default `Instance read token` or `Instance ops token`.
+- **`--organizations <list>`**: the organization ids it is limited to. Default: every organization.
+- **`--read-types <list>`**: `read` only: the types it reads. Default `*`, every type without private content. Name a private type such as `lead` to read it; `all` reads everything.
 
-- **`create`** prints the secret once, its id and the `claude mcp add` command.
+A description, the addresses a token may be used from and a rate limit are set in **Server admin › Security › Tokens**.
+
+The subcommands:
+
+- **`create --instance`** prints the secret once, its id and the `claude mcp add` command.
 - **`list --instance`** prints a table: id, prefix, scope, status, expiry, last use and label. Never a secret. `--json` prints `{ "tokens": [...] }`.
 - **`revoke --instance <id>`** stops the token at once. It stays in the list as revoked. `--json` prints `{ "revoked": { "id", "label" } }`.
 
@@ -710,49 +764,71 @@ npx separe cors remove https://www.example.com          # or the id that list pr
 - **`add <origin>`**: add `https://host[:port]` or `*`. `--credentials` allows cookies and the `Authorization` header from it. Adding an existing origin updates `--credentials`.
 - **`remove <origin|id>`**: remove the origin.
 
-It also takes `--config`. Over HTTP the same is `GET`, `POST` and `DELETE /v1/projects/:projectId/cors` ([HTTP API](../http-api.md)).
+The target follows the [target order](../cli.md#target-order). Where the server is installed and no server is named, it works on this machine's data as the instance admin. Over HTTP the same is `GET`, `POST` and `DELETE /v1/projects/:projectId/cors` ([HTTP API](../http-api.md)).
 
-## project
+## firewall
 
-### project create and project list
-
-Server only: the `separe` package runs only `project settings`.
+The [firewall](../../self-hosting/firewall.md) of this server: its bans and blocks, and the curated user-agent lists. It runs on the CMS host against its data directory, like Server admin › Firewall. The website rule snapshot for `withSepareFirewall` is [`separe pull firewall`](content.md#pull).
 
 ```bash
-npx separe-server project create "Acme website"
-npx separe-server project create "Acme website" --dataset live --organization org_acme
-npx separe-server project list
-npx separe-server project create "Acme website" --url https://cms.example.com --token $SEPARE_ORG_TOKEN
+# The lists in use, their public sources and every ban of every scope
+npx separe-server firewall
+# Block a client on this server: see what it would match, then block it
+npx separe-server firewall block 203.0.113.66 --duration 24h --reason "Password spraying" --dry-run
+npx separe-server firewall block 203.0.113.0/24 --duration permanent
+npx separe-server firewall unblock 203.0.113.66
+# Update the curated lists
+npx separe-server firewall update-lists --dry-run
+npx separe-server firewall update-lists
+npx separe-server firewall update-lists --sources ai-robots-txt,crawler-user-agents
+npx separe-server firewall update-lists --file lists.json
 ```
 
-- **`create <name>`**: a new, empty project with one public dataset. It prints the project id and the next steps.
-  - **`--dataset <name>`**: the first dataset. Default `production`.
-  - **`--organization <id>`**: the organization. Needed when there are several: without it the command fails with `organization_required` and lists them.
-- **`list`**: the projects with their organization, without archived ones.
-  - **`--archived include|only`**: also, or only, archived projects.
+**`firewall`** without a subcommand prints the curated lists in use (version, source, sizes), each public source (on or off, licence, homepage), the lists URL (`SEPARE_FIREWALL_LISTS_URL`), and every ban of every scope with its reason, end, refused requests and whether it was automatic. `--json` prints `{ lists, sources, custom, bans }`.
 
-Without `--url`, both run on this machine's data directory as the instance admin. With `--url` and `--token`, they call `POST /v1/projects` and `GET /v1/projects`. The token must be one that may create projects: an organization token (`tsg_…`), or the personal token of an organization administrator or developer. A project token gets `403 forbidden` ([Create a project over the API](../../guides/projects.md#create-a-project-over-the-api)).
+**`block <address|range>`** stops a client on this server, like **Block…** in [Live traffic](../../self-hosting/firewall.md#live-traffic). Over HTTP and MCP the same is `POST /v1/instance/firewall/block` and `block_client`.
 
-### project settings
+- **`--duration 1h|24h|7d|permanent`**: default `24h`. A timed block is a ban; `permanent` adds the target to the scope's `blocked-clients` rule.
+- **`--scope instance|<project id>`**: default `instance`, every project.
+- **`--reason <text>`**: shown in **Bans** and the audit log.
+- **`--mode enforce|monitor`**: turns the scope's firewall on when it is off. Without it, a block on an off firewall refuses nothing yet, and the command says so.
+- **`--dry-run`**: prints what the block would have matched in the last 24 hours, and changes nothing.
+- **`--json`**: the result as JSON.
+- A running server picks up a permanent block within a minute. It sees a ban at once with `SEPARE_FIREWALL_SHARED=sqlite` ([Several processes on one host](../../self-hosting/firewall.md#several-processes-on-one-host)), and otherwise on its next start. Block from the Studio or the API to act on a running server at once.
 
-Project settings as code: one JSON file with the project's settings, plugin options, custom roles, webhooks, form settings, AI settings, data retention and shared saved views. It never holds a secret. Every call needs `admin`. Guide: [Settings as code](../../guides/settings-as-code.md).
+**`unblock <address|range>`** lifts the ban and the `blocked-clients` entry (`--scope`, `--dry-run`). Exit code `1` when nothing covers the target.
+
+**`update-lists`** updates the curated user-agent lists ([Curated list updates](../../self-hosting/firewall.md#curated-list-updates)). A running server picks the new lists up within a minute. Over HTTP and MCP: `POST /v1/instance/firewall/lists` and `update_firewall_lists`.
+
+- Without flags: download `SEPARE_FIREWALL_LISTS_URL` when it is set, then check the chosen [public list sources](../../self-hosting/firewall.md#public-list-sources) and merge what changed.
+- **`--sources <ids|none>`**: choose the public sources (`ai-robots-txt`, `crawler-user-agents`, comma separated), store the choice, then check and merge them. `none` turns them off.
+- **`--file <path>`**: apply a lists document.
+- **`--reset`**: go back to the lists built into this release.
+- **`--dry-run`**: validate and print the change without storing it.
+- `--file`, `--reset` and `--sources` do not go together.
+- With no source chosen and no lists URL, the command says so and names `--sources`.
+
+Advanced flag:
+
+- **`--force`**: accept a lists version that is not newer than the active one.
+
+Changes are in the instance audit log with the actor `cli`.
+
+## embeds
+
+`separe embeds refresh` re-resolves stale [embed](../schema.md) previews (title, thumbnail, player HTML) and saves them where they are stored, one transaction per document. Run it from cron.
 
 ```bash
-npx separe project settings pull                                  # writes separe.settings.json
-npx separe project settings diff                                  # what push would change, and every problem
-npx separe project settings push                                  # shows the changes and asks
-npx separe project settings push --yes --file client-a.json --project $CLIENT_B
+npx separe-server embeds refresh --project 7cr5wa0e --dry-run
+npx separe-server embeds refresh --project 7cr5wa0e --dataset production --older-than-days 14 --limit 100
 ```
 
-- **`pull`**: writes the file (`GET /v1/projects/:projectId/settings-file`).
-- **`diff`**: what a push would change, one line per value (`~` changed, `+` new, `-` cleared), and the file's problems.
-- **`push`**: checks the whole file, shows the changes and asks. It merges: keys the file leaves out stay, and `null` clears one. Plugins, roles, webhooks, forms and views are created or updated, never deleted.
+- **`--project <id>`**: the project. Required.
+- **`--dataset <name>`**: the dataset. Default: the project's default dataset.
+- **`--older-than-days <n>`**: embeds fetched longer ago are stale; `0` refreshes all. Default `30`.
+- **`--limit <n>`**: URLs resolved in this run, at most 200. Default `25`. The output's `remaining` says how many are left.
+- **`--dry-run`**: resolve and report without saving.
 
-Flags:
+It prints the JSON result (`refreshed`, `failed`, `skipped`, `remaining`) and exits `1` when an embed could not be resolved.
 
-- **`--file <path>`**: the settings file. Default `separe.settings.json`; `-` for standard output (pull) or input (diff, push).
-- **`--dry-run`**: `push` only reports, like `diff`.
-- **`--yes`**, **`-y`**: `push` without asking. Required without a terminal and with `--json`.
-- **`--config <file>`**: the `separe.config.*` to read the target from.
-
-A file with problems lists each one with its hint and exits `1`. Nothing is changed.
+Agents and scripts use `POST /v1/projects/:pid/embeds/refresh` (agents through `call_api`).

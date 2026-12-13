@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # License
@@ -31,7 +31,7 @@ This page explains what that means for you in plain words. The binding texts are
 
 - The npm package `separe`: the SDK, the Next.js helpers, the client CLI and the plugin API typings (`separe/schema`, `separe/studio`). It contains no server code.
 - The npm package `create-separe`.
-- The client skills (`npx separe skills install`).
+- The client skills (`npx separe agents skills`).
 - The Next.js example in `examples/next-site`.
 - Three of the example plugins in `examples/plugins/`: `color-palette`, `automation-step-example` and `blocks-kit` (with the React components a website imports).
 - The code samples in this documentation.
@@ -45,7 +45,7 @@ Yes. There is nothing to pay and nothing to publish.
 - Your website talks to Separe over the HTTP API. It is a separate program, and the AGPL does not reach it.
 - The `separe` package your website installs is MIT. Your website can have any license, also a closed one.
 - This holds for client projects, online shops, apps and internal tools alike.
-- Using `@separecms/server` as a tool during development (`typegen`, `schema import-acf`) does not put your website under the AGPL.
+- Using `@separecms/server` as a tool during development (`typegen`, `migration import-acf`) does not put your website under the AGPL.
 
 ## Can I host Separe for clients?
 

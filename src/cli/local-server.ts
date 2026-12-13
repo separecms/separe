@@ -24,5 +24,14 @@ export { generateQueryTypes } from '../query/typegen.ts'
 export { schemaToCode } from '../schema/code.ts'
 export { resolvePluginEntry } from '../plugins/config.ts'
 export { importAcfCli } from './acf.ts'
+// TES-818: the data operations of sdk/cli/dataops.ts in local mode, and server backups.
+export { dataops } from '../dataops/service.ts'
+export { streamExport } from '../dataops/archive.ts'
+export { resolveSelection } from '../dataops/selection.ts'
+export { importNotion } from '../dataops/notion/import.ts'
+export { loadMigration, runMigration, localAdapter, renameField } from '../dataops/migrate.ts'
+export { serverBackupCli } from './server-backup.ts'
+// TES-818: offline checks of automation definitions (sdk/cli/automations.ts).
+export { validateDefinition, summarizeIssues } from '../automations/definition/validate.ts'
 
 registerLocalServer(self)

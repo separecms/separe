@@ -127,7 +127,7 @@ export function ListsCard({ lists, shared, fw, canWrite, onChanged }: { lists: L
           </ul>
         )}
         {src.data && !src.data.selected.length && !src.data.custom.configured && (
-          <p className="text-xs text-muted-foreground">No source is selected: the lists are the ones built into this release. You can also run <code className="font-mono break-all">separe firewall lists update --file lists.json</code> on the server.</p>
+          <p className="text-xs text-muted-foreground">No source is selected: the lists are the ones built into this release. You can also run <code className="font-mono break-all">separe-server firewall update-lists --file lists.json</code> on the server.</p>
         )}
       </div>
 

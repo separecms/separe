@@ -59,7 +59,7 @@ export interface UpgradePlan {
 
 /**
  * TES-555: the database against the target's migrations, from the runner's own status (src/store/migrations.ts, the
- * same as `separe-server database migrations`). `state` null: not known here (a version from the registry, whose files are
+ * same as `separe-server database status`). `state` null: not known here (a version from the registry, whose files are
  * not read before the install, or a database that cannot be read).
  */
 export interface PlanDatabase {
@@ -526,7 +526,7 @@ export function renderPlan(plan: UpgradePlan, dryRun: boolean): string {
   plan.steps.forEach((s, i) => lines.push(`  ${i + 1}. ${s}`))
   const summary = migrationSummary(plan.database)
   if (summary) lines.push('', `Migrations: ${summary}.`)
-  if (plan.database.state === 'unknown') lines.push('  Do not upgrade this database: `separe database migrations` and `separe doctor --only migrations` show the details.')
+  if (plan.database.state === 'unknown') lines.push('  Do not upgrade this database: `separe database status` and `separe doctor --only migrations` show the details.')
   return lines.join('\n')
 }
 

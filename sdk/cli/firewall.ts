@@ -1,114 +1,93 @@
-// SPDX-License-Identifier: MIT
-
-// WS-F (TES-269): `separe firewall pull | lists`; TES-767: `block | unblock | bans` (this server's data).
-//   separe firewall pull --url http://cms --project <id> [--token <read token>] [--out separe.firewall.json]
-//   separe firewall lists [show]
-//   separe firewall lists update [--file lists.json | --reset | --from-sources] [--dry-run] [--force]
-//   separe firewall lists sources [show | set <id,…|none>] (WS-R)
+// WS-F (TES-269), TES-767, TES-818: `separe firewall` on this server's data (the server's own code, like Server admin ›
+// Firewall). The website rule snapshot for withSepareFirewall is `separe pull firewall` (./deploy.ts).
+//   separe firewall                         the curated lists in use, their public sources and every ban of every scope
 //   separe firewall block <address|range> [--duration 1h|24h|7d|permanent] [--scope instance|<project>] [--reason …] [--mode enforce|monitor] [--dry-run]
 //   separe firewall unblock <address|range> [--scope instance|<project>] [--dry-run]
-//   separe firewall bans                    every ban of every scope, with its hits
+//   separe firewall update-lists [--file lists.json | --reset | --sources <ids|none>] [--dry-run] [--force]
 import { parseArgs } from './args.ts'
 import { resolve } from 'node:path'
 import { CliError, printError } from './tty.ts'
-import { str, readJsonFile, writeOut } from './args.ts'
-import { siteRemote, remoteJson, remoteToken, remoteProject, projectPath, loadSiteConfig } from './remote.ts'
+import { str, readJsonFile } from './args.ts'
 import { localServer } from './local-backend.ts'
+import { unknownSubcommand } from './commands.ts'
 import { helpText } from './help.ts'
 
+export const FIREWALL_SUBCOMMANDS = ['block', 'unblock', 'update-lists']
+
 export async function firewallCli(argv: string[]): Promise<number> {
-  const [sub, ...rest] = argv
-  const { values, positionals } = parseArgs({ args: rest, allowPositionals: true, strict: true, options: {
-    url: { type: 'string' }, project: { type: 'string' }, token: { type: 'string' }, out: { type: 'string' }, config: { type: 'string' },
-    file: { type: 'string' }, reset: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, force: { type: 'boolean' }, 'from-sources': { type: 'boolean' },
-    duration: { type: 'string' }, scope: { type: 'string' }, reason: { type: 'string' }, mode: { type: 'string' }, json: { type: 'boolean' },
-    help: { type: 'boolean', short: 'h' },
-  } })
+  let values: Record<string, string | boolean | undefined>, positionals: string[]
+  try {
+    ({ values, positionals } = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
+      file: { type: 'string' }, reset: { type: 'boolean' }, sources: { type: 'string' }, 'dry-run': { type: 'boolean' }, force: { type: 'boolean' },
+      duration: { type: 'string' }, scope: { type: 'string' }, reason: { type: 'string' }, mode: { type: 'string' }, json: { type: 'boolean' },
+      help: { type: 'boolean', short: 'h' },
+    } }))
+  } catch (e) { printError(e); return 2 }
   if (values.help) { console.log(helpText('firewall')); return 0 }
-
-  if (sub === 'pull') {
-    let r
-    try {
-      r = siteRemote(values, await loadSiteConfig(values, process.cwd()), { read: true })
-      if (!r) throw new CliError('No server: separe firewall pull needs the URL of your Separe server', { code: 'bad_request', hint: 'Pass --url <server> --project <id> --token <read token>, set SEPARE_URL, SEPARE_PROJECT_ID and SEPARE_READ_TOKEN (also in .env.local or .env), or api.url and projectId in separe.config.ts. separe firewall --help shows the options' })
-      remoteProject(r, 'Pass --project <id>, set SEPARE_PROJECT_ID, or projectId in separe.config.ts')
-    } catch (e) { printError(e); return 1 }
-    try {
-      remoteToken(r, 'firewall pull needs a read token of the project')
-      const snap = await remoteJson<{ version?: string; mode?: string; listsVersion?: string; rules?: unknown[] }>(r, 'GET', projectPath(r, '/firewall/snapshot'))
-      if (!snap || !Array.isArray(snap.rules)) throw new CliError('firewall pull: the response is not a firewall snapshot')
-      const file = str(values.out)
-      writeOut(JSON.stringify(snap, null, 2) + '\n', file, () => {})
-      console.error(`${file ? `Wrote ${file}: ` : ''}mode ${snap.mode}, ${snap.rules.length} website ${snap.rules.length === 1 ? 'rule' : 'rules'}, lists ${snap.listsVersion}, snapshot ${snap.version}`)
-      return 0
-    } catch (e) { printError(e); return 1 }
+  const [sub, ...rest] = positionals
+  if (sub && !FIREWALL_SUBCOMMANDS.includes(sub)) { const u = unknownSubcommand('firewall', sub); printError(new CliError(u.message, u)); return 1 }
+  if (sub === 'block' || sub === 'unblock') return blockCli(sub, rest, values)
+  let server
+  try { server = localServer(`separe firewall${sub ? ` ${sub}` : ''}`) } catch (e) { printError(e); return 1 }
+  const { App, loadConfig, firewall, allBans } = server
+  const app = new App(loadConfig())
+  const fw = firewall(app)
+  const actor = { kind: 'system' as const, id: null, label: 'cli' }
+  if (!sub) {
+    const sources = fw.listSources()
+    const bans = allBans(app)
+    if (values.json) { console.log(JSON.stringify({ lists: fw.listsInfo(), sources: sources.sources, custom: sources.custom, bans }, null, 2)); return 0 }
+    const info = fw.listsInfo() as { version?: string; source?: string; names?: Record<string, number> }
+    console.log(`Lists ${info.version ?? '?'} (${info.source ?? 'builtin'})${info.names ? `: ${Object.entries(info.names).map(([n, c]) => `${n} ${c}`).join(', ')}` : ''}`)
+    for (const x of sources.sources) console.log(`  ${x.enabled ? 'on ' : 'off'}  ${x.id.padEnd(20)} ${x.licence}  ${x.homepage}`)
+    console.log(`  Lists URL: ${sources.custom.url ?? 'not set (SEPARE_FIREWALL_LISTS_URL)'}`)
+    console.log(bans.length ? `\nBans (${bans.length})` : '\nNo bans')
+    for (const b of bans) console.log(`  ${b.target.padEnd(24)} ${b.scope.padEnd(12)} until ${b.until}  ${String(b.hits).padStart(6)} hits  ${b.auto ? 'auto-ban' : 'manual'}: ${b.reason}`)
+    return 0
   }
-
-  if (sub === 'block' || sub === 'unblock' || sub === 'bans') return blockCli(sub, positionals, values)
-
-  if (sub === 'lists') {
-    const action = positionals[0] ?? 'show'
-    if (action !== 'show' && action !== 'update' && action !== 'sources') { console.error(helpText('firewall')); return 1 }
-    let server
-    try { server = localServer(`separe firewall lists ${action}`) } catch (e) { printError(e); return 1 }
-    const { App, loadConfig, firewall } = server
-    const fw = firewall(new App(loadConfig()))
-    if (action === 'show') { console.log(JSON.stringify(fw.listsInfo(), null, 2)); return 0 }
-    const actor = { kind: 'system' as const, id: null, label: 'cli' }
-    if (action === 'sources') return listSourcesCli(fw, positionals.slice(1), actor)
-    const opts = { dryRun: !!values['dry-run'], force: !!values.force, by: 'cli' }
-    if (values['from-sources']) {
-      if (values.file || values.reset) { console.error('--from-sources cannot be combined with --file or --reset'); return 1 }
-      try {
-        const check = await fw.checkLists({ by: 'cli', actor })
-        printCheck(check)
-        if (opts.dryRun || check.upToDate) return 0
-        const r = await fw.applyLists({ checkId: check.id, by: 'cli', actor })
-        console.log(`Applied: ${Object.entries(r.lists.added ?? {}).map(([n, c]) => `${n} ${c}`).join(', ')} entries from sources. A running server picks them up within a minute`)
-        fw.syncShared()
-        return 0
-      } catch (e) { printError(e); return 1 }
-    }
-    try {
-      const file = str(values.file)
+  // update-lists
+  const opts = { dryRun: !!values['dry-run'], force: !!values.force, by: 'cli' }
+  const picked = [values.file, values.reset, values.sources].filter((x) => x !== undefined && x !== false).length
+  if (picked > 1) { printError(new CliError('--file, --reset and --sources do not go together', { code: 'bad_request', hint: 'separe firewall update-lists --sources ai-robots-txt --dry-run' })); return 1 }
+  try {
+    const file = str(values.file)
+    if (file || values.reset || (!values.sources && fw.listSources().custom.configured)) {
       const doc = file ? readJsonFile(resolve(file), file) : undefined
       const r = values.reset ? fw.resetLists(opts) : file ? fw.applyListsDocument(doc, { source: 'file', by: 'cli' }, opts) : await fw.updateListsFromUrl(opts)
       for (const [name, d] of Object.entries(r.diff)) console.log(`  ${name}: +${d.added.length} -${d.removed.length}${d.added.length ? `  (added ${d.added.slice(0, 5).join(', ')}${d.added.length > 5 ? ', …' : ''})` : ''}`)
       if (!r.changed) console.log(`Lists unchanged (${r.lists.version})`)
       else console.log(`${r.dryRun ? 'Dry run: would activate' : 'Active:'} lists ${r.lists.version} (${r.lists.source})${r.dryRun ? '' : '. A running server picks them up within a minute'}`)
       if (r.changed && !r.dryRun) fw.syncShared() // tell other processes at once when the shared backend is on
-      return 0
-    } catch (e) {
-      printError(e)
-      return 1
+      if (file || values.reset) return 0
     }
+    // The public sources: --sources chooses them (stored), then they are checked and merged.
+    const ids = str(values.sources)
+    if (ids !== undefined) {
+      if (opts.dryRun) console.log(`Dry run: the sources would be ${ids === 'none' ? 'none' : ids}`)
+      else {
+        const r = fw.setListSources(ids === 'none' ? [] : ids.split(',').map((x) => x.trim()).filter(Boolean), { by: 'cli', actor })
+        console.log(`Sources: ${r.selected.join(', ') || 'none'}`)
+      }
+    }
+    if (!fw.listSources().selected.length && ids === undefined) {
+      if (!fw.listSources().custom.configured) console.log('No public sources are chosen and no lists URL is set: nothing to update. Next: separe firewall update-lists --sources ai-robots-txt,crawler-user-agents')
+      return 0
+    }
+    if (ids === 'none' || (ids !== undefined && opts.dryRun)) return 0
+    const check = await fw.checkLists({ by: 'cli', actor })
+    printCheck(check)
+    if (opts.dryRun || check.upToDate) return 0
+    const r = await fw.applyLists({ checkId: check.id, by: 'cli', actor })
+    console.log(`Applied: ${Object.entries(r.lists.added ?? {}).map(([n, c]) => `${n} ${c}`).join(', ')} entries from sources. A running server picks them up within a minute`)
+    fw.syncShared()
+    return 0
+  } catch (e) {
+    printError(e)
+    return 1
   }
-  console.log(helpText('firewall'))
-  return sub === '--help' || sub === '-h' || values.help ? 0 : 1 // TES-467: a bare group (or an unknown subcommand) exits 1
 }
 
 type Fw = import('../../src/firewall/index.ts').Firewall
-type Actor = { kind: 'system'; id: null; label: string }
-
-function listSourcesCli(fw: Fw, args: string[], actor: Actor): number {
-  const [sub = 'show', ids] = args
-  try {
-    if (sub === 'set') {
-      if (!ids) { console.error('Usage: separe firewall lists sources set <ai-robots-txt,crawler-user-agents | none>'); return 1 }
-      const list = ids === 'none' ? [] : ids.split(',').map((x) => x.trim()).filter(Boolean)
-      const r = fw.setListSources(list, { by: 'cli', actor })
-      console.log(`Sources: ${r.selected.join(', ') || 'none'}. Run separe firewall lists update --from-sources --dry-run to see the change`)
-      return 0
-    }
-    if (sub !== 'show') { console.error(helpText('firewall')); return 1 }
-    const r = fw.listSources()
-    for (const s of r.sources) console.log(`${s.enabled ? '[x]' : '[ ]'} ${s.id.padEnd(20)} ${s.licence}  ${s.homepage}`)
-    console.log(`Custom lists URL: ${r.custom.url ?? 'not set (SEPARE_FIREWALL_LISTS_URL)'}`)
-    if (r.lastCheck) console.log(`Last check: ${r.lastCheck.checkedAt}${r.lastCheck.upToDate ? ', up to date' : ''}`)
-    if (r.applied) console.log(`Last apply: ${r.applied.appliedAt}${r.applied.appliedBy ? ` by ${r.applied.appliedBy}` : ''} (${Object.entries(r.applied.added).map(([n, c]) => `${n} +${c}`).join(', ')})`)
-    return 0
-  } catch (e) { printError(e); return 1 }
-}
 
 function printCheck(c: Awaited<ReturnType<Fw['checkLists']>>) {
   for (const s of c.sources) {
@@ -121,22 +100,15 @@ function printCheck(c: Awaited<ReturnType<Fw['checkLists']>>) {
   console.log(c.upToDate ? 'The lists are up to date' : `Check ${c.id}: ${Object.values(c.counts).reduce((n, x) => n + x.added + x.removed, 0)} changes`)
 }
 
-/** TES-767: block, unblock and list bans on this machine's data (the server's own code, like Server admin › Live traffic). */
-async function blockCli(sub: 'block' | 'unblock' | 'bans', positionals: string[], values: Record<string, unknown>): Promise<number> {
+/** TES-767: block and unblock on this machine's data (the server's own code, like Server admin › Live traffic). */
+async function blockCli(sub: 'block' | 'unblock', positionals: string[], values: Record<string, unknown>): Promise<number> {
   let server
   try { server = localServer(`separe firewall ${sub}`) } catch (e) { printError(e); return 1 }
-  const { App, loadConfig, firewall, blockClient, unblockClient, blockInput, allBans } = server
+  const { App, loadConfig, firewall, blockClient, unblockClient, blockInput } = server
   const app = new App(loadConfig())
   try {
-    if (sub === 'bans') {
-      const bans = allBans(app)
-      if (values.json) { console.log(JSON.stringify({ bans }, null, 2)); return 0 }
-      if (!bans.length) { console.log('No bans'); return 0 }
-      for (const b of bans) console.log(`${b.target.padEnd(24)} ${b.scope.padEnd(12)} until ${b.until}  ${String(b.hits).padStart(6)} hits  ${b.auto ? 'auto-ban' : 'manual'}: ${b.reason}`)
-      return 0
-    }
     const target = positionals[0]
-    if (!target) { console.error(`Usage: separe firewall ${sub} <address|range> [--scope instance|<project>]${sub === 'block' ? ' [--duration 1h|24h|7d|permanent] [--reason …]' : ''} [--dry-run]`); return 1 }
+    if (!target) { printError(new CliError(`separe firewall ${sub} needs an address or a range`, { code: 'bad_request', hint: `separe firewall ${sub} 203.0.113.7${sub === 'block' ? ' --duration 24h --reason "scraper"' : ''}` })); return 1 }
     const input = blockInput(app, { target, scope: values.scope, ...(sub === 'block' ? { duration: values.duration, reason: values.reason, mode: values.mode } : {}), dryRun: !!values['dry-run'] }, { duration: sub === 'block' })
     const cli = { kind: 'anonymous' } as const // the server CLI: recorded as the system (cli)
     const r = sub === 'block' ? blockClient(app, input, cli) : unblockClient(app, input, cli)

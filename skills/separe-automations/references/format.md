@@ -83,4 +83,12 @@ Also read `needs` (permissions the steps use; `publish: true` adds `content:publ
 
 ## Automations as code
 
-For automations kept in a repository, the user can run `npx separe-server automations validate`, `npx separe-server automations push --dry-run` and `npx separe-server automations push --enable` (the server CLI; in a repository without `@separecms/server`: `npx -p @separecms/server separe-server automations … --url <server> --project <id> --token <token>`). People decide approval tasks in the Studio's Tasks, or over HTTP: `npx separe api GET tasks --query kind=automation_step` lists them and `npx separe api POST tasks/decide --data '{"ids": ["<taskId>"], "decision": "approve"}'` decides one. Reference: [CLI: automations](../../../docs/reference/cli/content.md#automations); guide: [Config as code](../../../docs/guides/automations.md#config-as-code).
+For automations kept in a repository, each automation is a JSON file in `automations/` (`<id>.json`; another folder: `automations` in `separe.config.ts`). A file with `"enabled": true` turns the automation on. The user deploys them with the other parts of the repository:
+
+```bash
+npx separe pull automations     # the server's automations as files, once
+npx separe deploy --dry-run     # validates every file and shows what would change
+npx separe deploy               # saves them
+```
+
+A test run of a saved automation is the MCP tool `test_automation`, or `npx separe api POST automations/dry-run --data '{"id": "<id>"}'`. People decide approval tasks in the Studio's Tasks, or over HTTP: `npx separe api GET tasks --query kind=automation_step` lists them and `npx separe api POST tasks/decide --data '{"ids": ["<taskId>"], "decision": "approve"}'` decides one. Reference: [CLI: deploy](../../../docs/reference/cli/content.md#deploy); guide: [Config as code](../../../docs/guides/automations.md#config-as-code).

@@ -79,9 +79,9 @@ The settings of the built-in widgets are typed; `view`, `query` and `text` need 
 After a deploy, code owns the dashboard. The Studio shows it read-only with a **Managed in code** notice, and the live write paths (the Studio, the definition routes, agents) answer `409 dashboard_managed_in_code`.
 
 ```bash
-npx separe schema owner --dashboard                  # who owns it: code or live
-npx separe schema owner live --dashboard --dry-run   # hand it to the Studio (admin token)
-npx separe schema owner code --dashboard             # back to code, without a deploy
+npx separe schema diff                               # what a deploy would change, and who owns it: code or live
+npx separe api PUT /v1/dashboards/project/{project}/owner --data '{"owner": "live", "dryRun": true}'   # hand it to the Studio (admin token)
+npx separe api PUT /v1/dashboards/project/{project}/owner --data '{"owner": "code"}'                  # back to code, without a deploy
 ```
 
 - While an admin arranges it live, a deploy stops with `dashboard_managed_live` (exit `2`) instead of overwriting their work. Pull it, review the diff, then `npx separe schema deploy --takeover`.
@@ -95,5 +95,5 @@ npx separe schema owner code --dashboard             # back to code, without a d
 | `invalid_widget_settings` on `settings.view` | The view does not exist in the deploy's dataset, or is personal. Share it with the project in the Studio, or fix the id. |
 | `unknown_dashboard_widget` for a plugin widget | The plugin is not installed or is off on this server. Turn it on, or leave the widget out. |
 | A deploy reports a widget changed when it only moved | Two widgets of one kind without `key`: the generated keys follow the order. Give repeated widgets explicit keys. |
-| Admins say they cannot edit the dashboard any more | It is managed in code since the first deploy. Change it in the repository, or hand it to live editing with `separe schema owner live --dashboard` and drop `dashboard` from the config. |
+| Admins say they cannot edit the dashboard any more | It is managed in code since the first deploy. Change it in the repository, or hand it to live editing (the `owner` route above, `"owner": "live"`) and drop `dashboard` from the config. |
 | The deploy exits `2` with `dashboard_managed_live` | Someone arranged it in the Studio. Pull it into `separe.dashboard.ts`, merge, and deploy with `--takeover`. |

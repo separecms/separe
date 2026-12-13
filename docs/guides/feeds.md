@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Feeds
@@ -30,7 +30,7 @@ To export a type in a format you define (XML, JSON or CSV with your own elements
 1. Turn the **Feeds** module on. An instance admin does it in **Server admin › Modules & plugins**, or on the server:
 
    ```bash
-   npx separe-server modules on feeds
+   npx separe-server instance on feeds
    ```
 
 2. Open **Settings › Feeds** in the project and switch on the types that should have a feed, for example **Blog post**.

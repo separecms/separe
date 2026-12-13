@@ -66,6 +66,6 @@ export function storageStatus(app: { database: DatabaseKind; admin: { db: Databa
       : { kind: 'local' as const, location: app.storageInfo?.blobs || (app.blobs as { root?: string }).root || '' },
     imageTransformCache: { kind: 'local' as const, maxMb: app.config.imageCacheMb },
     analytics: { kind: 'sqlite' as const, note: 'Analytics stay in analytics.db in the data directory on every backend' },
-    hint: app.database === 'sqlite' ? 'Move to Postgres or S3 with `separe storage move` (docs/self-hosting/storage.md)' : undefined,
+    hint: app.database === 'sqlite' ? 'Move to Postgres or S3 with `separe-server instance move` (docs/self-hosting/storage.md)' : undefined,
   }
 }

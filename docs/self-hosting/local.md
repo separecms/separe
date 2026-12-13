@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Run Separe locally
@@ -103,10 +103,10 @@ Then start it again:
 docker compose up -d
 ```
 
-**Demo content.** The seed can run next to the server, which picks up the new project on its next request:
+**Demo content.** `separe demo` can run next to the server, which picks up the new project on its next request:
 
 ```bash
-docker compose run --rm separe seed
+docker compose run --rm separe demo
 ```
 
 **Server commands** run inside the container:
@@ -129,7 +129,7 @@ cd separe
 npm install
 npm --prefix admin install
 npm run build:admin    # the Studio, once (or use npm run dev:admin for hot reload)
-npm run seed           # demo project; prints the admin login and tokens
+npm run demo           # demo project; prints the admin login and tokens
 npm run dev            # server on :4400 with node --watch
 npm run dev:admin      # optional: the Studio on http://localhost:5173/admin/ with hot reload
 ```
@@ -159,7 +159,7 @@ Separe runs on port 4400 and the website on 3000. Next.js, Astro and SvelteKit p
    npx separe doctor
    ```
 
-2. **Allow the site's origin** for browser requests, such as live preview and forms sent from the browser. The demo seed adds it already. Or use **Settings › API › CORS origins**.
+2. **Allow the site's origin** for browser requests, such as live preview and forms sent from the browser. The demo adds it already. Or use **Settings › API › CORS origins**.
 
    ```bash
    npx separe cors add http://localhost:3000
@@ -170,7 +170,7 @@ Separe runs on port 4400 and the website on 3000. Next.js, Astro and SvelteKit p
    - Point a webhook at `http://localhost:3000/api/revalidate`. From Docker, use `http://host.docker.internal:3000/api/revalidate`.
    - Webhooks may reach private addresses while Separe runs on `localhost` ([Webhooks](../guides/webhooks.md)).
 
-The Next.js example in the repository (`examples/next-site`) is set up this way. Copy its `.env.example` to `.env.local` and fill in the values that `npm run seed` prints. For other frameworks, see [Frameworks](../guides/frameworks/README.md).
+The Next.js example in the repository (`examples/next-site`) is set up this way. Copy its `.env.example` to `.env.local` and fill in the values that `npm run demo` prints. For other frameworks, see [Frameworks](../guides/frameworks/README.md).
 
 ## AI features with a local model
 
@@ -272,16 +272,16 @@ Also:
 
 ### Add the demo project
 
-Run the seed. It adds to what you have. A running server picks the new project up on its next request.
+Run `separe demo`. It adds to what you have. A running server picks the new project up on its next request.
 
 ```bash
-npx separe-server seed               # in an npm project (npm run seed in a checkout)
-npx separe-server seed --fetch-media # or: real photos and videos from Pexels into ~/.cache/separe/demo-media first
+npx separe-server demo            # in an npm project (npm run demo in a checkout)
+npx separe-server demo --photos   # or: real photos and videos from Pexels into ~/.cache/separe/demo-media first
 ```
 
-The seed creates the *Demo site* project, its team and five tokens, and prints them. It also creates a second organization, *Acme Agency*, with one small project. On an instance without an admin, it also creates the admin `demo@example.com` with the password `demo`. Running it again adds another Demo site. What it contains: [The demo project](../getting-started/demo.md).
+It creates the *Demo site* project, its team and five tokens, and prints them. It also creates a second organization, *Acme Agency*, with one small project. On an instance without an admin, it also creates the admin `demo@example.com` with the password `demo`. Running it again adds another Demo site. What it contains: [The demo project](../getting-started/demo.md).
 
-The demo password and tokens are public. They are for local demos only: change the password before the server is reachable from the internet, and never move a seeded instance to a server.
+The demo password and tokens are public. They are for local demos only: change the password before the server is reachable from the internet, and never move an instance with the demo to a server.
 
 ### Start from scratch
 
@@ -295,14 +295,14 @@ This deletes all local content, users and tokens.
      mv data data.old
      ```
 
-  3. Start again. The server prints a new setup token. Or run the seed first.
+  3. Start again. The server prints a new setup token. Or run `separe demo` first.
   4. Put the new project's id into `separe.config.ts`.
 - **Docker:** delete the volume and start again. Add the last two commands for demo content.
 
   ```bash
   docker compose down -v
   docker compose up -d
-  docker compose run --rm separe seed
+  docker compose run --rm separe demo
   docker compose restart separe
   ```
 
@@ -363,4 +363,4 @@ Copy again whenever the local project has changes for the server.
 
 ### From SQLite to Postgres
 
-On the server, use `separe-server storage move` ([Storage: moving an existing instance](storage.md#moving-an-existing-instance)).
+On the server, use `separe-server instance move` ([Storage: moving an existing instance](storage.md#moving-an-existing-instance)).

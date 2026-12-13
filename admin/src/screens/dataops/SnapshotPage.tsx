@@ -160,7 +160,7 @@ function SnapshotBody({ s, back, list }: { s: SnapshotDetail; back: ReactNode; l
 
       <SnapshotActivity id={s.id} targets={targets.data?.targets ?? []} />
 
-      <SectionCard title="Technical ids" description="For agents (get_snapshot), the HTTP API and the CLI (separe-server backup inspect)." bodyClassName="p-0 sm:p-0">
+      <SectionCard title="Technical ids" description="For agents (get_snapshot), the HTTP API and the CLI (separe backup show)." bodyClassName="p-0 sm:p-0">
         <dl className="divide-y" data-testid="snapshot-ids">
           {([['Snapshot', s.id, 'snapshot-id'], ['Target', s.targetId, 'snapshot-target-id'], ['Schedule', s.schedule?.id, 'snapshot-schedule-id']] as const).filter(([, v]) => !!v).map(([label, v, testId]) => (
             <div key={label} className="flex min-w-0 items-center gap-3 px-4 py-2 sm:px-5" data-testid={testId}>

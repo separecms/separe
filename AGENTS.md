@@ -15,7 +15,7 @@ Separe is an **agentic-first** headless CMS for websites of every kind, from a b
 
 ```bash
 npm install && npm --prefix admin install && npm --prefix plugins/og install   # deps (server, Studio, the share card renderer)
-npm run seed                                # demo project; prints logins and tokens
+npm run demo                                # demo project; prints logins and tokens
 npm run dev                                 # server on :4400 (Studio at /admin/ needs a build or dev:admin)
 npm run dev:admin                           # Studio dev server with HMR
 npm run build:admin                         # Studio production build → admin/dist
@@ -23,7 +23,7 @@ npm test                                    # node --test test/*.test.ts (fast, 
 npm test -- test/<file>.test.ts             # one file or a glob; never `node --test` directly (it leaves data directories in the system temp folder)
 npm run test:pg                             # the same suite on a throwaway Postgres 17 in Docker (SEPARE_TEST_DB=postgres)
 npm run dev:pg                              # development on Postgres: the container separe-dev-pg, its URL in ~/.config/separe/dev.env (never in ./.env), then the server
-npm run separe:pg -- <command>              # the CLI on that database (seed, doctor, …)
+npm run separe:pg -- <command>              # the CLI on that database (demo, doctor, …)
 npm run typecheck                           # server + SDK
 (cd admin && npx tsc -p tsconfig.app.json --noEmit)  # Studio types
 node scripts/check-docs-links.mjs           # every relative link and anchor in the docs
@@ -71,7 +71,7 @@ The repositories, packages, plugins and agent surfaces around this one, and wher
 | `internal/` | The maintainers' private notes: the todo list (`internal/TODO.md`), plans, research, security audit reports. A separate private repository checked out at this path and ignored by git here; a public checkout does not have it |
 | `changes/` | Changelog fragments, assembled at release |
 | `brand/` | Brand guide, mark geometry, palette and generated assets (`node brand/build.mjs`) |
-| `skills/` | Agent skills for external agents (`skills/<name>/SKILL.md` plus `references/<topic>.md`, `metadata.audience` client or server; how to write one: CONTRIBUTING § Agent skills). Server skills are served over MCP and `/v1/skills`; client skills are installed with `separe skills install` and mirrored to `separecms/separe-skills` (also a Claude Code, Cursor and Codex plugin, with `agent-plugin/commands`) by `scripts/publish-skills.mjs` (never edit the mirror) |
+| `skills/` | Agent skills for external agents (`skills/<name>/SKILL.md` plus `references/<topic>.md`, `metadata.audience` client or server; how to write one: CONTRIBUTING § Agent skills). Server skills are served over MCP and `/v1/skills`; client skills are installed with `separe agents skills` and mirrored to `separecms/separe-skills` (also a Claude Code, Cursor and Codex plugin, with `agent-plugin/commands`) by `scripts/publish-skills.mjs` (never edit the mirror) |
 
 ## Hard rules
 

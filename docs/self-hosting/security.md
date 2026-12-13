@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Security
@@ -211,7 +211,7 @@ The [magic link](../guides/sign-in-methods.md), when an instance admin turns it 
 Stored passwords are kept and unusable, and resets are refused. A change of Server admin › Email is saved only after a check (`verify: true`). The way back is on the server, with a reset link for an admin without a password:
 
 ```bash
-separe-server sign-in on password
+separe-server instance on password
 separe-server users reset-link admin@example.com
 ```
 
@@ -679,7 +679,7 @@ Rules are evaluated in memory, before authentication. Signed-in instance admins 
 In an emergency, turn it off for the whole server, on the server ([Firewall: break glass](firewall.md#safety)):
 
 ```bash
-separe-server modules off firewall
+separe-server instance off firewall
 ```
 
 Turn it on again once you have fixed the rule, because off also lifts every ban and rate limit.

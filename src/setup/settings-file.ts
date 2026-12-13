@@ -312,9 +312,9 @@ export async function planSettingsFile(app: App, projectId: string, file: unknow
   const changes: SettingsChange[] = []
   const steps: SettingsPlan['steps'] = []
   const base = `/v1/projects/${encodeURIComponent(projectId)}`
-  if (!isObj(file)) throw new SepareError(400, 'invalid_settings_file', 'The settings file must be a JSON object', { hint: 'Pull one first: separe project settings pull (GET /v1/projects/<project>/settings-file)' })
+  if (!isObj(file)) throw new SepareError(400, 'invalid_settings_file', 'The settings file must be a JSON object', { hint: 'Pull one first: separe pull settings (GET /v1/projects/<project>/settings-file)' })
   keysOf(file, TOP_KEYS, '', problems, `Top-level keys: ${TOP_KEYS.join(', ')}`)
-  if (file.format !== SETTINGS_FILE_FORMAT) problems.push({ path: 'format', code: 'invalid', message: `format must be "${SETTINGS_FILE_FORMAT}"`, hint: 'Pull a settings file with separe project settings pull' })
+  if (file.format !== SETTINGS_FILE_FORMAT) problems.push({ path: 'format', code: 'invalid', message: `format must be "${SETTINGS_FILE_FORMAT}"`, hint: 'Pull a settings file: separe pull settings' })
   if (file.version !== SETTINGS_FILE_VERSION) problems.push({ path: 'version', code: 'invalid', message: `version must be ${SETTINGS_FILE_VERSION}`, hint: 'This server reads version 1 settings files' })
   for (const k of ['settings', 'plugins', 'forms', 'ai', 'retention'] as const) if (file[k] !== undefined && !isObj(file[k])) problems.push({ path: k, code: 'invalid', message: `${k} must be an object` })
   for (const k of ['roles', 'webhooks', 'views'] as const) if (file[k] !== undefined && !Array.isArray(file[k])) problems.push({ path: k, code: 'invalid', message: `${k} must be an array` })
@@ -599,7 +599,7 @@ function planAi(app: App, projectId: string, whole: unknown, base: string, princ
  */
 function planInstructions(app: App, projectId: string, file: unknown, base: string, principal: Principal | undefined, mods: Mods, out: PlanOut) {
   if (file === undefined || file === null) return
-  if (!Array.isArray(file)) { out.problems.push({ path: 'ai.instructions', code: 'invalid', message: 'ai.instructions must be a list of instructions', hint: 'Pull the file (separe project settings pull) to see the shape' }); return }
+  if (!Array.isArray(file)) { out.problems.push({ path: 'ai.instructions', code: 'invalid', message: 'ai.instructions must be a list of instructions', hint: 'Pull the file to see the shape: separe pull settings' }); return }
   const seen = new Set<string>()
   const steps: PlanOut['steps'] = []
   for (const [n, raw] of file.entries()) {
@@ -771,7 +771,7 @@ export async function pushSettingsFile(app: App, principal: Principal, projectId
   const plan = await planSettingsFile(app, projectId, file, principal)
   if (plan.problems.length) {
     throw new SepareError(422, 'invalid_settings_file', `The settings file has ${plan.problems.length} problem(s): ${plan.problems[0].path}: ${plan.problems[0].message}`, {
-      details: { problems: plan.problems }, hint: plan.problems[0].hint ?? 'Fix the file and run the diff again (separe project settings diff); nothing was changed',
+      details: { problems: plan.problems }, hint: plan.problems[0].hint ?? 'Fix the file, then check it again: separe deploy --only settings --dry-run. Nothing was changed',
     })
   }
   const project = app.project(projectId)

@@ -123,7 +123,7 @@ export default defineConfig({ projectId: process.env.SEPARE_PROJECT_ID!, api: { 
 npx separe schema deploy     # diff, impact on existing documents, then apply
 ```
 
-The [Quick start](docs/getting-started/quick-start.md) walks through all of it, ending with a Next.js page. Already have a website? [Add Separe to an existing website](docs/getting-started/existing-website.md) moves one section at a time and keeps your URLs. Want sample content? `npx separe-server seed` (or `npm run seed` in a checkout) creates a [demo project](docs/getting-started/demo.md); its login `demo@example.com` / `demo` is public, so use it only on your own machine. Docker, from a checkout: `cp .env.example .env && docker compose up -d --build` ([Deployment](docs/self-hosting/deployment.md#docker)).
+The [Quick start](docs/getting-started/quick-start.md) walks through all of it, ending with a Next.js page. Already have a website? [Add Separe to an existing website](docs/getting-started/existing-website.md) moves one section at a time and keeps your URLs. Want sample content? `npx separe-server demo` (or `npm run demo` in a checkout) creates a [demo project](docs/getting-started/demo.md); its login `demo@example.com` / `demo` is public, so use it only on your own machine. Docker, from a checkout: `cp .env.example .env && docker compose up -d --build` ([Deployment](docs/self-hosting/deployment.md#docker)).
 
 ## Connect your frontend
 
@@ -134,11 +134,11 @@ Websites read published content over HTTP without a token, and use a read token 
 - **React Router, Angular:** [React Router](docs/guides/frameworks/react-router.md), [Angular](docs/guides/frameworks/angular.md).
 - **Static sites, mobile apps, other languages:** [Static sites](docs/guides/frameworks/static-sites.md), [Other languages](docs/guides/frameworks/other-languages.md).
 
-Each guide has the full code of its site. The reference website is [`examples/next-site`](examples/next-site): the website of the [demo project](docs/getting-started/demo.md), with every website feature of Separe (page builder, blog, two languages, two sites, seven forms, SEO, draft mode and visual editing). Run it next to `npm run seed` and open `/demo` for the tour.
+Each guide has the full code of its site. The reference website is [`examples/next-site`](examples/next-site): the website of the [demo project](docs/getting-started/demo.md), with every website feature of Separe (page builder, blog, two languages, two sites, seven forms, SEO, draft mode and visual editing). Run it next to `npm run demo` and open `/demo` for the tour.
 
 ## Built for AI agents
 
-**Let your coding agent set it up.** Tell Claude Code, Cursor or Codex *"connect to Separe at https://cms.example.com and set up this website"* and point it at the [Quickstart for AI coding agents](docs/getting-started/ai-coding-agents.md), a page written for the agent: it signs in (`npx separe login`), adds the MCP server to your editors (`npx separe mcp configure`), installs the skills, models the content in code, deploys it and adds sample content.
+**Let your coding agent set it up.** Tell Claude Code, Cursor or Codex *"connect to Separe at https://cms.example.com and set up this website"* and point it at the [Quickstart for AI coding agents](docs/getting-started/ai-coding-agents.md), a page written for the agent: it signs in (`npx separe login`), adds the MCP server and the skills to your editors (`npx separe agents`), models the content in code, deploys it and adds sample content.
 
 Or connect Claude Code, claude.ai or any MCP client to `/mcp` yourself:
 
@@ -148,7 +148,7 @@ claude mcp add --transport http separe http://localhost:4400/mcp --header "Autho
 
 Then ask, for example, *"draft a post about our new office with a photo from this link"*. The agent gets about 30 core tools, `call_api` for any HTTP route, toolsets for more, and the project's schema in its context. Tokens carry Sanity's roles; a `contributor` agent writes drafts that wait in **Tasks** for a person ([Connect an agent](docs/getting-started/connect-an-agent.md)).
 
-Coding agents in a website or plugin repository get **client skills** instead, with no MCP connection needed: `npx separe skills install` (from the installed package), `npx skills add separecms/separe-skills`, or the plugin for Claude Code, Cursor and Codex (`/plugin marketplace add separecms/separe-skills`). `separe-best-practices` covers the schema as code, GROQ, typegen, every framework, images, Portable Text, visual editing, forms, languages, SEO and plugins; `separe-content-modeling` and `separe-migration` cover the rest.
+Coding agents in a website or plugin repository get **client skills** instead, with no MCP connection needed: `npx separe agents skills` (from the installed package), `npx skills add separecms/separe-skills`, or the plugin for Claude Code, Cursor and Codex (`/plugin marketplace add separecms/separe-skills`). `separe-best-practices` covers the schema as code, GROQ, typegen, every framework, images, Portable Text, visual editing, forms, languages, SEO and plugins; `separe-content-modeling` and `separe-migration` cover the rest.
 
 ## Ecosystem
 
@@ -189,7 +189,7 @@ Building a website: client skills. Editing content or administering: connect ove
 
 **Operations and access**
 - **Organizations**, like Sanity's: almost separate instances on one server, with their own members, projects, tokens for agents and quotas; the boundary between them is audited and tested on every route ([organizations](docs/guides/organizations.md))
-- SQLite, **Postgres** and **S3-compatible** media storage, with `separe storage move` ([storage](docs/self-hosting/storage.md))
+- SQLite, **Postgres** and **S3-compatible** media storage, with `separe instance move` ([storage](docs/self-hosting/storage.md))
 - Snapshots and scheduled backups to S3, SFTP, rclone or another Separe server; promotion from staging to production; documents and media moved between projects as one JSON file
 - Sanity's roles for members and tokens, custom roles with dataset and type scopes, two-factor authentication, an audit log ([access control](docs/guides/access-control.md))
 - Server email (SMTP or an API provider) set up in **Server admin › Email** with a connection test, sealed credentials and an email log ([email](docs/self-hosting/email.md))

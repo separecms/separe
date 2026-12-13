@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-13
 ---
 
 # Share images
@@ -50,7 +50,7 @@ The plugin is built in and **off in every project** until a project admin turns 
 
 With nothing else set, every public document type with a URL (a permalink in **Settings › Languages & URLs**) gets cards from the `standard` template. The title, the description and the featured image fill it.
 
-The demo project (`npm run seed`) has it on. Posts and pages use a template defined in its schema.
+The demo project (`npm run demo`) has it on. Posts and pages use a template defined in its schema.
 
 ## Which types get cards
 

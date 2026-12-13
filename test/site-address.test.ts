@@ -7,7 +7,7 @@ delete process.env.SEPARE_PUBLIC_URL
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { inProcess } from './cli-helpers.ts'
-import { siteAddressCli } from '../src/cli/site-address.ts'
+import { instanceCli } from '../src/cli/instance.ts'
 import { sha256 } from '../src/lib/ids.ts'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -627,24 +627,24 @@ test('re-authentication: the first-run wizard\'s site step is exempt for a day a
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
-test('CLI: separe site-address show, check and set against a data directory', async () => {
+test('CLI: separe instance and instance address check|set against a data directory', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'separe-site-cli-'))
   try {
-    const cli = (...args: string[]) => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(import.meta.dirname, '../src/cli.ts'), 'site-address', ...args], {
+    const cli = (...args: string[]) => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(import.meta.dirname, '../src/cli.ts'), 'instance', ...args], {
       encoding: 'utf8', env: { ...process.env, SEPARE_DATA_DIR: dir, SEPARE_PUBLIC_URL: '', SEPARE_SECRET_KEY: 'test-secret-key-for-site-address-cli-0123' }, timeout: 60_000,
     })
-    const usage = await inProcess(() => siteAddressCli([])) // returns before the data directory is opened
-    assert.equal(usage.code, 1) // TES-467: a bare command group exits 1
-    assert.match(usage.all, /separe site-address set <address>/)
-    const set = cli('set', 'cms.example.com', '--skip-checks', '--skip-certificate', '--json')
+    const usage = await inProcess(() => instanceCli(['address'])) // returns before the data directory is opened
+    assert.equal(usage.code, 2)
+    assert.match(usage.all, /separe instance address check cms\.example\.com/)
+    const set = cli('address', 'set', 'cms.example.com', '--skip-checks', '--skip-certificate', '--json')
     assert.equal(set.status, 0, set.stderr + set.stdout)
     assert.equal(JSON.parse(set.stdout).to, 'https://cms.example.com')
-    const show = cli('show', '--json')
-    assert.equal(JSON.parse(show.stdout).url, 'https://cms.example.com')
-    assert.equal(JSON.parse(show.stdout).previous, null, 'no redirect from the local default address')
-    const human = cli('show')
+    const show = cli('--json')
+    assert.equal(JSON.parse(show.stdout).siteAddress.url, 'https://cms.example.com')
+    assert.equal(JSON.parse(show.stdout).siteAddress.previous, null, 'no redirect from the local default address')
+    const human = cli()
     assert.match(human.stdout, /Site address: https:\/\/cms\.example\.com \(setting\)/)
-    const bad = cli('check', 'https://cms.example.com/admin', '--json')
+    const bad = cli('address', 'check', 'https://cms.example.com/admin', '--json')
     assert.equal(bad.status, 1)
     assert.equal(JSON.parse(bad.stdout).error.code, 'invalid_site_address')
   } finally { rmSync(dir, { recursive: true, force: true }) }

@@ -6,7 +6,7 @@
 //
 // Postgres: a logical copy into an SQLite file of the same schema (db/postgres.sqlite in the archive), read in one
 // REPEATABLE READ READ ONLY transaction through a cursor. No pg_dump needed. Restore copies it back with the code of
-// `separe storage move` (migrateDatabase with replace: true) in one transaction.
+// `separe instance move` (migrateDatabase with replace: true) in one transaction.
 import { DatabaseSync, backup } from 'node:sqlite'
 import { existsSync, rmSync } from 'node:fs'
 import { setImmediate as tick } from 'node:timers/promises'

@@ -298,26 +298,26 @@ test('MCP call_api PUT …/base-domain for an instance admin\'s agent: dry run, 
   assert.equal((await put(BASE, { confirm: true })).data.to, BASE)
 })
 
-test('CLI: separe site-address base-domain against a data directory', async () => {
+test('CLI: separe instance base-domain against a data directory', async () => {
   const { spawnSync } = await import('node:child_process')
   const { mkdtempSync, rmSync } = await import('node:fs')
   const { tmpdir } = await import('node:os')
   const { join } = await import('node:path')
   const dir = mkdtempSync(join(tmpdir(), 'separe-hosts-cli-'))
   try {
-    const cli = (...args: string[]) => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(import.meta.dirname, '../src/cli.ts'), 'site-address', ...args], {
+    const cli = (...args: string[]) => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(import.meta.dirname, '../src/cli.ts'), 'instance', ...args], {
       encoding: 'utf8', env: { ...process.env, SEPARE_DATA_DIR: dir, SEPARE_PUBLIC_URL: '', SEPARE_SECRET_KEY: 'test-secret-key-for-project-hosts-cli-0123' }, timeout: 60_000,
     })
-    const { siteAddressCli } = await import('../src/cli/site-address.ts')
+    const { instanceCli } = await import('../src/cli/instance.ts')
     const { inProcess } = await import('./cli-helpers.ts')
-    assert.equal((await inProcess(() => siteAddressCli(['base-domain']))).code, 2, 'a missing domain, before the data directory is opened')
+    assert.equal((await inProcess(() => instanceCli(['base-domain']))).code, 2, 'a missing domain, before the data directory is opened')
     const dry = cli('base-domain', 'api.localhost', '--dry-run', '--json')
     assert.equal(dry.status, 0, dry.stderr + dry.stdout)
     assert.equal(JSON.parse(dry.stdout).changed, false)
     const set = cli('base-domain', 'api.localhost')
     assert.equal(set.status, 0, set.stderr + set.stdout)
     assert.match(set.stdout, /Project hosts: off → api\.localhost/)
-    assert.match(cli('show').stdout, /Project hosts: http:\/\/<projectId>\.api\.localhost:4400\/v1/)
+    assert.match(cli().stdout, /Project hosts: http:\/\/<projectId>\.api\.localhost:4400\/v1/)
     assert.match(cli('base-domain', 'off').stdout, /api\.localhost → off/)
     const bad = cli('base-domain', '10.0.0.1', '--json')
     assert.equal(bad.status, 1)

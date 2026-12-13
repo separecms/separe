@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # The command line
@@ -23,11 +23,12 @@ npm create separe my-cms
 ```
 
 - **`separe`** comes with the [`separe`](../getting-started/ecosystem.md#npm-packages) package: the SDK, with no server code and no dependencies. Run it in a website or plugin repository. It talks to a running server over HTTP.
-  - Schema and Structure as code, TypeScript types, documents and media uploads.
-  - Login, MCP setup and agent skills.
-  - CORS origins, project settings as code, routing and firewall snapshots.
+  - `deploy` and `pull`: the schema, settings, automations and dictionary of the repository, and the routing and firewall snapshots.
+  - Schema and Structure as code, TypeScript types, documents and media uploads, CORS origins.
+  - `login` and `agents`: the MCP setup and the skills of your coding agents.
+  - Datasets, project snapshots and field renames over HTTP.
   - `api` for any HTTP route, and a remote `doctor`.
-- **`separe-server`** comes with `@separecms/server`. Run it on the server, in a container, or in CI next to the server. It does everything above, plus the server itself: `init`, `serve`, `seed`, `upgrade`, users and tokens, datasets, backups, content migrations, database maintenance, storage moves, search, automations and UI translation keys.
+- **`separe-server`** comes with `@separecms/server`. Run it on the server, in a container, or in CI next to the server. It does everything above, plus the server itself: `init`, `serve`, `demo`, `upgrade`, `instance` (address, modules, sign-in methods, storage moves), users and tokens, server backups, content migrations, the database and the firewall.
 
 Both take `--help` on any command and are released with the same version. Where `@separecms/server` is installed, `separe` hands every command to it, so `npx separe init` works in a server project too.
 
@@ -115,6 +116,13 @@ npx separe typegen --out separe.types.ts --queries "src/**/*.ts"
 npx separe documents query '*[_type == "post"][0...3]{title, slug}'
 ```
 
+`separe deploy` makes the server match the whole repository: the schema, the settings file, the automations in `automations/` and the dictionary keys of the code. It checks every part before it saves one:
+
+```bash
+npx separe deploy --dry-run            # every part; --exit-code makes it a CI gate
+npx separe deploy
+```
+
 ![separe schema deploy --dry-run in a website folder: the config file, the server and project, no schema changes, the Structure that would be updated and "Dry run: nothing was saved"](../images/cli-schema-deploy.webp)
 
 Also useful:
@@ -143,15 +151,15 @@ Also useful:
 - **Keep the project's settings, plugin options, roles and webhooks in the repository**, and apply them to another project (admin token; [Project settings as code](settings-as-code.md)):
 
   ```bash
-  npx separe project settings pull
-  npx separe project settings diff
+  npx separe pull settings
+  npx separe deploy --only settings --dry-run
   ```
 
 - **Pull the routing snapshot** for the Next.js proxy, or the firewall rules for the website:
 
   ```bash
-  npx separe routes pull
-  npx separe firewall pull
+  npx separe pull routes
+  npx separe pull firewall
   ```
 
 - **Call any HTTP route**. A path without a leading slash is under `/v1/projects/<project>/`:
@@ -160,12 +168,12 @@ Also useful:
   npx separe api GET datasets
   ```
 
-- **Move selected documents and their media** to another project. These are commands of the server CLI. Against a remote server, add `--url`, `--project` and `--token` to each:
+- **Move selected documents and their media** to another project. With an admin token for each project:
 
   ```bash
-  npx separe-server dataset export production \
+  npx separe dataset export production \
     --ids post-1,post-2 --references direct --out posts.tar.gz
-  npx separe-server dataset import posts.tar.gz \
+  npx separe dataset import posts.tar.gz \
     --dataset production --conflict skip --dry-run
   ```
 
@@ -201,17 +209,26 @@ npx separe-server dataset import production.tar.gz --project <id> --dry-run
 # Promote staging to production
 npx separe-server dataset promote --project <id> --from staging --to production --dry-run
 
-# Snapshots: create, list, diff, restore, schedule, send
+# Snapshots: create, list, show, restore, schedule, send
 npx separe-server backup create --label "before redesign"
 
 # Content migrations
 npx separe-server migration run migrations/split-name.js --dry-run
 
 # Media to S3 (or the database to Postgres)
-npx separe-server storage move --to s3 --from local:data/blobs --dry-run
+npx separe-server instance move --to s3 --from local:data/blobs --dry-run
 
 # Users, and API tokens with tokens create
 npx separe-server users create --email you@example.com --password … --admin
+```
+
+The server itself:
+
+```bash
+npx separe-server instance                     # the address, the modules and the sign-in methods
+npx separe-server instance on automations      # turn a module on for the whole server
+npx separe-server database status              # migrations, maintenance and the search index
+npx separe-server firewall                     # the curated lists and every ban
 ```
 
 Details: [Backups and migration](../self-hosting/backups-and-migration.md).
@@ -229,14 +246,15 @@ More reading:
 Agents use the same CLI, plus two commands that connect them to Separe:
 
 ```bash
-npx separe login --skills --mcp      # sign in, install the client skills, add the MCP server to your agents
-npx separe mcp configure --dry-run   # what it would add to Claude Code, Cursor, VS Code, Codex and others
-npx separe skills install            # the client skills into .claude/skills
+npx separe login --url https://cms.example.com   # sign in once
+npx separe agents                                # add the MCP server to your agents and install the client skills
+npx separe agents mcp --dry-run                  # what it would add to Claude Code, Cursor, VS Code, Codex and others
+npx separe agents skills                         # only the client skills, into .claude/skills
 ```
 
-`mcp configure` writes only the server's MCP URL. Each agent then signs in with OAuth on its own. `--scope project` writes the project files to commit for the team: `.mcp.json`, `.cursor/mcp.json` and `.vscode/mcp.json`.
+`separe agents` writes only the server's MCP URL. Each agent then signs in with OAuth on its own. `--scope project` writes the project files to commit for the team: `.mcp.json`, `.cursor/mcp.json` and `.vscode/mcp.json`.
 
-![separe mcp configure --dry-run: for Claude Code the command it would run, for Cursor and VS Code the file and the entry it would add, and "Dry run: nothing was written"](../images/cli-mcp-configure.webp)
+![separe agents mcp --dry-run: for Claude Code the command it would run, for Cursor and VS Code the file and the entry it would add, and "Dry run: nothing was written"](../images/cli-mcp-configure.webp)
 
 For scripts and agents, prefer `--json` where a command has it.
 
@@ -255,4 +273,4 @@ On a terminal, the CLI opens with the Separe mark drawn in half blocks. It is si
 
 Details: [CLI reference: Colour](../reference/cli.md#colour) and [Banner](../reference/cli.md#banner).
 
-The screenshots on this page are real output, made by `node scripts/cli-screenshots.mjs` against a seeded demo server.
+The screenshots on this page are real output, made by `node scripts/cli-screenshots.mjs` against a demo server.

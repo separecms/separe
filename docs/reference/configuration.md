@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-13
 ---
 
 # Configuration reference
@@ -122,7 +122,7 @@ It names variables it does not know, with the closest known name.
 
 ### When to set SEPARE_PUBLIC_URL
 
-The server's address is a setting: **Server admin › Site address**, the setup wizard, `separe-server site-address set` or `PUT /v1/instance/site-address` (agents: `call_api`) ([Site address](../self-hosting/site-address.md)). `SEPARE_PUBLIC_URL` pins it in the environment instead. Choose by who owns the domain and the certificate:
+The server's address is a setting: **Server admin › Site address**, the setup wizard, `separe-server instance address set` or `PUT /v1/instance/site-address` (agents: `call_api`) ([Site address](../self-hosting/site-address.md)). `SEPARE_PUBLIC_URL` pins it in the environment instead. Choose by who owns the domain and the certificate:
 
 - **The install script, or Docker with the bundled Caddy:** leave it unset. Separe gets the certificate itself, and you set the domain in the wizard or in Server admin › Site address.
 - **A hosting platform that owns the domain and the certificate** (Coolify, Dokploy, Fly.io, Render, Railway, …): set it to the `https://` address you gave the platform. The wizard then shows the address as locked. To move, change the domain on the platform and the variable, and deploy again.
@@ -162,8 +162,8 @@ The server reads no variable for these. They are set in the Studio, over the API
 - **The LLM (provider, model, keys, prices)**: Server admin › AI (`PATCH /v1/instance/ai`, section `ai`). See [AI](../guides/ai.md).
 - **Session lifetimes**: Server admin › Sessions (`PATCH /v1/instance/sessions`, section `sessions`).
 - **Client details** (areas, IP mode, retention; the cap of every organization and project): Server admin › Client details (`PATCH /v1/instance/client-details`, section `clientDetails`). See [Client details](../guides/client-details.md).
-- **Modules and plugins**: Server admin › Modules & plugins (`PATCH /v1/instance/modules`, `PATCH /v1/instance/plugins`), then the organization and the project. On the server itself: `separe-server modules on|off <module>`. See [Modules](../self-hosting/modules.md).
-- **The base domain of project hosts**: Server admin › Site address (`separe-server site-address base-domain`, `PUT /v1/instance/site-address/base-domain`). See [Project hosts](../self-hosting/project-hosts.md).
+- **Modules and plugins**: Server admin › Modules & plugins (`PATCH /v1/instance/modules`, `PATCH /v1/instance/plugins`), then the organization and the project. On the server itself: `separe-server instance on|off <module>`. See [Modules](../self-hosting/modules.md).
+- **The base domain of project hosts**: Server admin › Site address (`separe-server instance base-domain`, `PUT /v1/instance/site-address/base-domain`). See [Project hosts](../self-hosting/project-hosts.md).
 - **The probe of Check from outside**: Server admin › Site address › Check from outside (`PUT /v1/instance/site-address/reach-probe`). Default `https://separe.dev/api/reach/`, empty turns it off. See [Site address: Check from outside](../self-hosting/site-address.md#check-from-outside).
 - **HTTP caching and the query cache of a project**: `settings.cache` of the project (`maxAge`, `sMaxAge`, `staleWhileRevalidate`, `query`, `ttl`). See [Performance and caching](../self-hosting/performance-and-caching.md).
 - **The Meta token for Instagram and Facebook embeds**: Settings › Media › Social embeds of a project, or the default for every project (`PATCH /v1/instance/embed/settings`).
@@ -199,17 +199,17 @@ These are read by the CLI, not by the server process.
   See [The .env file](../self-hosting/install-and-configure.md#the-env-file).
 - **`SEPARE_CLIENT_ONLY`**: by default, the `separe` command of the `separe` package hands every command to `separe-server` where `@separecms/server` is installed. With `1`, it runs its own client commands ([CLI: running the CLI](cli.md#running-the-cli)).
 - **`SEPARE_URL`**: the default `--url` for:
-  - `separe typegen`, `schema`, `plugins list`, `translate`, `routes pull`, `firewall pull` and `doctor` (remote checks);
-  - the commands that run against a server or this machine's data directory: `documents`, `items`, `cors`, `automations`, `api` and `i18n extract`;
-  - the server of `separe login`, `logout`, `whoami` and `mcp configure`.
+  - the website commands: `separe schema`, `deploy`, `pull`, `typegen`, `documents`, `media`, `cors`, `api` and `doctor --url`;
+  - the data commands of the client CLI: `dataset`, `backup`, `migration rename-field`, and `demo website`;
+  - the server of `separe login`, `logout`, `whoami` and `agents`.
 
   `api.url` in `separe.config.*` comes first ([CLI: target order](cli.md#remote-and-local-targets)).
 - **`SEPARE_PROJECT_ID`**: the default `--project` for the same commands, after `projectId` in `separe.config.*`.
 - **`SEPARE_TOKEN`**: the token of the `separe` CLI and of websites. The server does not read it.
-  - In the CLI, it is the default `--token` for remote commands: `schema`, `structure`, `translate`, `history`, `media`, `automations`, `email`, `documents`, `items`, `cors`, `i18n extract` and data ops. It is also the fallback of `SEPARE_READ_TOKEN`.
+  - In the CLI, it is the default `--token` for remote commands: `schema`, `deploy`, `pull`, `media`, `documents`, `cors`, `api` and the data commands. It is also the fallback of `SEPARE_READ_TOKEN`.
   - The CLI tries it after the variable named by `api.tokenEnv` in `separe.config.*`, and before a stored `separe login` ([CLI: target order](cli.md#remote-and-local-targets)).
-- **`SEPARE_READ_TOKEN`**: the default `--token` for remote `separe typegen`, `routes pull`, `firewall pull` and remote `doctor`. Tried before `SEPARE_TOKEN`.
-- **`SEPARE_DATASET`**: the default `--dataset` (`production`) for `separe documents`, `items`, `routes pull` and remote `doctor`.
+- **`SEPARE_READ_TOKEN`**: the default `--token` for remote `separe typegen`, `pull routes`, `pull firewall` and `doctor --url`. Tried before `SEPARE_TOKEN`.
+- **`SEPARE_DATASET`**: the default `--dataset` (`production`) for `separe documents`, `media`, `deploy` and `doctor --url`.
 - **`SEPARE_CONFIG_DIR`**: where `separe login` keeps `credentials.json`, with mode `0600` in a `0700` folder. The default is `$XDG_CONFIG_HOME/separe`, else `~/.config/separe`, and `%APPDATA%\separe` on Windows ([CLI: login](cli/login-and-agents.md#login)).
 - **`SEPARE_MCP_URL`**: the MCP endpoint (default `http://localhost:4400/mcp`). Read by the Separe plugin for Claude Code, Cursor and Codex, not by the server ([Ecosystem: the plugin](../getting-started/ecosystem.md#the-separe-plugin)).
 
@@ -375,7 +375,7 @@ Use a long random preview secret, and set the same value as `SEPARE_PREVIEW_SECR
   - `autoStatus`: `301` or `308`. Default `308`.
 - **`modules`**: `false` turns an [optional module](../self-hosting/modules.md#turn-modules-on-or-off) that the instance and organization enable off for this project. `true` or `null` turns it back on.
 - **`plugins`**: per-project plugin switches and options, validated like the plugin's settings pages (`PUT /v1/projects/:id/plugins/:name/settings/:page`). Secret options are stored apart and never returned. See [Plugins](../extending/plugins.md#3-enable-and-configure-it-per-project).
-- **`schemaOwner`**: who owns the schema and the Structure. Read only here: `PATCH` answers `400 bad_request`. Change it with `PUT /v1/projects/:id/schema/owner`, `separe schema owner` or MCP `set_schema_owner`. See [Owner: code or live](../guides/content-modeling/deploying.md#owner-code-or-live).
+- **`schemaOwner`**: who owns the schema and the Structure. Read only here: `PATCH` answers `400 bad_request`. Change it with `PUT /v1/projects/:id/schema/owner` (`separe api PUT schema/owner`), `separe schema deploy --takeover` or MCP `set_schema_owner`. See [Owner: code or live](../guides/content-modeling/deploying.md#owner-code-or-live).
 - **`ai`**: AI governance for the project. Read only here: `PATCH` answers `400 bad_request`. Change it with `PATCH /v1/projects/:id/ai` (MCP `update_settings`, section `ai`). See [Server AI: Projects](../guides/ai/projects.md#projects). Its keys:
   - `enabled`;
   - `models`: model entries `{ provider, model, … }` or `null`;
@@ -440,7 +440,7 @@ Use a long random preview secret, and set the same value as `SEPARE_PREVIEW_SECR
   - `presets`: requests without `content:read` on the dataset may use only `preset`, plus `w`. That covers visitors, the media host and signed URLs. Other parameters are `403 image_presets_only`.
   - The Studio and tokens keep every parameter. The plain URL, `?original=1` and `?dl` work in both modes.
 - **`media.transforms.widths`**: the widths a public preset URL may ask for with `w`, rounded up to the next one. The default is the [width ladder](../guides/images-and-media/delivery.md#the-width-ladder) (next/image's `deviceSizes` and `imageSizes`): 16, 32, 48, 64, 96, 128, 256, 384, 640, 750, 828, 1080, 1200, 1920, 2048 and 3840.
-- **`media.warm.enabled`**: make the image sizes websites ask for when an image is uploaded or a document that uses it is published, in the background ([Sizes before the first visitor](../guides/images-and-media/delivery.md#sizes-before-the-first-visitor)). `separe media warm` and `POST …/assets/:dataset/warm` work either way.
+- **`media.warm.enabled`**: make the image sizes websites ask for when an image is uploaded or a document that uses it is published, in the background ([Sizes before the first visitor](../guides/images-and-media/delivery.md#sizes-before-the-first-visitor)). `POST …/assets/:dataset/warm` works either way.
 - **`media.warm.maxWidth`**: the widest ladder width made ahead, in pixels.
 - **`media.warm.qualities`**: other `quality` values the site's images use besides 75 (for example Next.js `images.qualities`). Each adds the ladder again in that quality ([What your site adds](../guides/images-and-media/delivery.md#sizes-before-the-first-visitor)).
 - **`media.warm.aspectRatios`**: the shapes the site crops to with width, height and `fit('crop')`, as `"2:1"` (width:height of its URLs). Each adds the ladder in that shape, cut around the hotspot.

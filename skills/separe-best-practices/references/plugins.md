@@ -8,7 +8,7 @@ Docs: [Plugins](../../../docs/extending/plugins.md) (a full tutorial), [Plugin A
 
 ## Before you write one
 
-1. Does a plugin already do it? The [built-in and first-party plugins](../../../docs/extending/plugins.md#built-in-plugins) (SEO, GEO, Share images, SEO insights, AI Assets), and on a running server `npx separe plugins list` or `GET /v1/plugins/catalog` (every plugin with what it adds, its permissions and where it is on).
+1. Does a plugin already do it? The [built-in and first-party plugins](../../../docs/extending/plugins.md#built-in-plugins) (SEO, GEO, Share images, SEO insights, AI Assets), and on a running server `GET /v1/plugins/catalog` (`npx separe api GET /v1/plugins/catalog`: every plugin with what it adds, its permissions and where it is on).
 2. Is it already core? Media, languages, Presentation, releases, redirects, forms, automations and webhooks are built in ([documentation index](../../../docs/README.md)).
 3. Can a webhook or an automation do it without code in the server? Prefer those.
 
@@ -154,7 +154,7 @@ Installing is a server deploy step for a person (or an agent with the server ski
 
 1. Add the module path to `plugins: [...]` in the server's `separe.config.*` and restart. First-party plugins that ship with Separe (AI Assets, SEO insights) install from **Server admin › Modules & plugins** without a restart.
 2. Installed plugins are on for the instance unless an instance admin turned them off; projects turn them on in **Settings › Modules & plugins** and set their options there (only server-wide keys and providers are in Server admin › Modules & plugins) ([Install and enable a plugin](../../../docs/extending/plugins.md#install-and-enable-a-plugin)).
-3. A site that relies on the plugin lists it in its own `separe.config.ts` `plugins`, so `npx separe plugins list --check` catches a server without it.
+3. A site that relies on the plugin lists it in its own `separe.config.ts` `plugins`, so `npx separe deploy --dry-run` catches a server without it (`--exit-code` in CI).
 4. Before a plugin that calls out or uses the LLM is turned on, the person must know which servers it talks to and that LLM calls cost money: put both in the README.
 
 ## Publish it

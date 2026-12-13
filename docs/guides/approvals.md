@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Approvals
@@ -201,7 +201,7 @@ Approval steps appear in Tasks only while the automations module is on. The full
 
 ### Example: approve before publishing (against the seed)
 
-The example **Approve before publishing** adds a *Run “Approve before publishing”* button to posts. An admin approves in Tasks, and an approved post is published. Use the demo project from `npm run seed`, and an owner token.
+The example **Approve before publishing** adds a *Run “Approve before publishing”* button to posts. An admin approves in Tasks, and an approved post is published. Use the demo project from `npm run demo`, and an owner token.
 
 1. Save the definition as `approve.json`. It is the example of the `separe-automations` skill:
 

@@ -41,13 +41,14 @@ The full list with examples: [the ecosystem page](https://github.com/separecms/s
 The `separe` command talks to a running server: `--url`, `--project` and `--token`, or `SEPARE_URL`, `SEPARE_PROJECT_ID` and `SEPARE_TOKEN` (also read from `./.env`), or the `api` block of `separe.config.ts`.
 
 ```bash
-npx separe schema deploy                  # the schema and Structure from separe.config.ts
+npx separe deploy --dry-run               # what a deploy would change: schema, settings, automations, dictionary
+npx separe deploy                         # the schema, Structure and the rest of separe.config.ts to the server
 npx separe typegen --out lib/separe.types.ts --queries 'lib/**/*.ts'
-npx separe skills install                 # agent skills for Claude Code, Cursor, Codex …
+npx separe agents                         # the MCP server and the agent skills for Claude Code, Cursor, Codex …
 npx separe doctor                         # can this machine reach the server, read the project, run a query?
 ```
 
-Also `schema diff|pull|owner`, `plugins list`, `routes pull`, `firewall pull`, `structure pull`, `documents query|get` and `cors list|add|remove`. `npx separe --help` lists them. Server commands (`init`, `serve`, backups, users, …) run where `@separecms/server` is installed (`npx separe-server …`); in a server project `separe` hands every command to it. This package is MIT and holds no server code: `typegen` reads the schema deployed on the server.
+Also `schema diff|deploy|pull`, `pull settings|automations|routes|firewall`, `documents query|get|create|patch|publish`, `media upload`, `cors list|add|remove`, `api`, `dataset` and `backup`. `npx separe --help` lists them. Server commands (`init`, `serve`, backups, users, …) run where `@separecms/server` is installed (`npx separe-server …`); in a server project `separe` hands every command to it. This package is MIT and holds no server code: `typegen` reads the schema deployed on the server.
 
 Reference: [CLI](https://github.com/separecms/separe/blob/main/docs/reference/cli.md).
 

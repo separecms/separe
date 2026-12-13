@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # HTTP API: accounts and users
@@ -311,7 +311,7 @@ Server admin › Sign-in methods. Instance admins and their agents (MCP `get_set
   - A person confirms turning password sign-in off with a [step-up confirmation](#step-up-confirmation) (after the checks pass); an agent's change needs none.
   - While password sign-in is off, `PATCH /v1/instance/email` to the dev inbox or the server log, any save without `verify: true`, and `DELETE /v1/instance/email`, answer `409 sign_in_lockout` too.
   - The `test_email` check counts only a test of the saved instance transport (`POST /v1/instance/email/test`, or a saved `PATCH /v1/instance/email` with `testTo`) that went out after the last change to Server admin › Email: never a dry run and never an organization's test.
-  - Recorded as `instance.sign_in_methods_updated`. The way back on the server: `separe-server sign-in on password` ([CLI](../cli/server.md#sign-in)).
+  - Recorded as `instance.sign_in_methods_updated`. The way back on the server: `separe-server instance on password` ([CLI](../cli/server.md#instance)).
 
 ### Sessions
 

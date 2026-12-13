@@ -37,7 +37,7 @@ To preview a draft on your own website instead, with its design, use [Visual edi
 An instance admin turns the module on for the server:
 
 ```bash
-npx separe-server modules on preview_links
+npx separe-server instance on preview_links
 ```
 
 In the Studio: **Server admin › Modules & plugins › Preview links**. An organization or a project can turn it off for itself ([Turn modules on or off](../self-hosting/modules.md#turn-modules-on-or-off)).
@@ -214,20 +214,19 @@ See [MCP tools: preview links](../reference/mcp-tools/content.md#preview-links).
 
 ## The CLI
 
-The `separe` command makes, lists, extends and revokes links from a terminal or a script:
+`separe api` calls the same routes from a terminal or a script. A path without a leading slash is under the project:
 
 ```bash
-npx separe preview-links create --document editing-in-two-passes --label "Jana, legal" --days 7
-npx separe preview-links list --document editing-in-two-passes
-npx separe preview-links extend "$LINK_ID" --days 14
-npx separe preview-links revoke "$LINK_ID"
+npx separe api POST preview-links --data '{"document": "editing-in-two-passes", "label": "Jana, legal", "expiresInDays": 7}'
+npx separe api GET preview-links --query document=editing-in-two-passes
+npx separe api PATCH "preview-links/$LINK_ID" --data '{"expiresInDays": 14}'
+npx separe api DELETE "preview-links/$LINK_ID"
 ```
 
-- `create` prints the link, its expiry and its id (`plk_…`). Copy the link then when the server has no `SEPARE_SECRET_KEY`.
+- `POST` answers the link, its expiry and its id (`plk_…`). Copy the link then when the server has no `SEPARE_SECRET_KEY`.
 - The token needs `preview:share`: `--token`, `SEPARE_TOKEN` or `separe login`.
-- `--json` prints the server's answer, for scripts.
 
-Every flag: [CLI: preview-links](../reference/cli/content.md#preview-links).
+The flags of `separe api`: [CLI: api](../reference/cli/content.md#api).
 
 ## Preview links over HTTP
 

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Notion-style pages
@@ -54,11 +54,11 @@ To try it over HTTP:
 1. Create the demo project and start the server:
 
    ```bash
-   npm run seed
+   npm run demo
    npm run dev
    ```
 
-2. Set the address, the project id and the **Agent token** from the seed output. The Demo agent may read the private handbook; the Next.js read token may not:
+2. Set the address, the project id and the **Agent token** from the output of `separe demo`. The Demo agent may read the private handbook; the Next.js read token may not:
 
    ```bash
    export SEPARE=http://localhost:4400

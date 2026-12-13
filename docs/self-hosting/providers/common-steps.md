@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Common steps for every provider
@@ -390,7 +390,7 @@ Separe still serves the media itself, with transforms and access rules, so the b
 For an instance that already has media, stop the server and move the media ([Storage](../storage.md#s3-compatible-media-storage)):
 
 ```bash
-npx separe-server storage move --from local:/data/blobs --to s3
+npx separe-server instance move --from local:/data/blobs --to s3
 ```
 
 ## Upgrades

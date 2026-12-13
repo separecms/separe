@@ -646,7 +646,7 @@ export class PluginRuntime implements PluginStepHost {
 
   /**
    * 0.18 (TES-323): skill folders of the plugins that are on for the instance, or (with a project) on in that project.
-   * /v1/skills, MCP resources and `separe skills install` serve them next to the core skills.
+   * /v1/skills, MCP resources and `separe agents skills` serve them next to the core skills.
    */
   skillSources(project?: Project): PluginSkillSource[] {
     const out: PluginSkillSource[] = []

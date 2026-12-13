@@ -18,6 +18,7 @@ import { validateListsDocument, httpsListsFetcher, compareDotted, PROTECTED_AGEN
 import { UA_LISTS, LISTS_VERSION, compileText } from '../sdk/firewall.js'
 import { withSepareFirewall } from '../sdk/next/firewall.js'
 import { firewallCli } from '../sdk/cli/firewall.ts'
+import { pullCli } from '../sdk/cli/deploy.ts'
 import './all-modules.ts' // optional modules are off by default; this file runs with every module on
 
 const h = await securityHarness()
@@ -289,21 +290,21 @@ test('shared backend: bans, unbans and list updates reach the other process', as
 })
 
 // ---------------------------------------------------------------- CLI and bundled snapshots
-test('separe firewall pull writes the snapshot; withSepareFirewall uses it as a fallback while the CMS is unreachable', async () => {
+test('separe pull firewall writes the snapshot; withSepareFirewall uses it as a fallback while the CMS is unreachable', async () => {
   assert.equal((await h.call('PATCH', `/v1/projects/${h.pid}/firewall`, { headers: from('198.51.100.1'), body: { mode: 'enforce', presets: ['ai-training'] } })).status, 200)
   const tok = await h.token(['content:read'])
   const out = join(h.dir, 'separe.firewall.json')
   const realFetch = globalThis.fetch
-  const err = console.error
+  const write = process.stderr.write
   const logs: string[] = []
-  console.error = (...a: unknown[]) => { logs.push(a.join(' ')) }
+  process.stderr.write = ((t: string) => { logs.push(String(t)); return true }) as typeof process.stderr.write
+  const deps = { cwd: h.dir, out: (t: string) => logs.push(t) }
   try {
     globalThis.fetch = ((url: string, init: RequestInit) => h.http.request(String(url).replace('https://cms.example', 'http://cms.test'), init)) as typeof fetch
-    assert.equal(await firewallCli(['pull', '--url', 'https://cms.example', '--project', h.pid, '--token', tok, '--out', out]), 0)
-    assert.equal(await firewallCli(['pull', '--url', 'https://cms.example', '--project', h.pid, '--token', 'wrong', '--out', join(h.dir, 'x.json')]), 1)
-    assert.equal(await firewallCli(['pull', '--project', h.pid]), 1) // no --url
-  } finally { globalThis.fetch = realFetch; console.error = err }
-  assert.match(logs[0], /Wrote .*separe\.firewall\.json: mode enforce, \d+ website rules?, lists /)
+    assert.equal(await pullCli(['firewall', '--url', 'https://cms.example', '--project', h.pid, '--token', tok, '--out', out], deps), 0, logs.join(''))
+    assert.equal(await pullCli(['firewall', '--url', 'https://cms.example', '--project', h.pid, '--token', 'wrong', '--out', join(h.dir, 'x.json')], deps), 1)
+  } finally { globalThis.fetch = realFetch; process.stderr.write = write }
+  assert.match(logs[0].replace(/\s+/g, ' '), /Wrote .*separe\.firewall\.json: mode enforce, \d+ website rules?, lists /)
   assert.match(logs.join('\n'), /401/)
   const snap = JSON.parse(readFileSync(out, 'utf8'))
   assert.equal(snap.mode, 'enforce'); assert.ok(snap.version); assert.ok(snap.rules.some((r: any) => r.match.userAgent?.includes('GPTBot')))
@@ -327,7 +328,7 @@ test('separe firewall pull writes the snapshot; withSepareFirewall uses it as a 
   assert.equal((await live(new Request('https://site.test/', { headers: { 'user-agent': 'GPTBot/1.2' } }))).status, 200) // the CMS says off now
 })
 
-test('separe firewall lists update --file / --reset / --dry-run on the data directory; the server picks it up', async () => {
+test('separe firewall update-lists --file / --reset / --dry-run on the data directory; the server picks it up', async () => {
   const file = join(h.dir, 'lists.json')
   const v = next(LISTS_VERSION)
   writeFileSync(file, JSON.stringify(doc(v, { 'ai-assistants': [...UA_LISTS['ai-assistants'], 'CliAssistant-User'] })))
@@ -338,18 +339,20 @@ test('separe firewall lists update --file / --reset / --dry-run on the data dire
   console.log = (...a: unknown[]) => { out.push(a.join(' ')) }
   console.error = (...a: unknown[]) => { out.push(a.join(' ')) }
   try {
-    assert.equal(await firewallCli(['lists', 'update', '--file', file, '--dry-run']), 0)
+    assert.equal(await firewallCli(['update-lists', '--file', file, '--dry-run']), 0)
     assert.match(out.join('\n'), /Dry run: would activate lists/)
     assert.equal(fwA.reloadLists(), false)
-    assert.equal(await firewallCli(['lists', 'update', '--file', file]), 0)
+    assert.equal(await firewallCli(['update-lists', '--file', file]), 0)
     assert.match(out.join('\n'), /ai-assistants: \+1 -0/)
-    assert.equal(await firewallCli(['lists', 'update', '--file', join(h.dir, 'missing.json')]), 1)
+    assert.equal(await firewallCli(['update-lists', '--file', join(h.dir, 'missing.json')]), 1)
     writeFileSync(join(h.dir, 'bad.json'), JSON.stringify(doc('2099.1.1', { tools: ['Mozilla'] })))
     out.length = 0
-    assert.equal(await firewallCli(['lists', 'update', '--file', join(h.dir, 'bad.json')]), 1)
+    assert.equal(await firewallCli(['update-lists', '--file', join(h.dir, 'bad.json')]), 1)
     assert.match(out.join('\n'), /lists\.tools\[0\]/)
-    assert.equal(await firewallCli(['lists', 'update']), 1) // no URL configured
-    assert.equal(await firewallCli(['lists']), 0)
+    out.length = 0
+    assert.equal(await firewallCli(['update-lists']), 0) // no sources chosen and no lists URL: nothing to do
+    assert.match(out.join('\n'), /nothing to update\. Next: separe firewall update-lists --sources/)
+    assert.equal(await firewallCli([]), 0)
   } finally { console.log = log; console.error = err; if (prev === undefined) delete process.env.SEPARE_DATA_DIR; else process.env.SEPARE_DATA_DIR = prev }
   // The server notices the stored lists (the minute timer, or the shared sync right away).
   syncAll()

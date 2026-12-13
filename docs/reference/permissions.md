@@ -491,7 +491,7 @@ Changing release versions also needs the document type in the type scope.
 - **Read the sign-in methods (`GET /v1/instance/sign-in-methods`, `get_settings` section `signin`)**: instance admin, or their agent
 - **Change them (`PATCH`, `update_settings` section `signin`)**: instance admin, or their agent with write access (a read-only credential is refused), under the lock-out guard
 - **Turn password sign-in off**: the above, plus the checks: magic link on, a delivering transport, a delivered test email, and a verified address of the person acting
-- **Turn password sign-in back on without the Studio**: a shell on the server: `separe-server sign-in on password`
+- **Turn password sign-in back on without the Studio**: a shell on the server: `separe-server instance on password`
 
 ### AI
 
@@ -651,7 +651,7 @@ What each operation needs:
   - invitations: `admin`;
   - account emails: instance admins only.
 - **Provider delivery-event webhooks** are authenticated by the provider's signature or the events token.
-- **Registering dictionary keys** covers `POST /p/:projectId/v1/i18n/dictionary/missing`, `register_dictionary_keys` and `separe i18n extract`.
+- **Registering dictionary keys** covers `POST /p/:projectId/v1/i18n/dictionary/missing`, `register_dictionary_keys` and the dictionary part of `separe deploy`.
 
 ### Backups
 

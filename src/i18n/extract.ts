@@ -3,7 +3,8 @@
 // or `$t('x')` are found in JS, TS, JSX, TSX, Astro, Svelte and Vue files by a small scanner: comments are blanked
 // first (JS comments in code, `<!-- -->` in templates), then each call's arguments are read with a bracket- and
 // string-aware reader. Keys that are not string literals (`t(key)`, `t(`a.${b}`)`) are reported as dynamic.
-// Used by `separe i18n extract` (src/cli/i18n.ts) and the MCP tool register_dictionary_keys.
+// Used by POST …/i18n/dictionary/missing with files (src/server/routes/dictionary.ts; `separe deploy` with i18n.extract
+// in separe.config.ts) and the MCP tool register_dictionary_keys.
 import { DICTIONARY_KEY_RE } from '../../sdk/i18n.js'
 
 export const DEFAULT_FUNCTIONS = ['t', 'i18n.t', '$t']

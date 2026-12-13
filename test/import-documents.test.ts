@@ -1,6 +1,7 @@
 // TES-517 C13: one archive format. The dataset export with a selection (ids, a GROQ-lite query, types, direct
 // references) and the import of an archive's documents into one dataset through the write pipeline (plan, conflicts,
 // drafts or published, media through the upload path): HTTP, MCP and the CLI, between projects and instances.
+import '../src/cli/local-server.ts' // TES-818: the data commands (sdk/cli/dataops.ts) run locally through it
 import { test, describe, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { rmSync } from 'node:fs'
@@ -11,7 +12,7 @@ import { resolveAccess } from '../src/auth/permissions.ts'
 import { systemCtx } from '../src/dataops/core.ts'
 import { readArchive } from '../src/dataops/archive.ts'
 import { createTarGz } from '../src/dataops/tar.ts'
-import { dataopsCli } from '../src/cli/dataops.ts'
+import { dataopsCli } from '../sdk/cli/dataops.ts'
 import { SepareError } from '../src/lib/errors.ts'
 import type { App } from '../src/server/context.ts'
 import { hostedApp, png, tmp } from './dataops-helpers.ts'

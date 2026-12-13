@@ -361,7 +361,7 @@ export interface PublicRoutingConfig {
   /** Managed redirects of the site (TES-248), applied first by the Next proxy. */
   redirects?: Redirect[]
 }
-/** `GET …/routes/<dataset>/config` and `separe routes pull`. */
+/** `GET …/routes/<dataset>/config` and `separe pull routes`. */
 export interface RoutingBundle { version: 1; defaultSite: string; sites: PublicRoutingConfig[] }
 
 export interface RoutesApi {

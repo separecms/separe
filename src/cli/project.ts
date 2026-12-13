@@ -1,5 +1,4 @@
-// TES-698: `separe-server project create | list`, the server side of `separe project` (settings stays in
-// sdk/cli/project.ts, the client CLI's part). On this machine's data directory, in-process as the instance admin (the
+// TES-698: `separe-server project create | list`. On this machine's data directory, in-process as the instance admin (the
 // same route and checks as POST /v1/projects), or with --url and --token on a running server, where the token must be
 // one that may create projects there (an organization token, or a personal token of an organization administrator or
 // developer; a project token never can).
@@ -25,7 +24,7 @@ export async function projectServerCli(argv: string[], print: (line: string) => 
   const json = !!v.json
   let close = () => {}
   try {
-    if (!PROJECT_SERVER_SUBCOMMANDS.includes(sub)) throw new CliError(`Unknown command: separe project ${sub}`, { code: 'unknown_command', hint: 'separe project create <name>, separe project list, or separe project settings pull|diff|push' })
+    if (!PROJECT_SERVER_SUBCOMMANDS.includes(sub)) throw new CliError(`Unknown command: separe project ${sub}`, { code: 'unknown_command', hint: 'separe project create <name> or separe project list (a project\'s settings as a file: separe pull settings)' })
     const want = sub === 'create' ? 1 : 0
     if (args.length !== want) {
       throw new CliError(sub === 'create' ? (args.length ? `Unexpected argument: ${args[1]}` : 'separe project create needs the project\'s name') : `Unexpected argument: ${args[0]}`,

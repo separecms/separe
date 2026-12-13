@@ -1,4 +1,4 @@
-// WS-N (TES-257): realistic analytics history for the demo project (`separe seed`), so the Studio's charts are not
+// WS-N (TES-257): realistic analytics history for the demo project (`separe demo`), so the Studio's charts are not
 // empty on first run. Synthetic traffic is generated straight into the rollups, query stats and request log (it never
 // replays requests): a website with a daily rhythm and quieter weekends, Studio editors, an MCP agent, form posts, bots
 // that hit 404s and the firewall, a slow query after a "deploy" five days ago and a short burst of server errors.

@@ -135,7 +135,7 @@ The Structure deploys in the same command ([structure](structure.md)); `--skip-s
 
 ## Owner: code or live
 
-`npx separe schema owner` shows who owns the schema:
+`npx separe schema diff` shows who owns the schema, with what a deploy would change:
 
 | Owner | Who changes it | `schema deploy` |
 |---|---|---|
@@ -151,7 +151,7 @@ npx separe schema pull --out separe.schema.ts   # defineType / defineField / def
 npx separe schema deploy --takeover             # replaces the live schema; the code becomes the owner
 ```
 
-`npx separe schema owner live --dry-run` shows what handing it to the Studio would change (an admin token is needed to change the owner).
+Handing the schema to the Studio is an admin's call, made with the user's agreement: `npx separe api PUT /v1/projects/{project}/schema/owner --data '{"owner": "live", "dryRun": true}'` (an admin token).
 
 ## Rename and remove
 
@@ -172,8 +172,8 @@ Example workflow: [Content modeling: CI](../../../docs/guides/content-modeling/d
 
 ## Imports and plugins
 
-- `npx -p @separecms/server separe-server schema import-acf acf-export.json --out separe.schema.ts` converts ACF field groups to `defineType` code (the `separe-migration` skill). The converter is part of the server package.
-- `npx separe plugins list --check` compares the plugins the config's `plugins` list expects with the server. Plugin types (such as `seo`) are never pulled; reference them by name.
+- `npx -p @separecms/server separe-server migration import-acf acf-export.json --out separe.schema.ts` converts ACF field groups to `defineType` code (the `separe-migration` skill). The converter is part of the server package.
+- `npx separe deploy --dry-run` compares the plugins the config's `plugins` list expects with the server (`--exit-code` fails a CI job when one differs; install plugins on the server, a deploy never does). Plugin types (such as `seo`) are never pulled; reference them by name.
 
 ## Common mistakes
 

@@ -146,7 +146,7 @@ export class Firewall {
   }
 
   /**
-   * 0.17: the break-glass switch is the module switch: `separe-server modules off firewall` on the server stops every
+   * 0.17: the break-glass switch is the module switch: `separe-server instance off firewall` on the server stops every
    * rule, ban and limit (a running server sees it within seconds).
    */
   get disabled(): boolean { return !moduleEnabled(this.app, 'firewall') }
@@ -1021,7 +1021,7 @@ export function assertNoLockout(problems: ReturnType<Firewall['lockouts']>) {
   const p = problems[0]
   throw new SepareError(400, 'firewall_self_lockout', `This change would block ${p.who}: ${p.request} matches rule "${p.ruleId}"`, {
     details: { problems },
-    hint: `Add an allow rule for that address first (e.g. { "id": "admins", "action": "allow", "match": { "ip": ["${p.ip || '203.0.113.10'}"] } }), narrow the rule, switch to mode "monitor", or sign that session out. In an emergency, \`separe-server modules off firewall\` on the server turns the firewall off`,
+    hint: `Add an allow rule for that address first (e.g. { "id": "admins", "action": "allow", "match": { "ip": ["${p.ip || '203.0.113.10'}"] } }), narrow the rule, switch to mode "monitor", or sign that session out. In an emergency, \`separe-server instance off firewall\` on the server turns the firewall off`,
   })
 }
 

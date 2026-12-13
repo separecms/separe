@@ -109,7 +109,7 @@ test('users create: an activity entry, the new-admin notice, and the route\'s re
   const refused = await cli(usersCli, 'create', '--email', 'late@example.com', '--password', 'long-enough-password')
   assert.equal(refused.code, 1)
   assert.ok(refused.err.includes(route.json.error.message), refused.err)
-  assert.match(refused.err, /hint: Turn it on first: separe-server sign-in on password/)
+  assert.match(refused.err, /Next: Turn it on first: separe-server instance on password/)
   assert.equal(codeOf(() => checkNewAccount(app, { email: 'late@example.com', password: 'long-enough-password' })), 'password_sign_in_disabled')
   assert.equal(app.admin.userByEmail('late@example.com'), undefined)
 })

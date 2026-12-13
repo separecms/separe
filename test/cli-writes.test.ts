@@ -114,8 +114,8 @@ test('documents create, patch, publish, unpublish and delete locally, with dry r
   // Publishing an invalid draft fails with the server's code and hint; nothing of the transaction is written.
   const refused = await docs(['publish', 'cli-c'])
   assert.equal(refused.code, 1)
-  assert.match(refused.err, /^✖ .+\n {2}\w+ · HTTP 4\d\d\n/)
-  assert.match(refused.err, /hint: /)
+  assert.match(refused.err, /^✖ .+\n[\s\S]*\n {2}\w+ · HTTP 4\d\d\n?$/) // TES-818: the code line comes last
+  assert.match(refused.err, /Next: /)
   assert.equal(stored('cli-c'), undefined)
   // A published id is patched in place (a mutation).
   assert.equal((await docs(['patch', 'cli-b', '--set', 'title=Live'])).code, 0)
@@ -198,13 +198,13 @@ test('media upload: images and files, deduplication, alt text, --json, and the p
   assert.match((await run(['hero.png', '--kind', 'file'])).out, /✓ file-\w+-png/)
   const notImage = await run(['notes.txt', '--kind', 'image'])
   assert.equal(notImage.code, 1)
-  assert.match(notImage.err, /✖ notes\.txt: Not an image[^\n]*\n {2}unsupported_media_type/)
-  // A missing file uploads nothing; warm flags are refused.
+  assert.match(notImage.err, /✖ notes\.txt: Not an image[^\n]*\n[\s\S]*\n {2}unsupported_media_type · HTTP 415/)
+  // A missing file uploads nothing.
   const missing = await run(['hero.png', 'nope.png'])
   assert.equal(missing.code, 1)
   assert.match(missing.err, /Cannot read nope\.png/)
-  assert.match((await run(['hero.png', '--dry-run'])).err, /has no dry run/)
-  assert.match((await run([])).err, /Usage: separe media upload/)
+  assert.match((await run(['hero.png', '--dry-run'])).err, /Unknown flag --dry-run/)
+  assert.match((await run([])).err, /separe media upload needs one or more files/)
   // Over HTTP: a reader may not upload; an assets:write token may.
   const denied = await run(['hero.png', '--json'], await h.token(['content:read']))
   assert.equal(denied.code, 1)

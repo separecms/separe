@@ -23,10 +23,10 @@ The concepts, a first automation, agents and config as code are on [Automations]
 
 ## Validation
 
-Validation is static: no data is read. It runs on every save. You can also run it alone, with `POST …/automations/validate`, `upsert_automation` with `dryRun: true`, or:
+Validation is static: no data is read. It runs on every save. You can also run it alone, with `POST …/automations/validate`, `upsert_automation` with `dryRun: true`, or, for the files of a repository:
 
 ```bash
-npx separe-server automations validate
+npx separe deploy --only automations --dry-run
 ```
 
 It checks:

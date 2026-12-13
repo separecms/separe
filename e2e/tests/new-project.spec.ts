@@ -21,7 +21,7 @@ test('new project: a name, then the empty project\'s dashboard; the agent card e
   // The agent card (TES-446): the account connection (OAuth, only the URL), a token link for other clients, and a prompt that follows the name.
   const card = page.getByTestId('agent-create')
   await expect(card).toContainText('create_project')
-  await expect(card.getByText(/npx separe mcp configure --url http:\/\/\S+$/)).toBeVisible()
+  await expect(card.getByText(/npx separe agents mcp --url http:\/\/\S+$/)).toBeVisible()
   await expect(card.getByRole('link', { name: 'Create agent token' })).toHaveAttribute('href', /\/account\/connections\?agent-token=new&role=same$/)
   await card.getByRole('tab', { name: 'Claude Code' }).click()
   await expect(card.getByText(/^claude mcp add --transport http separe http:\/\/.+\/mcp$/)).toBeVisible()

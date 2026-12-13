@@ -1,6 +1,6 @@
 // TES-814: one help page for every command of both CLIs, rendered by sdk/cli/help.ts from sdk/cli/help-pages.ts (the
 // client CLI's commands) and src/cli/help-pages.ts (the server-only ones): the title, then Usage, Options, Examples and
-// Target in that order, every body line two columns under its heading.
+// Advanced in that order, every body line two columns under its heading, and (TES-818) the one-line Target last.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -43,15 +43,18 @@ test('one layout: the title, then the sections in their order, every body line t
     for (const text of both(p)) {
       const lines = text.split('\n')
       assert.match(lines[0], /^\S/, `${id}: the title at column 0`)
-      const headings = lines.filter((l) => /^\S/.test(l)).slice(1)
+      const target = lines.findIndex((l) => l.startsWith('Target: '))
+      const headings = lines.filter((l) => /^\S/.test(l) && !l.startsWith('Target: ')).slice(1)
       assert.deepEqual(headings, SECTIONS.filter((s) => headings.includes(s)), `${id}: sections in the order ${SECTIONS.join(', ')}`)
-      assert.ok(headings.includes('Usage') && headings.includes('Target'), `${id}: Usage and Target are always there`)
+      assert.ok(headings.includes('Usage'), `${id}: Usage is always there`)
+      // TES-818: the target is one line (wrapped two columns in) after the last section, never a section of its own.
+      assert.ok(target > 0 && lines.slice(target + 1).every((l) => !l || /^ {2}\S/.test(l)), `${id}: the Target line comes last`)
       for (const [i, l] of lines.entries()) {
-        if (!l || i === 0 || SECTIONS.includes(l)) continue
+        if (!l || i === 0 || i === target || SECTIONS.includes(l)) continue
         assert.match(l, /^ {2}\S| {4,}\S/, `${id}: "${l}" is indented under its heading`)
       }
-      // One blank line before each heading, nowhere else.
-      for (const [i, l] of lines.entries()) if (!l) assert.ok(SECTIONS.includes(lines[i + 1]), `${id}: a blank line only before a heading`)
+      // One blank line before each heading and before the Target line, nowhere else.
+      for (const [i, l] of lines.entries()) if (!l) assert.ok(SECTIONS.includes(lines[i + 1]) || i + 1 === target, `${id}: a blank line only before a heading`)
     }
   }
 })
@@ -73,7 +76,7 @@ test('help pages fit the width they are laid out for (commands to copy aside), a
   const coloured = renderHelp(HELP_PAGES.cors, { color: true, width: 80 })
   assert.equal(coloured.replace(ANSI, ''), renderHelp(HELP_PAGES.cors, { width: 80 }))
   assert.match(coloured, /^\x1b\[1mCORS origins/)
-  assert.match(coloured, /\n\x1b\[1mUsage\x1b\[22m\n {2}\x1b\[[0-9;]+msepare cors list\x1b\[39m \[--json\]/)
+  assert.match(coloured, /\n\x1b\[1mUsage\x1b\[22m\n {2}\x1b\[[0-9;]+msepare cors list\x1b\[39m\n/)
 })
 
 test('every flag a help page names is a flag of a CLI command', () => {
@@ -91,10 +94,12 @@ test('the client CLI leaves out what only the server CLI runs', () => {
   assert.doesNotMatch(client, /separe documents validate|this machine's data directory/)
   assert.match(renderHelp(HELP_PAGES.doctor, { audience: 'client', width: 80 }), /separe doctor --url <server>/)
   // Runtime values fill their placeholders; the name filter runs before the layout.
-  const filled = renderHelp(HELP_PAGES.i18n, { vars: { functions: 't, $t' }, width: 80, rename: (s) => s.replace(/\bsepare (?=i18n)/g, 'separe-server ') })
-  assert.match(filled, /default t, \$t\)/)
-  assert.match(filled, /^ {2}separe-server i18n extract/m)
+  const filled = renderHelp(HELP_PAGES['demo website'], { vars: { dir: 'separe-demo-website', origin: 'http://localhost:3000', repository: 'separecms/separe' }, width: 80, rename: (s) => s.replace(/\bsepare (?=demo)/g, 'separe-server ') })
+  assert.match(filled, /\(separe-demo-website\)/)
+  assert.match(filled, /^ {2}separe-server demo website/m)
   assert.doesNotMatch(filled, /%[a-z]+%/)
+  // TES-818: maintainer flags are in Advanced, after the examples.
+  assert.match(filled, /\nExamples\n[\s\S]*\nAdvanced\n {2}--ref <tag>/)
 })
 
 test('both CLIs print the pages: separe-server <command> --help and separe <command> --help', () => {
@@ -102,7 +107,7 @@ test('both CLIs print the pages: separe-server <command> --help and separe <comm
   const run = (file: string, args: string[]) => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(ROOT, file), ...args], { env, encoding: 'utf8' })
   const server = run('src/cli.ts', ['tokens', '--help'])
   assert.equal(server.status, 0, server.stderr)
-  assert.match(server.stdout, /^API tokens\n[\s\S]*\nUsage\n {2}separe tokens create --project <id>[\s\S]*\nOptions\n[\s\S]*\nExamples\n[\s\S]*\nTarget\n {2}This machine's server/)
+  assert.match(server.stdout, /^API tokens\n[\s\S]*\nUsage\n {2}separe tokens create --project <id>[\s\S]*\nOptions\n[\s\S]*\nExamples\n[\s\S]*\nTarget: this machine's server/)
   const client = run('sdk/cli/client.ts', ['documents', '--help'])
   assert.equal(client.status, 0, client.stderr)
   assert.match(client.stdout, /^Documents: [\s\S]*\nUsage\n {2}separe documents query/)

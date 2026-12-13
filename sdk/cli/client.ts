@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 // AA (0.21): `separe`, the CLI of the separe package (websites, frontends and plugin repositories), like `sanity` for
-// a Sanity project. It runs the website-side commands against a running server over HTTP: schema and Structure as
-// code, typegen, skills, routes and firewall snapshots, documents, CORS and a remote doctor (the list and help lines
-// are `client` in ./commands.ts). Server commands (init, serve, backups, …) say where they run instead.
+// a Sanity project. It runs the website-side commands against a running server over HTTP: deploy and pull, schema
+// and Structure as code, typegen, agents, documents, media, CORS, datasets, backups and a remote doctor (the list and
+// help lines are `client` in ./commands.ts). Server commands (init, serve, instance, …) say where they run instead.
 // Where @separecms/server is installed next to it (a server project), `separe` hands every command to the full server
 // CLI, so `npx separe init` and `npx separe serve` keep working there.
 // This module and everything it imports at runtime must stay free of server code (src/ is AGPL, this package is MIT):
@@ -44,7 +44,8 @@ export async function runClient(argv: string[]): Promise<number> {
   const [cmd = 'help', ...rest] = argv
   if (cmd === 'help' || cmd === '--help' || cmd === '-h') {
     const b = cmd === 'help' && !rest.length ? banner(VERSION) : null
-    console.log(b ? `\n${b}\n\n${styleHelp(clientHelp().replace(/^Separe CLI[\s\S]*?\n\n/, ''))}` : styleHelp(clientHelp()))
+    // TES-818: the start screen (a terminal only): where commands go, the stored login, and the one next step.
+    console.log(b ? `\n${b}\n\n${await startBlock()}\n\n${styleHelp(clientHelp().replace(/^Separe CLI[\s\S]*?\n\n/, ''))}` : styleHelp(clientHelp()))
     return 0
   }
   if (cmd === '--version' || cmd === '-v' || cmd === 'version') { console.log(VERSION); return 0 }
@@ -55,32 +56,50 @@ export async function runClient(argv: string[]): Promise<number> {
     printError(new CliError(message, { code: 'unknown_command', hint }))
     return 1
   }
-  // A subcommand the client does not run (documents validate, routes rebuild, firewall lists): explain, unless help.
+  // A subcommand the client does not run (documents validate, backup targets, migration run): explain, unless help.
   const sub = rest.find((a) => !a.startsWith('-'))
   const all = CLI_COMMANDS.find((c) => c.name === cmd)!.subcommands
   if (sub && command.subcommands && all?.includes(sub) && !command.subcommands.includes(sub) && !rest.includes('--help') && !rest.includes('-h')) { printError(serverOnly(cmd, sub)); return 1 }
   switch (cmd) {
-    case 'schema':
-    case 'plugins': return (await import('./schema.ts')).schemaCli([cmd, ...rest])
+    case 'schema': return (await import('./schema.ts')).schemaCli(rest)
+    case 'deploy': return (await import('./deploy.ts')).deployCli(rest) // TES-818
+    case 'pull': return (await import('./deploy.ts')).pullCli(rest) // TES-818
     case 'typegen': return (await import('./typegen.ts')).typegenCli(rest)
-    case 'skills': return (await import('./skills.ts')).skillsCli(rest)
+    case 'agents': return (await import('./agents.ts')).agentsCli(rest) // TES-818
     case 'login':
     case 'logout':
-    case 'whoami':
-    case 'mcp': return (await import('./login.ts')).loginCli(cmd, rest) // TES-344
-    case 'routes': return (await import('./routes.ts')).routesCli(rest)
+    case 'whoami': return (await import('./login.ts')).loginCli(cmd, rest) // TES-344
     case 'documents': return (await import('./documents.ts')).documentsCli(rest)
     case 'cors': return (await import('./cors.ts')).corsCli(rest)
-    case 'media': return (await import('./media.ts')).mediaCli(rest) // TES-707
-    case 'preview-links': return (await import('./preview-links.ts')).previewLinksCli(rest) // TES-561
-    case 'project': return (await import('./project.ts')).projectCli(rest) // TES-535
-    case 'firewall': return (await import('./firewall.ts')).firewallCli(rest)
+    case 'media': return (await import('./media.ts')).mediaCli(rest) // TES-705
     case 'doctor': return (await import('./doctor-remote.ts')).remoteDoctorCli(rest)
     case 'api': return (await import('./api.ts')).apiCli(rest) // TES-517
-    case 'example': return (await import('./example.ts')).exampleCli(rest) // TES-780
+    case 'demo': if (rest[0] === 'website') return (await import('./example.ts')).exampleCli(rest.slice(1)); break // TES-780
+    case 'dataset':
+    case 'backup':
+    case 'migration': return (await import('./dataops.ts')).dataopsCli(cmd, rest) // TES-818: over HTTP
   }
   printError(serverOnly(cmd))
   return 1
+}
+
+/** TES-818: the first block of the start screen: the target (server, project, dataset) and the stored login, or how to connect. */
+export async function startBlock(env: Record<string, string | undefined> = process.env, cwd = process.cwd()): Promise<string> {
+  const { loadSiteConfig } = await import('./remote.ts')
+  const { listLogins, storedLogin } = await import('./credentials.ts')
+  let config: { api?: { url?: string }; projectId?: string; dataset?: string } | undefined
+  try { config = (await loadSiteConfig({}, cwd))?.config } catch { /* a config that does not load: doctor says why */ }
+  const logins = listLogins(env)
+  const server = env.SEPARE_URL ?? config?.api?.url ?? (logins.length === 1 ? logins[0].url : undefined)
+  if (!server) return '  Not connected yet.\n  Next: separe login --url https://cms.example.com   (a new server: npm create separe)'
+  const project = env.SEPARE_PROJECT_ID ?? config?.projectId
+  const login = storedLogin(server, env)
+  return [
+    `  Server:   ${server}`,
+    `  Project:  ${project ?? 'not set (projectId in separe.config.ts, or SEPARE_PROJECT_ID)'}${project ? `, dataset ${env.SEPARE_DATASET ?? config?.dataset ?? 'production'}` : ''}`,
+    `  Login:    ${login ? (login.user?.email ?? 'stored') : env.SEPARE_TOKEN ? 'a token (SEPARE_TOKEN)' : `none (separe login --url ${server})`}`,
+    `  Next:     ${!login && !env.SEPARE_TOKEN ? `separe login --url ${server}` : project ? 'separe deploy --dry-run' : 'separe whoami (lists your projects)'}`,
+  ].join('\n')
 }
 
 /** The `separe` bin: hand over to the server CLI when it is installed here, else run the client command. */
@@ -94,7 +113,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
   takeGlobalFlags(argv) // TES-747: --no-color on every command (the server CLI above takes it itself)
   setHelpAudience('client') // TES-814: help pages leave out what only the server CLI runs
   const cmd = argv[0]
-  if (cmd !== 'help' && cmd !== '--help' && cmd !== '-h' && cmd !== undefined) {
+  if (cmd !== 'help' && cmd !== '--help' && cmd !== '-h') { // TES-818: bare `separe` too, for the start screen
     // SEPARE_URL, SEPARE_TOKEN, …: a website's ./.env.local, then ./.env (the first value wins, like Next.js); or only
     // SEPARE_ENV_FILE (`none` turns loading off). The environment itself always wins. The server CLI reads the same
     // files for these commands (src/setup/load-env.ts).

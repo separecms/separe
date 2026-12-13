@@ -96,7 +96,7 @@ export interface RouteHelpers {
   separeFeedAlternates(options?: { path?: string; site?: string; host?: string; formats?: ('rss' | 'atom' | 'json')[]; requestTag?: string }): Promise<{ types?: Record<string, { url: string; title: string }[]> }>
 }
 export interface ProxyOptions {
-  /** Static snapshot: `separe routes pull > separe.routing.json`, or `await client.routes.config()`. */
+  /** Static snapshot: `separe pull routes --out separe.routing.json`, or `await client.routes.config()`. */
   config: RoutingBundle | PublicRoutingConfig
   /** Internal rewrite target; `[lang]` and `[site]` are replaced. Default `/[lang]`. */
   rewriteTo?: string
@@ -175,7 +175,7 @@ export interface FirewallHelperOptions {
   /** A static snapshot instead of fetching one (then apiUrl/projectId/token are only needed for reports). */
   snapshot?: FirewallSnapshot
   /**
-   * A bundled snapshot (`separe firewall pull --out separe.firewall.json`) used from the first request until the CMS
+   * A bundled snapshot (`separe pull firewall`) used from the first request until the CMS
    * answers, and whenever it is unreachable. The helper still pulls fresh rules with apiUrl/projectId/token.
    */
   fallbackSnapshot?: FirewallSnapshot

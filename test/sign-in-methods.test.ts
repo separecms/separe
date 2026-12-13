@@ -411,7 +411,7 @@ test('the lock-out guard: password sign-in goes off only with every check met', 
   // No test email yet, owner not verified (the fake SMTP transport delivers).
   let r = await off()
   assert.equal(r.status, 409)
-  assert.match(r.json.error.hint, /separe-server sign-in on password/)
+  assert.match(r.json.error.hint, /separe-server instance on password/)
   assert.deepEqual(checks(r), { magic_link: true, transport: true, test_email: false, verified_address: false })
   // The dev inbox does not count as delivering.
   const real = app.identity.mailer.transport
@@ -495,8 +495,8 @@ test('password off and email broken: the sign-in screen tells admins how to reco
     await settle(80)
     const st = (await call('GET', '/v1/auth/status', { anonymous: true })).json.signIn
     assert.equal(st.password, false)
-    assert.match(st.recovery.hint, /separe-server sign-in on password/)
-    assert.equal(st.recovery.command, 'separe-server sign-in on password')
+    assert.match(st.recovery.hint, /separe-server instance on password/)
+    assert.equal(st.recovery.command, 'separe-server instance on password')
     // No transport at all: no links can be asked for, and the same recovery.
     const real = app.identity.mailer.transport
     app.identity.mailer.transport = { name: 'log', send: async () => ({}) }
@@ -507,36 +507,35 @@ test('password off and email broken: the sign-in screen tells admins how to reco
       const r = await browser().req('POST', '/v1/auth/magic-link', { email: MEMBER })
       assert.equal(r.status, 503)
       assert.equal(r.json.error.code, 'magic_link_unavailable')
-      assert.match(r.json.error.hint, /separe-server sign-in on password/)
+      assert.match(r.json.error.hint, /separe-server instance on password/)
     } finally { app.identity.mailer.transport = real }
   } finally { smtp.fail = false }
 })
 
-test('recovery: separe-server sign-in on password, on the server, turns password sign-in back on', async () => {
-  const cli = (...args: string[]) => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(import.meta.dirname, '../src/cli.ts'), 'sign-in', ...args], {
+test('recovery: separe-server instance on password, on the server, turns password sign-in back on', async () => {
+  const cli = (...args: string[]) => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(import.meta.dirname, '../src/cli.ts'), 'instance', ...args], {
     encoding: 'utf8', env: { ...process.env, SEPARE_DATA_DIR: app.config.dataDir, SEPARE_PUBLIC_URL: '', SEPARE_ENV_FILE: 'none', SEPARE_TRUSTED_PROXIES: '' }, timeout: 60_000,
   })
-  // The refusals before the data directory is opened run in-process (signInCli); the lockout guard, the way back in
+  // The refusals before the data directory is opened run in-process (instanceCli); the lockout guard, the way back in
   // and what the running server sees are spawned: another process on this server's data.
-  const { signInCli } = await import('../src/cli/sign-in.ts')
-  assert.equal((await inProcess(() => signInCli([]))).code, 1, 'a bare group exits 1')
-  assert.equal((await inProcess(() => signInCli(['on']))).code, 2, 'on needs a method')
-  const bad = await inProcess(() => signInCli(['on', 'google', '--json']))
+  const { instanceCli } = await import('../src/cli/instance.ts')
+  assert.equal((await inProcess(() => instanceCli(['on']))).code, 2, 'on needs a method')
+  const bad = await inProcess(() => instanceCli(['on', 'google', '--json']))
   assert.equal(bad.code, 1)
-  assert.equal(JSON.parse(bad.all).error.code, 'unknown_method')
+  assert.equal(JSON.parse(bad.all).error.code, 'unknown_module')
   // Turning the magic link off while password sign-in is off: refused here too.
   const lock = cli('off', 'magic_link', '--json')
   assert.equal(lock.status, 1)
   assert.equal(JSON.parse(lock.stderr || lock.stdout).error.code, 'sign_in_lockout')
-  assert.match(cli('list').stdout, /off\s+password/)
+  assert.match(cli().stdout, /off\s+password\s+sign-in/)
   const on = cli('on', 'password', '--json')
   assert.equal(on.status, 0, on.stderr)
-  assert.equal(JSON.parse(on.stdout).methods.find((m: any) => m.id === 'password').enabled, true)
+  assert.equal(JSON.parse(on.stdout).signIn.find((m: any) => m.id === 'password').enabled, true)
   // The running server sees it (the settings store reads the database again).
   await settle(50)
   const stored = app.admin.db.prepare('SELECT value FROM meta WHERE key = ?').get(SIGN_IN_KEY) as { value: string } | undefined
   assert.equal(JSON.parse(stored!.value).password, undefined)
-  assert.equal(events('instance.sign_in_methods_updated').some((e) => e.actor.label === 'separe sign-in'), true)
+  assert.equal(events('instance.sign_in_methods_updated').some((e) => e.actor.label === 'separe instance'), true)
   // From the CLI, password off needs an instance admin with a verified address (the owner has one) and the other checks;
   // the CLI's own process has no delivered test email through a delivering transport, so it is refused.
   const offCli = cli('off', 'password', '--json')

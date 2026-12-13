@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Separe documentation
@@ -20,10 +20,10 @@ The same pages are in three more places:
 |---|---|
 | [Quick start](getting-started/quick-start.md) | Run Separe, create a project, define a schema in `separe.config.ts`, deploy it, publish in the Studio and query it from Next.js. |
 | [Add Separe to an existing website](getting-started/existing-website.md) | Move one section of a running site (any framework or language) to Separe: the server next to it, keep URLs and redirects, import content, a go-live checklist. |
-| [The demo project](getting-started/demo.md) | What `npm run seed` creates: logins and tokens, the team and its roles, organizations, datasets, sites and languages, every document type, the Structure and modules; how to reset it. |
+| [The demo project](getting-started/demo.md) | What `separe demo` creates: logins and tokens, the team and its roles, organizations, datasets, sites and languages, every document type, the Structure and modules; how to reset it. |
 | [What the demo shows](getting-started/demo/what-the-demo-shows.md) | Every feature in the Demo site, and where to look for it in the Studio. |
 | [Concepts](getting-started/concepts.md) | Projects, datasets, schema, documents, drafts, releases, perspectives, references, assets, roles and tokens. |
-| [Quickstart: AI coding agents](getting-started/ai-coding-agents.md) | Written for the agent: read `/llms.txt`, `separe login` (or a Bearer token without a browser), `separe mcp configure`, the skills, schema in code, sample content over MCP, hand-off. |
+| [Quickstart: AI coding agents](getting-started/ai-coding-agents.md) | Written for the agent: read `/llms.txt`, `separe login` (or a Bearer token without a browser), `separe agents` (MCP and the skills), schema in code, sample content over MCP, hand-off. |
 | [Connect an agent](getting-started/connect-an-agent.md) | The MCP server at `/mcp`: Claude Code, claude.ai and other clients, token roles, the core tools and `call_api`, agent skills. |
 | [Ecosystem](getting-started/ecosystem.md) | The map: repositories, npm packages and entry points, first-party plugins, agent surfaces (MCP, server and client skills, `/llms.txt`), which agent uses what, versioning, where to change what. |
 
@@ -46,7 +46,7 @@ The same pages are in three more places:
 | [Media library: image delivery](guides/images-and-media/delivery.md) | The media host, the width ladder, Next.js images, warming sizes, image optimization and CDNs. |
 | [Media library: files, video and audio](guides/images-and-media/video-and-audio.md) | Files and PDFs, video and audio fields, transcripts. |
 | [Media library: other files and privacy](guides/images-and-media/other-files-and-privacy.md) | Attachments, form uploads and private files; photo metadata and private datasets. |
-| [Project settings as code](guides/settings-as-code.md) | One reviewable file with a project's settings, plugin options, roles and webhooks (never a secret): `separe project settings pull`, `diff` and `push`, and applying one project's setup to another. |
+| [Project settings as code](guides/settings-as-code.md) | One reviewable file with a project's settings, plugin options, roles and webhooks (never a secret): `separe pull settings` and `separe deploy`, and applying one project's setup to another. |
 | [Datasets](guides/datasets.md) | Creating datasets, public and private, the default dataset, and the dataset detail page: statistics, API endpoints, access and operations. |
 
 ## Content modeling
@@ -157,7 +157,7 @@ The same pages are in three more places:
 | [Site address](self-hosting/site-address.md) | Give the server its domain or change it later: the check, the certificate, the redirect from the old address. |
 | [Project hosts](self-hosting/project-hosts.md) | Each project's API on its own host (`<projectId>.api.example.com`, like Sanity's): the wildcard DNS record, certificates on demand or a DNS-challenge wildcard, `useProjectHostname` in the client. |
 | [Deployment](self-hosting/deployment.md) | Service, reverse proxy, TLS, CDN, persistence, Docker, upgrades and database migrations. |
-| [Storage](self-hosting/storage.md) | SQLite, Postgres and S3-compatible media storage, `separe-server storage move`, storage by source and orphaned files. |
+| [Storage](self-hosting/storage.md) | SQLite, Postgres and S3-compatible media storage, `separe-server instance move`, storage by source and orphaned files. |
 | [Database statistics](self-hosting/database.md) | **Server admin › Database**: the engine, sizes by area and table, reading tables with `sqlite3` and `psql`, maintenance in the Studio, the CLI and MCP. |
 | [Server backups](self-hosting/server-backups.md) | The whole server on a schedule, encrypted, on S3, SFTP (e.g. a Hetzner Storage Box), FTP or rclone (WebDAV, SMB and 70+ more), verified; restore from the Studio or with one command; every project's backups in one hub. |
 | [Backups and migration](self-hosting/backups-and-migration.md) | Export and import (a project, a dataset or a selection of documents, one archive format), moving documents to another project, snapshots, remote targets, promotion, Copy to another server, content migrations. |
@@ -237,7 +237,7 @@ The same pages are in three more places:
 | Page | What it covers |
 |---|---|
 | [Migrating to Separe](guides/migrating/README.md) | The plan for every source: inventory, schema mapping, URLs and redirects, media, a staging dataset and the dataset freeze; migrating with an agent, the CLI or your own script; verification and cutover. |
-| [From WordPress](guides/migrating/wordpress.md) | ACF field groups to `defineType` code with `separe schema import-acf`, posts from the WP REST API, HTML to Portable Text, dates, terms and redirects. |
+| [From WordPress](guides/migrating/wordpress.md) | ACF field groups to `defineType` code with `separe migration import-acf`, posts from the WP REST API, HTML to Portable Text, dates, terms and redirects. |
 | [From Sanity](guides/migrating/sanity.md) | Port the schema code, import a `sanity datasets export` archive as it is, what it converts and what not, port the website's client code. |
 | [From Notion](guides/migrating/notion.md) | Wikis to page trees, databases to Notion-style types, properties, relations, links and mentions between pages, views and linked views. |
 | [From Markdown and static site generators](guides/migrating/markdown.md) | Hugo, Jekyll, Astro, Eleventy and Next.js MDX: front matter to fields, the body to Portable Text, images, code and MDX components. |
@@ -256,10 +256,10 @@ The same pages are in three more places:
 | [Emails](reference/emails.md) | Every email Separe sends: when, to whom, the link, the transport, opt-out and deduplication; the conventions for new notifications; Account › Notifications. |
 | [Webhooks](reference/webhooks.md) | Webhook fields, the delivery request and signature, verifiers in JavaScript, Python, PHP, Swift and Kotlin, retries, the delivery log. |
 | [CLI](reference/cli.md) | Every `separe` command and flag. |
-| [CLI: server](reference/cli/server.md) | `init` to `project`. |
-| [CLI: content and schema](reference/cli/content.md) | `media` to `i18n`. |
-| [CLI: data](reference/cli/data.md) | `dataset` to `storage`. |
-| [CLI: login and agents](reference/cli/login-and-agents.md) | `skills` to `help`. |
+| [CLI: server](reference/cli/server.md) | `init` to `embeds`: setting up and running a server, `demo`, `instance`, tokens and the firewall. |
+| [CLI: content and schema](reference/cli/content.md) | `deploy` to `api`: the website commands. |
+| [CLI: data](reference/cli/data.md) | `dataset` to `database`. |
+| [CLI: login and agents](reference/cli/login-and-agents.md) | `login` to `help`, with `agents`. |
 | [Plugin API](reference/plugin-api.md) | Every server and Studio extension point. |
 | [Plugin API: options and hooks](reference/plugin-api/options-and-hooks.md) | Options to field types. |
 | [Plugin API: routes and tools](reference/plugin-api/routes-and-tools.md) | Routes to file sources. |

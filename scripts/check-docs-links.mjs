@@ -21,7 +21,10 @@ const PENDING = new Set([])
 const REMOVED = new Set(['docs/roadmap.md', 'docs/self-hosting/file-mode.md', 'docs/reference/configuration.md#file-mode-separeconfigjson', 'docs/guides/seo-insights.md#moving-from-1x',
   'docs/guides/comments.md#discussion-tab', 'docs/guides/comments.md#discussion-under-the-content',
   'docs/reference/http-api.md#forms-and-the-inbox', 'docs/guides/automations.md#triage-an-inbox-item',
-  'docs/guides/dashboards.md#arrange-your-dashboard', 'docs/reference/cli.md#migrate', 'docs/reference/cli.md#import'])
+  'docs/guides/dashboards.md#arrange-your-dashboard', 'docs/reference/cli.md#migrate', 'docs/reference/cli.md#import',
+  // TES-818: commands folded into others (separe agents, instance, database, api, firewall in cli/server.md)
+  'docs/reference/cli.md#mcp-configure', 'docs/reference/cli.md#sign-in', 'docs/reference/cli.md#search',
+  'docs/reference/cli/content.md#preview-links', 'docs/reference/cli/content.md#firewall'])
 // Pages split into a folder of pages, one per area (2026-11-28, TES-632: the HTTP API and MCP tools references;
 // 2026-12-04, TES-721: the long guides and the error codes). The release notes and the changelog keep their links to the
 // old anchors of the index page; such a link holds when the anchor is on one of the pages of the folder

@@ -57,7 +57,7 @@ export function xmlAll(xml: string, tag: string): string[] {
 }
 export const xmlFirst = (xml: string, tag: string): string | undefined => { const v = xmlAll(xml, tag)[0]; return v === undefined ? undefined : xmlDecode(v.trim()) }
 
-/** `separe export --put <url>`: upload a file with one PUT (a presigned URL). */
+/** `separe dataset export --put <url>`: upload a file with one PUT (a presigned URL). */
 export async function putToUrl(url: string, file: string, contentType = 'application/gzip', fetchFn: FetchFn = (x, i) => fetch(x, i)) {
   const res = await fetchRetry(fetchFn, url, { method: 'PUT', headers: { 'content-type': contentType }, body: new Uint8Array(readFileSync(file)) as BodyInit })
   if (!res.ok) throw new TargetError('http', `PUT ${redactUrl(url)} failed: HTTP ${res.status}`)

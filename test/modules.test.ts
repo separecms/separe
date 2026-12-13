@@ -230,37 +230,33 @@ test('MCP: tools of modules that are off are not offered', async () => {
   for (const n of ['list_automations', 'get_analytics_overview', 'get_firewall']) assert.ok(list.includes(n), `${n} offered`)
 })
 
-test('CLI: separe modules list | on | off against a data directory (the way out of a firewall lockout)', async () => {
+test('CLI: separe instance | on | off against a data directory (the way out of a firewall lockout)', async () => {
   const { spawnSync } = await import('node:child_process')
   const d = mkdtempSync(join(tmpdir(), 'separe-modules-cli-'))
   try {
-    const cli = (...args: string[]) => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(import.meta.dirname, '../src/cli.ts'), 'modules', ...args], {
+    const cli = (...args: string[]) => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(import.meta.dirname, '../src/cli.ts'), 'instance', ...args], {
       encoding: 'utf8', env: { ...process.env, SEPARE_DATA_DIR: d, SEPARE_PUBLIC_URL: '', SEPARE_ENV_FILE: 'none', SEPARE_SECRET_KEY: 'test-secret-key-for-modules-cli-0123456789' }, timeout: 60_000,
     })
-    // The refusals return before the data directory is opened: modulesCli in this process (a spawn costs about a
+    // The refusals return before the data directory is opened: instanceCli in this process (a spawn costs about a
     // second). The spawned runs below change and list the modules in the data directory.
-    const { modulesCli } = await import('../src/cli/modules.ts')
+    const { instanceCli } = await import('../src/cli/instance.ts')
     const { inProcess: capture } = await import('./cli-helpers.ts')
-    const inProcess = async (...args: string[]) => { const r = await capture(() => modulesCli(args)); return { status: r.code, all: r.all } }
-    assert.equal((await inProcess()).status, 1, 'a bare group exits 1')
-    assert.equal((await inProcess('on')).status, 2, 'on needs a module')
+    const inProcess = async (...args: string[]) => { const r = await capture(() => instanceCli(args)); return { status: r.code, all: r.all } }
+    assert.equal((await inProcess('nosuchsub')).status, 1, 'an unknown subcommand exits 1')
+    assert.equal((await inProcess('on')).status, 2, 'on needs a module or a sign-in method')
     const bad = await inProcess('on', 'nope')
     assert.equal(bad.status, 1)
-    assert.match(bad.all, /Unknown module: nope/)
-    assert.match(flat(bad.all), /hint: Modules: ai, .*separe-server modules on ai/, 'TES-531: a hint for the CLI')
+    assert.match(bad.all, /Unknown module or sign-in method: nope/)
+    assert.match(flat(bad.all), /Next: separe instance on ai \(modules: ai, .*; sign-in methods: password, magic_link/, 'TES-531: a hint for the CLI')
     assert.doesNotMatch(bad.all, /Send \{/, 'not the HTTP API\'s hint')
     const badJson = await inProcess('off', 'nope', '--json')
     assert.equal(JSON.parse(badJson.all).error.code, 'unknown_module')
-    assert.match((await inProcess('--help')).all, /separe modules off <module>/)
-    // The magic link has one switch: separe sign-in.
-    const link = await inProcess('off', 'magic_link')
-    assert.equal(link.status, 1)
-    assert.match(link.all, /hint: separe-server sign-in off magic_link/)
+    assert.match((await inProcess('--help')).all, /separe instance on\|off <name/)
     const on = cli('on', 'firewall', 'analytics', '--json')
     assert.equal(on.status, 0, on.stderr)
     const states = Object.fromEntries((JSON.parse(on.stdout).modules as { name: string; enabled: boolean; source: string }[]).map((m) => [m.name, [m.enabled, m.source]]))
     assert.deepEqual([states.firewall, states.analytics, states.ai, states.calendar], [[true, 'instance'], [true, 'instance'], [true, 'default'], [false, 'default']])
     assert.equal(cli('off', 'firewall').status, 0)
-    assert.match(cli('list').stdout, /off\s+firewall/)
+    assert.match(cli().stdout, /off\s+firewall\s+module/)
   } finally { rmSync(d, { recursive: true, force: true }) }
 })

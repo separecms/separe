@@ -192,7 +192,7 @@ const failed = (t: MigrationTarget, name: string, e: unknown, applied: string[])
   const msg = (e as Error).message
   return new SepareError(500, 'migration_failed', `${t.label}: migration ${name} failed: ${msg}`, {
     details: { migration: name, engine: t.engine, applied },
-    hint: `${name} ran in one transaction and was rolled back; the migrations before it stay applied. The server does not start until every migration applies: fix the cause above (disk space, locks, permissions, data the migration does not expect) and start again, or restore the backup taken before the upgrade and run the previous version. \`separe-server database migrations\` lists what is applied and pending`,
+    hint: `${name} ran in one transaction and was rolled back; the migrations before it stay applied. The server does not start until every migration applies: fix the cause above (disk space, locks, permissions, data the migration does not expect) and start again, or restore the backup taken before the upgrade and run the previous version. \`separe-server database status\` lists what is applied and pending`,
   })
 }
 
@@ -232,7 +232,7 @@ export function runMigrations(t: MigrationTarget, dir: string, log: (line: strin
   if (!fresh && onlyBaseline(applied) && t.checksum() !== baselineSchema(t.engine, squashes) && onlyBaseline(t.applied())) {
     throw new SepareError(500, 'database_schema_unknown', `${t.label} records only ${BASELINE}, but its schema is not that baseline's: it was made by Separe 0.82 or older, or changed outside the migrations. Nothing was changed`, {
       details: { applied, expected: baselineSchema(t.engine, squashes) },
-      hint: 'Separe upgrades databases made by 0.83.0 or later. Keep this database as it is, start this version on a new database (another data directory or Postgres schema), and import your content into it: export each dataset with the version that made the database (`separe-server dataset export`), or restore a server backup of 0.83.0 or later. `separe-server database migrations` shows what the database records',
+      hint: 'Separe upgrades databases made by 0.83.0 or later. Keep this database as it is, start this version on a new database (another data directory or Postgres schema), and import your content into it: export each dataset with the version that made the database (`separe-server dataset export`), or restore a server backup of 0.83.0 or later. `separe-server database status` shows what the database records',
     })
   }
   for (const m of migrations) {
@@ -291,7 +291,7 @@ function resolveSquash(t: MigrationTarget, s: LoadedSquash): { latest: string; r
 /**
  * TES-745: what a database has applied, in words: "the baseline of 0.140.0", "the baseline of 0.140.0 and 2 later
  * migrations (latest 002_x.sql)", or the files without a squash ("12 migrations (latest 011_x.sql)"). Doctor and
- * `separe-server database migrations` say it the same way.
+ * `separe-server database status` say it the same way.
  */
 export function describeApplied(applied: string[]): string {
   const markers = applied.filter(isSquashMarker).map((n) => n.slice(MARKER.length)).sort(compareVersions)
@@ -309,7 +309,7 @@ export function describeApplied(applied: string[]): string {
 function unknownSchema(t: MigrationTarget, s: LoadedSquash, why: string, details: Record<string, unknown>) {
   return new SepareError(500, 'database_schema_unknown', `${t.label} cannot be brought to the squashed baseline of ${s.version}: ${why}. Nothing was changed`, {
     details: { ...details, squash: s.version, squashed: s.squashed },
-    hint: 'The database was changed outside the migrations, or made by a build that is not a release. Restore a backup made by a release, or start this version on a new database and import your content from an export. `separe-server database migrations` shows what the database records',
+    hint: 'The database was changed outside the migrations, or made by a build that is not a release. Restore a backup made by a release, or start this version on a new database and import your content from an export. `separe-server database status` shows what the database records',
   })
 }
 
@@ -324,6 +324,6 @@ export function assertKnownMigrations(applied: Iterable<string>, known: Migratio
   if (!unknown.length) return
   throw new SepareError(500, 'database_schema_unknown', `${database} records ${unknown.length} migration(s) this version of Separe does not have (${unknown.slice(0, 3).join(', ')}${unknown.length > 3 ? ', …' : ''})`, {
     details: { unknown },
-    hint: 'A database of a newer Separe needs that release: upgrade Separe, do not downgrade a database. A database made by Separe 0.68 or older cannot be upgraded: move it away (or drop the Postgres schema) and start again, then `separe-server seed` or import your content from an export',
+    hint: 'A database of a newer Separe needs that release: upgrade Separe, do not downgrade a database. A database made by Separe 0.68 or older cannot be upgraded: move it away (or drop the Postgres schema) and start again, then `separe-server demo` or import your content from an export',
   })
 }

@@ -13,7 +13,7 @@ import { SepareError } from '../../lib/errors.ts'
 /** TES-687: 400 for a module switch write that names the magic link (its switch is PATCH /v1/instance/sign-in-methods). */
 const magicLinkHere = () => new SepareError(400, 'bad_request', 'The magic link is a sign-in method: switch it with the sign-in methods', {
   details: { module: 'magic_link' },
-  hint: 'PATCH /v1/instance/sign-in-methods { "methods": { "magic_link": true | false }, "dryRun": true } (Server admin › Sign-in methods; MCP update_settings { scope: "instance", section: "signin" }; on the server: separe-server sign-in on|off magic_link). Nothing was changed',
+  hint: 'PATCH /v1/instance/sign-in-methods { "methods": { "magic_link": true | false }, "dryRun": true } (Server admin › Sign-in methods; MCP update_settings { scope: "instance", section: "signin" }; on the server: separe-server instance on|off magic_link). Nothing was changed',
 })
 
 export function modulesView(app: App) {

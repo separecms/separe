@@ -91,8 +91,9 @@ export function actionDef(engine: MaintenanceEngine, id: string): ActionDef | un
 /** The CLI command of an action. */
 export function cliCommand(id: MaintenanceAction, target: MaintenanceTarget): string {
   const db = target === 'main' ? '' : ` --database ${target}`
+  // TES-818: `optimize` refreshes the statistics on both engines (on Postgres it runs Analyze).
   const cmd: Record<MaintenanceAction, string> = {
-    optimize: 'optimize', analyze: 'analyze', 'quick-check': 'check --quick', 'integrity-check': 'check', 'incremental-vacuum': 'vacuum --incremental',
+    optimize: 'optimize', analyze: 'optimize', 'quick-check': 'check --quick', 'integrity-check': 'check', 'incremental-vacuum': 'vacuum --incremental',
     vacuum: 'vacuum', 'vacuum-full': 'vacuum --full', reindex: 'reindex',
   }
   return `separe-server database ${cmd[id]}${db}`

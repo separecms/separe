@@ -11,5 +11,5 @@ export function localProjectId(app: App, project: string | undefined, hint = 'SE
   if (all.length === 1) return all[0].id
   // Ids are random, so each comes with the project's name: "wneoqtu2 (Demo site)".
   if (all.length) throw new SepareError(400, 'bad_request', `This data directory has ${all.length} projects: pass --project <id>`, { hint: `Projects: ${all.map((p) => `${p.id} (${p.name})`).join(', ')}. ${hint}` })
-  throw new SepareError(400, 'bad_request', 'No projects in this data directory', { hint: `Create one in the Studio, with separe init --project <name>, or the demo with separe seed. ${hint}` })
+  throw new SepareError(400, 'bad_request', 'No projects in this data directory', { hint: `Create one in the Studio, with separe init --project <name>, or the demo with separe demo. ${hint}` })
 }
