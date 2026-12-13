@@ -85,8 +85,10 @@ export function useNow(ms = 10_000) {
  * 0.16 WS-J: a scroll cue for strips that scroll sideways (page tabs, tables). While content is hidden past an edge, that
  * edge fades out (a CSS mask), and the element gets `data-scroll-start` / `data-scroll-end`. Returns the ref to attach.
  */
-export function useScrollFade<T extends HTMLElement>(enabled = true) {
+export function useScrollFade<T extends HTMLElement>(enabled = true, /** TES-820: told when an edge starts or stops hiding content. */ onEdges?: (start: boolean, end: boolean) => void) {
   const ref = useRef<T>(null)
+  const edges = useRef(onEdges)
+  edges.current = onEdges
   useEffect(() => {
     const el = ref.current
     if (!el || !enabled) return
@@ -98,6 +100,7 @@ export function useScrollFade<T extends HTMLElement>(enabled = true) {
       el.toggleAttribute('data-scroll-end', end)
       const w = '2rem'
       el.style.maskImage = start || end ? `linear-gradient(to right, ${start ? `transparent, #000 ${w}` : '#000'}, ${end ? `#000 calc(100% - ${w}), transparent` : '#000'})` : ''
+      edges.current?.(start, end)
     }
     update()
     el.addEventListener('scroll', update, { passive: true })

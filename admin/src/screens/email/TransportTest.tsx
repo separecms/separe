@@ -93,7 +93,7 @@ function Sent({ test: t, prefix }: { test: TestResult; prefix: string }) {
       <AlertTitle>{captured ? 'The test email is in the dev inbox' : 'The test email went out'}</AlertTitle>
       <AlertDescription>
         <p className="flex flex-wrap items-center gap-2">
-          <EmailStatusBadge status={t.message.status} className="h-5 text-[10px]" />
+          <EmailStatusBadge status={t.message.status} provider={t.message.provider} className="h-5 text-[10px]" />
           {captured ? <>Nothing was delivered: this transport keeps emails on the server (see the log below).</> : <>Sent to {t.message.to.join(', ')}{t.message.from ? <> from {t.message.from}</> : null}. Check the inbox, and the spam folder.</>}
         </p>
         <Transcript lines={t.transcript ?? []} prefix={prefix} />

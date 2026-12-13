@@ -11,6 +11,7 @@ import { useProject } from '@/lib/project'
 import { qk, useDocInfo } from '@/lib/queries'
 import { useMediaQuery, useNow, useShortcut, storage } from '@/lib/hooks'
 import { describeError, isOwnTransaction } from '@/lib/api'
+import { useReferenceCount } from '@/lib/links'
 import { baseId, clone, featuredImageField, fieldTitle, hasLocalizedFields, kindOf, pathSegments } from '@/lib/schema'
 import { issueFieldLabel } from '@/lib/detail-pages'
 import { missingInputs, preloadInputs } from '@/fields/registry'
@@ -142,6 +143,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     const base = infoQ.data ?? { id, status: 'draft' as const, published: null, draft: null, validation: v.validation, referencedBy: [] }
     return { ...base, draft: v.document ?? v.published, validation: v.validation }
   }, [versionMode, versionQ.data, infoQ.data, id])
+  const refCount = useReferenceCount(baseId(id), info?.referencedBy ?? []) // TES-820: one number in the button, the menu and the delete dialog
   // TES-477: the parent page a page inherits its visibility from, for "Inherited from …" in the document menu.
   const inheritedFrom = info?.visibilitySource === 'inherited' ? info.inheritedFrom ?? null : null
   const inheritedQ = useQuery({ queryKey: ['visibility-parent', p.pid, p.ds, inheritedFrom], enabled: !!inheritedFrom, refetchOnWindowFocus: false,
@@ -553,7 +555,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
       navigate(nav.listHref)
       return
     }
-    const refs = info?.referencedBy.length ?? 0
+    const refs = refCount
     const title = docTitle(typeDef, doc, effLocale) || id
     // 0.40 (TES-387): deleted documents go to the Trash; the toast offers Undo.
     if (!(await confirmDialog({ title: `Delete “${title}”?`, description: <>Both the draft and the published version are deleted. You can restore it from the Trash.{refs > 0 && <> <strong>{refs} document{refs === 1 ? '' : 's'} reference it.</strong></>}</>, confirmLabel: 'Delete document', destructive: true }))) return
@@ -767,10 +769,10 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const inHeader = (x: PanelId) => panels.header.includes(x)
   const inspect: ScreenAction = { id: 'document.inspect', testId: 'inspect-item', run: () => setViewOpen(JSON_VIEW) }
   const viewList: ScreenAction[] = [
-    { id: 'document.addToRelease', menuLabel: 'Release', menuOnly: !canWrite || versionMode, meta: relEntry?.release?.title ?? 'Draft', testId: 'menu-release', afterMenu: true, run: () => setReleaseOpen(true) },
+    { id: 'document.addToRelease', menuLabel: 'Release', menuOnly: !canWrite || versionMode, meta: relEntry?.release?.title ?? (info?.status === 'published' ? 'Published' : 'Draft'), testId: 'menu-release', afterMenu: true, run: () => setReleaseOpen(true) },
     { id: 'document.validation', icon: errors.length ? AlertCircle : Check, iconClassName: errors.length ? 'text-destructive' : undefined, meta: issueCount ? String(issueCount) : undefined, testId: 'menu-validation', afterMenu: true, run: () => { revealErrors(); setIssuesOpen(true) } },
     { id: 'document.history', testId: 'menu-history', run: openHistory },
-    { id: 'document.references', meta: info?.referencedBy.length ? String(info.referencedBy.length) : undefined, testId: 'menu-links', afterMenu: true, run: () => setRefsOpen(true) },
+    { id: 'document.references', meta: refCount ? String(refCount) : undefined, testId: 'menu-links', afterMenu: true, run: () => setRefsOpen(true) },
     ...(phone && !calm ? [inspect] : []),
   ]
   const viewActions = phone && !calm ? viewList : viewList.map((a) => ({ ...a, paletteOnly: true }))
@@ -843,7 +845,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const updatedAt = info.draft?._updatedAt ?? info.published?._updatedAt
   /** A menu's close hands the focus to the panel picked in it (afterMenu): the panel keeps it, not the menu's button. */
   const closeAndOpen = (e: Event) => { const open = afterMenu.current; if (open) { afterMenu.current = null; e.preventDefault(); open() } }
-  const releasePicker = <ReleasePicker id={id} type={typeDef.name} release={persp} onRelease={switchPerspective} canWrite={canWrite} flush={autosave.flush} open={releaseOpen} onOpenChange={setReleaseOpen} />
+  const releasePicker = <ReleasePicker id={id} type={typeDef.name} release={persp} onRelease={switchPerspective} canWrite={canWrite} flush={autosave.flush} open={releaseOpen} onOpenChange={setReleaseOpen} published={info?.status === 'published'} />
   const issuesPopover = <IssuesPopover type={typeDef.name} open={issuesOpen} onOpenChange={(o) => { if (o) revealErrors(); setIssuesOpen(o) }} errors={errors} warnings={warnings} translation={translation} onJump={jumpTo} />
   // The Document group, then the visibility and Delete (Classic: the footer's ⋯; TES-792 Calm: the header's menu, after the panels).
   const documentMenu = <>

@@ -30,8 +30,9 @@ export function useDocReleases(id: string) {
   return useQuery({ queryKey: releaseKeys.doc(p.pid, p.ds, id), queryFn: () => releasesApi(p.pid, p.ds).documentReleases(id), staleTime: 10_000, retry: false })
 }
 
-export function ReleasePicker({ id, type, release, onRelease, canWrite, flush, open, onOpenChange }: {
+export function ReleasePicker({ id, type, release, onRelease, canWrite, flush, open, onOpenChange, published = false }: {
   id: string; type: string; release: string | null; onRelease: (r: string | null) => void; canWrite: boolean; flush: () => Promise<boolean>
+  /** TES-820: the document is published with no draft; the picker's main version then says Published, not Draft. */ published?: boolean
   /** TES-517: the editor opens the menu from its document menu on a phone. */ open?: boolean; onOpenChange?: (o: boolean) => void
 }) {
   const p = useProject()
@@ -69,7 +70,8 @@ export function ReleasePicker({ id, type, release, onRelease, canWrite, flush, o
   // TES-748: a document outside the selected release shows its draft, and the picker says so (the release stays selected
   // for the documents that are in it). While this document's releases load, the selection is taken at its word.
   const showsRelease = !!release && !!current && (!docQ.data || !!inCurrent)
-  const label = showsRelease ? current!.title : 'Draft'
+  const main = published ? 'Published' : 'Draft'
+  const label = showsRelease ? current!.title : main
   return (
     <>
       <DropdownMenu open={open} onOpenChange={onOpenChange}>
@@ -77,7 +79,7 @@ export function ReleasePicker({ id, type, release, onRelease, canWrite, flush, o
           <Button variant={showsRelease ? 'secondary' : 'ghost'} size="sm" className={cn('max-w-44 gap-1.5 px-2', showsRelease && 'border border-violet-500/30 bg-violet-500/10 text-violet-800 hover:bg-violet-500/15 dark:text-violet-200')}
             aria-label={`Editing: ${label}. Change perspective or add to a release`} data-testid="release-picker" disabled={busy}>
             {busy ? <Loader2 className="animate-spin" /> : <Layers2 />}
-            <span className={cn('truncate', !showsRelease && 'hidden @4xl/editor-header:inline')}>{label}</span>{/* TES-350: "Draft" only in a wide editor; a release stays named */}
+            <span className={cn('truncate', !showsRelease && 'hidden @4xl/editor-header:inline')}>{label}</span>{/* TES-350: "Draft" or "Published" only in a wide editor; a release stays named */}
             {mine.length > 0 && !showsRelease && <Badge variant="secondary" className="h-4 px-1 text-[10px]">{mine.length}</Badge>}
             <ChevronDown className="size-3.5 opacity-60" />
           </Button>
@@ -85,7 +87,7 @@ export function ReleasePicker({ id, type, release, onRelease, canWrite, flush, o
         <DropdownMenuContent align="end" className="w-72">
           <DropdownMenuLabel className="text-xs text-muted-foreground">Edit</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={showsRelease ? release! : '__draft'} onValueChange={(v) => onRelease(v === '__draft' ? null : v)}>
-            <DropdownMenuRadioItem value="__draft"><FilePen />Draft</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="__draft"><FilePen />{main}</DropdownMenuRadioItem>
             {mine.map((m) => (
               <DropdownMenuRadioItem key={m.release.id} value={m.release.id}>
                 <span className={cn('size-2 shrink-0 rounded-full', STATE_STYLE[m.release.state].dot)} />
