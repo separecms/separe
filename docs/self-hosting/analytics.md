@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-13
 ---
 
 # Analytics
@@ -618,7 +618,7 @@ What else to know:
 - **Editors, viewers and other tokens:** nothing (403). The navigation item is hidden.
 - **Instance admins:** also the instance-wide views (`/v1/instance/analytics/*` and **Server admin › Analytics**): every project, plus instance traffic.
 
-`analytics:read` implies `content:read`, like every permission except `content:create`.
+`analytics:read` reads analytics only. It does not include `content:read`: with this permission alone, a token reads content only as an anonymous visitor does (published documents of public datasets). Add `content:read` when the tool also reads drafts, private datasets or the schema.
 
 To give a monitoring tool or an analyst agent analytics without write access, create a token with just `analytics:read`. Use **Settings › API › Tokens**, or HTTP. The secret is shown once.
 

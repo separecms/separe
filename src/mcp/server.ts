@@ -6,7 +6,7 @@ import { loggingLimits } from '../activity/limits.ts' // TES-485
 import { createHash } from 'node:crypto'
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
-import { can, expand, UNRESTRICTED } from '../auth/permissions.ts'
+import { can, expand, readsAnything, UNRESTRICTED } from '../auth/permissions.ts'
 import { SepareError, forbidden, clientError, isSqliteBusy } from '../lib/errors.ts'
 import { writePause, maintenanceInProgress } from '../store/maintenance/pause.ts' // TES-460
 import { assertWritable } from '../content/archive.ts' // WS-O3 (O3-09)
@@ -66,6 +66,16 @@ function serverInstructionsOf(app: App, project: Project, access: Access): strin
 }
 /** CON-6 (0.121): what a write-only token (content:create only) hears on /mcp. */
 const WRITE_ONLY = { message: 'This token is write-only: it creates documents over HTTP and has no MCP tools.', hint: 'Use it from the website (POST /p/<project>/v1/data/mutate/<dataset> with create mutations of the types it may create); for an agent, ask a project admin for a token that reads (a contributor token), or connect with OAuth' }
+/** TES-816: what a credential with module permissions but no content:read (analytics:read, email:read, …) hears on /mcp. */
+const NO_CONTENT = 'This credential does not read content (no content:read): tools/list shows the tools its permissions allow (such as analytics or the email log). To read documents, the schema or history, ask a project admin for a credential with content:read.'
+/**
+ * TES-816: tools whose work is checked by what they reach (call_api: the route; call_tool: the tool it runs; get_settings:
+ * each section's route; describe_api: only the route list). Any credential that reads something may call them, also
+ * one with only module permissions (analytics:read, email:read, …); every other tool needs its own permission.
+ */
+const ROUTER_TOOLS: ReadonlySet<string> = new Set(['call_api', 'call_tool', 'get_settings', 'describe_api'])
+/** May this access call the tool (its permission, or any reading permission for a router tool)? */
+const mayUse = (a: Access, t: { name: string; perm?: string }): boolean => ROUTER_TOOLS.has(t.name) ? readsAnything(a) : can(a, (t.perm ?? 'content:read') as never)
 /** SIZE-1: the most characters of the admins' instructions that initialize carries itself. */
 const INSTRUCTIONS_INLINE = 1_200
 /** SIZE-1: the most characters of the initialize instructions (Claude Code cuts at 4,096). */
@@ -137,7 +147,7 @@ export function agentToolList(app: App, project: Project, access: Access, spec: 
   every = tools(app, project, access, fromAccess(app, access), undefined, limit)
   const mcp = every.filter((t) => !NEVER_FOR_AGENTS.has(t.name) && !MCP_ONLY.has(t.name) && (inToolsets(toolsets, t, core) || allow.has(t.name)))
   const own = surfaceTools(app, project, access, 'agent_run').filter((t) => !mcp.some((x) => x.name === t.name))
-  const sorted = [...mcp, ...own].filter((t) => !deny.has(t.name) && can(access, (t.perm ?? 'content:read') as never)).sort((a, b) => a.name.localeCompare(b.name))
+  const sorted = [...mcp, ...own].filter((t) => !deny.has(t.name) && mayUse(access, t)).sort((a, b) => a.name.localeCompare(b.name))
   list = sorted.slice(0, MAX_AGENT_TOOLS)
   return { tools: list, leftOut: sorted.slice(MAX_AGENT_TOOLS).map((t) => t.name) }
 }
@@ -151,7 +161,7 @@ export function personTools(app: App, project: Project, access: Access, groups?:
   let list: Tool[] = []
   // Asked on every call: load_tools adds toolsets mid-turn.
   const limit: ApiLimit | undefined = groups ? { surface: 'assistant', groups, toolsetFor: (g) => toolsetForGroup(list, g) } : undefined
-  list = tools(app, project, access, fromAccess(app, access), undefined, limit).filter((t) => !NEVER_FOR_AGENTS.has(t.name) && !MCP_ONLY.has(t.name) && can(access, (t.perm ?? 'content:read') as never))
+  list = tools(app, project, access, fromAccess(app, access), undefined, limit).filter((t) => !NEVER_FOR_AGENTS.has(t.name) && !MCP_ONLY.has(t.name) && mayUse(access, t))
   return list
 }
 /**
@@ -213,8 +223,9 @@ export function callPermissions(t: Tool, args: Record<string, unknown>, o: { des
 
 /** WS-O: tools that work without a project (list_projects, create_project, instance users, …). */
 function globalTools(app: App, credential: McpCredential): GlobalTool[] {
-  // WS-I: write-only credentials get no tools at all (not even list_projects).
-  const reader = credential.projects().some((p) => { const a = credential.access(p.id); return !!a && can(a, 'content:read') })
+  // WS-I: write-only credentials get no tools at all (not even list_projects). TES-816: a credential that reads only a
+  // module's area (analytics:read, …) keeps them.
+  const reader = credential.projects().some((p) => { const a = credential.access(p.id); return !!a && readsAnything(a) })
   if (!reader && !credential.instancePrincipal() && !credential.organizationPrincipal() && !credential.opsPrincipal?.()) return [] // 0.18: an organization token of an empty organization can still create projects; TES-475: an ops instance token reads instance operations
   const list: GlobalTool[] = []
   for (const p of globalProviders) list.push(...p({ app, credential }))
@@ -254,7 +265,7 @@ function allowedTools(app: App, project: Project, access: Access, cred: McpCrede
   const core = coreToolsFor(app, project.id)
   for (const t of credTools(app, project, access, cred, toolsets)) {
     // WS-I: tools without an explicit perm are read tools and need content:read (write-only tokens get none).
-    if (!can(access, (t.perm ?? 'content:read') as any)) continue
+    if (!mayUse(access, t)) continue
     if (!inToolsets(toolsets, t, core)) continue
     if (cred.agent && !agentOffers(cred, t, new Set([...core, ...AGENT_CORE_EXTRA]))) continue // TES-551 (M3): a token linked to an agent lists the agent's tools only
     const d = decide(cred.policy, listingFacts(t))
@@ -430,7 +441,7 @@ async function runByName(app: App, cred: McpCredential, args: Record<string, any
   if ('outcome' in self) return self.outcome
   if ('global' in self) return { unknownTool: true }
   const bad = (message: string, hint: string) => ({ error: { code: 'invalid_arguments', message: `call_tool: ${message}`, details: { tool: CALL_TOOL }, hint } })
-  if (!can(self.access, (self.tool.perm ?? 'content:read') as never)) return { error: forbidden(self.tool.perm ?? 'content:read').toJSON().error as ToolOutcome['error'] }
+  if (!mayUse(self.access, self.tool)) return { error: forbidden(self.tool.perm ?? 'content:read').toJSON().error as ToolOutcome['error'] }
   const unknown = Object.keys(args).filter((k) => !CALL_TOOL_ARGS.has(k))
   if (unknown.length) return bad(`unknown argument${unknown.length > 1 ? 's' : ''} ${unknown.map((k) => `"${k}"`).join(', ')}`, `call_tool takes name, arguments and describe; put the tool's own arguments (confirm and dryRun too) inside "arguments": call_tool { name: "<tool>", arguments: { ${unknown.map((k) => `${k}: …`).join(', ')} } }`)
   const name = args.name
@@ -443,7 +454,7 @@ async function runByName(app: App, cred: McpCredential, args: Record<string, any
     const r = resolveTool(app, cred, name, targetArgs)
     if ('outcome' in r) return r.outcome.unknownTool ? notFound : r.outcome
     const t = 'global' in r ? r.global : r.tool
-    if (!('global' in r) && !can(r.access, (t.perm ?? 'content:read') as never)) return { error: forbidden(t.perm ?? 'content:read').toJSON().error as ToolOutcome['error'] }
+    if (!('global' in r) && !mayUse(r.access, t)) return { error: forbidden(t.perm ?? 'content:read').toJSON().error as ToolOutcome['error'] }
     const approval = decide(cred.policy, listingFacts(t)).approval
     const confirm = t.confirm ? 'always' : 'confirmFor' in t && t.confirmFor ? 'for some arguments' : 'never'
     return { result: { name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: t.annotations, toolset: toolsetOf(t).name,
@@ -568,7 +579,7 @@ async function execute(app: App, cred: McpCredential, project: Project | null, a
   try {
     const result = await runInCallScope(scope, () => (async () => {
       // 1. permission (project tools) or instance rights (global tools check their own principal)
-      if (access && !can(access, (tool.perm ?? 'content:read') as any)) throw forbidden(tool.perm ?? 'content:read')
+      if (access && !mayUse(access, tool)) throw forbidden(tool.perm ?? 'content:read')
       // WS-O3 (O3-09): archived projects and the projects of suspended organizations are read-only for MCP too. Tools
       // that write outside the content pipeline (redirects, dictionary, structure, glossary, plugin tools)
       // never reached the store backstop; call_api goes through the HTTP guard, and the lifecycle tools stay usable.
@@ -813,7 +824,7 @@ function describeServer(app: App, cred: McpCredential, toolsets: Set<string>): {
       instructions: 'This credential has no project yet. Call list_projects; organization administrators and developers can call create_project. From then on the project tools work by name: call get_project_context { project } first, and tools/list again to see them (this server does not push tools/list_changed).' +
         (off.length ? ` Organizations that ${off.map((o) => `${o.name} (${o.status === 'revoked' ? 'revoked this connection' : 'turned off personal agent access'})`).join(', ')} are out of reach.` : '') }
   }
-  if (!reader) return { serverInfo, full: false, instructions: WRITE_ONLY.message + ' ' + WRITE_ONLY.hint }
+  if (!reader) return { serverInfo, full: false, instructions: readsAnything(access) ? NO_CONTENT : WRITE_ONLY.message + ' ' + WRITE_ONLY.hint }
   const policyNote = describePolicy(cred.policy)
   const orgs = cred.organizations?.() ?? []
   const orgNote = orgs.length > 1 ? `Organizations: ${orgs.filter((o) => o.status === 'active').map((o) => `${o.name} (${o.id})`).join(', ')}. Projects belong to one organization each; list_projects shows it.\n` : ''
@@ -970,7 +981,7 @@ async function handleOne(app: App, cred: McpCredential, req: any, toolsets: Set<
       }
       // CON-6 (0.121): a write-only token (content:create, a website's form intake) has no read tools: say so, not
       // "unknown tool" (a dictionary:register token still runs its one tool).
-      if ((r.unknownTool || r.error?.code === 'forbidden' || r.error?.code === 'tool_not_granted') && !reader && projects.length && !projects.some((p) => readableAccess(p.id))) { const body = { error: { code: 'write_only_token', ...WRITE_ONLY } }; return reply({ content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body, isError: true }) }
+      if ((r.unknownTool || r.error?.code === 'forbidden' || r.error?.code === 'tool_not_granted') && !reader && projects.length && !projects.some((p) => { const a = cred.access(p.id); return !!a && readsAnything(a) })) { const body = { error: { code: 'write_only_token', ...WRITE_ONLY } }; return reply({ content: [{ type: 'text', text: JSON.stringify(body) }], structuredContent: body, isError: true }) }
       // TES-453; 0.121: a credential that reaches no project has only the tools that make or find one.
       if (r.unknownTool) return fail(-32602, `Unknown tool ${name}`, { code: 'unknown_tool', hint: projects.length || cred.defaultProjectId()
         ? 'tools/list shows the loaded tools and get_project_context { tools: true } every tool you may call (call_tool { name, arguments } runs one that is not listed); check the spelling'

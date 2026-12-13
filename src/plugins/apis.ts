@@ -413,7 +413,8 @@ export function buildApis(host: ApiHost, lp: ApiPlugin, project: Project, ds: Da
   // in the dataset get the public schema (no private types). Copies; changing them changes nothing.
   const schemaFor = () => {
     const idx = app.schemas.get(pid)
-    return access && (!ds || canReadPrivate(access, ds.name)) && access.principal.kind !== 'anonymous' ? idx : publicSchema(idx)
+    // TES-816: without a dataset, content:read anywhere in the project (a credential with only analytics:read gets the public schema).
+    return access && (ds ? canReadPrivate(access, ds.name) : access.perms.has('content:read')) && access.principal.kind !== 'anonymous' ? idx : publicSchema(idx)
   }
   const schema = {
     get version() { return app.schemas.get(pid).version },

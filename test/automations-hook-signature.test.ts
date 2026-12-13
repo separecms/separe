@@ -14,7 +14,7 @@ const h = await securityHarness()
 test.after(() => h.cleanup())
 const { call, pid } = h
 const A = `/v1/projects/${pid}`
-const writeTok = await h.token(['automations:read', 'automations:write'])
+const writeTok = await h.token(['content:read', 'automations:read', 'automations:write']) // TES-816: enabling needs what the steps do (content:read)
 const readTok = await h.token(['automations:read'])
 const contentTok = await h.token(['content:read', 'content:write'])
 
