@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # User profiles and author pages
@@ -90,13 +90,13 @@ Over HTTP the parts are `names` on `PATCH /v1/auth/me` and `PATCH /v1/instance/u
 
 ## Edit your profile
 
-**Account › Profile** holds the account part, after your name and email.
+**Account › Profile** is one form: your name and email, then the account part of your profile.
 
-- **Who sees this?** at the top explains the three audiences and says whether a website shows your profile today.
-- **Identity** has the picture, display name, role or title, pronouns and bio.
-- **Contact and links** has your phone number and your links. One audience covers all the links.
-- Each field has a **Who sees it** picker next to it (under it on a phone), with what the choice does in a few words.
-- **Save profile** saves the whole form. It is off until you change something; **Discard** undoes the changes. A picture is saved at once.
+- **Identity** has the picture, role or title, pronouns and bio. The profile shows your account name; **Use another name on your profile** adds a display name of its own.
+- **Contact and links** has your phone number and your links.
+- **Who sees this?** comes after them: one audience for your profile (picture, name, title, bio and links), what it does in a few words, and whether a website shows your profile today. A line names the fields that differ, such as the phone number.
+- **Customise per field** shows a **Who sees it** picker next to each field. It is open from the start when your fields already have different audiences.
+- **Save profile** saves the name and the profile together. It is off until you change something; **Discard** undoes the changes. A picture is saved at once.
 
 A picture can be a PNG, JPEG, WebP, AVIF or GIF of up to 5 MB (not an SVG). The server crops it to a square and stores a 512 px WebP without metadata.
 

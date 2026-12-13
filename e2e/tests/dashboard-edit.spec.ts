@@ -1,6 +1,7 @@
 // TES-725: a project admin arranges the project dashboard (Edit dashboard). On the demo's arranged dashboard: add a
 // section with a title, add a Text widget (its settings open at once and a missing text is refused) and a Query widget
-// on a saved view from the catalogue, move a widget with Move up and with the keyboard on its drag handle, set a width,
+// on a saved view from the catalogue (TES-825: one "Saved view" entry), move a widget with Move up in its ⋯ menu and
+// with the keyboard on its drag handle, set a width,
 // remove a widget, and save; the dashboard shows the new section and widgets, and the definition is stored. Cancel with
 // changes asks before it discards them; Reset to default returns to the built-in dashboard. Desktop and 375 px (one
 // column, Move up / Move down on every tile, no horizontal scroll). An editor sees no Edit dashboard and cannot write
@@ -98,25 +99,32 @@ test('edit mode: add a section, a Text and a Query widget, move, resize and remo
   await settings.getByTestId('dashboard-widget-settings-apply').click()
   await expect(settings).toHaveCount(0)
 
-  // A Query widget on the demo's All posts view, as a number.
+  // TES-825: View and Query are one "Saved view" entry; on the demo's All posts view, shown as a number (the Query widget).
   await added.getByTestId('dashboard-editor-add').click()
+  await expect(catalog.getByTestId('dashboard-catalog-view')).toHaveCount(0)
+  await expect(catalog.getByTestId('dashboard-catalog-query')).toContainText('Saved view')
   await catalog.getByTestId('dashboard-catalog-query').click()
   await settings.getByRole('combobox', { name: /Saved view/ }).click()
   await page.getByRole('option', { name: 'All posts' }).click()
+  await settings.getByRole('combobox', { name: /Show as/ }).click()
+  await page.getByRole('option', { name: 'A number' }).click()
   await settings.getByTestId('dashboard-widget-heading').fill('All the posts')
   await settings.getByTestId('dashboard-widget-settings-apply').click()
   await expect(tiles(page, sectionKey)).toHaveCount(2)
   const [textKey, queryKey] = await tileKeys(page, sectionKey)
 
-  // The text full width, so the two tiles are one above the other on a desktop too.
+  // The text full width (TES-825: the width is in the tile's ⋯ menu), so the two tiles are one above the other.
   const textTile = editor(page).locator(`[data-edit-key="${textKey}"]`)
-  await textTile.getByTestId('dashboard-editor-width').click()
-  await page.getByRole('option', { name: 'Full width' }).click()
+  await textTile.getByTestId('dashboard-editor-tile-menu').click()
+  await page.getByRole('menuitemradio', { name: 'Full width' }).click()
   await expect(textTile).toHaveAttribute('data-width', '12')
+  await expect(page.getByRole('menu')).toHaveCount(0) // the menu has faded out before the next one opens
 
-  // Move the Query widget up with its button (keyboard: Enter on the focused button), then back down by its drag handle.
+  // Move the Query widget up from its menu by keyboard, then back down by its drag handle.
   const queryTile = editor(page).locator(`[data-edit-key="${queryKey}"]`)
-  await queryTile.getByTestId('dashboard-editor-up').focus()
+  await queryTile.getByTestId('dashboard-editor-tile-menu').focus()
+  await page.keyboard.press('Enter')
+  await page.getByTestId('dashboard-editor-up').focus()
   await page.keyboard.press('Enter')
   expect(await tileKeys(page, sectionKey)).toEqual([queryKey, textKey])
   await keyboardReorder(page, queryTile.getByRole('button', { name: /^Drag All the posts/ }), ['ArrowDown'])

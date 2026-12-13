@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { tasksApi } from './tasks' // 0.17 (WS-C)
 import { api, type ProjectApi } from './api'
 import { sentenceCase } from './labels'
+import { andList } from './format'
 import type { CredentialOrigin, Token, TypeScope, ValidationIssue } from './types'
 import type { ClientDetails } from '@/components/client-details/ClientSummary' // TES-700
 
@@ -239,8 +240,6 @@ const POLICY_WORDS: Record<string, { noun: string; act: string }> = {
   'ops.copy': { noun: 'copies to another server', act: 'copying to another server' },
   'ops.backups': { noun: 'backups', act: 'backups and restores' },
 }
-const listText = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
-
 /**
  * Human-readable policy summary, the same wording as the server's describePolicy (src/mcp/policy.ts): plain words,
  * never group keys. `groups` (GET /v1/agent/tool-groups) gives the titles of the groups without words of their own.
@@ -256,8 +255,8 @@ export function describePolicy(p?: AgentPolicy | null, groups?: { name: string; 
     else if (e.startsWith('writes:')) changes.push(words(e.slice('writes:'.length)).noun)
     else parts.push(words(e).act)
   }
-  if (changes.length) parts.push(`changes to ${listText([...new Set(changes)])}`)
-  return `Asks a person before ${listText([...new Set(parts)])}`
+  if (changes.length) parts.push(`changes to ${andList([...new Set(changes)])}`)
+  return `Asks a person before ${andList([...new Set(parts)])}`
 }
 export interface ConsentInfo {
   client: { id: string; name: string; clientUri: string | null; logoUri: string | null; source: 'dcr' | 'metadata'; verifiedHost: string | null; redirectHost: string; redirectUri: string; registeredAt: string }

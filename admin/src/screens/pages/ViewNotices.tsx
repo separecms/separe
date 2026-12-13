@@ -1,8 +1,8 @@
 // C14, TES-527: what the database and the desk pane show above a view's rows: the parts of a saved view that no longer
-// fit the schema, and the unsaved changes with Reset and Save. A module of their own, so the desk pane does not load the
+// fit the schema, and the unsaved changes with Reset and Save (TES-825: items of the open view's ⋯ in its tab). A module of their own, so the desk pane does not load the
 // full-width database (Database.tsx) to show them.
 import { AlertTriangle, Loader2, Save, Undo2, UserRound } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import type { ViewState } from './viewState'
 
 /** Parts of a saved view that no longer fit the schema (a removed field), left out by the server. */
@@ -15,16 +15,21 @@ export function Warnings({ warnings }: { warnings?: string[] }) {
   )
 }
 
-/** Unsaved changes of the open view: Reset, Save for me (TES-487) and, with write access, Save view. */
-export function UnsavedBar({ s, invalid }: { s: ViewState; invalid: boolean }) {
+/**
+ * Unsaved changes of the open view, as the first items of its tab's ⋯ menu (TES-825): Save view with write access,
+ * Save for me (TES-487) and Reset. The tab says "Edited" meanwhile.
+ */
+export function UnsavedItems({ s, invalid }: { s: ViewState; invalid: boolean }) {
   const { view, busy, canKeep } = s
-  if (!view) return null
+  if (!view || !s.dirty) return null
   return (
-    <div className="flex flex-wrap items-center gap-1" data-testid="view-unsaved">
-      <Button variant="ghost" size="sm" onClick={s.reset}><Undo2 />Reset</Button>
+    <>
+      <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Unsaved changes</DropdownMenuLabel>
+      {canKeep(view) && <DropdownMenuItem onSelect={s.save} disabled={busy === 'save' || invalid} data-testid="view-save">{busy === 'save' ? <Loader2 className="animate-spin" /> : <Save />}Save view</DropdownMenuItem>}
       {/* TES-487: anyone can keep the changes as a personal view; shared views need write access. */}
-      {!view.personal && <Button variant={canKeep(view) ? 'outline' : 'default'} size="sm" onClick={s.saveForMe} disabled={busy === 'mine' || invalid} data-testid="view-save-mine">{busy === 'mine' ? <Loader2 className="animate-spin" /> : <UserRound />}Save for me</Button>}
-      {canKeep(view) && <Button size="sm" onClick={s.save} disabled={busy === 'save' || invalid} data-testid="view-save">{busy === 'save' ? <Loader2 className="animate-spin" /> : <Save />}Save view</Button>}
-    </div>
+      {!view.personal && <DropdownMenuItem onSelect={s.saveForMe} disabled={busy === 'mine' || invalid} data-testid="view-save-mine">{busy === 'mine' ? <Loader2 className="animate-spin" /> : <UserRound />}Save for me</DropdownMenuItem>}
+      <DropdownMenuItem onSelect={s.reset} data-testid="view-reset"><Undo2 />Reset changes</DropdownMenuItem>
+      <DropdownMenuSeparator />
+    </>
   )
 }

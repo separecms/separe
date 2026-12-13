@@ -1,6 +1,6 @@
 // 0.30 (TES-327): media library extension points for Studio plugins: buttons in the Media toolbar and in the
-// selection bar (`mediaActions`), tabs on the asset detail (`assetPanels`) and tabs in the asset picker of image, file
-// and gallery fields (`assetSources`, Sanity's asset sources).
+// selection bar (`mediaActions`). The asset detail's sections (`assetPanels`) and AI actions (`assetAiActions`) join the
+// detail's registries (components/media/sections.tsx, ai.tsx); the picker's tabs (`assetSources`) are AssetPickerDialog's.
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -8,11 +8,10 @@ import { describeError } from '@/lib/api'
 import { useProject } from '@/lib/project'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
-import { TabsContent, TabsTrigger } from '@/components/ui/tabs'
 import { useInvalidateMedia } from '@/components/media/api'
 import { PluginBoundary } from './PluginBoundary'
-import { pluginIcon, usePluginAssetPanels, usePluginMediaActions } from './PluginsProvider'
-import type { MediaAction, MediaActionContext, MediaAssetKind, StudioAsset } from './types'
+import { pluginIcon, usePluginMediaActions } from './PluginsProvider'
+import type { MediaAction, MediaActionContext, StudioAsset } from './types'
 
 type Action = MediaAction & { plugin: string; pluginTitle: string }
 
@@ -61,27 +60,4 @@ export function PluginMediaActions({ placement, assets }: { placement: MediaActi
       )}
     </>
   )
-}
-
-const panelValue = (x: { plugin: string; name: string }) => `plugin:${x.plugin}.${x.name}`
-
-/** Asset detail tabs: the triggers (inside the detail's TabsList) and their contents (inside its Tabs). */
-export function usePluginAssetTabs(asset: StudioAsset, kind: MediaAssetKind | undefined, readOnly: boolean, onReplaced?: (newId: string) => void) {
-  const panels = usePluginAssetPanels(kind)
-  const invalidate = useInvalidateMedia()
-  const reload = async () => { await invalidate() }
-  return {
-    triggers: panels.map((x) => {
-      const Icon = pluginIcon(x.icon)
-      return <TabsTrigger key={panelValue(x)} value={panelValue(x)} className="gap-1" data-testid={`asset-panel-tab-${x.plugin}.${x.name}`}><Icon className="hidden sm:block" />{x.title}</TabsTrigger>
-    }),
-    contents: panels.map((x) => {
-      const C = x.component
-      return (
-        <TabsContent key={panelValue(x)} value={panelValue(x)} data-testid={`asset-panel-${x.plugin}.${x.name}`}>
-          <PluginBoundary plugin={x.plugin} where={`the “${x.title}” asset panel`}><C asset={asset} readOnly={readOnly} reload={reload} replaced={(id: string) => { void reload(); onReplaced?.(id) }} /></PluginBoundary>
-        </TabsContent>
-      )
-    }),
-  }
 }

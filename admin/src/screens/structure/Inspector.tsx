@@ -63,8 +63,6 @@ export function Inspector({ target, structure, meta, onShowJson, className }: {
         <Head icon={null} title={structure.title || 'Content'} kind="Structure root" href={p.to('content')} />
         <p className="text-sm text-muted-foreground">Select an item in the preview to see its definition, the documents it lists, its JSON and the builder code that produces it.</p>
         <Facts>
-          <Fact label="Source">{meta.source === 'custom' ? `Custom Structure, version ${meta.version}` : 'Default, generated from the schema'}</Fact>
-          {meta.updatedAt && <Fact label="Last change">{fullDate(meta.updatedAt)}</Fact>}
           <Fact label="Top-level rows">{top} you can see</Fact>
           <Fact label="Items in the JSON">
             <span className="flex flex-wrap gap-1">{[...kinds].map(([k, n]) => <Badge key={k} variant="secondary" className="font-normal">{n} × {KIND_LABEL[k as keyof typeof KIND_LABEL] ?? k}</Badge>)}</span>

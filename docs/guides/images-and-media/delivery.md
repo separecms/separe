@@ -53,7 +53,7 @@ Sanity serves every asset from a separate CDN host, `https://cdn.sanity.io/image
 
 What changes:
 
-- Asset `url`s are built on `https://cdn.example.com/images/…` and `/files/…`: uploads, the asset detail's presets, PDF and video previews, `separe::imageUrl()` and MCP results.
+- Asset `url`s are built on `https://cdn.example.com/images/…` and `/files/…`: uploads, the presets of a file's page, PDF and video previews, `separe::imageUrl()` and MCP results.
 - On that host, Separe answers only `GET`/`HEAD` of `/images/`, `/files/` and `/thumbs/` URLs, reads no credentials and sets no cookie. A CDN in front of it can cache everything it gets.
 - The CMS address keeps serving the same paths, so URLs stored earlier keep working.
 
@@ -275,7 +275,7 @@ An uploaded raster image (JPEG, PNG, WebP, AVIF) whose long edge is above `setti
 
 ### In the Studio
 
-The asset detail shows an **Optimization** block under the file facts for images. Each part appears only while its setting is on.
+A file's page shows an **Optimization** section in its details for images. Each part appears only while its setting is on.
 
 - **With resize on upload on:** for example **Resized from 6000 × 4000 · 10.2 MB to 4096 × 2731 · 2.1 MB (−79 %)**. Or it says why the image was not resized: it is within the limit, it was stored larger than the limit, or it is an animated image, GIF or SVG, which are never changed.
 - **With optimized delivery on:** what websites receive for a typical browser, for example **Delivered as AVIF · 2560 px · 186 KB (original 2.1 MB)**. It is read from the server's cached rendition (the `rendition` route of the asset).
@@ -287,7 +287,7 @@ Uploads that were resized show the same "Resized from …" note in the upload no
 
 An image is stored larger than the limit when it was uploaded while resize on upload was off, or while the limit was higher.
 
-- **Studio:** **Optimize** in the Optimization block.
+- **Studio:** **Optimize** in the Optimization section.
 - **HTTP:** the `optimize` route, with `dryRun`.
 
   ```http

@@ -201,5 +201,5 @@ function Field({ name, s, value, onChange, required, views, all, error }: {
     onBlur={(e) => { try { onChange(e.target.value.trim() ? JSON.parse(e.target.value) : undefined) } catch { /* the server says what is wrong */ } }} aria-describedby={described} />)
 }
 
-const ENUM_LABELS: Record<string, string> = { number: 'A number', list: 'A list', table: 'A table', chart: 'A chart', '24h': 'Last 24 hours', '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days' }
+const ENUM_LABELS: Record<string, string> = { layout: 'Its own layout', number: 'A number', list: 'A list', table: 'A table', chart: 'A chart', '24h': 'Last 24 hours', '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days' }
 const enumLabel = (v: string) => ENUM_LABELS[v] ?? v.replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase())

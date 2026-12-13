@@ -77,7 +77,7 @@ export function PersonasView({ scope, canWrite, headed, instructionsTo }: { scop
         <Select value={v.stored.default ?? '__inherit'} disabled={!canWrite || !!busy} onValueChange={(x) => void save('default', { default: x === '__inherit' ? null : x }, 'Default saved')}>
           <SelectTrigger id="persona-default" className="w-full sm:w-64" data-testid="persona-default"><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="__inherit">{scope.kind === 'instance' ? 'Separe (built-in)' : `As above (${v.personas.find((p) => p.id === v.default)?.name ?? v.default})`}</SelectItem>
+            <SelectItem value="__inherit">{scope.kind === 'instance' ? 'Separe (built-in)' : `${v.personas.find((p) => p.id === v.default)?.name ?? v.default} (inherited)`}</SelectItem>
             {enabled.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}
           </SelectContent>
         </Select>

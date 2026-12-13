@@ -199,7 +199,7 @@ function Loaded({ view: v }: { view: ProjectAiView }) {
   )
 }
 
-/** On or off, who decides, and what it means for the person looking. */
+/** Off, unavailable, over budget or not for this person: who decides and what it means (TES-825: nothing while it is on and usable). */
 function StateBanner({ view: v }: { view: ProjectAiView }) {
   const p = useProject()
   const e = v.effective
@@ -223,6 +223,8 @@ function StateBanner({ view: v }: { view: ProjectAiView }) {
   }
   const u = v.usage
   const over = u.over
+  // TES-825: while AI is on and usable, the switch, models and budget below say it all: no callout repeats them.
+  if (!over && e.canUse) return null
   const models = e.models.map((m) => m.model ?? m.key).filter(Boolean) as string[]
   return (
     <Alert data-testid="ai-state" data-state={over ? 'budget' : 'on'} className={over ? 'border-amber-500/40 bg-amber-500/5' : 'border-emerald-500/30 bg-emerald-500/5'}>

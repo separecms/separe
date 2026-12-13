@@ -192,12 +192,12 @@ Uploaded images are cleaned before they are stored, because the original file is
 
 The pixels are not re-encoded for JPEG, PNG and WebP, so quality does not change. The orientation is kept (as a minimal EXIF block), and colour profiles stay. AVIF files with metadata are re-encoded. GIF and SVG carry no EXIF.
 
-- **What is kept for the detail.** `metadata.exif` keeps a summary without location (camera, lens, exposure, date taken) for the asset detail. `metadata.metadataRemoved` lists what was removed (`["EXIF", "XMP"]`).
+- **What is kept for the detail.** `metadata.exif` keeps a summary without location (camera, lens, exposure, date taken) for the file's page. `metadata.metadataRemoved` lists what was removed (`["EXIF", "XMP"]`).
 - **Ids are of the cleaned file.** The asset id, SHA-1 and URL are those of the **cleaned** file. Uploading the same photo twice still deduplicates, but the SHA-1 differs from the file on your disk. Two copies that differ only in metadata become one asset.
 - **The setting.** **Settings › Media › Photo metadata** (`settings.media.metadata`) chooses what stays:
   - `strip` (default): everything above is removed;
   - `keepCredit`: the creator and copyright stay in the file as EXIF Artist and Copyright. Location, serial numbers and the rest are removed;
-  - `keep`: the file is stored byte for byte, for photo archives with licensing metadata. The location then stays in the public original, and is shown in the asset detail to people who can edit assets.
+  - `keep`: the file is stored byte for byte, for photo archives with licensing metadata. The location then stays in the public original, and is shown on the file's page to people who can edit assets.
 - **Credit from metadata.** The creator, copyright, credit and caption are read before anything is removed. They fill the asset's empty credit line, licence and description (see [Media settings](../images-and-media.md#media-settings)).
 - **Transforms.** Image transforms (`?w=…`) never contain metadata, with or without the setting.
 

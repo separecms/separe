@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Plugin API: Studio plugins
@@ -54,7 +54,8 @@ The keys of `defineStudioPlugin`:
 - **`portableTextBlocks`**: Previews and insert-menu entries for block types in rich text (see [Portable Text blocks](#portable-text-blocks))
 - **`arrayItemPreviews`**: Previews of items in lists of objects, such as page-builder section cards (see [Array item previews](#array-item-previews))
 - **`mediaActions`**: Buttons next to **Upload** in Media and in its selection bar (see [Media actions](#media-actions))
-- **`assetPanels`**: Tabs on an asset's details (see [Asset panels](#asset-panels))
+- **`assetPanels`**: Sections of a media file's page and quick look, as tabs or in the side column (see [Asset panels](#asset-panels))
+- **`assetAiActions`**: AI actions in the ✨ menus of a media file's details (see [Asset AI actions](#asset-ai-actions))
 - **`assetSources`**: Tabs in the image and file picker of fields, next to the media library (see [Asset sources](#asset-sources))
 - **`documentBadges`**: Badges after the document title in the editor header (see [Document badges](#document-badges))
 - **`documentViews`**: Full-width tabs next to the editor form (see [Document views](#document-views))
@@ -416,9 +417,9 @@ The example plugin [`blocks-kit`](../../../examples/plugins/blocks-kit/studio/in
 
 ### Media library and document points
 
-Five slots extend the media library and the editor.
+Six slots extend the media library and the editor.
 
-- A complete example that uses all five runs in the e2e suite: [`e2e/support/plugins/studio-points-example`](../../../e2e/support/plugins/studio-points-example/studio/index.js).
+- A complete example of five of them runs in the e2e suite: [`e2e/support/plugins/studio-points-example`](../../../e2e/support/plugins/studio-points-example/studio/index.js).
 
 > **Agents first.** These slots are Studio UI. A capability one wraps (generating an image, writing alt text, tagging assets) also belongs in a plugin route and an MCP tool, and the Studio calls the route.
 
@@ -454,10 +455,22 @@ The context:
 #### Asset panels
 
 ```js
-assetPanels: [{ name, title, icon?, kinds?, component }]
+assetPanels: [{ name, title, icon?, kinds?, placement?, order?, permission?, component }]
 ```
 
-Each panel adds a tab to an asset's details: in Media, on the asset page, in **Image details** of an image field and in pickers. `kinds` limits it to some asset kinds.
+A media file's page and its quick look (image fields and pickers) are built from one list of sections. The core sections and plugin panels register the same way:
+
+- **`placement`**: `tab` (the default) adds a tab under the preview; `side` adds a section to the side column, with the metadata.
+- **`order`**: sorts within the placement. Plugins default to 100, after the core sections.
+- **`kinds`**: limits it to some asset kinds.
+- **`permission`**: hides it from people without that permission (for example `assets:write`).
+
+The core sections and their order:
+
+- side: `alt-text` 10, `details` (title, description, tags) 20, `rights` (credit and licence) 30, `focal-point` 40, `optimization` 50;
+- tabs: `file` 10, `usage` 20, `urls` 30, `versions` 40, `history` 50, `similar` 60.
+
+So a side panel with `order: 15` sits between **Alt text** and **Title, description and tags**. In the quick look, side sections are in its **Details** tab.
 
 The component receives:
 
@@ -465,6 +478,37 @@ The component receives:
 - `readOnly`: `true` in pickers and for people without `assets:write`;
 - `reload()`;
 - `replaced(newId)`: call it after the panel saved a new version of the file (`ctx.assets.replace`). The detail opens the new version.
+
+A panel saves its own changes. Metadata the person edits in the form (alt text, title, tags, focal point) is better proposed through an [asset AI action](#asset-ai-actions), so it goes through the one **Save changes**.
+
+#### Asset AI actions
+
+```js
+assetAiActions: [{ name, title, fills, icon?, kinds?, permission?, module?, order?, run }]
+```
+
+Each action appears in the **AI** menu of a file's details and in the ✨ menu of each field it fills. **Fill missing metadata** runs the first action (by `order`) for each empty field. Core actions register the same way: `core.alt-text` (**Generate alt text**, order 10) uses the project's AI.
+
+- **`fills`**: the fields it proposes: `altText` (every language), `title`, `description`, `tags`, `creditLine`, `source`, `license`, `hotspot`.
+- **`kinds`**: the asset kinds it applies to (default: all).
+- **`permission`**: default `ai:use`. **`module`**: default `ai`; the action is hidden while that module is off.
+- **`run(target)`**: makes the proposal and saves nothing. Call your plugin's route with `dryRun: true`.
+
+`target` has `projectId`, `dataset`, `asset`, `kind`, `locales` (default first), `altTextLocales` (the languages to write), `fields` (the ones asked for), `values` (the form's current values, unsaved edits included) and `missingOnly` (true for **Fill missing metadata**).
+
+`run` resolves with `{ values, model?, note? }`. `values` has the same shape as `target.values`: `altText` as `{ <locale>: text }`, `tags` as a list, `hotspot` as `{ x, y, width, height }` fractions. The Studio shows a diff per field; the person accepts or rejects each. Accepted values go into the form, and **Save changes** writes them. A rejected promise shows its error and hint in the review.
+
+```js
+assetAiActions: [{
+  name: 'tags', title: 'Suggest tags', icon: 'Tag', kinds: ['image'], fills: ['tags'],
+  run: async ({ projectId, dataset, asset }) => {
+    const r = await pluginFetch('my-plugin', `/${projectId}/tags`, { method: 'POST', body: { assetId: asset._id, dryRun: true }, query: { dataset } })
+    return { values: { tags: r.suggested }, model: r.model }
+  },
+}]
+```
+
+Agents do not use these menus: give the capability an MCP tool as well (AI Assets has `ai_assets_describe_image`, `ai_assets_suggest_tags` and `ai_assets_suggest_hotspot`; core alt text is `run_agent_action` with `altText` and an `assetId`).
 
 #### Asset sources
 

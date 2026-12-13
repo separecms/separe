@@ -143,16 +143,17 @@ test('assistant: ask, see the tool step and the proposal, apply it to the draft;
     await expect(answer).toContainText('I proposed a clearer title for')
     // The citation is a link to the document; the tool steps are collapsible.
     await expect(answer.getByTestId('assistant-citation')).toContainText('Welcome') // TES-770: with its number
-    // The run's summary shows collapsed (it comes with the done event), before any request for the steps.
-    await expect(answer.getByTestId('assistant-steps')).toContainText('3 model calls · 2 tools')
+    // TES-825: the run's numbers are behind Details (they come with the done event), with the steps loaded on opening.
+    await expect(answer.getByTestId('assistant-steps')).toHaveText('Details')
     await expect(answer.getByTestId('assistant-run')).toHaveCount(0)
     await answer.getByTestId('assistant-steps').click()
+    await expect(answer.getByTestId('assistant-run-summary')).toContainText('3 model calls · 2 tools')
     const run = answer.getByTestId('assistant-run')
     await expect(run).toHaveAttribute('data-status', 'succeeded')
     await expect(run.locator('[data-testid="assistant-step"][data-kind="tool"]')).toHaveCount(2)
     await expect(run.locator('[data-testid="assistant-step"][data-kind="tool"]').first()).toContainText('Read documents')
     await expect(run.locator('[data-testid="assistant-step"][data-kind="model"]')).toHaveCount(3)
-    await expect(answer.getByTestId('assistant-steps')).toContainText('3 model calls · 2 tools')
+    await expect(answer.getByTestId('assistant-run-summary')).toContainText('3 model calls · 2 tools')
     // The proposal: a diff, nothing written yet.
     const card = answer.getByTestId('assistant-proposal')
     await expect(card).toContainText('Welcome to the assistant era')
@@ -196,7 +197,8 @@ test('assistant: ask, see the tool step and the proposal, apply it to the draft;
     await panel.getByTestId('assistant-history').click() // back to the chat view
     await expect(panel.getByTestId('assistant-user-message').first()).toContainText('Can you improve the title?')
     if (!mobile) {
-      await panel.getByTestId('assistant-maximize').click()
+      await panel.getByTestId('assistant-more').click() // TES-825: in the header's ⋯
+      await page.getByTestId('assistant-maximize').click()
       await expect(panel).toHaveAttribute('data-maximized', 'true')
     }
     await expect.poll(() => scrolledToEnd(page), { message: 'reopened on the latest message' }).toBe(true)
@@ -398,7 +400,8 @@ test('assistant: the minimized pill moves, never covers Publish, docks, and coun
   const askSlowly = async (text: string) => {
     await panel.getByTestId('assistant-input').fill(`${text} slowly`)
     await panel.getByTestId('assistant-input').press('Enter')
-    await panel.getByTestId('assistant-minimize').click()
+    await panel.getByTestId('assistant-more').click() // TES-825: in the header's ⋯
+    await page.getByTestId('assistant-minimize').click()
     await expect(pill.getByRole('button', { name: /answering/ })).toBeVisible() // the spinner while it runs
   }
   try {
@@ -407,7 +410,8 @@ test('assistant: the minimized pill moves, never covers Publish, docks, and coun
     await ask.click()
     await expect(panel).toBeVisible()
     await panel.getByTestId('assistant-new').click()
-    await panel.getByTestId('assistant-minimize').click()
+    await panel.getByTestId('assistant-more').click() // TES-825: in the header's ⋯
+    await page.getByTestId('assistant-minimize').click()
     await expect(pill).toBeVisible()
     await expect(pill).not.toHaveAttribute('data-moved')
     // The default place: above the bottom bar, measured.
@@ -489,7 +493,8 @@ test('assistant: the minimized pill moves, never covers Publish, docks, and coun
         expect(w.y + w.height, 'the chat window sits above the bottom bar').toBeLessThanOrEqual((await box(footer)).y)
         expect(w.height, 'a window, not the full height').toBeLessThan(view.height - 100)
       }
-      await panel.getByTestId('assistant-minimize').click()
+      await panel.getByTestId('assistant-more').click() // TES-825: in the header's ⋯
+      await page.getByTestId('assistant-minimize').click()
       await open.focus()
       await page.keyboard.press('Home')
       await expect(pill).not.toHaveAttribute('data-moved')
@@ -515,7 +520,8 @@ test('assistant: the minimized pill moves, never covers Publish, docks, and coun
     await docked.click()
     await expect(panel).toBeVisible()
     await expect(panel.getByTestId('assistant-answer').last()).toContainText('Here is my slow answer.')
-    await panel.getByTestId('assistant-minimize').click()
+    await panel.getByTestId('assistant-more').click() // TES-825: in the header's ⋯
+    await page.getByTestId('assistant-minimize').click()
     await expect(pill.getByTestId('assistant-unread')).toHaveCount(0)
 
     // No editor on screen: docked, the assistant is the top bar's Ask button, with the badge.

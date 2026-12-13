@@ -135,16 +135,15 @@ function PageList({ pages, base, current }: { pages: DocSection['pages']; base: 
   )
 }
 
-/** Search field (sidebar or hero) that opens the search dialog; "/" opens it from anywhere on the Help page. */
-function DocSearch({ base, large = false }: { base: string; large?: boolean }) {
+/** The one search field (TES-825: in the sidebar only) that opens the search dialog; "/" opens it from anywhere on the Help page. */
+function DocSearch({ base }: { base: string }) {
   const [open, setOpen] = useState(false)
-  useShortcut('search', (e) => { e.preventDefault(); setOpen(true) }, !large) // the sidebar instance owns the shortcut (TES-786)
+  useShortcut('search', (e) => { e.preventDefault(); setOpen(true) }) // TES-786
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} aria-label="Search the documentation"
-        className={cn('flex w-full items-center gap-2 rounded-md border bg-background text-left text-muted-foreground shadow-xs transition-colors hover:border-foreground/20 dark:bg-input/30',
-          large ? 'h-12 rounded-xl px-4 text-base' : 'h-9 px-2.5 text-sm')}>
-        <Search className={large ? 'size-4.5' : 'size-4'} /><span className="flex-1">Search the docs</span><Kbd>/</Kbd>
+        className="flex h-9 w-full items-center gap-2 rounded-md border bg-background px-2.5 text-left text-sm text-muted-foreground shadow-xs transition-colors hover:border-foreground/20 dark:bg-input/30">
+        <Search className="size-4" /><span className="flex-1">Search the docs</span><Kbd>/</Kbd>
       </button>
       <SearchDialog open={open} onOpenChange={setOpen} base={base} />
     </>
@@ -219,7 +218,12 @@ function groupPages(pages: DocSection['pages']) {
 }
 
 // ------------------------------------------------------------------ home
+/** TES-825: a short Start here instead of a card for every page (the contents on the left list them all). */
+const START_HERE = ['getting-started/quick-start.md', 'getting-started/concepts.md', 'guides/studio.md', 'guides/studio/editor.md', 'guides/drafts-and-publishing.md', 'getting-started/connect-an-agent.md']
+
 function HelpHome({ sections, base, version, loading, inProject }: { sections: DocSection[]; base: string; version?: string; loading: boolean; inProject: boolean }) {
+  const pages = sections.flatMap((s) => s.pages)
+  const start = START_HERE.map((path) => pages.find((p) => p.path === path)).filter((p): p is DocSection['pages'][number] => !!p)
   return (
     <div className="mx-auto max-w-4xl space-y-10 pb-16">
       <header className="relative overflow-hidden rounded-2xl border bg-card px-6 py-10 sm:px-10">
@@ -227,33 +231,24 @@ function HelpHome({ sections, base, version, loading, inProject }: { sections: D
         <div className="relative max-w-xl space-y-4 md:max-w-[calc(100%-15rem)] lg:max-w-[calc(100%-18rem)]">
           <div className="flex items-center gap-2 text-sm text-muted-foreground"><BookOpen className="size-4" />Help &amp; documentation{version && <Badge variant="outline" className="font-mono text-[10px] font-normal">v{version}</Badge>}</div>
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">How can we help?</h1>
-          <p className="text-muted-foreground">Guides, reference and architecture notes for {BRAND.name}, served by this server, so they always match the version you are running.</p>
-          <DocSearch base={base} large />
+          <p className="text-muted-foreground">Guides, reference and architecture notes for {BRAND.name}, served by this server, so they always match the version you are running. Search them with <Kbd>/</Kbd>; every page is in the contents.</p>
         </div>
       </header>
       {inProject && <WelcomeAndTour base={base} />}
-      <WhatsNew base={base} />
-      {loading ? <div className="grid gap-4 sm:grid-cols-2">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-48 rounded-xl" />)}</div> : sections.map((s) => {
-        const Icon = SECTION_ICON[s.id] ?? FileText
-        return (
-          <section key={s.id} className="space-y-3">
-            <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Icon className="size-5 text-muted-foreground" />{s.title}</h2>
-            {groupPages(s.pages).map((g) => (
-              <div key={g.title ?? ''} className="space-y-2">
-                {g.title && <h3 className="pt-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{g.title}</h3>}
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {g.pages.map((p) => (
-                    <Link key={p.path} to={`${base}/${docSlug(p.path)}`} className="group rounded-xl border bg-card p-4 transition-colors hover:border-foreground/20 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
-                      <div className="flex items-center justify-between gap-2 font-medium">{p.title}<ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" /></div>
-                      {p.summary && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{p.summary}</p>}
-                    </Link>
-                  ))}
-                </div>
-              </div>
+      <section className="space-y-3" data-testid="help-start-here">
+        <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Rocket className="size-5 text-muted-foreground" />Start here</h2>
+        {loading ? <div className="grid gap-3 sm:grid-cols-2">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-20 rounded-xl" />)}</div> : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {start.map((p) => (
+              <Link key={p.path} to={`${base}/${docSlug(p.path)}`} className="group rounded-xl border bg-card p-4 transition-colors hover:border-foreground/20 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+                <div className="flex items-center justify-between gap-2 font-medium">{p.title}<ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" /></div>
+                {p.summary && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{p.summary}</p>}
+              </Link>
             ))}
-          </section>
-        )
-      })}
+          </div>
+        )}
+      </section>
+      <WhatsNew base={base} />
     </div>
   )
 }
@@ -273,7 +268,7 @@ function WelcomeAndTour({ base }: { base: string }) {
     <section className="flex flex-col gap-4 rounded-2xl border bg-card p-5 sm:flex-row sm:items-center sm:p-6" data-testid="help-welcome">
       <div className="min-w-0 flex-1 space-y-1">
         <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Compass className="size-5 text-brand" />Welcome and tour</h2>
-        <p className="text-sm text-muted-foreground">The welcome for your role, connecting your agent, and a one-minute tour of what is where. <Link to={`${base}/guides/studio#your-first-minutes`} className="underline underline-offset-4 hover:text-foreground">How it works</Link></p>
+        <p className="text-sm text-muted-foreground">The welcome for your role and a one-minute tour of what is where. <Link to={`${base}/guides/studio#your-first-minutes`} className="underline underline-offset-4 hover:text-foreground">How it works</Link></p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="ghost" onClick={reset} disabled={busy} data-testid="help-welcome-reset">Start over</Button>

@@ -446,7 +446,7 @@ The toolbar under the tabs changes the open view. The rows follow at once.
 
 Each column header has a menu: **Sort ascending**, **Sort descending**, **Filter**, **Move left**, **Move right** and **Hide**.
 
-Changes are not saved until you press **Save view**. **Reset** drops them. A saved shared view changes for everyone who can read the type. **Save for me** keeps the changes as a new personal view and leaves the shared view as it was.
+Changes are not saved until you press **Save view** in the open tab's **⋯** menu; the tab shows **Edited** until then. **Reset changes** drops them. A saved shared view changes for everyone who can read the type. **Save for me** keeps the changes as a new personal view and leaves the shared view as it was.
 
 Column widths are your own. Drag the edge of a column header to resize it, or focus the edge and press `←` / `→`. The widths are kept in your browser, per view.
 

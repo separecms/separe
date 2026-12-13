@@ -107,16 +107,16 @@ function PdfPreview({ asset }: { asset: LibraryAsset }) {
       <>
         <Toolbar><ToolButton label="Show first page" onClick={() => setViewer(false)}><ImageIcon2 /></ToolButton></Toolbar>
         {/* The browser's own PDF viewer; the PDF is served as application/pdf with nosniff, scripts in PDFs stay off. */}
-        <iframe src={`${studioAssetUrl(asset.url)}#view=FitH`} title={`PDF: ${asset.originalFilename ?? asset._id}`} className="min-h-[60svh] w-full flex-1 rounded-lg border bg-white" />
+        <iframe src={`${studioAssetUrl(asset.url)}#view=FitH`} title={`PDF: ${asset.originalFilename ?? asset._id}`} className="min-h-64 w-full flex-1 rounded-lg border bg-white" />
       </>
     )
   }
   return (
-    <div className={cn('flex min-h-0 flex-1 flex-col items-center justify-center gap-4 rounded-lg p-6', checker)}>
+    <div className={cn('flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-lg p-4', checker)}>
       {thumb
-        ? <img src={thumb} alt={`First page of ${asset.originalFilename ?? 'the PDF'}`} className="max-h-[55svh] rounded-sm bg-white shadow-lg ring-1 ring-black/10" />
+        ? <img src={thumb} alt={`First page of ${asset.originalFilename ?? 'the PDF'}`} className="min-h-0 max-h-[55svh] max-w-full shrink object-contain rounded-sm bg-white shadow-lg ring-1 ring-black/10" />
         : <IconCardBody asset={asset} />}
-      <div className="flex flex-wrap items-center justify-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center justify-center gap-2">
         {pages && <span className="rounded-md bg-background/90 px-2 py-1 text-xs font-medium tabular-nums">{pages} {pages === 1 ? 'page' : 'pages'}</span>}
         <Button size="sm" variant="outline" className="bg-background" onClick={() => setViewer(true)}><BookOpen />Open viewer</Button>
       </div>

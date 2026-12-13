@@ -1,7 +1,8 @@
 // C14 (TES-517): the view tabs of a type's document list, in the desk pane and in the full-width database: one tab per
 // saved view (shared first, then personal ones), the open view's menu (rename, duplicate, CSV, delete) and "+ Add view"
-// with every layout (TES-522: table, board, list, gallery, calendar, timeline, map, chart, record; a layout the type has
-// no field for is off, with the reason), for everyone or only for me. TES-636: the desk pane shows the strip only once
+// with every layout (TES-522: table, board, list, gallery, calendar, timeline, map, chart, record; TES-825: a layout the
+// type has no field for is not offered), for everyone or only for me. TES-825: unsaved changes of the open view are
+// saved or reset from its tab's ⋯, and the tab says "Edited". TES-636: the desk pane shows the strip only once
 // the type has a second view, and offers Add view in the list's menu (AddViewSub).
 import { lazy, Suspense } from 'react'
 import { CalendarDays, ChartColumn, Copy, Download, FileSpreadsheet, FormInput, GanttChart, Kanban, LayoutGrid, List, Loader2, MapPinned, MoreHorizontal, PencilLine, Plus, Table2, Trash2, UserRound, type LucideIcon } from 'lucide-react'
@@ -19,6 +20,7 @@ import { usePinAction } from '@/lib/pins' // TES-779
 import { pinTarget } from '@/lib/calm-nav'
 import { LAYOUTS, type ViewLayout } from './model'
 import type { ViewState } from './viewState'
+import { UnsavedItems } from './ViewNotices'
 
 // TES-527: the rename dialog loads when it opens, so the desk's list paints without it.
 const RenameViewDialog = lazy(() => import('./RenameViewDialog').then((m) => ({ default: m.RenameViewDialog })))
@@ -30,10 +32,11 @@ function AddViewItems({ s }: { s: ViewState }) {
   const item = (kind: ViewLayout, personal: boolean) => {
     const l = LAYOUTS.find((x) => x.id === kind)!
     const Icon = LAYOUT_ICON[kind]
-    const off = s.unavailable[kind]
+    // TES-825: a layout the type has no field for (a map without a location, a timeline or calendar without a date) is not offered.
+    if (s.unavailable[kind]) return null
     return (
-      <DropdownMenuItem key={`${kind}-${personal}`} disabled={!!off} onSelect={() => s.addView(kind, personal)} data-testid={personal ? `view-add-personal-${kind}` : `view-add-${kind}`}>
-        <Icon /><span className="flex-1">{l.label}</span>{off && <span className="text-xs text-muted-foreground">{off}</span>}
+      <DropdownMenuItem key={`${kind}-${personal}`} onSelect={() => s.addView(kind, personal)} data-testid={personal ? `view-add-personal-${kind}` : `view-add-${kind}`}>
+        <Icon /><span className="flex-1">{l.label}</span>
       </DropdownMenuItem>
     )
   }
@@ -77,8 +80,9 @@ export function AddViewSub({ s }: { s: ViewState }) {
 /** TES-636: the type has more than one view (the desk pane shows the tab strip only then). */
 export const hasSeveralViews = (s: ViewState) => s.views.length > 1
 
-export function ViewTabs({ s, compact, after, menuAdd }: {
+export function ViewTabs({ s, compact, after, menuAdd, invalid = false }: {
   s: ViewState
+  /** The open view's changes cannot be saved (a filter without a value). */ invalid?: boolean
   /** The desk pane: a tighter row. */ compact?: boolean
   /** At the row's end (the pane's view settings). */ after?: React.ReactNode
   /** Add view is in the list's menu (AddViewSub), not in the strip. */ menuAdd?: boolean
@@ -103,13 +107,15 @@ export function ViewTabs({ s, compact, after, menuAdd }: {
               <div key={v.id} className={cn('group/tab -mb-px flex shrink-0 items-center border-b-2', active ? 'border-foreground' : 'border-transparent')}>
                 <button type="button" role="tab" aria-selected={active} onClick={() => s.select(v.id)} data-testid="view-tab" data-view={v.id} data-layout={active && draft ? draft.kind : v.kind}
                   className={cn('flex items-center gap-1.5 rounded-t-md px-2 text-sm outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring/50', compact ? 'h-8' : 'h-9', active ? 'font-medium text-foreground' : 'text-muted-foreground')}>
-                  <VIcon className="size-4" data-calm-hide="" />{active && drafts[v.id] ? draft!.name : v.name}{active && dirty && <span className="sr-only"> (unsaved changes)</span>}
+                  <VIcon className="size-4" data-calm-hide="" />{active && drafts[v.id] ? draft!.name : v.name}
+                  {active && dirty && <span className="text-xs font-normal text-muted-foreground" data-testid="view-unsaved">Edited<span className="sr-only"> (unsaved changes: save them from the view's actions)</span></span>}
                   {v.personal && <Tooltip><TooltipTrigger asChild><UserRound className="size-3.5 text-muted-foreground" aria-label="Personal view" data-testid="view-personal" /></TooltipTrigger><TooltipContent>Only you see this view</TooltipContent></Tooltip>}
                 </button>
                 {active && (
                   <DropdownMenu>
-                    <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" className="text-muted-foreground" aria-label={`Actions for the view ${v.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
+                    <DropdownMenuTrigger asChild><Button variant={dirty ? 'secondary' : 'ghost'} size="icon-xs" className={cn(!dirty && 'text-muted-foreground')} aria-label={`Actions for the view ${v.name}`} data-testid="view-actions"><MoreHorizontal /></Button></DropdownMenuTrigger>
                     <DropdownMenuContent align="start" className="w-52">
+                      <UnsavedItems s={s} invalid={invalid} />
                       {canKeep(v) && <DropdownMenuItem onSelect={() => s.setRenaming(v)}><PencilLine />Rename</DropdownMenuItem>}
                       <DropdownMenuItem onSelect={() => s.duplicateView(v)}><Copy />{canSave || v.personal ? 'Duplicate' : 'Duplicate for me'}</DropdownMenuItem>
                       {pin && <ActionItems actions={[pin]} />}

@@ -153,7 +153,8 @@ export function VersionBanner({ release, inRelease, action, onAdd, onDraft, canW
           ? <>Release <Link className="font-medium underline-offset-2 hover:underline" to={p.to('releases', release.id)}>{release.title}</Link> takes this document offline.</>
           : <>Editing the version in <Link className="font-medium underline-offset-2 hover:underline" to={p.to('releases', release.id)}>{release.title}</Link>. The draft and the published document are not changed.</>}
       </span>
-      <ToneBadge tone={s.tone} className="gap-1.5"><span className={cn('size-1.5 rounded-full', s.dot)} />{s.label}{release.state === 'scheduled' && ` · ${formatInZone(release.publishAt, release.timezone)}`}</ToneBadge>
+      {/* TES-825: the state only when it changes what happens (scheduled); an open release is the normal case. */}
+      {release.state !== 'active' && <ToneBadge tone={s.tone} className="gap-1.5"><span className={cn('size-1.5 rounded-full', s.dot)} />{s.label}{release.state === 'scheduled' && ` · ${formatInZone(release.publishAt, release.timezone)}`}</ToneBadge>}
       <Button size="xs" variant="ghost" onClick={onDraft}><X />Back to draft</Button>
     </div>
   )

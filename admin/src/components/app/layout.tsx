@@ -3,7 +3,7 @@
 // so titles, descriptions, primary actions, widths and spacing match from screen to screen.
 // Pane screens (desk, editor, submissions, presentation) keep their own layout but still render one <h1>.
 // PageHeader and EmptyState are also exported from ./common, where they lived before; their old props keep working.
-import { createContext, useContext, type HTMLAttributes, type ReactNode } from 'react'
+import { createContext, useContext, type HTMLAttributes, type ReactNode, type Ref } from 'react'
 import { Link } from 'react-router'
 import { ArrowLeft, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -16,7 +16,7 @@ export const PAGE_WIDTH = "max-w-6xl"
  * A scrolling page inside the project or instance shell: the outer element scrolls (the shell's <main> does not), the
  * inner column is centred with the standard gutters. Extra props (data-testid, drag handlers) go to the outer element.
  */
-export function Page({ className, outerClassName, children, ...rest }: HTMLAttributes<HTMLDivElement> & { /** inner column */ className?: string; /** scrolling element */ outerClassName?: string }) {
+export function Page({ className, outerClassName, children, ...rest }: HTMLAttributes<HTMLDivElement> & { /** inner column */ className?: string; /** scrolling element */ outerClassName?: string; /** the scrolling element (TES-837: the media library keeps its position) */ ref?: Ref<HTMLDivElement> }) {
   return (
     <div {...rest} className={cn('h-full overflow-y-auto', outerClassName)}>
       <div className={cn('mx-auto w-full space-y-6 px-4 py-6 sm:px-6 sm:py-8', PAGE_WIDTH, className)}>{children}</div>

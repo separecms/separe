@@ -47,7 +47,7 @@ import { ColumnsMenu, CoverMenu, FilterMenu, GroupMenu, LayoutMenu, LayoutOption
 import { DatabaseHeader } from './DatabaseHeader' // TES-522
 import { ViewTabs } from './ViewTabs'
 import { ViewBody, useViewBody } from './ViewBody'
-import { UnsavedBar, Warnings } from './ViewNotices'
+import { Warnings } from './ViewNotices'
 import { useViewState } from './viewState'
 import { useListWhere } from './listWhere'
 import { ListAccessSheet } from '@/components/access/ContentAccessPanel' // TES-484
@@ -85,7 +85,7 @@ export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane, ac
   const presets = useSortPresets(typeDef, { viewsMode: true, dates: dateOptions, paneOrdering })
   const structureSort = presets.find((x) => x.id === 'structure')?.sort
   const s = useViewState(typeDef, { initialValues: pane?.initialValues, url: calm, base: calm && structureSort ? { sort: structureSort } : undefined })
-  const { view, draft, dirty, fields, canSave, viewsQ } = s
+  const { view, draft, fields, canSave, viewsQ } = s
   const Icon = icon ? structureIcon(icon, typeIcon(typeDef)) : typeIcon(typeDef)
   const [accessOpen, setAccessOpen] = useState(false) // TES-484: How to get this view
   const [search, setSearch] = useState('')
@@ -177,7 +177,7 @@ export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane, ac
       } />
       {viewsQ.error ? <ErrorState className="m-4" error={viewsQ.error} onRetry={() => viewsQ.refetch()} /> : (
         <>
-          <ViewTabs s={s} />
+          <ViewTabs s={s} invalid={b.invalid} />
           {calm && view && draft && (
             <>
               <ContentListToolbar search={kind === 'record' ? null : { value: url.q, onChange: (q) => url.write({ q }) }} clearAll={url.clearFilters}
@@ -198,12 +198,6 @@ export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane, ac
               <FilterChips language={i18n && url.language ? { value: url.language, onClear: () => url.write({ language: null }) } : undefined}
                 visibility={perDocument && url.visibility ? { value: url.visibility, onClear: () => url.write({ visibility: null }) } : undefined}
                 date={dateFilter ? { value: dateFilter, options: dateOptions, onClear: () => setDate(null) } : undefined} />
-              {dirty && (
-                <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 border-b px-2 py-1 sm:px-4" role="region" aria-label="Unsaved view">
-                  <span className="mr-auto px-1 text-xs text-muted-foreground">Unsaved view</span>
-                  <UnsavedBar s={s} invalid={b.invalid} />
-                </div>
-              )}
             </>
           )}
           {!calm && view && draft && (
@@ -232,8 +226,6 @@ export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane, ac
                 <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setAccessOpen(true)} title="How a website or an agent reads this view" data-testid="view-access"><Code2 /><span className="max-sm:sr-only">How to get</span></Button>
               </TooltipTrigger><TooltipContent>How a website or an agent reads this view</TooltipContent></Tooltip>
               <span className="px-2 text-xs text-muted-foreground tabular-nums" data-testid="view-total">{first && kind !== 'record' ? `${first.total.toLocaleString()} ${unit}${first.total === 1 ? '' : 's'}${kind === 'calendar' || kind === 'timeline' ? ' shown' : ''}` : ''}</span>
-              <div className="flex-1" />
-              {dirty && <UnsavedBar s={s} invalid={b.invalid} />}
             </div>
           )}
           <Warnings warnings={first?.warnings} />

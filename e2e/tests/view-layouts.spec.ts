@@ -260,9 +260,9 @@ test('add view and layout: a new view of each layout starts with fitting fields;
   // TES-636: Add view is in the list's menu.
   await page.getByTestId('doc-list-menu').click()
   await page.getByTestId('view-add').click()
-  // Without a location field the map is off, with the reason; the others can be added.
-  await expect(page.getByTestId('view-add-map')).toHaveAttribute('data-disabled', '')
-  await expect(page.getByTestId('view-add-map')).toContainText('No location field')
+  // TES-825: without a location field the map is not offered; the others can be added.
+  await expect(page.getByTestId('view-add-map')).toHaveCount(0)
+  await expect(page.getByTestId('view-add-calendar')).toBeVisible() // the type has a date
   await page.getByTestId('view-add-chart').click()
   await expect(page.getByTestId('view-chart')).toBeVisible()
   await expect(page.getByTestId('view-chart-summary')).toContainText('Documents by Status')
@@ -273,6 +273,7 @@ test('add view and layout: a new view of each layout starts with fitting fields;
   await expect(panel.getByTestId('view-date-field')).toContainText('Due')
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('view-timeline')).toBeVisible()
+  await page.getByTestId('view-actions').click() // TES-825: Save view and Save for me are in the tab's ⋯
   await page.getByTestId('view-save').click()
   await expect.poll(async () => {
     const list = (await (await api.get(`/v1/views/documents?scope=project:${PID}&dataset=${DS}&type=vault`)).json()).views as { kind: string; date?: string }[]

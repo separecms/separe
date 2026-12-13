@@ -138,8 +138,9 @@ test('assistant experience: suggestions, step cards, numbered citations, Remembe
     await expect(first.getByTestId('assistant-step-detail')).toContainText('Input')
     await expect(first.getByTestId('assistant-step-detail')).toContainText('Output')
     await expect(first.getByTestId('assistant-step-detail')).toContainText(DOC)
-    // The run and its cost: one muted line.
-    await expect(answer.getByTestId('assistant-steps')).toContainText('4 model calls · 3 tools')
+    // The run and its cost: behind Details (TES-825).
+    await answer.getByTestId('assistant-steps').click()
+    await expect(answer.getByTestId('assistant-run-summary')).toContainText('4 model calls · 3 tools')
     // Numbered citations: in the text and in Sources.
     await expect(answer.getByTestId('assistant-cite-link')).toContainText('Welcome')
     await expect(answer.getByTestId('assistant-cite-link').getByTestId('assistant-cite-number')).toHaveText('1')

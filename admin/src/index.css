@@ -293,6 +293,8 @@ html[data-connection] [data-slot="skeleton"] {
   .docs-prose { @apply text-[15px] leading-7 text-foreground; }
   .docs-prose > :first-child { @apply mt-0; }
   .docs-prose h1 { @apply mb-4; }
+/* TES-825: the page's own "On this page" list hides where the Help rail lists the headings (xl and up). */
+.docs-prose [data-page-toc] { @apply xl:hidden; }
   .docs-prose h1 + p { @apply text-base text-muted-foreground; }
   .docs-prose h2 { @apply mt-12 mb-3 border-b pb-2 text-xl font-semibold tracking-tight; }
   .docs-prose h3 { @apply mt-8 mb-2 text-base font-semibold; }

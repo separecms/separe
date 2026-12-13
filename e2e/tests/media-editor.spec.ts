@@ -50,7 +50,7 @@ for (const width of [1280, 375]) {
     // Desktop: the Edit button in the header; phones: the ⋯ menu.
     if (width >= 640) await detail.getByTestId('asset-edit-image').click()
     else {
-      await detail.getByRole('button', { name: 'Asset actions' }).click()
+      await detail.getByRole('button', { name: 'File actions' }).click()
       await page.getByRole('menuitem', { name: 'Edit image…' }).click()
     }
     const editor = page.getByRole('dialog', { name: 'Edit image' })
@@ -119,7 +119,7 @@ test('image editor: no Edit for SVG images', async ({ page, api }) => {
   const detail = page.getByTestId('asset-detail')
   await expect(detail.getByTestId('asset-detail-title')).toHaveText('mark.svg')
   await expect(detail.getByTestId('asset-edit-image')).toHaveCount(0)
-  await detail.getByRole('button', { name: 'Asset actions' }).click()
+  await detail.getByRole('button', { name: 'File actions' }).click()
   await expect(page.getByRole('menuitem', { name: 'Replace file…' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Edit image…' })).toHaveCount(0)
 })

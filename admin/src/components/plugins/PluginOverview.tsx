@@ -1,7 +1,7 @@
 // 0.21 (WS-W): the parts of a plugin's details page shared by Server admin › Modules & plugins › <plugin> and Settings › Modules & plugins ›
 // <plugin>: status badge, README (the Help renderer: GitHub-flavoured Markdown, no raw HTML), what the plugin adds in
-// human terms (raw names under "For developers"), permissions with a plain explanation, and network access with what
-// each host is for.
+// human terms (raw names, permission ids included, under "For developers"), permissions in plain words, and network
+// access with what each host is for. Health shows as a card only when there is a problem (TES-825).
 import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { AlertTriangle, BadgeCheck, Blocks, Bot, ChevronRight, CircleOff, CircleX, Code2, FileText, Globe, History, KeyRound, LayoutPanelLeft, ListChecks, Route as RouteIcon, ShieldCheck, Sparkles, Workflow, Wrench } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -187,6 +187,7 @@ export function WhatItAdds({ p, developers = true }: { p: CatalogEntry; develope
   const raw: [string, string[]][] = [
     ['HTTP routes', routes.length ? routes : pr.routes === true ? [`/plugins/${p.name}/…`] : []], ['MCP tools', tools.map((t) => t.name)], ['Hooks', listOf(pr.hooks)],
     ['Schema types', schemaTypes], ['Validators', validators], ['Automation steps', steps], ['Extension points', p.extensionPoints ?? []],
+    ['Permissions', p.permissions ?? []],
   ]
   return (
     <SectionCard title={<span className="flex items-center gap-2"><Blocks className="size-4 text-muted-foreground" aria-hidden />What it adds</span>} id="plugin-adds">
@@ -241,7 +242,8 @@ export function PermissionsCard({ p }: { p: Pick<CatalogEntry, 'permissions'> })
           {p.permissions.map((perm) => (
             <li key={perm} className="flex min-w-0 items-start gap-2 text-sm">
               <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="min-w-0"><span className="block">{PERMISSION_TEXT[perm] ?? perm}</span><code className="font-mono text-[11px] text-muted-foreground">{perm}</code></span>
+              {/* TES-825: in words; the raw ids are under What it adds › For developers. */}
+              <span className="min-w-0" title={perm}>{PERMISSION_TEXT[perm] ?? perm}</span>
             </li>
           ))}
         </ul>
@@ -277,15 +279,21 @@ export function NetworkCard({ p, optionTitles = {} }: { p: Pick<CatalogEntry, 'n
   )
 }
 
-/** Load errors, warnings and recent errors. */
+/** A healthy plugin's one line (the About card): the calls since the server started. */
+export function HealthLine({ health }: { health?: { calls: number; failures: number } | null }) {
+  return <span data-testid="plugin-health">No problems reported{health ? ` (${health.calls} call${health.calls === 1 ? '' : 's'} since the server started)` : ''}</span>
+}
+
+/** Load errors, warnings and recent errors; nothing while there are none. */
 export function HealthCard({ loadError, warnings, health }: { loadError?: { message: string; hint?: string } | null; warnings: string[]; health?: { calls: number; failures: number; errors: { at: string; where: string; message: string; count?: number; projectId?: string }[] } | null }) {
   const errors = health?.errors ?? []
   const fine = !loadError && !warnings.length && !errors.length
+  // TES-825: a card only when there is something to report; a healthy plugin is a line of its About (HealthLine).
+  if (fine) return null
   return (
     <SectionCard title={<span className="flex items-center gap-2"><AlertTriangle className="size-4 text-muted-foreground" aria-hidden />Health</span>} id="plugin-health"
       description={health ? `${health.failures} failure${health.failures === 1 ? '' : 's'} in ${health.calls} call${health.calls === 1 ? '' : 's'} since the server started.` : undefined}>
       <div className="space-y-3" data-testid="plugin-health">
-        {fine && <p className="text-sm text-muted-foreground">No problems reported.</p>}
         {loadError && (
           <ErrorState size="compact" title="It failed to load" error={loadError} description={<><span className="block break-words">{loadError.message}</span>{loadError.hint && <span className="block">{loadError.hint}</span>}</>} />
         )}
