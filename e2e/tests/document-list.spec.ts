@@ -30,7 +30,8 @@ test('blog posts: view tabs, compact rows, the Covers gallery and the Reading li
   const found = list.locator('li[data-id="plain-words-for-experts"]')
   await expect(found.getByRole('link', { name: /^Plain words for expert readers/ })).toBeVisible()
   await expect(found.getByTestId('search-snippet')).toContainText('Experts read faster when the text is plain')
-  await expect(found.getByTestId('search-snippet').locator('mark').first()).toHaveText('plain')
+  // A matched word is marked; Postgres also marks stemmed forms ("Experts" for "expert"), so not only the first mark.
+  await expect(found.getByTestId('search-snippet').locator('mark').filter({ hasText: /^plain$/ })).toBeVisible()
   await search.fill('')
   await expect(list.getByTestId('search-snippet')).toHaveCount(0) // no search, no snippets
 
