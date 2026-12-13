@@ -40,7 +40,7 @@ export function registerTranscripts(http: Http, app: App, h: Helpers) {
     const ctx = pctx(c)
     const anonymous = ctx.access.principal.kind === 'anonymous'
     const readAll = !anonymous && can(ctx.access, 'content:read', ctx.ds.name)
-    if (!readAll && ctx.ds.visibility !== 'public') throw readRefusal.privateDataset(ctx.ds.name)
+    if (!readAll && ctx.ds.visibility !== 'public') throw readRefusal.privateDataset(ctx.ds.name, ctx.access)
     const drafts = c.req.query('perspective') === 'drafts'
     if (drafts && !readAll) throw new SepareError(401, 'unauthorized', 'Drafts need a token with content:read', { hint: 'Leave perspective out for the published document' })
     const base = id.replace(/^drafts\./, '')

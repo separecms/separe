@@ -8,7 +8,7 @@
 // indexes do not compare, so the answer is grouped per project and dataset, best group first.
 import type { App } from '../server/context.ts'
 import type { Access, Principal } from '../auth/permissions.ts'
-import { inDatasetScope, reachesProject } from '../auth/permissions.ts'
+import { can, inDatasetScope, reachesProject } from '../auth/permissions.ts'
 import { mcpCredential } from '../mcp/credential.ts'
 import { projectsForUser } from '../organizations/access.ts'
 import type { Project } from '../store/types.ts'
@@ -114,6 +114,8 @@ export function searchEverywhere(app: App, reach: Reach, input: EverywhereInput)
     for (const ds of app.admin.datasets(project.id)) {
       if (input.datasets && !input.datasets.includes(ds.name)) continue
       if (!inDatasetScope(access, ds.name)) continue
+      // TES-816: a private dataset the caller cannot read is not in its reach (not even its name in `skipped`).
+      if (ds.visibility !== 'public' && !can(access, 'content:read', ds.name)) continue
       targets.push({ project, access, dataset: ds.name })
     }
   }
