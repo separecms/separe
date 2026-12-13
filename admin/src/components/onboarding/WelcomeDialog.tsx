@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ConnectAgentClients, ConnectAgentDialog } from '@/components/agent/ConnectAgentDialog'
 import { accessKeys, agentAccessApi } from '@/lib/agent'
-import { WELCOME_COPY, agentConnectedSince, welcomeActions, welcomeRole, type WelcomeRole } from '@/lib/welcome'
+import { WELCOME_COPY, agentConnectedSince, welcomeActions, welcomeLead, welcomeRole, type WelcomeRole } from '@/lib/welcome'
 import { useWelcomeUpdate, welcomeStore } from '@/lib/welcome-state'
 import { roleTitle } from '@/components/identity/roles'
 
@@ -67,7 +67,7 @@ export default function WelcomeDialog({ mode }: { mode: 'auto' | 'replay' }) {
                 <Badge variant="secondary" className="ml-2 align-middle font-normal" data-testid="welcome-role">{p.customRole?.name ?? (p.role ? roleTitle(p.role) : ROLE_LABEL[role])}</Badge>
               </DialogDescription>
             </DialogHeader>
-            <p className="text-sm" data-testid="welcome-lead">{copy.lead}</p>
+            <p className="text-sm" data-testid="welcome-lead">{welcomeLead(role, p.can)}</p>
             <div className="space-y-1.5">
               <p className="text-xs font-medium text-muted-foreground">Start here</p>
               <ul className="divide-y rounded-lg border" data-testid="welcome-actions">
