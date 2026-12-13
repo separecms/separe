@@ -938,6 +938,15 @@ test('TES-551 (M6): two workflow recipes (agents off, a draft automation) and a 
   assert.equal(children.length, 2)
   assert.ok(children.every((c) => c.status === 'succeeded' && c.rootRunId === root.id && c.depth === 1))
   assert.ok(runs.treeSpend(root.id).spentUsd > 0.01)
+  // TES-772: the run timeline: model calls with their AI log entry and cost, each delegation names its run, the report.
+  const { callsOfRun } = await import('../src/ai/log.ts')
+  const { runReport } = await import('../src/ai/runtime/report.ts')
+  const steps = runs.steps(root.id)
+  assert.deepEqual(steps.map((x) => x.kind), ['model', 'tool', 'tool', 'model'])
+  assert.deepEqual(steps.filter((x) => x.name === 'delegate_to_agent').map((x) => x.childRunId).sort(), children.map((c) => c.id).sort())
+  assert.ok([...callsOfRun(app, root.id).values()].every((c) => (c.costUsd ?? 0) > 0), 'each model call has its cost')
+  assert.ok(runs.steps(children[0].id).some((x) => x.read && x.summary === '3 documents'))
+  assert.equal(runReport(app.admin.db, runs, root).outcome, 'nothing')
 })
 
 test('the journal has its own sitemap settings; the main site uses the project\'s', async () => {

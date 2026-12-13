@@ -29,6 +29,7 @@ import { builtinAgent, listAgents, setBuiltin } from '../ai/agents.ts' // TES-55
 import { createAgent } from '../ai/custom-agents.ts' // TES-551 (M2): the demo's custom agent
 import { installRecipe } from '../ai/recipes.ts' // TES-551 (M6)
 import { RunStore } from '../ai/runtime/store.ts' // TES-551 (M6): the demo's delegation tree
+import { recordAiUsage } from '../ai/log.ts' // TES-772: the demo run's model calls in the AI log
 import { setTokenAgent } from '../ai/agent-link.ts' // TES-551 (M3): a token that acts as it
 import { proposeInstruction } from '../ai/memory.ts' // TES-551 (M4): a proposed instruction waiting for review
 import { evalStore } from '../ai/evals/store.ts' // TES-551 (M5): an eval case of the custom agent
@@ -1403,6 +1404,8 @@ export function seedEvals(app: App, projectId: string, owner: User) {
  * runs are history (no model call ran); the agents stay off until someone sets up a model and turns them on.
  */
 export const DEMO_TREE_TASK = 'Plan a short post about structured content for editors'
+/** TES-772: the model the demo's run history names (no model ran). */
+const DEMO_RUN_MODEL = 'demo-model'
 export function seedRecipes(app: App, projectId: string, owner: User) {
   if (!moduleEnabled(app, 'agents', projectId)) return
   const access = resolveAccess({ kind: 'user', user: owner }, projectId, () => 'owner')
@@ -1415,21 +1418,33 @@ export function seedRecipes(app: App, projectId: string, owner: User) {
   const starter = { kind: 'user' as const, id: owner.id }
   const base = { projectId, dataset: 'production', trigger: 'studio' as const, starter: `user:${owner.id}`, userId: owner.id, starterAs: starter, state: {} }
   const root = runs.createQueued({ ...base, agentId: chief.id, agentVersion: chief.version, task: DEMO_TREE_TASK, autonomy: chief.autonomy, budgetUsd: 0.6, reservedUsd: 0.6 })
+  // TES-772: the run timeline: each model call is a step with its AI log entry (what it cost), each tool call says what
+  // it worked on and what came back, and each delegation names the run it started.
+  const model = (a: NonNullable<ReturnType<typeof agent>>, runId: string, inputTokens: number, outputTokens: number, costUsd: number) => {
+    const st = runs.startStep(runId, 'model', DEMO_RUN_MODEL)
+    const callId = recordAiUsage(app, { projectId, principal: `agent:${a.id}`, principalLabel: a.name, feature: 'agent', dataset: 'production', agentId: a.id, runId, stepSeq: st.seq,
+      provider: 'demo', modelRequested: DEMO_RUN_MODEL, modelAnswered: DEMO_RUN_MODEL, usage: { inputTokens, outputTokens, costUsd }, latencyMs: 1800, status: 'ok', requestId: null, details: { agent: a.slug, demo: true } })
+    runs.addUsage(runId, { inputTokens, outputTokens, costUsd })
+    runs.finishStep(runId, st.seq, { status: 'ok', callId })
+  }
+  model(chief, root.id, 1900, 160, 0.002)
   const child = (a: NonNullable<ReturnType<typeof agent>>, key: string, task: string, answer: string, cost: number) => {
     const c = runs.createQueued({ ...base, agentId: a.id, agentVersion: a.version, parentRunId: root.id, task, autonomy: 'approve', budgetUsd: 0.2, reservedUsd: 0.2, delegation: { rootRunId: root.id, depth: 1, key } })
     const st = runs.startStep(root.id, 'tool', 'delegate_to_agent', `{"agent":"${a.slug}"}`)
-    runs.startStep(c.id, 'tool', 'search_documents', '{"query":"structured content"}')
-    runs.addUsage(c.id, { inputTokens: 2400, outputTokens: 380, costUsd: cost })
-    runs.finishAny(c.id, 'succeeded', { result: { answer, proposals: [], writes: 0, toolCalls: 1, model: null } })
-    runs.finishStep(root.id, st.seq, { status: 'ok', resultChars: answer.length })
+    model(a, c.id, 1400, 120, cost / 2)
+    const search = runs.startStep(c.id, 'tool', 'search_documents', '{"query":"structured content"}')
+    runs.finishStep(c.id, search.seq, { status: 'ok', resultChars: 1840, detail: { summary: '3 documents', target: '“structured content”', read: true } })
+    model(a, c.id, 1000, 260, cost / 2)
+    runs.finishAny(c.id, 'succeeded', { result: { answer, proposals: [], writes: 0, toolCalls: 1, model: DEMO_RUN_MODEL } })
+    runs.finishStep(root.id, st.seq, { status: 'ok', resultChars: answer.length, detail: { summary: `${a.slug}: succeeded`, target: a.name, childRunId: c.id } })
     return { runId: c.id, agentId: a.id, status: 'succeeded', costUsd: cost }
   }
   const delegations = [
     child(researcher, 'demo-research', 'Find what our content says about structured content and reusable blocks.', 'Three posts cover it: "Hello world" (reusable blocks), "Connect an AI agent" (content as data) and the handbook page "Content model". No post explains references for editors yet.', 0.004),
     child(writer, 'demo-outline', 'Outline a post about structured content for editors, from the research in the input.', 'An outline in five sections: what structured content is, blocks you reuse, references, how the website shows them, and a checklist. Nothing was written: the outline is in this report.', 0.006),
   ]
-  runs.addUsage(root.id, { inputTokens: 3100, outputTokens: 420, costUsd: 0.005 })
-  runs.finishAny(root.id, 'succeeded', { result: { answer: 'The researcher found three posts on the topic and a gap (references for editors); the writer outlined a five-section post. Next: an editor decides whether to draft it.', proposals: [], writes: 0, toolCalls: 2, model: null,
+  model(chief, root.id, 1200, 260, 0.003)
+  runs.finishAny(root.id, 'succeeded', { result: { answer: 'The researcher found three posts on the topic and a gap (references for editors); the writer outlined a five-section post. Next: an editor decides whether to draft it.', proposals: [], writes: 0, toolCalls: 2, model: DEMO_RUN_MODEL,
     delegations, treeCostUsd: 0.015 } })
 }
 

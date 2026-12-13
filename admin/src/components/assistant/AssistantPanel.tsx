@@ -17,9 +17,11 @@
 // files attach by the paperclip, paste or drop (Attachments).
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { instructionKeys, runsApi, type AiRunStep } from '@/lib/instructions'
+import { instructionKeys } from '@/lib/instructions'
+import { aiAgentKeys, aiRunsApi } from '@/lib/ai-agents' // TES-772: the run timeline reads the run
+import { RunTimeline } from '@/components/ai/runs/RunTimeline' // TES-772
 import { Link, useLocation } from 'react-router'
-import { AlertCircle, ArrowDown, ArrowUp, BookOpen, Copy, ListChecks, RotateCcw, Bookmark, Bot, BrainCircuit, Check, ChevronRight, CircleSlash, FileText, History, Loader2, MapPin, Maximize2, MessageSquarePlus, Minimize2, Minus, Pencil, ScrollText, Search, SearchX, Sparkles, Square, Trash2, Upload, WandSparkles, Workflow, X } from 'lucide-react'
+import { AlertCircle, ArrowDown, ArrowUp, BookOpen, Copy, ListChecks, RotateCcw, Bookmark, Bot, Check, ChevronRight, FileText, History, Loader2, MapPin, Maximize2, MessageSquarePlus, Minimize2, Minus, Pencil, ScrollText, Search, SearchX, Sparkles, Square, Trash2, Upload, WandSparkles, Workflow, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { describeError, ApiError } from '@/lib/api'
@@ -44,7 +46,7 @@ import { qk } from '@/lib/queries'
 import { toastError } from '@/lib/toast'
 import { AnswerFeedback, useMyFeedback, type FeedbackValue } from '@/components/ai/AnswerFeedback'
 import { PersonaPicker } from './PersonaPicker'
-import { StepCards, stepLabel, duration } from '@/components/ai/StepCards'
+import { StepCards, duration } from '@/components/ai/StepCards'
 import { RememberCard } from './RememberCard'
 import { AttachButton, AttachmentChips, MessageAttachments, attachRules, useAttachments } from './Attachments'
 import { CiteNumber, keepChat } from './AssistantMarkdown'
@@ -727,7 +729,7 @@ function ContextMarker({ note }: { note: ContextNote }) {
  */
 function RunLine({ runId, summary, usage, model, pid, leading }: { runId: string | null; summary: RunSummary | null; usage: Totals | null; model: string | null; pid: string; leading?: React.ReactNode }) {
   const [open, setOpen] = useState(false)
-  const run = useQuery({ queryKey: instructionKeys.run(pid, runId ?? ''), queryFn: () => runsApi(pid).get(runId!), enabled: open && !!runId && !!pid, retry: false, staleTime: 60_000 })
+  const run = useQuery({ queryKey: aiAgentKeys.run(pid, runId ?? ''), queryFn: () => aiRunsApi(pid).get(runId!), enabled: open && !!runId && !!pid, retry: false, staleTime: 60_000 })
   const durable = run.data?.steps ?? null
   const errors = durable ? durable.filter((s) => s.status === 'error').length : summary?.failed ?? 0
   const models = durable ? durable.filter((s) => s.kind === 'model').length : summary?.modelCalls ?? 0
@@ -755,40 +757,15 @@ function RunLine({ runId, summary, usage, model, pid, leading }: { runId: string
           </TooltipTrigger>{detail && <TooltipContent data-testid="assistant-usage-detail">{detail}</TooltipContent>}</Tooltip>
         )}
       </div>
-      {open && durable && (
-        <ol className="mt-1 ml-2.5 space-y-1 border-l pl-3" aria-label="Run steps" data-testid="assistant-run" data-run={runId ?? undefined} data-status={run.data!.run.status}>
-          {durable.map((s) => <RunStepRow key={s.seq} s={s} />)}
-          {run.data!.run.error && <li><ActionError error={run.data!.run.error} title="The run failed" framed={false} className="text-xs" data-testid="assistant-run-error" /></li>}
-        </ol>
+      {open && run.data && (
+        // TES-772: the run's steps as the one run timeline (compact), the same as on the run page.
+        <div className="mt-1 ml-2.5 border-l pl-3" data-testid="assistant-run" data-run={runId ?? undefined} data-status={run.data.run.status}>
+          <RunTimeline d={run.data} compact testId="assistant-run-steps" stepTestId="assistant-step" />
+          {run.data.run.error && <ActionError error={run.data.run.error} title="The run failed" framed={false} className="text-xs" data-testid="assistant-run-error" />}
+        </div>
       )}
       {open && run.error && <ErrorState size="compact" framed={false} className="mt-1 ml-2.5" title="The run’s details could not be loaded" error={run.error} onRetry={() => run.refetch()} />}
     </div>
-  )
-}
-
-function StepIcon({ status }: { status: string }) {
-  if (status === 'running') return <Loader2 className="size-3 shrink-0 animate-spin" aria-label="Running" />
-  if (status === 'ok') return <Check className="size-3 shrink-0 text-emerald-600" aria-label="Done" />
-  if (status === 'skipped' || status === 'held') return <CircleSlash className="size-3 shrink-0 text-muted-foreground" aria-label={status === 'held' ? 'Waiting for a person' : 'Skipped'} />
-  return <AlertCircle className="size-3 shrink-0 text-destructive" aria-label="Failed" />
-}
-
-function RunStepRow({ s }: { s: AiRunStep }) {
-  const ms = s.finishedAt ? Date.parse(s.finishedAt) - Date.parse(s.startedAt) : null
-  const name = s.kind === 'model' ? 'Model call' : s.kind === 'compaction' ? (s.name === 'clear_tool_results' ? 'Cleared old tool results' : 'Summarized earlier messages')
-    : s.kind === 'note' && s.name === 'tainted' ? 'Read untrusted input' : stepLabel({ tool: s.name })
-  return (
-    <li className="min-w-0 text-xs" data-testid="assistant-step" data-kind={s.kind} data-status={s.status}>
-      <div className="flex min-w-0 items-center gap-1.5">
-        <StepIcon status={s.status} />
-        {s.kind === 'model' && <BrainCircuit className="size-3 shrink-0 text-muted-foreground" aria-hidden />}
-        <span className="shrink-0 font-medium">{name}</span>
-        {s.kind === 'model' && s.name && <span className="min-w-0 truncate font-mono text-[10px] text-muted-foreground">{s.name}</span>}
-        <span className="ml-auto shrink-0 pl-2 text-[10px] text-muted-foreground tabular-nums">{[s.resultChars !== null ? `${s.resultChars.toLocaleString('en')} chars` : null, ms !== null ? duration(ms) : null].filter(Boolean).join(' · ')}</span>
-      </div>
-      {s.kind !== 'model' && s.argsSummary && <code className="mt-0.5 block truncate font-mono text-[10px] text-muted-foreground" title={s.argsSummary}>{s.argsSummary}</code>}
-      {s.error && <span className="mt-0.5 block text-[10px] text-destructive">{s.error}</span>}
-    </li>
   )
 }
 

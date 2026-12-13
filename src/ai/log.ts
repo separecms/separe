@@ -339,6 +339,20 @@ export function getAiCallBody(app: App, id: string): { body: unknown; bytes: num
   return r ? { body: parseJsonColumn<unknown | null>(r.body, null) ?? r.body, bytes: num(r.bytes), truncated: !!num(r.truncated) } : null
 }
 
+/** TES-772: what each model call of a run cost, by its step (the run timeline): cost, tokens and latency of the calls with a step. */
+export function callsOfRun(app: App, runId: string): Map<number, { costUsd: number | null; tokensIn: number; tokensOut: number; tokensCached: number; latencyMs: number | null }> {
+  const rows = stmt(db(app), 'SELECT step_seq, cost_usd, tokens_in, tokens_out, tokens_cached, latency_ms FROM ai_calls WHERE run_id = ? AND step_seq IS NOT NULL').all(runId) as Row[]
+  const out = new Map<number, { costUsd: number | null; tokensIn: number; tokensOut: number; tokensCached: number; latencyMs: number | null }>()
+  for (const r of rows) {
+    const seq = Number(r.step_seq)
+    const cur = out.get(seq)
+    const cost = r.cost_usd === null || r.cost_usd === undefined ? null : Number(r.cost_usd)
+    out.set(seq, { costUsd: cur ? (cur.costUsd ?? 0) + (cost ?? 0) : cost, tokensIn: (cur?.tokensIn ?? 0) + num(r.tokens_in), tokensOut: (cur?.tokensOut ?? 0) + num(r.tokens_out),
+      tokensCached: (cur?.tokensCached ?? 0) + num(r.tokens_cached), latencyMs: r.latency_ms === null || r.latency_ms === undefined ? cur?.latencyMs ?? null : Number(r.latency_ms) })
+  }
+  return out
+}
+
 /** What a project spent since `since` (ISO): the sum of cost_usd, and the number of calls (refused ones excluded). */
 export function spendSince(app: App, projectId: string, since: string): { usd: number; calls: number } {
   const r = stmt(db(app), "SELECT COALESCE(SUM(cost_usd), 0) AS usd, COUNT(*) AS n FROM ai_calls WHERE project_id = ? AND ts >= ? AND status <> 'refused' AND status <> 'budget'").get(projectId, since) as Row | undefined

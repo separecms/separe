@@ -61,7 +61,6 @@ export const instructionKeys = {
   versions: (s: InstructionScope, id: string) => ['ai-instructions', scopeKey(s), 'versions', id] as const,
   agents: (pid: string) => ['ai-agents', pid] as const,
   preview: (pid: string) => ['ai-prompt-preview', pid] as const,
-  run: (pid: string, id: string) => ['ai-run', pid, id] as const,
 }
 export interface ListQuery { dataset?: string; agent?: string }
 /**
@@ -121,20 +120,6 @@ export const agentsApi = (pid: string) => ({
   setEnabled: (id: string, enabled: boolean) => api<{ agent: AiAgent; changed: string[] }>(`${agentsBase(pid)}/${encodeURIComponent(id)}`, { method: 'PUT', body: { enabled } }),
 })
 export const useAgents = (pid: string, enabled = true) => useQuery({ queryKey: instructionKeys.agents(pid), queryFn: () => agentsApi(pid).list(), enabled, retry: false, staleTime: 15_000 })
-
-// ------------------------------------------------------------------------------------------------ runs
-export type RunStatus = 'queued' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'cancelled' | 'timed_out'
-export interface AiRun {
-  id: string; status: RunStatus; steps: number; toolCalls: number; tokensIn: number; tokensOut: number; tokensCached: number; costUsd: number
-  prefixVersion: string | null; error: { code: string; message: string } | null; createdAt: string; startedAt: string | null; finishedAt: string | null
-}
-export interface AiRunStep {
-  runId: string; seq: number; kind: 'model' | 'tool' | 'approval' | 'proposal' | 'compaction' | 'note'; name: string
-  status: 'running' | 'ok' | 'error' | 'skipped' | 'held'; argsSummary: string | null; resultChars: number | null; error: string | null; startedAt: string; finishedAt: string | null
-}
-export const runsApi = (pid: string) => ({
-  get: (id: string) => api<{ run: AiRun; steps: AiRunStep[] }>(`/v1/projects/${encodeURIComponent(pid)}/ai/runs/${encodeURIComponent(id)}`),
-})
 
 // ------------------------------------------------------------------------------------------------ labels and limits
 /** Characters of one body (always and auto); on-request bodies may be longer. Always-on total of one prompt. */

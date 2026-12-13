@@ -6,7 +6,8 @@
 // a strip under the header; the single tools and the per-run limits fold away until they are needed. A required field
 // shows its error once it was left or after a Create; Run starts a run, Delete removes it (its runs stay). TES-626:
 // below, project admins find the agent's Evals (its eval cases and eval runs, components/ai/evals/EvalsView;
-// ?evalRun=<id>, ?fromRun=<run id>).
+// ?evalRun=<id>, ?fromRun=<run id>). TES-772: the strip starts with what the agent may do in one line; under the strip,
+// "What it did" (AgentActivity: its last 7 days and latest runs with their report line).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -42,6 +43,7 @@ import { MultiPicker, type PickOption } from '@/components/ai/instructions/parts
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import { RunAgentDialog } from './CustomAgents'
+import { AgentActivity, mayDoLine } from './AgentActivity' // TES-772
 import { slugify } from '@/lib/slug'
 import { TimeAgo } from '@/components/app/TimeAgo'
 
@@ -289,6 +291,7 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
       )}
 
       {agent && <StatusStrip agent={agent} />}
+      {agent && <AgentActivity agent={agent} />}
 
       <form className="min-w-0 space-y-5" onSubmit={(e) => { e.preventDefault(); submit() }} noValidate aria-label={`${title}: settings`}>
         <SectionCard title="About"
@@ -484,6 +487,8 @@ function StatusStrip({ agent: a }: { agent: AgentView }) {
   const s = a.spend
   return (
     <section aria-label="Agent" className="min-w-0 rounded-xl border bg-card" data-testid="agent-facts">
+      {/* TES-772: what it may do, in one plain line; the form below has every detail. */}
+      <p className="border-b px-4 py-2 text-sm [overflow-wrap:anywhere]" data-testid="agent-may-do"><span className="text-muted-foreground">May do: </span>{mayDoLine(a)}</p>
       <dl className="grid divide-y sm:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))] sm:divide-x sm:divide-y-0">
         <Cell label="Spend" testId="agent-spend">
           {s ? <>

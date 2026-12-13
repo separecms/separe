@@ -1,0 +1,131 @@
+// TES-772: the short report of an AI run at the top of its page, from the server (GET …/ai/runs/:id report; no model
+// call): how it ended in one line, then what it changed (the documents, linked), what waits for you (proposals and held
+// calls in Tasks, delegated runs still working) and what failed (a click on a failed step scrolls to it in the
+// timeline). While the run works, the live bar beside it says what it is doing, for how long and at what cost, and
+// holds its controls (open Tasks, open the delegated run it waits for, cancel) in one place.
+import { useEffect, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { CircleCheck, CircleDashed, CircleX, FilePen, FilePlus2, Hand, Loader2, OctagonX, Workflow, type LucideIcon } from 'lucide-react'
+import { useProject } from '@/lib/project'
+import { docPath } from '@/lib/links'
+import { fmtUsd } from '@/lib/ai-governance'
+import { fmtDuration, type ReportOutcome, type RunDetail } from '@/lib/ai-agents'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import { runPath } from './RunTimeline'
+
+export const OUTCOME: Record<ReportOutcome, { title: string; icon: LucideIcon; cls: string; box: string }> = {
+  working: { title: 'Working', icon: Loader2, cls: 'text-sky-700 dark:text-sky-300', box: 'border-sky-500/30 bg-sky-500/5' },
+  done: { title: 'Done', icon: CircleCheck, cls: 'text-emerald-700 dark:text-emerald-400', box: 'border-emerald-500/30 bg-emerald-500/5' },
+  review: { title: 'Done: it waits for you', icon: Hand, cls: 'text-amber-700 dark:text-amber-400', box: 'border-amber-500/40 bg-amber-500/5' },
+  failed: { title: 'Failed', icon: CircleX, cls: 'text-red-700 dark:text-red-400', box: 'border-red-500/40 bg-red-500/5' },
+  nothing: { title: 'Done: nothing changed', icon: CircleDashed, cls: 'text-muted-foreground', box: '' },
+}
+
+/** The report line with its outcome icon (the agent page's recent runs). */
+export function ReportLine({ outcome, line, className }: { outcome: ReportOutcome; line: string; className?: string }) {
+  const o = OUTCOME[outcome] ?? OUTCOME.nothing
+  return (
+    <span className={cn('inline-flex min-w-0 items-center gap-1.5', className)} data-testid="run-report-line" data-outcome={outcome}>
+      <o.icon className={cn('size-3.5 shrink-0', o.cls, outcome === 'working' && 'animate-spin motion-reduce:animate-none')} aria-label={o.title} />
+      <span className="min-w-0 truncate">{line}</span>
+    </span>
+  )
+}
+
+export function RunReportCard({ d, onCancel }: { d: RunDetail; onCancel?: () => void }) {
+  const p = useProject()
+  const report = d.report
+  if (!report) return null
+  const r = d.run
+  const o = OUTCOME[report.outcome] ?? OUTCOME.nothing
+  const tasks = `${p.to('tasks')}?tab=agents`
+  const scrollTo = (seq: string) => {
+    const el = document.getElementById(`run-step-${r.id}-${seq}`)
+    if (!el) return
+    el.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    el.querySelector('button')?.focus({ preventScroll: true })
+  }
+  const anyPart = report.changed.documents + report.changed.applied + report.waiting.items.length + report.failed.items.length > 0
+  return (
+    <section className={cn('min-w-0 rounded-xl border bg-card', o.box)} aria-labelledby="run-report-title" data-testid="run-report" data-outcome={report.outcome}>
+      <div className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3 sm:px-5">
+        <o.icon className={cn('mt-0.5 size-5 shrink-0', o.cls, report.outcome === 'working' && 'animate-spin motion-reduce:animate-none')} aria-hidden />
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <h2 id="run-report-title" className="text-sm font-semibold">{o.title}</h2>
+          <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]" data-testid="run-report-text">{report.outcome === 'nothing' && report.line === 'Nothing changed' ? 'No document changed, and nothing waits for you.' : report.line}</p>
+        </div>
+        {report.outcome === 'working' && <LiveFacts d={d} onCancel={onCancel} />}
+      </div>
+      {anyPart && (
+        <div className="grid min-w-0 gap-x-6 gap-y-3 border-t px-4 py-3 sm:px-5 md:grid-cols-3">
+          <Part title="Changed" empty={r.dryRun ? 'A dry run saves nothing' : 'Nothing'} testId="run-report-changed" count={report.changed.documents + report.changed.applied}>
+            {report.changed.items.map((w) => (
+              <li key={`${w.dataset}/${w.documentId}`} className="flex min-w-0 items-center gap-1.5">
+                {w.created ? <FilePlus2 className="size-3.5 shrink-0 text-muted-foreground" aria-label="Created" /> : <FilePen className="size-3.5 shrink-0 text-muted-foreground" aria-label="Changed" />}
+                {w.type && w.dataset === p.ds ? <Link to={docPath(p.to, w.type, w.documentId)} className="min-w-0 truncate font-mono text-xs underline-offset-4 hover:underline">{w.documentId}</Link> : <span className="min-w-0 truncate font-mono text-xs">{w.documentId}</span>}
+              </li>
+            ))}
+            {report.changed.documents > report.changed.items.length && <li className="text-xs text-muted-foreground">and {report.changed.documents - report.changed.items.length} more</li>}
+            {report.changed.applied > 0 && <li className="text-xs text-muted-foreground">{report.changed.applied} proposal{report.changed.applied === 1 ? '' : 's'} applied by a person</li>}
+          </Part>
+          <Part title="Waits for you" empty="Nothing" testId="run-report-waiting" count={report.waiting.items.length}>
+            {report.waiting.items.map((w) => (
+              <li key={`${w.kind}/${w.id}`} className="flex min-w-0 items-center gap-1.5">
+                {w.kind === 'run' ? <Workflow className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : <Hand className="size-3.5 shrink-0 text-amber-600" aria-hidden />}
+                <Link to={w.kind === 'run' ? runPath(p.to, w.id) : tasks} className="min-w-0 truncate text-xs underline-offset-4 hover:underline" title={w.label}>
+                  {w.kind === 'proposal' ? 'Review: ' : w.kind === 'approval' ? 'Approve: ' : 'Delegated: '}{w.label}
+                </Link>
+              </li>
+            ))}
+          </Part>
+          <Part title="Failed" empty="Nothing" testId="run-report-failed" count={report.failed.items.length}>
+            {report.failed.items.map((f) => (
+              <li key={`${f.kind}/${f.id}`} className="min-w-0">
+                {f.kind === 'step'
+                  ? <button type="button" className="block w-full min-w-0 truncate rounded-sm text-left text-xs underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50" onClick={() => scrollTo(f.id)} title={f.error ?? undefined}>
+                      <span className="font-mono">{f.label}</span>{f.error ? <span className="text-muted-foreground">: {f.error}</span> : null}
+                    </button>
+                  : <Link to={runPath(p.to, f.id)} className="block min-w-0 truncate text-xs underline-offset-4 hover:underline" title={f.error ?? undefined}>Delegated: {f.label}</Link>}
+              </li>
+            ))}
+          </Part>
+        </div>
+      )}
+      {report.waiting.items.some((w) => w.kind !== 'run') && (
+        <div className="flex flex-wrap items-center gap-2 border-t px-4 py-2.5 sm:px-5">
+          <span className="mr-auto text-xs text-muted-foreground">Proposals and held calls are decided in Tasks.</span>
+          <Button size="sm" variant="outline" asChild><Link to={tasks} data-testid="run-report-tasks">Open Tasks</Link></Button>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Part({ title, empty, count, testId, children }: { title: string; empty: string; count: number; testId: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0 space-y-1" data-testid={testId} data-count={count}>
+      <h3 className="text-xs font-medium text-muted-foreground">{title}{count > 0 && <span className="ml-1 tabular-nums">{count}</span>}</h3>
+      {count > 0 ? <ul className="min-w-0 space-y-1">{children}</ul> : <p className="text-xs text-muted-foreground">{empty}</p>}
+    </div>
+  )
+}
+
+/** While the run works: how long, at what cost, and the controls that act on it. */
+function LiveFacts({ d, onCancel }: { d: RunDetail; onCancel?: () => void }) {
+  const p = useProject()
+  const r = d.run
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
+  const since = Date.parse(r.startedAt ?? r.createdAt)
+  const child = r.status === 'waiting' && r.waiting?.kind === 'child_run' ? r.waiting.id : null
+  const approval = r.status === 'waiting' && r.waiting?.kind === 'approval'
+  return (
+    <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 sm:w-auto" data-testid="run-live" data-status={r.status}>
+      <span className="text-xs text-muted-foreground tabular-nums" role="timer" aria-live="off">{fmtDuration(Math.max(0, now - since))} · {fmtUsd(r.costUsd)}{r.reservedUsd > 0 ? ` of ${fmtUsd(r.reservedUsd)} held` : ''}</span>
+      {approval && <Button size="sm" asChild><Link to={`${p.to('tasks')}?tab=agents`} data-testid="run-open-tasks"><Hand />Open Tasks</Link></Button>}
+      {child && <Button size="sm" variant="outline" asChild><Link to={runPath(p.to, child)} data-testid="run-open-child"><Workflow />Open its run</Link></Button>}
+      {onCancel && <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={onCancel} data-testid="run-cancel"><OctagonX />Cancel run</Button>}
+    </div>
+  )
+}

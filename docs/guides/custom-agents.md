@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Custom AI agents and background runs
@@ -339,14 +339,15 @@ Over the API: `GET /v1/projects/<project>/ai/runs?q=&sort=cost` ([AI routes](../
 
 A run's page shows:
 
-- the task, the input and the agent's report;
-- every step: model calls (with their AI log call), tool calls, held calls;
-- tokens, cost and the reserved budget;
-- the held calls with links to Tasks, and the documents the run wrote.
+- **The report** at the top: how the run ended, in one line, and three parts ([The report after a run](#the-report-after-a-run)).
+- The task, the input and the agent's answer.
+- **The timeline**: every step in order ([The run timeline](#the-run-timeline)).
+- Tokens, cost and the reserved budget.
+- The held calls with links to Tasks, and the documents the run wrote.
 
 **Continue in chat** opens the assistant about the run, to ask follow-ups or correct it ([Continue a run in the chat](ai-assistant.md#continue-a-run-in-the-chat)).
 
-**Cancel** ends a run that is still active. **Revert** undoes what a finished run wrote:
+**Cancel run** ends a run that is still active. It sits in the report while the run works, next to **Open Tasks** (a call waits for a person) and **Open its run** (it waits for a run it delegated to). **Revert** undoes what a finished run wrote:
 
 ```http
 POST /v1/projects/<project>/ai/runs/<run>/revert
@@ -359,6 +360,56 @@ Content-Type: application/json
 - A document someone changed after the run is a **conflict** and stays as it is.
 - Published documents only with `"confirm": true`. Files are not reverted.
 - Only the run's starter or a project admin reverts it.
+
+### The run timeline
+
+The timeline lists the steps of a run in order. Each step shows:
+
+- **What it is:** a model call (with the model), a tool call, a held call, a compaction of old rounds, or a note such as *Read untrusted input*.
+- **What it worked on:** the document it read or the words it searched.
+- **What came back:** one line, such as *3 documents*, *Created drafts.ab12* or the error.
+- **Its time:** from the start of the run, and how long it took.
+- **Its cost:** for a model call, with a link to its AI log entry.
+
+Reads and changes have different icons. Three or more reads in a row fold into one line; open it to see them. Open a step to see its arguments, the size of its result and, for a model call, its tokens.
+
+A run that delegated work shows each delegated run under the step that started it: its agent, status and cost. **Show its steps** opens that run's own timeline inside the parent's. The foot of the timeline sums up the run: model calls, tool calls, failed steps, time and cost, with the cost of the whole tree.
+
+The same timeline shows:
+
+- on an automation run's page, under **AI run**, for each `ai.agent` step;
+- under an answer of the assistant, when you open its run line.
+
+### The report after a run
+
+The report is computed from the run's records. No model is asked. It says:
+
+- **Changed:** the documents the run wrote (each linked), and the proposals a person applied.
+- **Waits for you:** proposals to review and calls held for a person (both in **Tasks**), and delegated runs still working.
+- **Failed:** the run itself, its failed steps and its failed delegated runs. A click on a failed step scrolls to it in the timeline.
+
+The first line names the outcome: **Working**, **Done**, **Done: it waits for you**, **Failed** or **Done: nothing changed**. Over HTTP, `GET /v1/projects/<project>/ai/runs/<run>` returns it as `report`:
+
+```json
+{
+  "outcome": "review",
+  "line": "Created 1 document · 1 proposal waits for review · 1 step failed",
+  "changed": { "documents": 1, "created": 1, "applied": 0, "items": [ … ] },
+  "waiting": { "proposals": 1, "approvals": 0, "runs": 0, "items": [ … ] },
+  "failed": { "run": null, "steps": 1, "runs": 0, "items": [ … ] }
+}
+```
+
+The runs list adds each run's `report` (`outcome` and `line`) with `?report=1`, for at most 50 runs.
+
+### What an agent did
+
+An agent's page shows, under its status strip:
+
+- **May do:** one line with its role, its autonomy and its budget. The form below has every detail.
+- **What it did:** its runs of the last 7 days, the share that succeeded among the finished ones, the failed or cancelled ones and their cost. Below, its latest five runs, each with its status, report line and cost. **All runs** opens the runs list filtered to the agent.
+
+Project admins see every run of the agent. Other people see the runs they started. Over HTTP, `GET /v1/projects/<project>/ai/agents/<agent>` returns it as `activity`.
 
 ## Follow a run live
 
@@ -450,7 +501,7 @@ An agent can hand a bounded task to another custom agent of the project and wait
 - A delegated run that ends wakes its parent. A parent also looks again every minute, so a lost wake-up never leaves it waiting.
 - Reverting a run covers what the runs below it wrote. A document several of them wrote goes back to its state before the first of those writes. The result lists the covered `runs`, and each document names the `runId` of its last write. A run below it that is still active is a conflict (`409 ai_run_conflict`, `details.runId`).
 
-Over HTTP, `GET /v1/projects/<project>/ai/runs/<run>` returns `children` and `tree` (`rootRunId`, `depth`, `treeCostUsd`, `runs`). The list takes `?parent=<run>` (the runs it delegated to) and `?tree=<run>` (the whole tree of a top-level run).
+On the run page, the delegated runs sit in the timeline under the step that started each ([The run timeline](#the-run-timeline)). Over HTTP, `GET /v1/projects/<project>/ai/runs/<run>` returns `children` and `tree` (`rootRunId`, `depth`, `treeCostUsd`, `runs`), and each delegation step names its run in `childRunId`. The list takes `?parent=<run>` (the runs it delegated to) and `?tree=<run>` (the whole tree of a top-level run).
 
 ## Organization templates
 
@@ -576,8 +627,8 @@ External agents manage and start agents with these tools ([MCP tools](../referen
 
 The tools:
 
-- `list_ai_agents`, `upsert_ai_agent` (also its `enabled` switch), `delete_ai_agent`, `set_ai_agents_paused`;
-- `start_ai_run` (`documents` hands it documents), `list_ai_runs` (`id` for one run; `document` and `active` for the runs on a document; `q` searches the id, task and error; `sort: "cost"` puts the dearest first), `cancel_ai_run`, `revert_ai_run`;
+- `list_ai_agents` (`agent` for one, with its `activity`), `upsert_ai_agent` (also its `enabled` switch), `delete_ai_agent`, `set_ai_agents_paused`;
+- `start_ai_run` (`documents` hands it documents), `list_ai_runs` (`id` for one run, with its timeline steps and its `report`; `report: true` adds each run's report line; `document` and `active` for the runs on a document; `q` searches the id, task and error; `sort: "cost"` puts the dearest first), `cancel_ai_run`, `revert_ai_run`;
 - `list_tasks`, `decide_task` (people decide `ai_call` and `ai_proposal` tasks in the Studio).
 
 Saved AI actions are MCP prompts too: `prompts/list` lists them as `action_<id>`.

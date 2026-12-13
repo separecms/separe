@@ -1,0 +1,114 @@
+// TES-772: the short report of an AI run, computed from its records (no model call): what it changed (the documents it
+// wrote, the proposals a person applied), what waits for a person (pending proposals and held calls, delegated runs
+// still working) and what failed (the run itself, its failed steps and delegated runs). The run page shows it at the
+// top, list_ai_runs { id } returns it, and the agent page lists each recent run's one-line `line`.
+import type { DatabaseSync } from 'node:sqlite'
+import { proposalStore } from '../proposals.ts'
+import { runApprovals } from './approvals.ts'
+import type { Run, RunStep, RunStore } from './store.ts'
+
+/** How the run ended for a person: still working, done, done but waiting for review, failed, or done without a change. */
+export type ReportOutcome = 'working' | 'done' | 'review' | 'failed' | 'nothing'
+/** Items listed per part (the counts are whole). */
+export const REPORT_ITEMS = 20
+
+export interface RunReport {
+  outcome: ReportOutcome
+  /** One plain line: "Changed 2 documents · 1 proposal waits for review · 1 step failed". */
+  line: string
+  changed: { documents: number; created: number; applied: number; items: { dataset: string; documentId: string; type: string | null; created: boolean; writes: number }[] }
+  waiting: { proposals: number; approvals: number; runs: number; items: { kind: 'proposal' | 'approval' | 'run'; id: string; label: string; documentId?: string; taskId?: string }[] }
+  failed: { run: { code: string; message: string } | null; steps: number; runs: number; items: { kind: 'step' | 'run'; id: string; label: string; error: string | null }[] }
+}
+
+const TERMINAL_FAIL = ['failed', 'timed_out'] as const
+const ACTIVE = ['queued', 'running', 'waiting']
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** The report of a run from its records. `steps`: the run's steps when the caller has them already. */
+export function runReport(db: DatabaseSync, runs: RunStore, run: Run, steps: RunStep[] = runs.steps(run.id)): RunReport {
+  const active = ACTIVE.includes(run.status)
+  // What it changed: the documents it wrote (background runs record each with its state before), proposals applied.
+  const writes = run.background && !run.dryRun ? runs.writes(run.id) : []
+  const proposals = proposalStore(db).forRun(run.id)
+  const now = new Date().toISOString()
+  const status = (p: (typeof proposals)[number]) => proposalStore(db).statusOf(p, now)
+  const applied = proposals.filter((p) => status(p) === 'applied').length
+  // What waits: pending proposals, calls held for a person, delegated runs still working.
+  const pendingProposals = proposals.filter((p) => status(p) === 'pending')
+  const approvals = run.background && run.projectId ? runApprovals(db).list(run.projectId, { runId: run.id }).filter((a) => a.status === 'pending') : []
+  const children = run.background ? runs.children(run.id) : []
+  const activeChildren = children.filter((c) => ACTIVE.includes(c.status))
+  // What failed: the run, its failed steps (a tool error the model may have recovered from counts too), its failed delegated runs.
+  const failedSteps = steps.filter((s) => s.status === 'error')
+  const failedChildren = children.filter((c) => (TERMINAL_FAIL as readonly string[]).includes(c.status))
+  const runFailed = (TERMINAL_FAIL as readonly string[]).includes(run.status)
+
+  const parts: string[] = []
+  if (active) parts.push(run.status === 'queued' ? 'Queued' : run.status === 'waiting' ? 'Waiting' : `Working: ${plural(run.steps, 'step')} so far`)
+  if (runFailed) parts.push(run.status === 'timed_out' ? 'Timed out' : `Failed${run.error ? `: ${run.error.message}` : ''}`)
+  if (run.status === 'cancelled') parts.push('Cancelled')
+  if (run.dryRun && !active) parts.push('Dry run: nothing saved')
+  if (writes.length) {
+    const created = writes.filter((w) => w.before === null).length
+    parts.push(created === writes.length ? `Created ${plural(created, 'document')}` : created ? `Changed ${plural(writes.length, 'document')} (${created} new)` : `Changed ${plural(writes.length, 'document')}`)
+  }
+  if (applied) parts.push(`${plural(applied, 'proposal')} applied`)
+  if (pendingProposals.length) parts.push(`${plural(pendingProposals.length, 'proposal')} ${pendingProposals.length === 1 ? 'waits' : 'wait'} for review`)
+  if (approvals.length) parts.push(`${plural(approvals.length, 'call')} ${approvals.length === 1 ? 'waits' : 'wait'} for approval`)
+  if (activeChildren.length && !active) parts.push(`${plural(activeChildren.length, 'delegated run')} still working`)
+  if (failedSteps.length) parts.push(`${plural(failedSteps.length, 'step')} failed`)
+  if (failedChildren.length) parts.push(`${plural(failedChildren.length, 'delegated run')} failed`)
+  const waits = pendingProposals.length + approvals.length + activeChildren.length
+  const outcome: ReportOutcome = active ? 'working' : runFailed ? 'failed' : waits ? 'review' : writes.length || applied ? 'done' : 'nothing'
+  if (!parts.length) parts.push(run.status === 'succeeded' ? 'Nothing changed' : run.status)
+
+  return {
+    outcome,
+    line: parts.join(' · '),
+    changed: {
+      documents: writes.length, created: writes.filter((w) => w.before === null).length, applied,
+      items: writes.slice(0, REPORT_ITEMS).map((w) => ({ dataset: w.dataset, documentId: w.documentId, type: w.type, created: w.before === null, writes: w.writes })),
+    },
+    waiting: {
+      proposals: pendingProposals.length, approvals: approvals.length, runs: activeChildren.length,
+      items: [
+        ...pendingProposals.map((p) => ({ kind: 'proposal' as const, id: p.id, label: p.summary || `A change to ${p.documentId}`, documentId: p.documentId })),
+        ...approvals.map((a) => ({ kind: 'approval' as const, id: a.id, label: a.summary || a.tool, taskId: `aicall:${a.id}` })),
+        ...activeChildren.map((c) => ({ kind: 'run' as const, id: c.id, label: c.task.slice(0, 120) })),
+      ].slice(0, REPORT_ITEMS),
+    },
+    failed: {
+      run: runFailed && run.error ? { code: run.error.code, message: run.error.message } : null, steps: failedSteps.length, runs: failedChildren.length,
+      items: [
+        ...failedSteps.map((s) => ({ kind: 'step' as const, id: String(s.seq), label: s.name, error: s.error })),
+        ...failedChildren.map((c) => ({ kind: 'run' as const, id: c.id, label: c.task.slice(0, 120), error: c.error?.message ?? c.status })),
+      ].slice(0, REPORT_ITEMS),
+    },
+  }
+}
+
+/** The report's line and counts only (lists of runs: the agent page's recent runs). */
+export function reportLine(r: RunReport): { outcome: ReportOutcome; line: string } {
+  return { outcome: r.outcome, line: r.line }
+}
+
+/**
+ * TES-772: what an agent did (the agent page's "What it did", list_ai_agents { agent }): of its runs the viewer may read
+ * in the last `days` (`list`), how many succeeded among the finished ones and what they cost; and its latest runs
+ * (`recent`, of any age) with their report line.
+ */
+export function agentActivity(db: DatabaseSync, runs: RunStore, list: Run[], recent: Run[], days: number) {
+  const finished = list.filter((r) => !ACTIVE.includes(r.status))
+  const succeeded = finished.filter((r) => r.status === 'succeeded').length
+  const failed = finished.filter((r) => (TERMINAL_FAIL as readonly string[]).includes(r.status)).length
+  const round = (x: number) => Math.round(x * 1e6) / 1e6
+  return {
+    days,
+    runs: list.length, active: list.length - finished.length, succeeded, failed, cancelled: finished.length - succeeded - failed,
+    successRate: finished.length ? Math.round((succeeded / finished.length) * 1000) / 1000 : null,
+    costUsd: round(list.reduce((n, r) => n + r.costUsd, 0)),
+    recent: recent.map((r) => ({ id: r.id, status: r.status, trigger: r.trigger, task: r.task.slice(0, 200), costUsd: r.costUsd, createdAt: r.createdAt, finishedAt: r.finishedAt, dryRun: r.dryRun,
+      report: reportLine(runReport(db, runs, r)) })),
+  }
+}

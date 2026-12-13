@@ -18,6 +18,7 @@ import { triggerIcon } from '@/components/automations/meta'
 import { useDocType } from '@/components/structure/api'
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { ContinueInChatButton } from '@/components/assistant/ContinueInChat' // TES-770
+import { AutomationAiRuns } from '@/components/ai/runs/AutomationAiRuns' // TES-772: its AI runs as the run timeline
 
 /** Where the back link goes: the project's run history when the run was opened from it (?view=runs), else the automation's Runs tab. */
 function useBack(automationId: string, title?: string) {
@@ -153,6 +154,7 @@ function RunBody({ run, title }: { run: Run; title?: string }) {
           <StepTimeline run={run} metas={metas} titles={titles} detailed />
         </SectionCard>
       </div>
+      <AutomationAiRuns steps={run.steps} />
     </Page>
   )
 }
