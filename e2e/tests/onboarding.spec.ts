@@ -1,6 +1,6 @@
 // TES-778: a person's first minutes. New people (created here, after the server started) see the welcome on their
-// first visit to a project, by role; the agent step can be skipped and turns "Connected" when the person's agent makes
-// its first MCP call; the tour's steps work with the keyboard and Esc ends it; nothing repeats after a reload; Help
+// first visit to a project, by role (TES-825: one step; developers and admins can open Connect your agent from it);
+// the tour starts from Help, its steps work with the keyboard and Esc ends it; nothing repeats after a reload; Help
 // replays both; an admin starts a member's welcome over. Every other spec keeps the welcome away
 // (support/fixtures.ts WELCOME_SWITCH); these contexts turn it back on. Desktop only.
 import { test, expect, seeded, studio, uid, PID, welcomeOn } from '../support/fixtures.ts'
@@ -43,7 +43,7 @@ async function openProject(page: Page, path = '/dashboard') {
 /** The next save of the person's welcome state (a reload before it lands would find the welcome still due). */
 const saved = (page: Page) => page.waitForResponse((r) => r.url().endsWith('/v1/auth/onboarding') && r.request().method() === 'PATCH')
 
-test('an editor: the welcome by role, the agent step skipped, the tour by keyboard, nothing again after a reload', async ({ browser, api }) => {
+test('an editor: the one-step welcome by role, the tour from Help by keyboard, nothing again after a reload', async ({ browser, api }) => {
   const m = await newMember(api, 'editor')
   const page = await signIn(browser, m.email)
   try {
@@ -54,19 +54,19 @@ test('an editor: the welcome by role, the agent step skipped, the tour by keyboa
     await expect(dialog.getByRole('heading', { name: 'Welcome, Wendy' })).toBeVisible()
     await expect(dialog.getByTestId('welcome-lead')).toContainText('You write and publish content here')
     await expect(dialog.getByTestId('welcome-actions').locator('[data-action]')).toHaveCount(3)
-    await expect(dialog.getByTestId('welcome-next')).toBeFocused()
+    await expect(dialog.getByTestId('welcome-agent')).toHaveCount(0) // TES-825: no agent step for editors
+    await expect(dialog.getByTestId('welcome-done')).toBeFocused()
 
-    await page.keyboard.press('Enter')
-    await expect(dialog).toHaveAttribute('data-step', 'agent')
-    await expect(dialog.getByTestId('welcome-agent-copy')).toContainText('An agent is an AI assistant') // the simpler copy for editors
-    await expect(dialog.getByTestId('welcome-agent-status')).toHaveAttribute('data-state', 'waiting')
     const done = saved(page)
-    await dialog.getByTestId('welcome-agent-skip').click()
-    expect((await (await done).json()).agent.status).toBe('skipped')
+    await page.keyboard.press('Enter')
+    expect((await (await done).json()).welcome.status).toBe('done')
     await expect(dialog).toHaveCount(0)
+    await expect(page.getByTestId('tour-step')).toHaveCount(0) // TES-825: the tour starts from Help
 
     // The tour: up to five stops; → and ← move, the focus stays on Next. A stop whose control is not on screen is left
     // out: the seeded server has no AI model, so there is no Ask button and the tour has four stops.
+    await openProject(page, '/help')
+    await page.getByTestId('help-welcome').getByTestId('help-tour-start').click()
     const ask = await page.getByTestId('assistant-open-topbar').isVisible()
     const ids = ['projects', 'content', ...(ask ? ['ask'] : []), 'tasks', 'help']
     const step = page.getByTestId('tour-step')
@@ -100,46 +100,6 @@ test('an editor: the welcome by role, the agent step skipped, the tour by keyboa
   } finally { await page.context().close(); await remove(api, m.id) }
 })
 
-test('the agent step turns "Connected" when the first MCP call arrives; Esc ends the tour', async ({ browser, api }) => {
-  const m = await newMember(api, 'editor')
-  const page = await signIn(browser, m.email)
-  try {
-    await openProject(page)
-    const dialog = page.getByTestId('welcome-dialog')
-    await dialog.getByTestId('welcome-next').click()
-    await expect(dialog.getByTestId('connect-clients')).toBeVisible()
-    await dialog.locator('[data-client="cursor"]').click()
-    await expect(dialog.getByRole('link', { name: 'Add to Cursor' })).toHaveAttribute('href', /^cursor:\/\/anysphere\.cursor-deeplink\/mcp\/install\?name=separe&config=/)
-    await expect(dialog.getByTestId('welcome-agent-status')).toHaveAttribute('data-state', 'waiting')
-
-    // The person's agent: a personal agent token and one MCP call with it.
-    const { csrfToken } = await (await page.request.get('/v1/auth/me')).json()
-    const made = await page.request.post('/v1/auth/agent-tokens', { data: { label: uid('Welcome agent ') }, headers: { 'x-csrf-token': csrfToken } })
-    expect(made.ok(), await made.text()).toBeTruthy()
-    const { secret } = await made.json()
-    const call = await page.request.post('/mcp', { headers: { authorization: `Bearer ${secret}`, accept: 'application/json, text/event-stream' },
-      data: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'e2e-stub', version: '1' } } } })
-    expect(call.ok(), await call.text()).toBeTruthy()
-
-    await expect(dialog.getByTestId('welcome-agent-status')).toHaveAttribute('data-state', 'connected', { timeout: 15_000 })
-    await expect(dialog.getByTestId('welcome-agent-status')).toContainText('Connected')
-    const stored = saved(page)
-    await dialog.getByTestId('welcome-finish').click()
-    expect((await (await stored).json()).agent.status).toBe('connected')
-
-    await expect(page.getByTestId('tour-step')).toBeVisible()
-    const ended = saved(page)
-    await page.keyboard.press('Escape')
-    await expect(page.getByTestId('tour-step')).toHaveCount(0)
-    await expect(page.getByTestId('tour-ring')).toHaveCount(0)
-    expect((await (await ended).json()).tour.status).toBe('skipped')
-
-    await openProject(page)
-    await expect(page.getByTestId('nav-tools')).toBeVisible()
-    await expect(page.getByTestId('welcome-dialog')).toHaveCount(0)
-  } finally { await page.context().close(); await remove(api, m.id) }
-})
-
 test('an admin: the admin welcome, replay from Help, and starting a member\'s welcome over', async ({ browser, api }) => {
   const admin = await newMember(api, 'admin')
   const member = await newMember(api, 'editor')
@@ -151,8 +111,14 @@ test('an admin: the admin welcome, replay from Help, and starting a member\'s we
     await expect(dialog).toHaveAttribute('data-welcome-role', 'admin')
     await expect(dialog.getByTestId('welcome-lead')).toContainText('You run this project')
     await expect(dialog.locator('[data-action="members"]')).toBeVisible()
+    // Developers and admins can connect their agent from the welcome (the full connect dialog).
+    await dialog.getByTestId('welcome-agent').click()
+    await expect(page.getByTestId('connect-clients')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('connect-clients')).toHaveCount(0)
+    await expect(dialog).toBeVisible()
     const skipped = saved(page)
-    await dialog.getByTestId('welcome-skip').click()
+    await page.keyboard.press('Escape')
     expect((await (await skipped).json()).welcome.status).toBe('skipped')
     await expect(dialog).toHaveCount(0)
     await expect(page.getByTestId('tour-step')).toHaveCount(0) // skipped: no tour
@@ -173,7 +139,7 @@ test('an admin: the admin welcome, replay from Help, and starting a member\'s we
     // The member has finished theirs.
     await openProject(theirs)
     const theirSkip = saved(theirs)
-    await theirs.getByTestId('welcome-dialog').getByTestId('welcome-skip').click()
+    await theirs.keyboard.press('Escape')
     await theirSkip
     await expect(theirs.getByTestId('welcome-dialog')).toHaveCount(0)
 
