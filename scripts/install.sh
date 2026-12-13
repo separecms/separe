@@ -2211,7 +2211,15 @@ migration_note() {
 }
 
 site_address_now() { # the address the running instance uses: siteAddress.url of `separe-server instance --json`
-  (cd "$INSTALL_DIR" && docker compose exec -T separe separe-server instance --json 2>/dev/null) | sed -n 's/^    "url": "\([^"]*\)".*/\1/p' | head -n 1
+  # A container that has only just started can fail the first exec; try a few times, then fall back (the caller uses
+  # SEPARE_PUBLIC_URL). Never stop the installer here: the server is already up.
+  local out="" _
+  for _ in 1 2 3 4 5; do
+    out="$( (cd "$INSTALL_DIR" && docker compose exec -T separe separe-server instance --json 2>/dev/null) || true)"
+    [[ -n "$out" ]] && break
+    sleep 2
+  done
+  sed -n 's/^    "url": "\([^"]*\)".*/\1/p' <<<"$out" | head -n 1 || true
 }
 
 # cert_state <host>: "trusted", "staging" (a Let's Encrypt staging certificate) or "" (none yet). Through 127.0.0.1,

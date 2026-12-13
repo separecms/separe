@@ -27,6 +27,8 @@ export interface AssetAiEntry {
   icon: ComponentType<{ className?: string }>
   kinds?: AssetKind[]
   fills: AssetMetadataField[]
+  /** The item's name in one field's ✨ menu, where an action that fills several fields fills only that one. */
+  fieldTitle?: Partial<Record<AssetMetadataField, string>>
   permission: string
   module: string
   order: number
@@ -58,7 +60,7 @@ function useCoreActions(): AssetAiEntry[] {
       return { values: { altText }, model }
     },
   }, {
-    id: 'core.title-description', title: 'Generate title and description', icon: Type, kinds: ['image'], fills: ['title', 'description'], permission: 'ai:use', module: 'ai', order: 20,
+    id: 'core.title-description', title: 'Generate title and description', fieldTitle: { title: 'Generate title', description: 'Generate description' }, icon: Type, kinds: ['image'], fills: ['title', 'description'], permission: 'ai:use', module: 'ai', order: 20,
     run: async (t: AssetAiTarget) => {
       const paths = t.fields.filter((f) => f === 'title' || f === 'description')
       const r = await agentApi(p.papi).run(t.dataset, { action: 'describeImage', assetId: t.asset._id, paths, locale: t.locales[0], dryRun: true })
@@ -314,9 +316,11 @@ function AiFieldButton({ field, locale }: { field: AssetMetadataField; locale?: 
         <DropdownMenuLabel className="text-xs text-muted-foreground">AI assist · {label}</DropdownMenuLabel>
         {actions.map((a) => {
           const Icon = a.icon
+          // From one field's menu an action fills only that field, so it is named for it ("Generate title").
+          const name = a.fieldTitle?.[field] ?? (a.fills.length > 1 ? `${a.title}: ${FIELD_LABEL[field]} only` : a.title)
           return (
-            <DropdownMenuItem key={a.id} disabled={m.saving} onSelect={() => ai.run({ title: field === 'altText' && lang ? `${a.title} (${locale?.toUpperCase()})` : a.title, actions: [a], fields: [field], locales: field === 'altText' && locale ? [locale] : undefined })}>
-              <Icon /><span className="truncate">{a.title}</span>{a.plugin && <span className="ml-auto pl-2 text-xs text-muted-foreground">{a.plugin}</span>}
+            <DropdownMenuItem key={a.id} disabled={m.saving} onSelect={() => ai.run({ title: field === 'altText' && lang ? `${name} (${locale?.toUpperCase()})` : name, actions: [a], fields: [field], locales: field === 'altText' && locale ? [locale] : undefined })}>
+              <Icon /><span className="truncate">{name}</span>{a.plugin && <span className="ml-auto pl-2 text-xs text-muted-foreground">{a.plugin}</span>}
             </DropdownMenuItem>
           )
         })}

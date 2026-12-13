@@ -267,7 +267,8 @@ test('the file page: Fill missing metadata and a field\'s ✨ come back for revi
     await page.locator('#asset-title').fill('Boats')
     await page.locator('#asset-desc').fill('Kept')
     await page.locator('[data-testid=asset-field-ai][data-field=title]').click()
-    await page.getByRole('menuitem', { name: /Generate title and description/ }).click()
+    await expect(page.getByRole('menuitem', { name: /Generate title and description/ })).toHaveCount(0) // named for the field it fills from here
+    await page.getByRole('menuitem', { name: 'Generate title', exact: true }).click()
     await expect(review).toContainText('Fishing boats in a small harbour')
     await expect(review.getByText('Description', { exact: true })).toHaveCount(0)
     await review.getByTestId('ai-assist-accept').click()

@@ -231,7 +231,7 @@ With the [AI module](../ai-agents.md) on and a model set up, the **AI** menu nex
 - **Fill missing metadata** runs, in one go, an action for each empty field it can fill: alt text, title, description, tags and a focal point. The fields no action fills are named in the review.
 - The menu also lists each action on its own:
   - **Generate alt text:** alt text in each language, from the project's AI.
-  - **Generate title and description:** a short title and a one to three sentence description, from what the image shows, in the project's default language.
+  - **Generate title and description:** a short title and a one to three sentence description, from what the image shows, in the project's default language. The ✨ next to **Title** or **Description** offers **Generate title** or **Generate description**, which fills only that field.
   - With [AI Assets](../../extending/ai-assets.md) on: **Write alt text in every language**, **Suggest tags** and **Suggest focal point**.
 - The core actions read raster images. PDFs, video, audio and SVGs get no ✨ for them.
 - A field's ✨ runs the actions for that field only.

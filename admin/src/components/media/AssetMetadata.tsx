@@ -247,11 +247,15 @@ export function AltTextFields() {
   const dis = m.readOnly || m.saving
   const actions = useContext(FieldActionsCtx)
   const multi = m.otherLocales.length > 0
+  // The language and its ✨ on a line above the text, which gets the panel's full width (as Title and Description do).
   const row = (l: { id: string; title: string }, def: boolean) => (
-    <div key={l.id} className="flex items-start gap-2">
-      <label htmlFor={def ? 'asset-alt' : `asset-alt-${l.id}`} className="flex w-14 shrink-0 items-center gap-0.5 pt-2 font-mono text-xs text-muted-foreground uppercase" title={def ? `${l.title} (default language)` : l.title}>
-        {l.id}{actions('altText', l.id)}
-      </label>
+    <div key={l.id} className="space-y-1">
+      <div className="flex items-center gap-1">
+        <label htmlFor={def ? 'asset-alt' : `asset-alt-${l.id}`} className="flex items-center gap-1.5 text-xs font-medium" title={def ? `${l.title} (default language)` : l.title}>
+          {l.title}<span className="font-mono font-normal text-muted-foreground uppercase">{l.id}</span>{def && <span className="font-normal text-muted-foreground">default</span>}
+        </label>
+        {actions('altText', l.id)}
+      </div>
       {/* Grows with its text, so a long translation is not cut off. */}
       <Textarea id={def ? 'asset-alt' : `asset-alt-${l.id}`} rows={def ? 2 : 1} className="min-h-9" aria-label={`Alt text (${l.title})`} disabled={dis}
         value={def ? m.form.altText : m.form.altTextI18n[l.id] ?? ''}
