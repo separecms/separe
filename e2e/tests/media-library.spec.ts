@@ -261,7 +261,7 @@ test('media: an animated GIF shows a badge, plays on hover, and has Play/Pause i
   await toggle.press('Enter') // keyboard
   await expect(toggle).toHaveAccessibleName('Pause animation')
   await expect(dialog.getByTestId('asset-animation-controls')).toContainText('3 frames · 1.2 s')
-  await expect(dialog.getByTestId('asset-facts')).toContainText('3 frames, duration 1.2 s')
+  await expect(dialog.getByTestId('asset-facts')).toContainText('3 frames, 1.2 s')
   // The editor refuses animations, and says why next to the disabled button.
   await expect(dialog.getByTestId('asset-edit-image')).toHaveCount(0)
   await dialog.getByTestId('asset-edit-image-disabled').focus() // keyboard: the reason shows on focus

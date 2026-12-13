@@ -147,15 +147,16 @@ function Loaded({ detail, variant, nav, back, onUse, onGone, fullPageHref, onClo
           {header}
           {page ? (
             // The page: a fixed preview with the tab sections under it, the side column beside it; each part scrolls on its own.
+            // Narrower than lg the parts stack and the page scrolls as one (no min-h-0 there, or they would overlap).
             <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)] lg:overflow-hidden">
-              <Tabs value={current} onValueChange={setTab} className="flex min-h-0 min-w-0 flex-col gap-0">
+              <Tabs value={current} onValueChange={setTab} className="flex min-w-0 flex-col gap-0 lg:min-h-0">
                 <div className="h-[50svh] shrink-0 p-3 lg:h-[clamp(16rem,52%,40rem)] lg:p-4">{preview}</div>
                 <div className="flex min-h-0 flex-1 flex-col border-t">
                   {tabList()}
                   <div className="min-h-0 flex-1 overflow-y-auto">{tabContents}</div>
                 </div>
               </Tabs>
-              <aside className="flex min-h-0 min-w-0 flex-col border-t lg:border-t-0 lg:border-l" aria-label="File details" data-testid="asset-side">
+              <aside className="flex min-w-0 flex-col border-t lg:min-h-0 lg:border-t-0 lg:border-l" aria-label="File details" data-testid="asset-side">
                 <div className="flex h-10 shrink-0 items-center gap-2 border-b px-4">
                   <h2 className="flex-1 text-sm font-semibold">Details</h2>
                   <AssetAiMenu />
@@ -168,7 +169,7 @@ function Loaded({ detail, variant, nav, back, onUse, onGone, fullPageHref, onClo
             // The quick look: the preview | Details (the side cards) and the tab sections in one column.
             <div className="grid min-h-0 flex-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_420px] lg:overflow-hidden">
               <div className="h-[45svh] min-w-0 p-3 lg:h-auto lg:p-4">{preview}</div>
-              <Tabs value={current} onValueChange={setTab} className="flex min-h-0 min-w-0 flex-col gap-0 border-t lg:border-t-0 lg:border-l">
+              <Tabs value={current} onValueChange={setTab} className="flex min-w-0 flex-col gap-0 border-t lg:min-h-0 lg:border-t-0 lg:border-l">
                 <div className="flex shrink-0 items-center border-b pr-2">
                   <div className="min-w-0 flex-1">{tabList(<TabsTrigger value="details" className="flex-none" data-testid="asset-tab-details">Details</TabsTrigger>)}</div>
                   <AssetAiMenu />

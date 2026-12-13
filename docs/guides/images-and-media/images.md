@@ -366,7 +366,7 @@ curl -sI "$GIF?w=1200&fm=jpg" | grep -i content-type
 - **Tiles** in the media library and the pickers show the first frame and a **GIF** badge (**Animated** for WebP). The badge's tooltip has the frame count and duration.
 - **Hovering** a tile, or focusing it with the keyboard, plays the animation. On a touch screen, tap the badge.
 - **The preview** plays the animation, with **Play/Pause** over the image. With *reduce motion* set in the system, it starts paused. Paused, it shows the first frame.
-- **Details** shows **Animated: 8 frames, duration 1.44 s**.
+- The **File** tab of the file page shows **Animated: 8 frames, 1.44 s**.
 - **URLs** shows the uploaded file as the optimized URL, with the note "Animated images are served as uploaded; size parameters do not apply." The transform builder and the presets are hidden.
 
 ### Focal point cropping

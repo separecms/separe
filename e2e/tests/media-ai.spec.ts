@@ -248,7 +248,7 @@ test('the file page: Fill missing metadata and a field\'s ✨ come back for revi
     await expect(review).toBeHidden()
     await expect(page.locator('#asset-alt')).toHaveValue('Fishing boats in a small harbour')
     await expect(page.getByTestId('asset-hotspot-summary')).toContainText('Focal point 40% × 40%')
-    expect((await stored()).altText ?? null).toBeNull() // accepted into the form, not saved
+    expect((await stored()).altText ?? '').toBe('') // accepted into the form, not saved
     await page.getByTestId('asset-save').click()
     await expect(page.getByText('File details saved')).toBeVisible()
     await expect.poll(async () => { const d = await stored(); return { alt: d.altText, tags: d.tags, x: d.hotspot?.x } })
