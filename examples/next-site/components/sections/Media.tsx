@@ -2,6 +2,7 @@
 // a video, an audio player (a podcast episode with its cover and chapters) and an embed card.
 import type { VideoValue } from 'separe/video'
 import type { AudioValue } from 'separe/audio'
+import { imagePoints } from 'separe/image'
 import { urlFor } from '@/lib/separe'
 import { SepareImage } from '../SepareImage'
 import { AudioBlock, Embed, Gallery, VideoBlock } from '../ArticleBlocks'
@@ -28,12 +29,34 @@ export function MediaText({ s, site, lang }: { s: Of<'mediaText'> } & Ctx) {
           <div className="media-text__media media-text__media--video"><VideoBlock value={video} /></div>
         ) : s.image?.asset ? (
           <div className="media-text__media">
-            <SepareImage src={urlFor(s.image).width(1400).url()} alt={s.image.alt ?? ''} width={s.image.dimensions?.width ?? 1600} height={s.image.dimensions?.height ?? 1000}
-              sizes="(max-width: 900px) 100vw, 640px" placeholder={s.image.lqip ? 'blur' : 'empty'} blurDataURL={s.image.lqip ?? undefined} />
+            <div className="points-figure">
+              <SepareImage src={urlFor(s.image).width(1400).url()} alt={s.image.alt ?? ''} width={s.image.dimensions?.width ?? 1600} height={s.image.dimensions?.height ?? 1000}
+                sizes="(max-width: 900px) 100vw, 640px" placeholder={s.image.lqip ? 'blur' : 'empty'} blurDataURL={s.image.lqip ?? undefined} />
+              <ImagePoints image={s.image} site={site} lang={lang} />
+            </div>
           </div>
         ) : null}
       </div>
     </section>
+  )
+}
+
+/**
+ * TES-573: the points of an image (a lookbook): numbered links placed on the picture with separe/image's imagePoints(),
+ * which maps each point (stored relative to the whole image) through the crop. The label shows on hover and focus.
+ */
+function ImagePoints({ image, site, lang }: { image: NonNullable<Of<'mediaText'>['image']> } & Ctx) {
+  const points = imagePoints(image).filter((p) => p.visible && p.href)
+  if (!points.length) return null
+  return (
+    <ol className="points" aria-label="Points on the image">
+      {points.map((p, i) => (
+        <li key={p._key} className="point" style={p.style}>
+          <Link className="point__link" href={localizeHref(site, lang, p.href!)} aria-label={p.label || `Point ${i + 1}`}>{i + 1}</Link>
+          {p.label && <span className="point__label" aria-hidden="true">{p.label}</span>}
+        </li>
+      ))}
+    </ol>
   )
 }
 

@@ -140,12 +140,11 @@ export interface ImagePoint {
   y: number
   /** A document reference, or the document itself when the query dereferenced it (`ref->{title, url}`). */
   ref?: { _type?: 'reference'; _ref?: string; href?: string; url?: string; [k: string]: unknown } | null
-  href?: string
-  label?: string | Record<string, string>
-  [k: string]: unknown
+  href?: string | null
+  label?: string | Record<string, string> | null
 }
 /** A point placed on the shown picture by `imagePoints`. */
-export type PlacedImagePoint<P extends ImagePoint = ImagePoint> = Omit<P, 'label'> & {
+export type PlacedImagePoint<P extends ImagePoint = ImagePoint> = Omit<P, 'label' | 'href'> & {
   /** Fraction of the shown picture's width from its left edge (outside 0–1 when cut away). */
   left: number
   /** Fraction of the shown picture's height from its top edge (outside 0–1 when cut away). */

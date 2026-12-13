@@ -482,6 +482,21 @@ test('media library: every generated file has a title, a description and tags', 
   }
 })
 
+test('TES-573: image points: the Web design page\'s picture is a lookbook of the sections, each point a link', () => {
+  type Def = { name?: string; fields?: Def[]; of?: Def[]; options?: Record<string, unknown> }
+  const sections = (app.schemas.get(pid).get('page') as unknown as Def).fields!.find((f) => f.name === 'sections')!
+  const media = sections.of!.find((m) => m.name === 'mediaText')!
+  assert.deepEqual(media.fields!.find((f) => f.name === 'image')!.options!.points, { to: [{ type: 'page' }, { type: 'post' }], max: 6 })
+  const look = q(`*[_id == "web-design"][0].sections[_key == "lookbook"][0].image.points[]{ _key, x, y, href, "label": label.en, "to": ref->_id }`)
+  assert.deepEqual(look.map((p: { _key: string }) => p._key), ['hero', 'cards', 'cta', 'list'])
+  assert.deepEqual(look.map((p: { to: string | null; href: string | null }) => p.to ?? p.href), ['home', 'services', 'careers', '/guide'])
+  assert.ok(look.every((p: { x: number; y: number; label: string }) => p.x > 0 && p.x < 1 && p.y > 0 && p.y < 1 && p.label))
+  // A point's reference is a reference like any other: the home page lists the Web design page among its backlinks.
+  assert.ok(app.content.backlinks(ctx, 'home').backlinks.some((b) => b.id === 'web-design'))
+  // The example renders the points with separe/image's imagePoints() (components/sections/Media.tsx).
+  assert.match(readFileSync(join(import.meta.dirname, '../examples/next-site/components/sections/Media.tsx'), 'utf8'), /imagePoints\(/)
+})
+
 test('TES-543, TES-548: image presets in the media settings, and a near-duplicate pair in the library', async () => {
   const media = app.project(pid).settings.media
   assert.deepEqual(Object.keys(media?.presets ?? {}), ['thumb', 'card', 'hero'])
