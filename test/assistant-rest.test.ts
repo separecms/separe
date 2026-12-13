@@ -245,6 +245,11 @@ test('ask_assistant: a person\'s own connection asks, continues and attaches med
   const theirs = await tool(editorPat, 'ask_assistant', { message: 'Hi', conversationId: other })
   assert.equal(theirs.ok, false)
   assert.equal(theirs.data.code, 'not_found')
+  // A refused turn leaves no waiting uploads: four refusals with four files each stay under the ten waiting.
+  for (let i = 0; i < 4; i++) {
+    const again = await tool(editorPat, 'ask_assistant', { message: 'Hi', conversationId: other, attachments: [asset.json.document._id, asset.json.document._id, asset.json.document._id, asset.json.document._id] })
+    assert.equal(again.data.code, 'not_found')
+  }
 })
 
 test('ask_assistant refusals: a project token (403 with a hint), unknown and private assets, a PDF without text, more than four files', async () => {

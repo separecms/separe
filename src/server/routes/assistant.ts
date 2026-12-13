@@ -307,8 +307,13 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
       if (!person) throw new SepareError(403, 'forbidden', 'Attachments belong to a person', { hint: 'Connect as yourself (a personal agent token or an OAuth connection)' })
       const { provider } = assistantGate(app, a)
       const ids: string[] = []
-      for (const id of assets as string[]) ids.push((await assistantAttachments(app).fromAsset({ ctx, assetId: id, userId: person, provider })).id)
-      b.attachments = [...(Array.isArray(b.attachments) ? b.attachments : []), ...ids]
+      // A turn refused before it starts (a foreign conversation, the rate limit) leaves no waiting uploads behind.
+      const drop = async () => { for (const id of ids) await assistantAttachments(app).remove(id, person, a.projectId).catch(() => undefined) }
+      try {
+        for (const id of assets as string[]) ids.push((await assistantAttachments(app).fromAsset({ ctx, assetId: id, userId: person, provider })).id)
+        b.attachments = [...(Array.isArray(b.attachments) ? b.attachments : []), ...ids]
+        return await (json ? jsonTurn : sseTurn)(c, (signal) => svc.turn({ ...b, ctx, signal }))
+      } catch (e) { await drop(); throw e }
     }
     return (json ? jsonTurn : sseTurn)(c, (signal) => svc.turn({ ...b, ctx, signal }))
   })
