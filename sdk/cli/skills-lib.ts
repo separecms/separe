@@ -1,6 +1,6 @@
 // TES-270: agent skills (skills/<name>/SKILL.md in the open Agent Skills format) for external AI agents.
 // One loader for every distribution path: MCP resources (separe://skill/<name>), HTTP (/v1/skills),
-// /llms.txt, `separe skills install` and the separe-skills mirror (scripts/publish-skills.mjs). Skills ship with the
+// /llms.txt, `separe agents skills` and the separe-skills mirror (scripts/publish-skills.mjs). Skills ship with the
 // server (Dockerfile COPY skills) and, the client ones, with the separe package. This module is the part the client CLI
 // shares with the server; plugin skills and the /llms.txt section are the server's (src/skills/index.ts).
 //
@@ -14,7 +14,7 @@
 // In the repository, skills link to the docs relatively (../../docs/guides/x.md) so the link checker and
 // test/skills.test.ts can verify them. Copies for MCP agents rewrite those links to separe://docs/<path>, an MCP
 // resource every connected agent can read (src/mcp/resources.ts); copies for repositories (client skills installed
-// with `separe skills install`, the separe-skills mirror) link to the docs of the same version on GitHub.
+// with `separe agents skills`, the separe-skills mirror) link to the docs of the same version on GitHub.
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, posix, relative, resolve, sep } from 'node:path'
 import { SepareError } from './errors.ts'

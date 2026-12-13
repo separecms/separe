@@ -15,7 +15,7 @@ Examples:
 
 For outgoing notifications on every publish without steps, [webhooks](../guides/webhooks.md) may be enough.
 
-> **Optional module.** Automations is off until an instance admin turns it on in **Server admin › Modules & plugins**, with `separe-server modules on automations` on the server, or with the `modules` section of MCP `update_settings` with `scope: "instance"`. While it is off, its screens, routes (`404 module_disabled`) and MCP tools are hidden. See [Optional modules](../self-hosting/modules.md).
+> **Optional module.** Automations is off until an instance admin turns it on in **Server admin › Modules & plugins**, with `separe-server instance on automations` on the server, or with the `modules` section of MCP `update_settings` with `scope: "instance"`. While it is off, its screens, routes (`404 module_disabled`) and MCP tools are hidden. See [Optional modules](../self-hosting/modules.md).
 
 Every trigger and step type, with all its fields, is in the generated [Automation reference](../reference/automations.md).
 
@@ -123,39 +123,36 @@ See [agent policies](../reference/mcp-tools/policies.md#agent-policies).
 
 ## Config as code
 
-Keep automations in the site repository, as `automations/<id>.json`.
+Keep automations in the site repository, as `automations/<id>.json`. `separe deploy` saves them with the rest of the repository.
 
 1. Write the drafts to `automations/`:
 
    ```bash
-   npx separe-server automations pull --url https://cms.example.com --project $PROJECT --token $TOKEN
+   npx separe pull automations --url https://cms.example.com --project $PROJECT --token $TOKEN
    ```
 
-2. Check them offline, for example in CI:
+   A file has `"enabled": true` when its automation is on.
+
+2. Check them and see what would change, for example in CI:
 
    ```bash
-   npx separe-server automations validate
+   npx separe deploy --only automations --dry-run
    ```
 
-3. See what would change:
+3. Save the changed drafts. A file with `"enabled": true` also turns its automation on:
 
    ```bash
-   npx separe-server automations push --dry-run
-   ```
-
-4. Save the changed drafts, and enable them:
-
-   ```bash
-   npx separe-server automations push --enable
+   npx separe deploy --only automations
    ```
 
 What to know:
 
-- `push` validates every file first, and pushes nothing when one is invalid.
+- The deploy validates every file first, and saves nothing when one is invalid.
 - It saves only the files that changed, with `ifVersion`. So a change made in the Studio meanwhile is not overwritten.
 - `separe.config.*` can ship them too. `automations` is a list of definitions, or a directory (default `automations/`).
+- Without `--only`, `separe deploy` deploys the schema, the settings and the dictionary of the repository too.
 
-The [CLI reference](../reference/cli/content.md#automations) has every option.
+The [CLI reference](../reference/cli/content.md#deploy) has every option.
 
 ## Examples to start from
 

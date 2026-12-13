@@ -10,7 +10,7 @@ Adding Separe to a site that already runs on this stack? Read [Add Separe to an 
 
 **How it fits together.** Nitro server routes call Separe, and pages read those routes with `useFetch`. The read token stays in server-only runtime config. Published queries are cached until a webhook clears them. Draft mode is a signed cookie that server middleware reads.
 
-This guide is complete on its own: every file of the site is on this page (Nuxt 4). It queries the demo project that `npm run seed` creates. The tested reference site is the Next.js example, [`examples/next-site`](../../../examples/next-site), which uses the same demo project.
+This guide is complete on its own: every file of the site is on this page (Nuxt 4). It queries the demo project that `npm run demo` creates. The tested reference site is the Next.js example, [`examples/next-site`](../../../examples/next-site), which uses the same demo project.
 
 **On this page**
 

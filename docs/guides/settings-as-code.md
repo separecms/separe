@@ -4,13 +4,13 @@ updated: 2026-12-08
 
 # Project settings as code
 
-Keep a project's setup in one reviewable file: pull it, commit it, review changes as a diff, and push it to the same or another project. An agency reuses one client's setup for the next client this way. The file holds what a real project has; it is not a template. For the schema as code, see [Deploying the schema](content-modeling/deploying.md#deploying-the-schema).
+Keep a project's setup in one reviewable file: pull it, commit it, review changes as a diff, and deploy it to the same or another project. An agency reuses one client's setup for the next client this way. The file holds what a real project has; it is not a template. For the schema as code, see [Deploying the schema](content-modeling/deploying.md#deploying-the-schema).
 
 **On this page**
 
 - [What the file holds](#what-the-file-holds)
-- [Pull, diff, push](#pull-diff-push)
-- [How push applies the file](#how-push-applies-the-file)
+- [Pull, preview, deploy](#pull-preview-deploy)
+- [How deploy applies the file](#how-deploy-applies-the-file)
 - [Apply one project's setup to another](#apply-one-projects-setup-to-another)
 - [Agents and HTTP](#agents-and-http)
 
@@ -22,7 +22,7 @@ Keep a project's setup in one reviewable file: pull it, commit it, review change
 - **`plugins`**: the project options of each plugin, and whether it is on: `{ "seo": { "enabled": true, "options": { … } } }`.
 - **`roles`**: the custom roles, by name, with their permissions, datasets and document types.
 - **`webhooks`**: each webhook's name, dataset, events, filter, projection, `includePrivate`, `debounceSeconds` and `enabled`.
-- **`forms`**: the settings of each form, by form type: `notify`, `origins`, `retentionDays`, `captcha`, `statuses`, `rateLimit`, `successRedirect` and `errorRedirect` ([Forms](forms.md)). A captcha's `secretEnv` names the variable that holds its secret, so it travels. The form's fields are schema: the form must exist in the project you push to.
+- **`forms`**: the settings of each form, by form type: `notify`, `origins`, `retentionDays`, `captcha`, `statuses`, `rateLimit`, `successRedirect` and `errorRedirect` ([Forms](forms.md)). A captcha's `secretEnv` names the variable that holds its secret, so it travels. The form's fields are schema: the form must exist in the project you deploy to.
 - **`ai`**: the AI settings ([Server AI: Projects](ai/projects.md#projects)). Provider keys belong to the connections of **Server admin › AI** and are never in the file.
   - `roles` (custom roles by name), `knowledge` and `privateMedia`: project admins change them.
   - `enabled`, `models` and `budget`: only an instance admin changes them.
@@ -35,9 +35,9 @@ Keep a project's setup in one reviewable file: pull it, commit it, review change
 
 It never holds a secret:
 
-- Secret settings are left out: the preview secret, API keys and tokens. An environment reference such as `"apiToken": "env:CF_PURGE_TOKEN"` stays, because it names a variable on the server, not its value. Only an instance admin can push a file that adds or changes one (`env_reference_forbidden`).
+- Secret settings are left out: the preview secret, API keys and tokens. An environment reference such as `"apiToken": "env:CF_PURGE_TOKEN"` stays, because it names a variable on the server, not its value. Only an instance admin can deploy a file that adds or changes one (`env_reference_forbidden`).
 - Plugin secrets and the options only a server admin sets stay on the server.
-- Webhook secrets and headers are left out. So are webhook URLs: a deploy hook's URL is its key. The file shows the URL's `host` and `"url": null`. The URL of a generic CDN purge is left out for the same reason; a push without it keeps the project's.
+- Webhook secrets and headers are left out. So are webhook URLs: a deploy hook's URL is its key. The file shows the URL's `host` and `"url": null`. The URL of a generic CDN purge is left out for the same reason; a deploy without it keeps the project's.
 
 These are not in the file. Change them where they live:
 
@@ -45,67 +45,73 @@ These are not in the file. Change them where they live:
 - the firewall and the schema owner;
 - members, tokens, CORS origins, personal saved views and the saved filters of the activity log and analytics (each person's own).
 
-## Pull, diff, push
+## Pull, preview, deploy
 
 Every command needs an admin token of the project (`--token` or `SEPARE_TOKEN`), or runs on the server without `--url`.
 
 1. Pull the file:
 
    ```bash
-   npx separe project settings pull --url https://cms.example.com --project $PROJECT
+   npx separe pull settings --url https://cms.example.com --project $PROJECT
    ```
 
-2. Change it, and see what a push would change:
+2. Change it, and see what a deploy would change:
 
    ```bash
-   npx separe project settings diff
+   npx separe deploy --only settings --dry-run
    ```
 
    ```text
-   Push would change 2 value(s) in https://cms.example.com (project a1b2c3d4):
+   Deploy to https://cms.example.com (project a1b2c3d4): settings (dry run)
+
+   Settings (separe.settings.json)
      ~ settings.cache.maxAge: 60 → 300
      + roles["Translator"] (new)
+
+   Dry run: nothing was saved. Next: separe deploy
    ```
 
-3. Push it:
+3. Deploy it:
 
    ```bash
-   npx separe project settings push
+   npx separe deploy --only settings
    ```
 
-   It shows the changes and asks. Scripts and CI pass `--yes`. `--dry-run` is the same as `diff`.
+   It shows the changes and asks. Scripts and CI pass `--yes`.
 
-`--file <path>` names another file. The reference: [CLI: project](../reference/cli/server.md#project).
+Without `--only`, `separe deploy` also deploys the schema, the automations and the dictionary of the repository, and checks every part before it saves one ([Deploying the schema](content-modeling/deploying.md#deploying-the-schema)).
 
-## How push applies the file
+The file is `separe.settings.json` next to `separe.config.*`. `settings: './config/settings.json'` in the config names another one, and `separe pull settings --out <path>` writes there. The reference: [CLI: deploy](../reference/cli/content.md#deploy).
+
+## How deploy applies the file
 
 - **Everything is checked first, against the project as it is.** Unknown keys, secrets, plugins this server does not have, datasets the project does not have and invalid values are listed together, and nothing is written (`422 invalid_settings_file`).
 - **Ids of another project are dropped.** Alert webhooks (`analytics.alerts.webhooks`) that are not the project's, and plugin image options that name an asset it does not have, are left out, with a warning each.
 - **It merges.** A key the file leaves out stays as it is. `null` clears a key. Lists, such as `sites` and a role's permissions, are replaced.
 - **It never deletes.** Plugins, roles and webhooks are matched by name (webhooks by name and dataset), forms by type, views by dataset and id, and instructions by level and slug, and created or updated. Remove one in the Studio or with the API.
 - **Modules first.** `settings.modules` is saved before the other settings and sections. A file that turns the AI or Forms module on can carry its `ai` or `forms` section. A file that turns a module off and changes its section is refused (`module_disabled`).
-- **Views.** Shared views count against the limit of 50 per type for the whole push. A personal view with the id of a view in the file is a `conflict`.
+- **Views.** Shared views count against the limit of 50 per type for the whole file. A personal view with the id of a view in the file is a `conflict`.
 - **Custom roles by name.** The AI settings name custom roles by name. A role the same file creates is created first, so the AI settings can name it.
 - **Secrets stay.** Secrets the target project has are kept: the file cannot clear them, because it never names them.
-- **The usual checks apply.** Each part is saved through the same route as the Studio, with its validation, permissions and activity log entry. The push itself is recorded as `project.settings_file_pushed`.
+- **The usual checks apply.** Each part is saved through the same route as the Studio, with its validation, permissions and activity log entry. The deploy of the file is recorded as `project.settings_file_pushed`.
 - **Webhook URLs.** `"url": null` keeps the target's URL. A webhook that is new to the project needs a URL in the file.
 
-**Push is not atomic.** The checks run before anything is written, so a file with problems changes nothing. But the parts are saved one after the other. If one still fails while saving, because another person changed the project in between, push stops there. The error lists the parts that were saved before it (`details.applied`). Run `diff` again and push the rest.
+**The settings are not saved atomically.** The checks run before anything is written, so a file with problems changes nothing. But the parts are saved one after the other. If one still fails while saving, because another person changed the project in between, the deploy stops there. The error lists the parts that were saved before it (`details.applied`). Run `separe deploy --dry-run` again and deploy the rest.
 
 ## Apply one project's setup to another
 
 1. Pull from the project you want to copy:
 
    ```bash
-   npx separe project settings pull --project $CLIENT_A
+   npx separe pull settings --project $CLIENT_A
    ```
 
 2. Edit what belongs to the client: `sites` (their URLs), the webhooks (write each one's `url`, or remove it), the forms' `notify` addresses and `origins`, and options that name things of the old project (an image, alert webhooks).
-3. Check it against the new project, then push:
+3. Check it against the new project, then deploy:
 
    ```bash
-   npx separe project settings diff --project $CLIENT_B
-   npx separe project settings push --project $CLIENT_B
+   npx separe deploy --only settings --dry-run --project $CLIENT_B
+   npx separe deploy --only settings --project $CLIENT_B
    ```
 
 What the target needs:

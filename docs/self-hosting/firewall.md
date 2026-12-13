@@ -8,7 +8,7 @@ Turn on Separe's small built-in firewall when bots or abusive clients show up in
 
 It is off by default. Turn it on per project, or, as an instance admin, for the whole server. Rules are evaluated in memory, so it is cheap. It does not replace a CDN or WAF in front of a busy site ([what belongs there](#what-belongs-at-a-cdn-or-waf)).
 
-> **Optional module.** The firewall is off until an instance admin turns it on in **Server admin › Modules & plugins**, with `separe-server modules on firewall` on the server, or with the `modules` section of MCP `update_settings` with `scope: "instance"`. While it is off, its screens, routes (`404 module_disabled`) and MCP tools are hidden. See [Optional modules](modules.md).
+> **Optional module.** The firewall is off until an instance admin turns it on in **Server admin › Modules & plugins**, with `separe-server instance on firewall` on the server, or with the `modules` section of MCP `update_settings` with `scope: "instance"`. While it is off, its screens, routes (`404 module_disabled`) and MCP tools are hidden. See [Optional modules](modules.md).
 
 **On this page**
 
@@ -362,7 +362,7 @@ Host names come from reverse DNS. They are cached for an hour, and the page neve
 
   ```bash
   separe firewall block 203.0.113.66 --duration 24h --reason "Password spraying" --dry-run
-  separe firewall bans
+  separe firewall                 # the lists and every ban
   separe firewall unblock 203.0.113.66
   ```
 
@@ -405,7 +405,7 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/firewall/test" \
 - **Break glass.** The firewall is an [optional module](modules.md). When a rule locked everyone out, turn the module off on the server:
 
   ```bash
-  separe-server modules off firewall
+  separe-server instance off firewall
   ```
 
   1. The running server picks the change up within seconds. Every rule, limit and ban stops applying.
@@ -413,7 +413,7 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/firewall/test" \
   3. Turn the module on again:
 
      ```bash
-     separe-server modules on firewall
+     separe-server instance on firewall
      ```
 - **Audit.** Every change is in the audit log: `firewall.update`, `firewall.ban`, `firewall.unban`, `firewall.lists.update`.
 
@@ -459,7 +459,7 @@ A website on an edge runtime, or one built statically and served by a small prox
 1. Pull the rule snapshot at build time, in the website's build (CI), with a read token of the project:
 
    ```bash
-   npx separe firewall pull \
+   npx separe pull firewall \
      --url "$SEPARE_URL" --project "$SEPARE_PROJECT_ID" --token "$SEPARE_READ_TOKEN" \
      --out separe.firewall.json
    ```
@@ -648,8 +648,8 @@ There are four ways, all with the same validation:
 - **From a file**, on the CMS host. Dry-run it first. A running server picks it up within a minute.
 
   ```bash
-  npx separe-server firewall lists update --file lists.json --dry-run
-  npx separe-server firewall lists update --file lists.json
+  npx separe-server firewall update-lists --file lists.json --dry-run
+  npx separe-server firewall update-lists --file lists.json
   ```
 
 - **Over the API:** `POST /v1/instance/firewall/lists` with `{ "document": { … }, "dryRun": true }`, then without `dryRun`.
@@ -661,7 +661,7 @@ What to know:
 - **Reset.** `{ "reset": true }`, **Reset** in the Studio, or the command below go back to the built-in lists.
 
   ```bash
-  npx separe-server firewall lists update --reset
+  npx separe-server firewall update-lists --reset
   ```
 
 - The Studio shows the active version, and where it came from, on both firewall pages.
@@ -734,12 +734,13 @@ Over HTTP (instance admins):
 
 **Agents** read the sources with `get_firewall { scope: "instance", listSources: true }` and change the lists with `update_firewall_lists`: `sources` with `confirm: true` to choose, `dryRun: true` for the check (it downloads the sources and returns a `checkId`), then the `checkId` with `confirm: true` ([MCP tools](../reference/mcp-tools/instance.md#instance-firewall)).
 
-**On the host** ([CLI](../reference/cli/content.md#firewall)):
+**On the host** ([CLI](../reference/cli/server.md#firewall)):
 
 ```bash
-npx separe-server firewall lists sources set ai-robots-txt,crawler-user-agents
-npx separe-server firewall lists update --from-sources --dry-run
-npx separe-server firewall lists update --from-sources
+npx separe-server firewall                                                                    # the lists in use and their sources
+npx separe-server firewall update-lists --sources ai-robots-txt,crawler-user-agents --dry-run  # choose the sources and check
+npx separe-server firewall update-lists --sources ai-robots-txt,crawler-user-agents            # choose and apply
+npx separe-server firewall update-lists                                                       # later: download and merge again
 ```
 
 ### How apply works
@@ -748,7 +749,7 @@ npx separe-server firewall lists update --from-sources
 - **Duplicates.** An entry the lists already have, or already match (the token, or every example user agent the source gives for it), is skipped as a duplicate.
 - **Checks expire.** A check is applied within an hour, with its `checkId`. Applying an older check, the same check twice, or a check made before someone else changed the lists is refused with `409 firewall_lists_check_expired`. Check again. `apply` without a `checkId` checks and applies in one go.
 - **Turning a source off** removes its entries at the next check and apply. A source that cannot be downloaded keeps the entries it added before, and its error shows in the check.
-- **Reset** (`{ "reset": true }`, `separe-server firewall lists update --reset`) removes the source entries and any lists document. The source selection stays.
+- **Reset** (`{ "reset": true }`, `separe-server firewall update-lists --reset`) removes the source entries and any lists document. The source selection stays.
 - **Versions.** A check records each source's ETag, SHA-256 and fetch time. When nothing changed upstream, it says **up to date**.
 - **Size.** Lists that take source entries can grow beyond 500 entries, because crawler-user-agents adds several hundred scrapers. The cap is 2,000 per list.
 

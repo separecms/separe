@@ -23,7 +23,7 @@ printAsInvoked(cmd, rest) // TES-690: started as separe-server, help and hints s
 quietCliWarnings() // AA: no node:sqlite ExperimentalWarning, no MODULE_TYPELESS_PACKAGE_JSON for a site's separe.config.ts
 // TES-818: `demo website` is the example's command (sdk/cli/example.ts); `demo` alone seeds the Demo site here.
 const demoWebsite = cmd === 'demo' && rest[0] === 'website'
-const { values } = parseArgs({
+const { values, positionals: demoArgs } = parseArgs({
   args: rest, allowPositionals: true, strict: false,
   options: {
     photos: { type: 'boolean' }, organization: { type: 'string' }, refresh: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
@@ -70,17 +70,17 @@ switch (cmd) {
     }
     stopOnSignals(await startOrExplain({}))
     break
-  case 'init': process.exit(await (await import('./cli/init.ts')).initCli(rest)) // WS-O: setup wizard
-  case 'doctor': process.exit(await (await import('./cli/doctor.ts')).doctorCli(rest)) // WS-O: health checks
-  case 'instance': process.exit(await (await import('./cli/instance.ts')).instanceCli(rest)) // TES-818: address, modules, sign-in, storage
-  case 'upgrade': process.exit(await (await import('./cli/upgrade.ts')).upgradeCli(rest)) // TES-355: npm installs; prints the steps elsewhere
+  case 'init': await done(await (await import('./cli/init.ts')).initCli(rest)) // WS-O: setup wizard
+  case 'doctor': await done(await (await import('./cli/doctor.ts')).doctorCli(rest)) // WS-O: health checks
+  case 'instance': await done(await (await import('./cli/instance.ts')).instanceCli(rest)) // TES-818: address, modules, sign-in, storage
+  case 'upgrade': await done(await (await import('./cli/upgrade.ts')).upgradeCli(rest)) // TES-355: npm installs; prints the steps elsewhere
   case 'demo': {
-    if (demoWebsite) process.exit(await (await import('../sdk/cli/example.ts')).exampleCli(rest.slice(1))) // TES-780: the demo's website
+    if (demoWebsite) await done(await (await import('../sdk/cli/example.ts')).exampleCli(rest.slice(1))) // TES-780: the demo's website
     const { seed } = await import('./cli/seed.ts')
     const { App } = await import('./server/context.ts')
     // TES-724: --refresh needs --organization; --dry-run needs --refresh (a plain demo has nothing to preview).
     const json = !!values.json // TES-811
-    if (rest.some((a) => !a.startsWith('-'))) fail(`Unknown command: separe demo ${rest.find((a) => !a.startsWith('-'))}`, 'separe demo (the Demo site) or separe demo website (its Next.js website)')
+    if (demoArgs.length) fail(`Unknown command: separe demo ${demoArgs[0]}`, 'separe demo (the Demo site) or separe demo website (its Next.js website)')
     if (values.refresh && values.organization === undefined) fail('--refresh needs --organization', 'separe demo --organization "<the demo organization>" --refresh')
     if (values['dry-run'] && !values.refresh) fail('--dry-run goes with --refresh', 'separe demo --organization "<the demo organization>" --refresh --dry-run')
     const app = new App(loadConfig())
@@ -134,28 +134,28 @@ switch (cmd) {
     if (again.length) say(`\n! This data directory already had a Demo site (${again.join(', ')}); this run added another one. To start over with one demo, stop the server, delete ${app.config.dataDir} and run separe demo again.`)
     break
   }
-  case 'users': process.exit(await (await import('./cli/users.ts')).usersCli(rest)) // 0.17: was create-user
-  case 'tokens': process.exit(await (await import('./cli/tokens.ts')).tokensCli(rest)) // 0.17: was token
-  case 'embeds': process.exit(await (await import('./cli/embeds.ts')).embedsCli(rest)) // WS-G (TES-179)
-  case 'typegen': process.exit(await (await import('../sdk/cli/typegen.ts')).typegenCli(rest)) // moved to sdk/cli/typegen.ts (AA)
-  case 'documents': process.exit(await (await import('../sdk/cli/documents.ts')).documentsCli(rest)) // 0.17: validate, query, get
-  case 'schema': process.exit(await (await import('../sdk/cli/schema.ts')).schemaCli(rest)) // WS-A (TES-002): diff, deploy, pull
-  case 'deploy': process.exit(await (await import('../sdk/cli/deploy.ts')).deployCli(rest)) // TES-818: schema, settings, automations, dictionary, plugins
-  case 'pull': process.exit(await (await import('../sdk/cli/deploy.ts')).pullCli(rest)) // TES-818: settings, automations, routes, firewall
-  case 'agents': process.exit(await (await import('../sdk/cli/agents.ts')).agentsCli(rest)) // TES-818: MCP and skills for coding agents
+  case 'users': await done(await (await import('./cli/users.ts')).usersCli(rest)) // 0.17: was create-user
+  case 'tokens': await done(await (await import('./cli/tokens.ts')).tokensCli(rest)) // 0.17: was token
+  case 'embeds': await done(await (await import('./cli/embeds.ts')).embedsCli(rest)) // WS-G (TES-179)
+  case 'typegen': await done(await (await import('../sdk/cli/typegen.ts')).typegenCli(rest)) // moved to sdk/cli/typegen.ts (AA)
+  case 'documents': await done(await (await import('../sdk/cli/documents.ts')).documentsCli(rest)) // 0.17: validate, query, get
+  case 'schema': await done(await (await import('../sdk/cli/schema.ts')).schemaCli(rest)) // WS-A (TES-002): diff, deploy, pull
+  case 'deploy': await done(await (await import('../sdk/cli/deploy.ts')).deployCli(rest)) // TES-818: schema, settings, automations, dictionary, plugins
+  case 'pull': await done(await (await import('../sdk/cli/deploy.ts')).pullCli(rest)) // TES-818: settings, automations, routes, firewall
+  case 'agents': await done(await (await import('../sdk/cli/agents.ts')).agentsCli(rest)) // TES-818: MCP and skills for coding agents
   case 'login':
   case 'logout':
-  case 'whoami': process.exit(await (await import('../sdk/cli/login.ts')).loginCli(cmd, rest)) // TES-344
-  case 'firewall': process.exit(await (await import('../sdk/cli/firewall.ts')).firewallCli(rest)) // WS-F (TES-269)
-  case 'database': process.exit(await (await import('./cli/database.ts')).databaseCli(rest)) // TES-460: status, maintenance, search index
-  case 'cors': process.exit(await (await import('../sdk/cli/cors.ts')).corsCli(rest)) // 0.17
-  case 'media': process.exit(await (await import('../sdk/cli/media.ts')).mediaCli(rest)) // TES-705: upload
-  case 'project': process.exit(await (await import('./cli/project.ts')).projectServerCli(rest)) // TES-698: create and list
-  case 'api': process.exit(await (await import('../sdk/cli/api.ts')).apiCli(rest)) // TES-517: every route, remote or local
+  case 'whoami': await done(await (await import('../sdk/cli/login.ts')).loginCli(cmd as 'login' | 'logout' | 'whoami', rest)) // TES-344
+  case 'firewall': await done(await (await import('../sdk/cli/firewall.ts')).firewallCli(rest)) // WS-F (TES-269)
+  case 'database': await done(await (await import('./cli/database.ts')).databaseCli(rest)) // TES-460: status, maintenance, search index
+  case 'cors': await done(await (await import('../sdk/cli/cors.ts')).corsCli(rest)) // 0.17
+  case 'media': await done(await (await import('../sdk/cli/media.ts')).mediaCli(rest)) // TES-705: upload
+  case 'project': await done(await (await import('./cli/project.ts')).projectServerCli(rest)) // TES-698: create and list
+  case 'api': await done(await (await import('../sdk/cli/api.ts')).apiCli(rest)) // TES-517: every route, remote or local
   // 0.17: data ops grouped like Sanity's CLI (sdk/cli/dataops.ts; TES-818: the client CLI runs them over HTTP)
   case 'dataset':
   case 'backup':
-  case 'migration': process.exit(await (await import('../sdk/cli/dataops.ts')).dataopsCli(cmd, rest))
+  case 'migration': await done(await (await import('../sdk/cli/dataops.ts')).dataopsCli(cmd as 'dataset' | 'backup' | 'migration', rest))
   case 'help': {
     // `separe` with no arguments (and `separe help`): the banner on a terminal, the plain list when piped. TES-811:
     // never on --help, in both CLIs.
@@ -176,6 +176,12 @@ switch (cmd) {
 // Servers never reach this line. Wait for stdout to drain first (pipes are asynchronous on macOS), so the printed
 // output is never cut off.
 if (cmd !== 'serve') process.stdout.write('', () => process.exit(process.exitCode ?? 0))
+
+/** Exits once standard output is written: a pipe takes large output (separe api, documents query) asynchronously. */
+async function done(code: number): Promise<never> {
+  await new Promise<void>((r) => process.stdout.write('', () => r()))
+  process.exit(code)
+}
 
 /** TES-818: the start screen's first block: a setup here (./.env) means serve, none means init or the demo. */
 function startBlock(): string {

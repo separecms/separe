@@ -768,7 +768,7 @@ read_existing() {
       "Add COMPOSE_PROFILES=tls to it, or upgrade by hand: $REPO_URL/blob/main/docs/self-hosting/deployment.md#upgrading-and-rolling-back"
   fi
   if [[ -n "$DOMAIN" ]]; then
-    warn "--domain is ignored on an upgrade. Change the address in the Studio (Server admin › Site address) or with: cd $INSTALL_DIR && sudo docker compose exec separe separe-server site-address set $DOMAIN"
+    warn "--domain is ignored on an upgrade. Change the address in the Studio (Server admin › Site address) or with: cd $INSTALL_DIR && sudo docker compose exec separe separe-server instance address set $DOMAIN"
   fi
   if [[ -n "$ENV_URL" ]]; then
     info "SEPARE_PUBLIC_URL in .env pins the address to $ENV_URL. Remove it${domain:+ (and SEPARE_DOMAIN)} to change the address in the Studio."
@@ -2049,7 +2049,7 @@ prepare_env() {
       echo "# current); edit it and run:"
       echo "# docker compose up -d"
       echo "# The site address is a setting: change it in the Studio (Server admin › Site address) or with"
-      echo "# docker compose exec separe separe-server site-address set <domain>. SEPARE_PUBLIC_URL here would pin it."
+      echo "# docker compose exec separe separe-server instance address set <domain>. SEPARE_PUBLIC_URL here would pin it."
       echo
       if [[ -n "$SERVER_IPS" ]]; then
         echo "# This server's public addresses (the site address checks compare DNS records with them)."
@@ -2177,7 +2177,7 @@ start_separe() {
   if [[ $EXISTING == 0 && ( $MODE == domain || $MODE == behind-proxy ) ]]; then SITE_URL="https://$DOMAIN"; elif [[ $MODE == ip ]]; then SITE_URL="https://$PUBLIC_IP4"
   elif [[ $EXISTING == 0 && $MODE == local ]]; then SITE_URL="http://localhost:$HOST_PORT"; fi
   if [[ $DRY_RUN == 1 ]]; then
-    [[ $EXISTING == 0 ]] && would "store the site address $(site_url_for_plan) in the database: docker compose run --rm separe site-address set … (no SEPARE_PUBLIC_URL)"
+    [[ $EXISTING == 0 ]] && would "store the site address $(site_url_for_plan) in the database: docker compose run --rm separe instance address set … (no SEPARE_PUBLIC_URL)"
     would "move the new tree to $INSTALL_DIR and run docker compose up -d (profiles: ${PROFILES:-none, no Caddy})"
     if [[ $HOST_TLS == 1 && $EXISTING == 0 ]]; then would "allow 80/tcp, 443/tcp and 443/udp in ufw if it is on (Docker's rules do not pass Caddy on the host's network)"; fi
     step_done; return 0
@@ -2191,7 +2191,7 @@ start_separe() {
     ok "ufw: allowed 80, 443 and 443/udp for Caddy on the host's network"
   fi
   if [[ $EXISTING == 0 ]]; then
-    run "Storing the site address" bash -c 'cd "$1" && docker compose run --rm -T separe site-address set "$2" --skip-checks --skip-certificate --json' _ "$INSTALL_DIR" "$SITE_URL"
+    run "Storing the site address" bash -c 'cd "$1" && docker compose run --rm -T separe instance address set "$2" --skip-checks --skip-certificate --json' _ "$INSTALL_DIR" "$SITE_URL"
     ok "site address $SITE_URL (a setting: change it in the Studio)"
   fi
   UP_SINCE="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -2210,8 +2210,8 @@ migration_note() {
   return 0
 }
 
-site_address_now() { # the address the running instance uses
-  (cd "$INSTALL_DIR" && docker compose exec -T separe separe-server site-address show --json 2>/dev/null) | sed -n 's/^  "url": "\([^"]*\)".*/\1/p' | head -n 1
+site_address_now() { # the address the running instance uses: siteAddress.url of `separe-server instance --json`
+  (cd "$INSTALL_DIR" && docker compose exec -T separe separe-server instance --json 2>/dev/null) | sed -n 's/^    "url": "\([^"]*\)".*/\1/p' | head -n 1
 }
 
 # cert_state <host>: "trusted", "staging" (a Let's Encrypt staging certificate) or "" (none yet). Through 127.0.0.1,
@@ -2327,7 +2327,7 @@ wait_healthy() {
       # The fallback: a name that resolves to this IP (sslip.io), with an ordinary certificate.
       local name="${PUBLIC_IP4//./-}.sslip.io"
       warn "No IP certificate ($HTTPS_CAUSE). Using $name instead."
-      run "Switching the site address to $name" bash -c 'cd "$1" && docker compose exec -T separe separe-server site-address set "$2" --skip-checks --skip-certificate --json' _ "$INSTALL_DIR" "https://$name"
+      run "Switching the site address to $name" bash -c 'cd "$1" && docker compose exec -T separe separe-server instance address set "$2" --skip-checks --skip-certificate --json' _ "$INSTALL_DIR" "https://$name"
       SITE_URL="https://$name"; host="$name"
       wait_cert "$host" "$CERT_TIMEOUT"
     fi
@@ -2438,7 +2438,7 @@ json_top() { # json_top <key> <json>: a top-level string, boolean or number of s
 }
 
 # proxy_check <host>: /healthz over HTTPS through the domain (DNS, the web server, its certificate), then the token
-# round-trip of `site-address check` (port 80 through DNS, the firewall and the web server; a redirect to HTTPS is
+# round-trip of `instance address check` (port 80 through DNS, the firewall and the web server; a redirect to HTTPS is
 # followed). Sets HTTPS_STATE to ok or staging, or to pending with HTTPS_CAUSE and HTTPS_HINT.
 proxy_check() {
   local host="$1" body code rc=0 out issuer state="ok"
@@ -2470,8 +2470,8 @@ proxy_check() {
     return 1
   fi
   if [[ $SKIP_DNS == 0 ]]; then
-    out="$(cd "$INSTALL_DIR" && docker compose exec -T separe separe-server site-address check "$host" --json 2>>"$LOG_FILE" || true)"
-    to_log "  site-address check $host: ok=$(json_top ok "$out") cause=$(json_top cause "$out")"
+    out="$(cd "$INSTALL_DIR" && docker compose exec -T separe separe-server instance address check "$host" --json 2>>"$LOG_FILE" || true)"
+    to_log "  instance address check $host: ok=$(json_top ok "$out") cause=$(json_top cause "$out")"
     if [[ "$(json_top ok "$out")" != true ]]; then
       local h; h="$(json_top hint "$out")"
       HTTPS_CAUSE="$(json_top cause "$out")"; HTTPS_CAUSE="${HTTPS_CAUSE:-round_trip}"
@@ -2492,7 +2492,7 @@ check_proxy() {
   if [[ $DRY_RUN == 1 ]]; then
     if [[ $EXISTING == 0 ]]; then print_proxy_blocks "$host"; fi
     if [[ $EXISTING == 1 ]]; then host="<the site address>"; fi
-    would "check https://$host/healthz through your web server$([[ $SKIP_DNS == 1 ]] || echo ", then a token round-trip through it (separe-server site-address check)")"
+    would "check https://$host/healthz through your web server$([[ $SKIP_DNS == 1 ]] || echo ", then a token round-trip through it (separe-server instance address check)")"
     info "Until it works: in a terminal you check again when you are ready (s or Ctrl-C while waiting keeps the install"
     info "with HTTPS not verified); with --yes it checks every 15 seconds for"
     info "--wait minutes ($WAIT_MINUTES), then finishes with HTTPS pending (exit 0; --require-https: exit 1)."
@@ -2535,7 +2535,7 @@ check_proxy() {
     pending)
       warn "HTTPS is pending for $host: $HTTPS_HINT"
       info "Separe runs on 127.0.0.1:$HOST_PORT. Once the web server passes $host to it, the site works. Check with:"
-      info "  curl -fsS https://$host/healthz && cd $INSTALL_DIR && sudo docker compose exec separe separe-server site-address check $host" ;;
+      info "  curl -fsS https://$host/healthz && cd $INSTALL_DIR && sudo docker compose exec separe separe-server instance address check $host" ;;
   esac
   # An explicit choice in the terminal (s, or Ctrl-C while waiting) keeps the install: --require-https is for runs
   # without a terminal, where nobody chose.

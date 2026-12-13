@@ -53,7 +53,7 @@ The repository and the `@separecms/server` package ship a config for the demo. I
 
 - gives every project a default for two options of the built-in SEO plugin;
 - loads the first-party plugin [SEO insights](../../guides/seo-insights.md);
-- loads the example plugin [`blocks-kit`](../custom-blocks-and-sections.md#try-the-example), off by default, in a checkout of the repository. The seed turns it on in the Demo site. The npm package and the Docker image ship no `examples/`, so there the config loads without it.
+- loads the example plugin [`blocks-kit`](../custom-blocks-and-sections.md#try-the-example), off by default, in a checkout of the repository. The demo turns it on in the Demo site. The npm package and the Docker image ship no `examples/`, so there the config loads without it.
 
 Start the server with it:
 
@@ -438,10 +438,10 @@ metadata:
 4. A type with a `readingMinutes` number field gets it filled on every save, so GROQ can sort by it.
 ```
 
-Plugin skills are server skills, for agents connected over MCP. A coding agent in a website repository gets them with the core skills ([CLI](../../reference/cli/login-and-agents.md#skills)):
+Plugin skills are server skills, for agents connected over MCP. A coding agent in a website repository gets them with the core skills when the CLI knows the server: `--url`, `SEPARE_URL` or your login ([CLI](../../reference/cli/login-and-agents.md#agents)):
 
 ```bash
-npx separe skills install --plugins --url <server>
+npx separe agents skills --url <server>
 ```
 
 ### Step 6: use it in a schema and load it

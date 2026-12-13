@@ -130,7 +130,7 @@ The same changes over HTTP, through `call_api`: `PATCH …/datasets/<name>` for 
 | `set_schema_owner` (confirm) | `admin` | Who owns the schema and the Structure. |
 | `set_type_locked` (confirm to unlock) | `admin` | Lock or unlock a document type, also for a while. Destructive (unlocking makes content writable). Module `type_locks`. |
 
-**`set_schema_owner`** `{ owner, dryRun? }`: `owner` is `code` or `live`. Same as `PUT /v1/projects/:projectId/schema/owner` and `separe schema owner`.
+**`set_schema_owner`** `{ owner, dryRun? }`: `owner` is `code` or `live`. Same as `PUT /v1/projects/:projectId/schema/owner` (`separe api PUT schema/owner`).
 
 - `live` takes a project without a repository over for editing in the Studio and with `upsert_type`. A later deploy from code then needs `--takeover`.
 - Use it only on the user's explicit request, with a dry run first.

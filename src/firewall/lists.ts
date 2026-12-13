@@ -172,7 +172,7 @@ export function httpsListsFetcher(publicUrl: string): ListsFetcher {
     let u: URL
     try { u = new URL(url) } catch { throw new SepareError(400, 'firewall_lists_fetch_failed', `"${url}" is not a URL`, { hint: 'Set SEPARE_FIREWALL_LISTS_URL to the https:// URL of a lists document' }) }
     const allowPrivate = allowPrivateNetwork(publicUrl)
-    if (u.protocol !== 'https:' && !(allowPrivate && u.protocol === 'http:')) throw new SepareError(400, 'firewall_lists_fetch_failed', 'The lists URL must use https://', { hint: 'Host the lists document over HTTPS, or update from a file with separe firewall lists update --file' })
+    if (u.protocol !== 'https:' && !(allowPrivate && u.protocol === 'http:')) throw new SepareError(400, 'firewall_lists_fetch_failed', 'The lists URL must use https://', { hint: 'Host the lists document over HTTPS, or update from a file: separe-server firewall update-lists --file lists.json' })
     let res
     try {
       res = await outboundRequest(u.toString(), { timeoutMs: 15_000, maxBytes: 512 * 1024, allowPrivate, maxRedirects: 3, headers: { accept: 'application/json', 'user-agent': 'Separe-Firewall-Lists/1' } })

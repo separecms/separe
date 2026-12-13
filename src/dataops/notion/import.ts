@@ -18,7 +18,7 @@
 // conflicts, limits) runs before the schema is saved or a file is uploaded. Writes go through ContentService as drafts
 // (kind `import`: they notify nobody; publish: true publishes them), in transactions of at most 500 documents; the
 // import yields to the event loop between pages and stops after IMPORT_SECONDS.
-// Routes: POST /p/:pid/v1/import/:dataset/notion; MCP import_notion; CLI `separe-server import notion`.
+// Routes: POST /p/:pid/v1/import/:dataset/notion; MCP import_notion; CLI `separe dataset import <notion.zip>`.
 import { createHash } from 'node:crypto'
 import type { App } from '../../server/context.ts'
 import type { Ctx, Mutation } from '../../content/service.ts'

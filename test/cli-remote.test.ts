@@ -1,5 +1,5 @@
 // 0.17 (TES-312, TES-313): the shared CLI helpers (number flags, lists, the remote client, printError) and the
-// regrouped commands that use them: cors, documents, dataset/backup over HTTP, tokens, storage move. 0.30 (TES-313):
+// regrouped commands that use them: cors, documents, dataset/backup over HTTP, tokens, instance move. 0.30 (TES-313):
 // the one target order, and schema, structure pull, the migration adapter and the separe backup target on the client.
 import '../src/cli/local-server.ts' // AA: commands without --url run the server in-process (sdk/cli/local-backend.ts)
 import { test, after } from 'node:test'
@@ -13,13 +13,13 @@ import { flat } from './cli-helpers.ts'
 import { numberFlag, list, datasetsFlag } from '../sdk/cli/args.ts'
 import { resolveRemote, remoteJson, apiTarget, siteRemote, serverRemote, REMOTE_ENV } from '../sdk/cli/remote.ts'
 import { CliError, printError } from '../sdk/cli/tty.ts'
-import { retentionFlags, dataopsCli, remoteAdapter } from '../src/cli/dataops.ts'
+import { retentionFlags, dataopsCli, remoteAdapter } from '../sdk/cli/dataops.ts'
 import { schemaCli } from '../sdk/cli/schema.ts'
 import { SepareTarget } from '../src/dataops/targets/separe.ts'
 import { TargetError } from '../src/dataops/targets/types.ts'
 import { corsCli } from '../sdk/cli/cors.ts'
 import { documentsCli } from '../sdk/cli/documents.ts'
-import { storageCli } from '../src/cli/storage.ts'
+import { instanceCli } from '../src/cli/instance.ts'
 import { CLI_COMMANDS } from '../sdk/cli/commands.ts'
 
 const h = await securityHarness()
@@ -53,7 +53,7 @@ test('TES-312: backup prune and schedule add refuse a NaN retention flag before 
   const r = await capture(() => dataopsCli('backup', ['prune', '--project', h.pid, '--keep-last', 'abc']))
   assert.equal(r.code, 1)
   assert.match(r.out, /✖ --keep-last must be a whole number of at least 0, got "abc"/)
-  assert.match(r.out, /hint: Pass --keep-last <n>/)
+  assert.match(r.out, /Next: Pass --keep-last <n>/)
 })
 
 test('TES-313: one --datasets parser and one list parser', () => {
@@ -92,11 +92,11 @@ test('TES-313: remoteJson throws one CliError with the server\'s status, code an
   assert.equal(unreachable.code, 'unreachable')
   const lines: string[] = []
   printError(new CliError('Bad thing', { hint: 'Do this', details: { issues: [{ level: 'error', path: 'a.b', code: 'x', message: 'broken' }], ids: ['d1', 'd2'] } }), { print: (l) => lines.push(l) })
-  assert.deepEqual(lines, ['✖ Bad thing', '  ✖ a.b  x: broken', '  d1, d2', '  hint: Do this'])
+  assert.deepEqual(lines, ['✖ Bad thing', '  ✖ a.b  x: broken', '  d1, d2', '  Next: Do this'])
   const json: string[] = []
   printError(new CliError('Bad', { code: 'bad_flag' }), { json: true, print: (l) => json.push(l) })
   assert.deepEqual(JSON.parse(json[0]), { error: { code: 'bad_flag', message: 'Bad' } })
-  // TES-811: the HTTP status of a server's answer is a field of the JSON error (and a muted line under the message).
+  // TES-811: the HTTP status of a server's answer is a field of the JSON error (and, TES-818, the muted last line).
   json.length = 0
   printError(e, { json: true, print: (l) => json.push(l) })
   const shape = JSON.parse(json[0]).error
@@ -104,27 +104,27 @@ test('TES-313: remoteJson throws one CliError with the server\'s status, code an
   lines.length = 0
   printError(e, { print: (l) => lines.push(l) })
   assert.equal(lines[0], `✖ ${e.message}`)
-  assert.equal(lines[1], `  ${e.code} · HTTP 401`)
+  assert.equal(lines.at(-1), `  ${e.code} · HTTP 401`)
 })
 
 test('TES-702: printError prints the details of an error answer: one line per validation issue (at most 20), other shapes compactly', () => {
   const issue = (n: number, extra: Record<string, unknown> = {}) => ({ documentId: 'siteSettings', path: `seo.kind${n || ''}`, keyedPath: 'seo.kind', code: 'not_in_list', level: 'error', message: 'Value is not one of the allowed options', hint: 'Allowed: organization, person', ...extra })
-  // TES-811: the sentence first, the code (and the HTTP status) muted under it, the details, then the hint; wrapped.
+  // TES-811, TES-818: the sentence first, the details, the next step, then the code (and the HTTP status) muted; wrapped.
   const run = (details: unknown, json = false) => { const lines: string[] = []; printError(new CliError('siteSettings has 1 error', { code: 'validation_failed', status: 422, hint: 'Fix the listed paths', details }), { print: (l) => lines.push(l), json, width: 120 }); return lines }
   // The hint of an issue on a line of its own under it.
-  assert.deepEqual(run([issue(0)]), ['✖ siteSettings has 1 error', '  validation_failed · HTTP 422', '  seo.kind: Value is not one of the allowed options (not_in_list)', '      hint: Allowed: organization, person', '  hint: Fix the listed paths'])
+  assert.deepEqual(run([issue(0)]), ['✖ siteSettings has 1 error', '  seo.kind: Value is not one of the allowed options (not_in_list)', '      hint: Allowed: organization, person', '  Next: Fix the listed paths', '  validation_failed · HTTP 422'])
   const many = run(Array.from({ length: 25 }, (_, i) => issue(i + 1)))
   assert.equal(many.length, 1 + 1 + 20 * 2 + 1 + 1)
-  assert.equal(many.at(-2), '  … and 5 more (--json prints them all)')
+  assert.equal(many.at(-3), '  … and 5 more (--json prints them all)')
   // Several documents: each line names its document.
-  assert.equal(run([issue(0), issue(0, { documentId: 'other', hint: undefined })])[4], '  other seo.kind: Value is not one of the allowed options (not_in_list)')
+  assert.equal(run([issue(0), issue(0, { documentId: 'other', hint: undefined })])[3], '  other seo.kind: Value is not one of the allowed options (not_in_list)')
   // Strings, objects without a message, and an object of details: readable key: value lines, not raw JSON.
-  assert.deepEqual(run(['a', { x: 1 }]).slice(2, 4), ['  a', '  {"x":1}'])
-  assert.deepEqual(run({ permission: 'admin' }).slice(2, 3), ['  permission: admin'])
-  assert.deepEqual(run({ allowed: ['a', 'b'], limit: 3, nested: { x: 1 } }).slice(2, 5), ['  allowed: a, b', '  limit: 3', '  nested: {"x":1}'])
-  assert.deepEqual(run({ errors: [{ path: 'email', message: 'Required' }] }).slice(2, 3), ['  email: Required'])
+  assert.deepEqual(run(['a', { x: 1 }]).slice(1, 3), ['  a', '  {"x":1}'])
+  assert.deepEqual(run({ permission: 'admin' }).slice(1, 2), ['  permission: admin'])
+  assert.deepEqual(run({ allowed: ['a', 'b'], limit: 3, nested: { x: 1 } }).slice(1, 4), ['  allowed: a, b', '  limit: 3', '  nested: {"x":1}'])
+  assert.deepEqual(run({ errors: [{ path: 'email', message: 'Required' }] }).slice(1, 2), ['  email: Required'])
   // A query error: the query and a caret under the position instead of the details.
-  assert.deepEqual(run({ query: '*[_type == ]{title}', pos: 11 }).slice(2, 4), ['    *[_type == ]{title}', '               ^'])
+  assert.deepEqual(run({ query: '*[_type == ]{title}', pos: 11 }).slice(1, 3), ['    *[_type == ]{title}', '               ^'])
   // --json: the whole error object, every detail.
   const json = JSON.parse(run(Array.from({ length: 25 }, (_, i) => issue(i)), true).join('\n'))
   assert.deepEqual([json.error.code, json.error.details.length, json.error.hint], ['validation_failed', 25, 'Fix the listed paths'])
@@ -146,7 +146,7 @@ test('TES-702: separe api prints the validation issues of a 422 answer; --json p
   }
   const r = await run()
   assert.equal(r.code, 1)
-  assert.match(r.err, /^✖ .+\n {2}validation_failed · HTTP 422\n/)
+  assert.match(r.err, /^✖ .+\n[\s\S]*\n {2}validation_failed · HTTP 422\n?$/)
   assert.match(r.err, /\n {2}kind: .+ \(not_in_list\)/)
   const j = await run(['--json'])
   assert.equal(j.code, 1)
@@ -175,7 +175,7 @@ test('cors list|add|remove: local as the instance admin and remote with an admin
   out.length = 0
   assert.equal(await cli(['list', '--url', 'http://cms.test', '--project', h.pid, '--token', reader], remote), 1)
   assert.match(out.join('\n'), /forbidden · HTTP 403/)
-  assert.match(out.join('\n'), /hint: /)
+  assert.match(out.join('\n'), /Next: /)
   out.length = 0
   assert.equal(await cli(['list', '--url', 'http://cms.test', '--project', h.pid], remote), 1, 'no token')
   assert.match(out.join('\n'), /No token: pass --token or SEPARE_TOKEN/)
@@ -247,18 +247,18 @@ test('dataset list and backup list over HTTP (remote mode) use the shared client
   } finally { globalThis.fetch = prev }
 })
 
-test('storage move: one command, clear errors for a missing --to or an unknown target', async () => {
-  assert.equal((await capture(() => storageCli(['move']))).code, 1)
+test('instance move: one command, clear errors for a missing --to or an unknown target', async () => {
+  assert.equal((await capture(() => instanceCli(['move']))).code, 1)
   // File mode is gone: the moves to and from it are unknown targets.
   for (const to of ['files', 'hosted']) {
-    const r = await capture(() => storageCli(['move', '--to', to, '--json']))
+    const r = await capture(() => instanceCli(['move', '--to', to, '--json']))
     assert.equal(r.code, 1)
     assert.match(JSON.parse(r.out).error.hint, /--to postgres:\/\/… or --to s3/)
   }
-  const unknown = await capture(() => storageCli(['move', '--to', 'ftp://x', '--json']))
+  const unknown = await capture(() => instanceCli(['move', '--to', 'ftp://x', '--json']))
   assert.equal(unknown.code, 1)
   assert.equal(JSON.parse(unknown.out).error.code, 'bad_request')
-  assert.equal((await capture(() => storageCli(['move', '--help']))).code, 0)
+  assert.equal((await capture(() => instanceCli(['move', '--help']))).code, 0)
 })
 
 // ------------------------------------------------------------------------------------------------ 0.30 (TES-313)
@@ -297,19 +297,14 @@ test('TES-313: schema and structure pull use the shared client: auth header, 401
   const admin = await h.token(['admin'])
   const reader = await h.token(['content:read'])
   const out: string[] = []
-  const schema = (args: string[]) => captureAll(() => schemaCli(['schema', ...args, '--url', 'http://cms.test', '--project', h.pid], (s) => out.push(s), { fetch: recording }))
-  const shown = await schema(['owner', '--json', '--token', admin])
+  const schema = (args: string[]) => captureAll(() => schemaCli([...args, '--url', 'http://cms.test', '--project', h.pid], (s) => out.push(s), { fetch: recording }))
+  const shown = await schema(['pull', '--format', 'json', '--out', join(h.dir, 'pulled-schema.json'), '--token', admin])
   assert.equal(shown.code, 0, shown.out)
-  assert.ok(['code', 'live'].includes(JSON.parse(out.at(-1)!).owner))
   assert.equal(seen.at(-1), `Bearer ${admin}`)
-  const denied = await schema(['owner', 'live', '--dry-run', '--token', reader])
-  assert.equal(denied.code, 1)
-  assert.match(denied.out, /✖ Missing permission: admin\n {2}forbidden · HTTP 403\n/)
-  assert.match(denied.out, /hint: /)
-  const anon = await schema(['owner'])
+  const anon = await schema(['pull', '--format', 'json', '--out', join(h.dir, 'anon.json')])
   assert.equal(anon.code, 1)
   assert.match(anon.out, /\n {2}\w+ · HTTP 401\n/)
-  assert.match(flat(anon.out), /hint: Pass --token or SEPARE_TOKEN or SEPARE_READ_TOKEN, or run separe login/)
+  assert.match(flat(anon.out), /Next: Pass --token or SEPARE_TOKEN or SEPARE_READ_TOKEN, or run separe login/)
 
   const file = join(h.dir, 'structure.json')
   // TES-517: the Structure is pulled with the schema command (was `separe structure pull`).
@@ -321,7 +316,7 @@ test('TES-313: schema and structure pull use the shared client: auth header, 401
   const bad = await schema(['pull', '--format', 'structure', '--token', 'tsk_wrong'])
   assert.equal(bad.code, 1)
   assert.match(bad.out, /\n {2}\w+ · HTTP 401\n/)
-  assert.match(bad.out, /hint: /)
+  assert.match(bad.out, /Next: /)
   assert.equal((await schema(['pull', '--format', 'yaml', '--token', reader])).code, 1)
 })
 
@@ -488,7 +483,7 @@ test('2026-12-02: separe api with a relative data/… path answers 404 with the 
   const wrong = await run('data/history/production/documents/card-1')
   assert.equal(wrong.code, 1)
   assert.match(wrong.err, /not_found · HTTP 404/)
-  assert.match(flat(wrong.err), /hint: Content routes are under \/p\/<project>\/v1\/.*separe api GET \/p\/\{project\}\/v1\/data\/history\/production\/documents\/card-1/)
+  assert.match(flat(wrong.err), /Next: Content routes are under \/p\/<project>\/v1\/.*separe api GET \/p\/\{project\}\/v1\/data\/history\/production\/documents\/card-1/)
   const right = await run('/p/{project}/v1/data/history/production/documents/card-1')
   assert.equal(right.code, 0, right.err)
   assert.ok(Array.isArray(JSON.parse(right.out).revisions))

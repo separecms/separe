@@ -35,7 +35,7 @@ The demo project has a knowledge base: the **Editorial handbook**, 32 pages of t
 1. Create the demo project:
 
    ```bash
-   npx separe-server seed   # npm run seed in a checkout
+   npx separe-server demo   # npm run demo in a checkout
    ```
 
 2. In the Studio, open **Content › Editorial handbook** in `production`. The pages are a tree four levels deep: **Writing › Style rules › Links and references › Citing sources**, **Images and media › Alt text** and more.
@@ -441,7 +441,7 @@ When the project has a page tree type, a Notion-style type or knowledge sources,
 
 ### A typical session
 
-Against the demo, with the seed's agent token, **Demo agent** (it may read the private handbook):
+Against the demo, with the demo's agent token, **Demo agent** (it may read the private handbook):
 
 ```text
 search_documents { "q": "alt text", "knowledge": true }

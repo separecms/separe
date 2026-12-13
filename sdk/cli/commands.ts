@@ -190,6 +190,7 @@ export function readsSiteEnv(argv: string[]): boolean {
   if (!c) return false
   if (cmd === 'doctor' || c.group === 'Data') return rest.some((a) => a === '--url' || a.startsWith('--url='))
   const sub = rest.find((a) => !a.startsWith('-'))
+  if (cmd === 'demo') return sub === 'website' // the bare demo seeds this server's data directory
   const all = CLI_COMMANDS.find((x) => x.name === cmd)!.subcommands
   return !sub || !all?.includes(sub) || !!c.subcommands?.includes(sub)
 }
@@ -197,7 +198,7 @@ export function readsSiteEnv(argv: string[]): boolean {
 /** TES-818: the help of the client CLI: its commands in four groups, the options every command takes, and where the server's commands run. */
 export function clientHelp(width = helpWidth()): string {
   const groups = CLIENT_GROUPS.map((g) => section(g, clientCommands().filter((c) => c.group === g).map((c) => [c.name === 'demo' ? 'demo website' : c.name, c.summary]), width))
-  return `Separe CLI (the separe package): website and plugin commands against a Separe server.
+  return `Separe CLI: your website's commands against a Separe server.
 
 ${groups.join('\n\n')}
 

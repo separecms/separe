@@ -1,4 +1,4 @@
-// TES-780: `separe example`, the demo's website next to any server. The tar reader's safety (traversal, links, sizes,
+// TES-780: `separe demo website`, the demo's website next to any server. The tar reader's safety (traversal, links, sizes,
 // broken archives), the copy's rules (pinned client, aliases, skipped files), the .env.local file (mode 600, no token
 // on standard output), the plan of --dry-run, the errors, and the whole command against a seeded demo over HTTP and
 // on this machine's data: the tokens it creates read, the forms token only creates, and a person who may not create
@@ -174,13 +174,14 @@ test('the example\'s types: each is read by the example\'s code and is in the de
   for (const t of EXAMPLE_TYPES) assert.match(text, new RegExp(`_type ?== ?\\\\?["']${t}\\\\?["']`), `the example does not query ${t}`)
   assert.ok(hasDemoContentModel(DEMO_SCHEMA.types.filter((t) => t.type === 'document').map((t) => t.name)), 'the demo schema has every type of EXAMPLE_TYPES')
   assert.equal(hasDemoContentModel(['page', 'post']), false)
-  assert.equal(exampleCommand('http://localhost:4400/', 'abc'), 'npx separe example --url http://localhost:4400 --project abc')
+  assert.equal(exampleCommand('http://localhost:4400/', 'abc'), 'npx separe demo website --url http://localhost:4400 --project abc')
 })
 
 test('the command is listed in both CLIs, with a name people guess', () => {
-  assert.ok(CLI_COMMANDS.some((c) => c.name === 'example'))
-  assert.ok(clientCommands().some((c) => c.name === 'example'))
-  assert.equal(suggestCommands('website')[0], 'example')
+  assert.ok(CLI_COMMANDS.some((c) => c.name === 'demo'))
+  assert.ok(clientCommands().some((c) => c.name === 'demo'))
+  assert.equal(suggestCommands('website')[0], 'demo website')
+  assert.equal(suggestCommands('example')[0], 'demo website')
 })
 
 // ------------------------------------------------------------------------------------------------ against a seeded demo
@@ -196,7 +197,7 @@ const tokenCount = () => app.admin.tokens(pid).length
 const out: string[] = []
 const remote = (args: string[], token = admin, deps: Parameters<typeof exampleCli>[2] = {}) =>
   exampleCli([...args, '--url', URL_, '--project', pid, '--token', token], (l) => out.push(l), { fetch: viaHttp, cwd: tmp, localFallback: false, ...deps })
-const offline = ['--from', SITE, '--no-install', '--no-start']
+const offline = ['--from', SITE, '--no-install']
 const api = (token: string, path: string, init: RequestInit = {}) => http.request(`${URL_}${path}`, { ...init, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(init.headers ?? {}) } })
 const envOf = (dir: string) => Object.fromEntries([...readFileSync(join(dir, '.env.local'), 'utf8').matchAll(/^([A-Z_]+)=(.*)$/gm)].map((m) => [m[1], m[2]]))
 
@@ -291,8 +292,8 @@ test('--json: standard output is one JSON document without secrets; install and 
 
   out.length = 0
   const failing = fresh()
-  assert.equal(await remote([failing, '--from', SITE, '--no-start'], admin, { run: async () => 1 }), 1)
-  assert.match(out.join('\n'), /✖ npm install failed \(exit code 1\)[\s\S]*hint: The example is in .* with its \.env\.local/)
+  assert.equal(await remote([failing, '--from', SITE], admin, { run: async () => 1 }), 1)
+  assert.match(out.join('\n'), /✖ npm install failed \(exit code 1\)[\s\S]*Next: The example is in .* with its \.env\.local/)
   assert.ok(existsSync(join(failing, '.env.local')), 'the example stays for the person to fix')
 })
 
@@ -303,20 +304,12 @@ test('denied: a credential that may not create tokens gets example_needs_admin, 
   assert.equal(await remote([dir, ...offline], editor), 1)
   const text = out.join('\n')
   assert.match(flat(text), /✖ Creating the website's tokens needs a project admin; this credential is not one/)
-  assert.match(text, /hint: Pass an admin token of the project with --token/)
+  assert.match(text, /Next: separe demo website --token <an admin token of the project>/)
   assert.ok(!existsSync(dir))
   assert.equal(tokenCount(), before)
   out.length = 0
   assert.equal(await remote([dir, ...offline, '--json'], editor), 1)
   assert.equal(JSON.parse(out.join('\n')).error.code, 'example_needs_admin')
-
-  // With the three tokens given, the same person sets the example up (it only reads with its own credential).
-  out.length = 0
-  assert.equal(await remote([dir, ...offline, '--read-token', seeded.readToken, '--browser-token', seeded.browserToken, '--forms-token', seeded.formsToken], editor), 0, out.join('\n'))
-  assert.equal(tokenCount(), before)
-  assert.equal(envOf(dir).SEPARE_READ_TOKEN, seeded.readToken)
-  assert.match(out.join('\n'), /! The preview secret is not readable here/)
-  assert.equal(envOf(dir).SEPARE_PREVIEW_SECRET, 'change-me')
 })
 
 test('local: on this machine\'s data as the instance admin, and with --url of this same server when the credential is not an admin', async () => {
@@ -337,13 +330,13 @@ test('errors: not the demo, a folder that is not empty, bad flags, a download th
   const other = app.admin.createProject({ name: 'Not the demo', ownerId: app.admin.listUsers().find((u) => u.isInstanceAdmin)!.id })
   out.length = 0
   assert.equal(await exampleCli([fresh(), ...offline, '--url', URL_, '--project', other.id, '--token', tokenOf('admin', other.id)], (l) => out.push(l), { fetch: viaHttp, cwd: tmp, localFallback: false }), 1)
-  assert.match(out.join('\n'), /✖ Project "Not the demo" \(.*\) is not the demo[\s\S]*hint: Run it for the Demo site/)
+  assert.match(out.join('\n'), /✖ Project "Not the demo" \(.*\) is not the demo[\s\S]*Next: Run it for the Demo site/)
 
   const full = fresh()
   mkdirSync(full, { recursive: true }); writeFileSync(join(full, 'notes.txt'), 'mine')
   out.length = 0
   assert.equal(await remote([full, ...offline]), 1)
-  assert.match(out.join('\n'), /✖ .* is not empty[\s\S]*hint: .*--force/)
+  assert.match(out.join('\n'), /✖ .* is not empty[\s\S]*Next: .*--force/)
   out.length = 0
   assert.equal(await remote([full, ...offline, '--force']), 0, out.join('\n'))
   assert.equal(readFileSync(join(full, 'notes.txt'), 'utf8'), 'mine')
@@ -367,12 +360,12 @@ test('errors: not the demo, a folder that is not empty, bad flags, a download th
   const github = (u: string, i?: RequestInit) => (u.startsWith(URL_) ? viaHttp(u, i) : Promise.resolve(u === archiveUrl('v9.9.9') ? new Response(archive) : new Response('Not Found', { status: 404 })))
   const missing = fresh()
   out.length = 0
-  assert.equal(await remote([missing, '--ref', 'v0.0.1', '--no-install', '--no-start'], admin, { fetch: github }), 1)
-  assert.match(out.join('\n'), /✖ Cannot download the example of v0\.0\.1: HTTP 404[\s\S]*hint: separecms\/separe has no tag v0\.0\.1/)
+  assert.equal(await remote([missing, '--ref', 'v0.0.1', '--no-install'], admin, { fetch: github }), 1)
+  assert.match(out.join('\n'), /✖ Cannot download the example of v0\.0\.1: HTTP 404[\s\S]*Next: separecms\/separe has no tag v0\.0\.1/)
   assert.ok(!existsSync(missing), 'a failed download leaves no folder')
   const got = fresh()
   out.length = 0
-  assert.equal(await remote([got, '--ref', 'v9.9.9', '--no-install', '--no-start'], admin, { fetch: github }), 0, out.join('\n'))
+  assert.equal(await remote([got, '--ref', 'v9.9.9', '--no-install'], admin, { fetch: github }), 0, out.join('\n'))
   assert.deepEqual(readdirSync(got).sort(), ['.env.local', 'package.json', 'plugins', 'tsconfig.json'])
   assert.doesNotMatch(readFileSync(join(got, '.env.local'), 'utf8'), /SECRET=never/)
   assert.match(out.join('\n'), /✓ Downloaded examples\/next-site of v9\.9\.9 into .* \(3 files\)/)
@@ -386,10 +379,10 @@ test('Preview\'s check and the seed name the command in the demo project only', 
   const r = await checkPreview(app, systemCtx(app, project, ds), { fetch: async () => { throw refused } })
   assert.deepEqual(r.demoWebsite, { command: exampleCommand(URL_, pid), docs: 'docs/getting-started/demo.md#the-website' })
   assert.ok(r.checks.every((c) => c.notRunning), JSON.stringify(r.checks))
-  assert.match(r.checks[0].hint!, new RegExp(`the demo's website, the Next\\.js example: npx separe example --url ${URL_.replace(/\./g, '\\.')} --project ${pid}`))
+  assert.match(r.checks[0].hint!, new RegExp(`the demo's website, the Next\\.js example: npx separe demo website --url ${URL_.replace(/\./g, '\\.')} --project ${pid}`))
   const other = app.admin.createProject({ name: 'Plain', ownerId: app.admin.listUsers().find((u) => u.isInstanceAdmin)!.id })
   app.admin.updateProject(other.id, { settings: { preview: { url: 'http://localhost:3000/api/draft-mode/enable?redirect={path}', secret: 's' } } })
   const plain = await checkPreview(app, systemCtx(app, app.project(other.id), app.dataset(app.project(other.id))), { fetch: async () => { throw refused } })
   assert.equal(plain.demoWebsite, undefined)
-  assert.doesNotMatch(plain.checks[0].hint ?? '', /separe example/)
+  assert.doesNotMatch(plain.checks[0].hint ?? '', /separe demo website/)
 })

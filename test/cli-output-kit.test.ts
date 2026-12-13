@@ -75,7 +75,7 @@ test('reflow: label rows, two columns, glyph lines and usage lines hang under th
   assert.equal(isCommandLine(cmd), true)
   assert.equal(reflow(cmd, 60), cmd)
   assert.equal(isCommandLine('                 separe-server tokens create --project abc --role developer'), true)
-  assert.equal(isCommandLine('  separe seed [--fetch-media] [--json]'), false)
+  assert.equal(isCommandLine('  separe demo [--photos] [--json]'), false)
   // JSON and lines that fit are left exactly as they are.
   const json = JSON.stringify({ message: words }, null, 2)
   assert.equal(reflow(json, 40), json)
@@ -133,18 +133,18 @@ test('the name filter renames before the layout, so the longer name never pushes
   } finally { setNameFilter({ out: (s) => s }) }
 })
 
-test('printError: the sentence first, the code and status muted under it, readable details, the hint last; --json has fields', () => {
+test('printError: the sentence first, readable details, the next step, the code and status muted last; --json has fields', () => {
   const lines: string[] = []
   const e = new CliError('Query failed: expected an expression', { code: 'query_parse_error', status: 400, hint: 'GROQ-lite example: *[_type == "post"]{title}', details: { query: '*[_type == ]{title}', pos: 11, dataset: 'production', allowed: ['a', 'b'] } })
   printError(e, { print: (l) => lines.push(l), width: 80 })
   assert.deepEqual(lines, [
     '✖ Query failed: expected an expression',
-    '  query_parse_error · HTTP 400',
     '    *[_type == ]{title}',
     '               ^',
     '  dataset: production',
     '  allowed: a, b',
-    '  hint: GROQ-lite example: *[_type == "post"]{title}',
+    '  Next: GROQ-lite example: *[_type == "post"]{title}',
+    '  query_parse_error · HTTP 400',
   ])
   // Long messages and hints wrap under themselves.
   lines.length = 0
@@ -152,7 +152,7 @@ test('printError: the sentence first, the code and status muted under it, readab
   const all = lines.join('\n')
   assert.deepEqual(fits(all, 40), [])
   assert.match(all, /^✖ The quick[^\n]*\n {2}\S/)
-  assert.match(all, /\n {2}hint: The quick[^\n]*\n {8}\S/)
+  assert.match(all, /\n {2}Next: The quick[^\n]*\n {8}\S/)
   // A plain Error: the message alone, no code line.
   lines.length = 0
   printError(new Error('boom'), { print: (l) => lines.push(l) })
@@ -211,7 +211,7 @@ test('tokens create --json: the project, personal and instance shapes; tokens re
   assert.equal(JSON.parse(bad.err).error.code, 'bad_request')
   const unknown = await cli(tokensCli, 'frobnicate')
   assert.equal(unknown.code, 1)
-  assert.match(unknown.err, /^✖ Unknown command: separe tokens frobnicate\n {2}unknown_command\n {2}hint: /)
+  assert.match(unknown.err, /^✖ Unknown command: separe tokens frobnicate\n {2}Next: [\s\S]*\n {2}unknown_command\n?$/)
   assert.doesNotMatch(unknown.all, /--expires-days/, 'not the whole help')
 })
 

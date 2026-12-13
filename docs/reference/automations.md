@@ -1757,7 +1757,7 @@ The server adds warnings when it validates `settings.alerts` in a project: `unkn
 
 ## Validation codes
 
-`validateDefinition` (POST …/automations/validate, `upsert_automation` with `dryRun: true`, `separe automations validate`) returns issues with `path`, `code`, `message`, `hint` and `level`. Errors make the definition invalid; warnings do not.
+`validateDefinition` (POST …/automations/validate, `upsert_automation` with `dryRun: true`, `separe deploy --dry-run`) returns issues with `path`, `code`, `message`, `hint` and `level`. Errors make the definition invalid; warnings do not.
 
 | Code | Level | Meaning |
 |---|---|---|

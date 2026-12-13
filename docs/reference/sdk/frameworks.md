@@ -456,7 +456,7 @@ Runs the project's website firewall rules in `proxy.ts` / `middleware.ts`, with 
 ```ts
 withSepareFirewall(handler?, {
   apiUrl, projectId, token,   // a read token; or `snapshot` for a static rule set
-  fallbackSnapshot?,          // bundled rules (`separe firewall pull`) until and whenever the CMS is unreachable
+  fallbackSnapshot?,          // bundled rules (`separe pull firewall`) until and whenever the CMS is unreachable
   revalidate?: 60,            // seconds between snapshot revalidations (ETag)
   timeoutMs?: 1500,           // wait for the first snapshot; fails open until then
   report?: true, reportInterval?: 30,

@@ -148,7 +148,7 @@ A project's setup as one file, for review and for another project ([Project sett
   - Plugins, roles and webhooks are matched by name (webhooks by name and dataset) and created or updated, never deleted. `url: null` keeps a webhook's URL; a new webhook needs one.
   - Alert webhook ids that are not the project's, and plugin image options naming an asset it does not have, are dropped with a warning each. An `env:` reference the project does not have needs an instance admin (`env_reference_forbidden` in `problems`).
   - The parts are saved through their usual routes as the caller (`PATCH /v1/projects/:projectId`, `PUT …/plugins/:name/settings/:page` per settings page, `POST`/`PATCH …/roles`, `POST`/`PATCH …/hooks`), in that order. The push is not atomic: when one fails while saving, it stops, and `details.applied` lists the parts saved before it.
-  - A push that changed something is recorded as `project.settings_file_pushed`. MCP: `import_project_settings`, and `call_api` for the export. CLI: `separe project settings pull|diff|push`.
+  - A push that changed something is recorded as `project.settings_file_pushed`. MCP: `import_project_settings`, and `call_api` for the export. CLI: `separe pull settings|diff|push`.
 
 ## Members
 

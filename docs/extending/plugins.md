@@ -195,20 +195,22 @@ Details: [Plugin API: per-site options](../reference/plugin-api/options-and-hook
 
 ### 4. Check a site against the server
 
-Compare the plugins in a site's `separe.config.ts` with what the server has installed and enabled:
+Compare the plugins in a site's `separe.config.ts` with what the server has installed and enabled. `separe deploy` does it as one of its parts; `--only plugins` runs that part alone:
 
 ```bash
-npx separe plugins list --check
+npx separe deploy --only plugins --dry-run
 ```
 
 ```text
-Plugins on https://cms.example.com (project a1b2c3d4):
-  NAME          VERSION  ENABLED  IN CONFIG
-  reading-time  1.0.0    yes      yes
+Deploy to https://cms.example.com (project a1b2c3d4): plugins (dry run)
+
+Plugins
+NAME          VERSION  ENABLED  IN CONFIG
+reading-time  1.0.0    yes      yes
 ! seo-insights is declared in /site/separe.config.ts but not installed on https://cms.example.com (project a1b2c3d4)
 ```
 
-With `--check`, the command exits `1` on any mismatch, which makes it a CI gate. See [Content modeling: targets and flags](../guides/content-modeling/deploying.md#targets-and-flags).
+The deploy only compares: it never installs a plugin. With `--dry-run --exit-code`, it exits `1` when a plugin differs (or another part would change), which makes it a CI gate. See [Content modeling: targets and flags](../guides/content-modeling/deploying.md#targets-and-flags).
 
 ## Built-in plugins
 

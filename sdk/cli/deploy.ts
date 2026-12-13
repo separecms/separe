@@ -36,13 +36,15 @@ export interface DeployDeps extends ApiTargetDeps {
 /** `i18n.extract` of separe.config.*: where the website's code is and how it calls the dictionary. */
 export interface ExtractConfig { paths?: string[]; functions?: string[]; ext?: string[]; lang?: string; unused?: boolean }
 
-const OPTIONS = {
+const TARGET = {
   url: { type: 'string' }, project: { type: 'string' }, token: { type: 'string' }, config: { type: 'string' }, dataset: { type: 'string' },
-  only: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'exit-code': { type: 'boolean' }, force: { type: 'boolean' }, takeover: { type: 'boolean' }, yes: { type: 'boolean' },
-  schema: { type: 'string' }, structure: { type: 'string' }, 'skip-structure': { type: 'boolean' }, 'skip-dashboard': { type: 'boolean' },
-  out: { type: 'string' }, site: { type: 'string' },
   json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
 } as const
+const OPTIONS = {
+  ...TARGET, only: { type: 'string' }, 'dry-run': { type: 'boolean' }, 'exit-code': { type: 'boolean' }, force: { type: 'boolean' }, takeover: { type: 'boolean' }, yes: { type: 'boolean' },
+  schema: { type: 'string' }, structure: { type: 'string' }, 'skip-structure': { type: 'boolean' }, 'skip-dashboard': { type: 'boolean' },
+} as const
+const PULL_OPTIONS = { ...TARGET, out: { type: 'string' }, site: { type: 'string' } } as const
 
 // ------------------------------------------------------------------------------------------------ deploy
 
@@ -50,7 +52,7 @@ export async function deployCli(argv: string[], deps: DeployDeps = {}): Promise<
   const out = deps.out ?? writeOut
   const print = (s = '') => out(reflow(s, outWidth()) + '\n') // TES-811: wrapped to the terminal
   let values: Values
-  try { ({ values } = parseArgs({ args: argv, allowPositionals: false, strict: true, options: OPTIONS }) as { values: Values }) } catch (e) { printError(e, { print }); return 2 }
+  try { ({ values } = parseArgs({ args: argv, allowPositionals: false, strict: true, options: OPTIONS }) as { values: Values }) } catch (e) { printError(e, { print: (l) => writeErr(`${l}\n`) }); return 1 }
   if (values.help) { print(helpText('deploy')); return 0 }
   const json = !!values.json
   const dryRun = !!values['dry-run']
@@ -207,6 +209,7 @@ const NOTHING_HINT: Record<Part, string> = {
 }
 
 const existsFile = (p: string) => { try { return statSync(p).isFile() } catch { return false } }
+const isDir = (p: string) => { try { return statSync(p).isDirectory() } catch { return false } }
 
 // ------------------------------------------------------------------------------------------------ dictionary
 
@@ -260,7 +263,8 @@ interface DictionaryPlan {
 async function planDictionary(api: CliApi, x: ExtractConfig, dir: string): Promise<DictionaryPlan> {
   const functions = x.functions?.length ? x.functions : DEFAULT_FUNCTIONS
   const exts = x.ext?.map((e) => (e.startsWith('.') ? e : `.${e}`).toLowerCase()) ?? SOURCE_EXTENSIONS
-  const files = sourceFiles(x.paths ?? [], dir, exts)
+  // Without paths: ./src when the repository has one, else the whole repository (build output and node_modules skipped).
+  const files = sourceFiles(x.paths?.length ? x.paths : [existsFile(join(dir, 'src')) || isDir(join(dir, 'src')) ? 'src' : '.'], dir, exts)
   // Only files that call one of the functions travel; the server does the real parsing.
   const calls = new RegExp(`(?:^|[^\\w$.])(?:${functions.map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\s*\\(`)
   const sources = files.map((f) => ({ path: relative(dir, f) || f, content: readFileSync(f, 'utf8') })).filter((f) => calls.test(f.content))
@@ -320,7 +324,7 @@ export async function pullCli(argv: string[], deps: DeployDeps = {}): Promise<nu
   const out = deps.out ?? writeOut
   const print = (s = '') => out(reflow(s, outWidth()) + '\n')
   let values: Values, positionals: string[]
-  try { ({ values, positionals } = parseArgs({ args: argv, allowPositionals: true, strict: true, options: OPTIONS }) as { values: Values; positionals: string[] }) } catch (e) { printError(e, { print }); return 2 }
+  try { ({ values, positionals } = parseArgs({ args: argv, allowPositionals: true, strict: true, options: PULL_OPTIONS }) as { values: Values; positionals: string[] }) } catch (e) { printError(e, { print: (l) => writeErr(`${l}\n`) }); return 1 }
   const [part] = positionals
   if (values.help || !part) { print(helpText('pull')); return values.help ? 0 : 1 }
   const json = !!values.json

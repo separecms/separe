@@ -2,7 +2,7 @@
 // and `separe init` start "live", see firstCodeDeploy): the schema and the Structure come from the
 // site's separe.config.ts through `separe schema deploy` (POST /v1/projects/:pid/schema/deploy); every live write path
 // (Studio, PUT /schema, MCP upsert_type …) answers 409 schema_managed_in_code. "live": an admin took the schema over
-// (PUT /v1/projects/:pid/schema/owner, `separe schema owner live`, MCP set_schema_owner) for a project without a
+// (PUT /v1/projects/:pid/schema/owner, `separe api PUT schema/owner`, MCP set_schema_owner) for a project without a
 // repository; then a deploy from code needs an explicit takeover (`--takeover`), so live changes are never lost silently.
 import type { AdminStore } from '../store/sqlite/admin-store.ts'
 import { SepareError } from '../lib/errors.ts'
@@ -19,7 +19,7 @@ export function schemaOwner(admin: AdminStore, projectId: string): SchemaOwner {
 const MANAGED_IN_CODE_HINT = 'Change the schema in the site\'s separe.config.ts and run `separe schema deploy` (dry run: `separe schema diff`); ' +
   'with no separe.config.ts at hand, `separe schema pull --out schema.ts` writes the deployed types as code for a new one (defineConfig({ projectId, schema })). A dry run (dryRun: true) previews a change. ' +
   'A project without a repository can be taken over by an admin: PUT /v1/projects/<project>/schema/owner { "owner": "live" } ' +
-  '(dryRun first), `separe schema owner live`, or the MCP tool set_schema_owner.'
+  '(dryRun first; from a terminal: `separe api PUT schema/owner --data \'{"owner":"live"}\'`), or the MCP tool set_schema_owner.'
 
 /** 409 for a live write while the code owns the schema. */
 function managedInCode(projectId: string, what = 'The schema'): SepareError {

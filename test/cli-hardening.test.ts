@@ -1,4 +1,4 @@
-// The CLI's handling of things it does not control: file names from a server or a cloned repository (skills install),
+// The CLI's handling of things it does not control: file names from a server or a cloned repository (agents skills),
 // values that become git or shell arguments, and the package manager create-separe runs.
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { writeSkill, installSkills } from '../src/skills/index.ts'
-import { resolveSkillsSource, skillsCli } from '../sdk/cli/skills.ts'
+import { resolveSkillsSource } from '../sdk/cli/skills.ts'
+import { agentsCli } from '../sdk/cli/agents.ts'
 import { configureMcp, SHELL_SAFE_URL } from '../sdk/cli/mcp-configure.ts'
 
 const ROOT = join(import.meta.dirname, '..')
@@ -15,7 +16,7 @@ const tmp = mkdtempSync(join(tmpdir(), 'separe-cli-hardening-'))
 after(() => rmSync(tmp, { recursive: true, force: true }))
 const SKILL = (name: string) => `---\nname: ${name}\ndescription: A test skill that is used when the tests run.\nmetadata:\n  audience: client\n  separe-version: ">=0.20.0"\n---\n\n# ${name}\n`
 
-test('skills install: a skill file outside its folder is refused, and nothing is written', () => {
+test('agents skills: a skill file outside its folder is refused, and nothing is written', () => {
   const dir = join(tmp, 'traversal', 'skills')
   const skill = { name: 'acme', audience: 'client' as const, plugin: 'acme' }
   for (const file of ['../evil.md', '../../evil.md', 'a/../../evil.md', '/etc/evil.md', '..\\evil.md', 'a\\..\\..\\evil.md', 'C:\\evil.md', '', '.', 'x\0.md']) {
@@ -29,7 +30,7 @@ test('skills install: a skill file outside its folder is refused, and nothing is
   assert.equal(readFileSync(join(dir, 'acme', 'references', 'topic.md'), 'utf8'), 'ok')
 })
 
-test('skills install --from: a value git would read as an option is refused before git runs', async () => {
+test('agents skills --from: a value git would read as an option is refused before git runs', async () => {
   const calls = join(tmp, 'git-calls')
   const fakeGit = join(tmp, 'fake-git.sh')
   writeFileSync(fakeGit, `#!/bin/sh\necho called >> "${calls}"\nexit 1\n`, { mode: 0o755 })
@@ -38,11 +39,11 @@ test('skills install --from: a value git would read as an option is refused befo
   assert.ok(!existsSync(calls), 'git never ran')
   // Through the CLI: exit 1 with the message, not a crash.
   const out: string[] = []
-  assert.equal(await skillsCli(['install', '--from=--upload-pack=x', '--dir', join(tmp, 'never')], (s) => out.push(s)), 1)
+  assert.equal(await agentsCli(['skills', '--from=--upload-pack=x', '--dir', join(tmp, 'never')], { print: (s) => out.push(s), env: { ...process.env, SEPARE_URL: '', SEPARE_CONFIG_DIR: join(tmp, 'no-logins') } }), 1)
   assert.ok(!existsSync(join(tmp, 'never')))
 })
 
-test('skills install --from <git repository>: a symbolic link in it does not copy a local file into the project', { skip: process.platform === 'win32' }, () => {
+test('agents skills --from <git repository>: a symbolic link in it does not copy a local file into the project', { skip: process.platform === 'win32' }, () => {
   const secret = join(tmp, 'secret.txt')
   writeFileSync(secret, 'PRIVATE KEY')
   const repo = join(tmp, 'skills-repo')
@@ -61,7 +62,7 @@ test('skills install --from <git repository>: a symbolic link in it does not cop
   } finally { source.cleanup() }
 })
 
-test('mcp configure on Windows: a URL the shell would interpret never reaches claude.cmd', () => {
+test('agents mcp on Windows: a URL the shell would interpret never reaches claude.cmd', () => {
   for (const ok of ['https://cms.example.com/mcp', 'http://localhost:4400/mcp?project=my-site_1', 'https://[::1]:4400/mcp']) assert.ok(SHELL_SAFE_URL.test(ok), ok)
   for (const bad of ['https://cms.example.com/a&calc.exe&/mcp', 'https://cms.example.com/mcp|more', 'https://x/%PATH%/mcp', 'https://x/mcp"x', 'https://x/mcp x', 'https://x/mcp^', 'https://x/mcp>out', 'file:///c:/x', 'https://x/(a)/mcp', 'https://x/mcp;x', "https://x/mcp'", 'https://x/mcp!x', 'https://x/mcp`x`', 'https://x/$(x)/mcp']) assert.ok(!SHELL_SAFE_URL.test(bad), bad)
 

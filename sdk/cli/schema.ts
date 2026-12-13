@@ -319,7 +319,7 @@ const CHANGE_MARK: Record<DashboardChange['kind'], string> = {
   section_added: '+', section_removed: '-', section_changed: '~', section_moved: '>', widget_added: '+', widget_removed: '-', widget_changed: '~', widget_moved: '>',
 }
 function renderDashboardPlan(p: DashboardDeployOutcome): string {
-  if (p.error) return `\nDashboard: not deployed — ${p.code ? `${p.code}: ` : ''}${p.error}${p.hint ? `\n  hint: ${p.hint}` : ''}`
+  if (p.error) return `\nDashboard: not deployed — ${p.code ? `${p.code}: ` : ''}${p.error}${p.hint ? `\n  Next: ${p.hint}` : ''}`
   const what = p.source === 'default' ? 'the default dashboard' : `${plural(p.sections, 'section')}, ${plural(p.widgets, 'widget')}`
   const lines = [`\nDashboard: ${what}, valid, ${p.changed ? 'will be updated' : 'up to date'}${p.from === 'live' ? ' (from now on managed in code: the Studio shows it read-only)' : ''}.`]
   for (const c of (p.changes ?? []).slice(0, 40)) {

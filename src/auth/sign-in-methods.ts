@@ -1,5 +1,5 @@
 // TES-537: the ways people sign in to this server (Server admin › Sign-in methods; GET|PATCH /v1/instance/sign-in-methods;
-// MCP get_settings / update_settings { scope: "instance", section: "signin" }; `separe-server sign-in` on the server).
+// MCP get_settings / update_settings { scope: "instance", section: "signin" }; `separe-server instance on|off <method>` on the server).
 //
 // A registry like an auth provider list: each method has an id, a title, a description, the settings it takes and a
 // "ready?" check. A new provider (Google, GitHub, OIDC) is one more entry in METHODS, with its settings stored under
@@ -10,15 +10,15 @@
 //                again makes them work as before. Passwords still confirm sensitive changes (re-authentication).
 //   magic_link   a sign-in link by email (src/auth/magic-link.ts). Its state is stored as the `magic_link` module
 //                (src/modules.ts, instance-only), and this registry is its one write path (TES-687): the module
-//                switches (PATCH /v1/instance/modules, MCP section "modules", `separe-server modules`) refuse it with a
-//                hint here, and only list its state.
+//                switches (PATCH /v1/instance/modules, MCP section "modules") refuse it with a hint here, and only
+//                list its state; `separe-server instance on|off magic_link` comes here.
 //
 // The lock-out guard (assertSignInChange) runs on every write that could leave nobody able to sign in: this page, its
-// MCP section and `separe-server sign-in` (setSignInMethods); Server admin › Email has its own (src/server/routes/email.ts). Password sign-in can only be turned
+// MCP section and `separe-server instance on|off <method>` (setSignInMethods); Server admin › Email has its own (src/server/routes/email.ts). Password sign-in can only be turned
 // off while the magic link is on, email leaves the server through a transport that delivers, a test email was sent
 // successfully after the last change to Server admin › Email, and the instance admin making the change has a verified address
 // (`users.email_verified_at`: they used an emailed link). The way back is always on the server:
-//   separe-server sign-in on password
+//   separe-server instance on password
 import type { App } from '../server/context.ts'
 import type { User } from '../store/types.ts'
 import { SepareError } from '../lib/errors.ts'
@@ -34,7 +34,7 @@ export type MethodId = (typeof METHOD_IDS)[number]
 export const isMethodId = (v: unknown): v is MethodId => typeof v === 'string' && (METHOD_IDS as readonly string[]).includes(v)
 
 /** The command that turns password sign-in back on, run on the server (docs/guides/sign-in-methods.md#recovery). */
-export const RECOVERY_COMMAND = 'separe-server sign-in on password'
+export const RECOVERY_COMMAND = 'separe-server instance on password'
 
 export interface Problem { code: string; message: string; hint: string }
 

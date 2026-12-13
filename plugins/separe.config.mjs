@@ -1,6 +1,6 @@
 // The demo's instance config: SEO insights and (in a checkout of the repository) the Blocks kit example next to the
 // built-in plugins. Try it:
-//   SEPARE_CONFIG=plugins/separe.config.mjs npm run seed    (the seed turns Blocks kit on in the Demo site and uses it)
+//   SEPARE_CONFIG=plugins/separe.config.mjs npm run demo    (the demo turns Blocks kit on in the Demo site and uses it)
 //   SEPARE_CONFIG=plugins/separe.config.mjs npm start
 // then enable and configure them per project under Settings › Modules & plugins.
 // The built-in SEO plugin (plugins/seo) loads without an entry; it is listed here only to show instance options.

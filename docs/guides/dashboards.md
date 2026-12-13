@@ -127,7 +127,7 @@ After the first deploy, code owns the dashboard. The Studio shows it read-only, 
 To arrange it in the Studio again, a project admin hands it to live editing:
 
 - in the Studio, **Edit in the Studio** on the notice; a dialog says what changes hands;
-- on the command line, `separe schema owner live --dashboard`;
+- on the command line, `separe api PUT '/v1/dashboards/project/{project}/owner' --data '{"owner": "live"}'`;
 - over HTTP, `PUT /v1/dashboards/project/<id>/owner` with `{ "owner": "live" }`.
 
 The definition stays as it was, and admins arrange it from there. A later deploy over a dashboard arranged in the Studio stops with `dashboard_managed_live` and exit code 2, so it never overwrites someone's work by surprise. To bring the Studio's arrangement into code, pull it and deploy with `--takeover`:
@@ -137,7 +137,7 @@ npx separe schema pull --format dashboard --out separe.dashboard.ts
 npx separe schema deploy --takeover
 ```
 
-The first deploy to a project whose dashboard nobody arranged needs no `--takeover`. `separe schema owner code --dashboard` hands the dashboard back to code without a deploy.
+The first deploy to a project whose dashboard nobody arranged needs no `--takeover`. `separe api PUT '/v1/dashboards/project/{project}/owner' --data '{"owner": "code"}'` hands the dashboard back to code without a deploy.
 
 ## View, Query and Text
 

@@ -202,7 +202,7 @@ function NewTokenDialog({ open, onOpenChange, onCreated, startKind }: { open: bo
               </>
             )}
             {kind === 'forms' ? <WriteOnlyTypes value={createTypes} onChange={setCreateTypes} /> : kind === 'strings' ? (
-              <p className="text-sm text-muted-foreground">Put it in the website's <code>.env.development</code> as <code>SEPARE_DICTIONARY_TOKEN</code> for <code>createMissingKeyReporter</code>, or use it with <code>separe i18n extract</code>. Keep it out of production builds.</p>
+              <p className="text-sm text-muted-foreground">Put it in the website's <code>.env.development</code> as <code>SEPARE_DICTIONARY_TOKEN</code> for <code>createMissingKeyReporter</code>, or use it with <code>separe deploy</code> (<code>i18n.extract</code> in <code>separe.config.ts</code>). Keep it out of production builds.</p>
             ) : (
               <>
               {/* 0.37 (TES-374): how a token gets AI. */}

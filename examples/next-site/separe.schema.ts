@@ -1,4 +1,4 @@
-// The content model of the Separe demo project (`npm run seed`), as code.
+// The content model of the Separe demo project (`npm run demo`), as code.
 // Deploy it with `npm run schema:diff` / `npm run schema:deploy` (separe.config.ts holds the target).
 // Generated once with `separe schema pull --out separe.schema.ts`, then split into one export per type.
 // Guide: docs/guides/content-modeling/deploying.md#deploying-the-schema in the Separe repository.

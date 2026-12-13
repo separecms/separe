@@ -125,7 +125,7 @@ export function accountConnection(origin: string, projectId?: string) {
   const url = `${origin}/mcp${projectId ? `?project=${encodeURIComponent(projectId)}` : ''}`
   return {
     url,
-    configure: `npx separe mcp configure --url ${origin}${projectId ? ` --scope project --project ${projectId}` : ''}`,
+    configure: `npx separe agents mcp --url ${origin}${projectId ? ` --scope project --project ${projectId}` : ''}`,
     claudeCode: `claude mcp add --transport http${projectId ? ' --scope project' : ''} separe ${url}`,
     json: JSON.stringify({ mcpServers: { separe: { type: 'http', url } } }, null, 2),
   }
@@ -140,7 +140,7 @@ export type AgentClientId = (typeof AGENT_CLIENTS)[number]['id']
 export type AgentClientPart = { kind: 'code'; label: string; code: string; lang?: string } | { kind: 'link'; label: string; href: string }
 /**
  * TES-778: the exact setup per client, from the same account connection as accountConnection() (OAuth, no secret), and
- * the formats `separe mcp configure` writes (sdk/cli/mcp-configure.ts). `remote`: the client connects from its own
+ * the formats `separe agents mcp` writes (sdk/cli/mcp-configure.ts). `remote`: the client connects from its own
  * servers, so the MCP URL must be public HTTPS.
  */
 export function agentClientSetup(id: AgentClientId, origin: string, projectId?: string): { parts: AgentClientPart[]; note: string; remote: boolean } {
@@ -159,7 +159,7 @@ export function agentClientSetup(id: AgentClientId, origin: string, projectId?: 
     }
     case 'codex': return {
       // Codex has no project scope (sdk/cli/mcp-configure.ts): the URL's ?project= makes this project the default.
-      parts: [{ kind: 'code', label: 'In a terminal', code: `npx separe mcp configure --url ${origin} --client codex`, lang: 'bash' }, { kind: 'code', label: '~/.codex/config.toml', code: `[mcp_servers.separe]\nurl = "${c.url}"`, lang: 'toml' }],
+      parts: [{ kind: 'code', label: 'In a terminal', code: `npx separe agents mcp --url ${origin} --client codex`, lang: 'bash' }, { kind: 'code', label: '~/.codex/config.toml', code: `[mcp_servers.separe]\nurl = "${c.url}"`, lang: 'toml' }],
       note: 'Then sign in once with: codex mcp login separe', remote: false,
     }
     case 'chatgpt': return {

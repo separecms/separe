@@ -235,7 +235,7 @@ The parts:
 - `storage`: the database and the media storage, no credentials. Same data as [`GET /v1/instance/storage`](../http-api/operations.md#caching-and-metrics).
   - Database: SQLite or Postgres, its location with the password redacted, reachability, latency, applied migrations, read cache hits and Postgres round trips.
   - Media: the local directory or S3 bucket, prefix, endpoint and local cache size.
-  - Moving backends is the host command `separe storage move` ([Storage](../../self-hosting/storage.md)).
+  - Moving backends is the host command `separe instance move` ([Storage](../../self-hosting/storage.md)).
 - `site_address`: the address of this server, same as [`GET /v1/instance/site-address`](../http-api/operations.md#site-address). `source` is `env` (`SEPARE_PUBLIC_URL` locks it; `lockHint` says how to unlock), `stored` or `default`. Also `previous` (the old address and until when it redirects), `pending`, the media host, `serverIps`, `tls` (`onDemand`, `staging`), `projectHosts` (the base domain of project hosts) and `reachProbe` (the probe of Check from outside, `url`, `""` when off).
 - `maintenance`: the maintenance actions of the main database and `analytics.db`: what each does and locks, `estimateSeconds`, `heavy`, `available` and `unavailable` (why not now), `lastRun` and the CLI command. Also `running` (with `progress`) and `recent`. Same as [`GET /v1/instance/database/maintenance`](../http-api/operations.md#database-statistics). Run one with `call_api` `POST /v1/instance/database/maintenance` ([Storage, email and AI](#storage-email-and-ai)).
 - `modules`: every module, with its state for the instance. See [Modules](../../self-hosting/modules.md).
@@ -280,7 +280,7 @@ The parts:
   - Per organization: the sections `modules` and `plugins` in scope `organization`, `{ "<name>": false }`. An organization only turns things off for its projects.
   - Per project: the `modules` section in scope `project` (`PATCH /v1/projects/:pid/modules`).
   - Plugins have the same switch: the `plugins` section at each scope.
-  - On the host, without the Studio: `separe-server modules on|off <module>` ([CLI](../cli/server.md#modules)).
+  - On the host, without the Studio: `separe-server instance on|off <module>` ([CLI](../cli/server.md#instance)).
 - **`list_plugin_catalog`** `{ name?, detail? }`: the [plugin catalog](../plugin-catalog.md#the-catalog). Group `plugins.config` (toolset `instance`). Every credential may call it.
   - Without `name`, each plugin comes as a summary: `name`, `title`, `version`, `category`, `origin`, `status`, `instance`, `install`, `health`, the count of `tools` and `projects`, `changelog`.
   - `name` or `detail: true` returns the whole entries: every installed plugin from its manifest, with permissions, network hosts, extension points, MCP tools, skills, the instance switch and load errors.

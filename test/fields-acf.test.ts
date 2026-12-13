@@ -1,5 +1,5 @@
 // WS-L, 0.17: the ACF converter emits Sanity-style types (mapping table, locations, tabs/accordions, conditional logic,
-// clones, report) and is CLI only (`separe schema import-acf --out schema.ts`),
+// clones, report) and is CLI only (`separe migration import-acf --out schema.ts`),
 // plus plugin-contributed field types through the plugin runtime and the SDK helpers.
 import '../src/cli/local-server.ts' // AA: commands without --url run the server in-process (sdk/cli/local-backend.ts)
 import { test } from 'node:test'
@@ -9,7 +9,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { importAcf, ACF_TYPE_MAP } from '../src/schema/acf.ts'
 import { checkSchema } from '../src/schema/meta.ts'
-import { schemaCli } from '../sdk/cli/schema.ts'
+import { dataopsCli } from '../sdk/cli/dataops.ts'
+import { inProcess } from './cli-helpers.ts'
 import { getFieldType, listFieldTypes } from '../src/schema/fields/index.ts'
 import { defineField, defineFieldType, definePlugin } from '../sdk/schema.js'
 import { loadConfig } from '../src/config.ts'
@@ -94,30 +95,25 @@ test('ACF: the report lists what has no equivalent instead of dropping it silent
   assert.deepEqual(checkSchema(twice.schema), [])
 })
 
-test('CLI: separe schema import-acf writes defineType code (or JSON) and prints the report', async () => {
+test('CLI: separe migration import-acf writes defineType code (or JSON) and prints the report', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'separe-acf-'))
+  const acf = (...args: string[]) => inProcess(() => dataopsCli('migration', ['import-acf', ...args]))
   try {
     const ts = join(dir, 'schema.ts')
-    assert.equal(await schemaCli(['schema', 'import-acf', fixture.pathname, '--out', ts], () => {}).finally(() => {}), 0)
+    assert.equal((await acf(fixture.pathname, '--out', ts)).code, 0)
     assert.match(readFileSync(ts, 'utf8'), /import \{ defineField, defineSchema, defineType \} from 'separe\/schema'/)
     const out = join(dir, 'schema.json')
-    let printed = ''
-    const err = process.stderr.write
-    let stderr = ''
-    process.stderr.write = ((s: string) => { stderr += s; return true }) as typeof process.stderr.write
-    let code: number
-    try { code = await schemaCli(['schema', 'import-acf', fixture.pathname, '--out', out], (s) => { printed += s }) } finally { process.stderr.write = err }
-    assert.equal(code, 0, stderr)
-    assert.equal(printed, '')
-    assert.match(stderr, /5 field groups, 48 fields/)
-    assert.match(stderr, /flexible_content\s+→ array of named objects ×1/)
-    assert.match(stderr, /icon_picker/)
+    const r = await acf(fixture.pathname, '--out', out)
+    assert.equal(r.code, 0, r.err)
+    assert.equal(r.out, '')
+    assert.match(r.err, /5 field groups, 48 fields/)
+    assert.match(r.err, /flexible_content\s+→ array of named objects ×1/)
+    assert.match(r.err, /icon_picker/)
     assert.equal(JSON.parse(readFileSync(out, 'utf8')).types.length, 5)
-    let json = ''
-    assert.equal(await schemaCli(['schema', 'import-acf', fixture.pathname, '--json'], (s) => { json += s }), 0)
-    assert.equal(JSON.parse(json).report.groups, 5)
-    process.stderr.write = (() => true) as typeof process.stderr.write
-    try { assert.equal(await schemaCli(['schema', 'import-acf'], () => {}), 1) } finally { process.stderr.write = err }
+    const json = await acf(fixture.pathname, '--json')
+    assert.equal(json.code, 0, json.err)
+    assert.equal(JSON.parse(json.out).report.groups, 5)
+    assert.equal((await acf()).code, 1)
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 

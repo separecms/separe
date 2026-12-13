@@ -13,20 +13,20 @@ export function invokedName(script: string = process.argv[1] ?? ''): CliName {
   return name === 'separe-server' || name === 'cli.js' ? 'separe-server' : 'separe'
 }
 
-const COMMAND = new RegExp(`(npx )?(?<![\\w./@-])separe (?=(${CLI_COMMANDS.map((c) => c.name).join('|')}|--help)(?![\\w-]))`, 'g')
+const COMMAND = new RegExp(`(npx )?(?<![\\w./@-])separe (?=(${CLI_COMMANDS.map((c) => c.name).join('|')}|--help|<command>)(?![\\w-]))`, 'g')
 /** TES-747: the website-side commands. `npx separe <one of them>` stays: the separe package is installed with the server. */
 const CLIENT = new Set(CLI_COMMANDS.filter((c) => c.client).map((c) => c.name))
 
 /**
  * `separe <command>` in a help text, a usage line or a hint, with the name the CLI was started as. A website-side
- * command written as `npx separe <command>` (login, schema, typegen, mcp …) keeps the name the docs use.
+ * command written as `npx separe <command>` (login, agents, deploy, schema, typegen …) keeps the name the docs use.
  */
 export const asInvoked = (text: string, name: CliName = invokedName()): string =>
   name === 'separe' ? text : text.replace(COMMAND, (m, npx: string | undefined, command: string) => (npx && CLIENT.has(command) ? m : `${npx ?? ''}${name} `))
     .replace(/Unknown command: separe /g, `Unknown command: ${name} `)
 
 /** Commands whose standard output is data (documents, API responses, generated files): it is never rewritten. */
-const DATA_COMMANDS = new Set(['serve', 'documents', 'api', 'dataset', 'typegen', 'schema', 'project', 'routes', 'firewall', 'automations', 'i18n', 'skills'])
+const DATA_COMMANDS = new Set(['serve', 'documents', 'api', 'dataset', 'typegen', 'schema', 'project', 'pull', 'firewall'])
 
 /**
  * Makes this process print its own name: errors and hints (stderr) always, standard output for help and for the

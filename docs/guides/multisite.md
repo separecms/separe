@@ -242,7 +242,7 @@ export type SiteId = "main" | "blog"
 
 [`examples/next-site`](../../examples/next-site) serves both demo sites from one Next.js app. The hosts, languages and URL rules come from the CMS, not from environment variables.
 
-1. Write a static snapshot, `separe.routing.json`. Each site's `url` in **Settings › Websites** is its host. The example's script runs `separe routes pull`:
+1. Write a static snapshot, `separe.routing.json`. Each site's `url` in **Settings › Websites** is its host. The example's script runs `separe pull routes`:
 
    ```bash
    npm run routes:pull

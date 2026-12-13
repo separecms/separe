@@ -1,5 +1,5 @@
 // WS-X: Postgres bench mode. Each generated SQLite dataset is copied once into a template database with
-// `separe storage move`; every server run gets a fresh database created from that template (a file copy inside
+// `separe instance move`; every server run gets a fresh database created from that template (a file copy inside
 // Postgres, a second or two at 50k), so write scenarios never change the template and both backends see the same data.
 //
 //   npm run bench -- --pg postgres://separe:separe@127.0.0.1:5471/separe
@@ -25,7 +25,7 @@ const withDb = (url: string, db: string) => { const u = new URL(url); u.pathname
 const ident = (s: string) => `"${s.replace(/"/g, '""')}"`
 
 /**
- * The template database for a generated dataset, made by `root`'s `separe storage move` when missing. Keyed by the dataset and
+ * The template database for a generated dataset, made by `root`'s `separe instance move` when missing. Keyed by the dataset and
  * root's Postgres migrations, so a baseline checkout (--server-root) gets a template with only its own migrations.
  */
 export async function pgTemplate(url: string, info: BenchInfo, root: string): Promise<string> {
@@ -43,7 +43,7 @@ export async function pgTemplate(url: string, info: BenchInfo, root: string): Pr
   const tmp = mkdtempSync(join(tmpdir(), 'separe-bench-pg-'))
   for (const f of ['separe.db', 'separe.db-wal']) if (existsSync(join(info.dir, f))) copyFileSync(join(info.dir, f), join(tmp, f))
   try {
-    execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(root, 'src/cli.ts'), 'storage', 'move', '--from', `sqlite:${join(tmp, 'separe.db')}`, '--to', withDb(url, name)],
+    execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', join(root, 'src/cli.ts'), 'instance', 'move', '--from', `sqlite:${join(tmp, 'separe.db')}`, '--to', withDb(url, name)],
       { cwd: root, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, SEPARE_DATA_DIR: tmp } })
   } catch (e) {
     await dropDb(url, name)

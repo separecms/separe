@@ -569,7 +569,7 @@ Background work (the catch-up after an import, a rebuild) runs in chunks. The be
 **SQLite (FTS5):**
 
 - Import of 50,000 posts: 1.9 s for the commit, then the index catches up in 19.5 s (0.39 ms per document).
-- Full rebuild in place (`search reindex`): 26.5 s (0.53 ms per document).
+- Full rebuild in place (`database rebuild-search`): 26.5 s (0.53 ms per document).
 - Chunks of background work: most under 60 ms. The longest in four runs were 40 to 260 ms: a large merge of the text index or a garbage collection.
 - A single-document edit: 2.5 ms with the index, 0.5 ms without (the listener: 0.8 ms, with the vocabulary counts). SQLite merges the text index between requests, never inside a write.
 - Queries, p50 / p95: a rare word 6.1 / 32 ms, two words 9.6 / 32 ms, a typo 10 / 42 ms, a word in almost every post 34 / 94 ms, a 4-letter prefix 26 / 162 ms, words inside words 24 / 129 ms.

@@ -79,17 +79,17 @@ While sign-in is by link only:
 If email stops working while sign-in is by link only, nobody gets a link. The sign-in page then tells everyone how an administrator gets back in. Run this on the server:
 
 ```bash
-separe-server sign-in on password
+separe-server instance on password
 ```
 
 With Docker:
 
 ```bash
 cd /opt/separe
-sudo docker compose exec separe separe-server sign-in on password
+sudo docker compose exec separe separe-server instance on password
 ```
 
-Password sign-in works again at once, with the passwords people had. Then fix **Server admin › Email** and turn password sign-in off again if you want. See [the CLI reference](../reference/cli/server.md#sign-in).
+Password sign-in works again at once, with the passwords people had. Then fix **Server admin › Email** and turn password sign-in off again if you want. See [the CLI reference](../reference/cli/server.md#instance).
 
 When every instance admin joined without a password, print a one-time link that sets one, also on the server:
 

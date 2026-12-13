@@ -63,7 +63,7 @@ Three kinds of credential reach more than one project. For the whole server with
   - Created by an organization administrator, in person (`POST /v1/organizations/:oid/tokens`).
   - Reaches every project of its organization (as `admin`, or with the project `developer` role) and the organization's routes. It creates projects. It works on the HTTP API and `/mcp`, and reaches nothing in other organizations.
 - **OAuth grant over several projects** (an account connection)
-  - Created by the person, on the consent screen (`npx separe mcp configure`, connectors).
+  - Created by the person, on the consent screen (`npx separe agents mcp`, connectors).
   - Reaches all of the person's projects in every organization (now and later), or the chosen organizations and projects. It acts as the person, never with more than their role.
 - **Personal agent token** (`tsu_…`)
   - Created by the person, under **Account › Connections**, for clients without OAuth. Same reach as an OAuth grant; on `/mcp` only.
@@ -101,11 +101,10 @@ Only an instance admin creates one, and only a person: in the Studio or on the s
 From the server's command line:
 
 ```bash
-npx separe-server tokens create --instance --scope ops \
-  --label "Uptime monitor" --allow-ips 203.0.113.7
+npx separe-server tokens create --instance --scope ops --label "Uptime monitor"
 ```
 
-Without `--expires-days`, the token expires after 90 days.
+Without `--expires-days`, the token expires after 90 days. `--organizations` and `--read-types` limit it. The IP addresses, the rate limit and the description are set in the Studio.
 
 Over HTTP it is `POST /v1/instance/tokens`, from a signed-in session ([HTTP API: instance tokens](../../reference/http-api/projects.md#instance-tokens)).
 

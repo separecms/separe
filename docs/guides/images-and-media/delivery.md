@@ -147,8 +147,8 @@ The first view of a page with new images would wait while the server makes their
 - When an image is uploaded (Studio, API, MCP, URL import, replacing a file).
 - When a document that uses images is published. This also makes the sizes of the image field's crop and hotspot.
 - Both wait for a pause in writes: the work starts once nothing was written for two seconds, and at the latest 30 seconds after the first image came in. A run of publishes (a bulk action, an agent, an import with notifications) is not slowed by the sizes of its images. A size someone asks for meanwhile is made on request.
-- `separe-server seed` leaves the demo's images warm: it makes the WebP sizes, and the server makes the AVIF sizes after it starts. Until then, an AVIF request gets the WebP of its size at once (see [Under load](images.md#under-load)).
-- Imports, restores and promotions start nothing. Warm after them with the command below.
+- `separe-server demo` leaves the demo's images warm: it makes the WebP sizes, and the server makes the AVIF sizes after it starts. Until then, an AVIF request gets the WebP of its size at once (see [Under load](images.md#under-load)).
+- After an import, a restore or a promotion of a dataset, for the images it brought.
 
 **Which sizes.** For each image:
 
@@ -203,19 +203,19 @@ The same screen sets the other qualities and the cropped shapes.
 
 ### Warm on demand
 
-After an import or a restore, or before a launch, make the sizes of a document, a list of images, or everything published in a dataset. A dry run counts the sizes first.
+The server makes the sizes by itself after an import, a restore and a promotion of a dataset. Before a launch, or after a change to the shapes the site uses, make the sizes of a document, a list of images, or everything published in a dataset. A dry run counts the sizes first.
 
 ```bash
 # everything published, counted first
-npx separe media warm --all --dry-run \
-  --url https://cms.example.com --project <id> --token <token>
-npx separe media warm --all \
-  --url https://cms.example.com --project <id> --token <token>
+npx separe api POST '/p/{project}/v1/assets/production/warm' --data '{"all": true, "dryRun": true}'
+npx separe api POST '/p/{project}/v1/assets/production/warm' --data '{"all": true}'
 
 # one document, or a list of images
-npx separe media warm --document <documentId>
-npx separe media warm --assets image-…,image-… --wait
+npx separe api POST '/p/{project}/v1/assets/production/warm' --data '{"documentId": "<documentId>"}'
+npx separe api POST '/p/{project}/v1/assets/production/warm' --data '{"assetIds": ["image-…", "image-…"], "wait": true}'
 ```
+
+`separe api` finds the server and the token like every remote command: `--url`, `--project` and `--token`, `separe.config.*`, the `SEPARE_*` variables or your login ([CLI: api](../../reference/cli/content.md#api)).
 
 - **HTTP:** the body has one of `documentId`, `assetIds` (an array) or `all: true`, plus `dryRun` or `wait`.
 
@@ -226,7 +226,7 @@ npx separe media warm --assets image-…,image-… --wait
 - **MCP:** `call_api` `POST /p/<project>/v1/assets/<dataset>/warm`, with `dryRun: true` first.
 - **Permission:** `assets:write` on the dataset. Read tokens, which websites often expose, cannot spend server time on it.
 - **The answer:** how many images and sizes, how many were already made, queued, already queued (`pending`), dropped (`dropped`, the queue is full) or not queued because the cache is full (`cacheFull`). Skipped images come with a reason: `not_found`, `not_an_image`, `private`, `svg`, `animated` or `missing_file`.
-- **`wait`** answers when the sizes are made. Without `--url`, on the machine's data directory, the command always waits.
+- **`wait`** answers when the sizes are made.
 - It works whether or not `settings.media.warm.enabled` is on.
 - `400 invalid_warm_request` when none or more than one of `documentId`, `assetIds` and `all` is given, or more than 1000 asset ids.
 

@@ -17,7 +17,7 @@ test('Account: an overview with links to each section; /account/<section> opens 
   expect(await noHorizontalScroll(page)).toBe(true)
   await page.getByTestId('account-tile-connections').click()
   await expect(page).toHaveURL(/\/admin\/account\/connections$/) // TES-628
-  await expect(page.getByTestId('account-connect')).toContainText('npx separe mcp configure --url')
+  await expect(page.getByTestId('account-connect')).toContainText('npx separe agents mcp --url')
   // Sessions: the active sessions and the sign-in history table.
   if (phone()) {
     // Below lg the account's sections are in the navigation sheet, like Server admin's.
@@ -72,7 +72,7 @@ test('Connect an agent: the account connection (this project as the default); a 
   await page.getByRole('button', { name: 'Connect an agent' }).first().click()
   const dialog = page.getByRole('dialog')
   const account = dialog.getByTestId('connect-account')
-  await expect(account).toContainText(`npx separe mcp configure --url ${seeded.url} --scope project --project ${PID}`)
+  await expect(account).toContainText(`npx separe agents mcp --url ${seeded.url} --scope project --project ${PID}`)
   await expect(account).not.toContainText('Bearer')
   expect(await noHorizontalScroll(page)).toBe(true)
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the long commands scroll inside their blocks, not the dialog').toBe(true)
@@ -111,7 +111,7 @@ test('Connect an agent is the same dialog outside a project (Organization › To
   await expect(page.getByRole('heading', { name: 'Connections', level: 2 })).toBeVisible()
   await page.getByRole('button', { name: 'Connect an agent' }).click()
   const dialog = page.getByTestId('connect-agent-dialog')
-  await expect(dialog.getByTestId('connect-account')).toContainText(`npx separe mcp configure --url ${seeded.url}`)
+  await expect(dialog.getByTestId('connect-account')).toContainText(`npx separe agents mcp --url ${seeded.url}`)
   await expect(dialog.getByTestId('connect-account')).not.toContainText(`--project ${PID}`)
   await expect(dialog.getByTestId('connect-robot').getByRole('link', { name: 'New personal agent token' })).toBeVisible()
   expect(await noHorizontalScroll(page)).toBe(true)

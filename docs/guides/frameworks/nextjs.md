@@ -8,7 +8,7 @@ Take a Next.js App Router site to production on Separe: cache tags and revalidat
 
 Start from the [Quick start](../../getting-started/quick-start.md). It runs Separe, defines a `post` type in `separe.config.ts`, deploys it and queries it from `app/page.tsx` with `createClient` and `defineQuery`. Adding Separe to a site that already runs on this stack? Read [Add Separe to an existing website](../../getting-started/existing-website.md) too. It covers the schema in the site's repository, URLs and redirects, the content import and going live.
 
-The complete site is [`examples/next-site`](../../../examples/next-site), the website of the [demo project](../../getting-started/demo.md). It uses every step of this guide on real content, plus forms, two languages and two sites. Run it next to `npm run seed` ([its README](../../../examples/next-site/README.md)) and open `/demo` for a list of each feature, where it appears and its Studio screen.
+The complete site is [`examples/next-site`](../../../examples/next-site), the website of the [demo project](../../getting-started/demo.md). It uses every step of this guide on real content, plus forms, two languages and two sites. Run it next to `npm run demo` ([its README](../../../examples/next-site/README.md)) and open `/demo` for a list of each feature, where it appears and its Studio screen.
 
 **On this page**
 
@@ -366,7 +366,7 @@ On a change it:
 Static pages (`generateStaticParams`, ISR) are revalidated the same way. Keep the webhook for pages nobody has open and for CDNs.
 
 - **CORS.** The browser connects to Separe directly. Add the site's origin under **Settings › API › CORS origins**.
-- **Draft mode.** `<SepareLive/>` listens to the `drafts` perspective with `browserToken`, so every draft edit refreshes the preview. The token reaches the browser of whoever has draft mode on, so give it `content:read` and nothing else. `npm run seed` prints one as "Browser token". Without `browserToken`, draft mode refreshes on published changes only.
+- **Draft mode.** `<SepareLive/>` listens to the `drafts` perspective with `browserToken`, so every draft edit refreshes the preview. The token reaches the browser of whoever has draft mode on, so give it `content:read` and nothing else. `npm run demo` prints one as "Browser token". Without `browserToken`, draft mode refreshes on published changes only.
 - **Verified revalidation.** The server action is a public endpoint. Set the project's preview secret on the site as `SEPARE_PREVIEW_SECRET` (draft mode needs it anyway) or as `SEPARE_LIVE_SECRET`. The action then expires only tags of signed live events, each once, so strangers cannot empty your cache ([Verified revalidation](../live-content.md#verified-revalidation)).
   - Without either variable, it accepts any `separe:<projectId>…` tag, at most 64 per call and 20 calls per second per process, and logs a warning once.
   - `SEPARE_LIVE_SECRET=off` turns the check off on purpose.

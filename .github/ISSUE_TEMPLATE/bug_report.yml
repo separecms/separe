@@ -20,7 +20,7 @@ body:
       label: Steps to reproduce
       description: The smallest set of steps. A schema, a GROQ query, a request or an MCP tool call helps most.
       placeholder: |
-        1. Seed the demo with `npm run seed`
+        1. Seed the demo with `npm run demo`
         2. Open …
         3. …
     validations:

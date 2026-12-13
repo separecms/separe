@@ -367,7 +367,7 @@ SQLite and local files are the defaults. To keep the data in a managed Postgres 
    npm i pg
    ```
 
-3. Move an existing instance with `separe-server storage move` ([Moving an existing instance](storage.md#moving-an-existing-instance)).
+3. Move an existing instance with `separe-server instance move` ([Moving an existing instance](storage.md#moving-an-existing-instance)).
 
 [Storage](storage.md) covers the settings, the providers, the migration, what stays on the local disk, and backups.
 
@@ -421,7 +421,7 @@ A release changes the schema with migrations: numbered SQL files that the server
 **Before the upgrade, see what will run.** The command is read-only and works while the server runs:
 
 ```bash
-npx separe-server database migrations
+npx separe-server database status
 ```
 
 It lists the migrations the database has applied, and the ones the new version will apply on its next start. Run it with the new version: the running one knows only its own migrations, so it always says "Up to date".
@@ -430,13 +430,13 @@ In Docker, the new version is the new image. `docker compose exec` runs the old 
 
 ```bash
 docker compose build separe
-docker compose run --rm --no-deps separe database migrations
+docker compose run --rm --no-deps separe database status
 ```
 
 The one-off container opens the database read-only and migrates nothing. Do this between steps 3 and 4 of [Upgrading and rolling back](#upgrading-and-rolling-back), after you tagged the running image as `separe:previous`. The [install script](install-script.md#upgrade) builds and starts the new version in one run, so there this check is for after the upgrade, with its [host command](install-script.md#the-host-command):
 
 ```bash
-sudo separe-server database migrations
+sudo separe-server database status
 ```
 
 After an upgrade across a squash, it says "Up to date: the baseline of <version>", and the server's log has one line that it stamped the database of the earlier release to that baseline.
@@ -466,7 +466,7 @@ What the `migrations` check says:
 - **Failure** only when the server would refuse the database: it records migrations this version does not know (a newer release made it), or its schema does not match the baseline or the squash record (`database_schema_unknown`).
 - **A migration that fails at start** stops the server. It shows in the log (`migration_failed`), not in Health.
 
-**A database not made by a release is refused:** the server does not start (`database_schema_unknown`) and changes nothing. `separe-server database migrations` and `doctor` report it before you start.
+**A database not made by a release is refused:** the server does not start (`database_schema_unknown`) and changes nothing. `separe-server database status` and `doctor` report it before you start.
 
 **Postgres versions:** Separe needs Postgres 14 or newer ([Storage](storage.md)). The schema checks were compared on Postgres 14, 15, 16, 17 and 18 and give the same result on each. Objects of extensions, such as `pg_trgm` in the `public` schema, are not part of the comparison.
 
@@ -551,12 +551,12 @@ npx separe-server upgrade --to ./separe-server-<version>.tgz
 
 #### What the migrations line says
 
-The plan and the result end with one line about the database. It comes from the same status as `separe-server database migrations`, against the new version's migration files:
+The plan and the result end with one line about the database. It comes from the same status as `separe-server database status`, against the new version's migration files:
 
 - **Runs N migrations:** the next start applies them, and names them.
 - **Stamps the database to the squashed baseline of a version:** the new version folded its migrations into a new baseline ([squash](#database-migrations)). The next start records that baseline, after it runs any squashed migration the database still lacks, with no data lost. The line names those, and then the migrations after the squash.
 - **No migrations to run:** the database is up to date for the new version.
-- **Will refuse to start on it (`database_schema_unknown`):** the database records migrations the new version does not know, or its schema does not match the squash record. Do not start the new version on it. Roll back, then run `separe-server database migrations` for the details:
+- **Will refuse to start on it (`database_schema_unknown`):** the database records migrations the new version does not know, or its schema does not match the squash record. Do not start the new version on it. Roll back, then run `separe-server database status` for the details:
 
   ```bash
   npx separe-server upgrade --rollback --yes
@@ -652,7 +652,7 @@ The image:
 - listens on `PORT` when a platform sets it, else on `4400`. `SEPARE_PORT` beats `PORT`, which beats `4400`. `EXPOSE` says `4400`;
 - declares no volume. Mount one at `/data`: Compose mounts `separe-data`, and each platform guide attaches its own. Without one, the data lives in the container's writable layer and is gone with the container;
 - has a `HEALTHCHECK` on `GET /healthz`, and shuts down cleanly on `SIGTERM` (`docker stop`);
-- uses the server CLI as its entrypoint (`node /app/node_modules/@separecms/server/src/cli.js`). The default command is `serve`. Any other command (`seed`, `dataset export`, `backup create`, `users create`, …) can be passed instead. Inside a running container, `separe-server` (and `separe`, which hands over to it) are on the `PATH`.
+- uses the server CLI as its entrypoint (`node /app/node_modules/@separecms/server/src/cli.js`). The default command is `serve`. Any other command (`demo`, `dataset export`, `backup create`, `users create`, …) can be passed instead. Inside a running container, `separe-server` (and `separe`, which hands over to it) are on the `PATH`.
 
 The build context is an allowlist (`.dockerignore`). `data/`, `.env` files, `.git`, tests and anything else not needed never reach the Docker daemon. `scripts/check-docker-context.mjs` checks the image, Compose and Caddy settings described here on every change.
 
@@ -776,7 +776,7 @@ The [install script](install-script.md) does all of this for you. The steps belo
 5. Set the site address. It checks the domain, then Caddy gets the certificate:
 
    ```bash
-   docker compose exec separe separe-server site-address set cms.example.com
+   docker compose exec separe separe-server instance address set cms.example.com
    ```
 
    The first-run wizard in the Studio has the same step. See [Site address](site-address.md).
@@ -921,7 +921,7 @@ docker logs separe             # setup token
 
 ### CLI commands in a container
 
-Commands that write content or settings can run next to the server. Examples: `dataset import`, `backup restore`, `migration run`, `separe-server api`, `seed`, `users create`. The server keeps content in memory and reloads what another process changed before its next read ([Storage](storage.md#performance-and-sizing)).
+Commands that write content or settings can run next to the server. Examples: `dataset import`, `backup restore`, `migration run`, `separe-server api`, `demo`, `users create`. The server keeps content in memory and reloads what another process changed before its next read ([Storage](storage.md#performance-and-sizing)).
 
 ```bash
 # Restore one document from a snapshot
@@ -932,7 +932,7 @@ docker compose exec separe separe-server backup restore <backup-id> \
 docker compose exec separe separe-server dataset export --project <id> --out /data/export.tar.gz
 
 # The demo project (prints the admin login and tokens)
-docker compose run --rm separe seed
+docker compose run --rm separe demo
 
 # A first admin without the setup page
 docker compose run --rm separe users create --email you@example.com --password '…' --admin
@@ -1076,7 +1076,7 @@ One small VPS serves many sites. Put a CDN in front for traffic spikes. [Perform
 - [ ] With Postgres: a dedicated non-superuser role, its own schema (`SEPARE_DATABASE_SCHEMA`), and TLS (`sslmode=verify-full`) unless on a private network. With S3: a private bucket and a bucket-scoped key. See [Storage: hardening](storage.md#hardening-postgres-and-s3).
 - [ ] `SEPARE_DATA_DIR` is on a persistent disk (Docker: the `separe-data` volume), with backups of `separe.db` and `blobs/` that you have restored once. Docker: the `caddy-data` volume is kept.
 - [ ] CORS origins list only your sites.
-- [ ] Tokens are narrow and named per consumer. The default seed tokens are not used.
+- [ ] Tokens are narrow and named per consumer. The demo's tokens are not used.
 - [ ] `npx separe-server doctor` passes. For a large archive, its `memory` check is ok, or the server's environment sets the `NODE_OPTIONS` it names ([Heap size and large datasets](performance-and-caching.md#heap-size-and-large-datasets)).
 - [ ] A health check on `/healthz` (built into the Docker image). Metrics on `/v1/instance/metrics` with `SEPARE_METRICS_TOKEN`, if you scrape them.
 - [ ] Read [Security](security.md).

@@ -151,33 +151,33 @@ Every raster image in a document counts, including images in Portable Text and a
 
 ## Demo media
 
-The demo project can use real photos and videos from [Pexels](https://www.pexels.com/license/) instead of the pictures the seed draws: many frames, sizes and formats for trying the media features.
+The demo project can use real photos and videos from [Pexels](https://www.pexels.com/license/) instead of the pictures it draws: many frames, sizes and formats for trying the media features.
 
-Seed with `--fetch-media`. It fetches them once into the cache, then seeds with them.
+Create the demo with `--photos`. It fetches them once into the cache, then uses them.
 
 ```bash
-npx separe-server seed --fetch-media
+npx separe-server demo --photos
 ```
 
 In a checkout of this repository:
 
 ```bash
-npm run seed -- --fetch-media
+npm run demo -- --photos
 ```
 
-- **The cache:** the files go to `~/.cache/separe/demo-media`, outside every repository. `seed --media-cache <path>` picks another folder.
+- **The cache:** the files go to `~/.cache/separe/demo-media`, outside every repository.
 - **The manifest:** `src/cli/seed/demo-media.json` lists every file: the Pexels id, the photographer, the page and file URLs, the SHA-256, the size, the frame and what the file is in the dataset for.
 - **Checks:** the fetch checks each file's size and SHA-256, and the limits: at most 32 images, 8 videos and 150 MB in all, each video at most 15 seconds and 20 MB.
 - **Derived formats:** the fetch makes a PNG with transparency (a product cut out of its white background), a WebP, an AVIF and an animated GIF with sharp.
 - **Safe to repeat:** files that match stay; a broken download continues with a range request.
 
-What the seed does with the files:
+What the demo does with the files:
 
 - Each file gets a title, a description, tags, alt text in English and German, a hotspot where it helps, the photographer as credit (`Photo: <name> / Pexels`), the Pexels page as source and `Pexels License` as licence.
 - The files sit in folders: *Photography* with a subfolder per subject, *Video* and *Formats*.
 - Each photo takes the place of the drawn picture with the same subject, in every document that uses it. Image fields there have no alt of their own, so they show the photo's [inherited alt text](images-and-media/images.md#alt-text), also in German.
-- The seed adds what only real media shows: a team gallery on About, a split hero on Team, a full-bleed hero on a panorama on Services, a portrait (9:16) video in "Video on a fast website", the 4K clip in the field showcase, the recording booth in the podcast episode, and on Web design a gallery of every frame (9:16, 2:3, 4:5, 1:1) and one of the derived formats.
+- The demo adds what only real media shows: a team gallery on About, a split hero on Team, a full-bleed hero on a panorama on Services, a portrait (9:16) video in "Video on a fast website", the 4K clip in the field showcase, the recording booth in the podcast episode, and on Web design a gallery of every frame (9:16, 2:3, 4:5, 1:1) and one of the derived formats.
 
-A seed without `--fetch-media` downloads nothing. Without the cache, or with `seed --media-cache off`, it draws every picture itself.
+Without `--photos`, `separe demo` downloads nothing. It uses the cache when it is there; without the cache, it draws every picture itself.
 
 The files are not in the repository, because the Pexels License does not allow redistributing them as a collection. Pexels asks for no attribution. The demo credits every file anyway, to show the credit and source fields. The command: [demo media](../reference/cli/server.md#demo-media).

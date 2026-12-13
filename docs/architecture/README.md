@@ -143,7 +143,7 @@ Every write goes through the same steps in `ContentService`, whether it comes fr
 
 - the Studio, REST or MCP;
 - an AI action, an automation or a release publish;
-- the seed.
+- the demo (`separe demo`).
 
 ```mermaid
 flowchart LR
@@ -256,7 +256,7 @@ flowchart TB
   - A database that records migrations the running version does not have is refused (`database_schema_unknown`).
   - Details: [CONTRIBUTING: database migrations](https://github.com/separecms/separe/blob/main/CONTRIBUTING.md#database-migrations).
 - **Analytics** stay in `analytics.db` in the data directory on every backend.
-- **Moving data:** `separe storage move` copies an instance between backends ([Storage](../self-hosting/storage.md)).
+- **Moving data:** `separe instance move` copies an instance between backends ([Storage](../self-hosting/storage.md)).
 - **Choosing a backend:** see [Storage](../self-hosting/storage.md) for sizing.
 
 ## Agents

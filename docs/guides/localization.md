@@ -379,7 +379,7 @@ When the dictionary has no `nav.contact` yet, the site shows "Contact", and Sepa
 There are two ways in, and you can use both:
 
 - **The runtime reporter** (like i18next's `saveMissing`): registers the keys the pages render, while you click through the site in development or preview. Its keys carry the source mark `auto`.
-- **`separe i18n extract`** (like i18next-parser or `lingui extract`): registers every `t('…')` call in the source code, rendered or not. Run it once, or in CI. It also lists keys in the dictionary that the code does not use, and never deletes them. Its keys carry the source mark `extract`.
+- **Extraction with `separe deploy`** (like i18next-parser or `lingui extract`): registers every `t('…')` call in the source code, rendered or not, with `i18n.extract` in `separe.config.ts`. It runs with every deploy, or alone in CI. It also lists keys in the dictionary that the code does not use, and never deletes them. Its keys carry the source mark `extract`.
 
 Either way, registration **only creates keys**. An existing key, its texts and its translations are never changed, so registering the same key again does nothing.
 
@@ -519,7 +519,16 @@ It stops after a `401`, `403` or `404`, and retries after a `429`. See the [SDK 
 
 ### Extract keys from the code
 
-`separe i18n extract` scans JS, TS, JSX, TSX, Astro, Svelte and Vue files for translation calls. Comments are skipped, and so are `node_modules`, `.next`, `dist` and other build folders. It finds calls such as:
+`separe deploy` scans the source code for translation calls when `separe.config.ts` turns extraction on:
+
+```ts
+export default defineConfig({
+  // …
+  i18n: { extract: true },
+})
+```
+
+It reads JS, TS, JSX, TSX, Astro, Svelte and Vue files under `src` (the whole repository without one). Comments are skipped, and so are `node_modules`, `.next`, `dist` and other build folders. It finds calls such as:
 
 ```ts
 t('key')
@@ -529,44 +538,56 @@ t('key', { defaultValue: 'Fallback' })
 $t('key')
 ```
 
-The command comes with the server package (`separe-server`), not with the `separe` client. A website repository runs it against the server without installing the server: `npx -p @separecms/server` fetches the package for the one command.
-
 1. See what would change. This registers nothing:
 
    ```bash
-   npx -p @separecms/server separe-server i18n extract src --dry-run \
+   npx separe deploy --only dictionary --dry-run \
      --url https://cms.example.com --project $PROJECT --token $TOKEN
    ```
 
    The output:
 
    ```text
-   Scanned 84 file(s) in https://cms.example.com (project demo): 112 key(s) in code, 9 new, 103 existing, 4 unused
+   Deploy to https://cms.example.com (project demo): dictionary (dry run)
 
-   New (dry run, not registered)
+   Dictionary
+     84 files with calls, 112 keys in the code: 9 new, 103 in the dictionary, 4 not used
      + cart.empty  "Your cart is empty"  (src/components/Cart.tsx:14)
      …
-   In the dictionary but not found in the code (not deleted; check dynamic keys first)
+     In the dictionary, not found in the code (never deleted; check dynamic keys first):
      - promo.summer
+     ! src/components/Nav.tsx:22  a dynamic key cannot be extracted: t(`nav.${item.id}`)
 
-   Warnings
-     1 call(s) with a dynamic key cannot be extracted:
-     ! src/components/Nav.tsx:22  t(`nav.${item.id}`)
+   Dry run: nothing was saved. Next: separe deploy
    ```
 
 2. Register the new keys:
 
    ```bash
-   npx -p @separecms/server separe-server i18n extract src \
+   npx separe deploy --only dictionary \
      --url https://cms.example.com --project $PROJECT --token $TOKEN
    ```
 
-Options and behaviour:
+   Without `--only`, `separe deploy` registers them together with the schema, the settings and the automations of the repository.
 
-- `--functions t,i18n.t,$t` sets the translation function names (`translate,useT` for your own). `obj.t()` and function definitions never count.
-- `--lang de` when the fallbacks in your code are German rather than the project's default language.
-- `--json` prints `{ new, created, existing, unused, dynamic, invalid, conflicts }` for scripts and CI.
-- With a token that holds only `dictionary:register`, the command still finds new keys, with a dry-run registration. It cannot list unused ones, because that needs `content:read`.
+Options, as an object instead of `true`:
+
+```ts
+i18n: {
+  extract: {
+    paths: ['src', 'app'],           // where to look (default: src, else the repository)
+    functions: ['t', 'i18n.t', '$t'], // the translation function names
+    ext: ['.ts', '.tsx'],            // the file extensions
+    lang: 'de',                      // the language of the fallbacks in your code
+    unused: true,                    // list every unused key, not only the first ten
+  },
+},
+```
+
+- `functions` sets the translation function names (`translate`, `useT` for your own). `obj.t()` and function definitions never count.
+- `lang` when the fallbacks in your code are German rather than the project's default language.
+- `separe deploy --json` prints the result under `parts.dictionary`, for scripts and CI.
+- With a token that holds only `dictionary:register`, the deploy still finds new keys. It cannot list unused ones, because that needs `content:read`.
 - Keys whose name is not a string literal (`t(key)`, `` t(`a.${b}`) ``) are listed as warnings.
 - Unused keys are never deleted. Delete them in the Studio or with `set_dictionary_entries` (`{ "<key>": null }`) once you are sure no dynamic call uses them.
 
@@ -579,7 +600,7 @@ Options and behaviour:
 
 **Mark all reviewed** (in the New filter) clears every key at once without changing texts. Missing translations still show under **Missing**.
 
-The demo project (`npm run seed`) starts with four such keys so you can try it: `contact.sent`, `footer.newsletter`, `post.readingTime` and `search.placeholder`.
+The demo project (`npm run demo`) starts with four such keys so you can try it: `contact.sent`, `footer.newsletter`, `post.readingTime` and `search.placeholder`.
 
 Over the API, list the new keys and mark one reviewed:
 

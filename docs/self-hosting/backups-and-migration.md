@@ -343,14 +343,14 @@ Work with snapshots:
 
 ```bash
 npx separe-server backup list
-npx separe-server backup inspect 20261106T101500123Z-a1b2c3
+npx separe-server backup show 20261106T101500123Z-a1b2c3
 
 # Changes since the snapshot, or between two snapshots
-npx separe-server backup diff 20261106T101500123Z-a1b2c3
-npx separe-server backup diff <id> --against <other id>
+npx separe-server backup show 20261106T101500123Z-a1b2c3 --against live
+npx separe-server backup show <id> --against <other id>
 
 # Download it as a regular export
-npx separe-server backup download <id> --out backup.tar.gz
+npx separe-server backup show <id> --out backup.tar.gz
 
 # Delete it: asks first; scripts add --yes
 npx separe-server backup delete <id>
@@ -673,7 +673,7 @@ Promote freezes the target, takes a safety snapshot of it, writes atomically, un
 - **`--mode all`**: mirror the source exactly, drafts included.
 - **`--delete-missing`** (off by default): remove published documents of the target that the source does not have. It asks on a terminal; scripts pass `--yes`.
 - **`--ids a,b`**: promote only these documents.
-- **Redirects** go along: the source's [managed redirects](../guides/urls-and-routing.md#redirect-manager) are merged into the target's. Where both have the same `from`, the source's wins, and the dry run lists it under `redirects.conflicts`. The target's own redirects stay. `--no-redirects` leaves them behind; with `--ids` they stay behind unless you add `--redirects`.
+- **Redirects** go along: the source's [managed redirects](../guides/urls-and-routing.md#redirect-manager) are merged into the target's. Where both have the same `from`, the source's wins, and the dry run lists it under `redirects.conflicts`. The target's own redirects stay. `--no-redirects` leaves them behind, and so does `--ids`.
 - **Undo:** restore the safety snapshot (its id is `safetySnapshot` in the result). It puts back the target's documents and its redirects as they were before the promotion ([Redirects in a restore](#redirects-in-a-restore)).
 - **Drafts left behind:** with `--mode published`, the dry run and the result count the source's drafts that are not copied (`draftsLeft`).
 

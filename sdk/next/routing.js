@@ -1,7 +1,7 @@
 // WS-K (TES-133): routing helpers for Next.js App Router. Zero dependencies; `next/server` and `next/navigation`
 // are imported lazily so this module also loads in plain Node (tests, scripts).
 //
-// The proxy reads a STATIC routing snapshot (`separe routes pull > separe.routing.json`, or
+// The proxy reads a STATIC routing snapshot (`separe pull routes` writes separe.routing.json, or
 // `await client.routes.config()`), so it never calls the CMS per request. It only decides the language:
 // documents are resolved in the page with `resolveRoute()` (cached with the `separe:<projectId>:routes` tag).
 
@@ -34,7 +34,7 @@ function requestHost(headers, url, trustForwardedHost) {
 
 /** Accepts the `/config` bundle `{ sites: [...] }` or a single site config. */
 function sitesOf(config) {
-  if (!config) throw new Error('createSepareProxy: `config` is required (separe routes pull > separe.routing.json)')
+  if (!config) throw new Error('createSepareProxy: `config` is required (separe pull routes writes separe.routing.json)')
   const sites = Array.isArray(config.sites) ? config.sites : [config]
   if (!sites.length || !sites[0].languages) throw new Error('createSepareProxy: `config` has no sites/languages')
   return sites

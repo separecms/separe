@@ -13,7 +13,7 @@ import type { App } from '../../src/server/context.ts'
 import type { LoadedConfig } from './config.ts'
 import { CliError } from './tty.ts'
 import { str } from './args.ts'
-import { localServer } from './local-backend.ts'
+import { localServer, hasLocalServer } from './local-backend.ts'
 import { storedLogin, freshAccessToken, type StoredLogin } from './credentials.ts' // TES-344
 import { VERSION } from './version.ts'
 import { envSources } from './env-file.ts'
@@ -222,6 +222,12 @@ export async function apiTarget(values: Record<string, unknown>, cfg: LoadedConf
       request: send,
       upload: (method, path, raw, query) => remoteJson(remote, method, path, { raw: { body: raw.body as BodyInit, type: raw.type }, query, authHint: opts.tokenHint }),
     }
+  }
+  // TES-818: the separe package has no local data: say which server is missing, not that the server package is.
+  if (!deps.app && !hasLocalServer()) {
+    const where = envSources()
+    throw new CliError(`No server: ${opts.command ?? 'this command'} needs the URL of your Separe server`, { code: 'bad_request',
+      hint: `Pass --url <server> --project <id>, set api.url and projectId in separe.config.ts, or sign in once: separe login --url <server>${where ? ` (SEPARE_URL is read from ${where})` : ''}` })
   }
   const local = await localApi(values, cfg, deps, opts.command ? `${opts.command} without --url` : 'This command without --url')
   let project: string

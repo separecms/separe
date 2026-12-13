@@ -245,7 +245,7 @@ URLs are unique **per site and domain**, across all types and languages:
 The server re-syncs every URL by itself after settings changes, schema deploys, imports and restores. To re-sync the index by hand, for example after editing the database outside Separe:
 
 ```bash
-npx separe-server routes rebuild --project <id>
+npx separe api POST routes/rebuild --project <id>
 ```
 
 Over HTTP:
@@ -429,7 +429,7 @@ Its tool page and `seo_sitemap_check` preview the result and warn about noindex 
 1. Pull the routing snapshot:
 
    ```bash
-   npx separe routes pull --url $SEPARE_URL --project $SEPARE_PROJECT_ID --out separe.routing.json
+   npx separe pull routes --url $SEPARE_URL --project $SEPARE_PROJECT_ID --out separe.routing.json
    ```
 
 2. Add the proxy:
@@ -569,11 +569,11 @@ The digest and `llms.txt` list each routed type's patterns, and tell agents to l
   → { changes, urlImpact: { changed, removed, added, conflicts, samples } }
   ```
 
-- **Re-sync** the route index ([Unique URLs and redirects](#4-unique-urls-and-redirects)): `POST /v1/projects/:pid/routes/rebuild`, or `separe-server routes rebuild` on the server.
+- **Re-sync** the route index ([Unique URLs and redirects](#4-unique-urls-and-redirects)): `POST /v1/projects/:pid/routes/rebuild`, or `separe api POST routes/rebuild`.
 - **Snapshot** for the Next.js proxy: `GET …/routes/:dataset/config`, or:
 
   ```bash
-  npx separe routes pull --url <cms-url> --project <id> [--site <site>] [--out <file>]
+  npx separe pull routes --url <cms-url> --project <id> [--site <site>] [--out <file>]
   ```
 
 - **SDK**: `client.routes.resolve(path, { host, site, lang })`, `.urls(id)`, `.urlsFor(ids, { lang })`, `.list({ lang, type })`, `.sitemap()`, `.sitemapPages()`, `.sitemapXml()` and `.config()`. For redirects, `client.routes.redirects({ site })` and `createSepareProxy({ redirects?, loadRedirects?, redirectsTtl?, trustForwardedHost? })`. `localePath()` follows `pathnames` and `?lang=`.

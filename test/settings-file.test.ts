@@ -1,5 +1,5 @@
 // TES-535: project settings as code. GET/PUT /v1/projects/:pid/settings-file, MCP call_api (the export) and
-// import_project_settings, and `separe project settings pull|diff|push`. The file never holds a secret (settings,
+// import_project_settings, and `separe pull settings` with the settings part of `separe deploy`. The file never holds a secret (settings,
 // plugin secrets, webhook secrets, headers and URLs); push checks the whole file first (unknown keys, secrets, unknown
 // plugins and datasets), merges, keeps the target's secrets, and is refused to non-admins.
 import { test } from 'node:test'
@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { securityHarness } from './security-helpers.ts'
 import { builtinAgent } from '../src/ai/agents.ts'
 import { definePlugin } from '../sdk/schema.js'
-import { projectCli } from '../sdk/cli/project.ts'
+import { deployCli, pullCli } from '../sdk/cli/deploy.ts'
 import '../src/cli/local-server.ts' // commands without --url run the server in-process (sdk/cli/local-backend.ts)
 
 const quiet = async <T>(fn: () => Promise<T> | T) => { const e = console.error; console.error = () => {}; try { return await fn() } finally { console.error = e } }
@@ -188,63 +188,71 @@ test('an agency applies one project\'s file to another project; webhooks new the
   assert.deepEqual((await push(file, '?dryRun=true', pidB)).json.changes, [])
 })
 
-test('CLI: separe project settings pull, diff, push (confirmation, --yes, --dry-run, problems)', async () => {
+test('CLI: separe pull settings, separe deploy --only settings (confirmation, --yes, --dry-run, problems)', async () => {
   const lines: string[] = []
-  const print = (l: string) => lines.push(l)
   const fetch = async (url: string, init?: RequestInit) => h.http.request(url, init)
   const target = ['--url', 'http://cms.test', '--project', h.pid, '--token', admin]
+  // Status lines go to `out`, problems to standard error: both are kept in `lines`.
+  const run = async (cli: typeof deployCli, args: string[], extra: Record<string, unknown> = {}) => {
+    const write = process.stderr.write
+    process.stderr.write = ((t: string) => { lines.push(String(t)); return true }) as typeof process.stderr.write
+    try { return await cli(args, { fetch, cwd: tmp, out: (t) => lines.push(t), ...extra }) } finally { process.stderr.write = write }
+  }
+  const deploy = (args: string[], extra?: Record<string, unknown>) => run(deployCli, ['--only', 'settings', ...args, ...target], extra)
   const file = join(tmp, 'separe.settings.json')
-  assert.equal(await projectCli(['settings', 'pull', ...target], print, { fetch, cwd: tmp }), 0, lines.join('\n'))
-  assert.match(lines.join('\n'), /Wrote separe\.settings\.json .*no secrets/)
+  assert.equal(await run(pullCli, ['settings', ...target]), 0, lines.join('\n'))
+  assert.match(lines.join(' ').replace(/\s+/g, ' '), /Wrote separe\.settings\.json .*no secrets/)
   const saved = readFileSync(file, 'utf8')
   for (const s of SECRETS) assert.ok(!saved.includes(s), `file: no ${s}`)
   lines.length = 0
-  assert.equal(await projectCli(['settings', 'diff', ...target], print, { fetch, cwd: tmp }), 0)
-  assert.match(lines.join('\n'), /Nothing to change/)
+  assert.equal(await deploy(['--dry-run']), 0)
+  assert.match(lines.join('\n'), /Up to date/)
   const f = JSON.parse(saved)
   f.settings.cache.maxAge = 300
   writeFileSync(file, JSON.stringify(f))
   lines.length = 0
-  assert.equal(await projectCli(['settings', 'diff', ...target], print, { fetch, cwd: tmp }), 0)
+  assert.equal(await deploy(['--dry-run']), 0)
   assert.match(lines.join('\n'), /~ settings\.cache\.maxAge: 120 → 300/)
-  lines.length = 0
-  assert.equal(await projectCli(['settings', 'push', '--dry-run', ...target], print, { fetch, cwd: tmp }), 0)
   assert.equal(h.app.project(h.pid).settings.cache!.maxAge, 120, '--dry-run writes nothing')
   // Without a terminal and without --yes: refused.
   lines.length = 0
-  assert.equal(await projectCli(['settings', 'push', ...target], print, { fetch, cwd: tmp }), 1)
-  assert.match(lines.join('\n'), /confirmation_required|needs confirmation/)
+  assert.equal(await deploy([]), 1)
+  assert.match(lines.join('\n'), /confirmation_required|needs a confirmation/)
   assert.equal(h.app.project(h.pid).settings.cache!.maxAge, 120)
   // A person says no, then yes.
-  assert.equal(await projectCli(['settings', 'push', ...target], print, { fetch, cwd: tmp, confirm: async () => false }), 1)
+  assert.equal(await deploy([], { confirm: async () => false }), 1)
   assert.equal(h.app.project(h.pid).settings.cache!.maxAge, 120)
   lines.length = 0
-  assert.equal(await projectCli(['settings', 'push', '--yes', ...target], print, { fetch, cwd: tmp }), 0, lines.join('\n'))
+  assert.equal(await deploy(['--yes']), 0, lines.join('\n'))
   assert.equal(h.app.project(h.pid).settings.cache!.maxAge, 300)
   // A broken file lists its problems and exits 1.
   writeFileSync(file, JSON.stringify({ ...f, colour: 'red' }))
   lines.length = 0
-  assert.equal(await projectCli(['settings', 'push', '--yes', ...target], print, { fetch, cwd: tmp }), 1)
-  assert.match(lines.join('\n'), /problems?; nothing was changed[\s\S]*colour: Unknown key/)
+  assert.equal(await deploy(['--yes']), 1)
+  assert.match(lines.join('\n'), /problems?:[\s\S]*colour: Unknown key[\s\S]*Nothing was saved/)
   writeFileSync(file, '{not json')
-  assert.equal(await projectCli(['settings', 'diff', ...target], print, { fetch, cwd: tmp }), 1)
-  // An editor's token is refused, with the CLI's hint.
+  assert.equal(await deploy(['--dry-run']), 1)
+  // An editor's token is refused.
   lines.length = 0
-  assert.equal(await projectCli(['settings', 'pull', '--url', 'http://cms.test', '--project', h.pid, '--token', editor, '--file', 'x.json'], print, { fetch, cwd: tmp }), 1)
+  assert.equal(await run(pullCli, ['settings', '--url', 'http://cms.test', '--project', h.pid, '--token', editor, '--out', 'x.json']), 1)
   assert.match(lines.join('\n'), /403/)
-  assert.equal(await projectCli(['settings', 'nope'], print, { fetch, cwd: tmp }), 1)
+  assert.equal(await run(pullCli, ['nope', ...target]), 1)
 })
 
 test('CLI without --url: in-process on this machine (the server CLI), as the instance admin', async () => {
   const lines: string[] = []
   const out = join(tmp, 'local.json')
-  assert.equal(await projectCli(['settings', 'pull', '--project', h.pid, '--file', 'local.json'], (l) => lines.push(l), { app: h.app, cwd: tmp }), 0, lines.join('\n'))
+  assert.equal(await pullCli(['settings', '--project', h.pid, '--out', 'local.json'], { app: h.app, cwd: tmp, out: (l) => lines.push(l) }), 0, lines.join('\n'))
   const f = JSON.parse(readFileSync(out, 'utf8'))
   assert.equal(f.format, 'separe-project-settings')
   for (const s of SECRETS) assert.ok(!JSON.stringify(f).includes(s))
+  // A config that names the file: the deploy reads it (a dry run, JSON).
+  writeFileSync(join(tmp, 'separe.config.json'), JSON.stringify({ settings: 'local.json' }))
   lines.length = 0
-  assert.equal(await projectCli(['settings', 'diff', '--project', h.pid, '--file', 'local.json', '--json'], (l) => lines.push(l), { app: h.app, cwd: tmp }), 0, lines.join('\n'))
-  assert.deepEqual(JSON.parse(lines.join('\n')).changes, [])
+  try {
+    assert.equal(await deployCli(['--only', 'settings', '--dry-run', '--json', '--project', h.pid], { app: h.app, cwd: tmp, out: (l) => lines.push(l) }), 0, lines.join('\n'))
+  } finally { rmSync(join(tmp, 'separe.config.json')) }
+  assert.deepEqual(JSON.parse(lines.join('')).parts.settings.changes, [])
 })
 
 test('review: a generic CDN purge URL is not pulled (it may carry a key), and pushing keeps it', async () => {

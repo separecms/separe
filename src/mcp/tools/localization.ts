@@ -55,7 +55,7 @@ registerToolProvider(({ app, project }): Tool[] => {
       run: (a, ctx) => setDictionary(app, app.project(project.id), a, ctx.access),
     },
     {
-      // WS-I 0.15: like `separe i18n extract`: register keys found in a website's source code.
+      // WS-I 0.15: like the dictionary part of `separe deploy` (i18n.extract in separe.config.ts): register keys found in a website's source code.
       name: 'register_dictionary_keys', toolset: 'i18n', title: 'Register missing UI dictionary keys', group: 'content.write', perm: 'dictionary:register',
       annotations: { title: 'Register missing UI dictionary keys', ...ANN.update },
       description: 'Add UI strings a website uses but the dictionary lacks. Creates new keys only, marked "new" for editors to translate; never changes an existing key. ' +

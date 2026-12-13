@@ -36,15 +36,15 @@ From the command line on the server:
 
 ```bash
 cd /opt/separe
-sudo docker compose exec separe separe-server site-address base-domain api.example.com --dry-run
-sudo docker compose exec separe separe-server site-address base-domain api.example.com
+sudo docker compose exec separe separe-server instance base-domain api.example.com --dry-run
+sudo docker compose exec separe separe-server instance base-domain api.example.com
 ```
 
 On an npm install, in the server's directory:
 
 ```bash
-npx separe-server site-address base-domain api.example.com --dry-run
-npx separe-server site-address base-domain api.example.com
+npx separe-server instance base-domain api.example.com --dry-run
+npx separe-server instance base-domain api.example.com
 ```
 
 The dry run checks the wildcard record and changes nothing. A running server picks the change up within 10 seconds.
@@ -160,7 +160,7 @@ How requests are treated:
 - **Turn off:** **Server admin › Site address › Project hosts › Turn off**, `PUT /v1/instance/site-address/base-domain` with `baseDomain: null`, or the CLI:
 
   ```bash
-  sudo docker compose exec separe separe-server site-address base-domain off
+  sudo docker compose exec separe separe-server instance base-domain off
   ```
 
   Websites that use project hosts stop reaching the API. Point them back at the site address first.
@@ -178,7 +178,7 @@ How requests are treated:
 ## Reference
 
 - **Studio:** Server admin › Site address › Project hosts; Settings › API › API address.
-- **CLI:** [`separe-server site-address base-domain`](../reference/cli/server.md#site-address).
+- **CLI:** [`separe-server instance base-domain`](../reference/cli/server.md#instance).
 - **MCP:** [`call_api` on the base domain route](../reference/mcp-tools/instance.md#site-address-and-setup), `get_instance_status` (`site_address.projectHosts`), `get_project_context` (`api`).
 - **HTTP:** [Project hosts](../reference/http-api.md#project-hosts), [`PUT /v1/instance/site-address/base-domain`](../reference/http-api/operations.md#site-address).
 - **SDK:** [`useProjectHostname`](../reference/sdk/client.md#clientconfig).

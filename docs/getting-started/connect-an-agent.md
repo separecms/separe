@@ -24,11 +24,12 @@ A coding agent that should do all of this itself follows the [Quickstart for AI 
 Run this once per Separe server:
 
 ```bash
-npx separe mcp configure --url https://cms.example.com
+npx separe agents --url https://cms.example.com
 ```
 
 - It adds one `separe` server to every coding agent it finds: Claude Code, Cursor, VS Code, Codex CLI, Gemini CLI, OpenCode and Windsurf.
 - It writes only the URL. There is no secret to copy.
+- It also installs the client skills into `.claude/skills` ([step 4](#4-install-the-skills)). `separe agents mcp` adds the MCP server only.
 - The first time an agent uses the server, it opens Separe in your browser.
 - On the consent screen you choose where the agent reaches and what it may do.
 
@@ -44,11 +45,12 @@ With "Ask me before admin changes", `create_project` waits in the organization's
 Preview the changes first, or configure only some agents:
 
 ```bash
-npx separe mcp configure --url https://cms.example.com --dry-run
-npx separe mcp configure --url https://cms.example.com --client claude-code,cursor
+npx separe agents --list
+npx separe agents mcp --url https://cms.example.com --dry-run
+npx separe agents mcp --url https://cms.example.com --client claude-code,cursor
 ```
 
-An entry of the same name that points elsewhere is reported as a conflict, not overwritten. The [CLI reference](../reference/cli/login-and-agents.md#mcp-configure) lists the files per agent.
+An entry of the same name that points elsewhere is reported as a conflict, not overwritten. The [CLI reference](../reference/cli/login-and-agents.md#agents) lists the files per agent.
 
 ### Claude Code only
 
@@ -90,7 +92,7 @@ In the Studio, **Connect an agent** shows these commands. It is one dialog, wher
 A coding agent in a website repository works on that site's project. Configure the repository, not your user:
 
 ```bash
-npx separe mcp configure --url https://cms.example.com --scope project
+npx separe agents mcp --url https://cms.example.com --scope project
 ```
 
 - It writes the repository's files: `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` and others.
@@ -98,7 +100,7 @@ npx separe mcp configure --url https://cms.example.com --scope project
 - Name the project yourself with `--project` and its id:
 
   ```bash
-  npx separe mcp configure --url https://cms.example.com --scope project --project i7598nwo
+  npx separe agents mcp --url https://cms.example.com --scope project --project i7598nwo
   ```
 
 With a default project:
@@ -186,13 +188,13 @@ Details: [Organizations: connections](../guides/organizations.md#connections).
 Install the client skills into the website or plugin repository:
 
 ```bash
-npx separe skills install                         # client skills → .claude/skills/<name>/SKILL.md (Claude Code)
-npx separe skills install --dir .cursor/skills    # Cursor, Codex and other agents
-npx separe skills install --force                 # update after a Separe upgrade (overwrites local edits)
-npx separe skills install --from github           # from separecms/separe-skills at the tag of your version
-npx separe-server skills install --audience all   # where @separecms/server is installed: the server skills too
-npx separe skills list
+npx separe agents skills                         # client skills → .claude/skills/<name>/SKILL.md (Claude Code)
+npx separe agents skills --dir .cursor/skills    # Cursor, Codex and other agents
+npx separe agents skills --force                 # update after a Separe upgrade (overwrites local edits)
+npx separe agents --list                         # the skills and the agents it finds
 ```
+
+With a known server (`--url`, `SEPARE_URL` or your login), the skills of the plugins that are on there are installed too.
 
 With Claude Code, Cursor or Codex, you can install everything as a plugin instead ([Ecosystem: the plugin](ecosystem.md#the-separe-plugin)):
 
@@ -217,7 +219,7 @@ Tools give an agent abilities. **Skills** give it the procedure for a whole task
   - They ship with the server, so they always match the version it runs.
 - **Client skills** are for a coding agent in a website or plugin repository. They need no MCP connection or running server. They use the `separe` package, the CLI and HTTP with a token.
 
-The install command copies the skills of the installed `separe` package, offline. That package carries the client skills only. The server skills ship with `@separecms/server`. An agent that needs both installs them where the server is installed, or reads them over MCP.
+The install command copies the skills of the installed `separe` package, offline. That package carries the client skills only. The server skills ship with `@separecms/server`, and an agent reads them over MCP.
 
 The same client skills are mirrored to [`separecms/separe-skills`](https://github.com/separecms/separe-skills).
 
@@ -229,7 +231,7 @@ Client skills:
 
 - **`separe-best-practices`**: building on Separe. Global Rules and a Quick Reference of topic files loaded on demand: get started, schema, Structure, GROQ, typegen; Next.js, Astro, SvelteKit, Nuxt, React Router, Angular, static sites, other languages; images, Portable Text, visual editing, live content and revalidation, forms, localization, SEO and GEO, plugins.
 - **`separe-content-modeling`**: modeling principles. Documents and objects, references or embedding, singletons, page builders, taxonomies, localization models, evolving a model.
-- **`separe-migration`**: moving content in. From WordPress (`separe-server schema import-acf`, content import), from Sanity (dataset export and import), from Markdown, spreadsheets (the CSV import) and other sources.
+- **`separe-migration`**: moving content in. From WordPress (`separe-server migration import-acf`, content import), from Sanity (dataset export and import), from Markdown, spreadsheets (the CSV import) and other sources.
 
 Server skills:
 

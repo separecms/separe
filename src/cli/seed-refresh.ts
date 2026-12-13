@@ -1,5 +1,5 @@
-// TES-724: `separe-server seed --organization <name> --refresh`: brings the Demo site of an organization made by
-// `seed --organization` to the current demo content, without touching a single account or membership.
+// TES-724: `separe-server demo --organization <name> --refresh`: brings the Demo site of an organization made by
+// `demo --organization` to the current demo content, without touching a single account or membership.
 //
 // How: the current seed runs in a throwaway instance (its own SQLite database and files in a temporary directory, the
 // modules and plugins of the Demo site), and its documents, files and schema are copied into the Demo site:
@@ -36,7 +36,7 @@ import { CLIENT_EDITOR_ROLE, DEMO_CLIENT_EDITOR, DEMO_TEAM, demoPasswordHash, de
 import { organizationSlug, seed } from './seed.ts'
 
 export interface DemoRefreshOptions {
-  /** The organization's name (or its slug), as `seed --organization` was given it. */
+  /** The organization's name (or its slug), as `demo --organization` was given it. */
   organization: string
   /** Say what would change; change nothing. */
   dryRun?: boolean
@@ -70,11 +70,11 @@ const PEOPLE = new Map<string, { name: string; role: Role | 'translator' | 'clie
 
 const FORM_TYPES = new Set(DEMO_FORM_TYPES.map((t) => t.name))
 
-/** The Demo site of an organization made by `seed --organization`. */
+/** The Demo site of an organization made by `demo --organization`. */
 function findDemo(app: App, name: string): { org: { id: string; name: string; slug: string }; project: Project } {
   const slug = organizationSlug(name)
   const org = app.identity.orgs.bySlug(slug)
-  if (!org) throw new SepareError(404, 'not_found', `There is no organization "${slug}"`, { hint: `Pass the name the demo organization was created with, or create it: separe-server seed --organization "${name}"` })
+  if (!org) throw new SepareError(404, 'not_found', `There is no organization "${slug}"`, { hint: `Pass the name the demo organization was created with, or create it: separe-server demo --organization "${name}"` })
   const own = app.admin.listProjects().filter((p) => p.organizationId === org.id)
   const named = own.filter((p) => p.name === 'Demo site')
   const project = named.length === 1 ? named[0] : !named.length && own.length === 1 ? own[0] : null
@@ -130,7 +130,7 @@ function folderPaths(folders: PortableFolder[]): Map<string, string> {
  */
 export async function refreshDemo(app: App, opts: DemoRefreshOptions): Promise<DemoRefreshResult> {
   const name = opts.organization?.trim()
-  if (!name) throw new SepareError(400, 'bad_request', 'The organization needs a name', { hint: 'separe-server seed --organization "Demo" --refresh' })
+  if (!name) throw new SepareError(400, 'bad_request', 'The organization needs a name', { hint: 'separe-server demo --organization "Demo" --refresh' })
   const { org, project } = findDemo(app, name)
   const owner = app.admin.listUsers().find((u) => u.isInstanceAdmin)
   if (!owner) throw new SepareError(409, 'conflict', 'This instance has no admin', { hint: 'Set the instance up first (the setup link, or separe-server init)' })

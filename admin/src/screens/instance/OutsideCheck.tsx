@@ -153,7 +153,7 @@ function ProbeSetting({ probe: p }: { probe: ReachProbeView | undefined }) {
 /**
  * TES-629: the reach_probe module's switch (it was a row of Server admin › Modules & plugins): this server answers
  * POST /v1/reach-probe for other Separe servers. The same write as before (PATCH /v1/instance/modules { reach_probe });
- * MCP update_settings { scope: "instance", section: "modules" } and `separe-server modules on reach_probe` still switch it.
+ * MCP update_settings { scope: "instance", section: "modules" } and `separe-server instance on reach_probe` still switch it.
  */
 function ServeAsProbe() {
   const qc = useQueryClient()

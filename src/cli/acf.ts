@@ -1,4 +1,4 @@
-// WS-L: `separe schema import-acf`: convert an ACF field group export to Sanity-style types. It runs the schema engine
+// WS-L: `separe migration import-acf`: convert an ACF field group export to Sanity-style types. It runs the schema engine
 // (the converter and the meta-validation), so it is a command of the server CLI; sdk/cli/schema.ts reaches it through
 // localEngine().
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -12,7 +12,7 @@ import { writeErr, plural } from '../../sdk/cli/tty.ts'
 const EXIT = { ok: 0, error: 1 } as const
 
 export function importAcfCli(file: string | undefined, values: { out?: string; json?: boolean }, print: (s?: string) => void): number {
-  if (!file) { writeErr('✖ Usage: separe schema import-acf <acf-export.json> [--out schema.ts|schema.json] [--json]\n'); return EXIT.error }
+  if (!file) { writeErr('✖ Usage: separe migration import-acf <acf-export.json> [--out schema.ts|schema.json] [--json]\n'); return EXIT.error }
   let input: unknown
   try { input = JSON.parse(readFileSync(resolve(file), 'utf8')) } catch (e) { writeErr(`✖ Cannot read ${file}: ${(e as Error).message}\n`); return EXIT.error }
   const { schema, report } = importAcf(input)

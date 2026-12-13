@@ -36,7 +36,7 @@ Discussions are an optional [module](../self-hosting/modules.md#discussions-disc
 The module is on for a new server. An instance admin turns it off, or on again, for the server:
 
 ```bash
-npx separe-server modules off discussions
+npx separe-server instance off discussions
 ```
 
 In the Studio: **Server admin › Modules & plugins › Discussions**. An organization or a project can turn it off for itself ([Turn modules on or off](../self-hosting/modules.md#turn-modules-on-or-off)).

@@ -402,7 +402,7 @@ function QuickLinks({ o }: { o: Overview }) {
           The checks of <code className="font-mono text-xs">separe doctor</code>: database, migrations, disk, backups.
         </LinkRow>
         <LinkRow id="storage" icon={HardDrive} title="Move to Postgres or S3" action={<Button size="sm" variant="ghost" asChild><Link to="/help/self-hosting/storage">Guide<ArrowUpRight /></Link></Button>}>
-          {o.engine === 'postgres' ? 'This server runs on Postgres.' : <><code className="font-mono text-xs">separe storage move</code> copies every table to Postgres.</>}
+          {o.engine === 'postgres' ? 'This server runs on Postgres.' : <><code className="font-mono text-xs">separe-server instance move</code> copies every table to Postgres.</>}
         </LinkRow>
         <LinkRow id="maintenance" icon={Wrench} title="Maintenance" action={<Button size="sm" variant="outline" asChild><Link to="/instance/database/maintenance" data-testid="db-maintenance-link">Maintenance<ArrowRight /></Link></Button>}>
           {o.engine === 'postgres' ? 'Analyze, vacuum, rebuild indexes and an integrity check' : 'Optimize, integrity check, vacuum and rebuild indexes'}, one action at a time.

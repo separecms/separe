@@ -49,7 +49,7 @@ Language and URL settings, the route index and the resolver websites call. Guide
 |---|---|---|---|
 | GET | `/v1/projects/:projectId/i18n` | `content:read` | `{ i18n, configs, types }`: languages, URL strategy, language domains and permalinks. The sites are `GET …/sites`. |
 | PATCH | `/v1/projects/:projectId/i18n` | `admin` | `{ i18n, dryRun?, force? }`, or the `i18n` keys alone → `{ changes, urlImpact: { changed, removed, added, conflicts, samples } }` plus the new settings. `sites` answers `400 bad_request`: a site's languages, routing and front page are `PUT …/sites`. |
-| POST | `/v1/projects/:projectId/routes/rebuild` | `admin` | Re-sync the route index of every dataset → `{ datasets }` (also `separe routes rebuild`). |
+| POST | `/v1/projects/:projectId/routes/rebuild` | `admin` | Re-sync the route index of every dataset → `{ datasets }` (also `separe api POST routes/rebuild`). |
 
 - **GET `/v1/projects/:projectId/i18n`**: the resolved routing config per site, and the routable types with their slug and parent fields.
 - **PATCH `/v1/projects/:projectId/i18n`**:
@@ -102,7 +102,7 @@ The resolver API is public for published routes of public datasets (cached and E
   ```
 
   `url` is the sitemap to submit to search engines; `files[].url` are the index's `<loc>`s (with `base`).
-- **GET `/p/:projectId/v1/routes/:dataset/config`**: the public routing snapshot (languages, prefixes, domains, archives, `pathnames`, managed `redirects`) for proxies and `separe routes pull`. `404 not_found` for an unknown site.
+- **GET `/p/:projectId/v1/routes/:dataset/config`**: the public routing snapshot (languages, prefixes, domains, archives, `pathnames`, managed `redirects`) for proxies and `separe pull routes`. `404 not_found` for an unknown site.
 
 ## Feeds
 
@@ -236,7 +236,7 @@ Site UI strings per language: one entry per key with a message per language, a s
 | PUT | `/v1/projects/:projectId/i18n/dictionary` | `content:publish` | `{ entries: { "<key>": { messages?, description?, status? } \| null }, replace?, dryRun? }` → `{ created, updated, deleted, missing?, issues }`. `null` deletes a key. |
 | GET | `/v1/projects/:projectId/i18n/dictionary/types` | `content:read` | TypeScript: `DictionaryKey` union and `DictionaryParams` (placeholders per key). |
 | GET | `/p/:projectId/v1/i18n/dictionary?locale=&prefix=` | public when the default dataset is public, else `content:read` | Delivery. With `locale` (or `lang`): `{ locale, tag, dir, chain, messages, fallbacks, missing }`, following the language's fallback chain. |
-| POST | `/p/:projectId/v1/i18n/dictionary/missing` | `dictionary:register` (`content:publish` includes it) | Register keys a website uses but the dictionary lacks ([auto-register](../../guides/localization.md#auto-register-strings-from-your-frontend)). `separe i18n extract` uses it. |
+| POST | `/p/:projectId/v1/i18n/dictionary/missing` | `dictionary:register` (`content:publish` includes it) | Register keys a website uses but the dictionary lacks ([auto-register](../../guides/localization.md#auto-register-strings-from-your-frontend)). `separe deploy` uses it for `i18n.extract`. |
 
 - **GET `/v1/projects/:projectId/i18n/dictionary?q=&prefix=&status=`**: the dictionary.
 

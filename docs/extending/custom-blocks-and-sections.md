@@ -51,10 +51,10 @@ The project decides where the types appear. A plugin type shows up in the editor
 3. Open **Blocks kit** on that page. Under **Blocks and sections**, use **Add to field…** to add *Pricing table* to your page builder and *Call to action* to a rich-text field.
 4. Open a page. **Add section** now offers *Pricing table* under **Conversion**, and **Insert** in the rich text offers *Call to action*.
 
-**See it in the demo.** The demo config of this repository (`plugins/separe.config.mjs`) loads the plugin, and the seed uses it in the Demo site:
+**See it in the demo.** The demo config of this repository (`plugins/separe.config.mjs`) loads the plugin, and the demo uses it in the Demo site:
 
 ```bash
-SEPARE_CONFIG=plugins/separe.config.mjs npm run seed
+SEPARE_CONFIG=plugins/separe.config.mjs npm run demo
 SEPARE_CONFIG=plugins/separe.config.mjs npm start
 ```
 

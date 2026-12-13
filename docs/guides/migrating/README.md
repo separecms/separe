@@ -188,7 +188,7 @@ Claude Code, Codex, Cursor or any MCP client can run the whole migration: read t
 1. **Connect it to Separe** over MCP ([Connect an agent](../../getting-started/connect-an-agent.md)):
 
    ```bash
-   npx separe mcp configure --url https://cms.example.com
+   npx separe agents mcp --url https://cms.example.com
    ```
 
    On the consent screen, choose the project and what the agent may do.
@@ -196,7 +196,7 @@ Claude Code, Codex, Cursor or any MCP client can run the whole migration: read t
 2. **Install the client skills** in the website's repository. The skill `separe-migration` holds the procedure.
 
    ```bash
-   npx separe skills install
+   npx separe agents skills
    ```
 
    With Claude Code, Cursor or Codex you can install the plugin instead:
@@ -317,7 +317,7 @@ npx separe login --url https://cms.example.com
 **Convert ACF field groups** to schema code. No server is needed:
 
 ```bash
-npx -p @separecms/server separe-server schema import-acf acf-export.json --out schema.ts
+npx -p @separecms/server separe-server migration import-acf acf-export.json --out schema.ts
 ```
 
 **Import an archive:** a Separe export, a Sanity export, or NDJSON (one document per line).

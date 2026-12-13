@@ -12,7 +12,7 @@
 //    resolve when the content changed outside the API (bulk imports). A sync reads and writes only the paths that
 //    changed since the last one, and the rows of documents that appeared or disappeared since (`#pending`); a full
 //    sync (every row) runs when that is unknown: the first sync of a dataset in this process, after the index was
-//    rebuilt, after settings changes and for `separe routes rebuild` (syncProject).
+//    rebuilt, after settings changes and for POST /v1/projects/:pid/routes/rebuild (syncProject).
 //  - Publishing a document whose URL another document already has fails with 409 path_conflict (checkWrite).
 import { createHash } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
@@ -100,7 +100,7 @@ export class RouteService {
   /**
    * TES-288: datasets known to have no `route_paths` rows, with the routing stamp of the check. A project without
    * routing then makes no route query in its commits (one Postgres round trip each). Learned from the check itself;
-   * cleared by this service's syncs (a sync that wrote rows; `routes rebuild` and settings changes sync every dataset)
+   * cleared by this service's syncs (a sync that wrote rows; POST …/routes/rebuild and settings changes sync every dataset)
    * and by dropping the dataset. Rows only appear through a sync, and syncs that add rows only happen while the project
    * routes a type, when the check is not consulted.
    */
@@ -341,7 +341,7 @@ export class RouteService {
     return { added, removed, previous, urls }
   }
 
-  /** Sync every dataset of a project in full (settings changes, `separe routes rebuild`, restores). */
+  /** Sync every dataset of a project in full (settings changes, POST …/routes/rebuild, restores). */
   syncProject(project: Project): Record<string, Omit<SyncResult, 'urls'>> {
     const out: Record<string, Omit<SyncResult, 'urls'>> = {}
     for (const ds of this.admin.datasets(project.id)) { const { urls: _u, ...r } = this.sync(project, ds, { full: true }); out[ds.name] = r }

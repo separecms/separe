@@ -83,7 +83,7 @@ One-project credentials get no `project` argument.
 
 ### A default project
 
-Add `?project=<id>` to the MCP URL, or send the header `X-MCP-Project: <id>`. A coding agent in a website repository gets it from `npx separe mcp configure --scope project` ([Connect an agent](../../getting-started/connect-an-agent.md#2-a-repositorys-default-project)).
+Add `?project=<id>` to the MCP URL, or send the header `X-MCP-Project: <id>`. A coding agent in a website repository gets it from `npx separe agents mcp --scope project` ([Connect an agent](../../getting-started/connect-an-agent.md#2-a-repositorys-default-project)).
 
 - Project tools keep the `project` argument, but it is optional: without it they act in the default project.
 - The server instructions, the schema digest and `get_project_context` describe the default project.
@@ -319,7 +319,7 @@ Every capability of the HTTP API and the Studio, and how an agent reaches it. "�
 - **Optional modules** (instance switch, organization switch, per-project switch): `get_instance_status` (`modules`), `get_project_context`, `update_settings` (`modules`; `scope: "instance"` for instance admins, `scope: "organization"`, or the project; `plugins` in `scope: "organization"`).
 - **Cache** (status, invalidate): `call_api` (`…/cache`, `…/cache/invalidate`).
 - **Personal agent tokens, OAuth consent, connected apps** (Account › Connections, consent screen): – (people only).
-- **Instance storage** (database and media backends): `get_instance_status` (`storage`). Moving to Postgres or S3: – (host CLI `separe storage move`).
+- **Instance storage** (database and media backends): `get_instance_status` (`storage`). Moving to Postgres or S3: – (host CLI `separe instance move`).
 - **Health** (Server admin › Health: the checks of `separe doctor`): `get_instance_status` (`health`, without outbound calls). File moves that wait (the check File visibility moves, Retry now): `get_instance_status` (`file_moves`), `call_api` (`POST /v1/instance/file-moves/retry`). Updates: `get_instance_status` (`updates`).
 - **Database statistics** (Server admin › Database: engine, files, sizes by area and by table; never rows): `get_instance_status` (`database`). Maintenance (optimize, analyze, integrity check, vacuum; heavy actions are people only): `get_instance_status` (`maintenance`), `call_api` (`POST /v1/instance/database/maintenance`) ([Maintenance](../../self-hosting/database.md#maintenance)).
 - **Instance users** (list, create or invite, edit name, email and password, project and organization roles, sign-in history, sessions, delete, 2FA reset): `set_user_role` (`role: null` removes), `list_user_sign_ins`, `call_api` (list, read, invite, name, enable and disable, sign a session out on `/v1/instance/users` and `/v1/instance/invitations`). Passwords, email addresses, instance-admin flags, reset links, deletion and 2FA reset: – (people only).

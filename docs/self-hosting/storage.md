@@ -278,7 +278,7 @@ Separe needs far less than a superuser or a bucket admin. Give it exactly what i
 
    The Postgres check reports a role that cannot create tables in its schema, a superuser role on a remote server, a connection to a remote host without TLS, a connection pooler and a Postgres older than 14.
 
-This is the setup the tests run: the seed, the server, a server backup and its restore work with a role that owns only its schema and has no `CREATE` on the database.
+This is the setup the tests run: the demo, the server, a server backup and its restore work with a role that owns only its schema and has no `CREATE` on the database.
 
 Separe creates the schema only when it is missing, so the role needs no right to create schemas.
 
@@ -388,30 +388,30 @@ The details:
 
 - **Endpoint.** The host in `SEPARE_S3_URL` is operator configuration. Separe sends signed requests there, so only point it at storage you trust. Nothing a project admin or an API caller sends can change it.
 - **Credentials** never appear in logs, errors, `GET /v1/instance/storage`, MCP output or project settings. Prefer the environment of the service, or a secrets manager, over a file in the repository.
-- **`separe-server storage move`** is a CLI command for operators. Its `--to` targets are the operator's own database and bucket, and it prints the database URL with the password redacted.
+- **`separe-server instance move`** is a CLI command for operators. Its `--to` targets are the operator's own database and bucket, and it prints the database URL with the password redacted.
 
 ## Moving an existing instance
 
-The `storage move` command of the server CLI copies a SQLite instance into Postgres, and its media into a bucket.
+The `instance move` command of the server CLI copies a SQLite instance into Postgres, and its media into a bucket.
 
 1. Stop the server, and take a backup.
 2. Copy the database. Every table is copied in foreign-key order, in one transaction. The row counts are verified before the commit.
 
    ```bash
    # The plan
-   npx separe-server storage move --dry-run \
+   npx separe-server instance move --dry-run \
      --from sqlite:/var/lib/separe/separe.db --to "$SEPARE_DATABASE_URL"
 
    # Copy
-   npx separe-server storage move \
+   npx separe-server instance move \
      --from sqlite:/var/lib/separe/separe.db --to "$SEPARE_DATABASE_URL"
    ```
 
 3. Copy the media. The S3 settings come from `SEPARE_S3_URL`. The step uploads objects that are missing or differ in size, then lists the bucket to verify every file.
 
    ```bash
-   npx separe-server storage move --from local:/var/lib/separe/blobs --to s3 --dry-run
-   npx separe-server storage move --from local:/var/lib/separe/blobs --to s3
+   npx separe-server instance move --from local:/var/lib/separe/blobs --to s3 --dry-run
+   npx separe-server instance move --from local:/var/lib/separe/blobs --to s3
    ```
 
 4. Set `SEPARE_DATABASE_URL` and `SEPARE_S3_URL` for the server, and start it.

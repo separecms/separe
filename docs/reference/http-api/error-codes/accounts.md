@@ -40,7 +40,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 400 | `magic_link_invalid` | A sign-in link that is unknown, used, expired or no longer matches its account. Ask for a new link. |
 | 403 | `magic_link_other_browser` | A sign-in link opened in another browser than the one that asked for it. Open it there, or ask for a new link in this browser. |
 | 503 | `magic_link_unavailable` | Asking for a sign-in link while the server cannot send email. Sign in with the password, or see the recovery hint. |
-| 409 | `sign_in_lockout` | A change of the sign-in methods (or of the email transport) that could lock everyone out. `details.checks` lists what is missing. The way back on the server: `separe-server sign-in on password`. |
+| 409 | `sign_in_lockout` | A change of the sign-in methods (or of the email transport) that could lock everyone out. `details.checks` lists what is missing. The way back on the server: `separe-server instance on password`. |
 | 400 | `instance_only_module` | An organization or a project naming a module that only the server decides (`magic_link`). Change it in Server admin › Sign-in methods. |
 | 409 | `role_exists` | Creating or renaming a custom role to a name the project (or, for an organization role, the organization) already uses. |
 | 409 | `role_in_use` | Deleting an organization role that is still assigned (`details.projects` with their `members`, `details.invitations`). Pass `?reassign=<role>` to move them first. |

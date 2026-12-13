@@ -51,7 +51,7 @@ Set the variables in a server-only `.env`, and load it with the Node server:
 ```bash
 # .env (server-only; load it with node --env-file=.env)
 SEPARE_URL=http://localhost:4400
-SEPARE_PROJECT_ID=7cr5wa0e         # your project id (the seed prints it)
+SEPARE_PROJECT_ID=7cr5wa0e         # your project id (`separe demo` prints the demo's)
 SEPARE_READ_TOKEN=tsk_...          # content:read, for draft mode
 SEPARE_PREVIEW_SECRET=change-me    # Settings › Websites › Draft preview
 SEPARE_WEBHOOK_SECRET=...          # the webhook's secret

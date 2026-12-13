@@ -12,12 +12,13 @@ import { parseArgs, str } from './args.ts'
 import { CliError, printError, writeOut, writeErr, reflow, outWidth, printTable, plural } from './tty.ts'
 import { configureMcp, detectClients, parseClients, MCP_CLIENTS, type ConfigureResult } from './mcp-configure.ts'
 import { installSkills, listSkills, writeSkill, SKILLS_REPO, type InstallResult } from './skills-lib.ts'
-import { resolveSkillsSource, listServerPluginSkills, fetchPluginSkill, firstSentence, type PluginSkillInfo, type SkillsSource } from './skills.ts'
+import { resolveSkillsSource, listServerPluginSkills, fetchPluginSkill, firstSentence, minorOf, type PluginSkillInfo, type SkillsSource } from './skills.ts'
 import { instanceOf, defaultProject } from './login.ts'
 import { storedLogin, listLogins, type FetchLike } from './credentials.ts'
 import { resolveRemote, type Remote } from './remote.ts'
 import { unknownSubcommand } from './commands.ts'
 import { helpText } from './help.ts'
+import { VERSION } from './version.ts'
 
 export interface AgentsDeps { env?: Record<string, string | undefined>; cwd?: string; fetch?: FetchLike; print?: (line: string) => void }
 
@@ -31,7 +32,7 @@ export async function agentsCli(argv: string[], deps: AgentsDeps = {}): Promise<
       url: { type: 'string' }, client: { type: 'string' }, scope: { type: 'string' }, project: { type: 'string' }, dir: { type: 'string' }, name: { type: 'string' },
       from: { type: 'string' }, list: { type: 'boolean' }, force: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } })
-  } catch (e) { printError(e, { print: (l) => writeErr(`${l}\n`) }); return 2 }
+  } catch (e) { printError(e, { print: (l) => writeErr(`${l}\n`) }); return 1 }
   const { values: v, positionals } = parsed
   if (v.help) { print(helpText('agents', { repository: SKILLS_REPO })); return 0 }
   const json = !!v.json
@@ -48,7 +49,7 @@ export async function agentsCli(argv: string[], deps: AgentsDeps = {}): Promise<
   try {
     // The server: needed for MCP; for skills it only adds its plugins' skills.
     const server = knownServer(v, env, doMcp)
-    const report: { url?: string; project?: string | null; mcp?: ConfigureResult[]; skills?: (InstallResult | { name: string; status: 'planned'; plugin?: string })[]; dir?: string; warnings: string[] } = { warnings: [] }
+    const report: { url?: string; project?: string | null; projectFrom?: 'flag' | 'config'; mcp?: ConfigureResult[]; skills?: (InstallResult | { name: string; status: 'planned'; plugin?: string })[]; dir?: string; warnings: string[] } = { warnings: [] }
     if (doMcp) {
       const issuer = storedLogin(server!, env)?.issuer ?? server!
       // TES-446: a repository's connection defaults to its project: --project, else projectId of separe.config.* (project scope).
@@ -56,12 +57,14 @@ export async function agentsCli(argv: string[], deps: AgentsDeps = {}): Promise<
       if (project.id && !/^[A-Za-z0-9_-]{1,64}$/.test(project.id)) throw new CliError(`"${project.id}" is not a project id`, { code: 'bad_request', hint: 'Project ids are letters, digits, - and _ (the Studio shows them under Settings › General)' })
       report.url = `${issuer}/mcp${project.id ? `?project=${encodeURIComponent(project.id)}` : ''}`
       report.project = project.id ?? null
+      if (project.from) report.projectFrom = project.from
       report.mcp = configureMcp({ mcpUrl: report.url, name: str(v.name), scope, clients: str(v.client) === 'all' ? [...MCP_CLIENTS] : parseClients(str(v.client)), dryRun, force: !!v.force, env, cwd })
     }
     if (doSkills) {
       const dir = resolve(cwd, str(v.dir) ?? '.claude/skills')
       report.dir = dir
       if (str(v.from)) source = resolveSkillsSource(str(v.from)!)
+      if (source?.mirroredFrom && minorOf(source.mirroredFrom) !== minorOf(VERSION)) report.warnings.push(`The skills were mirrored from separe ${source.mirroredFrom}, but this package is ${VERSION}: update the package, or pass the matching copy with --from`)
       let plugin: PluginSkillInfo[] = []
       let remote: Remote | null = null
       if (server && !str(v.from)) {

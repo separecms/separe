@@ -59,10 +59,10 @@ Content is stored as JSON documents, not post meta. Every save keeps a revision,
 2. Convert the export to schema code. No running server is needed. The converter is part of the server package, so run the server CLI:
 
    ```bash
-   npx -p @separecms/server separe-server schema import-acf acf-export.json --out schema.ts
+   npx -p @separecms/server separe-server migration import-acf acf-export.json --out schema.ts
    ```
 
-   In a project that has `@separecms/server` installed, `separe schema import-acf` does the same.
+   In a project that has `@separecms/server` installed, `separe migration import-acf` does the same.
 
    The report:
 
@@ -354,7 +354,7 @@ Connect the agent and install the skills as in [With an agent](README.md#with-an
 Move this WordPress site into Separe. The ACF export is in migration/raw/acf-export.json,
 and the WP REST API at https://old.example.com/wp-json is public.
 
-Convert the field groups with separe-server schema import-acf and show me the report.
+Convert the field groups with separe-server migration import-acf and show me the report.
 Then write migration scripts that save the posts, pages, terms and media to migration/raw,
 convert the HTML to Portable Text (images, embeds, code and galleries as blocks),
 and import them into the migration dataset with dry runs first. Keep post dates with keepCreatedAt.

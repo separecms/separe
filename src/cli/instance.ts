@@ -73,9 +73,9 @@ export async function instanceCli(argv: string[]): Promise<number> {
         setInstanceModules(app, changes)
         app.activity.record({ action: 'instance.modules', actor: { kind: 'system', id: 'cli', label: 'separe instance' }, details: { changes } })
       }
-      return show(app, v, { switches: true })
+      return await show(app, v, { switches: true })
     }
-    if (!sub) return show(app, v, { switches: true, address: true })
+    if (!sub) return await show(app, v, { switches: true, address: true })
     let out: unknown
     if (sub === 'base-domain') {
       const r = await ph.setBaseDomain(app, pos[1] === 'off' ? null : pos[1], { dryRun: !!v['dry-run'] })

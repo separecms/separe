@@ -1,5 +1,6 @@
 // WS-E backup targets: SigV4 vectors, a fake in-process S3 server, rclone via a fake binary, git with a bare remote,
 // a deploy between two in-process Separe instances, and the removed kinds (azure, http).
+import '../src/cli/local-server.ts' // TES-818: the data commands (sdk/cli/dataops.ts) run locally through it
 import { test, describe, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
@@ -15,7 +16,7 @@ import type { BackupTarget } from '../src/dataops/targets/types.ts'
 import { datasetFolders, mergeDatasetFolders } from '../src/media/folders.ts' // TES-546
 import { dataops } from '../src/dataops/service.ts'
 import { loadMigration, runMigration } from '../src/dataops/migrate.ts'
-import { remoteAdapter } from '../src/cli/dataops.ts'
+import { remoteAdapter } from '../sdk/cli/dataops.ts'
 import { serverRemote } from '../sdk/cli/remote.ts'
 import { createHttpApp } from '../src/server/http.ts'
 import { hostedApp, seedProject, docsOf, withoutRev, tmp } from './dataops-helpers.ts'

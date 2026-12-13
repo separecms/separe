@@ -1,7 +1,7 @@
 // P (TES-013): move a hosted instance to Postgres and S3.
 //   migrateDatabase: SQLite file → Postgres (every table of the admin/content database, in foreign-key order, one transaction)
 //   migrateMedia:    local blob directory → S3 bucket (content-addressed keys, missing or different-size objects only)
-// Both have a dry run and verify row/object counts afterwards. CLI: `separe storage move` (src/cli/storage.ts).
+// Both have a dry run and verify row/object counts afterwards. CLI: `separe instance move` (src/cli/instance.ts).
 import { DatabaseSync } from 'node:sqlite'
 import { existsSync, readdirSync, statSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
@@ -68,7 +68,7 @@ export function migrateDatabase(opts: { from: string; to: string; schema?: strin
   const log = opts.log ?? (() => {})
   const file = sqlitePath(opts.from)
   if (!existsSync(file)) throw new SepareError(400, 'not_found', `SQLite database ${file} not found`, { hint: 'Pass --from sqlite:<path to separe.db> (default: SEPARE_DATA_DIR/separe.db)' })
-  if (!/^postgres(ql)?:\/\//i.test(opts.to)) throw new SepareError(400, 'bad_request', 'The target must be a postgres:// URL', { hint: 'separe storage move --from sqlite:data/separe.db --to postgres://user:pass@host/db' })
+  if (!/^postgres(ql)?:\/\//i.test(opts.to)) throw new SepareError(400, 'bad_request', 'The target must be a postgres:// URL', { hint: 'separe-server instance move --from sqlite:data/separe.db --to postgres://user:pass@host/db' })
   // A dry run must not change the source: read-only, and pending SQLite migrations are reported instead of applied.
   let src: DatabaseSync
   if (opts.dryRun) {

@@ -8,10 +8,10 @@ Guides: [Migrating from Notion](../../../docs/guides/migrating/notion.md), [Noti
 
 The server imports a Notion export (**Markdown & CSV**, with subpages, the `.zip` as it is) in one step. Always a dry run first; show the report to the user.
 
-- CLI: `separe-server dataset import Export.zip --dataset migration --dry-run`, then without `--dry-run` (`--url --project --token` for a running server). Options: `--page-type` (an existing tree type), `--publish`, `--columns '{"<database>": {"<column>": "person"}}'` (kinds: person, relation, formula, skip, …).
+- CLI: `separe-server dataset import Export.zip --dataset migration --dry-run`, then without `--dry-run` (`--url --project --token` for a running server). Options: `--page-type` (an existing tree type), `--as published`, `--columns '{"<database>": {"<column>": "person"}}'` (kinds: person, relation, formula, skip, …).
 - HTTP: `POST /p/<project>/v1/import/<dataset>/notion?dryRun=1` with the `.zip` as the body (`Content-Type: application/zip`); the answer is the same report.
 - It creates `notionPage` (a page tree) and one `notion<Title>` type per database (needs `schema:write` and a live schema; on a schema in code, add the report's `definition`s first), guesses column kinds (select, multi-select, date, checkbox, number, URL, email, person to a member else text, relation to references), rewrites links to mentions and `doc:` links, uploads files, and maps callouts, code, tables, equations, to-dos, dividers and toggles; what the target body does not hold falls back (counted in `unsupported`).
-- Ids are `notion-<32 hex>`: importing again leaves pages unchanged in Notion alone (edits made in Separe stay, `documents.keptEdits`); a page changed on both sides is a conflict (`documents.conflicts`), skipped unless `--overwrite`. Rollups and formulas come as values (`computed_as_value`): recreate them as `rollup` / `formula` fields.
+- Ids are `notion-<32 hex>`: importing again leaves pages unchanged in Notion alone (edits made in Separe stay, `documents.keptEdits`); a page changed on both sides is a conflict (`documents.conflicts`), skipped unless `--conflict overwrite`. Rollups and formulas come as values (`computed_as_value`): recreate them as `rollup` / `formula` fields.
 - Check the report's `warnings` (`person_as_text`, `relation_as_text`) and `invalid`, then verify as below.
 
 ## Get the content out

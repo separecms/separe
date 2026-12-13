@@ -3,7 +3,7 @@
 //
 //   node scripts/studio-screenshots.mjs [name ...]     all shots, or only the named ones (studio-dashboard, …)
 //
-// Most shots come from the local demo, as the docs describe it: the server on :4400 (`npm run seed`, then
+// Most shots come from the local demo, as the docs describe it: the server on :4400 (`npm run demo`, then
 // `SEPARE_CONFIG=plugins/separe.config.mjs npm start`) and the Next.js example on :3000 (examples/next-site), so the
 // Presentation tool shows the real example website. Override the server with SEPARE_SHOTS_URL. The ✨ AI assist shot needs
 // a server LLM, which the demo does not set up: it comes from a throwaway seeded server with the e2e plugin config
@@ -184,7 +184,7 @@ async function target(base) {
     return r.json()
   }
   const project = (await call('GET', '/v1/projects')).projects.find((p) => p.name === 'Demo site')
-  if (!project) throw new Error(`studio-screenshots: no "Demo site" project on ${base}; run \`npm run seed\` first`)
+  if (!project) throw new Error(`studio-screenshots: no "Demo site" project on ${base}; run \`npm run demo\` first`)
   return { base, pid: project.id, p: `/admin/p/${project.id}/production`, storage: await api.storageState(), call }
 }
 

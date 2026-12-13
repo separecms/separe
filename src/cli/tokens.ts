@@ -1,4 +1,4 @@
-// 0.17: `separe tokens create` (was `separe token`): an API token of a project with the MCP connect command, or with
+// 0.17: `separe tokens create`: an API token of a project with the MCP connect command, or with
 // --personal a personal agent token of a user (WS-G, TES-206: per-project dataset scopes). Runs on the CMS host against
 // the data directory (SEPARE_DATA_DIR).
 import { parseArgs } from '../../sdk/cli/args.ts'
@@ -29,8 +29,7 @@ export async function tokensCli(argv: string[]): Promise<number> {
       project: { type: 'string' }, label: { type: 'string' }, role: { type: 'string' }, permissions: { type: 'string' }, datasets: { type: 'string', multiple: true },
       personal: { type: 'boolean' }, email: { type: 'string' }, projects: { type: 'string' }, 'expires-days': { type: 'string' }, help: { type: 'boolean', short: 'h' },
       // TES-475: instance tokens
-      instance: { type: 'boolean' }, scope: { type: 'string' }, description: { type: 'string' }, organizations: { type: 'string' }, 'read-types': { type: 'string' },
-      'allow-ips': { type: 'string' }, 'rate-limit': { type: 'string' }, json: { type: 'boolean' },
+      instance: { type: 'boolean' }, scope: { type: 'string' }, organizations: { type: 'string' }, 'read-types': { type: 'string' }, json: { type: 'boolean' },
     } })
   } catch (e) { printError(e, { json: argv.includes('--json') }); return 1 }
   const { values: v, positionals } = parsed
@@ -165,13 +164,12 @@ function instanceTokensCli(app: App, cmd: string, id: string | undefined, v: Rec
     return 0
   }
   const days = numberFlag(str(v['expires-days'] as string | undefined), '--expires-days', { min: 1, max: INSTANCE_TOKEN_MAX_DAYS }) ?? INSTANCE_TOKEN_DEFAULT_DAYS
-  const rate = numberFlag(str(v['rate-limit'] as string | undefined), '--rate-limit', { min: 1, max: 100_000 })
   let input
   try {
     input = parseInstanceTokenInput({
-      scope: v.scope, expiresInDays: days, label: str(v.label as string | undefined), description: str(v.description as string | undefined),
+      // TES-818: the description, address ranges and rate limit are set in Studio › Server admin › Security › Tokens.
+      scope: v.scope, expiresInDays: days, label: str(v.label as string | undefined),
       organizations: list(v.organizations as string | undefined) ?? null, ...readTypesFlag(str(v['read-types'] as string | undefined)),
-      allowedIps: list(v['allow-ips'] as string | undefined) ?? null, rateLimit: rate ?? null,
     }, (oid) => !!app.identity.orgs.get(oid))
   } catch (e) {
     const err = e as { code?: string; message: string; hint?: string }

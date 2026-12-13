@@ -30,11 +30,11 @@ The demo project already contains a page builder.
 1. Create the demo project and start the server ([The demo project](../getting-started/demo.md)):
 
    ```bash
-   npx separe-server seed   # the demo project, with the section preview images
+   npx separe-server demo   # the demo project, with the section preview images
    npm start                # http://localhost:4400/admin/
    ```
 
-   In a checkout of the repository, the first command is `npm run seed`.
+   In a checkout of the repository, the first command is `npm run demo`.
 
 2. Open **Pages › Home** and scroll to **Sections**.
 3. Click **Add section** to open the picker.
@@ -172,7 +172,7 @@ The layout comes from the variant value (`split`, `grid`, `banner`, …), or els
 - images only → gallery
 - video file → player
 
-> The demo seed draws its previews as wireframes and uploads them as 960×600 PNG image assets, titled "Section preview: …". They are ordinary assets, like the ones you upload yourself.
+> The demo draws its previews as wireframes and uploads them as 960×600 PNG image assets, titled "Section preview: …". They are ordinary assets, like the ones you upload yourself.
 
 ## 3. Variants
 

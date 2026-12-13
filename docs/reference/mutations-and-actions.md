@@ -13,7 +13,7 @@ Use actions unless you need to write an exact id, as in an import or a migration
 
 Both run through the same pipeline: load, apply in memory, normalize, validate, check reference integrity, commit atomically.
 
-The examples use the demo project (`npm run seed`) and the `testimonial` type from the [HTTP API reference](http-api/schema-and-structure.md#schema).
+The examples use the demo project (`npm run demo`) and the `testimonial` type from the [HTTP API reference](http-api/schema-and-structure.md#schema).
 
 **On this page**
 

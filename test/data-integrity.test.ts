@@ -635,6 +635,6 @@ test('CLI: separe schema diff says what a change would leave in stored documents
     { env: { ...process.env, SEPARE_DATA_DIR: h.dir, SEPARE_TOKEN: '', NO_COLOR: '1' } }, (err, stdout, stderr) => done({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, stdout, stderr })))
   assert.equal(r.code, 0, r.stderr)
   assert.match(r.stderr, /leaves data the schema does not describe in stored documents \(unknown_field 1\)/)
-  assert.match(r.stderr, /hint: Nothing is removed by a schema change/)
+  assert.match(r.stderr, /Next: Nothing is removed by a schema change/)
   assert.equal(stored('ada')!.name, 'Ada')
 })

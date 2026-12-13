@@ -167,7 +167,6 @@ const a = resolveAudio(post.episode) // { src, type, duration, durationText, tit
 - [ ] Audio renders from the `audio` field with `<audio controls preload="metadata">` and a label (`audioToHTML` or `resolveAudio`).
 - [ ] Crops use `fit('crop')` with both `width` and `height`; the asset is dereferenced where the default focal point matters.
 - [ ] No widths above the original; `auto('format')` for photos; responsive widths from the ladder (`srcset()`, the loader or `IMAGE_WIDTHS`).
-- [ ] After a big import, run `npx separe media warm --all` so new pages do not wait for image sizes.
 - [ ] With a media host, `mediaUrl` is set on the client.
 - [ ] Private dataset: images come from a token's query (signed), are built from `asset->url`, and pages are not cached longer than the signature lives.
 - [ ] Elements in draft mode carry `data-separe` so visual editing can open the image field ([visual-editing](visual-editing.md)).

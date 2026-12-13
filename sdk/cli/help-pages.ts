@@ -20,6 +20,11 @@ export function remote(token = 'a token', opts: { readToken?: boolean } = {}): H
     ['Without them: this machine\'s data, as the instance admin.', 'server'],
   ]
 }
+/** TES-818: the data commands take their server from the flags only (a website's config never moves data by accident). */
+const DATA_REMOTE: HelpText[] = [
+  '--url, --project and --token (an admin token; else SEPARE_TOKEN, else your login).',
+  ['Without --url: this machine\'s data, as the instance admin.', 'server'],
+]
 /** The target of a command that runs on this machine's server. */
 export const SERVER: HelpText = 'this machine\'s server: SEPARE_DATA_DIR (./data) or SEPARE_DATABASE_URL, from the environment and ./.env.'
 export const pickup = (when: string): HelpText => `A running server picks the change up within ${when}.`
@@ -200,6 +205,12 @@ export const HELP_PAGES: Record<string, HelpPage> = {
       json('{ dryRun, parts: { schema, settings, automations, dictionary, plugins }, changed }'),
     ],
     examples: ['separe deploy --dry-run', 'separe deploy', 'separe deploy --only schema,settings --yes'],
+    advanced: [
+      ['--schema <file>', 'schema: a schema file instead of `schema` in separe.config.*'],
+      ['--structure <file>', 'schema: a Structure file instead of `structure` in the config'],
+      ['--skip-structure', 'schema: leave the server\'s Structure as it is'],
+      ['--skip-dashboard', 'schema: leave the server\'s dashboard as it is'],
+    ],
     target: remote('a token that can write each part; settings need an admin'),
   },
 
@@ -343,7 +354,7 @@ export const HELP_PAGES: Record<string, HelpPage> = {
       ['--allow-remote-assets', 'import: download asset URLs of NDJSON from other hosts'],
     ],
     examples: ['separe dataset export production --out site.tar.gz', 'separe dataset import site.tar.gz --dataset staging --dry-run', 'separe dataset promote --from staging --to production --dry-run'],
-    target: remote('an admin token'),
+    target: DATA_REMOTE,
   },
 
   backup: {
@@ -362,7 +373,7 @@ export const HELP_PAGES: Record<string, HelpPage> = {
       ['separe backup server create|list|status|verify|restore', 'backups of the whole server (separe backup server --help)', 'server'],
     ],
     examples: ['separe backup create --label "Before the redesign"', 'separe backup show <id> --against live', 'separe backup prune --keep-daily 7 --keep-weekly 4 --yes'],
-    target: [...remote('an admin token'), ['targets, schedule and server: this machine\'s server only.', 'server']],
+    target: [...DATA_REMOTE, ['targets, schedule and server: this machine\'s server only.', 'server']],
   },
 
   'backup server': {
@@ -393,6 +404,6 @@ export const HELP_PAGES: Record<string, HelpPage> = {
     ],
     options: [['--no-schema', 'rename-field: leave the schema as it is'], ['--out <file>', 'import-acf: write the types there (default: standard output)', 'server']],
     examples: [['separe migration run migrations/split-name.js --dry-run', 'server'], 'separe migration rename-field --type post --from summary --to excerpt', ['separe migration import-acf acf-export.json --out schema.ts', 'server']],
-    target: [...remote('an admin token'), ['migration run needs the server package (npx separe-server migration run --url …).', 'client']],
+    target: [...DATA_REMOTE, ['migration run needs the server package (npx separe-server migration run --url …).', 'client']],
   },
 }

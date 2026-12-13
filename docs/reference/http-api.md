@@ -129,7 +129,7 @@ export SCHEMA_TOKEN=tsk_...        # a token with `schema:write` (schema example
 
 Create tokens under **Settings › API › Tokens** in the Studio, or with `POST /v1/projects/:projectId/tokens` ([Tokens](http-api/projects.md#tokens)).
 
-`separe seed` prints tokens for the demo project ([CLI: seed](cli/server.md#seed)): an agent token (role `contributor`: `content:read`, `content:write`, `assets:write`), a read token and two more. The examples use the demo project's documents, and the documents an earlier example on the same page creates.
+`separe demo` prints tokens for the demo project ([CLI: demo](cli/server.md#demo)): an agent token (role `contributor`: `content:read`, `content:write`, `assets:write`), a read token and two more. The examples use the demo project's documents, and the documents an earlier example on the same page creates.
 
 - Request and response bodies are JSON unless noted. Send `Content-Type: application/json` with bodies.
 - Ids of internal objects have a prefix: `usr_`, `tok_`, `dst_`, `whk_`, `dlv_`, `cor_`. Project ids are 8 characters `[a-z0-9]`.

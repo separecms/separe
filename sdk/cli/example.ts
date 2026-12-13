@@ -7,7 +7,7 @@
 // Creating tokens needs a project admin: an admin token (--token, SEPARE_TOKEN), or this machine's data directory as
 // the instance admin where the server is installed (also when --url names this same server). `separe login` never
 // holds admin.
-// What the example needs (folder, tokens, secrets, types) is in ./demo-website.ts. docs/reference/cli/server.md#example
+// What the example needs (folder, tokens, secrets, types) is in ./demo-website.ts. docs/reference/cli/server.md#demo-website
 import { spawn } from 'node:child_process'
 import { chmodSync, existsSync, lstatSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, posix, relative, resolve } from 'node:path'

@@ -1,4 +1,4 @@
-// The project dashboard of the Separe demo project (`npm run seed`), as code. `npm run schema:deploy` deploys it with
+// The project dashboard of the Separe demo project (`npm run demo`), as code. `npm run schema:deploy` deploys it with
 // the schema; the Studio then shows it read-only ("Managed in code"). Every viewer still sees only the widgets their
 // role allows. Start one from a dashboard arranged in the Studio with `separe schema pull --format dashboard`.
 // Guide: docs/guides/dashboards.md#define-the-dashboard-in-code in the Separe repository.

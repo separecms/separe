@@ -34,7 +34,7 @@ export const AI_WRITTEN_POST = 'how-we-label-ai-writing'
 
 export { DEMO_TEAM, DEMO_INVITES } from './people.ts'
 /** The webhook's signing secret (local demos only): the same value in examples/next-site/.env.local turns revalidation on. */
-export { DEMO_WEBHOOK_SECRET } // TES-780: defined with the demo's website (sdk/cli/demo-website.ts); separe example writes it into .env.local
+export { DEMO_WEBHOOK_SECRET } // TES-780: defined with the demo's website (sdk/cli/demo-website.ts); separe demo website writes it into .env.local
 
 interface Input {
   ctx: Ctx

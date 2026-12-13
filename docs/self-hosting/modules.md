@@ -256,11 +256,11 @@ Its switch is not on the Modules tab:
 - **On the server:**
 
   ```bash
-  separe-server sign-in on magic_link
-  separe-server sign-in off magic_link
+  separe-server instance on magic_link
+  separe-server instance off magic_link
   ```
 
-`PATCH /v1/instance/modules`, `separe-server modules` and the `modules` section of `update_settings` refuse it with `400 bad_request` and a hint to Sign-in methods. Nothing is changed. Reading the modules still lists it with its state.
+`PATCH /v1/instance/modules` and the `modules` section of `update_settings` refuse it with `400 bad_request` and a hint to Sign-in methods. Nothing is changed. Reading the modules still lists it with its state.
 
 It is **instance-only**: sign-in comes before any organization or project applies, so neither can decide about it (`400 instance_only_module`), and their module lists leave it out.
 
@@ -280,7 +280,7 @@ It is **instance-only**, like the magic link: organizations and projects have no
 - **On the server:**
 
   ```bash
-  separe-server modules on reach_probe
+  separe-server instance on reach_probe
   ```
 
 When off: `POST /v1/reach-probe` answers `404 module_disabled`.
@@ -361,15 +361,15 @@ In the Studio, open **Server admin › Modules & plugins** (`/admin/instance/mod
 On the server, from the command line:
 
 ```bash
-separe-server modules list
-separe-server modules on automations analytics
-separe-server modules off firewall
+separe-server instance
+separe-server instance on automations analytics
+separe-server instance off firewall
 ```
 
-It works on the database, so it needs no Studio and no sign-in. A running server picks the change up within seconds. `--json` prints the states as JSON ([CLI](../reference/cli/server.md#modules)). In Docker, run it in the container:
+It works on the database, so it needs no Studio and no sign-in. A running server picks the change up within seconds. `--json` prints the states as JSON ([CLI](../reference/cli/server.md#instance)). In Docker, run it in the container:
 
 ```bash
-docker compose exec separe separe-server modules off firewall
+docker compose exec separe separe-server instance off firewall
 ```
 
 Agents read the modules with `get_instance_status { part: "modules" }` (instance admins; `get_project_context` for one project) and change them with the `modules` section of `update_settings`:
@@ -470,7 +470,7 @@ content-type: application/json
 - **`organization`**: the project's organization turns the module off.
 - **`project`**: the project turns it off.
 
-The demo project (`separe seed`) turns every module on for the instance. It does not when an earlier choice is stored.
+The demo project (`separe demo`) turns every module on for the instance. It does not when an earlier choice is stored.
 
 ## While a module is off
 

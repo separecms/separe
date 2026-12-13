@@ -282,20 +282,20 @@ Published content in the public `production` dataset needs no token. The page re
 To explore sample content instead, create the demo project. Run this in the `my-cms` folder:
 
 ```bash
-npx separe-server seed
+npx separe-server demo
 ```
 
-Sign in as `demo@example.com` with the password `demo`. The Demo site shows every feature with sample content: a team with roles, releases, German translations, forms, automations and more. What it contains, and how to seed it with real photos and videos: [The demo project](demo.md). Preview in the demo shows its example website, which runs from the Separe repository: [The website](demo.md#the-website).
+Sign in as `demo@example.com` with the password `demo`. The Demo site shows every feature with sample content: a team with roles, releases, German translations, forms, automations and more. What it contains, and how to create it with real photos and videos: [The demo project](demo.md). Preview in the demo shows its example website, which runs from the Separe repository: [The website](demo.md#the-website).
 
 ## Next steps
 
 - **Update on publish** instead of every 30 seconds, and **preview drafts** with the preview secret from step 2: the [Next.js guide](../guides/frameworks/nextjs.md). Other frameworks: [Frameworks](../guides/frameworks/README.md).
 - **Give posts a URL and SEO fields**: a URL pattern such as `/blog/{slug}` in **Settings › Languages & URLs** ([URLs and routing](../guides/urls-and-routing.md)), then `defineField({ name: 'seo', type: 'seo' })` on the type ([SEO](../guides/seo.md)).
 - **Model more content**: references, images, Portable Text, page builders, the Studio's Structure and forms: [Content modeling](../guides/content-modeling.md).
-- **Let an agent help**: point your coding agent at the [Quickstart for AI coding agents](ai-coding-agents.md). Or [connect an agent](connect-an-agent.md) to the MCP server at `/mcp` yourself, and install the agent skills:
+- **Let an agent help**: point your coding agent at the [Quickstart for AI coding agents](ai-coding-agents.md). Or [connect an agent](connect-an-agent.md) yourself: this adds the MCP server at `/mcp` to your coding agents and installs the agent skills.
 
   ```bash
-  npx separe skills install
+  npx separe agents
   ```
 
 - **Invite editors** and create tokens for your site: [Access control](../guides/access-control.md).

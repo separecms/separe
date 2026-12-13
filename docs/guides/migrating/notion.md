@@ -47,7 +47,7 @@ Read [Migrating to Separe](README.md) first: it has the plan, the staging datase
    npx -p @separecms/server separe-server dataset import Export-7f3a.zip --dataset migration
    ```
 
-6. Check the pages in the Studio, then publish them, or import again with `--publish`.
+6. Check the pages in the Studio, then publish them, or import again with `--as published`.
 
 On a running server, add `--url`, `--project` and `--token` (a token with `content:write`):
 
@@ -62,8 +62,8 @@ Flags:
 - `--dataset`: the dataset to import into. Default: the project's default dataset, locally and with `--url`.
 - `--project <id>`: the project, on this server's database. Required with `--url`.
 - `--page-type <type>`: an existing tree type with a rich-text body for the pages, instead of `notionPage`.
-- `--publish`: publish what is imported. It needs `content:publish`.
-- `--overwrite`: replace pages that changed in Notion and were edited in Separe since the last import. See [Import again](#import-again).
+- `--as published`: publish what is imported. It needs `content:publish`.
+- `--conflict overwrite`: replace pages that changed in Notion and were edited in Separe since the last import. See [Import again](#import-again).
 - `--columns <JSON | @file.json>`: the kind of a database column, instead of the guessed one. See [Columns](#columns).
 - `--json`: the report as JSON.
 
@@ -145,7 +145,7 @@ Every import writes revisions of the kind `import`. The next import compares eac
 
 - **Unchanged in Notion**: left as it is. Edits you made in Separe since stay. The report counts them in `documents.keptEdits`.
 - **Changed in Notion, not edited in Separe**: updated in its draft.
-- **Changed in Notion and edited in Separe**: a conflict. The page is skipped, and the dry run lists it in `documents.conflicts`. Import with `--overwrite` (MCP `overwrite: true`, HTTP `overwrite=1`) to replace your edits with Notion's version.
+- **Changed in Notion and edited in Separe**: a conflict. The page is skipped, and the dry run lists it in `documents.conflicts`. Import with `--conflict overwrite` (MCP `overwrite: true`, HTTP `overwrite=1`) to replace your edits with Notion's version.
 - A page that exists but was never imported counts as edited in Separe.
 - Files are deduplicated by content, so they are not uploaded twice.
 
@@ -175,7 +175,7 @@ Permissions:
 - `content:write` on the dataset.
 - `assets:write` when the export has images or files.
 - `schema:write` when types are created.
-- `content:publish` with `--publish`.
+- `content:publish` with `--as published`.
 
 ### With an agent (MCP)
 

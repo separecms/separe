@@ -2,6 +2,7 @@
 // the export fixture (test/fixtures/notion-export: pages, a database as CSV with its row pages, an image) as a dry-run
 // report, then the import (types, page tree, properties, relations, people, links, files, fallbacks, untrusted text),
 // a second import that changes nothing, the denial cases, and MCP import_notion. No network: the fixture is zipped here.
+import '../src/cli/local-server.ts' // TES-818: the data commands (sdk/cli/dataops.ts) run locally through it
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -151,7 +152,7 @@ test('MCP import_notion: a real import needs confirm (0.121, CON-4), dryRun repo
 })
 
 test('CLI dataset import <export.zip> --url: a Notion export, detected; without --dataset, the project\'s default dataset', async () => {
-  const { dataopsCli } = await import('../src/cli/dataops.ts')
+  const { dataopsCli } = await import('../sdk/cli/dataops.ts')
   const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
   const { tmpdir } = await import('node:os')
   const dir = mkdtempSync(join(tmpdir(), 'separe-notion-cli-'))
@@ -167,7 +168,7 @@ test('CLI dataset import <export.zip> --url: a Notion export, detected; without 
   let code: number
   try {
     code = await dataopsCli('dataset', ['import', zip, '--url', 'http://cms.test', '--project', h.pid, '--token', token, '--dry-run', '--json'])
-    // Archive flags are refused for a Notion export.
+    // --conflict overwrite replaces edits made in Separe: confirmed (no terminal and no --yes: refused).
     assert.equal(await dataopsCli('dataset', ['import', zip, '--url', 'http://cms.test', '--project', h.pid, '--token', token, '--conflict', 'overwrite']), 1)
   } finally { console.log = log; globalThis.fetch = prev; rmSync(dir, { recursive: true, force: true }) }
   assert.equal(code, 0, lines.join('\n'))

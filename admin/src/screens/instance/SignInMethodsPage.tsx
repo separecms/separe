@@ -2,7 +2,7 @@
 // list: one row and switch per method the server has built (email and password, magic link). The magic link's switch
 // is its module (src/modules.ts); Server admin › Modules & plugins links here instead of showing a second switch.
 // Turning password sign-in off needs every check of the lock-out guard (src/auth/sign-in-methods.ts); the way back is
-// `separe-server sign-in on password` on the server. Agents use get_settings / update_settings { scope: "instance",
+// `separe-server instance on password` on the server. Agents use get_settings / update_settings { scope: "instance",
 // section: "signin" }.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'

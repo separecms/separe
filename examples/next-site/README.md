@@ -1,8 +1,8 @@
 # Separe Next.js example
 
-The website of the Separe demo project: a Next.js App Router app that shows every website feature of Separe on the content `npm run seed` creates. Two sites (*Separe Demo* and the *Separe Journal*), English and German, a page builder and a page tree, a blog, a user guide, seven forms, SEO and AI visibility, draft mode, visual editing and live updates.
+The website of the Separe demo project: a Next.js App Router app that shows every website feature of Separe on the content `npm run demo` creates. Two sites (*Separe Demo* and the *Separe Journal*), English and German, a page builder and a page tree, a blog, a user guide, seven forms, SEO and AI visibility, draft mode, visual editing and live updates.
 
-It follows the seed: when the demo content changes, this app changes with it. Open `/demo` in the running app for the tour: each feature with a link to where it appears and to its Studio screen.
+It follows the demo: when the demo content changes, this app changes with it. Open `/demo` in the running app for the tour: each feature with a link to where it appears and to its Studio screen.
 
 It looks like [separe.dev](https://separe.dev): the Cobalt Room brand's tokens, Funnel Display, Funnel Sans and DM Mono (self-hosted in `app/fonts`, SIL OFL 1.1, licences next to the files), rails and section rhythm, and light and dark (the switch in the header remembers the choice). Everything is in `app/globals.css`; the app has no dependency on the website. Both demo sites are named after Separe, so the header draws the Separe lockup followed by *Demo* or *Journal*.
 
@@ -13,10 +13,10 @@ Guide: [Next.js](../../docs/guides/frameworks/nextjs.md). The demo project: [The
 Against a server with the demo project, one command sets it up and starts it:
 
 ```bash
-npx separe example --url http://localhost:4400 --project <id> --token <admin token>
+npx separe demo website --url http://localhost:4400 --project <id> --token <admin token>
 ```
 
-It downloads this folder from the server's release on GitHub, pins `separe` to the server's version, creates the three tokens below in the project, writes `.env.local` (mode 600) and runs `npm install` and `npm run dev` (http://localhost:3000). Where the server is installed, `--token` can go: the command uses this machine's data. The seed prints the command with the project id ([`separe example`](../../docs/reference/cli/server.md#example)).
+It downloads this folder from the server's release on GitHub, pins `separe` to the server's version, creates the three tokens below in the project, writes `.env.local` (mode 600) and runs `npm install` and `npm run dev` (http://localhost:3000). Where the server is installed, `--token` can go: the command uses this machine's data. `separe demo` prints the command with the project id ([`separe demo website`](../../docs/reference/cli/server.md#demo-website)).
 
 The Journal is the same app on another host: open `http://blog.localhost:3000`, or add `?site=blog` to any URL (remembered in a cookie).
 
@@ -36,21 +36,21 @@ Working on the example itself, run it from here against a local demo. In the rep
 ```bash
 npm install && npm run build:admin
 node scripts/pack.mjs          # builds this checkout's client (dist/separe)
-SEPARE_CONFIG=plugins/separe.config.mjs npm run seed   # prints the project id and the tokens
+SEPARE_CONFIG=plugins/separe.config.mjs npm run demo   # prints the project id and the tokens
 SEPARE_CONFIG=plugins/separe.config.mjs npm start      # the CMS on http://localhost:4400
 ```
 
-`plugins/separe.config.mjs` is the demo config. It loads the example plugin Blocks kit, whose pricing table and call to action this site renders. Without it, the seed leaves them out.
+`plugins/separe.config.mjs` is the demo config. It loads the example plugin Blocks kit, whose pricing table and call to action this site renders. Without it, the demo leaves them out.
 
 Here, in `examples/next-site`:
 
 ```bash
 npm install
-cp .env.example .env.local     # fill in the project id and the tokens the seed printed
+cp .env.example .env.local     # fill in the project id and the tokens the demo printed
 npm run dev:local              # http://localhost:3000, with this checkout's client
 ```
 
-The example depends on the published `separe` package. `npm run dev:local` installs the packed `dist/separe` over it first (without saving), so a change to the SDK shows after `node scripts/pack.mjs`; `npm run dev` uses the published one. After a new `npm run seed`, update the project id and the tokens.
+The example depends on the published `separe` package. `npm run dev:local` installs the packed `dist/separe` over it first (without saving), so a change to the SDK shows after `node scripts/pack.mjs`; `npm run dev` uses the published one. After a new `npm run demo`, update the project id and the tokens.
 
 ## What is where
 
@@ -116,4 +116,4 @@ Against a freshly seeded project, `npm run schema:diff` reports no changes ([Con
 
 ## Agents
 
-`npx separe skills install` (or `npm run separe -- skills install --dir examples/next-site/.claude/skills` from the checkout) adds the Separe agent skills for Claude Code, including `separe-best-practices` with its `nextjs` reference ([Agent skills](../../docs/getting-started/connect-an-agent.md#4-install-the-skills)).
+`npx separe agents skills` (or `npm run separe -- agents skills --dir examples/next-site/.claude/skills` from the checkout) adds the Separe agent skills for Claude Code, including `separe-best-practices` with its `nextjs` reference ([Agent skills](../../docs/getting-started/connect-an-agent.md#4-install-the-skills)).

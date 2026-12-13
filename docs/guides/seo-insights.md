@@ -61,7 +61,7 @@ It pairs with the built-in [SEO plugin](seo.md). SEO checks the page itself: met
 SEO insights ships with Separe as an optional plugin.
 
 1. An instance admin installs it in **Server admin › Modules & plugins › SEO insights › Install**. A server with `plugins/separe.config.mjs` already loads it.
-2. A project admin turns it on in **Settings › Modules & plugins**. It is off in new projects (`defaultEnabled: false`), because its search data needs a Search Console connection. The demo seed turns it on in the Demo site.
+2. A project admin turns it on in **Settings › Modules & plugins**. It is off in new projects (`defaultEnabled: false`), because its search data needs a Search Console connection. The demo turns it on in the Demo site.
 
 Link suggestions work right away. Search data needs the connection below.
 

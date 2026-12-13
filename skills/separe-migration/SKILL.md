@@ -1,6 +1,6 @@
 ---
 name: separe-migration
-description: Plan and run a content migration into Separe CMS from WordPress (ACF field groups with separe-server schema import-acf, posts over the WP REST API), from Sanity (dataset export archives imported as they are), from Markdown or MDX files with frontmatter, from Notion (a Markdown and CSV export, or the Notion API), and from other CMSes (Contentful, Strapi, Webflow, Drupal, HTML, CSV) - inventory, schema mapping, deterministic ids, assets, Portable Text, references, taxonomies, redirects, validation and cutover. Use when the user wants to move, import or replatform content into Separe, convert an ACF export, import a Sanity dataset or tar.gz, import Markdown files, write an import script with createClient and transactions or defineMigration, or plan redirects and cutover.
+description: Plan and run a content migration into Separe CMS from WordPress (ACF field groups with separe-server migration import-acf, posts over the WP REST API), from Sanity (dataset export archives imported as they are), from Markdown or MDX files with frontmatter, from Notion (a Markdown and CSV export, or the Notion API), and from other CMSes (Contentful, Strapi, Webflow, Drupal, HTML, CSV) - inventory, schema mapping, deterministic ids, assets, Portable Text, references, taxonomies, redirects, validation and cutover. Use when the user wants to move, import or replatform content into Separe, convert an ACF export, import a Sanity dataset or tar.gz, import Markdown files, write an import script with createClient and transactions or defineMigration, or plan redirects and cutover.
 license: MIT
 compatibility: For a website repository that depends on the separe npm package (Node 24 or newer). Needs no MCP connection; imports go over HTTP with a token the user provides, and some steps run where @separecms/server is installed.
 metadata:
@@ -14,7 +14,7 @@ metadata:
 
 Move content from another system into Separe with repeatable scripts, not one-off edits. Treat a migration as a content strategy and ETL project: model first, extract to disk, transform deterministically, import in order, validate, then cut over with redirects. The site depends on the `separe` package: `npm install separe` gives the SDK (`createClient`, `separe/migrate`) and the `separe` CLI (`schema deploy`, `documents query`). Before it is on npm, install the tarball that `node scripts/pack.mjs` builds in a Separe checkout ([Ecosystem: npm packages](../../docs/getting-started/ecosystem.md#npm-packages)).
 
-Four operations are server commands of `@separecms/server` (`npx separe-server …`, run where the server is installed or against it with `--url`, `--project` and an admin `--token`): `schema import-acf` (no server needed: `npx -p @separecms/server separe-server schema import-acf`), `dataset import`, `migration run` and `migration rename-field`. The last three also have an HTTP route, given in the references. Flat records from a spreadsheet need no script: the CSV import route maps columns to fields and updates by a unique field. There is no CSV command; send the file with `separe api` ([other-sources](references/other-sources.md#spreadsheets-and-csv)). Any other route is a `separe api` call too.
+Four operations are server commands of `@separecms/server` (`npx separe-server …`, run where the server is installed or against it with `--url`, `--project` and an admin `--token`): `migration import-acf` (no server needed: `npx -p @separecms/server separe-server migration import-acf`), `dataset import`, `migration run` and `migration rename-field`. The last three also have an HTTP route, given in the references. Flat records from a spreadsheet need no script: the CSV import route maps columns to fields and updates by a unique field. There is no CSV command; send the file with `separe api` ([other-sources](references/other-sources.md#spreadsheets-and-csv)). Any other route is a `separe api` call too.
 
 This skill needs no MCP connection. When the agent is also connected to Separe over MCP, the server skills `separe-content-ops` (CSV import and upserts, views, bulk publish) and `separe-admin` (datasets, the freeze, archive imports, snapshots) name the tools for the same steps.
 
@@ -51,7 +51,7 @@ Plan and build
 
 Sources
 
-- [wordpress](references/wordpress.md) - `separe-server schema import-acf`, WP REST API export, HTML to Portable Text, terms, media, redirects
+- [wordpress](references/wordpress.md) - `separe-server migration import-acf`, WP REST API export, HTML to Portable Text, terms, media, redirects
 - [sanity](references/sanity.md) - schema code mapping, `dataset import` of a Sanity archive, what is converted and what is not
 - [markdown](references/markdown.md) - frontmatter files to documents, what the Markdown converter handles, images and MDX
 - [notion](references/notion.md) - a Notion export (the importer, `separe-server dataset import <export.zip>`) or the Notion API: pages to a page tree, databases to Notion-style types, properties, relations, links between pages

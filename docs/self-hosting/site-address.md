@@ -61,7 +61,7 @@ These do not ask:
 
 - **Checks and reviews** (dry runs). They change nothing.
 - **Agents.** `call_api` on `PUT /v1/instance/site-address` and `…/base-domain` needs an instance admin's personal agent token and `confirm: true`.
-- **The CLI on the server** (`separe-server site-address`). It needs shell access to the server.
+- **The CLI on the server** (`separe-server instance address`). It needs shell access to the server.
 - **The first-run wizard**, for 24 hours after it starts. The account was created minutes before, in the same flow. A wizard resumed later asks like the Server admin page.
 
 An account without a password confirms with the link, or within 10 minutes of signing in.
@@ -76,25 +76,25 @@ The CLI runs on the server. In a Docker install:
 
    ```bash
    cd /opt/separe
-   sudo docker compose exec separe separe-server site-address check cms.example.com
+   sudo docker compose exec separe separe-server instance address check cms.example.com
    ```
 
 2. See what the change affects, without changing anything:
 
    ```bash
-   sudo docker compose exec separe separe-server site-address set cms.example.com --dry-run
+   sudo docker compose exec separe separe-server instance address set cms.example.com --dry-run
    ```
 
 3. Change it:
 
    ```bash
-   sudo docker compose exec separe separe-server site-address set cms.example.com
+   sudo docker compose exec separe separe-server instance address set cms.example.com
    ```
 
 On an npm install, run the same commands in the server's directory:
 
 ```bash
-npx separe-server site-address set cms.example.com --dry-run
+npx separe-server instance address set cms.example.com --dry-run
 ```
 
 A running server picks up the change within 10 seconds.
@@ -123,7 +123,7 @@ What changes for people and agents:
 
 - **Studio sign-ins:** everyone else signs in again on the new address. Browser sessions belong to an address. The person who made the change stays signed in through the link ([below](#stay-signed-in-on-the-new-address)).
 - **Agents connected with OAuth** (MCP clients, `separe login`) connect again. Their tokens name the old address. Personal agent tokens and API tokens keep working.
-- **The MCP URL** becomes `<new address>/mcp`. `separe mcp configure` updates a coding agent's configuration.
+- **The MCP URL** becomes `<new address>/mcp`. `separe agents mcp` updates a coding agent's configuration.
 - **Websites:** point `SEPARE_URL` at the new address. Until then the redirect keeps them working.
 - **CORS origins, webhooks and project settings** that name the old address are listed by the review. Change them yourself.
 - **Two-factor apps** keep working. Their entries still show the old address as the label.
@@ -204,7 +204,7 @@ To change it:
 2. Enter another probe URL and choose **Save**, or choose **Turn off** or **Use the default**. The URL must be `https`: a plain `http` probe would carry the host and the token in the clear (it is accepted only with `SEPARE_ALLOW_PRIVATE_NETWORK=1`, for a local probe in development).
 3. Confirm it's you, as for the address itself.
 
-Any Separe server can be a probe. On that server, turn on **Be a probe for other servers** at the bottom of **Check from outside** (the Reachability probe module, off by default; turning it off asks first). Then use its address with `/v1/reach-probe`, such as `https://cms.example.org/v1/reach-probe`. On the command line it is `separe-server modules on reach_probe`. See [Modules: Reachability probe](modules.md#reachability-probe-reach_probe).
+Any Separe server can be a probe. On that server, turn on **Be a probe for other servers** at the bottom of **Check from outside** (the Reachability probe module, off by default; turning it off asks first). Then use its address with `/v1/reach-probe`, such as `https://cms.example.org/v1/reach-probe`. On the command line it is `separe-server instance on reach_probe`. See [Modules: Reachability probe](modules.md#reachability-probe-reach_probe).
 
 Agents use two MCP tools:
 
@@ -275,7 +275,7 @@ Each is sent once per episode and host ([Certificate expires soon](../reference/
 ## Reference
 
 - **Studio:** Server admin › Site address, and step 3 of the first-run wizard. The same page sets the base domain of [project hosts](project-hosts.md) and runs [Check from outside](#check-from-outside).
-- **CLI:** [`separe-server site-address`](../reference/cli/server.md#site-address).
+- **CLI:** [`separe-server instance address`](../reference/cli/server.md#instance).
 - **MCP:** [`get_instance_status` and `call_api`](../reference/mcp-tools/instance.md#site-address-and-setup).
 - **HTTP:** [Site address](../reference/http-api/operations.md#site-address), and the probe route [`POST /v1/reach-probe`](../reference/http-api/operations.md#reachability-probe).
 - **Errors:** `invalid_site_address`, `site_address_locked`, `site_address_unreachable`, `site_address_certificate_failed`, `reauth_required`, and for Check from outside `invalid_reach_probe`, `reach_probe_off`, `reach_probe_local`, `reach_probe_rate_limited`, `reach_probe_unavailable`, `reach_probe_refused` in [HTTP API: Site address error codes](../reference/http-api/error-codes/operations.md#site-address-error-codes).

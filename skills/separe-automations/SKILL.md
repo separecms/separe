@@ -17,7 +17,7 @@ An automation is JSON: one **trigger**, a list of **steps**, optional **settings
 - The user describes a rule: "when a form arrives …", "every Monday …", "before a post goes live …", "if a lead is not answered in two days …".
 - Building, changing, enabling or disabling an automation; adding an approval step or a failure alert.
 - A run failed, waits, or did something unexpected; an alert is open.
-- Automations kept as code in a repository (`separe automations push`).
+- Automations kept as code in a repository: JSON files in `automations/`, deployed with `separe deploy`.
 
 ## Global Rules
 

@@ -136,7 +136,7 @@ Keys and header values appear in `details` only as their hint (the first and las
 
 AI is the `ai` [module](../../self-hosting/modules.md#ai-ai-on-by-default). It is on by default. Turn it off for a server, an organization or a project that should have no AI at all:
 
-- for the server, in **Server admin › Modules & plugins** (MCP `update_settings`, `scope: "instance"`, section `modules`), or with `separe-server modules off ai`;
+- for the server, in **Server admin › Modules & plugins** (MCP `update_settings`, `scope: "instance"`, section `modules`), or with `separe-server instance off ai`;
 - for an organization, in **Organization settings › Modules & plugins** (`PATCH /v1/organizations/:oid/modules` with `{ "modules": { "ai": false } }`);
 - for one project, in **Settings › Modules & plugins**:
 

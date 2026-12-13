@@ -550,7 +550,7 @@ test('dry run with --behind-proxy: no Caddy, Separe on loopback, the Caddy and n
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PATH: [bin, '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':'), NO_COLOR: '1' }, timeout: 60_000 })
   assert.equal(checked.status, 0, checked.stderr)
   assert.match(checked.stdout, /DNS: /)
-  assert.match(checked.stdout, /would check https:\/\/cms\.example\.com\/healthz through your web server, then a token round-trip through it \(separe-server site-address check\)/)
+  assert.match(checked.stdout, /would check https:\/\/cms\.example\.com\/healthz through your web server, then a token round-trip through it \(separe-server instance address check\)/)
   assert.doesNotMatch(checked.stdout, /separe-check\/<token>|port 80 and fetch/)
 
   // --staging puts Let's Encrypt staging into the Caddy block (the web server gets the certificate, not Separe).
@@ -1449,9 +1449,9 @@ test('TES-775: every other command runs in the container, with its arguments, it
     const r = spawnSync('bash', [file, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PATH: path, ...env }, timeout: 30_000 })
     return { code: r.status, out: r.stdout, err: r.stderr }
   }
-  let r = run(['site-address', 'set', 'cms.example.com', '--note', 'two words'], { DOCKER_EXIT: '7' })
+  let r = run(['instance', 'address', 'set', 'cms.example.com', '--note', 'two words'], { DOCKER_EXIT: '7' })
   assert.equal(r.code, 7, 'the exit code of the command in the container')
-  assert.equal(r.out, ['compose', 'exec', '-T', 'separe', 'separe-server', 'site-address', 'set', 'cms.example.com', '--note', 'two words'].map((a) => `arg=[${a}]\n`).join(''))
+  assert.equal(r.out, ['compose', 'exec', '-T', 'separe', 'separe-server', 'instance', 'address', 'set', 'cms.example.com', '--note', 'two words'].map((a) => `arg=[${a}]\n`).join(''))
   assert.ok(readFileSync(join(bin, 'docker.log'), 'utf8').startsWith(`|${dir}|`), 'docker compose runs in the install folder')
   // --help names the host's own upgrade, then the container's help.
   r = run(['--help'])

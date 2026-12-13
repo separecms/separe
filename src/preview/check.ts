@@ -102,7 +102,7 @@ export interface PreviewCheckResult {
   docs: string
   /**
    * TES-780: a project with the demo's content model: the command that starts its website (the Next.js example,
-   * `separe example`), which the Studio and agents offer when the website does not answer.
+   * `separe demo website`), which the Studio and agents offer when the website does not answer.
    */
   demoWebsite?: { command: string; docs: string }
 }

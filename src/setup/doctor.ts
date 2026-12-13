@@ -402,23 +402,23 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
     if (!db) add('migrations', 'skip', config ? 'No database yet' : 'No configuration')
     else {
       try {
-        // 0.84 (W-H): the runner's own status, squash stamps included (separe-server database migrations prints it in full).
+        // 0.84 (W-H): the runner's own status, squash stamps included (separe-server database status prints it in full).
         const rows = db.all('SELECT name, applied_at FROM _migrations_applied').map((r) => ({ name: String(r.name), applied_at: r.applied_at === null ? null : String(r.applied_at) }))
         const s = migrationStatus(rows, migrationsDir(db.kind === 'postgres' ? 'postgres' : 'sqlite'), db.kind === 'postgres' ? 'postgres' : 'sqlite', () => db.checksum())
         const details = { applied: s.applied.map((a) => a.name), pending: s.pending, squashes: s.squashes, unknown: s.unknown, baseline: s.baseline }
         const stamp = s.squashes.length ? `; stamped to the squashed baseline of ${s.squashes.map((q) => q.version).join(', ')} on the next start` : ''
-        if (s.unknown.length) add('migrations', 'fail', `The database records ${count(s.unknown.length, 'migration')} this version does not have (${s.unknown.slice(0, 3).join(', ')}): it was made by Separe 0.68 or older, by a newer release, or by a build that is not a release`, { hint: 'The server does not start on it (database_schema_unknown). A database of a newer Separe: upgrade Separe to that release. A database of 0.68 or older: move it away and start again, then seed or import your content. `separe-server database migrations` lists them', details })
-        else if (s.baseline === 'differs') add('migrations', 'fail', 'The database records only 000_baseline.sql, but its schema is not that baseline\'s: it was not made by a release, or it was changed outside the migrations', { hint: 'The server does not start on it (database_schema_unknown): start on a new database and import the content (export it with the version that made the database), or restore a server backup. `separe-server database migrations` shows the details', details })
-        else if (s.state === 'unknown') add('migrations', 'fail', `The schema of the database is not the one its migrations describe, so it cannot be stamped to the squashed baseline of ${s.squashes[0]?.version}`, { hint: 'The server does not start on it (database_schema_unknown): it was changed outside the migrations. Restore a backup made by a release, or start on a new database and import your content. `separe-server database migrations` shows the details', details })
+        if (s.unknown.length) add('migrations', 'fail', `The database records ${count(s.unknown.length, 'migration')} this version does not have (${s.unknown.slice(0, 3).join(', ')}): it was made by Separe 0.68 or older, by a newer release, or by a build that is not a release`, { hint: 'The server does not start on it (database_schema_unknown). A database of a newer Separe: upgrade Separe to that release. A database of 0.68 or older: move it away and start again, then seed or import your content. `separe-server database status` lists them', details })
+        else if (s.baseline === 'differs') add('migrations', 'fail', 'The database records only 000_baseline.sql, but its schema is not that baseline\'s: it was not made by a release, or it was changed outside the migrations', { hint: 'The server does not start on it (database_schema_unknown): start on a new database and import the content (export it with the version that made the database), or restore a server backup. `separe-server database status` shows the details', details })
+        else if (s.state === 'unknown') add('migrations', 'fail', `The schema of the database is not the one its migrations describe, so it cannot be stamped to the squashed baseline of ${s.squashes[0]?.version}`, { hint: 'The server does not start on it (database_schema_unknown): it was changed outside the migrations. Restore a backup made by a release, or start on a new database and import your content. `separe-server database status` shows the details', details })
         // Pending is a warning, in the CLI and in Server admin › Health alike: the files are on disk (an upgrade without a
         // restart yet), and the server applies them when it starts. A failure is kept for what stops the start (above).
         else if (s.state === 'pending') {
           const n = s.pending.length
           const what = n ? `apply ${n} migration${n === 1 ? '' : 's'}: ${s.pending.slice(0, 5).join(', ')}${n > 5 ? ', …' : ''}` : `stamp the database to the squashed baseline of ${s.squashes.map((q) => q.version).join(', ')}`
-          add('migrations', 'warn', `Restart the server to ${what}${n ? stamp : ''}`, { hint: 'Migrations run automatically when the server starts, each in its own transaction: restart it after an upgrade (for example sudo systemctl restart separe). `separe-server database migrations` lists them', details })
+          add('migrations', 'warn', `Restart the server to ${what}${n ? stamp : ''}`, { hint: 'Migrations run automatically when the server starts, each in its own transaction: restart it after an upgrade (for example sudo systemctl restart separe). `separe-server database status` lists them', details })
         }
         else {
-          // TES-745: the words of `separe-server database migrations` ("Up to date: the baseline of 0.140.0").
+          // TES-745: the words of `separe-server database status` ("Up to date: the baseline of 0.140.0").
           add('migrations', 'ok', `Up to date: ${describeApplied(s.applied.map((a) => a.name))}`, { details })
         }
       } catch {
@@ -712,7 +712,7 @@ export async function runDoctor(opts: DoctorOptions = {}): Promise<DoctorReport>
         const urlPort = u.port || (u.protocol === 'https:' ? '443' : '80')
         if (urlPort !== hostPort) {
           const fix = `http://localhost:${hostPort}`
-          add('public_url', 'warn', `${publicUrl} is not the address of this install: Docker publishes it on 127.0.0.1:${hostPort}. A copy restored from another install keeps that install's site address`, { hint: `Set the site address to ${fix}: Server admin › Site address, or docker compose exec separe separe-server site-address set ${fix}`, details: { publicUrl, hostPort: Number(hostPort) } })
+          add('public_url', 'warn', `${publicUrl} is not the address of this install: Docker publishes it on 127.0.0.1:${hostPort}. A copy restored from another install keeps that install's site address`, { hint: `Set the site address to ${fix}: Server admin › Site address, or docker compose exec separe separe-server instance address set ${fix}`, details: { publicUrl, hostPort: Number(hostPort) } })
           return
         }
       }

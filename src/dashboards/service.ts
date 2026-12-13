@@ -532,7 +532,7 @@ function ownerOf(place: DashboardPlace): DashboardOwner {
 
 const MANAGED_IN_CODE_HINT = 'Change `dashboard` in the site\'s separe.config.ts and run `separe schema deploy` (preview: `separe schema diff`). ' +
   'To arrange it in the Studio instead, an admin hands it to live editing: PUT /v1/dashboards/project/<project>/owner { "owner": "live", "dryRun": true }, ' +
-  '`separe schema owner live --dashboard`, Edit in the Studio on the dashboard, or MCP update_settings { section: "dashboard", value: { owner: "live" } }.'
+  'Edit in the Studio on the dashboard, or MCP update_settings { section: "dashboard", value: { owner: "live" } }.'
 
 /** TES-725 (0.135): 409 for a live write while the code owns the dashboard. */
 function assertLive(place: DashboardPlace) {

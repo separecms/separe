@@ -1,5 +1,5 @@
 // WS-L field types: the registry (GET /v1/field-types), oEmbed resolution for embed fields, address search for
-// geopoint fields. (0.17: the ACF converter is CLI only: `separe schema import-acf`.) Every route authenticates; outbound fetches are rate limited and SSRF-guarded.
+// geopoint fields. (0.17: the ACF converter is CLI only: `separe migration import-acf`.) Every route authenticates; outbound fetches are rate limited and SSRF-guarded.
 import { allowWhilePaused } from '../read-only.ts' // TES-460
 import type { Context } from 'hono'
 import type { App } from '../context.ts'

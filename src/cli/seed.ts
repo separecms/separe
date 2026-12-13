@@ -36,7 +36,7 @@ import { instructionStore, saveInstruction, scopeIdOf, type InstructionScope } f
 import { setPersonas, storedPersonas } from '../ai/personas.ts' // TES-777
 import type { Principal } from '../auth/permissions.ts'
 import type { ApiToken, Permission, User } from '../store/types.ts'
-import { DEMO_PREVIEW_SECRET, EXAMPLE_ORIGIN, exampleCommand, websiteTokens } from '../../sdk/cli/demo-website.ts' // TES-780: the demo's website (separe example)
+import { DEMO_PREVIEW_SECRET, EXAMPLE_ORIGIN, exampleCommand, websiteTokens } from '../../sdk/cli/demo-website.ts' // TES-780: the demo's website (separe demo website)
 import { seedShowcase } from './seed/showcase.ts' // TES-431: the Demo site as the showcase
 import { seedCorrections, demoCorrections } from './seed/corrections.ts' // TES-567
 import { DEMO_TEAM, DEMO_INVITES, DEMO_ACME_PEOPLE, DEMO_CLIENT_EDITOR, seedAcmePeople, seedDemoOrganizationRoles, seedClientEditor, demoPasswordHash, demoPeopleWithoutLogin } from './seed/people.ts' // TES-492; feat/org-roles: the Client editor
@@ -199,7 +199,7 @@ const LINKED_BLOCK: MemberDef = { type: 'block', of: [{ type: 'mention', to: LIN
 /**
  * TES-555: the example plugin Blocks kit (examples/plugins/blocks-kit, in the demo config plugins/separe.config.mjs): its
  * call to action in post bodies, its pricing table in the page builder. The seed turns it on in the Demo site; where it
- * is not loaded (`separe seed` without the demo config), the members and the content that uses them are left out.
+ * is not loaded (`separe demo` without the demo config), the members and the content that uses them are left out.
  */
 export const BLOCKS_KIT = { plugin: 'blocks-kit', block: 'kitCallToAction', section: 'kitPricingTable' } as const
 /** Post bodies: the article blocks, with mentions and links to documents in the text, and the Blocks kit call to action. */
@@ -527,7 +527,7 @@ export const DEMO_DICTIONARY = {
 
 /**
  * TES-318: strings the example website registered while it was being built (createMissingKeyReporter and
- * `separe i18n extract`), still marked "new" so Content → Dictionary → New has something to review.
+ * `separe deploy` with i18n.extract), still marked "new" so Content → Dictionary → New has something to review.
  */
 export const DEMO_NEW_STRINGS = {
   auto: [
@@ -800,7 +800,7 @@ export const DEMO_IMAGE_PRESETS = {
   hero: 'w=1600&h=900&fit=crop&auto=format',
 }
 
-/** The slug of the organization `seed --organization <name>` creates (and `--refresh` finds). */
+/** The slug of the organization `demo --organization <name>` creates (and `--refresh` finds). */
 export const organizationSlug = (name: string) => name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'demo'
 
 export const DEMO_ADMIN = { email: 'demo@example.com', password: 'demo' } as const
@@ -836,14 +836,14 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   /** The modules the seed turns on for a fresh instance (default: every module). */
   modules?: ModuleName[]
   /**
-   * TES-550: the demo media cache (`separe seed --fetch-media` fills it; the CLI passes ~/.cache/separe/demo-media). Its Pexels
+   * TES-550: the demo media cache (`separe demo --photos` fills it; the CLI passes ~/.cache/separe/demo-media). Its Pexels
    * photos and videos stand in for the drawn pictures; without it (the default) the seed draws them. Never fetches.
    */
   mediaCache?: string
   /** TES-550: the manifest the cache is read against (tests pass a fixture; default src/cli/seed/demo-media.json). */
   mediaManifest?: DemoMediaManifest
   /**
-   * The demo next to real projects (`separe seed --organization <name>`): the Demo site in a new organization of this
+   * The demo next to real projects (`separe demo --organization <name>`): the Demo site in a new organization of this
    * name, owned by the instance's first admin. Nothing outside that organization changes: no instance modules or
    * instructions, no second organization, no connection or approval of the admin's own, and the demo people cannot sign
    * in (a random password). An account that already has a demo person's email is used as it is.
@@ -853,11 +853,11 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   const own = opts.organization?.trim()
   let ownOrg: { id: string } | null = null
   if (own !== undefined) {
-    if (!own) throw new SepareError(400, 'bad_request', 'The organization needs a name', { hint: 'separe-server seed --organization "Demo"' })
+    if (!own) throw new SepareError(400, 'bad_request', 'The organization needs a name', { hint: 'separe-server demo --organization "Demo"' })
     if (!owner) throw new SepareError(409, 'conflict', 'This instance has no admin yet', { hint: 'Set the instance up first (the setup link, or separe-server init), then seed with --organization. Without --organization the seed creates the demo admin.' })
     const slug = organizationSlug(own)
     // TES-724: a second run names the refresh, which brings that organization's Demo site to the current demo content.
-    if (app.identity.orgs.bySlug(slug)) throw new SepareError(409, 'conflict', `An organization "${slug}" exists already`, { details: { organization: slug }, hint: `To bring its Demo site to the current demo content, run separe-server seed --organization "${own}" --refresh (--dry-run first shows what changes; accounts and members stay as they are). For another demo, pick another name.` })
+    if (app.identity.orgs.bySlug(slug)) throw new SepareError(409, 'conflict', `An organization "${slug}" exists already`, { details: { organization: slug }, hint: `To bring its Demo site to the current demo content, run separe-server demo --organization "${own}" --refresh (--dry-run first shows what changes; accounts and members stay as they are). For another demo, pick another name.` })
     demoPeopleWithoutLogin()
     ownOrg = app.identity.orgs.create({ name: own, slug })
   }
@@ -935,7 +935,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   // detail's Similar images have a pair to show.
   const hallCopy = await app.uploadAsset(ctx, await sharp(drawn.pictures.hall).resize(800).jpeg({ quality: 70 }).toBuffer(), { kind: 'image', filename: 'main-hall-small.jpg', altText: DEMO_PICTURES.hall.alt, title: 'The main hall (smaller copy)' })
   const ids = (rs: { document: { _id: string } }[]) => rs.map((r) => r.document._id)
-  // TES-550: the real photos and videos, when `separe seed --fetch-media` filled the cache (./seed/photos.ts).
+  // TES-550: the real photos and videos, when `separe demo --photos` filled the cache (./seed/photos.ts).
   let media: DemoMediaSet | null = null
   if (opts.mediaCache) {
     const manifest = opts.mediaManifest ?? loadDemoMediaManifest()
@@ -1187,7 +1187,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   app.admin.setTokenTypes(project.id, agentTok.id, { read: ['*', ...DEMO_FORMS, 'handbook', 'task', 'post', 'guide'], write: null }) // TES-455: and private posts; TES-477: and the guide's private section
   seedProposal(app, project.id, agentTok) // TES-551 (M4): the Demo agent proposes a project note; it waits in Settings › AI › Instructions › Proposed
   // The website's tokens (the Next.js example's read, browser and write-only forms tokens): one definition with
-  // `separe example`, which creates the same ones over the API (sdk/cli/demo-website.ts).
+  // `separe demo website`, which creates the same ones over the API (sdk/cli/demo-website.ts).
   const [read, browser, forms] = websiteTokens(DEMO_FORMS).map((t) => app.admin.createToken({ projectId: project.id, label: t.label, permissions: t.permissions as Permission[], ...(t.types ? { types: t.types } : {}), createdBy: owner.id }))
   // An integration token that exports the submissions (to a spreadsheet, a CRM or a mailing tool): it
   // reads production and may read the form types, but not the handbook. docs/getting-started/demo.md shows it.
@@ -1299,8 +1299,8 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
       ...(activityEvents ? [['Activity:', `${activityEvents} demo events over 30 days (Activity)`] as [string, string]] : []),
       ['Security:', `${securityEvents} sign-in and traffic events over 7 days and a ban (Security › Sign-ins, Live traffic)`],
       // TES-550: what the seed took from the demo media cache, or how to get it.
-      ['Media:', media ? `${Object.keys(media.byKey).length} Pexels photos, videos and derived formats from ${opts.mediaCache}, placed in ${placed.length} more documents` : 'drawn pictures; real photos and videos: separe seed --fetch-media'],
-      ['Schema:', `managed in code (owner "code"): upsert_type previews with dryRun; an admin hands it to the Studio and MCP with separe-server schema owner live --project ${project.id}`],
+      ['Media:', media ? `${Object.keys(media.byKey).length} Pexels photos, videos and derived formats from ${opts.mediaCache}, placed in ${placed.length} more documents` : 'drawn pictures; real photos and videos: separe demo --photos'],
+      ['Schema:', `managed in code (owner "code"): upsert_type previews with dryRun; an admin hands it to the Studio and MCP with separe api PUT schema/owner --project ${project.id} --data '{"owner":"live"}'`],
     ] },
     { heading: 'Website', rows: [
       ['Sites:', 'main (localhost:3000), blog (blog.localhost:3000) · languages en, de (/de)'],

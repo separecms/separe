@@ -265,7 +265,7 @@ In this mode the script:
 - sets `SEPARE_TRUSTED_PROXIES=private` (see [Trusted proxies behind your web server](#trusted-proxies-behind-your-web-server));
 - stores the site address `https://<domain>`;
 - checks the domain's DNS before it starts, as with `--domain`, but skips the round-trip on port 80: your web server holds that port;
-- after the start, checks the domain through your web server: `/healthz` over HTTPS, then the token round-trip of [`site-address check`](site-address.md#change-it-from-the-command-line).
+- after the start, checks the domain through your web server: `/healthz` over HTTPS, then the token round-trip of [`instance address check`](site-address.md#change-it-from-the-command-line).
 
 `--email` and `--firewall` stop the script in this mode (exit code `2`): your web server holds the certificate and the firewall rules. On an upgrade of such an install, `--firewall` is refused as well, and `--email` is ignored. `--staging` puts Let's Encrypt staging into the printed Caddy block, for test installs.
 
@@ -391,7 +391,7 @@ To check again later:
 ```bash
 curl -fsS https://cms.example.com/healthz
 cd /opt/separe
-sudo docker compose exec separe separe-server site-address check cms.example.com
+sudo docker compose exec separe separe-server instance address check cms.example.com
 ```
 
 The [result](#the-result-file) holds `upstream` (`127.0.0.1:<port>`) and `proxyConfig` with both blocks, so an agent can add one to the web server. The blocks are in the log as well.
@@ -448,14 +448,14 @@ With `loopback`, Separe would see the gateway's address instead of the visitors'
   6. An install without a domain has the IP address as its site address. Give it the domain:
 
      ```bash
-     sudo docker compose exec separe separe-server site-address set cms.example.com --skip-certificate
+     sudo docker compose exec separe separe-server instance address set cms.example.com --skip-certificate
      ```
 
   7. Check the domain through your web server:
 
      ```bash
      curl -fsS https://cms.example.com/healthz
-     sudo docker compose exec separe separe-server site-address check cms.example.com
+     sudo docker compose exec separe separe-server instance address check cms.example.com
      ```
 
 ## Finish in the Studio
@@ -640,7 +640,7 @@ On an upgrade the script:
 
 The version the upgrade starts from is the one that runs: the script reads it from the container's `/healthz`. After a [rollback](#roll-back-an-upgrade) the folder already holds the newer release while the previous image runs, so the next run backs up again before the newer version migrates the database. When a container exists but does not answer, the script backs up as well.
 
-An upgrade across a squash of the database migrations does not run them again: the new version recognizes the database of the earlier release and stamps it to its baseline, with no change to the data. The server says so in one line of its log, and the script repeats that line on the end screen. `separe-server database migrations` and `doctor` then say "Up to date: the baseline of <version>".
+An upgrade across a squash of the database migrations does not run them again: the new version recognizes the database of the earlier release and stamps it to its baseline, with no change to the data. The server says so in one line of its log, and the script repeats that line on the end screen. `separe-server database status` and `doctor` then say "Up to date: the baseline of <version>".
 
 Separe is down only while the new version starts (after a volume archive: from the archive to the new start), usually a few seconds.
 

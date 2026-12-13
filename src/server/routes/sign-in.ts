@@ -6,7 +6,7 @@
 //   PATCH /v1/instance/sign-in-methods     { methods: { password?, magic_link? }, dryRun? } under the lock-out guard
 //
 // The logic is in src/auth/magic-link.ts and src/auth/sign-in-methods.ts. MCP: get_settings / update_settings
-// { scope: "instance", section: "signin" } (these routes). Recovery on the server: separe-server sign-in on password.
+// { scope: "instance", section: "signin" } (these routes). Recovery on the server: separe-server instance on password.
 import type { Context } from 'hono'
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie'
 import type { App } from '../context.ts'

@@ -2,7 +2,7 @@
 // per language: a string with `{name}` placeholders, or plural forms `{ one, few, other }` picked with
 // Intl.PluralRules. Stored per project in `i18n_dictionary` (000_baseline.sql); served resolved per language with the
 // project's fallback chains by GET /p/:pid/:ver/i18n/dictionary (cached and ETagged like other delivery endpoints).
-// WS-I 0.15: `register()` adds keys a website or `separe i18n extract` reports as missing (i18next `saveMissing`):
+// WS-I 0.15: `register()` adds keys a website or `separe deploy` (i18n.extract) reports as missing (i18next `saveMissing`):
 // new keys only, never an existing value, marked `status: 'new'` until an editor reviews them (000_baseline.sql).
 import { createHash } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
@@ -195,7 +195,7 @@ export class DictionaryService {
     if (!Array.isArray(keys)) throw new SepareError(400, 'bad_request', `Body must be ${example}`)
     const L = REGISTER_LIMITS
     const max = opts.batch ?? L.batch
-    if (keys.length > max) throw new SepareError(413, 'too_large', `At most ${max} keys per request (got ${keys.length})`, { hint: `Split the keys into batches of ${max}; the SDK reporter and separe i18n extract do this for you` })
+    if (keys.length > max) throw new SepareError(413, 'too_large', `At most ${max} keys per request (got ${keys.length})`, { hint: `Split the keys into batches of ${max}; the SDK reporter and separe deploy do this for you` })
     const langs = languagesOf(project)
     const lang = opts.lang || defaultOf(project)
     if (!langs.includes(lang)) throw new SepareError(422, 'unknown_locale', `Unknown language "${lang}"`, { hint: `Languages: ${langs.join(', ')}` })

@@ -120,7 +120,7 @@ export function MediaSettingsPage() {
             </div>
           </SettingRow>
           <SettingRow label="Make sizes before the first visitor" htmlFor="m-warm"
-            description="When an image is uploaded or a page that uses it is published, the server makes the sizes websites ask for (AVIF and WebP, up to this width) in the background, behind visitors. Pages then never wait for a new size.">
+            description="When an image is uploaded, a page that uses it is published, or content is imported, restored or promoted, the server makes the sizes websites ask for (AVIF and WebP, up to this width) in the background, behind visitors. Pages then never wait for a new size.">
             <div className="space-y-3">
               <label className="flex items-center justify-between gap-4 rounded-lg border px-3 py-2">
                 <span className="text-sm">Make sizes ahead</span>

@@ -6,7 +6,7 @@ updated: 2026-12-08
 
 Ready-made GROQ-lite queries for websites: listings, detail pages, navigation, page builders, search, SEO, sitemaps and translations. Use this page when you write the queries for your front end.
 
-The queries use the types and documents of the demo project that `npm run seed` creates. Paste one into the Studio's query playground to run it. Results are trimmed with `…`. The language is specified in the [GROQ-lite reference](../reference/groq-lite.md).
+The queries use the types and documents of the demo project that `npm run demo` creates. Paste one into the Studio's query playground to run it. Results are trimmed with `…`. The language is specified in the [GROQ-lite reference](../reference/groq-lite.md).
 
 **On this page**
 
@@ -148,7 +148,7 @@ Agents do not need the builder. They write GROQ directly with the MCP `query` to
 
 ## The demo content
 
-The seeded project has two sites (`main`, `blog`) and two languages: English (`en`, the default) and German (`de`).
+The demo project has two sites (`main`, `blog`) and two languages: English (`en`, the default) and German (`de`).
 
 - **`post`**: document-level translations. There is one document per language with `_lang`, linked by `_translationOf`. `title`, `excerpt` and `body` are plain fields. Posts are site scoped (`_sites`). The `author` field is a [byline](content-modeling/fields.md#authors-and-bylines): people with roles.
 - **`author`, `category`**: shared across languages. `category.title` is a localized field (`{ "en": "Guides", "de": "Anleitungen" }`).

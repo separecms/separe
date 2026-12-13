@@ -1,17 +1,15 @@
-// TES-281 (WS-M): `separe automations …` (offline validation, config as code, local and --url targets) and the SDK's
-// client.automations, against the engine. TES-517: lists, runs, enabling and approval tasks go through `separe api`.
+// TES-281 (WS-M), TES-818: automations as code with `separe deploy` and `separe pull automations` (validation, config
+// as code, local and --url targets). TES-517: lists, runs, dry runs, enabling and approval tasks go through `separe api`.
 process.env.SEPARE_SECRET_KEY ??= 'test-secret-key-for-automation-secrets-0123'
 import '../src/cli/local-server.ts' // AA: commands without --url run the server in-process (sdk/cli/local-backend.ts)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { securityHarness } from './security-helpers.ts'
-import { automationsCli, AUTOMATIONS_SUBCOMMANDS } from '../src/cli/automations.ts'
+import { deployCli, pullCli, type DeployDeps } from '../sdk/cli/deploy.ts'
 import { apiCli, apiPath } from '../sdk/cli/api.ts'
-import { CLI_COMMANDS } from '../sdk/cli/commands.ts'
 import { automationExamples } from './automation-example-helpers.ts'
-import { flat } from './cli-helpers.ts'
 import type { AutomationDefinition } from '../src/automations/definition/types.ts'
 import './all-modules.ts' // optional modules are off by default; this file runs with every module on
 
@@ -22,9 +20,19 @@ mkdirSync(join(repo, 'automations'), { recursive: true })
 const templates = automationExamples().filter((d) => ['lead-routing', 'weekly-digest', 'notify-on-publish'].includes(d.id)).sort((a, b) => a.id.localeCompare(b.id)).map((definition) => ({ id: definition.id, definition }))
 for (const t of templates) writeFileSync(join(repo, 'automations', `${t.id}.json`), JSON.stringify(t.definition, null, 2))
 
-async function cli(args: string[], deps: Parameters<typeof automationsCli>[2] = { app: h.app, cwd: repo }) {
+/** `separe deploy --only automations` on this project; the output, and the JSON when --json. */
+async function deploy(args: string[], deps: DeployDeps = { app: h.app, cwd: repo }) {
   let out = ''
-  const code = await automationsCli(args, (s) => { out += s }, deps)
+  const code = await deployCli(['--only', 'automations', ...(args.includes('--url') ? [] : ['--project', h.pid]), ...args], { ...deps, out: (s) => { out += s } })
+  let json: any
+  try { json = JSON.parse(out) } catch { json = undefined }
+  return { code, out, json }
+}
+
+/** `separe pull automations`. */
+async function pull(args: string[], deps: DeployDeps = { app: h.app, cwd: repo }) {
+  let out = ''
+  const code = await pullCli(['automations', ...(args.includes('--url') ? [] : ['--project', h.pid]), ...args], { ...deps, out: (s) => { out += s } })
   return { code, out }
 }
 
@@ -46,71 +54,63 @@ const fetchApi = (h: { http: { request: (url: string, init?: RequestInit) => Res
   return json
 }
 
-test('cli: the command is listed with every subcommand', () => {
-  assert.deepEqual(CLI_COMMANDS.find((c) => c.name === 'automations')?.subcommands, AUTOMATIONS_SUBCOMMANDS)
-})
-
-test('cli validate: offline, from automations/ or files; exit 1 with paths, codes and hints', async () => {
-  const ok = await cli(['validate'], { cwd: repo })
+test('deploy --dry-run: every automation checked, offline and by the server; problems with paths, codes and a next step', async () => {
+  const ok = await deploy(['--dry-run', '--json'])
   assert.equal(ok.code, 0, ok.out)
-  assert.match(ok.out, /3\/3 valid/)
-  const badFile = join(h.dir, 'bad.json')
-  writeFileSync(badFile, JSON.stringify({ ...templates[0].definition, steps: [{ id: 'a', type: 'transform', with: { value: { expr: '$steps.b.x' } } }, { id: 'b', type: 'stop' }] }))
-  const bad = await cli(['validate', badFile], { cwd: repo })
-  assert.equal(bad.code, 1)
-  assert.match(bad.out, /steps\[0\]\.with\.value {2}step_not_run/)
-  assert.match(bad.out, /hint: Move step "b" before "a"/)
-  writeFileSync(join(h.dir, 'broken.json'), '{ nope')
-  assert.equal((await cli(['validate', join(h.dir, 'broken.json')], { cwd: repo })).code, 1)
-  assert.equal((await cli(['validate', '--dir', join(h.dir, 'missing')], { cwd: repo })).code, 1)
-  assert.equal((await cli(['frobnicate'])).code, 1)
-  assert.equal((await cli(['--help'])).code, 0)
-  assert.equal((await cli(['list', '--bogus'])).code, 1)
+  assert.deepEqual(ok.json.parts.automations.changes.map((c: any) => [c.id, c.action]), templates.map((t) => [t.id, 'create']))
+  const bad = join(h.dir, 'bad-site')
+  mkdirSync(join(bad, 'automations'), { recursive: true })
+  writeFileSync(join(bad, 'automations', 'bad.json'), JSON.stringify({ ...templates[0].definition, steps: [{ id: 'a', type: 'transform', with: { value: { expr: '$steps.b.x' } } }, { id: 'b', type: 'stop' }] }))
+  const refused = await deploy(['--dry-run', '--json'], { app: h.app, cwd: bad })
+  assert.equal(refused.code, 1)
+  const lines = refused.json.parts.automations.problems.join('\n')
+  assert.match(lines, /steps\[0\]\.with\.value {2}step_not_run/)
+  assert.match(lines, /Next: Move step "b" before "a"/)
+  writeFileSync(join(bad, 'automations', 'bad.json'), '{ nope')
+  assert.equal((await deploy(['--dry-run'], { app: h.app, cwd: bad })).code, 1)
+  assert.equal((await deploy(['--bogus'])).code, 1)
+  assert.equal((await deployCli(['--only', 'nope'], { app: h.app, cwd: repo, out: () => {} })), 1)
+  assert.equal((await deployCli(['--help'], { out: () => {} })), 0)
 })
 
-test('cli push/pull (local): validates first, saves drafts, skips unchanged, --dry-run and --enable', async () => {
-  const first = await cli(['push'])
+test('deploy (local): saves drafts, skips unchanged, --dry-run saves nothing, "enabled": true enables; pull writes the files', async () => {
+  const first = await deploy([])
   assert.equal(first.code, 0, first.out)
-  assert.match(first.out, /3 created, 0 updated, 0 unchanged/)
-  assert.match((await cli(['push'])).out, /0 created, 0 updated, 3 unchanged/)
+  for (const t of templates) assert.match(first.out, new RegExp(`created ${t.id} \\(draft\\)`))
+  assert.match((await deploy([])).out, /Everything is up to date/)
   const file = join(repo, 'automations', `${templates[0].id}.json`)
   writeFileSync(file, JSON.stringify({ ...templates[0].definition, title: 'Changed' }))
-  const dry = await cli(['push', '--dry-run'])
-  assert.match(dry.out, /would update lead-routing/)
-  assert.match(dry.out, /Dry run: 0 to create, 1 to update/)
+  const dry = await deploy(['--dry-run'])
+  assert.match(dry.out, /~ lead-routing {2}update/)
+  assert.match(dry.out, /Dry run: nothing was saved/)
   assert.equal((await api(['GET', 'automations/lead-routing'])).json.draft.title, templates[0].definition.title, 'dry run saved nothing')
   const sec = await h.call('PUT', `/v1/projects/${h.pid}/automation-secrets/SLACK_WEBHOOK_URL`, { body: { value: 'https://hooks.example.com/slack' } })
   assert.ok(sec.status < 300, sec.text)
-  const en = await cli(['push', file, '--enable'])
+  writeFileSync(file, JSON.stringify({ ...templates[0].definition, title: 'Changed', enabled: true }))
+  const en = await deploy([])
   assert.match(en.out, /enabled lead-routing \(version 2\)/)
-  // An invalid file stops the whole push.
-  writeFileSync(join(repo, 'automations', 'zz-bad.json'), JSON.stringify({ id: 'zz-bad', title: 'Bad', trigger: { type: 'manual' }, steps: [{ id: 'x', type: 'nope' }] }))
-  const refused = await cli(['push'])
-  assert.equal(refused.code, 1)
-  assert.match(refused.out, /Nothing pushed/)
-  assert.ok(!(await api(['GET', 'automations'])).json.automations.some((a: any) => a.id === 'zz-bad'), 'nothing pushed')
-  // Pull writes stable files; pulling twice changes nothing.
+  // An invalid file stops the whole deploy.
+  const zz = join(repo, 'automations', 'zz-bad.json')
+  writeFileSync(zz, JSON.stringify({ id: 'zz-bad', title: 'Bad', trigger: { type: 'manual' }, steps: [{ id: 'x', type: 'nope' }] }))
+  assert.equal((await deploy([])).code, 1)
+  assert.ok(!(await api(['GET', 'automations'])).json.automations.some((a: any) => a.id === 'zz-bad'), 'nothing saved')
+  rmSync(zz)
+  // Pull writes stable files ("enabled": true for an enabled automation); pulling twice changes nothing.
   const out = join(h.dir, 'pulled')
-  const p = await cli(['pull', '--dir', out])
+  const p = await pull(['--out', out])
   assert.equal(p.code, 0, p.out)
   assert.deepEqual(readdirSync(out).sort(), templates.map((t) => `${t.id}.json`).sort())
-  assert.equal(JSON.parse(readFileSync(join(out, 'lead-routing.json'), 'utf8')).title, 'Changed')
-  assert.match((await cli(['pull', '--dir', out])).out, /0 written, 3 unchanged/)
+  const pulled = JSON.parse(readFileSync(join(out, 'lead-routing.json'), 'utf8'))
+  assert.equal(pulled.title, 'Changed')
+  assert.equal(pulled.enabled, true)
+  assert.match((await pull(['--out', out])).out, /0 written, 3 unchanged/)
 })
 
-test('cli: test dry-runs an automation or a file; the removed subcommands are not run', async () => {
-  const t = await cli(['test', 'notify-on-publish', '--sample', '{"document":{"title":"Hello"},"documentId":"p1"}'])
+test('separe api POST automations/dry-run tests a saved automation (TES-818: the CLI\'s test command)', async () => {
+  const t = await api(['POST', 'automations/dry-run', '--data', JSON.stringify({ id: 'notify-on-publish', sample: { document: { title: 'Hello' }, documentId: 'p1' } })])
   assert.equal(t.code, 0, t.out)
-  assert.match(t.out, /Dry run .*: succeeded/)
-  assert.match(t.out, /slack\s+http\.request\s+succeeded\s+skipped/)
-  const fileRun = await cli(['test', 'automations/weekly-digest.json', '--sample', '{"previousAt":"2026-01-01T00:00:00Z"}', '--json'])
-  assert.equal(JSON.parse(fileRun.out).dryRun, true, fileRun.out)
-  assert.equal((await cli(['test', 'lead-routing', '--sample', '{bad'])).code, 1)
-  for (const gone of ['list', 'get', 'enable', 'disable', 'runs', 'run', 'tasks', 'decide']) {
-    const r = await cli([gone])
-    assert.equal(r.code, 1, gone)
-    assert.match(flat(r.out), /hint: .*separe api GET automations/, 'the hint names separe api')
-  }
+  assert.equal(t.json.dryRun, true, t.out)
+  assert.equal(t.json.status, 'succeeded', t.out)
 })
 
 test('separe api (local): relative paths are the project\'s, --data and --query, errors exit 1 with the code', async () => {
@@ -123,7 +123,8 @@ test('separe api (local): relative paths are the project\'s, --data and --query,
   assert.equal((await api(['PATCH', 'automations/lead-routing', '--data', '{"enabled": true}'])).json.activeVersion, 2)
   // A manual automation from a file: push, enable, run, runs.
   writeFileSync(join(repo, 'automations', 'by-hand.json'), JSON.stringify({ id: 'by-hand', title: 'By hand', trigger: { type: 'manual' }, steps: [{ id: 'note', type: 'set', with: { note: { expr: '$trigger.input.note' } } }] }))
-  assert.equal((await cli(['push', 'automations/by-hand.json', '--enable'])).code, 0)
+  writeFileSync(join(repo, 'automations', 'by-hand.json'), JSON.stringify({ id: 'by-hand', title: 'By hand', enabled: true, trigger: { type: 'manual' }, steps: [{ id: 'note', type: 'set', with: { note: { expr: '$trigger.input.note' } } }] }))
+  assert.equal((await deploy([])).code, 0)
   writeFileSync(join(repo, 'input.json'), JSON.stringify({ input: { note: 'hi' } }))
   const run = await api(['POST', 'automations/by-hand/run', '--data', '@input.json'])
   assert.equal(run.json.status, 'succeeded', run.out)
@@ -175,31 +176,32 @@ test('cli: --url targets a remote server with a token; errors carry the hint', a
   const anonymous = await api(['GET', 'automations', '--url', 'http://cms.test', '--project', h.pid], deps)
   assert.equal(anonymous.code, 1)
   assert.match(anonymous.out, /HTTP 401/)
-  assert.match(anonymous.out, /hint: /)
+  assert.match(anonymous.out, /Next: /)
   mkdirSync(join(h.dir, 'remote'))
-  writeFileSync(join(h.dir, 'remote', 'new-one.json'), JSON.stringify({ id: 'new-one', title: 'New', trigger: { type: 'manual' }, steps: [{ id: 'a', type: 'stop' }] }))
-  const denied = await cli(['push', '--url', 'http://cms.test', '--project', h.pid, '--token', tok, '--dir', join(h.dir, 'remote')], deps)
+  mkdirSync(join(h.dir, 'remote', 'automations'))
+  writeFileSync(join(h.dir, 'remote', 'automations', 'new-one.json'), JSON.stringify({ id: 'new-one', title: 'New', trigger: { type: 'manual' }, steps: [{ id: 'a', type: 'stop' }] }))
+  const denied = await deploy(['--url', 'http://cms.test', '--project', h.pid, '--token', tok, '--json'], { ...deps, cwd: join(h.dir, 'remote') })
   assert.equal(denied.code, 1)
-  assert.match(denied.out, /forbidden · HTTP 403/)
-  const noToken = await cli(['pull', '--url', 'http://cms.test', '--project', h.pid], deps)
-  assert.match(noToken.out, /No token/)
+  assert.equal(denied.json.error.code, 'forbidden', denied.out)
+  const noToken = await pull(['--url', 'http://cms.test', '--project', h.pid, '--json'], deps)
+  assert.equal(noToken.code, 1)
 })
 
-test('cli: separe.config can ship automations (definitions or a directory)', async () => {
+test('deploy: separe.config can ship automations (definitions or a folder); pull writes into the configured folder', async () => {
   const site = join(h.dir, 'config-site')
   mkdirSync(site, { recursive: true })
   const def = { id: 'from-config', title: 'From config', trigger: { type: 'manual' }, steps: [{ id: 'a', type: 'stop' }] }
   writeFileSync(join(site, 'separe.config.json'), JSON.stringify({ projectId: h.pid, automations: [def] }))
-  const v = await cli(['validate'], { cwd: site })
+  const v = await deploy(['--dry-run'], { app: h.app, cwd: site })
   assert.equal(v.code, 0, v.out)
-  assert.match(v.out, /separe\.config\.json#automations\[0\]: valid/)
-  assert.match((await cli(['push'], { app: h.app, cwd: site })).out, /create from-config/)
+  assert.match(v.out, /\+ from-config {2}create/)
+  assert.match((await deploy([], { app: h.app, cwd: site })).out, /created from-config/)
   writeFileSync(join(site, 'separe.config.json'), JSON.stringify({ projectId: h.pid, automations: 'flows' }))
   mkdirSync(join(site, 'flows'))
   writeFileSync(join(site, 'flows', 'from-config.json'), JSON.stringify({ ...def, title: 'From the flows dir' }))
-  assert.match((await cli(['push'], { app: h.app, cwd: site })).out, /update from-config/)
-  await cli(['pull'], { app: h.app, cwd: site })
-  assert.ok(readdirSync(join(site, 'flows')).includes('lead-routing.json'), 'pull writes into the configured directory')
+  assert.match((await deploy([], { app: h.app, cwd: site })).out, /updated from-config/)
+  await pull([], { app: h.app, cwd: site })
+  assert.ok(readdirSync(join(site, 'flows')).includes('lead-routing.json'), 'pull writes into the configured folder')
 })
 
 // ------------------------------------------------------------------------------------------------ SDK

@@ -9,7 +9,7 @@
     "build": "next build",
     "start": "next start",
     "typegen": "separe typegen --queries 'lib/**/*.ts' --out lib/separe.types.ts",
-    "routes:pull": "separe routes pull --out separe.routing.json",
+    "routes:pull": "separe pull routes --out separe.routing.json",
     "schema:diff": "separe schema diff",
     "schema:deploy": "separe schema deploy"
   },

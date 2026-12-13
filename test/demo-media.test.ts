@@ -217,12 +217,12 @@ test('readDemoMediaCache: only files that match the manifest; an empty or missin
   assert.equal((await readDemoMediaCache(cache, changed)).items.length, fixture.items.length - 1)
 })
 
-test('separe seed --fetch-media: offline, every file fails and the seed goes on with what is there', async () => {
+test('separe demo --photos: offline, every file fails and the seed goes on with what is there', async () => {
   const out: string[] = []
   const ok = await fetchDemoMediaForSeed(join(tmp, 'empty-cache'), { print: (l: string) => out.push(l), fetch: (async () => { throw new Error('offline') }) as typeof fetch })
   assert.equal(ok, false)
   assert.match(out.join('\n'), new RegExp(`0 cached, 0 downloaded, ${manifest.items.length} failed`))
-  assert.match(out.join('\n'), /seed again with --fetch-media to retry them/)
+  assert.match(out.join('\n'), /run separe demo --photos again to retry them/)
 })
 
 test('seed with the demo media cache: photos and videos with credits, folders and German alt text, placed in the content', { timeout: 120_000 }, async () => {

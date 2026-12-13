@@ -40,7 +40,7 @@ It prints the project id and the next steps. Add `--dataset <name>` for another 
 npx separe-server project list
 ```
 
-See [`project`](../reference/cli/server.md#project-create-and-project-list).
+See [`project`](../reference/cli/server.md#project).
 
 ### Create a project over the API
 
@@ -76,7 +76,7 @@ Next to the name form, the card **Let an agent create it** shows how an agent ge
 1. **Connect your coding agent** with your account. The card shows the command, the Claude Code command and the JSON config, all with only the instance's MCP URL:
 
    ```bash
-   npx separe mcp configure --url https://cms.example.com
+   npx separe agents mcp --url https://cms.example.com
    ```
 
    The agent opens Separe in the browser the first time. On the consent screen, tick `admin` so it can create projects. A client without OAuth uses a personal agent token instead: the card links to Account › Connections with the create dialog (`/admin/account/connections?agent-token=new&role=same`).

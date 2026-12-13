@@ -370,11 +370,7 @@ Without a CDN, Separe still keeps images light. The settings are in **Settings â
 - **Clock-dependent queries** (`now()`, `separe::visible(sections)`) are cached for one second only. On a busy page that is still a hit rate near 100 %. Pass an explicit date (`separe::visible(sections, $today)`) if a coarser value is acceptable.
 - **Batch frequent writes.** If publishes are frequent (several per second, for example imports or agents writing in bulk), reads after each write are uncached. Batch writes into one transaction (`mutate` with many mutations), so the cache is invalidated once.
 - **Memory.** The dataset mirror is the main cost, and the query cache adds at most `SEPARE_QUERY_CACHE_MAX_MB`. Give the process at least twice the "RSS after first query" figure for your size ([Benchmarks](../reference/benchmarks.md#measured-numbers)).
-- **Image transforms** are CPU-bound, and cached on disk afterwards ([Image delivery without a CDN](#image-delivery-without-a-cdn)). After an import or a restore, make the sizes websites ask for before the first visitor:
-
-  ```bash
-  npx separe media warm --all
-  ```
+- **Image transforms** are CPU-bound, and cached on disk afterwards ([Image delivery without a CDN](#image-delivery-without-a-cdn)). After an import, a restore or a promotion, the server makes the sizes websites ask for before the first visitor. To make them at another time, such as before a launch, see [Warm on demand](../guides/images-and-media/delivery.md#warm-on-demand).
 
 ## Capacity guidance
 
@@ -505,7 +501,7 @@ Every URL is computed and compared with every stored row (a full sync) only when
 - the first sync of a dataset after the server starts;
 - after a change to the URL settings, the sites or the languages, and after a schema deploy;
 - after a write the server did not follow: another process wrote the database, a write rolled back, or one write touched more than a quarter of the dataset;
-- after an import or a restore, and for `separe-server routes rebuild`.
+- after an import or a restore, and for `POST /v1/projects/:projectId/routes/rebuild` (`separe api POST routes/rebuild`).
 
 Measured with `bench/archive.ts --routes` on SQLite, on an archive of articles with one URL each, with other work on the machine:
 

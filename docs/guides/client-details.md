@@ -30,7 +30,7 @@ Client details is an optional [module](../self-hosting/modules.md#client-details
 From the command line:
 
 ```bash
-npx separe-server modules on client_details
+npx separe-server instance on client_details
 ```
 
 An agent with an instance admin's credential:

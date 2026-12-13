@@ -15,7 +15,7 @@ import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
 import { resolve, join, relative } from 'node:path'
 import { tmpdir } from 'node:os'
-import { CliError, printError, plural, say, success, printTable, withProgress, writeOut } from './tty.ts'
+import { CliError, printError, plural, say, success, printTable, withProgress } from './tty.ts'
 import { str as s, list, datasetsFlag, numberFlag, readJsonFile, outPath } from './args.ts'
 import { confirmDestructive, CANCELLED } from './confirm.ts'
 import { serverRemote, remoteFetch, remoteJson, remoteProject, remoteToken, projectPath, type Remote } from './remote.ts'
@@ -59,13 +59,13 @@ export async function dataopsCli(group: 'dataset' | 'backup' | 'migration', argv
     try { return await localServer('separe backup server').serverBackupCli(argv.slice(1)) } catch (e) { printError(e); return 1 }
   }
   let parsed
-  try { parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: OPTIONS }) } catch (e) { printError(e); return 2 }
+  try { parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: OPTIONS }) } catch (e) { printError(e); return 1 }
   const v = parsed.values as Vals
   const [sub, ...pos] = parsed.positionals
   if (v.help || !sub) { console.log(helpText(group)); return v.help ? 0 : 1 }
   if (!SUBCOMMANDS[group].includes(sub)) { const u = unknownSubcommand(group, sub); printError(new CliError(u.message, u)); return 1 }
   try {
-    if (group === 'migration' && sub === 'import-acf') return localEngine('separe migration import-acf').importAcfCli(pos[0], { out: s(v.out), json: !!v.json }, (x = '') => writeOut(`${x}\n`))
+    if (group === 'migration' && sub === 'import-acf') return localEngine('separe migration import-acf').importAcfCli(pos[0], { out: s(v.out), json: !!v.json }, (x = '') => console.log(x))
     const r = serverRemote(v)
     if (r) { remoteProject(r, 'Remote mode needs --url, --project and --token (or SEPARE_TOKEN)'); remoteToken(r, 'Remote mode needs an admin token of the project') }
     if (group === 'dataset') return await datasetCmd(sub, pos, v, r)
@@ -483,6 +483,7 @@ export async function importNotionFile(file: string, v: Vals, remote: Remote | n
   if (conflict && conflict !== 'skip' && conflict !== 'overwrite') throw new CliError(`--conflict ${conflict} is for archives; a Notion export takes skip or overwrite`, { code: 'bad_flag', hint: 'separe dataset import export.zip --conflict overwrite' })
   if (as && as !== 'draft' && as !== 'published') throw new CliError(`--as ${as} is for archives; a Notion export takes draft or published`, { code: 'bad_flag', hint: 'separe dataset import export.zip --as published' })
   const publish = as === 'published', overwrite = conflict === 'overwrite'
+  if (overwrite && !(await confirmDestructive(`the documents an earlier import of ${file} created, edits made in Separe included (--conflict overwrite)`, { yes: !!v.yes, dryRun: !!v['dry-run'], json: !!v.json, command: 'separe dataset import --conflict overwrite', preview: true }))) { console.error(CANCELLED); return 1 }
   let columns: Record<string, Record<string, string>> | undefined
   const c = s(v.columns)
   if (c) {

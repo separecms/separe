@@ -30,11 +30,11 @@ export async function mediaCli(argv: string[], print: (line: string) => void = s
       json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
       alt: { type: 'string' }, title: { type: 'string' }, folder: { type: 'string' }, kind: { type: 'string' },
     } })
-  } catch (e) { printError(e, { print }); return 1 }
+  } catch (e) { printError(e, deps.error ? { print: deps.error } : {}); return 1 }
   const { values: v, positionals } = parsed
   const [sub, ...files] = positionals
   if (v.help || !sub) { print(helpText('media')); return v.help ? 0 : 1 }
-  if (!MEDIA_SUBCOMMANDS.includes(sub)) { const u = unknownSubcommand('media', sub); printError(new CliError(u.message, u), { print }); return 1 }
+  if (!MEDIA_SUBCOMMANDS.includes(sub)) { const u = unknownSubcommand('media', sub); printError(new CliError(u.message, u), deps.error ? { print: deps.error } : {}); return 1 }
   return upload(files, v, print, deps)
 }
 
