@@ -496,11 +496,13 @@ export class Collector {
       if (!s.logReads && (r.method === 'GET' || r.method === 'HEAD' || r.method === 'OPTIONS' || grpOf(r.route) === 'query')) continue
       if (!s.logAgents && (r.principal === 'agent' || r.source === 'mcp')) continue
       logged.set(pid, n + 1)
-      if (s.ip === 'hash' && secret === null) secret = store.secret()
+      // TES-823: addresses as the client details policy of the project (or the instance) says, the activity log's mode.
+      const ipMode = this.app.activity?.ipMode?.(pid || null) ?? 'truncate'
+      if (ipMode === 'hash' && secret === null) secret = store.secret()
       b.raw.push({
         ts: r.ts, project: pid, dataset: r.dataset, method: r.method, route: r.route, grp: grpOf(r.route), status: r.status, ms: r.ms, bytes: r.bytes, cache: r.cache,
         principal: r.principal, actor: r.actor, actorLabel: r.actorLabel, tool: r.tool, fwAction: r.fw?.action ?? null, fwRule: r.fw?.ruleId ?? null,
-        ip: privateIp(r.ip, s.ip, secret, day), ua: r.ua ? r.ua.slice(0, 200) : null, fp: r.query !== null ? fingerprint(r.query).id : null,
+        ip: privateIp(r.ip, ipMode, secret, day), ua: r.ua ? r.ua.slice(0, 200) : null, fp: r.query !== null ? fingerprint(r.query).id : null,
         params: s.logParams && r.params && Object.keys(r.params).length ? JSON.stringify(r.params).slice(0, 2000) : null, error: r.err?.code ?? r.error,
         ...alwaysOn(r),
         tag: r.tag, client: r.client, origin: r.origin, source: r.source, types: r.types ? joinTypes(r.types) : null, // TES-361

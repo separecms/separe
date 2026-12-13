@@ -470,10 +470,12 @@ test('MCP tools: list_activity (filters, document, archives, exportUrl), get_act
 test('settings: validation, instance and organization levels', async () => {
   assert.equal((await call('PATCH', `/v1/projects/${pid}/activity/settings`, { body: { retentionDays: 5000 } })).status, 400)
   assert.equal((await call('PATCH', `/v1/projects/${pid}/activity/settings`, { body: { nope: 1 } })).status, 400)
-  const inst = ok(await call('PATCH', '/v1/instance/activity/settings', { body: { retentionDays: 365, ip: 'full' } }))
+  const inst = ok(await call('PATCH', '/v1/instance/activity/settings', { body: { retentionDays: 365 } }))
   assert.equal(inst.settings.retentionDays, 365)
-  assert.equal(inst.settings.ip, 'full')
-  assert.equal((await call('PATCH', '/v1/instance/activity/settings', { body: { ip: 'everything' } })).status, 400)
+  assert.deepEqual(inst.ip, { mode: 'truncated', follows: 'client_details' }, 'TES-823: addresses follow the client details policy')
+  const ip = await call('PATCH', '/v1/instance/activity/settings', { body: { ip: 'full' } })
+  assert.equal(ip.status, 400)
+  assert.match(ip.json.error.hint, /client-details/)
   const org = app.identity.orgs.ofProject(pid)!
   assert.equal(ok(await call('PATCH', `/v1/organizations/${org}/activity/settings`, { body: { archiveMonths: 0 } })).settings.archiveMonths, 0)
   assert.equal((await call('PATCH', '/v1/instance/activity/settings', { body: { retentionDays: 90 }, ...editor })).status, 403)

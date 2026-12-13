@@ -65,6 +65,7 @@ export function registerClientDetails(http: Http, app: App, h: Helpers) {
     else if (level === 'organization') setOrganizationClientDetails(app, t.oid!, next)
     else setInstanceClientDetails(app, next)
     runClientRetention(app) // a shorter retention applies at once
+    app.activity.ipModeChanged?.() // TES-823: the activity and request logs keep addresses by this policy
     app.activity.record({ action: 'client_details.settings_updated', category: 'settings', projectId: t.pid, organizationId: t.oid ?? undefined, actor: t.principal,
       target: { type: 'settings', id: 'clientDetails' }, details: { changed: Object.keys(change), settings: next } })
     return c.json(view(t))

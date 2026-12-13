@@ -64,7 +64,7 @@ function ActivityView({ tab: tabParam, description, headerless }: { tab?: string
         {tab === 'events' ? <EventsView />
           : tab === 'archive' ? <ArchivePanel />
           : tab === 'limits' ? <LoggingLimitsPanel />
-          : <ActivitySettingsPanel api={src.api} scopeKey={src.key} canEdit={src.canManage && !src.settingsLocked} scopeName={src.scope === 'instance' ? 'server' : src.scope} backupsPath={src.backupsPath} retentionPath={src.retentionPath} />}
+          : <ActivitySettingsPanel api={src.api} scopeKey={src.key} canEdit={src.canManage && !src.settingsLocked} scopeName={src.scope === 'instance' ? 'server' : src.scope} backupsPath={src.backupsPath} retentionPath={src.retentionPath} clientDetailsPath={src.clientDetailsPath} />}
       </div>
     </div>
   )
@@ -107,7 +107,7 @@ export function InstanceActivityPanel() {
       requestPath: (e) => (e.requestId ? `/instance/analytics/requests?${new URLSearchParams({ requestId: e.requestId, ...requestWindow(e), studio: 'show' })}` : null),
       path: (tab) => `/instance/activity${tab ? `/${tab}` : ''}`,
       personPath: (id) => `/instance/users/${encodeURIComponent(id)}`,
-      settingsTab: true, canManage: true,
+      settingsTab: true, canManage: true, clientDetailsPath: '/instance/client-details',
     }
   }, [names])
   if (sub && !isActivityTab(sub)) return <ActivitySourceProvider value={source}><EventPage key={sub} id={sub} /></ActivitySourceProvider>
@@ -131,7 +131,7 @@ export function OrgActivity() {
     ...crossProjectLinks(),
     requestPath: () => null,
     path: (tab) => org.settingsPath('activity', tab), // TES-624: Organization settings or Server admin › Organization
-    settingsTab: true, canManage: org.canManage,
+    settingsTab: true, canManage: org.canManage, clientDetailsPath: org.settingsPath('client-details'), // TES-823
   }), [names, org.oid, org.canManage, org.settingsPath])
   if (sub && !isActivityTab(sub)) return <ActivitySourceProvider value={source}><EventPage key={sub} id={sub} /></ActivitySourceProvider>
   return (

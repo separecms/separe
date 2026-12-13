@@ -394,18 +394,20 @@ test('expired, revoked and wrong-address tokens are refused, and the refusals ar
   for (const [id, reason] of [[exp.id, 'expired'], [rev.id, 'revoked'], [ip.id, 'ip_not_allowed']]) assert.ok(denied.some((x) => x.target.id === id && x.details.reason === reason && x.outcome === 'denied'), `no denial ${reason}`)
 })
 
-test('TES-528: lastUsedIp follows the activity IP setting (full, hash, none)', async () => {
+test('TES-528: lastUsedIp follows the server\'s IP policy (TES-823: client details; truncated, hashed, none)', async () => {
   const t = await token({ scope: 'read', label: 'IP modes' })
   const use = async (ip: string) => {
     assert.equal((await call('GET', `/p/${pid}/v1/data/query/production?query=count(*)`, { token: t.secret, headers: { 'x-forwarded-for': ip } })).status, 200)
     ;(app.admin.db as unknown as { flush?: () => void }).flush?.() // the use is written behind
     return (await call('GET', `/v1/instance/tokens/${t.id}`)).json.token.lastUsedIp
   }
-  const set = async (ip: string) => { const r = await call('PATCH', '/v1/instance/activity/settings', { body: { ip } }); assert.equal(r.status, 200, r.text) }
-  await set('full'); assert.equal(await use('10.1.2.3'), '10.1.2.3')
-  await set('hash'); assert.match(await use('10.1.2.4'), /^h:/)
+  assert.equal((await call('PATCH', '/v1/instance/modules', { body: { modules: { client_details: true } } })).status, 200)
+  const set = async (ip: string | null) => { const r = await call('PATCH', '/v1/instance/client-details', { body: { ip } }); assert.equal(r.status, 200, r.text) }
+  assert.equal(await use('10.1.2.3'), '10.1.2.0', 'truncated by default')
+  await set('hashed'); assert.match(await use('10.1.2.4'), /^h:/)
   await set('none'); assert.equal(await use('10.1.2.5'), null)
-  await set('truncate'); assert.equal(await use('10.1.2.6'), '10.1.2.0')
+  await set(null); assert.equal(await use('10.1.2.6'), '10.1.2.0')
+  assert.equal((await call('PATCH', '/v1/instance/modules', { body: { modules: { client_details: null } } })).status, 200)
 })
 
 test('TES-528: revoked and expired tokens are deleted 90 days later; their activity stays', async () => {

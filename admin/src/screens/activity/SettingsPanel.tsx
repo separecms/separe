@@ -10,13 +10,13 @@ import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, Bot, HardDrive, ListChecks, Lock, Timer } from 'lucide-react'
 import { toast } from 'sonner'
-import { ALL_CATEGORIES, CATEGORY_LABEL, activityKeys, type ActivityApi, type ActivityIp, type ActivitySettings } from '@/lib/activity'
+import { ALL_CATEGORIES, CATEGORY_LABEL, activityKeys, type ActivityApi, type ActivitySettings } from '@/lib/activity'
+import { IpPolicyNote } from '@/components/client-details/IpPolicyNote' // TES-823
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/components/app/common'
 import { KeptFor } from '@/screens/settings/shared'
@@ -39,15 +39,8 @@ export const CATEGORY_HINT: Record<string, string> = {
   agents: 'MCP calls, AI actions, the AI assistant, agent reviews and approvals',
   system: 'Anything else',
 }
-const IP_RANK: Record<ActivityIp, number> = { none: 0, hash: 1, truncate: 2, full: 3 }
-const IP: { id: ActivityIp; label: string; desc: string }[] = [
-  { id: 'truncate', label: 'Truncate', desc: 'Keep the network only (203.0.113.0). Default.' },
-  { id: 'hash', label: 'Hash', desc: 'A keyed hash that changes every day.' },
-  { id: 'full', label: 'Full address', desc: 'Useful against abuse; personal data under the GDPR.' },
-  { id: 'none', label: "Don't store", desc: 'No IP in instance and organization events.' },
-]
 
-export function ActivitySettingsPanel({ api, scopeKey, canEdit, scopeName, backupsPath, retentionPath, className }: {
+export function ActivitySettingsPanel({ api, scopeKey, canEdit, scopeName, backupsPath, retentionPath, clientDetailsPath, className }: {
   api: ActivityApi
   /** Query-key scope (the project id, "org:<id>", "instance"). */
   scopeKey: string
@@ -58,6 +51,8 @@ export function ActivitySettingsPanel({ api, scopeKey, canEdit, scopeName, backu
   backupsPath?: string
   /** TES-517 (B14): a project's retention is edited on Settings › Data retention; given, the days are shown with a link. */
   retentionPath?: string
+  /** TES-823: the level's Client details page (the IP policy). */
+  clientDetailsPath?: string
   className?: string
 }) {
   const qc = useQueryClient()
@@ -178,23 +173,11 @@ export function ActivitySettingsPanel({ api, scopeKey, canEdit, scopeName, backu
             </div>
           </div>}
         </section>
-        {s.ip !== undefined && (
-          <section className="rounded-xl border bg-card p-4">
-            <h2 className="text-sm font-semibold">Client IP addresses</h2>
-            <p className="mt-0.5 mb-3 text-xs text-muted-foreground">For instance and organization events (sign-ins, users, organizations). Project events follow each project's analytics IP setting.</p>
-            <RadioGroup value={s.ip} onValueChange={(v) => setS({ ...s, ip: v as ActivityIp })} aria-label="Client IP addresses" className="gap-2 sm:grid-cols-2">
-              {IP.map((o) => (
-                <label key={o.id} className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 has-[:disabled]:cursor-default has-[:disabled]:opacity-60 has-[[data-state=checked]]:border-foreground/30 has-[[data-state=checked]]:bg-muted/40">
-                  <RadioGroupItem value={o.id} className="mt-0.5" disabled={!!instanceLimits.maxIp && IP_RANK[o.id] > IP_RANK[instanceLimits.maxIp]} />
-                  <span className="text-sm"><span className="font-medium">{o.label}</span><span className="block text-xs text-muted-foreground">{o.desc}</span></span>
-                </label>
-              ))}
-            </RadioGroup>
-          </section>
-        )}
+        {/* TES-823: one home for IP addresses, the client details policy of this level. */}
+        <IpPolicyNote mode={q.data.ip} to={clientDetailsPath ?? '/instance/client-details'} what={`This ${scopeName}'s activity entries`} />
         <section className="rounded-xl border bg-card p-4 text-xs text-muted-foreground">
           <h2 className="mb-1 text-sm font-semibold text-foreground">Privacy</h2>
-          {s.ip === undefined ? 'IP addresses follow the analytics IP setting (truncated by default). ' : ''}The log never stores content values (only the changed field paths), secrets or request bodies. Events of private datasets are visible only to readers of that dataset; exports and archive downloads are recorded too.
+          The log never stores content values (only the changed field paths), secrets or request bodies. Events of private datasets are visible only to readers of that dataset; exports and archive downloads are recorded too.
         </section>
       </fieldset>
       {editable && (

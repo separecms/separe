@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { IpPolicyNote } from '@/components/client-details/IpPolicyNote' // TES-823
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -27,13 +27,6 @@ import { AlertSettings } from './AlertSettings'
 import { toastError } from '@/lib/toast'
 
 const SAMPLES = [[1, 'Every request (100%)'], [0.5, 'Half (50%)'], [0.25, 'A quarter (25%)'], [0.1, '10%'], [0.01, '1%'], [0, 'None (rollups only)']] as const
-const IP_RANK: Record<Settings['ip'], number> = { none: 0, hash: 1, truncate: 2, full: 3 }
-const IP: { id: Settings['ip']; label: string; desc: string }[] = [
-  { id: 'truncate', label: 'Truncate', desc: 'Keep the network only: 203.0.113.0 (IPv4 /24), 2001:db8:85a3:: (IPv6 /48). Default.' },
-  { id: 'hash', label: 'Hash', desc: 'A keyed hash that changes every day: repeat visits group within a day, nobody can recover the address.' },
-  { id: 'full', label: 'Full address', desc: 'Store the address as is. Useful against abuse; personal data under the GDPR.' },
-  { id: 'none', label: "Don't store", desc: 'No IP in the request log at all.' },
-]
 
 export type SettingsSection = 'recording' | 'alerts'
 
@@ -81,7 +74,6 @@ function RecordingSettings() {
   const inst = q.data.instance
   const st = q.data.storage
   const lim = q.data.limits // TES-485: the instance's logging limits
-  const ipAllowed = (m: Settings['ip']) => !lim || IP_RANK[m] <= IP_RANK[lim.maxIp]
   return (
     <form className="max-w-3xl space-y-4" onSubmit={(e) => { e.preventDefault(); save() }}>
       {!canEdit && <p className="flex items-center gap-2 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground"><Lock className="size-4" />Only project admins can change these settings.</p>}
@@ -126,15 +118,8 @@ function RecordingSettings() {
         </Panel>
         <Panel title="Privacy" description="Request bodies, headers, tokens and secrets are never stored.">
           <div className="space-y-5">
-            <RadioGroup value={s.ip} onValueChange={(v) => patch({ ip: v as Settings['ip'] })} aria-label="Client IP addresses" className="gap-2">
-              <span className="text-sm font-medium">Client IP addresses</span>
-              {IP.map((o) => (
-                <label key={o.id} className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 has-[:disabled]:cursor-default has-[:disabled]:opacity-60 has-[[data-state=checked]]:border-foreground/30 has-[[data-state=checked]]:bg-muted/40">
-                  <RadioGroupItem value={o.id} className="mt-0.5" disabled={!ipAllowed(o.id)} />
-                  <span className="text-sm"><span className="font-medium">{o.label}</span><span className="block text-muted-foreground">{o.desc}{!ipAllowed(o.id) ? ' Not allowed on this server.' : ''}</span></span>
-                </label>
-              ))}
-            </RadioGroup>
+            {/* TES-823: one home for IP addresses, the project's client details policy. */}
+            <IpPolicyNote mode={q.data.ip?.mode} to={p.to('settings', 'client-details')} what="The request log's rows" className="rounded-lg border p-3" />
             <label className="flex items-start justify-between gap-4 text-sm">
               <span><span className="font-medium">Log GROQ parameter values</span><span className="block text-muted-foreground">Stores $param values with the request log and query samples. Leave off when parameters can carry personal data (emails, search terms).</span></span>
               <Switch checked={s.logParams} disabled={lim ? !lim.logParams : false} onCheckedChange={(v) => patch({ logParams: v })} aria-label="Log parameter values" />

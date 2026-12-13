@@ -1,6 +1,7 @@
 // TES-700: the settings of the client details module at one level (Server admin › Client details, an organization's
 // settings, a project's Settings › Client details). One form for the three levels: the areas (forms, security), how the
-// IP address is kept (truncated or hashed, never in full; the instance's choice is the most the others may pick) and the
+// IP address is kept (truncated, hashed or not at all, never in full; TES-823: also how the activity log, the request
+// log, sessions and token use keep it, the server's one IP setting; the instance's choice is the most the others may pick) and the
 // retention. Agents use get_settings / update_settings (section clientDetails, scope project, organization or instance).
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -17,7 +18,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { ActionError, ErrorState } from '@/components/app/common'
 import { SettingRow } from '@/screens/settings/shared'
 
-export type ClientIpMode = 'truncated' | 'hashed'
+export type ClientIpMode = 'truncated' | 'hashed' | 'none'
 interface Settings { forms?: boolean; security?: boolean; ip?: ClientIpMode; retentionDays?: number }
 interface Effective { forms: boolean; security: boolean; ip: ClientIpMode; retentionDays: number }
 export interface ClientDetailsView {
@@ -31,7 +32,7 @@ export interface ClientDetailsView {
 }
 
 const ABOVE = { instance: 'the default', organization: 'the server', project: 'the organization or the server' } as const
-const RANK: Record<ClientIpMode, number> = { hashed: 0, truncated: 1 }
+const RANK: Record<ClientIpMode, number> = { none: 0, hashed: 1, truncated: 2 }
 
 /** `path`: the level's route (/v1/instance/client-details, /v1/organizations/<id>/client-details, /v1/projects/<id>/client-details). */
 export function ClientDetailsSettings({ path }: { path: string }) {
@@ -101,7 +102,7 @@ export function ClientDetailsSettings({ path }: { path: string }) {
             hint="Device and country of every activity entry made in a request, the country of each session, and the client of the last use of project tokens, personal tokens and OAuth connections." effective={v.effective.security} />
         </div>
         </SettingRow>
-        <SettingRow label="IP address" description={instance ? 'The full address is never kept. Organizations and projects can choose hashed, never more than this.' : `The full address is never kept. This server allows ${v.cap.ip} at most.`}>
+        <SettingRow label="IP address" description={`How every address is kept here: client details, the activity log, the analytics request log, sessions and token use. The full address is never kept. ${instance ? 'Organizations and projects can keep less, never more than this.' : `This server allows ${v.cap.ip} at most.`}`}>
         <RadioGroup value={ip} onValueChange={(x) => setIp(x as ClientIpMode | 'inherit')} className="space-y-3" aria-label="How the IP address is kept" disabled={disabled}>
           {!instance && (
             <label className="flex items-start gap-3 text-sm"><RadioGroupItem value="inherit" className="mt-0.5" />
@@ -109,8 +110,10 @@ export function ClientDetailsSettings({ path }: { path: string }) {
           )}
           <label className="flex items-start gap-3 text-sm"><RadioGroupItem value="truncated" className="mt-0.5" disabled={!instance && RANK.truncated > RANK[v.cap.ip]} data-testid="cd-ip-truncated" />
             <span><span className="font-medium">Truncated</span><span className="block text-xs text-muted-foreground">The last part dropped: 203.0.113.0 for IPv4, the first 48 bits for IPv6. Enough for the network, not the device.</span></span></label>
-          <label className="flex items-start gap-3 text-sm"><RadioGroupItem value="hashed" className="mt-0.5" data-testid="cd-ip-hashed" />
+          <label className="flex items-start gap-3 text-sm"><RadioGroupItem value="hashed" className="mt-0.5" disabled={!instance && RANK.hashed > RANK[v.cap.ip]} data-testid="cd-ip-hashed" />
             <span><span className="font-medium">Hashed</span><span className="block text-xs text-muted-foreground">A keyed hash: the same address gives the same value in this {v.level === 'project' ? 'project' : v.level === 'organization' ? 'organization' : 'scope'}, and it cannot be read back.</span></span></label>
+          <label className="flex items-start gap-3 text-sm"><RadioGroupItem value="none" className="mt-0.5" data-testid="cd-ip-none" />
+            <span><span className="font-medium">Not kept</span><span className="block text-xs text-muted-foreground">No address in client details, activity entries, sessions or the request log. The security log still keeps addresses for a few days to block attacks.</span></span></label>
         </RadioGroup>
         </SettingRow>
         <SettingRow label="Retention" htmlFor="cd-days" description={`Client details are deleted after this many days; the records themselves stay. ${instance ? 'Organizations and projects can keep them shorter, never longer.' : `This server keeps them ${v.cap.retentionDays} days at most.`}`}>

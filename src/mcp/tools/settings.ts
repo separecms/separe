@@ -63,7 +63,8 @@ const dashboardDefinition = (c: Ctx) => `/v1/dashboards/project/${encodeURICompo
 
 /** DEAD-7 (0.121): the manual of the clientDetails section, the same at the project, organization and instance. */
 const CLIENT_DETAILS_ABOUT = 'the client details module (TES-700): what Separe records about the client of form submissions (area forms) and of activity entries, sessions and token use (area security): browser, operating system, device type, country and the IP address, never in full. ' +
-      'Value: { forms: true | false, security: true | false, ip: "truncated" (the last IPv4 octet and the last 80 IPv6 bits dropped, the default) | "hashed" (a keyed hash), retentionDays: 1–3650 (default 90) }; keys left out keep their value, null takes the level above again. ' +
+      'ip is also the one IP policy of this level: the activity log, the analytics request log, sessions and token use keep addresses the same way. ' +
+      'Value: { forms: true | false, security: true | false, ip: "truncated" (the last IPv4 octet and the last 80 IPv6 bits dropped, the default) | "hashed" (a keyed hash) | "none" (not kept), retentionDays: 1–3650 (default 90) }; keys left out keep their value, null takes the level above again. ' +
       'An area is off where any level turns it off; the instance\'s ip and retentionDays are the most an organization or project may choose (400 invalid_client_details with details.max). dryRun: true returns the settings in effect after the change without saving. ' +
       'Reading returns settings (this level), effective, cap, defaults and geoip { database, trustedProxy } (where a country comes from; neither: no country is recorded)'
 
@@ -134,7 +135,7 @@ const PROJECT: Record<string, Section> = {
       'Options are not here: get_plugin_settings and update_plugin_settings. list_plugin_catalog says what each plugin does' },
   translation: { read: '/translation/settings', merge: '/translation/settings', module: 'translation', dryRun: true, group: 'settings', about: 'translation jobs: { defaultProvider: "llm" (the server\'s AI; its model is the "translation" purpose of the instance ai section) | "agent" (an agent over MCP) | null (automatic: llm when the project can use AI, else agent) }' },
   analytics: { read: '/analytics/settings', merge: '/analytics/settings', module: 'analytics', group: 'analytics',
-    about: 'analytics: { enabled, sampleRate (0–1, share of requests in the raw request log), retentionDays (read only here: set it in section retention), ip (truncate | hash | full | none), logParams, logReads (false: only writes in the request log), logAgents (false: no MCP and agent requests in the request log), slowQueryMs, alerts }; values above the instance limits answer 400 logging_limit_exceeded' },
+    about: 'analytics: { enabled, sampleRate (0–1, share of requests in the raw request log), retentionDays (read only here: set it in section retention), logParams, logReads (false: only writes in the request log), logAgents (false: no MCP and agent requests in the request log), slowQueryMs, alerts }; values above the instance limits answer 400 logging_limit_exceeded' },
   // TES-485: what the activity log records and keeps.
   activity: { read: '/activity/settings', merge: '/activity/settings', group: 'settings', out: (r) => r.settings ?? r,
     about: 'activity log: { retentionDays (default 90; read only here: set it in section retention), archiveEnabled (default true), archiveMonths (0 = forever, default 60), categories (the categories recorded; null = all; security and access always), agentReads (record agents\' MCP read calls as mcp.read events, default false) }; values above the instance limits answer 400 logging_limit_exceeded' },
@@ -292,9 +293,9 @@ const INSTANCE: Record<string, Section> = {
       if (value.activity !== undefined) await callApi(c.env.app, c.as(), { method: 'PATCH', path: '/v1/instance/activity/settings', body: value.activity })
       return loggingView(c)
     },
-    about: 'what the server records: { activity: { retentionDays, archiveEnabled, archiveMonths, categories, ip } (the instance\'s own activity log; merged, null clears a key), ' +
-      'limits: { maxIp (none < hash < truncate < full), activity: { maxRetentionDays, requiredCategories, agentReads, exports }, analytics: { maxRetentionDays, logParams } } (the ceiling for every project and organization; the whole object, null resets every limit) }. ' +
-      'Lowering a limit applies at once: stored project settings above it are read as the limit' },
+    about: 'what the server records: { activity: { retentionDays, archiveEnabled, archiveMonths, categories } (the instance\'s own activity log; merged, null clears a key), ' +
+      'limits: { activity: { maxRetentionDays, requiredCategories, agentReads, exports }, analytics: { maxRetentionDays, logParams } } (the ceiling for every project and organization; the whole object, null resets every limit) }. ' +
+      'Lowering a limit applies at once: stored project settings above it are read as the limit. IP addresses are not set here: they follow section clientDetails' },
   // DUP-1 (0.121): the settings only; the status (runs, targets, space, warnings) is get_server_backups.
   backups: { read: '/v1/instance/backups', merge: '/v1/instance/backups/settings', group: 'instance', out: (r) => r?.settings ?? r,
     about: 'server backups: { frequency: off | hourly | every6h | every12h | daily | weekly, time ("HH:MM" UTC), weekday (0 = Sunday), retention: { keepLast, keepDaily, keepWeekly, keepMonthly } (preview_server_backup_retention shows what the next prune deletes), media, s3Media: auto | manifest | copy (auto, the default: a full copy of the files when the S3 endpoint is on this server or its private network, a list of the objects otherwise), ' +

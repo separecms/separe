@@ -4,8 +4,7 @@
 //   archiveMonths   months archive files are kept (default 60; 0 keeps them forever)
 //   archiveEnabled  move older events to the archive (default true); false deletes them at retention time instead
 //                   (TES-370). Archive files written earlier stay until archiveMonths removes them.
-//   ip              instance only: client IPs of instance and organization events (truncate, hash, full or none; default
-//                   truncate). Project events follow the project's analytics IP setting (settings.analytics.ip).
+//   (TES-823: client IPs are not an activity setting: every level follows the client details policy.)
 //   categories      TES-485: the categories this level records (default all). Security and access events, and the
 //                   instance's required categories (src/activity/limits.ts), are always recorded.
 //   agentReads      TES-485, projects only: also record agents' read tool calls over MCP as `mcp.read` events (default
@@ -16,13 +15,13 @@ import { SepareError } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
 import { instanceSettings } from '../store/settings.ts'
 import { CATEGORIES, type Category } from './types.ts'
-import { ALWAYS_RECORDED, IP_MODES, LOGGING_LIMIT_DEFAULTS, clampIp, ipAllowed, limitExceeded, type IpMode, type LoggingLimits } from './limits.ts'
+import { ALWAYS_RECORDED, LOGGING_LIMIT_DEFAULTS, limitExceeded, type LoggingLimits } from './limits.ts'
 
 export interface ActivitySettings { retentionDays?: number; archiveMonths?: number; archiveEnabled?: boolean; categories?: Category[] | null; agentReads?: boolean }
-export interface InstanceActivitySettings extends ActivitySettings { ip?: IpMode }
+export type InstanceActivitySettings = ActivitySettings
 export interface EffectiveActivitySettings { retentionDays: number; archiveMonths: number; archiveEnabled: boolean; categories: Category[]; agentReads: boolean }
 export const ACTIVITY_DEFAULTS: EffectiveActivitySettings = { retentionDays: 90, archiveMonths: 60, archiveEnabled: true, categories: [...CATEGORIES], agentReads: false }
-export const INSTANCE_ACTIVITY_DEFAULTS = { ...ACTIVITY_DEFAULTS, ip: 'truncate' as IpMode }
+export const INSTANCE_ACTIVITY_DEFAULTS = ACTIVITY_DEFAULTS
 export type ActivityLevel = 'project' | 'organization' | 'instance'
 const LIMITS = { retentionDays: [7, 3650], archiveMonths: [0, 1200] } as const
 
@@ -39,7 +38,9 @@ export function normalizeActivitySettings(v: unknown, opts: { instance?: boolean
   if (v === null || v === undefined) return null
   if (!isObj(v)) throw invalid('activity settings must be an object')
   const level: ActivityLevel = opts.level ?? (opts.instance ? 'instance' : 'project')
-  const keys = ['retentionDays', 'archiveMonths', 'archiveEnabled', 'categories', ...(level === 'project' ? ['agentReads'] : []), ...(level === 'instance' ? ['ip'] : [])]
+  // TES-823: IP addresses follow the client details policy; a client that still sends ip learns where it went.
+  if ('ip' in v) throw new SepareError(400, 'invalid_activity_settings', 'activity.ip is not a setting: IP addresses follow the client details policy', { details: { field: 'ip' }, hint: 'IP addresses follow the client details policy: PATCH /v1/instance/client-details (or …/organizations/:oid/…, …/projects/:pid/client-details) { "ip": "truncated" | "hashed" | "none" }, MCP update_settings section clientDetails. See docs/guides/client-details.md' })
+  const keys = ['retentionDays', 'archiveMonths', 'archiveEnabled', 'categories', ...(level === 'project' ? ['agentReads'] : [])]
   const unknown = Object.keys(v).filter((k) => !keys.includes(k))
   if (unknown.length) throw invalid(`Unknown activity setting: ${unknown.join(', ')} (allowed: ${keys.join(', ')})`)
   const out: InstanceActivitySettings = {}
@@ -52,10 +53,6 @@ export function normalizeActivitySettings(v: unknown, opts: { instance?: boolean
   if (v.archiveEnabled !== undefined && v.archiveEnabled !== null) {
     if (typeof v.archiveEnabled !== 'boolean') throw invalid('activity.archiveEnabled must be true or false')
     out.archiveEnabled = v.archiveEnabled
-  }
-  if (level === 'instance' && v.ip !== undefined && v.ip !== null) {
-    if (!IP_MODES.includes(v.ip as IpMode)) throw invalid(`activity.ip must be one of ${IP_MODES.join(', ')}`)
-    out.ip = v.ip as IpMode
   }
   if (v.categories !== undefined && v.categories !== null) {
     if (!Array.isArray(v.categories) || v.categories.some((c) => !(CATEGORIES as readonly string[]).includes(c as string))) throw invalid(`activity.categories must be a list of ${CATEGORIES.join(', ')} (or null for all)`)
@@ -71,7 +68,6 @@ export function normalizeActivitySettings(v: unknown, opts: { instance?: boolean
     const missing = out.categories ? lim.activity.requiredCategories.filter((c) => !out.categories!.includes(c)) : []
     if (missing.length) throw limitExceeded('activity.categories', `This server always records ${missing.join(', ')} events`, lim.activity.requiredCategories)
     if (out.agentReads && !lim.activity.agentReads) throw limitExceeded('activity.agentReads', 'This server does not record agents\' reads in the activity log', false)
-    if (out.ip && !ipAllowed(out.ip, lim.maxIp)) throw limitExceeded('activity.ip', `IP addresses may be stored as ${lim.maxIp} at most`, lim.maxIp)
   }
   return out
 }
@@ -88,14 +84,15 @@ export function effectiveActivity(s: ActivitySettings | null | undefined, limits
 
 const META_KEY = 'activity.settings'
 /** Instance activity settings (the meta table). */
-export function instanceActivitySettings(db: DatabaseSync, limits: LoggingLimits = LOGGING_LIMIT_DEFAULTS): EffectiveActivitySettings & { ip: IpMode } {
-  const s = storedInstanceActivitySettings(db)
-  return { ...effectiveActivity(s, limits), agentReads: false, ip: clampIp(s.ip ?? INSTANCE_ACTIVITY_DEFAULTS.ip, limits.maxIp) }
+export function instanceActivitySettings(db: DatabaseSync, limits: LoggingLimits = LOGGING_LIMIT_DEFAULTS): EffectiveActivitySettings {
+  return { ...effectiveActivity(storedInstanceActivitySettings(db), limits), agentReads: false }
 }
 /** The instance activity settings as stored (no defaults). */
 export function storedInstanceActivitySettings(db: DatabaseSync): InstanceActivitySettings {
   const v = instanceSettings(db).get(META_KEY)
-  return isObj(v) ? { ...v } as InstanceActivitySettings : {}
+  if (!isObj(v)) return {}
+  const { ip: _dropped, ...rest } = v // TES-823: an IP mode stored before is ignored (the client details policy decides)
+  return rest as InstanceActivitySettings
 }
 export function setInstanceActivitySettings(db: DatabaseSync, s: InstanceActivitySettings | null) {
   instanceSettings(db).set(META_KEY, s && Object.keys(s).length ? s : null)

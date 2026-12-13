@@ -155,6 +155,29 @@ test('settings: the instance caps the IP mode and the retention; organization an
   assert.deepEqual(effectiveClientDetails(app, { projectId: pid }), { forms: true, security: true, ip: 'truncated', retentionDays: 90 })
 })
 
+test('TES-823: ip is the one IP policy: the activity log and the client details keep addresses by it; "none" keeps none', async () => {
+  const record = async (ip: string) => {
+    app.activity.record({ action: 'project.updated', projectId: pid, ip, target: { type: 'project', id: pid } })
+    const r = await call('GET', `/v1/projects/${pid}/activity?action=project.updated&pageSize=1`)
+    const e = (r.json.events ?? r.json.items)[0]
+    assert.equal(e.action, 'project.updated')
+    return e.ip ?? null
+  }
+  assert.equal(await record('198.51.100.33'), '198.51.100.0', 'truncated by default')
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { ip: 'hashed' } })).status, 200)
+  assert.match(String(await record('198.51.100.33')), /^h:/)
+  const none = await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { ip: 'none' } })
+  assert.equal(none.status, 200, none.text)
+  assert.equal(none.json.effective.ip, 'none')
+  assert.equal(await record('198.51.100.33'), null)
+  const a = await submit({ email: 'none@x.test' }, '198.51.100.21')
+  await settle()
+  assert.equal((await byId(a.json.id))._client?.ip ?? null, null, 'the client details keep no address either')
+  // The activity and analytics settings name the policy instead of a setting of their own.
+  assert.deepEqual((await call('GET', `/v1/projects/${pid}/activity/settings`)).json.ip, { mode: 'none', follows: 'client_details' })
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { ip: null } })).status, 200)
+})
+
 test('denials: project settings need a project admin, the instance settings an instance admin, an organization its administrator', async () => {
   const editor = await h.member('ed@sec.test', 'editor')
   for (const [m, path] of [['GET', `/v1/projects/${pid}/client-details`], ['PATCH', `/v1/projects/${pid}/client-details`], ['GET', '/v1/instance/client-details'], ['PATCH', '/v1/instance/client-details']] as const) {
