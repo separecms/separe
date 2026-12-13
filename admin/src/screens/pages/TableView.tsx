@@ -29,8 +29,11 @@ import { ListPresence } from '@/components/realtime/Presence' // TES-592
 import { peekAttrs } from '@/lib/peek' // TES-803
 import { unitOf } from '@/lib/schema' // TES-807
 import { gridKey } from './tableKeys' // TES-803
+import { PageStatus } from './PageStatus'
+import { DocRowBadges } from '@/components/sites/DeskExtras'
+import type { DocRow } from '@/lib/queries'
 
-const TITLE_W = 280, COL_W = 180, MIN_W = 80, MAX_W = 640, NEST_INDENT = 16
+const TITLE_W = 340, COL_W = 180, MIN_W = 80, MAX_W = 640, NEST_INDENT = 16
 
 export interface TableProps {
   typeDef: TypeDef
@@ -60,6 +63,13 @@ export interface TableProps {
   busy?: boolean
   /** TES-533: rows can be picked for bulk actions. */
   selection?: { picked: Set<string>; toggle: (id: string, range?: boolean) => void; selectAll: () => void; clear: () => void }
+}
+
+/** A row's badges (language, sites, translation source) from the rows request's `meta` (listWhere.ts asks for them). */
+const rowBadges = (r: ViewRow): DocRow => {
+  const m = r.meta ?? {}
+  const str = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
+  return { id: r._id, lang: str(m.lang), sites: Array.isArray(m.sites) ? m.sites.filter((x): x is string => typeof x === 'string') : undefined, translationOf: str(m.translationOf) } as DocRow
 }
 
 export function TableView(props: TableProps) {
@@ -184,6 +194,8 @@ export function TableView(props: TableProps) {
                     : <span className="-mr-0.5 w-5 shrink-0 pointer-coarse:w-8" aria-hidden />)}
                   {r.icon ? <span className="w-5 shrink-0 text-center text-[15px] leading-none" aria-hidden>{r.icon}</span> : <FileText className="mx-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
                   <Link to={props.hrefFor(r._id)} tabIndex={-1} className={cn('min-w-0 flex-1 truncate font-medium underline-offset-2 hover:underline', r.context && 'font-normal')}>{r.title || <span className="font-normal text-muted-foreground italic">Untitled</span>}</Link>
+                  <PageStatus status={r.status} />{/* TES-820: the draft dot and the language, as in the list */}
+                  <DocRowBadges row={rowBadges(r)} typeDef={typeDef} />
                   <ListPresence id={r._id} />{/* TES-592: who is in it (the dataset's one subscription; the row follows its document) */}
                   <Button variant="outline" size="xs" asChild className="h-6 shrink-0 px-1.5 text-xs opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden">
                     <Link to={props.hrefFor(r._id)} tabIndex={-1} aria-label={`Open ${r.title || 'page'}`}><Maximize2 className="size-3" />Open</Link>
