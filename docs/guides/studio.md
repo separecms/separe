@@ -384,7 +384,7 @@ An instance admin turns them on or off in **Server admin › Modules & plugins**
 
 While a module is off, the Studio shows no sidebar entry, settings section or tab for it, in the project or in Server admin. A page of the module opened by its URL says the module is off, with **Turn on** for those who can.
 
-A module's screen has one layout: its title, then a row of tabs. Its settings are the last tab, **Settings**, for the people who may change them: Analytics, Activity, Email log and Translations. A tab's count shows only when it is above 0.
+A module's screen has one layout: its title, then a row of tabs. A module with settings of its own has them as the last tab, **Settings**, for the people who may change them: Analytics, Activity and Translations. Settings that have their home in project Settings stay there, and the screen links to them: **Email log** has **Delivery settings**, which opens **Settings › Email**. A tab's count shows only when it is above 0.
 
 To see a project's modules, read the project. Its `modules` list has `enabled` and `source` for each module:
 

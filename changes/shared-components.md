@@ -1,6 +1,6 @@
 Summary:
 - Studio: shared components instead of copies: one "Nothing matches" state with Clear search, one "This link does not work" page, one Connect an agent picker, one date filter, one followers block, one role table and one tab strip for module screens (TES-824).
-- Studio: module screens (Analytics, Activity, Email log, Translations) put the title above the tabs and Settings as the last tab; the notification bell groups notifications per thread (TES-824).
+- Studio: module screens (Analytics, Activity, Translations) put the title above the tabs and Settings as the last tab; the notification bell groups notifications per thread (TES-824).
 - Studio: fewer duplicates on Members, Tasks, Discussions and Media: Invitations is its own tab, no "0" counts, no empty filters, "All files" once (TES-825).
 
 ### Changed
@@ -15,7 +15,7 @@ Summary:
 - **Roles**: the organization's roles use the permission table of a project's roles (TES-824).
 - **Followers**: discussions and notes share one **Followers** block (a note's subscribers are its followers) (TES-824).
 - **Status chips** show only for a state that is not the normal one: "Disabled", "Invited", "Suspended", "Revoked", never "Active" (TES-824).
-- **Module screens**: Analytics, Activity, Email log and Translations have their title above one row of tabs, with **Settings** last. Analytics settings, the email log's delivery settings (`…/email/settings`) and the translation settings (`translations/settings`) are that tab (TES-824).
+- **Module screens**: Analytics, Activity, Email log and Translations have their title above one row of tabs. A module with settings of its own has **Settings** last: the Analytics settings and the translation settings (`translations/settings`). The Email log links to **Settings › Email** with **Delivery settings** (TES-824).
 - **Notifications**: the bell groups notifications per thread (a comment thread, a discussion, a note, a page), with the earlier ones under "N more in this thread"; opening one marks its thread read (TES-824).
 - **Settings › Members**: **Invitations** is a tab of its own next to Members, Roles and Profiles (TES-825).
 

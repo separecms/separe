@@ -85,9 +85,9 @@ test('email: test email lands in the dev inbox and opens with preview and transc
   await expect(page.getByTestId('email-message')).toHaveAttribute('data-state', 'not-found')
   await page.getByRole('link', { name: 'Back to Email log' }).click()
   await expect(page).toHaveURL(/\/production\/email$/)
-  // TES-824: the delivery settings are the log's last tab.
+  // The log links to the delivery settings: their one home is Settings › Email (TES-823).
   await page.getByTestId('email-open-settings').click()
-  await expect(page).toHaveURL(/\/email\/settings$/)
+  await expect(page).toHaveURL(/\/settings\/email$/)
   await expect(page.getByTestId('email-settings')).toBeVisible()
 })
 
