@@ -3,7 +3,7 @@
   "name": "ai-assets",
   "title": "AI Assets",
   "description": "Generate images from a prompt, write alt text in every project locale, suggest focal points and tag images with what they show, from the Studio and for agents over MCP.",
-  "version": "2.7.1",
+  "version": "2.8.0",
   "author": {
     "name": "Jan Horecny",
     "url": "https://github.com/separecms/separe"

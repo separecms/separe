@@ -6,6 +6,11 @@ Until plugins got their own versions, changes shipped with Separe releases witho
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-12-13
+
+### Changed
+- **One route to the settings.** On Search insights, the settings open from the page header's Settings button only; the status line and the not-connected card no longer repeat the link (the compact card in a document panel keeps its own).
+
 ## [2.14.0] - 2026-12-06
 
 ### Changed

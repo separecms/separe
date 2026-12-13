@@ -4,6 +4,66 @@ All notable changes to Separe, a few lines per release for the people who use it
 
 ## [Unreleased]
 
+## [0.200.0] - 2026-12-13
+
+### Breaking
+- **One CLI shape.** Fewer commands in four groups: `demo`, `agents`, `instance`, `deploy` and `pull` take over from a dozen others ([upgrade notes](docs/releases/0.200.0.md#upgrade-notes)).
+- **One IP policy.** The client details setting `ip` (truncated, hashed or the new "not kept") decides how the activity log, the analytics request log, sessions and token use keep addresses; the analytics `ip`, the instance activity `ip` and the `maxIp` logging limit are gone ([upgrade notes](docs/releases/0.200.0.md#upgrade-notes)).
+- **Module permissions read only their own area.** A token or custom role with only `analytics:read`, `email:read`, `automations:*` or another module permission reads content like an anonymous visitor; add `content:read` to read drafts, private datasets or the schema.
+
+### Added
+- The assistant reads PDFs with every model (as their text where the model does not read PDF files), retitles a conversation after its third turn, and answers your own agent over MCP with `ask_assistant`.
+- AI assist in the editor shows suggestions with the assistant's field diff and applies only the fields you tick.
+- Automations explain themselves: if and filter steps, and a trigger filter that does not match, list each check of the condition with the values it read. A test can run its AI steps on the model, and `run_automation { dryRun: true }` tests a flow over MCP.
+- The automation builder has one step editor, the canvas, with actions on its lines: insert a step on a line, or remove the connection. The Steps and JSON tabs are gone (JSON is **Edit as JSON** in the ⋯ menu).
+- CLI: every command's `--help` has the same page in both CLIs: a title, then Usage, Options, Examples and Target (what the command talks to).
+- CLI: `demo` prints its summary in sections (Sign in, Demo content, Website, Tokens), and `init` shows each step of the setup with its status.
+- **`separe deploy` and `separe pull`** send or fetch the schema, settings, automations and dictionary of a repository in one step, with one dry run.
+- Image points: `options.points` on an image field puts numbered points on the picture, each linked to a document or a URL (a lookbook or a shoppable photo), with a Studio editor for mouse and keyboard, an AI suggestion and `imagePoints` in `separe/image`.
+- AI fills a media file's title and description: **Generate title and description** on an image's page (with ✨ next to both fields, and in **Fill missing metadata**), and the agent action `describeImage` over MCP and HTTP.
+- Plugin side sections of a media file's page join its one **Save changes** (`setPending` on asset panels).
+- A media file opens as its own page (`/media/<assetId>`) with the preview and tabs on the left and the editable details on the right, one Save, ← / → through the list you came from and Back that keeps the library's filters and scroll position; image fields and pickers keep a quick look with **Open the full page**.
+- AI in a file's details: an **AI** menu with **Fill missing metadata** and a ✨ per field (alt text per language, tags, focal point), with results to review before saving.
+- Plugins place asset panels as tabs or side sections (`placement`, `order`, `permission`) and add AI actions to a file's ✨ menus (`assetAiActions`).
+- Organization settings › Usage shows more: a tile per quota, a year of API requests, storage by kind, each project's storage and, for administrators, the AI spend this month per project.
+- `GET /v1/organizations/:oid?usage=detail` and `get_organization { usage: true }` return the same in one read.
+- Tasks › Needs you: one review inbox for AI work (proposals, held calls, requests, proposed instructions and memory), grouped by run, with a field diff for text, Portable Text, references and images, keyboard triage (`J` `K` `A` `R` `E`) and bulk decisions.
+- Partial approve and edit before approve of an agent's proposal, and rejections with a reason the agent reads, offered as a proposed instruction; the same choices over HTTP and MCP (`decide_task` `fields`, `values`, `learn`).
+- An AI run's page starts with a short report (what it changed, what waits for you, what failed) and shows its steps as one timeline: model calls with their cost, tool calls with what they worked on and what came back, held calls, and the runs it delegated to as a tree.
+- An agent's page says in one line what it may do, and shows what it did: its runs of the last 7 days, the share that succeeded, their cost and its latest runs.
+- The same timeline shows the AI runs of an automation run and the run under an assistant answer; agents read the report and the timeline with `list_ai_runs { id }`.
+- Standing goals for custom agents: a goal such as "Every product has a description" with a check that finds the documents missing it, checked on a schedule, after publishing or uploads, or on demand. Each check is a dry run with a report; the fixes run as proposals that wait in Tasks.
+
+### Changed
+- The agent page in Settings › AI › Agents is one calm column: an existing agent's spend, state, owner and credential sit in a strip under the header, and the single tools and the limits per run fold away with a summary.
+- The new agent form no longer shows "Give the agent a name" in red before you type; the error shows once you leave the field or press Create, which takes you to it.
+- Detail pages (an agent, a run, an AI call, a conversation, an email, an activity event, a snapshot, a user) share one header style with the rest of the Studio: the title and its badges on one line, the description under them.
+- Studio: the list header's + New creates the document and opens it in every layout and both looks.
+- `separe dataset`, `backup` and `migration` run over HTTP from the `separe` package; image sizes are made after imports and restores by themselves.
+- **One date and time format in the Studio.** Every date and time follows the browser's order of day and month and its 12- or 24-hour clock, including Insights, tables, Help and the trash.
+- **One date and time input.** Dates are typed or picked on a calendar, times are typed, instead of the browser's mm/dd/yyyy controls.
+- **Choose how addresses are kept without the Client details module.** The IP address setting (truncated, hashed or not kept) is available and applied at the server, organization and project levels while the module is off. Nothing else about the client is recorded until you turn the module on.
+- **One home per setting.** A shorter Server admin menu, server setup and status on Health only, client details and ended preview links on Data retention, Client details and AI tabs in organization settings, and "Allowed to use the server's models" for a project's AI switch.
+- Studio: shared components instead of copies: one "Nothing matches" state with Clear search, one "This link does not work" page, one Connect an agent picker, one date filter, one followers block, one role table and one tab strip for module screens (TES-824).
+- Studio: module screens (Analytics, Activity, Translations) put the title above the tabs and Settings as the last tab; the notification bell groups notifications per thread (TES-824).
+- Studio: fewer duplicates on Members, Tasks, Discussions and Media: Invitations is its own tab, no "0" counts, no empty filters, "All files" once (TES-825).
+- Studio: the AI settings screens, the image editor and media versions show failed actions and failed loads with the shared error states.
+- Studio: on Server admin › Search engines, a failed save shows above the Save button.
+- **Less on every screen.** The welcome is one step, Account's Notifications and Profile are one choice per row and one form, the assistant keeps its numbers behind Details, and dashboard tiles, list views, Help and the AI pages lose their repeated controls.
+- **Settings show people what they can use.** Without the admin role, a settings section is listed only when its work is allowed; nothing changes for admins.
+
+### Fixed
+- The magic link check no longer contradicts itself, session idle timeouts read in hours, Live traffic's duration fits, and paused backup schedules say Paused.
+- Studio: field, type, permission, event and trigger names read as words everywhere, with one sentence-case rule; a read-only editor says so and hides Publish, the release picker and the AI panels.
+- Studio: names are no longer cut short in list headers, form lists and the submission pane; wide tables offer a button to the next columns; numbers in tables stay on one line.
+- Discussions: "unanswered" means no answer marked and no reply from anyone but the author.
+
+### Plugins
+- **AI Assets** (`ai-assets`) 2.7.1 → 2.8.0 ([changelog](https://github.com/separecms/separe/blob/v0.200.0/plugins/ai-assets/CHANGELOG.md))
+- **SEO insights** (`seo-insights`) 2.14.0 → 2.15.0 ([changelog](https://github.com/separecms/separe/blob/v0.200.0/plugins/seo-insights/CHANGELOG.md))
+
+[Detailed notes for 0.200.0](docs/releases/0.200.0.md)
+
 ## [0.154.0] - 2026-12-12
 
 ### Breaking

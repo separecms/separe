@@ -1,6 +1,6 @@
 {
   "name": "separe-plugin-ai-assets",
-  "version": "2.7.1",
+  "version": "2.8.0",
   "description": "AI image generation, alt text in every locale and focal-point suggestions for Separe.",
   "type": "module",
   "private": true,

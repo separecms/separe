@@ -6,6 +6,11 @@ Until plugins got their own versions, changes shipped with Separe releases witho
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-13
+
+### Changed
+- **Alt text, tags and a focal point in the ✨ menus of an image's details.** The plugin registers **Write alt text in every language**, **Suggest tags** and **Suggest focal point** as asset AI actions (`studio.assetAiActions`). They run the plugin's routes as dry runs: the result comes back as a diff per field, accepted values go into the file's form, and **Save changes** writes them. The **AI** tab keeps the origin, **Edit with AI** and the tag suggestions; its immediate alt text and focal point buttons are gone. The MCP tools are unchanged.
+
 ## [2.7.1] - 2026-12-08
 
 ### Fixed
