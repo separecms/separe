@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { Clock, Inbox, MessageSquare, Plus, Tags } from 'lucide-react'
+import { Inbox, MessageSquare, Plus, Tags } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { useDebounced } from '@/lib/hooks'
 import { toastError } from '@/lib/toast'
@@ -15,7 +15,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ErrorState } from '@/components/app/common'
 import { EmptyState, Page, PageHeader, Toolbar } from '@/components/app/layout'
@@ -60,22 +59,11 @@ export function DiscussionsPage() {
             {admin && <Button variant="outline" onClick={() => setCategoriesOpen(true)} data-testid="discussion-categories"><Tags />Categories</Button>}
             {canWrite && <Button onClick={() => set('new', '1')} data-testid="discussion-new"><Plus />New discussion</Button>}
           </>} />
-        {/* Two rows: what to show (chips from 1024 px, a select below; only the views with discussions), then search and the category. */}
-        <div className="space-y-3">
-          {views.length > 1 && <div className="-mx-1 hidden overflow-x-auto px-1 pb-1 [scrollbar-width:thin] lg:block">
-            <ToggleGroup type="single" variant="outline" size="sm" value={filter} onValueChange={(v) => { if (v) set('filter', v === 'all' ? '' : v) }} aria-label="Show" data-testid="discussion-filter">
-              {views.map((f) => (
-                <ToggleGroupItem key={f} value={f} className="gap-1.5 px-2.5 whitespace-nowrap" data-testid={`discussion-filter-${f}`}>
-                  {f === 'waiting' && <Clock className="size-3.5" aria-hidden />}{FILTER_LABELS[f]}
-                  {counts && <span className="text-xs text-muted-foreground tabular-nums">{counts[f]}</span>}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </div>}
+        {/* TES-825: one row: search, what to show (a select; only the views with discussions) and the category. */}
           <Toolbar label="Filters">
           <SearchField className="w-full sm:w-72" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search titles and posts" aria-label="Search discussions" inputClassName="h-8" data-testid="discussion-search" />
           <Select value={filter} onValueChange={(v) => set('filter', v === 'all' ? '' : v)}>
-            <SelectTrigger size="sm" className="min-w-0 flex-1 sm:w-44 sm:flex-none lg:hidden" aria-label="Show" data-testid="discussion-filter-select"><SelectValue /></SelectTrigger>
+            <SelectTrigger size="sm" className="min-w-0 flex-1 sm:w-48 sm:flex-none" aria-label="Show" data-testid="discussion-filter-select"><SelectValue /></SelectTrigger>
             <SelectContent>{views.map((f) => <SelectItem key={f} value={f}>{FILTER_LABELS[f]}{counts ? ` (${counts[f]})` : ''}</SelectItem>)}</SelectContent>
           </Select>
           {!!cats.data?.length && (
@@ -89,7 +77,6 @@ export function DiscussionsPage() {
             </Select>
           )}
           </Toolbar>
-        </div>
         {list.error ? <ErrorState error={list.error} onRetry={() => list.refetch()} />
           : !list.data ? <div className="space-y-2" aria-busy="true" aria-label="Loading discussions">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-20 rounded-lg" />)}</div>
           : !rows.length ? (

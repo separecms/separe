@@ -54,7 +54,7 @@ export function RoleCell({ name, source, builtin, used, description, datasets, t
   return (
     <>
       <div className="flex flex-wrap items-center gap-1.5 font-medium [overflow-wrap:anywhere]">{name}<RoleSourceBadge source={source} />{used && <span className="text-xs font-normal text-muted-foreground">{used}</span>}</div>
-      {description && <div className="max-w-xs text-xs text-muted-foreground [overflow-wrap:anywhere]">{description}</div>}
+      {description && <div className="line-clamp-2 max-w-xs text-xs text-muted-foreground [overflow-wrap:anywhere]" title={description}>{description}</div>}
       {types && (
         <div className="mt-1 flex flex-col gap-0.5">
           {datasets !== undefined && <ScopeChips label="Datasets" values={datasets} />}

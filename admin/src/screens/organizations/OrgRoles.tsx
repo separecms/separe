@@ -41,7 +41,7 @@ export function OrgRoles() {
   const reload = () => qc.invalidateQueries({ queryKey: orgKeys.roles(oid) })
   const roles = q.data?.roles ?? []
   const columns: Column<OrgRoleDef>[] = [
-    { id: 'role', header: 'Role', className: 'min-w-44 align-top', cell: (r) => <RoleCell name={r.name} used={used(r)} description={r.description} types={r.types} /> },
+    { id: 'role', header: 'Role', className: 'min-w-56 align-top', cell: (r) => <RoleCell name={r.name} used={used(r)} description={r.description} types={r.types} /> },
     ...permissionColumns<OrgRoleDef>({ only: q.data?.permissions, scoped: (r, id) => !!r.types.write && ['content:write', 'content:publish'].includes(id) }),
     { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', className: 'align-top', cell: (r) => canManage && (
       <DropdownMenu>

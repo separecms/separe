@@ -64,7 +64,7 @@ export function RolesSettings() {
             rowProps={(r) => ({ 'data-testid': 'role-row', 'data-role': r.name, 'data-source': r.builtin ? 'builtin' : r.source ?? 'project' })}
             rows={[...q.data.builtin.map((r) => ({ ...r, builtin: true as const })), ...q.data.roles.map((r) => ({ ...r, source: 'project' as const, builtin: false as const })), ...orgRoles.map((r) => ({ ...r, builtin: false as const }))]}
             columns={[
-              { id: 'role', header: 'Role', className: 'min-w-44 align-top', cell: (r) => r.builtin ? <RoleCell name={r.name} builtin />
+              { id: 'role', header: 'Role', className: 'min-w-56 align-top', cell: (r) => r.builtin ? <RoleCell name={r.name} builtin />
                 : <RoleCell name={r.name} source={r.source} used={r.members ? `${r.members} member${r.members === 1 ? '' : 's'}` : ''} description={r.description} datasets={r.datasets} types={r.types} /> },
               ...permissionColumns<RoleRow>({ mark: (r, id) => id === 'ai:use' ? aiCell(r) : undefined, scoped: (r, id) => !r.builtin && !!r.types.write && ['content:write', 'content:publish'].includes(id) }),
               { id: 'actions', header: <span className="sr-only">Actions</span>, width: '3rem', className: 'align-top', cell: (r) => isOrgRole(r) ? (oid ? <Button variant="ghost" size="icon-sm" asChild title="Change it in the organization's settings"><Link to={orgSettingsPath(oid, 'roles')} aria-label={`${r.name}: open the organization's roles`}><Pencil /></Link></Button> : null) : !r.builtin && !ro && (

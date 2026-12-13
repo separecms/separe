@@ -86,7 +86,9 @@ test('the sidebar entry with its unread badge, the list, filters, category, sear
     if (await page.getByTestId('discussion-filter').isVisible()) await page.getByTestId(`discussion-filter-${f}`).click()
     else { await page.getByTestId('discussion-filter-select').click(); await page.getByRole('option', { name: new RegExp(`^${f === 'all' ? 'All' : f[0].toUpperCase() + f.slice(1)}`) }).click() }
   }
-  await expect(page.getByTestId('discussion-filter-answered')).toHaveCount(0)
+  await page.getByTestId('discussion-filter-select').click()
+  await expect(page.getByRole('option', { name: /^Answered/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await pick('unanswered')
   await expect(row).toBeVisible()
   await pick('all')
