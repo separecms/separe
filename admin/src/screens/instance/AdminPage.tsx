@@ -14,7 +14,7 @@ import { named } from '@/lib/lazy'
 import { Skeleton } from '@/components/ui/skeleton'
 import { InstanceShell } from '@/screens/identity/Shell'
 import { AdminNavList, AdminSidebar, ServerAdminCrumb } from './AdminNav'
-import { adminItemOwns, findAdminItem, useAdminNav, type AdminSection } from './nav'
+import { ADMIN_MOVED, adminItemOwns, findAdminItem, useAdminNav, type AdminSection } from './nav'
 
 // The analytics panel brings the charts: its own chunk (TES-015).
 const InstanceAnalyticsPanel = named(() => import('@/screens/analytics/InstanceAnalyticsPage'), 'InstanceAnalyticsPanel')
@@ -31,18 +31,14 @@ const HealthPanel = named(() => import('@/screens/instance/HealthPage'), 'Health
 const InstanceEmailPanel = named(() => import('@/screens/instance/InstanceEmail'), 'InstanceEmailPanel')
 const InstanceAiPanel = named(() => import('@/screens/instance/InstanceAi'), 'InstanceAiPanel') // 0.21 (WS-W)
 const UpdatesPanel = named(() => import('@/screens/instance/UpdatesPage'), 'UpdatesPanel') // TES-355
-const SiteAddressPanel = named(() => import('@/screens/instance/SiteAddressPage'), 'SiteAddressPanel') // TES-396
-const SessionsPanel = named(() => import('@/screens/instance/SessionsPage'), 'SessionsPanel') // TES-429
-const GeocodePanel = named(() => import('@/screens/instance/GeocodePage'), 'GeocodePanel') // TES-655
-const SearchEnginesPanel = named(() => import('@/screens/instance/SearchEnginesPage'), 'SearchEnginesPanel') // TES-765
+// TES-825: Site address with Search engines and Address search; Sign-in methods with Sessions (AdminSections.tsx).
+const SitePanel = named(() => import('@/screens/instance/AdminSections'), 'SitePanel') // TES-396
+const SignInPanel = named(() => import('@/screens/instance/AdminSections'), 'SignInPanel') // TES-537
 const ClientDetailsPanel = named(() => import('@/screens/instance/ClientDetailsPage'), 'ClientDetailsPanel') // TES-700
-const SignInsPanel = named(() => import('@/screens/security/SecurityPages'), 'SignInsPanel') // TES-767
-const LiveTrafficPanel = named(() => import('@/screens/security/SecurityPages'), 'LiveTrafficPanel') // TES-767
-const SignInMethodsPanel = named(() => import('@/screens/instance/SignInMethodsPage'), 'SignInMethodsPanel') // TES-537
+const LiveTrafficPanel = named(() => import('@/screens/security/SecurityPages'), 'LiveTrafficPanel') // TES-767; TES-825: with the Sign-ins tab
 const InstanceTokensPanel = named(() => import('@/screens/instance/InstanceTokensPage'), 'InstanceTokensPanel') // TES-475
 const InstanceApprovalsPanel = named(() => import('@/screens/instance/InstanceApprovalsPage'), 'InstanceApprovalsPanel') // TES-694
-const DatabasePanel = named(() => import('@/screens/instance/DatabasePage'), 'DatabasePanel') // 2026-11-16: Server admin › Database
-const StoragePanel = named(() => import('@/screens/instance/StoragePage'), 'StoragePanel') // TES-587: Server admin › Storage
+const DatabasePanel = named(() => import('@/screens/instance/DatabasePage'), 'DatabasePanel') // 2026-11-16: Server admin › Database & storage; TES-825: & storage
 const AdminOrganizationPanel = named(() => import('@/screens/organizations/AdminOrganization'), 'AdminOrganizationPanel') // TES-624
 const InstancePluginSettings = named(() => import('@/screens/instance/PluginSettingsPage'), 'InstancePluginSettings') // Configure of a plugin in Server admin › Modules & plugins
 
@@ -55,23 +51,18 @@ const PANELS: Record<AdminSection, () => ReactNode> = {
   activity: () => <InstanceActivityPanel />,
   health: () => <HealthPanel />,
   database: () => <DatabasePanel />,
-  storage: () => <StoragePanel />,
   analytics: () => <InstanceAnalyticsPanel />,
-  site: () => <SiteAddressPanel />,
+  site: () => <SitePanel />,
   updates: () => <UpdatesPanel />,
   modules: () => <ModulesPanel />,
   plugins: () => <PluginsPanel />,
   firewall: () => <InstanceFirewallPanel />,
-  'sign-ins': () => <SignInsPanel />, // TES-767
   traffic: () => <LiveTrafficPanel />, // TES-767
-  'sign-in': () => <SignInMethodsPanel />,
-  sessions: () => <SessionsPanel />,
+  'sign-in': () => <SignInPanel />,
   tokens: () => <InstanceTokensPanel />,
   approvals: () => <InstanceApprovalsPanel />, // TES-694
   'client-details': () => <ClientDetailsPanel />, // TES-700
-  'search-engines': () => <SearchEnginesPanel />, // TES-765
   email: () => <InstanceEmailPanel />,
-  geocode: () => <GeocodePanel />,
   ai: () => <InstanceAiPanel />,
   backups: () => <InstanceBackupsPanel />,
 }
@@ -105,6 +96,12 @@ export function AdminPage({ tab: fixed }: { tab?: AdminSection | 'organization' 
         </div>
       </InstanceShell>
     )
+  }
+  // TES-825: a page that moved into another one: its new place (the rest of the path and the query stay).
+  if (tab && ADMIN_MOVED[tab]) {
+    const [path, hash] = ADMIN_MOVED[tab].split('#')
+    const rest = params['*'] ? `/${params['*']}` : ''
+    return <Navigate to={`${path}${rest}${search}${hash ? `#${hash}` : ''}`} replace />
   }
   const known = findAdminItem(tab)
   const current = nav.items.find((i) => adminItemOwns(i, tab))

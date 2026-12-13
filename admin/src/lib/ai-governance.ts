@@ -197,7 +197,7 @@ export const featureLabel = (f: string) => (f.startsWith('plugin:') ? `Plugin ·
 export const FEATURES = ['action', 'saved_action', 'assistant', 'translate', 'automation', 'plugin'] as const
 export const STATUS_LABEL: Record<AiCallStatus, string> = { ok: 'OK', error: 'Error', refused: 'Refused', budget: 'Over budget' }
 export const REASON_LABEL: Record<string, string> = {
-  llm_not_configured: 'No model is set up', ai_disabled: 'AI is off for this project', ai_forbidden: 'Your role cannot use AI', ai_budget_exceeded: 'The AI budget is spent',
+  llm_not_configured: 'No model is set up', ai_disabled: 'Not allowed to use the server\'s models', ai_forbidden: 'Your role cannot use AI', ai_budget_exceeded: 'The AI budget is spent',
 }
 
 // ------------------------------------------------------------------------------------------------ budgets

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Studio: Server admin
@@ -14,20 +14,21 @@ The tour of the other screens, and the list of these pages, is on [Studio](../st
 
 - **People**: Users, Organizations
 - **Organization**: The organization's sections, while the server has one organization ([One organization](../organizations.md#one-organization))
-- **Monitoring**: Activity, Health, Database, Storage, Analytics
+- **Monitoring**: Activity, Health, Database & storage, Analytics
 - **Platform**: Site address, Updates, Modules & plugins
-- **Security**: Sign-ins, Live traffic, Firewall, Sign-in methods, Sessions, [Tokens](../access-control/tokens.md#instance-tokens), Approvals, Client details
-- **Services**: Email, Address search, AI, Backups
+- **Security**: Live traffic, Firewall, Sign-in methods, [Tokens](../access-control/tokens.md#instance-tokens), Approvals, Client details
+- **Services**: Email, AI, Backups
 
 How it behaves:
 
-- **Which pages show**: Organizations shows on servers with organizations. The Organization group shows while the server has exactly one organization. Analytics, Live traffic, Firewall, Client details and AI show only while their module is on. A group with no page left is hidden.
-- **Addresses**: every page has its own address, `/admin/instance/<page>`, for example `/admin/instance/firewall`. A page with sub-pages lists them under its entry while it is open, at `/admin/instance/<page>/<sub-page>`.
+- **Which pages show**: Organizations shows on servers with organizations. The Organization group shows while the server has exactly one organization. Analytics, Firewall, Client details and AI show only while their module is on; Live traffic keeps its **Sign-ins** tab while the firewall is off. A group with no page left is hidden.
+- **Addresses**: every page has its own address, `/admin/instance/<page>`, for example `/admin/instance/firewall`. A page with sub-pages lists them under its entry while it is open, at `/admin/instance/<page>/<sub-page>`. A page with parts (Site address, Sign-in methods) lists them too, as anchors (`/admin/instance/sign-in#sessions`).
+- **Old addresses** open the page that holds them now: `/admin/instance/storage` opens Database & storage › Stored files, `/admin/instance/sessions` Sign-in methods › Sessions, `/admin/instance/sign-ins` Live traffic › Sign-ins, `/admin/instance/search-engines` and `/admin/instance/geocode` the parts of Site address.
 - **Collapse**: at the bottom of the sidebar, it shrinks the sidebar to icons. Hover or focus an icon for its name. The Studio remembers the choice in this browser.
 - **Where you are**: the sidebar starts with **Server admin**, *Administration of this server*, and a link back to the current organization (its name with an arrow). Below 1024 px the same line sits above the page.
 - **Small screens**: below 1024 px, the sidebar moves into the navigation sheet (the menu button in the top bar), under **This organization** and **Server**.
 - **Command palette**: `⌘K` lists every Server admin page too ([Command palette](../studio.md#command-palette)).
-- **Find a page** (the [Calm look](../studio.md#appearance-classic-or-calm)): a search field above the groups. It matches each page and sub-page by its name, description and keywords; *vacuum* finds **Database › Maintenance**. **Enter** opens the first match, **Escape** clears the field.
+- **Find a page** (the [Calm look](../studio.md#appearance-classic-or-calm)): a search field above the groups. It matches each page and sub-page by its name, description and keywords; *vacuum* finds **Database & storage › Maintenance**. **Enter** opens the first match, **Escape** clears the field.
 
 The pages:
 
@@ -59,11 +60,14 @@ The pages:
   - It has the same timeline, filters, live mode, export and archive as a project's [Activity](../studio.md#activity) page.
   - The filters add **Project** and **Organization**.
   - Its **Settings** tab holds the retention and archive of instance-level events.
-- **Health**: the checks of `separe doctor`, run by the server on itself ([Install and configure](../../self-hosting/install-and-configure.md)).
-- **Database**: statistics and maintenance of the server's databases ([Database statistics](../../self-hosting/database.md)).
+- **Health**: the server's status in one place ([Install and configure](../../self-hosting/install-and-configure.md)).
+  - The checks of `separe doctor`, run by the server on itself: what needs attention first, then the passed and skipped checks.
+  - **Setup, backups, disk and updates**: the instance dashboard ([Dashboards](../dashboards.md#instance-dashboard)): Getting started with the server, the server and project backups, disk and storage, and updates.
+  - The homes do not repeat it: the organization home (one organization) and All organizations show **Server needs attention (n)** while something does.
+- **Database & storage**: statistics and maintenance of the server's databases, and its stored files ([Database statistics](../../self-hosting/database.md)).
   - **Overview**: the engine and version, the size of each area (content, history, analytics, …) and of each table, the database files and settings, health facts, the data directory and quick links (Back up now, Health, Maintenance). It has no table browser: rows are read with `sqlite3` or `psql` on the server.
-  - **Maintenance**: optimize, integrity check, vacuum and rebuild indexes, one action at a time. Heavy actions ask "Confirm it's you" ([Maintenance](../../self-hosting/database.md#maintenance)).
-- **Storage**: where the server keeps its files (local disk or an S3 bucket) and the stored bytes of every project by source: the media library, comment attachments, form uploads and files of private documents. A project opens on its **Media › Other files** ([Other files](../images-and-media/other-files-and-privacy.md#other-files)).
+  - **Maintenance**: optimize, integrity check, vacuum and rebuild indexes, one action at a time. Each action says in a few words what it locks and about how long it takes; the full text is in its confirmation. Heavy actions ask "Confirm it's you" ([Maintenance](../../self-hosting/database.md#maintenance)).
+  - **Stored files**: where the server keeps its files (local disk or an S3 bucket) and the stored bytes of every project by source: the media library, comment attachments, form uploads and files of private documents. A project opens on its **Media › Other files** ([Other files](../images-and-media/other-files-and-privacy.md#other-files)).
 - **Updates**: newer Separe releases with their highlights and security fixes.
   - It gives the exact upgrade steps for this installation: npm, git checkout or Docker. A server set up by the install script upgrades by running the script again.
   - **Check now** looks for a new release.
@@ -71,19 +75,21 @@ The pages:
   - The Studio never upgrades the server itself. The steps run on the host ([Upgrading](../../self-hosting/deployment.md#upgrading)).
 - **Modules & plugins**: one page with two tabs. **Modules**: the optional modules, on or off for the whole instance. **Plugins**: each with its server switch and **Configure**. See [Server admin › Modules & plugins](#server-admin--modules--plugins) below and [Modules](../../self-hosting/modules.md).
 - **Analytics**: with the analytics module. Every request the server answered, across projects ([Instance analytics](../../self-hosting/analytics.md#instance-analytics)).
-- **Sign-ins**: every sign-in attempt on the server, also on addresses that have no account: who, from where, with what, and how it ended. Filters, top addresses and accounts, an event's details, and **Block…** ([Sign-ins and live traffic](../../self-hosting/security.md#sign-ins-and-live-traffic)).
-- **Live traffic**: with the firewall module. Firewall decisions, probes of secret paths, refused requests and bans as they happen; block a client in two clicks, and lift bans under **Bans** ([Live traffic](../../self-hosting/firewall.md#live-traffic)).
+- **Live traffic**: the security log in two tabs, with one **Live** switch ([Sign-ins and live traffic](../../self-hosting/security.md#sign-ins-and-live-traffic)).
+  - **Traffic** (the firewall module): firewall decisions, probes of secret paths, refused requests and bans as they happen; block a client in two clicks, and lift bans under **Bans** ([Live traffic](../../self-hosting/firewall.md#live-traffic)).
+  - **Sign-ins** (`/admin/instance/traffic/sign-ins`): every sign-in attempt on the server, also on addresses that have no account: who, from where, with what, and how it ended. Filters, top addresses and accounts, an event's details, and **Block…**.
 - **Firewall**: with the firewall module. Rules for every request the server receives ([Firewall](../../self-hosting/firewall.md)).
 - **Sign-in methods**: how people sign in, with a password and with sign-in links by email (the magic link). It guards against turning off the last way in ([Sign-in methods](../sign-in-methods.md)).
-- **Sessions**: how long people stay signed in. That is the idle timeout without Remember me, the Remember-me lifetime and the maximum of every session. ([Sessions: Remember me and timeouts](../access-control/accounts.md#sessions-remember-me-and-timeouts)). Under **Confirm it's you**: whether the confirmation dialog offers **Don't ask again**, and for how long ([Don't ask again](../../self-hosting/security.md#dont-ask-again)).
+  - **Sessions**: how long people stay signed in. That is the idle timeout without Remember me (in minutes or hours), the Remember-me lifetime and the maximum of every session ([Sessions: Remember me and timeouts](../access-control/accounts.md#sessions-remember-me-and-timeouts)). Under **Confirm it's you**: whether the confirmation dialog offers **Don't ask again**, and for how long ([Don't ask again](../../self-hosting/security.md#dont-ask-again)).
 - **Tokens**: instance tokens, service credentials that read every project or the server's operations ([What Server admin › Security › Tokens shows](../access-control/tokens.md#what-server-admin--security--tokens-shows)).
 - **Approvals**: agent calls on the whole server that wait for an instance admin, such as `create_organization` from a connection that asks before admin changes. The same cards as a project's **Tasks › Requests**, with **Approve** and **Reject** ([Approvals outside projects](../approvals.md#approvals-outside-projects)).
-- **Client details**: with the client details module. What the server records about the client of submissions, activity, sessions and token use: browser, system, device, country and a shortened or hashed IP ([Client details](../client-details.md)).
-- **Email**: the server's email transport, used for account emails and by every project that keeps the server default. It holds the transport in use with **Send test email** and **Check connection**, the kind, sender and credentials, and the account-email log with **Send again**, and whether organizations may use their own transport. See [Server admin › Email](#server-admin--email) below.
-- **Address search**: the geocoder map fields use to find an address: the public OpenStreetMap Nominatim, another Nominatim-compatible search, or off ([Maps: address search](../maps.md#address-search)).
+- **Client details**: with the client details module. What the server records about the client of submissions, activity, sessions and token use: browser, system, device, country and a shortened or hashed IP. Its **IP address** setting is the one IP policy of every log; the activity and analytics settings say *Follows Client details* ([Client details](../client-details.md#the-ip-address)).
+- **Email**: the server's email transport, used for account emails and by every project that keeps the server default. It holds the **Transport** card (the transport in use, its sender, **Send test email** and **Check connection**; the same card as an organization's and a project's), the kind, sender and credentials, and the account-email log with **Send again**, and whether organizations may use their own transport. See [Server admin › Email](#server-admin--email) below.
 - **Site address**: the address of this server, read-only first: where it comes from, its status (DNS and the way in), the previous address while it redirects, and the [project hosts](../../self-hosting/project-hosts.md).
   - The change sits collapsed at the bottom, under **Change the site address**: check, review, then change.
   - Changes ask for your password, and your two-factor code when it is on.
+  - **Search engines**: what search engines may index ([Search engines](../../self-hosting/security.md#search-engines)).
+  - **Address search**: the geocoder map fields use to find an address: the public OpenStreetMap Nominatim, another Nominatim-compatible search, or off ([Maps: address search](../maps.md#address-search)).
   - See [Site address](../../self-hosting/site-address.md).
 - **Backups**: backups of the whole server, and the hub for every project's backups ([Server backups](../../self-hosting/server-backups.md)).
   - **Server**: the status, **Back up now**, and the archives with **Verify**, **Download…**, **Restore…** and **Delete…**.
@@ -92,7 +98,7 @@ The pages:
   - After a restore the page shows the result until you choose **Keep the restored state**, or **Undo: restore the safety backup…**.
   - **Projects**, **History**, **Space** and **Settings**: every project's backups, one timeline, the space they take, and the schedule, retention, encryption and targets.
   - While a restore runs, every Studio page shows a waiting screen and reloads when the server is back.
-- **AI**: with the AI module. AI for the whole server, in four pages. See [Server admin › AI](#server-admin--ai) below.
+- **AI**: with the AI module. AI for the whole server, in seven pages. See [Server admin › AI](#server-admin--ai) below.
 
 ### Server admin › Email
 
@@ -108,11 +114,13 @@ One page (`/admin/instance/modules`) for the modules and plugins the server has 
 
 ### Server admin › AI
 
-Server admin › AI has four pages:
+Server admin › AI has seven pages:
 
-- **Providers**: the server's LLM. That is the providers, keys, the main model and fallbacks, image support, prices and **Test connection**.
-- **Projects**: AI on or off, models and budget per project. How long the AI log is kept is set in the project's **Settings › Data retention**.
+- **Providers**: the server's LLM. That is the providers, keys, the main model and fallbacks, image support, prices and **Test connection**, and the trace export (a summary; **Set up** or **Change** opens its form).
+- **Projects**: **Allowed to use the server's models**, models and budget per project. How long the AI log is kept is set in the project's **Settings › Data retention**.
 - **Instructions**: the [instructions](../ai-instructions.md) every project on the server follows.
-- **Activity**: the usage of every project, then its AI calls or the assistant's conversations, with a project filter.
+- **Personas**: how the assistant answers.
+- **Agents**: **Pause all agents**, the server's kill switch of custom agents ([Kill switches](../custom-agents.md#kill-switches)).
+- **Usage** and **Calls**: the usage of every project, and the AI calls or the assistant's conversations, with a project filter.
 
 While AI is open, the sidebar lists the pages under **AI**. On phones they are a row of links under the title. In ⌘K they read *Server admin › AI › …*. Every page: [Server AI › In the Studio](../ai/projects.md#in-the-studio).

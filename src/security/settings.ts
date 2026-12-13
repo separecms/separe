@@ -1,5 +1,5 @@
 // TES-767: the settings of the security log, an instance setting (never an environment variable: it has a home in the
-// Studio, Server admin › Sign-ins › Settings). Stored with app.admin.settings under `security.log`.
+// Studio, Server admin › Live traffic › Sign-ins › Settings). Stored with app.admin.settings under `security.log`.
 //
 //   retentionDays  1–90, default 7: how long events with full client addresses are kept (deleted every hour)
 //   reverseDns     default true: look up the host name of a client address (cached for an hour; an outbound DNS

@@ -45,7 +45,7 @@ Custom agents are part of the `agents` [module](../self-hosting/modules.md#ai-ag
    { "agents": true }
    ```
 
-2. AI is on for the project, with a budget (**Server admin › AI › Projects**).
+2. The project is allowed to use the server's models, with a budget (**Server admin › AI › Projects**).
 3. Your role may use AI (**Settings › AI › Access**). Starting a run needs `ai:use`.
 
 ## Create an agent
@@ -292,8 +292,8 @@ Four switches stop custom agents. Queued and waiting runs end at once; a working
 
 - **An agent**: its **enabled** switch.
 - **The project**: Settings › AI › Agents › **Pause all agents** (project admins).
-- **The organization**: Organization settings › AI instructions › **Pause all agents** (its administrators).
-- **The server**: Server admin › AI › **Pause all agents** (instance admins).
+- **The organization**: Organization settings › AI › Agents › **Pause all agents** (its administrators).
+- **The server**: Server admin › AI › Agents › **Pause all agents** (instance admins).
 
 Over HTTP, one agent:
 

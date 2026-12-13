@@ -48,7 +48,7 @@ These pages share one frame: the Separe logo and the theme menu at the top, one 
 
 - **Remember me** off (the default): you are signed out when you close the browser, or after 12 hours without activity.
 - **Remember me** on: you stay signed in on this device for 30 days without activity.
-- Either way, a session ends 90 days after you signed in. An instance admin can change all three in **Server admin › Sessions**.
+- Either way, a session ends 90 days after you signed in. An instance admin can change all three in **Server admin › Sign-in methods › Sessions**.
 
 When a session is about to end:
 - Two minutes before an idle timeout, a dialog asks **Are you still there?** with a countdown. Choose **Stay signed in**.

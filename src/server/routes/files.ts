@@ -163,7 +163,7 @@ export function registerFiles(http: Http, app: App, h: Helpers) {
     return new Response(Readable.toWeb(createReadStream(path)) as ReadableStream, { status: 200, headers: { ...headers(type), 'accept-ranges': 'bytes', 'content-length': String(size) } })
   })
 
-  // Server admin › Storage: the stored bytes of every project, by source (instance admins).
+  // Server admin › Database & storage › Stored files: the stored bytes of every project, by source (instance admins).
   http.get('/v1/instance/storage/usage', (c) => {
     h.instanceAdmin(c)
     c.header('Cache-Control', 'no-store')

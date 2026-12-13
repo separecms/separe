@@ -457,7 +457,7 @@ export class StudioRestore {
     if (this.#state && this.#state.phase !== 'failed') throw new SepareError(409, 'restore_running', 'A restore is already in progress', { details: { phase: this.#state.phase }, hint: 'Follow it with GET /v1/instance/backups/restore' })
     if (readPending(this.app.config)) throw new SepareError(409, 'restore_pending', 'A restore waits for the next start of the server', { hint: 'Restart the server to apply it, or cancel it (POST /v1/instance/backups/restore/cancel)' })
     if (svc.progress) throw new SepareError(409, 'backup_running', 'A server backup is running', { details: { runId: svc.progress.runId }, hint: 'Wait for it to finish, then restore' })
-    if (maintenanceHeld(this.app)) throw new SepareError(409, 'maintenance_busy', 'A database maintenance action is running', { details: { reason: 'maintenance' }, hint: 'Wait for it to finish (Server admin › Database › Maintenance shows its progress), then restore' }) // TES-460
+    if (maintenanceHeld(this.app)) throw new SepareError(409, 'maintenance_busy', 'A database maintenance action is running', { details: { reason: 'maintenance' }, hint: 'Wait for it to finish (Server admin › Database & storage › Maintenance shows its progress), then restore' }) // TES-460
     if (o.passphrase !== undefined && typeof o.passphrase !== 'string') throw new SepareError(400, 'bad_request', 'passphrase must be a string')
     const sup = this.supervisor()
     const mode: RestoreMode = o.mode === undefined ? (sup.canRestart ? 'restart' : 'next-start') : o.mode === 'restart' || o.mode === 'next-start' ? o.mode : (() => { throw new SepareError(400, 'bad_request', 'mode must be "restart" or "next-start"') })()

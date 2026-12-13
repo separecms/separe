@@ -7,7 +7,7 @@ import { ActivityWidget, ApiWidget, GettingStartedWidget, SubmissionsWidget, Pub
 import { QuickLinksWidget } from '@/screens/dashboard/quick-links'
 import { QueryWidget, TextWidget, ViewWidget } from '@/screens/dashboard/data-widgets'
 import { BackupsWidget, HealthWidget } from '@/screens/dashboard/admin-widgets'
-import { OrgActivityWidget, OrgAttentionWidget, OrgProjectsWidget, OrgUsageWidget, ServerSetupWidget } from '@/screens/organizations/home-widgets'
+import { OrgActivityWidget, OrgAttentionWidget, OrgProjectsWidget, OrgUsageWidget } from '@/screens/organizations/home-widgets'
 import { InstanceBackupsWidget, InstanceHealthWidget, InstanceServerSetupWidget, StorageWidget, UpdatesWidget } from '@/screens/instance/dashboard-widgets'
 
 export const widgetComponents: { [S in DashboardScope]: Record<string, WidgetComponent<S>> } = {
@@ -19,7 +19,6 @@ export const widgetComponents: { [S in DashboardScope]: Record<string, WidgetCom
     storage: StorageWidget,
   },
   organization: {
-    'server-setup': ServerSetupWidget,
     projects: OrgProjectsWidget,
     attention: OrgAttentionWidget,
     usage: OrgUsageWidget,

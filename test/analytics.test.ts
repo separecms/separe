@@ -219,11 +219,15 @@ test('settings: validation, sampling, IP modes, parameter logging and the off sw
   assert.equal(bad.status, 400)
   assert.equal(bad.json.error.code, 'invalid_analytics_settings')
   assert.ok(bad.json.error.hint)
-  assert.equal((await call('PATCH', base, { session: owner, body: { ip: 'everything' } })).status, 400)
+  // TES-823: the request log keeps addresses as the client details policy says; ip here is refused with where it went.
+  const ipHere = await call('PATCH', base, { session: owner, body: { ip: 'hash' } })
+  assert.equal(ipHere.status, 400)
+  assert.match(ipHere.json.error.hint, /client-details/)
   assert.equal((await call('PATCH', `/v1/projects/${pid}`, { session: owner, body: { settings: { analytics: { retentionDays: 365 } } } })).status, 400)
-  const ok = await call('PATCH', base, { session: owner, body: { ip: 'hash', logParams: true } })
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/client-details`, { session: owner, body: { ip: 'hashed' } })).status, 200)
+  const ok = await call('PATCH', base, { session: owner, body: { logParams: true } })
   assert.equal(ok.status, 200)
-  assert.equal(ok.json.settings.ip, 'hash')
+  assert.deepEqual(ok.json.ip, { mode: 'hashed', follows: 'client_details' })
   assert.equal(ok.json.settings.sampleRate, 1)
   flush()
   const q = `/p/${pid}/v1/data/query/production?query=${encodeURIComponent('*[_type == "post" && slug.current == $s][0]')}&%24s=%22b%22`
@@ -233,7 +237,8 @@ test('settings: validation, sampling, IP modes, parameter logging and the off sw
   assert.match(row.ip, /^h:[\w-]{12}$/)
   assert.deepEqual(row.params, { s: 'b' })
   // sampleRate 0: nothing in the raw log, but the rollups still count the request.
-  await call('PATCH', base, { session: owner, body: { sampleRate: 0, ip: 'none', logParams: false } })
+  await call('PATCH', `/v1/projects/${pid}/client-details`, { session: owner, body: { ip: 'none' } })
+  await call('PATCH', base, { session: owner, body: { sampleRate: 0, logParams: false } })
   const before = (await call('GET', `/v1/projects/${pid}/analytics/overview?range=1h`, { session: owner })).json.totals.requests
   const lastId = row.id
   await call('GET', q)
@@ -245,9 +250,11 @@ test('settings: validation, sampling, IP modes, parameter logging and the off sw
   await call('GET', q)
   flush()
   assert.equal((await call('GET', `/v1/projects/${pid}/analytics/overview?range=1h`, { session: owner })).json.totals.requests, before + 1)
-  await call('PATCH', base, { session: owner, body: { enabled: true, sampleRate: 1, ip: 'truncate' } })
+  await call('PATCH', `/v1/projects/${pid}/client-details`, { session: owner, body: { ip: null } })
+  await call('PATCH', base, { session: owner, body: { enabled: true, sampleRate: 1 } })
   const s = await call('GET', base, { session: owner })
-  assert.deepEqual(s.json.stored, { ip: 'truncate', logParams: false, sampleRate: 1, enabled: true })
+  assert.deepEqual(s.json.stored, { logParams: false, sampleRate: 1, enabled: true })
+  assert.equal(s.json.ip.mode, 'truncated')
   assert.ok(s.json.storage.rows.requests > 0)
 })
 
@@ -370,7 +377,8 @@ test('privateIp: truncate, hash, full, none', () => {
 })
 
 test('settings validation, route groups, ranges and histogram quantiles', () => {
-  assert.deepEqual(normalizeAnalyticsSettings({ sampleRate: 0.25, ip: 'hash' }), { sampleRate: 0.25, ip: 'hash' })
+  assert.deepEqual(normalizeAnalyticsSettings({ sampleRate: 0.25 }), { sampleRate: 0.25 })
+  assert.throws(() => normalizeAnalyticsSettings({ ip: 'hash' }), /client details/)
   assert.throws(() => normalizeAnalyticsSettings({ foo: 1 }), /Unknown settings.analytics field/)
   assert.throws(() => normalizeAnalyticsSettings({ retentionDays: 0 }))
   assert.equal(groupOf('/p/:pid/:ver/data/query/:dataset'), 'query')

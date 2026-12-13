@@ -1,6 +1,6 @@
 # Dashboards: widgets, widget data and the project dashboard's definition
 
-The project dashboard, each organization dashboard and the instance dashboard (All organizations, the superadmin's) are built from widgets. Every dashboard is role-aware: a person sees only the widgets their permissions, modules and plugins allow. A project admin can arrange the project dashboard: sections, widgets with a width of a 12-column grid, their settings and headings. Organization and instance dashboards are fixed. Toolset `analytics`, policy group `dashboards` (reads) and `settings` (the definition). Guide: [Dashboards](../../../docs/guides/dashboards.md); tools: [MCP › Dashboards](../../../docs/reference/mcp-tools/instance.md#dashboards).
+The project dashboard, each organization dashboard and the instance dashboard (Server admin › Health, the superadmin's) are built from widgets. Every dashboard is role-aware: a person sees only the widgets their permissions, modules and plugins allow. A project admin can arrange the project dashboard: sections, widgets with a width of a 12-column grid, their settings and headings. Organization and instance dashboards are fixed. Toolset `analytics`, policy group `dashboards` (reads) and `settings` (the definition). Guide: [Dashboards](../../../docs/guides/dashboards.md); tools: [MCP › Dashboards](../../../docs/reference/mcp-tools/instance.md#dashboards).
 
 ## Read
 
@@ -22,7 +22,7 @@ Pick by the question:
   `view` is the id of a shared saved view of the dataset. Nobody types a query, and personal views are refused.
 - **Project, technical:** `api` (requests, error rate, p95; `period` 24h, 7d, 30d, 90d), `activity` (`period`), `health` (what needs fixing: failing emails, webhooks or backups; project admins), `backups` (the last snapshot, the next run, failing schedules; project admins), `webhook-deliveries` (project admins).
 - **Project, marketing:** `seo.score`, `seo-insights.search`, `geo.ai-visibility` (each only where its plugin is on).
-- **Organization:** `projects`, `attention`, `usage`, `activity`, `server-setup` (the superadmin).
+- **Organization:** `projects`, `attention`, `usage`, `activity`.
 - **Instance (the superadmin):** `server-setup`, `instance-health` (the doctor's quick checks, no content scan; `get_instance_status { part: "health" }` runs them all), `backups`, `storage` (free space of the data and backup disks, the database, the media the organizations hold), `updates` (the last daily check, never the network; `checked: false` until the first; nothing is installed).
 
 The data never holds more than the person could read directly; for details, follow up with the tool of that area (for example `get_instance_status`, `list_tasks`, or the analytics, seo, geo and seo-insights tools).

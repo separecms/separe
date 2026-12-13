@@ -14,7 +14,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 
 | Status | Code | When it happens · what to do |
 |---|---|---|
-| 403 | `ai_disabled` | The project has AI off (only instance admins use AI there; automation steps never run). |
+| 403 | `ai_disabled` | The project is not allowed to use the server's models (only instance admins use AI there; automation steps never run). |
 | 403 | `ai_forbidden` | The caller has no `ai:use` in the project: the member's role is not in the project's AI `roles`, or the token was not given `ai:use`. |
 | 402 | `ai_budget_exceeded` | The project's spend in the budget's current period reached its limit. |
 | 403 | `ai_private_media` | An AI feature that sends a file (alt text, AI focal points, image edits, AI tags, transcripts). |
@@ -156,7 +156,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 
 - **`path_not_allowed`**: `call_api` with a path outside the project's routes (`/v1/projects/<project>/…`, `/p/<project>/<version>/…`, its saved views, dashboards and plugin routes) and its organization's routes (`/v1/organizations/<organization>/…`). Other projects and other organizations are not reachable, and project tokens cannot reach organization routes. The instance routes (`/v1/instance/…`) are reachable only for an instance admin's personal agent token or connection with `admin` and no limit to some projects or an organization; anyone else gets this code, before any approval.
 - **`stream_not_supported`**: `call_api` returns one response, so it refuses the live streams at once. `describe_api` marks them `stream: true, callable: false`. Read the same data with the tool or route the hint names (`wait_for_changes`, `list_activity`, `get_analytics_overview`, `list_ai_runs`).
-- **`ai_disabled`**: An instance admin turns it on: `PATCH /v1/projects/:pid/ai { "enabled": true }` (MCP `update_settings`, section `ai`). See [Server AI: Projects](../../../guides/ai/projects.md#projects).
+- **`ai_disabled`**: An instance admin allows the project to use the server's models (**Allowed to use the server's models** in Server admin › AI › Projects): `PATCH /v1/projects/:pid/ai { "enabled": true }` (MCP `update_settings`, section `ai`). See [Server AI: Projects](../../../guides/ai/projects.md#projects).
 - **`ai_forbidden`**: `details.roles` lists the allowed roles. A project admin adds the role, or gives the token `ai:use`.
 - **`ai_budget_exceeded`**: `details` has `period` (`day`, `week` or `month`), `spentUsd`, `limitUsd`, `periodStart` and `resetsAt` (UTC). Logged with status `budget`.
   - The hint says when AI resumes, and how an instance admin raises the limit. `0` is unlimited:

@@ -8,7 +8,7 @@
 import { useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { CircleX, FolderKanban, Lock, Mail, Plus, ShieldCheck } from 'lucide-react'
+import { FolderKanban, Lock, Plus, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { fullDate } from '@/lib/time'
 import { KIND_INFO, STATUS_META, orgEmailApi, orgEmailKeys, providerLabel, useOrgEmail, mailKindOf, type EmailStatus, type OrgEmailView } from '@/lib/email'
@@ -21,6 +21,7 @@ import { SettingsHeader } from '@/screens/settings/shared'
 import { MailLog } from '@/screens/email/MailLog'
 import { SMTP_PRESETS, TransportForm, type TransportOutcome } from '@/screens/email/TransportForm'
 import { TransportTest } from '@/screens/email/TransportTest'
+import { TransportStatusCard } from '@/screens/email/TransportStatusCard' // TES-823
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
 import { EmailMessageView } from '@/screens/email/EmailMessagePage'
@@ -86,33 +87,24 @@ function StatusCard({ view: v, canTest }: { view: OrgEmailView; canTest: boolean
   const log = Object.entries(v.log ?? {}).map(([k, n]) => `${n} ${STATUS_META[k as EmailStatus]?.label.toLowerCase() ?? k}`).join(' · ')
   const own = v.source === 'stored' && !v.locked
   return (
-    <SectionCard title={<span className="flex items-center gap-2"><Mail className="size-4 text-muted-foreground" />Transport</span>}
-      description={own ? `${org.name} sends through its own transport.` : `${org.name} has no transport of its own in use: its email goes out through the server's.`}>
-      <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]" data-testid="org-email-status">
-        <dt className="text-muted-foreground">In use</dt>
-        <dd className="flex min-w-0 flex-wrap items-center gap-2">
-          <span className="min-w-0 font-medium break-words" data-testid="org-email-effective">{v.effective.label}</span>
-          {v.effective.delivers ? <Badge variant="secondary">Delivers</Badge> : <Badge variant="outline">Does not deliver</Badge>}
-          {!own && me?.user.isInstanceAdmin && <Link to="/instance/email" className="text-xs underline underline-offset-4">Server admin › Email</Link>}
-        </dd>
-        <dt className="text-muted-foreground">Sender</dt>
-        <dd className="break-all">{v.effective.from}</dd>
-        {v.effective.replyTo && <><dt className="text-muted-foreground">Reply-To</dt><dd className="break-all">{v.effective.replyTo}</dd></>}
-        <dt className="text-muted-foreground">Used for</dt>
-        <dd data-testid="org-email-invitations">Projects on Inherit, and invitations to the organization ({v.invitations.level === 'organization' ? `sent through this transport, from ${v.effective.from}` : 'sent through the server transport'}). Password resets and other account emails always use the server transport.</dd>
-        {v.source === 'stored' && <><dt className="text-muted-foreground">Last 24 hours</dt><dd className="tabular-nums">{log || 'No emails'}</dd></>}
-        {v.updatedAt && <><dt className="text-muted-foreground">Changed</dt><dd>{fullDate(v.updatedAt)}</dd></>}
-      </dl>
-      {v.problem && (
-        <Alert variant="destructive" className="mt-4" data-testid="org-email-problem"><CircleX /><AlertTitle>The saved transport cannot send</AlertTitle><AlertDescription><p>{v.problem.message}</p>{v.problem.hint && <p className="text-muted-foreground">{v.problem.hint}</p>}</AlertDescription></Alert>
-      )}
+    <TransportStatusCard testId="org-email-status"
+      description={own ? `${org.name} sends through its own transport.` : `${org.name} has no transport of its own in use: its email goes out through the server's.`}
+      inUse={v.effective.label} inUseTestId="org-email-effective" delivers={v.effective.delivers}
+      configuredAt={!own && me?.user.isInstanceAdmin ? { to: '/instance/email', label: 'Configure it in Server admin › Email' } : null}
+      from={v.effective.from} replyTo={v.effective.replyTo}
+      rows={[
+        { label: 'Used for', testId: 'org-email-invitations', value: `Projects on Inherit, and invitations to the organization (${v.invitations.level === 'organization' ? `sent through this transport, from ${v.effective.from}` : 'sent through the server transport'}). Password resets and other account emails always use the server transport.` },
+        v.source === 'stored' && { label: 'Last 24 hours', className: 'tabular-nums', value: log || 'No emails' },
+        !!v.updatedAt && { label: 'Changed', value: fullDate(v.updatedAt!) },
+      ]}
+      problem={v.problem && { message: v.problem.message, hint: v.problem.hint, testId: 'org-email-problem' }}>
       {canTest && !v.suspended && (
         <TransportTest prefix="org" send={(to) => api.test(to)}
           check={own ? async () => (await api.put({ dryRun: true, verify: true })).verify ?? null : undefined}
           onDone={() => void qc.invalidateQueries({ queryKey: ['email'] })}
           note={own ? 'Both act on the organization\'s transport, shown above. Nothing is saved.' : `The test email goes out through the server's transport (${v.server.label}), the one this organization uses now. Nothing is saved.`} />
       )}
-    </SectionCard>
+    </TransportStatusCard>
   )
 }
 

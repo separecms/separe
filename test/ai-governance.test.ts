@@ -305,7 +305,7 @@ test('every consumer goes through the governance: MCP run_agent_action, AI trans
   assert.equal((await call('PATCH', AI, { body: { enabled: false } })).status, 200)
   const off = await call('POST', `${T}/jobs`, { ...as(admin), body: { ids: ['p1'], targetLocales: ['sk'], provider: 'llm' } })
   assert.equal(off.status, 400)
-  assert.match(off.json.error.message, /AI is turned off/)
+  assert.match(off.json.error.message, /not allowed to use the server's models/)
   assert.equal((await call('PATCH', AI, { body: { enabled: true } })).status, 200)
   const job = await call('POST', `${T}/jobs`, { ...as(admin), body: { ids: ['p1'], targetLocales: ['sk'], provider: 'llm' } })
   assert.equal(job.status, 201, job.text)

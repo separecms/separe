@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Emails reference
@@ -350,7 +350,7 @@ Source `system`, logged in Server admin › Email. Sent through the server's tra
 - **Trigger:** the hourly check of each server process finds the disk of its data directory under 2 GB or under 10% free (the `doctor`'s warning). The episode ends at 3 GB and 12% free.
 - **Recipients:** every active instance admin.
 - **Template:** `diskLowEmail`, tag `server.disk`. Subject: `Disk almost full: <free> left · <host name>`; the body names the host, the server's address and the directory.
-- **Link:** Server admin › Database (sizes by area).
+- **Link:** Server admin › Database & storage (sizes by area).
 - **Opt-out:** `server.alerts`.
 - **Deduplication:** once per episode, host and directory: several hosts on one database each report their own disk once. Processes on the same host share the episode.
 

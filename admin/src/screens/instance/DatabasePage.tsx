@@ -1,7 +1,8 @@
-// Server admin › Database (2026-11-16): a read-only dashboard of the instance's databases, for instance admins.
+// Server admin › Database & storage (2026-11-16): a read-only dashboard of the instance's databases, for instance admins.
 //   /instance/database              Overview: engine and version, size by area, the database files and settings, health
 //                                   facts, sizes by table, files on disk and quick links
 //   /instance/database/maintenance  optimize, check, vacuum and reindex (DatabaseMaintenance.tsx, TES-460)
+//   /instance/database/files        TES-825: the stored files of every project (StoragePage.tsx, TES-587; /instance/storage before)
 // TES-642: no table browser and no row preview: rows are read with sqlite3 or psql on the server.
 // Data: GET /v1/instance/database (lib/database.ts). Agents: MCP get_instance_status { part: "database" }, call_api POST /v1/instance/database/maintenance.
 import { useState, type ReactNode } from 'react'
@@ -20,15 +21,17 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState, PageHeader, SectionCard } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import { DatabaseMaintenance } from './DatabaseMaintenance'
+import { StoragePanel } from './StoragePage'
 import { useAdminSub } from './nav'
 import { toastError } from '@/lib/toast'
 import { formatBytes } from '@/lib/format'
 import { TimeAgo } from '@/components/app/TimeAgo'
 
-/** Server admin › Database: the overview or Maintenance, from the URL. */
+/** Server admin › Database & storage: the overview, Maintenance or Stored files, from the URL. */
 export function DatabasePanel() {
   const sub = useAdminSub()
   if (sub === 'maintenance') return <DatabaseMaintenance />
+  if (sub === 'files') return <StoragePanel />
   return <DatabaseOverview />
 }
 

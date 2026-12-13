@@ -46,7 +46,7 @@ export const PERMISSIONS: [string, string][] = [
   ['discussions:read', 'Read the project\'s discussions (a token without a person also needs discussions:write)'], // TES-585
   ['discussions:write', 'Start discussions and reply in them, edit its own posts, react'], // TES-585
   ['preview:share', 'Share preview links: a draft or a release as a read-only page for someone without an account (the preview links module)'], // TES-561
-  ['ai:use', 'Use the project\'s AI (AI actions over the API or MCP, translation, plugins) while an instance admin has AI on for the project; spend counts against its budget'], // 0.37 (TES-372)
+  ['ai:use', 'Use the project\'s AI (AI actions over the API or MCP, translation, plugins) while an instance admin allows the project to use the server\'s models; spend counts against its budget'], // 0.37 (TES-372)
   ['firewall:write', 'Change the firewall: mode, rules, presets, bans'], // TES-257
   ['automations:read', 'Read automations, their versions and run history'], // TES-281
   ['automations:write', 'Build, save, enable and disable automations; manage automation secrets'], // TES-281

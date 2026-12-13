@@ -69,6 +69,7 @@ export function requestCountry(): string | null {
 export function keptIp(app: App, ip: string | null | undefined, mode: ClientIpMode, scope: string): string | null {
   if (!ip) return null
   if (ip === 'local') return 'local'
+  if (mode === 'none') return null // TES-823
   if (mode === 'truncated') return privateIp(ip, 'truncate', null)
   const key = subKey('client-details-ip', secretKeyFile(app.config))
   return 'h:' + createHmac('sha256', key).update(`${scope}\n${ip}`).digest('base64url').slice(0, 22)

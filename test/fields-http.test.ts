@@ -150,7 +150,7 @@ test('geocode: auth required, results normalized and cached, per-caller rate lim
   fieldServices.limits.reset()
 })
 
-test('TES-655: the address search is an instance setting (Server admin › Address search): another geocoder, off, admins only', async () => {
+test('TES-655: the address search is an instance setting (Server admin › Site address › Address search): another geocoder, off, admins only', async () => {
   const P = '/v1/instance/geocode'
   const before = (await call('GET', P)).json
   assert.deepEqual([before.settings, before.source, before.effective.url], [{ enabled: true, url: null }, 'default', 'https://nominatim.openstreetmap.org/search'])
@@ -178,7 +178,7 @@ test('TES-655: the address search is an instance setting (Server admin › Addre
     const off = await call('GET', '/v1/geocode?q=Trnava', { token: tokens.reader })
     assert.equal(off.status, 503)
     assert.equal(off.json.error.code, 'geocode_disabled')
-    assert.match(off.json.error.hint, /Server admin › Address search/)
+    assert.match(off.json.error.hint, /Server admin › Site address › Address search/)
     // Agents: update_settings { scope: "instance", section: "geocode" } with the instance admin's personal agent token.
     const pat = (await call('POST', '/v1/auth/agent-tokens', { body: { currentPassword: 'password1234', label: 'geo agent' } })).json.secret as string
     const mcp = async (name: string, args: Record<string, unknown>) => (await call('POST', '/mcp?toolsets=all', { token: pat, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } })).json.result

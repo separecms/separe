@@ -66,7 +66,7 @@ AI is the `ai` [module](../../self-hosting/modules.md#ai-ai-on-by-default), on b
     assistant: { enabled, name }, actionsAgent: { enabled, name } }
   ```
 
-  - `enabled` (= `canUse`) is false without `ai:use`, while the project has AI off, or over its budget.
+  - `enabled` (= `canUse`) is false without `ai:use`, while the project may not use the server's models, or over its budget.
   - `available` says whether the project has an LLM at all.
   - `reason` is `llm_not_configured`, `ai_disabled`, `ai_forbidden` or `ai_budget_exceeded`.
   - `actionsAgent.enabled` is false while the project's built-in `actions` agent is off: AI actions, saved AI actions, bulk `runAction` and `ai.saved_action` then answer `403 ai_agent_disabled`, and the Studio hides them.

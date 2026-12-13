@@ -1,4 +1,4 @@
-// TES-551 (M5): Server admin › AI › Trace export (instance admins). The AI log as OpenTelemetry traces over OTLP/HTTP:
+// TES-551 (M5): Server admin › AI › Trace export (instance admins; TES-825: a summary on the page, the form in a sheet). The AI log as OpenTelemetry traces over OTLP/HTTP:
 // on or off, the collector's traces URL, the service name and headers (a header's value is write-only: existing ones
 // show as set, with Remove). Save checks with a dry run first, so a refused URL (a private address, credentials in it)
 // shows its message and hint without changing anything. "Send a test span" sends one span now and shows the answer.
@@ -6,7 +6,7 @@
 // API: GET|PUT /v1/instance/ai/telemetry, POST /v1/instance/ai/telemetry/test (lib/ai-memory.ts telemetryApi).
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CircleCheck, CircleX, Loader2, Plus, Radio, Save, Send, Trash2 } from 'lucide-react'
+import { CircleCheck, CircleX, Loader2, Plus, Radio, Save, Send, Settings2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { describeError } from '@/lib/api'
 import { telemetryApi, type TelemetryInput, type TelemetryView } from '@/lib/ai-memory'
@@ -17,22 +17,50 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { ActionError, ErrorState, SectionCard } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 
 const KEY = ['ai-telemetry'] as const
 
+/** TES-825: on the Providers page a summary row (state, URL, last export) with Set up / Change; the form opens in a
+ *  sheet, so the page keeps one Save, for the models. */
 export function TraceExportCard() {
   const q = useQuery({ queryKey: KEY, queryFn: telemetryApi.get, retry: false })
+  const [open, setOpen] = useState(false)
+  const v = q.data
   return (
     <SectionCard id="ai-trace-export" title={<span className="flex items-center gap-2"><Radio className="size-4 text-muted-foreground" aria-hidden />Trace export</span>}
-      description="Send the AI log to your observability tool as OpenTelemetry traces (GenAI conventions, OTLP/HTTP). Only metadata: models, tokens, cost and timing. No prompts or answers are sent. Off by default.">
-      <div data-testid="trace-export">
+      description="Send the AI log to your observability tool as OpenTelemetry traces (GenAI conventions, OTLP/HTTP). Only metadata: models, tokens, cost and timing. No prompts or answers are sent. Off by default."
+      actions={v && <Button variant="outline" size="sm" onClick={() => setOpen(true)} data-testid="trace-export-open"><Settings2 />{v.settings.endpoint ? 'Change' : 'Set up'}</Button>}>
+      <div data-testid="trace-export-summary">
         {q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
-          : !q.data ? <div className="space-y-3" aria-busy="true"><Skeleton className="h-9" /><Skeleton className="h-9" /><Skeleton className="h-16" /></div>
-          : <Form view={q.data} key={q.data.updatedAt ?? 'default'} />}
+          : !v ? <Skeleton className="h-6 w-2/3" aria-busy="true" />
+          : <Summary view={v} />}
       </div>
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent side="right" className="gap-0 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
+          <SheetHeader className="border-b">
+            <SheetTitle>Trace export</SheetTitle>
+            <SheetDescription>Only metadata leaves the server: models, tokens, cost and timing. No prompts or answers.</SheetDescription>
+          </SheetHeader>
+          <div className="p-4" data-testid="trace-export">
+            {v && <Form view={v} key={v.updatedAt ?? 'default'} />}
+          </div>
+        </SheetContent>
+      </Sheet>
     </SectionCard>
+  )
+}
+
+function Summary({ view: v }: { view: TelemetryView }) {
+  const st = v.state
+  return (
+    <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm" data-state={v.settings.enabled ? 'on' : 'off'}>
+      <Badge variant={v.settings.enabled ? 'secondary' : 'outline'} className="font-normal">{v.settings.enabled ? 'On' : 'Off'}</Badge>
+      {v.settings.endpoint ? <span className="min-w-0 truncate font-mono text-xs text-muted-foreground" title={v.settings.endpoint}>{v.settings.endpoint}</span> : <span className="text-muted-foreground">No traces URL yet.</span>}
+      {st.lastExportAt && <span className={cn('text-xs', st.lastOk === false ? 'text-destructive' : 'text-muted-foreground')}>Last export {ago(st.lastExportAt)}{st.lastOk === false ? `: ${st.lastError ?? 'failed'}` : ''}</span>}
+    </p>
   )
 }
 

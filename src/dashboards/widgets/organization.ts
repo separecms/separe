@@ -7,12 +7,8 @@ import type { DashboardWidgetDef, WidgetContext } from '../types.ts'
 const overviewOf = (ctx: WidgetContext) => ctx.memo('organization-overview', () => organizationOverview(ctx.app, ctx.organization!, ctx.access.principal))
 
 export const ORGANIZATION_WIDGETS: DashboardWidgetDef[] = [
-  {
-    id: 'server-setup', scope: 'organization', title: 'Getting started with the server', category: 'technical', width: 12,
-    description: 'What is left to set up on the server (site address, email, first project, backups). The superadmin only.',
-    visible: (a) => a.superadmin,
-    data: async (ctx) => (await ctx.call<{ checklist?: unknown }>({ method: 'GET', path: '/v1/instance/setup' })).checklist ?? null,
-  },
+  // TES-823: the server's checklist and status live on Server admin › Health (the instance dashboard's server-setup);
+  // the organization home links there ("Server needs attention").
   {
     id: 'projects', scope: 'organization', title: 'Projects', category: 'editorial', width: 12,
     description: 'The organization\'s projects you can open, each with its setup progress and health.',

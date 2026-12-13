@@ -34,6 +34,8 @@ export interface ActivitySource {
   backupsPath?: string
   /** TES-517 (B14): where a project's retention is edited (Settings › Data retention). */
   retentionPath?: string
+  /** TES-823: the level's Client details page, where the IP policy of the log is set. */
+  clientDetailsPath?: string
   /** May change the settings (admins of the scope). */
   canManage: boolean
   /** 0.121 (H): where a person an event names can be looked up (Server admin › Users, a project's Members), when the viewer may. */
@@ -112,7 +114,7 @@ export function useProjectActivitySource(o: {
       requestPath: (e) => (analytics && e.requestId ? `${to('analytics', 'requests')}?${new URLSearchParams({ requestId: e.requestId, ...requestWindow(e), studio: 'show' })}` : null),
       path: (tab) => to('activity', ...(tab ? [tab] : [])),
       // TES-517 (A3): the settings are a tab of the page, as on the organization (they were Settings › Activity).
-      settingsTab: canManage, settingsLocked: !!suspended, backupsPath: to('settings', 'data', 'backups'), retentionPath: to('settings', 'retention'), canManage,
+      settingsTab: canManage, settingsLocked: !!suspended, backupsPath: to('settings', 'data', 'backups'), retentionPath: to('settings', 'retention'), clientDetailsPath: to('settings', 'client-details'), canManage,
       personPath: canManage ? () => to('settings', 'members') : undefined,
     }
   }, [pid, ds, o.datasets.join(','), to, canManage, analytics, suspended]) // eslint-disable-line react-hooks/exhaustive-deps

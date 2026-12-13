@@ -48,6 +48,10 @@ test('AI sub-pages, the Log list and the call page (intercepted), without horizo
     await (await side.isVisible() ? side : page.getByTestId(`ai-subnav-${sub}`)).click()
     await expect(page).toHaveURL(new RegExp(`/admin/instance/ai/${sub}`))
   }
+  // TES-823: Pause all agents has its own page, not Providers.
+  await link('agents')
+  await expect(page.getByRole('heading', { name: 'AI agents', level: 1 })).toBeVisible()
+  await expect(page.getByTestId('instance-agents-pause')).toBeVisible()
   await link('usage')
   await expect(page.getByRole('heading', { name: 'AI usage', level: 1 })).toBeVisible()
   await expect(page.getByTestId('ai-usage-tiles')).toBeVisible()
@@ -237,12 +241,12 @@ test('round trip: Server admin › AI › Projects, Settings › AI, an editor w
     await page.getByTestId('ai-projects-search').fill(PID)
     const row = page.locator(`[data-testid="ai-project-row"][data-id="${PID}"]`)
     await row.getByTestId('ai-project-enabled').click()
-    await expect(page.getByText(/AI on for /)).toBeVisible()
+    await expect(page.getByText(/may use the server's models/)).toBeVisible() // TES-823
     await expect(row.getByTestId('ai-project-models')).toHaveText('Instance default')
     await row.getByTestId('ai-project-open').click()
     await expect(page).toHaveURL(new RegExp(`/admin/instance/ai/projects/${PID}$`))
     const detail = page.getByTestId('ai-project-detail')
-    await expect(detail.getByTestId('ai-project-state')).toHaveText('AI on')
+    await expect(detail.getByTestId('ai-project-state')).toHaveText('Allowed')
     await expect(detail.getByTestId('ai-models-instance')).toContainText('e2e-gov-main')
 
     // A custom set: e2e-catalog-extra (in the connection's catalog, not one of the instance's models), then e2e-gov-small

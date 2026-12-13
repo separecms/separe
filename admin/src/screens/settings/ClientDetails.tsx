@@ -9,7 +9,7 @@ export function ClientDetailsProjectSettings() {
   return (
     <div className="space-y-6">
       <SettingsHeader title="Client details" description="What this project records about the browser or app behind a form submission, an activity entry or a token's use: browser, system, device type, country and a shortened or hashed IP address. The server's settings are the limit." />
-      <ClientDetailsSettings path={`/v1/projects/${encodeURIComponent(p.pid)}/client-details`} />
+      <ClientDetailsSettings path={`/v1/projects/${encodeURIComponent(p.pid)}/client-details`} retentionTo={p.to('settings', 'retention')} />
     </div>
   )
 }

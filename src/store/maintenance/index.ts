@@ -1,4 +1,4 @@
-// TES-460 (0.79): database maintenance from Server admin › Database › Maintenance, `separe-server database …` and MCP.
+// TES-460 (0.79): database maintenance from Server admin › Database & storage › Maintenance, `separe-server database …` and MCP.
 //
 //   maintenanceView(app)                  the targets (main, analytics) with their actions, estimates and last runs
 //   planMaintenance(app, req)             the dry run: what would run, the estimate, and what stands in the way
@@ -12,7 +12,7 @@
 // engine. firewall-shared.db (rate-limit counters, rebuilt as it goes) is not a target.
 //
 // One action at a time per server: the lease of ./lease.ts. The run being made is in meta
-// `database.maintenance.running`, the last runs in `database.maintenance.runs` (Server admin › Database "Last run"), and each
+// `database.maintenance.running`, the last runs in `database.maintenance.runs` (Server admin › Database & storage "Last run"), and each
 // finished run is an activity event `database.maintenance`. Heavy SQLite actions pause saving to their file while they
 // run (./pause.ts).
 //

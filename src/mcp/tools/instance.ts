@@ -180,7 +180,7 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }): GlobalTool[] =>
     {
       name: 'list_user_sign_ins', toolset: 'instance', title: 'User sign-ins and sessions', group: 'instance', perm: 'admin', annotations: { title: 'User sign-ins and sessions', ...ANN.read },
       description: 'A user\'s sign-in history, newest first (instance admins only): time, result (signed_in, failed, blocked, two_factor_failed, locked), method (password, password+totp, password+recovery_code, invitation, setup), ' +
-        'IP as the activity log stores it (its instance IP mode: truncated, hashed, full or none), device (browser, operating system, desktop/mobile/tablet) and country (only behind a trusted proxy that sends a geo header). ' +
+        'IP as the activity log stores it (the server\'s client details IP policy: truncated, hashed or none), device (browser, operating system, desktop/mobile/tablet) and country (only behind a trusted proxy that sends a geo header). ' +
         'Also the active sessions with device, IP, country, created and last seen. Paged with page and pageSize. Sign one session out with call_api DELETE /v1/instance/users/<id>/sessions/<session id>.',
       inputSchema: toolHelpers.obj({ id: str('User id'), page: int('Page (default 1)', { minimum: 1 }), pageSize: int('Sign-ins per page (default 20)', { minimum: 1, maximum: 100 }) }, ['id']),
       run: async (a) => {

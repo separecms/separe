@@ -92,7 +92,7 @@ export function RolesSettings() {
               Built-in roles apply to the whole project. Create a custom role to limit someone to certain datasets or document types.
             </EmptyState>
           )}
-          <p className="text-xs text-muted-foreground" data-testid="roles-ai-note"><span className="font-medium text-foreground">Use AI</span> comes from <Link to={p.to('settings', 'ai')} className="underline underline-offset-4 hover:text-foreground">Settings › AI</Link>: the roles ticked there may use AI actions, the assistant and AI translation{aiOn ? '' : ' once an instance admin turns AI on for this project (it is off now)'}. Instance admins always may; API tokens need <code className="font-mono">ai:use</code>.</p>
+          <p className="text-xs text-muted-foreground" data-testid="roles-ai-note"><span className="font-medium text-foreground">Use AI</span> comes from <Link to={p.to('settings', 'ai')} className="underline underline-offset-4 hover:text-foreground">Settings › AI</Link>: the roles ticked there may use AI actions, the assistant and AI translation{aiOn ? '' : ' once an instance admin allows this project to use the server\'s models (not yet)'}. Instance admins always may; API tokens need <code className="font-mono">ai:use</code>.</p>
           <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground">Scoped</span> roles never see documents of types outside their read scope in drafts, raw queries or private datasets. Published content of public datasets stays public. Schema changes are always project-wide.</p>
         </>
       )}
@@ -106,11 +106,11 @@ function Mark({ on, scoped }: { on: boolean; scoped?: boolean }) {
   return <span className="inline-flex items-center gap-1" aria-label={scoped ? 'Yes, limited to some types' : 'Yes'}><Check className={cn('size-4', scoped ? 'text-amber-600' : 'text-emerald-600')} />{scoped && <span className="text-[10px] text-amber-700 dark:text-amber-400">scoped</span>}</span>
 }
 
-/** Use AI: ticked in Settings › AI; dimmed while the project has AI off. */
+/** Use AI: ticked in Settings › AI; dimmed while the project may not use the server's models. */
 function AiMark({ on, active, loading }: { on: boolean; active: boolean; loading: boolean }) {
   if (loading) return <Skeleton className="mx-auto size-4 rounded" />
   if (!on) return <Minus className="mx-auto size-4 text-muted-foreground/40" aria-label="No" />
-  return <span className="inline-flex items-center gap-1" aria-label={active ? 'Yes (Settings › AI)' : 'Yes once AI is on'} title={active ? 'Ticked in Settings › AI' : 'Ticked in Settings › AI; AI is off for this project'}>
+  return <span className="inline-flex items-center gap-1" aria-label={active ? 'Yes (Settings › AI)' : 'Yes once the project may use the server\'s models'} title={active ? 'Ticked in Settings › AI' : 'Ticked in Settings › AI; the project may not use the server\'s models yet'}>
     <Check className={cn('size-4', active ? 'text-emerald-600' : 'text-muted-foreground/60')} />{!active && <span className="text-[10px] text-muted-foreground">off</span>}</span>
 }
 

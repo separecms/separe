@@ -31,6 +31,8 @@ import { TimeAgo } from '@/components/app/TimeAgo'
 const STATUS: Record<ProjectRow['status'], { label: string; icon: typeof CircleCheck; className: string }> = {
   ok: { label: 'Scheduled', icon: CircleCheck, className: 'text-emerald-700 dark:text-emerald-400' },
   failing: { label: 'Failing', icon: CircleAlert, className: 'text-destructive' },
+  // TES-820: schedules that are all turned off read as paused, the word Server admin › Health uses too.
+  paused: { label: 'Schedule paused', icon: CirclePause, className: 'text-amber-700 dark:text-amber-400' },
   unscheduled: { label: 'No schedule', icon: CirclePause, className: 'text-amber-700 dark:text-amber-400' },
   off: { label: 'Turned off', icon: CircleSlash, className: 'text-muted-foreground' },
 }
@@ -64,7 +66,7 @@ export function BackupsProjects() {
         {p.status === 'failing' && p.schedules.find((x) => x.lastStatus === 'error')?.lastError && <div className="max-w-56 truncate text-xs text-destructive" title={p.schedules.find((x) => x.lastStatus === 'error')!.lastError!}>{p.schedules.find((x) => x.lastStatus === 'error')!.lastError}</div>}</div>
     } },
     { id: 'schedule', header: 'Schedules', showFrom: 'md', className: 'text-sm', cell: (p) => (p.schedules.length ? <ul className="space-y-0.5">{p.schedules.map((s) => (
-      <li key={s.id} className={cn(!s.enabled && 'text-muted-foreground line-through')}>{cronWords(s.cron, 'UTC') ? <span title={s.cron}>{cronWords(s.cron, 'UTC')}</span> : <span className="font-mono text-xs">{s.cron}</span>} → {p.targets.find((t) => t.id === s.target)?.name ?? s.target}
+      <li key={s.id} className={cn(!s.enabled && 'text-muted-foreground')}>{!s.enabled && <Badge variant="outline" className="mr-1.5 font-normal">Paused</Badge>}{cronWords(s.cron, 'UTC') ? <span title={s.cron}>{cronWords(s.cron, 'UTC')}</span> : <span className="font-mono text-xs">{s.cron}</span>} → {p.targets.find((t) => t.id === s.target)?.name ?? s.target}
         <span className="text-xs text-muted-foreground"> · keep {Object.entries(s.retention).map(([k, n]) => `${n} ${k.replace('keep', '').toLowerCase()}`).join(', ') || 'all'}</span></li>))}</ul>
       : <span className="text-muted-foreground">None</span>) },
     { id: 'last', header: 'Last snapshot', showFrom: 'sm', className: 'text-sm', cell: (p) => (p.lastSnapshotAt ? <TimeAgo date={p.lastSnapshotAt} /> : <span className="text-muted-foreground">Never</span>) },
@@ -81,7 +83,7 @@ export function BackupsProjects() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Projects" value={o.summary.projects} />
         <Stat label="Failing" value={o.summary.failing} tone={o.summary.failing ? 'text-destructive' : undefined} />
-        <Stat label="No schedule" value={o.summary.unscheduled} tone={o.summary.unscheduled ? 'text-amber-700 dark:text-amber-400' : undefined} />
+        <Stat label="No active schedule" value={o.summary.unscheduled + (o.summary.paused ?? 0)} tone={o.summary.unscheduled + (o.summary.paused ?? 0) ? 'text-amber-700 dark:text-amber-400' : undefined} />
         <Stat label="Turned off" value={o.summary.off} />
       </div>
       {o.nextRuns.length > 0 && (

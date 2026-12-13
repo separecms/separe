@@ -1,11 +1,12 @@
 // TES-517 (B14): data retention of a project in one place. Every log and store that deletes by age, with how long it
 // keeps data, where the value is stored and how to change it. The values stay where they were (settings.activity,
-// settings.analytics, settings.history, the email settings, the AI settings); this route reads them through their own
+// settings.analytics, settings.history, the email settings, the AI settings, and (TES-823) the project's client details
+// and preview link settings); this route reads them through their own
 // routes and writes through them too, so each keeps its validation, limits, permissions and activity record.
 // It is the only way to change a log's retention: the areas' own settings routes (and PATCH /v1/projects/:pid) keep the
 // value in effect and refuse another one with a hint here (guardRetention); only this route's writes pass.
 //   GET   /v1/projects/:pid/retention   the list, and revision history's settings and last clean-up (history)   (admin)
-//   PATCH /v1/projects/:pid/retention   { activity?, analytics?, email?, ai?: days, history?: days | null (keep everything), historyKeepLast? }
+//   PATCH /v1/projects/:pid/retention   { activity?, analytics?, email?, ai?, clientDetails?, previewLinks?: days, history?: days | null (keep everything), historyKeepLast? }
 //                                       ?dryRun=true checks the values without saving   (admin; ai: instance admins)
 //   (history: the days of revision history and the Trash; historyKeepLast: the newest revisions per document that always stay)
 // MCP: get_settings / update_settings { section: "retention" } · Studio: Settings › Data retention
@@ -21,7 +22,7 @@ import { discussions } from '../../discussions/service.ts' // TES-585
 import { historySettings, normalizeHistorySettings, retentionStatus } from '../../content/retention.ts'
 import { isObj } from '../../lib/json.ts'
 
-const RETENTION_KEYS = ['activity', 'analytics', 'email', 'ai', 'history', 'historyKeepLast'] as const
+const RETENTION_KEYS = ['activity', 'analytics', 'email', 'ai', 'clientDetails', 'previewLinks', 'history', 'historyKeepLast'] as const
 type Key = Exclude<(typeof RETENTION_KEYS)[number], 'historyKeepLast'>
 /** TES-527: the newest revisions per document that always stay (settings.history.keepLast), set with the history days. */
 const KEEP_LAST = { min: 1, max: 100000 }
@@ -55,7 +56,7 @@ export interface RetentionItem {
 
 const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`
 
-const LOG_TITLE: Record<Exclude<Key, 'history'>, string> = { activity: 'the activity log', analytics: 'the analytics request log', email: 'the email log', ai: 'the AI log and conversations' }
+const LOG_TITLE: Record<Exclude<Key, 'history'>, string> = { activity: 'the activity log', analytics: 'the analytics request log', email: 'the email log', ai: 'the AI log and conversations', clientDetails: 'client details', previewLinks: 'an ended preview link' }
 /**
  * TES-517 (B14): a project's log retention changes only through PATCH …/retention. An area's own settings route may
  * repeat the value in effect (the Studio saves whole objects); a different value is 400 with the route to use.
@@ -103,8 +104,9 @@ export function registerRetention(http: Http, app: App, h: Helpers) {
 
   const list = async (c: Context<Env>, pid: string): Promise<RetentionItem[]> => {
     const P = `/v1/projects/${encodeURIComponent(pid)}`
-    const [activity, analytics, email, ai] = await Promise.all([
+    const [activity, analytics, email, ai, client, preview] = await Promise.all([
       read(c, `${P}/activity/settings`), read(c, `${P}/analytics/settings`), read(c, `${P}/email`), read(c, `${P}/ai`),
+      read(c, `${P}/client-details`), read(c, `${P}/preview-links/settings`), // TES-823: null while their module is off
     ])
     const history = retentionStatus(app, app.project(pid)) // both routes need admin
     const items: RetentionItem[] = []
@@ -132,6 +134,20 @@ export function registerRetention(http: Http, app: App, h: Helpers) {
       const admin = !!ai.effective?.canConfigureInstance
       item({ id: 'ai', title: 'AI log and conversations', description: 'Every AI call with its prompt and response, and the assistant\'s conversations.', days: ai.settings.logRetentionDays, kept: days(ai.settings.logRetentionDays),
         editable: admin, note: admin ? null : 'Set by instance admins', min: 7, max: 3650, setting: 'AI settings: logRetentionDays', href: 'settings/ai/calls?show=calls' })
+    }
+    // TES-823: client details (browser, device, country, IP of submissions, activity and token use), within the server's cap.
+    if (client?.effective) {
+      const d = client.effective.retentionDays as number
+      const inherited = client.settings?.retentionDays === undefined
+      item({ id: 'clientDetails', title: 'Client details', description: 'The browser, device, country and IP address kept with form submissions, activity and token use.', days: d, kept: days(d),
+        editable: client.canManage !== false, note: inherited ? 'Follows the organization or server until you change it' : null, min: 1, max: Number(client.cap?.retentionDays) || 3650,
+        setting: 'client details settings: retentionDays', href: 'settings/client-details' })
+    }
+    // TES-823: expired and revoked preview links stay in the lists this long, then they are deleted.
+    if (preview?.effective) {
+      const d = preview.effective.retentionDays as number
+      item({ id: 'previewLinks', title: 'Ended preview links', description: 'Expired and revoked preview links, still listed with their status until they are deleted.', days: d, kept: days(d),
+        editable: preview.canManage !== false, min: 1, max: 365, setting: 'settings.previewLinks.retentionDays', href: 'settings/preview-links' })
     }
     if (history?.settings) {
       const s = history.settings
@@ -216,6 +232,8 @@ export function registerRetention(http: Http, app: App, h: Helpers) {
         else if (ch.key === 'analytics') await callApi(app, as, { method: 'PATCH', path: `${P}/analytics/settings`, body: { retentionDays: ch.days } }, R)
         else if (ch.key === 'email') await callApi(app, as, { method: 'PATCH', path: `${P}/email`, body: { log: { retentionDays: ch.days } } }, R)
         else if (ch.key === 'ai') await callApi(app, as, { method: 'PATCH', path: `${P}/ai`, body: { logRetentionDays: ch.days } }, R)
+        else if (ch.key === 'clientDetails') await callApi(app, as, { method: 'PATCH', path: `${P}/client-details`, body: { retentionDays: ch.days } }, R)
+        else if (ch.key === 'previewLinks') await callApi(app, as, { method: 'PATCH', path: `${P}/preview-links/settings`, body: { retentionDays: ch.days } }, R)
         else await callApi(app, as, { method: 'PATCH', path: P, body: { settings: { history: { retention: ch.days !== null, ...(ch.days !== null ? { days: ch.days } : {}), ...(keepLast !== undefined ? { keepLast } : {}) } } } }, R)
       }
       // TES-527: keepLast alone (with the history days it is saved in the same write above)

@@ -1,4 +1,4 @@
-// Server admin › Database (2026-11-16): the measuring pass off the main thread. dbstat reads every page of a database file
+// Server admin › Database & storage (2026-11-16): the measuring pass off the main thread. dbstat reads every page of a database file
 // (about a quarter of a second per GB when it is in the page cache, more from disk) and the data directory walk stats
 // every file, so the event loop must not wait for either. Read-only connections; the result is posted back once.
 import { parentPort, workerData } from 'node:worker_threads'

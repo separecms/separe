@@ -82,7 +82,7 @@ export function UpdatesWidget() {
 
 interface BackupsData {
   server: { running: boolean; last: { status: string; at: string; bytes: number | null; error: string | null } | null; lastSuccessAt: string | null; nextRunAt: string | null; failingStreak: number; warnings: { code: string; message: string }[] }
-  projects: { projects: number; off: number; failing: number; unscheduled: number } | null
+  projects: { projects: number; off: number; failing: number; unscheduled: number; paused?: number } | null
 }
 
 /** The server backup and the projects' backups at a glance. */
@@ -109,6 +109,7 @@ export function InstanceBackupsWidget() {
               Projects: {plural(d.projects.projects, 'project')}
               {d.projects.failing > 0 && <span className="text-destructive">, {d.projects.failing} failing</span>}
               {d.projects.unscheduled > 0 && `, ${d.projects.unscheduled} without a schedule`}
+              {(d.projects.paused ?? 0) > 0 && `, ${d.projects.paused} with schedules paused`}
               {d.projects.off > 0 && `, ${d.projects.off} off`}.
             </p>
           )}
@@ -138,7 +139,7 @@ export function StorageWidget() {
   const d = q.data
   const sameDisk = !!d?.backups && d.backups.totalBytes === d.data.totalBytes && d.backups.freeBytes === d.data.freeBytes
   return (
-    <WidgetCard id="instance-storage" title="Disk and storage" icon={HardDrive} link={{ to: '/instance/storage', label: 'Storage' }}
+    <WidgetCard id="instance-storage" title="Disk and storage" icon={HardDrive} link={{ to: '/instance/database/files', label: 'Stored files' }}
       loading={q.isLoading && 2} error={q.error} onRetry={() => q.refetch()}>
       {d && (
         <div className="space-y-3" data-testid="instance-storage-body">

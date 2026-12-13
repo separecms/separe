@@ -8,8 +8,10 @@
 //   forms          record the client of form submissions (default true)
 //   security       record the client of activity entries, sessions and token use (default true)
 //   ip             how the IP address is kept: "truncated" (default; the last IPv4 octet and the last 80 IPv6 bits
-//                  dropped) or "hashed" (a keyed hash: repeat senders match, the address cannot be read back). The full
-//                  address is never stored by this module.
+//                  dropped), "hashed" (a keyed hash: repeat senders match, the address cannot be read back) or "none"
+//                  (not kept). The full address is never stored. TES-823: this is the server's one IP policy: the
+//                  activity log, the analytics request log, sessions and token use keep addresses the same way
+//                  (addressMode below), whether or not the module records anything else.
 //   retentionDays  days after which the details are deleted (1–3650, default 90)
 //
 // The rules, top down (like the module switch, src/lib/switches.ts):
@@ -22,8 +24,9 @@ import type { App } from '../server/context.ts'
 import { SepareError } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
 import { moduleEnabled } from '../modules.ts'
+import type { IpMode } from '../lib/ip-privacy.ts'
 
-export const CLIENT_IP_MODES = ['hashed', 'truncated'] as const
+export const CLIENT_IP_MODES = ['none', 'hashed', 'truncated'] as const
 export type ClientIpMode = (typeof CLIENT_IP_MODES)[number]
 export const CLIENT_AREAS = ['forms', 'security'] as const
 export type ClientArea = (typeof CLIENT_AREAS)[number]
@@ -34,11 +37,11 @@ export interface EffectiveClientDetails { forms: boolean; security: boolean; ip:
 
 export const CLIENT_DETAILS_DEFAULTS: EffectiveClientDetails = { forms: true, security: true, ip: 'truncated', retentionDays: 90 }
 export const RETENTION_RANGE = [1, 3650] as const
-const RANK: Record<ClientIpMode, number> = { hashed: 0, truncated: 1 }
+const RANK: Record<ClientIpMode, number> = { none: 0, hashed: 1, truncated: 2 }
 const KEYS = ['forms', 'security', 'ip', 'retentionDays'] as const
 const INSTANCE_KEY = 'clientDetails'
 
-const HINT = 'Send { "forms": true | false, "security": true | false, "ip": "truncated" | "hashed", "retentionDays": 1–3650 }; null takes the level above again. ' +
+const HINT = 'Send { "forms": true | false, "security": true | false, "ip": "truncated" | "hashed" | "none", "retentionDays": 1–3650 }; null takes the level above again. ' +
   'The instance\'s ip and retentionDays are the most an organization or project may choose. See docs/guides/client-details.md'
 const invalid = (message: string, details?: unknown) => new SepareError(400, 'invalid_client_details', message, { details, hint: HINT })
 
@@ -65,7 +68,7 @@ export function mergeClientDetails(current: ClientDetailsSettings, change: unkno
   for (const [k, v] of Object.entries(change)) {
     if (v === null) { delete next[k]; continue }
     if ((k === 'forms' || k === 'security') && typeof v !== 'boolean') throw invalid(`${k} must be true or false`, { field: k })
-    if (k === 'ip' && !CLIENT_IP_MODES.includes(v as ClientIpMode)) throw invalid(`ip must be "truncated" or "hashed"; the full address is never stored`, { field: 'ip', allowed: [...CLIENT_IP_MODES] })
+    if (k === 'ip' && !CLIENT_IP_MODES.includes(v as ClientIpMode)) throw invalid(`ip must be "truncated", "hashed" or "none"; the full address is never stored`, { field: 'ip', allowed: [...CLIENT_IP_MODES] })
     if (k === 'retentionDays' && !(typeof v === 'number' && Number.isInteger(v) && v >= RETENTION_RANGE[0] && v <= RETENTION_RANGE[1])) throw invalid(`retentionDays must be a whole number from ${RETENTION_RANGE[0]} to ${RETENTION_RANGE[1]}`, { field: 'retentionDays' })
     next[k] = v
   }
@@ -131,4 +134,13 @@ export function clientDetailsFor(app: App, area: ClientArea, scope: { projectId?
     const s = effectiveClientDetails(app, scope)
     return s[area] ? s : null
   } catch { return null }
+}
+
+/**
+ * TES-823: how an address is kept in the activity log, the analytics request log, sessions and token use at this
+ * level: the client details policy (`ip`) in the words of src/lib/ip-privacy.ts. The one IP setting of the server.
+ */
+export function addressMode(app: App, scope: { projectId?: string | null; organizationId?: string | null } = {}): IpMode {
+  const ip = effectiveClientDetails(app, scope).ip
+  return ip === 'none' ? 'none' : ip === 'hashed' ? 'hash' : 'truncate'
 }

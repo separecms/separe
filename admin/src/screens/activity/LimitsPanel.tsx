@@ -1,17 +1,18 @@
 // TES-485: Server admin › Activity › Limits. What projects and organizations may log at most (GET/PUT /v1/instance/logging):
-// the most identifying IP mode, activity retention, categories nobody may turn off, whether agents' reads may be
+// activity retention, categories nobody may turn off, whether agents' reads may be
 // recorded and the log exported, and the request log's retention and parameter values. Lowering a limit applies at
-// once: stored settings above it are read as the limit.
+// once: stored settings above it are read as the limit. TES-823: IP addresses are not a limit here: the server's
+// client details policy is the most any organization or project keeps (Server admin › Client details).
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Activity, Fingerprint, ListChecks } from 'lucide-react'
 import { toast } from 'sonner'
-import { ALL_CATEGORIES, CATEGORY_LABEL, loggingApi, type ActivityIp, type LoggingLimits } from '@/lib/activity'
+import { Link } from 'react-router'
+import { ALL_CATEGORIES, CATEGORY_LABEL, loggingApi, type LoggingLimits } from '@/lib/activity'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { ErrorState } from '@/components/app/common'
@@ -19,12 +20,6 @@ import { toastError } from '@/lib/toast'
 import { CATEGORY_HINT } from './SettingsPanel'
 import { UnsavedChangesGuard } from '@/lib/unsaved-guard'
 
-const IPS: { id: ActivityIp; label: string; desc: string }[] = [
-  { id: 'full', label: 'Full address', desc: 'No limit: projects may store full addresses.' },
-  { id: 'truncate', label: 'Truncated at most', desc: 'The network only (203.0.113.0), or less.' },
-  { id: 'hash', label: 'Hashed at most', desc: 'A daily keyed hash, or nothing.' },
-  { id: 'none', label: 'Never stored', desc: 'No IP addresses in activity or the request log.' },
-]
 const KEY = ['logging-limits']
 
 export function LoggingLimitsPanel() {
@@ -57,15 +52,7 @@ export function LoggingLimitsPanel() {
       <fieldset disabled={busy} className="space-y-4">
         <section className="rounded-xl border bg-card p-4">
           <h2 className="flex items-center gap-2 text-sm font-semibold"><Fingerprint className="size-4 text-muted-foreground" />IP addresses</h2>
-          <p className="mt-0.5 mb-3 text-xs text-muted-foreground">The most identifying form any project's activity and request log may keep (also caps this server's own events).</p>
-          <RadioGroup value={s.maxIp} onValueChange={(v) => setS({ ...s, maxIp: v as ActivityIp })} aria-label="IP addresses at most" className="gap-2 sm:grid-cols-2">
-            {IPS.map((o) => (
-              <label key={o.id} className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 has-[[data-state=checked]]:border-foreground/30 has-[[data-state=checked]]:bg-muted/40">
-                <RadioGroupItem value={o.id} className="mt-0.5" data-testid={`limit-ip-${o.id}`} />
-                <span className="text-sm"><span className="font-medium">{o.label}</span><span className="block text-xs text-muted-foreground">{o.desc}</span></span>
-              </label>
-            ))}
-          </RadioGroup>
+          <p className="mt-0.5 text-xs text-muted-foreground" data-testid="limit-ip-policy">Set once for every log in <Link to="/instance/client-details" className="underline underline-offset-4 hover:text-foreground">Client details</Link>: the server's choice there is the most any organization or project keeps.</p>
         </section>
         <section className="rounded-xl border bg-card p-4">
           <h2 className="flex items-center gap-2 text-sm font-semibold"><ListChecks className="size-4 text-muted-foreground" />Activity log</h2>

@@ -17,7 +17,8 @@ import { SepareError, notFound } from '../../lib/errors.ts'
 import { instancePermissions } from '../../auth/permissions.ts'
 import { EXPORT_FORMATS, exportFormat, exportResponse as streamExport, flattenRow } from '../export-stream.ts' // TES-767
 import { analytics } from '../../analytics/index.ts'
-import { ANALYTICS_DEFAULTS, checkAnalyticsLimits, effectiveAnalytics, normalizeAnalyticsSettings, type AnalyticsSettings, type EffectiveAnalytics } from '../../analytics/settings.ts'
+import { ANALYTICS_DEFAULTS, checkAnalyticsLimits, effectiveAnalytics, normalizeAnalyticsSettings, withoutIp, type AnalyticsSettings, type EffectiveAnalytics } from '../../analytics/settings.ts'
+import { effectiveClientDetails } from '../../client-details/settings.ts' // TES-823
 import { QUERY_SORTS, agentReport, alertSummary, alertVisibleRules, breakdownFor, noteCubeCoverage, overview, queriesFor, queryDetail, routesFor, seriesFor, sortQueries, type QuerySort, type View } from '../../analytics/report.ts'
 import { REQUEST_SORTS, round, type Filter } from '../../analytics/store.ts'
 import { Approx, compareOf, filtersOut, legacyOnly, pageOut, parseDims, parsePaging, parseRange, rangeOut, sortPage, type ResolvedRange } from '../../analytics/filters.ts'
@@ -367,9 +368,11 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
     let storage = null
     try { storage = collector.store().sizes(pid) } catch { /* unreadable file: report without sizes */ }
     return {
-      settings: scoped(effectiveAnalytics(project.settings.analytics, limits())), stored: scoped(project.settings.analytics ?? {}), defaults: ANALYTICS_DEFAULTS,
+      settings: scoped(effectiveAnalytics(project.settings.analytics, limits())), stored: scoped(withoutIp(project.settings.analytics ?? {})), defaults: ANALYTICS_DEFAULTS,
       // TES-485: what the instance allows (the Studio disables settings above it).
-      limits: { maxRetentionDays: limits().analytics.maxRetentionDays, maxIp: limits().maxIp, logParams: limits().analytics.logParams },
+      limits: { maxRetentionDays: limits().analytics.maxRetentionDays, logParams: limits().analytics.logParams },
+      // TES-823: how the request log keeps addresses, from the client details policy (the one place it is set).
+      ip: { mode: effectiveClientDetails(app, { projectId: pid }).ip, follows: 'client_details' as const },
       instance: { enabled: collector.opts.enabled, minuteDays: collector.opts.minuteDays, hourDays: collector.opts.hourDays, maxLogRate: collector.opts.maxLogRate, flushMs: collector.opts.flushMs,
         minuteStatsHours: collector.opts.minuteStatsHours, alertMs: collector.opts.alertMs, emailDelivers: mail.delivers },
       emailStatus: mail.status,
@@ -395,7 +398,7 @@ export function registerAnalytics(http: Http, app: App, h: Helpers) {
       if (!app.admin.hook(a.projectId, id)) throw new SepareError(400, 'invalid_analytics_settings', `settings.analytics.alerts.webhooks: no webhook ${id} in this project`, { hint: 'List the project webhooks with GET /v1/projects/:id/hooks (MCP: call_api) and use their ids' })
     }
     const project = app.project(a.projectId)
-    const next = { ...(project.settings.analytics ?? {}), ...patch }
+    const next = { ...withoutIp(project.settings.analytics ?? {}), ...patch }
     app.admin.updateProject(a.projectId, { settings: { analytics: next } })
     col().invalidate(a.projectId)
     app.activity.record({ action: 'analytics.settings_updated', projectId: a.projectId, actor: c.get('principal'), target: { type: 'project', id: a.projectId }, details: { fields: Object.keys(patch), ...(patch.alerts ? { alertRules: patch.alerts.rules?.length ?? 0 } : {}) } })

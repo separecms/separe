@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # HTTP API: documents and publishing
@@ -557,16 +557,16 @@ History entries are `{ rev, transactionId, author, kind, createdAt, deleted, ver
   - Guide: [Revision retention](../../guides/drafts-and-publishing.md#revision-retention).
 ### Data retention
 
-How long a project keeps each log, in one list. The values are stored in each area's own settings (activity, analytics, email, AI, history), with that area's limits and permissions.
+How long a project keeps each log, in one list. The values are stored in each area's own settings (activity, analytics, email, AI, history, client details, preview links), with that area's limits and permissions.
 
 `PATCH …/retention` is the only way to change a log's days, and revision history's too.
 
-- The areas' own settings routes (`…/activity/settings`, `…/analytics/settings`, `…/email`, `…/ai`) and `PATCH /v1/projects/:projectId` show the values and accept only the ones in effect.
+- The areas' own settings routes (`…/activity/settings`, `…/analytics/settings`, `…/email`, `…/ai`, `…/client-details`, `…/preview-links/settings`) and `PATCH /v1/projects/:projectId` show the values and accept only the ones in effect.
 - Another value there is `400 bad_request`; `details` has `setting`, `key`, `inEffect` and `use`, and the hint gives the call here.
 
 - A `PATCH …/activity/settings` without `retentionDays` keeps the days.
 - In `settings.history`, `retention`, `days` and `keepLast` follow the same rule (`null` counts as the default). `groupWindowMinutes` is not retention: it still changes with `PATCH /v1/projects/:projectId`.
-- The organization's and the instance's activity settings keep their own days.
+- The organization's and the instance's activity settings keep their own days, and so do their client details settings (the defaults and the cap of the projects).
 
 | Method | Path | Permission | Description |
 |---|---|---|---|
@@ -575,14 +575,14 @@ How long a project keeps each log, in one list. The values are stored in each ar
 
 - **GET `/v1/projects/:projectId/retention`**: `{ items, keys, history }`.
   - `history` is revision history's `{ settings, defaults, lastRun }`: the effective `settings.history`, the defaults and the last clean-up `{ ranAt, trigger, deleted, report }`.
-  - `keys` lists what `PATCH` takes: `activity`, `analytics`, `email`, `ai`, `history`, `historyKeepLast`.
+  - `keys` lists what `PATCH` takes: `activity`, `analytics`, `email`, `ai`, `clientDetails`, `previewLinks`, `history`, `historyKeepLast`.
   - Each item:
 
     ```text
     { id, title, description, days, kept, after, editable, note, min, max, nullable, setting, href }
     ```
 
-  - `id`: `activity`, `analytics`, `email`, `ai` (the AI log and conversations), `history`, `trash`, `comments` (trashed comments), `discussions` (trashed discussions and posts, while the module is on or the project has any), `webhooks`, `automations`, `forms`.
+  - `id`: `activity`, `analytics`, `email`, `ai` (the AI log and conversations), `clientDetails` (at most the server's client details days), `previewLinks` (ended preview links), `history`, `trash`, `comments` (trashed comments), `discussions` (trashed discussions and posts, while the module is on or the project has any), `webhooks`, `automations`, `forms`.
   - `days` is `null` when everything is kept, or when the value differs per item (`kept` then says "Per form" or "Per automation").
   - `after` says what happens to older data when it is not simply deleted: the activity archive, analytics rollups, the newest revisions that always stay.
   - `editable` is whether `PATCH` changes it for this caller. `note` says why not: "Fixed", "Follows revision history", "Set by instance admins".
@@ -1118,7 +1118,7 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/preview-links" \
 ```
 
 - `settings` is what the project stores, `effective` what applies.
-- `PATCH` merges `{ defaultExpiryDays?, maxExpiryDays?, releases?, retentionDays? }`. `null` puts a setting back to its default; `dryRun: true` checks only.
+- `PATCH` merges `{ defaultExpiryDays?, maxExpiryDays?, releases? }`. `null` puts a setting back to its default; `dryRun: true` checks only. `retentionDays` is read only here: change it on [Data retention](#data-retention) (`previewLinks`).
 - The numbers are 1 to 365 days, and the default expiry is at most the maximum (`400 invalid_preview_link_settings`).
 - These settings change only here: `settings.previewLinks` in `PATCH /v1/projects/:projectId` is refused (`400 bad_request`) with a hint that names this route ([Settings: one rule](projects.md#settings-one-rule)).
 

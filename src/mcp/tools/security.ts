@@ -78,7 +78,7 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }): GlobalTool[] =>
       name: 'list_traffic', toolset: 'instance', title: 'List security traffic', group: 'instance.firewall', module: 'firewall', perm: 'admin',
       annotations: { title: 'List security traffic', ...ANN.read },
       description: 'What Server admin › Live traffic shows (instance admins only, firewall module): sign-ins, firewall decisions (blocked, rate limited, would block in monitor mode), probes of secret paths (/.env, /.git/…), anonymous requests refused with 401, 403 or 429, and bans, ' +
-        'each with the client address, host name, country, user agent read, method and path, status, rule and the sentence of what happened. all: true lists every request instead (the analytics request log; its addresses are stored as settings.analytics.ip says, and only the ip, status, httpMethod and q filters apply). ' +
+        'each with the client address, host name, country, user agent read, method and path, status, rule and the sentence of what happened. all: true lists every request instead (the analytics request log; its addresses are stored as the client details IP policy says, and only the ip, status, httpMethod and q filters apply). ' +
         'summary: true returns totals per type (person, bot, agent, warning, blocked), the timeline and the top addresses, paths, rules and user agents. ' +
         'client: "<ip>" returns one client instead: its network, host name, country and city, attempts in the last hour and day, first and last seen, the accounts it tried, its user agents, its bans and the firewall rules that name it. ' +
         'Then block_client to stop it.',

@@ -178,7 +178,7 @@ export class AdminStore {
   touchLogin(id: string) { runDeferred(this.db, 'UPDATE users SET last_login_at = ? WHERE id = ?', nowIso(), id) } // WS-X: write-behind
 
   // ---------- sessions ----------
-  /** TES-429: the session limits in effect (set by the App from the environment and Server admin › Sessions). */
+  /** TES-429: the session limits in effect (set by the App from the environment and Server admin › Sign-in methods › Sessions). */
   sessionLimits: () => SessionLimits = () => DEFAULT_LIMITS
 
   /** TES-429: `remember` marks a "Remember me" sign-in (a persistent cookie and the long idle window). */

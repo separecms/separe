@@ -69,7 +69,7 @@ export class TranslationService {
         if (access) { const st = aiStatus(this.app, access, 'translate'); return st.canUse ? true : st.message ?? 'AI is not available' }
         const ai = aiAccessContext(this.app, pid)
         if (!moduleEnabled(this.app, 'ai', pid)) return 'The AI module is off (Server admin › Modules & plugins)' // 0.54
-        return !ai.provider ? 'No LLM is configured on the server (Server admin › AI)' : ai.enabled ? true : 'AI is turned off for this project (Server admin › AI › Projects)'
+        return !ai.provider ? 'No LLM is configured on the server (Server admin › AI)' : ai.enabled ? true : 'This project is not allowed to use the server\'s models (Server admin › AI › Projects)'
       },
       provider: (req) => {
         if (!req.access) throw new SepareError(400, 'mt_not_configured', 'The llm provider needs the caller of the job', { hint: 'Start the job through the API or MCP' })
@@ -376,7 +376,7 @@ export class TranslationService {
     const providerName = input.provider ?? this.defaultProvider(project, ctx.access)
     const provider = this.provider(project, providerName)
     const ready = provider.ready(project.id, ctx.access)
-    if (ready !== true) throw new SepareError(400, 'mt_not_configured', `Provider "${provider.name}" is not ready: ${ready}`, { hint: provider.name === 'llm' ? 'An instance admin sets the models in Server admin › AI and turns AI on for the project (Server admin › AI › Projects); or choose the agent provider' : 'Choose another provider' })
+    if (ready !== true) throw new SepareError(400, 'mt_not_configured', `Provider "${provider.name}" is not ready: ${ready}`, { hint: provider.name === 'llm' ? 'An instance admin sets the models in Server admin › AI and allows the project to use them (Server admin › AI › Projects); or choose the agent provider' : 'Choose another provider' })
     const plan = this.plan(ctx, input, { write: true })
     if (opts.dryRun) {
       // Estimate: segments and characters per item.

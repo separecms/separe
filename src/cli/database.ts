@@ -1,5 +1,5 @@
 // TES-460 (0.79), TES-818: `separe-server database …`: the status (the schema migrations, the maintenance actions and the
-// search index), the database maintenance of Server admin › Database › Maintenance on the
+// search index), the database maintenance of Server admin › Database & storage › Maintenance on the
 // server (src/store/maintenance/). It opens the database of SEPARE_DATA_DIR or SEPARE_DATABASE_URL, takes the same lock as the server (one action at a time across every process) and records the run in
 // the server's history and activity log. The CLI on the server needs no step-up confirmation; heavy actions ask on a
 // terminal, or need --yes. In Docker:

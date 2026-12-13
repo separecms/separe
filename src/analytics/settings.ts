@@ -2,7 +2,7 @@
 import { SepareError } from '../lib/errors.ts'
 import { isEmail } from '../email/mailer.ts'
 import { DATASET_NAME } from '../lib/names.ts'
-import { IP_MODES, LOGGING_LIMIT_DEFAULTS, clampIp, ipAllowed, limitExceeded, type IpMode, type LoggingLimits } from '../activity/limits.ts'
+import { LOGGING_LIMIT_DEFAULTS, limitExceeded, type LoggingLimits } from '../activity/limits.ts'
 
 
 export interface AnalyticsSettings {
@@ -12,8 +12,6 @@ export interface AnalyticsSettings {
   sampleRate?: number
   /** Days the raw request log is kept, 1–90 (default 7). Rollups keep 30 days per minute and 13 months per hour. */
   retentionDays?: number
-  /** Client IPs in the request log: truncate (default: IPv4 /24, IPv6 /48), hash (keyed, rotates daily), full or none. */
-  ip?: IpMode
   /** Store GROQ parameter values with the request log and query samples (default false: names only). */
   logParams?: boolean
   /** TES-485: write reads (GET, HEAD, OPTIONS and GROQ queries) to the raw request log (default true). Off: only writes are logged; rollups still count every request. */
@@ -60,23 +58,29 @@ export const ALERT_DEFAULTS = { windowMinutes: 5, minRequests: 20, cooldownMinut
 const ALERT_GROUPS = ['query', 'documents', 'mutations', 'assets', 'mcp', 'forms', 'routing', 'schema', 'admin', 'auth', 'other']
 
 export type EffectiveAnalytics = Required<Omit<AnalyticsSettings, 'alerts'>> & { alerts: Required<AlertSettings> }
-export const ANALYTICS_DEFAULTS: EffectiveAnalytics = { enabled: true, sampleRate: 1, retentionDays: 7, ip: 'truncate', logParams: false, logReads: true, logAgents: true, slowQueryMs: 200, alerts: { rules: [], email: [], webhooks: [] } }
+export const ANALYTICS_DEFAULTS: EffectiveAnalytics = { enabled: true, sampleRate: 1, retentionDays: 7, logParams: false, logReads: true, logAgents: true, slowQueryMs: 200, alerts: { rules: [], email: [], webhooks: [] } }
 
 /** The settings in effect: defaults for what is not set, bounded by the instance's logging limits (TES-485). */
 export function effectiveAnalytics(s: AnalyticsSettings | undefined | null, limits: LoggingLimits = LOGGING_LIMIT_DEFAULTS): EffectiveAnalytics {
   const a = s?.alerts
-  const v = { ...ANALYTICS_DEFAULTS, ...(s ?? {}), alerts: { rules: a?.rules ?? [], email: a?.email ?? [], webhooks: a?.webhooks ?? [] } }
-  return { ...v, retentionDays: Math.min(v.retentionDays, limits.analytics.maxRetentionDays), ip: clampIp(v.ip, limits.maxIp), logParams: v.logParams && limits.analytics.logParams }
+  const v = { ...ANALYTICS_DEFAULTS, ...withoutIp(s), alerts: { rules: a?.rules ?? [], email: a?.email ?? [], webhooks: a?.webhooks ?? [] } }
+  return { ...v, retentionDays: Math.min(v.retentionDays, limits.analytics.maxRetentionDays), logParams: v.logParams && limits.analytics.logParams }
+}
+
+/** TES-823: an IP mode stored before is ignored: the request log keeps addresses as the client details policy says. */
+export function withoutIp<T extends object>(s: T | null | undefined): Omit<T, 'ip'> {
+  if (!s) return {} as Omit<T, 'ip'>
+  const { ip: _dropped, ...rest } = s as T & { ip?: unknown }
+  return rest
 }
 
 /** TES-485: 400 logging_limit_exceeded for a settings patch above the instance's logging limits. */
 export function checkAnalyticsLimits(patch: AnalyticsSettings, limits: LoggingLimits) {
   if (patch.retentionDays !== undefined && patch.retentionDays > limits.analytics.maxRetentionDays) throw limitExceeded('analytics.retentionDays', `This server keeps the request log for at most ${limits.analytics.maxRetentionDays} days`, limits.analytics.maxRetentionDays)
-  if (patch.ip !== undefined && !ipAllowed(patch.ip, limits.maxIp)) throw limitExceeded('analytics.ip', `IP addresses may be stored as ${limits.maxIp} at most`, limits.maxIp)
   if (patch.logParams && !limits.analytics.logParams) throw limitExceeded('analytics.logParams', 'This server does not store GROQ parameter values', false)
 }
 
-const HINT = 'Example: { "enabled": true, "sampleRate": 1, "retentionDays": 7, "ip": "truncate", "logParams": false, "logReads": true, "logAgents": true, "slowQueryMs": 200, "alerts": { "rules": [{ "id": "errors", "metric": "error_rate", "threshold": 0.05, "windowMinutes": 5 }], "email": ["ops@example.com"] } }. See docs/self-hosting/analytics.md'
+const HINT = 'Example: { "enabled": true, "sampleRate": 1, "retentionDays": 7, "logParams": false, "logReads": true, "logAgents": true, "slowQueryMs": 200, "alerts": { "rules": [{ "id": "errors", "metric": "error_rate", "threshold": 0.05, "windowMinutes": 5 }], "email": ["ops@example.com"] } }. See docs/self-hosting/analytics.md'
 const bad = (message: string) => new SepareError(400, 'invalid_analytics_settings', message, { hint: HINT })
 const KEYS = Object.keys(ANALYTICS_DEFAULTS)
 
@@ -85,6 +89,8 @@ export function normalizeAnalyticsSettings(v: unknown): AnalyticsSettings {
   if (v === null || v === undefined) return {}
   if (typeof v !== 'object' || Array.isArray(v)) throw bad('settings.analytics must be an object')
   const o = v as Record<string, unknown>
+  // TES-823: IP addresses follow the client details policy; a client that still sends ip learns where it went.
+  if ('ip' in o) throw new SepareError(400, 'invalid_analytics_settings', 'settings.analytics.ip is not a setting: IP addresses follow the client details policy', { details: { field: 'ip' }, hint: 'PATCH /v1/projects/:pid/client-details { "ip": "truncated" | "hashed" | "none" } (MCP update_settings section clientDetails). See docs/guides/client-details.md' })
   const unknown = Object.keys(o).filter((k) => !KEYS.includes(k))
   if (unknown.length) throw bad(`Unknown settings.analytics field: ${unknown.join(', ')} (allowed: ${KEYS.join(', ')})`)
   const out: AnalyticsSettings = {}
@@ -97,7 +103,6 @@ export function normalizeAnalyticsSettings(v: unknown): AnalyticsSettings {
     if (!Number.isInteger(o.retentionDays) || (o.retentionDays as number) < 1 || (o.retentionDays as number) > 90) throw bad('settings.analytics.retentionDays must be a whole number of days from 1 to 90')
     out.retentionDays = o.retentionDays as number
   }
-  if (o.ip !== undefined) { if (!IP_MODES.includes(o.ip as IpMode)) throw bad(`settings.analytics.ip must be one of ${IP_MODES.join(', ')}`); out.ip = o.ip as IpMode }
   if (o.logParams !== undefined) { if (typeof o.logParams !== 'boolean') throw bad('settings.analytics.logParams must be true or false'); out.logParams = o.logParams }
   for (const k of ['logReads', 'logAgents'] as const) if (o[k] !== undefined) { if (typeof o[k] !== 'boolean') throw bad(`settings.analytics.${k} must be true or false`); out[k] = o[k] as boolean }
   if (o.slowQueryMs !== undefined) {

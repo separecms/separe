@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-13
 ---
 
 # AI product enrichment
@@ -18,7 +18,7 @@ The model is the `product` type of [Commerce content](commerce-content.md#produc
 
 **Before you start:**
 
-- AI is on for the project, with a model and a budget ([Server AI](ai/projects.md#budgets)). Alt text needs a model that reads images.
+- The project may use the server's models, with a model and a budget ([Server AI](ai/projects.md#budgets)). Alt text needs a model that reads images.
 - The [automations](automations.md) module is on, for steps 4 and 5.
 - The `translation` module is on, for the glossary and step 7 ([Optional modules](../self-hosting/modules.md)).
 

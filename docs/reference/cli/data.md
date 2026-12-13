@@ -232,7 +232,7 @@ npx separe-server migration import-acf acf-export.json --out schema.ts
 
 ## database
 
-The server's databases: the schema migrations, the maintenance actions of Server admin › Database › Maintenance ([Maintenance](../../self-hosting/database.md#maintenance)), and the full-text search index. Server CLI only.
+The server's databases: the schema migrations, the maintenance actions of Server admin › Database & storage › Maintenance ([Maintenance](../../self-hosting/database.md#maintenance)), and the full-text search index. Server CLI only.
 
 It opens the database of `SEPARE_DATA_DIR` or `SEPARE_DATABASE_URL`, takes the same lock as the server, and records each run in the server's history and activity log. One action runs at a time per server: a running server's action, or another CLI's, makes this one stop with `maintenance_busy`.
 

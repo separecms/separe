@@ -65,8 +65,8 @@ export function agentsStopped(app: App, projectId: string): SepareError | null {
           : `A project admin resumes them: PUT /v1/projects/${projectId}/ai/agents/pause { "paused": false } (MCP set_ai_agents_paused)` })
   }
   if (!projectAiSettings(app, projectId).enabled) {
-    return new SepareError(403, 'ai_disabled', 'AI is turned off for this project', { details: { projectId },
-      hint: `An instance admin turns AI on for the project in Server admin › AI › Projects (PATCH /v1/projects/${projectId}/ai { "enabled": true })` })
+    return new SepareError(403, 'ai_disabled', 'This project is not allowed to use the server\'s models', { details: { projectId },
+      hint: `An instance admin allows the project to use the server's models in Server admin › AI › Projects (PATCH /v1/projects/${projectId}/ai { "enabled": true })` })
   }
   return null
 }

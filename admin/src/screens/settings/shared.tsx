@@ -36,10 +36,10 @@ export function ReadOnlyNotice({ hidden }: { /** The section shows nothing to no
  * TES-517 (B14): how long a log is kept, on the screen that owns the log. A project's retention is edited in one place,
  * Settings › Data retention; `to` is that page (p.to('settings', 'retention')), or null for people who cannot open it.
  */
-export function KeptFor({ label, kept, to, className }: { label: string; kept: ReactNode; to: string | null; className?: string }) {
+export function KeptFor({ label, kept, to, className }: { /** Left out inside a SettingRow, which has its own label. */ label?: string; kept: ReactNode; to: string | null; className?: string }) {
   return (
     <div className={cn('space-y-1.5', className)} data-testid="kept-for">
-      <div className="text-sm font-medium">{label}</div>
+      {label && <div className="text-sm font-medium">{label}</div>}
       <p className="text-sm"><span className="tabular-nums">{kept}</span><span className="text-muted-foreground"> · </span>
         {to ? <Link to={to} className="underline underline-offset-4 hover:text-foreground">Change in Data retention</Link> : <span className="text-muted-foreground">Project admins change it in Data retention</span>}</p>
     </div>

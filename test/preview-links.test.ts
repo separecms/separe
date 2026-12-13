@@ -609,9 +609,12 @@ test('limits: valid links per target; clean-up after the retention', async () =>
   const cleaned = await open(old.url)
   assert.equal(cleaned.status, 404, 'a link that was cleaned up is unknown')
   // A shorter retention applies when it is saved.
-  assert.equal((await call('PATCH', `${L}/settings`, { body: { retentionDays: 7 } })).status, 200)
+  // TES-823: set on Data retention (PATCH …/retention { previewLinks }); the settings route refuses another value.
+  assert.equal((await call('PATCH', `${L}/settings`, { body: { retentionDays: 7 } })).status, 400)
+  const R = L.replace(/\/preview-links$/, '/retention')
+  assert.equal((await call('PATCH', R, { body: { previewLinks: 7 } })).status, 200)
   assert.equal((await call('GET', `${L}/${ids[1]}`)).status, 404)
-  assert.equal((await call('PATCH', `${L}/settings`, { body: { retentionDays: null } })).status, 200)
+  assert.equal((await call('PATCH', R, { body: { previewLinks: 30 } })).status, 200)
 })
 
 // ------------------------------------------------------------------------------------------------ copy again

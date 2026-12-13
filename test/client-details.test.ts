@@ -134,13 +134,16 @@ test('settings: the instance caps the IP mode and the retention; organization an
   assert.equal(tooMuch.json.error.code, 'invalid_client_details')
   assert.equal(tooMuch.json.error.details.max, 'hashed')
   assert.equal((await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { retentionDays: 61 } })).json.error.code, 'invalid_client_details')
+  // TES-823: a project's days are set on Data retention (PATCH …/retention { clientDetails }), within the cap.
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { retentionDays: 30 } })).json.error.details.key, 'clientDetails')
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/retention`, { body: { clientDetails: 61 } })).json.error.code, 'invalid_retention')
   assert.equal((await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { ip: 'full' } })).json.error.code, 'invalid_client_details', 'the full address is no mode')
   assert.equal((await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { nope: 1 } })).status, 400)
   // A dry run says what would be in effect and saves nothing.
-  const dry = await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { retentionDays: 7, dryRun: true } })
+  const dry = await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { ip: 'none', dryRun: true } })
   assert.equal(dry.json.dryRun, true)
-  assert.equal(dry.json.effective.retentionDays, 7)
-  assert.equal((await call('GET', `/v1/projects/${pid}/client-details`)).json.effective.retentionDays, 60)
+  assert.equal(dry.json.effective.ip, 'none')
+  assert.equal((await call('GET', `/v1/projects/${pid}/client-details`)).json.effective.ip, 'hashed')
   // Hashed: the same address gives the same value in the project, and it is not the address.
   const a = await submit({ email: 'h1@x.test' }, '198.51.100.20'), b = await submit({ email: 'h2@x.test' }, '198.51.100.20')
   await settle()
@@ -153,6 +156,29 @@ test('settings: the instance caps the IP mode and the retention; organization an
   assert.equal(mergeClientDetails({}, { ip: 'hashed' }, 'project', { forms: true, security: true, ip: 'hashed', retentionDays: 60 }).ip, 'hashed')
   assert.equal((await call('PATCH', '/v1/instance/client-details', { body: { ip: null, retentionDays: null } })).status, 200)
   assert.deepEqual(effectiveClientDetails(app, { projectId: pid }), { forms: true, security: true, ip: 'truncated', retentionDays: 90 })
+})
+
+test('TES-823: ip is the one IP policy: the activity log and the client details keep addresses by it; "none" keeps none', async () => {
+  const record = async (ip: string) => {
+    app.activity.record({ action: 'project.updated', projectId: pid, ip, target: { type: 'project', id: pid } })
+    const r = await call('GET', `/v1/projects/${pid}/activity?action=project.updated&pageSize=1`)
+    const e = (r.json.events ?? r.json.items)[0]
+    assert.equal(e.action, 'project.updated')
+    return e.ip ?? null
+  }
+  assert.equal(await record('198.51.100.33'), '198.51.100.0', 'truncated by default')
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { ip: 'hashed' } })).status, 200)
+  assert.match(String(await record('198.51.100.33')), /^h:/)
+  const none = await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { ip: 'none' } })
+  assert.equal(none.status, 200, none.text)
+  assert.equal(none.json.effective.ip, 'none')
+  assert.equal(await record('198.51.100.33'), null)
+  const a = await submit({ email: 'none@x.test' }, '198.51.100.21')
+  await settle()
+  assert.equal((await byId(a.json.id))._client?.ip ?? null, null, 'the client details keep no address either')
+  // The activity and analytics settings name the policy instead of a setting of their own.
+  assert.deepEqual((await call('GET', `/v1/projects/${pid}/activity/settings`)).json.ip, { mode: 'none', follows: 'client_details' })
+  assert.equal((await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { ip: null } })).status, 200)
 })
 
 test('denials: project settings need a project admin, the instance settings an instance admin, an organization its administrator', async () => {

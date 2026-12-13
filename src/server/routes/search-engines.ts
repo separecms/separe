@@ -1,4 +1,4 @@
-// TES-765: Server admin › Search engines (src/server/search-engines.ts), for instance admins.
+// TES-765: Server admin › Site address › Search engines (src/server/search-engines.ts), for instance admins.
 //
 //   GET   /v1/instance/search-engines   the setting, the default, what each kind of path answers and robots.txt
 //   PATCH /v1/instance/search-engines   { hideMedia?, dryRun? }

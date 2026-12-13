@@ -124,8 +124,8 @@ function screensOf(c: CheckResult): Pick<CheckResult, 'screen' | 'links' | 'call
     }
     case 'ai': return { screen: { label: 'Server admin › AI', path: '/instance/ai/providers' } }
     case 'public_url': case 'project_hosts': return { screen: { label: 'Server admin › Site address', path: '/instance/site' } }
-    case 'migrations': return { screen: { label: 'Server admin › Database', path: '/instance/database' } }
-    case 'media': return { screen: { label: 'Server admin › Storage', path: '/instance/storage' } }
+    case 'migrations': return { screen: { label: 'Server admin › Database & storage', path: '/instance/database' } }
+    case 'media': return { screen: { label: 'Server admin › Database & storage › Stored files', path: '/instance/database/files' } }
     case 'file_moves': return { call: { label: 'Retry now', method: 'POST', path: '/v1/instance/file-moves/retry' } }
     case 'data_integrity': {
       const list = (Array.isArray(d.projects) ? d.projects : []) as { id: string; name: string; dataset: string; affected: number }[]

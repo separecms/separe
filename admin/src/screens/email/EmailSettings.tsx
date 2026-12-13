@@ -6,8 +6,7 @@
 // connection first (verify: true): a failed check saves nothing and shows its steps.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router'
-import { AlertTriangle, CheckCircle2, CircleAlert, CircleX, Globe, KeyRound, Loader2, Mail, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, CircleAlert, CircleX, Globe, KeyRound, Loader2, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useAuth } from '@/lib/auth'
@@ -31,6 +30,7 @@ import { clone } from '@/lib/schema'
 import { SaveBar } from '@/components/app/SaveBar'
 import { Field, SecretInput } from './fields'
 import { TransportTest } from './TransportTest'
+import { TransportStatusCard } from './TransportStatusCard' // TES-823: the Transport card of all three email screens
 import { OutcomePanel, type TransportOutcome } from './TransportForm'
 import { checkTitle, verdictOf } from './CheckSteps'
 
@@ -260,45 +260,33 @@ function TransportCard({ view: v, canTest }: { view: EmailSettingsView; canTest:
   const i = v.inherits ?? { level: 'server' as const, organization: null, label: `Server default (${providerLabel(v.instance.transport)})`, from: v.instance.from, delivers: v.instance.delivers, problem: null }
   const orgAdmin = !!i.organization && (isInstanceAdmin || orgs.orgs.find((o) => o.id === i.organization!.id)?.role === 'administrator')
   const failing = v.status?.mode === 'failing'
+  // TES-823: each fact once. The description says whose transport it is; the status row appears only when it adds
+  // something (a problem, mail kept on the server, or how the last email went).
+  const status = v.status
+  const statusText = !v.ready ? null
+    : failing || !e.delivers ? status?.message ?? `${providerLabel(e.provider)}: emails are not delivered. Good for development; choose a provider before going live.`
+    : status?.mode === 'delivers' ? lastNote(status.message)
+    : null
   return (
-    <SectionCard title={<span className="flex items-center gap-2"><Mail className="size-4 text-muted-foreground" />Transport</span>} id="email-transport"
-      description={own ? 'The project sends through its own provider.' : `The project inherits ${i.level === 'organization' ? 'its organization\'s transport' : 'the server\'s transport'}.`}>
-      <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]" data-testid="email-status" data-level={e.level ?? (own ? 'project' : i.level)}>
-        <dt className="text-muted-foreground">In use</dt>
-        <dd className="flex min-w-0 flex-wrap items-center gap-2">
-          {own
-            ? <span className="font-medium">{providerLabel(e.provider)}</span>
-            : <span className="min-w-0 font-medium break-words" data-testid="email-inherits">{i.label}</span>}
-          {e.delivers ? <Badge variant="secondary">Delivers</Badge> : <Badge variant="outline">Does not deliver</Badge>}
-          <Badge variant="outline" data-testid="email-source">{own ? 'Project settings' : 'Inherited'}</Badge>
-        </dd>
-        {!own && (i.level === 'organization' ? orgAdmin : isInstanceAdmin) && (
-          <><dt className="sr-only">Configured in</dt>
-            <dd className="text-xs sm:col-start-2" data-testid="email-server-default" data-level={i.level}>
-              {i.level === 'organization'
-                ? <Link to={orgSettingsPath(i.organization!.id, 'email')} className="underline underline-offset-4 hover:text-foreground">Configure it in Organization settings › Email</Link>
-                : <Link to="/instance/email" className="underline underline-offset-4 hover:text-foreground">Configure it in Server admin › Email</Link>}
-            </dd></>
-        )}
-        <dt className="text-muted-foreground">Sender</dt>
-        <dd className="break-all">{e.from}{!own && v.settings.from ? <span className="text-muted-foreground"> (the project's own)</span> : null}</dd>
-        {e.replyTo && <><dt className="text-muted-foreground">Reply-To</dt><dd className="break-all">{e.replyTo}</dd></>}
-        {v.settings.sandbox.enabled && <><dt className="text-muted-foreground">Sandbox</dt><dd className="break-all">On: every email goes to {v.settings.sandbox.to.join(', ') || 'the test addresses'}</dd></>}
-        <dt className="text-muted-foreground">Status</dt>
-        <dd className="flex min-w-0 items-start gap-1.5">
-          {!v.ready || failing ? <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
+    <TransportStatusCard id="email-transport" testId="email-status" dataAttrs={{ 'data-level': e.level ?? (own ? 'project' : i.level) }}
+      description={own ? 'The project sends through its own provider.' : `The project inherits ${i.level === 'organization' ? 'its organization\'s transport' : 'the server\'s transport'}.`}
+      inUse={own ? providerLabel(e.provider) : i.label} inUseTestId={own ? undefined : 'email-inherits'} delivers={e.delivers}
+      configuredAt={!own && (i.level === 'organization' ? orgAdmin : isInstanceAdmin)
+        ? i.level === 'organization'
+          ? { to: orgSettingsPath(i.organization!.id, 'email'), label: 'Configure it in Organization settings › Email', testId: 'email-server-default', level: i.level }
+          : { to: '/instance/email', label: 'Configure it in Server admin › Email', testId: 'email-server-default', level: i.level }
+        : null}
+      from={e.from} fromNote={!own && v.settings.from ? <span className="text-muted-foreground"> (the project's own)</span> : null} replyTo={e.replyTo}
+      rows={[
+        v.settings.sandbox.enabled && { label: 'Sandbox', className: 'break-all', value: `On: every email goes to ${v.settings.sandbox.to.join(', ') || 'the test addresses'}` },
+        !!statusText && { label: 'Status', testId: 'email-status-text', className: 'flex min-w-0 items-start gap-1.5', value: <>
+          {failing ? <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />
             : !e.delivers ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden />
             : <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600" aria-hidden />}
-          <span className="min-w-0 break-words">{!v.ready ? 'Emails cannot be sent with these settings.' : (v.status?.message ?? (e.delivers ? `Sending through ${providerLabel(e.provider)}.` : `${providerLabel(e.provider)}: emails are not delivered. Good for development; choose a provider before going live.`))}</span>
-        </dd>
-      </dl>
-      {!v.ready && (
-        <Alert variant="destructive" className="mt-4" data-testid="email-problem">
-          <CircleX /><AlertTitle>Emails cannot be sent with these settings</AlertTitle>
-          <AlertDescription><p>{v.problem?.message ?? `Missing: ${v.missing.join(', ')}`}</p>{v.problem?.hint && <p className="text-muted-foreground">{v.problem.hint}</p>}</AlertDescription>
-        </Alert>
-      )}
-      {v.ready && failing && v.status?.hint && <p className="mt-3 text-xs text-muted-foreground" data-testid="email-problem">{v.status.hint}{v.status.failed24h > 1 ? ` ${v.status.failed24h} failures in the last 24 hours.` : ''}</p>}
+          <span className="min-w-0 break-words">{statusText}</span></> },
+      ]}
+      problem={!v.ready ? { title: 'Emails cannot be sent with these settings', message: v.problem?.message ?? `Missing: ${v.missing.join(', ')}`, hint: v.problem?.hint, testId: 'email-problem' } : null}
+      footnote={v.ready && failing && status?.hint && <p className="mt-3 text-xs text-muted-foreground" data-testid="email-problem">{status.hint}{status.failed24h > 1 ? ` ${status.failed24h} failures in the last 24 hours.` : ''}</p>}>
       {canTest && (
         <TransportTest prefix="project" send={(to) => emailApi(p.pid).test(to)}
           check={own ? () => emailApi(p.pid).check() : undefined}
@@ -307,8 +295,14 @@ function TransportCard({ view: v, canTest }: { view: EmailSettingsView; canTest:
             ? (e.delivers ? 'Both act on the project\'s saved provider, shown above; unsaved changes below are not used. Nothing is saved.' : `${providerLabel(e.provider)} delivers nothing: a test email is kept on this server. Choose a provider below to send for real.`)
             : `The test email goes out through ${i.label}, the transport this project inherits. Nothing is saved.`} />
       )}
-    </SectionCard>
+    </TransportStatusCard>
   )
+}
+
+/** "Sending through X from Y; the last email was delivered" → "The last email was delivered" (the rest is on the card). */
+const lastNote = (message: string) => {
+  const rest = message.split('; ').slice(1).join('; ')
+  return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) + '.' : null
 }
 
 function EventsCard({ view, events, provider, sec, draft, setSendgridKey, ro }: { view: EmailSettingsView; events: NonNullable<EmailSettingsView['events']>; provider: string; sec: (k: string) => { name: string; state?: SecretState; value: string | null | undefined; onChange: (v: string | null | undefined) => void; disabled: boolean }; draft: EmailSettings; setSendgridKey: (v: string | null) => void; ro: boolean }) {

@@ -21,7 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { EmptyState, ErrorState, PageHeader } from '@/components/app/common'
 import { DashboardBody } from '@/components/dashboard/Dashboard'
-import { InstanceDashboard } from '@/components/dashboard/InstanceDashboard'
+import { ServerAttentionLink } from '@/components/dashboard/InstanceDashboard'
 import { InstanceShell } from '@/screens/identity/Shell'
 import { ProjectsSkeleton } from '@/screens/Projects'
 import { newProjectPath } from './home-widgets'
@@ -103,6 +103,7 @@ function OrgHome({ o, serverToo }: { o: OrgOverview; serverToo: boolean }) {
       <PageHeader title={<span className="min-w-0" data-testid="org-home-title">{o.organization.name}</span>} badge={<><RoleBadge o={o} />{s && <Badge variant="outline" className="gap-1 border-warning/50 text-warning"><Ban className="size-3" aria-hidden />Suspended</Badge>}</>}
         description={<Members o={o} />}
         actions={<>
+          {serverToo && <ServerAttentionLink />}
           {o.can.invite && <Button variant="outline" asChild><Link to={`${orgSettingsPath(oid, 'members')}?invite=1`} data-testid="org-home-invite"><UserPlus />Invite people</Link></Button>}
           {o.can.createProject && <Button asChild><Link to={newProjectPath(oid)} data-testid="org-home-new-project"><Plus />New project</Link></Button>}
         </>} />
@@ -113,7 +114,6 @@ function OrgHome({ o, serverToo }: { o: OrgOverview; serverToo: boolean }) {
         </div>
       )}
       <DashboardBody scope="organization" id={oid} ctx={{ overview: o }} label="Organization dashboard" testId="org-dashboard" />
-      {serverToo && <InstanceDashboard exclude={['server-setup']} />}
     </>
   )
 }

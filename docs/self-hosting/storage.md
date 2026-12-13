@@ -564,7 +564,7 @@ Instance admins and their agents can see which backends an instance uses, withou
 - **`GET /v1/instance/storage`:** the database kind and location (password redacted), reachability, round-trip latency and applied migrations. For media: the kind, bucket, prefix, endpoint and cache size. See the [HTTP API](../reference/http-api/operations.md#caching-and-metrics).
 - **MCP `get_instance_status { part: "storage" }`:** read-only, for instance admins' personal agent tokens. See [MCP tools: instance storage](../reference/mcp-tools/instance.md#instance).
 - **The startup log** prints the backends when they are not the defaults.
-- **Server admin › Database** goes further: the size of every table and area, the database files and settings ([Database statistics](database.md)).
+- **Server admin › Database & storage** goes further: the size of every table and area, the database files and settings ([Database statistics](database.md)).
 
 How much space a project's media take (by kind, growth per month, the largest and unused files) is shown in three places ([Media library: Storage overview](../guides/images-and-media/library.md#storage-overview)):
 
@@ -576,7 +576,7 @@ How much space a project's media take (by kind, growth per month, the largest an
 
 The files outside the media library are counted and checked too ([Other files](../guides/images-and-media/other-files-and-privacy.md#other-files)):
 
-- **Server admin › Storage** shows where files are kept and the stored bytes of every project by source: the media library, comment attachments, discussion attachments, form uploads and files of private documents. The same numbers come from `GET /v1/instance/storage/usage`.
+- **Server admin › Database & storage › Stored files** shows where files are kept and the stored bytes of every project by source: the media library, comment attachments, discussion attachments, form uploads and files of private documents. The same numbers come from `GET /v1/instance/storage/usage`.
 - **The organization's storage quota** counts every built-in source. Plugin sources keep their own bytes and do not count. The organization's **Usage** shows the breakdown, and so does `GET /v1/organizations/:oid` (`usage.storageBySource`).
 - **Orphaned files** are private files nothing references any more, such as a form upload whose submission was refused. A background job scans every project once a day (`file-hygiene`, first ten minutes after the start), and expires comment and discussion uploads that were never sent (after a day). **Scan now** queues a scan that the job picks up within seconds. Project admins see the report in Media › Other files and clean it up there.
 

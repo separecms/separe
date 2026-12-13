@@ -1,4 +1,4 @@
-// TES-551 (M6): organization agent templates. OrgAgentTemplates is the card in Organization settings › AI instructions:
+// TES-551 (M6): organization agent templates. OrgAgentTemplates is the card in Organization settings › AI › Instructions:
 // the organization's templates (role, version, locked instructions, how many projects copied one), and for its
 // administrators New, Edit and Delete in a dialog. CopyTemplateDialog is "From a template" in a project's Settings › AI ›
 // Agents: pick a template, check the slug and name, and the copy opens on its agent page (it starts off). A copy is an
@@ -30,7 +30,7 @@ import { toastError } from '@/lib/toast'
 
 const moduleOff = (e: unknown) => e instanceof ApiError && e.code === 'module_disabled'
 
-/** Organization settings › AI instructions › Agent templates. */
+/** Organization settings › AI › Agents. */
 export function OrgAgentTemplates({ oid, canWrite }: { oid: string; canWrite: boolean }) {
   const qc = useQueryClient()
   const q = useQuery({ queryKey: agentTemplateKeys.org(oid), queryFn: () => agentTemplatesApi.org(oid).list(), retry: false })
@@ -193,7 +193,7 @@ export function CopyTemplateDialog({ open, onClose }: { open: boolean; onClose: 
         </DialogHeader>
         {q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
           : !q.data ? <div className="space-y-2" aria-busy="true" aria-label="Loading templates"><Skeleton className="h-14" /><Skeleton className="h-14" /></div>
-          : q.data.length === 0 ? <EmptyState size="compact" icon={Bot} title="No templates in your organization" data-testid="copy-template-empty">Organization administrators add them in Organization settings › AI instructions.</EmptyState>
+          : q.data.length === 0 ? <EmptyState size="compact" icon={Bot} title="No templates in your organization" data-testid="copy-template-empty">Organization administrators add them in Organization settings › AI › Instructions.</EmptyState>
           : (
             <form id="copy-template-form" className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void copy() }}>
               <RadioGroup value={pick ?? ''} onValueChange={(v) => { const t = q.data!.find((x) => x.id === v); if (t) choose(t) }} aria-label="Template" className="grid gap-2" data-testid="copy-template-list">
