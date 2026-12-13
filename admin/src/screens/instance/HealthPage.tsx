@@ -287,13 +287,11 @@ export function HealthPanel() {
   const areaTitle = (id = '') => areas.find((a) => a.id === id)?.title ?? ''
   return (
     <>
-      <PageHeader title="Health" description={<>The checks of <code className="font-mono text-xs">separe-server doctor</code>, run by the server on itself: configuration, security, database, storage, email, network, backups and the version.</>} />
+      <PageHeader title="Health" description={<>The checks of <code className="font-mono text-xs">separe-server doctor</code>, run by the server on itself: configuration, security, database, storage, email, network, backups and the version; then the server's setup, backups, disk and updates.</>} />
       {q.error && !r ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : !r ? <Loading /> : (
         <div className="space-y-6" aria-busy={q.isFetching}>
           {q.error && <ErrorState error={q.error} onRetry={() => q.refetch()} />}
           <StatusHeader r={r} offline={offline} setOffline={setOffline} running={q.isFetching} onRun={() => q.refetch()} />
-          {/* TES-823: the server's setup, backups, disk and updates live here only; the homes link to this page. */}
-          <InstanceDashboard exclude={['instance-health']} title="Setup, backups, disk and updates" />
           {attention.length ? (
             <section aria-labelledby="health-attention-title" className="space-y-3">
               <SectionTitle id="health-attention-title" aside="Failures first, then warnings">Needs attention <span className="ml-1 rounded-full bg-muted px-2 py-px text-xs font-normal tabular-nums text-muted-foreground">{attention.length}</span></SectionTitle>
@@ -310,6 +308,8 @@ export function HealthPanel() {
               </div>
             </div>
           )}
+          {/* TES-823: the server's setup, backups, disk and updates live here only (after what needs attention); the homes link to this page. */}
+          <InstanceDashboard exclude={['instance-health']} title="Setup, backups, disk and updates" />
           <div className="space-y-3">
             {passed.length > 0 && <QuietSection status="ok" checks={passed} areas={areas} title="Passed checks" description="Grouped by area, with what each one found" testId="health-passed" />}
             {skipped.length > 0 && <QuietSection status="skip" checks={skipped} areas={areas} title="Skipped" description="Not run here, with the reason" testId="health-skipped" />}

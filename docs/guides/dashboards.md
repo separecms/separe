@@ -211,7 +211,7 @@ The Demo site's dashboard is arranged in three sections:
 
 ### Instance dashboard
 
-The instance dashboard is on **Server admin › Health**, above the checks, as *Setup, backups, disk and updates*. Only the superadmin sees it. The Health page shows every check itself, so it leaves out the **Server health** card, which agents still read with `get_widget_data`.
+The instance dashboard is on **Server admin › Health**, below what needs attention, as *Setup, backups, disk and updates*. Only the superadmin sees it. The Health page shows every check itself, so it leaves out the **Server health** card, which agents still read with `get_widget_data`.
 
 The homes stay quiet: the organization home (on a server with one organization) and **All organizations** show one link, **Server needs attention (n)**, while quick checks warn or fail or steps of Getting started are open. It opens Server admin › Health.
 
