@@ -26,11 +26,27 @@ const TERMINAL_FAIL = ['failed', 'timed_out'] as const
 const ACTIVE = ['queued', 'running', 'waiting']
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
+/**
+ * The documents a run wrote, one item per document: its draft and its published version (a publish writes both) are one
+ * document, listed under the base id. Created when no version of it existed before the run.
+ */
+function documentWrites(rows: { dataset: string; documentId: string; type: string | null; before: unknown; writes: number }[]) {
+  const by = new Map<string, { dataset: string; documentId: string; type: string | null; created: boolean; writes: number }>()
+  for (const w of rows) {
+    const id = w.documentId.startsWith('drafts.') ? w.documentId.slice(7) : w.documentId
+    const key = `${w.dataset}\u0000${id}`
+    const cur = by.get(key)
+    if (cur) { cur.created &&= w.before === null; cur.writes += w.writes; cur.type ??= w.type }
+    else by.set(key, { dataset: w.dataset, documentId: id, type: w.type, created: w.before === null, writes: w.writes })
+  }
+  return [...by.values()]
+}
+
 /** The report of a run from its records. `steps`: the run's steps when the caller has them already. */
 export function runReport(db: DatabaseSync, runs: RunStore, run: Run, steps: RunStep[] = runs.steps(run.id)): RunReport {
   const active = ACTIVE.includes(run.status)
   // What it changed: the documents it wrote (background runs record each with its state before), proposals applied.
-  const writes = run.background && !run.dryRun ? runs.writes(run.id) : []
+  const writes = documentWrites(run.background && !run.dryRun ? runs.writes(run.id) : [])
   const proposals = proposalStore(db).forRun(run.id)
   const now = new Date().toISOString()
   const status = (p: (typeof proposals)[number]) => proposalStore(db).statusOf(p, now)
@@ -53,7 +69,7 @@ export function runReport(db: DatabaseSync, runs: RunStore, run: Run, steps: Run
   if (run.status === 'cancelled') parts.push('Cancelled')
   if (run.dryRun && !active) parts.push('Dry run: nothing saved')
   if (writes.length) {
-    const created = writes.filter((w) => w.before === null).length
+    const created = writes.filter((w) => w.created).length
     parts.push(created === writes.length ? `Created ${plural(created, 'document')}` : created ? `Changed ${plural(writes.length, 'document')} (${created} new)` : `Changed ${plural(writes.length, 'document')}`)
   }
   if (applied) parts.push(`${plural(applied, 'proposal')} applied`)
@@ -71,8 +87,8 @@ export function runReport(db: DatabaseSync, runs: RunStore, run: Run, steps: Run
     outcome,
     line: parts.join(' · '),
     changed: {
-      documents: writes.length, created: writes.filter((w) => w.before === null).length, applied,
-      items: writes.slice(0, REPORT_ITEMS).map((w) => ({ dataset: w.dataset, documentId: w.documentId, type: w.type, created: w.before === null, writes: w.writes })),
+      documents: writes.length, created: writes.filter((w) => w.created).length, applied,
+      items: writes.slice(0, REPORT_ITEMS),
     },
     waiting: {
       proposals: pendingProposals.length, approvals: approvals.length, runs: activeChildren.length,
