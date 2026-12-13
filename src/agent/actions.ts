@@ -25,7 +25,7 @@ import { assertMediaMaySend } from '../ai/media-privacy.ts'
 import { moduleEnabled } from '../modules.ts'
 import { TranslationStore } from '../i18n/translation/store.ts' // TES-517: the glossary of the translation module
 import { glossaryPrompt, termsFor } from '../i18n/translation/glossary.ts'
-import { proposalStore, type StoredProposal } from '../ai/proposals.ts' // TES-551: the one proposal store
+import { keptFields, proposalStore, type StoredProposal } from '../ai/proposals.ts' // TES-551: the one proposal store
 import { compile, singleShot } from '../ai/compiler.ts' // TES-551: one compiler for every surface
 import { promptUser } from '../ai/memory.ts' // TES-551 (M4): the person's preferences
 import { actionPlatform } from '../ai/platform.ts'
@@ -76,6 +76,8 @@ export interface AgentActionResult {
   suggestion?: { altText: string; assetId: string }
   validation: { valid: boolean; errors: ValidationIssue[]; warnings: ValidationIssue[] }
   result?: WriteResult
+  /** TES-815: after an apply of some fields (`paths`), the ones written. */
+  appliedPaths?: string[]
   provider: string
   model: string
   usage: LlmUsage
@@ -200,19 +202,23 @@ export class AgentActions {
    * it, in the same project and dataset, before it expires, and once (TES-551: stored in ai_proposals, so a restart or
    * another server process keeps it).
    */
-  apply(ctx: Ctx, proposalId: string): AgentActionResult {
+  apply(ctx: Ctx, proposalId: string, paths?: unknown): AgentActionResult {
     const p = this.#mine(ctx, proposalId)
     const store = proposalStore(this.app.admin.db)
     if (p.status !== 'pending') throw new SepareError(409, 'proposal_decided', `This suggestion was already ${p.status}`, { hint: 'Run the AI action again for another suggestion' })
     if (store.statusOf(p) === 'expired') { store.transition(p.id, 'pending', 'expired'); throw new SepareError(410, 'proposal_expired', 'This suggestion expired (suggestions can be applied for 30 minutes)', { hint: 'Run the AI action again' }) }
+    // TES-815: the person keeps some of the suggested fields (the editor's review dialog); the others are not written.
+    const prev = p.result as AgentActionResult
+    const keep = keptPaths(prev, paths)
+    const actions = keep ? keptFields(p.actions, keep) : p.actions
     // Claimed before the write, so a second Apply (another tab, a retry) gets 409; a failed write releases it.
     if (!store.transition(p.id, 'pending', 'applied', proposer(ctx))) throw new SepareError(409, 'proposal_decided', 'This suggestion was already decided', { hint: 'Run the AI action again for another suggestion' })
     let result: WriteResult
     // TES-560: a person who applies a suggestion they previewed approved that AI change (its content was in the preview).
-    const write = () => this.app.content.actions(ctx, p.actions, { strict: false, agent: p.tag })
+    const write = () => this.app.content.actions(ctx, actions, { strict: false, agent: p.tag })
     try { result = isPerson(ctx.access) && ctx.access.principal.kind === 'user' ? runApprovedBy({ userId: ctx.access.principal.user.id, tag: p.tag, heldAt: p.createdAt }, write) : write() }
     catch (e) { store.transition(p.id, 'applied', 'pending'); throw e }
-    return { ...(p.result as AgentActionResult), dryRun: false, proposalId: undefined, result }
+    return { ...prev, ...(keep ? { changes: prev.changes.filter((c) => keep.has(c.path)), appliedPaths: [...keep] } : {}), dryRun: false, proposalId: undefined, result }
   }
 
   /**
@@ -679,4 +685,21 @@ export function mergeAttributes(base: Obj, set: Obj): Obj {
     cur[segs[segs.length - 1]] = v
   }
   return out
+}
+
+/**
+ * TES-815: the fields of a suggestion a person keeps (`paths`, some of its changes), or null for all of them. Only a
+ * suggestion that edits one existing document applies in part; 400 with the fields otherwise.
+ */
+function keptPaths(r: AgentActionResult, paths: unknown): Set<string> | null {
+  if (paths === undefined || paths === null) return null
+  const all = r.changes.map((c) => c.path)
+  if (r.documents.length !== 1 || r.documents[0].created || new Set(r.changes.map((c) => c.documentId)).size > 1) {
+    throw new SepareError(400, 'bad_request', 'This suggestion applies as a whole', { hint: 'Leave paths out to apply it, or run the action on fewer fields' })
+  }
+  if (!Array.isArray(paths) || !paths.length || paths.some((x) => typeof x !== 'string' || !all.includes(x))) {
+    throw new SepareError(400, 'bad_request', 'paths must be some of the suggestion\'s fields', { details: { fields: all }, hint: `Send paths from: ${all.join(', ')}; discard the suggestion to keep none` })
+  }
+  const keep = new Set(paths as string[])
+  return keep.size === all.length ? null : keep
 }

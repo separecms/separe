@@ -27,7 +27,8 @@ export interface AssistantStatus {
   /** TES-770: what "Remember" may save here (before a chat reads untrusted input). */
   memory?: { options: MemoryTarget[] }
   /** TES-770: what the model reads besides text: images, PDFs and text files, with the limits. */
-  attachments?: { images: boolean; pdf: boolean; text: boolean; limits: { perMessage: number; imageBytes: number; pdfBytes: number; textBytes: number } }
+  /** TES-815: `pdfAs` is how a PDF reaches the model: the file itself, or its text (the model does not read PDF files). */
+  attachments?: { images: boolean; pdf: boolean; pdfAs?: 'file' | 'text' | null; text: boolean; limits: { perMessage: number; imageBytes: number; pdfBytes: number; textBytes: number } }
 }
 /** TES-770: personal: your own preference; project / instance: an instruction for everyone here; suggest: a proposed project instruction for review. */
 export type MemoryTarget = 'personal' | 'project' | 'suggest' | 'instance'
@@ -39,7 +40,9 @@ export interface MemoryCard {
   warnings?: string[]
 }
 /** TES-770: a file attached to a message (server: src/ai/assistant/attachments.ts). */
-export interface Attachment { id: string; name: string; kind: 'image' | 'pdf' | 'text'; mime: string; size: number; width: number | null; height: number | null; estTokens: number; createdAt: string }
+export interface Attachment { id: string; name: string; kind: 'image' | 'pdf' | 'text'; mime: string; size: number; width: number | null; height: number | null; estTokens: number; createdAt: string
+  /** TES-815: a PDF this model reads as its text. */
+  readAs?: 'text' }
 /** TES-777: a persona the person picks in the chat (how the assistant answers; never what it may do). */
 export interface PersonaOption { id: string; name: string; description: string; icon: string | null; effort: 'low' | 'medium' | 'high' | null; starters: string[]; source: string }
 export interface Totals { inputTokens: number; outputTokens: number; cachedTokens: number; costUsd: number }
@@ -145,6 +148,8 @@ export type AssistantEvent =
   | { type: 'call'; stepId: string; call: HeldCall }
   | { type: 'proposal'; proposal: Proposal }
   | { type: 'context'; context: ContextNote }
+  /** TES-815: a better title after the third turn (the header and the history pick it up when the turn ends). */
+  | { type: 'title'; id: string; title: string }
   | { type: 'done'; messageId: string; runId?: string; runSummary?: RunSummary | null; usage: Totals; conversation: Totals & { messageCount: number }; citations: Citation[]; model: string | null; steps: number; /** TES-770 */ tainted?: boolean }
   | { type: 'error'; code: string; message: string; hint?: string }
 

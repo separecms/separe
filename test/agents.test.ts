@@ -201,6 +201,29 @@ test('translate, summarize and seo write drafts only (published content stays un
   assert.equal(info.draft.seo.metaTitle, 'Agents in Separe')
 })
 
+test('TES-815: apply some fields of a suggestion (paths): only those are written; wrong paths and whole-only suggestions are 400', async () => {
+  mock.queue.push(() => ({ seo_metaTitle: 'Partly kept title', seo_metaDescription: 'Not wanted.' }))
+  const dry = await call('POST', `/p/${pid}/v1/agent/action/production`, { body: { action: 'seo', documentId: postId, dryRun: true } })
+  assert.equal(dry.status, 200, dry.text)
+  const before = (await call('GET', `/p/${pid}/v1/data/info/production/${postId}`)).json.draft.seo
+  const bad = await call('POST', `/p/${pid}/v1/agent/action/production`, { body: { apply: dry.json.proposalId, paths: ['seo.nope'] } })
+  assert.equal(bad.status, 400)
+  assert.deepEqual(bad.json.error.details.fields.sort(), ['seo.metaDescription', 'seo.metaTitle'])
+  assert.ok(bad.json.error.hint)
+  const ok = await call('POST', `/p/${pid}/v1/agent/action/production`, { body: { apply: dry.json.proposalId, paths: ['seo.metaTitle'] } })
+  assert.equal(ok.status, 200, ok.text)
+  assert.deepEqual(ok.json.appliedPaths, ['seo.metaTitle'])
+  assert.deepEqual(ok.json.changes.map((c: any) => c.path), ['seo.metaTitle'])
+  const after = (await call('GET', `/p/${pid}/v1/data/info/production/${postId}`)).json.draft.seo
+  assert.equal(after.metaTitle, 'Partly kept title')
+  assert.equal(after.metaDescription, before.metaDescription, 'the field left out is not written')
+  // A suggestion that creates a document applies as a whole.
+  const gen = await call('POST', `/p/${pid}/v1/agent/action/production`, { body: { action: 'generate', type: 'post', instruction: 'Another post', dryRun: true } })
+  const whole = await call('POST', `/p/${pid}/v1/agent/action/production`, { body: { apply: gen.json.proposalId, paths: ['title.en'] } })
+  assert.equal(whole.status, 400)
+  assert.match(whole.json.error.message, /as a whole/)
+})
+
 test('altText: the image is sent to the model and the alt sub-field is written', async () => {
   const png = await sharp({ create: { width: 64, height: 48, channels: 3, background: '#3366ff' } }).png().toBuffer()
   const up = await call('POST', `/p/${pid}/v1/assets/images/production?filename=blue.png`, { raw: new Uint8Array(png), headers: { 'content-type': 'image/png' } })

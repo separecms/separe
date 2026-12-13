@@ -286,7 +286,8 @@ export function agentApi(papi: ProjectApi) {
   return {
     status: () => api<AgentStatus>(`${papi.base}/agent/status`),
     run: (ds: string, req: AgentActionRequest) => api<AgentActionResult>(`${papi.base}/agent/action/${ds}`, { body: req }),
-    apply: (ds: string, proposalId: string) => api<AgentActionResult>(`${papi.base}/agent/action/${ds}`, { body: { apply: proposalId } }),
+    /** TES-815: `paths` applies some of the suggestion's fields (one edited document only). */
+    apply: (ds: string, proposalId: string, paths?: string[]) => api<AgentActionResult>(`${papi.base}/agent/action/${ds}`, { body: { apply: proposalId, ...(paths ? { paths } : {}) } }),
     discard: (ds: string, proposalId: string) => api(`${papi.base}/agent/action/${ds}`, { body: { discard: proposalId } }).catch(() => undefined),
     // 0.17: agent drafts are tasks of the Tasks queue (kind draft_review, ids review:<dataset>:<documentId>).
     reviews: (ds: string) => tasksApi(papi.pid).list({ kind: ['draft_review'], dataset: ds, limit: 500 }).then((r) => r.tasks.map((t) => t.details as unknown as ReviewItem)),

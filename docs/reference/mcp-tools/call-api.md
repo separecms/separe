@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # MCP: call_api and describe_api
@@ -143,7 +143,7 @@ Another project in those paths is `403 project_not_allowed`.
 - `GET …/activity/live` (project, organization, instance): `list_activity`;
 - `GET …/analytics/live` (project, instance): `get_analytics_overview` or the analytics overview route;
 - `GET /v1/projects/<project>/ai/runs/<id>/events`: `list_ai_runs { id }`;
-- `POST /p/<project>/<version>/ai/assistant/<dataset>`: the Studio assistant's chat; call the tools directly.
+- `POST /p/<project>/<version>/ai/assistant/<dataset>`: the Studio assistant's chat; ask it with `ask_assistant`, or call the tools directly.
 
 `describe_api` lists them with `stream: true` and `callable: false`.
 

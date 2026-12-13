@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-12
+updated: 2026-12-13
 ---
 
 # MCP: AI tools
@@ -88,6 +88,7 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
 | `delete_ai_agent` (confirm) | `admin` | destructive, idempotent | `agent`, `dryRun?` |
 | `set_ai_agents_paused` | `admin` | idempotent | `scope?` (`project`, `organization`, `instance`), `paused` |
 | `list_ai_runs` | `content:read` (conversations: `admin`) | read-only | `id?`, `agent?`, `status?`, `trigger?`, `kind?`, `thread?`, `parent?`, `tree?`, `document?`, `active?`, `q?`, `from?`, `to?`, `sort?`, `order?`; conversations: `instance?`, `projectId?`, `user?`, `model?`, `from?`, `to?`, `q?`, `page?`, `pageSize?`, `sort?`, `order?` |
+| `ask_assistant` | `content:read` + `ai:use`, a person's own connection | write, open world | `message`, `conversationId?`, `documentId?`, `dataset?`, `run?`, `attachments?`, `persona?` |
 | `start_ai_run` | `content:read` + `ai:use` | write, [task](connecting.md#tasks) support | `agent`, `task`, `input?`, `dataset?`, `budgetUsd?`, `dryRun?`, `documents?` |
 | `cancel_ai_run` | `content:read` | idempotent | `id` |
 | `revert_ai_run` (confirm) | `content:write` | destructive, idempotent | `id`, `published?`, `dryRun?` |
@@ -113,6 +114,7 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
   - It is a summary by default. `text: true` adds the text of each part and the whole system prompt.
   - `surface`: `assistant` (default), `agent_run` (a custom agent's run: pass `agent`), `action`, `automation`, `translation`, `plugin` or `mcp`.
   - `asUser`: a member's user id or email (not for `agent_run`).
+- **`ask_assistant`** (group `ai.runs`, the `ai` module): one turn of the Studio assistant as yourself, answered as one JSON object: `answer`, `citations`, `proposals`, `waiting` (calls that wait for your click in the Studio), `title`, `usage`, `error`. Only a person's own connection (a personal agent token or an OAuth connection); a project token or an agent's own credential gets `403 forbidden`. The conversation is yours in the Studio; `conversationId` continues one. `run: { kind: "agent" | "automation", id }` asks about a run you may read. `attachments`: up to 4 media asset ids, with the upload's checks (`ai_attachment_limit`, `ai_attachment_too_large`, `ai_attachment_type`, `llm_vision_unavailable`, `llm_pdf_unavailable`, `ai_private_media`). Spends the project's AI budget ([Ask it from your agent](../../guides/ai-assistant.md#ask-it-from-your-agent)).
 - **`list_ai_agents`**: the built-in agents `assistant` (the Studio assistant, autonomy `suggest`) and `actions` (AI actions and saved actions), with their tools, scope, autonomy, limits and version, and the custom agents. Their instructions are level `agent`. `agent` (an id or slug): that one agent; a custom agent comes with its instructions and spend.
 - **Custom agents** (the `agents` [module](../../self-hosting/modules.md#ai-agents-agents), toolset `ai`): see [Custom AI agents](../../guides/custom-agents.md).
   - **`upsert_ai_agent`** without `agent` creates a custom agent; with `agent` it changes one. Always call it with `dryRun: true` first. The fields are those of `POST /v1/projects/:pid/ai/agents` ([HTTP API](../http-api/ai.md#agents-and-ai-actions)). Errors: `invalid_ai_agent`, `ai_agent_slug_taken`, `ai_agent_exceeds_owner`, `ai_autonomy_not_allowed`, `self_modification`.

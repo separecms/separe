@@ -3,7 +3,9 @@
 // 0.20 (TES-328): plugins add items to the same menus (assistActions); their proposals use the same review dialog.
 // TES-517 (C5), TES-551 (W-G2): the project's saved AI actions ("Actions", src/ai/saved-actions.ts) are part of the
 // menus too, with "Save an action…" / "Manage actions…" (components/agent/AiActions.tsx). Fields and types with
-// options.aiAssist.exclude get no ✨ button (Sanity's convention).
+// options.aiAssist.exclude get no ✨ button (Sanity's convention). TES-815: the review dialog shows the shared field diff
+// (FieldChangeList, as the assistant's proposals) and, for a suggestion of several fields of this document, a checkbox
+// each: Accept writes the ticked fields only.
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Check, FileText, Globe, ImageIcon, Languages, ListPlus, Loader2, Minimize2, PenLine, RefreshCw, Search, Sparkles, Wand2 } from 'lucide-react'
@@ -23,6 +25,7 @@ import { AiActionsDialog, actionIcon, targetKind } from './AiActions'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
+import { FieldChangeList, useFieldSelection } from '@/components/app/FieldDiff'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -31,8 +34,11 @@ import { cn } from '@/lib/utils'
 
 type Req = Omit<AgentActionRequest, 'documentId' | 'dryRun'>
 /** What the review dialog shows, from a core agent action or a plugin's proposal. */
-interface View { changes: AssistChange[]; suggestion?: { altText: string; assetId: string }; validationErrors: number; model?: string | null; tokens?: number; note?: string; canAccept: boolean }
-interface Produced { view: View; accept?: () => Promise<unknown>; discard?: () => void | Promise<void> }
+interface View { changes: AssistChange[]; suggestion?: { altText: string; assetId: string }; validationErrors: number; model?: string | null; tokens?: number; note?: string; canAccept: boolean
+  /** TES-815: the person may keep some of the fields (a core or saved action's suggestion for one existing document). */
+  canChoose?: boolean }
+/** `accept(paths)`: the kept fields' paths, or none for the whole suggestion. */
+interface Produced { view: View; accept?: (paths?: string[]) => Promise<unknown>; discard?: () => void | Promise<void> }
 interface Job {
   title: string; plugin?: string
   ask?: { label?: string; placeholder?: string }
@@ -89,6 +95,7 @@ const coreView = (r: AgentActionResult): View => ({
   changes: r.changes.map((c) => ({ ...c, created: r.documents.find((d) => d.id === c.documentId)?.created })),
   suggestion: r.suggestion, validationErrors: r.validation.errors.length, model: r.model,
   tokens: r.usage.inputTokens ? r.usage.inputTokens + (r.usage.outputTokens ?? 0) : undefined, canAccept: !!r.proposalId,
+  canChoose: !!r.proposalId && r.changes.length > 1 && r.changes.length <= 12 && r.documents.length === 1 && !r.documents[0].created,
 })
 
 const IMPROVE = 'Improve clarity, flow and grammar. Keep the meaning, the facts and roughly the same length.'
@@ -132,7 +139,7 @@ function AgentAssistProviderOn({ id, typeDef, locale, readOnly, flush, onApplied
       title, phase: opts?.ask ? 'ask' : 'loading', ask: opts?.ask ? {} : undefined,
       produce: async (instruction) => {
         const r = await aapi.run(p.ds, { ...req, ...(instruction ? { instruction } : {}), documentId: id, dryRun: true })
-        return { view: coreView(r), accept: r.proposalId ? () => aapi.apply(p.ds, r.proposalId!) : undefined, discard: r.proposalId ? () => aapi.discard(p.ds, r.proposalId!) : undefined }
+        return { view: coreView(r), accept: r.proposalId ? (paths) => aapi.apply(p.ds, r.proposalId!, paths) : undefined, discard: r.proposalId ? () => aapi.discard(p.ds, r.proposalId!) : undefined }
       },
     }
     if (opts?.ask) setJob(j); else start(j)
@@ -155,19 +162,20 @@ function AgentAssistProviderOn({ id, typeDef, locale, readOnly, flush, onApplied
       ask: ins.needsInput ? { label: `“${ins.title}” asks for input. It is sent with the prompt.`, placeholder: 'e.g. the angle, a keyword, facts to use' } : undefined,
       produce: async (input) => {
         const r = await actionsApi(p.pid, p.ds).run(ins.id, { documentId: id, locale, ...(input ? { input } : {}) })
-        return { view: coreView({ ...r, action: 'generate' }), accept: r.proposalId ? () => aapi.apply(p.ds, r.proposalId!) : undefined, discard: r.proposalId ? () => aapi.discard(p.ds, r.proposalId!) : undefined }
+        return { view: coreView({ ...r, action: 'generate' }), accept: r.proposalId ? (paths) => aapi.apply(p.ds, r.proposalId!, paths) : undefined, discard: r.proposalId ? () => aapi.discard(p.ds, r.proposalId!) : undefined }
       },
     }
     if (ins.needsInput) setJob(j); else start(j)
   }
   const close = () => { void job?.result?.discard?.(); setJob(null) }
-  const accept = async () => {
+  const accept = async (paths?: string[]) => {
     if (!job?.result?.accept) return
     setJob({ ...job, phase: 'applying' })
     try {
-      await job.result.accept()
-      const n = job.result.view.changes.length
-      toast.success('Suggestion applied to the draft', { description: `${n} field${n === 1 ? '' : 's'} changed` })
+      await job.result.accept(paths)
+      const all = job.result.view.changes.length
+      const n = paths?.length ?? all
+      toast.success('Suggestion applied to the draft', { description: `${n === all ? '' : `${n} of `}${all} field${all === 1 ? '' : 's'} changed` })
       setJob(null)
       qc.invalidateQueries({ queryKey: ['agent-reviews', p.pid, p.ds] })
       await onApplied()
@@ -184,7 +192,7 @@ function AgentAssistProviderOn({ id, typeDef, locale, readOnly, flush, onApplied
           // TES-350: the dialog opens while the result loads, so the first tabbable element is Close; focus the dialog
           // itself instead (Tab still reaches Close, and the instruction box focuses itself).
           onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement | null)?.focus?.() }}
-          onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && job?.phase === 'ready' && job.result?.view.canAccept) { e.preventDefault(); accept() } }}>
+          onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && job?.phase === 'ready' && job.result?.view.canAccept) { e.preventDefault(); (e.currentTarget.querySelector('[data-testid="ai-assist-accept"]') as HTMLButtonElement | null)?.click() } }}>
           {job && <JobView job={job} model={status.data?.model} onInstruction={(instruction) => start(job, instruction)} onRetry={() => start(job, job.instruction)} onAccept={accept} onClose={close} />}
         </DialogContent>
       </Dialog>
@@ -193,10 +201,13 @@ function AgentAssistProviderOn({ id, typeDef, locale, readOnly, flush, onApplied
   )
 }
 
-function JobView({ job, model, onInstruction, onRetry, onAccept, onClose }: { job: Job; model?: string | null; onInstruction: (s: string) => void; onRetry: () => void; onAccept: () => void; onClose: () => void }) {
+function JobView({ job, model, onInstruction, onRetry, onAccept, onClose }: { job: Job; model?: string | null; onInstruction: (s: string) => void; onRetry: () => void; onAccept: (paths?: string[]) => void; onClose: () => void }) {
   const p = useProject()
   const [text, setText] = useState(job.instruction ?? '')
   const r = job.result?.view
+  // TES-815: the fields the person keeps (each new suggestion starts with all of them ticked).
+  const sel = useFieldSelection(r?.canChoose ? r.changes.map((c) => c.path) : [], job.result)
+  const choose = !!r?.canChoose && job.phase === 'ready'
   return (
     <>
       <DialogHeader>
@@ -230,14 +241,10 @@ function JobView({ job, model, onInstruction, onRetry, onAccept, onClose }: { jo
               <p className="text-xs text-muted-foreground">This image field has no alt sub-field, so nothing is written. Copy the text, or save it on the asset.</p>
             </div>
           ) : (
-            <ul className="space-y-4">
-              {r.changes.map((c) => (
-                <li key={(c.documentId ?? '') + c.path} className="space-y-1.5">
-                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm font-medium">{c.label}<code className="truncate font-mono text-xs font-normal text-muted-foreground">{c.path}</code>{c.created && <Badge variant="secondary" className="h-5 text-[10px]">new document</Badge>}</div>
-                  <Diff before={c.before} after={c.after} />
-                </li>
-              ))}
-            </ul>
+            <FieldChangeList size="md" max={50} idPrefix="ai-assist"
+              changes={r.changes.map((c) => ({ key: r.canChoose ? c.path : `${c.documentId ?? ''}:${c.path}`, path: c.path, label: c.label, before: c.before, after: c.after,
+                badge: c.created ? <Badge variant="secondary" className="h-5 text-[10px]">new document</Badge> : undefined }))}
+              selection={r.canChoose ? { skipped: sel.skipped, toggle: sel.toggle, disabled: job.phase === 'applying' } : undefined} />
           )}
           {!r.suggestion && r.changes.length === 0 && <EmptyState variant="card" size="compact" title="No change was suggested.">Try again, or change the instruction.</EmptyState>}
           {r.validationErrors > 0 && <p className="text-xs text-amber-600 dark:text-amber-400">The draft still has {r.validationErrors} validation issue{r.validationErrors === 1 ? '' : 's'} in other fields.</p>}
@@ -254,7 +261,8 @@ function JobView({ job, model, onInstruction, onRetry, onAccept, onClose }: { jo
                   }}><ImageIcon />Save to asset</Button>
                 </>
               ) : (
-                <Button onClick={onAccept} disabled={job.phase === 'applying' || !r.canAccept}>{job.phase === 'applying' ? <Loader2 className="animate-spin" /> : <Check />}Accept <Kbd className="ml-1 border-primary-foreground/20 bg-transparent text-primary-foreground/80">{modKey}↵</Kbd></Button>
+                <Button onClick={() => onAccept(sel.partial)} disabled={job.phase === 'applying' || !r.canAccept || (choose && !sel.kept.length)} title={choose && !sel.kept.length ? 'Tick a field to accept, or reject the suggestion' : undefined} data-testid="ai-assist-accept">
+                  {job.phase === 'applying' ? <Loader2 className="animate-spin" /> : <Check />}{choose && sel.partial ? `Accept ${sel.kept.length} of ${r.changes.length}` : 'Accept'} <Kbd className="ml-1 border-primary-foreground/20 bg-transparent text-primary-foreground/80">{modKey}↵</Kbd></Button>
               )}
             </div>
           </DialogFooter>
@@ -266,23 +274,6 @@ function JobView({ job, model, onInstruction, onRetry, onAccept, onClose }: { jo
 
 /** TES-335: the AI accent in brand tokens (cobalt on light, sky on dark), not violet. */
 const AI_TINT = 'text-brand'
-
-const show = (v: unknown) => (v === null || v === undefined || v === '' ? '' : typeof v === 'string' ? v : JSON.stringify(v, null, 2))
-function Diff({ before, after }: { before: unknown; after: unknown }) {
-  const b = show(before)
-  const a = show(after)
-  return (
-    <div className="grid gap-2 sm:grid-cols-2">
-      <div className={cn('max-h-56 overflow-y-auto rounded-md border p-2.5 text-sm whitespace-pre-wrap', b ? 'border-red-500/20 bg-red-500/5' : '')}>
-        <span className="mb-1 block text-[10px] font-medium tracking-wide text-muted-foreground uppercase">Current</span>
-        {b ? <del className="text-muted-foreground decoration-red-500/40">{b}</del> : <span className="text-muted-foreground italic">Empty</span>}
-      </div>
-      <div className="max-h-56 overflow-y-auto rounded-md border border-emerald-500/30 bg-emerald-500/5 p-2.5 text-sm whitespace-pre-wrap">
-        <span className="mb-1 block text-[10px] font-medium tracking-wide text-muted-foreground uppercase">Suggested</span><ins className="no-underline">{a}</ins>
-      </div>
-    </div>
-  )
-}
 
 const TEXT_KINDS = new Set(['string', 'text', 'url', 'email', 'slug'])
 function assistable(field: FieldDef, kind: string): 'text' | 'image' | 'value' | null {

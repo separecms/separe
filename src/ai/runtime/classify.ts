@@ -55,6 +55,6 @@ export function callEffects(published: (id: string) => boolean, tool: string, ar
   const enables = tool === 'set_automation_enabled' && args.enabled === true
   const hooks = tool === 'import_project_settings' && args.dryRun === false && isObj(args.file) && Array.isArray(args.file.webhooks) && args.file.webhooks.length > 0
   // TES-551 (M3, security review 3): starting another AI run hands it a task written after what this run read.
-  const launches = tool === 'start_ai_run' || tool === 'delegate_to_agent' // TES-551 (M6): a delegation hands its task on too
+  const launches = tool === 'start_ai_run' || tool === 'delegate_to_agent' || tool === 'ask_assistant' // TES-551 (M6): a delegation hands its task on too; TES-815: so does a message to the assistant
   return { destroys, egress: tool === 'run_automation' || tool === 'test_automation' || fetches || exposes || tests || enables || hooks, exposes, launches }
 }

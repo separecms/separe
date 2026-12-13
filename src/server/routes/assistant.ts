@@ -161,7 +161,7 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     const a = projectAccess(c)
     const ctx = ctxOf(c, a, c.req.query('dataset'))
     const agent = builtinAgent(app, a.projectId, 'assistant') // TES-551: the assistant agent
-    const base = { name: agent.name, agentId: agent.id, ...personasOf(personasAt(app, { projectId: a.projectId }), a.principal.kind === 'user' ? a.principal.user.id : null, a.projectId), canPropose: can(a, 'content:write', ctx.ds.name), canAudit: can(a, 'admin'), limits: { stepsPerTurn: MAX_STEPS, messageChars: MAX_MESSAGE_CHARS, messagesPerMinute: svc.rateLimit } }
+    const base = { name: agent.name, agentId: agent.id, ...personasOf(personasAt(app, { projectId: a.projectId }), userBehind(a), a.projectId), canPropose: can(a, 'content:write', ctx.ds.name), canAudit: can(a, 'admin'), limits: { stepsPerTurn: MAX_STEPS, messageChars: MAX_MESSAGE_CHARS, messagesPerMinute: svc.rateLimit } }
     c.header('Cache-Control', 'private, no-store')
     const st = assistantStatus(app, a)
     // TES-770: what "Remember this?" may do here (before a chat reads untrusted input) and what the model can read.
@@ -228,7 +228,7 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     const run = parseRunRef(b.run) // TES-770: Continue in chat (400 invalid_run)
     if (b.persona !== undefined && b.persona !== null && typeof b.persona !== 'string') throw new SepareError(400, 'bad_request', 'persona must be a persona id', { hint: 'GET …/ai/assistant/status lists the personas' })
     return { conversationId: b.conversationId ?? null, message: typeof b.message === 'string' ? b.message : '', documentId: b.documentId ?? null, location, persona: b.persona || null, attachments: b.attachments ?? null,
-      continueAfter: typeof b.continueAfter === 'string' ? b.continueAfter : null, requestId: c.get('requestId') ?? null, run }
+      continueAfter: typeof b.continueAfter === 'string' ? b.continueAfter : null, requestId: c.get('requestId') ?? null, run, ...(documents && b.assets !== undefined ? { assets: b.assets } : {}) }
   }
   /** A turn as SSE: the checks (access, AI gate, rate limit, conversation) run before the first event, so their errors are plain JSON. */
   const sseTurn = async (c: Context<Env>, start: (signal: AbortSignal) => AsyncGenerator<AssistantEvent>) => {
@@ -256,11 +256,61 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
     })
     return new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache, no-store, no-transform', 'x-accel-buffering': 'no', vary: 'Authorization, Cookie' } })
   }
+  /**
+   * TES-815: a turn as one JSON answer (`?format=json`: MCP ask_assistant, scripts): the same turn, its events collected
+   * into the answer, the citations, the proposals and the calls that wait for the person, the new title and the usage.
+   * The checks before the first event are plain errors as in the stream; a failure later is `error` in the answer.
+   */
+  const jsonTurn = async (c: Context<Env>, start: (signal: AbortSignal) => AsyncGenerator<AssistantEvent>) => {
+    const abort = new AbortController()
+    const onAbort = () => abort.abort()
+    c.req.raw.signal?.addEventListener('abort', onAbort)
+    const out = { conversationId: '', title: '', created: false, answer: '', citations: [] as Citation[], proposals: [] as unknown[], waiting: [] as unknown[], steps: [] as { name: string; status: string; summary?: string }[],
+      context: null as unknown, usage: null as unknown, model: null as string | null, tainted: false, messageId: null as string | null, runId: null as string | null, error: null as { code: string; message: string; hint?: string } | null }
+    let started = false
+    try {
+      for await (const e of start(abort.signal)) {
+        started = true
+        if (e.type === 'conversation') Object.assign(out, { conversationId: e.id, title: e.title, created: e.created })
+        else if (e.type === 'text') out.answer += e.text
+        else if (e.type === 'tool' && e.status !== 'running') out.steps.push({ name: e.name, status: e.status, ...(e.summary ? { summary: e.summary } : {}) })
+        else if (e.type === 'proposal') out.proposals.push(e.proposal)
+        else if (e.type === 'call') out.waiting.push({ stepId: e.stepId, ...e.call })
+        else if (e.type === 'context') out.context = e.context
+        else if (e.type === 'title') out.title = e.title
+        else if (e.type === 'error') out.error = { code: e.code, message: e.message, ...(e.hint ? { hint: e.hint } : {}) }
+        else if (e.type === 'done') Object.assign(out, { citations: e.citations, usage: e.usage, model: e.model, tainted: e.tainted, messageId: e.messageId, runId: e.runId })
+      }
+    } catch (e) {
+      if (!started) throw e
+      const se = e as SepareError
+      out.error = { code: se.code ?? 'internal_error', message: se.message ?? 'The assistant failed', ...(se.hint ? { hint: se.hint } : {}) }
+    } finally {
+      c.req.raw.signal?.removeEventListener('abort', onAbort)
+    }
+    c.header('Cache-Control', 'private, no-store')
+    return c.json(out)
+  }
   http.post('/p/:pid/:ver/ai/assistant/:dataset', async (c) => {
     const a = projectAccess(c)
     const ctx = ctxOf(c, a, c.req.param('dataset'))
     const b = await turnBody(c, true)
-    return sseTurn(c, (signal) => svc.turn({ ...b, ctx, signal }))
+    const json = c.req.query('format') === 'json'
+    if (c.req.query('format') !== undefined && !json) throw new SepareError(400, 'bad_request', 'format must be json', { hint: 'Leave format out for the event stream, or send ?format=json for one JSON answer' })
+    // TES-815: media assets of the dataset as attachments (MCP ask_assistant): through the upload's checks, as the person's.
+    const assets = (b as { assets?: unknown }).assets
+    if (assets !== undefined && assets !== null) {
+      if (!Array.isArray(assets) || assets.some((x) => typeof x !== 'string' || !x)) throw new SepareError(400, 'bad_request', 'assets must be a list of asset ids', { hint: 'Send { "assets": ["image-…", "file-…"] } (list_assets finds them)' })
+      const sent = (Array.isArray(b.attachments) ? b.attachments.length : 0) + assets.length
+      if (sent > ATTACHMENT_LIMITS.perMessage) throw new SepareError(400, 'ai_attachment_limit', `At most ${ATTACHMENT_LIMITS.perMessage} files on one message`, { details: { max: ATTACHMENT_LIMITS.perMessage, sent }, hint: 'Send the rest with the next message' })
+      const person = userBehind(a)
+      if (!person) throw new SepareError(403, 'forbidden', 'Attachments belong to a person', { hint: 'Connect as yourself (a personal agent token or an OAuth connection)' })
+      const { provider } = assistantGate(app, a)
+      const ids: string[] = []
+      for (const id of assets as string[]) ids.push((await assistantAttachments(app).fromAsset({ ctx, assetId: id, userId: person, provider })).id)
+      b.attachments = [...(Array.isArray(b.attachments) ? b.attachments : []), ...ids]
+    }
+    return (json ? jsonTurn : sseTurn)(c, (signal) => svc.turn({ ...b, ctx, signal }))
   })
 
   for (const decision of ['apply', 'discard'] as const) {
@@ -494,9 +544,12 @@ export function registerAssistant(http: Http, app: App, h: Helpers) {
   })
 }
 
-/** TES-770: what the chat may attach here: images and PDFs when the model reads them, text files always; the limits. */
+/**
+ * TES-770: what the chat may attach here: images when the model sees them, PDFs and text files whenever there is a
+ * model. TES-815: `pdfAs` says how a PDF reaches it: `file` (the model reads PDF files) or `text` (its extracted text).
+ */
 function attachmentsInfo(provider: (() => Parameters<typeof attachmentSupport>[0]) | null) {
-  let can = { images: false, pdf: false }
-  try { if (provider) can = attachmentSupport(provider()) } catch { /* no model: nothing to attach */ }
+  let can: { images: boolean; pdf: boolean; pdfAs: 'file' | 'text' | null } = { images: false, pdf: false, pdfAs: null }
+  try { if (provider) { const s = attachmentSupport(provider()); can = { images: s.images, pdf: true, pdfAs: s.pdf === 'native' ? 'file' : 'text' } } } catch { /* no model: nothing to attach */ }
   return { ...can, text: !!provider, limits: { perMessage: ATTACHMENT_LIMITS.perMessage, imageBytes: ATTACHMENT_LIMITS.imageBytes, pdfBytes: ATTACHMENT_LIMITS.pdfBytes, textBytes: ATTACHMENT_LIMITS.textBytes } }
 }

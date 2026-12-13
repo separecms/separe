@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Error codes: agents, AI and MCP
@@ -25,7 +25,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 422 | `llm_test_failed` | `PATCH /v1/instance/ai` with `verify: true` (a model failed; nothing was saved) or `POST /v1/instance/ai/test` (the main model failed). |
 | 422 | `llm_models_unavailable` | `POST /v1/instance/ai/models` (MCP `list_ai_models`). |
 | 422 | `llm_vision_unavailable` | A request with images (alt text, `ctx.llm.vision`, the `altText` action, an image attached in the assistant) while no model in Server admin › AI accepts images. |
-| 422 | `llm_pdf_unavailable` | A PDF attached in the assistant while none of the models reads PDF files (Anthropic, OpenAI and OpenRouter do). |
+| 422 | `llm_pdf_unavailable` | A PDF attached in the assistant has no text Separe can read (a scan), and the model does not read PDF files (Anthropic, OpenAI and OpenRouter do). |
 | 409 | `llm_not_configured` | The server has no LLM: AI actions, AI translation, automation steps, plugins' `ctx.llm`, `POST /v1/instance/ai/test` (MCP `test_ai`). |
 | 502 | `agent_provider_unreachable` | The provider could not be reached (DNS, network, timeout). Check the base URL in Server admin › AI and outbound access. |
 | 502 | `agent_provider_error` | The provider answered with another HTTP error (`details` has its body). Retry; check the provider's status page. |
@@ -177,7 +177,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 - **`assistant_instance_scope`**: Open the assistant in Server admin (outside projects) for the server's settings.
 - **`persona_not_found`**: Pick one of the personas in the hint (`GET …/ai/assistant/status` lists them).
 - **`ai_attachment_type`**, **`ai_attachment_too_large`**: `GET …/ai/assistant/status` lists what this model reads (`attachments.images`, `attachments.pdf`) and the limits. Paste a long text as a shorter file, or the part that matters.
-- **`llm_pdf_unavailable`**: Paste the text of the PDF instead, or add an Anthropic, OpenAI or OpenRouter model in Server admin › AI.
+- **`llm_pdf_unavailable`**: Paste the text you need from the PDF, or pick a model that reads PDF files (Anthropic, OpenAI or OpenRouter) in Server admin › AI.
 - **`ai_memory_tainted`**: Start a new conversation without the file or submission to save for everyone, or pick **Remember for me** or **Suggest for the project**.
 - **`persona_disabled`**: Pick another persona, or switch it on: Settings › AI › Personas.
 - **`invalid_persona`**: Fix the field the message names; the hint shows the shape.

@@ -110,7 +110,7 @@ for (const [label, viewport, isMobile] of [['desktop', { width: 1280, height: 90
       await page.getByRole('button', { name: 'AI assist for Title' }).click()
       await page.getByRole('menuitem', { name: 'Shorten' }).click()
       const dialog = page.getByRole('dialog', { name: 'Shorten Title' })
-      await expect(dialog.getByText('Suggested')).toBeVisible()
+      await expect(dialog.getByTestId('proposal-change').getByTestId('field-diff')).toBeVisible() // TES-815: the shared FieldDiff
       expect(await noScroll(page)).toBe(true)
       await dialog.getByRole('button', { name: /Accept/ }).click()
       await expect(dialog).toBeHidden()
@@ -146,7 +146,7 @@ for (const [label, viewport, isMobile] of [['desktop', { width: 1280, height: 90
       await page.getByRole('button', { name: 'AI assist for Excerpt' }).click()
       await page.getByRole('menuitem', { name: title }).click()
       const run = page.getByRole('dialog', { name: title })
-      await expect(run.getByText('Suggested')).toBeVisible()
+      await expect(run.getByTestId('proposal-change').getByTestId('field-diff')).toBeVisible()
       await run.getByRole('button', { name: /Accept/ }).click()
       await expect(run).toBeHidden()
       await expect.poll(async () => (await draftOf(api, id))?.excerpt).toBe('AI suggestion for excerpt')
