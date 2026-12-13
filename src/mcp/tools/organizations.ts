@@ -73,11 +73,13 @@ registerGlobalToolProvider(({ app, credential: cred, catalog }: GlobalToolContex
       name: 'get_organization', toolset: 'organizations', title: 'Organization', group: 'context', annotations: { title: 'Organization', ...ANN.read },
       description: 'One organization: name, slug, your role, settings (default role, modules, plugins), whether it is suspended, quotas (organization.quotas; missing = no limit) and usage (projects, members, storage, API requests this month; past a quota: 409 or 429 quota_exceeded) and module states. ' +
         'overview: true returns the organization home instead ("what needs attention"): what you may do (can), projects with health and setup progress, members and pending invitations, your open tasks and new form submissions per project. Its activity: list_activity { scope: "organization" }. ' +
+        'usage: true adds usageDetail: per project its storage by source and (administrators) its AI spend this month and budget, members by role, API requests per month for the last 12 months. ' +
         'A connection limited to some projects of the organization gets the counts, usage and home of those projects only (limitedTo).',
-      inputSchema: toolHelpers.obj({ organizationId: orgIdProp, overview: bool('The organization home: projects with health and setup, members, tasks, submissions') }),
+      inputSchema: toolHelpers.obj({ organizationId: orgIdProp, overview: bool('The organization home: projects with health and setup, members, tasks, submissions'),
+        usage: bool('The usage in detail: storage and AI spend per project, members by role, API requests per month') }),
       run: async (a) => {
         const base = `/v1/organizations/${enc(organizationArg(app, cred, a))}`
-        if (a.overview !== true) return callApi(app, as(), { method: 'GET', path: base })
+        if (a.overview !== true) return callApi(app, as(), { method: 'GET', path: base, ...(a.usage === true ? { query: { usage: 'detail' } } : {}) })
         // TES-416: the organization home's data; the activity it shows is list_activity's (thousands of tokens here).
         const { activity, ...home } = await callApi<Record<string, unknown>>(app, as(), { method: 'GET', path: `${base}/overview` })
         const { events, scope: activityScope } = (activity ?? {}) as { events?: unknown[]; scope?: string }
