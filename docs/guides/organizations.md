@@ -328,7 +328,7 @@ The home is a dashboard in one order of importance. Every number is shown once.
 - **Actions**: **New project** (developers and administrators) is the main one. **Invite people** (administrators) opens the invitation dialog on the Members page (`/admin/organizations/<id>/settings/members?invite=1`). **Organization settings** opens the settings.
 - **Projects**: the organization's projects, one per row, with each project's setup progress and health ([The project list](studio.md#the-project-list)). The heading shows how many there are, and how many need attention when some do. **Show archived** appears when some are archived.
 - **Needs your attention**: one list of what waits for you. New form submissions per project come first, then the tasks you can decide. A document with several open tasks (an agent's draft and an approval step, say) is one row that names what each needs. Each row opens the project's Submissions or Tasks.
-- **Usage**: projects, API requests this month and storage, against the quotas where they exist. **Usage details** opens Organization settings › Usage.
+- **Usage** (administrators of the organization): projects, API requests this month and storage, against the quotas where they exist. **Usage details** opens Organization settings › Usage.
 - **Recent activity**: the newest events. Administrators see the whole organization; others see the projects whose Activity they may read. The card is hidden for people who may read no activity.
 
 On a desktop **Needs your attention** and **Usage** sit side by side; on a phone everything is one column.
