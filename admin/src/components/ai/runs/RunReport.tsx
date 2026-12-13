@@ -63,7 +63,10 @@ export function RunReportCard({ d, onCancel }: { d: RunDetail; onCancel?: () => 
             {report.changed.items.map((w) => (
               <li key={`${w.dataset}/${w.documentId}`} className="flex min-w-0 items-center gap-1.5">
                 {w.created ? <FilePlus2 className="size-3.5 shrink-0 text-muted-foreground" aria-label="Created" /> : <FilePen className="size-3.5 shrink-0 text-muted-foreground" aria-label="Changed" />}
-                {w.type && w.dataset === p.ds ? <Link to={docPath(p.to, w.type, w.documentId)} className="min-w-0 truncate font-mono text-xs underline-offset-4 hover:underline">{w.documentId}</Link> : <span className="min-w-0 truncate font-mono text-xs">{w.documentId}</span>}
+                {/* The title when the viewer may read the document; the id (monospace) otherwise, and in the tooltip. */}
+                {w.type && w.dataset === p.ds
+                  ? <Link to={docPath(p.to, w.type, w.documentId)} title={w.documentId} data-testid="run-report-changed-doc" className={cn('min-w-0 truncate text-xs underline-offset-4 hover:underline', !w.title && 'font-mono')}>{w.title || w.documentId}</Link>
+                  : <span title={w.documentId} data-testid="run-report-changed-doc" className={cn('min-w-0 truncate text-xs', !w.title && 'font-mono')}>{w.title || w.documentId}{w.dataset !== p.ds && <span className="text-muted-foreground"> in {w.dataset}</span>}</span>}
               </li>
             ))}
             {report.changed.documents > report.changed.items.length && <li className="text-xs text-muted-foreground">and {report.changed.documents - report.changed.items.length} more</li>}
@@ -74,7 +77,7 @@ export function RunReportCard({ d, onCancel }: { d: RunDetail; onCancel?: () => 
               <li key={`${w.kind}/${w.id}`} className="flex min-w-0 items-center gap-1.5">
                 {w.kind === 'run' ? <Workflow className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /> : <Hand className="size-3.5 shrink-0 text-amber-600" aria-hidden />}
                 <Link to={w.kind === 'run' ? runPath(p.to, w.id) : tasks} className="min-w-0 truncate text-xs underline-offset-4 hover:underline" title={w.label}>
-                  {w.kind === 'proposal' ? 'Review: ' : w.kind === 'approval' ? 'Approve: ' : 'Delegated: '}{w.label}
+                  {w.kind === 'proposal' ? 'Review: ' : w.kind === 'approval' ? 'Approve: ' : 'Delegated: '}{w.title ? <><span className="font-medium">{w.title}</span><span className="text-muted-foreground">: {w.label}</span></> : w.label}
                 </Link>
               </li>
             ))}
