@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-13
 ---
 
 # MCP: settings
@@ -166,7 +166,7 @@ The value of each project section:
   - Switching on a type the schema locks is `409 feed_locked`, a private type `409 feed_private_type`, a type without a permalink `409 feed_no_urls`. Dry-run with `dryRun: true`.
   - `custom` holds the [custom feeds](../../guides/custom-feeds.md): `{ "<name>": { type, fields: [{ name, path | value, html? }], formats, title, description, limit, enabled, xml, csv } }`, and `sites[].custom` per site. A feed of the schema (`options.customFeeds`) takes only `enabled`, `title`, `description`, `limit` and `formats`.
   - A dry run returns `customPreview` (the first 5 items of each custom feed in the change, as JSON items and as each format's body). An unknown path is `400 invalid_feed_settings`: the hint lists the type's paths. Reading returns `customFeeds` (every feed with its URLs, every type with its paths).
-- **`clientDetails`**: `{ forms?, security?, ip?, retentionDays? }`, what the [client details module](../../guides/client-details.md) records for the project: the areas (`true` or `false`), the IP mode (`"truncated"` or `"hashed"`, never the full address) and the retention in days (1–3650). `null` takes the organization's or the server's value again. More than the server allows is `400 invalid_client_details` (`details.max`). Reading returns `settings`, `effective`, `cap`, `defaults` and `geoip { database, trustedProxy }`.
+- **`clientDetails`**: `{ forms?, security?, ip?, retentionDays? }`, what the [client details module](../../guides/client-details.md) records for the project: the areas (`true` or `false`), the IP mode (`"truncated"`, `"hashed"` or `"none"`, never the full address; every log follows it) and the retention in days (1–3650). `null` takes the organization's or the server's value again. More than the server allows is `400 invalid_client_details` (`details.max`). Hashed: the logs get a new hash each day, form submissions keep the same hash within the project. Reading returns `settings`, `effective`, `cap`, `defaults`, `geoip { database, trustedProxy }` and `module { enabled, source }`. The section exists while the module is off too, for `ip` only: another key answers `404 module_disabled` with how to turn the module on.
 - **`cors`**: `{ origins: [{ origin, allowCredentials? }] }`, the browser origins allowed to call the API (`"*"` for any). `merge` adds the origins sent and updates their `allowCredentials`; `replace` makes the list exactly the one sent. `dryRun: true` answers `{ add, remove }`. Same data as `GET /v1/projects/:pid/cors`; admins only.
 
 The value of each organization section:

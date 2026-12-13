@@ -41,7 +41,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 409 | `target_not_empty` | `separe instance move`: the Postgres database or schema already has data. |
 | 500 | `setup_token_weak` | Server start: a weak `SEPARE_SETUP_TOKEN` while the public URL is not local ([The setup token](../../../self-hosting/install-and-configure.md#the-setup-token)). |
 | 400 | `invalid_dataset`, `invalid_time_zone` | `POST /v1/projects`, `POST /v1/projects/:id/datasets`, `POST /v1/auth/setup`: a dataset name that is not lowercase letters, digits, `-` and `_`. |
-| 404 | `module_disabled` | A route of a module that is off for the instance, the organization or the project (`details.module`), such as the AI or form routes. |
+| 404 | `module_disabled` | A route of a module that is off for the instance, the organization or the project (`details.module`), such as the AI or form routes, or a setting that needs the module, such as a client details key other than `ip` (`details.allowed`). |
 | 403, 413, 502, 504 | `plugin_host_not_allowed`, `plugin_private_asset`, `plugin_no_principal`, `plugin_fetch_failed`, `plugin_fetch_timeout` | Plugin API 2 context services, raised inside plugin routes and tools; see [Plugin API: error codes](../../plugin-api/packaging.md#error-codes). |
 | 400 | `unknown_check` | `GET /v1/instance/doctor?only=` with a check id that does not exist (`details.checks` lists them). |
 | 404 | `file_move_not_found` | `POST /v1/instance/file-moves/retry` with an id that is not waiting (a finished move is no longer listed; `details.ids`). |

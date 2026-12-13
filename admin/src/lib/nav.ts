@@ -131,7 +131,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   // webhook deliveries, automation runs, form submissions); the values stay in their own settings.
   { id: 'retention', label: 'Data retention', icon: Timer, group: 'Operations', perm: 'admin', hint: 'How long each log, the revision history and the Trash are kept' },
   // TES-700: the client details module (browser, system, device, country, a shortened or hashed IP), within the server's limits.
-  { id: 'client-details', label: 'Client details', icon: Fingerprint, group: 'Operations', perm: 'admin', module: 'client_details', hint: 'What is recorded about the client of submissions, activity and token use: browser, system, device, country, a shortened or hashed IP' },
+  { id: 'client-details', label: 'Client details', icon: Fingerprint, group: 'Operations', perm: 'admin', hint: 'What is recorded about the client of submissions, activity and token use: browser, system, device, country, a shortened or hashed IP' },
   // Readers of analytics see it too (read only): the routes take firewall:write or analytics:read (canReadFirewall).
   { id: 'firewall', label: 'Firewall', icon: BrickWallShield, group: 'Operations', module: 'firewall', hint: 'Block AI crawlers and scrapers, rate limit anonymous traffic, ban abusive addresses',
     when: (p) => p.can('firewall:write') || p.can('analytics:read') },

@@ -112,7 +112,7 @@ The result of a restore applied at a start (`last.code` in the status) can also 
 |---|---|---|
 | 400 | `logging_limit_exceeded` | A setting above the instance's logging limits. `details.setting` and `details.limit` say which; choose a value within the limit. |
 | 400 | `invalid_logging_limits` | `PUT /v1/instance/logging` with an unknown key (`maxIp` included: the client details settings decide how addresses are kept) or a value out of range. |
-| 400 | `invalid_client_details` | `PATCH …/client-details` with an unknown key, a value out of range (`forms` and `security` booleans, `ip` `truncated` or `hashed`, `retentionDays` 1–3650), or more than the server allows. |
+| 400 | `invalid_client_details` | `PATCH …/client-details` with an unknown key, a value out of range (`forms` and `security` booleans, `ip` `truncated`, `hashed` or `none`, `retentionDays` 1–3650), or more than the server allows. |
 | 403 | `activity_export_disabled` | The instance turned activity exports off (`activity.exports`). Read the events instead, or ask an instance admin. |
 | 409 | `too_many_saved_filters` | At most 50 saved filters per log and person or token. Delete one with `DELETE /v1/views/:kind/:id`. |
 | 400 | `invalid_activity_settings` | `settings.activity` or `PATCH …/activity/settings` with an unknown key or a value out of range (`retentionDays` 7–3650, `archiveMonths` 0–1200, `archiveEnabled` a boolean). `ip` is refused, with a hint to the client details settings, which decide how addresses are kept. |

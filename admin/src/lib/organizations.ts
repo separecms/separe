@@ -266,7 +266,7 @@ export const ORG_SECTIONS: OrgSection[] = [
   { id: 'modules', label: 'Modules & plugins', icon: Blocks, group: 'Resources', hint: 'Optional modules and plugins for the organization\'s projects', allowed: (a) => a.admin },
   { id: 'email', label: 'Email', icon: Mail, group: 'Resources', hint: 'The email transport of the organization\'s projects and invitations', allowed: (a) => a.admin }, // 0.22 (TES-333)
   // TES-823: the client details module's settings, and the IP policy of every log, for the organization's projects (while the module is on).
-  { id: 'client-details', label: 'Client details', icon: Fingerprint, group: 'Resources', hint: 'What the organization\'s projects record about the client, and how every log keeps IP addresses', allowed: (a) => a.admin, module: 'client_details' },
+  { id: 'client-details', label: 'Client details', icon: Fingerprint, group: 'Resources', hint: 'What the organization\'s projects record about the client, and how every log keeps IP addresses', allowed: (a) => a.admin }, // TES-838: shown while the module is off too (the IP policy)
   // TES-551 (W-G2): instructions for every project of the organization (everyone who sees it reads them; administrators write).
   { id: 'ai', label: 'AI', icon: Sparkles, group: 'Resources', hint: 'Instructions, personas and agents of the organization\'s projects: their voice, binding policy and the agents\' kill switch', allowed: () => true },
 ]

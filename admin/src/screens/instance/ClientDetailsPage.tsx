@@ -8,7 +8,7 @@ export function ClientDetailsPanel() {
   return (
     <>
       <PageHeader title="Client details" description="What Separe records about the browser or app behind a form submission, an activity entry, a session or a token's use: browser, system, device type, country and a shortened or hashed IP address. These settings apply to the whole server and limit every organization and project." />
-      <ClientDetailsSettings path="/v1/instance/client-details" />
+      <ClientDetailsSettings path="/v1/instance/client-details" modulesTo="/instance/modules" />
     </>
   )
 }

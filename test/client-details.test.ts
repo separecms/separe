@@ -46,7 +46,7 @@ test('setup: a form', async () => {
   assert.equal(f.status, 200, f.text)
 })
 
-test('off by default: a submission keeps what it always kept, the settings routes answer 404 module_disabled', async () => {
+test('off by default: a submission keeps what it always kept, the settings routes answer with the module off', async () => {
   assert.equal(moduleEnabled(app, 'client_details', pid), false)
   const r = await submit({ email: 'a@b.test', _screen: '1440x900' })
   assert.equal(r.status, 201, r.text)
@@ -55,11 +55,88 @@ test('off by default: a submission keeps what it always kept, the settings route
   assert.equal(d._client, undefined, 'nothing more is recorded')
   assert.match(d._submission.ip, /^[0-9a-f]{32}$/, 'the keyed hash as before')
   assert.equal(Number((app.admin.db.prepare('SELECT COUNT(*) AS n FROM client_details').get() as { n: number }).n), 0)
+  // TES-838: the settings are core (ip is every log's IP policy); they say the module is off.
   for (const path of ['/v1/instance/client-details', `/v1/projects/${pid}/client-details`]) {
     const x = await call('GET', path)
-    assert.equal(x.status, 404, path)
-    assert.equal(x.json.error.code, 'module_disabled')
+    assert.equal(x.status, 200, path)
+    assert.deepEqual(x.json.module, { enabled: false, source: 'default' })
+    assert.equal(x.json.effective.ip, 'truncated')
   }
+})
+
+test('TES-838: with the module off, ip is set at the project and the organization and the logs follow it; other keys are refused', async () => {
+  assert.equal(moduleEnabled(app, 'client_details', pid), false)
+  const oid = app.admin.project(pid)!.organizationId!
+  const record = async (ip: string, scope: { projectId?: string; organizationId?: string }) => {
+    const id = `ip-${Math.random().toString(36).slice(2)}`
+    app.activity.record({ action: 'project.updated', ...scope, ip, target: { type: 'project', id } })
+    const r = await call('GET', `/v1/instance/activity?action=project.updated&pageSize=20`)
+    const e = (r.json.events as any[]).find((x) => x.target?.id === id)
+    assert.ok(e, `the event ${id} is in the log`)
+    return e.ip ?? null
+  }
+  // The organization: Not kept. A project without its own choice follows it, and so do the organization's own events.
+  const org = await call('PATCH', `/v1/organizations/${oid}/client-details`, { body: { ip: 'none' } })
+  assert.equal(org.status, 200, org.text)
+  assert.equal(org.json.module.enabled, false)
+  assert.equal(org.json.effective.ip, 'none')
+  assert.equal(await record('198.51.100.40', { projectId: pid }), null, 'a project event follows the organization')
+  assert.equal(await record('198.51.100.40', { organizationId: oid }), null, 'an organization event follows it too')
+  // The project: Hashed (a hash that changes every day in the logs).
+  const proj = await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { ip: 'hashed' } })
+  assert.equal(proj.status, 200, proj.text)
+  assert.equal(proj.json.effective.ip, 'hashed')
+  assert.match(String(await record('198.51.100.40', { projectId: pid })), /^h:/)
+  assert.deepEqual((await call('GET', `/v1/projects/${pid}/activity/settings`)).json.ip, { mode: 'hashed', follows: 'client_details' })
+  // A dry run works too, and saves nothing.
+  const dry = await call('PATCH', `/v1/projects/${pid}/client-details`, { body: { ip: 'none', dryRun: true } })
+  assert.equal(dry.json.dryRun, true)
+  assert.equal((await call('GET', `/v1/projects/${pid}/client-details`)).json.effective.ip, 'hashed')
+  // The cap still holds: the server's hashed is the most any level may choose.
+  assert.equal((await call('PATCH', '/v1/instance/client-details', { body: { ip: 'hashed' } })).status, 200)
+  const above = await call('PATCH', `/v1/organizations/${oid}/client-details`, { body: { ip: 'truncated' } })
+  assert.equal(above.json.error.code, 'invalid_client_details')
+  assert.equal(above.json.error.details.max, 'hashed')
+  // Every other key belongs to the module: 404 module_disabled with how to turn it on, nothing saved.
+  for (const [path, body] of [[`/v1/projects/${pid}/client-details`, { forms: false }], [`/v1/organizations/${oid}/client-details`, { ip: 'none', retentionDays: 30 }], ['/v1/instance/client-details', { security: false }]] as const) {
+    const x = await call('PATCH', path, { body })
+    assert.equal(x.status, 404, `${path}: ${x.text}`)
+    assert.equal(x.json.error.code, 'module_disabled')
+    assert.deepEqual(x.json.error.details.allowed, ['ip'])
+    assert.match(x.json.error.hint, /client_details/)
+  }
+  assert.equal((await call('GET', `/v1/organizations/${oid}/client-details`)).json.settings.retentionDays, undefined)
+  // Agents: update_settings reaches the section with the module off, for ip only.
+  let rpc = 0
+  const tool = async (token: string, name: string, args: Record<string, unknown>) => {
+    const r = (await call('POST', '/mcp?toolsets=all', { token, body: { jsonrpc: '2.0', id: ++rpc, method: 'tools/call', params: { name, arguments: args } } })).json
+    const out = JSON.parse(r.result.content[0].text)
+    return r.result.isError ? { error: out.error } : out
+  }
+  const admin = await h.token(['admin'])
+  const read = await tool(admin, 'get_settings', { section: 'clientDetails' })
+  assert.equal(read.module?.enabled, false, JSON.stringify(read))
+  const set = await tool(admin, 'update_settings', { section: 'clientDetails', value: { ip: 'none' } })
+  assert.equal(set.effective?.ip, 'none', JSON.stringify(set))
+  const refused = await tool(admin, 'update_settings', { section: 'clientDetails', value: { security: false } })
+  assert.equal(refused.error?.code, 'module_disabled', JSON.stringify(refused))
+  assert.ok(refused.error?.hint)
+  const reader = await h.token(['content:read'])
+  const agentDenied = await tool(reader, 'update_settings', { section: 'clientDetails', value: { ip: 'truncated' } })
+  assert.ok(agentDenied.error, JSON.stringify(agentDenied))
+  // Denied: an editor changes nothing, the module on or off.
+  const editor = await h.member('ed-off@sec.test', 'editor')
+  const denied = await call('PATCH', `/v1/projects/${pid}/client-details`, { cookie: editor.cookie, csrf: editor.csrf, body: { ip: 'truncated' } })
+  assert.equal(denied.status, 403, denied.text)
+  const orgDenied = await call('PATCH', `/v1/organizations/${oid}/client-details`, { cookie: editor.cookie, csrf: editor.csrf, body: { ip: 'truncated' } })
+  assert.ok([403, 404].includes(orgDenied.status), orgDenied.text)
+  assert.notEqual(orgDenied.json.error.code, 'module_disabled')
+  // Nothing else was recorded meanwhile.
+  assert.equal(Number((app.admin.db.prepare('SELECT COUNT(*) AS n FROM client_details').get() as { n: number }).n), 0)
+  for (const path of [`/v1/projects/${pid}/client-details`, `/v1/organizations/${oid}/client-details`, '/v1/instance/client-details']) {
+    assert.equal((await call('PATCH', path, { body: { ip: null } })).status, 200, path)
+  }
+  assert.equal(effectiveClientDetails(app, { projectId: pid }).ip, 'truncated')
 })
 
 test('_screen is checked strictly whether the module is on or not (422 invalid_screen)', async () => {

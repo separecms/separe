@@ -6,7 +6,7 @@ updated: 2026-12-13
 
 Record more about the browser or app behind an event: its browser, operating system, device type and country, a shortened or hashed IP address, and the screen size a website sends with a form. Use it to spot spam patterns in submissions, to see where a sign-in or a token's use came from, and to answer "was this me?".
 
-Client details is an optional [module](../self-hosting/modules.md#client-details-client_details). It is off until an instance admin turns it on. While it is off, Separe records exactly what it records without it.
+Client details is an optional [module](../self-hosting/modules.md#client-details-client_details). It is off until an instance admin turns it on. While it is off, Separe records exactly what it records without it, and the settings keep one choice: [the IP address](#the-ip-address), which every log follows.
 
 **On this page**
 
@@ -88,12 +88,14 @@ The [security log](../self-hosting/security.md) is the exception: it keeps full 
 Three modes. The full address is not one of them.
 
 - **Truncated** (the default): the last IPv4 octet and the last 80 bits of an IPv6 address are dropped. `203.0.113.77` is kept as `203.0.113.0`, and `2001:db8:1234:5678::1` as `2001:db8:1234::`. It names the network, not the device.
-- **Hashed**: a keyed hash (HMAC-SHA256 with a key derived from `SEPARE_SECRET_KEY`), scoped per project, organization or the server. The same address gives the same value within a project, so repeat senders stand out. Without the key, the hash cannot be turned back into an address.
+- **Hashed**: a keyed hash (HMAC-SHA256 with a key derived from `SEPARE_SECRET_KEY`). Without the key, the hash cannot be turned back into an address. There are two kinds:
+  - **Logs** (the activity log, the analytics request log, sessions): a new hash each day. Repeat visits match within a day, not across days.
+  - **Client details** (form submissions, token use): the same hash within the project, or the organization or server for records outside a project. Repeat senders stand out.
 - **Not kept** (`"none"`): no address at all.
 
 The activity and analytics settings show the mode in effect as *Follows Client details* with a link here.
 
-While the module is off, the stored setting still applies, truncated by default. To choose another mode, turn the module on; switch its **Forms** and **Security** areas off if you want no other client details recorded.
+The IP address setting works whether the module is on or not. While the module is off at a level, its Client details page shows only **IP address**, with a line and a link to turn the module on. Nothing else about the client is recorded until you do.
 
 ## The country
 
@@ -146,7 +148,7 @@ The value is checked whether the module is on or not: two whole numbers from 1 t
 The same settings exist for the server, an organization and a project:
 
 - **Server:** Server admin › Client details. The server's IP mode and retention are the most any organization or project may choose.
-- **Organization:** Organization settings › Client details (administrators), while the module is on there.
+- **Organization:** Organization settings › Client details (administrators).
 - **Project:** Settings › Client details (project admins). Its days are set on **Settings › Data retention**, which this page links to.
 
 The settings:
@@ -156,6 +158,8 @@ The settings:
 - **`retentionDays`** (1 to 3650, default 90): the project's, else the organization's, else the server's. The server's value is the longest any level keeps. A project's value changes only on [Data retention](../reference/http-api/documents.md#data-retention): `PATCH /v1/projects/:projectId/retention { "clientDetails": 30 }`.
 
 Sessions, personal tokens and multi-project OAuth connections belong to an account, not to a project, so they follow the server's settings.
+
+While the module is off at a level, only `ip` can change there. The pages and routes stay, and the other settings keep their stored values for when the module is turned on.
 
 ## Retention, export and erasure
 
@@ -190,15 +194,17 @@ PATCH /v1/projects/:projectId/client-details
 ```
 
 - **Who:** an instance admin, an organization administrator, a project admin (`admin`). Anyone else gets `403 forbidden`.
-- **While the module is off** there: `404 module_disabled`.
+- **While the module is off** there: `GET` answers as usual, with `module.enabled: false`. `PATCH` accepts `ip` (and `dryRun`). Any other key answers `404 module_disabled`, with `details.allowed: ["ip"]` and a hint to turn the module on; nothing is saved.
 - **PATCH body:** `{ forms?, security?, ip?, retentionDays?, dryRun? }`. A project's `retentionDays` is read only here: another value than the one in effect is `400 bad_request` with a hint to `PATCH …/retention`. Keys left out keep their value, `null` takes the level above again. `dryRun: true` returns the settings in effect after the change and saves nothing. Each change is recorded as `client_details.settings_updated`.
 
 The answer:
 
 ```text
 { level, settings, effective, cap: { ip, retentionDays }, defaults, canManage,
-  geoip: { database, trustedProxy } }
+  geoip: { database, trustedProxy }, module: { enabled, source } }
 ```
+
+`module.source` is the level whose switch decided: `default`, `instance`, `organization` or `project`.
 
 Use the stricter IP mode in one project, and a shorter retention, with `SEPARE` (the server's address), `PROJECT` and `TOKEN` set:
 
@@ -214,7 +220,7 @@ curl -X PATCH "$SEPARE/v1/projects/$PROJECT/retention" \
   -d '{ "clientDetails": 30 }'
 ```
 
-With MCP, `get_settings` and `update_settings`, section `clientDetails`, scope `project`, `organization` or `instance`:
+With MCP, `get_settings` and `update_settings`, section `clientDetails`, scope `project`, `organization` or `instance`. The section exists while the module is off too, for `ip` only:
 
 ```json
 {

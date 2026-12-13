@@ -106,7 +106,7 @@ export const MODULE_INFO: Record<ModuleName, ModuleInfo> = {
   // a retention, at every level of the switch (src/client-details/settings.ts).
   client_details: { title: 'Client details', summary: 'Browser, device, country and a short IP of submissions, activity and token use', offSummary: 'Nothing more about the client is recorded. Details recorded so far stay until their retention ends, and turning it on again shows them.', category: 'security', docs: 'guides/client-details',
     description: 'Records more about the client of an event: the browser, operating system and device type (from the user agent), the country (from a trusted proxy\'s geo header or the local GeoIP database, SEPARE_GEOIP_DB), the IP address truncated (the last IPv4 octet and the last 80 IPv6 bits dropped) or as a keyed hash, never in full, and the screen size a website sends with a form. Two areas, each with its own switch: forms (each submission, shown in Submissions) and security (device and country of every activity entry made in a request, the country of each session, and the client of the last use of project tokens, personal tokens and OAuth connections). The instance sets the most identifying IP mode and the longest retention; organizations and projects choose within them. Agents read browser, system, device and country, never the address.',
-    whenOff: 'Submissions keep the keyed hash of the sender\'s IP and the user agent as before, and sign-ins keep their device and the proxy\'s country in the activity log. Nothing else about the client is recorded and the settings are hidden; details recorded earlier are still shown and deleted when their retention ends.' },
+    whenOff: 'Submissions keep the keyed hash of the sender\'s IP and the user agent as before, and sign-ins keep their device and the proxy\'s country in the activity log. Nothing else about the client is recorded and its settings show only the IP address choice, which the activity log, the analytics request log, sessions and token use follow either way; details recorded earlier are still shown and deleted when their retention ends.' },
   // TES-561: preview links: a document's draft or a release, shared with someone who has no account. The link opens a
   // read-only page on this server (GET /preview/<token>), so it has a public endpoint: off by default.
   preview_links: { title: 'Preview links', summary: 'Share a draft or a release with someone who has no account, as a read-only page', offSummary: 'Every preview link stops opening, and sharing, the links screen and the link tools are hidden. Links are kept: the valid ones open again when it is on.', category: 'content', docs: 'guides/preview-links',
@@ -302,10 +302,8 @@ const ROUTE_RULES: [RegExp, ModuleName, ModuleName[]?][] = [
   [/^\/v1\/auth\/magic-link(?:\/|$)/, 'magic_link'],
   // TES-399: the reachability probe this server offers to others (instance-only, off by default).
   [/^\/v1\/reach-probe(?:\/|$)/, 'reach_probe'],
-  // TES-700: the settings of the client details module at each level (recording itself is gated in src/client-details/).
-  [/^\/v1\/projects\/([^/]+)\/client-details(?:\/|$)/, 'client_details'],
-  [/^\/v1\/organizations\/[^/]+\/client-details(?:\/|$)/, 'client_details'],
-  [/^\/v1\/instance\/client-details(?:\/|$)/, 'client_details'],
+  // TES-700: the client details settings (…/client-details) are core: TES-838, their `ip` is the IP policy of every log
+  // and works while the module is off; src/server/routes/client-details.ts refuses the module's other keys then.
   // TES-561: preview links: creating and managing them, and the project's settings. The public page (/preview/<token>)
   // names no project in its path: src/preview-links/service.ts answers like an unknown link while the module is off.
   [/^\/v1\/projects\/([^/]+)\/preview-links(?:\/|$)/, 'preview_links'],

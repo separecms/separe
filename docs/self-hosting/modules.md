@@ -301,7 +301,7 @@ It has two areas, each with a switch:
 
 The server's IP mode and retention are the most an organization or project may choose. The settings are in **Server admin › Client details**, **Organization settings › Client details**, a project's **Settings › Client details** (its days on **Settings › Data retention**), and the section `clientDetails` of MCP `update_settings`.
 
-When off: Separe records what it records without the module. Submissions keep the keyed hash of the sender's IP and the user agent, and sign-ins keep their device and the proxy's country in the activity log. The settings routes answer `404 module_disabled` and the settings are hidden. Details recorded earlier are still shown, and the daily retention job keeps deleting them when their time is up.
+When off: Separe records what it records without the module. Submissions keep the keyed hash of the sender's IP and the user agent, and sign-ins keep their device and the proxy's country in the activity log. The settings pages and routes keep only the IP address choice, which every log follows: `ip` can still be set, and another key answers `404 module_disabled`. Details recorded earlier are still shown, and the daily retention job keeps deleting them when their time is up.
 
 ### Not modules
 

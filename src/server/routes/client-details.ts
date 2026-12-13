@@ -1,5 +1,6 @@
-// TES-700: the settings of the client details module, one route pair per level (the module's route gate answers
-// 404 module_disabled while it is off there: src/modules.ts ROUTE_RULES).
+// TES-700: the settings of the client details module, one route pair per level. TES-838: the routes are core: `ip` is
+// the IP policy of every log (src/client-details/settings.ts addressMode) and works while the module is off there; the
+// module's other keys then answer 404 module_disabled with how to turn it on.
 //
 //   GET   /v1/instance/client-details               instance admins
 //   PATCH /v1/instance/client-details               { forms?, security?, ip?, retentionDays?, dryRun? } (null: the default)
@@ -10,7 +11,8 @@
 //                                                   PATCH /v1/projects/:pid/retention { clientDetails } (TES-823, Data retention)
 //
 // Every answer: { level, settings (what this level stored), effective (what is in effect here), cap (the instance's ip
-// and retentionDays, the most any level may choose), defaults, geoip (whether a country source exists), canManage }.
+// and retentionDays, the most any level may choose), defaults, geoip (whether a country source exists), canManage,
+// module: { enabled, source } (the client_details switch here: off, only ip applies) }.
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import type { Env, Http, Helpers } from './shared.ts'
@@ -25,6 +27,7 @@ import {
   setInstanceClientDetails, setOrganizationClientDetails, setProjectClientDetails, type ClientDetailsSettings, type ClientLevel,
 } from '../../client-details/settings.ts'
 import { runClientRetention } from '../../client-details/record.ts'
+import { moduleOff, moduleStates } from '../../modules.ts'
 import { guardRetention } from './retention.ts'
 
 interface Target { level: ClientLevel; pid: string | null; oid: string | null; manage: boolean; principal: Principal }
@@ -46,10 +49,15 @@ export function registerClientDetails(http: Http, app: App, h: Helpers) {
     return { level, pid: null, oid: null, manage: true, principal }
   }
   const stored = (t: Target): ClientDetailsSettings => (t.level === 'project' ? projectClientDetails(app, t.pid!) : t.level === 'organization' ? organizationClientDetails(app, t.oid) : instanceClientDetails(app))
+  // TES-838: the module switch at this level (source: the level that decided, as in GET …/modules).
+  const moduleOf = (t: Target) => {
+    const m = moduleStates(app, t.pid ?? undefined, t.oid).find((x) => x.name === 'client_details')!
+    return { enabled: m.enabled, source: m.source }
+  }
   const view = (t: Target, settings = stored(t), effective = effectiveClientDetails(app, { projectId: t.pid, organizationId: t.oid })) => {
     const cap = instanceEffective(app)
     return {
-      level: t.level, settings, effective, cap: { ip: cap.ip, retentionDays: cap.retentionDays }, defaults: CLIENT_DETAILS_DEFAULTS, canManage: t.manage,
+      level: t.level, settings, effective, cap: { ip: cap.ip, retentionDays: cap.retentionDays }, defaults: CLIENT_DETAILS_DEFAULTS, canManage: t.manage, module: moduleOf(t),
       // Where a country comes from: a trusted proxy's geo header (SEPARE_TRUSTED_PROXIES) or the local database (SEPARE_GEOIP_DB).
       geoip: { database: !!geoip(), trustedProxy: trustedProxies().any },
     }
@@ -61,6 +69,14 @@ export function registerClientDetails(http: Http, app: App, h: Helpers) {
     if (!t.manage) throw new SepareError(403, 'forbidden', 'Changing the client details settings needs an administrator', { details: { required: 'admin' }, hint: 'Ask an administrator of this level to change them; you can read them' })
     const b = await h.body(c)
     const { dryRun, ...change } = (b ?? {}) as Record<string, unknown>
+    // TES-838: while the module is off here only the IP policy can change; the other keys belong to the module.
+    const moduleKeys = Object.keys(change).filter((k) => k !== 'ip')
+    if (moduleKeys.length && !moduleOf(t).enabled) {
+      const off = moduleOff(app, 'client_details', t.pid ?? undefined)
+      throw new SepareError(404, 'module_disabled', `The Client details module is off here: only ip can be changed while it is off (sent: ${moduleKeys.join(', ')})`, {
+        details: { module: 'client_details', keys: moduleKeys, allowed: ['ip'], ...(t.pid ? { projectId: t.pid } : {}) },
+        hint: `Send { "ip": "truncated" | "hashed" | "none" } alone, or turn the module on first. ${off.hint}` })
+    }
     const next = mergeClientDetails(stored(t), change, level, level === 'instance' ? null : instanceEffective(app)) // invalid values first
     // TES-823: a project's retention is set on Data retention (PATCH …/retention { clientDetails }); null on a project without
     // its own value changes nothing. The organization's and the server's stay here: they are the defaults and the cap.

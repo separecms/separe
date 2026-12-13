@@ -64,6 +64,8 @@ const dashboardDefinition = (c: Ctx) => `/v1/dashboards/project/${encodeURICompo
 /** DEAD-7 (0.121): the manual of the clientDetails section, the same at the project, organization and instance. */
 const CLIENT_DETAILS_ABOUT = 'the client details module (TES-700): what Separe records about the client of form submissions (area forms) and of activity entries, sessions and token use (area security): browser, operating system, device type, country and the IP address, never in full. ' +
       'ip is also the one IP policy of this level: the activity log, the analytics request log, sessions and token use keep addresses the same way. ' +
+      'hashed: the logs (activity, request log, sessions) use a hash that changes every day; form submissions and token use keep one keyed hash per project or organization, so repeat senders stand out. ' +
+      'This section exists while the module is off too, for ip only (reading shows module { enabled, source }); another key then answers 404 module_disabled with how to turn the module on. ' +
       'Value: { forms: true | false, security: true | false, ip: "truncated" (the last IPv4 octet and the last 80 IPv6 bits dropped, the default) | "hashed" (a keyed hash) | "none" (not kept), retentionDays: 1–3650 (default 90; a project\'s is read only here: set it in section retention, key clientDetails) }; keys left out keep their value, null takes the level above again. ' +
       'An area is off where any level turns it off; the instance\'s ip and retentionDays are the most an organization or project may choose (400 invalid_client_details with details.max). dryRun: true returns the settings in effect after the change without saving. ' +
       'Reading returns settings (this level), effective, cap, defaults and geoip { database, trustedProxy } (where a country comes from; neither: no country is recorded)'
@@ -166,7 +168,7 @@ const PROJECT: Record<string, Section> = {
     about: 'the project\'s backups switch (instance admins only): { enabled, reason? }. While off, manual and scheduled snapshots are refused (403 project_backups_disabled) and schedules skip their slots; safety snapshots and the server backups still include the project. ' +
       'Reading shows its targets, schedules, snapshots and status. Snapshots and schedules themselves: create_snapshot, list_snapshots, call_api' },
   // TES-700: the client details module.
-  clientDetails: { read: '/client-details', merge: '/client-details', module: 'client_details', dryRun: true, group: 'settings', about: CLIENT_DETAILS_ABOUT },
+  clientDetails: { read: '/client-details', merge: '/client-details', dryRun: true, group: 'settings', about: CLIENT_DETAILS_ABOUT },
   // TES-561: Settings › Preview links (the preview_links module).
   previewLinks: { read: '/preview-links/settings', merge: '/preview-links/settings', module: 'preview_links', dryRun: true, group: 'settings',
     about: 'the preview links module (TES-561): links that show a draft or a release to someone without an account, on a read-only page of this server. ' +
@@ -199,7 +201,7 @@ const ORGANIZATION: Record<string, Section> = {
     about: `modules the organization turns off for its projects: { "<module>": false } (${MODULES.join(', ')}); true or null inherits the server's setting again. An organization cannot turn on a module the server keeps off. Reading lists every module with the level that decided (source: default, instance, organization)` },
   'ai.personas': { read: '/ai/personas', merge: '/ai/personas', module: 'ai', dryRun: true, confirm: true, group: 'organizations', about: PERSONAS_ABOUT('the organization (its projects inherit them)') },
   // TES-700: the client details module, for the organization's projects.
-  clientDetails: { read: '/client-details', merge: '/client-details', module: 'client_details', dryRun: true, group: 'organizations', about: CLIENT_DETAILS_ABOUT },
+  clientDetails: { read: '/client-details', merge: '/client-details', dryRun: true, group: 'organizations', about: CLIENT_DETAILS_ABOUT },
   // TES-677: the same value shape as the instance and project sections "plugins".
   plugins: { group: 'organizations',
     get: async (c) => { const r = await callApi(c.env.app, c.as(true), { method: 'GET', path: c.base }); return { stored: r.organization?.settings?.plugins ?? {} } },
@@ -312,7 +314,7 @@ const INSTANCE: Record<string, Section> = {
       'While a plugin is off for the server it has no routes, MCP tools, hooks, schema types or Studio module in any project. list_plugin_catalog shows what is installed and the permissions and hosts each plugin uses: tell the person before turning on a plugin that calls out. ' +
       'Reading lists every installed plugin with enabled and source, and stored (what the server saved). Installing: call_api POST /v1/instance/plugins/<name>/install; options: update_plugin_settings { scope: "instance" }' },
   // TES-700: Server admin › Client details (the module's own settings; its switch is section "modules").
-  clientDetails: { read: '/v1/instance/client-details', merge: '/v1/instance/client-details', module: 'client_details', dryRun: true, confirm: true, group: 'instance', about: CLIENT_DETAILS_ABOUT },
+  clientDetails: { read: '/v1/instance/client-details', merge: '/v1/instance/client-details', dryRun: true, confirm: true, group: 'instance', about: CLIENT_DETAILS_ABOUT },
   // TES-655: Server admin › Site address › Address search.
   geocode: { read: '/v1/instance/geocode', merge: '/v1/instance/geocode', dryRun: true, group: 'instance',
     about: 'the address search of map fields (GET /v1/geocode, geocode_address): { enabled: true | false (false answers 503 geocode_disabled), url: a Nominatim-compatible search URL, or null for the public OpenStreetMap Nominatim }. ' +

@@ -589,10 +589,10 @@ The same data is available over `GET /v1/instance/analytics/*` ([HTTP API refere
 
 ## Privacy
 
-Client IPs follow the project's [client details](../guides/client-details.md#the-ip-address) setting `ip`, the one IP policy of the project (else its organization's, else the server's). The analytics settings show it as *Follows Client details*, with a link, and `GET …/analytics/settings` returns it as `ip: { mode, follows: "client_details" }`.
+Client IPs follow the project's [client details](../guides/client-details.md#the-ip-address) setting `ip`, the one IP policy of the project (else its organization's, else the server's). It works while the client details module is off. The analytics settings show it as *Follows Client details*, with a link, and `GET …/analytics/settings` returns it as `ip: { mode, follows: "client_details" }`.
 
 - **Truncated** (default): the network only, `203.0.113.0` (IPv4 /24) or `2001:db8:85a3::` (IPv6 /48). A rough origin, without identifying a person.
-- **Hashed**: `h:` and a keyed hash that changes every day. It counts repeat visitors within a day. The address cannot be recovered: the key is a secret of this server (for the activity log, derived from the [secret key](install-and-configure.md#the-secret-key)), never a fixed value.
+- **Hashed**: `h:` and a keyed hash that changes every day. It counts repeat visitors within a day, not across days. The address cannot be recovered: the key is a secret of this server (for the activity log, derived from the [secret key](install-and-configure.md#the-secret-key)), never a fixed value. Form submissions use a stable hash within the project instead, so repeat senders stand out there.
 - **Not kept**: nothing.
 
 The full address is never kept. `ip` in the analytics settings is refused with `400 invalid_analytics_settings` and a hint to the client details route.

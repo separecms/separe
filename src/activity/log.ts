@@ -132,7 +132,7 @@ export class ActivityLog {
   /** The organization of a project (set by Identity). */
   organizationOf?: (projectId: string) => string | null
   /** The IP privacy mode of a project (its analytics setting) or, for null, of the instance (set by the App). */
-  ipMode?: (projectId: string | null) => IpMode
+  ipMode?: (projectId: string | null, organizationId?: string | null) => IpMode
   /**
    * TES-666: the key of the "hash" IP mode, a sub-key of the instance secret (SEPARE_SECRET_KEY, else the server's
    * secret.key file: set by the App, which knows where the file is). Never a constant: without either, a random key
@@ -257,7 +257,7 @@ export class ActivityLog {
     const organizationId = e.organizationId ?? (e.projectId ? this.organizationOf?.(e.projectId) ?? null : null)
     const ipRaw = e.clientInfo === false ? null : e.ip ?? req.ip
     let ip: string | null = null
-    try { ip = this.#privateIp(ipRaw, this.ipMode?.(e.projectId ?? null) ?? 'truncate') } catch { ip = null }
+    try { ip = this.#privateIp(ipRaw, this.ipMode?.(e.projectId ?? null, organizationId) ?? 'truncate') } catch { ip = null } // TES-838: an organization's events follow its policy
     const details = e.details ? (redact(e.details) as Record<string, unknown>) : {}
     if (scope && details.tool === undefined) {
       details.tool = scope.tool

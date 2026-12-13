@@ -24,11 +24,13 @@ export function installActivity(app: App) {
   }
   // The policy per level, read again after 10 seconds or when it changes (PATCH …/client-details calls ipModeChanged).
   const modes = new Map<string, { m: IpMode; at: number }>()
-  log.ipMode = (pid) => {
-    const key = pid && app.admin.project(pid) ? pid : ''
+  log.ipMode = (pid, oid) => {
+    const project = pid && app.admin.project(pid) ? pid : ''
+    const org = !project && oid && app.identity?.orgs.get(oid) ? oid : ''
+    const key = project || (org ? `o:${org}` : '')
     const hit = modes.get(key)
     if (hit && Date.now() - hit.at < 10_000) return hit.m
-    const m = addressMode(app, key ? { projectId: key } : {})
+    const m = addressMode(app, project ? { projectId: project } : org ? { organizationId: org } : {})
     if (modes.size > 1000) modes.clear()
     modes.set(key, { m, at: Date.now() })
     return m

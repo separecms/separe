@@ -122,7 +122,7 @@ Every settings route follows one rule: **`PATCH` changes** only the keys you sen
 | Email | `GET …/email` | `…/email` | – |
 | Firewall | `GET …/firewall` | `…/firewall` | – |
 | AI | `GET …/ai` | `…/ai` | – |
-| Client details (the `client_details` module) | `GET …/client-details` | `…/client-details` | – |
+| Client details (`ip` always, the rest with the `client_details` module) | `GET …/client-details` | `…/client-details` | – |
 | Preview links (the `preview_links` module) | `GET …/preview-links/settings` | `…/preview-links/settings` | – |
 
 Paths start with `/v1/projects/:projectId`. Agents use `get_settings` and `update_settings` with the section name; see [MCP tools: settings](../mcp-tools/settings.md#settings).
