@@ -1,4 +1,5 @@
-// Agent actions (TES-050, internal/ARCHITECTURE.md §10.3): generate, transform, translate, altText, summarize, seo.
+// Agent actions (TES-050, internal/ARCHITECTURE.md §10.3): generate, transform, translate, altText, summarize, seo,
+// points (TES-573: points on an image field with options.points, from the image).
 // Pipeline: resolve target fields → JSON Schema from the content model → LLM (structured output) → convert →
 // dry-run edit through the normal write pipeline (schema engine validation) → one retry with the validation errors →
 // apply as `create`/`edit` actions. Results only ever land in drafts; dryRun returns the proposed patch.
@@ -32,8 +33,10 @@ import { actionPlatform } from '../ai/platform.ts'
 import { assertAgentEnabled, builtinAgent } from '../ai/agents.ts'
 import type { Instruction } from '../ai/instructions/model.ts'
 import { baseOf } from '../lib/names.ts'
+import { imagePointsOptions, imagePointLabel, pointCoord, type ImagePointsOptions } from '../schema/fields/shared/points.ts' // TES-573
+import { search, readSearchInput } from '../search/service.ts'
 
-export const AGENT_ACTIONS = ['generate', 'transform', 'translate', 'altText', 'summarize', 'seo'] as const
+export const AGENT_ACTIONS = ['generate', 'transform', 'translate', 'altText', 'summarize', 'seo', 'points'] as const
 export type AgentActionName = (typeof AGENT_ACTIONS)[number]
 
 export interface AgentActionRequest {
@@ -49,7 +52,7 @@ export interface AgentActionRequest {
   from?: string
   to?: string[]
   protectedPhrases?: string[]
-  /** altText: an image asset id (suggestion only) or `path` to an image field of documentId */
+  /** altText: an image asset id (suggestion only) or `path` to an image field of documentId; points: `path` to an image field with options.points */
   assetId?: string
   path?: string
   /** summarize: maximum length in characters */
@@ -81,7 +84,11 @@ export interface AgentActionResult {
   usage: LlmUsage
 }
 
-interface Target { key: string; path: string; field: FieldDef; label: string; source?: unknown; locale?: string }
+interface Target {
+  key: string; path: string; field: FieldDef; label: string; source?: unknown; locale?: string
+  /** TES-573: the points target: the field's settings and the points the image has (the suggestion adds to them). */
+  points?: { options: ImagePointsOptions; existing: Obj[]; titles: Map<string, string> }
+}
 interface Plan { docId: string; type: TypeDef; created: boolean; attributes?: Obj; targets: Target[]; current: Obj | null; system: string; input: string; images?: LlmImage[]; assetId?: string; locale?: string; logDetails?: Record<string, unknown> }
 
 const SUMMARY_FIELDS = ['excerpt', 'summary', 'description', 'abstract', 'intro', 'teaser', 'lead']
@@ -178,7 +185,10 @@ export class AgentActions {
         documents.push({ id: plan.docId, type: plan.type.name, created: plan.created, patch: { set }, ...(plan.created ? { attributes: (action as any).attributes } : {}) })
         for (const t of plan.targets) {
           if (!(t.path in set)) continue
-          changes.push({ documentId: plan.docId, path: t.path, label: t.label, before: displayValue(t.field, plan.current ? getPath(plan.current, parsePath(t.path)) : undefined, this.#schema(ctx)), after: displayValue(t.field, set[t.path], this.#schema(ctx)) })
+          const before = plan.current ? getPath(plan.current, parsePath(t.path)) : undefined
+          changes.push({ documentId: plan.docId, path: t.path, label: t.label,
+            before: t.points ? pointsDisplay(before, t.points.titles, plan.locale) : displayValue(t.field, before, this.#schema(ctx)),
+            after: t.points ? pointsDisplay(set[t.path], t.points.titles, plan.locale) : displayValue(t.field, set[t.path], this.#schema(ctx)) })
         }
         break
       }
@@ -306,6 +316,7 @@ export class AgentActions {
       }
       case 'translate': return this.#planTranslate(ctx, req, loadDoc)
       case 'altText': return this.#planAltText(ctx, req, loadDoc, locale)
+      case 'points': return this.#planPoints(ctx, req, loadDoc, locale)
     }
   }
 
@@ -409,6 +420,78 @@ export class AgentActions {
     return [this.#build(ctx, { docId: req.assetId, type, created: false, current: null, targets: [{ key: '__alt', path: '', field: { name: 'altText', type: 'string' }, label: 'Alt text' }], images: [image], assetId: req.assetId }, task, locale)]
   }
 
+  /**
+   * TES-573: points on an image field with options.points. The model sees the image and returns points with a label
+   * and the words to look for; each is matched to a document of the field's allowed types by a keyword search (the
+   * caller's own search, so nothing it may not read). The points are added to the ones the image has.
+   */
+  async #planPoints(ctx: Ctx, req: AgentActionRequest, loadDoc: (id: string) => { base: string; doc: Obj; type: TypeDef }, locale: string): Promise<Plan[]> {
+    if (!req.documentId || !req.path) throw new SepareError(400, 'bad_request', 'points needs documentId and path (an image field with options.points)', { hint: 'Send { "action": "points", "documentId": "…", "path": "photo", "dryRun": true }' })
+    const { base, doc, type } = loadDoc(req.documentId)
+    const schema = this.#schema(ctx)
+    const r = resolveField(schema, type, req.path, ctx.project.settings.i18n.languages.map((l) => l.id))
+    if (r.field.type !== 'image') throw new SepareError(422, 'not_an_image', `${req.path} is not an image field`)
+    if (aiExcluded(r.field)) throw new SepareError(422, 'ai_excluded', `${req.path} is excluded from AI (options.aiAssist.exclude)`, { hint: 'Remove options.aiAssist.exclude from the field to let AI write it' })
+    const options = imagePointsOptions(r.field)
+    if (!options) throw new SepareError(422, 'image_points_off', `${req.path} has no points (options.points is not set)`, { hint: 'Add options.points to the image field in the schema: true, or { "to": [{ "type": "product" }] }' })
+    const value = getPath(doc, parsePath(r.path)) as Obj | undefined
+    const ref = isObj(value) && isObj(value.asset) ? String(value.asset._ref ?? '') : ''
+    if (!ref) throw new SepareError(422, 'no_image', `${req.path} has no image yet`, { hint: 'Upload or pick the image first' })
+    const existing = (isObj(value) && Array.isArray(value.points) ? value.points : []).filter(isObj) as Obj[]
+    if (options.max !== undefined && existing.length >= options.max) throw new SepareError(422, 'too_many_image_points', `${req.path} already has ${existing.length} points, the most it allows`, { hint: 'Remove points first, or raise options.points.max' })
+    const image = await this.#imageOf(ctx, ref)
+    const lang = ctx.project.settings.i18n.languages.find((l) => l.id === locale)?.title ?? locale
+    const to = this.#pointTypes(ctx, options)
+    const marked = existing.map((p) => `(${Math.round(Number(p.x) * 100)}%, ${Math.round(Number(p.y) * 100)}%) ${imagePointLabel(p, locale)}`).join('; ')
+    const task = 'Mark the distinct items in this image that a visitor would want to open (products, garments, furniture, places, people\'s gear). ' +
+      'For each one return x and y: the centre of the item as fractions of the image (0,0 is the top left, 1,1 the bottom right), ' +
+      `a short label in ${lang} (at most 40 characters), and "search": two to five words that would find the matching ${to.map((t) => schema.get(t)?.title ?? t).join(' or ') || 'document'} in a catalogue (empty when none would fit).` +
+      `${options.max !== undefined ? ` At most ${options.max - existing.length} points.` : ' At most 8 points.'}${marked ? ` These are marked already; do not repeat them: ${marked}.` : ''}${req.instruction ? ` ${neutralizeTags(req.instruction.slice(0, 2000))}` : ''}`
+    const plan: Plan = { docId: base, type, created: false, current: doc, images: [image], assetId: ref, system: '', input: '',
+      targets: [{ key: 'points', path: `${r.path}.points`, field: { name: 'points', type: 'array' }, label: `${fieldTitle(r.field)} · Points`, points: { options, existing, titles: new Map() } }] }
+    return [this.#build(ctx, plan, task, locale)]
+  }
+
+  /** TES-573: the document types a point may link to (all the project's own when the field names none). */
+  #pointTypes(ctx: Ctx, o: ImagePointsOptions): string[] {
+    return o.to.length ? o.to.map((t) => t.type) : this.#schema(ctx).documentTypes().map((t) => t.name).filter((n) => !n.startsWith('separe.'))
+  }
+
+  /** TES-573: the model's points → stored points after the existing ones, each matched to a document by its search words. */
+  #pointsValue(ctx: Ctx, t: Target, v: unknown): Obj[] | undefined {
+    if (!Array.isArray(v) || !t.points) return undefined
+    const { options, existing, titles } = t.points
+    const room = options.max !== undefined ? Math.max(0, options.max - existing.length) : 8
+    const types = this.#pointTypes(ctx, options)
+    const out: Obj[] = []
+    for (const p of v.slice(0, room)) {
+      if (!isObj(p) || typeof p.x !== 'number' || typeof p.y !== 'number') continue
+      const label = typeof p.label === 'string' ? p.label.trim().slice(0, 80) : ''
+      const words = typeof p.search === 'string' ? p.search.trim().slice(0, 120) : ''
+      let ref: string | undefined
+      if (words && types.length) {
+        try {
+          const hit = search(this.app).search(ctx, readSearchInput({ q: words, types, perspective: 'drafts', pageSize: 1 })).hits[0]
+          if (hit) { ref = baseOf(hit.id); titles.set(ref, hit.title) }
+        } catch { /* no search here (a module off, an index being built): the point keeps its label only */ }
+      }
+      if (!ref && !label) continue
+      out.push({ _type: 'imagePoint', _key: randomUUID().replace(/-/g, '').slice(0, 12), x: pointCoord(p.x), y: pointCoord(p.y),
+        ...(ref ? { ref: { _type: 'reference', _ref: ref, ...(options.weak ? { _weak: true } : {}) } } : {}), ...(label ? { label } : {}) })
+    }
+    if (!out.length) return undefined
+    for (const p of existing) { const id = isObj(p.ref) ? String(p.ref._ref ?? '') : ''; if (id && !titles.has(id)) titles.set(id, this.#titleOf(ctx, id)) }
+    return [...existing.map((p) => clone(p)), ...out]
+  }
+
+  #titleOf(ctx: Ctx, id: string): string {
+    const raw = this.app.store.load(ctx.ds)
+    const d = (raw.get(`drafts.${id}`) ?? raw.get(id)) as Obj | undefined
+    if (!d || !this.app.content.canRead(ctx, d as never)) return id
+    const t = d.title ?? d.name
+    return typeof t === 'string' ? t : isObj(t) ? String(Object.values(t).find((x) => typeof x === 'string') ?? id) : id
+  }
+
   /** Explicit paths → targets (localized fields get the locale appended). */
   #targets(ctx: Ctx, type: TypeDef, paths: string[], locale: string): Target[] {
     const schema = this.#schema(ctx)
@@ -497,7 +580,7 @@ export class AgentActions {
     for (const t of plan.targets) {
       const v = output[t.key]
       if (v === undefined || v === null) continue
-      const converted = toValue(t.field, v, schema)
+      const converted = t.points ? this.#pointsValue(ctx, t, v) : toValue(t.field, v, schema)
       if (converted === undefined) continue
       set[t.path || '__alt'] = converted
     }
@@ -610,8 +693,29 @@ export function fieldSchema(f: FieldDef, schema: SchemaIndex, depth = 0): Obj | 
 
 function outputSchema(targets: Target[], schema: SchemaIndex): Obj {
   const properties: Obj = {}
-  for (const t of targets) properties[t.key] = fieldSchema(t.field, schema) ?? { type: 'string' }
+  for (const t of targets) properties[t.key] = t.points ? pointsSchema(t.points.options, t.points.existing.length) : fieldSchema(t.field, schema) ?? { type: 'string' }
   return { type: 'object', properties, required: Object.keys(properties), additionalProperties: false }
+}
+
+/** TES-573: what the model returns for points (the server matches `search` to a document). */
+function pointsSchema(o: ImagePointsOptions, existing: number): Obj {
+  const room = o.max !== undefined ? Math.max(1, o.max - existing) : 8
+  return { type: 'array', maxItems: room, description: 'Points on the image, the most important first', items: { type: 'object', additionalProperties: false, required: ['x', 'y', 'label', 'search'], properties: {
+    x: { type: 'number', minimum: 0, maximum: 1, description: 'Centre of the item from the left edge, a fraction of the image width' },
+    y: { type: 'number', minimum: 0, maximum: 1, description: 'Centre of the item from the top edge, a fraction of the image height' },
+    label: { type: 'string', description: 'A short name for the item' },
+    search: { type: 'string', description: 'Words that find the matching document in the catalogue; empty when none' },
+  } } }
+}
+
+/** TES-573: points as lines a person reads in the review ("1. Linen shirt at 42% × 61% → Linen shirt (product)"). */
+function pointsDisplay(v: unknown, titles: Map<string, string>, locale?: string): string | null {
+  if (!Array.isArray(v) || !v.length) return null
+  return v.filter(isObj).map((p, i) => {
+    const id = isObj(p.ref) ? String(p.ref._ref ?? '') : ''
+    const target = id ? ` → ${titles.get(id) ?? id}` : typeof p.href === 'string' ? ` → ${p.href}` : ''
+    return `${i + 1}. ${imagePointLabel(p, locale) || '(no label)'} at ${Math.round(Number(p.x) * 100)}% × ${Math.round(Number(p.y) * 100)}%${target}`
+  }).join('\n')
 }
 
 /** Model output → stored value (slugs wrapped, objects filtered to known sub-fields). Markdown stays a string: normalization converts it. */
