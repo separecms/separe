@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { toastError } from '@/lib/toast'
+import { ActionError } from '@/components/app/common'
 import { mediaApi, useInvalidateMedia, type EditResult, type ImageEditOps, type LibraryAsset, type UsageDoc } from './api'
 import { ScopeChoice } from './dialogs'
 import { assetName, previewUrl } from './shared'
@@ -210,7 +211,7 @@ export function ImageEditorDialog({ asset, usage, open, onOpenChange, onSaved }:
             </div>
           </div>
         )}
-        {!!error && <p className="flex gap-2 rounded-md bg-destructive/10 p-2.5 text-sm text-destructive" role="alert"><AlertTriangle className="size-4 shrink-0" />{(error as Error).message || 'The edit failed'}</p>}
+        {error != null && <ActionError error={error} title="The edit cannot be previewed" />}
         <DialogFooter className="gap-2">
           {review
             ? <Button variant="ghost" className="sm:mr-auto" onClick={() => setReview(null)} disabled={busy}><ArrowLeft />Back</Button>

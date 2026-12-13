@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # MCP: connecting and protocol
@@ -162,7 +162,7 @@ Errors of this revision:
 - **`404`, `-32601`**: a method this revision does not have. `data.code` is `method_not_in_revision` for the methods it removed.
 - **`400`, `-32600`**: a batch (`data.code: "batch_not_allowed"`). Send one JSON-RPC message per POST.
 - **`-32602`**: a resource that does not exist ([Resources and prompts](#resources-and-prompts)), an unknown tool, prompt or task.
-- **`401`, `-31001`**: no credentials. **`403`, `-31003`**: the credential may not do this (a write-only token reading, a default project outside the credential). **`429`, `-31029`**: too many open [subscriptions](#change-notifications).
+- **`401`, `-31001`**: no credentials. **`403`, `-31003`**: the credential may not do this (a write-only token reading, resources and prompts without `content:read`, a default project outside the credential). **`429`, `-31029`**: too many open [subscriptions](#change-notifications).
 
 The three `-310xx` codes are Separe's own. The specification asks servers to keep their own codes out of the JSON-RPC reserved range, so this revision does not use `-32001` and `-32003`; the handshake revisions keep them.
 
@@ -176,7 +176,7 @@ The three `-310xx` codes are Separe's own. The specification asks servers to kee
 ```
 
 - `supportedVersions`: `["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"]`.
-- `capabilities`: `tools`, `resources` and `prompts` (each `listChanged: true`, resources `subscribe: true`: see [Change notifications](#change-notifications)), and `extensions: { "io.modelcontextprotocol/tasks": {} }`. A write-only token, or a credential without a project, gets `tools` only.
+- `capabilities`: `tools`, `resources` and `prompts` (each `listChanged: true`, resources `subscribe: true`: see [Change notifications](#change-notifications)), and `extensions: { "io.modelcontextprotocol/tasks": {} }`. A write-only token, a credential without `content:read` or a credential without a project gets `tools` only.
 - `instructions`: the same text `initialize` returns.
 - `_meta["io.modelcontextprotocol/serverInfo"]`: `{ name: "separe", title, version }`.
 

@@ -65,7 +65,7 @@ export function AgentsView({ previewTo }: { previewTo?: (agent: AiAgent) => stri
           <div className="grid items-start gap-4 lg:grid-cols-2">
             {builtins.map((a) => (
               <AgentCard key={a.id} agent={a} canWrite={canWrite} previewTo={previewTo?.(a)}
-                rows={(list.data?.instructions ?? []).filter((i) => i.level === 'agent' && i.agentId === a.id)} loading={list.isLoading} error={list.error}
+                rows={(list.data?.instructions ?? []).filter((i) => i.level === 'agent' && i.agentId === a.id)} loading={list.isLoading} error={list.error} onRetry={() => list.refetch()}
                 onOpen={(i) => setTarget({ kind: canWrite ? 'edit' : 'view', id: i.id })} onAdd={() => setTarget({ kind: 'new', defaults: { level: 'agent', agent: a.slug } })} />
             ))}
           </div>
@@ -76,8 +76,8 @@ export function AgentsView({ previewTo }: { previewTo?: (agent: AiAgent) => stri
   )
 }
 
-function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onOpen, onAdd }: {
-  agent: AiAgent; canWrite: boolean; previewTo?: string; rows: Instruction[]; loading: boolean; error: unknown; onOpen: (i: Instruction) => void; onAdd: () => void
+function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onRetry, onOpen, onAdd }: {
+  agent: AiAgent; canWrite: boolean; previewTo?: string; rows: Instruction[]; loading: boolean; error: unknown; onRetry: () => unknown; onOpen: (i: Instruction) => void; onAdd: () => void
 }) {
   const p = useProject()
   const qc = useQueryClient()
@@ -163,7 +163,7 @@ function AgentCard({ agent: a, canWrite, previewTo, rows, loading, error, onOpen
             {canWrite && <Button variant="outline" size="sm" onClick={onAdd} data-testid="agent-add-instruction"><Plus />Add</Button>}
           </div>
           <p className="text-xs text-muted-foreground">{a.kind === 'assistant' ? 'Its persona and its job: tone, audience, what to focus on. They come after the binding policy and before the project’s instructions.' : 'Rules for everything the AI actions write, on top of the project’s instructions.'}</p>
-          {loading ? <Skeleton className="h-14 rounded-lg" /> : error ? <p className="text-xs text-destructive">{describeError(error).title}</p>
+          {loading ? <Skeleton className="h-14 rounded-lg" /> : error ? <ErrorState size="compact" title="Its instructions could not be loaded" error={error} onRetry={onRetry} />
             : rows.length === 0 ? <EmptyState variant="card" size="compact" title="No instructions of its own" data-testid="agent-instructions-empty" />
             : (
               <ul className="divide-y overflow-hidden rounded-lg border" data-testid="agent-instructions">

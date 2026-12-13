@@ -9,7 +9,7 @@
 // project's eval cases (components/ai/evals/RunEvalsDialog).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bot, CircleCheck, CopyPlus, EyeOff, FlaskConical, History, Info, Loader2, Lock, RotateCcw, Save, ShieldAlert, ThumbsDown, ThumbsUp, Trash2, TriangleAlert, X } from 'lucide-react'
+import { Bot, CircleCheck, CopyPlus, EyeOff, FlaskConical, History, Info, Loader2, Lock, RotateCcw, Save, ThumbsDown, ThumbsUp, Trash2, TriangleAlert, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError, describeError } from '@/lib/api'
 import { ago, fullDate } from '@/lib/time'
@@ -38,7 +38,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { EmptyState, ErrorState } from '@/components/app/common'
+import { ActionError, EmptyState, ErrorState } from '@/components/app/common'
 import { LineDiff } from '@/components/app/LineDiff'
 import { confirmDialog } from '@/components/app/confirm'
 import { SavedFromChat } from '@/components/ai/SavedFromChat'
@@ -468,24 +468,17 @@ function Effect({ check, dirty, creating, prev, tooLong }: { check: Check; dirty
   if (check.state === 'checking' || check.state === 'idle') return <p className={cn(box, 'text-muted-foreground')} data-testid="instruction-effect" data-state="checking" role="status"><Loader2 className="mt-px size-3.5 shrink-0 animate-spin" />Checking the effect with a dry run…</p>
   if (check.state === 'refused') {
     const e = check.error
-    const d = describeError(e)
     const hits = e instanceof ApiError && e.code === 'ai_instructions_too_large' ? (e.details?.surfaces ?? []) as { dataset: string | null; agent: string | null; surface: Surface; chars: number }[] : []
     const lockedRefusal = e instanceof ApiError && e.code === 'ai_instruction_locked'
     return (
-      <Alert variant="destructive" className="py-2.5" data-testid="instruction-effect" data-state="refused" data-code={e instanceof ApiError ? e.code : undefined}>
-        {lockedRefusal ? <Lock /> : <ShieldAlert />}
-        <AlertTitle className="text-sm">{lockedRefusal ? 'Locked above: this cannot be saved here' : d.title}</AlertTitle>
-        <AlertDescription className="space-y-1.5 text-xs">
-          {lockedRefusal && <p>{e.message}</p>}
-          {e instanceof ApiError && e.hint && <p>{e.hint}</p>}
-          {hits.length > 0 && (
-            <ul className="space-y-0.5" aria-label="Prompts over the budget">
-              {hits.slice(0, 5).map((h, n) => <li key={n} className="tabular-nums">{[h.dataset ?? 'every dataset', h.agent ? `agent ${h.agent}` : null, SURFACE_LABEL[h.surface] ?? h.surface].filter(Boolean).join(' · ')}: {h.chars.toLocaleString('en')} characters</li>)}
-              {hits.length > 5 && <li>and {hits.length - 5} more</li>}
-            </ul>
-          )}
-        </AlertDescription>
-      </Alert>
+      <ActionError error={e} title={lockedRefusal ? 'Locked above: this cannot be saved here' : undefined} data-testid="instruction-effect" data-state="refused">
+        {hits.length > 0 && (
+          <ul className="space-y-0.5 pt-1 text-xs text-muted-foreground" aria-label="Prompts over the budget">
+            {hits.slice(0, 5).map((h, n) => <li key={n} className="tabular-nums">{[h.dataset ?? 'every dataset', h.agent ? `agent ${h.agent}` : null, SURFACE_LABEL[h.surface] ?? h.surface].filter(Boolean).join(' · ')}: {h.chars.toLocaleString('en')} characters</li>)}
+            {hits.length > 5 && <li>and {hits.length - 5} more</li>}
+          </ul>
+        )}
+      </ActionError>
     )
   }
   const r = check.result

@@ -213,8 +213,9 @@ test('who may share: preview:share in the dataset and read access to the documen
   const reader = await h.token(['content:read'])
   assert.equal((await call('POST', L, { token: reader, body: { document: 'story' } })).status, 403)
   assert.equal((await call('GET', L, { token: reader })).status, 403)
-  // preview:share implies content:read, like every permission that is not write-only: such a token shares.
-  assert.equal((await call('POST', L, { token: await h.token(['preview:share']), body: { document: 'story' } })).status, 201)
+  // TES-816: preview:share does not include content:read: alone it reads no document to share; with it, the token shares.
+  assert.equal((await call('POST', L, { token: await h.token(['preview:share']), body: { document: 'story' } })).status, 403)
+  assert.equal((await call('POST', L, { token: await h.token(['preview:share', 'content:read']), body: { document: 'story' } })).status, 201)
   const intake = await h.token(['content:create'], { types: { write: ['lead'] } })
   assert.equal((await call('POST', L, { token: intake, body: { document: 'story' } })).status, 403, 'a write-only token shares nothing')
   const anon = await call('POST', L, { anonymous: true, body: { document: 'story' } })

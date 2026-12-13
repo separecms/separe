@@ -550,6 +550,16 @@ test('table: inline edits of several kinds, fields shown as columns, open a row,
     await expect(page.getByTestId('view-title-cell').getByRole('link', { name: `New row ${tag}`, exact: true })).toBeVisible()
     const created = await query<any>(api, '*[_type == "wiki" && title == $t][0]', { t: `New row ${tag}` })
     expect(created).toMatchObject({ stage: 'final' })
+    // TES-810: the header's + New opens the editor with a new page in Classic too (no inline row).
+    if (!mobile) {
+      const list = page.url()
+      await page.getByTestId('database-new').click()
+      await expect(page).not.toHaveURL(list)
+      await expect(page.getByTestId('editor-title-block')).toBeVisible()
+      await expect(page.getByTestId('view-new-title')).toHaveCount(0)
+      const id = new URL(page.url()).pathname.split('/').pop()!.replace(/^drafts\./, '')
+      await api.post(`/p/${PID}/v1/data/mutate/${DS}`, { data: { mutations: [{ delete: { id } }, { delete: { id: `drafts.${id}` } }] } })
+    }
     if (mobile) {
       await noOverflow(page)
       const frame = page.getByTestId('view-table-frame')

@@ -4,6 +4,7 @@ import { CheckCircle2, CircleX, TriangleAlert } from 'lucide-react'
 import { ApiError } from '@/lib/api'
 import { KIND_LABEL, type LlmChainTest, type LlmEntryTest, type LlmTestResult } from '@/lib/ai'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { ActionError } from '@/components/app/common'
 
 const kindLabel = (k: string | null) => (k && KIND_LABEL[k]) ?? k ?? ''
 const purposeLabel = (id: string) => id.charAt(0).toUpperCase() + id.slice(1)
@@ -28,18 +29,13 @@ export function TestResult({ r, testId = 'instance-ai-result' }: { r: LlmTestRes
   if ('error' in r) {
     const e = r.error
     const d = e instanceof ApiError ? e.details as { code?: string; response?: unknown; field?: string; results?: LlmEntryTest[]; purposes?: Record<string, LlmChainTest> } | undefined : undefined
+    // TES-813: the shared ActionError (message, code, hint, Details); the provider's answer and the rows of each model below.
     return (
-      <Alert variant="destructive" data-testid={testId} data-result="error">
-        <CircleX />
-        <AlertTitle>{(e as Error).message}</AlertTitle>
-        <AlertDescription className="min-w-0">
-          {e instanceof ApiError && e.hint && <p className="text-foreground">{e.hint}</p>}
-          {!d?.results && d?.response != null && <p className="mt-1 font-mono text-xs break-all text-muted-foreground">Provider: {typeof d.response === 'string' ? d.response : JSON.stringify(d.response)}</p>}
-          {d?.results && <Results results={d.results} testId={testId} />}
-          <PurposeResults purposes={d?.purposes} testId={testId} />
-          {e instanceof ApiError && <p className="mt-1 font-mono text-[11px] text-muted-foreground">{e.code}</p>}
-        </AlertDescription>
-      </Alert>
+      <ActionError error={e} data-testid={testId} data-result="error">
+        {!d?.results && d?.response != null && <p className="mt-1 font-mono text-xs break-all text-muted-foreground">Provider: {typeof d.response === 'string' ? d.response : JSON.stringify(d.response)}</p>}
+        {d?.results && <Results results={d.results} testId={testId} />}
+        <PurposeResults purposes={d?.purposes} testId={testId} />
+      </ActionError>
     )
   }
   const partial = !r.ok
@@ -65,7 +61,7 @@ function Results({ results, testId }: { results: LlmEntryTest[]; testId: string 
             <span className="ml-auto text-xs text-muted-foreground tabular-nums">{x.ms} ms{x.usage?.costUsd != null ? ` · $${x.usage.costUsd}` : ''}</span>
           </div>
           {x.ok ? <p className="mt-1 text-foreground break-words">“{x.answer}”</p>
-            : <p className="mt-1 text-destructive break-words">{x.error?.message}{x.error?.hint && <span className="block text-muted-foreground">{x.error.hint}</span>}</p>}
+            : <p className="mt-1 text-foreground break-words">{x.error?.message}{x.error?.hint && <span className="block text-muted-foreground">{x.error.hint}</span>}</p>}
         </li>
       ))}
     </ol>
