@@ -13,6 +13,7 @@ import { ApiError } from '@/lib/api'
 import { documentTypes } from '@/lib/schema'
 import { docPath } from '@/lib/links'
 import { fmtUsd } from '@/lib/ai-governance'
+import { browserZone } from '@/lib/time'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
 import {
@@ -39,7 +40,6 @@ import { MultiPicker, type PickOption } from '@/components/ai/instructions/parts
 type SchedulePreset = 'none' | 'hourly' | 'daily' | 'weekly' | 'custom'
 const PRESET_LABEL: Record<SchedulePreset, string> = { none: 'Not scheduled', hourly: 'Every hour', daily: 'Every day at 07:00', weekly: 'Every Monday at 07:00', custom: 'Custom (cron)' }
 const PRESET_CRON: Partial<Record<SchedulePreset, string>> = { daily: '0 7 * * *', weekly: '0 7 * * 1' }
-const localZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' } }
 
 function presetOf(s: GoalSchedule | null): SchedulePreset {
   if (!s) return 'none'
@@ -184,11 +184,11 @@ function LastReport({ report: r, onOpen }: { report: GoalReportSummary | null; o
 interface Draft { title: string; kind: GoalCheckKind; filter: string; types: string[]; fix: string; dataset: string; preset: SchedulePreset; cron: string; zone: string; events: GoalEvent[]; enabled: boolean }
 const DEFAULT_DATASET = '__default'
 function draftOf(g: Goal | null): Draft {
-  if (!g) return { title: '', kind: 'query', filter: '', types: [], fix: '', dataset: DEFAULT_DATASET, preset: 'none', cron: '0 7 * * 1-5', zone: localZone(), events: [], enabled: false }
+  if (!g) return { title: '', kind: 'query', filter: '', types: [], fix: '', dataset: DEFAULT_DATASET, preset: 'none', cron: '0 7 * * 1-5', zone: browserZone(), events: [], enabled: false }
   const preset = presetOf(g.schedule)
   return {
     title: g.title, kind: g.check.kind, filter: g.check.kind === 'query' ? g.check.filter : '', types: g.check.types ?? [], fix: g.fix, dataset: g.dataset ?? DEFAULT_DATASET,
-    preset, cron: g.schedule?.cron ?? '0 7 * * 1-5', zone: g.schedule?.timezone ?? localZone(), events: g.events, enabled: g.enabled,
+    preset, cron: g.schedule?.cron ?? '0 7 * * 1-5', zone: g.schedule?.timezone ?? browserZone(), events: g.events, enabled: g.enabled,
   }
 }
 function inputOf(d: Draft): GoalInput {
