@@ -340,7 +340,7 @@ test('MCP: list_sign_ins, list_traffic, block_client and unblock_client for inst
 })
 
 // ---------------------------------------------------------------- CLI
-test('separe firewall block | bans | unblock on the data directory, with a dry run', async () => {
+test('separe firewall block | (the bans) | unblock on the data directory, with a dry run', async () => {
   await import('../src/cli/local-server.ts')
   const { firewallCli } = await import('../sdk/cli/firewall.ts')
   const prev = process.env.SEPARE_DATA_DIR
@@ -354,7 +354,7 @@ test('separe firewall block | bans | unblock on the data directory, with a dry r
     assert.match(out.join('\n'), /Dry run: would block 192\.0\.2\.88/)
     assert.equal(await firewallCli(['block', '192.0.2.88', '--duration', '7d', '--reason', 'cli test']), 0)
     out.length = 0
-    assert.equal(await firewallCli(['bans']), 0)
+    assert.equal(await firewallCli([]), 0)
     assert.match(out.join('\n'), /192\.0\.2\.88 .*cli test/)
     assert.equal(await firewallCli(['unblock', '192.0.2.88']), 0)
     assert.match(out.join('\n'), /Lifted the ban of 192\.0\.2\.88/)
