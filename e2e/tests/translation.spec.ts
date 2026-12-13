@@ -27,7 +27,7 @@ async function translatedDraft(api: APIRequestContext, title: string) {
 
 test('translations page: tabs, new job estimate, glossary term', async ({ page, isMobile }) => {
   await page.goto(studio(''))
-  // TES-641: one row of tabs (Status, Jobs, Review, Glossary, Dictionary); the jobs are translations/jobs.
+  // TES-641: one row of tabs (Status, Jobs, Review, Glossary, Dictionary, then Settings); the jobs are translations/jobs.
   if (!isMobile) {
     await page.getByRole('navigation', { name: 'Project' }).getByRole('link', { name: 'Translations' }).click()
     await page.getByTestId('translations-tab-jobs').click()
@@ -35,7 +35,7 @@ test('translations page: tabs, new job estimate, glossary term', async ({ page, 
   await expect(page).toHaveURL(/\/translations\/jobs$/)
   await expect(page.getByRole('heading', { name: 'Translation jobs' })).toBeVisible()
   const strip = page.getByRole('tablist', { name: 'Translations' })
-  await expect(strip.getByRole('tab')).toHaveText([/Status/, /Jobs/, /Review/, /Glossary/, /Dictionary/])
+  await expect(strip.getByRole('tab')).toHaveText([/Status/, /Jobs/, /Review/, /Glossary/, /Dictionary/, /Settings/]) // TES-824: Settings last, for admins
   await expect(page.getByRole('tablist')).toHaveCount(1)
   await noHorizontalScroll(page)
 

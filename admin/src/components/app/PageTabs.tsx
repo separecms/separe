@@ -20,7 +20,7 @@ export function PageTabs<T extends string>({ tabs, value, onChange, label, testI
   className?: string
 }) {
   return (
-    <div className={cn('-mx-4 min-w-0 overflow-x-auto overflow-y-hidden px-4 [scrollbar-width:none] sm:mx-0 sm:px-0', className)}>
+    <div className={cn('min-w-0 overflow-x-auto overflow-y-hidden [scrollbar-width:none]', className)}>
       <Tabs value={value} onValueChange={(v) => onChange(v as T)}>
         <TabsList aria-label={label} data-testid={testId}>
           {tabs.map((t) => (
