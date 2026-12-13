@@ -16,7 +16,6 @@ import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BookText, Bot, Cpu, Eye, Info, Library, Lock, MessagesSquare, ScrollText, ShieldCheck, Sparkles, Users, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
-import { describeError } from '@/lib/api'
 import { useAgents, useInstructionList } from '@/lib/instructions'
 import { agentKeys } from '@/lib/agent'
 import { ago } from '@/lib/time'
@@ -194,7 +193,7 @@ function AgentsCard({ ctx, admin, link }: { ctx: AiProjectCtx; admin: boolean; l
     <SectionCard id="ai-agents-card" title={<CardTitle icon={Bot} owner="project">Agents and instructions</CardTitle>}
       description="The assistant and the AI actions are the project's built-in agents. Instructions tell every AI here how to write and work.">
       <div className="grid gap-4" data-testid="ai-agents-summary">
-        {agents.isLoading ? <Skeleton className="h-16 rounded-lg" /> : agents.error ? <p className="text-sm text-destructive">{describeError(agents.error).title}</p> : (
+        {agents.isLoading ? <Skeleton className="h-16 rounded-lg" /> : agents.error ? <ErrorState size="compact" title="The agents could not be loaded" error={agents.error} onRetry={() => agents.refetch()} /> : (
           <ul className="grid gap-2 sm:grid-cols-2">
             {(agents.data ?? []).map((a) => (
               <li key={a.id} className="flex min-w-0 items-center gap-3 rounded-lg border bg-muted/20 px-3 py-2.5" data-testid="ai-agent-summary" data-agent={a.slug}>
@@ -205,10 +204,12 @@ function AgentsCard({ ctx, admin, link }: { ctx: AiProjectCtx; admin: boolean; l
             ))}
           </ul>
         )}
-        <p className="flex items-center gap-2 text-sm"><BookText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          {list.isLoading ? <Skeleton className="h-4 w-48" /> : list.error ? <span className="text-destructive">{describeError(list.error).title}</span>
-            : <span data-testid="ai-instructions-count">{own === 0 && inherited === 0 ? 'No instructions yet.' : `${own} of the project's own${inherited ? `, ${inherited} inherited` : ''}.`}</span>}
-        </p>
+        {list.error ? <ErrorState size="compact" title="The instructions could not be loaded" error={list.error} onRetry={() => list.refetch()} /> : (
+          <p className="flex items-center gap-2 text-sm"><BookText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            {list.isLoading ? <Skeleton className="h-4 w-48" />
+              : <span data-testid="ai-instructions-count">{own === 0 && inherited === 0 ? 'No instructions yet.' : `${own} of the project's own${inherited ? `, ${inherited} inherited` : ''}.`}</span>}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           <Button asChild size="sm" variant="outline"><Link to={link('settings', 'ai', 'instructions')} data-testid="ai-open-instructions"><BookText />Instructions</Link></Button>
           <Button asChild size="sm" variant="outline"><Link to={link('settings', 'ai', 'agents')} data-testid="ai-open-agents"><Bot />Agents</Link></Button>

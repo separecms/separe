@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils'
 import { CheckIcon, EvalRunStatusBadge, PendingBadge, ResultBadge, VARIANT_LABEL, summaryOf, type Variant } from './parts'
 import { pct } from '@/lib/format'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { ActionError } from '@/components/app/common'
 
 export function EvalRunResults({ run, className }: { run: EvalRun; className?: string }) {
   const variants = run.variants as Variant[]
@@ -47,7 +48,7 @@ export function EvalRunResults({ run, className }: { run: EvalRun; className?: s
           <Progress value={total ? (done / total) * 100 : 0} aria-label="Progress" />
         </div>
       )}
-      {run.error && <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">{run.error}</p>}
+      {run.error && <ActionError error={run.error} data-testid="eval-run-error" />}
 
       <div className={cn('grid gap-3', compare && 'sm:grid-cols-2')} data-testid="eval-run-summary">
         {variants.map((v) => {

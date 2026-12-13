@@ -8,7 +8,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CircleCheck, CircleX, Loader2, Plus, Radio, Save, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { ApiError, describeError } from '@/lib/api'
+import { describeError } from '@/lib/api'
 import { telemetryApi, type TelemetryInput, type TelemetryView } from '@/lib/ai-memory'
 import { ago, fullDate } from '@/lib/time'
 import { Badge } from '@/components/ui/badge'
@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import { ErrorState, SectionCard } from '@/components/app/common'
+import { ActionError, ErrorState, SectionCard } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 
 const KEY = ['ai-telemetry'] as const
@@ -122,12 +122,7 @@ function Form({ view: v }: { view: TelemetryView }) {
         {removed.length > 0 && <p className="text-xs text-muted-foreground">Removed on save: <span className="font-mono">{removed.join(', ')}</span> <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => setRemoved([])}>Undo</button></p>}
       </div>
 
-      {error != null && (
-        <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm" data-testid="otel-error" data-code={error instanceof ApiError ? error.code : undefined}>
-          <p className="font-medium text-destructive [overflow-wrap:anywhere]">{error instanceof ApiError ? error.message : describeError(error).title}</p>
-          {error instanceof ApiError && error.hint && <p className="text-xs text-muted-foreground">{error.hint}</p>}
-        </div>
-      )}
+      {error != null && <ActionError error={error} data-testid="otel-error" />}
 
       <div className="flex flex-wrap items-center gap-2">
         <Button onClick={save} disabled={saving || !dirty || incomplete} data-testid="otel-save">{saving ? <Loader2 className="animate-spin" /> : <Save />}Save</Button>
