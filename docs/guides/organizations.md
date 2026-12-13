@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Organizations
@@ -447,6 +447,14 @@ The parts of the response about quotas and usage:
 - Every member of the organization can read its usage (`GET /v1/organizations/<id>`, MCP `get_organization`).
 - API requests are written to the database every few seconds, so a crash can lose a few seconds of counts.
 - `quota_exceeded` carries `details: { quota, limit, usage, adding? }` and a hint that names what frees that quota. `adding` is what the refused request would add, such as the bytes of an upload: the message then says the request would pass the quota, not that it is used up.
+
+**Organization settings › Usage** shows it in detail for every member: a tile per quota (a bar where one is set), the API requests of the last 12 months, storage by kind, and each project's storage. Administrators also see the AI spend this month, in total and per project with its budget. The organization read gives the same with `?usage=detail` (in `usageDetail`):
+
+```bash
+curl -b cookies.txt "$SEPARE/v1/organizations/org_default?usage=detail"
+```
+
+Agents call `get_organization { usage: true }`. The fields are in the [reference](../reference/http-api/organizations.md).
 
 ### The quotas
 

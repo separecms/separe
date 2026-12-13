@@ -29,7 +29,7 @@ import { studio as studioUrl } from '../../email/notices.ts'
 import { assertCallerLive } from '../../auth/credential-recovery.ts' // TES-597 (review M1)
 import { orgCaller, organizationRequired, organizationSuspended, lastAdministrator, transferNotAllowed, organizationsOf, organizationRef, principalOrganization, callerProjectIds, limitedMemberIds, memberCountFor, organizationCounts, type OrgCaller } from '../../organizations/access.ts'
 export { organizationsOf, organizationRef, principalOrganization } from '../../organizations/access.ts'
-import { checkQuota, normalizeQuotas, usageFor, flushUsage, projectStorageBytes } from '../../organizations/usage.ts'
+import { checkQuota, normalizeQuotas, usageFor, usageDetail, flushUsage, projectStorageBytes } from '../../organizations/usage.ts'
 import { organizationOverview } from '../../organizations/overview.ts' // TES-416
 import { pluginState, setOrganizationPlugins } from '../../plugins/enablement.ts'
 import type { Invitation } from '../../store/sqlite/identity-store.ts'
@@ -218,7 +218,10 @@ export function registerOrganizations(http: Http, app: App, h: Helpers) {
     c.header('Cache-Control', 'private, no-store')
     flushUsage(app)
     const org = caller.organization
-    return c.json({ organization: organizationOut(app, org, caller), role: caller.role, superadmin: caller.superadmin, usage: usageFor(app, caller),
+    // TES-831: ?usage=detail adds the usage page's parts (per project storage and AI spend, members by role, a year of requests).
+    const detail = c.req.query('usage') === 'detail' ? usageDetail(app, caller) : null
+    return c.json({ organization: organizationOut(app, org, caller), role: caller.role, superadmin: caller.superadmin, usage: detail?.usage ?? usageFor(app, caller),
+      ...(detail ? { usageDetail: detail.detail } : {}),
       modules: moduleStates(app, undefined, org.id), ...(caller.projects ? { limitedTo: caller.projects } : {}) })
   })
 
