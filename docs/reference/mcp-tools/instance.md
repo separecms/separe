@@ -168,6 +168,7 @@ Group `instance`, covered by `instance` in policies. Offered to an instance admi
   - `projects`, `history` (paged: `pageSize` at most 200) and `usage`: the hub's Projects, History and Space pages.
   - `environment.s3Local` says whether the S3 bucket is on this server; `environment.s3MediaInUse` what backups make of its files.
   - The warnings `media_no_copy` and `media_copy_same_disk` mean the media have no copy off the server. Each has a hint ([Media in S3](../../self-hosting/server-backups.md#media-in-s3)).
+  - A warning is `{ code, message, hint?, at? }`. `at` is the moment it is about, as an ISO time: `stale` has the start of the last successful backup there, not in its message.
 - **`run_server_backup`**: starts a backup and returns at once with the run id. `409 backup_running` while one runs.
 - **`verify_server_backup`**: reads the archive back, checks every checksum and opens the databases. The result is recorded on the archive.
 - **Settings**: the `backups` section of [`get_settings` / `update_settings`](settings.md#settings) with `scope: "instance"`. Reading it is the backup status, like `get_server_backups`.

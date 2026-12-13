@@ -5,6 +5,7 @@
 // only the steps that accept secrets (http.request, webhook.send) unwrap them with reveal().
 import { prepareQuery, QueryError, type DatasetView } from '../query/index.ts'
 import { evaluate, evaluateIn, type EvalEnv } from '../query/evaluate.ts'
+import type { Node } from '../query/parser.ts'
 import type { DeltaContext } from '../query/delta.ts'
 import { SepareError } from '../lib/errors.ts'
 import { isObj } from '../lib/json.ts'
@@ -84,6 +85,97 @@ export function evaluateExpr(expr: string, scope: Scope, ctx: ExprContext, self?
 /** A condition (filter, if): true only for the boolean true. */
 export function evaluateCondition(expr: string, scope: Scope, ctx: ExprContext, self?: unknown): boolean {
   return evaluateExpr(expr, scope, ctx, self) === true
+}
+
+// ---------------------------------------------------------------- TES-774: why a condition matched or not
+
+/** One leaf of a condition's &&/||/! tree: its text, its result and the values it compared. */
+export interface ConditionCheck { expr: string; result: unknown; values: { expr: string; value: unknown }[] }
+/** What a condition evaluated to, and why: the checks it is made of, with the values they read. */
+export interface ConditionExplanation { expr: string; result: boolean; checks: ConditionCheck[]; truncated?: boolean }
+
+const MAX_CHECKS = 20
+const BP: Record<string, number> = { '||': 3, '&&': 4, '==': 5, '!=': 5, '<': 5, '<=': 5, '>': 5, '>=': 5, in: 5, match: 5, '+': 7, '-': 7, '*': 8, '/': 8, '%': 8, '**': 9 }
+
+/** GROQ text of a parsed expression (for explanations; layout may differ from the source, the meaning does not). */
+export function exprText(n: Node, parentBp = 0): string {
+  const t = (x: Node, bp = 0) => exprText(x, bp)
+  switch (n.t) {
+    case 'everything': return '*'
+    case 'this': return '@'
+    case 'parent': return '^'.repeat(n.n)
+    case 'attr': return n.base ? `${t(n.base, 11)}.${n.name}` : n.name
+    case 'param': return `$${n.name}`
+    case 'lit': return n.v === undefined ? 'null' : JSON.stringify(n.v)
+    case 'array': return `[${n.items.map((i) => `${i.spread ? '...' : ''}${t(i.e)}`).join(', ')}]`
+    case 'object': return '{…}'
+    case 'filter': return `${t(n.base, 11)}[${t(n.cond)}]`
+    case 'element': return `${t(n.base, 11)}[${t(n.index)}]`
+    case 'slice': return `${t(n.base, 11)}[${t(n.from)}${n.inclusive ? '..' : '...'}${t(n.to)}]`
+    case 'deref': return `${t(n.base, 11)}->`
+    case 'project': return `${t(n.base, 11)}{…}`
+    case 'flat': return `${t(n.base, 11)}[]`
+    case 'not': return `!${t(n.e, 10)}`
+    case 'neg': return `-${t(n.e, 10)}`
+    case 'call': return `${n.name}(${n.args.map((a) => t(a)).join(', ')})`
+    case 'order': return `${t(n.base, 1)} | order(…)`
+    case 'bin': {
+      const bp = BP[n.op] ?? 5
+      const s = `${t(n.l, bp)} ${n.op} ${t(n.r, bp + 1)}`
+      return bp < parentBp ? `(${s})` : s
+    }
+    default: return '…'
+  }
+}
+
+/** A value small enough for a run log: long text and large objects become a short preview. */
+function preview(v: unknown): unknown {
+  if (typeof v === 'string') return v.length > 200 ? `${v.slice(0, 200)}…` : v
+  if (v === null || typeof v !== 'object') return v ?? null
+  const s = JSON.stringify(v) ?? 'null'
+  if (s.length <= 400) return JSON.parse(s)
+  return Array.isArray(v) ? `[… ${v.length} items]` : `{… ${Object.keys(v).length} fields}`
+}
+
+/**
+ * TES-774: explain a condition. Splits it at &&, || and ! into checks, evaluates each check and the values it reads
+ * (attributes, parameters and calls; literals are left out because the text shows them), so a run can say why it did
+ * not match: `$trigger.document.score > 5` was false because `$trigger.document.score` is 3. Every evaluation is
+ * charged against the same budget as the condition; an evaluation error is reported as the check's result.
+ */
+export function explainCondition(expr: string, scope: Scope, ctx: ExprContext, self?: unknown): ConditionExplanation {
+  const { ast } = prepareQuery(expr)
+  const e = env(scope, ctx)
+  const ev = (n: Node): unknown => {
+    try { return (self === undefined ? evaluate(n, e) : evaluateIn(n, e, self)) ?? null } catch (err) { return { error: (err as Error).message } }
+  }
+  const checks: ConditionCheck[] = []
+  let truncated = false
+  const values = (n: Node, out: { expr: string; value: unknown }[]) => {
+    if (out.length >= 4) return
+    if (n.t === 'lit' || n.t === 'array' && n.items.every((i) => i.e.t === 'lit')) return
+    if (n.t === 'bin' && !['&&', '||'].includes(n.op)) { values(n.l, out); values(n.r, out); return }
+    if (n.t === 'not' || n.t === 'neg') { values(n.e, out); return }
+    if (n.t === 'call' && ['defined', 'count', 'length', 'lower', 'upper', 'string', 'references'].includes(n.name)) { for (const a of n.args) values(a, out); if (n.name !== 'defined' && n.name !== 'references') out.push({ expr: exprText(n), value: preview(ev(n)) }); return }
+    out.push({ expr: exprText(n), value: preview(ev(n)) })
+  }
+  const walk = (n: Node) => {
+    if (checks.length >= MAX_CHECKS) { truncated = true; return }
+    if (n.t === 'bin' && (n.op === '&&' || n.op === '||')) { walk(n.l); walk(n.r); return }
+    if (n.t === 'not' && n.e.t === 'bin' && (n.e.op === '&&' || n.e.op === '||')) { walk(n.e); return }
+    const vals: { expr: string; value: unknown }[] = []
+    values(n, vals)
+    const text = exprText(n)
+    checks.push({ expr: text, result: preview(ev(n)), values: vals.filter((v) => v.expr !== text) })
+  }
+  walk(ast)
+  const result = ev(ast) === true
+  return { expr, result, checks, ...(truncated ? { truncated: true } : {}) }
+}
+
+/** explainCondition that never throws (a syntax error was already reported by the condition itself). */
+export function tryExplain(expr: string, scope: Scope, ctx: ExprContext, self?: unknown): ConditionExplanation | undefined {
+  try { return explainCondition(expr, scope, ctx, self) } catch { return undefined }
 }
 
 /**

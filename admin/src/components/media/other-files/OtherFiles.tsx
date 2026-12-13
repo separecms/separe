@@ -9,7 +9,7 @@ import { Check, ChevronDown, Copy, Download, FileQuestion, Files, ListFilter, Lo
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useDebounced } from '@/lib/hooks'
-import { fullDate, DATE_LOCALE } from '@/lib/time'
+import { dateOnly, fullDate } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { toastError } from '@/lib/toast'
 import { Button } from '@/components/ui/button'
@@ -110,7 +110,7 @@ export function OtherFilesView() {
     { id: 'source', header: 'Source', width: '9.5rem', showFrom: '2xl', cell: (f) => <SourceBadge file={f} sources={data?.sources} /> },
     { id: 'size', header: 'Size', width: '6rem', align: 'right', sortable: true, className: 'text-muted-foreground tabular-nums', cell: (f) => formatBytes(f.size) },
     { id: 'by', header: 'Uploaded by', width: '8.5rem', showFrom: '4xl', className: 'truncate', cell: (f) => f.uploadedBy ? <span className="truncate">{f.uploadedBy.name}</span> : <span className="text-muted-foreground">—</span> },
-    { id: 'createdAt', header: 'Date', width: '7.5rem', showFrom: 'xl', sortable: true, className: 'text-muted-foreground', cell: (f) => <span title={fullDate(f.createdAt)}>{f.createdAt ? new Date(f.createdAt).toLocaleDateString(DATE_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</span> },
+    { id: 'createdAt', header: 'Date', width: '7.5rem', showFrom: 'xl', sortable: true, className: 'text-muted-foreground', cell: (f) => <span title={fullDate(f.createdAt)}>{f.createdAt ? dateOnly(f.createdAt) : '—'}</span> },
     { id: 'state', header: 'State', width: '7rem', showFrom: '2xl', cell: (f) => <StateBadge state={f.state} /> },
     { id: 'used', header: 'Used in', width: '11rem', showFrom: '5xl', cell: (f) => <UsedIn file={f} /> },
   ]

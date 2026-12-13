@@ -13,7 +13,7 @@ import { agentLabel } from '@/lib/agent' // WS-D
 import { ApiError } from '@/lib/api'
 import { useProject } from '@/lib/project'
 import { qk, useProjectMembers } from '@/lib/queries'
-import { ago, fullDate, DATE_LOCALE } from '@/lib/time'
+import { ago, dateOnly, fullDate } from '@/lib/time'
 import { fieldTitle } from '@/lib/schema'
 import { fieldDiff } from '@/lib/diff'
 import type { Doc, FieldDef, Revision, RevisionGroup, TypeDef } from '@/lib/types'
@@ -179,7 +179,7 @@ function RevisionRow({ r, group, compact, current, selected, who, onSelect }: { 
       {/* TES-748: lines that never wrap: "Current" sits at the end of the author line, so it keeps its place while "just now" grows. */}
       <div className="flex min-w-0 items-center gap-2">
         {!compact && <Badge variant="outline" className={cn('shrink-0', KIND_STYLE[r.kind])}><span className="capitalize">{r.kind}</span>{r.deleted ? ' · removed' : ''}</Badge>}
-        <span className={cn('min-w-0 truncate', compact ? 'text-xs' : 'text-sm')} title={`${fullDate(r.createdAt)} · revision ${r.rev}`}>{compact ? new Date(r.createdAt).toLocaleString(DATE_LOCALE, { dateStyle: 'medium', timeStyle: 'medium' }) : ago(r.createdAt)}</span>
+        <span className={cn('min-w-0 truncate', compact ? 'text-xs' : 'text-sm')} title={`${fullDate(r.createdAt)} · revision ${r.rev}`}>{compact ? fullDate(r.createdAt, { seconds: true }) : ago(r.createdAt)}</span>
         {many && <span className="shrink-0 text-xs text-muted-foreground" data-testid="history-group-summary" title={`${fullDate(group.from)} – ${fullDate(group.to)}`}>{group.count} edits</span>}
         {compact && current && <Badge variant="secondary" className="ml-auto shrink-0">Current</Badge>}
       </div>
@@ -299,7 +299,7 @@ function Value({ v, muted, field }: { v: unknown; muted?: boolean; field?: Field
   // TES-748: a date or a date and time reads like the Studio's other dates; the stored value is on hover.
   if (typeof v === 'string' && (field?.type === 'datetime' || field?.type === 'date') && !Number.isNaN(Date.parse(v))) {
     const text = field.type === 'date' && /^\d{4}-\d{2}-\d{2}$/.test(v)
-      ? new Date(`${v}T12:00:00Z`).toLocaleDateString(DATE_LOCALE, { dateStyle: 'medium', timeZone: 'UTC' }) : fullDate(v)
+      ? dateOnly(v) : fullDate(v)
     return <p className={cn('text-sm', muted && 'text-muted-foreground')} title={v}>{text}</p>
   }
   if (typeof v === 'string') return <p className={cn('max-h-64 overflow-auto text-sm whitespace-pre-wrap [overflow-wrap:anywhere]', muted && 'text-muted-foreground')}>{v}</p>

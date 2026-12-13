@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # HTTP API: automations, tasks and webhooks
@@ -96,7 +96,7 @@ Automations and their runs. Guide: [Automations](../../guides/automations.md). E
 | GET | `/v1/projects/:projectId/automations/step-types` | `automations:read` | `{ stepTypes }`: `type`, `group`, `title`, `description`, `sideEffect`, `withSchema`, `outputSchema`, `needs`, `dryRun`, `branches`. |
 | GET | `/v1/projects/:projectId/automations/trigger-types` | `automations:read` | `{ triggerTypes }`: `type`, `title`, `description`, `schema`, `scopeSchema` (the fields of `$trigger`). |
 | POST | `/v1/projects/:projectId/automations/validate` | `automations:read` | Body: a definition or `{ definition }` → `{ valid, issues: [{ path, code, message, hint?, level }], needs, sideEffects }`. Never saves. Allowed on archived projects. |
-| POST | `/v1/projects/:projectId/automations/dry-run` | `automations:write` | Dry run of the saved draft (`{ id }`) or of an unsaved definition (`{ definition }`), plus `sample?`, `documentId?` and `perform?` → a run with `dryRun: true`. |
+| POST | `/v1/projects/:projectId/automations/dry-run` | `automations:write` | Dry run of the saved draft (`{ id }`) or of an unsaved definition (`{ definition }`), plus `sample?`, `documentId?`, `input?`, `ai?` and `perform?` → a run with `dryRun: true`. |
 | GET | `/v1/projects/:projectId/automations/:id` | `automations:read` | One automation (`404 not_found`). |
 | PUT | `/v1/projects/:projectId/automations/:id` | `automations:write` | `{ definition, ifVersion?, dryRun? }` saves a new draft version (creates the automation when the id is new). |
 | DELETE | `/v1/projects/:projectId/automations/:id` | `automations:write` | `{ ok: true, id }`. |
@@ -168,6 +168,9 @@ Automations and their runs. Guide: [Automations](../../guides/automations.md). E
   - The first enable of an `incoming` automation returns `incoming: { url, key }` (the key once).
 - **POST `/v1/projects/:projectId/automations/dry-run`**: `{ id }` tests the saved draft of that automation. `{ definition }` tests an unsaved definition.
   - `perform: ["stepId"]` performs those steps for real, and needs `automations:run`. It is refused for MCP calls (`403 perform_not_allowed`).
+  - `input` is `$trigger.input` (manual, `mcp` and `incoming` triggers), also next to `documentId`.
+  - `ai: true` runs `ai.action`, `ai.saved_action`, `ai.classify` and `ai.extract` on the configured model. Their writes stay simulated, and `ai.agent` stays mocked. A real model call costs what it costs in a real run.
+  - A trigger filter that does not match ends the run `cancelled` with `error: { code: "trigger_filter_false", message, explain }`. `explain` lists each check of the filter with the values it read ([Why a condition matched](../../guides/automations/runs-and-security.md#why-a-condition-matched)).
 
 - **POST `/v1/projects/:projectId/automation-alerts/:automationId/acknowledge`**: sends nothing. The next successful run resolves the alert.
   - Acknowledging again returns it unchanged.
@@ -222,7 +225,7 @@ Errors of the automation routes come in the usual envelope; codes marked **run**
 | 422 | `unknown_step_type` | **run**: the step type is not available in the project, usually a plugin step whose plugin was disabled or removed after the automation was saved | The hint names the plugin to enable (Settings › Modules & plugins) |
 | 422 | `type_not_allowed` | `run` with documents of a type outside `trigger.types` | |
 | 422 | `too_many_documents` | `run` with more than 100 documents | |
-| 422 | `trigger_filter_false` | `run` whose input fails `trigger.filter` (in dry runs a note on the run) | Check the filter against the input |
+| 422 | `trigger_filter_false` | `run` whose input fails `trigger.filter` (in dry runs a note on the run); `details.explain` (in dry runs `error.explain`) has each check and the values it read | Check the filter against the input |
 | 422 | `invalid_hook_secret` | `hook-secret` with a secret shorter than 16 or longer than 512 characters, or on several lines | Paste the sender's secret as it is, or send `{}` for a new one |
 | 422 | `glossary_violation` | **run**: an `ai.action` translate step with `glossaryCheck: "fail"` whose result breaks the glossary (`details.issues`); nothing was written | Fix the glossary or the source, or use `glossaryCheck: "warn"` and route the draft to a person |
 | 422 | `unknown_step` | `perform` or `retry.fromStep` names a step that is not in the version | The hint lists the steps |

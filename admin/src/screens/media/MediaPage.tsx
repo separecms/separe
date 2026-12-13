@@ -12,7 +12,7 @@ import { ChevronDown, Download, FileArchive, FolderInput, FolderOpen, FolderPlus
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useMediaQuery, useStoredState } from '@/lib/hooks'
-import { fullDate, DATE_LOCALE } from '@/lib/time'
+import { dateOnly, fullDate, monthYear } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -355,7 +355,7 @@ function LoadingGrid({ view }: { view: 'grid' | 'list' }) {
 const MEDIA_GROUP: Record<string, { label: string; key: (a: LibraryAsset) => string; title: (k: string) => string }> = {
   kind: { label: 'Kind', key: (a) => a.kind, title: (k) => KIND_LABELS[k as LibraryAsset['kind']] ?? k },
   usage: { label: 'Usage', key: (a) => (a.usageCount ? 'used' : 'unused'), title: (k) => (k === 'used' ? 'Used in documents' : 'Not used anywhere') },
-  month: { label: 'Month uploaded', key: (a) => a._createdAt.slice(0, 7), title: (k) => new Date(`${k}-01T12:00:00Z`).toLocaleDateString(DATE_LOCALE, { month: 'long', year: 'numeric' }) },
+  month: { label: 'Month uploaded', key: (a) => a._createdAt.slice(0, 7), title: (k) => monthYear(`${k}-01`) },
 }
 const MEDIA_DISPLAY = {
   groups: Object.entries(MEDIA_GROUP).map(([id, g]) => ({ id, label: g.label })),
@@ -390,7 +390,7 @@ function MediaTable({ assets, display, selected, focusIdx, onSelect, onClick, on
           const m = a.metadata
           return m?.pages ? `${m.pages} pages` : m?.duration ? formatDuration(m.duration) + (m.dimensions ? ` · ${m.dimensions.width}×${m.dimensions.height}` : '') : m?.dimensions ? `${m.dimensions.width} × ${m.dimensions.height}` : '—'
         } },
-        { id: 'uploaded', header: 'Uploaded', width: '9rem', showFrom: 'lg', className: 'text-muted-foreground', cell: (a) => <span title={fullDate(a._createdAt)}>{new Date(a._createdAt).toLocaleDateString(DATE_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' })}</span> },
+        { id: 'uploaded', header: 'Uploaded', width: '9rem', showFrom: 'lg', className: 'text-muted-foreground', cell: (a) => <span title={fullDate(a._createdAt)}>{dateOnly(a._createdAt)}</span> },
         { id: 'used', header: <><span className="sr-only @lg:not-sr-only">Used by</span><span className="@lg:hidden" aria-hidden>Used</span></>, width: '5rem', align: 'right', className: 'tabular-nums',
           cell: (a) => <span className={cn(!a.usageCount && 'text-muted-foreground')}>{a.usageCount || '—'}</span> },
       ] satisfies Column<LibraryAsset>[])} />

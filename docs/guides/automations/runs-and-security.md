@@ -12,6 +12,7 @@ The concepts, a first automation, agents and config as code are on [Automations]
 
 - [Validation](#validation)
 - [Dry runs](#dry-runs)
+- [Why a condition matched](#why-a-condition-matched)
 - [Saving, versions and enabling](#saving-versions-and-enabling)
 - [Runs](#runs)
 - [Failure alerts](#failure-alerts)
@@ -51,6 +52,7 @@ A dry run runs the automation with a real or sample event. It reports every step
 
 - Start it with a document (`documentId`). Content and date triggers build `$trigger` from it.
 - Or start it with a `sample` `$trigger` payload.
+- Add `input` for the input of a manual, `mcp` or `incoming` run. It becomes `$trigger.input`, also next to a document.
 
 What each kind of step does in a dry run:
 
@@ -62,7 +64,24 @@ What each kind of step does in a dry run:
   - `waitFor` does not wait, and returns `sample.event`, or a timeout without one (per step: `sample.events.<stepId>`).
 - **Skipped:** `ai.action`, `ai.classify`, `ai.extract`, `ai.agent`, `http.request`, `webhook.send` and `email.send`. Nothing is called or sent. The output is mocked (`mocked: true`). `ai.classify` returns its first label, and `http.request` status 200.
 
-Because AI steps are mocked, test each branch that depends on one with a `sample`.
+Because AI steps are mocked, test each branch that depends on one with a `sample`. A mocked AI step's input is what the model would receive.
+
+### AI steps on the model
+
+To see what the model really answers, ask for it:
+
+```bash
+curl -X POST "$SEPARE/v1/projects/$PROJECT/automations/dry-run" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{ "id": "lead-routing", "documentId": "<submission id>", "ai": true }'
+```
+
+- `ai.action`, `ai.saved_action`, `ai.classify` and `ai.extract` then call the configured model. The branches after them follow the real answer.
+- Their writes stay simulated: an `ai.action` returns the changes it would make, and saves nothing.
+- `ai.agent` stays mocked.
+- Each call costs what it costs in a real run, and is in the AI log.
+
+In the Studio, it is the **Run AI steps on the model** switch in the **Test** panel. Over MCP, it is `ai: true` on `test_automation`.
 
 ### Cost estimates
 
@@ -82,7 +101,42 @@ The Studio's **Test** panel shows the total above the steps. A [translation job'
 
 Dry runs are stored like runs (`dryRun: true`), and readable with `GET …/automation-runs/:runId` for 7 days.
 
+**Test again.** A dry run's page has **Test again**: it tests the saved draft once more with the same document or trigger data, after you fix something. A dry run cannot be retried (`409 dry_run`).
+
 In the Studio, "really send" on a single step performs that one step for real. In the API, it is `perform: ["stepId"]`. That needs `automations:run`, and it is never available to agents over MCP.
+
+## Why a condition matched
+
+`if` and `filter` steps say why they went the way they did. Their output has `explain`:
+
+```json
+{
+  "result": false,
+  "branch": "else",
+  "explain": {
+    "expr": "$trigger.submission.budget >= 10000 && defined($trigger.submission.email)",
+    "result": false,
+    "checks": [
+      { "expr": "$trigger.submission.budget >= 10000", "result": false, "values": [{ "expr": "$trigger.submission.budget", "value": 2500 }] },
+      { "expr": "defined($trigger.submission.email)", "result": true, "values": [{ "expr": "$trigger.submission.email", "value": "ada@example.com" }] }
+    ]
+  }
+}
+```
+
+- **Checks** are the parts of the condition between `&&` and `||` (and inside `!`).
+- **Values** are what each check read: fields, parameters and function results. Literals are not repeated. Long values are shortened.
+- A check whose result is not `true` or `false` (for example `null` for a missing field) counts as false.
+- At most 20 checks are listed (`truncated: true` after that).
+
+A `switch` that runs `default` lists the keys it compared the value with (`cases`).
+
+The trigger filter explains itself too:
+
+- A dry run whose event does not match ends `cancelled`, with `error: { code: "trigger_filter_false", message, explain }`.
+- `POST …/run` answers `422 trigger_filter_false` with `details.explain`.
+
+In the Studio, a step's details on the run page and in the **Test** panel show the checks, each with its result and values.
 
 ## Saving, versions and enabling
 
@@ -115,6 +169,8 @@ Act on runs:
 
 - **Start:** `POST /v1/projects/:pid/automations/:id/run` starts a `manual`, `mcp` or `schedule` automation on request. Others answer `409 trigger_not_manual`.
 - **Retry:** `POST /v1/projects/:pid/automation-runs/:runId/retry` retries a failed run from the failed step, or from `{ fromStep }`. Fix the definition first.
+  - The new run uses the active version. It keeps the outputs of the steps that succeeded, and runs from `fromStep` on.
+  - To find the cause, open the run: each step has its input, output and error, and `if` and `filter` steps say [why their condition matched](#why-a-condition-matched).
 - **Cancel:** `POST …/cancel` cancels a queued, running or waiting run, with its open approval tasks.
 
 **Waiting runs.** A waiting run says what it waits for: `waiting: { stepId, until, reason, kind, taskId? }`. `kind` is `delay` (also a retry backoff), `approval` (with the task id) or `event`. Waits survive restarts. The run resumes at `until` in any process, or as soon as its task is decided or its event arrives.

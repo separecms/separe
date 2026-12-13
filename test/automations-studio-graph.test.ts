@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { AutomationDefinition, StepTypeMeta, TriggerTypeMeta } from '../src/automations/definition/types.ts'
 import {
-  addStep, autoLayout, branchesOf, connect, disconnect, duplicateStep, earlierSteps, idFromType, issueTarget, moveStep, moveToSequence, outline, placesOf,
+  addStep, autoLayout, branchesOf, connect, disconnect, duplicateStep, earlierSteps, idFromType, issueTarget, moveStep, moveToSequence, outline,
   removeStep, renameStep, scopeCompletions, slugify, successor, uniqueId, TRIGGER, NODE_W, NODE_H,
 } from '../admin/src/components/automations/graph.ts'
 import './all-modules.ts' // optional modules are off by default; this file runs with every module on
@@ -64,10 +64,37 @@ test('connect from a branch handle puts the target at the head of that branch an
   const ifStep = d.steps.find((s) => s.id === 'isEshop') as unknown as { then: string[]; else: string[] }
   assert.deepEqual(ifStep.then, ['mail', 'slack'])
   assert.deepEqual(ifStep.else, ['mail2'])
-  const back = disconnect(d, 'isEshop', 'then', 'mail')
-  assert.deepEqual((back.steps.find((s) => s.id === 'isEshop') as unknown as { then: string[] }).then, ['slack'])
-  assert.equal(placesOf(back).get('mail')?.parent, null, 'a step taken out of its branch joins the main flow')
-  assert.equal(disconnect(lead(), 'classify', 'next', 'lead').steps[0].next, null, 'removing a next edge ends the flow there')
+})
+
+test('TES-774: removing a line changes what it means in the definition', () => {
+  // A step that simply follows: the flow ends there (next: null); the steps after it stay, unconnected.
+  const ended = disconnect(lead(), 'classify', 'next', 'lead')
+  assert.equal(ended.steps[0].next, null)
+  assert.deepEqual(outline(ended).map((t) => t.id), ['classify', 'lead', 'isEshop', 'done'], 'nothing else moves')
+  // A jump: the jump goes, and the flow continues with the following step.
+  const jumped = connect(lead(), 'classify', 'next', 'isEshop')
+  assert.equal('next' in disconnect(jumped, 'classify', 'next', 'isEshop').steps[0], false)
+  // Branch lines, the trigger's line and joins are not fields: unchanged.
+  const d = lead()
+  assert.equal(disconnect(d, 'isEshop', 'then', 'slack'), d)
+  assert.equal(disconnect(d, '$trigger', 'next', 'classify'), d)
+})
+
+test('TES-774: inserting a step on a line: between two steps, on a jump, at the start, at the head of a branch', () => {
+  const x = { id: 'x', type: 'set' } as AutomationDefinition['steps'][number]
+  let d = addStep(lead(), x, { after: 'classify', before: 'lead' })
+  assert.deepEqual(outline(d).map((t) => t.id), ['classify', 'x', 'lead', 'isEshop', 'done'])
+  // On a jump, the source flows into the new step, which jumps on.
+  d = addStep(connect(lead(), 'classify', 'next', 'isEshop'), x, { after: 'classify', before: 'isEshop' })
+  assert.equal('next' in d.steps.find((s) => s.id === 'classify')!, false)
+  assert.equal(d.steps.find((s) => s.id === 'x')!.next, 'isEshop')
+  // Inside a branch, between two steps.
+  d = addStep(lead(), x, { after: 'mail', before: 'mail2' })
+  assert.deepEqual((d.steps.find((s) => s.id === 'isEshop') as unknown as { else: string[] }).else, ['mail', 'x', 'mail2'])
+  // The trigger's line and a branch's first line.
+  assert.equal(addStep(lead(), x, { start: true }).steps[0].id, 'x')
+  d = addStep(lead(), x, { branch: { parent: 'isEshop', key: 'else' }, index: 0 })
+  assert.deepEqual((d.steps.find((s) => s.id === 'isEshop') as unknown as { else: string[] }).else, ['x', 'mail', 'mail2'])
 })
 
 test('removeStep drops references and keeps the flow going through the removed step’s next', () => {
@@ -102,6 +129,10 @@ test('moveStep reorders within the sequence; moveToSequence moves between branch
   d = moveStep(lead(), 'lead', -1)
   assert.deepEqual(outline(d).map((t) => t.id), ['lead', 'classify', 'isEshop', 'done'])
   assert.equal(moveStep(lead(), 'classify', -1).steps[0].id, 'classify', 'the first step stays first')
+  // TES-825: saved canvas positions follow the move (the two steps swap places); without positions nothing is added.
+  const placed = { ...lead(), ui: { positions: { classify: [0, 100], lead: [0, 200], isEshop: [0, 300] } as Record<string, [number, number]> } }
+  assert.deepEqual(moveStep(placed, 'lead', -1).ui?.positions, { classify: [0, 200], lead: [0, 100], isEshop: [0, 300] })
+  assert.equal(moveStep(lead(), 'lead', -1).ui, lead().ui)
   d = moveToSequence(lead(), 'done', { parent: 'isEshop', key: 'then' })
   assert.deepEqual((d.steps.find((s) => s.id === 'isEshop') as unknown as { then: string[] }).then, ['slack', 'done'])
 })
@@ -202,8 +233,6 @@ test('parallel: moving and connecting steps between branches', () => {
   assert.deepEqual((moved.steps[0] as { branches: string[][] }).branches, [['a1'], ['b1'], ['a2']])
   const connected = connect(d, 'fan', 'branches.1', 'a1')
   assert.deepEqual((connected.steps[0] as { branches: string[][] }).branches, [['a2'], ['a1', 'b1'], []])
-  const cut = disconnect(d, 'fan', 'branches.0', 'a1')
-  assert.deepEqual((cut.steps[0] as { branches: string[][] }).branches[0], ['a2'])
   assert.deepEqual((removeStep(d, 'b1').steps[0] as { branches: string[][] }).branches, [['a1', 'a2'], [], []])
   assert.deepEqual((renameStep(d, 'a1', 'first').steps[0] as { branches: string[][] }).branches[0], ['first', 'a2'])
   assert.deepEqual((moveStep(d, 'a2', -1).steps[0] as { branches: string[][] }).branches[0], ['a2', 'a1'])

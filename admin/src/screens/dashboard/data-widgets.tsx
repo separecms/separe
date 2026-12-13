@@ -18,7 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { StatusBadge } from '@/components/app/common'
 import { WidgetCard, widgetRowLinkClass } from '@/components/dashboard/WidgetCard'
 import { linkedViewKey, viewsApi } from '@/screens/pages/api'
-import { DATE_LOCALE } from '@/lib/time'
+import { dateOnly } from '@/lib/time'
 
 const LinkedView = lazy(() => import('@/fields/pt/LinkedView'))
 const TextMarkdown = lazy(() => import('./TextMarkdown'))
@@ -167,7 +167,7 @@ function cellText(v: unknown, locale: string): string {
   if (v === null || v === undefined || v === '') return '—'
   if (typeof v === 'boolean') return v ? 'Yes' : 'No'
   if (typeof v === 'number') return v.toLocaleString()
-  if (typeof v === 'string') return /^\d{4}-\d{2}-\d{2}(T|$)/.test(v) ? new Date(v).toLocaleDateString(DATE_LOCALE) : v
+  if (typeof v === 'string') return /^\d{4}-\d{2}-\d{2}(T|$)/.test(v) ? dateOnly(v) : v
   if (Array.isArray(v)) return v.map((x) => cellText(x, locale)).filter((x) => x !== '—').join(', ') || '—'
   if (typeof v === 'object' && '_ref' in (v as object)) return 'Linked'
   return display(v, locale) || '—'

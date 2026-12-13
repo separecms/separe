@@ -18,13 +18,13 @@ import { STATUS_TONE } from '@/lib/calendar'
 import type { ViewRow } from '@/lib/types'
 import { DAY_PX, TIMELINE_ZOOMS, dayOfValue, daysFrom, plusDays, shiftValue, stepTimeline, timelineLabel, valueOnDay, type TimelineZoom } from './layoutNav'
 import { LayoutBar, LayoutNotes, ZoneNote, canMove, dateKind, layoutField, usePatchRow, useWidth, type LayoutViewProps } from './layoutParts'
-import { DATE_LOCALE } from '@/lib/time'
+import { formatDate } from '@/lib/time'
 
 type Edit = 'move' | 'start' | 'end'
 interface Bar { row: ViewRow; start: string; end: string; hasEnd: boolean }
 const ROW_H = 36
 const TONE: Record<NonNullable<ViewRow['status']>, string> = { draft: STATUS_TONE.planned.chip, changed: STATUS_TONE.scheduled.chip, published: STATUS_TONE.published.chip }
-const short = (d: string, o: Intl.DateTimeFormatOptions) => new Date(`${d}T12:00:00Z`).toLocaleDateString(DATE_LOCALE, { timeZone: 'UTC', ...o })
+const short = (d: string, o: Intl.DateTimeFormatOptions) => formatDate(d, o)
 
 export function TimelineView({ s, b, hrefFor, label }: LayoutViewProps) {
   const navigate = useNavigate()

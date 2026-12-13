@@ -1,5 +1,6 @@
-// TES-281: the raw definition. Edits that parse and look like a definition replace the working draft (the canvas and the
-// steps view follow); live validation shows below. This is the same JSON agents write with upsert_automation.
+// TES-281: the raw definition. Edits that parse and look like a definition replace the working draft (the canvas
+// follows); live validation shows beside it. This is the same JSON agents write with upsert_automation. TES-825: an
+// advanced view in a sheet (the builder's ⋯ menu, Edit as JSON), not a tab: the canvas is the one step editor.
 import { useEffect, useRef, useState } from 'react'
 import { CodeEditor } from '@/components/app/CodeEditor'
 import { CopyButton } from '@/components/app/common'
@@ -33,10 +34,10 @@ export function JsonTab() {
     b.edit(() => v as AutomationDefinition)
   }
   return (
-    <div className="mx-auto grid w-full max-w-6xl gap-4 p-3 sm:p-4 lg:grid-cols-[minmax(0,1fr)_20rem]" data-testid="json-tab">
+    <div className="grid w-full gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]" data-testid="json-tab">
       <div className="min-w-0 space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground">The definition as JSON. Valid edits update the canvas right away; save the draft to keep them.</p>
+          <p className="text-sm text-muted-foreground">Paste or edit the definition. Valid edits update the canvas right away; save the draft to keep them.</p>
           <CopyButton text={text} size="sm" label="Copy" />
         </div>
         <CodeEditor lang="json" label="Automation definition (JSON)" id="automation-json" value={text} onChange={onChange} invalid={!!error} minHeight={420} describedBy={error ? 'automation-json-err' : undefined} />

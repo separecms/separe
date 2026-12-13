@@ -87,6 +87,7 @@ https://cms.example.com/preview/3kD0…cQ
 - **The document** as a readable page: its title, its type, and each field with its label. Rich text is laid out with its headings, lists, images, tables, callouts, code and quotes.
 - **A badge** under the title: a draft that is not published yet, unpublished changes, or a published document with no changes waiting.
 - **A language switch** when the document has localized fields. A field without a translation shows the default language, and says so.
+- **Dates** as the Studio writes them, in the order of day and month and the 12- or 24-hour clock of the visitor's browser. Times are in the project's time zone, with its short name (for example *CET*).
 - **No way into the CMS:** no Studio, no navigation, no sign-in.
 
 A document of the project that the page refers to shows as its title and its type. The visitor cannot open it.

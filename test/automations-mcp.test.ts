@@ -155,6 +155,37 @@ test('denials: a token without the permission is refused for every tool, and ano
   assert.equal((await tool(otherTok, 'list_automations', { project: pid })).data.code, 'project_not_allowed')
 })
 
+test('TES-774: run_automation { dryRun } tests the saved draft; conditions explain themselves; denials', async () => {
+  const flow = { id: 'gate', title: 'Gate', trigger: { type: 'mcp', description: 'Gate', filter: '$trigger.input.size > 0' }, steps: [
+    { id: 'big', type: 'if', with: { condition: { expr: '$trigger.input.size >= 10' } }, then: ['mail'] },
+    { id: 'mail', type: 'email.send', with: { to: 'a@example.com', subject: 'Big', text: 'Big' } }] }
+  await ok(all, 'upsert_automation', { definition: flow })
+  const tools = Object.fromEntries((await listed(all)).map((t) => [t.name, t]))
+  assert.equal(tools.run_automation.inputSchema.properties.dryRun.type, 'boolean')
+  assert.equal(tools.test_automation.inputSchema.properties.ai.type, 'boolean')
+  assert.match(tools.test_automation.description, /explain/)
+  // Disabled, and never run for real: a dry run of the saved draft with the run's input.
+  const dry = await ok(all, 'run_automation', { id: 'gate', input: { size: 3 }, dryRun: true })
+  assert.equal(dry.dryRun, true)
+  assert.equal(dry.status, 'succeeded')
+  assert.deepEqual(dry.steps[0].output.explain.checks[0].values, [{ expr: '$trigger.input.size', value: 3 }])
+  const big = await ok(all, 'test_automation', { id: 'gate', input: { size: 12 } })
+  assert.deepEqual(big.steps.map((s: any) => [s.stepId, s.dryRun]), [['big', 'ran'], ['mail', 'skipped']], 'the email is mocked')
+  const filtered = await ok(all, 'run_automation', { id: 'gate', input: { size: 0 }, dryRun: true })
+  assert.equal(filtered.error.code, 'trigger_filter_false')
+  assert.equal(filtered.error.explain.checks[0].expr, '$trigger.input.size > 0')
+  assert.equal((await ok(all, 'get_automation_run', { runId: dry.id })).steps[0].output.explain.result, false)
+  // Denials: a dry run needs automations:write, also from run_automation; a reader cannot test.
+  const runner = await h.token(['automations:read', 'automations:run'])
+  const denied = await tool(runner, 'run_automation', { id: 'gate', input: { size: 3 }, dryRun: true })
+  assert.equal(denied.data.code, 'forbidden')
+  assert.equal(denied.data.details.required, 'automations:write')
+  const reader = await h.token(['automations:read'])
+  assert.equal((await tool(reader, 'test_automation', { id: 'gate', ai: true })).data.code, 'forbidden')
+  assert.equal((await tool(reader, 'run_automation', { id: 'gate', dryRun: true })).data.code, 'forbidden')
+  assert.equal((await h.call('POST', `/v1/projects/${pid}/automations/dry-run`, { token: all, body: { id: 'gate', ai: 'yes' } })).status, 400, 'ai must be a boolean')
+})
+
 test('policy: automation tool groups; a builder whose enabling and running wait for a person', async () => {
   const groups = TOOL_GROUPS.map((g) => g.name)
   for (const g of ['automations.read', 'automations.write', 'automations.manage', 'automations.run']) assert.ok(groups.includes(g), g)

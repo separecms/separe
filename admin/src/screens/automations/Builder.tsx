@@ -1,12 +1,13 @@
-// TES-281: the automation builder. One working copy of the definition is shared by the canvas (md and up), the steps
-// view (the keyboard and 375 px view), the JSON tab and the side panel; it is validated live (POST …/validate) and saved
-// as a draft version. Enabling makes the draft the active version. The test panel dry-runs what is on screen.
-// Tabs: canvas, steps, JSON, settings, runs and (2026-11-16, was a sheet) versions; a run opens on its own page (RunPage).
+// TES-281: the automation builder. One working copy of the definition is shared by the canvas and the side panel; it is
+// validated live (POST …/validate) and saved as a draft version. Enabling makes the draft the active version. The test
+// panel dry-runs what is on screen. TES-825: the canvas is the one step editor (below 768 px the steps outline stands
+// in for it); the JSON is an advanced view in a sheet (⋯ › Edit as JSON). Tabs: steps (the canvas), settings, runs and
+// versions; a run opens on its own page (RunPage).
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertCircle, ArrowLeft, BellRing, CheckCircle2, ChevronUp, Copy, FlaskConical, GitCompareArrows, History, Loader2, MoreHorizontal, Play, Save, ShieldAlert, ShieldX, Trash2, TriangleAlert,
+  AlertCircle, ArrowLeft, BellRing, Braces, CheckCircle2, ChevronUp, FlaskConical, GitCompareArrows, History, Loader2, MoreHorizontal, Play, Save, ShieldAlert, ShieldX, Trash2, TriangleAlert,
   PauseCircle,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -30,7 +31,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { ErrorState, copy, modKey } from '@/components/app/common'
+import { ErrorState, modKey } from '@/components/app/common'
 import { HookKeyDialog, takeHookKey, type OnceSecrets } from '@/components/automations/HookKeyDialog'
 import { confirmDialog } from '@/components/app/confirm'
 import { BuilderCtx, useBuilder, type BuilderCtxValue, type Selection } from '@/components/automations/context'
@@ -53,8 +54,8 @@ import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
 const Canvas = lazy(() => import('@/components/automations/Canvas'))
 const RunAutomationDialog = lazy(() => import('@/components/automations/RunAutomationDialog'))
 
-type View = 'canvas' | 'steps' | 'json' | 'settings' | 'runs' | 'versions'
-const VIEWS: View[] = ['canvas', 'steps', 'json', 'settings', 'runs', 'versions']
+type View = 'canvas' | 'settings' | 'runs' | 'versions'
+const VIEWS: View[] = ['canvas', 'settings', 'runs', 'versions']
 const noUi = (d: Def | null) => { if (!d) return ''; const { ui: _ui, ...rest } = d; return JSON.stringify(rest) }
 
 export function Builder({ id }: { id: string }) {
@@ -89,14 +90,14 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
   const canWrite = p.can('automations:write')
   const canRun = p.can('automations:run')
   const wide = useMediaQuery('(min-width: 768px)')
+  const [jsonOpen, setJsonOpen] = useState(false)
   const large = useMediaQuery('(min-width: 1024px)')
   const metas = useMemo(() => new Map(stepTypes.map((m) => [m.type, m])), [stepTypes])
   const secretsQ = useSecrets(p.pid, canWrite)
 
-  // ---- view (in the URL so it survives reloads and can be linked)
-  const fallback: View = wide ? 'canvas' : 'steps'
-  let view: View = VIEWS.includes(tab as View) ? tab as View : fallback
-  if (view === 'canvas' && !wide) view = 'steps'
+  // ---- view (in the URL so it survives reloads and can be linked; the old steps and json tabs open the canvas)
+  const fallback: View = 'canvas'
+  const view: View = VIEWS.includes(tab as View) ? tab as View : fallback
   const setView = (v: View) => navigate({ pathname: p.to('automations', id, v === fallback ? undefined : v), search: v === 'runs' ? params.toString() : '' }, { replace: true })
 
   // ---- working copy
@@ -127,7 +128,7 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
   const select = useCallback((node: string | null, field?: string) => {
     setSelection({ node, field, nonce: field !== undefined ? Date.now() : undefined })
     if (node) setAside('panel'); else setAside((a) => (a === 'panel' ? null : a))
-    if (node && (view === 'json' || view === 'runs' || view === 'settings' || view === 'versions')) setView(fallback)
+    if (node && view !== 'canvas') setView(fallback)
   }, [view, fallback]) // eslint-disable-line react-hooks/exhaustive-deps
   const closePanel = () => { setAside(null); setSelection({ node: null }) }
 
@@ -254,7 +255,7 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
               <DropdownMenuTrigger asChild><Button size="icon-sm" variant="ghost" aria-label="More actions"><MoreHorizontal /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
                 {manual && canRun && <DropdownMenuItem disabled={!automation.enabled} onSelect={() => setRunOpen(true)}><Play />Run now…</DropdownMenuItem>}
-                <DropdownMenuItem onSelect={() => copy(JSON.stringify(draft, null, 2), 'Definition copied')}><Copy />Copy JSON</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setJsonOpen(true)} data-testid="edit-json"><Braces />Edit as JSON</DropdownMenuItem>
                 {canWrite && <><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" onSelect={() => void remove()}><Trash2 />Delete automation</DropdownMenuItem></>}
               </DropdownMenuContent>
             </DropdownMenu>
@@ -289,9 +290,7 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
         <div className="overflow-x-auto border-b px-3 py-1.5 [scrollbar-width:none] sm:px-4">
           <Tabs value={view} onValueChange={(v) => setView(v as View)}>
             <TabsList className="h-8">
-              {wide && <TabsTrigger value="canvas">Canvas</TabsTrigger>}
-              <TabsTrigger value="steps">Steps</TabsTrigger>
-              <TabsTrigger value="json">JSON</TabsTrigger>
+              <TabsTrigger value="canvas">Steps</TabsTrigger>
               <TabsTrigger value="settings">Settings</TabsTrigger>
               <TabsTrigger value="runs">Runs</TabsTrigger>
               <TabsTrigger value="versions" className="gap-1.5" data-testid="versions-tab"><History className="hidden sm:block" />Versions</TabsTrigger>
@@ -301,14 +300,14 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
         <div className="flex min-h-0 flex-1">
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="min-h-0 flex-1 overflow-y-auto">
-              {view === 'canvas' && <Suspense fallback={<div className="flex h-full items-center justify-center text-muted-foreground"><Loader2 className="size-5 animate-spin" aria-label="Loading the canvas" /></div>}><Canvas /></Suspense>}
-              {view === 'steps' && <StepsView />}
-              {view === 'json' && <JsonTab />}
+              {view === 'canvas' && (wide
+                ? <Suspense fallback={<div className="flex h-full items-center justify-center text-muted-foreground"><Loader2 className="size-5 animate-spin" aria-label="Loading the canvas" /></div>}><Canvas /></Suspense>
+                : <StepsView />)}
               {view === 'settings' && <SettingsView />}
               {view === 'runs' && <div className="mx-auto w-full max-w-6xl p-3 sm:p-4"><RunList pid={p.pid} automationId={id} automations={[automation]} /></div>}
               {view === 'versions' && <VersionsView pid={p.pid} automation={automation} draft={draft} canWrite={canWrite} onRestore={restore} onEnable={(v) => enable(v.version)} />}
             </div>
-            {(view === 'canvas' || view === 'steps') && <ProblemsBar errors={errors} total={issues.length} />}
+            {view === 'canvas' && <ProblemsBar errors={errors} total={issues.length} />}
           </div>
           {large && panel && <aside className="w-[400px] shrink-0 border-l bg-background" aria-label={aside === 'test' ? 'Test' : 'Step settings'}>{panel}</aside>}
         </div>
@@ -322,7 +321,13 @@ function Loaded({ automation, stepTypes, triggerTypes }: { automation: Automatio
         </Sheet>
       )}
       <StepPalette open={!!palette} onOpenChange={(o) => !o && setPalette(null)} stepTypes={stepTypes} onPick={pick}
-        context={palette && 'branch' in palette ? `Add to ${palette.branch.key.replace(/^cases\./, '')} of ${palette.branch.parent}` : palette && 'after' in palette ? `Add after ${palette.after}` : 'Add at the end'} />
+        context={paletteContext(palette)} />
+      <Sheet open={jsonOpen} onOpenChange={setJsonOpen}>
+        <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-4xl" data-testid="json-sheet">
+          <SheetHeader className="border-b"><SheetTitle>Edit as JSON</SheetTitle><SheetDescription>The same definition agents write with upsert_automation. Paste a definition to replace the steps.</SheetDescription></SheetHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4"><JsonTab /></div>
+        </SheetContent>
+      </Sheet>
       <SecretDialog pid={p.pid} open={secretOpen} onOpenChange={setSecretOpen} />
       <HookKeyDialog hook={hookKey} onClose={() => setHookKey(null)} />
       {runOpen && <Suspense fallback={null}><RunAutomationDialog automation={automation} open={runOpen} onOpenChange={setRunOpen} /></Suspense>}
@@ -495,4 +500,12 @@ function AlertSettings() {
       )}
     </section>
   )
+}
+
+/** The step palette's line about where the new step goes. */
+function paletteContext(where: Where | null): string {
+  if (!where || 'end' in where) return 'Add at the end'
+  if ('start' in where) return 'Add at the start'
+  if ('branch' in where) return `Add to ${where.branch.key.replace(/^cases\./, '')} of ${where.branch.parent}${where.index === 0 ? ', first' : ''}`
+  return where.before ? `Insert between ${where.after} and ${where.before}` : `Add after ${where.after}`
 }

@@ -4,7 +4,7 @@ import { createContext, useContext, type MouseEvent, type ReactNode } from 'reac
 import { CircleCheck, CircleX, KeyRound, Lock, Mail, ShieldAlert, UserX } from 'lucide-react'
 import { ToneBadge } from '@/components/app/ToneBadge'
 import { cn } from '@/lib/utils'
-import { DATE_LOCALE, ago } from '@/lib/time'
+import { ago, formatDate, timeOnly } from '@/lib/time'
 import { HITS, RESULT, SECURITY_DIM, securityValueLabel, type Hit, type SecurityDim, type SecurityEvent, type SecurityScreen } from '@/lib/security'
 import type { UrlFiltersApi } from '@/lib/url-filters'
 
@@ -100,17 +100,15 @@ export function ClientName({ e }: { e: Pick<SecurityEvent, 'ua' | 'userAgent'> }
   )
 }
 
-const clock = new Intl.DateTimeFormat(DATE_LOCALE, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-const dated = new Intl.DateTimeFormat(DATE_LOCALE, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
-const full = new Intl.DateTimeFormat(DATE_LOCALE, { dateStyle: 'full', timeStyle: 'long' })
-export const exactTime = (iso: string) => full.format(new Date(iso))
+/** "Tuesday, December 8, 2026, 9:05:03 AM GMT+1": a security event's moment in full (tooltips). */
+export const exactTime = (iso: string) => formatDate(iso, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short' })
 /** The exact time (with the date when it is not today) and how long ago, both visible. */
 export function When({ iso, count, last }: { iso: string; count?: number; last?: string }) {
   const d = new Date(iso)
   const today = d.toDateString() === new Date().toDateString()
   return (
     <span className="flex flex-col leading-tight" title={`${exactTime(iso)}${count && count > 1 && last ? `\nRepeated ${count} times until ${exactTime(last)}` : ''}`}>
-      <time dateTime={iso} className="font-mono text-xs whitespace-nowrap tabular-nums">{(today ? clock : dated).format(d)}</time>
+      <time dateTime={iso} className="font-mono text-xs whitespace-nowrap tabular-nums">{today ? timeOnly(d, { seconds: true }) : formatDate(d, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' })}</time>
       <span className="text-[11px] whitespace-nowrap text-muted-foreground">{ago(iso)}{count && count > 1 ? ` · ${count}×` : ''}</span>
     </span>
   )

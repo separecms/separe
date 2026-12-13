@@ -1,6 +1,7 @@
 // TES-281: a form generated from a JSON Schema (a step type's withSchema, a trigger type's schema, a manual trigger's input).
 // Every field can hold a fixed value, a GROQ expression ({ expr }) or, where the schema marks it with "x-secret", a secret
 // reference ({ secret }). "x-expr-only" fields are always expressions; "x-groq" strings are GROQ text edited with completion.
+import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { KeyRound, Plus, SquareFunction, Type, X } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -192,7 +193,8 @@ function Literal({ id, path, schema, value, onChange, ctx, label, describedBy, i
     const long = !schema.format && !schema.enum && (schema.maxLength ?? 0) >= 1000
     if (schema['x-multiline'] || long) return <Textarea {...common} value={v} onChange={(e) => onChange(e.target.value || undefined)} rows={long ? 8 : 4} className="max-h-[60vh] resize-y" />
     if (schema.format === 'duration') return <DurationInput {...common} value={v} onChange={onChange} placeholder={typeof schema.default === 'string' ? schema.default : undefined} label={label} />
-    return <Input {...common} type={schema.format === 'email' ? 'email' : schema.format === 'uri' ? 'url' : schema.format === 'date' ? 'date' : 'text'} value={v} placeholder={schema.format === 'date-time' ? '2026-12-31T09:00:00Z' : schema.default !== undefined ? String(schema.default) : undefined}
+    if (schema.format === 'date') return <DateTimeInput {...common} aria-invalid={invalid || undefined} value={v} onChange={(x) => onChange(x || undefined)} />
+    return <Input {...common} type={schema.format === 'email' ? 'email' : schema.format === 'uri' ? 'url' : 'text'} value={v} placeholder={schema.format === 'date-time' ? '2026-12-31T09:00:00Z' : schema.default !== undefined ? String(schema.default) : undefined}
       onChange={(e) => onChange(e.target.value || undefined)} />
   }
   if (t === 'array' && schema.items?.enum?.length) {

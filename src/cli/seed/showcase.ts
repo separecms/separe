@@ -241,6 +241,9 @@ export async function seedShowcase(app: App, { ctx, owner, agentToken, assets, i
     // Leo asked for a review of the agent's checklist: an open approval in Tasks.
     const run = await auto.run(as(people.contributor), 'review-before-publishing', { documentId: 'alt-text-checklist' })
     automationTask = (run as { waiting?: { taskId?: string } }).waiting?.taskId ?? null
+    // TES-774: a stored test run of the same flow on a post: the approval answers "approved" and the publish is only
+    // simulated; its run page shows why "Approved?" took the then branch (the decision it read).
+    await auto.dryRun(ctx, 'review-before-publishing', { documentId: 'alt-text-checklist' })
     await seedTeamReview(app, { ctx, byKey })
     // TES-589: Submission triage by an automation (on), alt text for new images and a signed incoming hook (off: they need
     // AI, or a sender that signs). Their dry runs show the cost estimate and the checks.

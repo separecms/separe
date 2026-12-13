@@ -366,7 +366,7 @@ function ParallelBranches({ step }: { step: Step }) {
   return (
     <div className="space-y-2 rounded-lg border p-3" data-field="branches">
       <p className="text-sm font-medium">Branches</p>
-      <p className="text-xs text-muted-foreground">Every branch runs at the same time; the step ends when all of them have ended. Add steps to a branch on the canvas or in the steps view.</p>
+      <p className="text-xs text-muted-foreground">Every branch runs at the same time; the step ends when all of them have ended. Add steps to a branch here (+) or on the canvas.</p>
       <ul className="space-y-1">
         {branches.map((br, i) => (
           <li key={br.key} className="flex items-center gap-2">

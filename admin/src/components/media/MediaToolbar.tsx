@@ -11,14 +11,14 @@ import { Calendar } from '@/components/ui/calendar'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DATE_PRESETS, type DatePreset, type MediaFilters } from './api'
-import { DATE_LOCALE } from '@/lib/time'
+import { dateOnly, dateRange } from '@/lib/time'
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const parseYmd = (s: string) => { const [y, m, d] = s.split('-').map(Number); return y && m && d ? new Date(y, m - 1, d) : undefined }
-const fmt = (s: string) => parseYmd(s)?.toLocaleDateString(DATE_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' }) ?? s
+const fmt = (s: string) => dateOnly(s) || s
 
 export function dateLabel(f: MediaFilters): string {
-  if (f.date === 'custom') return f.from && f.to ? (f.from === f.to ? fmt(f.from) : `${fmt(f.from)} – ${fmt(f.to)}`) : f.from ? `From ${fmt(f.from)}` : f.to ? `Until ${fmt(f.to)}` : 'Custom range'
+  if (f.date === 'custom') return f.from && f.to && f.from === f.to ? fmt(f.from) : dateRange(f.from || null, f.to || null) || 'Custom range'
   return DATE_PRESETS.find((d) => d.value === f.date)?.label ?? 'Any time'
 }
 

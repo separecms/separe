@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { copy, SecretOnce } from '@/components/app/common'
-import { DATE_LOCALE } from '@/lib/time'
+import { timeOnly } from '@/lib/time'
 
 /** Why a call waits, in plain words (the server's floor reasons, src/ai/autonomy.ts). */
 const REASON: Record<string, string> = {
@@ -47,7 +47,7 @@ export function CallCard({ call: c, busy, secrets, onRun, onCancel }: { call: He
       )}
       {pending ? (
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-          <span className="mr-auto flex items-center gap-1 text-[11px] text-muted-foreground" data-testid="call-expires"><Clock className="size-3" aria-hidden />Run by {new Date(c.expiresAt).toLocaleTimeString(DATE_LOCALE, { timeStyle: 'short' })}</span>
+          <span className="mr-auto flex items-center gap-1 text-[11px] text-muted-foreground" data-testid="call-expires"><Clock className="size-3" aria-hidden />Run by {timeOnly(c.expiresAt)}</span>
           <Button size="sm" variant="ghost" onClick={onCancel} disabled={!!busy} data-testid="call-cancel">{busy === 'cancel' ? <Loader2 className="animate-spin" /> : <X />}Cancel</Button>
           <Button size="sm" variant={c.destructive ? 'destructive' : 'default'} onClick={onRun} disabled={!!busy} data-testid="call-run">{busy === 'run' ? <Loader2 className="animate-spin" /> : <Play />}Run</Button>
         </div>

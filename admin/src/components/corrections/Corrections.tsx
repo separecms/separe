@@ -4,6 +4,8 @@
 //     (a note, "Minor change, no note", or Cancel). The server never asks: the prompt helps editors, it enforces nothing.
 //   - OptionalNote (TES-688): the same note as an optional, collapsed block of the Schedule dialog and the bulk Publish
 //     dialog, where nobody is there to ask when the publish runs.
+import { DateTimeInput } from '@/components/app/DateTimeInput'
+import { fullDate } from '@/lib/time'
 import { useRef, useState, type ReactNode } from 'react'
 import { ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -12,7 +14,6 @@ import { isObj } from '@/lib/schema'
 import { newKey } from '@/lib/pt'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
@@ -47,7 +48,7 @@ export function correctionsOf(value: unknown): Correction[] {
     .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))
 }
 
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const when = (iso: string) => fullDate(iso)
 
 // ---------------------------------------------------------------- the form (kind, text, date)
 
@@ -79,7 +80,7 @@ function NoteForm({ value, onChange, idPrefix, withDate, onSubmit }: { value: Dr
       {withDate && (
         <div className="grid gap-2">
           <Label htmlFor={`${idPrefix}-date`}>Date</Label>
-          <Input id={`${idPrefix}-date`} type="datetime-local" className="w-full sm:w-64" value={isoToLocal(value.date)} onChange={(e) => onChange({ ...value, date: localToIso(e.target.value) || value.date })} />
+          <DateTimeInput kind="datetime" id={`${idPrefix}-date`} timeLabel="Time of the correction" value={isoToLocal(value.date)} onChange={(v) => onChange({ ...value, date: localToIso(v) || value.date })} />
         </div>
       )}
     </div>

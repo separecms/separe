@@ -5,21 +5,21 @@ import { CalendarClock, Eye, EyeOff, X } from 'lucide-react'
 import type { MemberDef, SchemaDef } from '@/lib/types'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { isoToLocal } from '@/fields/primitives'
+import { DateTimeInput } from '@/components/app/DateTimeInput'
+import { fullDate, shortDate, zoneName } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { PreviewThumb } from './Schematic'
 import { currentVariant, previewSrc, variantTitle, visibilityOf, withVisibility, type VisibilityState, memberVariants } from './model'
 
 const short = (iso: string) => {
   const d = new Date(iso)
-  const midnight = d.getHours() === 0 && d.getMinutes() === 0
-  return d.toLocaleString(undefined, midnight ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  return shortDate(iso, { time: !(d.getHours() === 0 && d.getMinutes() === 0) })
 }
-const long = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const long = (iso: string) => fullDate(iso)
 
 /** "Hidden", "Scheduled · Dec 1", "Live until Jan 1", "Expired" (nothing for plain visible items). */
 export function VisibilityBadge({ item, className }: { item: any; className?: string }) {
@@ -74,7 +74,6 @@ export function SchedulePopover({ item, onChange, label }: { item: any; onChange
     onChange(withVisibility(item, { [k]: d && !Number.isNaN(d.getTime()) ? d.toISOString() : undefined }))
   }
   const invalid = item?._visibleFrom && item?._visibleUntil && Date.parse(item._visibleUntil) <= Date.parse(item._visibleFrom)
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
   const quick = (days: number) => {
     const from = new Date(); from.setHours(0, 0, 0, 0); from.setDate(from.getDate() + 1)
     const until = new Date(from); until.setDate(until.getDate() + days)
@@ -99,14 +98,14 @@ export function SchedulePopover({ item, onChange, label }: { item: any; onChange
           <div className="grid gap-1.5">
             <Label htmlFor="pb-from" className="text-xs">Visible from</Label>
             <div className="flex gap-1.5">
-              <Input id="pb-from" type="datetime-local" value={isoToLocal(item?._visibleFrom)} onChange={(e) => set('_visibleFrom', e.target.value)} />
+              <DateTimeInput kind="datetime" id="pb-from" timeLabel="Visible from, time" className="flex-1" dateClassName="w-auto flex-1" timeClassName="w-24" value={isoToLocal(item?._visibleFrom)} onChange={(v) => set('_visibleFrom', v)} />
               {item?._visibleFrom && <Button type="button" variant="ghost" size="icon" aria-label="Clear start" onClick={() => set('_visibleFrom', '')}><X /></Button>}
             </div>
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="pb-until" className="text-xs">Visible until</Label>
             <div className="flex gap-1.5">
-              <Input id="pb-until" type="datetime-local" value={isoToLocal(item?._visibleUntil)} aria-invalid={!!invalid || undefined} onChange={(e) => set('_visibleUntil', e.target.value)} />
+              <DateTimeInput kind="datetime" id="pb-until" timeLabel="Visible until, time" className="flex-1" dateClassName="w-auto flex-1" timeClassName="w-24" value={isoToLocal(item?._visibleUntil)} aria-invalid={!!invalid || undefined} onChange={(v) => set('_visibleUntil', v)} />
               {item?._visibleUntil && <Button type="button" variant="ghost" size="icon" aria-label="Clear end" onClick={() => set('_visibleUntil', '')}><X /></Button>}
             </div>
             {invalid && <p className="text-xs text-destructive">“Until” must be later than “from”.</p>}
@@ -119,7 +118,7 @@ export function SchedulePopover({ item, onChange, label }: { item: any; onChange
           </div>
         )}
         <div className="flex items-center justify-between gap-2 border-t pt-2.5">
-          <span className="text-[11px] text-muted-foreground">Times in {tz}</span>
+          <span className="text-[11px] text-muted-foreground">Times in {zoneName()}</span>
           {has && <Button type="button" variant="ghost" size="xs" onClick={() => onChange(withVisibility(item, { _visibleFrom: undefined, _visibleUntil: undefined }))}>Clear schedule</Button>}
         </div>
       </PopoverContent>

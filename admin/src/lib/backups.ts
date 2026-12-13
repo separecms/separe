@@ -28,7 +28,8 @@ export interface BackupsView {
   targets: ServerTarget[]
   kinds: KindSpec[]
   disk: Disk
-  warnings: { code: string; message: string; hint?: string }[]
+  /** `at`: the moment the warning is about (ISO). */
+  warnings: { code: string; message: string; hint?: string; at?: string }[]
   restore: { command: string; steps: string[]; docs: string }
 }
 export interface Archive {

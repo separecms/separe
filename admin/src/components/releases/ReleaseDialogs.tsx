@@ -11,7 +11,8 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { toastError } from '@/lib/toast'
-import { DATE_LOCALE } from '@/lib/time'
+import { fullDate } from '@/lib/time'
+import { DateTimeInput } from '@/components/app/DateTimeInput'
 
 const inAnHour = () => new Date(Math.ceil((Date.now() + 3600e3) / 900e3) * 900e3).toISOString()
 
@@ -31,8 +32,8 @@ export function DateTimeZone({ value, zone, onChange, onZone, idPrefix, planned 
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1.5"><Label htmlFor={`${idPrefix}-date`}>Date</Label><Input id={`${idPrefix}-date`} type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></div>
-        <div className="space-y-1.5"><Label htmlFor={`${idPrefix}-time`}>Time</Label><Input id={`${idPrefix}-time`} type="time" value={time} onChange={(e) => setTime(e.target.value)} required /></div>
+        <div className="space-y-1.5"><Label htmlFor={`${idPrefix}-date`}>Date</Label><DateTimeInput id={`${idPrefix}-date`} dateClassName="w-full" value={date} onChange={setDate} required /></div>
+        <div className="space-y-1.5"><Label htmlFor={`${idPrefix}-time`}>Time</Label><DateTimeInput kind="time" id={`${idPrefix}-time`} className="w-full" value={time} onChange={setTime} required /></div>
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={`${idPrefix}-zone`}>Time zone</Label>
@@ -41,8 +42,8 @@ export function DateTimeZone({ value, zone, onChange, onZone, idPrefix, planned 
           <SelectContent className="max-h-72">{zones.map((z) => <SelectItem key={z} value={z}>{z.replace(/_/g, ' ')}{z === browserZone() ? ' (this browser)' : ''}</SelectItem>)}</SelectContent>
         </Select>
       </div>
-      <p className={past ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'} aria-live="polite">
-        {!iso ? 'Pick a date and a time.' : past ? 'This time is in the past.' : <>{planned ? 'Planned:' : 'Publishes'} {relative(iso)} · {new Date(iso).toLocaleString(DATE_LOCALE, { dateStyle: 'medium', timeStyle: 'short' })} your time · {iso.slice(0, 16).replace('T', ' ')} UTC</>}
+      <p className={past ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'} aria-live="polite" data-testid="release-when-summary">
+        {!iso ? 'Pick a date and a time.' : past ? 'This time is in the past.' : <>{planned ? 'Planned:' : 'Publishes'} {relative(iso)} · {fullDate(iso)}{zone !== browserZone() ? ' your time' : ''}</>}
       </p>
     </div>
   )

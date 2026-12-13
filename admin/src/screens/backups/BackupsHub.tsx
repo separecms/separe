@@ -1,6 +1,9 @@
 // TES-430: the hub pages of Server admin › Backups: Projects (every project's own backups, grouped by organization, with the
 // per-project switch), History (one timeline, filtered and paged on the server) and Space (sizes, the backup disk, a
 // 30-day trend and what the next prune frees). Data: GET /v1/instance/backups/overview | history | usage.
+import { browserTz } from '@/lib/analytics-filters'
+import { LIST_RANGES, periodQuery } from '@/lib/list-period'
+import { PeriodPicker, type PeriodPatch, type PeriodValue } from '@/components/app/filter-bar'
 import { cronWords } from '@/lib/cron'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -128,12 +131,17 @@ export function BackupsHistory() {
   const [kind, setKind] = useState(ALL)
   const [status, setStatus] = useState(ALL)
   const [project, setProject] = useState(ALL)
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
+  // TES-821: when it ran, with the period picker every list shares (Any time by default).
+  const [period, setPeriod] = useState<PeriodValue>({ range: null, tz: browserTz })
+  const { from, to } = periodQuery(period)
+  const dated = !!(period.range || period.from || period.to)
+  const onPeriod = (p: PeriodPatch) => setPeriod((cur) => ({
+    range: p.range !== undefined ? p.range : cur.range, from: p.from !== undefined ? p.from ?? undefined : cur.from,
+    to: p.to !== undefined ? p.to ?? undefined : cur.to, tz: p.tz !== undefined ? p.tz || browserTz : cur.tz }))
   const filters = { kind, status, project, from, to }
   const t = useTableState({ defaultSort: 'started', defaultPageSize: 50, pageSizes: [25, 50, 100, 200], resetOn: JSON.stringify(filters) })
   const overview = useQuery({ queryKey: bkeys.overview, queryFn: backupsApi.overview })
-  const query = { kind: kind === ALL ? undefined : kind, status: status === ALL ? undefined : status, project: project === ALL ? undefined : project, from: from || undefined, to: to || undefined, page: t.page, pageSize: t.pageSize, sort: t.sort, order: t.order }
+  const query = { kind: kind === ALL ? undefined : kind, status: status === ALL ? undefined : status, project: project === ALL ? undefined : project, from, to, page: t.page, pageSize: t.pageSize, sort: t.sort, order: t.order }
   const q = useQuery({ queryKey: bkeys.history(query), queryFn: () => backupsApi.history(query), placeholderData: (p) => p })
   const projects = overview.data?.groups.flatMap((g) => g.projects) ?? []
   const columns: Column<HistoryItem>[] = [
@@ -162,13 +170,12 @@ export function BackupsHistory() {
           <SelectContent><SelectItem value={ALL}>Any result</SelectItem><SelectItem value="ok">Done</SelectItem><SelectItem value="error">Failed</SelectItem><SelectItem value="skipped">Refused</SelectItem><SelectItem value="running">Running</SelectItem></SelectContent></Select>
         <Select value={project} onValueChange={setProject}><SelectTrigger size="sm" className="w-44" aria-label="Project"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value={ALL}>Every project</SelectItem>{projects.map((p) => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent></Select>
-        <Input type="date" aria-label="From" value={from} onChange={(e) => setFrom(e.target.value)} className="h-8 w-40" />
-        <Input type="date" aria-label="To" value={to} onChange={(e) => setTo(e.target.value)} className="h-8 w-40" />
-        {(kind !== ALL || status !== ALL || project !== ALL || from || to) && <Button variant="ghost" size="sm" onClick={() => { setKind(ALL); setStatus(ALL); setProject(ALL); setFrom(''); setTo('') }}>Clear</Button>}
+        <PeriodPicker value={period} ranges={LIST_RANGES} anyTime onChange={onPeriod} />
+        {(kind !== ALL || status !== ALL || project !== ALL || dated) && <Button variant="ghost" size="sm" onClick={() => { setKind(ALL); setStatus(ALL); setProject(ALL); setPeriod({ range: null, tz: browserTz }) }}>Clear</Button>}
       </Toolbar>
       <DataTable label="Backup history" columns={columns} rows={q.data?.items} total={q.data?.total} rowKey={(r) => r.id} state={t} loading={q.isLoading} fetching={q.isFetching && !q.isLoading}
         error={q.error} onRetry={() => q.refetch()} itemLabel="backups" rowProps={(r) => ({ 'data-run': r.id, 'data-status': r.status })}
-        empty={<EmptyState icon={History} title="Nothing here">{kind !== ALL || status !== ALL || project !== ALL || from || to ? 'No backup matches these filters.' : 'Backups show up here once one runs.'}</EmptyState>} />
+        empty={<EmptyState icon={History} title="Nothing here">{kind !== ALL || status !== ALL || project !== ALL || dated ? 'No backup matches these filters.' : 'Backups show up here once one runs.'}</EmptyState>} />
     </div>
   )
 }

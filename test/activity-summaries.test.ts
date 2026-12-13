@@ -80,9 +80,10 @@ test('every action type reads as its own sentence, with and without details (TES
   assert.deepEqual(bad, [])
 })
 
-test('times in sentences read as text, never as an ISO string (TES-561)', () => {
+test('no time in a sentence: the Studio formats details.expiresAt in the reader\'s zone (TES-561, TES-821)', () => {
   const s = eventSummary('preview_link.created', { kind: 'document', expiresAt: '2026-12-17T12:02:06.659Z' }, { label: 'Edit in two passes' })
-  assert.match(s, /, valid until 2026-12-17 12:02 UTC$/)
+  assert.doesNotMatch(s, /\d{4}-\d\d-\d\d|UTC|valid until/)
+  assert.match(s, /^Shared a preview link of /)
 })
 
 test('plugin actions, unknown actions and categories (TES-716)', () => {
