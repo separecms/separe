@@ -54,7 +54,7 @@ function Body({ d, back, scope, paths }: { d: ConversationDetail; back: ReactNod
   return (
     <div className="@container space-y-6" data-testid="ai-conversation-page" data-state="ready" data-id={c.id}>
       <DetailHeader back={back}
-        leading={<span className="flex size-10 items-center justify-center rounded-full bg-violet-500/10 text-violet-700 dark:text-violet-300" aria-hidden><MessagesSquare className="size-5" /></span>}
+        icon={MessagesSquare}
         title={c.title || 'Untitled conversation'}
         badges={<>
           <Badge variant="outline" className="gap-1 font-normal"><Eye className="size-3" aria-hidden />Read-only{d.readOnly ? ' (audit; recorded)' : ''}</Badge>

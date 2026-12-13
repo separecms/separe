@@ -560,3 +560,9 @@ test('TES-350: the superadmin creating a project in another organization does no
   assert.equal(joined.status, 201, joined.text)
   assert.equal(app.identity.orgs.role(B, aMember.user.id), 'member')
 })
+
+test('TES-831: lastMonths counts back across a year', async () => {
+  const { lastMonths } = await import('../src/organizations/usage.ts')
+  assert.deepEqual(lastMonths(3, new Date('2027-02-10T12:00:00Z')), ['2026-12', '2027-01', '2027-02'])
+  assert.equal(lastMonths(12).length, 12)
+})

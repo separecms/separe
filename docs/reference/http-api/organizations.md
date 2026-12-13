@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-13
 ---
 
 # HTTP API: organizations and dashboards
@@ -88,6 +88,22 @@ The lists (`/v1/organizations`, `…/members`, `…/projects`, `…/tokens`) tak
   - Each item of `projects.items` has a `status` with `members` (the member count) for the project's admins.
   - Each part follows the caller's access ([The organization home](../../guides/organizations.md#the-organization-home)).
   - A connection limited to some projects gets those projects only, `pendingInvitations: null` and `limitedTo` (the project ids).
+- **GET `/v1/organizations/:oid?usage=detail`**: the organization read plus `usageDetail`, the usage in detail:
+
+  ```text
+  usageDetail: {
+    members: { byRole: { administrator, developer, member }, pendingInvitations },
+    projects: [{ id, name, archived, storageBytes, storageBySource,
+                 ai: { monthUsd, monthCalls, budget: { limitUsd, period, spentUsd, over, resetsAt } | null } | null }],
+    apiRequestsByMonth: [{ month, requests }],
+    ai: { month, projects, monthUsd, monthCalls } }
+  ```
+
+  - `projects` is sorted by storage, the largest first. Their `storageBytes` add up to `usage.storageBytes`.
+  - `apiRequestsByMonth` covers this month and the 11 before it (`YYYY-MM`, UTC), oldest first.
+  - `ai`, each project's `ai` and `pendingInvitations` are for administrators and the superadmin; others get `null` (and projects without `ai`). A project's `ai` is `null` where the AI module is off. `monthUsd` is the calendar month; `budget` is the project's own AI budget in its period.
+  - A connection limited to some projects gets those projects only, `apiRequestsByMonth: null` (requests are counted per organization), `ai: null` and `limitedTo`.
+  - MCP: `get_organization { usage: true }`.
 
 The organization object of `GET`, `POST` and `PATCH`:
 
