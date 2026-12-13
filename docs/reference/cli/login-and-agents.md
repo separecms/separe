@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # CLI: login, agent skills and MCP
@@ -211,7 +211,7 @@ npx separe-server help            # every command
 npx separe-server backup --help   # one command group
 ```
 
-Both print a summary from the same list (`sdk/cli/commands.ts`), laid out for the terminal's width: 100 columns when piped, at most 110. A word that is not a command is an error with a suggestion, not the summary ([Errors](../cli.md#errors)).
+Both print a summary from the same list (`sdk/cli/commands.ts`), laid out for the terminal's width: 80 columns when piped, at most 110. `<command> --help` prints the command's own page: Usage, Options, Examples and Target, the same layout for every command ([Help pages](../cli.md#help-pages)). A word that is not a command is an error with a suggestion, not the summary ([Errors](../cli.md#errors)).
 
 `separe help` (or `--help`) prints the client commands, the targets and the server commands it leaves to `separe-server`. The start and the end of it:
 

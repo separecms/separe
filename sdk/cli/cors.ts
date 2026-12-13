@@ -5,19 +5,11 @@
 // instance admin (the same routes, run in-process).
 import { parseArgs } from './args.ts'
 import type { App } from '../../src/server/context.ts'
-import { CliError, printError, formatHelp, say } from './tty.ts'
+import { CliError, printError, say } from './tty.ts'
 import { apiTarget, loadSiteConfig, type CliApi } from './remote.ts'
+import { helpText } from './help.ts'
 
 export const CORS_SUBCOMMANDS = ['list', 'add', 'remove']
-
-const HELP = `CORS origins
-
-  separe cors list [--json]
-  separe cors add <origin> [--credentials]       e.g. https://www.example.com, or * for any origin
-  separe cors remove <origin|id>
-
-Target: --url <cms> --project <id> --token <admin token> (else the api block of separe.config.*, then SEPARE_URL, SEPARE_PROJECT_ID, SEPARE_TOKEN)
-        or local: --project <id> on this machine's data directory (as the instance admin).`
 
 interface Origin { id: string; origin: string; allowCredentials: boolean }
 
@@ -31,7 +23,7 @@ export async function corsCli(argv: string[], print: (line: string) => void = sa
   } catch (e) { printError(e, { print }); return 1 }
   const { values: v, positionals } = parsed
   const [sub, arg] = positionals
-  if (v.help || !sub) { print(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (v.help || !sub) { print(helpText('cors')); return v.help ? 0 : 1 }
   if (!CORS_SUBCOMMANDS.includes(sub)) { printError(new CliError(`Unknown command: separe cors ${sub}`, { code: 'unknown_command', hint: `separe cors --help shows the subcommands and options` }), { print }); return 1 }
   let api: CliApi | undefined
   try {

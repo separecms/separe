@@ -7,45 +7,13 @@
 import { readFileSync } from 'node:fs'
 import { parseArgs, refuseFlags, str, jsonArg } from './args.ts'
 import type { App } from '../../src/server/context.ts'
-import { CliError, printError, formatHelp, say, plural } from './tty.ts'
+import { CliError, printError, say, plural } from './tty.ts'
 import { apiTarget, loadSiteConfig, type CliApi } from './remote.ts'
 import { localServer } from './local-backend.ts'
 import { WRITE_SUBCOMMANDS, WRITE_FLAGS, WRITE_TOKEN_HINT, runWrite } from './documents-write.ts'
+import { helpText } from './help.ts'
 
 export const DOCUMENTS_SUBCOMMANDS = ['validate', 'query', 'get', ...WRITE_SUBCOMMANDS]
-
-const HELP = `Documents
-
-  separe documents validate [--project <id>] [--dataset <name>]
-      validate every published document with publish rules; exit 1 on errors (a CI check)
-  separe documents query '<GROQ>' [--params '<JSON>'] [--perspective published|drafts|raw] [--dataset <name>]
-  separe documents get <id> [<id> …] [--dataset <name>]
-
-  separe documents create <file | -> [--replace | --missing] [--strict] [--dry-run] [--json]
-      create the documents of a JSON file (an object or an array) or NDJSON, by their exact _id
-      (drafts.<id> makes a draft; without _id a published document gets a new id). --replace overwrites
-      documents with the same _id, --missing skips them
-  separe documents patch <id> [<file | ->] [--set path=value …] [--unset path …] [--if-revision <rev>] [--strict] [--dry-run] [--json]
-      apply patch operations ({ "set", "unset", "inc", "dec", "insert", … }) to that exact id; a drafts.<id>
-      is made from the published document when there is no draft. --set takes JSON values, else a string
-  separe documents publish <id> [<id> …] [--dry-run] [--json]      publish the drafts
-  separe documents unpublish <id> [<id> …] [--dry-run] [--json]    take the published documents down (kept as drafts)
-  separe documents delete <id> [<id> …] [--force] [--dry-run] [--json]
-      delete the published documents and their drafts (--force: even while others reference them)
-
-  One command is one transaction. --dry-run runs everything (validation, references) and saves nothing.
-  --json prints the server's answer ({ transactionId, results, validation, … }); an error then prints
-  { "error": { "code", "message", "hint" } } on standard error.
-
-The target: --url <server> --project <id> [--token <token>] (else the api block of separe.config.*, then
-SEPARE_URL, SEPARE_PROJECT_ID, SEPARE_READ_TOKEN or SEPARE_TOKEN), or local: --project <id> on this machine's data
-directory (as the instance admin). A public dataset needs no token; a private one and drafts need content:read.
-Writes need a token with content:write (drafts) or content:publish (published documents, publish, unpublish,
-delete): --token or SEPARE_TOKEN. --dataset defaults to SEPARE_DATASET, else production.
-
-  separe documents query '*[_type == "post"][0...5]{title}' --url https://cms.example.com --project <id>
-  separe documents create post.json --dry-run
-  separe documents patch drafts.post-1 --set title=Hello && separe documents publish post-1`
 
 export interface DocumentsCliDeps {
   app?: App
@@ -69,7 +37,7 @@ export async function documentsCli(argv: string[], print: (line: string) => void
   } catch (e) { printError(e, deps.error ? { print: deps.error } : {}); return 1 }
   const { values: v, positionals } = parsed
   const [sub, ...args] = positionals
-  if (v.help || !sub) { print(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (v.help || !sub) { print(helpText('documents')); return v.help ? 0 : 1 }
   if (!DOCUMENTS_SUBCOMMANDS.includes(sub)) { printError(new CliError(`Unknown command: separe documents ${sub}`, { code: 'unknown_command', hint: `separe documents --help shows the subcommands and options` }), deps.error ? { print: deps.error } : {}); return 1 }
   if (sub === 'validate') return validate(v, print, deps.app)
   let api: CliApi | undefined

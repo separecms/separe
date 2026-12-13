@@ -20,7 +20,7 @@ import { spawnSync } from 'node:child_process'
 import { createInterface } from 'node:readline/promises'
 import { loadConfig, type Config } from '../config.ts'
 import { VERSION } from '../version.ts'
-import { CliError, printError, formatHelp } from '../../sdk/cli/tty.ts'
+import { CliError, printError } from '../../sdk/cli/tty.ts'
 import { str } from '../../sdk/cli/args.ts'
 import { compareVersions, changeKind, normalizeVersion } from '../lib/semver.ts'
 import { entryTitle, notesSpan, parseChangelog, summarizeNotes } from '../updates/notes.ts'
@@ -31,25 +31,7 @@ import { openSecret } from '../lib/secrets.ts'
 import { settingFromRows } from '../store/settings.ts'
 import { migrationStatus, type MigrationStatus } from '../store/migrations.ts'
 import { cliProbe } from '../setup/doctor.ts'
-
-const HELP = `Upgrade this server (npm installs)
-
-  separe upgrade [--to <version|path/to/separe-server-<v>.tgz>] [--dry-run] [--yes] [--json]
-  separe upgrade --rollback [--to <version|tgz>] [--dry-run] [--yes] [--json]
-
-  --to <v>          the version to install (default: the latest from the update check), or a local tarball
-                    (a separe-<v>.tgz next to it is installed with it)
-  --dry-run         show the plan (changelog span, backup, install, migrations) and change nothing
-  --yes             do it without asking (required when not on a terminal)
-  --rollback        reinstall the version before the last upgrade and put its database backup back (destructive:
-                    every change since the upgrade is lost); stop the server first
-  --restart <unit>  restart this systemd unit afterwards (systemctl restart <unit>); otherwise restart it yourself
-  --dir <path>      the install directory (default: where this @separecms/server is installed)
-  --passphrase-file <file>  --rollback of an encrypted pre-upgrade archive whose passphrase the server cannot read
-                    (or SEPARE_BACKUP_PASSPHRASE)
-  --json            machine-readable output
-
-  Docker images and git checkouts are not modified: the command prints the steps for them instead.`
+import { helpText } from './help.ts'
 
 const PKG = '@separecms/server'
 
@@ -561,7 +543,7 @@ export async function upgradeCli(argv: string[]): Promise<number> {
       restart: { type: 'string' }, dir: { type: 'string' }, 'passphrase-file': { type: 'string' }, help: { type: 'boolean', short: 'h' },
     } }).values
   } catch (e) { printError(e); return 1 }
-  if (v.help) { console.log(formatHelp(HELP)); return 0 }
+  if (v.help) { console.log(helpText('upgrade')); return 0 }
   const json = !!v.json, dryRun = !!v['dry-run']
   try {
     const config = loadConfig()

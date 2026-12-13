@@ -6,8 +6,9 @@
 // same routes, run in-process). docs/guides/preview-links.md#the-cli
 import { parseArgs, refuseFlags, str, list, numberFlag } from './args.ts'
 import type { App } from '../../src/server/context.ts'
-import { CliError, printError, formatHelp, say, printTable } from './tty.ts'
+import { CliError, printError, say, printTable } from './tty.ts'
 import { apiTarget, loadSiteConfig, type CliApi } from './remote.ts'
+import { helpText } from './help.ts'
 
 export const PREVIEW_LINKS_SUBCOMMANDS = ['list', 'create', 'extend', 'revoke']
 /** The flags of some subcommands only (refuseFlags). */
@@ -15,23 +16,6 @@ const FLAGS: Record<string, string[]> = {
   document: ['list', 'create'], release: ['list', 'create'], dataset: ['list', 'create'], status: ['list'], search: ['list'],
   label: ['create', 'extend'], days: ['create', 'extend'], 'expires-at': ['create', 'extend'], 'dry-run': ['revoke'],
 }
-
-const HELP = `Preview links (the preview_links module)
-
-  separe preview-links list [--document <id> | --release <id>] [--status active,expiring,expired,revoked,suspended]
-                            [--search <text>] [--dataset <name>] [--json]
-  separe preview-links create --document <id> | --release <id> [--label <for whom>] [--days <n> | --expires-at <ISO time>]
-                              [--dataset <name>] [--json]
-  separe preview-links extend <id> --days <n> | --expires-at <ISO time> [--label <for whom>] [--json]
-  separe preview-links revoke <id> [<id> …] [--dry-run] [--json]
-
-  create prints the link. Without SEPARE_SECRET_KEY on the server it is shown once: copy it then.
-  --days counts from now and stays within the project's longest expiry (30 days unless changed); without it a new
-  link gets the project's default (7 days). extend also revives an expired link, at the same address.
-  revoke turns links off for good, all or none (up to 200); --dry-run shows them without revoking.
-
-Target: --url <cms> --project <id> --token <token with preview:share> (else the api block of separe.config.*, then SEPARE_URL, SEPARE_PROJECT_ID, SEPARE_TOKEN)
-        or local: --project <id> on this machine's data directory (as the instance admin).`
 
 interface Link {
   id: string
@@ -66,7 +50,7 @@ export async function previewLinksCli(argv: string[], print: (line: string) => v
   } catch (e) { printError(e, { print }); return 1 }
   const { values: v, positionals } = parsed
   const [sub, ...ids] = positionals
-  if (v.help || !sub) { print(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (v.help || !sub) { print(helpText('preview-links')); return v.help ? 0 : 1 }
   if (!PREVIEW_LINKS_SUBCOMMANDS.includes(sub)) { printError(new CliError(`Unknown command: separe preview-links ${sub}`, { code: 'unknown_command', hint: `separe preview-links --help shows the subcommands and options` }), { print }); return 1 }
   let api: CliApi | undefined
   try {

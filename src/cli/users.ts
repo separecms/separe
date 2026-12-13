@@ -1,17 +1,9 @@
 // 0.17: `separe users create` (was `separe create-user`): a user in the database (SEPARE_DATA_DIR or
 // SEPARE_DATABASE_URL). Useful when the setup token is lost or to script an install.
 import { parseArgs } from '../../sdk/cli/args.ts'
-import { CliError, printError, formatHelp, say, success } from '../../sdk/cli/tty.ts'
+import { CliError, printError, say, success } from '../../sdk/cli/tty.ts'
 import { str } from '../../sdk/cli/args.ts'
-
-const HELP = `Users
-
-  separe users create --email <address> --password <at least 10 characters> [--name <text>] [--admin] [--json]
-      a user in the database; --admin makes it an instance admin. --json prints
-      { "user": { "id", "email", "name", "instanceAdmin" }, "signInUrl" }
-  separe users reset-link <address> [--json]
-      print a one-time link (24 hours) that sets the account's password: the way back in for an
-      account without a password, after separe sign-in on password`
+import { helpText } from './help.ts'
 
 export async function usersCli(argv: string[]): Promise<number> {
   let parsed
@@ -21,7 +13,7 @@ export async function usersCli(argv: string[]): Promise<number> {
     } })
   } catch (e) { printError(e, { json: argv.includes('--json') }); return 1 }
   const { values: v, positionals } = parsed
-  if (v.help || !positionals[0]) { console.log(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (v.help || !positionals[0]) { console.log(helpText('users')); return v.help ? 0 : 1 }
   if (positionals[0] === 'reset-link') return resetLink(positionals[1], !!v.json)
   if (positionals[0] !== 'create') { printError(new CliError(`Unknown command: separe users ${positionals[0]}`, { code: 'unknown_command', hint: 'separe users create|reset-link; separe users --help shows the options' }), { json: !!v.json }); return 1 }
   try {

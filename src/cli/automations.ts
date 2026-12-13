@@ -12,31 +12,12 @@ import type { Automation, AutomationDefinition, Run, ValidationResult } from '..
 import { validateDefinition, summarizeIssues } from '../automations/definition/validate.ts'
 import type { LoadedConfig } from '../plugins/config.ts'
 import { stableStringify } from '../lib/json.ts'
-import { CliError, printError, writeOut, formatHelp, reflow, outWidth } from '../../sdk/cli/tty.ts'
+import { CliError, printError, writeOut, reflow, outWidth } from '../../sdk/cli/tty.ts'
 import { str as s, jsonArg } from '../../sdk/cli/args.ts'
 import { apiTarget, loadSiteConfig, type ApiTargetDeps, type CliApi as Api } from '../../sdk/cli/remote.ts'
+import { helpText } from './help.ts'
 
 export const AUTOMATIONS_SUBCOMMANDS = ['pull', 'push', 'validate', 'test']
-
-const HELP = `Automations as code
-
-  separe automations pull [--dir automations]     write every draft to <dir>/<id>.json
-  separe automations push [files…] [--dir automations] [--dry-run] [--enable]
-                                                   validate, then save changed files as drafts (--enable: and enable them)
-  separe automations validate [files…] [--dir automations]
-                                                   static checks, offline (no server needed); exit 1 on errors
-  separe automations test <id|file.json> [--document <id>] [--sample <file.json|JSON>] [--json]
-                                                   dry run: content writes simulated, HTTP/email skipped
-
-Lists, runs, enabling and approval tasks are API routes (docs/reference/http-api/automations-and-webhooks.md#automations):
-  separe api GET automations                      separe api PATCH automations/<id> --data '{"enabled": true}'
-  separe api GET automation-runs --query status=failed
-  separe api POST automations/<id>/run --data '{"input": {}}'
-  separe api GET tasks --query mine=1             separe api POST tasks/decide --data '{"ids": ["<taskId>"], "decision": "approve"}'
-
-Files: positional paths, else --dir, else \`automations\` in separe.config.* (definitions or a directory), else ./automations/.
-Target: --url <cms> --project <id> --token <token> (SEPARE_URL, SEPARE_TOKEN, or api.url/projectId in separe.config.*)
-        or local: --project <id> on this machine's data directory (as the instance admin).`
 
 type Values = Record<string, string | boolean | undefined>
 
@@ -57,7 +38,7 @@ export async function automationsCli(argv: string[], out: (s: string) => void = 
   } catch (e) { printError(e, { print }); return 1 }
   const v = parsed.values as Values
   const [sub, ...args] = parsed.positionals
-  if (v.help || !sub) { print(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (v.help || !sub) { print(helpText('automations')); return v.help ? 0 : 1 }
   if (!AUTOMATIONS_SUBCOMMANDS.includes(sub)) { printError(new CliError(`Unknown command: separe automations ${sub}`, { code: 'unknown_command', hint: `separe automations push|pull|test; listing, enabling, running and tasks are routes: separe api GET automations (separe automations --help shows them)` }), { print }); return 1 }
   const cwd = deps.cwd ?? process.cwd()
   let api: Api | undefined

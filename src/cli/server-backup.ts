@@ -11,24 +11,13 @@ import { readFileSync, rmSync, mkdtempSync, existsSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { loadConfig } from '../config.ts'
-import { CliError, printError, formatHelp } from '../../sdk/cli/tty.ts'
+import { CliError, printError } from '../../sdk/cli/tty.ts'
 import { confirmDestructive, CANCELLED } from './confirm.ts'
 import { str as s } from '../../sdk/cli/args.ts'
 import { fmtBytes } from '../backups/service.ts'
+import { helpText } from './help.ts'
 
 export const SERVER_BACKUP_SUBCOMMANDS = ['create', 'list', 'status', 'verify', 'restore']
-
-const HELP = `Server backups (Server admin › Services › Backups)
-
-  separe backup server create [--upgrade] [--json]
-  separe backup server list [--json]
-  separe backup server status [--json]
-  separe backup server verify [<id|file>] [--passphrase-file <file>] [--json]
-  separe backup server restore <id|file> [--dry-run] [--yes] [--passphrase-file <file>] [--json]
-
-  --upgrade                  a backup before an upgrade: the databases only, marked "Before upgrade" (the installer uses it)
-  --passphrase-file <file>   the passphrase of an encrypted archive (or SEPARE_BACKUP_PASSPHRASE)
-Restore with the server stopped. It verifies the archive first and moves the current files to <data>/pre-restore-<time>/.`
 
 function passphrase(v: Record<string, unknown>): string | undefined {
   const f = s(v['passphrase-file'])
@@ -63,7 +52,7 @@ export async function serverBackupCli(argv: string[]): Promise<number> {
   } catch (e) { printError(e); return 1 }
   const v = parsed.values as Record<string, unknown>
   const [sub, arg] = parsed.positionals
-  if (v.help || !sub) { console.log(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (v.help || !sub) { console.log(helpText('backup server')); return v.help ? 0 : 1 }
   if (!SERVER_BACKUP_SUBCOMMANDS.includes(sub)) { printError(new CliError(`Unknown command: separe backup server ${sub}`, { code: 'unknown_command', hint: `separe backup server --help shows the subcommands and options` })); return 1 }
   const json = !!v.json
   const out = (data: unknown, human: string) => console.log(json ? JSON.stringify(data, null, 2) : human)

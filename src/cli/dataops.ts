@@ -22,10 +22,11 @@ import { systemCtx } from '../dataops/core.ts'
 import { putToUrl } from '../dataops/targets/http-util.ts'
 import { loadMigration, runMigration, localAdapter, renameField, type MigrationAdapter, type MigrationSummary } from '../dataops/migrate.ts'
 import { localProjectId } from './local.ts'
-import { CliError, printError, formatHelp, plural, say, success, printTable, withProgress } from '../../sdk/cli/tty.ts'
+import { CliError, printError, plural, say, success, printTable, withProgress } from '../../sdk/cli/tty.ts'
 import { str as s, list, datasetsFlag, numberFlag, readJsonFile, outPath } from '../../sdk/cli/args.ts'
 import { confirmDestructive, CANCELLED } from './confirm.ts'
 import { serverRemote, remoteFetch, remoteJson, remoteProject, remoteToken, projectPath, type Remote } from '../../sdk/cli/remote.ts'
+import { helpText } from './help.ts'
 
 export const DATASET_SUBCOMMANDS = ['list', 'export', 'import', 'promote']
 export const BACKUP_SUBCOMMANDS = ['create', 'list', 'inspect', 'diff', 'download', 'delete', 'restore', 'prune', 'send', 'targets', 'schedule', 'server']
@@ -33,51 +34,6 @@ export const MIGRATION_SUBCOMMANDS = ['run', 'rename-field']
 
 /** Exports and snapshots hold everything of a project (drafts, private types, form entries): readable by the owner only. */
 const PRIVATE_FILE = { mode: 0o600 }
-
-const COMMON = `Common: --project <id> (local) | --url <server> --project <id> --token <admin token> (remote; SEPARE_TOKEN) | --json`
-
-const HELP: Record<string, string> = {
-  dataset: `Datasets
-
-  separe dataset list
-  separe dataset export [<dataset>] [--dataset <name> | --datasets a,b] [--no-assets] [--no-drafts] [--types post,author] [--with-comments] [--out file.tar.gz] [--put <presigned URL>]
-  separe dataset export <dataset> --ids a,b | --query '<GROQ>' [--references direct] [--types …]   a selection: those documents and the media they use
-  separe dataset import <file> [--dataset <name>] [--conflict skip|overwrite|newIds] [--as draft|published|archive] [--source-dataset <name>]
-                         [--schema] [--settings] [--no-comments] [--allow-remote-assets] [--dry-run] [--yes]
-                         a Separe or Sanity export (.tar.gz) or NDJSON into one dataset, through the write pipeline
-                         (content:write; --schema and --settings apply the archive's schema and settings and need admin)
-  separe dataset import <export.zip> [--dataset <name>] [--page-type <type>] [--publish] [--overwrite] [--columns <JSON | @file.json>] [--dry-run]
-                         a Notion export (Markdown & CSV), detected from the file: pages as a page tree, databases as
-                         types, files into the media library (docs/guides/migrating/notion.md)
-  separe dataset promote --from <dataset> --to <dataset> [--mode published|all] [--delete-missing] [--ids a,b] [--no-redirects | --redirects] [--dry-run] [--yes]
-                         the managed redirects go along (merged; the target keeps its own), except with --ids or --no-redirects
-
-  --conflict overwrite and --delete-missing overwrite or delete documents: they ask on a terminal, and need --yes otherwise.
-
-${COMMON}`,
-  backup: `Backups (snapshots)
-
-  separe backup create [--label <text>] [--datasets a,b] [--target <name>]
-  separe backup list [--target <name>] [--rescan]
-  separe backup inspect|diff|download <id> [--target <name>] [--against live|<id>] [--out file]
-  separe backup delete <id> [--target <name>] [--yes]
-  separe backup restore <id> [--datasets a,b] [--ids a,b] [--no-schema] [--settings] [--no-redirects] [--target <name>] [--dry-run] [--yes]
-  separe backup prune [--target <name>] [--keep-last N] [--keep-hourly N] [--keep-daily N] [--keep-weekly N] [--keep-monthly N] [--yes]
-  separe backup send --target <separe target> [--datasets a,b] [--snapshot <id>] [--no-schema] [--no-settings] [--dry-run]
-  separe backup targets list | add --name <n> --kind <local|s3|sftp|ftp|rclone|separe> --config '<json>|@file.json' [--encrypt] | test <name> | remove <name>
-  separe backup schedule list | add --name <n> --cron "0 3 * * *" [--target <name>] [--keep-last N …] | run <id> | remove <id>
-  separe backup server create|list|status|verify|restore    the whole server (separe backup server --help)
-
-${COMMON}
-targets and schedule run on the server only (local mode).
-delete, prune and restore delete or overwrite data: they ask on a terminal, and need --yes otherwise (cron, CI).`,
-  migration: `Content migrations
-
-  separe migration run <migration.js> [--dataset <name> | --datasets a,b] [--dry-run]
-  separe migration rename-field --type <type> --from <field> --to <field> [--datasets a,b] [--no-schema] [--dry-run]
-
-${COMMON}`,
-}
 
 const SUBCOMMANDS: Record<string, string[]> = { dataset: DATASET_SUBCOMMANDS, backup: BACKUP_SUBCOMMANDS, migration: MIGRATION_SUBCOMMANDS }
 
@@ -105,7 +61,7 @@ export async function dataopsCli(group: 'dataset' | 'backup' | 'migration', argv
   try { parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: OPTIONS }) } catch (e) { printError(e); return 1 }
   const v = parsed.values as Vals
   const [sub, ...pos] = parsed.positionals
-  if (v.help || !sub) { console.log(formatHelp(HELP[group])); return v.help ? 0 : 1 }
+  if (v.help || !sub) { console.log(helpText(group)); return v.help ? 0 : 1 }
   if (!SUBCOMMANDS[group].includes(sub)) { printError(new CliError(`Unknown command: separe ${group} ${sub}`, { code: 'unknown_command', hint: `separe ${group} --help shows the subcommands and options` })); return 1 }
   try {
     const r = serverRemote(v)
@@ -355,7 +311,7 @@ async function sendCmd(v: Vals, r: Remote | null): Promise<number> {
 async function targetsCmd(pos: string[], v: Vals, r: Remote | null): Promise<number> {
   if (r) throw new CliError('backup targets: run on the server (local mode)', { code: 'bad_request', hint: 'Over HTTP: /v1/projects/:projectId/targets' })
   const [sub, name] = pos
-  if (!['list', 'add', 'test', 'remove'].includes(sub ?? '')) { console.error(HELP.backup); return 1 }
+  if (!['list', 'add', 'test', 'remove'].includes(sub ?? '')) { console.error(helpText('backup')); return 1 }
   const { app, pid } = await openApp(v)
   const ops = dataops(app)
   if (sub === 'list') { const all = ops.listTargets(pid); print(v, all, all.map((t) => `${t.name.padEnd(24)} ${t.kind.padEnd(8)} ${t.encrypt ? 'encrypted ' : ''}${t.lastTest ? (t.lastTest.ok ? 'ok' : `failing: ${t.lastTest.message}`) : ''}`).join('\n') || 'No targets'); return 0 }
@@ -375,7 +331,7 @@ async function targetsCmd(pos: string[], v: Vals, r: Remote | null): Promise<num
 async function scheduleCmd(pos: string[], v: Vals, r: Remote | null): Promise<number> {
   if (r) throw new CliError('backup schedule: run on the server (local mode)', { code: 'bad_request', hint: 'Over HTTP: /v1/projects/:projectId/schedules' })
   const [sub, id] = pos
-  if (!['list', 'add', 'run', 'remove'].includes(sub ?? '')) { console.error(HELP.backup); return 1 }
+  if (!['list', 'add', 'run', 'remove'].includes(sub ?? '')) { console.error(helpText('backup')); return 1 }
   const retention = retentionFlags(v)
   const { app, pid } = await openApp(v)
   const ops = dataops(app)

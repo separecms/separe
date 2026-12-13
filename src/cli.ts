@@ -10,8 +10,9 @@ import { loadConfig } from './config.ts'
 import type { start } from './main.ts'
 import { cliHelp, unknownCommand, CLI_COMMANDS } from '../sdk/cli/commands.ts'
 import { str } from '../sdk/cli/args.ts'
-import { banner, styleHelp, formatHelp, quietCliWarnings, printError, CliError, takeGlobalFlags, notice, say, withProgress, errWidth, cutTo, plural } from '../sdk/cli/tty.ts'
+import { banner, styleHelp, quietCliWarnings, printError, CliError, takeGlobalFlags, notice, say, success, printReport, withProgress, errWidth, cutTo, plural } from '../sdk/cli/tty.ts'
 import { VERSION } from './version.ts'
+import { helpText } from './cli/help.ts'
 import { printAsInvoked, invokedName } from './cli/invoked.ts'
 import { adoptSecretKeyFile } from './setup/secret-key.ts'
 
@@ -34,49 +35,13 @@ const OWN_FLAGS: Record<string, Record<string, { type: 'string' | 'boolean'; sho
 if (OWN_FLAGS[cmd]) { try { parseFlags({ args: rest, allowPositionals: false, options: OWN_FLAGS[cmd] }) } catch (e) { printError(e, { json: rest.includes('--json') }); process.exit(1) } }
 
 // serve and seed are dispatched here, so their --help is too: it must never start a server or seed a project.
-const HELP: Record<string, string> = {
-  serve: `separe serve     start the server (SQLite or Postgres, many projects and users)
-
-  The Studio is at <address>/admin/, the API at /v1 and MCP at /mcp. Ctrl+C stops the server.
-  Settings come from the environment and from ./.env (separe init writes it):
-    SEPARE_PORT (4400), SEPARE_HOST (0.0.0.0), SEPARE_DATA_DIR (./data), SEPARE_PUBLIC_URL, SEPARE_DATABASE_URL (Postgres)
-
-  First time: separe init sets the instance up, separe seed adds the demo project, separe doctor checks the setup.
-  Reference: docs/reference/configuration.md`,
-  seed: `Demo site
-
-  separe seed [--fetch-media] [--media-cache <dir|off>] [--organization <name> [--refresh [--dry-run]]] [--json]
-      create the Demo site: schema, content, images and settings for every feature
-
-  --organization <name>   the demo next to real projects: the Demo site in a new organization of this name, owned by
-                          the instance's admin. Nothing outside that organization changes, the demo people get a
-                          random password (they cannot sign in), existing accounts are never changed, and no token
-                          is printed.
-  --refresh               with --organization: bring that organization's Demo site to the current demo content. The
-                          documents and files of the seed are reset to the seed (a document deleted by hand comes
-                          back); documents made by hand, form submissions, settings and the files the Demo site has
-                          stay. Accounts, members and roles are never changed. A safety snapshot is taken first.
-  --dry-run               with --refresh: show what would change, change nothing
-  --json                  print the result as JSON: the project, the logins, the tokens and the image sizes (with
-                          --refresh: what changed); errors as { "error": { "code", "message", "hint" } }
-
-  --fetch-media           download the demo's real photos and videos from Pexels into the cache first (about 77 MB,
-                          once; later runs keep what is there), then seed with them
-  --media-cache <dir>     the demo media cache: real photos and videos from Pexels instead of the drawn pictures
-                          (default ~/.cache/separe/demo-media when it is there). off: the drawn pictures only.
-                          Without --fetch-media the seed never downloads anything.
-
-  Prints the demo logins (demo@example.com / demo on a new instance) and tokens. They are for local use only.
-  Every run creates another Demo site project; delete the data directory (SEPARE_DATA_DIR, ./data) to start over.
-  Then start the server: separe serve
-  Guide: docs/getting-started/demo.md`,
-}
+const OWN_HELP = new Set(['serve', 'seed'])
 
 // One-shot commands use the key file the server generated when SEPARE_SECRET_KEY is unset (stored credentials,
 // signed URLs). Servers create it in start(); init and doctor read it themselves.
-if (!['serve', 'init', 'doctor', 'upgrade', 'help'].includes(cmd) && !(HELP[cmd] && values.help)) { try { adoptSecretKeyFile(loadConfig()) } catch { /* the command reports configuration errors */ } }
+if (!['serve', 'init', 'doctor', 'upgrade', 'help'].includes(cmd) && !(OWN_HELP.has(cmd) && values.help)) { try { adoptSecretKeyFile(loadConfig()) } catch { /* the command reports configuration errors */ } }
 
-if (HELP[cmd] && values.help) { console.log(formatHelp(HELP[cmd])); process.exit(0) }
+if (OWN_HELP.has(cmd) && values.help) { console.log(helpText(cmd)); process.exit(0) }
 
 if (cmd === 'serve') { const b = banner(VERSION, 'Starting the server', { compact: true }); if (b) console.log(`\n${b}\n`) }
 if (cmd === 'serve' && loadedEnv) console.log(`  Config: ${loadedEnv.file} (${loadedEnv.keys.length} variable${loadedEnv.keys.length === 1 ? '' : 's'})`) // WS-O
@@ -129,12 +94,11 @@ switch (cmd) {
     const organization = str(values.organization)
     if (values.refresh && organization !== undefined) {
       const { refreshDemo, printRefresh } = await import('./cli/seed-refresh.ts')
-      const refreshed = await withProgress('Refreshing the Demo site', () => refreshDemo(app, { organization, dryRun: !!values['dry-run'], mediaCache: cacheDir }), values['dry-run'] ? 'Compared the Demo site with the seed' : 'Refreshed the Demo site')
+      const refreshed = await withProgress('Refreshing the Demo site', () => refreshDemo(app, { organization, dryRun: !!values['dry-run'], mediaCache: cacheDir }), values['dry-run'] ? 'Compared the Demo site with the seed' : 'Refreshed the Demo site', { indent: 0 })
       if (json) console.log(JSON.stringify(refreshed, null, 2)); else printRefresh(refreshed)
       break
     }
-    const seeded = await withProgress('Seeding the Demo site', () => seed(app, { mediaCache: cacheDir, ...(organization !== undefined || json ? { quiet: true } : {}), ...(organization !== undefined ? { organization } : {}) }), 'Seeded the Demo site')
-    if (organization !== undefined && !json) say(`\nSeeded project "${seeded.project.name}" (${seeded.project.id}) in the new organization "${organization.trim()}".\n  The demo people cannot sign in. Create tokens for it in the Studio (Settings › API › Tokens).\n`)
+    const seeded = await withProgress('Seeding the Demo site', () => seed(app, { mediaCache: cacheDir, quiet: true, ...(organization !== undefined ? { organization } : {}) }), 'Seeded the Demo site', { indent: 0 })
     // TES-707: the demo's images leave the seed warm. The seed makes the WebP sizes and the plain URLs' renditions with
     // every core (an AVIF request is answered with the WebP of its size until its AVIF exists, so no visitor waits for a
     // transform), and leaves the AVIF sizes to the server, which makes them in the background after it starts.
@@ -152,12 +116,22 @@ switch (cmd) {
         made += (await imageWarm(app).warm(ctx, items, { wait: true, formats: ['webp'] })).made ?? 0
         handedOver += imageWarm(app).handOver(ctx, items)
       }
-    }, () => `Made ${plural(made, 'WebP image size')}`)
+    }, () => `Made ${plural(made, 'WebP image size')}`, { indent: 0 })
     const seconds = Math.round((Date.now() - t0) / 100) / 10
     const again = earlier.length && organization === undefined ? earlier.map((p) => p.id) : []
     if (json) { console.log(JSON.stringify(seedJson(seeded, { organization, made, handedOver, seconds, earlier: again, database: app.database, publicUrl: app.config.publicUrl }), null, 2)); break }
-    say(`  Images:        ${made} WebP sizes made in ${seconds.toFixed(1)} s; the server makes the AVIF sizes of ${handedOver} images after it starts\n`)
-    if (again.length) say(`\n  Note: this data directory already had a Demo site (${again.join(', ')}); this run added another one.\n  To start over with one demo, stop the server, delete ${app.config.dataDir} and seed again.`)
+    // TES-814: the seed's summary in sections, with the image sizes under Demo content.
+    const images: [string, string] = ['Images:', `${made} WebP sizes made in ${seconds.toFixed(1)} s; the server makes the AVIF sizes of ${handedOver} images after it starts`]
+    if (organization === undefined) {
+      say(success(`Seeded project "${seeded.project.name}" (${seeded.project.id}) on ${app.database === 'postgres' ? 'Postgres' : 'SQLite'}.`))
+      say()
+      printReport(seeded.summary.map((sec) => sec.heading === 'Demo content' ? { ...sec, rows: [...sec.rows, images] } : sec))
+    } else {
+      say(success(`Seeded project "${seeded.project.name}" (${seeded.project.id}) in the new organization "${organization.trim()}".`))
+      say()
+      printReport([{ heading: 'Demo content', rows: [['Sign in:', 'the demo people cannot sign in. Create tokens for it in the Studio (Settings › API › Tokens).'], images] }])
+    }
+    if (again.length) say(`\n! This data directory already had a Demo site (${again.join(', ')}); this run added another one. To start over with one demo, stop the server, delete ${app.config.dataDir} and seed again.`)
     break
   }
   case 'users': process.exit(await (await import('./cli/users.ts')).usersCli(rest)) // 0.17: was create-user

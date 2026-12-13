@@ -5,9 +5,7 @@ import type { App } from '../server/context.ts'
 import { CliError, printError } from '../../sdk/cli/tty.ts'
 import { str } from '../../sdk/cli/args.ts'
 import { search } from '../search/service.ts'
-
-const USAGE = `separe search reindex [--project <id>] [--dataset <name>] [--json]   rebuild the search index (every project and dataset without flags)
-separe search status [--project <id>] [--json]                       the index of each dataset and the engine's features`
+import { helpText } from './help.ts'
 
 export async function searchCli(argv: string[]): Promise<number> {
   let parsed
@@ -15,10 +13,10 @@ export async function searchCli(argv: string[]): Promise<number> {
     parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: {
       project: { type: 'string' }, dataset: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
     } })
-  } catch (e) { printError(e); console.error(USAGE); return 1 }
+  } catch (e) { printError(e); return 1 }
   const { values: v, positionals } = parsed
   const sub = positionals[0]
-  if (v.help || (sub !== 'reindex' && sub !== 'status')) { console.log(USAGE); return v.help ? 0 : 1 }
+  if (v.help || (sub !== 'reindex' && sub !== 'status')) { console.log(helpText('search')); return v.help ? 0 : 1 }
   try {
     const { App: AppClass } = await import('../server/context.ts')
     const { loadConfig } = await import('../config.ts')
@@ -48,7 +46,7 @@ export async function reindexCli(app: App, opts: { project?: string; dataset?: s
   const svc = search(app)
   const out: { project: string; dataset: string; documents: number; rows: number; ms: number }[] = []
   const projects = projectsOf(app, opts.project)
-  if (opts.dataset && projects.length !== 1) throw new CliError('--dataset needs --project', { code: 'bad_request', hint: USAGE })
+  if (opts.dataset && projects.length !== 1) throw new CliError('--dataset needs --project', { code: 'bad_request', hint: 'Pass --project <id> with --dataset, or leave both out to reindex everything' })
   for (const project of projects) {
     const datasets = opts.dataset ? [app.dataset(project, opts.dataset)] : app.admin.datasets(project.id)
     for (const ds of datasets) out.push({ project: project.id, ...(await svc.reindex(project, ds)) })

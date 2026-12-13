@@ -4,15 +4,11 @@
 //   separe routes pull --url http://cms --project <id> [--dataset production] [--site main] [--token t] [--out separe.routing.json]
 //   separe routes rebuild [--project <id>]   re-sync the route index (previous paths) of every dataset
 import { parseArgs } from './args.ts'
-import { CliError, printError, formatHelp } from './tty.ts'
+import { CliError, printError } from './tty.ts'
 import { str, writeOut } from './args.ts'
 import { siteRemote, remoteJson, remoteProject, loadSiteConfig } from './remote.ts'
 import { localServer } from './local-backend.ts'
-
-const HELP = `separe routes pull     write the public routing snapshot for the Next proxy (createSepareProxy)
-    --url <cms> --project <id> [--dataset production] [--site <id>] [--token <t>] [--out separe.routing.json] [--config <file>]
-                            default: separe.config.* (api.url, projectId), SEPARE_URL, SEPARE_PROJECT_ID, SEPARE_READ_TOKEN or SEPARE_TOKEN
-separe routes rebuild  re-sync the route index of every dataset [--project <id>]`
+import { helpText } from './help.ts'
 
 const NO_TARGET_HINT = 'SEPARE_URL and SEPARE_PROJECT_ID (also in .env.local or .env), or api.url and projectId in separe.config.ts'
 
@@ -22,7 +18,7 @@ export async function routesCli(argv: string[]): Promise<number> {
     url: { type: 'string' }, project: { type: 'string' }, dataset: { type: 'string' }, site: { type: 'string' }, token: { type: 'string' }, out: { type: 'string' }, config: { type: 'string' },
     help: { type: 'boolean', short: 'h' },
   } })
-  if (values.help) { console.log(formatHelp(HELP)); return 0 }
+  if (values.help) { console.log(helpText('routes')); return 0 }
   const out = (json: unknown) => writeOut(JSON.stringify(json, null, 2) + '\n', str(values.out), (l) => console.error(l))
   if (sub === 'pull') {
     let r
@@ -49,6 +45,6 @@ export async function routesCli(argv: string[]): Promise<number> {
     }
     return 0
   }
-  console.log(formatHelp(HELP))
+  console.log(helpText('routes'))
   return sub === '--help' || sub === '-h' || values.help ? 0 : 1 // TES-467: a bare group (or an unknown subcommand) exits 1
 }

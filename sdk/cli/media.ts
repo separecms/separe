@@ -10,8 +10,9 @@ import { readFileSync } from 'node:fs'
 import { basename, extname, resolve } from 'node:path'
 import { parseArgs, refuseFlags, str } from './args.ts'
 import type { App } from '../../src/server/context.ts'
-import { CliError, printError, formatHelp, say } from './tty.ts'
+import { CliError, printError, say } from './tty.ts'
 import { apiTarget, loadSiteConfig, type CliApi } from './remote.ts'
+import { helpText } from './help.ts'
 
 export const MEDIA_SUBCOMMANDS = ['warm', 'upload']
 /** The flags of one subcommand only (refuseFlags). */
@@ -19,25 +20,6 @@ const MEDIA_FLAGS: Record<string, string[]> = {
   alt: ['upload'], title: ['upload'], folder: ['upload'], kind: ['upload'],
   document: ['warm'], assets: ['warm'], all: ['warm'], 'dry-run': ['warm'], wait: ['warm'],
 }
-
-const HELP = `Media
-
-  separe media upload <file> [<file> …] [--alt <text>] [--title <text>] [--folder <id or path>] [--kind image|file] [--dataset <name>] [--json]
-
-  Uploads each file to the media library and prints its asset id (image-… or file-…), the id a document's
-  image or file field references. Images (jpg, png, webp, avif, gif, svg) become image assets, everything
-  else file assets; --kind chooses. The same bytes uploaded again give the existing asset. --alt and --title
-  apply to every file; --folder puts new files in a media folder ("Brand/Campaign" or its fld_ id).
-
-  separe media warm --document <id> | --assets <id,id,…> | --all [--dataset <name>] [--dry-run] [--wait] [--json]
-
-  Makes the image sizes websites ask for (the width ladder as AVIF and WebP, field crops, the plain URL's rendition)
-  in the background on the server, behind visitors. --dry-run counts the sizes that would be made. --wait answers
-  when they are made (always on a local data directory).
-
-Target: --url <cms> --project <id> --token <token with assets:write> (both subcommands) (else the api block of separe.config.*, then SEPARE_URL, SEPARE_PROJECT_ID, SEPARE_TOKEN)
-        or local: --project <id> on this machine's data directory (as the instance admin).
---dataset defaults to SEPARE_DATASET, else production.`
 
 interface WarmReport {
   dryRun: boolean; dataset: string; images: number; sizes: number; cached: number; toMake?: number
@@ -65,7 +47,7 @@ export async function mediaCli(argv: string[], print: (line: string) => void = s
   } catch (e) { printError(e, { print }); return 1 }
   const { values: v, positionals } = parsed
   const [sub, ...files] = positionals
-  if (v.help || !sub) { print(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (v.help || !sub) { print(helpText('media')); return v.help ? 0 : 1 }
   if (!MEDIA_SUBCOMMANDS.includes(sub)) { printError(new CliError(`Unknown command: separe media ${sub}`, { code: 'unknown_command', hint: `separe media --help shows the subcommands and options` }), { print }); return 1 }
   if (sub === 'upload') return upload(files, v, print, deps)
   let api: CliApi | undefined

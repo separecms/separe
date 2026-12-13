@@ -5,22 +5,8 @@
 // Turning a method on always works here. Turning one off runs the same lock-out guard as the Studio, with one
 // difference: there is no person making the change, so an active instance admin with a verified address must exist.
 import { parseArgs } from '../../sdk/cli/args.ts'
-import { printError, CliError, formatHelp } from '../../sdk/cli/tty.ts'
-
-const HELP = `Sign-in methods: how people sign in to this server (Server admin › Sign-in methods)
-
-  separe sign-in list [--json]
-  separe sign-in on <method> [<method> …] [--json]
-  separe sign-in off <method> [<method> …] [--json]
-
-  Methods: password (email and password), magic_link (a sign-in link by email).
-
-  on password   the way back in when nobody can sign in: password sign-in works again for everyone, with
-                the passwords they had. Docker: docker compose exec separe separe-server sign-in on password
-  off           refused while it would lock people out (password off needs the magic link on, an email
-                transport that delivers, a delivered test email and an instance admin with a verified address).
-
-Runs on the server. A running server picks the change up within a few seconds.`
+import { printError, CliError } from '../../sdk/cli/tty.ts'
+import { helpText } from './help.ts'
 
 export async function signInCli(argv: string[]): Promise<number> {
   let v: Record<string, string | boolean | undefined>, pos: string[]
@@ -28,7 +14,7 @@ export async function signInCli(argv: string[]): Promise<number> {
     ({ values: v, positionals: pos } = parseArgs({ args: argv, allowPositionals: true, strict: true, options: { json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } }))
   } catch (e) { printError(e); return 2 }
   const sub = pos[0]
-  if (v.help || !sub) { console.log(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (v.help || !sub) { console.log(helpText('sign-in')); return v.help ? 0 : 1 }
   if (!['list', 'on', 'off'].includes(sub)) { printError(new CliError(`Unknown command: separe sign-in ${sub}`, { code: 'unknown_command', hint: `separe sign-in --help shows the subcommands and options` })); return 1 }
   if (sub !== 'list' && pos.length < 2) { printError(new CliError(`separe sign-in ${sub} needs a method: password or magic_link`, { code: 'bad_request', hint: `separe sign-in --help shows the subcommands and options` })); return 2 }
 

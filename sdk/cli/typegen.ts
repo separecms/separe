@@ -12,30 +12,17 @@ import { resolve, join } from 'node:path'
 import type { SchemaDefinition } from '../../src/schema/types.ts'
 import { scanFiles, DEFAULT_QUERY_GLOB } from './query-scan.ts'
 import { str } from './args.ts'
-import { CliError, printError, formatHelp, say, success, plural } from './tty.ts'
+import { CliError, printError, say, success, plural } from './tty.ts'
 import { siteRemote, remoteFetch, loadSiteConfig, REMOTE_ENV } from './remote.ts'
 import { localServer, localEngine, hasLocalServer } from './local-backend.ts'
+import { helpText } from './help.ts'
 
 export async function typegenCli(argv: string[]): Promise<number> {
   try { return await typegen(argv) } catch (e) { printError(e, { json: argv.includes('--json') }); return 1 }
 }
 
-export const TYPEGEN_HELP = `separe typegen [--out types.ts] [--queries "src/**/*.ts"]   TypeScript types for the schema and defineQuery() results
-  Schema source, in order:
-    separe.config.* with \`schema\` in this directory                where @separecms/server is installed (no running server needed)
-    --url <server> --project <id> [--token <content:read token>]   default: the api block of separe.config.*, then
-                                                                   SEPARE_URL, SEPARE_PROJECT_ID, SEPARE_READ_TOKEN or SEPARE_TOKEN
-    --schema schema.json                                           a schema file (separe schema pull --out schema.json; where @separecms/server is installed)
-    --project <id>                                                 this machine's data directory (server CLI)
-  The separe package alone reads the schema deployed on the server: run separe schema deploy first.
-  --config <file>     the separe.config.* to read (default: found in this directory)
-  --out <file>        write the types there (default: stdout)
-  --queries <glob>    scan for defineQuery() and add result types (repeatable; quote the glob)
-  --json              print the result as JSON: { "file", "source", "queries", "files", "issues" }, and
-                      "typescript" (the types) without --out`
-
 async function typegen(argv: string[]): Promise<number> {
-  if (argv.includes('--help') || argv.includes('-h')) { console.log(formatHelp(TYPEGEN_HELP)); return 0 }
+  if (argv.includes('--help') || argv.includes('-h')) { console.log(helpText('typegen')); return 0 }
   const { values } = parseArgs({
     args: argv, allowPositionals: true, strict: true,
     options: {
@@ -100,7 +87,7 @@ async function typegen(argv: string[]): Promise<number> {
   // TES-310: `declare module "separe"` types client.forms.submit, but breaks type-checking where the package is not installed.
   if (!dependsOn(process.cwd(), 'separe')) types = types.replace(/\ndeclare module "separe" \{\n {2}interface SepareForms extends FormSubmissions \{\}\n\}\n/, '\n')
   if (out) writeFileSync(resolve(out), types)
-  // TES-811: --json for scripts and agents (the stable shape is in TYPEGEN_HELP and docs/reference/cli/content.md)
+  // TES-811: --json for scripts and agents (the stable shape is in its help page (sdk/cli/help-pages.ts) and docs/reference/cli/content.md)
   if (json) console.log(JSON.stringify({ file: out ?? null, source, queries: found?.queries.length ?? 0, files: found?.files ?? 0, issues: found?.issues ?? [], ...(out ? {} : { typescript: types }) }, null, 2))
   else if (out) say(success(`Wrote ${out}${found ? ` (${plural(found.queries.length, 'query', 'queries')} from ${plural(found.files, 'file')})` : ''}`))
   else process.stdout.write(types)
