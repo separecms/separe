@@ -71,7 +71,7 @@ function SnapshotBody({ s, back, list }: { s: SnapshotDetail; back: ReactNode; l
   return (
     <div className="space-y-6" data-testid="snapshot-page" data-state="ready" data-id={s.id} data-kind={s.kind}>
       <DetailHeader back={back}
-        leading={<span aria-hidden className="flex size-10 items-center justify-center rounded-xl border bg-muted/50 text-muted-foreground"><Icon className="size-5" /></span>}
+        icon={Icon}
         title={<span data-testid="snapshot-page-title">{snapshotTitle(s, snapshotWhen)}</span>}
         badges={<>
           <KindBadge kind={s.kind} />

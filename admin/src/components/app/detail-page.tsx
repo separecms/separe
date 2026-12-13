@@ -22,18 +22,26 @@ export function BackLink({ to, children, testId = 'detail-back' }: { to: To; chi
 }
 
 /** Back link, then the leading avatar or icon, the <h1> with its badges, a line under it, and the actions (wrapping under it on phones). */
-export function DetailHeader({ back, leading, title, badges, subtitle, actions }: {
-  back: ReactNode; leading?: ReactNode; title: ReactNode; badges?: ReactNode; subtitle?: ReactNode; actions?: ReactNode
+export function DetailHeader({ back, leading, icon: Icon, title, badges, subtitle, actions }: {
+  back: ReactNode
+  /** A picture of who or what it is (an avatar), left of the title block. A plain symbol goes in `icon`. */
+  leading?: ReactNode
+  /** A symbol before the title, as PageHeader draws it (TES-820: no boxed icons, one header style in the Studio). */
+  icon?: LucideIcon
+  title: ReactNode; badges?: ReactNode; subtitle?: ReactNode; actions?: ReactNode
 }) {
   return (
-    <header className="space-y-4">
+    <header className="space-y-3">
       {back}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 items-start gap-3">
-          {leading && <div className="shrink-0 pt-0.5">{leading}</div>}
-          <div className="min-w-0 space-y-1.5">
-            <h1 className="text-xl leading-snug font-semibold tracking-tight [overflow-wrap:anywhere]">{title}</h1>
-            {badges && <div className="flex flex-wrap items-center gap-1.5 text-xs">{badges}</div>}
+        <div className="flex min-w-0 items-center gap-3">
+          {leading && <div className="shrink-0">{leading}</div>}
+          <div className="min-w-0 space-y-1">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              {Icon && <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden data-page-header-icon="" />}
+              <h1 className="text-xl leading-snug font-semibold tracking-tight [overflow-wrap:anywhere]">{title}</h1>
+              {badges && <div className="flex flex-wrap items-center gap-1.5 text-xs">{badges}</div>}
+            </div>
             {subtitle && <div className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{subtitle}</div>}
           </div>
         </div>

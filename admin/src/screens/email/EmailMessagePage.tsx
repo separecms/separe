@@ -83,7 +83,7 @@ function Body({ d, back, kindOf, resend, origin, noBody, invalidate }: EmailMess
   return (
     <div className="@container space-y-6" data-testid="email-message" data-state="ready" data-id={m.id}>
       <DetailHeader back={back}
-        leading={<span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground" aria-hidden><Mail className="size-5" /></span>}
+        icon={Mail}
         title={m.subject || '(no subject)'}
         badges={<><EmailStatusBadge status={m.status} className="h-5 text-[11px]" /><Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal">{kind}</Badge></>}
         subtitle={<>to {m.to.join(', ')} · <TimeAgo date={m.createdAt} /></>}

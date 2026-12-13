@@ -35,7 +35,20 @@ export interface OrgUsageValues { projects: number; members: number; storageByte
   /** feat/comment-attachments: storage by where the files come from. */
   /** TES-587: bytes by source: `assets` (the media library), `comments`, `forms`, `private` and plugin sources. */
   storageBySource?: Record<string, number> }
-export interface OrgUsage { quotas: OrgQuotas; usage: OrgUsageValues }
+/** TES-831: one project of the organization read's `usageDetail`. `ai` (administrators only) is null where the AI module is off. */
+export interface OrgUsageProject {
+  id: string; name: string; archived: boolean; storageBytes: number; storageBySource: Record<string, number>
+  ai?: { monthUsd: number; monthCalls: number; budget: { limitUsd: number; period: 'day' | 'week' | 'month'; spentUsd: number; over: boolean; resetsAt: string } | null } | null
+}
+/** `GET /v1/organizations/:oid?usage=detail`, flattened: the usage page in one read. History, AI spend and invitations are null where the caller may not see them. */
+export interface OrgUsage {
+  quotas: OrgQuotas; usage: OrgUsageValues & { apiRequestsThisMonth: number | null; scope?: 'projects' }
+  members: { byRole: Record<OrgRole, number>; pendingInvitations: number | null }
+  projects: OrgUsageProject[]
+  apiRequestsByMonth: { month: string; requests: number }[] | null
+  ai: { month: string; projects: number; monthUsd: number; monthCalls: number } | null
+  limitedTo?: string[]
+}
 export interface OrgDetail { organization: Organization; role: OrgRole | null; usage?: OrgUsageValues }
 export interface OrgMember { userId: string; email: string; name: string; role: OrgRole }
 export interface OrgInvitation { id: string; email: string; role: OrgRole; status?: string; createdAt?: string; expiresAt?: string }
@@ -110,8 +123,11 @@ export const orgApi = {
   /** The agent policy and (TES-532) the rate limit of a token; a key left out keeps its value. */
   updateToken: (oid: string, id: string, patch: { policy?: AgentPolicy | null; rateLimit?: number | null; currentPassword?: string; code?: string }) => api<{ token: OrgToken }>(`${base(oid)}/tokens/${enc(id)}`, { method: 'PATCH', body: patch }),
   revokeToken: (oid: string, id: string) => api(`${base(oid)}/tokens/${enc(id)}`, { method: 'DELETE' }),
-  /** 0.121: the organization read holds its quotas and usage (no separate route). */
-  usage: async (oid: string): Promise<OrgUsage> => { const d = await api<OrgDetail>(base(oid)); return { quotas: d.organization.quotas, usage: d.usage! } },
+  /** TES-831: the organization read with ?usage=detail: quotas, usage, per project storage and AI spend, members by role, API requests per month. */
+  usage: async (oid: string): Promise<OrgUsage> => {
+    const d = await api<OrgDetail & { usageDetail: Omit<OrgUsage, 'quotas' | 'usage' | 'limitedTo'>; limitedTo?: string[] }>(`${base(oid)}?usage=detail`)
+    return { quotas: d.organization.quotas, usage: d.usage as OrgUsage['usage'], ...d.usageDetail, ...(d.limitedTo ? { limitedTo: d.limitedTo } : {}) }
+  },
   setModules: (oid: string, modules: Record<string, boolean>) => api(`${base(oid)}/modules`, { method: 'PATCH', body: { modules } }),
   setPlugins: (oid: string, plugins: Record<string, boolean>) => api(`${base(oid)}/plugins`, { method: 'PATCH', body: { plugins } }),
   // feat/org-roles: organization roles (offered in every project of the organization), bulk role changes and invitations.

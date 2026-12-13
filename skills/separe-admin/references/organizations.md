@@ -18,6 +18,7 @@ The instance admin (superadmin) creates organizations, sets quotas and suspends 
 
 - `list_organizations`: yours, your role in each, and `canCreateProjectsIn`.
 - `get_organization` (toolset `organizations`) for one: your role, quotas, usage, settings, and whether it is suspended.
+- `get_organization { usage: true }` for usage in detail: storage per project and kind, members by role, API requests per month for a year, and (administrators) AI spend this month per project with its budget.
 - `get_organization { overview: true }` for "what needs attention here": project health and setup, members and pending invitations, quota usage, recent activity, and your open tasks and new form submissions per project. It shows only what your role allows ([The organization home](../../../docs/guides/organizations.md#the-organization-home)).
 - `whoami` lists the organizations your connection reaches, each with its `status` (`active`, `revoked`, `disabled`). An account connection can span several organizations: pass `project` (or `organizationId`) for the one you mean.
 - Pointing a person to a screen: `whoami.studio` says where things are. On a server with one organization (`server.singleOrganization: true`) the Studio has no organization switcher and no All organizations, and an instance admin finds the organization's settings in **Server admin › Organization**; other administrators use **Organization settings** ([Organizations › One organization](../../../docs/guides/organizations.md#one-organization)).

@@ -129,7 +129,18 @@ test('agents: create an agent, run it from an automation, approve its held call 
     // The editor: name (the slug follows), the editor role, its instructions; auto is offered only to editors.
     const editor = page.getByTestId('agent-editor')
     await expect(editor).toHaveAttribute('data-agent', 'new')
+    // TES-820: a fresh form is not wrong yet: no red error until the name was left or Create was tried, and the
+    // advanced parts (single tools, limits per run) are folded with a summary.
+    await expect(editor.getByTestId('agent-name-error')).toHaveCount(0)
+    await expect(editor.getByTestId('agent-check')).toHaveAttribute('data-state', 'incomplete')
+    await expect(editor.getByTestId('agent-limits')).toContainText('10 model calls')
+    await expect(editor.getByTestId('agent-limit-maxSteps')).toHaveCount(0)
+    await editor.getByTestId('agent-save').click()
+    await expect(editor.getByTestId('agent-name-error')).toHaveText('Give the agent a name.')
+    await expect(editor.getByTestId('agent-name')).toBeFocused()
+    await expect(editor.getByTestId('agent-check')).toHaveAttribute('data-state', 'invalid')
     await editor.getByTestId('agent-name').fill(agentName)
+    await expect(editor.getByTestId('agent-name-error')).toHaveCount(0)
     await expect(editor.getByTestId('agent-slug')).toHaveValue(slug)
     await expect(editor.locator('#agent-autonomy-auto')).toBeDisabled()
     await editor.getByTestId('agent-role-editor').click()
