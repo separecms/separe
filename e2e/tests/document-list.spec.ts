@@ -103,6 +103,7 @@ test('authors: switch the layout in View settings, keep it as a personal gallery
   expect(await overflow(page)).toBeLessThanOrEqual(1)
 
   // Save for me: a personal view ("My Table") with the gallery layout; the default table stays for everyone.
+  await page.getByTestId('view-actions').click() // TES-825: Save view and Save for me are in the tab's ⋯
   await page.getByTestId('view-save-mine').click()
   await expect(page).toHaveURL(/[?&]view=my-table/)
   const id = new URL(page.url()).searchParams.get('view')!
@@ -121,7 +122,8 @@ test('authors: switch the layout in View settings, keep it as a personal gallery
   await page.keyboard.press('Escape')
   await expect(desk).toHaveAttribute('data-shown', 'list')
   await expect(page.getByTestId('doc-list').locator('li[data-id]').filter({ hasText: 'Ada Lovelace' }).getByTestId('list-properties')).toBeVisible()
-  await page.getByTestId('view-unsaved').getByRole('button', { name: 'Reset' }).click()
+  await page.getByTestId('view-actions').click()
+  await page.getByTestId('view-reset').click()
   await expect(desk).toHaveAttribute('data-shown', 'gallery')
 
   // Delete the personal view (the documents stay).

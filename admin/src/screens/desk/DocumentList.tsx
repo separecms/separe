@@ -56,7 +56,7 @@ import { AddViewSub, ViewTabs, hasSeveralViews } from '@/screens/pages/ViewTabs'
 import { ViewBody, ListSkeleton, useViewBody, type ShownLayout } from '@/screens/pages/ViewBody'
 import { ListView, LoadMore, itemOfDocRow, type ListItem } from '@/screens/pages/ListView'
 import { FilterRows, ViewSettings } from '@/screens/pages/ViewToolbarLazy' // TES-527: loaded on open
-import { UnsavedBar, Warnings } from '@/screens/pages/ViewNotices'
+import { Warnings } from '@/screens/pages/ViewNotices'
 import { useListWhere } from '@/screens/pages/listWhere'
 import { presetOf } from '@/screens/pages/model'
 import { useCalm } from '@/components/app/theme' // TES-794
@@ -251,7 +251,8 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
 
   const fixedItems = useMemo<ListItem[]>(() => fixedRows.map((r) => itemOfDocRow(r)), [fixedRows])
   // TES-636: view tabs once the type has a second view; until then the view's settings sit next to Filter.
-  const tabs = viewsMode && !s.viewsQ.error && hasSeveralViews(s)
+  // TES-825: the strip also shows while the one view has unsaved changes (its tab's ⋯ saves or resets them).
+  const tabs = viewsMode && !s.viewsQ.error && (hasSeveralViews(s) || s.dirty)
   const viewSettings = viewsMode && !s.viewsQ.error && s.draft ? (
     <ViewSettings draft={s.draft} fields={s.fields} images={s.images} unavailable={s.unavailable} choices={s} recordFields={s.recordFields} shown={b.shownIds.filter((c) => !(kind === 'board' && c === s.draft?.groupBy))}
       onLayout={s.setLayout} onChange={s.change} onColumns={(columns) => s.change({ columns })} />
@@ -318,7 +319,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
         <PaneCollapseButton />
       </div>
       <SubmissionsNote typeDef={typeDef} />
-      {tabs && <ViewTabs s={s} compact menuAdd after={calm ? undefined : viewSettings} />}
+      {tabs && <ViewTabs s={s} compact menuAdd after={calm ? undefined : viewSettings} invalid={b.invalid} />}
       {calm ? (
         // TES-794: the one toolbar of a Content list (content-list.tsx), as in the wide list.
         <ContentListToolbar compact search={{ value: url.q, onChange: (q) => url.write({ q }) }} filter={filterButton} menu={listMenu} clearAll={url.clearFilters}
@@ -349,12 +350,6 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      )}
-      {viewsMode && s.dirty && (
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 border-b px-2 py-1" role="region" aria-label="Unsaved view">
-          <span className="mr-auto px-1 text-xs text-muted-foreground">Unsaved view</span>
-          <UnsavedBar s={s} invalid={b.invalid} />
-        </div>
       )}
       <ListAccessSheet open={accessOpen} onOpenChange={setAccessOpen} typeDef={typeDef} target={{ kind: 'list', title: pane && pane.title !== (typeDef.title ?? typeDef.name) ? pane.title : undefined, filter: pane?.spec.filter ?? null, params: pane?.spec.params }} />
       <FilterChips language={i18n && langFilter !== 'all' ? { value: langFilter, onClear: () => setLangFilter('all') } : undefined}
