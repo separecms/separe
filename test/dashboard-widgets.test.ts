@@ -150,7 +150,7 @@ test('project: API traffic for another period (the analytics module, analytics:r
   const t = await data(P, 'tasks', as(editor))
   assert.equal(t.status, 200, t.text)
   assert.equal(typeof t.json.data.waiting, 'number')
-  assert.ok(t.json.data.tasks.every((x: any) => x.id && x.kind))
+  assert.ok(t.json.data.tasks.every((x: any) => x.id && x.kind && x.count >= 1 && Array.isArray(x.kinds)), 'one row per document (TES-824)')
   assert.equal(t.json.data.complete, true)
 })
 

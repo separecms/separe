@@ -17,6 +17,7 @@ import { AllArchived, FirstProject, ProjectList, ProjectsSkeleton, ShowArchived,
 import { ActorAvatar, actorName, OutcomeBadge } from '@/screens/activity/parts'
 import { formatQuotaValue, orgSettingsPath, type OrgOverview, type OrgProjectRef } from '@/lib/organizations'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { TaskRowLink } from '@/components/tasks/TaskRowLink' // TES-824
 import { useAuth } from '@/lib/auth'
 import { useSetupStatus } from '@/lib/siteAddress'
 
@@ -104,16 +105,7 @@ export function OrgAttentionWidget({ ctx: { overview: o } }: Props) {
           </li>
         ))}
         {o.tasks.items.map((t) => (
-          <li key={`${t.project.id}:${t.id}`}>
-            <Link to={projectPath(t.project, '/tasks')} className={widgetRowLinkClass}>
-              <ListChecks className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{t.title}</span>
-                <span className="block truncate text-xs text-muted-foreground">{[t.project.name, t.summary].filter(Boolean).join(' · ')}</span>
-              </span>
-              <TimeAgo date={t.createdAt} className="shrink-0 text-xs text-muted-foreground" />
-            </Link>
-          </li>
+          <li key={`${t.project.id}:${t.id}`}><TaskRowLink task={t} to={projectPath(t.project, '/tasks')} context={t.project.name} /></li>
         ))}
         {o.tasks.byProject.filter((b) => b.open > o.tasks.items.filter((t) => t.project.id === b.project.id).reduce((n, t) => n + (t.count ?? 1), 0)).map((b) => (
           <li key={`more-${b.project.id}`}>

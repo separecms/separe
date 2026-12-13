@@ -8,6 +8,8 @@
 import { getLocaleConfig } from '../../content/i18n.ts'
 import { documentTitle } from '../../schema/title.ts'
 import { formSummaries } from '../../forms/submissions.ts'
+import { taskRowsOf } from '../../agent/task-rows.ts'
+import type { Task } from '../../agent/tasks.ts'
 import type { DashboardWidgetDef, WidgetContext } from '../types.ts'
 import { MAX_QUICK_LINKS, QUICK_LINK_LIMITS, quickLinksOf, quickLinksProblem } from '../settings.ts'
 import { SepareError } from '../../lib/errors.ts'
@@ -69,7 +71,7 @@ export const PROJECT_WIDGETS: DashboardWidgetDef[] = [
   {
     // TES-801: the default dashboard starts with what an editor needs: Tasks for you, then Recently edited.
     id: 'tasks', scope: 'project', title: 'Tasks for you', category: 'editorial', width: 6,
-    description: 'Open tasks you may decide: agent drafts to review, agent calls and automation steps that wait for approval, failed schedules. Shows only when something waits for you.',
+    description: 'Open tasks you may decide, one row per document: agent drafts to review, agent calls and automation steps that wait for approval, failed schedules. Shows only when something waits for you.',
     settings: settingsOf({ limit: rows(5, 3, 15) }),
     visible: projectCan('content:read'),
     data: async (ctx, s) => {
@@ -77,9 +79,12 @@ export const PROJECT_WIDGETS: DashboardWidgetDef[] = [
       // covers all of them unless more than 500 are open: then `waiting` is a lower bound (complete: false).
       const r = await ctx.call<{ tasks?: Record<string, any>[]; open?: number }>({ method: 'GET', path: `/v1/projects/${pid(ctx)}/tasks`, query: { status: 'open', pageSize: TASKS_PAGE, sort: 'time', order: 'desc' } })
       const waiting = (r.tasks ?? []).filter((t) => t.canDecide)
+      const byId = new Map(waiting.map((t) => [t.id as string, t]))
       return {
         open: r.open ?? 0, waiting: waiting.length, complete: (r.open ?? 0) <= TASKS_PAGE,
-        tasks: waiting.slice(0, limitOf(s, 5)).map((t) => ({ id: t.id, kind: t.kind, title: t.title, summary: t.summary, createdAt: t.createdAt, requestedBy: t.requestedBy?.label ?? null, document: t.document ?? null })),
+        // TES-824: one row per document, as on the organization's home (taskRowsOf).
+        tasks: taskRowsOf(waiting as Task[]).slice(0, limitOf(s, 5)).map((t) => ({ id: t.id, kind: t.kind, kinds: t.kinds, count: t.count, title: t.title, summary: t.summary, createdAt: t.createdAt,
+          requestedBy: t.count === 1 ? byId.get(t.id)?.requestedBy?.label ?? null : null, document: t.document ?? null })),
       }
     },
   },

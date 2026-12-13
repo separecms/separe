@@ -7,7 +7,7 @@ import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
 import { projectHealth, ESSENTIAL_SETUP } from '../src/setup/onboarding.ts'
-import { taskRowsOf } from '../src/organizations/overview.ts'
+import { taskRowsOf } from '../src/agent/task-rows.ts'
 import type { Task } from '../src/agent/tasks.ts'
 
 const h = await securityHarness()

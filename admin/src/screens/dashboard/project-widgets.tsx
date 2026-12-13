@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, StatusBadge } from '@/components/app/common'
+import { TaskRowLink } from '@/components/tasks/TaskRowLink'
 import { WidgetCard, widgetRowLinkClass } from '@/components/dashboard/WidgetCard'
 import { ActorAvatar, actorName, OutcomeBadge, ViaBadge } from '@/screens/activity/parts'
 import { activityBase } from '@/screens/activity/source'
@@ -241,9 +242,10 @@ function DeliveryStatus({ d }: { d: Delivery }) {
   return <Badge variant="outline" className="font-normal" title={d.lastError ?? undefined}>{waiting ? `${d.attempts ? 'retry' : 'sends'} ${inTime(d.nextAttemptAt!)}` : 'sending'}</Badge>
 }
 
-interface TaskRow { id: string; kind: string; title: string; summary: string; createdAt: string; requestedBy: string | null }
+/** TES-824: one row per document (the server groups its tasks, src/agent/task-rows.ts). */
+interface TaskRow { id: string; kind: string; kinds: string[]; count: number; title: string; summary: string; createdAt: string; requestedBy: string | null }
 
-/** Open tasks the person may decide. Nothing while none waits. */
+/** Open tasks the person may decide, one row per document as on the organization's home. Nothing while none waits. */
 export function TasksWidget() {
   const p = useProject()
   const q = useWidgetData<{ open: number; waiting: number; complete: boolean; tasks: TaskRow[] }>('project', p.pid, 'tasks', { dataset: p.ds, refetchInterval: 60_000 })
@@ -253,15 +255,7 @@ export function TasksWidget() {
     <WidgetCard id="dashboard-tasks" title="Tasks for you" icon={ListChecks} flush hint={<span className="tabular-nums">{q.data.complete ? '' : 'At least '}{n.toLocaleString('en')} {n === 1 ? 'task' : 'tasks'} to decide</span>} link={{ to: p.to('tasks'), label: 'Open tasks' }}>
       <ul className="divide-y" data-testid="dashboard-tasks">
         {q.data.tasks.map((t) => (
-          <li key={t.id}>
-            <Link to={p.to('tasks', t.id)} className={widgetRowLinkClass}>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{t.title}</span>
-                <span className="block truncate text-xs text-muted-foreground">{[t.requestedBy, t.summary].filter(Boolean).join(' · ')}</span>
-              </span>
-              <TimeAgo date={t.createdAt} className="shrink-0 text-xs text-muted-foreground" />
-            </Link>
-          </li>
+          <li key={t.id}><TaskRowLink task={t} to={p.to('tasks', t.id)} context={t.requestedBy} /></li>
         ))}
       </ul>
     </WidgetCard>

@@ -177,7 +177,7 @@ Each list is in the order the dashboard shows the widgets.
 
 The built-in project dashboard puts what an editor needs first. In its order:
 
-- **Tasks for you**: open tasks you may decide: agent drafts to review, approvals, failed schedules.
+- **Tasks for you**: open tasks you may decide: agent drafts to review, approvals, failed schedules. One row per document, as on the organization's home: tasks about the same document share a row that says what each needs.
 - **Recently edited**: the newest edits, one row per document, with its status.
 - **Getting started**: the setup checklist and the next step. It hides itself when everything is done.
 - **Documents that cannot be published**: documents with a required field left empty or a value that no longer fits the schema.
