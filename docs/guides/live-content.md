@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Live content
@@ -170,7 +170,7 @@ The Studio keeps one stream per open project and dataset, with perspective `raw`
 - **The open document** follows edits made in another tab, by another user or by an agent. A quiet bar under the header says who changed it, such as "Jana updated this document · just now" or "You (another tab)". The form shows the new version. The tab's own autosaves never show the bar.
 - **Unsaved local edits are never overwritten.** Your edits stay in the form. Fields you did not touch take the other version; a field you are editing gets the other change merged into yours. This includes what you type while the new version is still loading. [Collaboration](collaboration.md) has the rules, presence and conflicts.
 - **Presence.** The Studio's stream carries `presence=dataset`: the editor shows who else has the document open, in which field and where their caret is, and document lists show who is in each document ([HTTP API: Presence](../reference/http-api/querying.md#presence)).
-- **Media** follows too. Files uploaded, imported, edited or deleted elsewhere appear without a reload in the open media library, the asset details (with its Usage tab), the pickers and image fields. Unsaved edits in the asset details are kept with a "changed elsewhere" note ([Images and media](images-and-media.md)).
+- **Media** follows too. Files uploaded, imported, edited or deleted elsewhere appear without a reload in the open media library, a file's page (with its Usage tab), the pickers and image fields. Unsaved edits on a file's page are kept with a "changed elsewhere" note ([Images and media](images-and-media.md)).
 
 ## Agents
 

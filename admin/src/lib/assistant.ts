@@ -287,6 +287,14 @@ export async function streamTurn(scope: AssistantScope, body: { message: string;
 }
 
 /** "1.2k tokens · $0.0012" */
+/**
+ * TES-825: a call's one-line outcome for people: the server's internal ids (a run, an approval: "run_" and 20 letters
+ * and digits) are left out, so "Done: run_…" reads "Done". Document ids stay (they name what changed).
+ */
+export function plainResult(text: string): string {
+  return text.replace(/\s*\(?\b[a-z]{2,8}_[0-9a-hjkmnp-tv-z]{20}\b\)?/g, '').replace(/:\s*$/, '').replace(/\s{2,}/g, ' ').trim()
+}
+
 export function totalsLabel(t: Pick<Totals, 'inputTokens' | 'outputTokens' | 'costUsd'>): string {
   const n = t.inputTokens + t.outputTokens
   const tokens = n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n)

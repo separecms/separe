@@ -5,12 +5,13 @@ import { embargoFieldOf, useEmbargoAhead } from '@/lib/embargo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, CloudOff, LayoutTemplate, ArrowLeft, Braces, Code2, CalendarClock, MoreHorizontal, ScanSearch, Check, CircleAlert, FilePlus2, History, Languages, Layers2, Loader2, RefreshCw, Upload, X } from 'lucide-react'
+import { AlertCircle, Eye, CloudOff, LayoutTemplate, ArrowLeft, Braces, Code2, CalendarClock, MoreHorizontal, ScanSearch, Check, CircleAlert, FilePlus2, History, Languages, Layers2, Loader2, RefreshCw, Upload, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { qk, useDocInfo } from '@/lib/queries'
 import { useMediaQuery, useNow, useShortcut, storage } from '@/lib/hooks'
 import { describeError, isOwnTransaction } from '@/lib/api'
+import { useReferenceCount } from '@/lib/links'
 import { baseId, clone, featuredImageField, fieldTitle, hasLocalizedFields, kindOf, pathSegments } from '@/lib/schema'
 import { issueFieldLabel } from '@/lib/detail-pages'
 import { missingInputs, preloadInputs } from '@/fields/registry'
@@ -142,6 +143,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
     const base = infoQ.data ?? { id, status: 'draft' as const, published: null, draft: null, validation: v.validation, referencedBy: [] }
     return { ...base, draft: v.document ?? v.published, validation: v.validation }
   }, [versionMode, versionQ.data, infoQ.data, id])
+  const refCount = useReferenceCount(baseId(id), info?.referencedBy ?? []) // TES-820: one number in the button, the menu and the delete dialog
   // TES-477: the parent page a page inherits its visibility from, for "Inherited from …" in the document menu.
   const inheritedFrom = info?.visibilitySource === 'inherited' ? info.inheritedFrom ?? null : null
   const inheritedQ = useQuery({ queryKey: ['visibility-parent', p.pid, p.ds, inheritedFrom], enabled: !!inheritedFrom, refetchOnWindowFocus: false,
@@ -453,6 +455,9 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const canPublish = p.can('content:publish') && p.canWriteType(typeDef.name)
   const dirty = autosave.state === 'dirty' || autosave.state === 'saving' || autosave.state === 'offline'
   const typeLocked = p.typeLocked(typeDef.name) // TES-684
+  // TES-820: a person who may not change this document (a viewer, a type outside their scope, a locked type) gets a
+  // read-only editor that says so once: no Publish, release picker or AI panels, and inputs that look read-only.
+  const readOnlyView = !canWrite && !versionMode
   // 0.29: the type's publishing dates (options.dates). A published date in the future turns Publish into Schedule.
   const dates = publishDatesOf(typeDef)
   const scheduling = canSchedule(typeDef)
@@ -553,7 +558,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
       navigate(nav.listHref)
       return
     }
-    const refs = info?.referencedBy.length ?? 0
+    const refs = refCount
     const title = docTitle(typeDef, doc, effLocale) || id
     // 0.40 (TES-387): deleted documents go to the Trash; the toast offers Undo.
     if (!(await confirmDialog({ title: `Delete “${title}”?`, description: <>Both the draft and the published version are deleted. You can restore it from the Trash.{refs > 0 && <> <strong>{refs} document{refs === 1 ? '' : 's'} reference it.</strong></>}</>, confirmLabel: 'Delete document', destructive: true }))) return
@@ -767,10 +772,10 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const inHeader = (x: PanelId) => panels.header.includes(x)
   const inspect: ScreenAction = { id: 'document.inspect', testId: 'inspect-item', run: () => setViewOpen(JSON_VIEW) }
   const viewList: ScreenAction[] = [
-    { id: 'document.addToRelease', menuLabel: 'Release', menuOnly: !canWrite || versionMode, meta: relEntry?.release?.title ?? 'Draft', testId: 'menu-release', afterMenu: true, run: () => setReleaseOpen(true) },
+    ...(readOnlyView && !persp ? [] : [{ id: 'document.addToRelease', menuLabel: 'Release', menuOnly: !canWrite || versionMode, meta: relEntry?.release?.title ?? (info?.status === 'published' ? 'Published' : 'Draft'), testId: 'menu-release', afterMenu: true, run: () => setReleaseOpen(true) } satisfies ScreenAction]),
     { id: 'document.validation', icon: errors.length ? AlertCircle : Check, iconClassName: errors.length ? 'text-destructive' : undefined, meta: issueCount ? String(issueCount) : undefined, testId: 'menu-validation', afterMenu: true, run: () => { revealErrors(); setIssuesOpen(true) } },
     { id: 'document.history', testId: 'menu-history', run: openHistory },
-    { id: 'document.references', meta: info?.referencedBy.length ? String(info.referencedBy.length) : undefined, testId: 'menu-links', afterMenu: true, run: () => setRefsOpen(true) },
+    { id: 'document.references', meta: refCount ? String(refCount) : undefined, testId: 'menu-links', afterMenu: true, run: () => setRefsOpen(true) },
     ...(phone && !calm ? [inspect] : []),
   ]
   const viewActions = phone && !calm ? viewList : viewList.map((a) => ({ ...a, paletteOnly: true }))
@@ -843,7 +848,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
   const updatedAt = info.draft?._updatedAt ?? info.published?._updatedAt
   /** A menu's close hands the focus to the panel picked in it (afterMenu): the panel keeps it, not the menu's button. */
   const closeAndOpen = (e: Event) => { const open = afterMenu.current; if (open) { afterMenu.current = null; e.preventDefault(); open() } }
-  const releasePicker = <ReleasePicker id={id} type={typeDef.name} release={persp} onRelease={switchPerspective} canWrite={canWrite} flush={autosave.flush} open={releaseOpen} onOpenChange={setReleaseOpen} />
+  const releasePicker = readOnlyView && !persp ? null : <ReleasePicker id={id} type={typeDef.name} release={persp} onRelease={switchPerspective} canWrite={canWrite} flush={autosave.flush} open={releaseOpen} onOpenChange={setReleaseOpen} published={info?.status === 'published'} />
   const issuesPopover = <IssuesPopover type={typeDef.name} open={issuesOpen} onOpenChange={(o) => { if (o) revealErrors(); setIssuesOpen(o) }} errors={errors} warnings={warnings} translation={translation} onJump={jumpTo} />
   // The Document group, then the visibility and Delete (Classic: the footer's ⋯; TES-792 Calm: the header's menu, after the panels).
   const documentMenu = <>
@@ -888,7 +893,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
           <div className="flex min-w-0 shrink-0 items-center gap-0.5 sm:flex-wrap" data-testid="editor-toolbar">{/* TES-517: one row at 375 px */}
             <DocumentSiteLangControls typeDef={typeDef} id={id} doc={doc} canWrite={canWrite} onField={onField} parts={calm ? 'lang' : 'all'} />
             {p.locales.length > 1 && !docI18n && localizable && <LocaleSwitcher value={effLocale} onChange={setLocale} info={{ ...info, validation: { ...info.validation, errors } }} />}
-            <AgentDocMenu typeDef={typeDef} openPanel={pluginPanel} onTogglePanel={setPluginPanel} />{/* TES-335: AI panels live in this menu */}
+            {!readOnlyView && <AgentDocMenu typeDef={typeDef} openPanel={pluginPanel} onTogglePanel={setPluginPanel} />}{/* TES-335: AI panels live in this menu */}
             {/* The assistant opens from the top bar's Ask on every screen (the open document goes along); no second sparkle here. */}
             {/* TES-517 (A2): on a phone these three have no button here (the document menu opens them); the triggers stay
                 as the panels' anchor at the header's edge, out of sight and out of the tab order. */}
@@ -926,6 +931,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
           </div>
         </header>
         <TypeLockNotice type={typeDef.name} title={typeDef.title} />{/* TES-684: a locked type's documents are read-only */}
+        {readOnlyView && !typeLocked && <ReadOnlyLine reason={p.can('content:write') ? 'Your role cannot change documents of this type.' : 'Your role can read documents, not change them.'} />}
         {persp && <VersionBanner release={relEntry?.release ?? selectedRelease} inRelease={versionMode} action={relEntry?.action} canWrite={canWrite}
           onDraft={() => switchPerspective(null)}
           onAdd={() => run('add', async () => { await autosave.flush(); await releasesApi(p.pid, p.ds).putVersion(persp, id, { type: typeDef.name, from: 'draft' }); requestReplace(); invalidateReleases(qc, p.pid, p.ds) })} />}
@@ -955,7 +961,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
         <div className="relative flex min-h-0 flex-1">
         {/* TES-748: `relative`, so an absolutely placed control inside a field (Radix's hidden input beside a switch) is
             contained and clipped here; otherwise it overflows the panes above, and jumping to a field scrolled them. */}
-        <div className="relative min-h-0 flex-1 overflow-y-auto" data-editor-form onFocusCapture={onFormFocus} onBlurCapture={onFormBlur}>
+        <div className={cn('relative min-h-0 flex-1 overflow-y-auto', readOnlyView && READ_ONLY_FORM)} data-editor-form data-read-only={readOnlyView || undefined} onFocusCapture={onFormFocus} onBlurCapture={onFormBlur}>
           {/* 0.28 W1: while writing mode is open it renders these fields itself (one input per field on the page) */}
           {builtinOpen && !writing && (
             <div className="sticky top-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 border-b bg-background/95 px-4 py-2 backdrop-blur sm:px-8" data-testid="inspect-bar">
@@ -997,9 +1003,8 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
         )}
         {/* footer */}
         <footer data-testid="editor-footer" className="@container/editor-footer flex shrink-0 flex-wrap items-center gap-3 border-t bg-background/95 px-3 py-2 backdrop-blur sm:px-4">
-          {versionMode
-            ? <span className="inline-flex h-[22px] items-center gap-1.5 rounded-md border border-violet-500/30 bg-violet-500/10 px-2 text-xs font-medium text-violet-800 dark:text-violet-200"><Layers2 className="size-3" />Release version</span>
-            : <StatusBadge status={info.status} />}
+          {/* TES-825: in a release the header's picker and the banner say so; the footer adds no third mark. */}
+          {!versionMode && <StatusBadge status={info.status} />}
           <SaveIndicator state={autosave.state} savedAt={autosave.savedAt} updatedAt={updatedAt} compact />
           <DocumentInfoButton id={id} info={info} typeDef={typeDef} doc={doc} />{/* 0.29: in the footer, so the header stays on one line */}
           <ScheduleChip id={id} canPublish={canPublish} />
@@ -1008,7 +1013,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
           {!versionMode && dates.published && <PublishDateControl field={dates.published} value={doc?.[dates.published.name]} disabled={!canWrite || !!busy} onChange={(v) => onField(dates.published!.name, v)} />}
           <div className="ml-auto flex items-center">{/* stays at the right edge when a narrow footer wraps it to a second row */}
             <AssistantDockButton />
-            {versionMode ? <Button size="sm" variant="outline" className={calm ? undefined : 'rounded-r-none'} asChild><Link to={p.to('releases', persp!)}><Layers2 />Open release</Link></Button> : (
+            {versionMode ? <Button size="sm" variant="outline" className={calm ? undefined : 'rounded-r-none'} asChild><Link to={p.to('releases', persp!)}><Layers2 />Open release</Link></Button> : readOnlyView ? null : (
             <Tooltip>
               <TooltipTrigger asChild>
                 <span tabIndex={publishBlock ? 0 : -1} className="rounded-l-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
@@ -1024,7 +1029,7 @@ export function Editor({ typeDef, id, focusRequest }: { typeDef: TypeDef; id: st
             {!(calm && versionMode) && <DropdownMenu>
               {/* TES-748: the Studio's overflow affordance (⋯), as everywhere else; on a phone it also holds the header's views.
                   TES-792 (Calm): the publishing actions only; the document's own are in the header's menu. */}
-              <DropdownMenuTrigger asChild><Button size="icon-sm" variant={publishIdle || versionMode ? 'outline' : 'default'} className={cn('rounded-l-none', publishIdle || versionMode ? '-ml-px' : 'border-l border-primary-foreground/20')} aria-label="More document actions" title="More document actions" disabled={!!busy} data-testid="publish-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>
+              <DropdownMenuTrigger asChild><Button size="icon-sm" variant={publishIdle || versionMode || readOnlyView ? 'outline' : 'default'} className={cn(readOnlyView ? undefined : 'rounded-l-none', readOnlyView ? undefined : publishIdle || versionMode ? '-ml-px' : 'border-l border-primary-foreground/20')} aria-label="More document actions" title="More document actions" disabled={!!busy} data-testid="publish-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" side="top" className="w-60" onCloseAutoFocus={closeAndOpen}>
                 {/* TES-517 (A2): on a phone the header's release, validation, history and links are here, first (History is not
                     repeated on wider screens, where it is a button of the header). TES-748: in labelled groups, the views apart
@@ -1091,6 +1096,18 @@ function KeptEditsNotice({ edits, typeDef, onRestore, onDiscard }: { edits: Unsa
         <Button variant="ghost" size="sm" className="h-7 text-current hover:bg-amber-100 dark:hover:bg-amber-900/60" onClick={onDiscard}>Discard</Button>
         <Button size="sm" className="h-7" onClick={onRestore} data-testid="kept-edits-restore">Restore</Button>
       </div>
+    </div>
+  )
+}
+
+/** TES-820: inputs of a read-only editor look read-only (muted, no shadow), not like fields waiting for text. */
+const READ_ONLY_FORM = '[&_input[readonly]]:bg-muted/40 [&_input[readonly]]:shadow-none [&_textarea[readonly]]:bg-muted/40 [&_textarea[readonly]]:shadow-none [&_[contenteditable=false]]:cursor-default'
+
+/** TES-820: the one line a read-only editor shows, above the fields. */
+function ReadOnlyLine({ reason }: { reason: string }) {
+  return (
+    <div role="status" data-testid="editor-read-only" className="flex shrink-0 items-center gap-2 border-b bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground sm:px-4">
+      <Eye className="size-3.5 shrink-0" aria-hidden /><p className="min-w-0 flex-1"><span className="font-medium text-foreground">Read only.</span> {reason}</p>
     </div>
   )
 }

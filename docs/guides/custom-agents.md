@@ -529,7 +529,7 @@ Content-Type: application/json
 - A template has an agent's fields. Datasets, types, models and the on switch are set per project, on the copy.
 - Every change is a new version.
 
-**Copy it into a project.** Settings › AI › Agents › **From a template** (project admins):
+**Copy it into a project.** Settings › AI › Agents, the arrow next to **New agent**, **From a template** (project admins):
 
 ```http
 POST /v1/projects/<project>/ai/agents/from-template
@@ -551,7 +551,7 @@ A lock guarantees the text is in the agent's prompt, not that the model obeys it
 
 ## Workflow recipes
 
-A recipe is a ready team of agents. Install one in Settings › AI › Agents › **From a recipe**, or over HTTP:
+A recipe is a ready team of agents. Install one in Settings › AI › Agents, the arrow next to **New agent**, **From a recipe**, or over HTTP:
 
 ```http
 POST /v1/projects/<project>/ai/recipes/research-write-review/install

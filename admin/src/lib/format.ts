@@ -16,6 +16,8 @@ export const pct = (x: number | null | undefined) => (x === null || x === undefi
 
 /** "3 fields", "1 field": a count with its noun (`many` for irregular plurals). */
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`
+/** "a", "a and b", "a, b and c". */
+export const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
 
 /**
  * The initials of a person, the one rule of every avatar: the first and last word of the name ("Demo Admin" → "DA",

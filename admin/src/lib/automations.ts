@@ -9,6 +9,7 @@ import type {
   Automation, AutomationDefinition, AutomationTask, DryRunInput, Run, RunInput, RunStatus, StepTypeMeta, TaskDecision, TriggerTypeMeta, ValidationResult,
 } from '@separecms/automations'
 import { plural } from './format'
+import { sentenceCase } from './labels'
 import { TONE_DOT, type Tone } from '@/lib/tone'
 import { fullDate } from '@/lib/time'
 
@@ -198,21 +199,27 @@ export const RUN_STATUS: Record<RunStatus, { label: string; tone: Tone; dot: str
   timed_out: { label: 'Timed out', tone: 'warn', dot: TONE_DOT.warn },
 }
 
-/** One line describing a trigger, for lists and the trigger node. */
 /** The cron expression of a schedule trigger, for the title of its summary in words. */
 export const triggerCron = (t: AutomationDefinition['trigger'] | undefined): string | undefined => (t?.type === 'schedule' && t.cron ? t.cron : undefined)
 
-export function summarizeTrigger(t: AutomationDefinition['trigger'] | undefined, title?: string): string {
+/** The schema's type and field titles a trigger's summary reads. */
+export type LabelSchema = { types?: { name: string; title?: string; fields?: { name: string; title?: string }[] }[] }
+
+/** One line describing a trigger, for lists and the trigger node. */
+export function summarizeTrigger(t: AutomationDefinition['trigger'] | undefined, title?: string, /** TES-820: type and field titles instead of their names. */ schema?: LabelSchema): string {
   if (!t) return 'No trigger'
-  const types = 'types' in t && t.types?.length ? t.types.join(', ') : 'any type'
+  const typeTitle = (name: string) => schema?.types?.find((x) => x.name === name)?.title || sentenceCase(name)
+  const fieldTitle = (type: string, name: string) => schema?.types?.find((x) => x.name === type)?.fields?.find((f) => f.name === name)?.title || sentenceCase(name).toLowerCase()
+  const types = 'types' in t && t.types?.length ? t.types.map(typeTitle).join(', ') : 'any type'
+  const form = 'form' in t && t.form ? typeTitle(t.form) : ''
   switch (t.type) {
     case 'content.changed': return `When ${types} is ${(t.events?.length ? t.events : ['published']).join(' or ')}`
     case 'content.matches': return `When ${types} starts matching ${t.condition || '…'}`
     case 'schedule': return t.cron ? `${cronWords(t.cron) ?? `On schedule ${t.cron}`}${t.timezone ? ` (${t.timezone})` : ''}` : t.everyMinutes ? `Every ${plural(t.everyMinutes, 'minute')}` : 'On a schedule'
-    case 'date.relative': return `${t.offset || '…'} relative to ${types}.${t.field || '…'}`
-    case 'form.submitted': return t.form ? `When form “${t.form}” is submitted` : 'When a form is submitted'
-    case 'submission.status': return `When a submission${t.form ? ` of “${t.form}”` : ''} moves${t.to?.length ? ` to ${t.to.join(' or ')}` : ''}`
-    case 'submission.assigned': return `When a submission${t.form ? ` of “${t.form}”` : ''} is assigned${t.assignees?.length ? ` to ${t.assignees.length === 1 ? 'one person' : `${t.assignees.length} people`}` : ''}`
+    case 'date.relative': return `${t.offset || '…'} relative to ${t.field ? `the ${fieldTitle(t.types?.[0] ?? '', t.field)} of ${types}` : `${types}.…`}`
+    case 'form.submitted': return form ? `When form “${form}” is submitted` : 'When a form is submitted'
+    case 'submission.status': return `When a submission${form ? ` of “${form}”` : ''} moves${t.to?.length ? ` to ${t.to.map((x) => sentenceCase(x).toLowerCase()).join(' or ')}` : ''}`
+    case 'submission.assigned': return `When a submission${form ? ` of “${form}”` : ''} is assigned${t.assignees?.length ? ` to ${t.assignees.length === 1 ? 'one person' : `${t.assignees.length} people`}` : ''}`
     case 'release.published': return 'When a release publishes'
     case 'asset.uploaded': return 'When an asset is uploaded'
     case 'schema.changed': return 'When the schema changes'

@@ -458,7 +458,7 @@ export class DiscussionService {
     else if (filter === 'waiting') { where.push(sql.waiting); args.push(...sql.waitingArgs) }
     else if (filter === 'following') where.push('p.following = 1')
     else if (filter === 'answered') where.push(sql.answered)
-    else if (filter === 'unanswered') where.push(`NOT ${sql.answered}`)
+    else if (filter === 'unanswered') where.push(sql.unanswered)
     if (search) {
       const ids = this.#search(pid, search)
       if (!ids.length) where.push('1 = 0')
@@ -467,9 +467,9 @@ export class DiscussionService {
     const from = `FROM discussions d LEFT JOIN discussion_people p ON p.discussion_id = d.id AND p.user_id = ?`
     const people = [sql.me ?? '']
     const c = stmt(this.#db, `SELECT COUNT(*) AS total, SUM(CASE WHEN ${sql.unread} THEN 1 ELSE 0 END) AS unread, SUM(CASE WHEN p.following = 1 THEN 1 ELSE 0 END) AS following,
-      SUM(CASE WHEN ${sql.answered} THEN 1 ELSE 0 END) AS answered, SUM(CASE WHEN ${sql.mine} THEN 1 ELSE 0 END) AS mine, SUM(CASE WHEN ${sql.waiting} THEN 1 ELSE 0 END) AS waiting
+      SUM(CASE WHEN ${sql.answered} THEN 1 ELSE 0 END) AS answered, SUM(CASE WHEN ${sql.unanswered} THEN 1 ELSE 0 END) AS unanswered, SUM(CASE WHEN ${sql.mine} THEN 1 ELSE 0 END) AS mine, SUM(CASE WHEN ${sql.waiting} THEN 1 ELSE 0 END) AS waiting
       ${from} WHERE d.project_id = ? AND d.deleted_at IS NULL`).get(...people, ...sql.mineArgs, ...sql.waitingArgs, pid) as Record<string, unknown>
-    const counts = { all: n(c.total), unread: n(c.unread), mine: n(c.mine), following: n(c.following), answered: n(c.answered), unanswered: n(c.total) - n(c.answered), waiting: n(c.waiting) }
+    const counts = { all: n(c.total), unread: n(c.unread), mine: n(c.mine), following: n(c.following), answered: n(c.answered), unanswered: n(c.unanswered), waiting: n(c.waiting) }
     const total = n((stmt(this.#db, `SELECT COUNT(*) AS k ${from} WHERE ${where.join(' AND ')}`).get(...people, ...args) as { k: unknown }).k)
     // Waiting for me: the oldest activity first (what waits longest); otherwise pinned first, then the newest activity.
     const time = `d.last_activity_at ${(paging.order === 'asc') ? 'ASC' : 'DESC'}, d.id ${reversed ? 'DESC' : 'ASC'}`
@@ -497,7 +497,8 @@ export class DiscussionService {
   /**
    * The SQL of the per-person conditions (the discussion `d`, the caller's discussion_people row `p`), so filters and
    * counts run in the database: unread (activity since they read it), mine (they started it or wrote in it), answered,
-   * and waiting (open and unanswered; a mention of them after their last post, or, in a discussion they started, a post
+   * unanswered (TES-820: open, no answer and no reply from anyone but its author, so announcements and ideas that people
+   * replied to do not count), and waiting (open and unanswered; a mention of them after their last post, or, in a discussion they started, a post
    * after their last one).
    */
   #sql(ctx: DCtx) {
@@ -510,6 +511,8 @@ export class DiscussionService {
       me,
       unread: me ? "d.last_activity_at > COALESCE(p.read_at, '')" : '1 = 0',
       answered,
+      unanswered: `(d.locked_at IS NULL AND NOT ${answered} AND NOT EXISTS (SELECT 1 FROM comments r WHERE r.document_id = d.id AND r.dataset_id IS NULL AND r.document_type = '${DISCUSSION_TYPE}'
+        AND r.deleted_at IS NULL AND r.id <> d.thread_id AND NOT (r.author_kind = d.author_kind AND r.author_id = d.author_id)))`,
       mine: '(d.author_id = ? OR p.posted_at IS NOT NULL)',
       mineArgs: [meId],
       waiting: `(d.locked_at IS NULL AND NOT ${answered} AND ((d.author_id = ? AND d.last_activity_at > COALESCE(p.posted_at, d.created_at))${mention}))`,

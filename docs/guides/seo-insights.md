@@ -12,7 +12,7 @@ SEO insights shows how your pages do in Google Search and what to improve first.
 
 It pairs with the built-in [SEO plugin](seo.md). SEO checks the page itself: meta fields, the analysis and score, previews, sitemap and robots. SEO insights covers what happens after publishing: clicks, impressions, positions, queries, and links between pages.
 
-## Contents
+**On this page**
 
 - [What it shows](#what-it-shows)
 - [Turn it on](#turn-it-on)

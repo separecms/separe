@@ -1,5 +1,6 @@
 // TES-010: Content → Releases. The list (open, published, archived) and a release's detail: its documents with a diff
 // against the published version and their validation, and the lifecycle actions (publish, schedule, archive, revert).
+import { typeLabel } from '@/lib/schema'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -282,7 +283,7 @@ function ReleaseDetail({ id }: { id: string }) {
                       <TIcon className="size-4 shrink-0 text-muted-foreground" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">{d.title || <span className="text-muted-foreground italic">Untitled</span>}</span>
-                        <span className="block truncate text-xs text-muted-foreground">{d.type} · {d.id} · edited {ago(d.updatedAt)}</span>
+                        <span className="block truncate text-xs text-muted-foreground">{typeLabel(p.schema, d.type)} · edited {ago(d.updatedAt)}</span>{/* TES-820: the type's title, no document id */}
                       </span>
                       {d.outdated && open_ && <Tooltip><TooltipTrigger asChild><Badge variant="outline" className="hidden border-amber-500/40 text-amber-700 sm:inline-flex dark:text-amber-400">Outdated</Badge></TooltipTrigger><TooltipContent className="max-w-64">The published document changed after this version was made. Publishing overwrites it.</TooltipContent></Tooltip>}
                       <ChangeBadge status={d.status} />

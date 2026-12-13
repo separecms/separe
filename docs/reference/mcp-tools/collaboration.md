@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # MCP: forms and collaboration
@@ -145,7 +145,7 @@ These tools are offered while the discussions module is on, in the toolset `coll
 - **`list_discussions`** (group `content.read`, `discussions:read`, read-only) `{ filter?, category?, q?, categories?, page?, pageSize?, sort?, order? }`
   - Returns `{ discussions, page, pageSize, total, pages, sort, order, unread, counts }` ([HTTP](../http-api/collaboration.md#discussions)), pinned first, then newest activity first. `page` and `pageSize` (default 20, at most 100) page through them ([Paging](../mcp-tools.md#paging)); the one sort is `time`, and `order` reverses it (pinned stay first).
   - Each discussion: `{ id, title, category, author, createdAt, lastActivityAt, replies, participants, pinned, locked, answered, excerpt, following, unread, studioUrl }`.
-  - `filter`: `unread`, `mine` (you started it or wrote in it), `following`, `answered`, `unanswered` or `waiting`. With `waiting`, oldest first, each with `waiting { reason: mention | reply, commentId, excerpt, at }` ([Waiting for me](../../guides/discussions.md#waiting-for-me)).
+  - `filter`: `unread`, `mine` (you started it or wrote in it), `following`, `answered`, `unanswered` (open, no answer marked and no reply from anyone but its author) or `waiting`. With `waiting`, oldest first, each with `waiting { reason: mention | reply, commentId, excerpt, at }` ([Waiting for me](../../guides/discussions.md#waiting-for-me)).
   - `category`: a category id, or `"none"`. `q` searches titles and posts. `categories: true` adds the project's categories.
   - Discussions in the Trash: `list_deleted_documents { kind: "discussions" }`.
 - **`get_discussion`** (group `content.read`, `discussions:read`, read-only) `{ id, people?, history? }`

@@ -8,6 +8,7 @@ import { useState } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Check, ChevronsUpDown, Loader2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
+import { typeLabel } from '@/lib/schema'
 import { useDebounced } from '@/lib/hooks'
 import { titleSelectExpr } from '@/lib/preview'
 import { paletteFormQuery, paletteIdQuery } from '@/lib/palette'
@@ -68,10 +69,12 @@ export interface DocumentPickerProps {
   /** The search field with the list below it instead of a button with a popover. */
   inline?: boolean
   placeholder?: string
+  /** TES-820: the button's text while nothing is picked (default "Pick a document…"). */
+  emptyLabel?: string
   className?: string
 }
 
-export function DocumentPicker({ types, value, onChange, label, lang, dataset, special, inline, placeholder, className }: DocumentPickerProps) {
+export function DocumentPicker({ types, value, onChange, label, lang, dataset, special, inline, placeholder, emptyLabel, className }: DocumentPickerProps) {
   const p = useProject()
   const ds = dataset ?? p.ds
   const language = lang ?? p.defaultLocale
@@ -119,7 +122,7 @@ export function DocumentPicker({ types, value, onChange, label, lang, dataset, s
               <CommandItem key={d.id} value={d.id} onSelect={() => pick(d.id, d)} data-doc={d.id} data-testid="document-picker-option">
                 <Check className={cn('size-4', d.id === value ? 'opacity-100' : 'opacity-0')} />
                 <span className="min-w-0 flex-1 truncate">{d.title}</span>
-                {defs.length > 1 && <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{d.type}</span>}
+                {defs.length > 1 && <span className="shrink-0 text-[11px] text-muted-foreground">{typeLabel(p.schema, d.type)}</span>}
               </CommandItem>
             ))}
             {!rows.length && !showSpecial && !searching && <p className="px-3 py-4 text-center text-sm text-muted-foreground" role="status">{q ? 'No document matches.' : 'No documents yet.'}</p>}
@@ -133,7 +136,7 @@ export function DocumentPicker({ types, value, onChange, label, lang, dataset, s
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setText('') }}>
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" role="combobox" aria-expanded={open} aria-label={label} className={cn('w-full min-w-0 justify-between font-normal', className)}>
-          <span className={cn('truncate', !value && 'text-muted-foreground')}>{value ? current : 'Pick a document…'}</span>
+          <span className={cn('truncate', !value && 'text-muted-foreground')}>{value ? current : emptyLabel ?? 'Pick a document…'}</span>
           <ChevronsUpDown className="opacity-50" />
         </Button>
       </PopoverTrigger>

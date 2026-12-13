@@ -108,7 +108,8 @@ test('organization: projects, attention, usage and activity; the server checklis
   assert.deepEqual(ids(r), ['projects', 'attention', 'usage', 'activity'])
   assert.deepEqual(ids(await call('GET', O)), ['server-setup', 'projects', 'attention', 'usage', 'activity'])
   const e = await call('GET', O, as(editor))
-  assert.deepEqual(ids(e), ['projects', 'attention', 'usage'], 'an editor reads no project\'s activity')
+  assert.deepEqual(ids(e), ['projects', 'attention'], 'an editor reads no project\'s activity, nor the organization\'s usage (TES-820)')
+  hidden(await data(O, 'usage', as(editor)))
 })
 
 // ------------------------------------------------------------------------------------------------ project

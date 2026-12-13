@@ -126,9 +126,10 @@ function ToolsetPicker({ url }: { url: string }) {
 
 /**
  * The dialog around the steps. Inside a project (or with `projectId`) the connection defaults to that project and the
- * robot path is a project token; elsewhere it is a personal agent token.
+ * robot path is a project token; elsewhere it is a personal agent token. `byClient` (the welcome) leads with the
+ * snippet per client (ConnectAgentClients) instead of the general steps.
  */
-export function ConnectAgentDialog({ children, projectId }: { children: ReactNode; projectId?: string }) {
+export function ConnectAgentDialog({ children, projectId, byClient }: { children: ReactNode; projectId?: string; byClient?: boolean }) {
   const [open, setOpen] = useState(false)
   const p = useOptionalProject()
   const pid = projectId ?? p?.pid
@@ -149,7 +150,8 @@ export function ConnectAgentDialog({ children, projectId }: { children: ReactNod
               : 'Claude Code, Cursor, claude.ai or any MCP client signs in as you and reaches the projects you choose, in all your organizations.'}
           </DialogDescription>
         </DialogHeader>
-        <ConnectAgentClients projectId={pid} toolsets />
+        {/* TES-824: one picker by client; the welcome's dialog (byClient) leads with it, without the toolsets. */}
+        <ConnectAgentClients projectId={pid} toolsets={!byClient} />
         <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3 sm:flex-row sm:items-center" data-testid="connect-robot">
           <KeyRound className="hidden size-4 shrink-0 text-muted-foreground sm:block" aria-hidden />
           <p className="min-w-0 flex-1 text-sm text-muted-foreground"><span className="font-medium text-foreground">A robot instead? </span>{robot.text}</p>

@@ -25,7 +25,8 @@ export const ORGANIZATION_WIDGETS: DashboardWidgetDef[] = [
   },
   {
     id: 'usage', scope: 'organization', title: 'Usage', category: 'technical', width: 6,
-    description: 'What the organization uses against the quotas the superadmin set: projects, API requests this month, storage.',
+    description: 'What the organization uses against the quotas the superadmin set: projects, API requests this month, storage. Its administrators only.',
+    visible: (a) => a.superadmin || a.can('admin'), // TES-820: the whole organization's figures, not a member's
     data: (ctx) => { const o = overviewOf(ctx); return { usage: o.usage, quotas: o.quotas } },
   },
   {

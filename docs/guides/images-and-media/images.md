@@ -202,7 +202,7 @@ Agents set one image's focal point with a patch on its `_key`:
 Alt text lives in two places, and the field wins:
 
 1. **On the asset**, once for every use: `altText` in the default locale, and `altTextI18n` (`{ "de": "…", "fr": "…" }`) in the others. Set it in one of these ways:
-   - in the asset detail;
+   - on the file's page;
    - with `PATCH /assets/:dataset/:assetId`;
    - with `update_assets` over MCP (`set: { altText }`);
    - with `altText` on upload.
@@ -366,7 +366,7 @@ curl -sI "$GIF?w=1200&fm=jpg" | grep -i content-type
 - **Tiles** in the media library and the pickers show the first frame and a **GIF** badge (**Animated** for WebP). The badge's tooltip has the frame count and duration.
 - **Hovering** a tile, or focusing it with the keyboard, plays the animation. On a touch screen, tap the badge.
 - **The preview** plays the animation, with **Play/Pause** over the image. With *reduce motion* set in the system, it starts paused. Paused, it shows the first frame.
-- **Details** shows **Animated: 8 frames, duration 1.44 s**.
+- The **File** tab of the file page shows **Animated: 8 frames, 1.44 s**.
 - **URLs** shows the uploaded file as the optimized URL, with the note "Animated images are served as uploaded; size parameters do not apply." The transform builder and the presets are hidden.
 
 ### Focal point cropping
@@ -442,7 +442,7 @@ curl -X PATCH "$SEPARE/v1/projects/$PROJECT" \
 - **The URL builder:** `.preset('card')`. See [The image URL builder](#the-image-url-builder).
 - **Next.js:** `separeImageLoader` sets only `w` on a preset URL. See [Next.js images](delivery.md#nextjs-images).
 - **GROQ:** `separe::imageUrl(mainImage, { "preset": "card" })`.
-- **The asset detail** lists the presets under **URLs**, and `get_asset` returns them in `urls.presets`.
+- **The file page** lists the presets under **URLs and sizes**, and `get_asset` returns them in `urls.presets`.
 
 A preset is the whole transform. The field's crop and hotspot are not added to a preset URL, so a preset with `fit=crop` cuts from the centre. Give it `crop=entropy` to keep the busiest part, or crop in CSS with `hotspotToObjectPosition`.
 
@@ -491,7 +491,7 @@ The server stays stateless. The hotspot and crop live in the document, and the U
 
 An image can also carry a **default** hotspot and crop. Set it once in one of these ways:
 
-- **Studio:** asset detail › **Focal point & crop**. Arrow keys move the point.
+- **Studio:** the file's page › **Focal point and crop**, then **Save changes**. Arrow keys move the point.
 - **HTTP:** `PATCH` on the asset:
 
   ```bash

@@ -171,7 +171,7 @@ There are four tabs: **Overview**, **Requests**, **Queries** and **Usage**.
   - **Frequent**, **Slowest**, **Most expensive** and **Failing** are presets of sort and filter.
   - **Search in** sets what the search box searches. **Everywhere** (the default) searches the query text, a fingerprint prefix, and the requests that ran the query, by path, tag, actor or error. So `website.blog` finds the queries the blog pages run. Rows found only through their requests say *matched its requests*. **Query text** searches only the GROQ text. URL: `searchIn=text`.
   - → shows the formatted query in place. Enter opens the [query's page](#the-query-detail-page).
-- **Usage:** like Sanity's project usage page. Requests per calendar month (in your time zone) by source, month over month, the cached share, data sent and MCP calls, and the documents, assets and asset storage per dataset.
+- **Usage:** like Sanity's project usage page. Requests per calendar month (in your time zone) by source, month over month, the cached share, data sent and MCP calls, and the documents, assets and asset storage per dataset. The filter bar offers the time zone instead of the period and comparison, which do not apply to calendar months.
 
 **Settings** (the last tab, `…/analytics/settings`) has two sections:
 
@@ -260,7 +260,7 @@ curl "$SEPARE/v1/projects/$PROJECT/analytics/explore?range=7d&groupBy=route" \
 
 Requests now appear as they arrive. It is a stream from the server, not polling.
 
-- The filters apply. The period does not.
+- The filters apply. The period does not: the filter bar offers only the time zone.
 - Sparklines show requests per second, errors and p95 over the last minute.
 - **Pause** holds new rows (the button counts them) until **Resume**. **Clear** empties the list.
 - A row opens the request's page.

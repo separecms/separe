@@ -118,7 +118,8 @@ export function SettingsPage() {
   if (offModule) return <div className="h-full overflow-y-auto"><div className="mx-auto max-w-2xl px-4 py-12"><ModuleOff module={offModule} /></div></div>
   // TES-809: a section that does not exist says so in the settings layout; one this person may not open goes to General.
   const unknown = !!section && !pluginPage && !SETTINGS_SECTIONS.some((t) => t.id === section)
-  if (!current && !(pluginPage && sub) && !unknown) return <Navigate to={p.to('settings', pluginPage ? 'plugins' : 'general')} replace />
+  // TES-825: a section this person has no use for is not in their list; its address opens their first section.
+  if (!current && !(pluginPage && sub) && !unknown) return <Navigate to={p.to('settings', pluginPage && sections.some((t) => t.id === 'plugins') ? 'plugins' : sections[0]?.id ?? 'members')} replace />
   // The former Settings › AI › Activity: its report is Usage, its lists and their pages are Calls (lib/detail-pages).
   // Without the Usage tab (no analytics:read) the report's address opens Calls.
   if (current?.id === 'ai' && sub === 'activity') {

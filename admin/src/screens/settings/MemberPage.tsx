@@ -2,7 +2,7 @@
 // the Members table) and settings/members/profiles/<user id> (a card of Profiles) open this page.
 //
 //   header      a large picture (the person and admins with the right change it here), name, role, status, actions
-//   Basics      name, role or title, pronouns, bio, links            (the profiles module)
+//   Basics      name, job title, pronouns, bio, links            (the profiles module)
 //   Contact     email (whoever may list the members), phone          (the phone: the profiles module, its audience)
 //   On the website / Team profile: the project part of the profile   (the profiles module)
 //   Details     role, organization role, member since, last sign-in, two-factor, the user id

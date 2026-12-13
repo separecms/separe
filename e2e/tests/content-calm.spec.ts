@@ -180,7 +180,7 @@ test.describe('Calm', () => {
     await page.getByRole('option', { name: 'Title', exact: true }).click()
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/[?&]sort=title%3Aasc\b/)
-    await expect(page.getByRole('region', { name: 'Unsaved view' })).toBeVisible()
+    await expect(page.getByTestId('view-unsaved')).toBeVisible()
 
     await page.getByTestId('list-copy-link').click()
     const link = await page.evaluate(() => navigator.clipboard.readText())
@@ -189,7 +189,7 @@ test.describe('Calm', () => {
     await page.goto(link)
     await expect(count).toHaveText(filtered)
     await expect(page.getByTestId('content-list-chips')).toContainText('German')
-    await expect(page.getByRole('region', { name: 'Unsaved view' })).toBeVisible()
+    await expect(page.getByTestId('view-unsaved')).toBeVisible()
     await expect(page.getByTestId('list-display')).toHaveAccessibleName('Display (changed)')
   })
 

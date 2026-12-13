@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Plugin catalog format
@@ -134,7 +134,7 @@ What the plugin uses and provides (optional):
 - **`compatibility.node`**: a semver range for Node.js.
 - **`extensionPoints`**: what the plugin uses.
   - Server: `options`, `schemaTypes`, `fieldTypes`, `validators`, `hooks` (or `hooks.beforeWrite`, `hooks.onPublish`, `hooks.onAssetUpload`), `sitemap`, `routes`, `mcpTools`, `setup`, `automationSteps`, `skills`, `typeOptions`, `jobs`, `dashboardWidgets`, `fileSources`.
-  - Studio: `studio` for any slot, or the slots by name: `studio.fieldComponents`, `studio.fieldTypes`, `studio.documentActions`, `studio.documentPanels`, `studio.tools`, `studio.dashboardWidgets`, `studio.stylesheets`, `studio.assistActions`, `studio.portableTextBlocks`, `studio.mediaActions`, `studio.assetPanels`, `studio.assetSources`, `studio.documentBadges`, `studio.documentViews`, `studio.arrayItemPreviews`.
+  - Studio: `studio` for any slot, or the slots by name: `studio.fieldComponents`, `studio.fieldTypes`, `studio.documentActions`, `studio.documentPanels`, `studio.tools`, `studio.dashboardWidgets`, `studio.stylesheets`, `studio.assistActions`, `studio.portableTextBlocks`, `studio.mediaActions`, `studio.assetPanels`, `studio.assetAiActions`, `studio.assetSources`, `studio.documentBadges`, `studio.documentViews`, `studio.arrayItemPreviews`.
 - **`provides`**: an object listing what users will see: `routes`, `mcpTools`, `schemaTypes`, `validators`, `skills`, `studio`, … It is free form. The catalog merges it with what the code really provides. The code wins, and the manifest adds names where the code only says that it has MCP tools or routes.
 - **`permissions`**: the permissions the plugin's routes and tools ask for. A list, or `{ "<purpose>": "<permission>" }`. Values: `content:read`, `content:write`, `content:publish`, `assets:write`, `schema:write`, `admin`, …
 - **`calls`**: the plugins whose routes this plugin calls with [`ctx.plugins.call`](plugin-api/context.md#ctxpluginscall), for example `["geo"]`. Other calls are refused (`403 plugin_call_not_declared`). Names only, not its own name. The definition's `calls` wins when both are set and they differ (warning).

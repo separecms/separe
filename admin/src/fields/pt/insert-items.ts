@@ -3,7 +3,7 @@
 // 0.30 (TES-351): every item has a heading (Media, Structure, Callouts …), search keywords and a description, also the
 // built-in article blocks (gallery, code, table, embed) and schema objects that only have a name.
 // Pure and import-free (structural types only), so test/pt-blocks.test.ts runs it under plain Node.
-import { humanize } from '../../lib/labels.ts' // TES-472: one copy
+import { sentenceCase } from '../../lib/labels.ts' // TES-472: one copy
 
 type Icon = string | ((props: { className?: string }) => unknown) | object
 
@@ -147,7 +147,7 @@ export function insertMenuOptions(field: Field, itemCount: number): PTInsertMenu
   const filter = menu.filter === true || menu.filter === false ? menu.filter : itemCount > AUTO_FILTER_THRESHOLD
   const groups = (Array.isArray(menu.groups) ? menu.groups : [])
     .filter((g: any) => g && typeof g.name === 'string' && g.name)
-    .map((g: any) => ({ name: g.name as string, title: typeof g.title === 'string' && g.title ? g.title : humanize(g.name), of: Array.isArray(g.of) ? g.of.filter((x: unknown) => typeof x === 'string') : [] }))
+    .map((g: any) => ({ name: g.name as string, title: typeof g.title === 'string' && g.title ? g.title : sentenceCase(g.name), of: Array.isArray(g.of) ? g.of.filter((x: unknown) => typeof x === 'string') : [] }))
   const views = (Array.isArray(menu.views) ? menu.views : [])
     .map((v: any) => v?.name).filter((n: unknown): n is 'list' | 'grid' => n === 'list' || n === 'grid')
   return { filter, showIcons: menu.showIcons !== false, groups, views: views.length ? [...new Set(views)] as ('list' | 'grid')[] : ['list'] }
@@ -174,7 +174,7 @@ function item(m: Member, schema: SchemaLike | undefined, blocks: Map<string, Plu
   const hint = kind === 'object' ? OBJECT_HINTS.find((h) => h.re.test(type) || h.re.test(m.type)) ?? (fields.some((f) => f.name === 'tone') ? OBJECT_HINTS[0] : undefined) : undefined
   const out: PTInsertItem = {
     type,
-    title: m.title || (m.name ? humanize(m.name) : named?.title || (named ? undefined : builtin?.title) || humanize(m.type)),
+    title: m.title || (m.name ? sentenceCase(m.name) : named?.title || (named ? undefined : builtin?.title) || sentenceCase(m.type)),
     kind,
     category: m.preview?.category || builtin?.category || hint?.category || 'Blocks',
     keywords: `${builtin?.keywords ?? ''} ${hint?.keywords ?? ''}`.trim(),
@@ -184,7 +184,7 @@ function item(m: Member, schema: SchemaLike | undefined, blocks: Map<string, Plu
   if (slot && !m.preview?.category) { out.category = slot.category; out.rank = slot.rank }
   if (hint) out.iconHint = hint.icon
   const description = m.description || m.preview?.description || named?.description || builtin?.description
-    || (kind === 'object' && fields.length ? fields.slice(0, 4).map((f) => humanize(f.name)).join(', ') : undefined)
+    || (kind === 'object' && fields.length ? fields.slice(0, 4).map((f) => sentenceCase(f.name)).join(', ') : undefined)
   if (description) out.description = description
   const icon = plug?.icon ?? m.icon ?? named?.icon
   if (icon) out.icon = icon
@@ -218,7 +218,7 @@ export function ptInsertItems(field: Field, studioPlugins?: StudioPluginLike[], 
       if (g) { it.group = g; it.groups = [g] }
     }
     // A declared or plugin group is also the heading the item is listed under.
-    if (it.group) it.category = groups.find((g) => g.name === it.group)?.title ?? humanize(it.group)
+    if (it.group) it.category = groups.find((g) => g.name === it.group)?.title ?? sentenceCase(it.group)
   }
   return items
 }
@@ -256,5 +256,5 @@ export function insertGroups(field: Field, items: PTInsertItem[]): { name: strin
   if (declared.length) return declared.map(({ name, title }) => ({ name, title }))
   const seen: string[] = []
   for (const it of items) if (it.group && !seen.includes(it.group)) seen.push(it.group)
-  return seen.map((name) => ({ name, title: humanize(name) }))
+  return seen.map((name) => ({ name, title: sentenceCase(name) }))
 }

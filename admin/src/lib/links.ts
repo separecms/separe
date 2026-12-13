@@ -154,6 +154,16 @@ export function useBacklinks(id: string, enabled = true) {
   })
 }
 
+/**
+ * TES-820: how many documents link here, the same number in the header button, the document menu and the delete
+ * dialog: the backlinks' total (documents, mentions and links in text included) once loaded, until then the referring
+ * documents of the info with a draft and its published version counted once.
+ */
+export function useReferenceCount(id: string, ids: string[]): number {
+  const q = useBacklinks(id)
+  return q.data?.pages[0]?.total ?? new Set(ids.map((x) => base(x).replace(/^versions\.[^.]+\./, ''))).size
+}
+
 /** How a backlink points here, in a few words: the property's name, or the kind of link in the text. */
 export function viaLabel(v: BacklinkVia): string {
   switch (v.kind) {

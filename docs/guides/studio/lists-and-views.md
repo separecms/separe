@@ -34,11 +34,11 @@ The tour of the other screens, and the list of these pages, is on [Studio](../st
 
 The list is the type's **saved views**, the same views as a [Notion-style database](../notion-style-pages/database-views.md#database-views). Every type has them:
 
-- **View tabs** sit above the list once the type has more than one view, one tab per view. A type without saved views has its default **Table** (and **Board**, when it has a field to group by). A type with one view is a plain list without tabs. Pick a tab to switch views. The open view is kept in the URL (`?view=`), so opening a document keeps it.
-- **Add view**, in the list's menu (**⋯** next to the search), adds a view: **Table**, **Board**, **List**, **Gallery**, **Calendar**, **Timeline**, **Map**, **Chart** or **Record**, for everyone or only for you. A layout the type has no field for is off, with the reason (a timeline needs a date field, a map a location field).
+- **View tabs** sit above the list once the type has more than one view, or while the open view has unsaved changes, one tab per view. A type without saved views has its default **Table** (and **Board**, when it has a field to group by). A type with one view is a plain list without tabs. Pick a tab to switch views. The open view is kept in the URL (`?view=`), so opening a document keeps it.
+- **Add view**, in the list's menu (**⋯** next to the search), adds a view: **Table**, **Board**, **List**, **Gallery**, **Calendar**, **Timeline**, **Map**, **Chart** or **Record**, for everyone or only for you. A layout the type cannot use is not offered: **Board** needs a field to group by, **Calendar** and **Timeline** a date field, **Map** a location field, and **Record** the right to create documents.
 - **View settings** (the sliders button at the end of the tabs, or next to **Filter** while there are no tabs) changes the open view: its layout, a board's group, a gallery's card image and size, a calendar's date, a timeline's start and end, a map's location, a chart's group and measure, and the properties it shows (a record view's fields).
 - **The tab menu** (**⋯** on the open tab) renames, duplicates, exports or deletes the view.
-- A changed view shows a bar with **Reset**, **Save for me** (a personal view) and **Save view** (for everyone; needs write access to the type).
+- A changed view marks its tab **Edited**. The tab menu then starts with **Save view** (for everyone; needs write access to the type), **Save for me** (a personal view) and **Reset changes**.
 
 How each layout looks in the pane:
 
@@ -125,7 +125,7 @@ A list of several types (a [Structure](../structure.md) list with more than one 
 A type with [`editor: { mode: "document" }`](../notion-style-pages.md#make-a-type-notion-style) opens as its **home** instead of a document list:
 
 - **A page sidebar**: the type's page tree, or its pages A–Z for a type without `tree`, with **New page**, a filter and a row menu (**Rename**, **Duplicate**, **Move to…**, **Delete…**). Rows show the page icons.
-- **The database**: the view's cover and description, tabs for the type's saved views, **Add view** (every layout), a search box, and **Layout**, the layout's own fields, **Filter**, **Sort**, **Group**, **Cards** and **Properties** for the open view. **Save view** stores the changes for everyone. It is the same database as a document list opened full width.
+- **The database**: the view's cover and description, tabs for the type's saved views, **Add view** (the layouts the type can use), a search box, and **Layout**, the layout's own fields, **Filter**, **Sort**, **Group**, **Cards** and **Properties** for the open view. **Save view** stores the changes for everyone. It is the same database as a document list opened full width.
 - **Table cells edit in place**, and board cards move between columns by drag or from their menu. Both save the page's draft with ordinary edits.
 - **An open page** shows in the main area, next to the sidebar. Its trail shows the parent pages' icons.
 - **The Content pane collapses** to a strip while the type is open. **‹ Content** in the sidebar header brings it back. Leaving the type restores it.
@@ -228,7 +228,7 @@ In the [Calm look](../studio.md#appearance-classic-or-calm), Content keeps the s
 - `sort`: the sort, when it is not the view's own: `field:asc` or `field:desc`, several separated by commas.
 - `filter`: the view's property filters, when they are not the view's own, as the JSON of the view definition's `filter`.
 
-A sort or a property filter in the address changes the open view without saving it: the **Unsaved view** bar offers **Save view**, as in Classic. Picking another view drops them.
+A sort or a property filter in the address changes the open view without saving it: the open tab is marked **Edited** and its menu offers **Save view**, as in Classic. Picking another view drops them.
 
 **Keyboard** in the wide list, as in the pane:
 
@@ -266,7 +266,7 @@ Any document or media file can travel to another project, on this server or anot
    - the editor's document menu (the **⋯** button next to **Publish**);
    - a document list's selection bar (**⋯ → Select documents…**, then **Actions › Export JSON**);
    - the media library's selection bar;
-   - the asset detail's **⋯** menu.
+   - the **⋯** menu of a file's page.
 2. Choose whether to include the documents they reference.
 3. Choose whether to export published versions only.
 4. Choose whether to include the files. It is on by default. Without them the archive is smaller, and it imports into a project that already has the same files.

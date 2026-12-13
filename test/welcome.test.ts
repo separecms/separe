@@ -1,10 +1,10 @@
 // TES-778: a person's first minutes in the Studio. The Studio's pure parts (admin/src/lib/welcome.ts: the role the
-// welcome speaks to, the first actions, the tour's step filtering, the live agent check) and the server's state per
+// welcome speaks to, the first actions, the tour's step filtering) and the server's state per
 // person (src/setup/welcome.ts and the routes in src/server/routes/onboarding.ts), with the denial paths.
 import { test, after, before, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import { securityHarness } from './security-helpers.ts'
-import { TOUR_STEPS, WELCOME_COPY, agentConnectedSince, resolveTour, welcomeActions, welcomeRole } from '../admin/src/lib/welcome.ts'
+import { TOUR_STEPS, WELCOME_COPY, resolveTour, welcomeActions, welcomeLead, welcomeRole } from '../admin/src/lib/welcome.ts'
 import { WELCOME_SINCE_KEY, welcomeOnInvite, welcomeState } from '../src/setup/welcome.ts'
 
 const who = (perms: string[], admin = false) => ({ admin, can: (x: string) => admin || perms.includes(x) })
@@ -16,7 +16,10 @@ describe('the Studio side', () => {
     assert.equal(welcomeRole(who(['content:read', 'content:write'])), 'editor')
     assert.equal(welcomeRole(who(['content:read'])), 'editor', 'a viewer reads the editor\'s welcome')
     assert.notEqual(WELCOME_COPY.editor.lead, WELCOME_COPY.admin.lead)
-    assert.ok(WELCOME_COPY.editor.agent.length < WELCOME_COPY.developer.agent.length + 200)
+    // TES-820: the editor's line is for people who publish; a viewer and a contributor read what their role does.
+    assert.equal(welcomeLead('editor', who(['content:read', 'content:write', 'content:publish']).can), WELCOME_COPY.editor.lead)
+    assert.match(welcomeLead('editor', who(['content:read']).can), /does not change them/)
+    assert.match(welcomeLead('editor', who(['content:read', 'content:write']).can), /an editor or admin publishes them/)
   })
 
   test('first actions: two or three per role, only the ones the person may open', () => {
@@ -44,18 +47,6 @@ describe('the Studio side', () => {
     assert.match(calm[0].body, /menu/)
     // A collapsed or narrow window: nothing to show.
     assert.deepEqual(resolveTour(TOUR_STEPS, () => false), [])
-  })
-
-  test('the agent step sees a first call, a new connection and a call in the last minute', () => {
-    const t0 = Date.parse('2026-12-11T10:00:00Z')
-    const iso = (ms: number) => new Date(t0 + ms).toISOString()
-    assert.equal(agentConnectedSince(undefined, t0), false)
-    assert.equal(agentConnectedSince({ tokens: [{ lastUsedAt: null }], grants: [] }, t0), false)
-    assert.equal(agentConnectedSince({ tokens: [{ lastUsedAt: iso(-3600_000) }], grants: [] }, t0), false, 'used an hour ago')
-    assert.equal(agentConnectedSince({ tokens: [{ lastUsedAt: iso(-30_000) }], grants: [] }, t0), true, 'the last use is written at most once a minute')
-    assert.equal(agentConnectedSince({ tokens: [{ lastUsedAt: iso(5_000) }], grants: [] }, t0), true)
-    assert.equal(agentConnectedSince({ tokens: [], grants: [{ createdAt: iso(2_000), lastUsedAt: null }] }, t0), true, 'an app connected with OAuth')
-    assert.equal(agentConnectedSince({ tokens: [], grants: [{ createdAt: iso(-90_000_000), lastUsedAt: null }] }, t0), false)
   })
 })
 

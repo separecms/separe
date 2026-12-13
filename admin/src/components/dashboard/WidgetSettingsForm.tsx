@@ -11,6 +11,7 @@
 // `x-when: { <property>: [values] }` shows a property only while another has one of those values (its default counts):
 // the Query widget's Rows for lists and tables, Chart by for charts.
 // A value left empty is left out, so the widget's default applies. The server checks everything again on save.
+import { sentenceCase } from '@/lib/labels'
 import { useId } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { DocumentView } from '@/lib/types'
@@ -32,7 +33,7 @@ export type JsonSchema = {
 }
 
 const DEFAULT = '__default'
-const label = (key: string, s: JsonSchema) => s.title ?? key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())
+const label = (key: string, s: JsonSchema) => s.title ?? sentenceCase(key)
 /** Field types a chart can group by (the server checks the field again). */
 const CHARTABLE = new Set(['string', 'boolean', 'number', 'date', 'datetime', 'reference', 'slug'])
 
@@ -200,5 +201,5 @@ function Field({ name, s, value, onChange, required, views, all, error }: {
     onBlur={(e) => { try { onChange(e.target.value.trim() ? JSON.parse(e.target.value) : undefined) } catch { /* the server says what is wrong */ } }} aria-describedby={described} />)
 }
 
-const ENUM_LABELS: Record<string, string> = { number: 'A number', list: 'A list', table: 'A table', chart: 'A chart', '24h': 'Last 24 hours', '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days' }
+const ENUM_LABELS: Record<string, string> = { layout: 'Its own layout', number: 'A number', list: 'A list', table: 'A table', chart: 'A chart', '24h': 'Last 24 hours', '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days' }
 const enumLabel = (v: string) => ENUM_LABELS[v] ?? v.replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase())

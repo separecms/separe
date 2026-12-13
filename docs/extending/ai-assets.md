@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-10
+updated: 2026-12-13
 ---
 
 # AI Assets
@@ -42,13 +42,13 @@ Everything it writes goes on the image asset, so every field that uses the image
   - Studio: **Edit with AI** in the image's **AI** tab. You see a preview, and accepting saves it as the image's next version.
   - Agents: `ai_assets_edit_image` (a new image, or the next version with `asVersion: true`).
 - **Alt text in every project locale**, for one image, a selection or in bulk.
-  - Studio: the image's **AI** tab; **Generate alt text** for the selected images in Media; **AI assets › Alt text › Fill missing alt text**.
+  - Studio: **Write alt text in every language** in the **AI** menu of an image's details and in the ✨ of its alt text (for review, then **Save changes**); **Generate alt text** for the selected images in Media; **AI assets › Alt text › Fill missing alt text**.
   - Agents: `ai_assets_describe_image`.
 - **Tags of what an image shows**, suggested for an editor to accept, or applied at once; for new uploads too, when the project turns it on.
-  - Studio: the image's **AI** tab; **Suggest tags** for the selected images in Media; **AI assets › Tags** to review the suggestions.
+  - Studio: **Suggest tags** in the **AI** menu of an image's details and in the ✨ of its tags; the tag suggestions of the image's **AI** tab; **Suggest tags** for the selected images in Media; **AI assets › Tags** to review the suggestions.
   - Agents: `ai_assets_suggest_tags`.
 - **The subject as the asset's default hotspot** (focal point).
-  - Studio: the image's **AI** tab, and **Suggest focal points** for the selected images in Media.
+  - Studio: **Suggest focal point** in the **AI** menu of an image's details and in the ✨ of its focal point; **Suggest focal points** for the selected images in Media.
   - Agents: `ai_assets_suggest_hotspot`.
 - **Provider, limits, today's images and cost.**
   - Studio: **AI assets › Provider**. Usage and cost over time are in **Settings › AI › Usage**, with the rest of the project's AI.
@@ -337,7 +337,7 @@ Rotating, flipping, cropping and scaling need no AI: use the [image editor](../g
 
 ### For one image
 
-On the image's **AI** tab (in Media, or **Image details** in an image field), click **Generate alt text**. It writes the asset's alt text in every locale, replacing what is there. Image fields whose `alt` sub-field is empty use it at once.
+On the image's page in Media, or in **Image details** of an image field, open the **AI** menu next to **Details** and choose **Write alt text in every language** (or the ✨ of one language's alt text). The texts come back for review as a diff per language. Accept them, then **Save changes**. Image fields whose `alt` sub-field is empty use the saved text at once.
 
 ### For a selection
 
@@ -416,7 +416,7 @@ Images of a private dataset are sent only when the project allows it: **Settings
 
 ## Focal points
 
-**Suggest focal point** (the image's **AI** tab) and **Suggest focal points** (the selection bar in Media) find the subject. They save it as the asset's **default hotspot**. Image fields without a hotspot of their own use it, and so does the [focal-point crop](../guides/images-and-media/images.md#focal-point-cropping) (`crop=focalpoint`). See [Defaults on the asset](../guides/images-and-media/images.md#defaults-on-the-asset).
+**Suggest focal point** (the **AI** menu of an image's details, or the ✨ of its focal point) and **Suggest focal points** (the selection bar in Media) find the subject. The first proposes it for review, and **Save changes** writes it; the selection bar saves it at once. It becomes the asset's **default hotspot**. Image fields without a hotspot of their own use it, and so does the [focal-point crop](../guides/images-and-media/images.md#focal-point-cropping) (`crop=focalpoint`). See [Defaults on the asset](../guides/images-and-media/images.md#defaults-on-the-asset).
 
 The `method` decides how:
 

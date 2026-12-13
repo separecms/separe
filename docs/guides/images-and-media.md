@@ -30,7 +30,7 @@ export TOKEN=<token>
 
 ## Pages
 
-- [Media library: the library and uploads](images-and-media/library.md): the library screen, folders, the storage overview, the asset detail, uploading, file kinds, SVG safety, the asset document, near-duplicates, editing and deleting, replacing a file and its versions.
+- [Media library: the library and uploads](images-and-media/library.md): the library screen, folders, the storage overview, the file page, uploading, file kinds, SVG safety, the asset document, near-duplicates, editing and deleting, replacing a file and its versions.
 - [Media library: images](images-and-media/images.md): images in documents (the media chooser, galleries), alt text, transform parameters, named presets, hotspot and crop, the image URL builder, placeholders and colours.
 - [Media library: image delivery](images-and-media/delivery.md): the media host, the width ladder, Next.js images, sizes before the first visitor, image optimization, running without a CDN and a CDN in front of images.
 - [Media library: files, video and audio](images-and-media/video-and-audio.md): files and PDFs, video and audio fields with their players, and transcripts.

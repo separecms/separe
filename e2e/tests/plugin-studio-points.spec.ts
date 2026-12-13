@@ -54,13 +54,18 @@ test('media: a toolbar action with a dialog, a selection action, and an asset pa
   await expect.poll(async () => ((await (await api.get(`/p/${pid}/v1/assets/production/${asset._id}`)).json()).asset?.tags ?? [])).toContain('checked')
   await bar.getByRole('button', { name: 'Clear selection' }).click()
 
-  // Asset panel: an extra tab on the asset's details, with the asset document and its kind.
+  // Asset panel: a section of the file's page (a tab by default), with the asset document and its kind.
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
-  const details = page.getByRole('dialog', { name: 'Asset details' })
-  await details.getByRole('tab', { name: 'Facts' }).click()
+  const details = page.getByTestId('asset-page')
+  await details.getByTestId('asset-panel-tab-studio-points-example.facts').click()
   await expect(details.getByTestId('facts')).toContainText('Kind: image')
   await expect(details.getByTestId('facts')).toContainText('Type: image/png')
   await expect(details.getByTestId('facts')).toContainText('Mode: editable')
+  // placement: 'side' puts a panel in the side column, ordered among the core sections (after Alt text).
+  const side = details.getByTestId('asset-side')
+  await expect(side.getByTestId('asset-panel-studio-points-example.review').getByTestId('review-note')).toHaveText('Checked by the example plugin (image).')
+  const order = await side.locator('[data-testid^="asset-section-"], [data-testid^="asset-panel-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))
+  expect(order.slice(0, 2)).toEqual(['asset-section-alt-text', 'asset-panel-studio-points-example.review'])
   await noOverflow(page)
 })
 

@@ -293,6 +293,7 @@ AI actions run on the Separe server with your LLM provider.
 - Every field has a ✨ button: **Generate**, **Improve writing**, **Shorten**, **Custom instruction**, **Translate to…** and **Generate alt text**.
 - The editor header has a document menu: **Fill empty fields**, **Write summary**, **SEO title & description** and **Translate document to…**.
 - The result opens as a diff. **Accept** (⌘↵) writes exactly what you saw to the draft. **Reject** drops it. **Regenerate** asks again.
+- A media file's page has the same pattern: an **AI** menu with **Fill missing metadata** and a ✨ next to the alt text, tags and focal point. Accepted results go into the file's form, and **Save changes** writes them ([AI in the details](images-and-media/library.md#ai-in-the-details)).
 
 **Over MCP**, use `run_agent_action`.
 

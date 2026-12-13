@@ -222,7 +222,7 @@ export function ColumnsList({ shown, fields, onChange, exclude }: { shown: strin
 /** Why a layout cannot be picked for the type (viewState `unavailable`): no field to group by, no date or location. */
 export type Unavailable = Partial<Record<ViewLayout, string>>
 
-/** The open view's layout (unsaved until Save view). A layout the type has no field for is off, with the reason. */
+/** The open view's layout (unsaved until Save view). TES-825: a layout the type has no field for is not listed (unless it is the view's own). */
 export function LayoutMenu({ value, unavailable, onChange }: { value: ViewLayout; unavailable: Unavailable; onChange: (kind: ViewLayout) => void }) {
   const Icon = LAYOUT_ICON[value]
   const label = LAYOUTS.find((l) => l.id === value)?.label ?? 'Table'
@@ -232,7 +232,7 @@ export function LayoutMenu({ value, unavailable, onChange }: { value: ViewLayout
       <DropdownMenuContent align="start" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-64 overflow-y-auto">
         <DropdownMenuLabel className="text-xs text-muted-foreground">Layout</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={value} onValueChange={(v) => onChange(v as ViewLayout)}>
-          {LAYOUTS.map((l) => { const I = LAYOUT_ICON[l.id]; const off = unavailable[l.id]; return (
+          {LAYOUTS.filter((l) => !unavailable[l.id] || l.id === value).map((l) => { const I = LAYOUT_ICON[l.id]; const off = unavailable[l.id]; return (
             <DropdownMenuRadioItem key={l.id} value={l.id} disabled={!!off} data-testid={`view-layout-${l.id}`}>
               <I className="text-muted-foreground" /><span className="flex flex-col"><span>{l.label}</span><span className="text-xs text-muted-foreground">{off ?? l.hint}</span></span>
             </DropdownMenuRadioItem>
@@ -369,7 +369,7 @@ export function ViewSettingsPanel({ draft, fields, images, unavailable, choices,
       <div className="space-y-1.5">
         <p id="view-settings-layout" className="text-xs font-medium text-muted-foreground">Layout</p>
         <div role="group" aria-labelledby="view-settings-layout" className="grid grid-cols-2 gap-1.5">
-          {LAYOUTS.map((l) => {
+          {LAYOUTS.filter((l) => !unavailable[l.id] || l.id === draft.kind).map((l) => {
             const I = LAYOUT_ICON[l.id]
             const on = draft.kind === l.id
             const off = unavailable[l.id]

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { sentenceCase } from '@/lib/labels'
 import { useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, KeyRound, Loader2, Pencil, Plus, RefreshCw, Send, Trash2, Zap } from 'lucide-react'
@@ -37,6 +38,16 @@ const ASSET_EVENTS = ['asset.created', 'asset.updated', 'asset.replaced', 'asset
 /** TES-551 (M2): background runs of custom AI agents (the agents module). */
 const AI_RUN_EVENTS = ['ai.run.succeeded', 'ai.run.failed', 'ai.run.waiting']
 const DEFAULT_EVENTS = ['published', 'unpublished', 'deleted']
+/** TES-820: the events as people read them; the event name stays in the tooltip (it is what the payload carries). */
+const EVENT_LABEL: Record<string, string> = {
+  published: 'Published', unpublished: 'Unpublished', deleted: 'Deleted', submitted: 'Form submitted',
+  'release.published': 'Release published', 'release.scheduled': 'Release scheduled', 'release.unscheduled': 'Release unscheduled', 'release.failed': 'Release failed',
+  'release.archived': 'Release archived', 'release.unarchived': 'Release unarchived', 'release.deleted': 'Release deleted',
+  'schedule.failed': 'Scheduled publish failed', 'profile.updated': 'Profile changed',
+  'asset.created': 'Media added', 'asset.updated': 'Media edited', 'asset.replaced': 'Media file replaced', 'asset.deleted': 'Media deleted',
+  'ai.run.succeeded': 'Agent run succeeded', 'ai.run.failed': 'Agent run failed', 'ai.run.waiting': 'Agent run waits for a person',
+}
+const eventLabel = (e: string) => EVENT_LABEL[e] ?? sentenceCase(e)
 /** The server disables a webhook after this many failed attempts in a row. */
 const AUTO_DISABLE_FAILURES = 50
 
@@ -123,7 +134,7 @@ function HookCard({ hook, onChanged }: { hook: Webhook; onChanged: () => void })
           <div className="flex flex-wrap items-center gap-2"><span className="font-medium">{hook.name}</span><Badge variant="secondary">{dsName}</Badge>
             {!hook.enabled && <Badge variant="outline">Disabled</Badge>}{hook.consecutiveFailures > 0 && <Badge variant="destructive" title={hook.failingSince ? `Failing since ${fullDate(hook.failingSince)}` : undefined}>{hook.consecutiveFailures} failures</Badge>}</div>
           <div className="truncate font-mono text-xs text-muted-foreground">{hook.url}</div>
-          <div className="flex flex-wrap gap-1">{hook.events.map((e) => <Badge key={e} variant="outline" className="font-normal">{e}</Badge>)}
+          <div className="flex flex-wrap gap-1">{hook.events.map((e) => <Badge key={e} variant="outline" className="font-normal" title={e}>{eventLabel(e)}</Badge>)}
             {hook.filter && <Badge variant="outline" className="block max-w-full truncate font-mono text-[11px] font-normal" title={hook.filter}>filter: {hook.filter}</Badge>}
             {hook.projection && <Badge variant="outline" className="font-mono text-[11px] font-normal">projection</Badge>}
             {hook.includePrivate && <Badge variant="outline" className="border-violet-500/30 font-normal text-violet-700 dark:text-violet-300">private data</Badge>}
@@ -260,7 +271,7 @@ function HookDialog({ hook, open, onOpenChange, onSaved }: { hook?: Webhook; ope
     } catch (e) { toastError(e) } finally { setBusy(false) }
   }
   const eventBox = (ev: string) => (
-    <label key={ev} className="flex items-center gap-2 text-sm"><Checkbox checked={f.events.includes(ev)} onCheckedChange={(v) => toggleEvent(ev, v === true)} />{ev}</label>
+    <label key={ev} className="flex items-center gap-2 text-sm" title={ev}><Checkbox checked={f.events.includes(ev)} onCheckedChange={(v) => toggleEvent(ev, v === true)} />{eventLabel(ev)}</label>
   )
   return (<>
     <SecretDialog secret={created?.secret ?? null} onClose={() => setCreated(null)} title="Webhook created" description={created?.name ?? ''} />

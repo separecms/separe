@@ -213,14 +213,14 @@ test('AI Assets in the Studio: Generate in Media and in the image picker, alt te
       }
     })
 
-    // The asset's AI tab: origin and the focal point on demand.
+    // The file page's AI tab: the origin; alt text, tags and the focal point are in the ✨ AI menu (media-ai.spec.ts).
     await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
-    const details = page.getByRole('dialog', { name: 'Asset details' })
-    await details.getByRole('tab', { name: 'AI', exact: true }).click()
-    await expect(details.getByTestId('ai-asset-panel')).toContainText('Not generated with AI Assets.')
-    await details.getByRole('button', { name: 'Suggest focal point' }).click()
-    await expect(details.getByRole('status').filter({ hasText: /Focal point \d+% × \d+%/ })).toBeVisible()
+    await expect(page.getByTestId('asset-page')).toBeVisible()
+    await page.getByRole('tab', { name: 'AI', exact: true }).click()
+    await expect(page.getByTestId('ai-asset-panel')).toContainText('Not generated with AI Assets.')
+    await expect(page.getByTestId('ai-asset-panel')).toContainText('✨ AI menu')
     await page.keyboard.press('Escape')
+    await expect(page.getByTestId('media-page')).toBeVisible()
 
     // The image picker's Generate tab puts the picked image into the field.
     const id = `article-${tag}`

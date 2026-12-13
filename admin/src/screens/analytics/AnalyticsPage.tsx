@@ -105,7 +105,7 @@ export function AnalyticsView({ tabs, tab: tabParam, item, title, description, s
         <div className="flex flex-col gap-2 lg:flex-row lg:items-start">
           {extraFilters}
           <FilterBar exportSpec={exportSpec} className="min-w-0 flex-1" requestLog={tab === 'requests' && !view.groupBy && requestId === null}
-            periodNote={tab === 'usage' ? 'Usage is counted per calendar month in this time zone; the period does not apply.' : tab === 'requests' && view.live ? 'Live shows requests as they arrive; the period does not apply.' : undefined} />
+            periodNote={tab === 'usage' ? 'Calendar months in this time zone' : tab === 'requests' && view.live ? 'Requests as they arrive, times in this zone' : undefined} />
         </div>
       )}
       <div key={onSettings ? `settings-${item ?? ''}` : tab}>{content}</div>

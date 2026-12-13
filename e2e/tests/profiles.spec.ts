@@ -56,11 +56,18 @@ test('Account › Profile: basic fields, who sees each, the picture and validati
     await form.getByLabel('Address of link 1').fill('https://example.com/demo-admin')
     await form.getByRole('textbox', { name: 'Job title', exact: true }).fill('Demo administrator')
     await form.getByRole('textbox', { name: 'Pronouns', exact: true }).fill('they/them')
-    // TES-513: "Who sees this?" explains the audiences once; every field's picker names its audience in plain words.
+    // TES-825: "Who sees this?" is one audience for the profile, the fields that differ in a line, and Customise for a
+    // picker per field (TES-513: each names its audience in plain words).
     const legend = form.getByTestId('audience-legend')
     await expect(legend.getByRole('heading', { name: 'Who sees this?' })).toBeVisible()
-    for (const label of ['Everyone (websites)', 'Your team', 'Only you and admins']) await expect(legend).toContainText(label)
+    await expect(page.getByTestId('audience-profile')).toContainText('Everyone (websites)')
+    await expect(form.getByTestId('audience-exceptions')).toContainText('phone: Only you and admins')
     await expect(form.getByTestId('audience-preview')).toContainText(/not public in any project yet|is public in/)
+    // One name: the account's name in parts is in the same card; the profile's own name only on request.
+    await expect(form.getByTestId('account-name-form')).toBeVisible()
+    await expect(form.getByTestId('profile-other-name')).toBeVisible()
+    await expect(page.getByTestId('audience-bio')).toHaveCount(0)
+    await form.getByTestId('audience-customise').click()
     await expect(form.getByRole('heading', { name: 'Identity' })).toBeVisible()
     await expect(form.getByRole('heading', { name: 'Contact and links' })).toBeVisible()
     await expect(form.getByText(/Language|Time zone/)).toHaveCount(0)
@@ -189,8 +196,8 @@ test('Server admin › Users › a user: an instance admin sees and edits the pr
     const section = page.getByTestId('user-profile-details')
     await expect(section.getByRole('heading', { name: 'Profile', exact: true })).toBeVisible()
     await expect(section.getByRole('textbox', { name: 'Job title', exact: true })).toHaveValue('Managing editor')
-    await expect(section.getByTestId('audience-pronouns')).toContainText('Their team')
-    await expect(section.getByTestId('audience-legend')).toContainText('Only them and admins')
+    await expect(section.getByTestId('audience-exceptions')).toContainText('pronouns: Their team')
+    await expect(section.getByTestId('audience-legend')).toContainText('Who sees this?')
     await expect(section.getByTestId('audience-preview')).toContainText('Their profile is public in Demo site')
     await expect(section.getByTestId('account-profile-projects')).toContainText('Demo site')
     await section.getByRole('textbox', { name: 'Job title', exact: true }).fill('Editor in chief')

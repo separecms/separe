@@ -3,9 +3,10 @@
 // - an asset source: a "Generate" tab in the image picker of image and gallery fields;
 // - media actions: "Generate image" next to Upload in Media, "Generate alt text" and "Suggest focal points" for the
 //   selected images;
-// - an asset panel: an "AI" tab on an image's details (its prompt and model, alt text, focal point and, TES-549, tag
-//   suggestions on demand, to accept or dismiss; TES-547 "Edit with AI": a preview the person accepts, saved as the
-//   image's next version);
+// - an asset panel: an "AI" tab on an image's details (its prompt and model, TES-549 tag suggestions waiting from the
+//   upload, to accept or dismiss; TES-547 "Edit with AI": a preview the person accepts, saved as the image's next version);
+// - TES-837 asset AI actions: alt text in every language, tags and a focal point in the ✨ menus of an image's details,
+//   as proposals the person reviews (dryRun) before saving;
 // - a media action "Suggest tags" for the selected images;
 // - the "AI assets" tool page: fill missing alt text across the library, review tag suggestions, and the provider.
 // TES-517 (C5): usage and cost of every generated image are in Settings › AI › Activity with the rest of the project's AI.
@@ -412,16 +413,14 @@ function AiEditDialog({ asset, status, open, onOpenChange, onSaved }) {
         h(Button, { type: 'button', disabled: !plan || !!busy, onClick: accept, 'data-testid': 'ai-edit-accept' }, busy === 'save' ? h(Spinner) : h(icons.Check), 'Save as new version'))))
 }
 
-/** Asset panel: the "AI" tab of an image: how it was generated, and alt text and a focal point on demand. */
+/**
+ * Asset panel: the "AI" tab of an image: how it was generated, "Edit with AI" and the tag suggestions waiting from the
+ * upload. TES-837: alt text, tags and the focal point on demand are AI actions of the file's details (assetAiActions
+ * below): the ✨ menus there propose them for review.
+ */
 function AiAssetPanel({ asset, readOnly, reload, replaced }) {
-  const { api, status } = useAi()
-  const [busy, setBusy] = useState(null)
-  const [last, setLast] = useState(null)
+  const { status } = useAi()
   const ai = asset.source?.name === 'ai'
-  const act = async (kind, fn) => {
-    setBusy(kind)
-    try { setLast(await fn()); await reload() } catch (e) { toastError(e) } finally { setBusy(null) }
-  }
   const s = status.data
   const can = !readOnly && s?.configured && s.canWrite
   const [editOpen, setEditOpen] = useState(false)
@@ -434,29 +433,38 @@ function AiAssetPanel({ asset, readOnly, reload, replaced }) {
         h('p', { className: 'text-xs text-muted-foreground' }, `Generated with ${asset.source.model ?? 'an image model'}.`),
         asset.source.prompt ? h('blockquote', { className: 'aia-prompt' }, asset.source.prompt) : null)
         : h('p', { className: 'text-xs text-muted-foreground' }, 'Not generated with AI Assets.')),
-    h('section', { className: 'space-y-3 border-t pt-4' },
-      h('h3', { className: 'text-sm font-medium' }, 'AI actions'),
-      status.isLoading ? h(Skeleton, { className: 'h-9 w-full' })
-        : status.isError ? h(ErrorState, { error: status.error, onRetry: () => status.refetch() })
-        : !s.configured ? h('p', { className: 'text-xs text-muted-foreground' }, s.problem?.message ?? 'AI Assets is not configured.')
-        : readOnly || !s.canWrite ? h('p', { className: 'text-xs text-muted-foreground' }, 'Open the image in Media with the assets:write permission to use AI actions.')
-        : s.media && !s.media.allowed ? h('p', { className: 'text-xs text-muted-foreground', 'data-testid': 'ai-private-dataset' }, PRIVATE_DS)
-        : h('div', { className: 'flex flex-wrap gap-2' },
-          s.vision?.available ? h(Button, { type: 'button', size: 'sm', variant: 'outline', disabled: !can || !!busy, onClick: () => act('alt', async () => { const r = await api.post('/describe', { assetId: asset._id, overwrite: true }); return { kind: 'alt', text: r.altText } }) },
-            busy === 'alt' ? h(Spinner) : h(icons.FileText), 'Generate alt text') : null,
-          asset.mimeType !== 'image/svg+xml' ? h(Button, { type: 'button', size: 'sm', variant: 'outline', disabled: !can || !!busy, onClick: () => act('hotspot', async () => { const r = await api.post('/hotspot', { assetId: asset._id }); return { kind: 'hotspot', text: `Focal point ${Math.round(r.hotspot.x * 100)}% × ${Math.round(r.hotspot.y * 100)}% (${r.method === 'ai' ? (r.subject ? `subject: ${r.subject}` : 'vision model') : 'saliency'})` } }) },
-            busy === 'hotspot' ? h(Spinner) : h(icons.Search), 'Suggest focal point') : null),
-      last ? h('p', { className: 'aia-help', role: 'status' }, last.kind === 'alt' ? `Alt text saved: ${last.text}` : last.text) : null,
-      h('p', { className: 'aia-help' }, 'Both are saved on the image in the media library. Agents use ai_assets_describe_image and ai_assets_suggest_hotspot.')),
+    status.isLoading ? h(Skeleton, { className: 'h-9 w-full' })
+      : status.isError ? h(ErrorState, { error: status.error, onRetry: () => status.refetch() })
+      : !s.configured ? h('p', { className: 'text-xs text-muted-foreground' }, s.problem?.message ?? 'AI Assets is not configured.')
+      : null,
     editable ? h('section', { className: 'space-y-2 border-t pt-4', 'data-testid': 'ai-edit-section' },
       h('h3', { className: 'text-sm font-medium' }, 'Edit with AI'),
       s.edit.available
         ? h(Fragment, null,
           h('p', { className: 'aia-help' }, `${s.edit.operations.map((o) => EDIT_LABELS[o] ?? o).join(', ')}. You see the result before it is saved as a new version; the current file stays in Versions.`),
-          h(Button, { type: 'button', size: 'sm', variant: 'outline', disabled: !!busy, onClick: () => setEditOpen(true), 'data-testid': 'ai-edit-open' }, h(icons.Wand), 'Edit with AI…'),
+          h(Button, { type: 'button', size: 'sm', variant: 'outline', onClick: () => setEditOpen(true), 'data-testid': 'ai-edit-open' }, h(icons.Wand), 'Edit with AI…'),
           h(AiEditDialog, { asset, status: s, open: editOpen, onOpenChange: setEditOpen, onSaved: (id) => (replaced ? replaced(id) : reload()) }))
         : h('p', { className: 'aia-help', 'data-testid': 'ai-edit-unavailable' }, s.edit.reason)) : null,
-    s?.configured && asset.mimeType !== 'image/svg+xml' ? h(TagSuggestions, { asset, readOnly: readOnly || !s.canWrite, status: s, reload }) : null)
+    s?.configured && asset.mimeType !== 'image/svg+xml' ? h(TagSuggestions, { asset, readOnly: readOnly || !s.canWrite, status: s, reload }) : null,
+    h('p', { className: 'aia-help' }, 'Alt text, tags and a focal point on demand: the ✨ AI menu of the details. Agents use ai_assets_describe_image, ai_assets_suggest_tags and ai_assets_suggest_hotspot.'))
+}
+
+// ------------------------------------------------------------------------------------------------ AI actions (TES-837)
+
+// The file's details run these as proposals (dryRun: nothing is written); the person accepts fields into the form and
+// saves. Same routes as the media actions and the MCP tools.
+const propose = (t, path, body) => studioPost(t.projectId, t.dataset, path, { assetId: t.asset._id, ...body, dryRun: true })
+async function proposeAltText(t) {
+  const r = await propose(t, '/describe', { locales: t.altTextLocales, overwrite: true })
+  return { values: { altText: r.suggestions ?? {} }, model: r.model ?? null }
+}
+async function proposeTags(t) {
+  const r = await propose(t, '/tags', {})
+  return { values: { tags: r.suggested ?? [] }, model: r.model ?? null, note: 'People are never identified' }
+}
+async function proposeFocalPoint(t) {
+  const r = await propose(t, '/hotspot', {})
+  return { values: { hotspot: r.hotspot }, model: r.model ?? null, note: r.method === 'ai' ? (r.subject ? `Subject: ${r.subject}` : undefined) : 'Found by local saliency' }
 }
 
 /** TES-549: the image's tag suggestion: suggest, then accept tags one by one or all, or dismiss them. */
@@ -647,5 +655,10 @@ export default defineStudioPlugin({
     { name: 'tags', title: 'Suggest tags', icon: 'Tag', placement: 'selection', kinds: ['image'], run: suggestTagsFor },
   ],
   assetPanels: [{ name: 'ai', title: 'AI', icon: 'Sparkles', kinds: ['image'], component: AiAssetPanel }],
+  assetAiActions: [
+    { name: 'alt-text', title: 'Write alt text in every language', icon: 'FileText', kinds: ['image'], fills: ['altText'], run: proposeAltText },
+    { name: 'tags', title: 'Suggest tags', icon: 'Tag', kinds: ['image'], fills: ['tags'], run: proposeTags },
+    { name: 'focal-point', title: 'Suggest focal point', icon: 'Search', kinds: ['image'], fills: ['hotspot'], run: proposeFocalPoint },
+  ],
   tools: [{ name: 'studio', title: 'AI assets', icon: 'Sparkles', section: 'content', component: AiAssetsTool }],
 })

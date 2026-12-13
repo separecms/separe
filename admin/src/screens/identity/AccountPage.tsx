@@ -5,6 +5,7 @@
 // picker on phones.
 // TES-513: every section is a card with one job and its own Save in the card's footer (off until
 // something changed); Profile is "Name and email", then the profile editor that Server admin › Users › a user › Profile uses.
+// TES-825: with the profiles module on, name, email and the profile are one card with one Save.
 import { useEffect, useMemo, useState, type FormEvent, type ReactElement } from 'react'
 import { Link, Navigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -83,7 +84,7 @@ export function AccountPage() {
     if (!q.data) return <div className="space-y-4" aria-busy="true" aria-label="Loading your account">{[0, 1].map((i) => <Skeleton key={i} className="h-36 rounded-xl" />)}</div>
     const info = q.data
     switch (current.id) {
-      case 'profile': return <><ProfileSection info={info} /><ProfileDetails info={info} /></>
+      case 'profile': return <ProfileSection info={info} />
       case 'security': {
         if (!info.hasPassword && !signIn.magicLink) return <Section title="Sign-in" description="You sign in without a password on this server (single sign-on): there is nothing to change here." />
         return <>
@@ -217,7 +218,11 @@ function Overview({ info }: { info: AccountInfo }) {
 }
 
 /** The account's name (what the Studio calls you) and the sign-in address. */
-function ProfileSection({ info }: { info: AccountInfo }) {
+/**
+ * The account's name (in parts) and email: their state, Save and Discard. TES-825: with the profiles module on, the
+ * profile form takes them in (one card, one Save); without it, ProfileSection shows them in a card of their own.
+ */
+function useNameAndEmail(info: AccountInfo) {
   const { refresh } = useAuth()
   const qc = useQueryClient()
   // 2026-12-04: the name in parts; an account with a single name gets a suggested split it confirms by saving.
@@ -228,46 +233,49 @@ function ProfileSection({ info }: { info: AccountInfo }) {
   const [busy, setBusy] = useState(false)
   const [emailOpen, setEmailOpen] = useState(false)
   const dirty = !sameDraft(draft, start.draft)
-  const save = async (e: FormEvent) => {
-    e.preventDefault(); setBusy(true); setNameError(null)
-    try { await accountApi.update({ names: namesBody(draft) }); toast.success('Name saved'); refresh(); qc.invalidateQueries({ queryKey: KEY }) } catch (err) {
+  const reset = () => { setDraft(start.draft); setNameError(null) }
+  /** Saves the name; false when the server refused it (the message shows at the field or in a toast). */
+  const save = async (quiet = false): Promise<boolean> => {
+    setBusy(true); setNameError(null)
+    try { await accountApi.update({ names: namesBody(draft) }); if (!quiet) toast.success('Name saved'); refresh(); qc.invalidateQueries({ queryKey: KEY }); return true } catch (err) {
       const ne = nameErrorOf(err); if (ne) setNameError(ne); else toastError(err)
+      return false
     } finally { setBusy(false) }
   }
-  return (
-    <>
-    <form onSubmit={save} data-testid="account-name-form">
-      <Section title="Name and email" description="The name the Studio shows for you and the address you sign in with."
-        footer={<SaveBar variant="inline" dirty={dirty} saving={busy} onReset={() => { setDraft(start.draft); setNameError(null) }} resetLabel="Discard" />}>
-        <div className="space-y-5">
-          <NameFields id="acc-name" value={draft} onChange={setDraft} suggested={start.suggested && !info.user.names} error={nameError} className="sm:max-w-2xl"
-            suggestAction={!dirty && <Button type="submit" variant="outline" size="sm" disabled={busy} data-testid="name-confirm-split">Save as parts</Button>} />
-          <div className="space-y-2">
-            <div className="text-sm leading-none font-medium">Email</div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className="min-w-0 text-sm [overflow-wrap:anywhere]" data-testid="account-email">{info.user.email}</span>
-              {info.user.isInstanceAdmin && <Button type="button" variant="outline" size="sm" onClick={() => setEmailOpen(true)}>Change email</Button>}
-            </div>
-            {info.user.isInstanceAdmin ? <p className="text-xs text-muted-foreground">You sign in with it and get security notices at it. It is never part of your profile.</p>
-              : <p className="text-xs text-muted-foreground" data-testid="email-change-admin-only">You sign in with it; it is never part of your profile. To change it, ask an instance admin.</p>}
-          </div>
+  const node = (
+    <div className="space-y-5" data-testid="account-name-form">
+      <NameFields id="acc-name" value={draft} onChange={setDraft} suggested={start.suggested && !info.user.names} error={nameError} className="sm:max-w-2xl"
+        suggestAction={!dirty && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => { void save() }} data-testid="name-confirm-split">Save as parts</Button>} />
+      <div className="space-y-2">
+        <div className="text-sm leading-none font-medium">Email</div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="min-w-0 text-sm [overflow-wrap:anywhere]" data-testid="account-email">{info.user.email}</span>
+          {info.user.isInstanceAdmin && <Button type="button" variant="outline" size="sm" onClick={() => setEmailOpen(true)}>Change email</Button>}
         </div>
-      </Section>
-    </form>
-    {info.user.isInstanceAdmin && <EmailDialog open={emailOpen} onOpenChange={setEmailOpen} current={info.user.email} />}
-    </>
+        {info.user.isInstanceAdmin ? <p className="text-xs text-muted-foreground">You sign in with it and get security notices at it. It is never part of your profile.</p>
+          : <p className="text-xs text-muted-foreground" data-testid="email-change-admin-only">You sign in with it; it is never part of your profile. To change it, ask an instance admin.</p>}
+      </div>
+      {info.user.isInstanceAdmin && <EmailDialog open={emailOpen} onOpenChange={setEmailOpen} current={info.user.email} />}
+    </div>
   )
+  return { node, dirty, busy, reset, save }
 }
 
-/**
- * TES-483: the profile (the profiles module): picture, display name, bio, links and who sees each, and the projects
- * where the profile has a project part (public on a website, custom fields). The same editor as Server admin › Users.
- */
-function ProfileDetails({ info }: { info: AccountInfo }) {
+/** Account › Profile: one card with one Save (TES-825). The profile editor when the profiles module is on, else name and email. */
+function ProfileSection({ info }: { info: AccountInfo }) {
   const on = useInstanceModuleOn('profiles')
   const { refresh } = useAuth()
-  if (!on) return null
-  return <AccountProfileForm uid="me" self accountName={info.user.name} onSaved={refresh} />
+  const name = useNameAndEmail(info)
+  if (on === undefined) return <Skeleton className="h-72 rounded-xl" aria-busy="true" aria-label="Loading your profile" />
+  if (on) return <AccountProfileForm uid="me" self accountName={info.user.name} onSaved={refresh} account={name} />
+  return (
+    <form onSubmit={(e: FormEvent) => { e.preventDefault(); void name.save() }}>
+      <Section title="Name and email" description="The name the Studio shows for you and the address you sign in with."
+        footer={<SaveBar variant="inline" dirty={name.dirty} saving={name.busy} onReset={name.reset} resetLabel="Discard" />}>
+        {name.node}
+      </Section>
+    </form>
+  )
 }
 
 function EmailDialog({ open, onOpenChange, current }: { open: boolean; onOpenChange: (o: boolean) => void; current: string }) {

@@ -6,6 +6,7 @@
 // and selection of all of them are merged, and the newest part that names a screen names the location.
 import { useEffect, useState } from 'react'
 import { create } from '@/components/app/store'
+import { sentenceCase } from './labels'
 import { DASHBOARD_NAV, PROJECT_NAV, SETTINGS_SECTIONS } from './nav'
 import { ORG_SECTIONS } from './organizations'
 import { findAdminItem } from '@/screens/instance/nav'
@@ -47,7 +48,6 @@ export function useAssistantLocation(loc: ScreenLocation) {
   useEffect(() => () => assistantLocationStore.set((m) => { const n = new Map(m); n.delete(token); return n }), [token])
 }
 
-const humanize = (s: string) => s.replace(/[-_]+/g, ' ').replace(/^./, (c) => c.toUpperCase())
 const screenId = (s: string) => { const id = s.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').slice(0, 64); return /^[a-z]/.test(id) ? id : `screen-${id}`.slice(0, 64) }
 const cap = (v: string) => (v.length > MAX.value ? `${v.slice(0, MAX.value - 1)}…` : v)
 
@@ -59,7 +59,7 @@ function outsideScreen(parts: string[]): { id: string; label: string } | null {
   if (!top || top === 'projects') return { id: 'projects', label: 'Projects' }
   if (top === 'new') return { id: 'new-project', label: 'New project' }
   if (top === 'help') return { id: 'help', label: 'Help' }
-  if (top === 'account') return a ? joined(['account', a], ['Account', humanize(a)]) : { id: 'account', label: 'Account' }
+  if (top === 'account') return a ? joined(['account', a], ['Account', sentenceCase(a)]) : { id: 'account', label: 'Account' }
   if (top === 'instance') {
     if (a === 'organization') {
       const sec = ORG_SECTIONS.find((s) => s.id === (b ?? 'general'))
@@ -93,7 +93,7 @@ export function routeScreen(pathname: string): { id: string; label: string } {
   }
   const item = [DASHBOARD_NAV, ...PROJECT_NAV].find((x) => x.id === section)
   if (item) return { id: item.id, label: item.label }
-  return { id: screenId(section), label: section === 'help' ? 'Help' : section === 'plugins' ? 'Plugin tool' : humanize(section) }
+  return { id: screenId(section), label: section === 'help' ? 'Help' : section === 'plugins' ? 'Plugin tool' : sentenceCase(section) }
 }
 
 /** The query of a URL as params: one value per key, a list for a repeated key, each capped. */

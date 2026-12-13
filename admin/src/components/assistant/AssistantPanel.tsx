@@ -22,16 +22,17 @@ import { instructionKeys } from '@/lib/instructions'
 import { aiAgentKeys, aiRunsApi } from '@/lib/ai-agents' // TES-772: the run timeline reads the run
 import { RunTimeline } from '@/components/ai/runs/RunTimeline' // TES-772
 import { Link, useLocation } from 'react-router'
-import { AlertCircle, ArrowDown, ArrowUp, BookOpen, Copy, ListChecks, RotateCcw, Bookmark, Bot, Check, ChevronRight, FileText, History, Loader2, MapPin, Maximize2, MessageSquarePlus, Minimize2, Minus, Pencil, ScrollText, Search, SearchX, Sparkles, Square, Trash2, Upload, WandSparkles, Workflow, X } from 'lucide-react'
+import { AlertCircle, ArrowDown, ArrowUp, BookOpen, Copy, ListChecks, RotateCcw, Bookmark, Bot, Check, ChevronRight, FileText, History, Loader2, MapPin, Maximize2, MessageSquarePlus, Minimize2, Minus, MoreHorizontal, Pencil, ScrollText, Search, SearchX, Sparkles, Square, Trash2, Upload, WandSparkles, Workflow, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@/lib/auth'
 import { describeError, ApiError } from '@/lib/api'
-import { assistantApi, assistantDockStore, assistantDocStore, citationPath, DOCS_DATASET, assistantKeys, assistantStore, scopeId, streamTurn, totalsLabel, type AssistantScope, type RunSummary, type AssistantStatus, type Attachment, type Citation, type ContextNote, type Conversation, type HeldCall, type MemoryCard, type MemoryTarget, type Message, type Proposal, type Step, type Totals } from '@/lib/assistant'
+import { assistantApi, assistantDockStore, assistantDocStore, citationPath, DOCS_DATASET, assistantKeys, assistantStore, plainResult, scopeId, streamTurn, totalsLabel, type AssistantScope, type RunSummary, type AssistantStatus, type Attachment, type Citation, type ContextNote, type Conversation, type HeldCall, type MemoryCard, type MemoryTarget, type Message, type Proposal, type Step, type Totals } from '@/lib/assistant'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { confirmDialog } from '@/components/app/confirm'
@@ -334,7 +335,8 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
       // Secrets the call returned (a new token, a hook key) are shown on the card once; they are not stored.
       if (r.secrets?.length) setSecrets((m) => ({ ...m, [c.approvalId]: r.secrets! }))
       if (r.status === 'ran') {
-        toast.success(`${c.title}: done`, r.call.result ? { description: r.call.result } : undefined)
+        const said = r.call.result ? plainResult(r.call.result) : '' // TES-825: no internal ids in the toast
+        toast.success(`${c.title}: done`, said && said !== 'Done' ? { description: said } : undefined)
         // The call may have changed anything the Studio shows: documents, releases, notes, comments, settings.
         await qc.invalidateQueries({ predicate: (q) => !String(q.queryKey[0] ?? '').startsWith('assistant-') })
         if (doc) await doc.reload()
@@ -449,23 +451,23 @@ export default function AssistantPanel({ status, scope }: { status: AssistantSta
             </div>
             <SheetDescription className="sr-only">{instance ? `Chat with ${name}, the AI assistant of this server. It acts with your access, and every change waits for your click.` : `Chat with ${name}, the AI assistant. It acts with your access and proposes changes for you to apply.`}</SheetDescription>
           </div>
+          {/* TES-825: a calmer header: Conversations, New and Close; Expand, Save as action and Minimize in ⋯ (Esc minimizes too). */}
           <Tooltip><TooltipTrigger asChild>
             <Button variant={view === 'list' ? 'secondary' : 'ghost'} size="icon-sm" aria-label="Conversations" aria-pressed={view === 'list'} onClick={() => setView(view === 'list' ? 'chat' : 'list')} data-testid="assistant-history"><History /></Button>
           </TooltipTrigger><TooltipContent>Conversations</TooltipContent></Tooltip>
-          {view === 'chat' && status.available && canSaveAction && convId && turns.length > 0 && (
-            <Tooltip><TooltipTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label="Save as action" onClick={() => setSaveAsAction(true)} disabled={streaming} data-testid="assistant-save-action"><WandSparkles /></Button>
-            </TooltipTrigger><TooltipContent>Save as action</TooltipContent></Tooltip>
-          )}
           <Tooltip><TooltipTrigger asChild>
             <Button variant="ghost" size="icon-sm" aria-label="New conversation" onClick={newChat} disabled={streaming} data-testid="assistant-new"><MessageSquarePlus /></Button>
           </TooltipTrigger><TooltipContent>New conversation</TooltipContent></Tooltip>
-          <Tooltip><TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-sm" className="hidden sm:inline-flex" aria-label={state.maximized ? 'Back to the chat window' : 'Expand to a side panel'} aria-pressed={state.maximized} onClick={toggleMax} data-testid="assistant-maximize">{state.maximized ? <Minimize2 /> : <Maximize2 />}</Button>
-          </TooltipTrigger><TooltipContent>{state.maximized ? 'Back to the chat window' : 'Expand to a side panel'}</TooltipContent></Tooltip>
-          <Tooltip><TooltipTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label="Minimize" onClick={minimize} data-testid="assistant-minimize"><Minus /></Button>
-          </TooltipTrigger><TooltipContent>Minimize <span className="text-muted-foreground">Esc</span></TooltipContent></Tooltip>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="More" data-testid="assistant-more"><MoreHorizontal /></Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuItem className="hidden sm:flex" onSelect={toggleMax} data-testid="assistant-maximize">{state.maximized ? <Minimize2 /> : <Maximize2 />}{state.maximized ? 'Back to the chat window' : 'Expand to a side panel'}</DropdownMenuItem>
+              {view === 'chat' && status.available && canSaveAction && convId && turns.length > 0 && (
+                <DropdownMenuItem onSelect={() => setSaveAsAction(true)} disabled={streaming} data-testid="assistant-save-action"><WandSparkles />Save as action</DropdownMenuItem>
+              )}
+              <DropdownMenuItem onSelect={minimize} data-testid="assistant-minimize"><Minus />Minimize<DropdownMenuShortcut>Esc</DropdownMenuShortcut></DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Tooltip><TooltipTrigger asChild>
             <Button variant="ghost" size="icon-sm" aria-label="Close" onClick={close} data-testid="assistant-close"><X /></Button>
           </TooltipTrigger><TooltipContent>Close</TooltipContent></Tooltip>
@@ -724,8 +726,8 @@ function ContextMarker({ note }: { note: ContextNote }) {
 }
 
 /**
- * TES-770: the muted line under an answer: its run (model calls, tools, time) and what it cost, with the model, tokens and
- * cost in a tooltip. TES-551: a click opens the run's durable steps (GET …/ai/runs/:id: model calls and tool calls, with
+ * TES-770: the muted line under an answer (TES-825: "Details"): its run (model calls, tools, time), what it cost, the
+ * model and the tokens. TES-551: a click opens the run's durable steps (GET …/ai/runs/:id: model calls and tool calls, with
  * status, time and result size), loaded when opened.
  */
 function RunLine({ runId, summary, usage, model, pid, leading }: { runId: string | null; summary: RunSummary | null; usage: Totals | null; model: string | null; pid: string; leading?: React.ReactNode }) {
@@ -743,29 +745,32 @@ function RunLine({ runId, summary, usage, model, pid, leading }: { runId: string
   const canOpen = !!runId && !!pid
   const detail = usage ? [model, `${fmtTokens(usage.inputTokens)} in · ${fmtTokens(usage.outputTokens)} out`, usage.cachedTokens ? `${fmtTokens(usage.cachedTokens)} cached` : null, fmtUsd(usage.costUsd)].filter(Boolean).join(' · ') : model
   const cls = 'flex min-w-0 items-center gap-1 rounded-md px-1 py-0.5 text-left text-[10.5px] text-muted-foreground/90 tabular-nums'
+  // TES-825: the run's numbers (calls, time, tokens, cost, model) are not in the default view: "Details" opens them with
+  // the run's steps.
   return (
     <div className="min-w-0">
       <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5">
         {leading}
-        {label && (
-          <Tooltip><TooltipTrigger asChild>
-            {canOpen
-              ? <button type="button" className={cn(cls, 'hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none')} onClick={() => setOpen(!open)} aria-expanded={open} data-testid="assistant-steps" aria-label={`${open ? 'Hide' : 'Show'} the run: ${label}`}>
-                  <ChevronRight className={cn('size-3 shrink-0 transition-transform motion-reduce:transition-none', open && 'rotate-90')} aria-hidden /><span className="truncate">{label}</span>
-                  {open && run.isFetching && <Loader2 className="size-3 shrink-0 animate-spin" aria-label="Loading the run" />}
-                </button>
-              : <span className={cls} tabIndex={0} data-testid="assistant-steps"><span className="truncate">{label}</span></span>}
-          </TooltipTrigger>{detail && <TooltipContent data-testid="assistant-usage-detail">{detail}</TooltipContent>}</Tooltip>
+        {canOpen && label && (
+          <button type="button" className={cn(cls, 'hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none')} onClick={() => setOpen(!open)} aria-expanded={open} data-testid="assistant-steps" aria-label={`${open ? 'Hide' : 'Show'} the details of this answer`}>
+            <ChevronRight className={cn('size-3 shrink-0 transition-transform motion-reduce:transition-none', open && 'rotate-90')} aria-hidden />Details
+            {open && run.isFetching && <Loader2 className="size-3 shrink-0 animate-spin" aria-label="Loading the run" />}
+          </button>
         )}
       </div>
-      {open && run.data && (
-        // TES-772: the run's steps as the one run timeline (compact), the same as on the run page.
-        <div className="mt-1 ml-2.5 border-l pl-3" data-testid="assistant-run" data-run={runId ?? undefined} data-status={run.data.run.status}>
-          <RunTimeline d={run.data} compact testId="assistant-run-steps" stepTestId="assistant-step" />
-          {run.data.run.error && <ActionError error={run.data.run.error} title="The run failed" framed={false} className="text-xs" data-testid="assistant-run-error" />}
+      {open && (
+        <div className="mt-1 ml-2.5 space-y-1.5 border-l pl-3">
+          <p className="text-[10.5px] text-muted-foreground tabular-nums [overflow-wrap:anywhere]" data-testid="assistant-run-summary">{label}{detail && detail !== model ? <span className="block" data-testid="assistant-usage-detail">{detail}</span> : null}</p>
+          {run.data && (
+            // TES-772: the run's steps as the one run timeline (compact), the same as on the run page.
+            <div data-testid="assistant-run" data-run={runId ?? undefined} data-status={run.data.run.status}>
+              <RunTimeline d={run.data} compact testId="assistant-run-steps" stepTestId="assistant-step" />
+              {run.data.run.error && <ActionError error={run.data.run.error} title="The run failed" framed={false} className="text-xs" data-testid="assistant-run-error" />}
+            </div>
+          )}
+          {run.error && <ErrorState size="compact" framed={false} title="The run’s details could not be loaded" error={run.error} onRetry={() => run.refetch()} />}
         </div>
       )}
-      {open && run.error && <ErrorState size="compact" framed={false} className="mt-1 ml-2.5" title="The run’s details could not be loaded" error={run.error} onRetry={() => run.refetch()} />}
     </div>
   )
 }

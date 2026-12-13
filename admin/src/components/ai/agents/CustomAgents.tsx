@@ -2,11 +2,12 @@
 // custom agent (role, autonomy, budget, on/off, why it is paused) with Run and Edit, and New agent. An agent opens on
 // its own page (settings/ai/agents/<slug>, AgentEditorPage); Run asks for the task in a dialog (RunAgentDialog) and
 // opens the run's page. While the module is off the section says where to turn it on. TES-551 (M6): From a recipe
-// (RecipesDialog) and From a template (AgentTemplates.tsx).
+// (RecipesDialog) and From a template (AgentTemplates.tsx). TES-825: both are in New agent's menu; the switch says on or
+// off by itself (no Off chip).
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { Bot, ChevronRight, Copy, ListTree, Workflow, Loader2, Play, Plus, Puzzle, TriangleAlert } from 'lucide-react'
+import { Bot, ChevronDown, ChevronRight, Copy, Workflow, Loader2, Play, Plus, Puzzle, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ApiError } from '@/lib/api'
@@ -15,6 +16,7 @@ import { AUTONOMY_LABEL, ROLE_LABEL, aiAgentKeys, aiRunsApi, customAgentsApi, us
 import { instructionKeys } from '@/lib/instructions'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -60,10 +62,19 @@ export function CustomAgentsSection() {
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-sm font-semibold">Custom agents <span className="font-normal text-muted-foreground tabular-nums">{custom.length}</span></h2>
         <span className="flex-1" />
-        <Button variant="ghost" size="sm" asChild><Link to={`${p.to('settings', 'ai', 'calls')}?show=runs`} data-testid="agents-runs-link"><ListTree />Runs</Link></Button>
-        {canWrite && <Button variant="outline" size="sm" onClick={() => setRecipes(true)} data-testid="agents-from-recipe"><Workflow />From a recipe</Button>}
-        {canWrite && <Button variant="outline" size="sm" onClick={() => setFromTemplate(true)} data-testid="agents-from-template"><Copy />From a template</Button>}
-        {canWrite && <Button size="sm" asChild><Link to={p.to('settings', 'ai', 'agents', 'new')} data-testid="agents-new"><Plus />New agent</Link></Button>}
+        {/* TES-825: one New agent, split: a blank agent, or from a recipe or a template (runs are on the Calls tab). */}
+        {canWrite && (
+          <div className="flex items-center">
+            <Button size="sm" className="rounded-r-none" asChild><Link to={p.to('settings', 'ai', 'agents', 'new')} data-testid="agents-new"><Plus />New agent</Link></Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild><Button size="icon-sm" className="rounded-l-none border-l border-primary-foreground/20" aria-label="More ways to add an agent" data-testid="agents-new-more"><ChevronDown /></Button></DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => setRecipes(true)} data-testid="agents-from-recipe"><Workflow />From a recipe…</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setFromTemplate(true)} data-testid="agents-from-template"><Copy />From a template…</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        )}
       </div>
       {custom.length === 0 ? (
         <EmptyState variant="card" icon={Bot} title="No custom agents yet" data-testid="custom-agents-empty"
@@ -111,7 +122,6 @@ function AgentCard({ agent: a, canWrite, onRun }: { agent: AgentView; canWrite: 
             {a.role && <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-normal dark:bg-input/60">{ROLE_LABEL[a.role]}</Badge>}
             <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal">Autonomy: {AUTONOMY_LABEL[a.autonomy]}</Badge>
             <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal text-muted-foreground">{a.budget ? `${fmtUsd(a.budget.limitUsd)} per ${PERIOD_LABEL[a.budget.period].toLowerCase()}` : 'Project budget only'}</Badge>
-            {!a.enabled && !a.paused && <Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal text-muted-foreground">Off</Badge>}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-2 pt-0.5">

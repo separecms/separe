@@ -2,7 +2,8 @@
 // OpenAI-compatible mock in the test process (/chat/completions for the image tags, /audio/transcriptions for the
 // transcript), so this spec starts its own throwaway server with AI Assets loaded (the seeded server's Server admin › AI must
 // stay untouched). Flows: Transcribe on an audio field, edit a line, captions in the player, the draft and its WebVTT;
-// a private dataset refuses to send its media; an image's AI tab suggests tags, one is accepted, then all.
+// a private dataset refuses to send its media; an image's AI tab suggests tags, one is accepted, then all; the file
+// page's ✨ AI menu (TES-837): Fill missing metadata and a field's ✨ come back for review, Save writes them.
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
@@ -46,8 +47,11 @@ test.beforeAll(async () => {
       calls.push({ path: req.url ?? '', body })
       res.setHeader('content-type', 'application/json')
       if (req.url?.endsWith('/audio/transcriptions')) { res.end(JSON.stringify(TRANSCRIPT)); return }
-      // /chat/completions: the image tags (structured output).
-      res.end(JSON.stringify({ model: 'e2e-vision-1', choices: [{ index: 0, message: { role: 'assistant', content: JSON.stringify({ tags: ['harbour', 'fishing boats', 'blue sky'] }) }, finish_reason: 'stop' }],
+      // /chat/completions: structured output filled from the request's JSON schema (tags, alt text, a focal point).
+      const schema = (() => { try { return JSON.parse(body).response_format?.json_schema?.schema } catch { return null } })()
+      const fill = (x: any): unknown => x?.type === 'object' ? Object.fromEntries(Object.entries(x.properties ?? {}).map(([k, v]) => [k, fill(v)]))
+        : x?.type === 'array' ? ['harbour', 'fishing boats', 'blue sky'] : x?.type === 'number' ? 0.4 : x?.type === 'string' ? 'Fishing boats in a small harbour' : null
+      res.end(JSON.stringify({ model: 'e2e-vision-1', choices: [{ index: 0, message: { role: 'assistant', content: JSON.stringify(fill(schema) ?? { tags: ['harbour', 'fishing boats', 'blue sky'] }) }, finish_reason: 'stop' }],
         usage: { prompt_tokens: 900, completion_tokens: 12, cost: 0.0004 } }))
     })
   })
@@ -211,5 +215,62 @@ test('AI tags: suggest on the image\'s AI tab, accept one, then all; the Tags ta
     await expect(page.getByTestId('ai-tags-review')).toContainText('No tag suggestions waiting')
     await expect(page.getByTestId('ai-tags-review')).toContainText('New uploads are not tagged')
     if (mobile) await noOverflow(page)
+  } finally { await context.close(); await api.dispose() }
+})
+
+// TES-837: the AI area of a media file's page. The ✨ AI menu lists the registry's actions (core alt text, AI Assets'
+// tags and focal point); Fill missing metadata runs them for the empty fields and shows one review; accepted values go
+// into the form and only Save writes them. A field's ✨ runs one action; Reject leaves the form as it was. A file of a
+// private dataset says why AI is off.
+test('the file page: Fill missing metadata and a field\'s ✨ come back for review; Save writes them; a private dataset says why AI is off', async ({ browser }, info) => {
+  test.skip(info.project.name === 'mobile', 'the Studio is desktop first')
+  const api = await apiFor()
+  const { context, page } = await signedIn(browser, false)
+  try {
+    const up = await api.post(`/p/${PID}/v1/assets/images/production?filename=${uid('boats-')}.png`, { data: png(96, 64), headers: { 'content-type': 'image/png' } })
+    expect(up.ok(), await up.text()).toBe(true)
+    const asset = (await up.json()).document as { _id: string }
+    const stored = async () => (await (await api.get(`/p/${PID}/v1/data/doc/production/${asset._id}`)).json()).documents[0]
+    await page.goto(`/admin/p/${PID}/production/media/${asset._id}`)
+    await page.getByTestId('asset-ai-menu').click()
+    await expect(page.getByTestId('asset-ai-fill-missing')).toBeVisible()
+    await expect(page.getByTestId('asset-ai-action-core.alt-text')).toBeVisible()
+    await expect(page.getByTestId('asset-ai-action-plugin:ai-assets.tags')).toBeVisible()
+    await expect(page.getByTestId('asset-ai-action-plugin:ai-assets.focal-point')).toBeVisible()
+    await page.getByTestId('asset-ai-fill-missing').click()
+    const review = page.getByTestId('asset-ai-review')
+    await expect(review).toContainText('Fishing boats in a small harbour')
+    await expect(review).toContainText('harbour, fishing boats, blue sky')
+    await expect(review).toContainText('Focal point 40% × 40%')
+    await expect(review).toContainText('No AI action fills Title, Description')
+    await shot(page, 'asset-ai-review-desktop.png')
+    await review.getByTestId('ai-assist-accept').click()
+    await expect(review).toBeHidden()
+    await expect(page.locator('#asset-alt')).toHaveValue('Fishing boats in a small harbour')
+    await expect(page.getByTestId('asset-hotspot-summary')).toContainText('Focal point 40% × 40%')
+    expect((await stored()).altText ?? '').toBe('') // accepted into the form, not saved
+    await page.getByTestId('asset-save').click()
+    await expect(page.getByText('File details saved')).toBeVisible()
+    await expect.poll(async () => { const d = await stored(); return { alt: d.altText, tags: d.tags, x: d.hotspot?.x } })
+      .toEqual({ alt: 'Fishing boats in a small harbour', tags: ['harbour', 'fishing boats', 'blue sky'], x: 0.4 })
+
+    // A field's ✨: one action for that field, shown against the unsaved value; Reject keeps the form as it is.
+    await page.locator('#asset-alt').fill('Boats')
+    await page.locator('[data-testid=asset-field-ai][data-field=altText]').click()
+    await page.getByRole('menuitem', { name: /Generate alt text/ }).click()
+    await expect(review).toContainText('Fishing boats in a small harbour')
+    await review.getByRole('button', { name: 'Reject' }).click()
+    await expect(review).toBeHidden()
+    await expect(page.locator('#asset-alt')).toHaveValue('Boats')
+    await page.getByTestId('asset-save-bar').getByRole('button', { name: 'Reset' }).click()
+    await expect(page.locator('#asset-alt')).toHaveValue('Fishing boats in a small harbour')
+
+    // A private dataset that may not send its files: the menu says why and where to allow it.
+    const vault = await api.post(`/p/${PID}/v1/assets/images/vault?filename=${uid('vault-')}.png`, { data: png(64, 40), headers: { 'content-type': 'image/png' } })
+    expect(vault.ok(), await vault.text()).toBe(true)
+    await page.goto(`/admin/p/${PID}/vault/media/${((await vault.json()).document as { _id: string })._id}`)
+    await page.getByTestId('asset-ai-menu').click()
+    await expect(page.getByTestId('asset-ai-off')).toContainText('private dataset')
+    await expect(page.getByTestId('asset-ai-fill-missing')).toHaveCount(0)
   } finally { await context.close(); await api.dispose() }
 })

@@ -23,7 +23,7 @@ registerToolProvider((tc): Tool[] => {
       annotations: { title: 'List discussions', ...ANN.read },
       description: 'The project\'s discussions (a forum for its team, never part of the content or GROQ), pinned first, then newest activity first. ' +
         '{ discussions: [{ id, title, category: { id, name, color } | null, author, createdAt, lastActivityAt, replies, participants: [{ id, name }], pinned, locked, answered: { postId, number } | null, excerpt, following, unread, waiting? }], page, pageSize, total, pages, sort, order, unread, counts }. ' +
-        'filter: unread, mine (you started it or wrote in it), following, answered, unanswered, or waiting (it waits for your answer: you are mentioned and have not written since, or you started it and someone else wrote last; each with waiting { reason, commentId, excerpt, at }). ' +
+        'filter: unread, mine (you started it or wrote in it), following, answered, unanswered (open, no answer marked and no reply from anyone but its author), or waiting (it waits for your answer: you are mentioned and have not written since, or you started it and someone else wrote last; each with waiting { reason, commentId, excerpt, at }). ' +
         'category: a category id, or "none". q searches titles and posts. Discussions in the Trash: list_deleted_documents { kind: "discussions" }. categories: true adds the project\'s categories. Paged with page and pageSize (default 20, max 100); order reverses the time order (pinned stay first).',
       inputSchema: toolHelpers.obj({
         filter: str('Which discussions', { enum: ['unread', 'mine', 'following', 'answered', 'unanswered', 'waiting'] }), category: str('A category id (categories: true lists them), or "none"'), q: str('Search titles and posts'),

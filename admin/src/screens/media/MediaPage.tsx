@@ -1,13 +1,14 @@
 // Media library (WS-P): server-side filters and paging (state in the URL), grid and list views, multi-select with
-// shift-click and keyboard, bulk tag / download / delete, drag & drop upload, import from URL, and the asset detail
-// as a large dialog (?asset=<id>; the full page is /media/<id>). RR: ?view=storage shows the Storage overview.
+// shift-click and keyboard, bulk tag / download / delete, drag & drop upload, import from URL. TES-837: a file opens as its
+// page (/media/<id>, with this query string, so ← / → follow this list and Back returns here at the same scroll
+// position, library-nav.ts); an old ?asset=<id> link opens the page too. RR: ?view=storage shows the Storage overview.
 // TES-546: folders (?folder=<id>, ?folder=root for files in no folder, &sub=1 with the folders below): the tree in a
 // sidebar (a sheet below 1024 px), a breadcrumb, drag files onto a folder or use "Move to…", uploads go to the folder.
 // TES-701: the tree is a full-height pane next to the app navigation, built like the Content desk's root pane (the shared
 // SidePane and PaneHeader): "Media", New folder and Collapse on top, the tree below, the library to the right. The pane
 // stays in Other files and the Storage overview (no folder is highlighted there); a folder picked there opens the library.
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
-import { useSearchParams } from 'react-router'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
 import { ChevronDown, Download, FileArchive, FolderInput, FolderOpen, FolderPlus, FolderTree as FolderTreeIcon, Image as ImageIcon, Link2, Loader2, Tag, Trash2, Upload, UploadCloud } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
@@ -34,7 +35,7 @@ import { MediaListHeader } from '@/components/media/MediaListHeader' // TES-779
 import { useListDisplay, type ListDisplay } from '@/components/app/list-header'
 import { groupRows, type ListDisplaySpec } from '@/lib/list-view'
 import { StorageView } from '@/components/media/StorageView'
-import { AssetDetailDialog } from '@/components/media/AssetDetailDialog'
+import { libraryState, rememberOrder, rememberScroll } from '@/components/media/library-nav' // TES-837
 import { DeleteAssetsDialog } from '@/components/media/dialogs'
 import { BulkCredits } from '@/components/media/BulkCredits' // TES-542
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -74,8 +75,22 @@ export function MediaPage() {
   }
   /** RR: from the Storage overview to the library with only these filters. */
   const showFiltered = (patch: Partial<MediaFilters>) => setParams((cur) => { const n = filtersToParams({ ...EMPTY_FILTERS, ...patch }, cur); n.delete('view'); return n })
-  const openId = params.get('asset')
-  const setOpenId = (id: string | null) => setParams((cur) => { const n = new URLSearchParams(cur); if (id) n.set('asset', id); else n.delete('asset'); return n }, { replace: !!id && !!params.get('asset') })
+  // TES-837: a file opens as its page, with this list's query string (its filters, sort, folder and view).
+  const navigate = useNavigate()
+  const scroller = useRef<HTMLDivElement | null>(null)
+  const libraryQuery = () => { const n = new URLSearchParams(params); n.delete('asset'); return n }
+  const openAsset = (id: string) => {
+    const q = libraryQuery()
+    rememberScroll(q, scroller.current?.scrollTop ?? 0, id)
+    navigate(`${p.to('media', id)}${q.toString() ? `?${q}` : ''}`, { state: { fromLibrary: true } })
+  }
+  // An old link with ?asset=<id> (the detail was a dialog here) opens the file's page.
+  const legacyAsset = params.get('asset')
+  useEffect(() => {
+    if (!legacyAsset) return
+    const q = libraryQuery()
+    navigate(`${p.to('media', legacyAsset)}${q.toString() ? `?${q}` : ''}`, { replace: true })
+  }, [legacyAsset]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const list = useMediaList(filters, { enabled: mode !== 'storage' && !other })
   // TES-797: the list layout's Group by and columns (Display). Grouped rows are ordered here, so the page's indices
@@ -93,7 +108,7 @@ export function MediaPage() {
   const setFolder = (f: string) => setParams((cur) => {
     const base = new URLSearchParams(cur)
     for (const k of [...base.keys()]) if (k.startsWith('of.') || k === 'file' || k === 'files' || (k === 'view' && base.get(k) === 'storage')) base.delete(k)
-    const n = filtersToParams({ ...filtersFromParams(base), folder: f }, base); n.delete('asset'); return n
+    return filtersToParams({ ...filtersFromParams(base), folder: f }, base)
   })
   const paneFolder = other || mode === 'storage' ? null : folder
   const folderQuery = useFolderIndex(mode !== 'storage' && !other)
@@ -131,7 +146,7 @@ export function MediaPage() {
   const selecting = selected.size > 0
   const onItemClick = (i: number, e: MouseEvent) => {
     if (selecting || e.shiftKey || e.metaKey || e.ctrlKey) { e.preventDefault(); toggle(i, e) }
-    else setOpenId(assets[i]._id)
+    else openAsset(assets[i]._id)
   }
   const selectedAssets = assets.filter((a) => selected.has(a._id))
   /** TES-546: the files a drag carries: the selection when the dragged file is in it, else that file. */
@@ -166,7 +181,7 @@ export function MediaPage() {
     } else if (e.key === 'Home') { e.preventDefault(); focusAt(0) }
     else if (e.key === 'End') { e.preventDefault(); focusAt(assets.length - 1) }
     else if (e.key === ' ') { e.preventDefault(); toggle(i, e) }
-    else if (e.key === 'Enter' && !selecting) { e.preventDefault(); setOpenId(assets[i]._id) }
+    else if (e.key === 'Enter' && !selecting) { e.preventDefault(); openAsset(assets[i]._id) }
     else if (e.key === 'a' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); setSelected(new Set(assets.map((a) => a._id))) }
     else if (e.key === 'Escape' && selecting) { e.preventDefault(); setSelected(new Set()) }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && canWrite) { e.preventDefault(); if (!selecting) setSelected(new Set([assets[i]._id])); setDeleteOpen(true) }
@@ -183,21 +198,26 @@ export function MediaPage() {
     return () => io.disconnect()
   }, [list.hasNextPage, list.isFetchingNextPage, list.fetchNextPage, assets.length])
 
-  // ---------------------------------------------------------------- detail navigation
-  const openIdx = openId ? assets.findIndex((a) => a._id === openId) : -1
-  // Step from the asset currently in the URL (not this render's), so fast repeated key presses all count.
-  const step = (d: number) => setParams((cur) => {
-    const i = assets.findIndex((a) => a._id === cur.get('asset'))
-    const next = assets[i + d]
-    if (i < 0 || !next) return cur
-    const n = new URLSearchParams(cur); n.set('asset', next._id); return n
-  }, { replace: true })
-  const nav = openIdx < 0 ? undefined : {
-    prev: openIdx > 0 ? () => step(-1) : undefined,
-    next: openIdx < assets.length - 1 ? () => step(1)
-      : list.hasNextPage ? () => { list.fetchNextPage().then((r) => { const all = r.data?.pages.flatMap((pg) => pg.assets) ?? []; const n = all[openIdx + 1]; if (n) setOpenId(n._id) }) } : undefined,
-    position: total ? `${openIdx + 1} / ${total}` : undefined,
-  }
+  // ---------------------------------------------------------------- TES-837: back from a file's page
+  // The order shown (grouping included) is what ← / → follow on the file's page.
+  useEffect(() => { if (mode !== 'storage' && !other) rememberOrder(libraryQuery(), assets.map((a) => a._id)) }, [assets, mode, other]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [lastId] = useState(() => libraryState(params)?.lastId)
+  // Back from the page: the same scroll position, and the last file shown there in view and focused.
+  const restored = useRef(false)
+  useLayoutEffect(() => {
+    if (restored.current || !assets.length) return
+    restored.current = true
+    const st = libraryState(params)
+    if (!st) return
+    if (scroller.current) scroller.current.scrollTop = st.scrollTop
+    const i = st.lastId ? assets.findIndex((a) => a._id === st.lastId) : -1
+    if (i >= 0) {
+      setFocusIdx(i)
+      const el = gridRef.current?.querySelector<HTMLElement>(`[data-index="${i}"]`)
+      el?.scrollIntoView({ block: 'nearest' })
+      el?.focus({ preventScroll: true })
+    }
+  }, [assets]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------------------------------------------------------------- upload, drag & drop
   const [drag, setDrag] = useState(false)
@@ -205,7 +225,7 @@ export function MediaPage() {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const dragDepth = useRef(0)
   const fileInput = useRef<HTMLInputElement>(null)
-  const { upload, pending } = useUploader(undefined, { folder: uploadFolder, onReview: (d) => setOpenId(d._id) }) // TES-548: Review opens the detail with its look-alikes
+  const { upload, pending } = useUploader(undefined, { folder: uploadFolder, onReview: (d) => openAsset(d._id) }) // TES-548: Review opens the file with its look-alikes
   // TES-546: dragging a library file onto a folder is not an upload (an image drag also carries `Files`).
   const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types?.includes('Files') && !isAssetDrag(e)
   const onDragEnter = (e: DragEvent) => { if (!canWrite || other || !hasFiles(e)) return; e.preventDefault(); dragDepth.current++; setDrag(true) }
@@ -237,7 +257,7 @@ export function MediaPage() {
         </div>
       </SidePane>
     )}
-    <Page outerClassName="relative min-w-0 flex-1" className="space-y-5">
+    <Page outerClassName="relative min-w-0 flex-1" className="space-y-5" ref={scroller}>
       <PageHeader title="Media" description={other ? <>Files outside the media library: comment attachments, form uploads and files of private documents. Only you and other people who manage files see them here.</> : <>Images, vectors, PDFs, documents, video and audio shared by every document in this dataset.</>}
         actions={other ? undefined : <>
           <PluginMediaActions placement="toolbar" />{/* 0.30: plugin buttons next to Import and Upload */}
@@ -265,7 +285,7 @@ export function MediaPage() {
           <h2 className="text-sm font-semibold">Storage overview</h2>
           <ViewToggle view="storage" onView={setView} />
         </div>
-        <StorageView onShow={showFiltered} onOpen={(id) => setOpenId(id)} onUpload={canWrite ? () => fileInput.current?.click() : undefined} />
+        <StorageView onShow={showFiltered} onOpen={openAsset} onUpload={canWrite ? () => fileInput.current?.click() : undefined} />
       </> : <div className="min-w-0 space-y-5">
       {/* TES-825: at the top level the pane's tree already says "All files"; the breadcrumb shows inside a folder. */}
       {!emptyLibrary && (!wide || !!folder) && <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1">
@@ -298,7 +318,7 @@ export function MediaPage() {
             {view === 'grid'
               ? assets.map((a, i) => (
                   <AssetTile key={a._id} asset={a} dataIndex={i} onDragStart={dragFrom(i)} tabIndex={i === Math.min(focusIdx, assets.length - 1) ? 0 : -1} onKeyDown={(e) => onItemKey(i, e)}
-                    onClick={(e) => onItemClick(i, e)} checked={selected.has(a._id)} onCheck={(e) => { e.stopPropagation(); toggle(i, e) }} selecting={selecting} selected={a._id === openId}
+                    onClick={(e) => onItemClick(i, e)} checked={selected.has(a._id)} onCheck={(e) => { e.stopPropagation(); toggle(i, e) }} selecting={selecting} selected={a._id === lastId}
                     usage={a.usageCount} />
                 ))
               : <MediaTable assets={assets} display={display} selected={selected} focusIdx={focusIdx} onSelect={setSelected} onClick={onItemClick} onKey={onItemKey} onDragStart={dragFrom} />}
@@ -336,9 +356,6 @@ export function MediaPage() {
         </div>
       )}
 
-      <AssetDetailDialog id={openId} open={!!openId} onOpenChange={(o) => { if (!o) setOpenId(null) }} nav={nav}
-        fullPageHref={openId ? `${p.to('media', openId)}${filtersToParams(filters, new URLSearchParams()).toString() ? `?${filtersToParams(filters, new URLSearchParams())}` : ''}` : undefined}
-        onGone={(newId) => setOpenId(newId ?? null)} />
       <DeleteAssetsDialog assets={selectedAssets} open={deleteOpen && selectedAssets.length > 0} onOpenChange={setDeleteOpen} onDeleted={() => setSelected(new Set())} />
       <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
     </Page>

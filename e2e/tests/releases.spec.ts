@@ -120,7 +120,7 @@ test('releases: a document outside the selected release opens as its draft with 
   await expect(page.getByTestId('version-note')).toContainText(`Not in ${title}`)
   await expect(page.getByTestId('version-banner')).toHaveCount(0)
   await expect(page.getByTestId('editor-footer').getByTestId('publish-button')).toBeVisible() // the draft's controls, not "Open release"
-  if (!(page.viewportSize()!.width < 640)) await expect(page.getByTestId('release-picker')).toHaveAttribute('aria-label', /^Editing: Draft\./)
+  if (!(page.viewportSize()!.width < 640)) await expect(page.getByTestId('release-picker')).toHaveAttribute('aria-label', /^Editing: Published\./) // TES-820: a published document without a draft
   await noOverflow(page)
 
   // The release is still selected for its own documents; the × stops viewing it.

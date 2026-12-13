@@ -10,7 +10,7 @@ import { useOptionalProject } from '@/lib/project'
 import { icons } from './icons'
 import { PluginsContext as Ctx, usePluginsContext, type PluginsCtx } from './context'
 import type { PluginLoadError } from '@/lib/plugins'
-import type { ArrayItemPreview, AssetPanel, AssetSource, AssistAction, DocumentAction, DocumentBadge, DocumentPanel, DocumentView, FieldComponentProps, LoadedStudioPlugin, MediaAction, MediaAssetKind, PortableTextBlock, ServerPlugin, StudioPluginDefinition, Tool, TypesFilter } from './types'
+import type { ArrayItemPreview, AssetAiAction, AssetPanel, AssetSource, AssistAction, DocumentAction, DocumentBadge, DocumentPanel, DocumentView, FieldComponentProps, LoadedStudioPlugin, MediaAction, MediaAssetKind, PortableTextBlock, ServerPlugin, StudioPluginDefinition, Tool, TypesFilter } from './types'
 
 export { pluginsKey, usePluginsContext } from './context'
 
@@ -161,7 +161,7 @@ export function usePluginArrayItemPreview(type: string | undefined): (ArrayItemP
   return null
 }
 
-type Listed = 'mediaActions' | 'assetPanels' | 'assetSources' | 'documentBadges' | 'documentViews'
+type Listed = 'mediaActions' | 'assetPanels' | 'assetAiActions' | 'assetSources' | 'documentBadges' | 'documentViews'
 type Entry<K extends Listed> = NonNullable<StudioPluginDefinition[K]>[number]
 type Tagged<T> = T & { plugin: string; pluginTitle: string }
 
@@ -181,9 +181,14 @@ export function usePluginMediaActions(placement: MediaAction['placement']): Tagg
   return useEntries('mediaActions', (a) => a.placement === placement && (typeof a.run === 'function' || !!a.dialog))
 }
 
-/** 0.30: asset detail tabs for an asset kind. */
+/** 0.30: asset detail sections for an asset kind (TES-837: tabs or side cards). */
 export function usePluginAssetPanels(kind: MediaAssetKind | undefined): Tagged<AssetPanel>[] {
   return useEntries('assetPanels', (x) => !!x.component && forKind(x.kinds, kind))
+}
+
+/** TES-837: AI actions on a media file of a kind. */
+export function usePluginAssetAiActions(kind: MediaAssetKind | undefined): Tagged<AssetAiAction>[] {
+  return useEntries('assetAiActions', (x) => typeof x.run === 'function' && Array.isArray(x.fills) && forKind(x.kinds, kind))
 }
 
 /** 0.30: asset picker tabs for image or file fields. */

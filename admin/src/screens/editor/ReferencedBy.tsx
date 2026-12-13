@@ -3,7 +3,7 @@
 // reference field or page property, a mention or a link in the text.
 import { useMemo, useState } from 'react'
 import { Link2, Loader2 } from 'lucide-react'
-import { useBacklinks } from '@/lib/links'
+import { useBacklinks, useReferenceCount } from '@/lib/links'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -18,7 +18,7 @@ export function ReferencedBy({ id, ids, title, open: openProp, onOpenChange }: {
   // One request per opened document, shared with the Backlinks section: mentions and links in text count too.
   const q = useBacklinks(id)
   const list = useMemo(() => (q.data?.pages ?? []).flatMap((pg) => pg.backlinks), [q.data])
-  const count = q.data?.pages[0]?.total ?? ids.length
+  const count = useReferenceCount(id, ids)
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Tooltip><TooltipTrigger asChild><PopoverTrigger asChild>

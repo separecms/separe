@@ -1,9 +1,9 @@
-// WS-P: media library. Detail as a dialog and as a page, alt text editing, SVG and PDF uploads with previews,
+// WS-P: media library. The file page (TES-837) and the quick look of an image field, alt text editing, SVG and PDF uploads with previews,
 // the upload-date filter, list view, and the 375 px layout. Animated GIFs: the tile badge, play on hover, Play/Pause in
 // the preview (paused under reduced motion), the Details line, the edit refusal and the URLs note, also at 375 px.
 import type { APIRequestContext, Page } from '@playwright/test'
 import sharp from 'sharp'
-import { test, expect, uid, groq, studio, PID } from '../support/fixtures.ts'
+import { test, expect, uid, groq, studio, createDoc, openDoc, PID } from '../support/fixtures.ts'
 
 const svg = (tag: string, color = '#6366f1') =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" width="120" height="80" onload="alert(1)"><script>alert(2)</script><rect id="r-${tag}" width="120" height="80" rx="12" fill="${color}"/></svg>`
@@ -51,40 +51,73 @@ async function noHorizontalScroll(page: Page) {
   expect(overflow).toBeLessThanOrEqual(1)
 }
 
-test('media: detail as a dialog and as a page; edit alt text; arrow keys move between files', async ({ page, api }) => {
+test('media: a file opens as a page; edit alt text and save; ← / → step through the list; Back keeps the library', async ({ page, api }) => {
   const name = `${uid('badge-')}.svg`
   const asset = await uploadSvg(api, name)
   await page.goto(studio(`/media?q=${encodeURIComponent(name)}`))
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
-  const dialog = page.getByRole('dialog', { name: 'Asset details' })
-  await expect(dialog.getByTestId('asset-detail-title')).toHaveText(name)
-  await expect(page).toHaveURL(new RegExp(`asset=${asset._id}`))
+  const detail = page.getByTestId('asset-page')
+  await expect(detail.getByTestId('asset-detail-title')).toHaveText(name)
+  await expect(page).toHaveURL(new RegExp(`/media/${asset._id}\\?q=`))
   // The sanitizer's report and the file facts.
-  await expect(dialog.getByText(/Made safe on upload: removed <script>/)).toBeVisible()
-  await expect(dialog.getByTestId('asset-facts')).toContainText('Vector')
-  await expect(dialog.getByTestId('asset-facts')).toContainText('120 × 80 px')
+  await expect(detail.getByText(/Made safe on upload: removed <script>/)).toBeVisible()
+  await expect(detail.getByTestId('asset-facts')).toContainText('Vector')
+  await expect(detail.getByTestId('asset-facts')).toContainText('120 × 80 px')
 
-  const alt = dialog.locator('#asset-alt') // default locale (the seed has several: one input per locale)
+  // One save for the details: unsaved until Save (or ⌘S).
+  const alt = detail.locator('#asset-alt') // default locale (the seed has several: one input per locale)
   await alt.fill('Indigo badge')
-  await dialog.getByRole('button', { name: 'Save changes' }).click()
-  await expect(page.getByText('Asset saved')).toBeVisible()
+  await expect(detail.getByTestId('asset-save-bar')).toContainText('Unsaved changes')
+  await detail.getByTestId('asset-save').click()
+  await expect(page.getByText('File details saved')).toBeVisible()
   await expect.poll(() => groq(api, '*[_id == $id][0].altText', 'raw', { id: asset._id })).toBe('Indigo badge')
 
-  await dialog.getByRole('tab', { name: 'URLs' }).click()
-  await expect(dialog.getByTestId('asset-url-original')).toHaveValue(new RegExp(`${asset._id.split('-')[1]}-120x80\\.svg$`))
+  await detail.getByRole('tab', { name: 'URLs' }).click()
+  await expect(detail.getByTestId('asset-url-original')).toHaveValue(new RegExp(`${asset._id.split('-')[1]}-120x80\\.svg$`))
 
-  await dialog.getByRole('link', { name: 'Open full page' }).click()
+  // Back to the library keeps its search.
+  await detail.getByTestId('asset-back').click()
+  await expect(page).toHaveURL(/\/media\?q=/)
+  await expect(page.getByRole('textbox', { name: 'Search assets' })).toHaveValue(name)
+
+  // In the full library, ← / → step through the grid order; Esc goes back with the file focused.
+  await page.goto(studio('/media'))
+  await page.getByTestId('media-page').locator('[data-index="0"]').click()
+  await expect(page.getByTestId('asset-nav-position')).toHaveText(/^1 \/ \d+$/)
+  const first = await page.getByTestId('asset-detail-title').textContent()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByTestId('asset-nav-position')).toHaveText(/^2 \/ \d+$/)
+  await expect(page.getByTestId('asset-detail-title')).not.toHaveText(first!)
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.getByTestId('asset-detail-title')).toHaveText(first!)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('media-page')).toBeVisible()
+  await expect(page.getByTestId('media-page').locator('[data-index="0"]')).toBeFocused()
+
+  // The old link (?asset=) opens the page.
+  await page.goto(studio(`/media?asset=${asset._id}`))
   await expect(page).toHaveURL(new RegExp(`/media/${asset._id}`))
   await expect(page.getByTestId('asset-detail-title')).toHaveText(name)
-  await expect(page.locator('#asset-alt')).toHaveValue('Indigo badge')
+})
 
-  // Back in the full library, ← / → step through the grid order.
-  await page.goto(studio(`/media?asset=${asset._id}`))
-  const first = await page.getByRole('dialog').getByTestId('asset-detail-title').textContent()
-  await page.keyboard.press('ArrowRight')
-  await expect(page.getByRole('dialog').getByTestId('asset-detail-title')).not.toHaveText(first!)
-  await page.keyboard.press('ArrowLeft')
-  await expect(page.getByRole('dialog').getByTestId('asset-detail-title')).toHaveText(first!)
+// TES-837: the quick look of an image field (the same sections and form as the page) links to the full page.
+test('media: the quick look of an image field saves its details and opens the full page', async ({ page, api }) => {
+  const name = `${uid('quick-')}.svg`
+  const asset = await uploadSvg(api, name)
+  const id = await createDoc(api, 'post', { title: uid('Quick look '), _lang: 'en', mainImage: { _type: 'image', asset: { _type: 'reference', _ref: asset._id } } })
+  await openDoc(page, 'post', id)
+  await page.getByTestId('image-details').click()
+  const dialog = page.getByRole('dialog', { name: 'File details' })
+  await expect(dialog.getByTestId('asset-detail-title')).toHaveText(name)
+  await expect(dialog.getByTestId('asset-detail')).toHaveAttribute('data-variant', 'dialog')
+  for (const tab of ['Details', 'File', 'Usage', 'URLs', 'History']) await expect(dialog.getByRole('tab', { name: tab })).toBeVisible()
+  await dialog.locator('#asset-title').fill('Quick title')
+  await dialog.getByTestId('asset-save').click()
+  await expect(page.getByText('File details saved')).toBeVisible()
+  await expect.poll(() => groq(api, '*[_id == $id][0].title', 'raw', { id: asset._id })).toBe('Quick title')
+  await dialog.getByTestId('asset-open-page').click()
+  await expect(page).toHaveURL(new RegExp(`/media/${asset._id}`))
+  await expect(page.getByTestId('asset-page').locator('#asset-title')).toHaveValue('Quick title')
 })
 
 // TES-802: the tile's usage badge ("Used in N documents"): always in Classic; in Calm only on hover or keyboard focus.
@@ -126,7 +159,7 @@ test('media: upload an SVG and a PDF; sanitized vector, PDF pages and first-page
 
   await page.getByRole('textbox', { name: 'Search assets' }).fill(`report-${tag}`)
   await page.getByRole('button', { name: new RegExp(`^report-${tag}\\.pdf`) }).click()
-  const dialog = page.getByRole('dialog', { name: 'Asset details' })
+  const dialog = page.getByTestId('asset-page')
   await expect(dialog.getByTestId('asset-facts')).toContainText('PDF')
   await expect(dialog.getByTestId('asset-facts')).toContainText(`Report ${tag}`)
   await expect(dialog.getByText('3 pages').first()).toBeVisible()
@@ -216,7 +249,7 @@ test('media: an animated GIF shows a badge, plays on hover, and has Play/Pause i
   await expect(thumb).toHaveAttribute('data-playing', 'false')
 
   await tile.getByRole('button', { name: new RegExp(`^${name}`) }).click()
-  const dialog = page.getByRole('dialog', { name: 'Asset details' })
+  const dialog = page.getByTestId('asset-page')
   const preview = dialog.getByTestId('asset-preview').locator('img')
   const toggle = dialog.getByTestId('asset-animation-toggle')
   await expect(toggle).toHaveAccessibleName('Pause animation')
@@ -228,7 +261,7 @@ test('media: an animated GIF shows a badge, plays on hover, and has Play/Pause i
   await toggle.press('Enter') // keyboard
   await expect(toggle).toHaveAccessibleName('Pause animation')
   await expect(dialog.getByTestId('asset-animation-controls')).toContainText('3 frames · 1.2 s')
-  await expect(dialog.getByTestId('asset-facts')).toContainText('3 frames, duration 1.2 s')
+  await expect(dialog.getByTestId('asset-facts')).toContainText('3 frames, 1.2 s')
   // The editor refuses animations, and says why next to the disabled button.
   await expect(dialog.getByTestId('asset-edit-image')).toHaveCount(0)
   await dialog.getByTestId('asset-edit-image-disabled').focus() // keyboard: the reason shows on focus
@@ -243,8 +276,8 @@ test('media: with prefers-reduced-motion the preview of an animation starts paus
   const name = `${uid('calm-')}.gif`
   const asset = await uploadGif(api, name)
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto(studio(`/media?asset=${asset._id}`))
-  const dialog = page.getByRole('dialog', { name: 'Asset details' })
+  await page.goto(studio(`/media/${asset._id}`))
+  const dialog = page.getByTestId('asset-page')
   await expect(dialog.getByTestId('asset-animation-toggle')).toHaveAccessibleName('Play animation')
   await expect(dialog.getByTestId('asset-preview').locator('img')).toHaveAttribute('data-playing', 'false')
 })
@@ -262,8 +295,8 @@ test.describe('phone width, touch', () => {
     await expect(tile.locator('img')).toHaveAttribute('data-playing', 'true')
     await expect(badge).toHaveAttribute('aria-pressed', 'true')
     await noHorizontalScroll(page)
-    await page.goto(studio(`/media?asset=${asset._id}`))
-    const dialog = page.getByRole('dialog', { name: 'Asset details' })
+    await page.goto(studio(`/media/${asset._id}`))
+    const dialog = page.getByTestId('asset-page')
     const toggle = dialog.getByTestId('asset-animation-toggle')
     await expect(toggle).toBeVisible()
     await expect(toggle).toHaveAccessibleName('Pause animation')
@@ -275,14 +308,11 @@ test.describe('phone width, touch', () => {
 
 test.describe('phone width', () => {
   test.use({ viewport: { width: 375, height: 812 } })
-  test('media: library, dialog and detail page fit 375 px', async ({ page, api }) => {
+  test('media: library and the file page fit 375 px', async ({ page, api }) => {
     const name = `${uid('phone-')}.svg`
     const asset = await uploadSvg(api, name)
     await page.goto(studio('/media'))
     await expect(page.getByRole('heading', { name: 'Media' })).toBeVisible()
-    await noHorizontalScroll(page)
-    await page.goto(studio(`/media?asset=${asset._id}`))
-    await expect(page.getByRole('dialog').getByTestId('asset-detail-title')).toHaveText(name)
     await noHorizontalScroll(page)
     await page.goto(studio(`/media/${asset._id}?view=list`))
     await expect(page.getByTestId('asset-detail-title')).toHaveText(name)

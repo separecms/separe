@@ -24,7 +24,8 @@ export function TimeChart({ data, interval, kind, series, yFormat, axisFormat, t
   // Multi-day charts get one tick per calendar day (the first bucket of each day).
   const dayTicks = timeFormat || interval >= 86400 ? undefined : span > 2 * 86400_000 ? data.map((d) => Number(d.t)).filter((t, i, all) => i === 0 || dayOf(t) !== dayOf(all[i - 1])) : undefined
   const x = <XAxis dataKey="t" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} ticks={dayTicks} tickFormatter={(t) => xLabel(Number(t))} />
-  const y = <YAxis tickLine={false} axisLine={false} width={52} tickMargin={4} tickFormatter={(v) => (axisFormat ? axisFormat(Number(v)) : compact(Number(v)))} allowDecimals={false} />
+  // TES-820: the axis takes the width of its longest label ("$0.0035" was cut to "0.0035").
+  const y = <YAxis tickLine={false} axisLine={false} width="auto" tickMargin={4} tickFormatter={(v) => (axisFormat ? axisFormat(Number(v)) : compact(Number(v)))} allowDecimals={false} />
   const grid = <CartesianGrid vertical={false} strokeDasharray="0" strokeOpacity={0.6} />
   const tooltip = <ChartTooltip cursor={kind === 'bar' ? { fillOpacity: 0.4 } : true} content={<ChartTooltipContent indicator={kind === 'bar' ? 'dot' : 'line'}
     labelFormatter={(_, p) => (timeFormat ? timeFormat(Number(p?.[0]?.payload?.t), true) : fmtTime(Number(p?.[0]?.payload?.t), interval, true))}

@@ -12,7 +12,7 @@ import { useDocumentComments } from '@/lib/comments' // feat/comment-attachments
 import { BLOCK_PARAM } from '@/lib/links'
 import { CommentMarker, useBlockThreads } from '@/components/comments/inline'
 import { toast } from 'sonner'
-import { kindOf, memberTypeName, memberTitle, resolveFields, newMemberValue, clone, isObj, namedType, humanize, PRIMITIVE_TYPES } from '@/lib/schema'
+import { kindOf, memberTypeName, memberTitle, resolveFields, newMemberValue, clone, isObj, namedType, sentenceCase, PRIMITIVE_TYPES } from '@/lib/schema'
 import { newKey } from '@/lib/pt'
 import { display } from '@/lib/preview'
 import type { FieldDef, MemberDef, MemberVariant } from '@/lib/types'
@@ -352,7 +352,7 @@ function DefaultItemSummary({ item, fields }: { item: any; fields: FieldDef[] })
   const f = useForm()
   const rows = fields
     .filter((fd) => fd.name !== VARIANT_FIELD && ['string', 'text', 'url', 'email', 'number'].includes(kindOf(fd, f.schema)) && item?.[fd.name] !== undefined)
-    .map((fd) => [fd.title ?? humanize(fd.name), display(item[fd.name], f.locale)] as const).filter(([, v]) => !!v).slice(0, 3)
+    .map((fd) => [fd.title ?? sentenceCase(fd.name), display(item[fd.name], f.locale)] as const).filter(([, v]) => !!v).slice(0, 3)
   if (!rows.length) return <p className="text-sm text-muted-foreground" data-testid="array-item-default-summary">Nothing filled in yet.</p>
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm" data-testid="array-item-default-summary">

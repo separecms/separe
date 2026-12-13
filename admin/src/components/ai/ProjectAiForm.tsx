@@ -160,7 +160,8 @@ export function ProjectAiForm({ view: v, ctx, audience }: { view: ProjectAiView;
         <div className="grid gap-4" data-testid="ai-log-card">
           <KeptFor label="The log and the assistant's conversations are kept for" kept={`${v.settings.logRetentionDays} days`} to={inst || proj ? projectLink('settings', 'retention') : null} />
           {ctx.canLog && <LatestCalls scope={scope} />}
-          {(ctx.canLog || proj) && (
+          {/* TES-825: in the project the Calls tab is next door; from Server admin these open the project's lists. */}
+          {audience === 'instance' && (ctx.canLog || proj) && (
             <div className="flex flex-wrap gap-2">
               {ctx.canLog && <Button asChild size="sm" variant="outline"><Link to={`${projectLink('settings', 'ai', 'calls')}?show=calls`} data-testid="ai-open-log"><ScrollText />Open the calls</Link></Button>}
               {proj && <Button asChild size="sm" variant="outline"><Link to={`${projectLink('settings', 'ai', 'calls')}?show=conversations`} data-testid="ai-open-conversations"><MessagesSquare />Conversations</Link></Button>}

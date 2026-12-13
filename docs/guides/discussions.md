@@ -49,7 +49,7 @@ Open **Discussions** in the sidebar. The number next to it counts the discussion
 
 - **Pinned discussions** come first, then the rest by newest activity.
 - Each row shows the title, the category, who wrote in it, the number of replies, and whether it is answered, locked or unread.
-- **Filters:** All, Unread, Mine (you started it or wrote in it), Following, Answered, Unanswered and Waiting for me, each with its count. A filter with no discussions is not offered.
+- **Filters:** All, Unread, Mine (you started it or wrote in it), Following, Answered, Unanswered (open, no answer marked and no reply from anyone but its author) and Waiting for me, each with its count. A filter with no discussions is not offered.
 - **Category:** pick one to see only its discussions, or the ones without a category.
 - **Search:** finds words in titles and in the text of posts, in any case. It lists at most 500 discussions; add words to narrow it.
 

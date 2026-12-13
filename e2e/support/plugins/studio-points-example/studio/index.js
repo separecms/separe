@@ -59,6 +59,11 @@ function SwatchSource({ onSelect, multiple }) {
     h(Button, { onClick: create, disabled: busy }, busy ? 'Creating…' : 'Create a swatch'))
 }
 
+/** A side section: a short note beside the file's details. */
+function ReviewPanel({ asset }) {
+  return h('p', { className: 'text-sm text-muted-foreground', 'data-testid': 'review-note' }, `Checked by the example plugin (${asset.kind}).`)
+}
+
 const words = (s) => String(s ?? '').trim().split(/\s+/).filter(Boolean).length
 
 export default defineStudioPlugin({
@@ -67,7 +72,11 @@ export default defineStudioPlugin({
     { name: 'info', title: 'Library info', icon: 'Info', placement: 'toolbar', dialog: InfoDialog },
     { name: 'tag', title: 'Tag as checked', icon: 'Tag', placement: 'selection', kinds: ['image'], run: tagChecked },
   ],
-  assetPanels: [{ name: 'facts', title: 'Facts', icon: 'Info', component: FactsPanel }],
+  // TES-837: a tab (the default) and a section of the side column, after the core alt text section (order 10).
+  assetPanels: [
+    { name: 'facts', title: 'Facts', icon: 'Info', component: FactsPanel },
+    { name: 'review', title: 'Review note', icon: 'StickyNote', placement: 'side', order: 15, kinds: ['image'], component: ReviewPanel },
+  ],
   assetSources: [{ name: 'swatch', title: 'Swatch', icon: 'Palette', kinds: ['image'], component: SwatchSource }],
   documentBadges: [
     { name: 'words', types: ['article'], useBadge: ({ document }) => ({ label: `${words(document.title)} words`, title: 'Words in the title', tone: words(document.title) ? 'success' : 'warning' }) },
