@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { FieldChangeList, useFieldSelection } from '@/components/app/FieldDiff'
 import { cn } from '@/lib/utils'
-import { DATE_LOCALE } from '@/lib/time'
+import { timeOnly } from '@/lib/time'
 
 const STATUS: Record<Proposal['status'], string> = { pending: '', applied: 'Applied to the draft', discarded: 'Discarded', expired: 'Expired' }
 
@@ -39,7 +39,7 @@ export function ProposalCard({ proposal: p, href, busy, readOnly, onApply, onDis
       )}
       {p.status === 'pending' && !readOnly ? (
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-          {p.expiresAt && <span className="mr-auto text-[11px] text-muted-foreground" data-testid="proposal-expires">Apply by {new Date(p.expiresAt).toLocaleTimeString(DATE_LOCALE, { timeStyle: 'short' })}</span>}
+          {p.expiresAt && <span className="mr-auto text-[11px] text-muted-foreground" data-testid="proposal-expires">Apply by {timeOnly(p.expiresAt)}</span>}
           <Button size="sm" variant="ghost" onClick={onDiscard} disabled={!!busy} data-testid="proposal-discard">{busy === 'discard' ? <Loader2 className="animate-spin" /> : <X />}Discard</Button>
           <Button size="sm" onClick={() => onApply(kept.length < p.changes.length ? kept : undefined)} disabled={!!busy || (choose && !kept.length)} title={choose && !kept.length ? 'Tick a field to apply, or discard the proposal' : undefined} data-testid="proposal-apply">
             {busy === 'apply' ? <Loader2 className="animate-spin" /> : <Check />}{choose && kept.length < p.changes.length ? `Apply ${kept.length} of ${p.changes.length}` : 'Apply to draft'}

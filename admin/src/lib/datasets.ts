@@ -1,7 +1,7 @@
 // Dataset detail (GET /v1/projects/:pid/datasets/:name) and dataset changes (PATCH …/datasets/:name).
 import type { ProjectApi } from './api'
 import type { Dataset, DatasetFreeze } from './types'
-import { DATE_LOCALE } from '@/lib/time'
+import { fullDate } from '@/lib/time'
 
 export interface DatasetTypeCount { type: string; title: string; inSchema: boolean; private: boolean; published: number; drafts: number; versions: number; total: number }
 export interface DatasetOperation {
@@ -52,5 +52,4 @@ export function datasetsApi(papi: ProjectApi) {
 }
 
 /** "Nov 13, 2026, 10:42 AM GMT+1": absolute, with the time zone. */
-// dateStyle/timeStyle cannot be combined with timeZoneName, so the fields are spelled out.
-export const absoluteTime = (iso: string) => new Date(iso).toLocaleString(DATE_LOCALE, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
+export const absoluteTime = (iso: string) => fullDate(iso)

@@ -15,6 +15,7 @@
 // for the screen and the person's role (assistant-suggestions.ts); the conversation list searches; "Remember this?"
 // cards save only on the person's click, with the options their role allows (RememberCard); citations are numbered;
 // files attach by the paperclip, paste or drop (Attachments).
+import { fullDate } from '@/lib/time'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { instructionKeys } from '@/lib/instructions'
@@ -851,7 +852,7 @@ function ConversationList({ scope, current, onPick, onNew }: { scope: AssistantS
                     <button type="button" onClick={() => onPick(c.id)} className="min-w-0 flex-1 rounded-md px-1.5 py-1 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none" aria-current={c.id === current || undefined} data-testid="assistant-conversation">
                       <span className="block truncate text-sm">{c.title}</span>
                       <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                        <span>{new Date(c.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                        <span>{fullDate(c.updatedAt)}</span>
                         {scope.kind === 'project' && c.dataset !== scope.ds && <Badge variant="outline" className="h-4 px-1 text-[10px]">{c.dataset}</Badge>}
                         <span className="ml-auto tabular-nums">{totalsLabel(c)}</span>
                       </span>

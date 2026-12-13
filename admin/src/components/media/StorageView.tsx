@@ -20,7 +20,7 @@ import { AssetVisual, KIND_ICONS, KIND_LABELS, checker } from './shared'
 import { SourceUsage } from './other-files/SourceUsage' // TES-587
 import { useSourceUsage } from './other-files/api'
 import { formatBytes } from '@/lib/format'
-import { DATE_LOCALE } from '@/lib/time'
+import { formatDate } from '@/lib/time'
 
 const files = (n: number) => `${n.toLocaleString('en')} ${n === 1 ? 'file' : 'files'}`
 const pct = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 : 0)
@@ -132,7 +132,7 @@ function KindBreakdown({ byKind, total }: { byKind: Record<AssetKind, Bucket>; t
 }
 
 const monthStart = (m: string) => { const [y, mo] = m.split('-').map(Number); return Date.UTC(y, mo - 1, 1) }
-const monthLabel = (t: number, long: boolean) => new Date(t).toLocaleDateString(DATE_LOCALE, { month: 'short', ...(long ? { year: 'numeric' } : {}), timeZone: 'UTC' })
+const monthLabel = (t: number, long: boolean) => formatDate(t, { month: 'short', ...(long ? { year: 'numeric' } : {}), timeZone: 'UTC' })
 
 function Growth({ stats, className }: { stats: MediaStats; className?: string }) {
   const [mode, setMode] = useState<'total' | 'added'>('total')

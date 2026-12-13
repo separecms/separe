@@ -1,6 +1,7 @@
 // Built-in documentation: API types, queries and the mapping between docs paths and Studio URLs.
 import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
+import { dateOnly } from './time'
 
 export interface DocPageRef { path: string; title: string; summary: string; group?: string }
 export interface DocSection { id: string; title: string; pages: DocPageRef[] }
@@ -9,10 +10,8 @@ export interface DocHeading { depth: number; text: string; anchor: string }
 /** `redirectedFrom`: the path asked for, when the page moved (docs/redirects.json); `path` is where it is now. */
 export interface DocPage { path: string; title: string; markdown: string; headings: DocHeading[]; updated: string | null; version: string; redirectedFrom?: string }
 
-/** "2026-11-12" → "12 Nov 2026" (the date is a calendar day, so no time zone shifts it). */
-export function formatDocDate(day: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-}
+/** "2026-11-12" → "Nov 12, 2026" / "12 Nov 2026" in the Studio's format (a calendar day, so no time zone shifts it). */
+export const formatDocDate = (day: string): string => dateOnly(day)
 export interface DocHit { path: string; title: string; heading: string; anchor: string; snippet: string; score: number }
 
 export const useDocsIndex = () => useQuery({ queryKey: ['docs', 'index'], queryFn: () => api<{ version: string; sections: DocSection[] }>('/v1/docs'), staleTime: 60_000 })

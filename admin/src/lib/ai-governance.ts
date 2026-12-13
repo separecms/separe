@@ -4,6 +4,7 @@
 // components; an AiScope says which routes they read.
 import { useQuery } from '@tanstack/react-query'
 import { api, ApiError } from './api'
+import { formatDate } from './time'
 import type { LlmTestResult } from './ai'
 import type { SentLocation } from './assistant-context'
 
@@ -213,8 +214,8 @@ export function untilText(iso: string, now = Date.now()): string {
   if (hours < 48) return `in ${hours} h`
   return `in ${Math.round(ms / 86_400_000)} days`
 }
-/** The reset moment in UTC, e.g. "Mon 23 Nov, 00:00 UTC". */
-export const resetAtText = (iso: string) => `${new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })}, 00:00 UTC`
+/** The reset moment in the Studio's format and the browser's zone, e.g. "Mon, Nov 23, 1:00 AM". */
+export const resetAtText = (iso: string) => formatDate(iso, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
 /** US dollars: cents for amounts from 1, more digits below (AI calls cost fractions of a cent). */
 export function fmtUsd(v: number | null | undefined): string {

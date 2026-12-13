@@ -1,12 +1,13 @@
 // TES-501: the calendar's dialogs: move an entry to a day and time (the keyboard path next to dragging), plan a draft
 // on a day, and the private iCal feeds of this person in this project (listed and revoked here; TES-517 C11).
+import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarPlus, Loader2, Rss, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
-import { ago } from '@/lib/time'
+import { ago, zoneName } from '@/lib/time'
 import { utcToZoned } from '@/lib/releases'
 import { toastError } from '@/lib/toast'
 import {
@@ -50,10 +51,10 @@ export function MoveDialog({ entry, timezone, onOpenChange, onMove }: { entry: C
             <DialogDescription>{entry ? <>{KIND_LABEL[entry.kind]}: <span className="font-medium text-foreground">{entry.title}</span></> : null}</DialogDescription>
           </DialogHeader>
           <div className={timed ? 'grid grid-cols-2 gap-3' : ''}>
-            <div className="space-y-1.5"><Label htmlFor="calendar-move-date">Date</Label><Input id="calendar-move-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></div>
-            {timed && <div className="space-y-1.5"><Label htmlFor="calendar-move-time">Time</Label><Input id="calendar-move-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} required /></div>}
+            <div className="space-y-1.5"><Label htmlFor="calendar-move-date">Date</Label><DateTimeInput id="calendar-move-date" dateClassName="w-full" value={date} onChange={setDate} required /></div>
+            {timed && <div className="space-y-1.5"><Label htmlFor="calendar-move-time">Time</Label><DateTimeInput kind="time" id="calendar-move-time" className="w-full" value={time} onChange={setTime} required /></div>}
           </div>
-          <p className="text-xs text-muted-foreground">{timed ? `Times are in ${timezone.replace(/_/g, ' ')}.` : 'This entry is a whole day (its date field has no time).'}</p>
+          <p className="text-xs text-muted-foreground">{timed ? `Times are in ${zoneName(timezone)}.` : 'This entry is a whole day (its date field has no time).'}</p>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button type="submit" disabled={busy || !date || (timed && !time)} data-testid="calendar-move-submit">{busy && <Loader2 className="animate-spin" />}Move</Button>
@@ -107,7 +108,7 @@ export function PlanDialog({ date, planning, timezone, onOpenChange, onPlanned }
             </div>
             <div className="space-y-1.5"><Label htmlFor="calendar-plan-title">Title</Label><Input id="calendar-plan-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Working title" autoFocus maxLength={200} data-testid="calendar-plan-title" /></div>
             <div className={perLanguage ? 'grid grid-cols-2 gap-3' : ''}>
-              <div className="space-y-1.5"><Label htmlFor="calendar-plan-date">Planned for</Label><Input id="calendar-plan-date" type="date" value={day} onChange={(e) => setDay(e.target.value)} required /></div>
+              <div className="space-y-1.5"><Label htmlFor="calendar-plan-date">Planned for</Label><DateTimeInput id="calendar-plan-date" dateClassName="w-full" value={day} onChange={setDay} required /></div>
               {perLanguage && (
                 <div className="space-y-1.5">
                   <Label htmlFor="calendar-plan-lang">Language</Label>

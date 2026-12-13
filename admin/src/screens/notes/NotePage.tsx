@@ -5,6 +5,7 @@
 // history with Click to compare: the Portable Text diff) and Reminders. Below the body: the discussion (the comment
 // engine, numbered threads, reactions and files), with or without the comments module. ?history opens the versions
 // full width (the editor's HistoryView).
+import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -374,7 +375,7 @@ function Reminders({ note, onReplace }: { note: NoteDetail; onReplace: (n: NoteD
       {adding && (
         <form className="space-y-2 rounded-md border p-2" onSubmit={(e) => { e.preventDefault(); void add() }} data-testid="note-reminder-form">
           <Label htmlFor="note-reminder-at" className="text-xs">When</Label>
-          <Input id="note-reminder-at" type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} required />
+          <DateTimeInput kind="datetime" id="note-reminder-at" timeLabel="Time of the reminder" dateClassName="w-auto flex-1" timeClassName="w-24" value={at} onChange={setAt} required />
           <Label htmlFor="note-reminder-text" className="text-xs">What to do (optional)</Label>
           <Input id="note-reminder-text" value={text} onChange={(e) => setText(e.target.value)} maxLength={200} placeholder="Check the figures" />
           <div className="flex justify-end gap-2 pt-1">

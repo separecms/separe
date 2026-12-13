@@ -16,7 +16,7 @@ import { ActionError } from '@/components/app/StateScreen'
 import { cn } from '@/lib/utils'
 import { useState } from 'react'
 import { plural } from '@/lib/format'
-import { DATE_LOCALE } from '@/lib/time'
+import { timeOnly } from '@/lib/time'
 
 const STATUS: Record<Proposal['status'], string> = { pending: '', applied: 'Applied to the schema', discarded: 'Dismissed', expired: 'Expired' }
 const statusText = (p: Proposal) => (p.status === 'discarded' && p.sentToTasks ? 'Sent to Tasks for approval' : STATUS[p.status])
@@ -155,7 +155,7 @@ export function SchemaProposalCard({ proposal: p, href, tasksHref, busy, onApply
       )}
       {pending ? (
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-          {p.expiresAt && !code && card.apply.can && <span className="mr-auto text-[11px] text-muted-foreground" data-testid="proposal-expires">Apply by {new Date(p.expiresAt).toLocaleTimeString(DATE_LOCALE, { timeStyle: 'short' })}</span>}
+          {p.expiresAt && !code && card.apply.can && <span className="mr-auto text-[11px] text-muted-foreground" data-testid="proposal-expires">Apply by {timeOnly(p.expiresAt)}</span>}
           <Button size="sm" variant="ghost" onClick={onDiscard} disabled={!!busy} data-testid="proposal-discard">{busy === 'discard' ? <Loader2 className="animate-spin" /> : <X />}Dismiss</Button>
           {!code && !card.apply.can && card.problems.length === 0 && (
             <Button size="sm" variant="outline" onClick={onRequest} disabled={!!busy} data-testid="proposal-request">{busy === 'request' ? <Loader2 className="animate-spin" /> : <Send />}Send to Tasks for approval</Button>

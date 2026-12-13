@@ -7,7 +7,7 @@ import { Link, useLocation, useSearchParams } from 'react-router'
 import { AlertCircle, Ban, Check, ChevronRight, CircleDashed, Clock, FlaskConical, History, Loader2, MinusCircle, Radio, RotateCcw, ShieldCheck, SkipForward, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { toast } from 'sonner'
-import { ago, fullDate, DATE_LOCALE } from '@/lib/time'
+import { ago, fullDate, timeOnly } from '@/lib/time'
 import {
   RUN_STATUS, automationsApi, autoKeys, durationLabel, isActive, runDuration, useRuns, useTask, useTriggerTypes, waitingSummary,
   type Automation, type Run, type RunStatus, type StepRun, type StepStatus, type StepTypeMeta,
@@ -56,7 +56,7 @@ function AiRunLink({ s }: { s: StepRun }) {
   if (typeof runId !== 'string' || !p.moduleOn('ai')) return null
   return <Button size="xs" variant="outline" asChild><Link to={p.to('settings', 'ai', 'calls', runId)} data-testid="step-ai-run">Open the AI run</Link></Button>
 }
-const clock = (iso: string) => new Date(iso).toLocaleTimeString(DATE_LOCALE, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+const clock = (iso: string) => timeOnly(iso, { seconds: true })
 
 /** The steps of a run in order, each expandable to its input, output and error; `detailed` (the run page) adds timing and copy buttons. */
 export function StepTimeline({ run, metas, titles, onFocusStep, detailed }: { run: Run; metas: Map<string, StepTypeMeta>; titles?: Map<string, string>; onFocusStep?: (id: string) => void; detailed?: boolean }) {

@@ -123,7 +123,9 @@ test.describe('date-time fields', () => {
   test('show one locale-aware format; UTC only in the tooltip', async ({ page }) => {
     await page.goto(studio(DOC))
     const field = page.locator('[data-path="publishedAt"]')
-    await expect(field.locator('input[type="datetime-local"]')).toHaveValue('2026-11-01T10:00') // 09:00 UTC is 10:00 CET
+    // TES-821: the Studio's date and time inputs, in the browser's format (en-GB: day first, 24-hour clock).
+    await expect(field.locator('input').first()).toHaveValue('1 Nov 2026')
+    await expect(field.getByLabel('Time', { exact: true })).toHaveValue('10:00') // 09:00 UTC is 10:00 CET
     await expect(field).not.toContainText(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/) // no ISO string next to the input
     const zone = field.getByTestId('date-zone')
     await expect(zone).toHaveText(/^(CET|GMT\+1)$/)

@@ -1,6 +1,7 @@
 // TES-430: Server admin › Backups › Settings: frequency (presets, no raw cron), retention with a preview of the next prune,
 // media and compression, encryption (passphrase generated and shown once, or typed), failure emails, the disk warning
 // and the targets (server disk, S3, rclone, another directory) with a connection test.
+import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { KeyRound, Loader2, Plus, ShieldAlert, ShieldCheck } from 'lucide-react'
@@ -24,7 +25,7 @@ import { useStepUpRetry, type StepUpProof } from '@/components/identity/StepUp' 
 import { TargetCards, TargetDialog, describeTarget, type TargetsApi } from '@/components/dataops/BackupTargets'
 import { formatBytes } from '@/lib/format'
 import { SaveBar } from '@/components/app/SaveBar'
-import { DATE_LOCALE } from '@/lib/time'
+import { fullDate } from '@/lib/time'
 
 interface Form {
   frequency: Frequency; time: string; weekday: number
@@ -78,14 +79,14 @@ function SettingsForm({ v }: { v: BackupsView }) {
   const s3 = v.environment.media === 's3'
   return (
     <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); void save() }} data-testid="backups-settings-form">
-      <Section title="Schedule" description={`Times are UTC. ${v.nextRunAt && !dirty ? `Next run: ${new Date(v.nextRunAt).toLocaleString(DATE_LOCALE, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })} UTC.` : ''}`}>
+      <Section title="Schedule" description={`Times are UTC. ${v.nextRunAt && !dirty ? `Next run: ${fullDate(v.nextRunAt)} your time.` : ''}`}>
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-2"><Label htmlFor="bk-frequency">Frequency</Label>
             <Select value={f.frequency} onValueChange={(x) => set('frequency', x as Frequency)}><SelectTrigger id="bk-frequency" className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>{(Object.keys(FREQUENCY_LABEL) as Frequency[]).map((k) => <SelectItem key={k} value={k}>{FREQUENCY_LABEL[k]}</SelectItem>)}</SelectContent></Select></div>
           {f.frequency !== 'off' && (
             <div className="space-y-2"><Label htmlFor="bk-time">{f.frequency === 'hourly' ? 'Minute (from this time)' : f.frequency === 'daily' || f.frequency === 'weekly' ? 'Time of day' : 'First run at'}</Label>
-              <Input id="bk-time" type="time" required value={f.time} onChange={(e) => set('time', e.target.value)} /></div>
+              <DateTimeInput kind="time" id="bk-time" required className="w-full" value={f.time} onChange={(v) => set('time', v)} /></div>
           )}
           {f.frequency === 'weekly' && (
             <div className="space-y-2"><Label htmlFor="bk-weekday">Day</Label>

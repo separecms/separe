@@ -16,6 +16,7 @@ import { releases } from '../releases/service.ts'
 import { signedAssetUrl } from '../media/private.ts'
 import { localeList } from '../content/i18n.ts'
 import { PREVIEW_PATH, previewLinks, type PreviewResolution } from './service.ts'
+import { dateLocaleOf, readerDate } from '../lib/time-zone.ts'
 import { humanize, renderDocument, type PreviewAsset, type RenderEnv } from './render.ts'
 
 export interface PreviewPage { status: 200 | 404 | 410 | 429; html: string }
@@ -153,13 +154,9 @@ export function statusPage(kind: keyof typeof STATUS, nonce: string): PreviewPag
   return { status: s.status, html: shell(s.title, `<main id="content"><div class="status">${MARK_SVG}<h1>${e(s.title)}</h1><p>${e(s.text)}</p></div></main>`, nonce) }
 }
 
-function untilText(iso: string, timeZone: string): string {
-  try { return `${new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone }).format(Date.parse(iso))} (${timeZone})` } catch { return iso }
-}
-
-const banner = (what: string, expiresAt: string, timeZone: string) =>
+const banner = (what: string, expiresAt: string, timeZone: string, dateLocale: string) =>
   `<a class="skip" href="#content">Skip to the content</a>
-<header class="bar" role="banner"><div class="bar-in">${MARK_SVG}<strong>${e(what)}</strong><span class="until">Read-only. This link is valid until <time datetime="${e(expiresAt)}">${e(untilText(expiresAt, timeZone))}</time>.</span></div></header>`
+<header class="bar" role="banner"><div class="bar-in">${MARK_SVG}<strong>${e(what)}</strong><span class="until">Read-only. This link is valid until <time datetime="${e(expiresAt)}">${e(readerDate(expiresAt, { locale: dateLocale, timeZone, time: true }))}</time>.</span></div></header>`
 
 const FOOT = '<p class="foot">A private preview shared with you. Please do not pass the link on.</p>'
 
@@ -167,7 +164,7 @@ const FOOT = '<p class="foot">A private preview shared with you. Please do not p
  * The page of a link that resolved: its document, the list of a release's documents, or one document of the release
  * (`documentId`). A target the link no longer reads answers like a link that is gone.
  */
-export function previewPage(app: App, res: Ok, secret: string, o: { documentId?: string; lang?: string; nonce: string }): PreviewPage {
+export function previewPage(app: App, res: Ok, secret: string, o: { documentId?: string; lang?: string; nonce: string; /** The request's Accept-Language (the order of dates). */ acceptLanguage?: string }): PreviewPage {
   const { ctx, link } = res
   const { project, ds } = ctx
   const raw = app.store.load(ds)
@@ -176,6 +173,7 @@ export function previewPage(app: App, res: Ok, secret: string, o: { documentId?:
   const defaultLang = project.settings.i18n.defaultLanguage
   const lang = o.lang && languages.some((l) => l.id === o.lang) ? o.lang : defaultLang
   const timeZone = project.settings.timeZone || 'UTC'
+  const dateLocale = dateLocaleOf(o.acceptLanguage)
   const base = `${PREVIEW_PATH}${secret}`
   const svc = previewLinks(app)
   const reads = (d: Doc | undefined, as: 'target' | 'reference' | 'asset'): d is Doc => svc.linkReads(ctx, d, as)
@@ -201,7 +199,7 @@ export function previewPage(app: App, res: Ok, secret: string, o: { documentId?:
     return out
   }
 
-  const env = (lookup: RenderEnv['lookup'], hrefOf?: RenderEnv['hrefOf']): RenderEnv => ({ schema, lang, defaultLang, languages, timeZone, lookup, asset, hrefOf })
+  const env = (lookup: RenderEnv['lookup'], hrefOf?: RenderEnv['hrefOf']): RenderEnv => ({ schema, lang, defaultLang, languages, timeZone, dateLocale, lookup, asset, hrefOf })
   const langSwitch = (path: string, localized: boolean) => (localized && languages.length > 1
     ? `<nav aria-label="Language"><ul class="langs">${languages.map((l) => `<li><a href="${e(path)}?lang=${encodeURIComponent(l.id)}" hreflang="${e(l.id)}"${l.id === lang ? ' aria-current="true"' : ''}>${e(l.title)}</a></li>`).join('')}</ul></nav>` : '')
   const sheet = (r: { title: string; typeTitle: string; html: string; localized: boolean }, path: string, badge: string, before = '') =>
@@ -216,7 +214,7 @@ export function previewPage(app: App, res: Ok, secret: string, o: { documentId?:
     const lookup = (rid: string) => { const vs = [raw.get(rid), raw.get(draftOf(rid))].filter((d): d is Doc => !!d); return vs.length && vs.every((d) => reads(d, 'reference')) ? vs[0] : undefined }
     const r = renderDocument(versions[0], schema.get(versions[0]._type), env(lookup))
     const badge = !published ? '<span class="badge" data-tone="draft">Draft, not published yet</span>' : draft ? '<span class="badge" data-tone="draft">Unpublished changes</span>' : '<span class="badge">Published, no changes waiting</span>'
-    return { status: 200, html: shell(r.title, `${banner('Draft preview', link.expiresAt, timeZone)}${sheet(r, base, badge)}`, o.nonce, lang) }
+    return { status: 200, html: shell(r.title, `${banner('Draft preview', link.expiresAt, timeZone, dateLocale)}${sheet(r, base, badge)}`, o.nonce, lang) }
   }
 
   // A release: its documents as the release leaves them (the release over what is published).
@@ -225,7 +223,7 @@ export function previewPage(app: App, res: Ok, secret: string, o: { documentId?:
   try { rel = releases(app).get(ctx, link.targetId); view = app.content.viewFor(ctx, `release:${rel.id}`) } catch (err) { if (err instanceof SepareError) return statusPage('gone', o.nonce); throw err }
   // A published release is live and an archived one is abandoned: neither is a preview any more.
   if (rel.state === 'published' || rel.state === 'archived') return statusPage('gone', o.nonce)
-  const top = banner('Release preview', link.expiresAt, timeZone)
+  const top = banner('Release preview', link.expiresAt, timeZone, dateLocale)
   // The documents of the release the link shows: those of a private type are left out.
   const docs = rel.documents.filter((d) => d.action === 'unpublish' ? reads(raw.get(d.id), 'target') : reads(view.byId(d.id), 'target'))
   if (!o.documentId) {

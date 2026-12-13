@@ -5,7 +5,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { api } from './api'
 import { teamTrashApi } from './trash'
 import type { ExtraProperty, TypeDef } from './types'
-import { DATE_LOCALE } from '@/lib/time'
+import { monthYear } from '@/lib/time'
 
 export const NOTE_TYPE = 'separe.note'
 export const NOTEBOOK_TYPE = 'separe.notebook'
@@ -91,5 +91,5 @@ export function dateGroup(iso: string, now = new Date()): string {
   if (diff === 1) return 'Yesterday'
   if (diff < 7) return 'This week'
   if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) return 'This month'
-  return d.toLocaleDateString(DATE_LOCALE, { month: 'long', year: 'numeric' })
+  return monthYear(d)
 }

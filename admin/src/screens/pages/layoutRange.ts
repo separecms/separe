@@ -1,6 +1,7 @@
 // TES-522: where a calendar or timeline view is (which month or week, which zoom) and the days its rows are read for.
-// Small and pure (no imports): the desk's list loads it with ViewBody, the layouts' own helpers are in layoutNav.ts.
+// Small and pure (only lib/time.ts): the desk's list loads it with ViewBody, the layouts' own helpers are in layoutNav.ts.
 // Weeks start on Monday, as in the calendar module (lib/calendar.ts rangeOf), whose grid the calendar layout reuses.
+import { dayIn } from '../../lib/time.ts'
 
 export type CalendarMode = 'month' | 'week'
 export type TimelineZoom = 'week' | 'month' | 'quarter'
@@ -35,6 +36,4 @@ export function timelineRange(zoom: TimelineZoom, date: string): { from: string;
 }
 
 /** Today in a time zone. */
-export function today(tz: string): string {
-  try { return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()) } catch { return new Date().toISOString().slice(0, 10) }
-}
+export const today = (tz: string): string => dayIn(tz)
