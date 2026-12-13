@@ -1,6 +1,6 @@
 Summary:
 - CLI: every command's `--help` has the same page in both CLIs: a title, then Usage, Options, Examples and Target (what the command talks to).
-- CLI: `seed` prints its summary in sections (Sign in, Demo content, Website, Tokens), and `init` shows each step of the setup with its status.
+- CLI: `demo` prints its summary in sections (Sign in, Demo content, Website, Tokens), and `init` shows each step of the setup with its status.
 
 ### Added
 
@@ -16,7 +16,7 @@ Summary:
 
 ### Changed
 
-- **The `seed` summary** is in four sections: **Sign in** (Studio, logins, organizations), **Demo content** (analytics, activity, security, media, schema, images), **Website** (sites, the public query, the Next.js example) and **Tokens** (each secret with what it may do on the line below). One value column for the whole summary; `--organization` prints the same layout.
+- **The `demo` summary** is in four sections: **Sign in** (Studio, logins, organizations), **Demo content** (analytics, activity, security, media, schema, images), **Website** (sites, the public query, the Next.js example) and **Tokens** (each secret with what it may do on the line below). One value column for the whole summary; `--organization` prints the same layout.
 - **`init`'s summary**: the admin, the password, the project, the schema and the Studio address are label rows under **Instance**; warnings are plain text after the `!`.
 - **Headings and indentation**: every heading of a report stands alone on its line, every line under it is indented two columns.
-- **URLs in colour** are whole when they contain quotes or brackets (the public query of the seed summary) and are coloured once when text is printed twice through the colour layer.
+- **URLs in colour** are whole when they contain quotes or brackets (the public query of the demo summary) and are coloured once when text is printed twice through the colour layer.
