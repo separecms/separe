@@ -265,7 +265,9 @@ export function summaryInput(previous: string | null, fold: HistoryTurn[]): stri
 
 /** TES-815: the person's turns after which the conversation gets a better title (once), and its output tokens. */
 export const RETITLE_AFTER_TURNS = 3
-export const TITLE_OUTPUT_TOKENS = 40
+// Room for a reasoning model's thinking before the title: at 40 a real reasoning model spent every token thinking and
+// answered nothing (the first title stayed). cleanTitle shortens what comes back.
+export const TITLE_OUTPUT_TOKENS = 512
 /** TES-815: characters of the conversation the title call reads (each message shortened). */
 const TITLE_INPUT_CHARS = 4_000
 export const TITLE_SYSTEM = [
