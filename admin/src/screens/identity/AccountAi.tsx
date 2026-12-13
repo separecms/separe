@@ -3,6 +3,7 @@
 // optional surfaces, an on/off switch and an expiry; "Proposed for you": what the assistant or an agent asked to remember
 // (pending until the person accepts it, with edits, or rejects it); and the download of the person's AI data.
 // Server: src/server/routes/ai-memory.ts (GET|POST /v1/auth/ai/instructions, …/:id, …/:id/accept|reject, /v1/auth/ai/export).
+import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Bot, CalendarClock, Check, Download, Loader2, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
@@ -287,7 +288,7 @@ function PreferenceForm({ editing, data, onClose }: { editing: Editing; data: Pr
       <div className="space-y-2">
         <Label htmlFor="pref-expires">Expires <span className="font-normal text-muted-foreground">(optional)</span></Label>
         <div className="flex items-center gap-2">
-          <Input id="pref-expires" type="date" value={expires} onChange={(e) => setExpires(e.target.value)} className="w-auto" data-testid="ai-pref-expires" />
+          <DateTimeInput id="pref-expires" value={expires} onChange={setExpires} data-testid="ai-pref-expires" />
           {expires && <Button type="button" variant="ghost" size="sm" onClick={() => setExpires('')}>Clear</Button>}
         </div>
         <p className="text-xs text-muted-foreground">After this day the AI stops following it. It stays here until you delete it.</p>

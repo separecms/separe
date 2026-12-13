@@ -1,6 +1,7 @@
 // TES-430: Server admin › Backups › Settings: frequency (presets, no raw cron), retention with a preview of the next prune,
 // media and compression, encryption (passphrase generated and shown once, or typed), failure emails, the disk warning
 // and the targets (server disk, S3, rclone, another directory) with a connection test.
+import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { KeyRound, Loader2, Plus, ShieldAlert, ShieldCheck } from 'lucide-react'
@@ -85,7 +86,7 @@ function SettingsForm({ v }: { v: BackupsView }) {
               <SelectContent>{(Object.keys(FREQUENCY_LABEL) as Frequency[]).map((k) => <SelectItem key={k} value={k}>{FREQUENCY_LABEL[k]}</SelectItem>)}</SelectContent></Select></div>
           {f.frequency !== 'off' && (
             <div className="space-y-2"><Label htmlFor="bk-time">{f.frequency === 'hourly' ? 'Minute (from this time)' : f.frequency === 'daily' || f.frequency === 'weekly' ? 'Time of day' : 'First run at'}</Label>
-              <Input id="bk-time" type="time" required value={f.time} onChange={(e) => set('time', e.target.value)} /></div>
+              <DateTimeInput kind="time" id="bk-time" required className="w-full" value={f.time} onChange={(v) => set('time', v)} /></div>
           )}
           {f.frequency === 'weekly' && (
             <div className="space-y-2"><Label htmlFor="bk-weekday">Day</Label>

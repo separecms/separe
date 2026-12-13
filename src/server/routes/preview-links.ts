@@ -157,7 +157,7 @@ export function registerPreviewLinks(http: Http, app: App, h: Helpers) {
       return send(c, statusPage('unknown', nonce), nonce)
     }
     if (res.state !== 'ok') return send(c, statusPage(res.state, nonce), nonce)
-    const page = previewPage(app, res, secret, { documentId: c.req.param('document'), lang: c.req.query('lang'), nonce })
+    const page = previewPage(app, res, secret, { documentId: c.req.param('document'), lang: c.req.query('lang'), nonce, acceptLanguage: c.req.header('accept-language') })
     if (page.status === 200) svc.opened(res.link.id)
     return send(c, page, nonce)
   }

@@ -272,7 +272,7 @@ test('the page: the draft, read-only, escaped, with the headers of a private pag
   assert.match(r.text, /First paragraph of the draft\./)
   assert.match(r.text, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/)
   assert.match(r.text, /English summary/)
-  assert.match(r.text, /15 January 2027/)
+  assert.match(r.text, /Jan 15, 2027/) // TES-821: as the Studio writes it (no Accept-Language: en-US)
   assert.doesNotMatch(r.text, /HIDDEN-FIELD-VALUE|For the client/, 'a hidden field and the link\'s label are not shown')
   // Labels of the fields.
   for (const label of ['Summary', 'Cover', 'Author', 'Body', 'Published on']) assert.match(r.text, new RegExp(`<h2 class="label">${label}</h2>`), label)

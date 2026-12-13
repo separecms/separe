@@ -12,7 +12,8 @@
 //
 // A DimSource describes the dimensions (label, hint, closed value sets, monospace, prefix matching), how values read
 // and where suggestions come from (facets of the current filters, with counts).
-import { browserZone } from '@/lib/time'
+import { DateTimeInput } from '@/components/app/DateTimeInput'
+import { browserZone, dateRange, fullDate } from '@/lib/time'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { DateRange } from 'react-day-picker'
@@ -318,8 +319,7 @@ function rangeLabel(f: PeriodValue, ranges: PeriodPreset[], anyTime?: boolean): 
   const a = f.from ? Date.parse(f.from) : NaN, b = f.to ? Date.parse(f.to) : Date.now()
   if (anyTime && !f.from && !f.to) return 'Any time'
   if (Number.isNaN(a)) return 'Custom period'
-  const fmt = (ms: number) => utcToZoned(ms, f.tz).replace('T', ' ')
-  return `${fmt(a)} – ${f.to ? fmt(b) : 'now'}`
+  return f.to ? dateRange(a, b, { time: true, timeZone: f.tz }) : `${fullDate(a, { timeZone: f.tz })} – now`
 }
 const ymdLocal = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const fromYmd = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d) }
@@ -393,13 +393,13 @@ export function PeriodPicker({ value: f, ranges, onChange, note, anyTime, compac
             <div className="grid grid-cols-2 gap-2">
               <div className="grid gap-1">
                 <Label htmlFor="period-from" className="text-xs">From</Label>
-                <Input id="period-from" type="date" value={c.from} onChange={(e) => setC({ ...c, from: e.target.value })} className="h-8 min-w-0 px-2 text-xs" />
-                <Input type="time" aria-label="From time" value={c.fromTime} onChange={(e) => setC({ ...c, fromTime: e.target.value })} className="h-8 px-2 text-xs" />
+                <DateTimeInput id="period-from" value={c.from} onChange={(v) => setC({ ...c, from: v })} dateClassName="w-full" inputClassName="h-8 px-2 text-xs" />
+                <DateTimeInput kind="time" aria-label="From time" value={c.fromTime} onChange={(v) => setC({ ...c, fromTime: v })} className="w-full" inputClassName="h-8 px-2 text-xs" />
               </div>
               <div className="grid gap-1">
                 <Label htmlFor="period-to" className="text-xs">To</Label>
-                <Input id="period-to" type="date" value={c.to} onChange={(e) => setC({ ...c, to: e.target.value })} className="h-8 min-w-0 px-2 text-xs" />
-                <Input type="time" aria-label="To time" value={c.toTime} onChange={(e) => setC({ ...c, toTime: e.target.value })} className="h-8 px-2 text-xs" />
+                <DateTimeInput id="period-to" value={c.to} onChange={(v) => setC({ ...c, to: v })} dateClassName="w-full" inputClassName="h-8 px-2 text-xs" />
+                <DateTimeInput kind="time" aria-label="To time" value={c.toTime} onChange={(v) => setC({ ...c, toTime: v })} className="w-full" inputClassName="h-8 px-2 text-xs" />
               </div>
             </div>
             <div className="grid gap-1">

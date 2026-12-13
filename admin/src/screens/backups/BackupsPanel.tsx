@@ -73,7 +73,7 @@ export function Warnings({ v }: { v: BackupsView }) {
         // A warning reads as one (amber), as on the other screens; failures stay red.
         return (
         <Alert key={w.code} variant={bad ? 'destructive' : 'default'} className={bad ? undefined : 'border-amber-500/40 bg-amber-500/5 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400'} data-code={w.code}>
-          <TriangleAlert /><AlertTitle>{w.message}</AlertTitle>{w.hint && <AlertDescription>{w.hint}</AlertDescription>}
+          <TriangleAlert /><AlertTitle>{w.message}</AlertTitle>{(w.hint || w.at) && <AlertDescription>{w.at && `Last one: ${fullDate(w.at)}. `}{w.hint}</AlertDescription>}
         </Alert>
         )
       })}

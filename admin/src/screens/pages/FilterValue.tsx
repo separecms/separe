@@ -1,10 +1,10 @@
 // TES-487: the value inputs saved views add to the Query builder's filter rows: a period for `within`, "Me" or a
 // member for people, and a day relative to today (or an exact date) for date comparisons.
 // TES-522: references offer "This page" ("@page": the page a linked view sits in) before the documents.
+import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useAuth } from '@/lib/auth'
 import { useProject } from '@/lib/project'
 import { DocumentPicker } from '@/components/app/DocumentPicker'
-import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { Op } from '@/screens/query/builder'
 import { PAGE, PERIODS, periodLabel, relativeDayLabel } from './model'
@@ -78,8 +78,8 @@ function DayInput({ kind, value, onChange, label }: { kind: 'date' | 'datetime';
         </SelectContent>
       </Select>
       {!relative && (kind === 'datetime'
-        ? <Input type="datetime-local" className="h-8 min-w-0 flex-1" aria-label={label} value={isoToLocal(value)} onChange={(e) => onChange(localToIso(e.target.value))} />
-        : <Input type="date" className="h-8 min-w-0 flex-1" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />)}
+        ? <DateTimeInput kind="datetime" className="min-w-0 flex-1" dateClassName="w-auto flex-1" timeClassName="w-24" inputClassName="h-8" aria-label={label} timeLabel={`${label}, time`} value={isoToLocal(value)} onChange={(v) => onChange(localToIso(v))} />
+        : <DateTimeInput className="min-w-0 flex-1" dateClassName="w-auto flex-1" inputClassName="h-8" aria-label={label} value={value} onChange={onChange} />)}
     </div>
   )
 }

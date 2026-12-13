@@ -140,7 +140,7 @@ function DayField(p: FieldProps & { onDateTime?: (day: string, time: string) => 
               p.onKeyDown?.(e)
             }} />
           {editable && (
-            <button type="button" tabIndex={-1} aria-label={`Choose ${p.label ? p.label.toLowerCase() : 'a date'} on a calendar`} title="Calendar"
+            <button type="button" tabIndex={-1} aria-label="Open the calendar" title="Open the calendar"
               onClick={() => setOpen((o) => !o)} data-testid={p.testId ? `${p.testId}-calendar` : undefined}
               className="absolute top-1/2 right-1 flex size-6 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">
               <CalendarDays className="size-3.5" aria-hidden />

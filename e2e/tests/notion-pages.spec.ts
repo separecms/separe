@@ -179,9 +179,9 @@ test('compact property inputs: text, long text, number, checkbox, dates, select,
   await row(page, 'done').getByRole('checkbox').click()
   // Date and date & time.
   await add('Due')
-  await row(page, 'due').locator('input[type=date]').fill('2026-12-01')
+  await row(page, 'due').locator('input').first().fill('2026-12-01') // TES-821: the Studio's date input reads ISO too
   await add('Remind')
-  await row(page, 'remind').locator('input[type=datetime-local]').fill('2026-12-01T09:30')
+  await row(page, 'remind').locator('input').first().fill('2026-12-01T09:30')
 
   // Select: pills and a picker.
   await add('Status')
@@ -255,7 +255,7 @@ test('compact property inputs: text, long text, number, checkbox, dates, select,
   await page.reload()
   await expect(row(page, 'status')).toContainText('Review')
   await expect(row(page, 'related')).toContainText('Roadmap')
-  await expect(row(page, 'due').locator('input')).toHaveValue('2026-12-01')
+  await expect(row(page, 'due').locator('input').first()).toHaveValue('Dec 1, 2026')
   await expect(row(page, 'done').getByRole('checkbox')).toBeChecked()
 })
 
@@ -273,7 +273,7 @@ test('a tap on Add property right after typing opens the picker, while the edit 
   })
   const edits: [string, (p: Page) => Promise<void>][] = [
     ['Summary', (p) => row(p, 'summary').locator('textarea').fill('Line one')],
-    ['Due', (p) => row(p, 'due').locator('input[type=date]').fill('2026-12-01')],
+    ['Due', (p) => row(p, 'due').locator('input').first().fill('2026-12-01')],
     ['Link', (p) => row(p, 'link').locator('input').fill('https://example.com/quick')],
   ]
   await page.getByTestId('add-property').click()
@@ -367,7 +367,7 @@ test('New property: adds a field for every page on a live schema; explains other
   await dialog.getByRole('button', { name: 'Add property' }).click()
   await expect(dialog).toHaveCount(0)
   await expect(row(page, 'reviewDate')).toBeVisible()
-  await expect(row(page, 'reviewDate').locator('input[type=date]')).toBeFocused()
+  await expect(row(page, 'reviewDate').locator('input').first()).toBeFocused()
   const t = (await (await api.get(`/v1/projects/${PID}/schema/types/note`)).json()).type
   expect(t.fields.find((f: any) => f.name === 'reviewDate')).toMatchObject({ type: 'date', title: 'Review date' })
 

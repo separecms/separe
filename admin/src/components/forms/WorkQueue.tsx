@@ -1,5 +1,6 @@
 // TES-486: Submissions as a work queue: who works on a submission (assignee), when to look at it again (follow-up date)
 // and internal notes. The server keeps them in `_submission` like the status (PATCH …/submissions, …/notes).
+import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useState } from 'react'
 import { CalendarClock, Check, ChevronsUpDown, Loader2, StickyNote, Trash2, UserRound, Workflow, X } from 'lucide-react'
 import { useProject } from '@/lib/project'
@@ -9,7 +10,6 @@ import { fullDate, shortDate } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { Avatar } from '@/fields/UserInput'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from '@/components/ui/command'
@@ -84,8 +84,8 @@ export function FollowUpInput({ value, onChange, disabled }: { value: string | n
   const due = !!value && value <= todayLocal()
   return (
     <div className="flex items-center gap-1">
-      <Input type="date" aria-label="Follow-up date" value={value ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value || null)}
-        className={cn('h-8 w-40', due && 'border-amber-500/60 text-amber-700 dark:text-amber-400')} data-testid="follow-up-input" />
+      <DateTimeInput aria-label="Follow-up date" value={value ?? ''} disabled={disabled} onChange={(v) => onChange(v || null)}
+        inputClassName={cn('h-8', due && 'border-amber-500/60 text-amber-700 dark:text-amber-400')} data-testid="follow-up-input" />
       {value && !disabled && <Button variant="ghost" size="icon-sm" aria-label="Remove the follow-up date" onClick={() => onChange(null)}><X /></Button>}
     </div>
   )

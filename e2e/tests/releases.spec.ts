@@ -79,7 +79,10 @@ test('releases: schedule with a time zone, then unschedule', async ({ page, api 
   await page.getByRole('option', { name: 'Europe/Bratislava' }).click()
   await dialog.getByLabel('Date', { exact: true }).fill('2031-06-01')
   await dialog.getByLabel('Time', { exact: true }).fill('09:30')
-  await expect(dialog).toContainText('2031-06-01 07:30 UTC') // CEST is UTC+2 in June
+  // TES-821: the summary is in the browser's zone and the Studio's format (CEST is UTC+2 in June).
+  const local = await page.evaluate(() => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date('2031-06-01T07:30:00Z')))
+  await expect(dialog).toContainText(local)
+  await expect(dialog).not.toContainText('UTC')
   await dialog.getByRole('button', { name: 'Schedule release' }).click()
   await expect(page.getByRole('heading', { name: new RegExp(title) }).getByText('Scheduled')).toBeVisible()
   const r = await (await api.get(rel(`/${created.id}`))).json()
@@ -159,8 +162,8 @@ test('releases: a planned time is not a schedule, and Schedule starts with it', 
   await expect(page.getByTestId('release-validation')).toContainText('Ready to publish')
   await page.getByRole('button', { name: 'Schedule', exact: true }).click()
   const schedule = page.getByRole('dialog', { name: new RegExp(`Schedule “${title}”`) })
-  await expect(schedule.getByLabel('Date', { exact: true })).toHaveValue('2031-07-01')
-  await expect(schedule.getByLabel('Time', { exact: true })).toHaveValue('10:15')
+  await expect(schedule.getByLabel('Date', { exact: true })).toHaveValue('Jul 1, 2031')
+  await expect(schedule.getByLabel('Time', { exact: true })).toHaveValue(/^10:15\sAM$/)
   await schedule.getByRole('button', { name: 'Schedule release' }).click()
   await expect(page.getByRole('heading', { name: new RegExp(title) }).getByText('Scheduled')).toBeVisible()
   await expect(page.getByTestId('release-planned')).toHaveCount(0)

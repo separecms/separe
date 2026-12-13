@@ -3,6 +3,7 @@
 //    type's published / updated date fields (options.dates).
 //  - PublishDateControl (footer, next to Publish): the type's published date. Empty = publish immediately (the server
 //    fills it); a future date turns Publish into Schedule; a past date back-dates the publish.
+import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { CalendarClock, Info } from 'lucide-react'
@@ -11,7 +12,6 @@ import { ago, dateOnly, fullDate, shortDate as compact } from '@/lib/time'
 import { localDay } from '@/lib/datefilter'
 import type { DocInfo, FieldDef, TypeDef } from '@/lib/types'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
@@ -89,9 +89,9 @@ export function PublishDateControl({ field, value, onChange, disabled }: { field
         {mode === 'at' && (
           <div className={cn('grid gap-2', isDate ? 'grid-cols-1' : 'grid-cols-2')}>
             <div className="space-y-1"><Label htmlFor="pubdate-date" className="text-xs">Date</Label>
-              <Input id="pubdate-date" type="date" className="h-8" value={date} data-testid="publish-date-day" onChange={(e) => { setDate(e.target.value); write(e.target.value, time) }} /></div>
+              <DateTimeInput id="pubdate-date" dateClassName="w-full" inputClassName="h-8" value={date} data-testid="publish-date-day" onChange={(v) => { setDate(v); write(v, time) }} /></div>
             {!isDate && <div className="space-y-1"><Label htmlFor="pubdate-time" className="text-xs">Time</Label>
-              <Input id="pubdate-time" type="time" className="h-8" value={time} data-testid="publish-date-time" onChange={(e) => { setTime(e.target.value); write(date, e.target.value) }} /></div>}
+              <DateTimeInput kind="time" id="pubdate-time" className="w-full" inputClassName="h-8" value={time} data-testid="publish-date-time" onChange={(v) => { setTime(v); write(date, v) }} /></div>}
           </div>
         )}
         <p className="text-xs text-muted-foreground" aria-live="polite" data-testid="publish-date-hint">

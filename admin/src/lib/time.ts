@@ -37,11 +37,12 @@ const isDay = (v: When) => typeof v === 'string' && DAY.test(v)
 
 /** Formatters are built once per locale, zone and options. */
 const CACHE = new Map<string, Intl.DateTimeFormat>()
-function formatter(locale: string, o: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+function formatter(locale: string, o: Intl.DateTimeFormatOptions, strict = false): Intl.DateTimeFormat {
   const key = `${locale}|${JSON.stringify(o)}`
   let f = CACHE.get(key)
   if (!f) {
-    try { f = new Intl.DateTimeFormat(locale, o) } catch { f = new Intl.DateTimeFormat(locale, { ...o, timeZone: undefined }) } // an unknown zone falls back to the browser's
+    // An unknown zone falls back to the browser's for display; `strict` (arithmetic) throws instead.
+    try { f = new Intl.DateTimeFormat(locale, o) } catch (e) { if (strict) throw e; f = new Intl.DateTimeFormat(locale, { ...o, timeZone: undefined }) }
     if (CACHE.size > 500) CACHE.clear()
     CACHE.set(key, f)
   }
@@ -144,13 +145,13 @@ export function allZones(): string[] {
 /** The short name of a zone at a moment, as the browser writes it: "CET", "GMT+1", "EST", "UTC". */
 export function zoneName(tz = browserZone(), at: When = new Date(), locale = DATE_LOCALE): string {
   if (tz === 'UTC') return 'UTC'
-  try { return formatter(locale, { timeZone: tz, timeZoneName: 'short' }).formatToParts(instant(at) ?? new Date()).find((p) => p.type === 'timeZoneName')?.value ?? tz } catch { return tz }
+  try { return formatter(locale, { timeZone: tz, timeZoneName: 'short' }, true).formatToParts(instant(at) ?? new Date()).find((p) => p.type === 'timeZoneName')?.value ?? tz } catch { return tz }
 }
 /** A zone's offset from UTC at an instant, in minutes (east positive); 0 for an unknown zone. */
 export function zoneOffset(ms: number, tz: string): number {
   if (tz === 'UTC') return 0
   try {
-    const p = Object.fromEntries(formatter('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
+    const p = Object.fromEntries(formatter('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }, true)
       .formatToParts(new Date(ms)).map((x) => [x.type, x.value]))
     const local = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour) % 24, Number(p.minute), Number(p.second))
     return Math.round((local - Math.floor(ms / 1000) * 1000) / 60_000)

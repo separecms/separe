@@ -13,6 +13,7 @@ import { toHTML } from '../../sdk/portable-text.js'
 import { htmlSerializers, withOptions } from '../../sdk/portable-text-blocks.js'
 import { escapeHtml } from '../lib/text.ts'
 import { isObj, type Obj } from '../lib/json.ts'
+import { readerDate } from '../lib/time-zone.ts'
 import { documentTitle, titleField } from '../schema/title.ts'
 
 export interface PreviewAsset { url: string; kind: 'image' | 'video' | 'audio' | 'file'; name: string; mimeType: string; size: number | null; width: number | null; height: number | null }
@@ -24,6 +25,8 @@ export interface RenderEnv {
   defaultLang: string
   languages: { id: string; title: string }[]
   timeZone: string
+  /** The locale of dates (src/lib/time-zone.ts dateLocaleOf: the reader's browser). */
+  dateLocale: string
   /** A referenced document as the link may read it (never its draft unless the link reads drafts), or undefined. */
   lookup(id: string): Doc | undefined
   /** The file behind an asset id, or null when the link does not read it. */
@@ -63,11 +66,7 @@ class Renderer {
   date(v: string, time: boolean): string {
     const t = Date.parse(time ? v : `${v.slice(0, 10)}T12:00:00Z`)
     if (!Number.isFinite(t)) return e(v)
-    let text: string
-    try {
-      text = time ? new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: this.env.timeZone, timeZoneName: undefined }).format(t) + ` (${this.env.timeZone})`
-        : new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(t)
-    } catch { text = v }
+    const text = readerDate(v, { locale: this.env.dateLocale, timeZone: this.env.timeZone, time })
     return `<time datetime="${e(v)}">${e(text)}</time>`
   }
 
