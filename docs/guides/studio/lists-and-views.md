@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Studio: lists and views
@@ -385,7 +385,7 @@ Lists that can grow are paged on the server:
 
 How the pager works:
 
-- **Range and total**: under each list the pager shows the range and the total, such as "26–50 of 312 users".
+- **Range and total**: under each list the pager shows the range and the total, such as "26–50 of 312 users". A list that fits on one page at the smallest page size has no pager.
 - **Pages**: first, previous, numbered, next and last pages. On phones it shows "2 / 13".
 - **Rows per page**: 25 to 500.
 - **Sort**: click a column header to sort by it. Click again to reverse.

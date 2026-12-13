@@ -384,6 +384,8 @@ An instance admin turns them on or off in **Server admin › Modules & plugins**
 
 While a module is off, the Studio shows no sidebar entry, settings section or tab for it, in the project or in Server admin. A page of the module opened by its URL says the module is off, with **Turn on** for those who can.
 
+A module's screen has one layout: its title, then a row of tabs. Its settings are the last tab, **Settings**, for the people who may change them: Analytics, Activity, Email log and Translations. A tab's count shows only when it is above 0.
+
 To see a project's modules, read the project. Its `modules` list has `enabled` and `source` for each module:
 
 ```http
@@ -410,6 +412,8 @@ Every error and state screen has the same layout: a small icon, a title, one sen
 - **Your role cannot open …**: names the permission it needs; ask a project owner or admin ([Permissions](../reference/permissions.md)).
 - **… is off**: the screen of a [module](#modules) that is off, with **Turn on** for those who can.
 - **Document not found** and **Release not found**: it was deleted, or the link is outdated.
+- **Nothing matches**: a search or filter found nothing. It names the search, and **Clear search** (or **Clear filters**) shows the whole list again.
+- **This link does not work**: a sign-in link, a password reset, an invitation, an email confirmation or a confirmation of a risky action that is invalid, expired or used. It says how long such a link works and how to get a new one.
 
 **A failed action.** When a save, a check or a run fails, a compact note appears where you acted. It shows:
 
