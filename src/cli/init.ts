@@ -23,12 +23,14 @@ import { postgresBasics, looksLikePooler, s3Target, PG_MIN_VERSION_NUM } from '.
 import { isEmail } from '../email/mailer.ts'
 import { redactUrl } from '../store/postgres/db.ts'
 import { VERSION } from '../version.ts'
-import { c, sym, out as ttyOut, step, setColor, Prompter, Cancelled, withSpinner, pad, width, banner, formatHelp, reflow, outWidth, tint } from '../../sdk/cli/tty.ts'
+import { isCommandLine } from '../../sdk/cli/layout.ts'
+import { c, sym, out as ttyOut, step, setColor, Prompter, Cancelled, withSpinner, withProgress, pad, width, banner, reflow, outWidth, tint, plural, labelRows } from '../../sdk/cli/tty.ts'
 import { isObj } from '../lib/json.ts'
 import { createRequire } from 'node:module'
 import { CONFIG_FILES, configFileName } from '../../sdk/cli/config.ts'
 import { invokedName } from './invoked.ts' // TES-747: the files it writes name the command that was run
 import { SCHEMA_TEMPLATES, TEMPLATE_INFO, isSchemaTemplate, templateConfig, templateSchema, type SchemaTemplate } from '../setup/templates.ts'
+import { helpText } from './help.ts'
 
 /** TES-811: every line of init wrapped to the terminal with a hanging indent, URLs in the brand colour. */
 const out = (line = '') => ttyOut(tint(reflow(line, outWidth())))
@@ -339,39 +341,6 @@ function report(r: TestResult) {
 let shared: Prompter | null = null
 const prompter = () => (shared ??= new Prompter())
 
-const HELP = `separe init                        four questions: local or server, the public URL, the admin email (or later), the first project
-separe init --yes [flags]          no questions: defaults plus the flags below
-separe init --config setup.json    no questions, from a JSON file (https://separe.dev/docs/self-hosting/install-and-configure#config-file)
-
-  --server                   a server (default: this computer, for development)
-  --public-url <url>         e.g. https://cms.example.com (default http://localhost:<port>)
-  --admin-email <e> [--admin-name <n>] [--admin-password <p> | --admin-password-file <f>]
-                             create the first admin now (no password: one is generated and shown once);
-                             without it, a one-time setup token goes into .env for the Studio
-  --project <name>           also create the first project (with the starter schema deployed)
-  --template <clean|blog>    the starter schema in separe.config.ts: clean (default: site settings with SEO
-                             defaults) or blog (post, page, author, category); existing schema code is kept
-
-  --with <list>              options, asked for and tested live: postgres, s3,
-                             and deployment files: docker, caddy, nginx, systemd
-  --database-url <url>       Postgres (implies postgres; with docker and no URL, Postgres runs in Compose)
-  --database-schema <name>
-  --s3-url <url>             s3://KEY:SECRET@host/bucket?region=…&prefix=…&pathStyle=1 (implies s3;
-                             s3+http:// for plain HTTP, no host for AWS)
-  --domain <host>            host name for TLS in the Caddyfile or nginx.conf
-
-  --dir <path>               where .env and deployment files go (default: .)
-  --data-dir <path>          the data directory (default ./data)
-  --port <n>                 default 4400, or the next free port
-  --force                    replace an existing .env and files (backups are kept)
-  --dry-run                  validate and show the plan; write nothing
-  --no-test                  skip the live connection tests
-  --json                     machine-readable result (with --yes or --config)
-  --agent-skills             also install the Separe agent skills into <dir>/.claude/skills
-  --mcp                      also add <public URL>/mcp to the coding agents on this machine (Claude Code,
-                             Cursor, VS Code, Codex, …; OAuth, never a token; see separe mcp configure)
-  --no-color`
-
 interface RunResult {
   ok: boolean
   dryRun: boolean
@@ -416,7 +385,7 @@ export async function initCli(argv: string[]): Promise<number> {
   }
   const v = parsed.values as Record<string, string | boolean | undefined>
   if (v['no-color']) setColor(false)
-  if (v.help) { console.log(formatHelp(HELP)); return 0 }
+  if (v.help) { console.log(helpText('init')); return 0 }
   const json = !!v.json
   const interactive = !v.yes && !v.config
   if (json && interactive) return fail(new SepareError(400, 'init_invalid_config', '--json needs --yes or --config (it cannot ask questions)', { hint: 'separe init --yes --json [flags]' }), true)
@@ -529,10 +498,14 @@ async function execute(cfg: InitConfig, o: { dryRun: boolean; json: boolean; for
   const groups = envGroups(cfg, gen)
   result.env = redactedEnv(groups)
 
+  // TES-814: each step of the run on a line of its own with its status, like other long commands (a terminal only;
+  // never with --json or --dry-run).
+  const progress = <T>(label: string, fn: () => Promise<T>, done: string | ((r: T) => string)): Promise<T> => (o.json || o.dryRun ? fn() : withProgress(label, fn, done))
+
   // Live tests (the interactive wizard ran them already, one by one).
   if (o.test && !o.dryRun && !o.interactive) {
-    if (has(cfg, 'postgres') && !composePostgres(cfg)) result.tests.push(await testPostgres(cfg.databaseUrl!, cfg.databaseSchema))
-    if (has(cfg, 's3')) result.tests.push(await testS3(cfg.s3Url!))
+    if (has(cfg, 'postgres') && !composePostgres(cfg)) result.tests.push(await progress('Testing the Postgres connection', () => testPostgres(cfg.databaseUrl!, cfg.databaseSchema), (t) => t.ok ? 'Tested the Postgres connection' : 'The Postgres connection failed'))
+    if (has(cfg, 's3')) result.tests.push(await progress('Testing the S3 bucket', () => testS3(cfg.s3Url!), (t) => t.ok ? 'Tested the S3 bucket' : 'The S3 bucket test failed'))
     const failed = result.tests.filter((t) => !t.ok)
     if (failed.length) throw new SepareError(400, 'init_check_failed', `${failed.map((t) => `${t.id}: ${t.message}`).join('; ')}`, { details: { tests: result.tests }, hint: 'Fix the settings, or pass --no-test to write them anyway' })
   }
@@ -584,36 +557,44 @@ async function execute(cfg: InitConfig, o: { dryRun: boolean; json: boolean; for
     result.files = plan
     result.actions = actions
   } else {
-    mkdirSync(cfg.dir, { recursive: true })
-    if (!docker) {
-      const made = !existsSync(dataDir)
-      mkdirSync(dataDir, { recursive: true, mode: 0o700 })
-      try { if (made) chmodSync(dataDir, 0o700) } catch { /* best effort */ }
-      result.files.push({ path: dataDir, action: made ? 'mkdir' : 'unchanged', mode: modeOf(dataDir), description: 'data directory' })
-    }
-    for (const d of deploy) {
-      const path = join(cfg.dir, d.file)
-      let backup: string | null = null
-      if (existsSync(path)) { backup = `${path}.bak-${new Date().toISOString().replace(/[-:]/g, '').replace(/\..+$/, '')}`; copyFileSync(path, backup) }
-      writeFileSync(path, d.content)
-      result.files.push({ path, action: backup ? 'replace' : 'create', backup, description: d.description })
-    }
-    const hadGitignore = existsSync(join(giDir, '.gitignore'))
-    const added = ensureGitignore(giDir)
-    if (added.length) result.files.push({ path: join(giDir, '.gitignore'), action: hadGitignore ? 'append' : 'create', description: `+ ${added.join(' ')}` })
+    await progress('Writing the files', async () => {
+      mkdirSync(cfg.dir, { recursive: true })
+      if (!docker) {
+        const made = !existsSync(dataDir)
+        mkdirSync(dataDir, { recursive: true, mode: 0o700 })
+        try { if (made) chmodSync(dataDir, 0o700) } catch { /* best effort */ }
+        result.files.push({ path: dataDir, action: made ? 'mkdir' : 'unchanged', mode: modeOf(dataDir), description: 'data directory' })
+      }
+      for (const d of deploy) {
+        const path = join(cfg.dir, d.file)
+        let backup: string | null = null
+        if (existsSync(path)) { backup = `${path}.bak-${new Date().toISOString().replace(/[-:]/g, '').replace(/\..+$/, '')}`; copyFileSync(path, backup) }
+        writeFileSync(path, d.content)
+        result.files.push({ path, action: backup ? 'replace' : 'create', backup, description: d.description })
+      }
+      const hadGitignore = existsSync(join(giDir, '.gitignore'))
+      const added = ensureGitignore(giDir)
+      if (added.length) result.files.push({ path: join(giDir, '.gitignore'), action: hadGitignore ? 'append' : 'create', description: `+ ${added.join(' ')}` })
+    }, () => `Wrote ${plural(result.files.filter((f) => f.path !== dataDir).length, 'file')}${docker ? '' : ' and the data directory'}`)
 
     // Bootstrap before the .env is written: if it fails, no half-configured .env is left behind.
-    if (bootstrap) await bootstrapInstance(cfg, gen, groups, result, adminNow, !!schemaFile.path)
+    if (bootstrap) {
+      const what = cfg.project ? `the admin and the project "${cfg.project.trim()}"` : 'the admin'
+      await progress(`Creating ${what}`, () => bootstrapInstance(cfg, gen, groups, result, adminNow, !!schemaFile.path),
+        () => result.admin?.created ? `Created ${what}${result.schema?.deployed ? ` and deployed the "${cfg.template}" schema` : ''}` : 'Kept the existing users: no admin was created')
+    }
     if (schemaFile.path) {
       writeFileSync(schemaFile.path, templateConfig(cfg.template, { projectId: result.project?.id, apiUrl: cfg.publicUrl }))
       result.files.push({ path: schemaFile.path, action: 'create', description: `starter schema "${cfg.template}": ${TEMPLATE_INFO[cfg.template].types.join(', ')}` })
     }
-    const w = writeSecretFile(envPath, envContent, { force: o.force })
-    result.files.unshift({ path: envPath, action: w.backup ? 'replace' : 'create', mode: w.mode, backup: w.backup, description: `${groups.reduce((n, g) => n + g.entries.length, 0)} settings, ${result.generated.length} generated secret(s)` })
+    await progress('Writing .env', async () => {
+      const w = writeSecretFile(envPath, envContent, { force: o.force })
+      result.files.unshift({ path: envPath, action: w.backup ? 'replace' : 'create', mode: w.mode, backup: w.backup, description: `${groups.reduce((n, g) => n + g.entries.length, 0)} settings, ${result.generated.length} generated secret(s)` })
+    }, `Wrote ${relative(process.cwd(), envPath) || envPath} with ${plural(result.generated.length, 'generated secret')}`)
   }
 
   if (!adminNow) result.setup = { tokenIn: `${envPath} (SEPARE_SETUP_TOKEN)` }
-  if (o.agentSkills || o.mcp) result.agents = await agentSetup(cfg, o)
+  if (o.agentSkills || o.mcp) result.agents = await progress('Setting up the coding agents', () => agentSetup(cfg, o), 'Set up the coding agents')
   result.next = nextSteps(cfg, result)
   result.warnings = [...new Set(result.warnings)]
   if (o.json) { console.log(JSON.stringify(result, null, 2)); return 0 }
@@ -740,26 +721,38 @@ function printSummary(cfg: InitConfig, r: RunResult, gen: Generated, o: { dryRun
     for (const e of r.env) out(`    ${c.dim(e.key + '=')}${e.value}`)
   }
   if (r.tests.length) { out(''); out(`  ${c.bold('Checks')}`); for (const t of r.tests) report(t) }
-  if (r.admin?.created) out(`\n  ${c.bold('Admin')}   ${r.admin.email}${r.admin.generatedPassword ? `   password ${c.bold(r.admin.generatedPassword)} ${c.dim('(shown once: store it in your password manager)')}` : ''}`)
-  if (r.project) out(`  ${c.bold('Project')} ${r.project.name} ${c.dim(`(${r.project.id})${r.schema?.deployed ? '' : ' · empty: define its schema in code (https://separe.dev/docs/getting-started/quick-start)'}`)}`)
-  if (r.schema?.file && !r.schema.skipped) out(`  ${c.bold('Schema')}  ${TEMPLATE_INFO[r.schema.template].label.toLowerCase()} (${TEMPLATE_INFO[r.schema.template].types.join(', ')}) ${c.dim(`in ${relative(process.cwd(), r.schema.file) || r.schema.file}${r.schema.deployed ? ` · deployed, schema version ${r.schema.deployed.version}` : ''}`)}`)
+  // TES-814: the instance under a heading of its own, as label rows two columns in (like every section here).
+  const rows: [string, string][] = []
+  if (r.admin?.created) {
+    rows.push(['Admin:', r.admin.email])
+    if (r.admin.generatedPassword) rows.push(['Password:', `${c.bold(r.admin.generatedPassword)} ${c.dim('(shown once: store it in your password manager)')}`])
+  }
+  if (r.project) rows.push(['Project:', `${r.project.name} ${c.dim(`(${r.project.id})${r.schema?.deployed ? '' : ' · empty: define its schema in code (https://separe.dev/docs/getting-started/quick-start)'}`)}`])
+  if (r.schema?.file && !r.schema.skipped) rows.push(['Schema:', `${TEMPLATE_INFO[r.schema.template].label.toLowerCase()} (${TEMPLATE_INFO[r.schema.template].types.join(', ')}) ${c.dim(`in ${relative(process.cwd(), r.schema.file) || r.schema.file}${r.schema.deployed ? ` · deployed, schema version ${r.schema.deployed.version}` : ''}`)}`])
+  rows.push(['Studio:', r.studioUrl])
+  out('')
+  out(`  ${c.bold(o.dryRun ? 'Would set up' : 'Instance')}`)
+  ttyOut(tint(labelRows(rows, { width: outWidth(), indent: 4 })))
   if (r.setup && gen.setupToken && !o.dryRun) {
     out('')
     out(`  ${c.bold('Setup token')} ${c.dim('(the Studio asks for it once; it is also in .env)')}`)
     out(`    ${c.bold(c.accent(gen.setupToken))}`)
   }
-  if (r.agents?.skills) out(`\n  ${c.bold('Agent skills')} ${r.agents.skills.map((x) => `${x.name} ${c.dim(x.status)}`).join(', ')} ${c.dim(`(${join(cfg.dir, '.claude', 'skills')})`)}`)
+  if (r.agents?.skills) { out(''); out(`  ${c.bold('Agent skills')} ${c.dim(`(${join(cfg.dir, '.claude', 'skills')})`)}`); out(`    ${r.agents.skills.map((x) => `${x.name} ${c.dim(x.status)}`).join(', ')}`) }
   if (r.agents?.mcp) {
     out(`\n  ${c.bold('MCP')} ${c.dim(`${cfg.publicUrl}/mcp`)}`)
     if (!r.agents.mcp.length) out(`    ${c.dim('No coding agent found on this machine; later: npx separe mcp configure --url ' + cfg.publicUrl)}`)
     for (const m of r.agents.mcp) out(`    ${m.status === 'conflict' || m.status === 'skipped' ? sym.warn() : sym.ok()} ${m.client} ${c.dim(m.status)}${m.detail ? ` ${c.dim(m.detail)}` : ''}`)
   }
-  for (const wmsg of r.warnings) out(`  ${sym.warn()} ${c.yellow(wmsg)}`)
+  if (r.warnings.length) { out(''); out(`  ${c.bold('Warnings')}`); for (const wmsg of r.warnings) out(`    ${sym.warn()} ${wmsg}`) }
   out('')
   out(`  ${c.bold('Next')}`)
-  r.next.forEach((n, i) => out(`    ${c.brand(String(i + 1))}  ${n}`))
-  out('')
-  out(`  ${c.dim('Studio')}  ${c.underline(r.studioUrl)}`)
+  r.next.forEach((n, i) => {
+    // A step that ends in a command ("Start Separe: npx separe-server serve") puts the command on a line of its own,
+    // never wrapped, so it copies whole.
+    const m = /^([^:]+): (.+)$/.exec(n)
+    if (m && isCommandLine(m[2])) { out(`    ${c.brand(String(i + 1))}  ${m[1]}:`); ttyOut(`       ${m[2]}`) } else out(`    ${c.brand(String(i + 1))}  ${n}`)
+  })
   out('')
 }
 

@@ -10,28 +10,11 @@
 //   separe firewall bans                    every ban of every scope, with its hits
 import { parseArgs } from './args.ts'
 import { resolve } from 'node:path'
-import { CliError, printError, formatHelp } from './tty.ts'
+import { CliError, printError } from './tty.ts'
 import { str, readJsonFile, writeOut } from './args.ts'
 import { siteRemote, remoteJson, remoteToken, remoteProject, projectPath, loadSiteConfig } from './remote.ts'
 import { localServer } from './local-backend.ts'
-
-const HELP = `separe firewall pull          write the website rule snapshot for withSepareFirewall (bundle it with a static or edge site)
-    --url <cms> --project <id> [--token <read token>] [--out separe.firewall.json] [--config <file>]
-                                default: separe.config.* (api.url, projectId), SEPARE_URL, SEPARE_PROJECT_ID, SEPARE_READ_TOKEN or SEPARE_TOKEN
-separe firewall lists          the curated user-agent lists in use (version, source, sizes)
-separe firewall lists update   update the curated lists on this server's database
-    [--file lists.json]         a lists document (default: download SEPARE_FIREWALL_LISTS_URL)
-    [--reset]                   back to the lists built into this release
-    [--from-sources]            download the selected public sources and merge them (--dry-run shows the diff)
-    [--dry-run] [--force]       show the change only / accept a version that is not newer
-separe firewall lists sources  the public sources (ai-robots-txt, crawler-user-agents), the last check and apply
-separe firewall lists sources set <ids|none>   choose sources, comma separated: ai-robots-txt,crawler-user-agents
-separe firewall block <address|range>   stop a client on this server: a ban (anonymous requests refused) or a permanent rule
-    [--duration 1h|24h|7d|permanent]    default 24h; permanent adds it to the blocked-clients rule of the scope
-    [--scope instance|<project id>]     default instance (every project)
-    [--reason <text>] [--mode enforce|monitor] [--dry-run]   --mode turns the scope's firewall on when it is off
-separe firewall unblock <address|range> [--scope …] [--dry-run]   lift the ban and the permanent block
-separe firewall bans           every ban of every scope: target, reason, until, hits`
+import { helpText } from './help.ts'
 
 export async function firewallCli(argv: string[]): Promise<number> {
   const [sub, ...rest] = argv
@@ -41,7 +24,7 @@ export async function firewallCli(argv: string[]): Promise<number> {
     duration: { type: 'string' }, scope: { type: 'string' }, reason: { type: 'string' }, mode: { type: 'string' }, json: { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
   } })
-  if (values.help) { console.log(formatHelp(HELP)); return 0 }
+  if (values.help) { console.log(helpText('firewall')); return 0 }
 
   if (sub === 'pull') {
     let r
@@ -65,7 +48,7 @@ export async function firewallCli(argv: string[]): Promise<number> {
 
   if (sub === 'lists') {
     const action = positionals[0] ?? 'show'
-    if (action !== 'show' && action !== 'update' && action !== 'sources') { console.error(formatHelp(HELP)); return 1 }
+    if (action !== 'show' && action !== 'update' && action !== 'sources') { console.error(helpText('firewall')); return 1 }
     let server
     try { server = localServer(`separe firewall lists ${action}`) } catch (e) { printError(e); return 1 }
     const { App, loadConfig, firewall } = server
@@ -100,7 +83,7 @@ export async function firewallCli(argv: string[]): Promise<number> {
       return 1
     }
   }
-  console.log(formatHelp(HELP))
+  console.log(helpText('firewall'))
   return sub === '--help' || sub === '-h' || values.help ? 0 : 1 // TES-467: a bare group (or an unknown subcommand) exits 1
 }
 
@@ -117,7 +100,7 @@ function listSourcesCli(fw: Fw, args: string[], actor: Actor): number {
       console.log(`Sources: ${r.selected.join(', ') || 'none'}. Run separe firewall lists update --from-sources --dry-run to see the change`)
       return 0
     }
-    if (sub !== 'show') { console.error(formatHelp(HELP)); return 1 }
+    if (sub !== 'show') { console.error(helpText('firewall')); return 1 }
     const r = fw.listSources()
     for (const s of r.sources) console.log(`${s.enabled ? '[x]' : '[ ]'} ${s.id.padEnd(20)} ${s.licence}  ${s.homepage}`)
     console.log(`Custom lists URL: ${r.custom.url ?? 'not set (SEPARE_FIREWALL_LISTS_URL)'}`)

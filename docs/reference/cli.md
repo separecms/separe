@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-12
+updated: 2026-12-13
 ---
 
 # CLI reference
@@ -386,13 +386,57 @@ On a terminal, the CLI uses the Cobalt Room palette ([brand guide](../../brand/R
 Both CLIs lay their output out the same way.
 
 - **Width.** Text wraps to the terminal, on word boundaries. Output that is not a terminal (a pipe, a file) wraps at 80 columns. A word is never broken: a long URL, path or token stays whole.
-- **Hanging indent.** A wrapped line continues under its value: after a label (`hint:`, `Agent token:`), in the second column of a help table, after a status glyph.
+- **Headings.** A section heading stands alone on its line, in bold on a terminal; every line under it is indented two columns. Sections are separated by one blank line.
+- **Hanging indent.** A wrapped line continues under its value: after a label (`hint:`, `Agent:`), in the second column of a help page's options, after a status glyph.
 - **Commands to copy** (`claude mcp add …`, `npx separe …`) are never wrapped. A terminal wraps a long one softly, so it copies as one line.
 - **Status glyphs**: `✓` done, `!` warning, `✖` error, `–` skipped.
 - **Success.** A command that changed something says so in one line: `✓` and what it did, in the past tense (`✓ Created the API token "Deploy" in project p1`).
 - **Tables** (`tokens list --instance`, `modules list`, `backup list`, `skills list`, …) have a muted header row and colour their status column. On a terminal, a row too wide is cut with `…`. Piped output keeps whole rows.
-- **Progress.** A long step (`seed`, `backup create`) shows a spinner on standard error, then one line with its result. Only on a terminal: piped output and `--json` show none of it.
+- **Reports.** A command that sets something up prints its result in sections of label rows, with one value column per report: `seed` (Sign in, Demo content, Website, Tokens) and `init` (Created, Instance, Next).
+- **Progress.** A long step (`seed`, `init`, `backup create`) shows a spinner on standard error, then one line with its result (`✓ Wrote .env with 2 generated secrets`). Only on a terminal: piped output, `--json` and `--dry-run` show none of it.
 - **Secrets.** A secret shown once (`tokens create`) is printed last, alone on its line.
+
+### Help pages
+
+`--help` prints the same page layout for every command of both CLIs:
+
+- **The title**: what the command is for, on the first line, then a short description.
+- **Usage**: each form of the command, with what it does on the line below.
+- **Options**: each flag with its description in a second column.
+- **Examples**: commands to copy, never wrapped.
+- **Target**: what the command talks to: a server (`--url`, `--project`, `--token` and where they come from) or this machine's server (its data directory).
+
+A section the command does not need (Options, Examples) is left out; Usage and Target are always there. The client CLI's page shows only what `separe` runs, and `separe-server` names itself in its pages.
+
+```text
+$ separe cors --help
+CORS origins: the browser origins allowed to call the API
+
+Usage
+  separe cors list [--json]
+    the allowed origins
+  separe cors add <origin> [--credentials]
+    allow an origin, e.g. https://www.example.com, or * for any origin;
+    --credentials also sends cookies
+  separe cors remove <origin|id>
+    remove an origin
+
+Options
+  --credentials    add: allow requests with credentials (cookies)
+  --json           print the result as JSON
+  --config <file>  the separe.config.* to read (default: the one in this
+                   directory)
+
+Examples
+  separe cors add https://www.example.com
+  separe cors list
+
+Target
+  A server: --url <server> --project <id> --token <admin token>. Without them:
+  the api block and projectId of separe.config.*, then SEPARE_URL,
+  SEPARE_PROJECT_ID and SEPARE_TOKEN (also read from ./.env.local and ./.env),
+  then the stored separe login.
+```
 
 ### Banner
 

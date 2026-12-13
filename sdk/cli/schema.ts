@@ -15,7 +15,7 @@ import { defineSchema, definePlugin } from '../schema.js'
 import type { SchemaDefinition, TypeDef } from '../../src/schema/types.ts'
 import type { SchemaSaveResult } from '../../src/schema/service.ts'
 import { isObj, stableStringify } from './json.ts'
-import { writeOut, writeErr, CliError, printError, reflow, outWidth, formatHelp, c, plural, table as kitTable } from './tty.ts'
+import { writeOut, writeErr, CliError, printError, reflow, outWidth, c, plural, table as kitTable } from './tty.ts'
 import { str } from './args.ts'
 import { siteRemote, remoteJson, remoteFetch, projectPath, loadSiteConfig, type Remote, type FetchLike } from './remote.ts'
 import { loadStructureFile, toStructure } from './structure.ts'
@@ -23,6 +23,7 @@ import { localServer, localEngine, hasLocalServer } from './local-backend.ts'
 import { SepareError } from './errors.ts'
 import type { SchemaOwner } from '../../src/schema/owner.ts'
 import type { DashboardDeployOutcome, DashboardChange } from '../../src/dashboards/service.ts'
+import { helpText } from './help.ts'
 
 export const EXIT = { ok: 0, error: 1, changes: 1, blocked: 2 } as const
 
@@ -54,27 +55,6 @@ interface Target {
   close(): Promise<void>
 }
 
-const USAGE = `Usage:
-  separe schema diff   [target] [--schema file] [--exit-code] [--json]
-  separe schema deploy [target] [--schema file] [--force] [--dry-run] [--takeover] [--json] [--structure file] [--skip-structure] [--skip-dashboard]
-                        deploys the schema, the Structure (config \`structure\`; none = the default Structure) and the
-                        project dashboard (config \`dashboard\`, defineDashboard; none = the dashboard stays as it is)
-                        --takeover: replace a schema or a dashboard an admin took over for live editing (owner "live")
-  separe schema pull   [target] [--out schema.ts|schema.json] [--format ts|json|json-schema|structure|dashboard]
-                        ts: defineType / defineForm code for separe.config.ts
-                        structure: the stored Structure as JSON (deploy it back as "structure" in separe.config.ts)
-                        dashboard: the project dashboard as defineDashboard code (deploy it back as "dashboard")
-                        json-schema: JSON Schema 2020-12 of the stored documents (for validators and code generators)
-  separe schema owner  [target] [code|live] [--dashboard] [--dry-run] [--json]
-                        show or change who owns the schema, or with --dashboard the project dashboard (admin token)
-  separe schema import-acf <acf-export.json> [--out schema.ts|schema.json] [--json]   convert ACF field groups (server CLI: separe-server)
-  separe plugins list  [target] [--check] [--json]
-
-Target (defaults come from separe.config.* in the current directory, or --config, then SEPARE_URL,
-SEPARE_PROJECT_ID and SEPARE_TOKEN, then the stored separe login):
-  --url https://cms.example.com --project <id> --token <schema:write token>   remote server
-  --project <id> without --url, where the server is installed                this machine's data directory (SEPARE_DATA_DIR)`
-
 export async function schemaCli(argv: string[], out: (s: string) => void = writeOut, deps: { fetch?: FetchLike } = {}): Promise<number> {
   const { values, positionals } = parseArgs({
     args: argv, allowPositionals: true, strict: true,
@@ -87,7 +67,7 @@ export async function schemaCli(argv: string[], out: (s: string) => void = write
   })
   const [group, sub] = positionals
   const print = (s = '') => out(reflow(s, outWidth()) + '\n') // TES-811: wrapped to the terminal
-  if (values.help || !sub) { print(formatHelp(USAGE)); return values.help ? EXIT.ok : EXIT.error }
+  if (values.help || !sub) { console.log(helpText(group === 'plugins' ? 'plugins' : 'schema')); return values.help ? EXIT.ok : EXIT.error }
   let target: Target | undefined
   try {
     // The ACF converter is engine code (AGPL): the server CLI runs it.

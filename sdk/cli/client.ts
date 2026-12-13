@@ -17,6 +17,7 @@ import { pathToFileURL } from 'node:url'
 import { CLI_COMMANDS, clientCommands, clientHelp, unknownCommand } from './commands.ts'
 import { CliError, printError, banner, styleHelp, quietCliWarnings, takeGlobalFlags } from './tty.ts'
 import { VERSION } from './version.ts'
+import { setHelpAudience } from './help.ts'
 
 /** The server CLI of @separecms/server when it is installed where `separe` runs (resolved from the working directory). */
 export function findServerCli(cwd = process.cwd()): string | null {
@@ -91,6 +92,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     return
   }
   takeGlobalFlags(argv) // TES-747: --no-color on every command (the server CLI above takes it itself)
+  setHelpAudience('client') // TES-814: help pages leave out what only the server CLI runs
   const cmd = argv[0]
   if (cmd !== 'help' && cmd !== '--help' && cmd !== '-h' && cmd !== undefined) {
     // SEPARE_URL, SEPARE_TOKEN, …: a website's ./.env.local, then ./.env (the first value wins, like Next.js); or only

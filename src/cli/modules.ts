@@ -4,19 +4,8 @@
 //   docker compose exec separe separe-server modules off firewall
 // Agents elsewhere use the MCP tools get_instance_status and update_settings { scope: "instance", section: "modules" }.
 import { parseArgs } from '../../sdk/cli/args.ts'
-import { printError, CliError, formatHelp, printTable } from '../../sdk/cli/tty.ts'
-
-const HELP = `Modules: the optional parts of this server (Server admin › Modules & plugins)
-
-  separe modules list [--json]
-  separe modules on <module> [<module> …] [--json]
-  separe modules off <module> [<module> …] [--json]
-
-  on, off   for the whole server. An organization or a project can still turn a module off for itself.
-            off firewall is the way out when a firewall rule locked everyone out of the Studio.
-            The magic link is a sign-in method: separe sign-in on|off magic_link.
-
-Runs on the server. A running server picks the change up within a few seconds.`
+import { printError, CliError, printTable } from '../../sdk/cli/tty.ts'
+import { helpText } from './help.ts'
 
 export async function modulesCli(argv: string[]): Promise<number> {
   let v: Record<string, string | boolean | undefined>, pos: string[]
@@ -24,7 +13,7 @@ export async function modulesCli(argv: string[]): Promise<number> {
     ({ values: v, positionals: pos } = parseArgs({ args: argv, allowPositionals: true, strict: true, options: { json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } }))
   } catch (e) { printError(e); return 2 }
   const sub = pos[0]
-  if (v.help || !sub) { console.log(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (v.help || !sub) { console.log(helpText('modules')); return v.help ? 0 : 1 }
   if (!['list', 'on', 'off'].includes(sub)) { printError(new CliError(`Unknown command: separe modules ${sub}`, { code: 'unknown_command', hint: `separe modules --help shows the subcommands and options` })); return 1 }
   if (sub !== 'list' && pos.length < 2) { printError(new CliError(`separe modules ${sub} needs a module name`, { code: 'bad_request', hint: `separe modules --help shows the subcommands and options` })); return 2 }
 

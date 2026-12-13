@@ -3,28 +3,10 @@
 //   docker compose exec separe separe-server site-address set cms.example.com --dry-run
 // Agents elsewhere use the MCP tool get_instance_status, and PUT /v1/instance/site-address (MCP call_api).
 import { parseArgs } from '../../sdk/cli/args.ts'
-import { CliError, printError, formatHelp } from '../../sdk/cli/tty.ts'
+import { CliError, printError } from '../../sdk/cli/tty.ts'
 import type { ChangeResult, SiteAddressCheck, SiteAddressView } from '../setup/site-address.ts'
 import type { BaseDomainChange, BaseDomainView } from '../setup/project-hosts.ts'
-
-const HELP = `Site address: the address of this server (Studio at <address>/admin/, API at /v1, MCP at /mcp)
-
-  separe site-address show [--json]
-  separe site-address check <address> [--json]
-  separe site-address set <address> [--dry-run] [--grace-days 30] [--skip-checks] [--skip-certificate] [--json]
-  separe site-address base-domain <domain | off> [--dry-run] [--json]
-
-  check   DNS and a token round-trip on port 80 through the address; names the cause when it fails
-  set     checks, gets the certificate (Caddy, on demand), switches; the old address redirects (301) for
-          --grace-days. --dry-run lists what the change affects and runs the checks without changing anything.
-          --skip-checks and --skip-certificate store the address directly (the installer uses both before the
-          first start).
-  base-domain   project hosts: https://<projectId>.<domain>/v1/… serves each project's API (like Sanity's
-          <projectId>.api.sanity.io). Needs a wildcard DNS record *.<domain>; --dry-run checks it. off turns them off.
-
-Runs on the server. A running server picks the change up within 10 seconds.
-Locked while SEPARE_PUBLIC_URL is set in the environment (.env): remove it and restart to change the address here.
-Guides: docs/self-hosting/site-address.md, docs/self-hosting/project-hosts.md`
+import { helpText } from './help.ts'
 
 export async function siteAddressCli(argv: string[]): Promise<number> {
   let v: Record<string, string | boolean | undefined>, pos: string[]
@@ -35,7 +17,7 @@ export async function siteAddressCli(argv: string[]): Promise<number> {
     }))
   } catch (e) { printError(e); return 2 }
   const sub = pos[0]
-  if (v.help || !sub) { console.log(formatHelp(HELP)); return v.help ? 0 : 1 } // TES-467: a bare group (or an unknown subcommand) exits 1
+  if (v.help || !sub) { console.log(helpText('site-address')); return v.help ? 0 : 1 } // TES-467: a bare group (or an unknown subcommand) exits 1
   if (!['show', 'check', 'set', 'base-domain'].includes(sub)) { printError(new CliError(`Unknown command: separe site-address ${sub}`, { code: 'unknown_command', hint: `separe site-address --help shows the subcommands and options` })); return 1 }
   if (sub !== 'show' && !pos[1]) { printError(new CliError(`separe site-address ${sub} needs ${sub === 'base-domain' ? 'a domain, such as api.example.com, or off' : 'an address, such as cms.example.com'}`, { code: 'bad_request', hint: `separe site-address --help shows the subcommands and options` })); return 2 }
   const graceDays = v['grace-days'] === undefined ? undefined : Number(v['grace-days'])

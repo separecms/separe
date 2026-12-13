@@ -10,33 +10,12 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from './args.ts'
-import { CliError, printError, formatHelp, say, plural } from './tty.ts'
+import { CliError, printError, say, plural } from './tty.ts'
 import { apiTarget, loadSiteConfig, type ApiTargetDeps, type CliApi } from './remote.ts'
+import { helpText } from './help.ts'
 
 export const PROJECT_SUBCOMMANDS = ['settings']
 export const DEFAULT_SETTINGS_FILE = 'separe.settings.json'
-
-const HELP = `Project settings as code
-
-  separe project settings pull [--file separe.settings.json]
-  separe project settings diff [--file separe.settings.json] [--json]
-  separe project settings push [--file separe.settings.json] [--dry-run] [--yes] [--json]
-
-  pull   write the project's settings file: settings (sites, languages, modules, media, cache, preview, …),
-         the project options of its plugins, custom roles, webhooks, form settings, AI settings, data retention
-         and shared saved views. Never a secret: secret settings, plugin secrets, webhook secrets, headers, URLs
-         and AI provider keys stay on the server.
-  diff   what push would change in the project, and every problem in the file (nothing is written)
-  push   apply the file: everything is checked first, then saved. Keys the file leaves out stay as they are,
-         null clears one; plugins, roles, webhooks, forms and views are created or updated, never deleted.
-         Asks before it writes; --yes skips the question (scripts), --dry-run is diff.
-
-  --file <path>  the settings file (default ${DEFAULT_SETTINGS_FILE}; - for standard output or input)
-
-Target: --url <cms> --project <id> --token <admin token> (else the api block of separe.config.*, then SEPARE_URL,
-        SEPARE_PROJECT_ID, SEPARE_TOKEN); where the server is installed, without --url: this machine's data directory
-        as the instance admin.
-Guide: docs/guides/settings-as-code.md`
 
 interface Change { section: string; path: string; action: 'set' | 'clear' | 'create' | 'update'; from?: unknown; to?: unknown }
 interface PushResult { dryRun: boolean; project: { id: string; name: string }; changed: boolean; changes: Change[]; applied: string[]; warnings: string[] }
@@ -86,7 +65,7 @@ export async function projectCli(argv: string[], print: (line: string) => void =
   } catch (e) { printError(e, { print }); return 1 }
   const { values: v, positionals } = parsed
   const [area, sub] = positionals
-  if (v.help || !area) { print(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (v.help || !area) { print(helpText('project settings', { file: DEFAULT_SETTINGS_FILE })); return v.help ? 0 : 1 }
   if (area !== 'settings') { printError(new CliError(`Unknown command: separe project ${area}`, { code: 'unknown_command', hint: `separe project --help shows the subcommands and options` }), { print }); return 1 }
   if (!sub || !['pull', 'diff', 'push'].includes(sub)) { printError(new CliError(sub ? `Unknown command: separe project settings ${sub}` : 'separe project settings needs pull, diff or push', { code: sub ? 'unknown_command' : 'bad_request', hint: 'separe project settings pull|diff|push; separe project settings --help shows the options' }), { print }); return 1 }
   if (positionals.length > 2) { printError(new CliError(`Unexpected argument: ${positionals[2]}`, { code: 'bad_request', hint: `separe project --help shows the subcommands and options` }), { print }); return 1 }

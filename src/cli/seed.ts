@@ -2,7 +2,7 @@
 // WS-C: two sites (main + blog) share the content, in English and German (posts use document-level i18n, pages
 // field-level).
 import { SepareError } from '../lib/errors.ts'
-import { say } from '../../sdk/cli/tty.ts' // TES-811: the summary wrapped to the terminal
+import { say, success, printReport, type ReportSection } from '../../sdk/cli/tty.ts' // TES-811: the summary wrapped to the terminal
 import { emailService } from '../email/service.ts'
 import { stmt } from '../store/sqlite/db.ts'
 import { POLICY_TYPE, seedPolicies, withoutTypeLocks } from './seed/policies.ts' // TES-684
@@ -1261,7 +1261,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     svc.createApproval({ projectId: null, scope: 'organization', organizationId: demoOrg.id, credential: { kind: 'personal', id: ops.id, label: `Claude Code · ${ops.label}` }, userId: owner.id,
       tool: 'create_project', args, summary: `Create project: ${JSON.stringify(args)}` })
   }
-  let acmeLine = ''
+  const acmeRows: [string, string][] = []
   let acmeInfo: { id: string; projectId: string; admin: { email: string; password: string } } | null = null // 0.18 (WS-O2): reported by scripts/serve-seeded.ts for the e2e
   if (opts.secondOrganization !== false && !ownOrg && !orgs.bySlug('acme')) {
     const acme = orgs.create({ name: 'Acme Agency', slug: 'acme', quotas: { projects: 3, members: 10 } })
@@ -1275,39 +1275,60 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
     app.content.actions(actx, [{ actionType: 'create', type: 'page', id: 'acme-home', attributes: { title: 'Welcome to Acme', body: 'This project belongs to the Acme Agency organization.' } }, { actionType: 'publish', id: 'acme-home' }])
     await seedAcmePeople(app, { organizationId: acme.id, projectId: site.id }) // TES-492: Acme's administrators, developers and members
     acmeInfo = { id: acme.id, projectId: site.id, admin: { email: acmeAdmin.email, password: acmePassword } }
-    acmeLine = `  Organizations: Demo organization (this project) and Acme Agency ("${site.name}", ${site.id}); ${acmeAdmin.email} / ${acmePassword} administers Acme only\n` +
-      `  Acme people:   ${DEMO_ACME_PEOPLE.map((p) => `${p.email} (${p.orgRole})`).join(', ')}\n`
+    acmeRows.push(['Organizations:', `Demo organization (this project) and Acme Agency ("${site.name}", ${site.id}); ${acmeAdmin.email} / ${acmePassword} administers Acme only`],
+      ['Acme people:', DEMO_ACME_PEOPLE.map((p) => `${p.email} (${p.orgRole})`).join(', ')])
   }
 
-  // TES-550: what the seed took from the demo media cache, or how to get it.
-  const mediaLine = media
-    ? `  Media:         ${Object.keys(media.byKey).length} Pexels photos, videos and derived formats from ${opts.mediaCache}, placed in ${placed.length} more documents\n`
-    : `  Media:         drawn pictures; real photos and videos: separe seed --fetch-media\n`
-
-  if (!opts.quiet) say(`
-Seeded project "${project.name}" (${project.id}) on ${app.database === 'postgres' ? 'Postgres' : 'SQLite'}.${requests ? `\n  Analytics:     ${requests.toLocaleString('en')} synthetic requests over six months, the last 31 days in detail (Analytics)` : ''}${activityEvents ? `\n  Activity:      ${activityEvents} demo events over 30 days (Activity)` : ''}\n  Security:      ${securityEvents} sign-in and traffic events over 7 days and a ban (Security › Sign-ins, Live traffic)
-${password ? `  Admin login:   ${owner.email} / ${password}\n` : ''}${showcase && ownOrg ? `  Team (cannot sign in): ${DEMO_TEAM.length} demo people and ${DEMO_CLIENT_EDITOR.email}, with a random password\n` : ''}${showcase && !ownOrg ? `  Team (password "demo"): ${DEMO_TEAM.map((p) => `${p.email} (${p.role}${p.disabled ? ', disabled' : ''})`).join(', ')}, ${DEMO_CLIENT_EDITOR.email} (Client editor, an organization role)\n  Invited:       ${DEMO_INVITES.map((i) => `${i.email} (${i.role})`).join(', ')}, not accepted yet\n` : ''}${acmeLine}${password || acmeLine ? `  Local only:    the demo password "${DEMO_ADMIN.password}" is for local demos. Change it before this server is reachable from the internet.\n` : ''}${mediaLine}  Admin UI:      ${app.config.publicUrl}/admin/
-  Query (public): ${app.config.publicUrl}/p/${project.id}/v1/data/query/production?query=*[_type=="post"]{title}
-  Sites:         main (localhost:3000), blog (blog.localhost:3000) · languages en, de (/de)
-  Website:       the Next.js example on localhost:3000, which Preview shows: downloads it, creates its tokens, writes .env.local, starts it; needs an admin token or this machine's data
-                 ${exampleCommand(app.config.publicUrl, project.id)}
-  Agent token:   ${secret}   (Demo agent, drafts only: reads, writes drafts, uploads assets; no publishing or schema changes; reads the handbook and form submissions: ${DEMO_FORMS.join(', ')})
-  Schema agent:  a token that also changes the schema, as the AI coding agents quickstart needs; prints its MCP command; --role admin for settings
-                 separe-server tokens create --project ${project.id} --role developer
-  Schema:        managed in code (owner "code"): upsert_type previews with dryRun; an admin hands it to the Studio and MCP with separe-server schema owner live --project ${project.id}
-  Read token:    ${read.secret}   (for Next.js draft mode)
-  Browser token: ${browser.secret}   (draft-mode live preview in the browser; SEPARE_BROWSER_TOKEN)
-  Forms token:   ${forms.secret}   (write-only: creates ${DEMO_FORMS.join(', ')} submissions, reads nothing; SEPARE_FORMS_TOKEN)
-  Export token:  ${exporter.secret}   (Form export: reads production and the form submissions, not the handbook)
-  Connect Claude Code with the Demo agent token (drafts only):
-    ${mcp.claudeCode}
-`)
+  // TES-814: the summary in sections (Sign in, Demo content, Website, Tokens); the CLI adds the image sizes and prints
+  // it after the images are made (src/cli.ts), the seed prints it itself otherwise.
+  const pub = app.config.publicUrl
+  const summary: ReportSection[] = [
+    { heading: 'Sign in', rows: [
+      ['Studio:', `${pub}/admin/`],
+      ...(password ? [['Admin:', `${owner.email} / ${password}`] as [string, string]] : []),
+      ...(showcase && ownOrg ? [['Team:', `${DEMO_TEAM.length} demo people and ${DEMO_CLIENT_EDITOR.email}, with a random password (they cannot sign in)`] as [string, string]] : []),
+      ...(showcase && !ownOrg ? [
+        ['Team:', `password "demo": ${DEMO_TEAM.map((p) => `${p.email} (${p.role}${p.disabled ? ', disabled' : ''})`).join(', ')}, ${DEMO_CLIENT_EDITOR.email} (Client editor, an organization role)`],
+        ['Invited:', `${DEMO_INVITES.map((i) => `${i.email} (${i.role})`).join(', ')}, not accepted yet`],
+      ] as [string, string][] : []),
+      ...acmeRows,
+      ...(password || acmeRows.length ? [['Local only:', `the demo password "${DEMO_ADMIN.password}" is for local demos. Change it before this server is reachable from the internet.`] as [string, string]] : []),
+    ] },
+    { heading: 'Demo content', rows: [
+      ...(requests ? [['Analytics:', `${requests.toLocaleString('en')} synthetic requests over six months, the last 31 days in detail (Analytics)`] as [string, string]] : []),
+      ...(activityEvents ? [['Activity:', `${activityEvents} demo events over 30 days (Activity)`] as [string, string]] : []),
+      ['Security:', `${securityEvents} sign-in and traffic events over 7 days and a ban (Security › Sign-ins, Live traffic)`],
+      // TES-550: what the seed took from the demo media cache, or how to get it.
+      ['Media:', media ? `${Object.keys(media.byKey).length} Pexels photos, videos and derived formats from ${opts.mediaCache}, placed in ${placed.length} more documents` : 'drawn pictures; real photos and videos: separe seed --fetch-media'],
+      ['Schema:', `managed in code (owner "code"): upsert_type previews with dryRun; an admin hands it to the Studio and MCP with separe-server schema owner live --project ${project.id}`],
+    ] },
+    { heading: 'Website', rows: [
+      ['Sites:', 'main (localhost:3000), blog (blog.localhost:3000) · languages en, de (/de)'],
+      ['Public query:', `${pub}/p/${project.id}/v1/data/query/production?query=*[_type=="post"]{title}`],
+      ['Example:', 'the Next.js example on localhost:3000, which Preview shows: downloads it, creates its tokens, writes .env.local, starts it; needs an admin token or this machine\'s data'],
+      ['', exampleCommand(pub, project.id)],
+    ] },
+    { heading: 'Tokens', rows: [
+      ['Agent:', secret], ['', `Demo agent, drafts only: reads, writes drafts, uploads assets; no publishing or schema changes; reads the handbook and form submissions: ${DEMO_FORMS.join(', ')}`],
+      ['Read:', read.secret], ['', 'for Next.js draft mode'],
+      ['Browser:', browser.secret], ['', 'draft-mode live preview in the browser; SEPARE_BROWSER_TOKEN'],
+      ['Forms:', forms.secret], ['', `write-only: creates ${DEMO_FORMS.join(', ')} submissions, reads nothing; SEPARE_FORMS_TOKEN`],
+      ['Export:', exporter.secret], ['', 'Form export: reads production and the form submissions, not the handbook'],
+      ['Schema agent:', 'a token that also changes the schema, as the AI coding agents quickstart needs; prints its MCP command; --role admin for settings'],
+      ['', `separe-server tokens create --project ${project.id} --role developer`],
+      ['Claude Code:', 'connect it with the Demo agent token (drafts only):'],
+      ['', mcp.claudeCode],
+    ] },
+  ]
+  if (!opts.quiet) { say(success(`Seeded project "${project.name}" (${project.id}) on ${app.database === 'postgres' ? 'Postgres' : 'SQLite'}.`)); say(); printReport(summary) }
   return { project, agentToken: secret, readToken: read.secret, formsToken: forms.secret, browserToken: browser.secret, exportToken: exporter.secret,
     /** The instance admin's login, when this run created it (an existing admin keeps their password: null). */
     admin: password ? { email: owner.email, password } : null,
     organizations: { demo: demoOrg ? { id: demoOrg.id } : null, acme: acmeInfo },
     /** TES-431: what seedShowcase added. */
-    showcase }
+    showcase,
+    /** TES-814: the summary the CLI prints, in sections. */
+    summary }
 }
 
 /** The brand mark (brand/mark.svg, generated by brand/build.mjs) as a sized SVG: the one-colour cobalt arch and table. */

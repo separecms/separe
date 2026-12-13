@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-12
+updated: 2026-12-13
 ---
 
 # CLI: setting up and running a server
@@ -360,24 +360,42 @@ npx separe-server seed --organization "Demo" --refresh --dry-run
 - **`--json`**: print the result as JSON ([below](#seed-json)). No progress lines and no summary.
 - **`--help`**: print what the seed does. Nothing is created.
 
-On a terminal, each long step shows a spinner and then its result (`✓ Seeded the Demo site`, `✓ Made 196 WebP image sizes`). The output lists the logins and the tokens:
+On a terminal, each long step shows a spinner and then its result (`✓ Seeded the Demo site`, `✓ Made 196 WebP image sizes`). Then the summary, in four sections: **Sign in**, **Demo content**, **Website** and **Tokens**.
 
 ```text
-Seeded project "Demo site" (7cr5wa0e) on SQLite.
-  Admin login:   demo@example.com / demo
+✓ Seeded project "Demo site" (7cr5wa0e) on SQLite.
+
+Sign in
+  Studio:         http://localhost:4400/admin/
+  Admin:          demo@example.com / demo
+  Team:           password "demo": mira@example.com (editor), …
   …
-  Admin UI:      http://localhost:4400/admin/
-  Website:       the Next.js example on localhost:3000, which Preview shows: …
-                 npx separe example --url http://localhost:4400 --project 7cr5wa0e
-  Agent token:   tsk_… (Demo agent, drafts only: reads, writes drafts, uploads
-                 assets; no publishing or schema changes; …)
-  Schema agent:  a token that also changes the schema, as the AI coding agents
-                 quickstart needs; prints its MCP command; --role admin for settings
-                 separe-server tokens create --project 7cr5wa0e --role developer
-  Read token:    tsk_… (for Next.js draft mode)
+
+Demo content
+  Analytics:      2,688,404 synthetic requests over six months, …
   …
-  Connect Claude Code with the Demo agent token (drafts only):
-    claude mcp add --transport http separe http://localhost:4400/mcp --header "Authorization: Bearer tsk_…"
+  Images:         196 WebP sizes made in 1.0 s; the server makes the AVIF sizes
+                  of 34 images after it starts
+
+Website
+  Sites:          main (localhost:3000), blog (blog.localhost:3000) · languages
+                  en, de (/de)
+  Example:        the Next.js example on localhost:3000, which Preview shows: …
+                  npx separe example --url http://localhost:4400 --project 7cr5wa0e
+
+Tokens
+  Agent:          tsk_…
+                  Demo agent, drafts only: reads, writes drafts, uploads assets;
+                  no publishing or schema changes; …
+  Read:           tsk_…
+                  for Next.js draft mode
+  …
+  Schema agent:   a token that also changes the schema, as the AI coding agents
+                  quickstart needs; prints its MCP command; --role admin for
+                  settings
+                  separe-server tokens create --project 7cr5wa0e --role developer
+  Claude Code:    connect it with the Demo agent token (drafts only):
+                  claude mcp add --transport http separe http://localhost:4400/mcp --header "Authorization: Bearer tsk_…"
 ```
 
 - The instance admin `demo@example.com` is created only when the instance has no admin yet.

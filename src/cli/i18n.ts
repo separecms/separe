@@ -7,9 +7,10 @@ import { parseArgs } from '../../sdk/cli/args.ts'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { extname, join, relative, resolve } from 'node:path'
 import { apiTarget, loadSiteConfig, type ApiTargetDeps, type CliApi } from '../../sdk/cli/remote.ts'
-import { CliError, printError, writeOut, formatHelp, reflow, outWidth } from '../../sdk/cli/tty.ts'
+import { CliError, printError, writeOut, reflow, outWidth } from '../../sdk/cli/tty.ts'
 import { list } from '../../sdk/cli/args.ts'
 import { DEFAULT_FUNCTIONS, SOURCE_EXTENSIONS, extractKeys, type ExtractResult } from '../i18n/extract.ts'
+import { helpText } from './help.ts'
 
 export const I18N_SUBCOMMANDS = ['extract']
 
@@ -17,20 +18,6 @@ const IGNORED_DIRS = new Set(['node_modules', '.git', '.next', '.astro', '.svelt
 const MAX_FILE = 1_000_000
 const MAX_FILES = 20_000
 const BATCH = 100
-
-const HELP = `UI dictionary
-
-  separe i18n extract [paths…] [--dry-run] [--functions t,i18n.t,$t] [--ext .ts,.vue] [--lang en] [--unused] [--json]
-      Scan JS/TS/JSX/TSX/Astro/Svelte/Vue files (default: the current directory) for t('key', params, 'Fallback')
-      calls, print new, existing and unused keys, then register the new ones (status "new", source "extract").
-      --dry-run      print only; register nothing
-      --functions    translation function names (default ${DEFAULT_FUNCTIONS.join(', ')})
-      --lang         language of the fallback texts (default: the project's default language)
-      --unused       list every dictionary key the code no longer uses (otherwise the first 20); never deletes them
-
-Target: --url <cms> --project <id> --token <token> (SEPARE_URL, SEPARE_TOKEN, or api.url/projectId in separe.config.*)
-        or local: --project <id> on this machine's data directory (as the instance admin).
-Permissions: dictionary:register registers keys; content:read also lists existing and unused keys.`
 
 export interface I18nCliDeps extends ApiTargetDeps { cwd?: string; api?: CliApi }
 type CliValues = Record<string, string | boolean | undefined>
@@ -65,7 +52,7 @@ export async function i18nCli(argv: string[], out: (s: string) => void = writeOu
   } catch (e) { printError(e, { print }); return 1 }
   const v = parsed.values as CliValues
   const [sub, ...paths] = parsed.positionals
-  if (v.help || !sub) { print(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (v.help || !sub) { print(helpText('i18n', { functions: DEFAULT_FUNCTIONS.join(', ') })); return v.help ? 0 : 1 }
   if (!I18N_SUBCOMMANDS.includes(sub)) { printError(new CliError(`Unknown command: separe i18n ${sub}`, { code: 'unknown_command', hint: `separe i --help shows the subcommands and options` }), { print }); return 1 }
   const cwd = deps.cwd ?? process.cwd()
   const functions = list(v.functions) ?? DEFAULT_FUNCTIONS

@@ -13,12 +13,13 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { hostname } from 'node:os'
 import { spawn } from 'node:child_process'
 import { resolve } from 'node:path'
-import { CliError, printError, writeOut, Prompter, banner, reflow, outWidth, formatHelp, success, plural } from './tty.ts'
+import { CliError, printError, writeOut, Prompter, banner, reflow, outWidth, success, plural } from './tty.ts'
 import { VERSION } from './version.ts'
 import { envSources } from './env-file.ts'
 import { brandPage } from './brand-page.ts'
 import { instanceKey, listLogins, removeLogin, saveLogin, storedLogin, freshAccessToken, credentialsFile, type StoredLogin, type FetchLike } from './credentials.ts'
 import { configureMcp, parseClients, type ConfigureResult } from './mcp-configure.ts'
+import { helpText } from './help.ts'
 
 /** TES-361: as remote.ts (CLI_CLIENT), without importing it here. */
 const CLI_CLIENT = `separe-cli/${VERSION}`
@@ -167,28 +168,6 @@ export async function login(url: string, deps: LoginDeps = {}): Promise<StoredLo
   }
 }
 
-const USAGE = `Usage:
-  separe login [--url <instance>] [--no-browser] [--skills] [--mcp] [--json]
-  separe logout [--url <instance> | --all] [--json]
-  separe whoami [--url <instance>] [--json]
-  separe mcp configure [--url <instance>] [--client <ids>|all] [--scope user|project] [--project <id>] [--name separe] [--force] [--dry-run] [--json]
-
-  login     sign in through the browser (OAuth with PKCE); the CLI stores a per-instance login in
-            ${credentialsFile().replace(process.env.HOME ?? '\0', '~')} (0600). Commands that talk to that server use it when
-            neither --token nor a token variable (SEPARE_TOKEN, also from .env) is set. No admin scope.
-            --skills installs the client skills into .claude/skills, --mcp runs mcp configure afterwards.
-  logout    revokes the login on the server and deletes it (--all: every instance)
-  whoami    who the stored login is, checked live against the server
-  mcp configure
-            adds <instance>/mcp to Claude Code, Cursor, VS Code, Codex CLI, Gemini CLI, OpenCode and Windsurf
-            (the ones installed, or --client). Only the URL is written: each client signs in with OAuth, once
-            per server, and the connection reaches the projects you choose on the consent screen.
-            --scope project writes the project files (.mcp.json, .cursor/mcp.json, .vscode/mcp.json, …), with
-            the repository's project (projectId in separe.config.*) as the default: <instance>/mcp?project=<id>.
-            --project <id> sets the default project yourself (with --scope user it applies everywhere).
-
-  --url defaults to SEPARE_URL (also from .env.local and .env), then the only stored login.`
-
 /** TES-446: the default project of a connection: --project, else (project scope) projectId of the repository's separe.config.*. */
 async function defaultProject(flag: string | undefined, scope: string, cwd: string): Promise<{ id?: string; from?: 'flag' | 'config' }> {
   if (flag) return { id: flag, from: 'flag' }
@@ -229,7 +208,7 @@ export async function loginCli(cmd: 'login' | 'logout' | 'whoami' | 'mcp', argv:
     } })
   } catch (e) { printError(e); return 1 }
   const { values, positionals } = parsed
-  if (values.help) { print(formatHelp(USAGE)); return 0 }
+  if (values.help) { (deps.print ?? console.log)(helpText(cmd, { credentials: credentialsFile(env).replace(env.HOME ?? '\0', '~') })); return 0 }
   const json = !!values.json
   const fail = (e: unknown) => { printError(e, json ? { json: true, print } : {}); return 1 }
   try {
@@ -291,7 +270,7 @@ export async function loginCli(cmd: 'login' | 'logout' | 'whoami' | 'mcp', argv:
       return 0
     }
     // mcp configure
-    if (positionals[0] !== 'configure') { print(formatHelp(USAGE)); return 1 } // TES-467: a bare group (or an unknown subcommand) exits 1
+    if (positionals[0] !== 'configure') { (deps.print ?? console.log)(helpText('mcp')); return 1 } // TES-467: a bare group (or an unknown subcommand) exits 1
     const scope = values.scope ?? 'user'
     if (scope !== 'user' && scope !== 'project') throw new CliError(`--scope must be user or project (got "${scope}")`, { code: 'bad_request' })
     const url = instanceOf(values, env)

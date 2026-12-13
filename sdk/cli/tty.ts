@@ -5,10 +5,10 @@
 // a terminal (hidden input for secrets) or, when stdin is piped, one answer per line (tests and scripts).
 import { createInterface } from 'node:readline'
 import { stdin, stdout, stderr } from 'node:process'
-import { caretLines, outputWidth, reflow as layoutReflow, table, wrap } from './layout.ts'
+import { caretLines, outputWidth, reflow as layoutReflow, report, table, wrap, type ReportSection } from './layout.ts'
 
 // TES-811: the output kit (wrap, label rows, tables, plurals) for both CLIs.
-export { ANSI_RE, PIPED_WIDTH, caretLines, cutTo, hangingIndent, labelRows, outputWidth, plural, table, visible, wrap } from './layout.ts'
+export { ANSI_RE, PIPED_WIDTH, caretLines, cutTo, hangingIndent, labelRows, outputWidth, plural, report, table, visible, wrap, type ReportSection } from './layout.ts'
 
 /**
  * TES-811: a rewrite of the words before the layout. separe-server sets it so its own name is in the text before it is
@@ -20,6 +20,8 @@ export function setNameFilter(f: { out?: (s: string) => string; err?: (s: string
   if (f.out) nameFilter.out = f.out
   if (f.err) nameFilter.err = f.err
 }
+/** `text` after the name filter of standard output (or of `stream`): for text laid out by its own code (help pages). */
+export const renamed = (text: string, stream: 'out' | 'err' = 'out'): string => nameFilter[stream](text)
 /** layout.ts reflow() after the name filter of standard output (or of `stream`). */
 export const reflow = (text: string, width?: number, stream: 'out' | 'err' = 'out'): string => layoutReflow(nameFilter[stream](text), width)
 
@@ -148,6 +150,15 @@ export function statusCell(word: string): string {
   return word
 }
 
+/**
+ * TES-814: a report in sections on stdout (layout.ts report()): the headings in bold and URLs in the brand colour on a
+ * colour terminal, laid out for the terminal (80 columns when piped), with this process's name in the commands.
+ */
+export function printReport(sections: ReportSection[], print: (text: string) => void = (t) => console.log(t)): void {
+  const named = sections.map((s) => ({ heading: s.heading, rows: s.rows.map(([l, v]) => [l, renamed(v)] as [string, string]) }))
+  print(tint(report(named, { width: outWidth(), heading: c.bold }), colorOn))
+}
+
 /** TES-811: a table for stdout: a muted header row, status words coloured, rows cut with … at the terminal's edge. */
 export function printTable(rows: string[][], opts: { header?: string[]; status?: number[]; indent?: number; print?: (line: string) => void } = {}): void {
   // Cut at the edge of a terminal only: piped output (grep, a file) keeps whole rows.
@@ -166,8 +177,10 @@ export function tint(text: string, on = colorOn): string {
   const glyph: Record<string, Role> = { '✓': 'success', '✔': 'success', '!': 'warning', [FAIL_GLYPH]: 'error', '–': 'muted', 'hint:': 'muted' }
   return text
     .replace(/^([ \t]*)(✓|✔|!|✖|–|hint:)(?= )/gm, (_, ws: string, g: string) => `${ws}${sgr(glyph[g])}${g}\x1b[39m`)
-    // URLs in the brand colour, underlined (trailing sentence punctuation stays outside)
-    .replace(/\bhttps?:\/\/[^\s<>"'`)\]]+?(?=[.,;:!?]*(?:\s|$|[)\]"'`]))/gm, (u) => `${sgr('brand')}\x1b[4m${u}\x1b[24m\x1b[39m`)
+    // URLs in the brand colour, underlined (trailing sentence punctuation stays outside). A URL that is coloured
+    // already (text tinted twice: a help page printed through say()) is left as it is (TES-814).
+    // Quotes and brackets inside a URL (a query: ?query=*[_type=="post"]) belong to it; at its end they do not.
+    .replace(/(?<!\x1b\[4m)\bhttps?:\/\/[^\s<>`\x1b]+?(?=[.,;:!?)\]"'`]*(?:\s|$|\x1b))/gm, (u) => `${sgr('brand')}\x1b[4m${u}\x1b[24m\x1b[39m`)
 }
 /** Default writers for commands: stdout and stderr with tinted status glyphs when that stream is a colour terminal. */
 export const writeOut = (s: string) => { stdout.write(tint(s, colorOn)) }

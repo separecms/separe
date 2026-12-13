@@ -4,26 +4,11 @@
 // one that may create projects there (an organization token, or a personal token of an organization administrator or
 // developer; a project token never can).
 import { parseArgs, str } from '../../sdk/cli/args.ts'
-import { CliError, printError, formatHelp, printTable, plural, success, say } from '../../sdk/cli/tty.ts'
+import { CliError, printError, printTable, plural, success, say } from '../../sdk/cli/tty.ts'
 import { serverRemote, remoteJson, remoteToken, localApi, type ApiTargetDeps } from '../../sdk/cli/remote.ts'
+import { helpText } from './help.ts'
 
 export const PROJECT_SERVER_SUBCOMMANDS = ['create', 'list']
-
-const HELP = `Projects
-
-  separe project create <name> [--dataset <name>] [--organization <id>] [--json]
-  separe project list [--archived include|only] [--json]
-  separe project settings pull|diff|push   project settings as code (separe project settings --help)
-
-  create   a new, empty project with its first dataset (default production). It goes into your only
-           organization; name one with --organization when the server has several (separe project list
-           shows each project's organization). Prints the project id and the next steps.
-  list     the projects, with their organization and whether they are archived
-
-Target: this machine's data directory, as the instance admin (SEPARE_DATA_DIR, SEPARE_DATABASE_URL); or a running
-        server with --url <server> --token <token>: an organization token (tsg_…) or a personal token of an
-        organization administrator or developer. A project token cannot create projects.
-Guide: docs/guides/projects.md#new-projects`
 
 interface ProjectRow { id: string; name: string; archivedAt?: string | null; organization?: { id: string; name: string } | null; settings?: { defaultDataset?: string } }
 
@@ -36,7 +21,7 @@ export async function projectServerCli(argv: string[], print: (line: string) => 
     } }))
   } catch (e) { printError(e); return 2 }
   const [sub, ...args] = pos
-  if (v.help || !sub) { (v.help ? print : console.error)(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (v.help || !sub) { (v.help ? print : console.error)(helpText('project')); return v.help ? 0 : 1 }
   const json = !!v.json
   let close = () => {}
   try {

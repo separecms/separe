@@ -13,27 +13,8 @@ import { spawnSync } from 'node:child_process'
 import { installSkills, listSkills, writeSkill, AUDIENCES, SKILLS_REPO, type InstallResult, type SkillAudience } from './skills-lib.ts'
 import { remoteFetch, remoteJson, resolveRemote, type FetchLike, type Remote } from './remote.ts'
 import { VERSION } from './version.ts'
-import { CliError, writeOut, writeErr, printError, reflow, outWidth, formatHelp, printTable, plural } from './tty.ts'
-
-const USAGE = `Usage:
-  separe skills list [--audience client|server|all] [--plugins [--url <server>]] [--json]
-  separe skills install [name ...] [--dir .claude/skills] [--audience client|server|all] [--force] [--json]
-                        [--from package|github|<git URL or folder>] [--ref v${VERSION}] [--plugins [--url <server>]]
-
-  --dir       where to install (default .claude/skills; Cursor, Codex and others: any folder their agent reads)
-  --audience  which skills to install without names (default client: the skills for a website or plugin
-              repository; server: the skills for agents connected over MCP; all: both)
-  --from      package (default): the skills of this separe package, no network
-              github: the mirror ${SKILLS_REPO} at --ref (git and your GitHub credentials)
-              a git URL or a local folder with skills/<name>/SKILL.md
-  --ref       tag or branch of --from github or a git URL (default v${VERSION}, the mirror of this version)
-  --force     overwrite skills that exist and differ (local edits are lost)
-  --plugins   also the skills of the plugins that are on in a Separe server (GET /v1/skills; every audience; names
-              pick them too). The server: --url, else SEPARE_URL; a stored separe login is used when there is one
-
-Client skills link to the docs of this version on GitHub; server skills to separe://docs/… (read over MCP).
-Every Separe server also serves the skills: MCP resources separe://skill/<name> and GET /v1/skills.
-The same client skills install with the skills CLI: npx skills add ${SKILLS_REPO}`
+import { CliError, writeOut, writeErr, printError, reflow, outWidth, printTable, plural } from './tty.ts'
+import { helpText } from './help.ts'
 
 /** The first sentence of a description (up to the first ". " or the end). */
 const firstSentence = (text: string): string => /^.*?[.!?](?=\s|$)/.exec(text.trim())?.[0] ?? text.trim()
@@ -114,7 +95,7 @@ export async function skillsCli(argv: string[], out: (s: string) => void = write
   } catch (e) { printError(e, { print: (l) => writeErr(`${l}\n`) }); return 1 }
   const { values, positionals } = parsed
   const [sub, ...names] = positionals
-  if (values.help || !sub) { print(formatHelp(USAGE)); return values.help ? 0 : 1 }
+  if (values.help || !sub) { print(helpText('skills', { repository: SKILLS_REPO, version: VERSION })); return values.help ? 0 : 1 }
   const audience = values.audience ?? (sub === 'list' ? 'all' : 'client')
   if (audience !== 'all' && !(AUDIENCES as readonly string[]).includes(audience)) { printError(new CliError(`--audience must be client, server or all (got "${audience}")`, { code: 'bad_flag', hint: 'separe skills list --audience client' }), { print: (l) => writeErr(`${l}\n`) }); return 1 }
   let source: SkillsSource | undefined

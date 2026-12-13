@@ -3,21 +3,13 @@
 // Exit code 1 when a check fails (with --strict also on warnings). Reference: docs/reference/cli/server.md#doctor.
 import { parseArgs } from '../../sdk/cli/args.ts'
 import { runDoctor, DOCTOR_CHECKS, type CheckResult } from '../setup/doctor.ts'
-import { c, sym, out as ttyOut, setColor, pad, banner, formatHelp, printError, CliError, reflow, outWidth, tint } from '../../sdk/cli/tty.ts'
+import { c, sym, out as ttyOut, setColor, pad, banner, printError, CliError, reflow, outWidth, tint } from '../../sdk/cli/tty.ts'
 import { isEmail } from '../email/mailer.ts'
 import { remoteDoctorCli } from '../../sdk/cli/doctor-remote.ts'
+import { helpText } from './help.ts'
 
 /** TES-811: URLs in the brand colour (the lines are wrapped where they are printed). */
 const out = (line = '') => ttyOut(tint(line))
-
-const HELP = `separe doctor                      check the configuration, database, storage, email, URL, clock, disk, backups…
-  --json                            machine-readable report ({ ok, summary, checks: [{ id, status, message, hint }] })
-  --offline                         no outbound calls (SMTP, API keys, public URL, time server)
-  --send-test <email>               also send a real test email
-  --only <id,id>                    run only these checks (${DOCTOR_CHECKS.join(', ')})
-  --strict                          exit 1 on warnings too
-  --no-color
-separe doctor --url <server>       check this machine's way to another server instead (--project, --token; separe doctor --url <server> --help)`
 
 export async function doctorCli(argv: string[]): Promise<number> {
   // AA: with --url, the client CLI's doctor (sdk/cli/doctor-remote.ts): the way from this machine to that server.
@@ -29,7 +21,7 @@ export async function doctorCli(argv: string[]): Promise<number> {
       'send-test': { type: 'string' }, only: { type: 'string' }, 'no-color': { type: 'boolean' },
     } }).values as Record<string, string | boolean | undefined>
   } catch (e) { printError(e); return 2 }
-  if (v.help) { console.log(formatHelp(HELP)); return 0 }
+  if (v.help) { console.log(helpText('doctor', { checks: DOCTOR_CHECKS.join(', ') })); return 0 }
   if (v['no-color']) setColor(false)
   const only = typeof v.only === 'string' ? v.only.split(',').map((s) => s.trim()).filter(Boolean) : undefined
   const unknown = only?.filter((id) => !(DOCTOR_CHECKS as readonly string[]).includes(id))
