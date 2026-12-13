@@ -46,7 +46,11 @@ export interface RunWrite {
 export interface RunStep {
   runId: string; seq: number; kind: StepKind; name: string; status: StepStatus; idempotencyKey: string; callId: string | null
   argsSummary: string | null; resultRef: string | null; resultChars: number | null; error: string | null; startedAt: string; finishedAt: string | null
+  /** TES-772 (the run timeline): the one-line result, what it worked on, whether it only read, the run a delegation started. */
+  summary: string | null; target: string | null; read: boolean; childRunId: string | null
 }
+/** TES-772: what a step's end may add for the run timeline (saved as JSON in ai_run_steps.detail). */
+export interface StepDetail { summary?: string | null; target?: string | null; read?: boolean; childRunId?: string | null }
 
 /** This process: the holder of the leases it takes. */
 export const PROCESS_ID = `proc_${randomUUID().slice(0, 8)}`
@@ -67,11 +71,25 @@ const toRun = (r: Row): Run => ({
   rootRunId: s(r.root_run_id), depth: n(r.depth), delegationKey: s(r.delegation_key),
   documents: parseJsonColumn<string[]>(r.documents, []) ?? [],
 })
-const toStep = (r: Row): RunStep => ({
-  runId: String(r.run_id), seq: n(r.seq), kind: r.kind as StepKind, name: String(r.name ?? ''), status: r.status as StepStatus, idempotencyKey: String(r.idempotency_key),
-  callId: s(r.call_id), argsSummary: s(r.args_summary), resultRef: s(r.result_ref), resultChars: r.result_chars === null || r.result_chars === undefined ? null : n(r.result_chars),
-  error: s(r.error), startedAt: String(r.started_at), finishedAt: s(r.finished_at),
-})
+const toStep = (r: Row): RunStep => {
+  const d = parseJsonColumn<StepDetail>(r.detail, {}) ?? {}
+  return {
+    runId: String(r.run_id), seq: n(r.seq), kind: r.kind as StepKind, name: String(r.name ?? ''), status: r.status as StepStatus, idempotencyKey: String(r.idempotency_key),
+    callId: s(r.call_id), argsSummary: s(r.args_summary), resultRef: s(r.result_ref), resultChars: r.result_chars === null || r.result_chars === undefined ? null : n(r.result_chars),
+    error: s(r.error), startedAt: String(r.started_at), finishedAt: s(r.finished_at),
+    summary: s(d.summary), target: s(d.target), read: d.read === true, childRunId: s(d.childRunId),
+  }
+}
+/** The detail column of a step: only what is set, each text capped; null when there is nothing. */
+const detailJson = (d: StepDetail | undefined): string | null => {
+  if (!d) return null
+  const o: StepDetail = {}
+  if (d.summary) o.summary = String(d.summary).slice(0, 300)
+  if (d.target) o.target = String(d.target).slice(0, 120)
+  if (d.read) o.read = true
+  if (d.childRunId) o.childRunId = String(d.childRunId)
+  return Object.keys(o).length ? JSON.stringify(o) : null
+}
 const leaseUntil = () => new Date(Date.now() + LEASE_MS).toISOString()
 
 export interface NewRun {
@@ -146,10 +164,10 @@ export class RunStore {
     stmt(this.db, 'UPDATE ai_runs SET steps = steps + 1, tool_calls = tool_calls + ?, lease_until = ?, updated_at = ? WHERE id = ?').run(kind === 'tool' ? 1 : 0, leaseUntil(), now, runId)
     return this.step(runId, seq)!
   }
-  /** Finish a step: its outcome, the AI log call it made, the size of its result. */
-  finishStep(runId: string, seq: number, o: { status: StepStatus; callId?: string | null; resultChars?: number | null; resultRef?: string | null; error?: string | null; name?: string }) {
-    stmt(this.db, `UPDATE ai_run_steps SET status = ?, call_id = COALESCE(?, call_id), result_chars = ?, result_ref = ?, error = ?, name = COALESCE(?, name), finished_at = ? WHERE run_id = ? AND seq = ?`)
-      .run(o.status, o.callId ?? null, o.resultChars ?? null, o.resultRef ?? null, o.error ? String(o.error).slice(0, 500) : null, o.name ?? null, nowIso(), runId, seq)
+  /** Finish a step: its outcome, the AI log call it made, the size of its result, and (TES-772) what the timeline shows of it. */
+  finishStep(runId: string, seq: number, o: { status: StepStatus; callId?: string | null; resultChars?: number | null; resultRef?: string | null; error?: string | null; name?: string; detail?: StepDetail }) {
+    stmt(this.db, `UPDATE ai_run_steps SET status = ?, call_id = COALESCE(?, call_id), result_chars = ?, result_ref = ?, error = ?, name = COALESCE(?, name), detail = COALESCE(?, detail), finished_at = ? WHERE run_id = ? AND seq = ?`)
+      .run(o.status, o.callId ?? null, o.resultChars ?? null, o.resultRef ?? null, o.error ? String(o.error).slice(0, 500) : null, o.name ?? null, detailJson(o.detail), nowIso(), runId, seq)
   }
   step(runId: string, seq: number): RunStep | null {
     const r = stmt(this.db, 'SELECT * FROM ai_run_steps WHERE run_id = ? AND seq = ?').get(runId, seq) as Row | undefined

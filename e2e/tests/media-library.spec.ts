@@ -162,7 +162,7 @@ test('media: upload date filter, kind filter and list view', async ({ page, api 
   await expect(page.getByRole('button', { name: new RegExp(`^${name}`) })).toBeVisible()
   // A range in the past matches nothing; the empty state offers to clear the filters.
   await page.goto(studio(`/media?date=custom&from=2001-01-01&to=2001-01-31&q=${name}`))
-  await expect(page.getByTestId('date-filter')).toContainText('Jan 1, 2001 – Jan 31, 2001')
+  await expect(page.getByTestId('date-filter')).toContainText('Jan 1 – 31, 2001')
   await expect(page.getByText('No matching files')).toBeVisible()
   await page.getByRole('button', { name: 'Clear filters' }).click()
   await expect(page.getByRole('button', { name: new RegExp(`^${name}`) })).toBeVisible()

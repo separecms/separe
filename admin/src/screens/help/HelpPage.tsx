@@ -294,7 +294,7 @@ function WhatsNew({ base }: { base: string }) {
     <section className="rounded-2xl border bg-card p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Sparkles className="size-5 text-brand" />What&rsquo;s new in v{r.version}</h2>
-        {r.date && <span className="text-sm text-muted-foreground">Released {r.date}</span>}
+        {r.date && <span className="text-sm text-muted-foreground">Released {formatDocDate(r.date) || r.date}</span>}
       </div>
       <ul className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
         {shown.map((h) => <li key={h} className="flex gap-2"><span className="mt-2 size-1.5 shrink-0 rounded-[2px] bg-brand" />{h}</li>)}

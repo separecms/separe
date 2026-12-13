@@ -499,8 +499,8 @@ test('table: inline edits of several kinds, fields shown as columns, open a row,
 
     // Date.
     await cell(page, 'Handbook', 'due').click()
-    await editor.locator('input[type=date]').fill('2026-12-24')
-    await editor.locator('input[type=date]').press('Enter')
+    await editor.locator('input').first().fill('2026-12-24')
+    await editor.locator('input').first().press('Enter')
     await expect.poll(async () => (await getDoc(api, 'w-handbook'))?.due).toBe('2026-12-24')
 
     // Fields that are not properties: show Owner and Level, edit text and select (also on a page that has no value yet).

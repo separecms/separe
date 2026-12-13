@@ -2,6 +2,7 @@
 // screen, the card of a row, the expanded detail (the sentence, the account, the session with Revoke, the network,
 // the client read, the request, the firewall decision, and the address's counts), the row's actions, and the live list
 // (Server-Sent Events, never polling per row; it pauses while you point at it or scroll down).
+import { fullDate } from '@/lib/time'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
@@ -252,7 +253,7 @@ export function EventTable(props: Omit<DataTableProps<SecurityEvent>, 'columns' 
   return (
     <DataTable<SecurityEvent> {...props} columns={columns} rowKey={(e) => e.id} cards={{ render: card }} dense
       onRowClick={toggle} isExpanded={(e) => open.has(e.id)} renderExpanded={(e) => <EventDetail e={e} />}
-      rowLabel={(e) => `${e.label}, ${e.account ?? e.path ?? ''} ${e.ip ? `from ${e.ip}` : ''}, ${new Date(e.time).toLocaleTimeString()}`}
+      rowLabel={(e) => `${e.label}, ${e.account ?? e.path ?? ''} ${e.ip ? `from ${e.ip}` : ''}, ${fullDate(e.time, { seconds: true })}`}
       rowProps={(e) => ({ 'data-kind': e.kind, 'data-result': e.result ?? undefined, 'data-hit': e.hit, 'data-ip': e.ip ?? undefined, ...props.rowProps?.(e, 0) })} />
   )
 }

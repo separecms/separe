@@ -7,12 +7,13 @@
 // (with the changes made here, checked the same way) or rejects it. Every instruction can have an expiry date, and the
 // header says when it was last used. TES-551 (M5): Run evals compares the saved instruction with the edited one on the
 // project's eval cases (components/ai/evals/RunEvalsDialog).
+import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bot, CircleCheck, CopyPlus, EyeOff, FlaskConical, History, Info, Loader2, Lock, RotateCcw, Save, ThumbsDown, ThumbsUp, Trash2, TriangleAlert, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError, describeError } from '@/lib/api'
-import { ago, fullDate } from '@/lib/time'
+import { ago, fullDate, dateOnly } from '@/lib/time'
 import { changedLines, diffLines } from '@/lib/diff'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
 import { proposalsApi } from '@/lib/ai-memory'
@@ -411,9 +412,9 @@ function Editor({ scope, target, viewOnly, project, related, levelOfScope, onDir
             <SwitchRow id={id('enabled')} label="On" checked={d.enabled} onChange={(v) => set('enabled', v)} testId="instruction-enabled"
               hint={d.enabled ? 'In use wherever it applies.' : d.replaces ? `Off with Replaces: it switches “${d.replaces}” off here, with no text of its own.` : 'Kept, but in no prompt.'} />
             {/* TES-551 (M4): an expiry date: a campaign rule, a temporary note. */}
-            <Field label="Expires" htmlFor={id('expires')} hint={d.expiresAt ? `After ${d.expiresAt} (end of day, UTC) it is in no prompt; it stays here until you delete it.` : 'Optional: after this date it is in no prompt (for a campaign or a temporary rule).'}>
+            <Field label="Expires" htmlFor={id('expires')} hint={d.expiresAt ? `After ${dateOnly(d.expiresAt)} (end of day, UTC) it is in no prompt; it stays here until you delete it.` : 'Optional: after this date it is in no prompt (for a campaign or a temporary rule).'}>
               <div className="flex flex-wrap items-center gap-2">
-                <Input id={id('expires')} type="date" value={d.expiresAt} onChange={(e) => set('expiresAt', e.target.value)} className="w-full sm:w-48" data-testid="instruction-expires-input" />
+                <DateTimeInput id={id('expires')} value={d.expiresAt} onChange={(v) => set('expiresAt', v)} dateClassName="w-full sm:w-48" readOnly={ro} data-testid="instruction-expires-input" />
                 {d.expiresAt && !ro && <Button type="button" variant="ghost" size="sm" onClick={() => set('expiresAt', '')} data-testid="instruction-expires-clear">Never expires</Button>}
               </div>
             </Field>
@@ -500,7 +501,7 @@ function Effect({ check, dirty, creating, prev, tooLong }: { check: Check; dirty
 
 // ------------------------------------------------------------------------------------------------ a proposal
 
-const VIA: Record<string, string> = { assistant: 'the assistant', agent_run: 'an agent run', mcp: 'an MCP agent' }
+const VIA: Record<string, string> = { assistant: 'the assistant', agent_run: 'an agent run', mcp: 'an MCP agent', review: 'a rejection in Tasks' }
 /** TES-551 (M4): who proposed the instruction, why, and until when it waits. */
 function ProposalBanner({ i }: { i: Instruction }) {
   const p = i.proposal

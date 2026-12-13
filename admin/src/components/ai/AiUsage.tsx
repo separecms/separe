@@ -8,6 +8,7 @@
 //  - The budget (a project), the prompt cache by agent (the server) or the usage by agent (a project, ./AgentUsage).
 // The Analytics charts (TimeChart, Kpi, RankedBars, the reference palette): one axis per chart, thin marks, a legend only
 // for two series or more, numbers beside the bars.
+import { formatDate } from '@/lib/time'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -70,7 +71,7 @@ export function usageSeries(u: AiUsage, bounds: { from: number | null; to: numbe
   return { rows, interval: 86400, unit: 'day', trimmedFrom }
 }
 
-const utcFmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en', { ...o, timeZone: 'UTC' })
+const utcFmt = (o: Intl.DateTimeFormatOptions) => ({ format: (t: number) => formatDate(t, { ...o, timeZone: 'UTC' }) })
 const dayFmt = utcFmt({ month: 'short', day: 'numeric' })
 const dayLong = utcFmt({ weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
 /** Days and weeks are UTC buckets: their labels too (a browser west of UTC would show the day before). */

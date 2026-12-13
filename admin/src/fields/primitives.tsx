@@ -1,7 +1,7 @@
 // Primitive widgets: string/url/email (lists render as a select), text, number, boolean, date, datetime, time, color, json.
 // L2: prepend/append, placeholder, number step, boolean checkbox layout and labels, date bounds, colour palettes.
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
-import { CalendarClock, Check, Clock, ExternalLink, X } from 'lucide-react'
+import { CalendarClock, Check, ExternalLink, X } from 'lucide-react'
 import { validationRules, fieldTitle } from '@/lib/schema'
 import { opt } from '@/lib/fieldtypes'
 import { formatDateValue } from '@separecms/fields'
@@ -18,7 +18,8 @@ import type { WidgetProps } from './context'
 import { SelectInput } from './SelectInput'
 import { inheritedOf, type Inherited } from './inherited'
 import { QUIET, RowAction, useAutoFocusRef, useCommitKeys } from './properties/compact'
-import { DATE_LOCALE } from '@/lib/time'
+import { browserZone, dayIn, fullDate, zoneName } from '@/lib/time'
+import { DateTimeInput as DateTimeControl } from '@/components/app/DateTimeInput'
 
 // ---------------------------------------------------------------- 0.54 (TES-443): compact presentation (variant="property")
 
@@ -235,14 +236,13 @@ function Shown({ text, id }: { text: string | null; id?: string }) {
   return text ? <span id={id && `${id}-shown`} className="text-xs text-muted-foreground" data-testid="date-display">Shown as <span className="font-medium text-foreground tabular-nums">{text}</span></span> : null
 }
 
-/** A date or date-and-time property: the native picker, quiet, with a clear button. */
+/** A date or date-and-time property: the Studio's date input, quiet, with a clear button. */
 function QuietDate({ value, shown, onPick, onChange, id, readOnly, autoFocus, kind, min, max }: { value?: string; shown: string; onPick: (v: string) => void; onChange: (v: string | undefined) => void; id: string; readOnly?: boolean; autoFocus?: boolean; kind: 'date' | 'datetime'; min?: string; max?: string }) {
   const keys = useCommitKeys(value, onChange)
-  const ref = useAutoFocusRef<HTMLInputElement>(autoFocus)
   return (
     <div className="group/quiet flex min-w-0 items-center">
-      <input ref={ref} id={id} type={kind === 'date' ? 'date' : 'datetime-local'} value={shown} readOnly={readOnly} min={min} max={max} {...keys}
-        onChange={(e) => (e.target.value ? onPick(e.target.value) : onChange(undefined))} className={cn(QUIET, 'w-auto max-w-full', !shown && 'text-muted-foreground/60')} />
+      <DateTimeControl kind={kind} quiet id={id} value={shown} readOnly={readOnly} autoFocus={autoFocus} min={min} max={max} onKeyDown={keys.onKeyDown}
+        onChange={(v) => (v ? onPick(v) : onChange(undefined))} className="max-w-full" />
       {shown && !readOnly && <RowAction label="Clear date" onClick={() => onChange(undefined)} />}
     </div>
   )
@@ -255,8 +255,8 @@ export function DateInput({ field, value, onChange, id, readOnly, variant, autoF
   const shown = displayDate(field, value, 'date')
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Input id={id} type="date" className="w-44" min={bound('min')} max={bound('max')} value={value ?? ''} readOnly={readOnly} onChange={(e) => onChange(e.target.value || undefined)} aria-describedby={shown && id ? `${id}-shown` : undefined} />
-      {!readOnly && <Button type="button" variant="outline" size="sm" onClick={() => onChange(new Date().toISOString().slice(0, 10))}>Today</Button>}
+      <DateTimeControl id={id} dateClassName="w-44" min={bound('min')} max={bound('max')} value={value ?? ''} readOnly={readOnly} onChange={(v) => onChange(v || undefined)} aria-describedby={shown && id ? `${id}-shown` : undefined} />
+      {!readOnly && <Button type="button" variant="outline" size="sm" onClick={() => onChange(dayIn())}>Today</Button>}
       <Shown text={shown} id={id} />
     </div>
   )
@@ -274,15 +274,14 @@ export const localToIso = (v: string) => { const d = new Date(v); return v && !N
 export function DateTimeInput({ field, value, onChange, id, readOnly, variant, autoFocus }: WidgetProps<string>) {
   if (variant === 'property') return <QuietDate kind="datetime" id={id} value={value} shown={isoToLocal(value)} onChange={onChange} readOnly={readOnly} autoFocus={autoFocus}
     onPick={(v) => { const d = new Date(v); if (!Number.isNaN(d.getTime())) onChange(d.toISOString()) }} />
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
   const step = opt<number>(field, 'timeStep')
   const shown = displayDate(field, value, 'datetime')
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Input id={id} type="datetime-local" step={step ? step * 60 : undefined} className="w-60" value={isoToLocal(value)} readOnly={readOnly} aria-describedby={shown && id ? `${id}-shown` : undefined}
-        onChange={(e) => { if (!e.target.value) return onChange(undefined); const d = new Date(e.target.value); if (!Number.isNaN(d.getTime())) onChange(d.toISOString()) }} />
+      <DateTimeControl kind="datetime" id={id} step={step || undefined} value={isoToLocal(value)} readOnly={readOnly} aria-describedby={shown && id ? `${id}-shown` : undefined}
+        onChange={(v) => { if (!v) return onChange(undefined); const d = new Date(v); if (!Number.isNaN(d.getTime())) onChange(d.toISOString()) }} />
       {!readOnly && <Button type="button" variant="outline" size="sm" onClick={() => onChange(new Date().toISOString())}><CalendarClock />Now</Button>}
-      {shown ? <Shown text={`${shown} (${tz})`} id={id} /> : <ZoneHint value={value} tz={tz} />}
+      {shown ? <Shown text={`${shown} ${zoneName(undefined, value)}`} id={id} /> : <ZoneHint value={value} />}
     </div>
   )
 }
@@ -291,11 +290,11 @@ export function DateTimeInput({ field, value, onChange, id, readOnly, variant, a
  * TES-335: the input shows the time in the person's locale and time zone; next to it only the zone's short name, with
  * the stored UTC time (in the same locale format, not ISO) in its tooltip.
  */
-function ZoneHint({ value, tz }: { value?: string; tz: string }) {
-  const d = value ? new Date(value) : null
-  const ok = !!d && !Number.isNaN(d.getTime())
-  const zone = new Intl.DateTimeFormat(DATE_LOCALE, { timeZoneName: 'short' }).formatToParts(ok ? d! : new Date()).find((x) => x.type === 'timeZoneName')?.value ?? tz
-  const utc = ok ? `${new Intl.DateTimeFormat(DATE_LOCALE, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(d!)} UTC` : null
+function ZoneHint({ value }: { value?: string }) {
+  const tz = browserZone()
+  const zone = zoneName(tz, value || new Date())
+  const at = fullDate(value, { timeZone: 'UTC' })
+  const utc = at ? `${at} UTC` : null
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -312,14 +311,9 @@ export function TimeInput({ field, value, onChange, id, readOnly }: WidgetProps<
   const seconds = !!opt(field, 'seconds')
   const stepMin = Number(opt(field, 'step')) || 0
   const now = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}${seconds ? `:${pad(d.getSeconds())}` : ''}` }
-  const norm = (v: string) => (!v ? undefined : seconds ? (v.length === 5 ? `${v}:00` : v) : v.slice(0, 5))
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="relative">
-        <Clock className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input id={id} type="time" className="w-36 pl-8 tabular-nums" step={seconds ? 1 : stepMin ? stepMin * 60 : 60} value={value ?? ''} readOnly={readOnly}
-          onChange={(e) => onChange(norm(e.target.value))} />
-      </div>
+      <DateTimeControl kind="time" id={id} seconds={seconds} step={stepMin || undefined} className="w-36" value={value ?? ''} readOnly={readOnly} onChange={(v) => onChange(v || undefined)} />
       {!readOnly && <Button type="button" variant="outline" size="sm" onClick={() => onChange(now())}>Now</Button>}
       {value && !readOnly && <Button type="button" variant="ghost" size="xs" onClick={() => onChange(undefined)}>Clear</Button>}
     </div>

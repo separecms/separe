@@ -1,5 +1,6 @@
 // TES-281: the steps view: the automation as an indented outline (trigger, main flow, each branch nested under its
-// if/switch/forEach/parallel; parallel branches are added and removed here too). It is the keyboard and phone-width (375 px) alternative to the canvas: ↑/↓ move between rows,
+// if/switch/forEach/parallel; parallel branches are added and removed here too). TES-825: it is no longer a tab of its
+// own; the builder shows it in place of the canvas below 768 px. ↑/↓ move between rows,
 // Alt+↑/↓ reorder within a branch, Enter opens the step, Delete removes it; every row has a menu for the rest.
 import { useRef, type KeyboardEvent } from 'react'
 import { AlertCircle, ArrowDown, ArrowUp, Columns3, CopyPlus, CornerDownRight, Eye, EyeOff, MoreHorizontal, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
@@ -100,6 +101,7 @@ function Row({ t, depth, first, last }: { t: Tree; depth: number; first: boolean
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium">{step.title || meta?.title || step.type}</span>
             <span className="block truncate font-mono text-[11px] text-muted-foreground">{step.id} · {step.type}{typeof step.next === 'string' ? ` → ${step.next}` : step.next === null ? ' · ends branch' : ''}</span>
+            {issues[0] && <span className={cn('block truncate text-[11px]', issues.some((i) => i.level === 'error') ? 'text-destructive' : 'text-amber-700 dark:text-amber-400')} data-testid="node-issue">{issues[0].message}</span>}
           </span>
           {status && <StepStatusIcon status={status} />}
           <IssueBadge issues={issues} />
@@ -127,7 +129,8 @@ function Row({ t, depth, first, last }: { t: Tree; depth: number; first: boolean
   )
 }
 
-function RowMenu({ step, first, last }: { step: Step; first: boolean; last: boolean }) {
+/** A step's menu: move (up, down, to a branch), add after, duplicate, disable, delete. Also on the canvas's node toolbar. */
+export function RowMenu({ step, first, last }: { step: Step; first: boolean; last: boolean }) {
   const b = useBuilder()
   const places = placesOf(b.def, b.metas)
   const here = places.get(step.id)

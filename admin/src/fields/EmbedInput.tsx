@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 import { isHttpUrl as isUrl, safeHref } from '@/lib/urls'
 import { embedProviderName, expandProviders, isSocialProvider, SOCIAL_PROVIDERS } from '@separecms/embed'
 import { useForm, type WidgetProps } from './context'
-import { DATE_LOCALE } from '@/lib/time'
+import { dateOnly } from '@/lib/time'
 import { ActionError } from '@/components/app/common'
 
 export interface EmbedValue {
@@ -133,7 +133,7 @@ export function EmbedInput({ field, value, onChange, id, readOnly }: WidgetProps
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             {value.provider && <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">{value.provider}</Badge>}
-            {value.fetchedAt && <span className="text-[11px] text-muted-foreground">fetched {new Date(value.fetchedAt).toLocaleDateString(DATE_LOCALE)}</span>}
+            {value.fetchedAt && <span className="text-[11px] text-muted-foreground">fetched {dateOnly(value.fetchedAt)}</span>}
           </div>
           <p className="line-clamp-2 text-sm font-medium">{value.title ?? value.url}</p>
           <a href={safeHref(value.url)} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><span className="truncate">{value.url}</span><ExternalLink className="size-3 shrink-0" /></a>
@@ -151,7 +151,7 @@ export function EmbedInput({ field, value, onChange, id, readOnly }: WidgetProps
 }
 
 /** A post's date for the card ("14 Nov 2026"), or ''. */
-const postDate = (iso?: string) => { const t = iso ? Date.parse(iso) : NaN; return Number.isFinite(t) ? new Date(t).toLocaleDateString(DATE_LOCALE, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }) : '' }
+const postDate = (iso?: string) => dateOnly(iso, { timeZone: 'UTC' })
 
 /**
  * TES-388: a social post as its stored snapshot: provider, author and handle, date, the text excerpt and the thumbnail.

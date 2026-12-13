@@ -11,6 +11,7 @@ import {
   KIND_LABEL, KIND_SHORT, STATUS_LABEL, STATUS_TONE, dayLabel, shortDay, timeIn, weekdayName,
   type CalendarEntry, type CalendarKind,
 } from '@/lib/calendar'
+import { dayIn } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useQuery } from '@tanstack/react-query'
 import { useProject } from '@/lib/project'
@@ -56,8 +57,7 @@ const peekOf = (e: CalendarEntry, hrefFor: (e: CalendarEntry) => string): PeekTa
 
 /** "Today", "Yesterday", "In 3 days": how far a calendar day is from today in the calendar's time zone. */
 function relativeDay(date: string, tz: string): string {
-  let today: string
-  try { today = new Date().toLocaleDateString('en-CA', { timeZone: tz }) } catch { today = new Date().toISOString().slice(0, 10) }
+  const today = dayIn(tz)
   const days = Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
   const text = new Intl.RelativeTimeFormat('en', { numeric: 'auto' }).format(days, 'day')
   return text.charAt(0).toUpperCase() + text.slice(1)

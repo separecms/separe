@@ -2,6 +2,7 @@
 // managed: the Share preview dialog of a document or a release (make a link, see its links), and Settings › Preview
 // links (every link of the project). Agents use create_preview_link, list_preview_links, update_preview_link and
 // revoke_preview_links.
+import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
@@ -57,7 +58,7 @@ function ExpiryField({ id, settings, value, onChange, day, onDay, disabled }: {
           </SelectContent>
         </Select>
         {value === CUSTOM && (
-          <Input type="date" aria-label="Valid until the end of" className="w-full sm:w-44" value={day} min={localDay(0)} max={localDay(settings.maxExpiryDays)} onChange={(e) => onDay(e.target.value)} disabled={disabled} required data-testid="preview-expiry-date" />
+          <DateTimeInput aria-label="Valid until the end of" dateClassName="w-full sm:w-44" value={day} min={localDay(0)} max={localDay(settings.maxExpiryDays)} onChange={onDay} disabled={disabled} required data-testid="preview-expiry-date" />
         )}
       </div>
       <p className="text-xs text-muted-foreground">At most {daysLabel(settings.maxExpiryDays)} from now in this project. The link stops by itself then; you can extend or revoke it any time.</p>
@@ -133,7 +134,7 @@ function EditLinkDialog({ link, settings, onClose, onSaved }: { link: PreviewLin
                     <SelectItem value={CUSTOM}>Until a date…</SelectItem>
                   </SelectContent>
                 </Select>
-                {expiry === CUSTOM && <Input type="date" aria-label="Valid until the end of" className="w-full sm:w-44" value={day} min={localDay(0)} max={localDay(settings.maxExpiryDays)} onChange={(e) => setDay(e.target.value)} disabled={busy} required />}
+                {expiry === CUSTOM && <DateTimeInput aria-label="Valid until the end of" dateClassName="w-full sm:w-44" value={day} min={localDay(0)} max={localDay(settings.maxExpiryDays)} onChange={setDay} disabled={busy} required />}
               </div>
               <p className="text-xs text-muted-foreground">Extend or shorten it, at most {daysLabel(settings.maxExpiryDays)} from now.</p>
             </div>

@@ -2,7 +2,7 @@
 // type_locks module). ProjectLayout loads the project's locks while the module is on; `useProject().typeLock(type)` is
 // the lock in effect now, and `canWriteType` is false for a locked type, so every screen that writes is read-only for it.
 import { api } from './api'
-import { DATE_LOCALE } from '@/lib/time'
+import { dayTime } from '@/lib/time'
 
 export interface TypeLockOverride { locked: boolean; until?: string; at: string; by?: { kind: string; id: string; label: string }; note?: string }
 /** A lock as GET /v1/projects/:pid/type-locks returns it. */
@@ -58,9 +58,5 @@ export const UNLOCK_PRESETS = [
   { label: 'For 24 hours', ms: 24 * 3_600_000 },
 ] as const
 
-/** "15:00" today, "Dec 1, 15:00" another day. */
-export function untilText(iso: string): string {
-  const d = new Date(iso)
-  const today = new Date().toDateString() === d.toDateString()
-  return today ? d.toLocaleTimeString(DATE_LOCALE, { hour: 'numeric', minute: '2-digit' }) : d.toLocaleString(DATE_LOCALE, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-}
+/** "3:00 PM" today, "Dec 1, 3:00 PM" another day (in the Studio's format). */
+export const untilText = (iso: string): string => dayTime(iso)

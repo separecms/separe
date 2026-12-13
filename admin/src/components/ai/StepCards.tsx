@@ -25,7 +25,7 @@ const TOOL_LABEL: Record<string, string> = {
   get_schema: 'Read the content model', query: 'Queried content', get_documents: 'Read documents', search_documents: 'Searched documents', search_knowledge: 'Searched the knowledge base',
   read_page: 'Read a page', list_child_pages: 'Listed child pages', propose_edit: 'Proposed an edit', propose_create: 'Proposed a new document',
   read_instruction: 'Read an instruction', propose_schema_change: 'Proposed a schema change', load_tools: 'Loaded tools', propose_instruction: 'Offered to remember',
-  read_docs: 'Read the docs', search_docs: 'Searched the docs',
+  read_docs: 'Read the docs', search_docs: 'Searched the docs', delegate_to_agent: 'Delegated to', read_result: 'Read a stored result', // TES-772: agent-only tools
 }
 /** A step's label: the assistant's own wording, else the tool's title, else its name. */
 export const stepLabel = (s: Pick<Step, 'tool' | 'title'>) => TOOL_LABEL[s.tool] ?? s.title ?? s.tool

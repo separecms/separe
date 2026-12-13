@@ -3,6 +3,7 @@
 // optional surfaces, an on/off switch and an expiry; "Proposed for you": what the assistant or an agent asked to remember
 // (pending until the person accepts it, with edits, or rejects it); and the download of the person's AI data.
 // Server: src/server/routes/ai-memory.ts (GET|POST /v1/auth/ai/instructions, …/:id, …/:id/accept|reject, /v1/auth/ai/export).
+import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Bot, CalendarClock, Check, Download, Loader2, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react'
@@ -10,7 +11,7 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { preferencesApi, preferencesKey, usePreferences, type PreferenceInput, type PreferenceList, type PreferenceSave } from '@/lib/ai-memory'
 import { renderedChars, SURFACE_LABEL, type Instruction, type Surface } from '@/lib/instructions'
-import { ago, fullDate, DATE_LOCALE } from '@/lib/time'
+import { ago, dateOnly, fullDate } from '@/lib/time'
 import { saveBlob } from '@/lib/download'
 import { toastError } from '@/lib/toast'
 import { Button } from '@/components/ui/button'
@@ -38,7 +39,7 @@ const isExpired = (i: Pick<Instruction, 'expiresAt'>) => !!i.expiresAt && Date.p
 /** The always-on characters the person's prompts carry: enabled, active, not expired. */
 const alwaysChars = (rows: Instruction[], skip?: string) => rows.filter((i) => i.id !== skip && i.enabled && !isExpired(i)).reduce((n, i) => n + renderedChars(i.title, i.body), 0)
 const dateOf = (iso?: string | null) => (iso ? iso.slice(0, 10) : '')
-const dayLabel = (iso: string) => new Date(iso).toLocaleDateString(DATE_LOCALE, { dateStyle: 'medium', timeZone: 'UTC' })
+const dayLabel = (iso: string) => dateOnly(iso, { timeZone: 'UTC' })
 
 /** Saved with warnings (it looks like personal data, or links to an unknown site): saved anyway, but say so. */
 function showWarnings(r: Pick<PreferenceSave, 'warnings'>) {
@@ -287,7 +288,7 @@ function PreferenceForm({ editing, data, onClose }: { editing: Editing; data: Pr
       <div className="space-y-2">
         <Label htmlFor="pref-expires">Expires <span className="font-normal text-muted-foreground">(optional)</span></Label>
         <div className="flex items-center gap-2">
-          <Input id="pref-expires" type="date" value={expires} onChange={(e) => setExpires(e.target.value)} className="w-auto" data-testid="ai-pref-expires" />
+          <DateTimeInput id="pref-expires" value={expires} onChange={setExpires} data-testid="ai-pref-expires" />
           {expires && <Button type="button" variant="ghost" size="sm" onClick={() => setExpires('')}>Clear</Button>}
         </div>
         <p className="text-xs text-muted-foreground">After this day the AI stops following it. It stays here until you delete it.</p>

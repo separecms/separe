@@ -263,7 +263,8 @@ export async function* runLoop<E>(i: LoopInput<E>): AsyncGenerator<LoopEvent<E>,
         if (target) view.target = target
         view.input = stepInput(tool, tc.arguments)
         if (!out.held) view.output = stepOutput(out.content)
-        i.runs.finishStep(i.runId, step.seq, { status: out.isError ? 'error' : out.held ? 'held' : 'ok', resultChars: out.chars || out.content.length, resultRef: out.ref ?? null, ...(out.isError ? { error: out.summary.slice(0, 200) } : {}) })
+        i.runs.finishStep(i.runId, step.seq, { status: out.isError ? 'error' : out.held ? 'held' : 'ok', resultChars: out.chars || out.content.length, resultRef: out.ref ?? null, ...(out.isError ? { error: out.summary.slice(0, 200) } : {}),
+          detail: { summary: out.summary, target: view.target, read: view.read } }) // TES-772: the run timeline
         if (taint) { tainted = true; recordTaint(i.runs, i.runId, taint) }
         transcript.push({ role: 'tool', toolCallId: tc.id, name: tc.name, content: out.content, ...(out.isError ? { isError: true } : {}) })
         toolResults.push({ toolCallId: tc.id, name: tc.name, content: out.content, isError: !!out.isError })

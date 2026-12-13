@@ -1,5 +1,6 @@
 // VV: the Query page's visual builder. A form over the project's schema (type, filters, order, limit, fields) whose
 // output is GROQ-lite (builder.ts); the playground shows that GROQ in its editor and runs it as usual.
+import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { ArrowDownWideNarrow, Check, Filter as FilterIcon, ListChecks, Plus, Shapes, X } from 'lucide-react'
@@ -192,8 +193,8 @@ function ValueInput({ n, field, op, value, lang, onChange }: { n: number; field:
       <SelectContent>{field.list.map((c) => <SelectItem key={c.value} value={c.value}>{c.title}{c.title !== c.value && <span className="font-mono text-xs text-muted-foreground">{c.value}</span>}</SelectItem>)}</SelectContent>
     </Select>
   )
-  if (field.kind === 'datetime') return <Input type="datetime-local" className="h-8 min-w-0" aria-label={label} value={isoToLocal(value)} onChange={(e) => onChange(localToIso(e.target.value))} />
-  if (field.kind === 'date') return <Input type="date" className="h-8 min-w-0" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
+  if (field.kind === 'datetime') return <DateTimeInput kind="datetime" className="min-w-0" dateClassName="w-auto flex-1" timeClassName="w-24" inputClassName="h-8" aria-label={label} timeLabel={`${label}, time`} value={isoToLocal(value)} onChange={(v) => onChange(localToIso(v))} />
+  if (field.kind === 'date') return <DateTimeInput className="min-w-0" dateClassName="w-full" inputClassName="h-8" aria-label={label} value={value} onChange={onChange} />
   if (field.kind === 'number') return <Input type="number" inputMode="decimal" className="h-8 min-w-0" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
   return <Input className="h-8 min-w-0" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} placeholder={op === 'match' ? 'Words, or a prefix*' : 'Value'} />
 }

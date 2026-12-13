@@ -352,11 +352,11 @@ The Anthropic provider calls the Messages API with structured outputs (`output_c
 
 ## Tasks
 
-**Tasks** is one queue for everything that waits for a person: drafts agents wrote, tool calls an agent policy holds, calls and proposals of custom agents' runs, approval steps of automations, and schedules that failed. It is in the sidebar while something waits for you. The sidebar entry counts the open tasks you may decide.
+**Tasks** is one queue for everything that waits for a person: drafts agents wrote, tool calls an agent policy holds, calls and proposals of custom agents' runs, instructions agents propose, approval steps of automations, and schedules that failed. It is in the sidebar while something waits for you. The sidebar entry counts the open tasks you may decide.
 
 ### The tabs
 
-The tabs are views of the queue. **All** comes first: every open task in one table, with the [list header](studio/lists-and-views.md#the-list-header):
+The tabs are views of the queue. **All** comes first, then **Needs you** ([Needs you](#needs-you)): every open task in one table, with the [list header](studio/lists-and-views.md#the-list-header):
 
 - **Search** the title, the summary, who asked and the document.
 - **Filter** by kind, by who asked (**Requested by**), by the document's type, and by how long the task has waited (**Waiting**).
@@ -369,7 +369,7 @@ The other tabs, one per kind, have the list header too: a search over the rows o
 
 ### Decide several at once
 
-In **All** and **Agent drafts**, tick the tasks you may decide. The checkbox in the header (in **Agent drafts**, next to the count of drafts) selects all of them.
+In **All**, **Needs you** and **Agent drafts**, tick the tasks you may decide. The checkbox in the header (in **Agent drafts**, next to the count of drafts) selects all of them.
 
 1. Click **Approve** or **Reject** in the bulk bar.
 2. Read the check. Before anything changes, the dialog lists each task with what will happen, such as *The draft is published*, or why it cannot be decided. Those are skipped.
@@ -393,10 +393,74 @@ The tabs per kind:
   - **Cancel schedule** (reject) cancels it.
   - To run it again, fix the document and move the schedule in the [calendar](calendar.md), or schedule it again from the document. The task closes when the schedule is pending again or cancelled.
 
-- **AI agents** (kinds `ai_call` and `ai_proposal`, with the [agents module](custom-agents.md)): a call of a custom agent's background run that waits for a person (`ai_call`: the fixed floor, such as a delete, or the agent's `requireApproval`), and a change an agent with autonomy `suggest` proposed (`ai_proposal`).
-  - **Approve** an `ai_call`: the run runs that one call, once, with exactly the arguments shown. **Reject**: the run goes on without it; your comment reaches the agent. You need every permission the call needs, in its dataset and for its type ([Who may approve](custom-agents.md#autonomy-and-approvals)).
-  - **Approve** an `ai_proposal`: it is applied to the draft. **Reject** discards it.
-  - A schema change (`details.view.kind` is `"schema"`) shows its diff and impact instead. **Approve** applies it like **Apply** in the [assistant](ai-assistant.md#what-apply-does): `schema:write` on every type, `admin` for a rename. When documents would no longer validate, approve with `input: { "force": true }` (the Studio's **Apply anyway**).
+- **Needs you** (kinds `ai_proposal`, `ai_call`, `tool_call` and `ai_instruction`): what AI agents wait for you to decide, in one list ([Needs you](#needs-you)).
+
+### Needs you
+
+**Tasks › Needs you** is the review inbox for AI work. Nothing in it happens until a person decides. It lists:
+
+- **Proposals** (`ai_proposal`): a change an agent with autonomy `suggest` proposed for a document, or a schema change.
+- **Held calls** (`ai_call`): a call of a custom agent's run that waits for a person: the fixed floor, such as a delete, or the agent's **Ask a person first** list.
+- **Requests** (`tool_call`): an MCP agent's call its policy holds ([Approvals](#approvals)). They are in **Requests** too.
+- **Instructions and memory** (`ai_instruction`): an instruction an agent proposed for the project, a dataset or an agent ([Proposed instructions](ai-instructions.md#proposed-instructions)), and your own preferences an AI proposed to remember.
+
+Items are grouped by the run they come from, with the agent, the run's task and a link to the run. Items without a run are grouped by document, then by kind.
+
+**The field diff.** A proposal shows each field it changes, the current value above the proposed one:
+
+- text and Portable Text as a word diff;
+- references as chips with the document's title;
+- images as thumbnails;
+- other values side by side.
+
+**Apply some fields.** Untick a field to leave it as it is. **Apply 2 of 3** writes the ticked fields only. To apply some documents of a run, decide its proposals one by one: each is one document.
+
+**Edit before you apply.** **Edit** (or `E`) turns the text fields into text areas. Change the wording, then **Apply**. The agent's fields are written first, marked as an AI write a person approved. Your edits are a second write, under your name, so the history shows who wrote what. **As proposed** takes your edit back.
+
+**Reject with a reason.** **Reject** (or `R`) asks for a reason. The agent reads it:
+
+- a held call's run gets it at once and goes on without the call;
+- a proposal keeps it, and its run shows it.
+
+Tick **Suggest this reason as an instruction for** the agent to make it a [proposed instruction](ai-instructions.md#proposed-instructions) titled *Avoid: …*, for the agent (or for the project when there is no agent). It waits in the same list until a project admin accepts it.
+
+**Instructions and memory.** **Accept** adds the instruction (an admin decides project, dataset and agent instructions; your preferences are yours). **Edit** changes its title and text first. **Reject** deletes it, with your reason in the activity log.
+
+**The keyboard.** `J` and `K` move the focus, `A` approves (a proposal: its ticked fields with your edits), `R` rejects, `E` edits, `X` selects. The line above the list shows them. Bulk **Approve** applies each proposal as proposed: every field, no edits.
+
+**Who decides.** A person signed in to the Studio, with the permissions the change needs:
+
+- a proposal: `content:write` on its type (a schema change: `schema:write` on every type, `admin` for a rename);
+- a held call: every permission the call needs, in its dataset and for its type ([Who may approve](custom-agents.md#autonomy-and-approvals));
+- an instruction: `admin` for project, dataset and agent instructions; a preference: the person it belongs to.
+
+Agents and API tokens list the same items and get `403 human_required` (`ai_proposal_needs_person` for an instruction) when they decide.
+
+A schema change (`details.view.kind` is `"schema"`) shows its diff and impact instead of fields. **Approve** applies it like **Apply** in the [assistant](ai-assistant.md#what-apply-does). When documents would no longer validate, approve with `input: { "force": true }` (the Studio's **Apply anyway**).
+
+Over HTTP and MCP, the decision takes the same choices:
+
+```bash
+# Apply two fields of a proposal, with your own excerpt.
+curl -X POST "$SEPARE/v1/projects/$PROJECT/tasks/decide" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "ids": ["aiprop:<id>"], "decision": "approve",
+        "fields": ["seo.metaTitle", "excerpt"],
+        "values": { "excerpt": "Three CSS rules for long articles." } }'
+
+# Reject with a reason, and offer it to the agent as an instruction.
+curl -X POST "$SEPARE/v1/projects/$PROJECT/tasks/decide" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{ "ids": ["aiprop:<id>"], "decision": "reject",
+        "comment": "Keep the brand name in every SEO title.", "learn": true }'
+```
+
+- `fields`: the paths to apply (some of `details.view.changes[].path`). Without it, every field.
+- `values`: edited values by path, each one of the applied fields. `null` clears a field.
+- `learn`: with `reject` and a `comment`, the reason becomes a proposed instruction. The result's `details.decision.instructionId` (a proposal) or `details.instructionId` (a held call) names it.
+- An instruction takes `values` with its fields to change on accept, such as `title`, `body` or `activation`.
 
 ### Who may decide
 
@@ -452,7 +516,7 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/tasks/decide" \
 
 ### The task shape
 
-Task ids name their kind: `review:<dataset>:<documentId>`, `call:<approvalId>`, `step:<automationTaskId>`, `schedule:<id>`, and for custom agents `aicall:<id>` and `aiprop:<id>`.
+Task ids name their kind: `review:<dataset>:<documentId>`, `call:<approvalId>`, `step:<automationTaskId>`, `schedule:<id>`, for custom agents `aicall:<id>` and `aiprop:<id>`, and for proposed instructions `aiinstr:<id>`.
 
 Every task has:
 

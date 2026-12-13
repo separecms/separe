@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { Check } from 'lucide-react'
 import { DATE_PRESETS, localDay, type DateFieldOption, type DateFilter } from '@/lib/datefilter'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { DateTimeInput } from '@/components/app/DateTimeInput'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
@@ -52,8 +52,8 @@ export function DateFilterFields({ value, options, onChange, onDone }: { value: 
         {custom && (
           <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); applyCustom() }}>
             <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1"><Label htmlFor="date-filter-from" className="text-xs">From</Label><Input id="date-filter-from" type="date" className="h-8" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></div>
-              <div className="space-y-1"><Label htmlFor="date-filter-to" className="text-xs">To</Label><Input id="date-filter-to" type="date" className="h-8" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></div>
+              <div className="space-y-1"><Label htmlFor="date-filter-from" className="text-xs">From</Label><DateTimeInput id="date-filter-from" dateClassName="w-full" inputClassName="h-8" value={from} max={to || undefined} onChange={setFrom} /></div>
+              <div className="space-y-1"><Label htmlFor="date-filter-to" className="text-xs">To</Label><DateTimeInput id="date-filter-to" dateClassName="w-full" inputClassName="h-8" value={to} min={from || undefined} onChange={setTo} /></div>
             </div>
             {badRange && <p className="text-xs text-destructive" role="alert">“From” is after “To”.</p>}
             <Button type="submit" size="sm" className="w-full" disabled={(!from && !to) || badRange} data-testid="date-filter-apply">Apply range</Button>

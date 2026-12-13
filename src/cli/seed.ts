@@ -31,6 +31,9 @@ import { checkGoal, createGoal } from '../ai/goals/service.ts' // TES-773: the d
 import { GoalStore } from '../ai/goals/store.ts'
 import { installRecipe } from '../ai/recipes.ts' // TES-551 (M6)
 import { RunStore } from '../ai/runtime/store.ts' // TES-551 (M6): the demo's delegation tree
+import { recordAiUsage } from '../ai/log.ts' // TES-772: the demo run's model calls in the AI log
+import { proposalStore } from '../ai/proposals.ts' // TES-771: the review inbox's proposals
+import { agentCredential } from '../ai/custom-agents.ts' // TES-771
 import { setTokenAgent } from '../ai/agent-link.ts' // TES-551 (M3): a token that acts as it
 import { proposeInstruction } from '../ai/memory.ts' // TES-551 (M4): a proposed instruction waiting for review
 import { evalStore } from '../ai/evals/store.ts' // TES-551 (M5): an eval case of the custom agent
@@ -1188,6 +1191,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   // may not (the website never needs them).
   app.admin.setTokenTypes(project.id, agentTok.id, { read: ['*', ...DEMO_FORMS, 'handbook', 'task', 'post', 'guide'], write: null }) // TES-455: and private posts; TES-477: and the guide's private section
   seedProposal(app, project.id, agentTok) // TES-551 (M4): the Demo agent proposes a project note; it waits in Settings › AI › Instructions › Proposed
+  seedReviewRun(app, project.id, owner) // TES-771: a finished run of the SEO reviewer whose proposals wait in Tasks › Needs you
   // The website's tokens (the Next.js example's read, browser and write-only forms tokens): one definition with
   // `separe example`, which creates the same ones over the API (sdk/cli/demo-website.ts).
   const [read, browser, forms] = websiteTokens(DEMO_FORMS).map((t) => app.admin.createToken({ projectId: project.id, label: t.label, permissions: t.permissions as Permission[], ...(t.types ? { types: t.types } : {}), createdBy: owner.id }))
@@ -1427,6 +1431,8 @@ export function seedGoals(app: App, projectId: string, owner: User) {
  * runs are history (no model call ran); the agents stay off until someone sets up a model and turns them on.
  */
 export const DEMO_TREE_TASK = 'Plan a short post about structured content for editors'
+/** TES-772: the model the demo's run history names (no model ran). */
+const DEMO_RUN_MODEL = 'demo-model'
 export function seedRecipes(app: App, projectId: string, owner: User) {
   if (!moduleEnabled(app, 'agents', projectId)) return
   const access = resolveAccess({ kind: 'user', user: owner }, projectId, () => 'owner')
@@ -1439,22 +1445,80 @@ export function seedRecipes(app: App, projectId: string, owner: User) {
   const starter = { kind: 'user' as const, id: owner.id }
   const base = { projectId, dataset: 'production', trigger: 'studio' as const, starter: `user:${owner.id}`, userId: owner.id, starterAs: starter, state: {} }
   const root = runs.createQueued({ ...base, agentId: chief.id, agentVersion: chief.version, task: DEMO_TREE_TASK, autonomy: chief.autonomy, budgetUsd: 0.6, reservedUsd: 0.6 })
+  // TES-772: the run timeline: each model call is a step with its AI log entry (what it cost), each tool call says what
+  // it worked on and what came back, and each delegation names the run it started.
+  const model = (a: NonNullable<ReturnType<typeof agent>>, runId: string, inputTokens: number, outputTokens: number, costUsd: number) => {
+    const st = runs.startStep(runId, 'model', DEMO_RUN_MODEL)
+    const callId = recordAiUsage(app, { projectId, principal: `agent:${a.id}`, principalLabel: a.name, feature: 'agent', dataset: 'production', agentId: a.id, runId, stepSeq: st.seq,
+      provider: 'demo', modelRequested: DEMO_RUN_MODEL, modelAnswered: DEMO_RUN_MODEL, usage: { inputTokens, outputTokens, costUsd }, latencyMs: 1800, status: 'ok', requestId: null, details: { agent: a.slug, demo: true } })
+    runs.addUsage(runId, { inputTokens, outputTokens, costUsd })
+    runs.finishStep(runId, st.seq, { status: 'ok', callId })
+  }
+  model(chief, root.id, 1900, 160, 0.002)
   const child = (a: NonNullable<ReturnType<typeof agent>>, key: string, task: string, answer: string, cost: number) => {
     const c = runs.createQueued({ ...base, agentId: a.id, agentVersion: a.version, parentRunId: root.id, task, autonomy: 'approve', budgetUsd: 0.2, reservedUsd: 0.2, delegation: { rootRunId: root.id, depth: 1, key } })
     const st = runs.startStep(root.id, 'tool', 'delegate_to_agent', `{"agent":"${a.slug}"}`)
-    runs.startStep(c.id, 'tool', 'search_documents', '{"query":"structured content"}')
-    runs.addUsage(c.id, { inputTokens: 2400, outputTokens: 380, costUsd: cost })
-    runs.finishAny(c.id, 'succeeded', { result: { answer, proposals: [], writes: 0, toolCalls: 1, model: null } })
-    runs.finishStep(root.id, st.seq, { status: 'ok', resultChars: answer.length })
+    model(a, c.id, 1400, 120, cost / 2)
+    const search = runs.startStep(c.id, 'tool', 'search_documents', '{"query":"structured content"}')
+    runs.finishStep(c.id, search.seq, { status: 'ok', resultChars: 1840, detail: { summary: '3 documents', target: '“structured content”', read: true } })
+    model(a, c.id, 1000, 260, cost / 2)
+    runs.finishAny(c.id, 'succeeded', { result: { answer, proposals: [], writes: 0, toolCalls: 1, model: DEMO_RUN_MODEL } })
+    runs.finishStep(root.id, st.seq, { status: 'ok', resultChars: answer.length, detail: { summary: `${a.slug}: succeeded`, target: a.name, childRunId: c.id } })
     return { runId: c.id, agentId: a.id, status: 'succeeded', costUsd: cost }
   }
   const delegations = [
     child(researcher, 'demo-research', 'Find what our content says about structured content and reusable blocks.', 'Three posts cover it: "Hello world" (reusable blocks), "Connect an AI agent" (content as data) and the handbook page "Content model". No post explains references for editors yet.', 0.004),
     child(writer, 'demo-outline', 'Outline a post about structured content for editors, from the research in the input.', 'An outline in five sections: what structured content is, blocks you reuse, references, how the website shows them, and a checklist. Nothing was written: the outline is in this report.', 0.006),
   ]
-  runs.addUsage(root.id, { inputTokens: 3100, outputTokens: 420, costUsd: 0.005 })
-  runs.finishAny(root.id, 'succeeded', { result: { answer: 'The researcher found three posts on the topic and a gap (references for editors); the writer outlined a five-section post. Next: an editor decides whether to draft it.', proposals: [], writes: 0, toolCalls: 2, model: null,
+  model(chief, root.id, 1200, 260, 0.003)
+  runs.finishAny(root.id, 'succeeded', { result: { answer: 'The researcher found three posts on the topic and a gap (references for editors); the writer outlined a five-section post. Next: an editor decides whether to draft it.', proposals: [], writes: 0, toolCalls: 2, model: DEMO_RUN_MODEL,
     delegations, treeCostUsd: 0.015 } })
+}
+
+/**
+ * TES-771: the review inbox (Tasks › Needs you). A finished run of the SEO reviewer left three proposals for two posts:
+ * plain text fields (an excerpt, SEO titles and descriptions) and an image (the post's main image as its share image), so
+ * the field diff, partial approve and edit before approve have something to show. The run is history (no model call ran)
+ * and the proposals wait a week, like a real run's.
+ */
+export const DEMO_REVIEW_TASK = 'Check the SEO title and description of this week\'s posts and fix what is missing or too long'
+export function seedReviewRun(app: App, projectId: string, owner: User) {
+  if (!moduleEnabled(app, 'agents', projectId) || !moduleEnabled(app, 'ai', projectId)) return
+  const agent = listAgents(app, projectId).find((a) => a.slug === DEMO_AGENT.slug)
+  const cred = agent && agentCredential(app, agent)
+  const runs = new RunStore(app.admin.db)
+  if (!agent || !cred || runs.list(projectId, { agentId: agent.id }).length) return
+  const store = app.store.load(app.dataset(app.project(projectId)))
+  const doc = (id: string) => (store.get(`drafts.${id}`) ?? store.get(id) ?? null) as Record<string, unknown> | null
+  const posts = ['type-for-long-articles', 'hello-world'].map((id) => [id, doc(id)] as const).filter((x): x is readonly [string, Record<string, unknown>] => !!x[1])
+  if (posts.length < 2) return
+  const run = runs.createQueued({ projectId, dataset: 'production', trigger: 'studio', starter: `user:${owner.id}`, userId: owner.id, starterAs: { kind: 'user', id: owner.id }, state: {},
+    agentId: agent.id, agentVersion: agent.version, task: DEMO_REVIEW_TASK, autonomy: 'suggest', budgetUsd: 0.2, reservedUsd: 0.2 })
+  const tag = { kind: 'token' as const, tokenId: cred.id, label: agent.name, via: 'agent', agentId: agent.id, agentName: agent.name, aiRunId: run.id }
+  const seo = (d: Record<string, unknown>) => (d.seo ?? {}) as Record<string, unknown>
+  const label: Record<string, string> = { excerpt: 'Excerpt', 'seo.metaTitle': 'SEO › Meta title', 'seo.metaDescription': 'SEO › Meta description', 'seo.ogImage': 'SEO › Og image' }
+  const before = (d: Record<string, unknown>, path: string) => (path === 'excerpt' ? d.excerpt : seo(d)[path.slice(4)]) ?? null
+  const propose = (id: string, d: Record<string, unknown>, set: Record<string, unknown>, summary: string) => {
+    runs.startStep(run.id, 'tool', 'propose_edit', JSON.stringify({ documentId: id, set: Object.keys(set) }))
+    return proposalStore(app.admin.db).add({ source: 'run', runId: run.id, projectId, dataset: 'production', owner: `user:${owner.id}`, userId: owner.id, documentId: id,
+      actions: [{ actionType: 'edit', id, patch: { set } }], tag, summary, expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      result: { documentId: id, dataset: 'production', type: 'post', typeTitle: 'Post', title: String(d.title ?? id), created: false, summary, valid: true, errors: 0,
+        changes: Object.entries(set).map(([path, after]) => ({ path, label: label[path] ?? path, before: before(d, path), after })) } })
+  }
+  const [[longId, long], [helloId, hello]] = posts
+  const p1 = propose(longId, long, {
+    'seo.metaTitle': 'Readable type for long articles: line length and scale',
+    'seo.metaDescription': 'Make long articles easy to read with a few CSS rules: 60 to 75 characters a line, a calm line height and one type scale you keep.',
+    excerpt: 'Three CSS rules that make long articles easy to read: line length, line height and one type scale.',
+  }, 'A shorter SEO title with the keyphrase first, a description that names the three rules, and an excerpt that says what the reader gets.')
+  const asset = (hello.mainImage as { asset?: unknown } | undefined)?.asset
+  const p2 = propose(helloId, hello, {
+    'seo.metaTitle': 'Hello world: our first post on a headless CMS',
+    ...(asset && !seo(hello).ogImage ? { 'seo.ogImage': { _type: 'image', asset } } : {}),
+  }, 'A title in sentence case under 60 characters, and the main image as the share image (the post had none).')
+  runs.addUsage(run.id, { inputTokens: 5200, outputTokens: 640, costUsd: 0.008 })
+  runs.finishAny(run.id, 'succeeded', { result: { answer: `Checked two posts. Proposed a shorter SEO title, a fuller description and a clearer excerpt for "${String(long.title)}", and a sentence-case title with a share image for "${String(hello.title)}". Nothing is written until a person applies the proposals in Tasks.`,
+    proposals: [p1.id, p2.id], writes: 0, toolCalls: 2, model: null } })
 }
 
 /**

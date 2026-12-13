@@ -6,7 +6,7 @@ import type { Doc, ValidationIssue } from './types'
 import { storage } from './hooks'
 import { create } from '@/components/app/store'
 import { TONE_DOT, type Tone } from '@/lib/tone'
-import { DATE_LOCALE } from '@/lib/time'
+import { allZones, browserZone, fullDate, validZone, wallClock, zoneName, zonedToUtc as toUtc } from '@/lib/time'
 
 export type ReleaseType = 'asap' | 'scheduled' | 'undecided'
 export type ReleaseState = 'active' | 'scheduled' | 'published' | 'archived'
@@ -134,38 +134,24 @@ export const STATE_STYLE: Record<ReleaseState, { label: string; tone: Tone; dot:
   archived: { label: 'Archived', tone: 'muted', dot: TONE_DOT.muted },
 }
 
-export const browserZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' } }
-export function timeZones(): string[] {
-  try { const z = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone'); if (z?.length) return z.includes('UTC') ? z : ['UTC', ...z] } catch { /* old engines */ }
-  return ['UTC', browserZone()]
-}
-/** Offset of `zone` at `date` in minutes (east of UTC positive). */
-function zoneOffset(date: Date, zone: string): number {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(date)
-  const n = (t: string) => Number(parts.find((p) => p.type === t)?.value)
-  return (Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second')) - date.getTime()) / 60000
-}
+export { browserZone }
+export const timeZones = allZones
 /** "2026-12-01" + "09:00" in `zone` → the absolute instant (ISO, UTC). */
 export function zonedToUtc(date: string, time: string, zone: string): string | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
-  const t = /^(\d{2}):(\d{2})$/.exec(time)
-  if (!m || !t) return null
-  const naive = Date.UTC(+m[1], +m[2] - 1, +m[3], +t[1], +t[2])
-  let guess = naive - zoneOffset(new Date(naive), zone) * 60000
-  guess = naive - zoneOffset(new Date(guess), zone) * 60000 // second pass settles DST transitions
-  return new Date(guess).toISOString()
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return null
+  const ms = toUtc(`${date}T${time}`, zone)
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString()
 }
 /** An instant as date and time inputs in `zone`. */
 export function utcToZoned(iso: string, zone: string): { date: string; time: string } {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(iso))
-  const v = (t: string) => parts.find((p) => p.type === t)?.value ?? '00'
-  return { date: `${v('year')}-${v('month')}-${v('day')}`, time: `${v('hour')}:${v('minute')}` }
+  const w = wallClock(iso, zone)
+  return { date: w.slice(0, 10), time: w.slice(11, 16) }
 }
-/** "Dec 1, 2026, 09:00 (Europe/Bratislava)" in the zone the time was picked in. */
+/** "Dec 1, 2026, 9:00 AM", with the zone's short name ("CET") when it is not the browser's. */
 export function formatInZone(iso: string | null | undefined, zone?: string | null): string {
   if (!iso) return ''
-  const z = zone || browserZone()
-  try { return `${new Date(iso).toLocaleString(DATE_LOCALE, { dateStyle: 'medium', timeStyle: 'short', timeZone: z })}${zone && zone !== browserZone() ? ` (${zone})` : ''}` } catch { return new Date(iso).toLocaleString() }
+  const z = zone && validZone(zone) ? zone : browserZone()
+  return `${fullDate(iso, { timeZone: z })}${z !== browserZone() ? ` ${zoneName(z, iso)}` : ''}`
 }
 /** "in 3 hours" / "2 days ago". */
 export function relative(iso: string | null | undefined): string {

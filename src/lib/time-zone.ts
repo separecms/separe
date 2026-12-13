@@ -1,8 +1,41 @@
 // Wall-clock time in an IANA time zone, without dependencies (automation schedules and delays, note reminders, the
 // email digest, cron in src/lib/cron.ts).
 
-/** An ISO time as server text reads it, to the minute: "2026-12-17 12:02 UTC" (emails, activity sentences, warnings). */
+/**
+ * An ISO time as server text reads it, to the minute: "2026-12-17 12:02 UTC" (emails and the CLI). Text the Studio
+ * shows carries no time of its own (TES-821): the time is data, and the Studio formats it in the reader's zone.
+ */
 export const utcMinute = (iso: string): string => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`
+
+/**
+ * TES-821: the locale of the dates on a page the server renders for a browser (the preview page), picked as the Studio
+ * picks it (admin/src/lib/time.ts): English words, with the order of day and month and the 12- or 24-hour clock of the
+ * browser's first Accept-Language. An English language keeps its own locale; any other gets en-GB with a 24-hour
+ * clock, en-US with a 12-hour one.
+ */
+export function dateLocaleOf(acceptLanguage: string | null | undefined): string {
+  const first = (acceptLanguage ?? '').split(',')[0]?.split(';')[0]?.trim()
+  if (!first || first === '*') return 'en-US'
+  try {
+    if (/^en(?:-|$)/i.test(first)) return Intl.DateTimeFormat.supportedLocalesOf([first])[0] ?? 'en-US'
+    const cycle = new Intl.DateTimeFormat(first, { hour: 'numeric' }).resolvedOptions().hourCycle
+    return cycle === 'h11' || cycle === 'h12' ? 'en-US' : 'en-GB'
+  } catch { return 'en-US' }
+}
+
+/**
+ * A moment for a reader, as the Studio writes it: "Dec 8, 2026, 9:05 AM CET" (`time`, in `timeZone` with its short
+ * name) or the day "Dec 8, 2026" (a calendar day, never shifted by a zone). The ISO text when it is not a date.
+ */
+export function readerDate(iso: string, o: { locale: string; timeZone: string; time: boolean }): string {
+  const t = Date.parse(o.time ? iso : `${iso.slice(0, 10)}T12:00:00Z`)
+  if (!Number.isFinite(t)) return iso
+  try {
+    if (!o.time) return new Intl.DateTimeFormat(o.locale, { dateStyle: 'medium', timeZone: 'UTC' }).format(t)
+    const zone = o.timeZone === 'UTC' ? 'UTC' : new Intl.DateTimeFormat(o.locale, { timeZone: o.timeZone, timeZoneName: 'short' }).formatToParts(t).find((p) => p.type === 'timeZoneName')?.value ?? o.timeZone
+    return `${new Intl.DateTimeFormat(o.locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: o.timeZone }).format(t)} ${zone}`
+  } catch { return iso }
+}
 
 const FORMATS = new Map<string, Intl.DateTimeFormat>()
 function format(tz: string): Intl.DateTimeFormat {

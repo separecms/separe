@@ -43,16 +43,16 @@ test('basics: message, range, widths, fieldsets, date and datetime displayFormat
   await when.click()
   await expect(when).toHaveAttribute('aria-expanded', 'true')
 
-  // date: displayFormat "EEE d MMM yyyy" shows next to the native input and follows edits.
+  // date: displayFormat "EEE d MMM yyyy" shows next to the date input and follows edits.
   const group = page.getByRole('group', { name: 'Date and time' })
   const dateField = page.locator('[data-path="eventDate"]')
   await expect(dateField.getByTestId('date-display')).toHaveText('Shown as Thu 3 Dec 2026')
-  await dateField.locator('input[type=date]').fill('2026-12-24')
+  await dateField.locator('input').first().fill('2026-12-24')
   await expect(dateField.getByTestId('date-display')).toHaveText('Shown as Thu 24 Dec 2026')
   // datetime: "d. M. yyyy HH:mm" in the browser's time zone.
   await expect(page.locator('[data-path="startsAt"]').getByTestId('date-display')).toHaveText(/Shown as 3\. 12\. 2026 \d\d:00/)
   // time: "HH:mm".
-  await group.locator('[data-path="opensAt"] input[type=time]').fill('18:45')
+  await group.locator('[data-path="opensAt"] input').first().fill('18:45')
   await poll(values).toMatchObject({ eventDate: '2026-12-24', opensAt: '18:45' })
   await noHorizontalScroll(page)
 })

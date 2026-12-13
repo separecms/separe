@@ -4,12 +4,12 @@
 //   GET             /v1/projects/:pid/ai/agents                       content:read (custom agents only while the agents module is on)
 //   POST            /v1/projects/:pid/ai/agents                       admin, agents module: create a custom agent (dryRun)
 //   GET|PUT         /v1/projects/:pid/ai/agents/pause                 read: content:read; write: admin  { paused }
-//   GET             /v1/projects/:pid/ai/agents/:id                   content:read (custom: with its spend in the budget period)
+//   GET             /v1/projects/:pid/ai/agents/:id                   content:read (custom: with its spend in the budget period and, TES-772, its activity: the last 7 days and its latest runs)
 //   PUT             /v1/projects/:pid/ai/agents/:id                   admin (built-in: name, description, enabled; custom: every field) (dryRun); { enabled } is one agent's kill switch
 //   DELETE          /v1/projects/:pid/ai/agents/:id                   admin, custom agents (?dryRun=true)
-//   GET             /v1/projects/:pid/ai/runs                         ?agent= &status= &trigger= &thread= &kind=background|assistant &parent= &tree= &document= &active=1 &dataset= (the starter's own, or every run for admins)
+//   GET             /v1/projects/:pid/ai/runs                         ?agent= &status= &trigger= &thread= &kind=background|assistant &parent= &tree= &document= &active=1 &dataset= &report=1 (the starter's own, or every run for admins)
 //   POST            /v1/projects/:pid/ai/runs                         agents module  { agent, task, input?, documents?, dataset?, dryRun?, budgetUsd? } → 202
-//   GET             /v1/projects/:pid/ai/runs/:id                     the starter or admins: steps, held calls, writes, the runs it delegated to (TES-551 M6)
+//   GET             /v1/projects/:pid/ai/runs/:id                     the starter or admins: steps (TES-772: with cost, summary, target), held calls, writes, the runs it delegated to (TES-551 M6), its report (TES-772)
 //   GET             /v1/projects/:pid/ai/runs/:id/events              the starter or admins: progress as SSE (welcome, step, run, end; Last-Event-ID resumes)
 //   POST            /v1/projects/:pid/ai/runs/:id/cancel              the starter or admins
 //   POST            /v1/projects/:pid/ai/runs/:id/revert              the starter or admins  { dryRun?, confirm? }
@@ -38,7 +38,10 @@ import { pauseState, pausesOf, setAgentsPaused, type PauseLevel } from '../../ai
 import { agentRunner, runNotFound } from '../../ai/runtime/runner.ts'
 import { revertRun } from '../../ai/runtime/revert.ts'
 import { runApprovals } from '../../ai/runtime/approvals.ts'
-import { RUN_SORTS, RUN_STATUSES, RUN_TRIGGERS, type Run } from '../../ai/runtime/store.ts'
+import { proposalStore } from '../../ai/proposals.ts' // TES-771
+import { RUN_SORTS, RUN_STATUSES, RUN_TRIGGERS, type Run, type RunStep } from '../../ai/runtime/store.ts'
+import { agentActivity, reportLine, runReport } from '../../ai/runtime/report.ts' // TES-772
+import { callsOfRun } from '../../ai/log.ts' // TES-772: the cost of each model call of a run
 import { redact } from '../../lib/redact.ts'
 import { callScope } from '../../activity/scope.ts' // an MCP tool call (start_ai_run): trigger mcp
 import { parseResume, runEvents, RUN_EVENTS, type RunSubscriber } from '../../ai/runtime/events.ts' // TES-551 (M2 leftover)
@@ -47,6 +50,10 @@ import type { Principal } from '../../auth/permissions.ts'
 import type { Env, Http, Helpers } from './shared.ts'
 import { dryRunOf, noStore, objectBody } from './shared.ts'
 import { readPeriod } from '../../lib/period.ts' // TES-798
+
+/** TES-772: the agent page's activity: the last days it counts, and how many latest runs it lists. */
+const ACTIVITY_DAYS = 7
+const ACTIVITY_RECENT = 5
 
 export function registerAiAgents(http: Http, app: App, h: Helpers) {
   const body = (c: Context<Env>) => objectBody(h, c)
@@ -133,7 +140,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const a = projectAccess(c); h.need(a, 'content:read')
     nocache(c)
     const agent = agentOf(a, c.req.param('id')!)
-    return c.json({ agent: { ...viewOf(agent, a, true), ...toolListOf(agent) } })
+    return c.json({ agent: { ...viewOf(agent, a, true), ...toolListOf(agent), ...activityOf(agent, a) } })
   })
   http.put('/v1/projects/:pid/ai/agents/:id', async (c) => {
     const a = projectAccess(c); h.need(a, 'admin')
@@ -235,7 +242,27 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
   // ---------------------------------------------------------------------------------------------- runs
   const runs = () => runner().runs
   /** The starter reads their own runs; project admins read every run of the project. */
-  const mayRead = (a: Access, starter: string) => principalKey(a.principal) === starter || can(a, 'admin')
+  function mayRead(a: Access, starter: string) { return principalKey(a.principal) === starter || can(a, 'admin') }
+  /**
+   * TES-772: what a custom agent did, from the runs the viewer may read: the last ACTIVITY_DAYS (how many succeeded,
+   * what they cost) and its latest runs with their report line.
+   */
+  function activityOf(agent: AgentProfile, a: Access) {
+    if (agent.kind !== 'custom') return {}
+    const own = can(a, 'admin') ? {} : { starter: principalKey(a.principal) ?? '-' }
+    const from = new Date(Date.now() - ACTIVITY_DAYS * 86_400_000).toISOString()
+    const week = runs().list(a.projectId, { agentId: agent.id, background: true, from, limit: 500, ...own }).filter((r) => mayRead(a, r.starter))
+    const recent = runs().list(a.projectId, { agentId: agent.id, background: true, limit: ACTIVITY_RECENT, ...own }).filter((r) => mayRead(a, r.starter))
+    return { activity: agentActivity(app.admin.db, runs(), week, recent, ACTIVITY_DAYS) }
+  }
+  /** TES-772: a step as the run timeline shows it: a model call with what it cost (from the AI log). */
+  const stepsOut = (r: Run, steps: RunStep[]) => {
+    const calls = steps.some((s) => s.callId) ? callsOfRun(app, r.id) : new Map()
+    return steps.map((s) => {
+      const c = calls.get(s.seq)
+      return { ...s, ...(c ? { costUsd: c.costUsd, tokens: { in: c.tokensIn, out: c.tokensOut, cached: c.tokensCached } } : {}) }
+    })
+  }
   /** A run as GET …/runs/:id and the events stream show it (without the lease holder and the starter reference). */
   const runOut = (r: Run, names: Map<string, AgentProfile>) => {
     const { leaseHolder: _l, starterAs: _s, delegationKey: _k, ...run } = r
@@ -261,7 +288,9 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const agentId = q.agent ? agents.find((x) => x.id === q.agent || x.slug === q.agent)?.id ?? '-' : undefined
     // While the agents module is off, background runs are hidden with the rest of the module.
     const background = !moduleEnabled(app, 'agents', a.projectId) ? false : q.kind === 'background' ? true : q.kind === 'assistant' ? false : undefined
-    const limit = Math.min(Math.max(Number(q.limit ?? 200) || 200, 1), 500)
+    // TES-772: report=1 adds each run's report line (at most 50 runs then: each reads its records).
+    const withReport = q.report === '1' || q.report === 'true'
+    const limit = Math.min(Math.max(Number(q.limit ?? 200) || 200, 1), withReport ? 50 : 500)
     const list = runs().list(a.projectId, { threadId: q.thread || undefined, status: q.status || undefined, agentId, trigger: q.trigger || undefined, background, limit,
       parentRunId: q.parent || undefined, rootRunId: q.tree || undefined, ...(can(a, 'admin') ? {} : { starter: principalKey(a.principal) ?? '-' }),
       // TES-772: the runs handed a document (the editor's run chip: document=<id>&active=1)
@@ -270,7 +299,7 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
       .filter((r) => mayRead(a, r.starter))
     nocache(c)
     const names = new Map(agents.map((x) => [x.id, x]))
-    return c.json({ runs: list.map((r) => listView(r, names)) })
+    return c.json({ runs: list.map((r) => ({ ...listView(r, names), ...(withReport ? { report: reportLine(runReport(app.admin.db, runs(), r)) } : {}) })) })
   })
   http.post('/v1/projects/:pid/ai/runs', async (c) => {
     const a = projectAccess(c); h.need(a, 'content:read')
@@ -290,12 +319,16 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
     const names = new Map(listAgents(app, a.projectId).map((x) => [x.id, x]))
     // TES-551 (M6): the runs it delegated to (each with what its own tree spent), and what the whole tree below it spent.
     const children = r.background ? runs().children(r.id) : []
+    const steps = runs().steps(r.id)
     return c.json({
       run: runOut(r, names),
-      steps: runs().steps(r.id),
+      steps: stepsOut(r, steps),
+      report: runReport(app.admin.db, runs(), r, steps), // TES-772
       ...(r.background ? {
         approvals: runApprovals(app.admin.db).list(a.projectId, { runId: r.id }).map((x) => ({ ...x, args: redact(x.args), taskId: `aicall:${x.id}` })),
         writes: runs().writes(r.id).map(({ before: _b, ...w }) => ({ ...w, created: _b === null })),
+        // TES-771: what became of its proposals: applied (some fields, some edited by the reviewer) or rejected with a reason.
+        proposals: proposalStore(app.admin.db).forRun(r.id).map((x) => ({ id: x.id, taskId: `aiprop:${x.id}`, documentId: x.documentId, status: proposalStore(app.admin.db).statusOf(x), decidedAt: x.decidedAt, decision: x.decision })),
         children: children.map((x) => ({ ...listView(x, names), treeCostUsd: runs().treeSpend(x.id).spentUsd })),
         tree: { rootRunId: r.rootRunId ?? r.id, depth: r.depth, treeCostUsd: runs().treeSpend(r.id).spentUsd, runs: runs().delegatedUnder(r.rootRunId ?? r.id).length + 1 },
       } : {}),

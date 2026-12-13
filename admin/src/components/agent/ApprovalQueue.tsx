@@ -1,5 +1,5 @@
-// The approval queues of agents: Tasks › Agent requests (MCP calls held by a policy, ./ApprovalRequests) and Tasks › AI
-// agents (custom agents' held calls and proposals, components/tasks/AgentRunTasks). One frame (an intro, Waiting / All,
+// The approval queues of agents: Tasks › Agent requests (MCP calls held by a policy, ./ApprovalRequests) and Tasks › Needs
+// you (TES-771: AI proposals, held calls and proposed instructions, components/tasks/ReviewInbox). One frame (an intro, Waiting / All,
 // the loading, error and empty states, the list) and one card per request; each queue brings its API and its decisions.
 import type { ReactNode } from 'react'
 import { ChevronDown, SearchX, type LucideIcon } from 'lucide-react'
@@ -28,7 +28,7 @@ export function ApprovalBadge({ status, cancelled }: { status: string; /** The l
 }
 
 /** `waiting` is the filter value of "Waiting" (`pending` or `open`). */
-export function ApprovalQueue<F extends string>({ intro, filter, waiting, onFilter, error, onRetry, loading, count, empty, testId, header, children }: {
+export function ApprovalQueue<F extends string>({ intro, filter, waiting, onFilter, error, onRetry, loading, count, empty, testId, header, hint, children }: {
   intro: ReactNode; filter: F; waiting: F; onFilter: (f: F) => void
   error: unknown; onRetry: () => void; loading: boolean; count: number
   empty: { icon: LucideIcon; waiting: string; all: string; text: ReactNode; testId?: string }
@@ -37,7 +37,11 @@ export function ApprovalQueue<F extends string>({ intro, filter, waiting, onFilt
    * TES-796: a Tasks tab shows the list header (components/tasks/TaskTabHeader): the search, Refresh, the count. `count`
    * is then the rows after the search, and `total` the rows loaded.
    */
-  header?: { id: string; view: ReturnType<typeof useTaskTabView>; noun: string; total: number; onRefresh: () => void; fetching: boolean; placeholder?: string }
+  header?: { id: string; view: ReturnType<typeof useTaskTabView>; noun: string; total: number; onRefresh: () => void; fetching: boolean; placeholder?: string
+    /** TES-771: the bulk bar while items are selected. */
+    selection?: Parameters<typeof TaskTabHeader>[0]['selection'] }
+  /** TES-771: a line under the header (the keyboard hint). */
+  hint?: ReactNode
   children: ReactNode
 }) {
   const show = (
@@ -51,13 +55,14 @@ export function ApprovalQueue<F extends string>({ intro, filter, waiting, onFilt
     <div className="space-y-3" data-testid={testId}>
       {header ? (
         <TaskTabHeader id={header.id} view={header.view} intro={intro} show={show} noun={header.noun} placeholder={header.placeholder} count={loading ? undefined : count}
-          refresh={{ onRefresh: header.onRefresh, fetching: header.fetching }} />
+          refresh={{ onRefresh: header.onRefresh, fetching: header.fetching }} selection={header.selection} />
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">{intro}</p>
           {show}
         </div>
       )}
+      {hint}
       {error ? <ErrorState error={error} onRetry={onRetry} />
         : loading ? <div className="space-y-2" aria-busy="true">{[0, 1].map((i) => <Skeleton key={i} className="h-24 rounded-lg" />)}</div>
         : !count ? (searched

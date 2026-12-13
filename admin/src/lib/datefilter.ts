@@ -2,7 +2,7 @@
 // counts and pages follow it). Presets use the browser's local calendar: "Today" is local midnight to midnight.
 // No path aliases on purpose (only ./time.ts, which imports nothing): test/document-dates.test.ts runs these functions
 // against a real server.
-import { DATE_LOCALE } from './time.ts'
+import { dateRange as formatRange } from './time.ts'
 
 export type DatePreset = 'today' | '7d' | '30d' | 'year' | 'custom'
 /** `from` / `to` (custom ranges): local calendar days, both inclusive, either may be open. */
@@ -97,6 +97,5 @@ export function parseDateFilter(s: string | null | undefined): DateFilter | null
 export function describeDateFilter(f: DateFilter, options: DateFieldOption[]): string {
   const label = options.find((o) => o.field === f.field)?.label ?? f.field
   if (f.preset !== 'custom') return `${label} · ${DATE_PRESETS.find((p) => p.id === f.preset)?.label ?? f.preset}`
-  const fmt = (s: string) => parseDay(s).toLocaleDateString(DATE_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' })
-  return `${label} · ${f.from && f.to ? `${fmt(f.from)} – ${fmt(f.to)}` : f.from ? `from ${fmt(f.from)}` : `until ${fmt(f.to!)}`}`
+  return `${label} · ${formatRange(f.from, f.to)}`
 }

@@ -7,15 +7,18 @@
 //   ai_call         a tool call of an AI agent's background run that waits for a person (ai_run_approvals; TES-551 M2):
 //                   approve = the run runs it as its next step (bound to its arguments, once); reject = it does not
 //   ai_proposal     a change an AI agent with autonomy suggest proposed in a run (ai_proposals, source run): approve =
-//                   apply it to the draft, reject = discard it
+//                   apply it to the draft (TES-771: some of its fields, some edited by the person), reject = discard it
+//                   with a reason the agent reads
+//   ai_instruction  an instruction or a personal preference an agent proposed (ai_instructions, status pending; TES-771):
+//                   approve = accept it (with the person's edits), reject = delete it (src/agent/review.ts)
 // Routes: src/server/routes/tasks.ts. MCP: list_tasks, decide_task (src/mcp/tools/tasks.ts). Studio: Tasks.
 // The three stores stay as they are; this module lists and decides across them with one id scheme:
-//   review:<dataset>:<documentId>   call:<approvalId>   step:<automationTaskId>   schedule:<scheduleId>   aicall:<id>   aiprop:<id>
+//   review:<dataset>:<documentId>   call:<approvalId>   step:<automationTaskId>   schedule:<scheduleId>   aicall:<id>   aiprop:<id>   aiinstr:<id>
 import type { App } from '../server/context.ts'
 import type { Access } from '../auth/permissions.ts'
 import { can, inDatasetScope, limitsReads, personOf, assertCan } from '../auth/permissions.ts'
 import { NOTE_TYPE, authorOf, isShared } from '../notes/model.ts' // TES-586
-import type { Ctx } from '../content/service.ts'
+import type { Action, Ctx } from '../content/service.ts'
 import type { Doc } from '../query/index.ts'
 import type { Permission, User } from '../store/types.ts'
 import { SepareError, badRequest, forbidden } from '../lib/errors.ts'
@@ -37,15 +40,16 @@ import { callEffects } from '../ai/runtime/classify.ts'
 import { runApprovals, type RunApproval } from '../ai/runtime/approvals.ts'
 import { RunStore } from '../ai/runtime/store.ts'
 import { agentRunner } from '../ai/runtime/runner.ts'
-import { proposalStore, type StoredProposal } from '../ai/proposals.ts'
+import { keptFields, proposalStore, type StoredProposal } from '../ai/proposals.ts'
 import { applySchemaProposal, cardFor, schemaApplyBlock, schemaPlanOf, withoutImpact } from '../ai/schema-change.ts' // TES-456
 import { isObj } from '../lib/json.ts'
 import { isScopedAccess, principalKey } from '../auth/permissions.ts'
 import { pageArray, type Paging, type PageInfo } from '../lib/paging.ts' // TES-364
 import { releases, type DocumentSchedule } from '../releases/service.ts' // TES-528
 import { runApprovedBy, isPerson as isStudioPerson, stampOf, atOrBefore } from '../ai/provenance.ts' // TES-560
+import { decideInstruction, diffRefs, getInstructionTask, instructionOf, instructionTasks, learnFromRejection, proposalPaths, readSelection, wantsLearn } from './review.ts' // TES-771
 
-export const TASK_KINDS = ['draft_review', 'tool_call', 'automation_step', 'schedule_failed', 'ai_call', 'ai_proposal'] as const
+export const TASK_KINDS = ['draft_review', 'tool_call', 'automation_step', 'schedule_failed', 'ai_call', 'ai_proposal', 'ai_instruction'] as const
 export type TaskKind = (typeof TASK_KINDS)[number]
 export type TaskStatus = 'open' | 'approved' | 'rejected' | 'failed' | 'cancelled' | 'expired'
 export const TASK_VIEWS = ['open', 'closed', 'all'] as const
@@ -83,7 +87,13 @@ export interface TaskFilter { status?: TaskView; kind?: TaskKind[]; dataset?: st
 /** TES-364: sort keys of the task list. */
 export const TASK_SORTS = ['time', 'kind', 'status', 'title'] as const
 export type TaskSort = typeof TASK_SORTS[number]
-export interface TaskDecisionInput { decision: 'approve' | 'reject' | 'cancel'; comment?: string; input?: unknown }
+export interface TaskDecisionInput { decision: 'approve' | 'reject' | 'cancel'; comment?: string; input?: unknown
+  /** TES-771: an AI proposal's fields to apply (default all). */
+  fields?: unknown
+  /** TES-771: edited values: an AI proposal's fields by path, a proposed instruction's title, body, … */
+  values?: unknown
+  /** TES-771: a rejection's reason (comment) offered as a proposed instruction for the agent. */
+  learn?: unknown }
 
 const taskNotFound = (id: string) => new SepareError(404, 'not_found', `Task ${id} not found`, { hint: 'list_tasks (GET …/tasks?status=all) lists the tasks you may see; ids look like review:<dataset>:<id>, call:…, step:…, schedule:…' })
 const taskClosed = (message: string) => new SepareError(409, 'task_closed', message, { hint: 'Nothing to do; list_tasks { status: "closed" } shows the decision' })
@@ -371,6 +381,17 @@ function aiCallArgsVisible(app: App, access: Access, r: RunApproval): boolean {
   if (!ds) return false
   return type ? app.content.canReadType({ project, ds, access }, type, 'private') : !isScopedAccess({ ...access, datasets: null })
 }
+/**
+ * TES-771: the run a held call or a proposal belongs to (the inbox groups by it): its status, and its task for those who
+ * may read the run (its starter and project admins, as the run page).
+ */
+function runRef(app: App, access: Access, runId: string | null): { id: string; status: string; task?: string } | null {
+  const run = runId ? new RunStore(app.admin.db).get(runId) : null
+  if (!run) return null
+  const reads = principalKey(access.principal) === run.starter || can(access, 'admin')
+  return { id: run.id, status: run.status, ...(reads ? { task: run.task.slice(0, 300) } : {}) }
+}
+
 function aiCallTask(app: App, access: Access, r: RunApproval): Task {
   const shown = aiCallArgsVisible(app, access, r)
   const agent = r.agentId ? agentOfProject(app, r.projectId, r.agentId) : null
@@ -384,7 +405,8 @@ function aiCallTask(app: App, access: Access, r: RunApproval): Task {
     ...(docId && shown ? { document: { id: docId.replace(/^drafts\./, ''), type: type ?? '', dataset: r.dataset, title: docId } } : {}),
     canDecide: status === 'open' && isPerson(access) && shown && !!run && ['waiting', 'queued', 'running'].includes(run.status) && mayApprove(app, access, r),
     details: { approvalId: r.id, runId: r.runId, agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name } : null, tool: r.tool, reason: r.reason, dataset: r.dataset,
-      args: shown ? redact(r.args) : null, argsHash: r.argsHash, expiresAt: r.expiresAt, decidedBy: r.decidedBy, decidedAt: r.decidedAt, comment: r.comment, runStatus: run?.status ?? null, ...(shown ? {} : { hidden: true }) },
+      args: shown ? redact(r.args) : null, argsHash: r.argsHash, expiresAt: r.expiresAt, decidedBy: r.decidedBy, decidedAt: r.decidedAt, comment: r.comment, runStatus: run?.status ?? null, ...(shown ? {} : { hidden: true }),
+      run: runRef(app, access, r.runId) },
   }
 }
 function aiCallTasks(app: App, access: Access, filter: TaskFilter): Task[] {
@@ -414,13 +436,20 @@ async function decideAiCall(app: App, access: Access, id: string, ref: string, d
   if (!run || !['waiting', 'queued', 'running'].includes(run.status)) throw new SepareError(409, 'task_closed', 'The run ended', { hint: 'Nothing to decide; the run page shows how it ended' })
   const user = (access.principal as { user: { id: string } }).user
   const comment = d.comment ? String(d.comment).slice(0, 500) : null
+  if (d.fields !== undefined || d.values !== undefined) throw badRequest('fields and values are for proposals: a held call runs exactly its arguments or not at all', undefined, 'Approve or reject it; to change what it does, reject it with a reason')
+  // TES-771: the reason, offered as a proposed instruction for the agent (checked before the decision, saved after it).
+  const learn = wantsLearn(d)
+  const lesson = { agentId: r.agentId, reason: comment ?? '', about: r.tool, runId: r.runId }
+  if (learn) learnFromRejection(app, access, lesson, true)
   if (!runApprovals(app.admin.db).decide(r.id, d.decision === 'approve' ? 'approved' : 'rejected', `user:${user.id}`, comment)) {
     throw new SepareError(409, 'task_closed', `This call is ${runApprovals(app.admin.db).get(r.id)?.status ?? 'closed'}`, { hint: 'Nothing to do; list_tasks with status "closed" shows the outcome' })
   }
+  const instructionId = learn ? learnFromRejection(app, access, lesson, false) : null
   app.activity.record({ action: d.decision === 'approve' ? 'ai.call_approved' : 'ai.call_rejected', category: 'agents', projectId: access.projectId, dataset: r.dataset, actor: access,
-    target: { type: 'ai_run', id: r.runId, label: 'AI run' }, details: { approvalId: r.id, runId: r.runId, tool: r.tool, reason: r.reason } })
+    target: { type: 'ai_run', id: r.runId, label: 'AI run' }, details: { approvalId: r.id, runId: r.runId, tool: r.tool, reason: r.reason, ...(comment ? { comment } : {}), ...(instructionId ? { instructionId } : {}) } })
   agentRunner(app).wake(r.runId)
-  return aiCallTask(app, access, runApprovals(app.admin.db).get(r.id)!)
+  const t = aiCallTask(app, access, runApprovals(app.admin.db).get(r.id)!)
+  return instructionId ? { ...t, details: { ...t.details, instructionId, instructionTaskId: `aiinstr:${instructionId}` } } : t
 }
 
 function aiProposalTask(app: App, access: Access, p: StoredProposal): Task {
@@ -439,7 +468,7 @@ function aiProposalTask(app: App, access: Access, p: StoredProposal): Task {
       id: `aiprop:${p.id}`, kind: 'ai_proposal', status, title: view.title || 'Schema change', summary: p.summary || view.summary || 'Schema change', createdAt: p.createdAt,
       requestedBy: asked ? { kind: 'user', id: asked.userId, label: `${asked.label} via ${agent?.name ?? p.tag.agentName ?? 'AI'}` } : { kind: 'agent', id: p.tag.agentId ?? null, label: agent?.name ?? p.tag.agentName ?? 'AI agent' },
       canDecide: status === 'open' && isPerson(access) && !schemaApplyBlock(access, plan),
-      details: { proposalId: p.id, runId: p.runId, view: shown, expiresAt: p.expiresAt, decidedBy: p.decidedBy, decidedAt: p.decidedAt },
+      details: { proposalId: p.id, runId: p.runId, view: shown, expiresAt: p.expiresAt, decidedBy: p.decidedBy, decidedAt: p.decidedAt, decision: p.decision, run: runRef(app, access, p.runId) },
     }
   }
   return {
@@ -447,7 +476,10 @@ function aiProposalTask(app: App, access: Access, p: StoredProposal): Task {
     requestedBy: { kind: 'agent', id: p.tag.agentId ?? null, label: agent?.name ?? p.tag.agentName ?? 'AI agent' },
     document: { id: p.documentId, type: view.type ?? '', dataset: p.dataset, title: view.title || p.documentId },
     canDecide: status === 'open' && isPerson(access) && can(access, 'content:write', p.dataset, view.type),
-    details: { proposalId: p.id, runId: p.runId, view, expiresAt: p.expiresAt, decidedBy: p.decidedBy, decidedAt: p.decidedAt },
+    details: { proposalId: p.id, runId: p.runId, view, expiresAt: p.expiresAt, decidedBy: p.decidedBy, decidedAt: p.decidedAt, decision: p.decision, run: runRef(app, access, p.runId),
+      // TES-771: the documents and images the diff names, as this viewer may see them (titles, image URLs).
+      refs: diffRefs(app, access, p.dataset, (view.changes ?? []).flatMap((c) => (isObj(c) ? [c.before, c.after] : []))),
+      agent: agent ? { id: agent.id, slug: agent.slug, name: agent.name } : null },
   }
 }
 /** A proposal's content is shown to readers of its document type only. */
@@ -493,29 +525,60 @@ async function decideAiProposal(app: App, access: Access, id: string, ref: strin
   const plan = schemaPlanOf(p)
   // TES-456: a schema change needs schema:write on every type (a rename: admin) to apply or discard.
   if (plan) { const block = schemaApplyBlock(access, plan); if (block) throw block } else assertCan(access, 'content:write', p.dataset, type)
+  // TES-771: which fields, with which edited values; the reason (comment) the agent reads, offered as an instruction.
+  const sel = readSelection(p, d, !!plan)
+  const reason = d.comment?.trim() ? String(d.comment).trim().slice(0, 500) : null
+  const learn = wantsLearn(d)
+  const title = isObj(p.result) && typeof (p.result as { title?: unknown }).title === 'string' ? String((p.result as { title: string }).title) : p.documentId
+  const lesson = { agentId: p.tag.agentId ?? null, reason: reason ?? '', about: `${plan ? 'schema change' : 'change to'} ${title}`, runId: p.runId }
+  if (learn) learnFromRejection(app, access, lesson, true)
   const by = principalKey(access.principal)
   if (d.decision === 'reject') {
     if (!store.transition(p.id, 'pending', 'discarded', by)) throw taskClosed('This proposal was decided already')
-    app.activity.record({ action: 'ai.proposal_discarded', category: 'agents', projectId: p.projectId, dataset: p.dataset, actor: access, target: plan ? { type: 'schema', id: type ?? p.documentId } : { type: 'document', id: p.documentId }, details: { proposalId: p.id, runId: p.runId } })
+    const instructionId = learn ? learnFromRejection(app, access, lesson, false) : null
+    if (reason || instructionId) store.setDecision(p.id, { ...(reason ? { reason } : {}), ...(instructionId ? { instructionId } : {}) })
+    app.activity.record({ action: 'ai.proposal_discarded', category: 'agents', projectId: p.projectId, dataset: p.dataset, actor: access, target: plan ? { type: 'schema', id: type ?? p.documentId } : { type: 'document', id: p.documentId },
+      details: { proposalId: p.id, runId: p.runId, ...(reason ? { reason } : {}), ...(instructionId ? { instructionId } : {}) } })
     return aiProposalTask(app, access, store.get(p.id)!)
   }
-  if (!store.transition(p.id, 'pending', 'applied', by)) throw taskClosed('This proposal was decided already')
   if (plan) {
+    if (!store.transition(p.id, 'pending', 'applied', by)) throw taskClosed('This proposal was decided already')
     const force = isObj(d.input) && (d.input as { force?: unknown }).force === true
     let r: Awaited<ReturnType<typeof applySchemaProposal>>
     try { r = await applySchemaProposal(app, access, plan, { force }) } catch (e) { store.transition(p.id, 'applied', 'pending'); throw e }
+    if (reason) store.setDecision(p.id, { reason })
     app.activity.record({ action: 'ai.proposal_applied', category: 'agents', projectId: p.projectId, dataset: p.dataset, actor: access, target: { type: 'schema', id: type ?? p.documentId },
       details: { proposalId: p.id, runId: p.runId, schemaVersion: r.saved.version, types: r.types, renames: r.renamed } })
     return aiProposalTask(app, access, store.get(p.id)!)
   }
   const project = app.project(p.projectId)
   const ds = app.admin.dataset(project.id, p.dataset)
-  if (!ds) { store.transition(p.id, 'applied', 'pending'); throw new SepareError(404, 'not_found', `Dataset ${p.dataset} not found`, { hint: 'The proposal\'s dataset was deleted: reject the task' }) }
+  if (!ds) throw new SepareError(404, 'not_found', `Dataset ${p.dataset} not found`, { hint: 'The proposal\'s dataset was deleted: reject the task' })
+  const ctx: Ctx = { project, ds, access }
+  // TES-771: the AI writes the fields the person kept as proposed; the fields the person edited are the person's own
+  // write after it (the history and the AI stamp say a person wrote them). Both are checked together first.
+  const all = proposalPaths(p)
+  const keep = sel.keep ?? all
+  const edited = sel.edits ? Object.keys(sel.edits) : []
+  const aiActions = (sel.keep || edited.length ? keptFields(p.actions, new Set(keep.filter((k) => !edited.includes(k)))) : p.actions)
+    .filter((a) => { const x = a as { actionType?: string; patch?: Record<string, unknown> }; return x.actionType !== 'edit' || Object.keys(x.patch ?? {}).length > 0 })
+  const personEdit = edited.length ? [{ actionType: 'edit', id: p.documentId, patch: {
+    ...(edited.some((k) => sel.edits![k] !== null) ? { set: Object.fromEntries(edited.filter((k) => sel.edits![k] !== null).map((k) => [k, sel.edits![k]])) } : {}),
+    ...(edited.some((k) => sel.edits![k] === null) ? { unset: edited.filter((k) => sel.edits![k] === null) } : {}),
+  } } as Action] : []
+  if (personEdit.length) app.content.actions(ctx, [...aiActions, ...personEdit], { dryRun: true, strict: false })
+  if (!store.transition(p.id, 'pending', 'applied', by)) throw taskClosed('This proposal was decided already')
   try {
     // TES-560: applying an AI agent's proposal is the person's approval of that change (isPerson checked above).
-    runApprovedBy({ userId: (access.principal as { user: { id: string } }).user.id, tag: p.tag, heldAt: p.createdAt }, () => app.content.actions({ project, ds, access }, p.actions, { strict: false, agent: p.tag }))
+    if (aiActions.length) runApprovedBy({ userId: (access.principal as { user: { id: string } }).user.id, tag: p.tag, heldAt: p.createdAt }, () => app.content.actions(ctx, aiActions, { strict: false, agent: p.tag }))
   } catch (e) { store.transition(p.id, 'applied', 'pending'); throw e }
-  app.activity.record({ action: 'ai.proposal_applied', category: 'agents', projectId: p.projectId, dataset: p.dataset, actor: access, target: { type: 'document', id: p.documentId }, details: { proposalId: p.id, runId: p.runId } })
+  if (personEdit.length) app.content.actions(ctx, personEdit, { strict: false })
+  const skipped = all.filter((k) => !keep.includes(k))
+  const decision = { ...(sel.keep ? { appliedPaths: keep, skippedPaths: skipped } : {}), ...(edited.length ? { editedPaths: edited } : {}), ...(reason ? { reason } : {}) }
+  if (Object.keys(decision).length) store.setDecision(p.id, decision)
+  app.activity.record({ action: 'ai.proposal_applied', category: 'agents', projectId: p.projectId, dataset: p.dataset, actor: access, target: { type: 'document', id: p.documentId }, changes: keep,
+    summary: `Applied an AI agent's proposal to the draft of ${title}${skipped.length ? ` (${keep.length} of ${all.length} fields)` : ''}${edited.length ? `, ${edited.length} edited by the reviewer` : ''}`,
+    details: { proposalId: p.id, runId: p.runId, ...decision } })
   return aiProposalTask(app, access, store.get(p.id)!)
 }
 
@@ -543,6 +606,7 @@ export function listTasks(app: App, access: Access, filter: TaskFilter = {}): { 
     ...(want('schedule_failed') ? scheduleTasks(app, access, filter) : []),
     ...(want('ai_call') ? aiCallTasks(app, access, filter) : []), // TES-551 (M2)
     ...(want('ai_proposal') ? aiProposalTasks(app, access, filter) : []),
+    ...(want('ai_instruction') ? instructionTasks(app, access, filter) : []), // TES-771
   ].filter((t) => (!filter.documentId || t.document?.id === filter.documentId) && matches(t, filter)).sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0))
   const limit = filter.limit ?? 100
   if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw badRequest('limit must be an integer between 1 and 500')
@@ -559,7 +623,7 @@ export function listTasks(app: App, access: Access, filter: TaskFilter = {}): { 
  * 0.121: a task in a list: its record without the parts that describe it for a person deciding it (a held call's
  * approval preview, an AI proposal's view). They are the largest part of a list; GET …/tasks/:id and full: true have them.
  */
-const LIST_OMIT = ['preview', 'view']
+const LIST_OMIT = ['preview', 'view', 'refs']
 function shortTask(t: Task): Task {
   if (!LIST_OMIT.some((k) => k in t.details)) return t
   return { ...t, details: Object.fromEntries(Object.entries(t.details).filter(([k]) => !LIST_OMIT.includes(k))) }
@@ -571,8 +635,9 @@ export function openTaskCount(app: App, access: Access): number {
 }
 
 function parseId(id: string): { kind: TaskKind; ref: string; dataset?: string } {
-  const m = /^(review|call|step|schedule|aicall|aiprop):(.+)$/.exec(String(id ?? ''))
-  if (!m) throw new SepareError(404, 'not_found', `Task ${id} not found`, { hint: 'Task ids look like review:<dataset>:<documentId>, call:<id>, step:<id>, schedule:<id>, aicall:<id> or aiprop:<id>; list_tasks lists them' })
+  const m = /^(review|call|step|schedule|aicall|aiprop|aiinstr):(.+)$/.exec(String(id ?? ''))
+  if (!m) throw new SepareError(404, 'not_found', `Task ${id} not found`, { hint: 'Task ids look like review:<dataset>:<documentId>, call:<id>, step:<id>, schedule:<id>, aicall:<id>, aiprop:<id> or aiinstr:<id>; list_tasks lists them' })
+  if (m[1] === 'aiinstr') return { kind: 'ai_instruction', ref: m[2] }
   if (m[1] === 'schedule') return { kind: 'schedule_failed', ref: m[2] }
   if (m[1] === 'aicall') return { kind: 'ai_call', ref: m[2] }
   if (m[1] === 'aiprop') return { kind: 'ai_proposal', ref: m[2] }
@@ -602,6 +667,7 @@ export function getTask(app: App, access: Access, id: string): Task {
   if (p.kind === 'schedule_failed') return failedSchedule(app, access, id, p.ref).task
   if (p.kind === 'ai_call') return aiCallTask(app, access, aiCallOf(app, access, id, p.ref))
   if (p.kind === 'ai_proposal') return aiProposalTask(app, access, aiProposalOf(app, access, id, p.ref))
+  if (p.kind === 'ai_instruction') return getInstructionTask(app, access, instructionOf(app, access, id, p.ref, taskNotFound))
   if (p.kind === 'automation_step') {
     if (!moduleEnabled(app, 'automations', access.projectId)) throw taskNotFound(id)
     const project = app.project(access.projectId)
@@ -628,6 +694,7 @@ const OUTCOME: Record<TaskKind, Record<'approve' | 'reject' | 'cancel', string>>
   schedule_failed: { approve: '', reject: 'The schedule is cancelled', cancel: 'The schedule is cancelled' },
   ai_call: { approve: 'The held call runs and the agent goes on', reject: 'The call is refused and the agent goes on without it', cancel: '' },
   ai_proposal: { approve: 'The proposal is applied to the draft', reject: 'The proposal is discarded', cancel: '' },
+  ai_instruction: { approve: 'The instruction is accepted: AI calls read it from now on', reject: 'The proposed instruction is deleted', cancel: '' },
 }
 
 /**
@@ -654,6 +721,21 @@ export function checkTaskDecision(app: App, access: Access, id: string, d: TaskD
   if ((p.kind === 'tool_call' || p.kind === 'ai_call' || p.kind === 'ai_proposal') && !isPerson(access)) {
     throw new SepareError(403, 'human_required', 'Approving or rejecting this task needs a person signed in to the Studio', { hint: 'Agents and API tokens cannot decide it; ask a person (Studio → Tasks)' })
   }
+  // TES-771: the selection, the edits and learn are checked as the decision checks them.
+  if (p.kind === 'ai_proposal') {
+    const prop = proposalStore(app.admin.db).get(p.ref)!
+    readSelection(prop, d, !!schemaPlanOf(prop))
+    wantsLearn(d)
+  } else if (p.kind === 'ai_call') {
+    if (d.fields !== undefined || d.values !== undefined) throw badRequest('fields and values are for proposals: a held call runs exactly its arguments or not at all', undefined, 'Approve or reject it; to change what it does, reject it with a reason')
+    wantsLearn(d)
+  } else if (p.kind === 'ai_instruction') {
+    if (d.decision === 'approve' && !isPerson(access)) throw new SepareError(403, 'ai_proposal_needs_person', 'Only a person accepts a proposed instruction: an agent or a token cannot', { hint: 'Accept it in the Studio (Tasks › Needs you); an agent may reject it' })
+    if (d.fields !== undefined || d.learn !== undefined) throw badRequest('fields and learn are for AI proposals', undefined, 'Edit a proposed instruction with values: { "title": "…", "body": "…" }')
+    return { task, outcome }
+  } else if (d.fields !== undefined || d.values !== undefined || (d.learn !== undefined && d.learn !== false)) {
+    throw badRequest(`fields, values and learn are for AI proposals and held AI calls, not ${p.kind}`, undefined, 'Leave them out')
+  }
   // A draft may be rejected (discarded) by whoever may write it, also while it has validation errors.
   const mayReject = p.kind === 'draft_review' && d.decision === 'reject' && !!task.document && can(access, 'content:write', task.document.dataset)
   if (!task.canDecide && !mayReject) throw new SepareError(403, 'forbidden', `You may not ${d.decision} this task`, { hint: 'list_tasks shows canDecide for each task; ask someone whose role may decide it' })
@@ -672,6 +754,8 @@ export async function decideTask(app: App, access: Access, id: string, d: TaskDe
   if (!(p.kind === 'tool_call' && d.decision !== 'approve')) assertWritable(app.admin, access.projectId)
   if (p.kind === 'ai_call') return decideAiCall(app, access, id, p.ref, d) // TES-551 (M2)
   if (p.kind === 'ai_proposal') return decideAiProposal(app, access, id, p.ref, d)
+  if (p.kind === 'ai_instruction') return decideInstruction(app, access, id, instructionOf(app, access, id, p.ref, taskNotFound), d, taskNotFound) // TES-771
+  if (d.fields !== undefined || d.values !== undefined || (d.learn !== undefined && d.learn !== false)) throw badRequest(`fields, values and learn are for AI proposals and held AI calls, not ${p.kind}`, undefined, 'Leave them out')
   if (p.kind === 'schedule_failed') {
     // TES-528: a failed schedule is moved (reschedule_document, the calendar) or given up: reject or cancel cancels it.
     if (d.decision === 'approve') throw new SepareError(400, 'bad_request', 'A failed schedule is not approved: move it to a new time, or reject it to cancel the schedule', { hint: 'Move it to a new time in the calendar (reschedule_calendar_entry with entry "schedule:<id>"), or reject it and make a new one with schedule_document' })

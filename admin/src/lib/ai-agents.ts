@@ -33,6 +33,13 @@ export interface AgentView {
   toolList?: { offered: number; max: number; leftOut: string[] }
   /** TES-551 (M6): the organization template it was copied from; locked: its instructions change only from the template. */
   template?: { templateId: string; organizationId: string; slug: string; version: number; locked: boolean } | null
+  /** TES-772, GET …/agents/:id of a custom agent: what it did (the runs you may read). */
+  activity?: AgentActivity
+}
+/** TES-772: an agent's runs of the last `days` (success rate among the finished ones, cost) and its latest runs. */
+export interface AgentActivity {
+  days: number; runs: number; active: number; succeeded: number; failed: number; cancelled: number; successRate: number | null; costUsd: number
+  recent: { id: string; status: RunStatus; trigger: RunTrigger; task: string; costUsd: number; createdAt: string; finishedAt: string | null; dryRun: boolean; report: RunReportLine }[]
 }
 /** TES-551 (M6): an organization's agent template. */
 export interface AgentTemplate {
@@ -63,6 +70,17 @@ export interface RunListItem {
   parentRunId?: string | null; rootRunId?: string | null; depth?: number
   /** TES-772: the documents the run was handed (Delegate to an agent…). */
   documents?: string[]
+  /** TES-772: with report=1, its report line. */
+  report?: RunReportLine
+}
+/** TES-772: how a run ended for a person, and one plain line of what it did. */
+export type ReportOutcome = 'working' | 'done' | 'review' | 'failed' | 'nothing'
+export interface RunReportLine { outcome: ReportOutcome; line: string }
+/** TES-772: the report of a run, computed on the server from its records. */
+export interface RunReport extends RunReportLine {
+  changed: { documents: number; created: number; applied: number; items: { dataset: string; documentId: string; type: string | null; created: boolean; writes: number }[] }
+  waiting: { proposals: number; approvals: number; runs: number; items: { kind: 'proposal' | 'approval' | 'run'; id: string; label: string; documentId?: string; taskId?: string }[] }
+  failed: { run: { code: string; message: string } | null; steps: number; runs: number; items: { kind: 'step' | 'run'; id: string; label: string; error: string | null }[] }
 }
 export interface RunResult { answer?: string; proposals?: string[]; writes?: number; toolCalls?: number; model?: string | null; delegations?: { runId: string; agentId: string | null; status: RunStatus; costUsd: number }[]; treeCostUsd?: number }
 export interface RunDetailRun extends RunListItem { task: string; input: unknown; result: RunResult | null; autonomy: Autonomy }
@@ -70,6 +88,9 @@ export interface RunStepRow {
   runId: string; seq: number; kind: 'model' | 'tool' | 'approval' | 'proposal' | 'compaction' | 'note'; name: string
   status: 'running' | 'ok' | 'error' | 'skipped' | 'held'; callId: string | null; argsSummary: string | null; resultChars: number | null; error: string | null
   startedAt: string; finishedAt: string | null
+  /** TES-772: the one-line result, what it worked on, whether it only read, the run a delegation started; a model call's cost and tokens. */
+  summary?: string | null; target?: string | null; read?: boolean; childRunId?: string | null
+  costUsd?: number | null; tokens?: { in: number; out: number; cached: number }
 }
 export interface RunApprovalRow {
   id: string; tool: string; args: unknown; reason: string; summary?: string; status: 'pending' | 'approved' | 'rejected' | 'used' | 'expired' | 'cancelled'
@@ -77,7 +98,7 @@ export interface RunApprovalRow {
 }
 export interface RunWriteRow { dataset: string; documentId: string; type: string | null; lastRev: string | null; firstTx: string; lastTx: string; writes: number; created: boolean }
 export interface RunChild extends RunListItem { treeCostUsd: number }
-export interface RunDetail { run: RunDetailRun; steps: RunStepRow[]; approvals?: RunApprovalRow[]; writes?: RunWriteRow[]; children?: RunChild[]; tree?: { rootRunId: string; depth: number; treeCostUsd: number; runs: number } }
+export interface RunDetail { run: RunDetailRun; steps: RunStepRow[]; /** TES-772 */ report?: RunReport; approvals?: RunApprovalRow[]; writes?: RunWriteRow[]; children?: RunChild[]; tree?: { rootRunId: string; depth: number; treeCostUsd: number; runs: number } }
 export type RevertAction = 'restore' | 'delete' | 'conflict' | 'needs_confirm' | 'skipped'
 export interface RevertPlan {
   runId: string; dryRun: boolean
@@ -90,7 +111,8 @@ export interface RevertPlan {
 export interface RunQuery { agent?: string; status?: string; trigger?: string; kind?: 'background' | 'assistant'; /** TES-551 (M6): a top-level run and every run below it */ tree?: string
   /** TES-772: the runs handed this document (the editor's run chip), only active ones with active "1" */ document?: string; active?: '1'; dataset?: string
   /** TES-779: words in the run id, task or error; newest first (time) or by cost */ q?: string; sort?: 'time' | 'cost'; order?: 'asc' | 'desc'
-  /** TES-798: started in this period (ISO 8601) */ from?: string; to?: string }
+  /** TES-798: started in this period (ISO 8601) */ from?: string; to?: string
+  /** TES-772: each run with its report line (at most 50 runs) */ report?: '1'; limit?: number }
 export interface StartRunInput { agent: string; task: string; dataset?: string; dryRun?: boolean; budgetUsd?: number; /** TES-772: documents handed to the run (at most 50) */ documents?: string[] }
 
 const enc = encodeURIComponent

@@ -683,6 +683,15 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
   { offered, max: 80, leftOut: [names] }
   ```
 
+  and `activity`: what it did, from the runs you may read (project admins: every run of the agent; others: the runs they started). The last 7 days, and its latest five runs of any age with their report line ([What an agent did](../../guides/custom-agents.md#what-an-agent-did)):
+
+  ```text
+  { days: 7, runs, active, succeeded, failed, cancelled, successRate, costUsd,
+    recent: [{ id, status, trigger, task, costUsd, createdAt, finishedAt, dryRun, report: { outcome, line } }] }
+  ```
+
+  `successRate` counts the finished runs only (`null` without one).
+
 - **POST `/v1/projects/:pid/ai/agents`** (admin, `agents` module): create a custom agent. `?dryRun=true` checks it and saves nothing. Answers `201 { agent, created }`.
 
   ```json
@@ -812,7 +821,8 @@ The routes:
 
 **Runs.** Each assistant turn is a run of the assistant agent; custom agents run in the background (`background: true`). MCP: `list_ai_runs`, `start_ai_run`, `cancel_ai_run`, `revert_ai_run`.
 
-- **GET `/v1/projects/:pid/ai/runs?agent=&status=&trigger=&kind=&thread=&parent=&tree=&document=&active=&dataset=&q=&from=&to=&sort=&order=`**: `{ runs }`, at most 200, newest first: your own runs, or every run for project admins.
+- **GET `/v1/projects/:pid/ai/runs?agent=&status=&trigger=&kind=&thread=&parent=&tree=&document=&active=&dataset=&q=&from=&to=&sort=&order=&report=`**: `{ runs }`, at most 200, newest first: your own runs, or every run for project admins.
+  - `report=1`: each run with its `report` (`{ outcome, line }`; [The report after a run](../../guides/custom-agents.md#the-report-after-a-run)). At most 50 runs then.
   - `from` and `to`: when the run started, as ISO 8601 dates or times (both ends included; a date alone in `to` includes that whole day, UTC). A value that is not a date, or `from` after `to`, answers `400 bad_request` with a hint. The Studio's runs list sets them with its period picker.
   - `agent`: an agent id or slug. `status`: `queued`, `running`, `waiting`, `succeeded`, `failed`, `cancelled` or `timed_out`. `trigger`: `studio`, `mcp`, `api`, `automation` or `schedule`. `kind`: `background` or `assistant`. `thread`: a conversation id.
   - `parent`: the runs a run [delegated to](../../guides/custom-agents.md#delegation). `tree`: a top-level run and every run below it.
@@ -853,15 +863,22 @@ The routes:
   - Starts past `limits.runsPerDay` answer `429 ai_run_limit` (`details.limit: "runs_per_day"`).
   - `dryRun: true` runs the model, but every tool that changes something only checks the change (tools without a dry run are skipped).
   - Other refusals: `403 ai_agents_paused`, `403 ai_agent_disabled`, `422 ai_agent_not_runnable` (a built-in agent), `403 ai_forbidden`, `module_disabled`.
-- **GET `/v1/projects/:pid/ai/runs/:id`**: `{ run, steps }`, and for background runs `approvals` (its held calls), `writes` (the documents it wrote), `children` (the runs it delegated to, each with its `treeCostUsd`) and `tree` (`{ rootRunId, depth, treeCostUsd, runs }`).
+- **GET `/v1/projects/:pid/ai/runs/:id`**: `{ run, steps, report }`, and for background runs `approvals` (its held calls), `writes` (the documents it wrote), `children` (the runs it delegated to, each with its `treeCostUsd`) and `tree` (`{ rootRunId, depth, treeCostUsd, runs }`).
 
   ```text
   {
     run: { …, task, input, result: { answer, proposals, writes, toolCalls, model, delegations?, treeCostUsd? } },
     steps: [{
       seq, kind: model | tool | compaction | note | …, name, status: running | ok | error | held, callId,
-      argsSummary, resultChars, resultRef, error, startedAt, finishedAt
+      argsSummary, resultChars, resultRef, error, startedAt, finishedAt,
+      summary, target, read, childRunId, costUsd?, tokens?: { in, out, cached }
     }],
+    report: {
+      outcome: working | done | review | failed | nothing, line,
+      changed: { documents, created, applied, items: [{ dataset, documentId, type, created, writes }] },
+      waiting: { proposals, approvals, runs, items: [{ kind: proposal | approval | run, id, label, documentId?, taskId? }] },
+      failed: { run: { code, message } | null, steps, runs, items: [{ kind: step | run, id, label, error }] }
+    },
     approvals: [{
       id, tool, args, reason, status, comment, decidedBy, decidedAt, expiresAt, taskId: "aicall:<id>"
     }],
@@ -870,6 +887,8 @@ The routes:
   ```
 
   - `callId` is the step's call in the AI log. `resultRef` is a stored long result (`res_…`, read with `read_result`).
+  - A model call has `costUsd` and `tokens` from its AI log call. A tool call has `summary` (its one-line result: *3 documents*, *Created drafts.ab12*, or the error), `target` (the document it read or the words it searched), `read` (`true` when it only read) and, for a delegation, `childRunId` (the run it started). Steps saved before these fields existed have them `null`.
+  - `report` is computed from the run's records, without a model call: what it changed, what waits for a person, what failed ([The report after a run](../../guides/custom-agents.md#the-report-after-a-run)). Each list holds at most 20 items; the counts are whole.
   - A `compaction` step (`clear_tool_results`, `summary`) kept the run within the model's context window. A `note` step `tainted` says what made the run read untrusted input (`run.tainted`).
   - A run you may not read answers `404 ai_run_not_found`. An admin's read of someone else's run is recorded as `ai.run_viewed`.
 - **GET `/v1/projects/:pid/ai/runs/:id/events`**: Server-Sent Events, for the same readers as the run.

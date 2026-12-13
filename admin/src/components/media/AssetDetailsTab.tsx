@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ChevronDown, Copy, MapPin, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
-import { ago, fullDate, DATE_LOCALE } from '@/lib/time'
+import { ago, fullDate } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -48,7 +48,7 @@ export function AssetFacts({ detail }: { detail: AssetDetail }) {
   if (ex?.lens) rows.push(['Lens', ex.lens])
   const exposure = [ex?.exposureTime, ex?.fNumber && `ƒ/${ex.fNumber}`, ex?.iso && `ISO ${ex.iso}`, ex?.focalLength && `${ex.focalLength} mm`].filter(Boolean).join(' · ')
   if (exposure) rows.push(['Exposure', exposure])
-  if (ex?.takenAt) rows.push(['Taken', new Date(ex.takenAt).toLocaleString(DATE_LOCALE, { dateStyle: 'medium', timeStyle: 'short' })])
+  if (ex?.takenAt) rows.push(['Taken', fullDate(ex.takenAt)])
   if (ex?.gps) rows.push(['Location', <a className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline" target="_blank" rel="noreferrer noopener"
     href={`https://www.openstreetmap.org/?mlat=${ex.gps.lat}&mlon=${ex.gps.lng}#map=15/${ex.gps.lat}/${ex.gps.lng}`}><MapPin className="size-3.5" />{ex.gps.lat.toFixed(5)}, {ex.gps.lng.toFixed(5)}</a>])
   else if (detail.exifLocationHidden) rows.push(['Location', <span className="text-muted-foreground">Recorded (visible to editors)</span>])

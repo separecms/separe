@@ -394,6 +394,19 @@ test('Tasks: an agent\'s draft and an automation\'s open approval; automations e
   for (const id of ['email-editors-on-publish', 'review-before-publishing']) assert.ok(autos.find((a) => a.id === id)?.enabled, id)
 })
 
+test('TES-774: a stored test run of Ask an editor to review, with why its condition matched', () => {
+  const runs = automations(app).runs(ctx, { automationId: 'review-before-publishing', limit: 50 }).runs.filter((r) => r.dryRun)
+  assert.equal(runs.length, 1, 'one test run')
+  const run = automations(app).getRun(ctx, runs[0].id)
+  assert.equal(run.status, 'succeeded', JSON.stringify(run.error))
+  assert.equal(run.trigger.documentId, 'alt-text-checklist')
+  assert.deepEqual(run.steps.map((s) => [s.stepId, s.dryRun]), [['review', 'simulated'], ['approved', 'ran'], ['publish', 'simulated']])
+  const explain = (run.steps[1].output as { explain?: { result: boolean; checks: { values: { value: unknown }[] }[] } }).explain
+  assert.equal(explain?.result, true)
+  assert.equal(explain?.checks[0].values[0].value, 'approved')
+  assert.ok(app.store.load(ctx.ds).get('drafts.alt-text-checklist'), 'the simulated publish left the draft as it was')
+})
+
 test('Approvals outside projects (TES-694): the owner\'s Ops assistant waits to create a project in the Demo organization', () => {
   const oid = app.project(pid).organizationId!
   const owner = app.admin.userByEmail(DEMO_ADMIN.email)!
@@ -940,6 +953,21 @@ test('TES-773: the SEO reviewer has a standing goal, off, with a stored report o
   assert.ok(full.documents.every((d) => d.type === 'post'))
 })
 
+test('TES-771: the review inbox has a finished run of the SEO reviewer with proposals to decide, and the proposed instruction', () => {
+  if (!moduleEnabled(app, 'agents', pid)) return
+  const { tasks } = listTasks(app, ctx.access, { status: 'open', kind: ['ai_proposal', 'ai_instruction'], full: true })
+  const props = tasks.filter((t) => t.kind === 'ai_proposal' && (t.details as { run?: { task?: string } }).run?.task?.startsWith('Check the SEO title'))
+  assert.deepEqual(props.map((t) => t.document?.id).sort(), ['hello-world', 'type-for-long-articles'])
+  assert.ok(props.every((t) => t.canDecide), 'the owner may decide them')
+  const long = props.find((t) => t.document?.id === 'type-for-long-articles')!
+  assert.deepEqual(((long.details as { view: { changes: { path: string }[] } }).view.changes).map((c) => c.path), ['seo.metaTitle', 'seo.metaDescription', 'excerpt'])
+  const hello = props.find((t) => t.document?.id === 'hello-world')!
+  const image = (hello.details as { view: { changes: { path: string; after: { asset?: { _ref: string } } }[] } }).view.changes.find((c) => c.path === 'seo.ogImage')
+  assert.ok(image?.after.asset?._ref, 'the share image is an image proposal')
+  assert.ok((hello.details as { refs?: Record<string, { url?: string }> }).refs?.[image!.after.asset!._ref]?.url, 'the inbox shows its thumbnail')
+  assert.ok(tasks.some((t) => t.kind === 'ai_instruction' && t.title === 'Headlines in sentence case'), 'the proposed instruction waits in Needs you too')
+})
+
 test('TES-551 (M6): two workflow recipes (agents off, a draft automation) and a finished delegation tree', async () => {
   const { getAgent } = await import('../src/ai/agents.ts')
   const { RunStore } = await import('../src/ai/runtime/store.ts')
@@ -958,6 +986,15 @@ test('TES-551 (M6): two workflow recipes (agents off, a draft automation) and a 
   assert.equal(children.length, 2)
   assert.ok(children.every((c) => c.status === 'succeeded' && c.rootRunId === root.id && c.depth === 1))
   assert.ok(runs.treeSpend(root.id).spentUsd > 0.01)
+  // TES-772: the run timeline: model calls with their AI log entry and cost, each delegation names its run, the report.
+  const { callsOfRun } = await import('../src/ai/log.ts')
+  const { runReport } = await import('../src/ai/runtime/report.ts')
+  const steps = runs.steps(root.id)
+  assert.deepEqual(steps.map((x) => x.kind), ['model', 'tool', 'tool', 'model'])
+  assert.deepEqual(steps.filter((x) => x.name === 'delegate_to_agent').map((x) => x.childRunId).sort(), children.map((c) => c.id).sort())
+  assert.ok([...callsOfRun(app, root.id).values()].every((c) => (c.costUsd ?? 0) > 0), 'each model call has its cost')
+  assert.ok(runs.steps(children[0].id).some((x) => x.read && x.summary === '3 documents'))
+  assert.equal(runReport(app.admin.db, runs, root).outcome, 'nothing')
 })
 
 test('the journal has its own sitemap settings; the main site uses the project\'s', async () => {

@@ -10,7 +10,7 @@ import type {
 } from '@separecms/automations'
 import { plural } from './format'
 import { TONE_DOT, type Tone } from '@/lib/tone'
-import { DATE_LOCALE } from '@/lib/time'
+import { fullDate } from '@/lib/time'
 
 export type {
   Automation, AutomationDefinition, AutomationSettings, AutomationTask, DryRunInput, Expr, Run, RunInput, RunStatus, SecretRef, SideEffect, Step, StepRun,
@@ -255,7 +255,7 @@ export function waitingSummary(run: Pick<Run, 'waiting'>, opts: { taskTitle?: st
   const w = run.waiting
   if (!w) return null
   if (w.kind === 'approval') return `Waiting for approval${opts.taskTitle ? `: ${opts.taskTitle}` : ''}`
-  if (w.kind === 'event') return `Waiting for ${opts.eventTitle ? opts.eventTitle.charAt(0).toLowerCase() + opts.eventTitle.slice(1) : 'an event'}${w.until ? ` until ${new Date(w.until).toLocaleString(DATE_LOCALE, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}`
+  if (w.kind === 'event') return `Waiting for ${opts.eventTitle ? opts.eventTitle.charAt(0).toLowerCase() + opts.eventTitle.slice(1) : 'an event'}${w.until ? ` until ${fullDate(w.until)}` : ''}`
   return w.reason || 'Waiting'
 }
 

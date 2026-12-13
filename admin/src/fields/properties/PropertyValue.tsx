@@ -17,7 +17,7 @@ export { Chip, OptionPill }
 import { RefChip, refTargets, useRefDocs } from './refs'
 import { authorRefs, bylineLine } from '@/lib/byline'
 import { useProjectMembers } from '@/lib/queries'
-import { DATE_LOCALE } from '@/lib/time'
+import { dateOnly } from '@/lib/time'
 export { RefChip, refTargets, useRefDocs }
 
 const Empty = ({ label = 'Empty' }: { label?: string }) => <span className="text-muted-foreground/70">{label}</span>
@@ -132,7 +132,7 @@ export function ExtraValue({ prop, empty = 'Empty', className }: { prop: ExtraPr
 export function formatDate(v: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v)
   if (!m) return v
-  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString(DATE_LOCALE, { year: 'numeric', month: 'short', day: 'numeric' })
+  return dateOnly(`${m[1]}-${m[2]}-${m[3]}`)
 }
 
 
