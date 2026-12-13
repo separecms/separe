@@ -141,7 +141,7 @@ Server admin › Security › Sign-ins and Live traffic, and blocking a client (
 
 ## Database statistics error codes
 
-Server admin › Database and `get_instance_status { part: "database" }` ([Database statistics](../../../self-hosting/database.md)).
+Server admin › Database & storage and `get_instance_status { part: "database" }` ([Database statistics](../../../self-hosting/database.md)).
 
 | Status | Code | When it happens · what to do |
 |---|---|---|

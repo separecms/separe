@@ -12,13 +12,25 @@
 // ORG_SECTIONS (lib/organizations.ts), not from this registry, and go away when a second organization exists.
 import { useMemo } from 'react'
 import { useLocation } from 'react-router'
-import { Activity, Blocks, Bot, Hand, UserCheck, BrickWallShield, Building2, ChartNoAxesCombined, CircleArrowUp, Database, DatabaseBackup, Fingerprint, Globe, HardDrive, HeartPulse, History, KeyRound, LogIn, Mail, MapPin, SearchX, TimerReset, UsersRound, type LucideIcon } from 'lucide-react'
+import { Activity, Blocks, Bot, Hand, BrickWallShield, Building2, ChartNoAxesCombined, CircleArrowUp, Database, DatabaseBackup, Fingerprint, Globe, HeartPulse, History, KeyRound, LogIn, Mail, UsersRound, type LucideIcon } from 'lucide-react'
 import { useAuth } from '@/lib/auth'
 import { useInstanceModules } from '@/lib/modules'
 import { adminOrgPath, orgAccess, useOrganizations, useSingleOrganization, visibleOrgSections, type OrgSectionId } from '@/lib/organizations'
 import type { ModuleName } from '@/lib/types'
 
-export type AdminSection = 'users' | 'organizations' | 'activity' | 'health' | 'database' | 'storage' | 'analytics' | 'site' | 'updates' | 'modules' | 'plugins' | 'firewall' | 'sign-ins' | 'traffic' | 'sign-in' | 'sessions' | 'tokens' | 'approvals' | 'client-details' | 'search-engines' | 'email' | 'geocode' | 'ai' | 'backups'
+export type AdminSection = 'users' | 'organizations' | 'activity' | 'health' | 'database' | 'analytics' | 'site' | 'updates' | 'modules' | 'plugins' | 'firewall' | 'traffic' | 'sign-in' | 'tokens' | 'approvals' | 'client-details' | 'email' | 'ai' | 'backups'
+
+/**
+ * TES-825: pages that became part of another one. Their old addresses (/instance/<old>[/…]) redirect to the new place;
+ * a `#section` scrolls to the part of the page (AdminSections.tsx).
+ */
+export const ADMIN_MOVED: Record<string, string> = {
+  storage: '/instance/database/files',
+  sessions: '/instance/sign-in#sessions',
+  'search-engines': '/instance/site#search-engines',
+  geocode: '/instance/site#address-search',
+  'sign-ins': '/instance/traffic/sign-ins',
+}
 
 /** A nested page of an item: /instance/<item>/<id>. */
 export interface AdminNavSub {
@@ -53,6 +65,10 @@ export interface AdminNavItem {
   /** Other first segments of /instance/<segment> that belong to this item (it is the current one there). */
   also?: string[]
   subs?: AdminNavSub[]
+  /** TES-825: parts of the page the palette finds on their own (/instance/<item>#<id>); not in the sidebar. */
+  sections?: AdminNavSub[]
+  /** TES-825: tabs of the page (/instance/<item>/<id>); the palette finds them, the page draws them, the sidebar does not. */
+  tabs?: AdminNavSub[]
   /** TES-624: an organization section: its page (instead of /instance/<id>) and its section id. */
   to?: string
   orgSection?: OrgSectionId
@@ -69,39 +85,47 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     { id: 'activity', label: 'Activity', icon: History, hint: 'Everything that happened on this server', keywords: 'audit log events', wide: true }, // 0.34 (TES-365)
     { id: 'health', label: 'Health', icon: HeartPulse, hint: 'Configuration, storage, email, disk and backup checks', keywords: 'status diagnostics doctor' },
     // 2026-11-16: database statistics. TES-460: maintenance. TES-642: sizes by table on the overview, no table browser.
-    { id: 'database', label: 'Database', icon: Database, hint: 'Engine, files, sizes by area and by table, and maintenance', keywords: 'sqlite postgres tables size storage rows indexes vacuum optimize', subs: [
+    // TES-825: the stored files (TES-587, Storage before) are its third page.
+    { id: 'database', label: 'Database & storage', icon: Database, hint: 'Engine, files, sizes by area and by table, maintenance, and the stored files of every project', keywords: 'sqlite postgres tables size storage rows indexes vacuum optimize files disk s3 bucket quota usage attachments uploads orphans', subs: [
       { id: 'overview', label: 'Overview', hint: 'Engine and version, sizes by area and by table, files, health facts and quick links', keywords: 'size engine version files wal migrations integrity tables rows indexes' },
       // TES-460 (0.79)
       { id: 'maintenance', label: 'Maintenance', hint: 'Optimize, integrity check, vacuum and rebuild indexes, one action at a time', keywords: 'vacuum optimize analyze integrity check reindex amcheck' },
+      { id: 'files', label: 'Stored files', hint: 'Stored files by project and source: the media library, comment attachments, form uploads, private files', keywords: 'storage files disk s3 bucket quota usage attachments uploads orphans media' },
     ] },
-    { id: 'storage', label: 'Storage', icon: HardDrive, hint: 'Stored files by project and source: the media library, comment attachments, form uploads, private files', keywords: 'files disk s3 bucket quota usage attachments uploads orphans' }, // TES-587
     { id: 'analytics', label: 'Analytics', icon: ChartNoAxesCombined, hint: 'API traffic of every project on this server', keywords: 'traffic requests usage', module: 'analytics', wide: true },
   ] },
   { id: 'platform', label: 'Platform', items: [
-    { id: 'site', label: 'Site address', icon: Globe, hint: 'The address of this server: its domain and certificate', keywords: 'domain url https certificate dns ip' }, // TES-396
+    // TES-396. TES-825: Search engines (TES-765) and Address search (TES-655) are parts of the page.
+    { id: 'site', label: 'Site address', icon: Globe, hint: 'The address of this server: its domain and certificate, what search engines may index, and the address search of map fields', keywords: 'domain url https certificate dns ip seo robots noindex geocode geocoder nominatim', sections: [
+      { id: 'search-engines', label: 'Search engines', hint: 'The administration is never indexed; choose whether images and share cards may appear in search', keywords: 'seo search crawlers index noindex robots robots.txt crawl x-robots-tag privacy' },
+      { id: 'address-search', label: 'Address search', hint: 'The geocoder map fields use to find coordinates for an address', keywords: 'map geocode geocoder nominatim openstreetmap address location geopoint' },
+    ] },
     { id: 'updates', label: 'Updates', icon: CircleArrowUp, hint: 'New Separe releases and how to upgrade', keywords: 'upgrade version release' }, // TES-355
     // TES-517 (A4): one page for modules and plugins; a plugin's page (plugins/<name>) and its settings
     // (plugin-settings/<name>) belong to it.
     { id: 'modules', label: 'Modules & plugins', icon: Blocks, hint: 'Turn parts of Separe on or off (AI, forms, automations, analytics…), and install, switch and configure plugins', keywords: 'features ai forms submissions automations analytics firewall translation extensions install plugin settings configure', also: ['plugins', 'plugin-settings'] },
   ] },
   { id: 'security', label: 'Security', items: [
-    // TES-767: the security log. Sign-ins is core; Live traffic belongs to the firewall module.
-    { id: 'sign-ins', label: 'Sign-ins', icon: UserCheck, hint: 'Every sign-in attempt: who, from where, with what, and how it ended', keywords: 'login attempts failed password brute force unknown account lockout two-factor ip address audit security log', wide: true },
-    { id: 'traffic', label: 'Live traffic', icon: Activity, hint: 'Firewall decisions, probes, refused requests and bans as they happen; block a client', keywords: 'live requests firewall block ban ip address probes bots attack scanner security log', module: 'firewall', wide: true },
+    // TES-767: the security log. TES-825: one page with two tabs: Traffic (the firewall module) and Sign-ins (core), so the
+    // item shows while the firewall is off too (Sign-ins only).
+    { id: 'traffic', label: 'Live traffic', icon: Activity, hint: 'Firewall decisions, probes, refused requests and bans as they happen, and every sign-in attempt; block a client', keywords: 'live requests firewall block ban ip address probes bots attack scanner security log sign-ins login attempts failed password brute force unknown account lockout two-factor audit', wide: true, tabs: [
+      { id: 'requests', label: 'Traffic', hint: 'Firewall decisions, probes of secret paths, refused requests and bans as they happen', keywords: 'requests firewall block ban probes bots', module: 'firewall' },
+      { id: 'sign-ins', label: 'Sign-ins', hint: 'Every sign-in attempt: who, from where, with what, and how it ended', keywords: 'login attempts failed password brute force unknown account lockout two-factor' },
+    ] },
     { id: 'firewall', label: 'Firewall', icon: BrickWallShield, hint: 'Rules for every request this server receives', keywords: 'block rate limit crawlers bots', module: 'firewall' },
-    { id: 'sign-in', label: 'Sign-in methods', icon: LogIn, hint: 'How people sign in: email and password, and sign-in links by email (magic link)', keywords: 'login password magic link passwordless email link authentication providers' }, // TES-537
-    { id: 'sessions', label: 'Sessions', icon: TimerReset, hint: 'How long people stay signed in: idle timeout, Remember me, maximum', keywords: 'timeout logout sign out remember me idle inactivity' }, // TES-429
+    // TES-537. TES-825: Sessions (TES-429) is part of the page.
+    { id: 'sign-in', label: 'Sign-in methods', icon: LogIn, hint: 'How people sign in (email and password, magic link) and how long they stay signed in', keywords: 'login password magic link passwordless email link authentication providers sessions timeout logout sign out remember me idle inactivity', sections: [
+      { id: 'sessions', label: 'Sessions', hint: 'How long people stay signed in: idle timeout, Remember me, maximum', keywords: 'timeout logout sign out remember me idle inactivity step-up confirm' },
+    ] },
     { id: 'tokens', label: 'Tokens', icon: KeyRound, hint: 'Instance tokens: service credentials that read every project or the server\'s operations', keywords: 'instance token tsi service credential api key monitoring read ops' }, // TES-475
     { id: 'approvals', label: 'Approvals', icon: Hand, hint: 'Agent calls on the whole server that wait for an instance admin', keywords: 'approve agent request held call ask before admin changes mcp policy' }, // TES-694
     { id: 'client-details', label: 'Client details', icon: Fingerprint, hint: 'Browser, system, device, country and a shortened or hashed IP of submissions, activity, sessions and token use', keywords: 'privacy gdpr ip address country geoip device browser user agent screen retention', module: 'client_details' }, // TES-700
-    { id: 'search-engines', label: 'Search engines', icon: SearchX, hint: 'The administration is never indexed; choose whether images and share cards may appear in search', keywords: 'seo search crawlers index noindex robots robots.txt crawl x-robots-tag privacy' }, // TES-765
   ] },
   { id: 'services', label: 'Services', items: [
     { id: 'email', label: 'Email', icon: Mail, hint: 'How the server sends email, and whether organizations may use their own transport', keywords: 'smtp transport mail organizations' },
-    { id: 'geocode', label: 'Address search', icon: MapPin, hint: 'The geocoder map fields use to find coordinates for an address', keywords: 'map geocode geocoder nominatim openstreetmap address location geopoint' }, // TES-655
     { id: 'ai', label: 'AI', icon: Bot, hint: 'The language models this server uses and who may use them', keywords: 'llm model provider assistant', module: 'ai', subs: [ // 0.21 (WS-W); 0.37 (TES-374): sub-pages
       { id: 'providers', label: 'Providers', hint: 'Connections, keys, the main model and its fallbacks', keywords: 'llm key anthropic openai openrouter fallback' },
-      { id: 'projects', label: 'Projects', hint: 'AI on or off per project, its own models, budget per day, week or month, and log retention', keywords: 'budget enable models governance' },
+      { id: 'projects', label: 'Projects', hint: 'Which projects may use the server\'s models, its own models, budget per day, week or month, and log retention', keywords: 'budget enable models governance' },
       { id: 'instructions', label: 'Instructions', hint: 'Instructions every project on this server follows: tone, legal lines, binding policy', keywords: 'instructions policy lock rules prompt house rules guidance' }, // TES-551 (W-G2)
       { id: 'personas', label: 'Personas', hint: 'How the assistant answers: Separe, Short, Detailed, Technical and your own', keywords: 'persona voice style tone short detailed technical answer as' }, // TES-777
       // The usage (numbers and charts) and the calls (the AI log and the assistant's conversations), each a page; the
@@ -181,8 +205,10 @@ export interface AdminDestination { key: string; label: string; trail: string; i
 
 export const adminDestinations = (items: AdminNavItem[]): AdminDestination[] => items.flatMap((i) => [
   { key: i.id, label: i.label, trail: i.orgSection ? 'Server admin › Organization' : 'Server admin', icon: i.icon, hint: i.hint, keywords: `admin instance server ${i.id} ${i.keywords ?? ''}`, to: i.to ?? adminHref(i.id) },
-  ...(i.subs ?? []).map((s) => ({ key: `${i.id}/${s.id}`, label: s.label, trail: `Server admin › ${i.label}`, icon: i.icon, hint: s.hint,
+  ...[...(i.subs ?? []), ...(i.tabs ?? [])].map((s) => ({ key: `${i.id}/${s.id}`, label: s.label, trail: `Server admin › ${i.label}`, icon: i.icon, hint: s.hint,
     keywords: `admin instance ${i.id} ${i.label} ${s.id} ${s.keywords ?? ''}`, to: adminHref(i.id, s.id) })),
+  ...(i.sections ?? []).map((s) => ({ key: `${i.id}#${s.id}`, label: s.label, trail: `Server admin › ${i.label}`, icon: i.icon, hint: s.hint,
+    keywords: `admin instance ${i.id} ${i.label} ${s.id} ${s.keywords ?? ''}`, to: `${adminHref(i.id)}#${s.id}` })),
 ])
 
 /** The Admin section and sub-page of the current URL (/instance/<section>/<sub>/…). */

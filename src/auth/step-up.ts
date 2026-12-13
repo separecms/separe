@@ -21,7 +21,7 @@
 //      authentication (`noRecent` routes, such as two-factor setup, take a link instead);
 //   5. TES-693: a remembered confirmation ("Don't ask again for 1 hour on this device", src/auth/step-up-remember.ts):
 //      after a password or two-factor code confirmation with the box ticked, the session itself stays confirmed for
-//      Server admin › Sessions › stepUpMinutes. Routes that pass `always` never count it (StateOptions.always).
+//      Server admin › Sign-in methods › Sessions › stepUpMinutes. Routes that pass `always` never count it (StateOptions.always).
 //
 // Never: an API token, an agent credential or an MCP call (they hold no session), and never a session that sees
 // Separe as another user. Routes that agents may use for their own reasons (the site address and the server's email
@@ -182,7 +182,7 @@ export async function requireStepUp(c: Context<Env>, app: App, h: Helpers, me: U
  */
 export async function rememberStepUp(c: Context<Env>, app: App, h: Helpers, me: User, session: { idHash: string; createdAt: string }, b: Record<string, unknown>): Promise<StepUpState> {
   const minutes = rememberMinutes(app)
-  if (!minutes) throw new SepareError(409, 'step_up_remember_off', 'This server does not remember confirmations', { hint: 'Confirm each change. An instance admin turns the choice on in Server admin › Sessions (stepUpMinutes)' })
+  if (!minutes) throw new SepareError(409, 'step_up_remember_off', 'This server does not remember confirmations', { hint: 'Confirm each change. An instance admin turns the choice on in Server admin › Sign-in methods › Sessions (stepUpMinutes)' })
   const before = stepUpState(app, me, session, undefined, { always: true, noLink: true, noRecent: true })
   if (!before.methods.password && !before.methods.code) {
     throw new SepareError(409, 'step_up_remember_unavailable', 'Only a password or a two-factor code starts a remembered confirmation', { hint: 'Set a password or two-factor authentication in Account › Security, or confirm each change with a link' })

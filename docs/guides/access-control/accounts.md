@@ -46,7 +46,7 @@ Before and after a session ends:
 
 ### Change the timeouts
 
-Instance admins change the three values in **Server admin › Sessions**. A change applies at once to every session, including the ones already signed in.
+Instance admins change the three values in **Server admin › Sign-in methods › Sessions**. A change applies at once to every session, including the ones already signed in.
 
 - **Without Remember me** (`idleMinutes`): 5 to 43200 minutes, default 720.
 - **With Remember me** (`rememberDays`): 1 to 365 days, default 30.

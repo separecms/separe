@@ -395,7 +395,7 @@ export class ServerBackups {
     const other = this.runs.liveRun()
     if (other) throw new SepareError(409, 'backup_running', 'A server backup is already running in another process', { details: { runId: other.id, phase: other.details.progress?.phase ?? null, otherProcess: true }, hint: 'Wait for it to finish (GET /v1/instance/backups shows its progress)' })
     // TES-460: a database maintenance action (a full vacuum rewrites the file the backup copies) runs first.
-    if (maintenanceHeld(this.app)) throw new SepareError(409, 'maintenance_busy', 'A database maintenance action is running', { details: { reason: 'maintenance' }, hint: 'Wait for it to finish (Server admin › Database › Maintenance shows its progress), then back up' })
+    if (maintenanceHeld(this.app)) throw new SepareError(409, 'maintenance_busy', 'A database maintenance action is running', { details: { reason: 'maintenance' }, hint: 'Wait for it to finish (Server admin › Database & storage › Maintenance shows its progress), then back up' })
     const stored = this.settings()
     const s = opts.media === undefined ? stored : { ...stored, media: opts.media }
     const pass = s.encrypt ? this.passphrase(s) : null
@@ -790,7 +790,8 @@ export class ServerBackups {
       const failing = sch.filter((x) => x.enabled && x.lastStatus === 'error')
       const policy = s.projects[p.id] ?? null
       const lastErr = lastErrors.get(p.id)
-      const status = policy ? 'off' : failing.length ? 'failing' : !sch.some((x) => x.enabled) ? 'unscheduled' : 'ok'
+      // TES-820: schedules that exist but are all turned off are "paused", not "unscheduled" (Health says the same).
+      const status = policy ? 'off' : failing.length ? 'failing' : sch.some((x) => x.enabled) ? 'ok' : sch.length ? 'paused' : 'unscheduled'
       return {
         id: p.id, name: p.name, organizationId: p.organizationId ?? null, archived: !!p.archivedAt,
         enabled: !policy, policy,
@@ -810,7 +811,7 @@ export class ServerBackups {
       ...schedules.filter((x) => x.enabled && x.nextRunAt && !s.projects[x.projectId]).map((x) => ({ kind: 'project' as const, at: x.nextRunAt!, label: x.name, projectId: x.projectId })),
     ].sort((a, b) => a.at.localeCompare(b.at)).slice(0, 10)
     return {
-      summary: { projects: projects.length, off: projects.filter((p) => !p.enabled).length, failing: projects.filter((p) => p.status === 'failing').length, unscheduled: projects.filter((p) => p.status === 'unscheduled').length },
+      summary: { projects: projects.length, off: projects.filter((p) => !p.enabled).length, failing: projects.filter((p) => p.status === 'failing').length, unscheduled: projects.filter((p) => p.status === 'unscheduled').length, paused: projects.filter((p) => p.status === 'paused').length },
       groups, nextRuns,
     }
   }

@@ -1,4 +1,4 @@
-// TES-429: the session limits of this server (Server admin › Sessions, GET|PUT|DELETE /v1/instance/sessions, MCP
+// TES-429: the session limits of this server (Server admin › Sign-in methods › Sessions, GET|PUT|DELETE /v1/instance/sessions, MCP
 // get_settings / update_settings with scope "instance", section "sessions"). Like the instance email setting: stored in the admin database
 // (the setting `instance.sessions`), its only source (TES-517: no environment variables).
 //

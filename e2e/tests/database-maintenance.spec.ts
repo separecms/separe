@@ -1,4 +1,4 @@
-// TES-460 (0.79): Server admin › Database › Maintenance. The actions of both databases, a light check through the shadcn
+// TES-460 (0.79): Server admin › Database & storage › Maintenance. The actions of both databases, a light check through the shadcn
 // confirmation, a heavy action (rebuild indexes) through the shared step-up dialog with the password, the last run and
 // the recent runs, the commands for the server, and no horizontal page scroll. Desktop and 375 px. The runs use
 // analytics.db (SQLite on every engine), so the specs on Postgres exercise the same path; one action runs at a time

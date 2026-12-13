@@ -1,4 +1,4 @@
-// Server admin › Database (2026-11-16): which part of Separe owns a table, from its name. Used for the size-by-area bar, the
+// Server admin › Database & storage (2026-11-16): which part of Separe owns a table, from its name. Used for the size-by-area bar, the
 // area filter of the table browser and the MCP tool get_instance_status { part: "database" }. One list, in sidebar order; a table that
 // matches nothing is "other". Tables of analytics.db are always "analytics", of firewall-shared.db always "firewall".
 

@@ -372,7 +372,7 @@ Response:
 
 An ended session is kept for a day, so its cookie is told why. Afterwards it is deleted and answers `session_revoked`. Public routes keep answering such a request anonymously.
 
-**Session settings** (instance admins; Server admin › Sessions; MCP `get_settings` and `update_settings` with `scope: "instance"`, section `sessions`):
+**Session settings** (instance admins; Server admin › Sign-in methods › Sessions; MCP `get_settings` and `update_settings` with `scope: "instance"`, section `sessions`):
 
 | Method | Path | Description |
 |---|---|---|

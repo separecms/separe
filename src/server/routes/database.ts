@@ -1,4 +1,4 @@
-// Server admin › Database (2026-11-16): read-only statistics of the instance's databases (sizes by area and by table), for
+// Server admin › Database & storage (2026-11-16): read-only statistics of the instance's databases (sizes by area and by table), for
 // instance admins and (TES-475) `ops` instance tokens. TES-642: no table browser or row preview; rows are read with
 // sqlite3 or psql on the server.
 // MCP: get_instance_status { part: "database" } (src/mcp/tools/instance-status.ts). Logic: src/store/inspect/. Guide: docs/self-hosting/database.md.

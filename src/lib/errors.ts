@@ -74,4 +74,4 @@ export const resetBusyLog = () => { lastBusyLog = 0 }
 
 /** TES-460: a write that found the SQLite file locked (a long statement of another connection, or heavy maintenance). */
 export const databaseBusy = () => new SepareError(503, 'database_busy', 'The database is busy: another process holds its write lock', {
-  headers: { 'Retry-After': '5' }, hint: 'Try again in a few seconds. A heavy maintenance action (Server admin › Database › Maintenance) pauses saving while it runs' })
+  headers: { 'Retry-After': '5' }, hint: 'Try again in a few seconds. A heavy maintenance action (Server admin › Database & storage › Maintenance) pauses saving while it runs' })

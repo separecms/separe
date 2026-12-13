@@ -85,10 +85,10 @@ export interface ProjectRow {
   targets: { id: string; name: string; kind: string }[]
   schedules: { id: string; name: string; cron: string; enabled: boolean; target: string; retention: Record<string, number>; lastRunAt: string | null; lastStatus: string | null; lastError: string | null; nextRunAt: string | null }[]
   snapshots: number; bytes: number; lastSnapshotAt: string | null; lastSnapshotKind: string | null; lastFailure: { at: string; error: string | null } | null
-  status: 'ok' | 'failing' | 'unscheduled' | 'off'; settingsUrl: string
+  status: 'ok' | 'failing' | 'paused' | 'unscheduled' | 'off'; settingsUrl: string
 }
 export interface Overview {
-  summary: { projects: number; off: number; failing: number; unscheduled: number }
+  summary: { projects: number; off: number; failing: number; unscheduled: number; paused: number }
   groups: { organization: { id: string; name: string }; projects: ProjectRow[] }[]
   nextRuns: { kind: 'server' | 'project'; at: string; label: string; projectId: string | null }[]
 }

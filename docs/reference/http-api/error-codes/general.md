@@ -189,7 +189,7 @@ Every code, with the page it is on, is listed on [Error codes](../error-codes.md
 | 422 | `embed_token_required` | Instagram or Facebook refused a request without a Meta app token; set one in Settings › Media › Social embeds. |
 | 422 | `invalid_embed_settings` | A Meta app token that is not 10–512 characters without spaces, or an unknown embed setting. |
 | 502 | `embed_failed`, `geocode_failed` | oEmbed / geocoding upstream failure (timeout, bad response). |
-| 503 | `geocode_disabled` | Address search is off on this server (Server admin › Address search). |
+| 503 | `geocode_disabled` | Address search is off on this server (Server admin › Site address › Address search). |
 | 422 | `invalid_geocode_settings` | `PATCH /v1/instance/geocode` with a value that is not a setting: an unknown key, `enabled` that is not true or false, a `url` that is not a plain http(s) URL. `details.field` names it. |
 | 422 | `invalid_search_engine_settings` | `PATCH /v1/instance/search-engines` with an unknown key, or `hideMedia` that is not true or false. `details.field` names it. |
 | 403 | `type_not_allowed` | A write to a type outside `types.write`, or a token or role granting types beyond your own scope. |

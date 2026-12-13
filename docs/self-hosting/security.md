@@ -72,7 +72,7 @@ Who can sign in, with what, and how the credential is stored:
   - On a loopback address with a port (`localhost:4501`, `127.0.0.1:4501`), every Separe cookie carries the port in its name: `separe_session_4501`, `separe_signin_4501`, `separe_device_4501` and `separe_stepup_4501`. Browsers keep cookies per host name, not per port, so two servers on one machine keep their own sign-ins. A real host name uses the plain names.
   - Without Remember me: a browser-session cookie, and the session ends after 12 hours without activity.
   - With Remember me: a persistent cookie, 30 days without activity, sliding.
-  - Every session ends 90 days after sign-in. The three limits are set in Server admin › Sessions ([Sessions](../guides/access-control/accounts.md#sessions-remember-me-and-timeouts)).
+  - Every session ends 90 days after sign-in. The three limits are set in Server admin › Sign-in methods › Sessions ([Sessions](../guides/access-control/accounts.md#sessions-remember-me-and-timeouts)).
   - The server enforces them on every request; an ended session answers `401 session_expired` or `401 session_revoked`.
   - Only valid on requests from the instance's own origin.
 - **API token:** `Authorization: Bearer tsk_…`, 32 random bytes. Only the SHA-256 hash is stored, and the secret is shown once.
@@ -250,7 +250,7 @@ Someone who changes several settings in a row can tick **Don't ask again for 1 h
 - **It ends** with the session (sign-out, expiry, revocation, a disabled account), on a password change or reset, a two-factor change (on, off, new recovery codes, an administrator's reset), **Sign out everywhere**, an administrator changing the account's address or signing it out, **Ask me again**, and when the time is up. Turning the choice off ends every running one; a shorter length shortens them.
 - **Never** for tokens, agents and MCP calls (they never confirm), and never while you see Separe as another user: the confirmation is refused there before a remembered one counts.
 - **Recorded** in the activity log as `auth.step_up_remembered` (the length, the end, password or code) and `auth.step_up_remember_ended` (why it ended early).
-- **The length:** **Server admin › Sessions › Confirm it's you**, 5 to 480 minutes (default 60), or off. Raising it asks the person to confirm. The API and MCP setting is `stepUpMinutes` ([HTTP API: Sessions](../reference/http-api/accounts.md#sessions)).
+- **The length:** **Server admin › Sign-in methods › Sessions › Confirm it's you**, 5 to 480 minutes (default 60), or off. Raising it asks the person to confirm. The API and MCP setting is `stepUpMinutes` ([HTTP API: Sessions](../reference/http-api/accounts.md#sessions)).
 
 ### New sign-in notices
 
@@ -454,7 +454,7 @@ Disallow: /v1/
 
 The disallowed paths come from the server's route groups, the same ones the [firewall](firewall.md#conditions) uses. Link preview crawlers (when someone shares a page in a chat or a social network) read `robots.txt` before they fetch the `og:image`, so previews always keep their images.
 
-**Hide media from search engines** in **Server admin › Search engines** (off by default) gives images, thumbnails and share cards `X-Robots-Tag: noindex` too. They stay crawlable, so link previews keep working, but they leave image search. `/robots.txt` is the same either way.
+**Hide media from search engines** in **Server admin › Site address › Search engines** (off by default) gives images, thumbnails and share cards `X-Robots-Tag: noindex` too. They stay crawlable, so link previews keep working, but they leave image search. `/robots.txt` is the same either way.
 
 Routes with their own header keep it. Preview links send `noindex, nofollow, noarchive` and calendar feeds `noindex`. The server adds what is missing, so a header never has fewer directives. Hosted form pages also carry a `noindex` meta tag.
 

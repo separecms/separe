@@ -1,4 +1,4 @@
-// Server admin › Database (2026-11-16): sizes of a directory tree (the data directory, local media). Symbolic links are not followed. At most `maxEntries` entries are visited; past that the totals are a
+// Server admin › Database & storage (2026-11-16): sizes of a directory tree (the data directory, local media). Symbolic links are not followed. At most `maxEntries` entries are visited; past that the totals are a
 // lower bound and `truncated` is set. Children are kept two levels deep, the largest MAX_CHILDREN of each.
 import { lstatSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'

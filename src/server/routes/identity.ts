@@ -206,7 +206,7 @@ export function registerIdentity(http: Http, app: App, h: Helpers) {
     return c.json({ ok: true, revoked: n, ...recoveryAnswer(rec) })
   })
 
-  // TES-429: the session limits of the server (Server admin › Sessions); the environment locks the values it sets.
+  // TES-429: the session limits of the server (Server admin › Sign-in methods › Sessions); the environment locks the values it sets.
   http.get('/v1/instance/sessions', (c) => {
     instanceAdmin(c)
     c.header('Cache-Control', 'private, no-store')

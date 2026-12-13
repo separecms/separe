@@ -217,7 +217,7 @@ The instance dashboard is on **All organizations**, above the list of organizati
 - **Getting started with the server**: what is left to set up.
 - **Server health**: the server's quick checks (configuration, database, email transport, disk, backups, network exposure) and the ones that warn or fail. Each one opens the screen that fixes it, when there is one. It makes no outbound calls and does not scan the content; **Server admin › Health** runs every check, data integrity included.
 - **Backups**: the last server backup, the next run, failures in a row, and how many projects' backups fail or have no schedule.
-- **Disk and storage**: free space on the disks that hold the data and the backups, the database (SQLite or Postgres, and whether it answers), and how much media the organizations hold, on disk or in S3. **Storage** opens Server admin › Storage.
+- **Disk and storage**: free space on the disks that hold the data and the backups, the database (SQLite or Postgres, and whether it answers), and how much media the organizations hold, on disk or in S3. **Storage** opens Server admin › Database & storage › Stored files.
 - **Updates**: the running version and the newest release, from the last daily update check. The widget never asks the network itself; until the first check it says **Not checked yet** and when the next one runs. Nothing is installed.
 
 The Getting started checklist is on both the instance and the organization dashboard. After the setup the superadmin lands on an organization's home, not on All organizations, so the checklist stays where they look first. It hides itself in both places once it is done or hidden.

@@ -158,7 +158,7 @@ The same pages are in three more places:
 | [Project hosts](self-hosting/project-hosts.md) | Each project's API on its own host (`<projectId>.api.example.com`, like Sanity's): the wildcard DNS record, certificates on demand or a DNS-challenge wildcard, `useProjectHostname` in the client. |
 | [Deployment](self-hosting/deployment.md) | Service, reverse proxy, TLS, CDN, persistence, Docker, upgrades and database migrations. |
 | [Storage](self-hosting/storage.md) | SQLite, Postgres and S3-compatible media storage, `separe-server instance move`, storage by source and orphaned files. |
-| [Database statistics](self-hosting/database.md) | **Server admin › Database**: the engine, sizes by area and table, reading tables with `sqlite3` and `psql`, maintenance in the Studio, the CLI and MCP. |
+| [Database statistics](self-hosting/database.md) | **Server admin › Database & storage**: the engine, sizes by area and table, reading tables with `sqlite3` and `psql`, maintenance in the Studio, the CLI and MCP. |
 | [Server backups](self-hosting/server-backups.md) | The whole server on a schedule, encrypted, on S3, SFTP (e.g. a Hetzner Storage Box), FTP or rclone (WebDAV, SMB and 70+ more), verified; restore from the Studio or with one command; every project's backups in one hub. |
 | [Backups and migration](self-hosting/backups-and-migration.md) | Export and import (a project, a dataset or a selection of documents, one archive format), moving documents to another project, snapshots, remote targets, promotion, Copy to another server, content migrations. |
 | [Performance and caching](self-hosting/performance-and-caching.md) | The query cache, HTTP caching and CDNs, the media CDN, tuning and sizing. |

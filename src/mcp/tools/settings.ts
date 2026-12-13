@@ -312,16 +312,16 @@ const INSTANCE: Record<string, Section> = {
       'Reading lists every installed plugin with enabled and source, and stored (what the server saved). Installing: call_api POST /v1/instance/plugins/<name>/install; options: update_plugin_settings { scope: "instance" }' },
   // TES-700: Server admin › Client details (the module's own settings; its switch is section "modules").
   clientDetails: { read: '/v1/instance/client-details', merge: '/v1/instance/client-details', module: 'client_details', dryRun: true, confirm: true, group: 'instance', about: CLIENT_DETAILS_ABOUT },
-  // TES-655: Server admin › Address search.
+  // TES-655: Server admin › Site address › Address search.
   geocode: { read: '/v1/instance/geocode', merge: '/v1/instance/geocode', dryRun: true, group: 'instance',
     about: 'the address search of map fields (GET /v1/geocode, geocode_address): { enabled: true | false (false answers 503 geocode_disabled), url: a Nominatim-compatible search URL, or null for the public OpenStreetMap Nominatim }. ' +
       'A private address (a self-hosted Nominatim on the local network) works only where the operator allows private networks. Reading returns settings, effective (the URL in use) and default' },
   embeds: { read: '/v1/instance/embed/settings', merge: '/v1/instance/embed/settings', dryRun: true, group: 'instance',
     about: 'the default Meta app token for Instagram and Facebook embeds of every project: { metaToken } (null removes it)' },
-  // TES-767: the security log behind Server admin › Sign-ins and Live traffic.
+  // TES-767: the security log behind Server admin › Live traffic.
   security: { read: '/v1/instance/security/settings', merge: '/v1/instance/security/settings', dryRun: true, group: 'instance', out: (r) => r.settings,
     about: 'the security log (list_sign_ins, list_traffic): { retentionDays: 1-90 (default 7; events keep full client addresses, deleted hourly after that), reverseDns: true | false (default true: look up host names of client addresses, cached an hour), traffic: true | false (default true: with the firewall module on, record firewall decisions, probes, refused requests and bans) }; null puts a value back to its default' },
-  // TES-765: Server admin › Search engines.
+  // TES-765: Server admin › Site address › Search engines.
   searchEngines: { read: '/v1/instance/search-engines', merge: '/v1/instance/search-engines', dryRun: true, group: 'instance',
     about: 'search engines and this server: the administration (Studio, APIs, MCP, OAuth, sign-in) is always noindex and disallowed in robots.txt; public images, thumbs and share cards are indexable, public files noindex, all crawlable for link previews. ' +
       '{ hideMedia: false (default) | true (images, thumbs and share cards get noindex too) }. Reading returns settings, paths (what each kind answers) and robotsTxt' },

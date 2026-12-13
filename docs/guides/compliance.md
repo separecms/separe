@@ -100,7 +100,7 @@ By default the server calls no outside service with content or personal data. Th
 - **An email provider**, for notifications and form emails ([Email](../self-hosting/email.md)).
 - **A captcha provider** (Turnstile, hCaptcha, reCAPTCHA) on forms that use one ([Captcha per provider](forms.md#captcha-per-provider)).
 - **Object storage or a CDN** for media, when you configure one ([Storage](../self-hosting/storage.md)).
-- **Address search** in map fields, which uses OpenStreetMap's public Nominatim unless an instance admin picks another geocoder or turns it off in Server admin › Address search ([Maps: address search](maps.md#address-search)).
+- **Address search** in map fields, which uses OpenStreetMap's public Nominatim unless an instance admin picks another geocoder or turns it off in Server admin › Site address › Address search ([Maps: address search](maps.md#address-search)).
 
 List the ones you use in your privacy policy and your records of processing.
 

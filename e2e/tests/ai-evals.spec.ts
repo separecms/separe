@@ -313,9 +313,12 @@ test('Server admin › AI › Trace export: a refusal, then a URL and a header, 
   const { context, page } = await signedIn(browser, mobile)
   try {
     await page.goto('/admin/instance/ai')
+    // TES-825: a summary on the page; the form opens in a sheet (the page keeps one Save, for the models).
+    await expect(page.locator('#ai-trace-export')).toContainText('No prompts or answers are sent')
+    await expect(page.getByTestId('trace-export-summary')).toContainText('Off')
+    await page.getByTestId('trace-export-open').click()
     const card = page.getByTestId('trace-export')
     await expect(card).toBeVisible()
-    await expect(page.locator('#ai-trace-export')).toContainText('No prompts or answers are sent')
     await expect(card.getByTestId('otel-test')).toBeDisabled()
     // On without a URL: the server refuses (the dry run), with its hint.
     await card.getByTestId('otel-enabled').click()
@@ -347,6 +350,8 @@ test('Server admin › AI › Trace export: a refusal, then a URL and a header, 
     await card.getByTestId('otel-save').click()
     await expect(card.getByTestId('otel-enabled')).toHaveAttribute('data-state', 'unchecked')
     await expect(card.getByTestId('otel-save')).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('trace-export-summary')).toContainText(`${mockUrl}/v1/traces`)
   } finally {
     await context.close()
   }

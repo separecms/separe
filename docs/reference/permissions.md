@@ -481,7 +481,7 @@ Changing release versions also needs the document type in the type scope.
 | Delete other files | the same; an AI agent's delete waits for a person |
 | Copy a file to the library | `files:manage` and `assets:write` in the file's dataset |
 | Read the orphans report, queue a scan, clean up | `files:manage` in every dataset of the project; an AI agent's cleanup waits for a person |
-| Storage by project and source (Server admin › Storage) | instance admin |
+| Storage by project and source (Server admin › Database & storage › Stored files) | instance admin |
 
 ### Sign-in methods
 

@@ -27,7 +27,7 @@
 // Never for tokens, agents or MCP (they hold no session and never confirm), and never while the session sees Separe as
 // another user (the step-up is refused there before any window counts).
 //
-// Length: Server admin › Sessions, stepUpMinutes (src/identity/session-settings.ts): default 60, 5 to 480, 0 = off.
+// Length: Server admin › Sign-in methods › Sessions, stepUpMinutes (src/identity/session-settings.ts): default 60, 5 to 480, 0 = off.
 import type { App } from '../server/context.ts'
 import type { User } from '../store/types.ts'
 import { resolveSessionSettings } from '../identity/session-settings.ts'

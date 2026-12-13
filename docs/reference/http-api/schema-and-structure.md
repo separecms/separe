@@ -239,7 +239,7 @@ curl -X POST "$SEPARE/v1/projects/$PROJECT/embed/resolve" \
 
 #### Address search settings
 
-The geocoder of the whole server (Server admin › Address search). Instance admins only; MCP `get_settings` and `update_settings` with `scope: "instance"` and `section: "geocode"`.
+The geocoder of the whole server (Server admin › Site address › Address search). Instance admins only; MCP `get_settings` and `update_settings` with `scope: "instance"` and `section: "geocode"`.
 
 | Method | Path | Description |
 |---|---|---|

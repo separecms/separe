@@ -91,6 +91,9 @@ test('setup wizard: token, account, site address; the checklist on the dashboard
   await expect(result).toContainText('No DNS record yet')
   await expect(page.getByTestId('wizard-site-use')).toBeDisabled()
   // TES-440: after a check, the skip options are offered; skipping the checks would allow the change.
+  // TES-825: folded under "Behind a proxy?" (no proxy was seen).
+  await expect(page.getByTestId('wizard-site-options')).toHaveCount(0)
+  await page.getByTestId('wizard-proxy-toggle').click()
   await expect(page.getByTestId('wizard-site-options')).toContainText('Skip the certificate')
   await page.getByTestId('wizard-skip-checks').click()
   await expect(page.getByTestId('wizard-site-use')).toBeEnabled()

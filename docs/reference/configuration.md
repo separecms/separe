@@ -157,10 +157,10 @@ The server reads no variable for these. They are set in the Studio, over the API
 
 - **Email transport and sender**: Server admin › Email (`PATCH /v1/instance/email`, MCP `update_settings` scope `instance`, section `email`). See [Email](../self-hosting/email.md).
 - **Organization email transports**: whether organizations may send through their own transport. Server admin › Email › Organizations (`PATCH /v1/instance/email` with `{ "organizations": false }`, section `email`). See [Email: organizations](../self-hosting/email.md#turning-organization-email-off).
-- **The address search of map fields**: the public OpenStreetMap Nominatim, another Nominatim-compatible search, or off. Server admin › Address search (`PATCH /v1/instance/geocode`, section `geocode`). A self-hosted geocoder on a private address works only with `SEPARE_ALLOW_PRIVATE_NETWORK=1`. See [Maps: address search](../guides/maps.md#address-search).
-- **Search engines**: whether images, thumbnails and share cards may be indexed (default: yes). The administration is never indexed and public files are always `noindex`. Server admin › Search engines (`PATCH /v1/instance/search-engines`, section `searchEngines`). See [Security: Search engines](../self-hosting/security.md#search-engines).
+- **The address search of map fields**: the public OpenStreetMap Nominatim, another Nominatim-compatible search, or off. Server admin › Site address › Address search (`PATCH /v1/instance/geocode`, section `geocode`). A self-hosted geocoder on a private address works only with `SEPARE_ALLOW_PRIVATE_NETWORK=1`. See [Maps: address search](../guides/maps.md#address-search).
+- **Search engines**: whether images, thumbnails and share cards may be indexed (default: yes). The administration is never indexed and public files are always `noindex`. Server admin › Site address › Search engines (`PATCH /v1/instance/search-engines`, section `searchEngines`). See [Security: Search engines](../self-hosting/security.md#search-engines).
 - **The LLM (provider, model, keys, prices)**: Server admin › AI (`PATCH /v1/instance/ai`, section `ai`). See [AI](../guides/ai.md).
-- **Session lifetimes**: Server admin › Sessions (`PATCH /v1/instance/sessions`, section `sessions`).
+- **Session lifetimes**: Server admin › Sign-in methods › Sessions (`PATCH /v1/instance/sessions`, section `sessions`).
 - **Client details** (areas, IP mode, retention; the cap of every organization and project): Server admin › Client details (`PATCH /v1/instance/client-details`, section `clientDetails`). See [Client details](../guides/client-details.md).
 - **Modules and plugins**: Server admin › Modules & plugins (`PATCH /v1/instance/modules`, `PATCH /v1/instance/plugins`), then the organization and the project. On the server itself: `separe-server instance on|off <module>`. See [Modules](../self-hosting/modules.md).
 - **The base domain of project hosts**: Server admin › Site address (`separe-server instance base-domain`, `PUT /v1/instance/site-address/base-domain`). See [Project hosts](../self-hosting/project-hosts.md).
@@ -483,7 +483,7 @@ The server keeps everything under `SEPARE_DATA_DIR` (`./data` by default, `/data
 - `SEPARE_BACKUP_DIR` moves `backups/`. `SEPARE_IMAGE_CACHE_MB` caps `cache/images/`.
 - A restore adds `pre-restore-<time>/` with the files it replaced, and `restore-pending.json` while a restore from the Studio waits for the restart ([Restore](../self-hosting/server-backups.md#restore)).
 - With Postgres, S3 and `SEPARE_SECRET_KEY`, a fresh data directory is enough to run the instance: only analytics, the activity archive and the caches stay on the local disk.
-- **Server admin › Database** shows the size of each of these entries, the database files and every table ([Database statistics](../self-hosting/database.md)).
+- **Server admin › Database & storage** shows the size of each of these entries, the database files and every table ([Database statistics](../self-hosting/database.md)).
 
 ## Next.js example variables
 

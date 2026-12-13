@@ -1,4 +1,4 @@
-// TES-460 (0.79): Server admin › Database › Maintenance (/instance/database/maintenance). The actions of each database (the
+// TES-460 (0.79): Server admin › Database & storage › Maintenance (/instance/database/maintenance). The actions of each database (the
 // main one and analytics.db) with what they do, what they lock, an estimate and the last run; a light action asks in an
 // AlertDialog, a heavy one (full vacuum, rebuild indexes, Postgres VACUUM FULL) in the shared step-up dialog ("Confirm
 // it's you"). One action runs at a time per server: while one runs, the page polls its progress every second.
@@ -173,6 +173,9 @@ function LastRun({ r }: { r: MaintenanceLastRun }) {
   )
 }
 
+/** The effect of an action in a few words, for its row. */
+const impactOf = (a: MaintenanceActionView) => (a.pauses ? 'Pauses saving' : a.readOnly ? 'Locks nothing' : a.heavy ? 'Locks while it runs' : 'Light locks only')
+
 function ActionRow({ a, busy, onRun }: { a: MaintenanceActionView; busy: boolean; onRun: () => void }) {
   return (
     <li className="flex flex-col gap-3 py-3 @xl:flex-row @xl:items-start @xl:justify-between" data-action={a.id} data-heavy={a.heavy} data-available={a.available}>
@@ -183,8 +186,10 @@ function ActionRow({ a, busy, onRun }: { a: MaintenanceActionView; busy: boolean
           {a.readOnly && <Badge variant="outline" className="font-normal">Read-only</Badge>}
         </div>
         <p className="text-sm text-muted-foreground">{a.description}</p>
-        <p className="text-xs text-muted-foreground"><span className="font-medium text-foreground/80">Locks:</span> {a.locks} <span className="font-medium text-foreground/80">Takes:</span> {seconds(a.estimateSeconds)}.</p>
-        {a.pauses && <p className="text-xs font-medium text-foreground/80">{a.pauses}</p>}
+        {/* TES-825: the row says the effect in a few words; the full lock text and what waits are in the confirmation. */}
+        <p className="text-xs text-muted-foreground" title={a.locks} data-testid="db-maintenance-impact">
+          <span className={cn('font-medium', a.pauses ? 'text-amber-700 dark:text-amber-300' : 'text-foreground/80')}>{impactOf(a)}</span> · takes {seconds(a.estimateSeconds)}
+        </p>
         {a.lastRun && <p className="text-xs text-muted-foreground"><LastRun r={a.lastRun} /></p>}
         {a.unavailable && <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-300" data-testid="db-maintenance-unavailable" data-code={a.unavailable.code}><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /><span>{a.unavailable.message}. {a.unavailable.hint}</span></p>}
       </div>

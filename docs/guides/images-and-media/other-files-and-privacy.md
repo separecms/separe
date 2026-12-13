@@ -144,7 +144,7 @@ Every built-in source counts toward the organization's [storage quota](../organi
 
 - in **Media › Storage**, under **Storage by source** (with `files:manage`);
 - in the organization's **Usage**;
-- in **Server admin › Storage**, per project and source.
+- in **Server admin › Database & storage › Stored files**, per project and source.
 
 `separe-server instance move --to s3` moves every source's files with the library ([Storage](../../self-hosting/storage.md)).
 

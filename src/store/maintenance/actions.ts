@@ -1,4 +1,4 @@
-// TES-460 (0.79): the database maintenance actions of Server admin › Database › Maintenance, `separe-server database …` and the
+// TES-460 (0.79): the database maintenance actions of Server admin › Database & storage › Maintenance, `separe-server database …` and the
 // MCP tools get_instance_status { part: "maintenance" } and call_api POST /v1/instance/database/maintenance. One list per engine: what each action does in plain
 // words, what it locks, roughly how long it takes, and whether it is heavy (a person confirms it with the step-up
 // confirmation; agents and tokens are refused). Runner: ./index.ts. Guide: docs/self-hosting/database.md#maintenance.

@@ -444,18 +444,20 @@ It answers `{ settings, passphrase? }`. Errors: `400 invalid_backup_settings` wi
 
 ```text
 {
-  summary: { projects, off, failing, unscheduled },
+  summary: { projects, off, failing, unscheduled, paused },
   groups: [{
     organization: { id, name },
     projects: [{
       id, name, organizationId, archived, enabled, policy, targets, schedules, snapshots, bytes,
-      lastSnapshotAt, lastSnapshotKind, lastFailure, status: "ok" | "failing" | "unscheduled" | "off",
+      lastSnapshotAt, lastSnapshotKind, lastFailure, status: "ok" | "failing" | "paused" | "unscheduled" | "off",
       settingsUrl
     }]
   }],
   nextRuns: [{ kind: "server" | "project", at, label, projectId }]
 }
 ```
+
+The status: `failing` when an active schedule failed its last run, `ok` when at least one schedule is on, `paused` when the project has schedules but every one is turned off, `unscheduled` when it has none, and `off` when an instance admin turned its backups off. Server admin › Health uses the same words.
 
 **PUT `/v1/instance/backups/projects/:pid`**: `{ "enabled": false, "reason": "…" }` turns the project's manual and scheduled snapshots off. They then answer `403 project_backups_disabled`. Safety snapshots and deploys still run.
 

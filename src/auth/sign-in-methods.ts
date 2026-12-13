@@ -144,7 +144,9 @@ export function passwordOffChecks(app: App, actor: User | null, magicLinkOn = mo
   const verifiedAdmin = actor ? !!me?.emailVerifiedAt
     : app.admin.listUsers().some((u) => u.isInstanceAdmin && u.status === 'active' && !!u.emailVerifiedAt)
   return [
-    { id: 'magic_link', ok: magicLinkOn, title: 'Magic link is on', hint: 'Turn the magic link on first (in the same change, or before)' },
+    // TES-820: on is not enough while email cannot leave the server: the method's own chip says "Cannot be used" then.
+    { id: 'magic_link', ok: magicLinkOn && !email.problem, title: 'Magic link can be used',
+      hint: !magicLinkOn ? 'Turn the magic link on first (in the same change, or before)' : 'It is on, but it sends its links by email, which cannot leave the server yet (see the next step)' },
     { id: 'transport', ok: email.delivers && !email.problem, title: 'Email leaves the server',
       hint: email.problem ? `${email.problem.message}. ${email.problem.hint}` : 'The dev inbox keeps mail on this server. Set up SMTP or an email provider in Server admin › Email' },
     { id: 'test_email', ok: testEmailDelivered(app), title: 'A test email was delivered', hint: 'Send a test email to an instance admin\'s own address in Server admin › Email (POST /v1/instance/email/test) after the last change to the email settings, and check that it arrived' },

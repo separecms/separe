@@ -109,7 +109,8 @@ function ProvidersPage() {
   )
 }
 
-const sourceText = (v: InstanceAiView) => v.source === 'stored' ? 'Server admin › AI' : 'Not configured'
+// TES-823: this page is where the models are saved: the badge says Saved, never a link to the page itself.
+const sourceText = (v: InstanceAiView) => v.source === 'stored' ? 'Saved' : 'Not configured'
 const imagesText = (x: boolean | null) => x === true ? 'Yes' : x === false ? 'No model accepts images' : 'Unknown'
 
 function StatusCard({ view: v }: { view: InstanceAiView }) {

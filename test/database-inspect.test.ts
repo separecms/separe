@@ -1,4 +1,4 @@
-// Server admin › Database (2026-11-16): the read-only database statistics (src/store/inspect/, GET /v1/instance/database,
+// Server admin › Database & storage (2026-11-16): the read-only database statistics (src/store/inspect/, GET /v1/instance/database,
 // MCP get_instance_status { part: "database" }). The SQLite measurement (dbstat and the estimate), sizes by area and table, the Postgres SQL
 // (always) and a real Postgres run with SEPARE_TEST_PG_URL, and the permission denials. TES-642: no table browser, no
 // row preview: the routes are gone (404) and the tool takes no table.

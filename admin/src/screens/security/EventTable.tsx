@@ -104,12 +104,13 @@ export function eventColumns(screen: SecurityScreen, actions: (e: SecurityEvent)
   }
   return [
     { id: 'hit', header: 'Type', width: '6.5rem', cell: (e) => <HitBadge hit={e.hit} /> },
-    { id: 'request', header: 'Request', primary: true, cell: (e) => { const note = requestNote(e); return <span className="block max-w-[13rem] @3xl:max-w-[16rem] @5xl:max-w-[19rem]"><Request e={e} />{note && <span className="block truncate text-[11px] text-muted-foreground">{note}</span>}</span> } },
+    { id: 'request', header: 'Request', primary: true, cell: (e) => { const note = requestNote(e); return <span className="block max-w-[12rem] @5xl:max-w-[16rem] @6xl:max-w-[19rem]"><Request e={e} />{note && <span className="block truncate text-[11px] text-muted-foreground">{note}</span>}</span> } },
     { id: 'time', header: 'Time', width: '7.5rem', cell: (e) => <When iso={e.time} count={e.count} last={e.lastTime} /> },
     { id: 'ip', header: 'Address and location', showFrom: 'lg', cell: (e) => <Address e={e} /> },
     { id: 'status', header: 'Status', showFrom: 'md', width: '4rem', cell: (e) => (e.status ? <Drill dim="status" value={String(e.status)} className="no-underline hover:no-underline"><StatusCode status={e.status} /></Drill> : <span className="text-muted-foreground">–</span>) },
     { id: 'who', header: 'Who', showFrom: 'xl', cell: (e) => <span className="block max-w-36"><Who e={e} /></span> },
-    { id: 'ms', header: 'Duration', showFrom: '4xl', align: 'right', width: '5rem', cell: (e) => <Ms ms={typeof e.details?.ms === 'number' ? e.details.ms : null} /> },
+    // TES-820: from a width where the row fits it (the event's details always show the time); never wraps.
+    { id: 'ms', header: 'Duration', showFrom: '5xl', align: 'right', width: '5.5rem', className: 'whitespace-nowrap', cell: (e) => <Ms ms={typeof e.details?.ms === 'number' ? e.details.ms : null} /> },
     act,
   ]
 }

@@ -291,7 +291,7 @@ test('2FA: Remember me chosen with the password carries to the session', async (
   assert.doesNotMatch(sessionCookie(ok2.headers) ?? '', /Max-Age/i)
 })
 
-test('Server admin › Sessions: instance admins read and change the limits; changes apply to existing sessions; denials', async () => {
+test('Server admin › Sign-in methods › Sessions: instance admins read and change the limits; changes apply to existing sessions; denials', async () => {
   const ed = new Client(); await ed.login(editorEmail, PW)
   // not an instance admin
   assert.equal((await ed.call('GET', '/v1/instance/sessions')).status, 403)

@@ -7,16 +7,14 @@
 import { useState } from 'react'
 import { useLocation, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { CircleX, Loader2, Mail } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { fullDate } from '@/lib/time'
 import {
   instanceEmailApi, instanceEmailKeys, useInstanceEmail, KIND_INFO, STATUS_META, providerLabel, mailKindOf,
   type InstanceEmailView, type InstanceKind, type EmailStatus,
 } from '@/lib/email'
-import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { ErrorState, PageHeader } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { Section } from '@/screens/identity/Shell'
@@ -26,11 +24,13 @@ import { EmailMessageView } from '@/screens/email/EmailMessagePage'
 import { MailLog } from '@/screens/email/MailLog' // TES-530 (0.77): shared with Organization settings › Email
 import { SMTP_PRESETS, TransportForm, type TransportOutcome } from '@/screens/email/TransportForm'
 import { TransportTest } from '@/screens/email/TransportTest'
+import { TransportStatusCard } from '@/screens/email/TransportStatusCard' // TES-823: shared with the organization and project screens
 import { searchWithout } from '@/lib/detail-pages'
 import { useStepUpRetry } from '@/components/identity/StepUp' // TES-537
 import { toastError } from '@/lib/toast'
 
-const sourceText = (v: InstanceEmailView) => v.source === 'stored' ? 'Server admin › Email' : 'Default'
+// TES-823: this page is where the transport is saved, so the badge says Saved or Default (never a link to itself).
+const sourceText = (v: InstanceEmailView) => v.source === 'stored' ? 'Saved' : 'Default'
 
 export function InstanceEmailPanel() {
   const id = useParams()['*']?.split('/')[0]
@@ -75,30 +75,21 @@ function InstanceEmailSettingsPanel() {
 
 function StatusCard({ view: v }: { view: InstanceEmailView }) {
   const qc = useQueryClient()
+  const label = KIND_INFO[v.effective.transport as InstanceKind]?.label ?? providerLabel(v.effective.transport)
   return (
-    <Section title={<span className="flex items-center gap-2"><Mail className="size-4 text-muted-foreground" />Transport</span>}>
-      <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[10rem_minmax(0,1fr)]" data-testid="instance-email-status">
-        <dt className="text-muted-foreground">Transport</dt>
-        <dd className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">{KIND_INFO[v.effective.transport as InstanceKind]?.label ?? providerLabel(v.effective.transport)}</span>
-          {v.effective.delivers ? <Badge variant="secondary">Delivers</Badge> : <Badge variant="outline">Does not deliver</Badge>}
-          <Badge variant="outline" className="gap-1" data-testid="instance-email-source">{sourceText(v)}</Badge>
-        </dd>
-        <dt className="text-muted-foreground">Sender</dt>
-        <dd className="break-all">{v.effective.from}</dd>
-        {v.effective.replyTo && <><dt className="text-muted-foreground">Reply-To</dt><dd className="break-all">{v.effective.replyTo}</dd></>}
-        <dt className="text-muted-foreground">Last 24 hours</dt>
-        <dd className="tabular-nums">{Object.entries(v.log ?? {}).map(([k, n]) => `${n} ${STATUS_META[k as EmailStatus]?.label.toLowerCase() ?? k}`).join(' · ') || 'No emails'}</dd>
-        {v.updatedAt && v.source === 'stored' && <><dt className="text-muted-foreground">Changed</dt><dd>{fullDate(v.updatedAt)}</dd></>}
-      </dl>
-      {v.problem && (
-        <Alert variant="destructive" className="mt-4"><CircleX /><AlertTitle>The saved transport cannot send</AlertTitle><AlertDescription><p>{v.problem.message}</p>{v.problem.hint && <p className="text-muted-foreground">{v.problem.hint}</p>}</AlertDescription></Alert>
-      )}
+    <TransportStatusCard testId="instance-email-status" description="Account emails, and every project and organization without a transport of its own."
+      inUse={label} delivers={v.effective.delivers} badge={{ label: sourceText(v), testId: 'instance-email-source' }}
+      from={v.effective.from} replyTo={v.effective.replyTo}
+      rows={[
+        { label: 'Last 24 hours', className: 'tabular-nums', value: Object.entries(v.log ?? {}).map(([k, n]) => `${n} ${STATUS_META[k as EmailStatus]?.label.toLowerCase() ?? k}`).join(' · ') || 'No emails' },
+        !!v.updatedAt && v.source === 'stored' && { label: 'Changed', value: fullDate(v.updatedAt!) },
+      ]}
+      problem={v.problem && { message: v.problem.message, hint: v.problem.hint }}>
       <TransportTest prefix="instance" send={(to) => instanceEmailApi.test(to)}
         check={async () => (await instanceEmailApi.put({ dryRun: true, verify: true })).verify ?? null}
         onDone={() => { void qc.invalidateQueries({ queryKey: ['instance-email', 'log'] }); void qc.invalidateQueries({ queryKey: instanceEmailKeys.settings }) }}
-        note={v.effective.delivers ? 'Both act on the transport in use, shown above. Nothing is saved.' : `${KIND_INFO[v.effective.transport as InstanceKind]?.label ?? 'This transport'} delivers nothing: a test email is kept on this server. Choose SMTP or a provider under Settings to send for real.`} />
-    </Section>
+        note={v.effective.delivers ? 'Both act on the transport in use, shown above. Nothing is saved.' : `${label} delivers nothing: a test email is kept on this server. Choose SMTP or a provider under Settings to send for real.`} />
+    </TransportStatusCard>
   )
 }
 

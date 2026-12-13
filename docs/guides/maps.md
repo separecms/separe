@@ -166,7 +166,7 @@ An area with a hole is a list of rings. The outline comes first, then the holes:
 
 `options.search` searches for an address with a geocoder on the server (`GET /v1/geocode`, MCP `geocode_address`). The address goes from the server to the geocoder. The editor's identity does not.
 
-An instance admin picks the geocoder in **Server admin › Address search**:
+An instance admin picks the geocoder in **Server admin › Site address › Address search**:
 
 - **OpenStreetMap Nominatim** (the default): the public service, at most one search a second for the whole server, with a 24-hour cache.
 - **Another Nominatim-compatible search**: your own Nominatim, or a provider with the same API. Enter its search URL, such as `https://geo.example.com/search`, without a query. A private address (a geocoder on the local network) works only where the server allows private networks (`SEPARE_ALLOW_PRIVATE_NETWORK=1`).

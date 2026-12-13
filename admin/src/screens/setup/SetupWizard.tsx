@@ -9,7 +9,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ExternalLink, Globe, KeyRound, Loader2, ShieldCheck, UserRound } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ChevronRight, ExternalLink, Globe, KeyRound, Loader2, ShieldCheck, UserRound } from 'lucide-react'
 import { api, setCsrf, ApiError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { passwordScore } from '@/lib/password'
@@ -21,6 +21,7 @@ import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { AuthCard, AuthFrame } from '@/components/app/AuthFrame' // TES-804: the sign-in family's frame
 import { PasswordInput } from '@/components/app/PasswordInput' // TES-805
 import { ErrorState } from '@/components/app/common'
@@ -230,6 +231,7 @@ function SiteStep({ onNext }: { onNext: () => void | Promise<void> }) {
   // the check path, or holds the certificate itself).
   const [skipChecks, setSkipChecks] = useState(false)
   const [skipCertificate, setSkipCertificate] = useState(false)
+  const [proxyOpen, setProxyOpen] = useState(false)
   const target = toOrigin(address)
   const host = (() => { try { return new URL(target).hostname } catch { return '' } })()
   const v = site.data
@@ -248,7 +250,7 @@ function SiteStep({ onNext }: { onNext: () => void | Promise<void> }) {
 
   const doCheck = (e?: FormEvent) => {
     e?.preventDefault(); setPhase('check')
-    run(async () => { const c = await siteAddressApi.check(target); setCheck(c); setSkipChecks(false); setSkipCertificate(!!c.tlsByProxy) })
+    run(async () => { const c = await siteAddressApi.check(target); setCheck(c); setSkipChecks(false); setSkipCertificate(!!c.tlsByProxy); setProxyOpen(!!c.tlsByProxy) })
   }
   const doChange = () => {
     setPhase('change')
@@ -271,10 +273,20 @@ function SiteStep({ onNext }: { onNext: () => void | Promise<void> }) {
           {host && !/^[\d.]+$/.test(host) && <DnsRecords host={host} ips={v.serverIps} />}
           {check && <CheckResult check={check} />}
           {check && (
-            <div className="space-y-3 rounded-lg border p-3 text-sm" data-testid="wizard-site-options">
+            // TES-825: the proxy options stay folded away unless the check saw a proxy holding the certificate.
+            <Collapsible open={proxyOpen} onOpenChange={setProxyOpen}>
+              <CollapsibleTrigger asChild>
+                <Button type="button" variant="ghost" size="sm" className="-ml-2 text-muted-foreground" data-testid="wizard-proxy-toggle">
+                  <ChevronRight className={cn('transition-transform', proxyOpen && 'rotate-90')} />Behind a proxy?
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+            <div className="mt-2 space-y-3 rounded-lg border p-3 text-sm" data-testid="wizard-site-options">
               <label className="flex items-start gap-2"><Checkbox checked={skipChecks} onCheckedChange={(c) => setSkipChecks(c === true)} disabled={check.ok} className="mt-0.5" data-testid="wizard-skip-checks" /><span>Skip the checks <span className="block text-xs text-muted-foreground">Only when a proxy in front cannot pass /.well-known/separe-check/ to Separe and you know the domain reaches this server.</span></span></label>
               <label className="flex items-start gap-2"><Checkbox checked={skipCertificate} onCheckedChange={(c) => setSkipCertificate(c === true)} className="mt-0.5" data-testid="wizard-skip-certificate" /><span>Skip the certificate <span className="block text-xs text-muted-foreground">When TLS ends at a proxy in front (Coolify, Dokploy, a load balancer), which has the certificate for this domain.</span></span></label>
             </div>
+              </CollapsibleContent>
+            </Collapsible>
           )}
           {busy && phase === 'change' && <p className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite"><Loader2 className="size-4 animate-spin" />{skipCertificate ? `Switching to ${host}.` : `Getting the certificate for ${host}. This takes up to a minute.`}</p>}
           <FormError error={error ?? actions.error} />

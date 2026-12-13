@@ -1,4 +1,4 @@
-// Server admin › Database (2026-11-16): a read-only view of every database of the instance, for instance admins and agents.
+// Server admin › Database & storage (2026-11-16): a read-only view of every database of the instance, for instance admins and agents.
 //   GET /v1/instance/database   overview: engine, files, settings, totals, sizes by area and by table, migrations, media
 // TES-642: there is no table browser and no row preview; operators read rows with sqlite3 or psql on the server.
 // Routes: src/server/routes/database.ts. MCP: get_instance_status { part: "database" }. Guide: docs/self-hosting/database.md.
@@ -201,7 +201,7 @@ function backupFacts(app: App) {
     const verified = app.admin.db.prepare("SELECT id, verified_at, verify_status, verify_error FROM backup_runs WHERE kind = 'server' AND verified_at IS NOT NULL ORDER BY verified_at DESC LIMIT 1").get() as Record<string, unknown> | undefined
     const lastOk = app.admin.db.prepare("SELECT id, finished_at FROM backup_runs WHERE kind = 'server' AND status = 'ok' ORDER BY started_at DESC LIMIT 1").get() as Record<string, unknown> | undefined
     const candidates: { status: 'ok' | 'failed'; checkedAt: string; source: 'backup' | 'verify' | 'maintenance'; backupId: string | null; message: string }[] = []
-    // TES-460: an integrity or quick check from Server admin › Database › Maintenance (or `separe-server database check`).
+    // TES-460: an integrity or quick check from Server admin › Database & storage › Maintenance (or `separe-server database check`).
     const check = lastIntegrityCheck(app)
     if (check?.finishedAt) candidates.push({ status: check.status === 'ok' ? 'ok' : 'failed', checkedAt: check.finishedAt, source: 'maintenance', backupId: null,
       message: check.status === 'ok' ? `${check.title} of the main database passed` : `${check.title} of the main database found problems: ${(check.result?.problems ?? []).slice(0, 3).join('; ').slice(0, 280)}` })
@@ -312,7 +312,7 @@ export async function databaseOverview(app: App, o: { refresh?: boolean } = {}) 
     disk,
     backups,
     server: { version: VERSION, node: process.version, uptimeSeconds: Math.round(process.uptime()) },
-    hint: 'Maintenance (optimize, analyze, integrity check, vacuum, reindex): GET /v1/instance/database/maintenance, Server admin › Database › Maintenance or `separe-server database` (docs/self-hosting/database.md#maintenance). Rows: sqlite3 or psql on the server (docs/self-hosting/database.md#read-the-tables)',
+    hint: 'Maintenance (optimize, analyze, integrity check, vacuum, reindex): GET /v1/instance/database/maintenance, Server admin › Database & storage › Maintenance or `separe-server database` (docs/self-hosting/database.md#maintenance). Rows: sqlite3 or psql on the server (docs/self-hosting/database.md#read-the-tables)',
   }
 }
 

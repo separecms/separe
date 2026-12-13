@@ -82,7 +82,7 @@ export function registerFields(http: Http, app: App, h: Helpers) {
     return c.json(r)
   })
 
-  // TES-655: the address search of map fields (Server admin › Address search; src/media/geocode-settings.ts).
+  // TES-655: the address search of map fields (Server admin › Site address › Address search; src/media/geocode-settings.ts).
   http.get('/v1/instance/geocode', (c) => {
     h.instanceAdmin(c)
     return c.json(describeGeocodeSettings(app))

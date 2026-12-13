@@ -1,7 +1,7 @@
 // TES-587: Media › Other files at 1440 and 375 px. The Library / Other files switch, the sources of the demo (comment
 // attachments, form uploads), the person filter, the side sheet with a preview and "Used in", copy to the library, a
 // delete with its dry run, the orphans report (the demo's refused CV; cancelled, so it stays), Media › Storage by
-// source, and Server admin › Storage. Each test makes what it changes (its own unsent upload), so the seed stays.
+// source, and Server admin › Database & storage › Stored files. Each test makes what it changes (its own unsent upload), so the seed stays.
 import type { APIRequestContext, Page } from '@playwright/test'
 import { test, expect, uid, studio, PID } from '../support/fixtures.ts'
 import { png } from '../support/png.ts'
@@ -105,7 +105,7 @@ test('the orphans report lists the refused CV; storage by source in Media › St
   await expect(page.getByTestId('source-usage')).toContainText('Form uploads')
   await noHorizontalScroll(page)
 
-  await page.goto('/admin/instance/storage')
+  await page.goto('/admin/instance/database/files')
   await expect(page.getByTestId('instance-storage')).toBeVisible()
   await expect(page.getByTestId('instance-storage-projects')).toContainText('Demo site')
 })

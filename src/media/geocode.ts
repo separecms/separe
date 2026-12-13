@@ -1,5 +1,5 @@
 // WS-L: address search for geopoint fields (GET /v1/geocode?q=), proxied to OpenStreetMap Nominatim (or another
-// Nominatim-compatible search set in Server admin › Address search, TES-655: src/media/geocode-settings.ts). Follows the
+// Nominatim-compatible search set in Server admin › Site address › Address search, TES-655: src/media/geocode-settings.ts). Follows the
 // Nominatim usage policy: an identifying User-Agent, at most one upstream request per second, and caching. Per-caller
 // limits are applied by the route.
 import { SepareError } from '../lib/errors.ts'
@@ -38,7 +38,7 @@ export class Geocoder {
 
   /** TES-655: `settings` is the instance setting in effect (geocodeSettings(app)): on or off, and the search URL. */
   async search(q: unknown, opts: { limit?: number; lang?: string } = {}, settings: GeocodeSettings = { enabled: true, url: null }): Promise<{ results: GeocodeResult[]; cached: boolean }> {
-    if (!settings.enabled) throw new SepareError(503, 'geocode_disabled', 'Address search is turned off on this server', { hint: 'An instance admin turned it off (Server admin › Address search); enter coordinates by hand' })
+    if (!settings.enabled) throw new SepareError(503, 'geocode_disabled', 'Address search is turned off on this server', { hint: 'An instance admin turned it off (Server admin › Site address › Address search); enter coordinates by hand' })
     const query = typeof q === 'string' ? q.trim().replace(/\s+/g, ' ') : ''
     if (query.length < 2 || query.length > 200) throw new SepareError(400, 'bad_request', 'q must be 2–200 characters', { hint: 'Search for an address or place, e.g. "Hlavné námestie, Bratislava"' })
     const limit = Math.min(Math.max(1, Math.floor(opts.limit ?? 5)), 10)
