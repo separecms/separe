@@ -284,7 +284,8 @@ test('assistant: a change waits as a card; Run makes it once, Cancel never', asy
 test('assistant: each message carries where the person is, the screen or the open document (TES-776)', async ({ browser }, info) => {
   const mobile = info.project.name === 'mobile'
   const { context, page } = await signedIn(browser, mobile ? { width: 375, height: 812 } : { width: 1440, height: 900 }, mobile)
-  const newest = () => { const m = (requests.at(-1).messages as { role: string; content: string }[]); return { user: m.filter((x) => x.role === 'user').at(-1)!.content, system: m[0].role === 'system' ? m[0].content : '' } }
+  // The newest turn's request: the retitle call after the third turn (TES-815) has a system prompt of its own and no tools.
+  const newest = () => { const m = (requests.filter((r) => r.tools?.length).at(-1).messages as { role: string; content: string }[]); return { user: m.filter((x) => x.role === 'user').at(-1)!.content, system: m[0].role === 'system' ? m[0].content : '' } }
   const ask = async (panel: import('@playwright/test').Locator) => {
     const before = requests.length
     await panel.getByTestId('assistant-input').fill('What is on this screen?')
