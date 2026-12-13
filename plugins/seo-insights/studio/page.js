@@ -206,7 +206,6 @@ function TestConnection() {
 }
 
 function StatusLine({ s }) {
-  const { can, to } = useProject()
   const problems = (s.sites ?? []).filter((x) => x.error)
   return h('div', { className: 'space-y-3' },
     h('div', { className: 'flex flex-wrap items-center gap-x-3 gap-y-1 text-sm' },
@@ -214,7 +213,7 @@ function StatusLine({ s }) {
       s.email ? h('span', { className: 'min-w-0 truncate font-mono text-xs text-muted-foreground', title: 'The service account' }, s.email) : null,
       h(Freshness, { s }),
       s.running ? h('span', { className: 'flex items-center gap-1 text-xs text-muted-foreground', role: 'status' }, h(icons.Loader2, { className: 'size-3 animate-spin', 'aria-hidden': true }), 'Refreshing…') : null,
-      can('admin') ? h(Link, { to: to('settings', 'plugin-settings', NAME), className: 'text-xs underline underline-offset-2', 'data-testid': 'seo-insights-settings' }, 'Settings') : null),
+      null), // TES-825: the settings are the page header's Settings, one route
     s.error ? h(SyncProblem, { error: s.error }) : null,
     problems.filter((p) => !s.error || p.error.code !== s.error.code).map((p) => h(SyncProblem, { key: p.site, error: p.error, site: p.site || 'default' })))
 }

@@ -13,7 +13,7 @@ import { toast } from 'sonner'
 import { ApiError } from '@/lib/api'
 import { PERMISSION_TEXT, instancePluginApi, pluginCatalogKey, pluginDetailsKey, usePluginDetails, type PluginDetails } from '@/lib/plugins'
 import { instanceSettingsPath, invalidatePluginSettings } from '@/lib/plugin-settings'
-import { AuthorLine, ChangelogCard, HealthCard, NetworkCard, PermissionsCard, PluginIconBox, ReadmeCard, Row, StatusBadge, WhatItAdds, pluginStatus, categoryLabel } from '@/components/plugins/PluginOverview'
+import { AuthorLine, ChangelogCard, HealthCard, HealthLine, NetworkCard, PermissionsCard, PluginIconBox, ReadmeCard, Row, StatusBadge, WhatItAdds, pluginStatus, categoryLabel } from '@/components/plugins/PluginOverview'
 import { pluginIcon } from '@/components/plugins/PluginsProvider'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -162,12 +162,10 @@ function Details({ d }: { d: PluginDetails }) {
         <aside className="min-w-0 space-y-6">
           <PermissionsCard p={p} />
           <NetworkCard p={p} optionTitles={optionTitles} />
+          {/* TES-825: the header already says the version, licence and source; About adds only what it does not. */}
           <SectionCard title="About">
             <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
-              <Row label="Source">{p.sourceLabel ?? p.source}</Row>
-              {p.version && <Row label="Version">{d.changelog?.entries.length ? <a href="#plugin-changelog" className="underline-offset-2 hover:underline">{p.version}</a> : p.version}</Row>}
               {compat && <Row label="Needs">{[compat.separe && `Separe ${compat.separe}`, compat.pluginApi !== undefined && `plugin API ${[compat.pluginApi].flat().join(' or ')}`, compat.node && `Node ${compat.node}`].filter(Boolean).join(', ')}</Row>}
-              {p.license && <Row label="Licence">{p.license}</Row>}
               {d.installedAt && <Row label="Installed">{fullDate(d.installedAt)}</Row>}
               {(p.docs || p.homepage) && (
                 <Row label="Links">
@@ -177,6 +175,7 @@ function Details({ d }: { d: PluginDetails }) {
                   </span>
                 </Row>
               )}
+              {!d.loadError && !p.warnings.length && !d.health?.errors.length && <Row label="Health"><HealthLine health={d.health} /></Row>}
             </dl>
           </SectionCard>
           <HealthCard loadError={d.loadError} warnings={p.warnings} health={d.health} />

@@ -180,7 +180,8 @@ export function NotConnected({ s, compact }) {
     admin
       ? h('div', { className: 'flex flex-wrap gap-2' },
         h(Button, { size: 'sm', asChild: true }, h(Link, { to: KEY_PAGE }, h(icons.Settings, { 'aria-hidden': true }), 'Add the key')),
-        h(Button, { size: 'sm', variant: 'outline', asChild: true }, h(Link, { to: settings }, 'Project settings')),
+        // TES-825: on the Search insights page the header's Settings is the route; the compact card (a panel) has its own.
+        compact ? h(Button, { size: 'sm', variant: 'outline', asChild: true }, h(Link, { to: settings }, 'Project settings')) : null,
         h(Button, { size: 'sm', variant: 'outline', asChild: true }, h(Link, { to: '/help/guides/seo-insights#connect-google-search-console' }, 'Setup guide')))
       : h('p', { className: 'text-xs text-muted-foreground' }, 'An instance admin adds the key in Server admin › Modules & plugins › SEO insights › Configure.'))
 }

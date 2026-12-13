@@ -7,12 +7,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronRight, CircleAlert, Code2, Eye, Info, ListChecks, Loader2, RotateCcw, Save } from 'lucide-react'
+import { ChevronRight, CircleAlert, Code2, Eye, ListChecks, Loader2, RotateCcw, Save } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ago, fullDate } from '@/lib/time'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -168,10 +167,9 @@ export function StructureSettings() {
     <div className="space-y-6">
       <SettingsHeader title="Structure"
         description={<>The navigation editors see in <Link className="underline underline-offset-4" to={p.to('content')}>Content</Link>: folders, filtered lists, singletons, dynamic per-value lists and live counters. Explore it below as editors see it.</>}
-        actions={<>
-          <Badge variant="outline" className="font-normal" data-testid="structure-source-badge">{st.source === 'custom' ? `Custom · v${st.version}` : 'Default (from the schema)'}</Badge>
-          {editable && st.source === 'custom' && <Button variant="ghost" size="sm" onClick={reset}><RotateCcw />Reset to default</Button>}
-        </>} />
+        actions={editable && st.source === 'custom' ? <Button variant="ghost" size="sm" onClick={reset}><RotateCcw />Reset to default</Button> : undefined} />
+
+      {/* TES-825: the source is said once, here (no badge in the header, no note on the default, no line in the inspector). */}
 
       <SourceSummary st={st} code={code} />
 
@@ -184,16 +182,6 @@ export function StructureSettings() {
               ? <>Fix <code>structure</code> in your site's <code>separe.config.ts</code> and run <code>separe schema deploy</code>, or reset to the default Structure.</>
               : <>Fix them in the JSON tab, or reset to the default Structure.</>} <StructureDocsLink>Structure docs</StructureDocsLink></p>
             {editableReset && <Button variant="outline" size="sm" disabled={repairing} onClick={repair}>{repairing ? <Loader2 className="animate-spin" /> : <RotateCcw />}Reset to default Structure</Button>}
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {st.source === 'default' && (
-        <Alert data-testid="structure-default-note">
-          <Info />
-          <AlertTitle>No Structure {code ? 'deployed' : 'saved'}: Content uses the default</AlertTitle>
-          <AlertDescription>
-            <p>The default lists the singletons first, then every document type (taxonomies in one folder; form submissions are read in Submissions). The preview below is that default, generated from the current schema.</p>
           </AlertDescription>
         </Alert>
       )}
@@ -239,7 +227,8 @@ function SourceSummary({ st, code }: { st: StructureState; code: boolean }) {
   const when = code ? 'Last deployed' : 'Last changed'
   return (
     <dl className="grid grid-cols-1 gap-x-6 gap-y-3 rounded-lg border bg-muted/20 px-4 py-3 text-sm sm:grid-cols-2 lg:grid-cols-4" data-testid="structure-source">
-      <div className="min-w-0"><dt className="text-xs text-muted-foreground">Source</dt><dd className="font-medium">{source}</dd></div>
+      <div className="min-w-0"><dt className="text-xs text-muted-foreground">Source</dt><dd className="font-medium">{source}</dd>
+        {st.source === 'default' && <dd className="mt-0.5 text-xs text-muted-foreground" data-testid="structure-default-note">Singletons first, then every document type; taxonomies in one folder.</dd>}</div>
       <div className="min-w-0"><dt className="text-xs text-muted-foreground">Version</dt><dd>{st.version ? `v${st.version}` : '—'}{st.source === 'default' && st.version ? ' (reset to the default)' : ''}</dd></div>
       <div className="min-w-0"><dt className="text-xs text-muted-foreground">{when}</dt>
         <dd>{st.updatedAt ? <time dateTime={st.updatedAt} title={st.updatedAt}>{fullDate(st.updatedAt)} <span className="text-muted-foreground">· {ago(st.updatedAt)}</span></time> : <span className="text-muted-foreground">never</span>}</dd>
