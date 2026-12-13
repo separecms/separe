@@ -325,7 +325,7 @@ One queue for everything that waits for a person: drafts agents wrote, tool call
 
 - **GET `/v1/projects/:projectId/tasks`**: `open` in the answer counts the open tasks. Query:
   - `status`: `open` (the default), `closed` or `all`;
-  - `kind`: a comma list of `draft_review`, `tool_call`, `automation_step`, `schedule_failed`, `ai_call` and `ai_proposal`;
+  - `kind`: a comma list of `draft_review`, `tool_call`, `automation_step`, `schedule_failed`, `ai_call`, `ai_proposal` and `ai_instruction`;
   - `dataset`, and `documentId` (the published id);
   - `mine=1`: only tasks you created or may decide (for `schedule_failed`: the schedules you made);
   - `q`: words in the title, the summary, who asked (`requestedBy.label`), or the document's title or id. Case does not matter;
@@ -333,15 +333,16 @@ One queue for everything that waits for a person: drafts agents wrote, tool call
   - `requestedBy`: a comma list of `requestedBy.id` values: the agents, tokens or people that asked;
   - `olderThanDays`: only tasks that have waited at least this many days (`0` to `3650`; anything else is `400 bad_request`);
   - `sort`: `time` (the default), `kind`, `status` or `title`, with `order`;
-  - `full=1`: each task's whole record. Without it, `details` leaves out a held call's approval `preview` and an AI proposal's `view` (`GET …/tasks/:id` always has them);
+  - `full=1`: each task's whole record. Without it, `details` leaves out a held call's approval `preview`, and an AI proposal's `view` and `refs` (`GET …/tasks/:id` always has them);
   - [paging](../http-api.md#paged-lists): `pageSize` defaults to 100.
 
   Agents see only their own tool calls. Automation steps appear only while the automations module is on: all of them with `automations:read`, otherwise the ones you may decide.
 
-- **POST `/v1/projects/:projectId/tasks/decide`**: the body is `{ ids, decision, comment?, input?, dryRun? }`.
+- **POST `/v1/projects/:projectId/tasks/decide`**: the body is `{ ids, decision, comment?, input?, fields?, values?, learn?, dryRun? }`.
   - `ids`: 1 to 100 task ids. One id decides one task; a repeated id counts once.
   - `decision`: `approve`, `reject` or `cancel`.
   - `input` answers an automation step's form (`invalid_input` when it does not match).
+  - `fields`, `values` and `learn` are for AI work (`ai_proposal`, `ai_call`, `ai_instruction`, below). On other kinds they answer `400 bad_request`.
   - `dryRun: true` (or `?dryRun=true`) decides nothing. Each result says what the decision would do (`outcome`, such as `The draft is published`) or carries the error it would answer. The Studio's bulk Approve and Reject show this before you confirm.
   - The answer is `{ dryRun?, decision, ok, failed, results: [{ id, ok, task?, outcome?, error? }] }`. `ok` and `failed` count the results. Each task is decided on its own; one failure does not stop the others.
   - `error.status` is the HTTP status that task's failure has.
@@ -377,12 +378,21 @@ Each kind of task, its id, and what approving, rejecting and cancelling it does:
   - **Cancel**: Cancels the schedule, like reject.
 - **`ai_call`** (`aicall:<approvalId>`):
   - **Approve**: The run runs the held call as its next step, once, with exactly the approved arguments: a person signed in to the Studio who has the tool's permission. Agents and tokens: `403 human_required`.
-  - **Reject**: The same person: the run goes on without the call (`comment` reaches the agent).
+  - **Reject**: The same person: the run goes on without the call (`comment` reaches the agent). With `learn: true` and a `comment`, the reason also becomes a proposed instruction for the agent (`details.instructionId`, `details.instructionTaskId`).
   - **Cancel**: not available (`400`: cancel the run instead).
 - **`ai_proposal`** (`aiprop:<proposalId>`):
-  - **Approve**: Applies an agent's proposal (autonomy `suggest`) to the draft: a person with `content:write` on its type. A schema change (`details.view.kind: "schema"`, from `propose_schema_change` at any autonomy) needs `schema:write` on every type (a rename: `admin`); `input: { "force": true }` when documents would no longer validate.
-  - **Reject**: Discards it.
+  - **Approve**: Applies an agent's proposal (autonomy `suggest`) to the draft: a person signed in to the Studio with `content:write` on its type (agents and tokens: `403 human_required`). A schema change (`details.view.kind: "schema"`, from `propose_schema_change` at any autonomy) needs `schema:write` on every type (a rename: `admin`); `input: { "force": true }` when documents would no longer validate.
+    - `fields`: the paths to apply, some of `details.view.changes[].path` (unknown paths: `400 bad_request` with `details.fields`). The others stay as they are.
+    - `values`: edited values by path, each one of the applied fields (`null` clears it). The agent's fields are written first, marked as an AI write a person approved; the edits are a second write as the person.
+    - Not for a schema change (`400`).
+  - **Reject**: Discards it. `comment` is stored as the reason (`details.decision.reason`), and the run shows it. With `learn: true` and a `comment`, the reason becomes a proposed instruction titled *Avoid: …* for the agent (`details.decision.instructionId`).
   - **Cancel**: not available (`400`).
+  - `details.decision` of a decided proposal: `{ reason?, appliedPaths?, skippedPaths?, editedPaths?, instructionId? }`. `details.run`: the run it came from, `{ id, status, task? }` (the task only for the run's starter and admins). `details.refs`: the documents and images the changes name, as you may see them: `{ <id>: { title, type, url? } }`.
+- **`ai_instruction`** (`aiinstr:<instructionId>`): an instruction an agent proposed ([Proposed instructions](../../guides/ai-instructions.md#proposed-instructions)). Project, dataset and agent levels are listed for admins; a preference (level `user`) only for its person, in every project.
+  - **Approve**: Accepts it: a person signed in to the Studio (`403 ai_proposal_needs_person` otherwise), an admin for project, dataset and agent instructions. `values` edits it first: `title`, `body`, `activation` and the other fields of an instruction.
+  - **Reject**: Deletes it. `comment` goes to the activity log as the reason.
+  - **Cancel**: not available (`400`).
+  - `details`: `{ instructionId, level, memory, levelLabel, dataset, agent, slug, title, body, activation, reason, via, runId, expiresAt }`.
 
 Deciding a request or step that is no longer open: `409 task_closed`. Unknown ids: `404 not_found`.
 

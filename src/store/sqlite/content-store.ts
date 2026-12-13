@@ -276,27 +276,28 @@ export class SqliteContentStore implements ContentStore {
 
   /**
    * Edits by the same author within a minute replace the previous edit revision instead of adding one (agent-tagged
-   * revisions are never coalesced, WS-D). Returns the revisions to drop: [documentId, rev].
+   * revisions are never coalesced, WS-D: neither the new one nor the one before it; TES-771: a reviewer's own edit right
+   * after the AI change they approved keeps both revisions). Returns the revisions to drop: [documentId, rev].
    */
   #coalesced(ds: Dataset, w: PreparedWrite): [string, string][] {
     if (w.agent) return []
     const ids = [...new Set(w.upserts.filter((d) => (w.kinds.get(d._id) ?? 'edit') === 'edit').map((d) => d._id))]
     if (!ids.length) return []
-    type Last = { document_id: string; rev: string; author: string; kind: string; created_at: string }
+    type Last = { document_id: string; rev: string; author: string; kind: string; created_at: string; agent: string | null }
     const rows: Last[] = []
-    if (ids.length === 1) rows.push(...(stmt(this.db, 'SELECT document_id, rev, author, kind, created_at FROM revisions WHERE dataset_id = ? AND document_id = ? ORDER BY created_at DESC LIMIT 1').all(ds.id, ids[0]) as Last[]))
+    if (ids.length === 1) rows.push(...(stmt(this.db, 'SELECT document_id, rev, author, kind, created_at, agent FROM revisions WHERE dataset_id = ? AND document_id = ? ORDER BY created_at DESC LIMIT 1').all(ds.id, ids[0]) as Last[]))
     else {
       // TES-509: in parts. One IN list with every id failed a commit of more than 32,766 edits on SQLite ("too many SQL variables").
       for (let i = 0; i < ids.length; i += STORE_LIMITS.coalesceIds) {
         const part = ids.slice(i, i + STORE_LIMITS.coalesceIds)
-        for (const r of this.db.prepare(`SELECT document_id, rev, author, kind, created_at FROM (
-          SELECT document_id, rev, author, kind, created_at, ROW_NUMBER() OVER (PARTITION BY document_id ORDER BY created_at DESC) AS n
+        for (const r of this.db.prepare(`SELECT document_id, rev, author, kind, created_at, agent FROM (
+          SELECT document_id, rev, author, kind, created_at, agent, ROW_NUMBER() OVER (PARTITION BY document_id ORDER BY created_at DESC) AS n
           FROM revisions WHERE dataset_id = ? AND document_id IN (${part.map(() => '?').join(',')})) AS latest WHERE n = 1`).all(ds.id, ...part) as Last[]) rows.push(r)
       }
     }
     const out: [string, string][] = []
     for (const prev of rows) {
-      if (prev.kind === 'edit' && prev.author === w.author && Date.now() - Date.parse(prev.created_at) < COALESCE_MS) out.push([prev.document_id, prev.rev])
+      if (prev.kind === 'edit' && !prev.agent && prev.author === w.author && Date.now() - Date.parse(prev.created_at) < COALESCE_MS) out.push([prev.document_id, prev.rev])
     }
     return out
   }

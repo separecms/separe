@@ -1,6 +1,7 @@
 // 0.17 (WS-C): the Tasks queue (src/agent/tasks.ts): agent drafts to review, agent tool calls that wait for approval,
 // and automation approval steps, in one list with one decide endpoint. MCP: list_tasks, decide_task. Guide:
-// docs/guides/ai-agents.md#tasks.
+// docs/guides/ai-agents.md#tasks. TES-771: the review inbox's partial approve (fields), edit before approve (values)
+// and a rejection's reason offered as a proposed instruction (learn) go through the same decide endpoint.
 import type { Context } from 'hono'
 import type { App } from '../context.ts'
 import { SepareError, badRequest, clientError } from '../../lib/errors.ts'
@@ -18,10 +19,12 @@ export function registerTasks(http: Http, app: App, h: Helpers) {
     return a
   }
   const decision = (b: unknown): TaskDecisionInput => {
-    if (!isObj(b)) throw badRequest('Body: { "decision": "approve" | "reject" | "cancel", "comment"?: string, "input"?: { … } }')
+    if (!isObj(b)) throw badRequest('Body: { "decision": "approve" | "reject" | "cancel", "comment"?: string, "input"?: { … }, "fields"?: [path], "values"?: { path: value }, "learn"?: boolean }')
     if (!['approve', 'reject', 'cancel'].includes(b.decision as string)) throw badRequest('decision must be "approve", "reject" or "cancel"')
     if (b.comment !== undefined && b.comment !== null && typeof b.comment !== 'string') throw badRequest('comment must be a string')
-    return { decision: b.decision as TaskDecisionInput['decision'], ...(typeof b.comment === 'string' ? { comment: b.comment } : {}), ...(b.input !== undefined ? { input: b.input } : {}) }
+    // TES-771: fields (some of an AI proposal's fields), values (edited values), learn (the reason as a proposed instruction).
+    return { decision: b.decision as TaskDecisionInput['decision'], ...(typeof b.comment === 'string' ? { comment: b.comment } : {}), ...(b.input !== undefined ? { input: b.input } : {}),
+      ...(b.fields !== undefined ? { fields: b.fields } : {}), ...(b.values !== undefined ? { values: b.values } : {}), ...(b.learn !== undefined ? { learn: b.learn } : {}) }
   }
 
   http.get('/v1/projects/:pid/tasks', (c) => {

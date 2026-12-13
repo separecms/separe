@@ -220,7 +220,12 @@ Both websites have German under `/de`. What is not translated yet shows in Engli
   - *Researcher*, *Writer* and *Reviewer*, and the automation **Research, write, review** (a draft in **Automations**): run it with a topic, and the three agents work in turn before an editor approves in **Tasks**;
   - *Editor in chief*, which hands work to the other three with [delegation](../../guides/custom-agents.md#delegation).
 - **A delegation tree:** **Settings › AI › Calls › Runs** has a finished run of the *Editor in chief*: *Plan a short post about structured content for editors*. Its page starts with the report (*Done: nothing changed*), then the **Timeline**: model calls with their cost, and the two delegated runs (the researcher's and the writer's) under the steps that started them, each with its cost; **Show its steps** opens a delegated run's own timeline. The foot has the tree's total. The *Editor in chief*'s page shows the run under **What it did**. **Whole tree** filters the runs list to the three. Over the API: `GET /v1/projects/<project>/ai/runs?tree=<run>`.
-- **A proposed instruction** ([Proposed instructions](../../guides/ai-instructions.md#proposed-instructions)): the Demo agent proposed *Headlines in sentence case*. It waits in **Settings › AI › Instructions › Proposed** and is in no prompt until a project admin accepts it (or rejects it). Your own preferences for every AI you use are in **Account › AI**.
+- **A proposed instruction** ([Proposed instructions](../../guides/ai-instructions.md#proposed-instructions)): the Demo agent proposed *Headlines in sentence case*. It waits in **Settings › AI › Instructions › Proposed** and in **Tasks › Needs you**, and is in no prompt until a project admin accepts it (or rejects it). Your own preferences for every AI you use are in **Account › AI**.
+- **The review inbox** ([Needs you](../../guides/ai-agents.md#needs-you)): **Tasks › Needs you** has a finished run of the SEO reviewer, *Check the SEO title and description of this week's posts…*, with two proposals, grouped under the run:
+  - *Readable type for long articles*: a new SEO title, SEO description and excerpt. Untick a field to apply the others, or press `E` to edit the excerpt before you apply it;
+  - *Hello world*: a sentence-case SEO title and the post's main image as its share image (the diff shows the thumbnail).
+
+  Move with `J` and `K`, apply with `A`, reject with `R` (with a reason the agent reads, and **Suggest this reason as an instruction**). The proposed instruction *Headlines in sentence case* waits in the same list. Over MCP: `list_tasks` and `decide_task` with `fields`, `values` and `learn`.
 
 ## Automations
 

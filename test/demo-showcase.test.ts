@@ -933,6 +933,21 @@ test('TES-551 (M4, M5): a proposed instruction of the Demo agent waits for revie
   assert.deepEqual(cases[0].checks.map((c) => c.kind), ['tool_called', 'tool_not_called', 'max_tool_calls', 'judge'])
 })
 
+test('TES-771: the review inbox has a finished run of the SEO reviewer with proposals to decide, and the proposed instruction', () => {
+  if (!moduleEnabled(app, 'agents', pid)) return
+  const { tasks } = listTasks(app, ctx.access, { status: 'open', kind: ['ai_proposal', 'ai_instruction'], full: true })
+  const props = tasks.filter((t) => t.kind === 'ai_proposal' && (t.details as { run?: { task?: string } }).run?.task?.startsWith('Check the SEO title'))
+  assert.deepEqual(props.map((t) => t.document?.id).sort(), ['hello-world', 'type-for-long-articles'])
+  assert.ok(props.every((t) => t.canDecide), 'the owner may decide them')
+  const long = props.find((t) => t.document?.id === 'type-for-long-articles')!
+  assert.deepEqual(((long.details as { view: { changes: { path: string }[] } }).view.changes).map((c) => c.path), ['seo.metaTitle', 'seo.metaDescription', 'excerpt'])
+  const hello = props.find((t) => t.document?.id === 'hello-world')!
+  const image = (hello.details as { view: { changes: { path: string; after: { asset?: { _ref: string } } }[] } }).view.changes.find((c) => c.path === 'seo.ogImage')
+  assert.ok(image?.after.asset?._ref, 'the share image is an image proposal')
+  assert.ok((hello.details as { refs?: Record<string, { url?: string }> }).refs?.[image!.after.asset!._ref]?.url, 'the inbox shows its thumbnail')
+  assert.ok(tasks.some((t) => t.kind === 'ai_instruction' && t.title === 'Headlines in sentence case'), 'the proposed instruction waits in Needs you too')
+})
+
 test('TES-551 (M6): two workflow recipes (agents off, a draft automation) and a finished delegation tree', async () => {
   const { getAgent } = await import('../src/ai/agents.ts')
   const { RunStore } = await import('../src/ai/runtime/store.ts')

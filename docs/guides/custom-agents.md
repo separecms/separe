@@ -199,7 +199,7 @@ Each `call_api` call is judged by its route, like a tool:
 
 ## Autonomy and approvals
 
-- **`suggest`**: it proposes changes and writes nothing. Each proposal waits in **Tasks** (kind `ai_proposal`): approve applies it to the draft.
+- **`suggest`**: it proposes changes and writes nothing. Each proposal waits in **Tasks › Needs you** (kind `ai_proposal`): approve applies it to the draft, all of it or some fields, with your edits ([Needs you](ai-agents.md#needs-you)). A rejection's reason reaches the run.
 - **`approve`** (the default): it writes drafts. Calls its ask-first list covers wait in Tasks.
 - **`auto`**: it acts within its role, budget and limits. Only for the `editor` role. The fixed floor and the ask-first list still hold calls: to let an auto agent publish alone, take `content.publish` off its list.
 
@@ -629,7 +629,7 @@ The tools:
 
 - `list_ai_agents` (`agent` for one, with its `activity`), `upsert_ai_agent` (also its `enabled` switch), `delete_ai_agent`, `set_ai_agents_paused`;
 - `start_ai_run` (`documents` hands it documents), `list_ai_runs` (`id` for one run, with its timeline steps and its `report`; `report: true` adds each run's report line; `document` and `active` for the runs on a document; `q` searches the id, task and error; `sort: "cost"` puts the dearest first), `cancel_ai_run`, `revert_ai_run`;
-- `list_tasks`, `decide_task` (people decide `ai_call` and `ai_proposal` tasks in the Studio).
+- `list_tasks`, `decide_task` (people decide `ai_call`, `ai_proposal` and `ai_instruction` tasks in the Studio).
 
 Saved AI actions are MCP prompts too: `prompts/list` lists them as `action_<id>`.
 

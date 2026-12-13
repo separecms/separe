@@ -38,6 +38,7 @@ import { pauseState, pausesOf, setAgentsPaused, type PauseLevel } from '../../ai
 import { agentRunner, runNotFound } from '../../ai/runtime/runner.ts'
 import { revertRun } from '../../ai/runtime/revert.ts'
 import { runApprovals } from '../../ai/runtime/approvals.ts'
+import { proposalStore } from '../../ai/proposals.ts' // TES-771
 import { RUN_SORTS, RUN_STATUSES, RUN_TRIGGERS, type Run, type RunStep } from '../../ai/runtime/store.ts'
 import { agentActivity, reportLine, runReport } from '../../ai/runtime/report.ts' // TES-772
 import { callsOfRun } from '../../ai/log.ts' // TES-772: the cost of each model call of a run
@@ -326,6 +327,8 @@ export function registerAiAgents(http: Http, app: App, h: Helpers) {
       ...(r.background ? {
         approvals: runApprovals(app.admin.db).list(a.projectId, { runId: r.id }).map((x) => ({ ...x, args: redact(x.args), taskId: `aicall:${x.id}` })),
         writes: runs().writes(r.id).map(({ before: _b, ...w }) => ({ ...w, created: _b === null })),
+        // TES-771: what became of its proposals: applied (some fields, some edited by the reviewer) or rejected with a reason.
+        proposals: proposalStore(app.admin.db).forRun(r.id).map((x) => ({ id: x.id, taskId: `aiprop:${x.id}`, documentId: x.documentId, status: proposalStore(app.admin.db).statusOf(x), decidedAt: x.decidedAt, decision: x.decision })),
         children: children.map((x) => ({ ...listView(x, names), treeCostUsd: runs().treeSpend(x.id).spentUsd })),
         tree: { rootRunId: r.rootRunId ?? r.id, depth: r.depth, treeCostUsd: runs().treeSpend(r.id).spentUsd, runs: runs().delegatedUnder(r.rootRunId ?? r.id).length + 1 },
       } : {}),

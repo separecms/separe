@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-13
 ---
 
 # MCP: credentials, projects and policies
@@ -192,9 +192,18 @@ Content-Type: application/json
 
 - drafts agents wrote that wait for review (`draft_review`, id `review:<dataset>:<documentId>`);
 - automation approval steps (`automation_step`, id `step:<taskId>`);
-- single-document schedules that failed (`schedule_failed`, id `schedule:<scheduleId>`).
+- single-document schedules that failed (`schedule_failed`, id `schedule:<scheduleId>`);
+- custom agents' held calls and proposals (`ai_call`, `ai_proposal`) and proposed instructions (`ai_instruction`, id `aiinstr:<instructionId>`): what waits in the Studio's **Tasks › Needs you** ([Needs you](../../guides/ai-agents.md#needs-you)).
 
 `decide_task` decides an automation step only when the step sets `allowAgents` (`403 approval_needs_person` otherwise). A decided task answers `409 task_closed`.
+
+`decide_task` takes the review inbox's choices too, with the same permissions as the Studio:
+
+- `fields`: apply some fields of an `ai_proposal` (paths of `details.view.changes`);
+- `values`: edited values by path, written as the person after the agent's fields; for an `ai_instruction`, its fields to change on accept;
+- `learn: true`: with `reject` and a `comment`, the reason becomes a proposed instruction for the agent.
+
+Applying a proposal or a held call, and accepting an instruction, need a person signed in to the Studio: an agent or token gets `403 human_required` (`ai_proposal_needs_person` for an instruction). A `dryRun: true` shows what would happen.
 
 ### Approvals outside projects
 

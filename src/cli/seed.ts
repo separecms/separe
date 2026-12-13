@@ -30,6 +30,8 @@ import { createAgent } from '../ai/custom-agents.ts' // TES-551 (M2): the demo's
 import { installRecipe } from '../ai/recipes.ts' // TES-551 (M6)
 import { RunStore } from '../ai/runtime/store.ts' // TES-551 (M6): the demo's delegation tree
 import { recordAiUsage } from '../ai/log.ts' // TES-772: the demo run's model calls in the AI log
+import { proposalStore } from '../ai/proposals.ts' // TES-771: the review inbox's proposals
+import { agentCredential } from '../ai/custom-agents.ts' // TES-771
 import { setTokenAgent } from '../ai/agent-link.ts' // TES-551 (M3): a token that acts as it
 import { proposeInstruction } from '../ai/memory.ts' // TES-551 (M4): a proposed instruction waiting for review
 import { evalStore } from '../ai/evals/store.ts' // TES-551 (M5): an eval case of the custom agent
@@ -1187,6 +1189,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   // may not (the website never needs them).
   app.admin.setTokenTypes(project.id, agentTok.id, { read: ['*', ...DEMO_FORMS, 'handbook', 'task', 'post', 'guide'], write: null }) // TES-455: and private posts; TES-477: and the guide's private section
   seedProposal(app, project.id, agentTok) // TES-551 (M4): the Demo agent proposes a project note; it waits in Settings › AI › Instructions › Proposed
+  seedReviewRun(app, project.id, owner) // TES-771: a finished run of the SEO reviewer whose proposals wait in Tasks › Needs you
   // The website's tokens (the Next.js example's read, browser and write-only forms tokens): one definition with
   // `separe example`, which creates the same ones over the API (sdk/cli/demo-website.ts).
   const [read, browser, forms] = websiteTokens(DEMO_FORMS).map((t) => app.admin.createToken({ projectId: project.id, label: t.label, permissions: t.permissions as Permission[], ...(t.types ? { types: t.types } : {}), createdBy: owner.id }))
@@ -1446,6 +1449,52 @@ export function seedRecipes(app: App, projectId: string, owner: User) {
   model(chief, root.id, 1200, 260, 0.003)
   runs.finishAny(root.id, 'succeeded', { result: { answer: 'The researcher found three posts on the topic and a gap (references for editors); the writer outlined a five-section post. Next: an editor decides whether to draft it.', proposals: [], writes: 0, toolCalls: 2, model: DEMO_RUN_MODEL,
     delegations, treeCostUsd: 0.015 } })
+}
+
+/**
+ * TES-771: the review inbox (Tasks › Needs you). A finished run of the SEO reviewer left three proposals for two posts:
+ * plain text fields (an excerpt, SEO titles and descriptions) and an image (the post's main image as its share image), so
+ * the field diff, partial approve and edit before approve have something to show. The run is history (no model call ran)
+ * and the proposals wait a week, like a real run's.
+ */
+export const DEMO_REVIEW_TASK = 'Check the SEO title and description of this week\'s posts and fix what is missing or too long'
+export function seedReviewRun(app: App, projectId: string, owner: User) {
+  if (!moduleEnabled(app, 'agents', projectId) || !moduleEnabled(app, 'ai', projectId)) return
+  const agent = listAgents(app, projectId).find((a) => a.slug === DEMO_AGENT.slug)
+  const cred = agent && agentCredential(app, agent)
+  const runs = new RunStore(app.admin.db)
+  if (!agent || !cred || runs.list(projectId, { agentId: agent.id }).length) return
+  const store = app.store.load(app.dataset(app.project(projectId)))
+  const doc = (id: string) => (store.get(`drafts.${id}`) ?? store.get(id) ?? null) as Record<string, unknown> | null
+  const posts = ['type-for-long-articles', 'hello-world'].map((id) => [id, doc(id)] as const).filter((x): x is readonly [string, Record<string, unknown>] => !!x[1])
+  if (posts.length < 2) return
+  const run = runs.createQueued({ projectId, dataset: 'production', trigger: 'studio', starter: `user:${owner.id}`, userId: owner.id, starterAs: { kind: 'user', id: owner.id }, state: {},
+    agentId: agent.id, agentVersion: agent.version, task: DEMO_REVIEW_TASK, autonomy: 'suggest', budgetUsd: 0.2, reservedUsd: 0.2 })
+  const tag = { kind: 'token' as const, tokenId: cred.id, label: agent.name, via: 'agent', agentId: agent.id, agentName: agent.name, aiRunId: run.id }
+  const seo = (d: Record<string, unknown>) => (d.seo ?? {}) as Record<string, unknown>
+  const label: Record<string, string> = { excerpt: 'Excerpt', 'seo.metaTitle': 'SEO › Meta title', 'seo.metaDescription': 'SEO › Meta description', 'seo.ogImage': 'SEO › Og image' }
+  const before = (d: Record<string, unknown>, path: string) => (path === 'excerpt' ? d.excerpt : seo(d)[path.slice(4)]) ?? null
+  const propose = (id: string, d: Record<string, unknown>, set: Record<string, unknown>, summary: string) => {
+    runs.startStep(run.id, 'tool', 'propose_edit', JSON.stringify({ documentId: id, set: Object.keys(set) }))
+    return proposalStore(app.admin.db).add({ source: 'run', runId: run.id, projectId, dataset: 'production', owner: `user:${owner.id}`, userId: owner.id, documentId: id,
+      actions: [{ actionType: 'edit', id, patch: { set } }], tag, summary, expiresAt: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      result: { documentId: id, dataset: 'production', type: 'post', typeTitle: 'Post', title: String(d.title ?? id), created: false, summary, valid: true, errors: 0,
+        changes: Object.entries(set).map(([path, after]) => ({ path, label: label[path] ?? path, before: before(d, path), after })) } })
+  }
+  const [[longId, long], [helloId, hello]] = posts
+  const p1 = propose(longId, long, {
+    'seo.metaTitle': 'Readable type for long articles: line length and scale',
+    'seo.metaDescription': 'Make long articles easy to read with a few CSS rules: 60 to 75 characters a line, a calm line height and one type scale you keep.',
+    excerpt: 'Three CSS rules that make long articles easy to read: line length, line height and one type scale.',
+  }, 'A shorter SEO title with the keyphrase first, a description that names the three rules, and an excerpt that says what the reader gets.')
+  const asset = (hello.mainImage as { asset?: unknown } | undefined)?.asset
+  const p2 = propose(helloId, hello, {
+    'seo.metaTitle': 'Hello world: our first post on a headless CMS',
+    ...(asset && !seo(hello).ogImage ? { 'seo.ogImage': { _type: 'image', asset } } : {}),
+  }, 'A title in sentence case under 60 characters, and the main image as the share image (the post had none).')
+  runs.addUsage(run.id, { inputTokens: 5200, outputTokens: 640, costUsd: 0.008 })
+  runs.finishAny(run.id, 'succeeded', { result: { answer: `Checked two posts. Proposed a shorter SEO title, a fuller description and a clearer excerpt for "${String(long.title)}", and a sentence-case title with a share image for "${String(hello.title)}". Nothing is written until a person applies the proposals in Tasks.`,
+    proposals: [p1.id, p2.id], writes: 0, toolCalls: 2, model: null } })
 }
 
 /**
