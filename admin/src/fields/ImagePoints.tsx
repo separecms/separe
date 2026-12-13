@@ -146,7 +146,7 @@ export function ImagePointsDialog({ field, url, value, path, onChange, onClose }
                       onClick={() => setSel(p._key)} onKeyDown={(e) => markerKey(e, p)}
                       onPointerDown={(e) => { if (readOnly || e.button !== 0) return; e.stopPropagation(); setSel(p._key); e.currentTarget.setPointerCapture(e.pointerId); setDrag({ key: p._key, x: p.x, y: p.y }) }}
                       onPointerMove={(e) => { if (drag?.key === p._key && e.buttons === 1) setDrag({ key: p._key, ...at(e) }) }}
-                      onPointerUp={() => { if (drag?.key === p._key) { if (drag.x !== p.x || drag.y !== p.y) update(p._key, { x: drag.x, y: drag.y }); setDrag(null) } }}
+                      onPointerUp={() => { if (drag?.key !== p._key) return; const was = points.find((q) => q._key === p._key); if (was && (drag.x !== was.x || drag.y !== was.y)) update(p._key, { x: drag.x, y: drag.y }); setDrag(null) }}
                       onPointerCancel={() => setDrag(null)}>
                       {i + 1}
                     </button>
@@ -158,7 +158,7 @@ export function ImagePointsDialog({ field, url, value, path, onChange, onClose }
 
           <div className="flex min-h-0 flex-col gap-3">
             <div className="flex items-center gap-2">
-              <p className="flex-1 text-sm text-muted-foreground" data-testid="points-count">{pointsSummary(value, o)}</p>
+              <p className="flex-1 text-sm text-muted-foreground" data-testid="points-count">{points.length ? pointsSummary(value, o) : o.max ? `Up to ${o.max} points` : ''}</p>
               {!readOnly && <Button ref={addBtn} type="button" size="sm" variant="outline" disabled={full} onClick={() => { const k = add(0.5, 0.5); if (k) requestAnimationFrame(() => markers.current.get(k)?.focus()) }}><Plus />Add point</Button>}
             </div>
             {points.length === 0 ? (
