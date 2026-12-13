@@ -147,7 +147,7 @@ test('an organization template with locked instructions, copied into the project
   const { context, page } = await signedIn(browser, mobile)
   const slug = `brand-${mobile ? 'm' : 'd'}-${uid()}`.slice(0, 40)
   try {
-    await page.goto(`/admin/organizations/${OID}/settings/ai`)
+    await page.goto(`/admin/organizations/${OID}/settings/ai/agents`) // TES-823: templates are on the organization's AI › Agents tab
     const card = page.locator('#org-agent-templates')
     await card.getByTestId('agent-template-new').click()
     const dialog = page.getByTestId('agent-template-dialog')
