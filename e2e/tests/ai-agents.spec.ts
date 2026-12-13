@@ -154,6 +154,9 @@ test('agents: create an agent, run it from an automation, approve its held call 
     await expect(page.getByTestId('agent-editor')).toHaveAttribute('data-agent', slug)
     await expect(page.getByTestId('agent-spend')).toContainText('$0')
     await expect(page.getByTestId('agent-facts')).toContainText('Agent: ' + agentName)
+    // TES-772: what it may do in one line, and "What it did" (no run yet).
+    await expect(page.getByTestId('agent-may-do')).toContainText('Editor role')
+    await expect(page.getByTestId('agent-activity')).toHaveAttribute('data-runs', '0')
     if (mobile) await noOverflow(page)
     await shot(page, 'agent-editor', mobile)
 
@@ -227,6 +230,10 @@ test('agents: create an agent, run it from an automation, approve its held call 
     await expect(approval).toContainText('Looks good')
     await expect(run.locator(`[data-testid="run-write"][data-doc="${doc}"]`)).toContainText('created') // publishing creates the published document and removes the draft
     await expect(run.getByTestId('run-facts')).toContainText('2 tool calls')
+    // TES-772: the report on top (it changed the document; nothing waits), the timeline's total.
+    await expect(run.getByTestId('run-report')).toHaveAttribute('data-outcome', 'done')
+    await expect(run.getByTestId('run-report-changed')).toContainText(doc)
+    await expect(run.getByTestId('run-timeline-total')).toContainText('2 model calls')
     if (mobile) await noOverflow(page)
     await shot(page, 'run-detail', mobile)
 

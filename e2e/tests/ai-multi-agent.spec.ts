@@ -123,7 +123,7 @@ test('a recipe installs a team; the editor in chief delegates and its run page s
     await expect.poll(async () => (await (await api.get(`/v1/projects/${PID}/ai/runs/${runId}`)).json()).run?.status, { timeout: 60_000 }).toBe('succeeded')
 
     await page.goto(studio(`/settings/ai/calls/${runId}`))
-    const children = page.getByTestId('run-children')
+    const children = page.getByTestId('run-timeline') // TES-772: the delegated runs sit in the timeline, under the step that started each
     await expect(children.getByTestId('run-child')).toHaveCount(1)
     await expect(children.getByTestId('run-child')).toHaveAttribute('data-status', 'succeeded')
     await expect(children).toContainText('Researcher')
