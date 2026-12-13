@@ -107,7 +107,13 @@ export interface Release { version: string; date: string; anchor: string; highli
 /** One changelog bullet as a short line: its bold lead ("**Audio field:** …" → "Audio field"), else its text; "Breaking: …" for breaking changes. */
 export function releaseHighlight(item: string): string {
   const plain = (s: string) => s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\s*\((TES-[^)]*)\)/g, '').replace(/[`*]/g, '').trim()
-  const clip = (s: string) => (s.length > 100 ? `${s.slice(0, s.lastIndexOf(' ', 98))}…` : s)
+  // TES-820: a long entry ends at its first clause ("; ", then ": "), never mid-sentence with an ellipsis; one without
+  // a clause boundary is shown whole.
+  const clip = (s: string) => {
+    if (s.length <= 140) return s
+    for (const sep of ['; ', ': ']) { const i = s.indexOf(sep, 30); if (i > 0) return s.slice(0, i) }
+    return s
+  }
   const bold = /^\*\*(.+?)\*\*:?\s*/.exec(item)
   if (bold && /^breaking:?$/i.test(bold[1].trim())) return `Breaking: ${clip(plain(item.slice(bold[0].length)).replace(/\s*\(migration\)\.?$/, '').replace(/\.$/, ''))}`
   return clip(plain(bold ? bold[1] : item).replace(/[:.]$/, ''))
