@@ -14,7 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { CodeBlock, ErrorState, EmptyState } from '@/components/app/common'
 import { PrivateBadge, isPrivate } from '@/components/app/Private'
-import { TypeLockNotice } from '@/components/app/TypeLockNotice' // TES-684
+import { LockTypeMenuItem, TypeLockNotice } from '@/components/app/TypeLockNotice' // TES-684
 import { builtinSources, typeTitle, typeTraits, usedBy, type Trait } from './model'
 import { FieldTree, hasNested } from './FieldTree'
 import { schemaTypeIcon } from './icons'
@@ -51,6 +51,7 @@ export function TypeView({ type, stored, onEdit, canEdit, onDataCheck, stray }: 
   const nested = hasNested(fields, p.schema)
   const own = fields.length - builtins.size
   const opensInContent = type.type === 'document' && !type.form
+  const lockable = type.type === 'document' && !type.form && !type.plugin && !type.name.startsWith('separe.')
   return (
     <section aria-labelledby={`type-${type.name}`} className="space-y-5" data-testid="type-view">
       <header className="space-y-3">
@@ -76,6 +77,7 @@ export function TypeView({ type, stored, onEdit, canEdit, onDataCheck, stray }: 
                   {opensInContent && <DropdownMenuItem asChild><Link to={p.to('content', type.name)}><FileText />Open in Content</Link></DropdownMenuItem>}
                   {!type.plugin && <DropdownMenuItem onSelect={() => setShowCode((c) => !c)} data-testid="type-show-code"><Code2 />{showCode ? 'Hide code' : 'Show code'}</DropdownMenuItem>}
                   {onDataCheck && type.type === 'document' && !stray && <DropdownMenuItem onSelect={onDataCheck} data-testid="open-data-check"><DatabaseZap />Data check</DropdownMenuItem>}
+                  {lockable && <LockTypeMenuItem type={type.name} title={typeTitle(type)} />}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
@@ -89,8 +91,9 @@ export function TypeView({ type, stored, onEdit, canEdit, onDataCheck, stray }: 
             {type.plugin && <span role="listitem" className="inline-flex h-6 items-center gap-1 rounded-md border border-dashed px-2 text-xs text-muted-foreground"><Puzzle className="size-3" aria-hidden />From plugin {type.plugin}</span>}
           </div>
         )}
-        {/* TES-684: the type's lock (Lock / Unlock for admins); "Locked in the schema" when options.locked decides. */}
-        {type.type === 'document' && !type.form && !type.plugin && !type.name.startsWith('separe.') && <TypeLockNotice type={type.name} title={typeTitle(type)} variant="panel" />}
+        {/* TES-684: the type's lock while it is locked (Unlock for admins); "Locked in the schema" when options.locked decides.
+            TES-825: Lock on an unlocked type is in the menu. */}
+        {lockable && <TypeLockNotice type={type.name} title={typeTitle(type)} variant="panel" />}
         {users.length > 0 && (
           <p className="text-xs text-muted-foreground">Used in {users.map((u, i) => <span key={u}>{i ? ', ' : ''}<Link className="font-medium text-foreground underline decoration-foreground/25 underline-offset-2 hover:decoration-foreground" to={hrefOf(u)}>{typeTitle(p.schema.types.find((t) => t.name === u), u)}</Link></span>)}</p>
         )}

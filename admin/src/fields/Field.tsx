@@ -202,7 +202,7 @@ export function Field({ field, value, onChange, path, top, level = 0, scope, tab
             </Badge>
           </TooltipTrigger><TooltipContent className="max-w-64">Texts per language, settings shared · content in {perLocale.length ? perLocale.join(', ').toUpperCase() : 'no language yet'}</TooltipContent></Tooltip>
         )}
-        {top && !localized && !synced && !perLocale && !f.oneLanguage && f.locales.length > 1 && kind !== 'inverse' && kind !== 'rollup' && kind !== 'formula' && <Tooltip><TooltipTrigger asChild><Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-normal text-muted-foreground">shared</Badge></TooltipTrigger><TooltipContent>Same value in every locale</TooltipContent></Tooltip>}
+        {/* TES-825: only localized fields are marked (the language badge); a field without one has one value for every language. */}
         {field.deprecated && <Badge variant="outline" className="h-5 border-amber-500/40 px-1.5 text-[10px] text-amber-600">deprecated</Badge>}
         {readOnly && !f.readOnly && !syncLinked && kind !== 'inverse' && kind !== 'rollup' && kind !== 'formula' && <Tooltip><TooltipTrigger asChild><Lock className="size-3 text-muted-foreground" aria-label="read-only" /></TooltipTrigger><TooltipContent>{lockedIf ? 'Read-only because of another field' : 'Read-only'}</TooltipContent></Tooltip>}
         {!readOnly && <AgentFieldButton field={field} path={path} kind={kind} locale={localized ? f.locale : undefined} />}
