@@ -91,8 +91,8 @@ test('webhooks: create, test, edit, deliveries with the receiver\'s answer, dele
   await expect(edit.getByLabel('Name', { exact: true })).toHaveValue(name)
   await expect(edit.getByRole('combobox', { name: 'Dataset' })).toBeDisabled()
   await edit.getByLabel('URL', { exact: true }).fill(`${base}/ok/${tag}`)
-  await edit.getByRole('checkbox', { name: 'release.published' }).check()
-  await edit.getByRole('checkbox', { name: 'asset.replaced' }).check() // TES-544: media events
+  await edit.getByRole('checkbox', { name: 'Release published' }).check()
+  await edit.getByRole('checkbox', { name: 'Media file replaced' }).check() // TES-544: media events
   // TES-450: saved header values are write-only: the name is listed, the value never comes back.
   await expect(edit.getByTestId('webhook-saved-headers')).toContainText('X-Test')
   await expect(edit.getByText('one', { exact: true })).toHaveCount(0)
@@ -100,8 +100,8 @@ test('webhooks: create, test, edit, deliveries with the receiver\'s answer, dele
   await edit.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Webhook saved')).toBeVisible()
   await expect(card.getByText(`${base}/ok/${tag}`)).toBeVisible()
-  await expect(card.getByText('release.published')).toBeVisible()
-  await expect(card.getByText('asset.replaced')).toBeVisible()
+  await expect(card.getByText('Release published')).toBeVisible()
+  await expect(card.getByText('Media file replaced')).toBeVisible()
   await expect(card.getByText('2 headers')).toBeVisible()
   await card.getByRole('button', { name: 'Send test' }).click()
   await expect(page.getByText('Test delivered — HTTP 200')).toBeVisible()
@@ -142,7 +142,7 @@ test('webhooks: a deploy hook from a preset waits for more changes', async ({ pa
   await page.getByRole('option', { name: 'Vercel deploy hook' }).click()
   await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('Vercel')
   await expect(dialog.getByLabel(/^Wait for more changes/)).toHaveValue('30')
-  await expect(dialog.getByRole('checkbox', { name: 'published', exact: true })).toBeChecked()
+  await expect(dialog.getByRole('checkbox', { name: 'Published', exact: true })).toBeChecked()
   await dialog.getByLabel('Name', { exact: true }).fill(name)
   // A URL of another provider is refused with the reason.
   await dialog.getByLabel('URL', { exact: true }).fill('https://api.netlify.com/build_hooks/abc')

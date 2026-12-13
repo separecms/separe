@@ -14,7 +14,6 @@ import {
 } from '@/lib/automations'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -26,6 +25,7 @@ import { cn } from '@/lib/utils'
 import { groupOf, stepIcon } from './meta'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
+import { DocumentPicker } from '@/components/app/DocumentPicker'
 import { ToneBadge } from '@/components/app/ToneBadge'
 
 
@@ -273,7 +273,11 @@ export function RunList({ pid, automationId, automations, empty }: { pid: string
           <SelectTrigger size="sm" className="w-40" aria-label="Filter by status"><SelectValue /></SelectTrigger>
           <SelectContent><SelectItem value="all">All statuses</SelectItem>{STATUSES.map((s) => <SelectItem key={s} value={s}>{RUN_STATUS[s].label}</SelectItem>)}</SelectContent>
         </Select>
-        <Input value={doc} onChange={(e) => setFilter('doc', e.target.value)} placeholder="Document id" aria-label="Filter by document id" className="h-8 w-48 min-w-0 flex-1 sm:flex-none" />
+        {/* TES-820: a document by its title, not a typed id */}
+        <div className="flex min-w-0 items-center gap-1">
+          <DocumentPicker value={doc} onChange={(id) => setFilter('doc', id)} label="Filter by document" emptyLabel="Any document" className="w-56" />
+          {doc && <Button variant="ghost" size="icon-sm" aria-label="Show runs of every document" onClick={() => setFilter('doc', '')}><X /></Button>}
+        </div>
         {q.isFetching && !q.isLoading && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Refreshing" />}
       </div>
       <LogList label="Runs" columns={columns} rows={q.data?.runs} total={q.data?.total} rowKey={(r) => r.id} state={t} itemLabel="runs" maxHeight={null}

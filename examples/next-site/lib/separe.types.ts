@@ -409,7 +409,7 @@ export interface Page extends DocumentBase {
   }
 }
 
-/** The "Get in touch" form (personal data). POST /forms/<dataset>/contact. */
+/** The "Get in touch" form: a name, an email, an optional phone and the message (personal data). */
 export interface Contact extends DocumentBase {
   _type: "contact"
   /** Sites this document appears on */

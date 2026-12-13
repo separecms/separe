@@ -129,7 +129,7 @@ function AutomationRow({ a, canWrite, busy, onToggle }: { a: Automation; canWrit
           {a.alert?.state === 'open' && !a.paused && <Badge variant="outline" className="h-5 gap-1 border-destructive/40 px-1.5 text-[10px] font-normal text-destructive" data-testid="alert-badge"><BellRing className="size-3" />Failing</Badge>}
           {a.alert?.state === 'acknowledged' && <Badge variant="outline" title="Acknowledged; resolves with the next successful run" className="h-5 gap-1 px-1.5 text-[10px] font-normal text-muted-foreground"><BellOff className="size-3" />Acknowledged</Badge>}
         </div>
-        <div className="truncate text-xs text-muted-foreground" title={triggerCron(a.draft?.trigger)}>{summarizeTrigger(a.draft?.trigger)} · {a.draft?.steps.length ?? 0} step{a.draft?.steps.length === 1 ? '' : 's'}{a.enabled && a.nextFireAt ? ` · next run ${ago(a.nextFireAt)}` : ''}</div>
+        <div className="truncate text-xs text-muted-foreground" title={triggerCron(a.draft?.trigger)}>{summarizeTrigger(a.draft?.trigger, undefined, p.schema)} · {a.draft?.steps.length ?? 0} step{a.draft?.steps.length === 1 ? '' : 's'}{a.enabled && a.nextFireAt ? ` · next run ${ago(a.nextFireAt)}` : ''}</div>
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:hidden">
           {a.lastRun ? <span className="flex items-center gap-1.5"><RunStatusBadge status={a.lastRun.status} className="h-5 text-[10px]" />{ago(a.lastRun.startedAt)}</span> : <span>Never ran</span>}
           {a.lastRun && <span className="tabular-nums">{stats.runs24h} runs · {stats.failed24h} failed (24 h)</span>}
