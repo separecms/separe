@@ -4,11 +4,10 @@
 // The first model answers, the rest are fallbacks: reorder by dragging the handle, by keyboard on the handle (space, then
 // the arrow keys) or with the up/down buttons. Each model may override "accepts images" and its price. Test models makes
 // one tiny call per model of the draft without saving (POST /v1/projects/:pid/ai/test).
-import { EmptyState } from '@/components/app/common'
+import { EmptyState, ErrorState } from '@/components/app/common'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Check, Image as ImageIcon, KeyRound, Loader2, Pencil, PlugZap, Plus, SlidersHorizontal, Trash2, TriangleAlert } from 'lucide-react'
-import { describeError } from '@/lib/api'
+import { ArrowDown, ArrowUp, Check, Image as ImageIcon, Loader2, Pencil, PlugZap, Plus, SlidersHorizontal, Trash2, TriangleAlert } from 'lucide-react'
 import { instanceAiApi, KIND_LABEL, type ListedModel, type LlmTestResult } from '@/lib/ai'
 import { fmtModelPrice, MAX_PROJECT_MODELS, projectAiApi, type AiConnection, type InstanceModelKey, type ProjectAiModel } from '@/lib/ai-governance'
 import { Badge } from '@/components/ui/badge'
@@ -216,9 +215,8 @@ function CatalogDialog({ open, onOpenChange, connections, taken, onPick }: {
             )}
             {list.isLoading ? <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Loading the catalog…</div>
               : list.error ? (
-                <div className="space-y-1 p-4 text-sm" data-testid="ai-catalog-error">
-                  <p className="flex items-center gap-1.5 font-medium text-destructive"><KeyRound className="size-4" />{describeError(list.error).title}</p>
-                  <p className="text-muted-foreground">{describeError(list.error).description ?? 'Type the model id instead.'}</p>
+                <div className="p-2" data-testid="ai-catalog-error">
+                  <ErrorState size="compact" framed={false} error={list.error} onRetry={() => list.refetch()} />
                 </div>
               ) : (
                 <>

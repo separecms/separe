@@ -10,7 +10,7 @@
 // keeps waiting for review; the dialog says so.
 import { useEffect, useId, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Info, Loader2, Plus, X } from 'lucide-react'
+import { Info, Loader2, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { describeError } from '@/lib/api'
 import { useUnsavedChangesGuard } from '@/lib/unsaved-guard'
@@ -29,7 +29,7 @@ import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { ErrorState } from '@/components/app/common'
+import { ActionError, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { LevelBadge } from '@/components/ai/instructions/parts'
 import { cn } from '@/lib/utils'
@@ -118,7 +118,6 @@ export function PersonaEditor({ scope, view, initial, onClose, onSaved }: {
     onSaved(id)
   }
 
-  const err = error ? describeError(error) : null
   const preview = <PersonaPreview name={name} description={description} starters={cleanStarters} />
   return (
     <Dialog open onOpenChange={(o) => { if (!o) void close() }}>
@@ -239,9 +238,7 @@ export function PersonaEditor({ scope, view, initial, onClose, onSaved }: {
         </form>
 
         <footer className="shrink-0 space-y-2 border-t px-4 py-3 sm:px-6">
-          {err && (
-            <Alert variant="destructive" data-testid="persona-editor-error"><AlertCircle /><AlertTitle>{err.title}</AlertTitle>{err.description && <AlertDescription>{err.description}. Nothing was saved.</AlertDescription>}</Alert>
-          )}
+          {error != null && <ActionError error={error} title="Nothing was saved" data-testid="persona-editor-error" />}
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => void close()}>Cancel</Button>
             <Button type="submit" form={fid('form')} disabled={!valid || saving} data-testid="persona-save">{saving && <Loader2 className="animate-spin" />}{initial ? 'Save changes' : 'Create persona'}</Button>

@@ -116,7 +116,7 @@ test('serve and seed --help print help and run nothing: no data directory, no pr
     for (const flag of ['--help', '-h']) {
       const r = server([cmd, flag], { SEPARE_DATA_DIR: dir })
       assert.equal(r.code, 0, `${cmd} ${flag}: ${r.all}`)
-      assert.match(r.out, new RegExp(`^(Demo site\\n\\n {2})?separe ${cmd}`)) // TES-811: a help page may start with its title
+      assert.match(r.out, new RegExp(`^\\S.*\\n[\\s\\S]*\\nUsage\\n {2}separe ${cmd}`)) // TES-814: the title, then Usage
       assert.equal(r.err, '')
     }
   }

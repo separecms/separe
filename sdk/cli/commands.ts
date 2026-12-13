@@ -193,7 +193,7 @@ export function unknownCommand(input: string, commands: { name: string; subcomma
   }
 }
 
-/** The help of the server CLI, laid out for `width` columns (helpWidth: the terminal, or 100 when piped). */
+/** The help of the server CLI, laid out for `width` columns (helpWidth: the terminal, or 80 when piped). */
 export function cliHelp(width = helpWidth()): string {
   return `Separe CMS\n\n${helpTable(CLI_COMMANDS.flatMap((c) => c.help), width, 40)}`
 }

@@ -7,22 +7,14 @@
 // Exit code 1 when a check fails (with --strict also on warnings).
 import { parseArgs } from './args.ts'
 import type { CheckResult } from '../../src/setup/doctor.ts'
-import { c, sym, out as ttyOut, setColor, pad, banner, formatHelp, printError, reflow, outWidth, tint, plural } from './tty.ts'
+import { c, sym, out as ttyOut, setColor, pad, banner, printError, reflow, outWidth, tint, plural } from './tty.ts'
 import { str } from './args.ts'
 import { siteRemote, remoteJson, loadSiteConfig, type FetchLike } from './remote.ts'
 import { VERSION } from './version.ts'
+import { helpText } from './help.ts'
 
 /** TES-811: URLs in the brand colour (the lines are wrapped where they are printed). */
 const out = (line = '') => ttyOut(tint(line))
-
-export const REMOTE_DOCTOR_HELP = `separe doctor --url <server>       check this machine's way to a Separe server (no server code needed)
-  --url <server> --project <id> --token <token>   default: the api block and projectId of separe.config.*, then
-                                    SEPARE_URL, SEPARE_PROJECT_ID, SEPARE_READ_TOKEN or SEPARE_TOKEN
-  --dataset <name>                  the dataset to query (default SEPARE_DATASET, else production)
-  --config <file>                   separe.config.* to read (default: found in this directory)
-  --json                            machine-readable report ({ ok, summary, checks: [{ id, status, message, hint }] })
-  --strict                          exit 1 on warnings too
-  --no-color`
 
 export interface RemoteDoctorReport {
   ok: boolean
@@ -129,7 +121,7 @@ export async function remoteDoctorCli(argv: string[], deps: { fetch?: FetchLike;
       url: { type: 'string' }, project: { type: 'string' }, token: { type: 'string' }, dataset: { type: 'string' }, config: { type: 'string' },
     } }).values as Record<string, string | boolean | undefined>
   } catch (e) { printError(e); return 2 }
-  if (v.help) { console.log(formatHelp(REMOTE_DOCTOR_HELP)); return 0 }
+  if (v.help) { console.log(helpText('doctor --url')); return 0 }
   if (v['no-color']) setColor(false)
   const report = await runRemoteDoctor(v, deps)
   const failed = report.summary.fail > 0 || (!!v.strict && report.summary.warn > 0)

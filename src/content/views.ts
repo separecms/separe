@@ -12,7 +12,7 @@ import type { ContentStore, Dataset, Project, Perspective } from '../store/types
 import type { AdminStore } from '../store/sqlite/admin-store.ts'
 import type { SchemaService } from '../schema/service.ts'
 import { ASSET_TYPES, type SchemaIndex } from '../schema/builtins.ts'
-import { SepareError, documentNotFound, unauthorized } from '../lib/errors.ts'
+import { SepareError, documentNotFound, forbidden, unauthorized } from '../lib/errors.ts'
 import { eachRef, stableStringify, type Obj } from '../lib/json.ts'
 import { scopeReads, limitsTypes, limitsReads, isSystemType, namedTypes, typesKey, isWriteOnly, type Access } from '../auth/permissions.ts'
 import { publicView, canReadPrivate, canReadTypeIn, privacyOf, isPrivateDoc, isPrivateAsset, hasDocumentVisibility, ownVisibility, visibilityOf, withoutTemplates, type Privacy } from './visibility.ts' // WS-I; TES-455; TES-477
@@ -28,10 +28,13 @@ import { baseOf, draftOf, isDraftId, type CachedQueryResult, type QueryCacheOpts
  * TES-450: the refusals of reads that need a credential, each with how to get one. Shared by every delivery path
  * (query, documents, profiles) so a website or an agent learns the same next step everywhere.
  */
+/** TES-816: a caller that sent a credential is refused for the permission it lacks (403), not asked to send one (401). */
+const signedIn = (a?: Pick<Access, 'principal'> | null) => !!a && a.principal.kind !== 'anonymous'
+
 export const readRefusal = {
-  drafts: () => unauthorized('drafts, raw and release perspectives need a token with content:read',
+  drafts: (a?: Pick<Access, 'principal'> | null) => signedIn(a) ? forbidden('content:read') : unauthorized('drafts, raw and release perspectives need a token with content:read',
     'Send Authorization: Bearer <token> with content:read (Settings › API › Tokens; a website keeps it on the server, e.g. SEPARE_READ_TOKEN), or read perspective=published'),
-  privateDataset: (name: string) => unauthorized(`Dataset "${name}" is private; send a token`,
+  privateDataset: (name: string, a?: Pick<Access, 'principal'> | null) => signedIn(a) ? forbidden('content:read') : unauthorized(`Dataset "${name}" is private; send a token`,
     `Send Authorization: Bearer <token> with content:read on "${name}" (Settings › API › Tokens), or read a public dataset without a token`),
   writeOnly: () => new SepareError(403, 'write_only_token', 'This token can only create documents; it cannot read content', {
     hint: 'A write-only token (form submissions) never reads. Read with a token that has content:read (Settings › API › Tokens)' }),
@@ -398,8 +401,8 @@ export class ContentViews {
   #viewFor(ctx: Ctx, perspective: Perspective, opts: { templates?: boolean } = {}): DatasetView {
     if (!canReadPrivate(ctx.access, ctx.ds.name)) {
       if (isWriteOnly(ctx.access)) throw readRefusal.writeOnly()
-      if (perspective !== 'published') throw readRefusal.drafts()
-      if (ctx.ds.visibility !== 'public') throw readRefusal.privateDataset(ctx.ds.name)
+      if (perspective !== 'published') throw readRefusal.drafts(ctx.access)
+      if (ctx.ds.visibility !== 'public') throw readRefusal.privateDataset(ctx.ds.name, ctx.access)
       return this.publicView(ctx.ds, ctx.project.id)
     }
     const templates = this.templateTypes(ctx.ds)

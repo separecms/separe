@@ -214,22 +214,6 @@ const ACTION_KEPT: Record<string, [number, string]> = {
   'screens/structure/Inspector.tsx': [1, 'the inline count of a structure item'],
   'screens/structure/StructureSettings.tsx': [1, 'structure problems found in the JSON (validation)'],
   'screens/taxonomy/ImportDialog.tsx': [2, 'the rows of an import that do not fit (validation)'],
-  // Other work in progress moves these to ActionError: the AI screens and the media editors.
-  'components/ai/ModelSetEditor.tsx': [1, 'the AI screens: their own workstream'],
-  'components/ai/ProjectAiForm.tsx': [2, 'the AI screens: their own workstream'],
-  'components/ai/TestResult.tsx': [2, 'the AI screens: their own workstream'],
-  'components/ai/TraceExportCard.tsx': [2, 'the AI screens: their own workstream'],
-  'components/ai/agents/AgentTemplates.tsx': [4, 'the AI screens: their own workstream'],
-  'components/ai/agents/CustomAgents.tsx': [2, 'the AI screens: their own workstream'],
-  'components/ai/agents/RecipesDialog.tsx': [2, 'the AI screens: their own workstream'],
-  'components/ai/evals/EvalCaseSheet.tsx': [1, 'the AI screens: their own workstream'],
-  'components/ai/evals/EvalRunResults.tsx': [1, 'the AI screens: their own workstream'],
-  'components/ai/evals/RunEvalsDialog.tsx': [2, 'the AI screens: their own workstream'],
-  'components/ai/instructions/AgentsView.tsx': [1, 'the AI screens: their own workstream'],
-  'components/ai/instructions/InstructionSheet.tsx': [1, 'the AI screens: their own workstream'],
-  'components/ai/personas/PersonaEditor.tsx': [1, 'the AI screens: their own workstream'],
-  'components/media/AssetVersions.tsx': [1, 'the media editors: their own workstream'],
-  'components/media/ImageEditor.tsx': [1, 'the media editors: their own workstream'],
 }
 
 test('failed actions use the one ActionError, not hand-made red boxes', () => {

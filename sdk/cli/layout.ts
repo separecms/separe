@@ -172,6 +172,33 @@ export function labelRows(rows: [string, string][], opts: { width?: number; inde
   }).join('\n')
 }
 
+/** TES-814: a section of a report: a heading and its label rows (`[label, value]`; an empty label continues the row before). */
+export interface ReportSection { heading: string; rows: [string, string][] }
+
+/** The value column of a report sits at most this far in; a longer label pushes its own value further right. */
+const REPORT_MAX_COL = 20
+
+/**
+ * TES-814: a report in sections, the same layout in every command (the seed summary, …): each heading at column 0,
+ * its rows two columns in as label rows, one value column for the whole report. A row with an empty label is a line
+ * of its own at the value column: wrapped there, or whole when it is a command to copy (isCommandLine), so a long
+ * command copies as one line. `heading` styles a heading (bold on a colour terminal). Sections without rows are left
+ * out; one blank line separates the sections.
+ */
+export function report(sections: ReportSection[], opts: { width?: number; heading?: (s: string) => string } = {}): string {
+  const width = opts.width ?? PIPED_WIDTH, indent = 2
+  const shown = sections.filter((s) => s.rows.length)
+  const labels = shown.flatMap((s) => s.rows.map(([l]) => visible(l))).filter((n) => n && indent + n + 2 <= REPORT_MAX_COL)
+  const col = Math.max(indent + 4, ...labels.map((n) => indent + n + 2))
+  const heading = opts.heading ?? ((h: string) => h)
+  return shown.map((s) => [heading(s.heading), ...s.rows.map(([label, value]) => {
+    if (!label) return isCommandLine(value) ? ' '.repeat(col) + value : wrap(value, width, col, col)
+    const start = Math.max(col, indent + visible(label) + 2)
+    const head = ' '.repeat(indent) + label + ' '.repeat(start - indent - visible(label))
+    return head + wrap(value, width, start, col).slice(start)
+  })].join('\n')).join('\n\n')
+}
+
 /**
  * A table: one row per line, column widths from the content, a header row when given, `indent` spaces before each
  * row and two between the columns. A row too wide for `width` is cut with … (never wrapped), so every row stays one

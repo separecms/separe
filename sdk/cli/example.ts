@@ -13,7 +13,7 @@ import { chmodSync, existsSync, lstatSync, readdirSync, readFileSync, rmSync, st
 import { join, posix, relative, resolve } from 'node:path'
 import type { App } from '../../src/server/context.ts'
 import { parseArgs, str } from './args.ts'
-import { CliError, printError, formatHelp, say } from './tty.ts'
+import { CliError, printError, say } from './tty.ts'
 import { apiTarget, loadSiteConfig, localApi, remoteToken, siteRemote, type CliApi, type FetchLike } from './remote.ts'
 import { hasLocalServer, localServer } from './local-backend.ts'
 import type { LoadedConfig } from './config.ts'
@@ -22,34 +22,9 @@ import {
   formTypesOf, hasDemoContentModel, websiteTokens, type WebsiteToken, type WebsiteTokenKey,
 } from './demo-website.ts'
 import { DEFAULT_ARCHIVE_LIMITS, extractTarGz, writeSafeFile } from './tar.ts'
+import { helpText } from './help.ts'
 
 export const DEFAULT_EXAMPLE_DIR = 'separe-demo-website'
-
-const HELP = `The demo's website: the Next.js example of the server's release, set up and started
-
-  separe example [dir] [--url <server> --project <id>] [--token <admin token>] [--dataset <name>]
-                 [--ref <tag> | --from <folder>] [--read-token <t> --browser-token <t> --forms-token <t>]
-                 [--force] [--no-install] [--no-start] [--dry-run] [--json]
-
-  Downloads examples/next-site of the server's release (GitHub tag v<version>) into [dir] (${DEFAULT_EXAMPLE_DIR}),
-  pins separe to the server's version, creates the website's three tokens (read, browser preview, write-only forms),
-  writes .env.local (mode 600, the tokens are not printed), allows the CORS origin ${EXAMPLE_ORIGIN}, then runs
-  npm install and npm run dev. The Studio's Preview and Presentation show the website at ${EXAMPLE_ORIGIN}.
-
-  --ref <tag>         another tag or branch of ${EXAMPLE_REPOSITORY} (default v<server version>)
-  --from <folder>     copy a local examples/next-site instead of downloading (offline, a checkout)
-  --read-token, --browser-token, --forms-token
-                      use these tokens instead of creating them (no admin needed for that part)
-  --force             write into a folder that is not empty (the example's files and .env.local are replaced)
-  --no-install        do not run npm install; --no-start: do not run npm run dev
-  --dry-run           show the plan: nothing is downloaded, created or written
-
-  The project must be the demo (separe seed): the example renders the demo's content model.
-  Creating tokens needs a project admin: an admin token (--token or SEPARE_TOKEN; Settings › API › Tokens), or run it
-  where the server is installed (as the instance admin). separe login never holds admin.
-
-Target: --url <server> --project <id> (else the api block of separe.config.*, then SEPARE_URL, SEPARE_PROJECT_ID,
-        SEPARE_TOKEN, then the stored separe login), or local: --project <id> on this machine's data directory.`
 
 const NEEDS_ADMIN_HINT = 'Pass an admin token of the project with --token (Settings › API › Tokens, role Admin), run the command where the server is installed (npx separe-server example …, as the instance admin), or pass the three tokens with --read-token, --browser-token and --forms-token'
 
@@ -286,7 +261,7 @@ export async function exampleCli(argv: string[], print: (line: string) => void =
     } })
   } catch (e) { printError(e, { print }); return 1 }
   const { values: v, positionals } = parsed
-  if (v.help) { print(formatHelp(HELP)); return 0 }
+  if (v.help) { print(helpText('example', { dir: DEFAULT_EXAMPLE_DIR, origin: EXAMPLE_ORIGIN, repository: EXAMPLE_REPOSITORY })); return 0 }
   const json = !!v.json
   const cwd = deps.cwd ?? process.cwd()
   let server: Server | undefined

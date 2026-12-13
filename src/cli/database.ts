@@ -4,44 +4,10 @@
 // terminal, or need --yes. In Docker:
 //   docker compose exec separe separe-server database check
 import { parseArgs } from '../../sdk/cli/args.ts'
-import { printError, CliError, formatHelp } from '../../sdk/cli/tty.ts'
+import { printError, CliError } from '../../sdk/cli/tty.ts'
 import { confirmDestructive, CANCELLED } from './confirm.ts'
 import type { RunRecord } from '../store/maintenance/index.ts'
-
-const HELP = `The server's databases: schema migrations and maintenance (optimize, analyze, check, vacuum, reindex)
-
-  separe-server database migrations [--json]
-  separe-server database status [--json]
-  separe-server database optimize [--database main|analytics] [--dry-run] [--json]
-  separe-server database analyze [--database main|analytics] [--dry-run] [--json]
-  separe-server database check [--quick] [--database main|analytics] [--dry-run] [--json]
-  separe-server database vacuum [--incremental | --full] [--database main|analytics] [--dry-run] [--yes] [--json]
-  separe-server database reindex [--database main|analytics] [--dry-run] [--yes] [--json]
-  separe-server database unlock [--force] [--json]
-
-  migrations  the schema migrations the database has applied, the ones the next start applies (pending), the
-            squashed baselines it is stamped to, and the ones this version does not know (the server then refuses
-            to start; exit code 1). Read-only: it never migrates. Migrations run when the server starts
-            (docs/self-hosting/deployment.md#database-migrations); content migrations are separe migration run
-  status    the actions of each database with what they lock, an estimate and the last run
-  optimize  SQLite: refresh the planner statistics where needed and fold the write-ahead log into the file
-  analyze   refresh the planner statistics of every table
-  check     the integrity check (SQLite: integrity_check and foreign keys; Postgres: amcheck, or a scan of
-            every table); --quick: SQLite's quick_check
-  vacuum    SQLite: rewrite the file without free pages (heavy: needs about twice the data free on disk);
-            --incremental returns free pages only. Postgres: VACUUM (ANALYZE), online; --full: VACUUM FULL
-            (heavy: takes each table offline while it is rewritten)
-  reindex   rebuild every index, one table at a time (heavy; Postgres 12+: CONCURRENTLY)
-  unlock    clear a stuck maintenance lock and "saving paused" (a process that hangs, a host that is gone);
-            refused while the holder still runs on this host or another host's lock has not expired, unless --force
-
-  --database   main (default): separe.db or the Postgres schema;
-               analytics: analytics.db
-  --dry-run    the estimate and what stands in the way, without running anything
-  --yes        run a heavy action without the question (scripts, cron)
-
-One action runs at a time per server: a running server's action (or another CLI's) makes this one wait
-for it (exit 1, maintenance_busy). Guide: docs/self-hosting/database.md#maintenance`
+import { helpText } from './help.ts'
 
 const SUBS = ['migrations', 'status', 'optimize', 'analyze', 'check', 'vacuum', 'reindex', 'unlock']
 
@@ -69,7 +35,7 @@ export async function databaseCli(argv: string[]): Promise<number> {
     }))
   } catch (e) { printError(e); return 2 }
   const sub = pos[0]
-  if (v.help || !sub) { console.log(formatHelp(HELP)); return v.help ? 0 : 1 } // TES-467: a bare group exits 1
+  if (v.help || !sub) { console.log(helpText('database')); return v.help ? 0 : 1 } // TES-467: a bare group exits 1
   if (!SUBS.includes(sub)) { printError(new CliError(`Unknown command: separe-server database ${sub}`, { code: 'unknown_command', hint: `separe database --help shows the subcommands and options` })); return 1 }
   // TES-654: before the App is opened, which would migrate the database.
   if (sub === 'migrations') return (await import('./migrate.ts')).migrationsStatus(v)

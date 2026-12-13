@@ -6,20 +6,9 @@
 import { parseArgs } from '../../sdk/cli/args.ts'
 import { join, resolve } from 'node:path'
 import { loadConfig } from '../config.ts'
-import { CliError, printError, formatHelp } from '../../sdk/cli/tty.ts'
+import { CliError, printError } from '../../sdk/cli/tty.ts'
 import { str } from '../../sdk/cli/args.ts'
-
-const HELP = `Storage
-
-  separe storage move --to postgres://… [--from sqlite:<separe.db>] [--schema <name>] [--dry-run]
-      copy every table into an empty Postgres database (default --from: sqlite:$SEPARE_DATA_DIR/separe.db)
-  separe storage move --to s3 [--from local:<blobs dir>] [--dry-run]
-      upload every stored file to the bucket of SEPARE_S3_*: the media library, form uploads, comment attachments and
-      private files (default --from: local:$SEPARE_DATA_DIR/blobs; missing objects only)
-
-  --dry-run  show what would be copied; change nothing
-  --json     print the report as JSON
-Stop the server first.`
+import { helpText } from './help.ts'
 
 export async function storageCli(argv: string[]): Promise<number> {
   let parsed
@@ -31,7 +20,7 @@ export async function storageCli(argv: string[]): Promise<number> {
   const { values, positionals } = parsed
   const [sub] = positionals
   const to = str(values.to)
-  if (values.help || !sub) { console.log(formatHelp(HELP)); return values.help ? 0 : 1 }
+  if (values.help || !sub) { console.log(helpText('storage')); return values.help ? 0 : 1 }
   if (sub !== 'move') { printError(new CliError(`Unknown command: separe storage ${sub}`, { code: 'unknown_command', hint: `separe storage --help shows the subcommands and options` })); return 1 }
   if (!to) { printError(new CliError(`separe storage move needs --to <postgres://…|s3>`, { code: 'bad_request', hint: `separe storage --help shows the subcommands and options` })); return 1 }
   const json = !!values.json

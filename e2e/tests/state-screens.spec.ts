@@ -186,6 +186,8 @@ test('a failed save: the compact action error with the server’s words, the cod
   await expect(error).toContainText('Someone else saved these settings')
   await expect(error.getByTestId('action-error-code')).toHaveText('settings_conflict')
   await expect(error).toContainText('Reload the page, then save again')
+  // TES-813: in the card of the Save button, not at the end of the page.
+  await expect(page.locator('section').filter({ has: page.getByTestId('search-engines-save') }).getByTestId('action-error')).toBeVisible()
   await error.getByRole('button', { name: 'Details' }).click()
   await expect(page.locator('[data-detail="Request id"]')).toHaveText('e2e-req-809')
   await page.getByTestId('state-copy-details').click()

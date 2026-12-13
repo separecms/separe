@@ -34,7 +34,7 @@ import { AgentLinkField } from '@/components/agent/AgentLinkField' // TES-551: l
 import { ClientLine } from '@/components/client-details/ClientSummary' // TES-700
 
 export const PERMISSIONS: [string, string][] = [
-  ['content:read', 'Read any perspective, history and validation issues'],
+  ['content:read', 'Read any perspective, history, the schema and validation issues. The content, asset and schema permissions include it; analytics, email, automations and the other module permissions do not'], // TES-816
   ['content:write', 'Write drafts (create, edit, discard, restore)'],
   ['content:publish', 'Publish, unpublish and delete documents'],
   ['assets:write', 'Upload and edit assets'],

@@ -5,13 +5,13 @@
 // and the check it names is marked. Delete asks in the Studio's own dialog.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { CircleCheck, Info, Loader2, Plus, Save, ShieldAlert, Trash2, X } from 'lucide-react'
+import { CircleCheck, Info, Loader2, Plus, Save, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError, describeError } from '@/lib/api'
 import { CHECK_KINDS, CHECK_LABEL, evalKeys, evalsApi, type CheckKind, type EvalCase, type EvalCaseInput, type EvalCheck } from '@/lib/ai-memory'
 import type { AiAgent } from '@/lib/instructions'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { ActionError } from '@/components/app/common'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -310,16 +310,7 @@ function Effect({ check, dirty }: { check: Check; dirty: boolean }) {
   if (!dirty) return <p className={cn(box, 'border-dashed text-muted-foreground')} data-testid="eval-case-check" data-state="unchanged"><Info className="mt-px size-3.5 shrink-0" />No changes yet. Every change is checked with a dry run before you save.</p>
   if (check.state === 'invalid') return <p className={cn(box, 'text-muted-foreground')} data-testid="eval-case-check" data-state="invalid"><Info className="mt-px size-3.5 shrink-0" />{check.reason}</p>
   if (check.state === 'checking' || check.state === 'idle') return <p className={cn(box, 'text-muted-foreground')} data-testid="eval-case-check" data-state="checking" role="status"><Loader2 className="mt-px size-3.5 shrink-0 animate-spin" />Checking with a dry run…</p>
-  if (check.state === 'refused') {
-    const e = check.error
-    return (
-      <Alert variant="destructive" className="py-2.5" data-testid="eval-case-check" data-state="refused" data-code={e instanceof ApiError ? e.code : undefined}>
-        <ShieldAlert />
-        <AlertTitle className="text-sm [overflow-wrap:anywhere]">{e instanceof ApiError ? e.message : describeError(e).title}</AlertTitle>
-        {e instanceof ApiError && e.hint && <AlertDescription className="text-xs">{e.hint}</AlertDescription>}
-      </Alert>
-    )
-  }
+  if (check.state === 'refused') return <ActionError error={check.error} data-testid="eval-case-check" data-state="refused" />
   return <p className={cn(box, 'border-emerald-500/30 bg-emerald-500/5 text-emerald-800 dark:text-emerald-300')} data-testid="eval-case-check" data-state="ok"><CircleCheck className="mt-px size-3.5 shrink-0" />Checked with a dry run: it can be saved.</p>
 }
 

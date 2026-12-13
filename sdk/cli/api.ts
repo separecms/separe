@@ -5,39 +5,11 @@
 // without --url, in-process on this machine's data directory as the instance admin (the same routes and checks).
 import { readFileSync } from 'node:fs'
 import { parseArgs, str, jsonArg, writeOut } from './args.ts'
-import { CliError, printError, formatHelp } from './tty.ts'
+import { CliError, printError } from './tty.ts'
 import { siteRemote, remoteFetch, remoteProject, localApi, loadSiteConfig, type ApiTargetDeps } from './remote.ts'
+import { helpText } from './help.ts'
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
-
-const HELP = `Call the HTTP API
-
-  separe api <METHOD> <path> [--data <JSON | @file.json | ->] [--query key=value …] [--out <file>] [--json]
-
-  <METHOD>  GET, POST, PUT, PATCH or DELETE
-  <path>    /v1/…  or  /p/…        an absolute route; {project} (or :projectId, :pid) stands for the project id
-            members, email/messages a path without a leading slash is under /v1/projects/<project>/
-            content routes (documents, queries, history, assets) are under /p/{project}/v1/: pass them absolute
-  --data    the JSON body: inline, @file.json, or - to read standard input
-  --query   a query parameter; repeat it (a ?query in the path works too)
-  --out     write the answer to a file instead of standard output
-  --json    print an error answer as the server's JSON ({ error: { code, message, details, hint } })
-
-  The answer is printed as JSON (other content types as they come). An error answer exits 1 and prints
-  the server's code, message, details (one line per validation issue) and hint.
-
-Examples:
-  separe api GET members
-  separe api GET email/messages --query status=failed --query pageSize=20
-  separe api PATCH automations/weekly-digest --data '{"enabled": true}'
-  separe api GET /p/{project}/v1/data/integrity/production
-  separe api GET /p/{project}/v1/data/history/production/documents/siteSettings
-  separe api GET /v1/instance/users
-
-Target: --url <server> --project <id> --token <token> (SEPARE_URL, SEPARE_PROJECT_ID, SEPARE_TOKEN, the api block of
-        separe.config.*, or the stored separe login); where the server is installed, without --url: this machine's
-        data directory, as the instance admin.
-Routes: docs/reference/http-api.md`
 
 export interface ApiCliDeps extends ApiTargetDeps {
   cwd?: string
@@ -76,7 +48,7 @@ export async function apiCli(argv: string[], print: (line: string) => void = (l)
     } })
   } catch (e) { printError(e, deps.error ? { print: deps.error } : {}); return 1 }
   const { values: v, positionals } = parsed
-  if (v.help || !positionals.length) { (v.help ? print : deps.error ?? console.error)(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (v.help || !positionals.length) { (v.help ? print : deps.error ?? console.error)(helpText('api')); return v.help ? 0 : 1 }
   let close = () => {}
   try {
     const method = positionals[0].toUpperCase()

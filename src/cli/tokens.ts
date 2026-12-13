@@ -7,32 +7,13 @@ import type { Permission } from '../store/types.ts'
 import { PERMISSIONS } from '../store/types.ts'
 import { agents } from '../agent/index.ts'
 import type { CredentialScope, PartInput } from '../agent/credentials.ts'
-import { CliError, printError, formatHelp, say, success, secretLine, printTable, labelRows, outWidth } from '../../sdk/cli/tty.ts'
+import { CliError, printError, say, success, secretLine, printTable, labelRows, outWidth } from '../../sdk/cli/tty.ts'
 import { str, list, numberFlag } from '../../sdk/cli/args.ts'
 import { organizationsOf, projectsForUser } from '../organizations/access.ts' // 0.18 (WS-O1)
 import { INSTANCE_TOKEN_DEFAULT_DAYS, INSTANCE_TOKEN_MAX_DAYS, instanceTokenStatus, parseInstanceTokenInput } from '../identity/instance-tokens.ts' // TES-475
+import { helpText } from './help.ts'
 
 export const TOKENS_SUBCOMMANDS = ['create', 'list', 'revoke']
-
-const HELP = `API tokens
-
-  separe tokens create --project <id> [--label <text>] [--role viewer|contributor|editor|developer|admin | --permissions content:read,content:write] [--datasets a,b]
-      an API token of the project; prints the secret once and the MCP connect command
-  separe tokens create --personal --email <user> [--organizations o1,o2] [--label <text>] [--projects p1,p2] [--datasets a,b]
-                        [--datasets <projectId>=a,b] [--permissions …] [--expires-days 90|never]
-      a personal agent token of a user (MCP only): every organization of the user, or the ones named; datasets per project
-  separe tokens create --instance --scope read|ops [--expires-days 90] [--label <text>] [--description <text>]
-                        [--organizations o1,o2] [--read-types '*,lead' | post,author | all] [--allow-ips 10.0.0.0/8,203.0.113.7] [--rate-limit 600]
-      an instance token (tsi_…): read = the content of every project in reach, ops = health, metrics, database, backups,
-      updates (no content). The expiry is required: 1 to 365 days (default 90). --read-types: the types it reads (default *:
-      every type without private content; name a private type such as lead to read it; all = private content too)
-  separe tokens list --instance [--json]
-      the instance tokens with their status (never the secrets)
-  separe tokens revoke --instance <id> [--json]
-      revoke an instance token at once
-
-  --json prints the result as JSON. create: { "token": { "id", "label", "secret", "permissions", "expiresAt", … },
-  "mcp": { "url", "claudeCode" } }; the secret is in it once, like on the terminal.`
 
 /** C15: `--read-types` of an instance token: names and "*" (every other type without private content), or `all` (read: null). */
 function readTypesFlag(v: string | undefined): { types?: { read: string[] | null } } {
@@ -54,7 +35,7 @@ export async function tokensCli(argv: string[]): Promise<number> {
   } catch (e) { printError(e, { json: argv.includes('--json') }); return 1 }
   const { values: v, positionals } = parsed
   const json = !!v.json // TES-811: create, list and revoke print JSON with --json
-  if (v.help || !positionals[0]) { console.log(formatHelp(HELP)); return v.help ? 0 : 1 }
+  if (v.help || !positionals[0]) { console.log(helpText('tokens')); return v.help ? 0 : 1 }
   if (!TOKENS_SUBCOMMANDS.includes(positionals[0])) { printError(new CliError(`Unknown command: separe tokens ${positionals[0]}`, { code: 'unknown_command', hint: `separe tokens ${TOKENS_SUBCOMMANDS.join('|')}; separe tokens --help shows the options` }), { json }); return 1 }
   if (positionals[0] !== 'create' && !v.instance) { printError(new CliError(`separe tokens ${positionals[0]} is for instance tokens: add --instance`, { code: 'bad_request', hint: `separe tokens ${positionals[0]} --instance${positionals[0] === 'list' ? '' : ' <id>'}` }), { json }); return 1 }
   try {

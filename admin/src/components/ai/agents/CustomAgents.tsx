@@ -22,7 +22,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { EmptyState, ErrorState } from '@/components/app/common'
+import { ActionError, EmptyState, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
 import { cn } from '@/lib/utils'
@@ -224,12 +224,7 @@ export function RunAgentDialog({ agent, onClose, initialTask, documents, choices
             <Switch id="run-dry" checked={dryRun} onCheckedChange={setDryRun} className="mt-0.5" data-testid="run-dry" />
             <span className="space-y-0.5"><span className="block text-sm font-medium">Dry run</span><span className="block text-xs text-muted-foreground">The agent plans and reads, but writes nothing.</span></span>
           </label>
-          {error && (
-            <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm" data-testid="run-error" data-code={error.code}>
-              <p className="font-medium text-destructive">{error.message}</p>
-              {error.hint && <p className="text-xs text-muted-foreground">{error.hint}</p>}
-            </div>
-          )}
+          {error && <ActionError error={error} data-testid="run-error" />}
         </form>
         <DialogFooter>
           <Button variant="outline" onClick={close} disabled={busy}>Cancel</Button>

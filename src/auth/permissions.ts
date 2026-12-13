@@ -156,6 +156,13 @@ export interface Grant { role: Role; custom?: CustomRole | null }
 /** Permissions that grant no read access on their own (form intake tokens, dictionary key registration). */
 const WRITE_ONLY_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>(['content:create', 'dictionary:register'])
 
+/**
+ * TES-816: the permissions that work on content and so include reading it. Every other permission (analytics, the
+ * email log, automations, activity, the firewall, other files, AI, discussions, preview links) reads only its own area:
+ * a credential needs `content:read` itself to read drafts, private datasets, history or the schema.
+ */
+const CONTENT_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>(['content:write', 'content:publish', 'assets:write', 'schema:write'])
+
 export function expand(perms: Permission[]): Set<Permission> {
   const s = new Set(perms)
   if (s.has('admin')) for (const p of PERMISSIONS) s.add(p)
@@ -163,10 +170,16 @@ export function expand(perms: Permission[]): Set<Permission> {
   if (s.has('content:publish')) s.add('dictionary:register')
   // TES-585: whoever may write in discussions may read them.
   if (s.has('discussions:write')) s.add('discussions:read')
-  // WS-I: `content:create` and `dictionary:register` alone are write-only and must not imply read access.
-  if ([...s].some((p) => !WRITE_ONLY_PERMISSIONS.has(p))) s.add('content:read')
+  // TES-816: only content permissions imply reading content (never analytics:read, email:read, … on their own).
+  if ([...s].some((p) => CONTENT_PERMISSIONS.has(p))) s.add('content:read')
   return s
 }
+
+/**
+ * TES-816: does the access read anything at all (content, or the area of a module permission such as analytics:read)?
+ * False for write-only credentials (content:create, dictionary:register) and for no access.
+ */
+export const readsAnything = (a: Pick<Access, 'perms'>): boolean => [...a.perms].some((p) => !WRITE_ONLY_PERMISSIONS.has(p))
 
 export interface Access {
   principal: Principal

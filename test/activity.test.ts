@@ -189,7 +189,9 @@ test('denied HTTP write attempts are recorded; private dataset events need a rea
   const seen = ok(await activity('?pageSize=500', auditor))
   assert.ok(seen.total > 0)
   assert.ok(seen.events.every((e: any) => e.dataset === 'production'), 'only its datasets')
-  assert.ok(ok(await activity('?dataset=internal', { token: await h.token(['activity:read']) })).events.some((e: any) => e.dataset === 'internal'))
+  assert.ok(ok(await activity('?dataset=internal', { token: await h.token(['activity:read', 'content:read']) })).events.some((e: any) => e.dataset === 'internal'))
+  // TES-816: activity:read alone does not read the private dataset, so not its events either.
+  assert.ok(!ok(await activity('?dataset=internal', { token: await h.token(['activity:read']) })).events.some((e: any) => e.dataset === 'internal'))
 })
 
 test('activity:read: admins by default, roles can grant it, editors and developers are denied', async () => {
