@@ -280,3 +280,49 @@ test('TES-718: a connection with a dataset scope in a project reads that project
   const whole = await get(asFull, `/v1/organizations/${A}/activity`)
   assert.ok(whole.events.some((e: any) => e.projectId === PA))
 })
+
+// TES-831: the usage page's read (GET /v1/organizations/:oid?usage=detail, get_organization { usage: true }).
+test('TES-831: the usage detail: per project storage and AI spend, members by role, a year of API requests', async () => {
+  const r0 = await get(asFull, `/v1/organizations/${A}`, { usage: 'detail' })
+  const d = { ...r0.usageDetail, usage: r0.usage }
+  assert.ok([PA, PA2].every((id) => d.projects.some((p: any) => p.id === id)))
+  assert.equal(d.projects.length, d.usage.projects)
+  for (const p of d.projects) {
+    assert.equal(p.storageBytes, Object.values(p.storageBySource as Record<string, number>).reduce((a, b) => a + b, 0))
+    assert.ok('ai' in p, 'an administrator sees the AI spend of each project (null where AI is off)')
+  }
+  assert.equal(d.usage.storageBytes, d.projects.reduce((n: number, p: any) => n + p.storageBytes, 0), 'the projects add up to the total')
+  assert.equal(d.apiRequestsByMonth.length, 12)
+  assert.equal(d.apiRequestsByMonth.at(-1).month, new Date().toISOString().slice(0, 7))
+  assert.equal(d.apiRequestsByMonth.at(-1).requests, d.usage.apiRequestsThisMonth)
+  assert.ok(d.members.byRole.administrator >= 2 && d.members.pendingInvitations >= 1)
+  assert.equal(typeof d.ai.monthUsd, 'number')
+  const viaTool = await tool(full.secret, 'get_organization', { organizationId: A, usage: true })
+  assert.ok(viaTool.ok, JSON.stringify(viaTool.data))
+  assert.equal(viaTool.data.usageDetail.apiRequestsByMonth.length, 12)
+  assert.equal((await get(asFull, `/v1/organizations/${A}`)).usageDetail, undefined, 'only on request')
+})
+
+test('TES-831: a limited caller gets its projects only, without the request history, AI spend or invitations', async () => {
+  const r0 = await get(asLimited, `/v1/organizations/${A}`, { usage: 'detail' })
+  const d = { ...r0.usageDetail, limitedTo: r0.limitedTo }
+  assert.deepEqual(d.projects.map((p: any) => p.id), [PA])
+  assert.deepEqual(d.limitedTo, [PA])
+  assert.equal(d.apiRequestsByMonth, null)
+  assert.equal(d.ai, null)
+  assert.equal(d.members.pendingInvitations, null)
+  assert.ok(d.projects.every((p: any) => !('ai' in p)))
+  assert.ok(!JSON.stringify(d).includes(PA2) && !JSON.stringify(d).includes('Hidden client site'))
+})
+
+test('TES-831: a member reads the usage without AI spend; an outsider gets 404', async () => {
+  const r = await call('GET', `/v1/organizations/${A}?usage=detail`, inPA.opts)
+  assert.equal(r.status, 200, r.text)
+  assert.equal(r.json.usageDetail.ai, null)
+  assert.equal(r.json.usageDetail.members.pendingInvitations, null)
+  assert.ok(r.json.usageDetail.projects.every((p: any) => !('ai' in p)))
+  const stranger = await person('stranger@elsewhere.test')
+  const out = await call('GET', `/v1/organizations/${A}?usage=detail`, stranger.opts)
+  assert.equal(out.status, 404)
+  assert.equal(out.json.error.code, 'organization_not_found')
+})
