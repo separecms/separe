@@ -6,8 +6,8 @@
 // Typing: the text is read while it is typed (ISO "2026-12-08", "Dec 8, 2026", "8 Dec 2026", numbers in the locale's
 // order; "9:30", "930", "9:30 pm"), so a value is there without leaving the field; leaving it shows the value in the
 // Studio's format again. Keys: ArrowDown or Alt+ArrowDown on a date opens the calendar (arrows move by day, Enter
-// picks, Escape closes); ArrowUp and ArrowDown on a time step it by `step` minutes; Escape in a field restores the
-// value it had when it got the focus.
+// picks, Escape closes); ArrowUp and ArrowDown on a time step it by `step` minutes. Escape outside the calendar is left to
+// the surroundings (a menu or a dialog closes with what was typed, as with the browser's own inputs).
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { CalendarDays } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -91,9 +91,8 @@ interface FieldProps extends DateTimeInputProps { id: string; value: string; onC
 function useTyped(value: string, show: (v: string) => string) {
   const [text, setText] = useState(() => show(value))
   const [focused, setFocused] = useState(false)
-  const start = useRef(value)
   useEffect(() => { if (!focused) setText(show(value)) }, [value, focused]) // eslint-disable-line react-hooks/exhaustive-deps
-  return { text, setText, focused, setFocused, start }
+  return { text, setText, focused, setFocused }
 }
 
 function DayField(p: FieldProps & { onDateTime?: (day: string, time: string) => void }) {
@@ -122,7 +121,7 @@ function DayField(p: FieldProps & { onDateTime?: (day: string, time: string) => 
             aria-label={p.label} aria-describedby={p['aria-describedby']} aria-invalid={bad || p['aria-invalid'] || undefined} aria-haspopup="dialog" aria-expanded={open}
             disabled={p.disabled} readOnly={p.readOnly} required={p.required} data-testid={p.testId}
             className={cn('pr-8 tabular-nums', p.quiet && QUIET_INPUT, p.inputClassName)}
-            onFocus={() => { t.setFocused(true); t.start.current = p.value }}
+            onFocus={() => t.setFocused(true)}
             onBlur={() => { t.setFocused(false); p.onBlur?.() }}
             onChange={(e) => {
               const text = e.target.value
@@ -136,7 +135,6 @@ function DayField(p: FieldProps & { onDateTime?: (day: string, time: string) => 
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return
               if (e.key === 'ArrowDown' && editable) { e.preventDefault(); setOpen(true); return }
-              if (e.key === 'Escape' && t.start.current !== p.value && !open) { e.preventDefault(); e.stopPropagation(); p.onChange(t.start.current); t.setText(dateOnly(t.start.current)) }
               p.onKeyDown?.(e)
             }} />
           {editable && (
@@ -179,7 +177,7 @@ function TimeField(p: FieldProps) {
       aria-label={p.label} aria-describedby={p['aria-describedby']} aria-invalid={bad || p['aria-invalid'] || undefined}
       disabled={p.disabled} readOnly={p.readOnly} required={p.required} data-testid={p.testId}
       className={cn('w-28 tabular-nums', p.quiet && QUIET_INPUT, p.inputClassName, p.timeClassName, p.className)}
-      onFocus={() => { t.setFocused(true); t.start.current = p.value }}
+      onFocus={() => t.setFocused(true)}
       onBlur={() => { t.setFocused(false); p.onBlur?.() }}
       onChange={(e) => {
         const text = e.target.value
@@ -191,7 +189,6 @@ function TimeField(p: FieldProps) {
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return
         if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !p.readOnly && !p.disabled) { e.preventDefault(); stepBy(e.key === 'ArrowUp' ? 1 : -1); return }
-        if (e.key === 'Escape' && t.start.current !== p.value) { e.preventDefault(); e.stopPropagation(); p.onChange(t.start.current); t.setText(formatTimeOfDay(t.start.current)) }
         p.onKeyDown?.(e)
       }} />
   )

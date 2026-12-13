@@ -42,7 +42,7 @@ export function DateTimeZone({ value, zone, onChange, onZone, idPrefix, planned 
           <SelectContent className="max-h-72">{zones.map((z) => <SelectItem key={z} value={z}>{z.replace(/_/g, ' ')}{z === browserZone() ? ' (this browser)' : ''}</SelectItem>)}</SelectContent>
         </Select>
       </div>
-      <p className={past ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'} aria-live="polite">
+      <p className={past ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'} aria-live="polite" data-testid="release-when-summary">
         {!iso ? 'Pick a date and a time.' : past ? 'This time is in the past.' : <>{planned ? 'Planned:' : 'Publishes'} {relative(iso)} · {fullDate(iso)}{zone !== browserZone() ? ' your time' : ''}</>}
       </p>
     </div>

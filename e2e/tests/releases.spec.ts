@@ -81,8 +81,9 @@ test('releases: schedule with a time zone, then unschedule', async ({ page, api 
   await dialog.getByLabel('Time', { exact: true }).fill('09:30')
   // TES-821: the summary is in the browser's zone and the Studio's format (CEST is UTC+2 in June).
   const local = await page.evaluate(() => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date('2031-06-01T07:30:00Z')))
-  await expect(dialog).toContainText(local)
-  await expect(dialog).not.toContainText('UTC')
+  const summary = dialog.getByTestId('release-when-summary')
+  await expect(summary).toContainText(local)
+  await expect(summary).not.toContainText('UTC')
   await dialog.getByRole('button', { name: 'Schedule release' }).click()
   await expect(page.getByRole('heading', { name: new RegExp(title) }).getByText('Scheduled')).toBeVisible()
   const r = await (await api.get(rel(`/${created.id}`))).json()
