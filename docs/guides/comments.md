@@ -220,7 +220,9 @@ The bell in the project bar shows your notifications in the project. Its **Waiti
 - **Replies**: someone replied in a thread you wrote in.
 - **Page mentions**: someone mentioned you in the text of a page ([Mentions of people](notion-style-pages/connected-pages.md#mentions-of-people)). Select it to open the page at that block. The notification shows the block's text as it is now, with people named as members see them (never an email).
 
-The bell shows the comment's text without formatting, and its files only as "(1 attachment)". Select one to open the document at that comment. It is then marked read; **Mark all read** clears them all. You never get a notification for your own comment, and a notification disappears when you can no longer read the document.
+The bell groups the notifications per thread: a comment thread, a discussion, a note or a page. Each thread shows its newest notification; the earlier ones are under **N more in this thread**.
+
+The bell shows the comment's text without formatting, and its files only as "(1 attachment)". Select one to open the document at that comment. It is then marked read, with the rest of its thread; **Mark all read** clears them all. You never get a notification for your own comment, and a notification disappears when you can no longer read the document.
 
 **Emails.** A mention or a reply also sends an email, at most one per person and thread in 15 minutes. Later ones stay under the bell.
 

@@ -181,6 +181,10 @@ test('the admin pins and locks; the viewer reads, sees the lock and opens the be
     await expect(rita.getByTestId('discussion-new')).toHaveCount(0) // a viewer reads only
     await rita.getByTestId('comment-notifications').click()
     await expect(rita.locator('[data-testid="comment-notification"][data-reason="reply"]').filter({ hasText: 'Style guide review' })).toBeVisible()
+    // TES-824: one thread in the bell; the earlier mention is under "1 more in this thread".
+    const thread = rita.getByTestId('notification-thread').filter({ hasText: 'Style guide review' })
+    await expect(thread).toHaveCount(1)
+    await thread.getByTestId('notification-thread-more').click()
     const n = rita.locator('[data-testid="comment-notification"][data-reason="mention"]').filter({ hasText: 'Style guide review' })
     await expect(n).toBeVisible()
     await n.click()

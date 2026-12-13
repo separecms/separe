@@ -55,6 +55,24 @@ export interface CommentNotification {
   /** TES-585: a post in a project discussion: the discussion and the post's number (0 = the first post). */
   discussion?: { id: string; title: string; post: number }
 }
+/** TES-824: the thread a notification belongs to: a discussion, a comment thread, a note, or the page a mention is in. */
+export function notificationThread(n: CommentNotification): string {
+  if (n.discussion) return `discussion:${n.discussion.id}`
+  if (n.comment) return `comment:${n.comment.threadId}`
+  return `${n.reason === 'note' ? 'note' : 'page'}:${n.document?.dataset ?? ''}:${n.document?.id ?? n.id}`
+}
+
+/** TES-824: notifications grouped per thread, newest thread first; each group's items stay newest first. */
+export function groupNotifications(list: CommentNotification[]): { key: string; items: CommentNotification[] }[] {
+  const groups = new Map<string, CommentNotification[]>()
+  for (const n of list) {
+    const k = notificationThread(n)
+    const g = groups.get(k)
+    if (g) g.push(n); else groups.set(k, [n])
+  }
+  return [...groups].map(([key, items]) => ({ key, items }))
+}
+
 export type CommentStatus = 'open' | 'resolved'
 
 const enc = encodeURIComponent

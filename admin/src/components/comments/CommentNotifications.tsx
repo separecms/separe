@@ -1,6 +1,6 @@
 // TES-521: the person's comment notifications in the project bar (a bell with the unread count): mentions and replies
 // (TES-482 N3: and mentions in the text of a page, which open the page at the block)
-// in threads they wrote in, newest first. A click opens the document at the comment and marks it read; "Mark all read";
+// in threads they wrote in, newest first, grouped per thread (TES-824). A click opens the document at the comment and marks it read; "Mark all read";
 // a link to the email switches (Account › Notifications). TES-482 (N3): always shown, since page
 // mentions notify whether or not the comments module is on; while it is off the server lists page mentions only.
 // feat/comment-attachments: a "Waiting for me" tab (the comments module on): the open threads of this dataset that wait
@@ -8,9 +8,9 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { AtSign, Bell, BellRing, CheckCheck, Clock, FileText, MessageSquareReply, NotebookPen, Settings2 } from 'lucide-react'
+import { AtSign, Bell, BellRing, CheckCheck, ChevronRight, Clock, FileText, MessageSquareReply, NotebookPen, Settings2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
-import { commentKeys, notificationsApi, useCommentNotifications, useWaitingForMe, type CommentNotification, type Thread } from '@/lib/comments'
+import { commentKeys, groupNotifications, notificationsApi, useCommentNotifications, useWaitingForMe, type CommentNotification, type Thread } from '@/lib/comments'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BLOCK_PARAM } from '@/lib/links'
 import { NOTE_TYPE } from '@/lib/notes' // TES-586
@@ -44,9 +44,11 @@ export function CommentNotifications() {
     navigate(`${docPath(p.pid, { dataset: t.dataset, type: t.documentType, id: t.documentId })}?comment=${encodeURIComponent(t.waiting?.commentId ?? t.id)}`)
   }
   const refresh = () => qc.invalidateQueries({ queryKey: commentKeys.notifications(p.pid) })
-  const go = (n: CommentNotification) => {
+  /** Opens a notification; `thread` are the other notifications of its thread, marked read with it (TES-824). */
+  const go = (n: CommentNotification, thread: CommentNotification[] = [n]) => {
     setOpen(false)
-    if (!n.readAt) void notificationsApi(p.pid).read({ ids: [n.id] }).then(refresh, () => undefined)
+    const ids = thread.filter((x) => !x.readAt).map((x) => x.id)
+    if (ids.length) void notificationsApi(p.pid).read({ ids }).then(refresh, () => undefined)
     // TES-585: a post in a project discussion opens the discussion at the post.
     if (n.discussion) { navigate(`/p/${p.pid}/${encodeURIComponent(p.ds)}/discussions/${encodeURIComponent(n.discussion.id)}${n.comment ? `?post=${encodeURIComponent(n.comment.id)}` : ''}`); return }
     if (!n.document) return
@@ -85,27 +87,7 @@ export function CommentNotifications() {
             : !q.data.notifications.length ? <EmptyState size="compact" icon={Bell} title="No notifications" className="py-8">{on ? 'When someone mentions you in a page or a comment, or replies in a thread you wrote in, it shows here.' : 'When someone mentions you in a page, it shows here.'}{p.moduleOn('notes') ? ' So do changes, comments and reminders of notes you follow.' : ''}</EmptyState>
             : (
               <ul className="divide-y">
-                {q.data.notifications.map((n) => {
-                  const author = n.comment?.author ?? n.mention?.author ?? n.note?.author
-                  const excerpt = n.comment?.excerpt ?? n.mention?.excerpt ?? n.note?.excerpt ?? ''
-                  return (
-                  <li key={n.id}>
-                    <button type="button" onClick={() => go(n)} data-testid="comment-notification" data-reason={n.reason} data-discussion={n.discussion?.id} data-read={n.readAt ? 'true' : 'false'}
-                      className={cn('flex w-full items-start gap-2.5 px-3 py-2.5 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none', !n.readAt && 'bg-primary/5')}>
-                      {n.reason === 'note' ? (n.note?.kind === 'reminder' ? <BellRing className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden /> : n.document?.icon ? <span className="w-4 shrink-0 text-center text-sm leading-5" aria-hidden data-testid="notification-note-icon">{n.document.icon}</span> : <NotebookPen className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />)
-                        : n.reason === 'text_mention' ? <FileText className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-                        : n.reason === 'mention' ? <AtSign className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden /> : <MessageSquareReply className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
-                      <span className="min-w-0 flex-1 space-y-0.5">
-                        <span className="block text-sm">{n.reason === 'note' && n.note?.kind === 'reminder'
-                          ? <>Reminder: <span className="font-medium">{n.document?.title}</span></>
-                          : <><span className="font-medium">{author?.name ?? 'Someone'}</span> {n.discussion ? (n.reason === 'mention' ? 'mentioned you in the discussion' : 'replied in the discussion') : n.reason === 'note' ? (n.note?.kind === 'comment' ? 'commented on' : `updated${n.note?.count ? ` (${n.note.count} saves)` : ''}`) : n.reason === 'text_mention' ? 'mentioned you in' : n.reason === 'mention' ? 'mentioned you on' : 'replied on'} <span className="font-medium">{n.discussion ? `“${n.discussion.title}”` : n.document?.title}</span></>}</span>
-                        {excerpt && <span className="line-clamp-2 block text-xs text-muted-foreground">{excerpt}</span>}
-                        <time dateTime={n.createdAt} title={fullDate(n.createdAt)} className="block text-xs text-muted-foreground">{ago(n.createdAt)}{!n.readAt && <span className="sr-only">, unread</span>}</time>
-                      </span>
-                    </button>
-                  </li>
-                  )
-                })}
+                {groupNotifications(q.data.notifications).map((g) => <NotificationThread key={g.key} items={g.items} onPick={go} />)}
               </ul>
             )}
         </div>
@@ -114,6 +96,49 @@ export function CommentNotifications() {
         </div>
       </PopoverContent>
     </Popover>
+  )
+}
+
+/**
+ * TES-824: one thread in the bell: its newest notification, and the earlier ones of the same thread (a discussion, a
+ * comment thread, a note, a page) behind "N more in this thread". Opening any of them marks the thread read.
+ */
+function NotificationThread({ items, onPick }: { items: CommentNotification[]; onPick: (n: CommentNotification, thread: CommentNotification[]) => void }) {
+  const [expanded, setExpanded] = useState(false)
+  const [first, ...rest] = items
+  const unread = items.some((x) => !x.readAt)
+  return (
+    <li data-testid="notification-thread" data-count={items.length}>
+      <NotificationRow n={first} unread={unread} onPick={() => onPick(first, items)} />
+      {rest.length > 0 && (
+        <>
+          <Button variant="ghost" size="xs" className="mb-1.5 ml-9 text-muted-foreground" aria-expanded={expanded} onClick={() => setExpanded((x) => !x)} data-testid="notification-thread-more">
+            <ChevronRight className={cn('transition-transform', expanded && 'rotate-90')} />{rest.length} more in this thread
+          </Button>
+          {expanded && <ul className="border-t border-dashed pl-6">{rest.map((n) => <li key={n.id}><NotificationRow n={n} unread={!n.readAt} onPick={() => onPick(n, items)} /></li>)}</ul>}
+        </>
+      )}
+    </li>
+  )
+}
+
+function NotificationRow({ n, unread, onPick }: { n: CommentNotification; unread: boolean; onPick: () => void }) {
+  const author = n.comment?.author ?? n.mention?.author ?? n.note?.author
+  const excerpt = n.comment?.excerpt ?? n.mention?.excerpt ?? n.note?.excerpt ?? ''
+  return (
+    <button type="button" onClick={onPick} data-testid="comment-notification" data-reason={n.reason} data-discussion={n.discussion?.id} data-read={n.readAt ? 'true' : 'false'}
+      className={cn('flex w-full items-start gap-2.5 px-3 py-2.5 text-left hover:bg-accent focus-visible:bg-accent focus-visible:outline-none', unread && 'bg-primary/5')}>
+      {n.reason === 'note' ? (n.note?.kind === 'reminder' ? <BellRing className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden /> : n.document?.icon ? <span className="w-4 shrink-0 text-center text-sm leading-5" aria-hidden data-testid="notification-note-icon">{n.document.icon}</span> : <NotebookPen className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />)
+        : n.reason === 'text_mention' ? <FileText className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+        : n.reason === 'mention' ? <AtSign className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden /> : <MessageSquareReply className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
+      <span className="min-w-0 flex-1 space-y-0.5">
+        <span className="block text-sm">{n.reason === 'note' && n.note?.kind === 'reminder'
+          ? <>Reminder: <span className="font-medium">{n.document?.title}</span></>
+          : <><span className="font-medium">{author?.name ?? 'Someone'}</span> {n.discussion ? (n.reason === 'mention' ? 'mentioned you in the discussion' : 'replied in the discussion') : n.reason === 'note' ? (n.note?.kind === 'comment' ? 'commented on' : `updated${n.note?.count ? ` (${n.note.count} saves)` : ''}`) : n.reason === 'text_mention' ? 'mentioned you in' : n.reason === 'mention' ? 'mentioned you on' : 'replied on'} <span className="font-medium">{n.discussion ? `“${n.discussion.title}”` : n.document?.title}</span></>}</span>
+        {excerpt && <span className="line-clamp-2 block text-xs text-muted-foreground">{excerpt}</span>}
+        <time dateTime={n.createdAt} title={fullDate(n.createdAt)} className="block text-xs text-muted-foreground">{ago(n.createdAt)}{!n.readAt && <span className="sr-only">, unread</span>}</time>
+      </span>
+    </button>
   )
 }
 
