@@ -122,7 +122,6 @@ test('setup wizard: token, account, site address; the checklist on the dashboard
   await page.goto(`${server.url}/admin/projects`)
   await expect(page.getByTestId('first-project')).toHaveCount(0)
   await expect(page.getByTestId('org-projects-empty')).toBeVisible()
-  await page.goto(`${server.url}/admin/instance/health`)
   // The wizard does not open again.
   await page.goto(`${server.url}/admin/`)
   await expect(page).not.toHaveURL(/\/setup$/)
@@ -131,7 +130,8 @@ test('setup wizard: token, account, site address; the checklist on the dashboard
   expect(setup.active).toBe(false)
   expect(setup.checklist.items.map((i: { id: string; done: boolean }) => [i.id, i.done])).toEqual([['site_address', true], ['email', false], ['project', false], ['backups', false]])
 
-  // The first project, from the checklist: a name (with "Let an agent create it" beside it).
+  // The first project, from the checklist on Server admin › Health: a name (with "Let an agent create it" beside it).
+  await page.goto(`${server.url}/admin/instance/health`)
   await page.getByTestId('server-getting-started').getByTestId('checklist-project').getByRole('link', { name: 'Set up' }).click()
   await expect(page.getByRole('heading', { name: 'New project', level: 1 })).toBeVisible()
   await expect(page.getByTestId('agent-create')).toContainText('create_project')

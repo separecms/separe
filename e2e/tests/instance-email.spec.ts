@@ -176,7 +176,7 @@ test('TES-765: Server admin › Site address › Search engines: the administrat
   // TES-825: a part of Site address; the old address takes you there.
   await page.goto('/admin/instance/search-engines')
   await expect(page).toHaveURL(/\/instance\/site#search-engines$/)
-  await expect(page.getByRole('heading', { name: 'Search engines', level: 2 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Search engines', level: 2, exact: true })).toBeVisible()
   await expect(page.getByTestId('search-engines-administration')).toContainText('Not indexed')
   await expect(page.getByTestId('search-engines-files')).toContainText('Not indexed')
   await expect(page.getByTestId('search-engines-media')).toContainText('May be indexed')

@@ -372,7 +372,7 @@ test.describe('organization settings', () => {
     const page = await signIn(browser, u.email)
     await page.goto(`/admin/organizations/${a.id}/settings`)
     await expect(page).toHaveURL(new RegExp(`/organizations/${a.id}/settings/general$`))
-    expect(await sections(page)).toEqual(['General', 'Projects', 'Usage', 'Roles', 'AI instructions']) // TES-551: every member reads the organization's AI instructions; feat/org-roles: and its roles (read-only)
+    expect(await sections(page)).toEqual(['General', 'Projects', 'Usage', 'Roles', 'AI']) // TES-551: every member reads the organization's AI instructions; feat/org-roles: and its roles (read-only)
     await expect(page.getByRole('combobox', { name: 'Default role for new users' })).toBeDisabled()
     // TES-743: slugs are unique on the server, so only the instance admin changes them (a taken one would name another organization).
     await expect(page.getByTestId('org-slug')).toHaveAttribute('data-state', 'locked')
@@ -494,7 +494,7 @@ test('a member sees only their organizations, Projects and Usage, and can leave'
   const page = await signIn(browser, u.email)
   await page.goto(`/admin/organizations/${a.id}/settings`)
   await expect(page).toHaveURL(new RegExp(`/organizations/${a.id}/settings/projects$`))
-  expect(await sections(page)).toEqual(['Projects', 'Usage', 'Roles', 'AI instructions']) // feat/org-roles: the roles, read-only
+  expect(await sections(page)).toEqual(['Projects', 'Usage', 'Roles', 'AI']) // feat/org-roles: the roles, read-only
   await expect(page.getByTestId('org-new-project')).toHaveCount(0)
   // Leave is in the Danger zone under the member's first section; the sidebar has no ⋯ menu.
   await expect(page.getByTestId('org-more')).toHaveCount(0)
