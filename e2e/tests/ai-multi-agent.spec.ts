@@ -105,6 +105,7 @@ test('a recipe installs a team; the editor in chief delegates and its run page s
   const api = await apiOf()
   try {
     await page.goto(studio('/settings/ai/agents'))
+    await page.getByTestId('agents-new-more').click() // TES-825: in New agent's menu
     await page.getByTestId('agents-from-recipe').click()
     const dialog = page.getByTestId('recipes-dialog')
     const recipe = dialog.locator('[data-testid="recipe"][data-recipe="editor-in-chief"]')
@@ -162,6 +163,7 @@ test('an organization template with locked instructions, copied into the project
     await noOverflow(page)
 
     await page.goto(studio('/settings/ai/agents'))
+    await page.getByTestId('agents-new-more').click() // TES-825: in New agent's menu
     await page.getByTestId('agents-from-template').click()
     const copy = page.getByTestId('copy-template-dialog')
     await copy.locator(`[data-slug="${slug}"]`).click()

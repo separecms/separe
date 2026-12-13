@@ -28,7 +28,7 @@ import { InstructionSheet, type ProjectInfo, type SheetTarget } from './Instruct
 import { TimeAgo } from '@/components/app/TimeAgo'
 import { SavedFromChat } from '@/components/ai/SavedFromChat'
 
-type Filter = 'all' | 'inherited' | 'project' | 'dataset' | 'agent' | 'proposed' | 'unused'
+type Filter = 'all' | 'inherited' | 'project' | 'dataset' | 'agent' | 'proposed' | 'unused' // the groups' keys; the filter shows all, proposed or unused
 /** TES-551 (M4): an instruction nobody used for this many days counts as unused. */
 const UNUSED_DAYS = 180
 const isUnused = (i: Instruction) => i.status !== 'pending' && (!i.lastUsedAt || Date.now() - Date.parse(i.lastUsedAt) > UNUSED_DAYS * 86_400_000)
@@ -123,11 +123,12 @@ export function InstructionsView({ scope, canWrite, project, onDataset, previewT
     <div className="space-y-5" data-testid="instructions-view" data-scope={scope.kind}>
       {/* TES-730: outside a project there is one group to add to, so New instruction is in that group's title row. */}
       {(isProject || previewTo) && <div className="flex flex-wrap items-center gap-2">
-        {isProject && (
+        {isProject && (proposed.length > 0 || counts.unused > 0 || filter !== 'all') && (
           <ToggleGroup type="single" spacing={2} variant="outline" size="sm" value={filter} onValueChange={(v) => v && setFilter(v as Filter)} aria-label="Show" className="flex-wrap" data-testid="instructions-filter">
-            {(['all', 'inherited', 'project', 'dataset', 'agent', ...(proposed.length || filter === 'proposed' ? ['proposed' as const] : []), 'unused'] as const).map((f) => (
+            {/* TES-825: the levels are the groups' headings, so the filters are only what cuts across them: proposals and unused. */}
+            {(['all', ...(proposed.length || filter === 'proposed' ? ['proposed' as const] : []), ...(counts.unused || filter === 'unused' ? ['unused' as const] : [])] as const).map((f) => (
               <ToggleGroupItem key={f} value={f} className="gap-1.5 px-2.5" data-testid={`instructions-filter-${f}`}>
-                {f === 'all' ? 'All' : f === 'inherited' ? 'Inherited' : f === 'project' ? 'Project' : f === 'dataset' ? 'Dataset' : f === 'agent' ? 'Agents' : f === 'proposed' ? 'Proposed' : 'Unused'}
+                {f === 'all' ? 'All' : f === 'proposed' ? 'Proposed' : 'Unused'}
                 <span className="text-muted-foreground tabular-nums">{list.data ? counts[f] : ''}</span>
               </ToggleGroupItem>
             ))}
@@ -135,7 +136,7 @@ export function InstructionsView({ scope, canWrite, project, onDataset, previewT
         )}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {previewTo && <Button variant="outline" size="sm" asChild><Link to={previewTo} data-testid="instructions-preview"><Eye />Preview effective prompt</Link></Button>}
-          {canWrite && isProject && <Button size="sm" onClick={() => setTarget({ kind: 'new', defaults: filter === 'dataset' ? { level: 'dataset', dataset: ds } : filter === 'agent' && project?.agents[0] ? { level: 'agent', agent: project.agents[0].slug } : undefined })} data-testid="instructions-new"><Plus />New instruction</Button>}
+          {canWrite && isProject && <Button size="sm" onClick={() => setTarget({ kind: 'new' })} data-testid="instructions-new"><Plus />New instruction</Button>}
         </div>
       </div>}
 
