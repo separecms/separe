@@ -67,6 +67,38 @@ test('media: a toolbar action with a dialog, a selection action, and an asset pa
   const order = await side.locator('[data-testid^="asset-section-"], [data-testid^="asset-panel-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))
   expect(order.slice(0, 2)).toEqual(['asset-section-alt-text', 'asset-panel-studio-points-example.review'])
   await noOverflow(page)
+
+  // TES-837: the side section's change joins the page's one Save (setPending): the bar is dirty, Reset drops it,
+  // ⌘S / Ctrl+S saves it with the core details, and nothing is written before.
+  const reviewed = side.getByTestId('review-done')
+  const saveBar = details.getByTestId('asset-save-bar')
+  const tags = async () => ((await (await api.get(`/p/${pid}/v1/assets/production/${asset._id}`)).json()).asset?.tags ?? []) as string[]
+  await expect(saveBar).not.toHaveAttribute('data-dirty')
+  await reviewed.click()
+  await expect(saveBar).toHaveAttribute('data-dirty', 'true')
+  await saveBar.getByRole('button', { name: 'Reset' }).click()
+  await expect(reviewed).not.toBeChecked()
+  await expect(saveBar).not.toHaveAttribute('data-dirty')
+  await reviewed.click()
+  // Folding the section hides it and keeps its pending change (it stays mounted).
+  const fold = side.getByRole('button', { name: 'Review note' })
+  await fold.click()
+  await expect(reviewed).toBeHidden()
+  await expect(saveBar).toHaveAttribute('data-dirty', 'true')
+  await fold.click()
+  await expect(reviewed).toBeChecked()
+  await details.locator('#asset-title').fill('Reviewed square')
+  expect(await tags()).not.toContain('reviewed')
+  await page.keyboard.press('ControlOrMeta+s')
+  await expect(page.getByText('File details saved')).toBeVisible()
+  await expect(saveBar).not.toHaveAttribute('data-dirty')
+  await expect.poll(tags).toEqual(expect.arrayContaining(['checked', 'reviewed']))
+  expect((await (await api.get(`/p/${pid}/v1/assets/production/${asset._id}`)).json()).asset.title).toBe('Reviewed square')
+  // The core Tags field follows the section's save (the form is clean); unticking and Save removes the tag again.
+  await expect(side.getByTestId('asset-section-details')).toContainText('reviewed')
+  await reviewed.click()
+  await saveBar.getByRole('button', { name: 'Save changes' }).click()
+  await expect.poll(tags).not.toContain('reviewed')
 })
 
 test('editor: an asset source in the image picker, badges after the title and a document view', async ({ page, api }) => {

@@ -477,9 +477,45 @@ The component receives:
 - `asset`: the asset document with its `kind`;
 - `readOnly`: `true` in pickers and for people without `assets:write`;
 - `reload()`;
-- `replaced(newId)`: call it after the panel saved a new version of the file (`ctx.assets.replace`). The detail opens the new version.
+- `replaced(newId)`: call it after the panel saved a new version of the file (`ctx.assets.replace`). The detail opens the new version;
+- `setPending(pending | null)` and `saving`: side sections only, where the person may change the file. See [Join the page's Save](#join-the-pages-save).
 
-A panel saves its own changes. Metadata the person edits in the form (alt text, title, tags, focal point) is better proposed through an [asset AI action](#asset-ai-actions), so it goes through the one **Save changes**.
+A tab panel saves its own changes. To propose metadata the person edits in the form (alt text, title, tags, focal point), use an [asset AI action](#asset-ai-actions), so it goes through the one **Save changes**.
+
+##### Join the page's Save
+
+A side section can hold unsaved changes of its own and have the page's **Save changes** write them.
+
+- **`setPending(pending)`**: call it whenever the section's changes change. Pass `{ save, reset }` while there are changes and `null` when there are none.
+- **`save()`**: writes the changes and returns a promise. **Save changes** (and ⌘S) calls it after the file's details are written.
+- **When `save()` resolves**, the section counts as clean. Update your own baseline inside it.
+- **When `save()` rejects**, the changes stay pending, and the error is shown with the section's title.
+- **`reset()`**: drops the changes. **Reset** calls it.
+- **While changes are pending**, the save bar says so and leaving the page asks first, as for the details.
+- **`saving`** is `true` while the page saves. Disable the section's inputs then.
+
+`setPending` is stable for the section and absent in tabs, pickers and read-only views. A section that saves on its own ignores it. A folded section stays mounted, so its pending changes survive.
+
+```js
+function ReviewPanel({ asset, setPending, saving }) {
+  const { pid, ds } = useProject()
+  const [base, setBase] = useState(asset.tags?.includes('reviewed') ?? false)
+  const [reviewed, setReviewed] = useState(base)
+  useEffect(() => {
+    if (!setPending) return
+    setPending(reviewed === base ? null : {
+      save: async () => {
+        const path = `/p/${pid}/v1/assets/${ds}/${asset._id}`
+        const tags = ((await api(path)).asset.tags ?? []).filter((t) => t !== 'reviewed')
+        await api(path, { method: 'PATCH', body: { tags: reviewed ? [...tags, 'reviewed'] : tags } })
+        setBase(reviewed)
+      },
+      reset: () => setReviewed(base),
+    })
+  }, [reviewed, base, setPending])
+  return h(Checkbox, { checked: reviewed, disabled: !setPending || saving, onCheckedChange: (v) => setReviewed(v === true) })
+}
+```
 
 #### Asset AI actions
 
@@ -487,7 +523,10 @@ A panel saves its own changes. Metadata the person edits in the form (alt text, 
 assetAiActions: [{ name, title, fills, icon?, kinds?, permission?, module?, order?, run }]
 ```
 
-Each action appears in the **AI** menu of a file's details and in the ✨ menu of each field it fills. **Fill missing metadata** runs the first action (by `order`) for each empty field. Core actions register the same way: `core.alt-text` (**Generate alt text**, order 10) uses the project's AI.
+Each action appears in the **AI** menu of a file's details and in the ✨ menu of each field it fills. **Fill missing metadata** runs the first action (by `order`) for each empty field. Core actions register the same way and use the project's AI on raster images:
+
+- `core.alt-text`: **Generate alt text**, order 10, fills `altText` (the agent action `altText`);
+- `core.title-description`: **Generate title and description**, order 20, fills `title` and `description` (the agent action `describeImage`).
 
 - **`fills`**: the fields it proposes: `altText` (every language), `title`, `description`, `tags`, `creditLine`, `source`, `license`, `hotspot`.
 - **`kinds`**: the asset kinds it applies to (default: all).
@@ -508,7 +547,7 @@ assetAiActions: [{
 }]
 ```
 
-Agents do not use these menus: give the capability an MCP tool as well (AI Assets has `ai_assets_describe_image`, `ai_assets_suggest_tags` and `ai_assets_suggest_hotspot`; core alt text is `run_agent_action` with `altText` and an `assetId`).
+Agents do not use these menus: give the capability an MCP tool as well (AI Assets has `ai_assets_describe_image`, `ai_assets_suggest_tags` and `ai_assets_suggest_hotspot`; the core actions are `run_agent_action` with `altText` or `describeImage` and an `assetId`).
 
 #### Asset sources
 

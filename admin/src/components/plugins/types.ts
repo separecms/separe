@@ -223,6 +223,24 @@ export interface AssetPanelProps {
    * so it opens that version.
    */
   replaced(newId: string): void
+  /**
+   * TES-837: join the page's one Save. Side sections (`placement: 'side'`) get it where the person may change the file;
+   * tabs and read-only views do not. Call it with the section's unsaved changes whenever they change, and with `null`
+   * when there are none. While a section has changes, **Save changes**, ⌘S, Reset and the unsaved-changes guard cover
+   * them. A section that saves on its own ignores it.
+   */
+  setPending?(pending: AssetPanelPending | null): void
+  /** The page is saving (disable the section's inputs). */
+  saving?: boolean
+}
+/**
+ * TES-837: a side section's unsaved changes, given to `setPending`. Save calls `save()` after the core details are
+ * written; when it resolves the section counts as clean (update your own baseline inside `save`). A rejection keeps the
+ * changes pending and shows the error with the section's name. Reset calls `reset()`.
+ */
+export interface AssetPanelPending {
+  save(): Promise<void>
+  reset(): void
 }
 /**
  * A section of a media file's details (Media › file, the quick look of image fields and pickers). TES-837: core

@@ -175,7 +175,8 @@ function Loaded({ detail, variant, nav, back, onUse, onGone, fullPageHref, onClo
                   <AssetAiMenu />
                 </div>
                 <div className="min-h-0 flex-1 overflow-y-auto">
-                  <TabsContent value="details" data-testid="asset-side">{side}</TabsContent>
+                  {/* Kept mounted on other tabs, like a folded side card: a plugin section keeps its unsaved changes. */}
+                  <TabsContent value="details" forceMount hidden={current !== 'details'} data-testid="asset-side">{side}</TabsContent>
                   {tabContents}
                 </div>
                 {current === 'details' && <MetadataSaveBar className="mx-0 shrink-0 px-4 py-2.5" />}
@@ -211,7 +212,9 @@ function SideSection({ s }: { s: ResolvedSection }) {
             </button>
           </CollapsibleTrigger>
         </h3>
-        <CollapsibleContent className="@container px-4 pt-1 pb-4">{s.content}</CollapsibleContent>
+        {/* Mounted while folded (hidden), so a section's unsaved changes survive folding it. With forceMount Radix never
+            sets `hidden` itself. */}
+        <CollapsibleContent forceMount hidden={!open} className="@container px-4 pt-1 pb-4">{s.content}</CollapsibleContent>
       </section>
     </Collapsible>
   )

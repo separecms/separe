@@ -2,7 +2,9 @@
 // language; title, description and tags; credit, source and licence; the default focal point and crop), saved with one
 // Save, shown in groups (the detail's side sections). The facts are read-only and compact.
 // OO: the form follows changes made elsewhere while it is clean and keeps unsaved edits (with a note) while it is not.
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+// Plugin side sections join the same Save with their own pending changes (AssetPanelProps.setPending): Save writes the
+// form, then each section's changes; Reset and the unsaved-changes guard cover them too.
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Copy, Crop, MapPin, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
@@ -16,7 +18,8 @@ import { copy } from '@/components/app/common'
 import { mediaApi, useInvalidateMedia, type AssetDetail, type LibraryAsset } from './api'
 import { HotspotDialog, type CropT, type Hotspot } from './HotspotDialog'
 import { KIND_ICONS, KIND_LABELS, TagInput, assetKind, formatDuration } from './shared'
-import { toastError } from '@/lib/toast'
+import { errorReason, toastError } from '@/lib/toast'
+import type { AssetPanelPending } from '@/components/plugins/types'
 import { formatBytes } from '@/lib/format'
 import { SaveBar } from '@/components/app/SaveBar'
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -106,6 +109,7 @@ const formOf = (a: LibraryAsset): MetaForm => ({
   hotspot: (a as WithFocus).hotspot ?? null, crop: (a as WithFocus).crop ?? null,
 })
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+const noPending = () => {}
 
 export interface AssetMetadataValue {
   asset: LibraryAsset
@@ -114,8 +118,11 @@ export interface AssetMetadataValue {
   /** Put values into the form (an accepted AI suggestion); Save writes them. */
   apply: (values: Partial<MetaForm>) => void
   readOnly: boolean
+  /** The form or a plugin side section has unsaved changes. */
   dirty: boolean
   saving: boolean
+  /** TES-837: the `setPending` of a plugin side section (stable per section; a no-op while read-only). */
+  pendingFor: (key: string, title: string) => (pending: AssetPanelPending | null) => void
   save: () => Promise<void>
   reset: () => void
   /** The file changed elsewhere while this form has unsaved edits. */
@@ -144,18 +151,35 @@ export function AssetMetadataProvider({ asset, readOnly, children }: { asset: Li
   const [base, setBase] = useState(initial)
   const [form, setForm] = useState(initial)
   const [saving, setSaving] = useState(false)
-  const dirty = !same(form, base)
+  // TES-837: plugin side sections' unsaved changes, by section key.
+  const [sections, setSections] = useState<Record<string, { title: string; pending: AssetPanelPending }>>({})
+  const setters = useRef(new Map<string, (pending: AssetPanelPending | null) => void>())
+  const formDirty = !same(form, base)
+  const dirty = formDirty || Object.keys(sections).length > 0
   const changedElsewhere = !same(initial, base)
   useEffect(() => {
-    if (changedElsewhere && !dirty) { setBase(initial); setForm(initial) }
-  }, [changedElsewhere, dirty, initial])
+    if (changedElsewhere && !formDirty) { setBase(initial); setForm(initial) }
+  }, [changedElsewhere, formDirty, initial])
+  const pendingFor = useCallback((key: string, title: string) => {
+    let set = setters.current.get(key)
+    if (!set) {
+      set = (pending) => setSections((cur) => {
+        if (pending) return { ...cur, [key]: { title, pending } }
+        if (!(key in cur)) return cur
+        const { [key]: _drop, ...rest } = cur
+        return rest
+      })
+      setters.current.set(key, set)
+    }
+    return readOnly ? noPending : set
+  }, [readOnly])
   const kind = assetKind(asset)
   const visual = kind === 'image' || kind === 'vector'
   const focal = kind === 'image' && asset.extension !== 'svg'
   const def = p.locales.find((l) => l.id === p.defaultLocale) ?? { id: p.defaultLocale, title: p.defaultLocale }
   const otherLocales = p.locales.filter((l) => l.id !== p.defaultLocale)
-  const save = async () => {
-    setSaving(true)
+  /** The form's own fields (only those edited here). */
+  const saveForm = async () => {
     // OO: only the fields edited here, so a change made elsewhere to another field is not overwritten.
     const changed = (k: keyof MetaForm) => !same(form[k], base[k])
     const patch: Record<string, unknown> = {}
@@ -167,19 +191,36 @@ export function AssetMetadataProvider({ asset, readOnly, children }: { asset: Li
       patch.altTextI18n = { ...(asset.altTextI18n ?? {}), ...Object.fromEntries(mine) } // per language
     }
     if (focal && (changed('hotspot') || changed('crop'))) { patch.hotspot = form.hotspot; patch.crop = form.hotspot ? form.crop : null }
+    const r = await mediaApi(p.papi.base, p.ds).update(asset._id, patch)
+    const saved = r?.asset ? formOf(r.asset) : form
+    setBase(saved); setForm(saved) // the server's normalized values (trimmed, tags merged)
+  }
+  // One Save: the form first (a failure stops there), then each plugin section's changes in turn.
+  const save = async () => {
+    setSaving(true)
     try {
-      const r = await mediaApi(p.papi.base, p.ds).update(asset._id, patch)
-      const saved = r?.asset ? formOf(r.asset) : form
-      setBase(saved); setForm(saved) // the server's normalized values (trimmed, tags merged)
-      toast.success('File details saved')
-      invalidate() // OO: also the image fields showing this file (their queries live under qk.assets)
-    } catch (e) { toastError(e) } finally { setSaving(false) }
+      if (formDirty) await saveForm()
+    } catch (e) { toastError(e); setSaving(false); return }
+    let failed = 0
+    for (const [key, s] of Object.entries(sections)) {
+      try {
+        await s.pending.save()
+        setSections((cur) => { if (cur[key]?.pending !== s.pending) return cur; const { [key]: _drop, ...rest } = cur; return rest }) // newer changes stay pending
+      } catch (e) { failed++; toast.error(`“${s.title}” was not saved`, { description: errorReason(e) }) }
+    }
+    if (!failed) toast.success('File details saved')
+    invalidate() // OO: also the image fields showing this file (their queries live under qk.assets)
+    setSaving(false)
   }
   const value: AssetMetadataValue = {
-    asset, form, readOnly, dirty, saving, save, changedElsewhere, visual, focal, defaultLocale: def, otherLocales,
+    asset, form, readOnly, dirty, saving, save, changedElsewhere, visual, focal, defaultLocale: def, otherLocales, pendingFor,
     set: (k, v) => setForm((f) => ({ ...f, [k]: v })),
     apply: (values) => setForm((f) => ({ ...f, ...values, ...(values.altTextI18n ? { altTextI18n: { ...f.altTextI18n, ...values.altTextI18n } } : {}) })),
-    reset: () => setForm(base),
+    reset: () => {
+      setForm(base)
+      for (const s of Object.values(sections)) { try { s.pending.reset() } catch { /* a plugin's reset failed: its changes are dropped anyway */ } }
+      setSections({})
+    },
     loadLatest: () => { setBase(initial); setForm(initial) },
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

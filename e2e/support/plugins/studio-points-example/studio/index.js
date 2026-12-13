@@ -1,10 +1,10 @@
 // Studio module of the studio-points-example fixture: one entry per 0.30 extension point (and a document panel with a
 // count, TES-803), each doing the smallest real thing (the same calls a DAM feature would make: the asset API, the
 // media library's reload, the document).
-import { createElement as h, useState } from 'react'
+import { createElement as h, useEffect, useState } from 'react'
 import {
-  Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent,
-  DropdownMenuItem, DropdownMenuTrigger, Progress, api, defineStudioPlugin, describeError, toast, useProject,
+  Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DropdownMenu, DropdownMenuContent,
+  DropdownMenuItem, DropdownMenuTrigger, Label, Progress, api, defineStudioPlugin, describeError, toast, useProject,
 } from '@separecms/studio'
 
 /** Toolbar action with a dialog: the Studio's Dialog, a menu and a progress bar from @separecms/studio. */
@@ -59,9 +59,34 @@ function SwatchSource({ onSelect, multiple }) {
     h(Button, { onClick: create, disabled: busy }, busy ? 'Creating…' : 'Create a swatch'))
 }
 
-/** A side section: a short note beside the file's details. */
-function ReviewPanel({ asset }) {
-  return h('p', { className: 'text-sm text-muted-foreground', 'data-testid': 'review-note' }, `Checked by the example plugin (${asset.kind}).`)
+/**
+ * A side section: a short note beside the file's details, and a "Reviewed" box (the tag `reviewed`) saved with the
+ * page's one Save (TES-837: setPending). Unticked and ticked again is clean; Reset unticks it.
+ */
+function ReviewPanel({ asset, readOnly, setPending, saving }) {
+  const { pid, ds } = useProject()
+  const stored = (asset.tags ?? []).includes('reviewed')
+  const [base, setBase] = useState(stored)
+  const [reviewed, setReviewed] = useState(stored)
+  useEffect(() => {
+    if (!setPending) return
+    setPending(reviewed === base ? null : {
+      save: async () => {
+        // The latest tags (the core form may have saved its own a moment ago), with `reviewed` added or removed.
+        const path = `/p/${pid}/v1/assets/${ds}/${encodeURIComponent(asset._id)}`
+        const fresh = (await api(path)).asset
+        const tags = (fresh.tags ?? []).filter((t) => t !== 'reviewed')
+        await api(path, { method: 'PATCH', body: { tags: reviewed ? [...tags, 'reviewed'] : tags } })
+        setBase(reviewed)
+      },
+      reset: () => setReviewed(base),
+    })
+  }, [reviewed, base, setPending, pid, ds, asset._id])
+  return h('div', { className: 'space-y-2' },
+    h('p', { className: 'text-sm text-muted-foreground', 'data-testid': 'review-note' }, `Checked by the example plugin (${asset.kind}).`),
+    h('div', { className: 'flex items-center gap-2' },
+      h(Checkbox, { id: 'review-done', checked: reviewed, disabled: readOnly || saving || !setPending, onCheckedChange: (v) => setReviewed(v === true), 'data-testid': 'review-done' }),
+      h(Label, { htmlFor: 'review-done' }, 'Reviewed')))
 }
 
 const words = (s) => String(s ?? '').trim().split(/\s+/).filter(Boolean).length
