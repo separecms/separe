@@ -50,6 +50,7 @@ import { compile, compileLog, withContext } from '../compiler.ts'
 import { agentRunPlatform } from '../platform.ts'
 import { proposalStore } from '../proposals.ts'
 import { argsSummary } from '../assistant/tools.ts'
+import { stepTarget } from './step-detail.ts' // TES-772
 import { schemaSummary, wrapData } from '../assistant/prompt.ts'
 import { logBodies, summaryInput, MAX_SUMMARY_CHARS, SUMMARY_OUTPUT_TOKENS } from '../assistant/service.ts'
 import { clearToolResult, historyBudgetChars, KEEP_TOOL_RESULTS, liveToolResults } from './context.ts'
@@ -619,11 +620,12 @@ export class AgentRunner {
     const child = tc.name === DELEGATE_TOOL ? this.runs.byDelegation(run.id, callKey) : null
     if (child && !TERMINAL.includes(child.status)) { this.#waitForChild(run, child.id, state); return 'stop' }
     const step = this.runs.startStep(run.id, 'tool', tc.name, argsSummary(tc.arguments ?? {}))
-    const result = (content: string, summary: string, isError: boolean, chars = 0): { content: string; summary: string; isError: boolean; chars: number; ref?: string; data?: unknown; taint?: TaintSource | null } => ({ content, summary, isError, chars })
+    const result = (content: string, summary: string, isError: boolean, chars = 0): { content: string; summary: string; isError: boolean; chars: number; ref?: string; data?: unknown; taint?: TaintSource | null; cited?: string[]; childRunId?: string } => ({ content, summary, isError, chars })
     const fail = (code: string, message: string, summary?: string) => result(wrapData(`tool:${tc.name}`, JSON.stringify({ error: code, message })), (summary ?? `${code}: ${message}`).slice(0, 200), true)
     let out: ReturnType<typeof result> | null = null
     let floorApproved = false
     let wrote = false
+    let readOnly = false // TES-772: the timeline marks reads
     let refused: SepareError | null = null
     if (child) {
       const r = this.#delegate(run, agent, ctx, tc.arguments, callKey, starterAcc, step.seq, state)
@@ -636,6 +638,7 @@ export class AgentRunner {
     else {
       const args: Record<string, unknown> = isObj(tc.arguments) ? { ...tc.arguments } : {}
       const facts = callFacts(tool, args)
+      readOnly = facts.readOnly
       // What the call does beyond its tool's group (a delete through run_document_actions, a discard that deletes, an
       // automation that may send data out): src/ai/runtime/classify.ts, the same facts the approvers are judged by.
       const dsOfCall = typeof args.dataset === 'string' && app.admin.dataset(run.projectId, args.dataset) ? app.dataset(ctx.project, args.dataset) : ctx.ds
@@ -666,7 +669,7 @@ export class AgentRunner {
           }
           if (a.status === 'pending' && a.expiresAt <= nowIso()) { runApprovals(app.admin.db).expire(a.id); a = runApprovals(app.admin.db).get(a.id)! }
           if (a.status === 'pending') {
-            this.runs.finishStep(run.id, step.seq, { status: 'held', error: `approval ${a.id}` })
+            this.runs.finishStep(run.id, step.seq, { status: 'held', error: `approval ${a.id}`, detail: { summary: 'Held for a person', target: stepTarget([], tc.arguments) } })
             this.runs.saveState(run.id, this.holder, state, { until: iso(this.now() + RUNNER.leaseMs) })
             if (this.runs.setWaiting(run.id, this.holder, { kind: 'approval', id: a.id }, a.expiresAt)) {
               // A decision that landed between the hold and the wait wakes the run at once.
@@ -716,7 +719,8 @@ export class AgentRunner {
     }
     if (wrote) state.writes++
     const o = out ?? fail('approval_required', `${tc.name} waits for a person`)
-    this.runs.finishStep(run.id, step.seq, { status: o.isError ? 'error' : 'ok', resultChars: o.chars || o.content.length, resultRef: o.ref ?? null, ...(o.isError ? { error: o.summary.slice(0, 200) } : {}) })
+    this.runs.finishStep(run.id, step.seq, { status: o.isError ? 'error' : 'ok', resultChars: o.chars || o.content.length, resultRef: o.ref ?? null, ...(o.isError ? { error: o.summary.slice(0, 200) } : {}),
+      detail: { summary: o.summary, target: stepTarget(o.cited ?? [], tc.arguments), read: readOnly && !o.isError, childRunId: o.childRunId } })
     // TES-551 (M3): an untrusted tool taints the run whatever happened to the call; a result with a document of a fully
     // private type (form submissions among them) does too.
     if ((tool || o.taint) && !this.runs.get(run.id)?.tainted) {
@@ -735,7 +739,7 @@ export class AgentRunner {
    * or, once the child ended, returns its report. A refused delegation is an error result the model reads.
    */
   #delegate(run: Run, agent: AgentProfile, ctx: Ctx, rawArgs: unknown, callKey: string, starterAcc: Access, seq: number, state: LoopState):
-    'wait' | { content: string; summary: string; isError: boolean; chars: number; taint: TaintSource | null } {
+    'wait' | { content: string; summary: string; isError: boolean; chars: number; taint: TaintSource | null; childRunId?: string } {
     const app = this.app
     let child = this.runs.byDelegation(run.id, callKey)
     if (!child) {
@@ -748,13 +752,13 @@ export class AgentRunner {
       }
     }
     if (!TERMINAL.includes(child.status)) {
-      this.runs.finishStep(run.id, seq, { status: 'held', error: `waiting for delegated run ${child.id}` })
+      this.runs.finishStep(run.id, seq, { status: 'held', error: `waiting for delegated run ${child.id}`, detail: { summary: 'Waiting for the delegated run', childRunId: child.id } })
       this.#waitForChild(run, child.id, state)
       return 'wait'
     }
     const report = childReport(app, child)
     return { content: wrapData(`tool:${DELEGATE_TOOL}`, JSON.stringify(report)), summary: `${String(report.agent ?? 'agent')}: ${child.status}`, isError: child.status !== 'succeeded', chars: 0,
-      taint: child.tainted ? { tool: child.id, reason: 'child_run' } : null }
+      taint: child.tainted ? { tool: child.id, reason: 'child_run' } : null, childRunId: child.id }
   }
 
   /** The parent lets go of its lease until its child ends (the child's end wakes it; it looks again every DELEGATION.recheckMs). */
@@ -771,6 +775,7 @@ export class AgentRunner {
     const app = this.app
     const types = fullyPrivateTypes(app.schemas.get(run.projectId))
     let tracker: ReadTracker | null = null
+    const cited: string[] = [] // TES-772: the documents it returned name the step's target in the timeline
     try {
       checkRequiredArgs(tool, args)
       checkUnknownArgs(tool, args)
@@ -782,7 +787,7 @@ export class AgentRunner {
       }
       const env = {
         surface: 'agent_run' as const, runId: run.id, seq, idempotencyKey: callKey, agent: { id: agent.id, slug: agent.slug, name: agent.name }, tag: ctx.access.agent!, knowledge: [],
-        canPropose: can(c.access, 'content:write', c.ds.name), cite: () => {}, dryRun: run.dryRun,
+        canPropose: can(c.access, 'content:write', c.ds.name), cite: (x: { title: string }) => { cited.push(x.title) }, dryRun: run.dryRun,
         propose: (x: { documentId: string; actions: unknown[]; view: { summary?: string } & Record<string, unknown>; idempotencyKey: string; schema?: unknown }) => {
           // TES-551 (M5, security review): a dry run (an eval case) stores no proposal; the model sees what it would be.
           if (run.dryRun) return { ...x.view, id: `dry_${seq}`, status: 'dry_run', expiresAt: null } as never
@@ -799,7 +804,7 @@ export class AgentRunner {
       const r = await result
       const taint = taintOf(tool, r instanceof ToolOutput ? r.data : r, types, t.touched)
       // Shaped to the tool's limit; a longer result is stored whole as a run artifact (read_result), with its taint.
-      return { ...shapeToolResult(tool, r, { runs: this.runs, runId: run.id, projectId: run.projectId, seq, readable, taint: taintMark(taint) }), isError: false, taint }
+      return { ...shapeToolResult(tool, r, { runs: this.runs, runId: run.id, projectId: run.projectId, seq, readable, taint: taintMark(taint) }), isError: false, taint, cited }
     } catch (e) {
       const se = e as SepareError
       const er = { error: se.code ?? 'tool_failed', message: se.message ?? String(e), ...(se.hint ? { hint: se.hint } : {}) }

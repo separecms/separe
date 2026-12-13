@@ -7,12 +7,15 @@
 // agent into an eval case (the Evals of its agent's page, settings/ai/agents/<slug>?fromRun=<run>).
 // TES-551 (M6): a run another agent delegated to links its parent; a run that delegated lists its delegated runs, what
 // the whole tree cost, and opens the runs list filtered to the tree. A parent waiting for its delegated run says so.
+// TES-772: the report at the top (what changed, what waits, what failed; while it works, its live facts with the
+// controls: Open Tasks, the delegated run it waits for, Cancel), and the steps as the shared RunTimeline (the runs it
+// delegated to open inside it as a tree).
 import { useEffect, useState, type ReactNode } from 'react'
 import { feedbackApi } from '@/lib/ai-memory'
 import { Link, useLocation } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Bot, ChevronRight, CircleAlert,  CornerLeftUp, Cpu, FileDiff, FilePen, FilePlus2, FlaskConical, Hand, History, Loader2, Minimize2, OctagonX, SearchX, StickyNote, Undo2, Workflow, Wrench,
+  Bot, CircleAlert, CornerLeftUp, FilePen, FilePlus2, FlaskConical, History, Loader2, SearchX, Undo2, Workflow,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
@@ -21,10 +24,9 @@ import { fmtUsd, fmtTokens } from '@/lib/ai-governance'
 import { fmtFull, displayTz } from '@/lib/analytics-filters'
 import { aiActivityList } from '@/lib/detail-pages'
 import { docPath } from '@/lib/links'
-import { fullDate, DATE_LOCALE } from '@/lib/time'
 import {
   HOLD_REASON, RUN_TRIGGER_LABEL, aiAgentKeys, aiRunsApi, fmtDuration, isActive, starterLabel, useRunEvents,
-  type RevertPlan, type RunApprovalRow, type RunChild, type RunDetail, type RunStepRow, type RunWriteRow,
+  type RevertPlan, type RunApprovalRow, type RunDetail, type RunWriteRow,
 } from '@/lib/ai-agents'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -37,9 +39,9 @@ import { BackLink, DetailHeader, DetailMissing, DetailSkeleton, FactList, FactRo
 import { confirmDialog } from '@/components/app/confirm'
 import { AssistantMarkdown } from '@/components/assistant/AssistantMarkdown'
 import { ContinueInChatButton } from '@/components/assistant/ContinueInChat' // TES-770
-import { STEP_STATUS } from '@/components/ai/StepCards' // TES-770: shared with the chat's step cards
+import { RunTimeline } from '@/components/ai/runs/RunTimeline' // TES-772
+import { RunReportCard } from '@/components/ai/runs/RunReport' // TES-772
 import { toastError } from '@/lib/toast'
-import { cn } from '@/lib/utils'
 import { RunStatusBadge } from './parts'
 import { AnswerFeedback, type FeedbackValue } from '../AnswerFeedback'
 import { useMemberNames } from './RunsView'
@@ -74,13 +76,11 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
   const r = d.run
   const [revert, setRevert] = useState(false)
   const active = isActive(r.status)
-  const canLog = p.can('admin') || p.can('activity:read')
   const refresh = () => { void qc.invalidateQueries({ queryKey: aiAgentKeys.runs(p.pid) }) }
   const cancel = async () => {
     if (!(await confirmDialog({ title: 'Cancel this run?', description: 'It stops before its next step. What it wrote so far stays; revert it afterwards if you need to.', confirmLabel: 'Cancel run', destructive: true }))) return
     try { await aiRunsApi(p.pid).cancel(r.id); toast.success('Run cancelled'); refresh() } catch (e) { toastError(e) }
   }
-  const pending = (d.approvals ?? []).filter((a) => a.status === 'pending')
   // TES-551 (M6): a run whose delegated runs wrote reverts them too.
   // TES-730: Revert needs something to undo: the run's own writes, a delegated run's, or runs below those (their
   // counts are not in this response, so a deeper tree keeps the button).
@@ -99,7 +99,6 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
   const toEval = p.can('admin') && r.background && r.agent?.kind === 'custom' && !active
   const runTo = (id: string) => p.to('settings', 'ai', 'calls', id)
   const children = d.children ?? []
-  const waitsFor = r.status === 'waiting' && r.waiting?.kind === 'child_run' ? children.find((c) => c.id === r.waiting!.id) ?? null : null
   const inTree = !!r.parentRunId || children.length > 0
   const treeTo = d.tree ? `${aiActivityList(listPath, '', 'runs')}&tree=${encodeURIComponent(d.tree.rootRunId)}` : null
   return (
@@ -118,9 +117,11 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
           {r.background && <ContinueInChatButton run={{ kind: 'agent', id: r.id, label: `${r.agent?.name ?? 'A deleted agent'} run` }} />}
           {r.agent?.kind === 'custom' && <Button variant="outline" size="sm" asChild><Link to={p.to('settings', 'ai', 'agents', r.agent.slug)}>Open agent</Link></Button>}
           {toEval && <Button variant="outline" size="sm" asChild><Link to={`${p.to('settings', 'ai', 'agents', r.agent!.slug)}?fromRun=${encodeURIComponent(r.id)}`} data-testid="run-to-eval"><FlaskConical />Turn into an eval case</Link></Button>}
-          {active && r.background && <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={cancel} data-testid="run-cancel"><OctagonX />Cancel run</Button>}
           {canRevert && <Button variant="outline" size="sm" onClick={() => setRevert(true)} data-testid="run-revert"><Undo2 />Revert</Button>}
         </>} />
+
+      {/* TES-772: the report first: how it ended, what changed, what waits, what failed; while it works, its live facts and controls. */}
+      <RunReportCard d={d} onCancel={active && r.background ? cancel : undefined} />
 
       {r.error && (
         <div className="flex items-start gap-3 rounded-xl border border-red-500/40 bg-red-500/5 px-4 py-3 text-sm" role="alert" data-testid="run-error">
@@ -128,21 +129,6 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
           <div className="min-w-0 space-y-0.5"><p className="font-medium [overflow-wrap:anywhere]">{r.error.message}</p><p className="font-mono text-xs text-muted-foreground">{r.error.code}</p>{r.error.hint && <p className="text-muted-foreground">{r.error.hint}</p>}</div>
         </div>
       )}
-      {r.status === 'waiting' && r.waiting?.kind === 'child_run' && (
-        <div className="flex flex-col gap-3 rounded-xl border px-4 py-3 text-sm sm:flex-row sm:items-center" role="status" data-testid="run-waiting-child">
-          <Workflow className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <p className="min-w-0 flex-1"><span className="font-medium">Waiting for {waitsFor?.agent ? `the ${waitsFor.agent.name} agent` : 'another agent'}.</span> It handed that agent a task and goes on with its report.</p>
-          <Button size="sm" variant="outline" asChild><Link to={runTo(r.waiting.id)} data-testid="run-open-child">Open its run</Link></Button>
-        </div>
-      )}
-      {pending.length > 0 && (
-        <div className="flex flex-col gap-3 rounded-xl border border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm sm:flex-row sm:items-center" role="status" data-testid="run-waiting">
-          <Hand className="size-4 shrink-0 text-amber-600" aria-hidden />
-          <p className="min-w-0 flex-1"><span className="font-medium">Waiting for a person.</span> {pending.length === 1 ? <>The call <code className="font-mono text-xs">{pending[0].tool}</code> needs an approval in Tasks.</> : <>{pending.length} calls need an approval in Tasks.</>} The run goes on once it is decided.</p>
-          <Button size="sm" asChild><Link to={`${p.to('tasks')}?tab=agents`} data-testid="run-open-tasks">Open Tasks</Link></Button>
-        </div>
-      )}
-
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div className="min-w-0 space-y-6">
           <SectionCard title="Task" description={r.background ? 'What it was asked to do.' : 'The assistant turn this run answered.'}>
@@ -160,18 +146,10 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
             {(r.result?.proposals?.length ?? 0) > 0 && <p className="mt-3 text-xs text-muted-foreground">{r.result!.proposals!.length} proposal{r.result!.proposals!.length === 1 ? '' : 's'} wait{r.result!.proposals!.length === 1 ? 's' : ''} in <Link className="underline underline-offset-4" to={`${p.to('tasks')}?tab=agents`}>Tasks</Link>.</p>}
           </SectionCard>
 
-          <SectionCard title={<>Steps <span className="font-normal text-muted-foreground tabular-nums">{d.steps.length}</span></>} description="Every model call and tool call, in order. Saved as they happen, so a run resumes where it stopped." bodyClassName="px-0 py-0 sm:px-0">
-            {d.steps.length === 0 ? <EmptyState size="compact" title={active ? 'No step yet' : 'No steps'} /> : (
-              <ol className="divide-y" data-testid="run-steps">{d.steps.map((s) => <StepRow key={s.seq} s={s} logTo={canLog && s.callId ? p.to('settings', 'ai', 'calls', s.callId) : null} />)}</ol>
-            )}
+          <SectionCard title="Timeline" description={<>Every model call and tool call in order, with its time and cost{children.length ? ', and the runs it delegated to' : ''}.{active ? ' It grows while the run works.' : ''}</>}
+            actions={treeTo && inTree ? <Button variant="ghost" size="sm" asChild><Link to={treeTo} data-testid="run-tree-link"><Workflow />Whole tree</Link></Button> : undefined}>
+            <RunTimeline d={d} />
           </SectionCard>
-
-          {children.length > 0 && (
-            <SectionCard title={<>Delegated runs <span className="font-normal text-muted-foreground tabular-nums">{children.length}</span></>} description="Tasks this run handed to other agents. Each works in its own run, within this run's access and budget."
-              actions={treeTo ? <Button variant="ghost" size="sm" asChild><Link to={treeTo} data-testid="run-tree-link"><Workflow />Whole tree</Link></Button> : undefined} bodyClassName="px-0 py-0 sm:px-0">
-              <ul className="divide-y" data-testid="run-children">{children.map((c) => <ChildRow key={c.id} c={c} to={runTo(c.id)} />)}</ul>
-            </SectionCard>
-          )}
 
           {r.background && (
             <SectionCard title={<>Calls held for a person <span className="font-normal text-muted-foreground tabular-nums">{d.approvals?.length ?? 0}</span></>} description="Calls its autonomy or the fixed floor held. Each is decided once, in Tasks, for exactly these arguments." bodyClassName="px-0 py-0 sm:px-0">
@@ -211,55 +189,6 @@ function RunBody({ d, back, listPath }: { d: RunDetail; back: ReactNode; listPat
       </div>
       {revert && <RevertDialog runId={r.id} onClose={() => setRevert(false)} />}
     </div>
-  )
-}
-
-const STEP_ICON = { model: Cpu, tool: Wrench, approval: Hand, proposal: FileDiff, compaction: Minimize2, note: StickyNote }
-const KIND_LABEL = { model: 'Model call', tool: 'Tool call', approval: 'Approval', proposal: 'Proposal', compaction: 'Context compacted', note: 'Note' }
-
-function StepRow({ s, logTo }: { s: RunStepRow; logTo: string | null }) {
-  const Icon = STEP_ICON[s.kind] ?? Wrench
-  const st = STEP_STATUS[s.status] ?? STEP_STATUS.ok
-  const ms = s.finishedAt ? new Date(s.finishedAt).getTime() - new Date(s.startedAt).getTime() : null
-  return (
-    <li className="flex min-w-0 gap-3 px-4 py-3 sm:px-5" data-testid="run-step" data-kind={s.kind} data-status={s.status} data-name={s.name}>
-      <span className="flex w-6 shrink-0 flex-col items-center gap-1 pt-0.5">
-        <span className={cn('flex size-6 items-center justify-center rounded-md border bg-background', s.kind === 'model' ? 'text-violet-700 dark:text-violet-300' : 'text-muted-foreground')} aria-hidden><Icon className="size-3.5" /></span>
-        <span className="text-[10px] text-muted-foreground tabular-nums">{s.seq}</span>
-      </span>
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span className="text-xs text-muted-foreground">{KIND_LABEL[s.kind] ?? s.kind}</span>
-          <code className="min-w-0 font-mono text-sm font-medium [overflow-wrap:anywhere]">{s.name}</code>
-          <span className={cn('inline-flex items-center gap-1 text-xs', st.cls)}><st.icon className={cn('size-3', s.status === 'running' && 'animate-spin motion-reduce:animate-none')} aria-hidden />{st.label}</span>
-        </div>
-        {s.argsSummary && <p className="line-clamp-2 font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]" title={s.argsSummary}>{s.argsSummary}</p>}
-        {s.error && <p className={cn('text-xs [overflow-wrap:anywhere]', s.status === 'held' || s.status === 'skipped' ? 'text-muted-foreground' : 'text-red-700 dark:text-red-400')}>{s.error}</p>}
-        <p className="flex flex-wrap items-center gap-x-3 text-[11px] text-muted-foreground tabular-nums">
-          <span title={fullDate(s.startedAt)}>{new Date(s.startedAt).toLocaleTimeString(DATE_LOCALE, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
-          {ms !== null && <span>{fmtDuration(ms)}</span>}
-          {s.resultChars !== null && <span>{s.resultChars.toLocaleString('en')} characters back</span>}
-          {logTo && <Link to={logTo} className="underline-offset-4 hover:text-foreground hover:underline" data-testid="run-step-call">AI log entry</Link>}
-        </p>
-      </div>
-    </li>
-  )
-}
-
-
-function ChildRow({ c, to }: { c: RunChild; to: string }) {
-  return (
-    <li data-testid="run-child" data-id={c.id} data-status={c.status}>
-      <Link to={to} className="flex min-w-0 items-center gap-3 px-4 py-2.5 hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none sm:px-5">
-        <Bot className="size-4 shrink-0 text-violet-700 dark:text-violet-300" aria-hidden />
-        <div className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium">{c.agent?.name ?? 'A deleted agent'}</span>
-          <span className="block text-xs text-muted-foreground tabular-nums">{fmtUsd(c.treeCostUsd)} · {c.writes} write{c.writes === 1 ? '' : 's'}{c.error ? ` · ${c.error.code}` : ''}</span>
-        </div>
-        <RunStatusBadge status={c.status} />
-        <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-      </Link>
-    </li>
   )
 }
 

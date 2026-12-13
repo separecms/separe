@@ -61,6 +61,10 @@ export class ProposalStore {
     const r = stmt(this.db, 'SELECT * FROM ai_proposals WHERE id = ?').get(id) as Row | undefined
     return r ? toProposal(r) : null
   }
+  /** TES-772: the proposals of a run, oldest first (its report says which wait for review). */
+  forRun(runId: string, limit = 200): StoredProposal[] {
+    return (stmt(this.db, 'SELECT * FROM ai_proposals WHERE run_id = ? ORDER BY created_at, id LIMIT ?').all(runId, limit) as Row[]).map(toProposal)
+  }
   /** Moves a proposal from `from` to `to` once: false when another request decided it first. */
   transition(id: string, from: ProposalStatus, to: ProposalStatus, by?: string | null): boolean {
     const r = stmt(this.db, 'UPDATE ai_proposals SET status = ?, decided_at = ?, decided_by = ? WHERE id = ? AND status = ?').run(to, to === 'pending' ? null : nowIso(), to === 'pending' ? null : by ?? null, id, from)
