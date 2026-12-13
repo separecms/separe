@@ -80,6 +80,8 @@ test('separe-server: an unknown command is an error with a suggestion, not the h
 
 test('help, --version, a command\'s --help, a flag error of serve and an unknown command never load the server', () => {
   // The server's modules take about half a second to load; src/cli.ts imports them only for a command that runs.
+  // SQLite on every engine: under the loader hooks below, the Postgres adapter's worker thread waits on the blocked main
+  // thread and the command hangs; the test is about which modules load, not about the database.
   const loaded = (args: string[]) => {
     const script = `
       import { registerHooks } from 'node:module'
@@ -89,7 +91,7 @@ test('help, --version, a command\'s --help, a flag error of serve and an unknown
       process.on('exit', () => writeSync(1, '@@' + JSON.stringify(seen.filter((u) => /[/]src[/](server|content)[/]|[/]src[/]store[/](sqlite|postgres)[/]|local-server/.test(u)))))
       process.argv = [process.execPath, 'cli.ts', ...${JSON.stringify(args)}]
       await import(${JSON.stringify(join(ROOT, 'src/cli.ts'))})`
-    const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', script], { cwd: tmp, env: { ...baseEnv, SEPARE_DATA_DIR: join(tmp, 'loaded-data') }, encoding: 'utf8', timeout: 60_000 })
+    const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', script], { cwd: tmp, env: { ...baseEnv, SEPARE_DATA_DIR: join(tmp, 'loaded-data'), SEPARE_DATABASE_URL: '' }, encoding: 'utf8', timeout: 60_000 })
     return JSON.parse(r.stdout.slice(r.stdout.lastIndexOf('@@') + 2)) as string[]
   }
   for (const args of [['help'], ['--version'], ['sede'], ['serve', '--bogus'], ['database', '--help'], ['instance', '--help']]) assert.deepEqual(loaded(args), [], args.join(' '))
