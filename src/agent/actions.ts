@@ -1,5 +1,6 @@
 // Agent actions (TES-050, internal/ARCHITECTURE.md §10.3): generate, transform, translate, altText, summarize, seo,
-// points (TES-573: points on an image field with options.points, from the image).
+// points (TES-573: points on an image field with options.points, from the image), describeImage (TES-837: a title and a
+// description for an image asset, from the image; a suggestion only, like altText on an asset).
 // Pipeline: resolve target fields → JSON Schema from the content model → LLM (structured output) → convert →
 // dry-run edit through the normal write pipeline (schema engine validation) → one retry with the validation errors →
 // apply as `create`/`edit` actions. Results only ever land in drafts; dryRun returns the proposed patch.
@@ -36,7 +37,9 @@ import { baseOf } from '../lib/names.ts'
 import { imagePointsOptions, imagePointLabel, pointCoord, type ImagePointsOptions } from '../schema/fields/shared/points.ts' // TES-573
 import { search, readSearchInput } from '../search/service.ts'
 
-export const AGENT_ACTIONS = ['generate', 'transform', 'translate', 'altText', 'summarize', 'seo', 'points'] as const
+export const AGENT_ACTIONS = ['generate', 'transform', 'translate', 'altText', 'summarize', 'seo', 'points', 'describeImage'] as const
+/** TES-837: the asset fields describeImage proposes (`paths` picks some of them). */
+export const DESCRIBE_IMAGE_FIELDS = ['title', 'description'] as const
 export type AgentActionName = (typeof AGENT_ACTIONS)[number]
 
 export interface AgentActionRequest {
@@ -52,7 +55,10 @@ export interface AgentActionRequest {
   from?: string
   to?: string[]
   protectedPhrases?: string[]
-  /** altText: an image asset id (suggestion only) or `path` to an image field of documentId; points: `path` to an image field with options.points */
+  /**
+   * altText: an image asset id (suggestion only) or `path` to an image field of documentId; points: `path` to an image
+   * field with options.points; describeImage: an image asset id (suggestion only, `paths` "title" and/or "description")
+   */
   assetId?: string
   path?: string
   /** summarize: maximum length in characters */
@@ -75,8 +81,8 @@ export interface AgentActionResult {
   changes: FieldChange[]
   /** Studio flow: apply this exact proposal later without calling the model again */
   proposalId?: string
-  /** altText on an asset without a document field: nothing is written */
-  suggestion?: { altText: string; assetId: string }
+  /** altText on an asset without a document field, and describeImage: a suggestion for the asset, nothing is written */
+  suggestion?: { assetId: string; altText?: string; title?: string; description?: string }
   validation: { valid: boolean; errors: ValidationIssue[]; warnings: ValidationIssue[] }
   result?: WriteResult
   /** TES-815: after an apply of some fields (`paths`), the ones written. */
@@ -162,8 +168,13 @@ export class AgentActions {
         if (out.model) model = out.model
         if (out.provider) answeredBy = out.provider // 0.22: a fallback may answer
         const set = this.#toPatch(plan, out.output, ctx)
-        if (req.action === 'altText' && !plan.targets[0]?.path) {
-          suggestion = { altText: String(set.__alt ?? ''), assetId: plan.assetId ?? req.assetId ?? '' }
+        // A target without a path is a suggestion for the asset (altText on an asset, describeImage): nothing is written.
+        if (plan.targets.every((t) => !t.path)) {
+          const assetId = plan.assetId ?? req.assetId ?? ''
+          if (req.action === 'altText') { suggestion = { altText: String(set.__alt ?? ''), assetId }; break }
+          const texts = Object.fromEntries(DESCRIBE_IMAGE_FIELDS.flatMap((f) => (typeof set[`__${f}`] === 'string' && (set[`__${f}`] as string).trim() ? [[f, (set[`__${f}`] as string).trim()]] : [])))
+          if (!Object.keys(texts).length) throw new SepareError(502, 'agent_output_invalid', 'The model returned no usable values', { details: out.output, hint: 'Run the action again, or try another model in Server admin › AI' })
+          suggestion = { assetId, ...texts }
           break
         }
         if (!Object.keys(set).length) throw new SepareError(502, 'agent_output_invalid', 'The model returned no usable values', { details: out.output })
@@ -323,6 +334,7 @@ export class AgentActions {
       case 'translate': return this.#planTranslate(ctx, req, loadDoc)
       case 'altText': return this.#planAltText(ctx, req, loadDoc, locale)
       case 'points': return this.#planPoints(ctx, req, loadDoc, locale)
+      case 'describeImage': return this.#planDescribeImage(ctx, req, locale)
     }
   }
 
@@ -424,6 +436,30 @@ export class AgentActions {
     const image = await this.#imageOf(ctx, req.assetId)
     const type: TypeDef = { name: 'separe.imageAsset', type: 'document', fields: [{ name: 'altText', type: 'string' }] }
     return [this.#build(ctx, { docId: req.assetId, type, created: false, current: null, targets: [{ key: '__alt', path: '', field: { name: 'altText', type: 'string' }, label: 'Alt text' }], images: [image], assetId: req.assetId }, task, locale)]
+  }
+
+  /**
+   * TES-837: a title and a description for an image asset, from the image (the vision path of altText). A suggestion
+   * only: the Studio shows it for review and Save writes it; agents write it with update_assets.
+   */
+  async #planDescribeImage(ctx: Ctx, req: AgentActionRequest, locale: string): Promise<Plan[]> {
+    if (!req.assetId) throw new SepareError(400, 'bad_request', 'describeImage needs assetId (an image asset)', { hint: 'Send { "action": "describeImage", "assetId": "image-…", "dryRun": true }' })
+    const wanted = req.paths?.length ? req.paths : [...DESCRIBE_IMAGE_FIELDS]
+    const unknown = wanted.filter((p) => !(DESCRIBE_IMAGE_FIELDS as readonly string[]).includes(p))
+    if (unknown.length) throw new SepareError(400, 'bad_request', `describeImage fills ${DESCRIBE_IMAGE_FIELDS.join(' and ')}, not ${unknown.join(', ')}`, { hint: 'Leave paths out for both, or send ["title"] or ["description"]' })
+    const file = this.app.store.load(ctx.ds).get(req.assetId)
+    if (file && file._type !== 'separe.imageAsset') throw new SepareError(422, 'not_an_image', `${req.assetId} is not an image: describeImage reads images only`, { hint: 'Give the file its title and description with update_assets' })
+    const image = await this.#imageOf(ctx, req.assetId)
+    const lang = ctx.project.settings.i18n.languages.find((l) => l.id === locale)?.title ?? locale
+    const fields: Record<string, { field: FieldDef; label: string; text: string }> = {
+      title: { field: { name: 'title', type: 'string' }, label: 'Title', text: 'a title: a short name for the image (at most 60 characters, no file extension, no ending full stop)' },
+      description: { field: { name: 'description', type: 'text' }, label: 'Description', text: 'a description: one to three sentences on what the image shows and what it is good for (at most 300 characters)' },
+    }
+    const picked = DESCRIBE_IMAGE_FIELDS.filter((f) => wanted.includes(f))
+    const task = `Describe this image for a media library, in ${lang}: ${picked.map((f) => fields[f].text).join('; and ')}. Name only what is visible; do not guess names of people, places or brands.${req.instruction ? ` ${neutralizeTags(req.instruction.slice(0, 2000))}` : ''}`
+    const type: TypeDef = { name: 'separe.imageAsset', type: 'document', fields: picked.map((f) => fields[f].field) }
+    return [this.#build(ctx, { docId: req.assetId, type, created: false, current: null, images: [image], assetId: req.assetId,
+      targets: picked.map((f) => ({ key: `__${f}`, path: '', field: fields[f].field, label: fields[f].label })) }, task, locale)]
   }
 
   /**
@@ -588,7 +624,7 @@ export class AgentActions {
       if (v === undefined || v === null) continue
       const converted = t.points ? this.#pointsValue(ctx, t, v) : toValue(t.field, v, schema)
       if (converted === undefined) continue
-      set[t.path || '__alt'] = converted
+      set[t.path || `__${t.key.replace(/^_+/, '')}`] = converted // a suggestion for the asset (no path): __alt, __title, __description
     }
     return set
   }

@@ -201,7 +201,7 @@ The page has a fixed layout at desktop width:
 
 - **The header:** the name, kind, dimensions, size and age, the position in the list, **Edit** (still raster images), **Download** and the **⋯** menu.
 - **Left:** the preview, and under it the tabs **File**, **Usage**, **URLs and sizes**, **Versions**, **History**, **Similar** and the tabs of plugins.
-- **Right:** **Details**, the metadata you edit, in sections you can fold, with one **Save changes** bar (⌘S). Nothing is written until you save, and leaving with unsaved changes asks first.
+- **Right:** **Details**, the metadata you edit, in sections you can fold, with one **Save changes** bar (⌘S). Nothing is written until you save, and leaving with unsaved changes asks first. Plugin sections in this column can join the same Save: their changes count as unsaved, **Save changes** writes them after the details, and **Reset** drops them.
 
 ### Quick look
 
@@ -228,13 +228,26 @@ If someone else changes the file while you edit, a note says so. Your unsaved ed
 
 With the [AI module](../ai-agents.md) on and a model set up, the **AI** menu next to **Details** and the ✨ buttons next to the fields write metadata for you. They work like the ✨ menus of the document editor ([AI actions](../ai-agents.md#ai-actions)).
 
-- **Fill missing metadata** runs, in one go, an action for each empty field it can fill: alt text, tags and a focal point. The fields no action fills are named in the review.
-- The menu also lists each action on its own: **Generate alt text** (alt text in each language, from the project's AI), and with [AI Assets](../../extending/ai-assets.md) on, **Write alt text in every language**, **Suggest tags** and **Suggest focal point**.
+- **Fill missing metadata** runs, in one go, an action for each empty field it can fill: alt text, title, description, tags and a focal point. The fields no action fills are named in the review.
+- The menu also lists each action on its own:
+  - **Generate alt text:** alt text in each language, from the project's AI.
+  - **Generate title and description:** a short title and a one to three sentence description, from what the image shows, in the project's default language.
+  - With [AI Assets](../../extending/ai-assets.md) on: **Write alt text in every language**, **Suggest tags** and **Suggest focal point**.
+- The core actions read raster images. PDFs, video, audio and SVGs get no ✨ for them.
 - A field's ✨ runs the actions for that field only.
 - **Results come back for review.** The review shows a diff per field: tick the ones to keep, then **Accept all** (or **Accept 1 of 3**), or **Reject**. Accepted values go into the form; **Save changes** writes them.
 - When AI cannot run, the menu says why and where to turn it on: the AI module (**Settings › Modules & plugins**), the model (**Server admin › AI**), or the files of a private dataset (**Settings › AI › Access**).
 
-Plugins add actions to the same menus ([Asset AI actions](../../reference/plugin-api/studio.md#asset-ai-actions)). Agents use the MCP tools instead: `run_agent_action` with `altText` and an `assetId`, and the AI Assets tools.
+Plugins add actions to the same menus ([Asset AI actions](../../reference/plugin-api/studio.md#asset-ai-actions)).
+
+Agents use the MCP tools instead. Both core actions return a suggestion and write nothing; the agent writes what it keeps with `update_assets`:
+
+```json
+{ "action": "altText", "assetId": "image-…", "dryRun": true }
+{ "action": "describeImage", "assetId": "image-…", "paths": ["title", "description"], "dryRun": true }
+```
+
+Both are `run_agent_action` calls. The AI Assets tools cover tags and focal points.
 
 ### Tabs
 

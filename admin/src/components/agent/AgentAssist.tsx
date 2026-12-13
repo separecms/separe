@@ -95,7 +95,7 @@ export function aiExcludedPath(typeDef: TypeDef, schema: SchemaDef | undefined, 
 
 const coreView = (r: AgentActionResult): View => ({
   changes: r.changes.map((c) => ({ ...c, created: r.documents.find((d) => d.id === c.documentId)?.created })),
-  suggestion: r.suggestion, validationErrors: r.validation.errors.length, model: r.model,
+  suggestion: typeof r.suggestion?.altText === 'string' ? { altText: r.suggestion.altText, assetId: r.suggestion.assetId } : undefined, validationErrors: r.validation.errors.length, model: r.model,
   tokens: r.usage.inputTokens ? r.usage.inputTokens + (r.usage.outputTokens ?? 0) : undefined, canAccept: !!r.proposalId,
   canChoose: !!r.proposalId && r.changes.length > 1 && r.changes.length <= 12 && r.documents.length === 1 && !r.documents[0].created,
 })

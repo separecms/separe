@@ -11,7 +11,8 @@ import { Button } from '@/components/ui/button'
 import { PluginBoundary } from '@/components/plugins/PluginBoundary'
 import { pluginIcon, usePluginAssetPanels } from '@/components/plugins/PluginsProvider'
 import { useInvalidateMedia, type AssetDetail, type AssetKind, type LibraryAsset } from './api'
-import { AltTextFields, AssetFacts, FocalPointFields, IdentityFields, RightsFields } from './AssetMetadata'
+import { AltTextFields, AssetFacts, FocalPointFields, IdentityFields, RightsFields, useAssetMetadata } from './AssetMetadata'
+import type { AssetPanel, AssetPanelProps } from '@/components/plugins/types'
 import { AssetUrlsTab } from './AssetUrlsTab'
 import { AssetOptimization, hasOptimization } from './AssetOptimization'
 import { SimilarAssets } from './SimilarAssets'
@@ -117,6 +118,18 @@ function HistorySection({ c }: { c: AssetSectionContext }) {
   )
 }
 
+/**
+ * A plugin's section. TES-837: a side section where the person may write gets `setPending` and `saving`, so its changes
+ * join the page's one Save (AssetMetadata's provider holds them).
+ */
+function PluginSection({ panel, side, ...props }: { panel: AssetPanel & { plugin: string }; side: boolean } & Omit<AssetPanelProps, 'setPending' | 'saving'>) {
+  const m = useAssetMetadata()
+  const C = panel.component
+  const joins = side && !props.readOnly && !!m && !m.readOnly
+  const setPending = m?.pendingFor(`plugin:${panel.plugin}.${panel.name}`, panel.title)
+  return joins ? <C {...props} setPending={setPending} saving={m.saving} /> : <C {...props} />
+}
+
 /** A section ready to draw: its key (`<id>` or `plugin:<plugin>.<name>`), its badge and its content. */
 export interface ResolvedSection { key: string; title: string; icon?: ComponentType<{ className?: string }>; badge: ReactNode; folded: boolean; plugin?: string; testId: string; tabTestId: string; content: ReactNode }
 
@@ -133,10 +146,11 @@ export function useAssetSections(c: AssetSectionContext): { side: ResolvedSectio
   const plugins: AssetSection[] = panels.map((x) => ({
     id: `plugin:${x.plugin}.${x.name}`, title: x.title, icon: pluginIcon(x.icon), placement: x.placement === 'side' ? 'side' : 'tab', order: typeof x.order === 'number' ? x.order : 100,
     kinds: x.kinds, permission: x.permission, plugin: x.plugin, testId: `asset-panel-${x.plugin}.${x.name}`,
-    render: () => {
-      const C = x.component
-      return <PluginBoundary plugin={x.plugin} where={`the “${x.title}” section`}><C asset={studioAsset} readOnly={!c.canWrite} reload={reload} replaced={(id: string) => { void reload(); c.gone(id) }} /></PluginBoundary>
-    },
+    render: () => (
+      <PluginBoundary plugin={x.plugin} where={`the “${x.title}” section`}>
+        <PluginSection panel={x} side={x.placement === 'side'} asset={studioAsset} readOnly={!c.canWrite} reload={reload} replaced={(id: string) => { void reload(); c.gone(id) }} />
+      </PluginBoundary>
+    ),
   }))
   const all = [...CORE_ASSET_SECTIONS, ...plugins].filter((s) => {
     if (s.kinds?.length && !s.kinds.includes(c.kind)) return false

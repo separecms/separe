@@ -37,7 +37,7 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 422 | `unsupported_field` | A path names a field type agent actions cannot write (references, images, files…). |
 | 422 | `unsupported_path` | A path into an array item (`items[0].title`). Target the array field itself or a top-level or object field. |
 | 422 | `ai_excluded` | The field or the document type has `options.aiAssist.exclude: true` (Sanity's convention): AI never writes it and the model never sees it. |
-| 422 | `not_an_image`, `no_image` | `altText` or `points` on a field that is not an image, or an image field that has no image yet. |
+| 422 | `not_an_image`, `no_image` | `altText` or `points` on a field that is not an image, or an image field that has no image yet; `describeImage` on a file that is not an image. |
 | 422 | `image_points_off` | `points` on an image field without `options.points`. Turn the option on in the schema ([Image points](../../../guides/images-and-media/images.md#image-points)). |
 | 422 | `too_many_image_points` | `points` on an image that already has `options.points.max` points. Remove points first, or raise `max`. The same code is a validation issue of a value with too many points ([Validation codes](../../validation-codes.md)). |
 | 404 | `proposal_not_found` | Applying a suggestion that is someone else's or unknown. Run the action again. |

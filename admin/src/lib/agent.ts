@@ -7,7 +7,7 @@ import { andList } from './format'
 import type { CredentialOrigin, Token, TypeScope, ValidationIssue } from './types'
 import type { ClientDetails } from '@/components/client-details/ClientSummary' // TES-700
 
-export type AgentActionName = 'generate' | 'transform' | 'translate' | 'altText' | 'summarize' | 'seo' | 'points'
+export type AgentActionName = 'generate' | 'transform' | 'translate' | 'altText' | 'summarize' | 'seo' | 'points' | 'describeImage'
 export interface AgentTag { kind: 'token' | 'llm'; tokenId?: string; label?: string; via?: string; client?: string; action?: string; provider?: string; model?: string; userId?: string }
 /**
  * GET …/agent/status. 0.37 (TES-372/374): per caller. `enabled` (= `canUse`): this person may use AI here now (ai:use,
@@ -33,7 +33,8 @@ export interface AgentActionResult {
   documents: { id: string; type: string; created: boolean }[]
   changes: FieldChange[]
   proposalId?: string
-  suggestion?: { altText: string; assetId: string }
+  /** altText on an asset, describeImage (TES-837): a suggestion for the asset, nothing written. */
+  suggestion?: { assetId: string; altText?: string; title?: string; description?: string }
   validation: { valid: boolean; errors: ValidationIssue[]; warnings: ValidationIssue[] }
   model: string
   provider: string
