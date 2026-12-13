@@ -920,6 +920,26 @@ test('TES-551 (M4, M5): a proposed instruction of the Demo agent waits for revie
   assert.deepEqual(cases[0].checks.map((c) => c.kind), ['tool_called', 'tool_not_called', 'max_tool_calls', 'judge'])
 })
 
+test('TES-773: the SEO reviewer has a standing goal, off, with a stored report of the posts that miss it', async () => {
+  const { getAgent } = await import('../src/ai/agents.ts')
+  const { listGoals, getReport } = await import('../src/ai/goals/service.ts')
+  const { DEMO_GOAL } = await import('../src/cli/seed.ts')
+  const a = getAgent(app, pid, 'seo-reviewer')
+  const { goals } = listGoals(app, ctx.access, a)
+  const g = goals.find((x) => x.title === DEMO_GOAL)!
+  assert.ok(g, 'the goal')
+  assert.deepEqual([g.enabled, g.mode, g.check.kind, g.events], [false, 'dry_run', 'query', ['document.published']])
+  const r = g.lastReport!
+  assert.ok(r, 'a stored report')
+  assert.equal(r.status, 'ok', JSON.stringify(r.error))
+  assert.ok(r.examined > 0 && r.missing > 0, `posts miss it: ${r.missing} of ${r.examined}`)
+  assert.equal(r.plan?.autonomy, 'suggest')
+  assert.equal(r.plan?.blocked?.code, 'ai_agent_disabled', 'the fixes wait until the agent is on')
+  const full = getReport(app, ctx.access, a, g.id, r.id).report
+  assert.equal(full.documents.length, r.missing)
+  assert.ok(full.documents.every((d) => d.type === 'post'))
+})
+
 test('TES-551 (M6): two workflow recipes (agents off, a draft automation) and a finished delegation tree', async () => {
   const { getAgent } = await import('../src/ai/agents.ts')
   const { RunStore } = await import('../src/ai/runtime/store.ts')

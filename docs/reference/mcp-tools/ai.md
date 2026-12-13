@@ -87,6 +87,11 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
 | `upsert_ai_agent` | `admin` | idempotent | `agent?`, `name?`, `slug?`, `description?`, `enabled?`, `role?`, `instructions?`, `tools?`, `scope?`, `autonomy?`, `requireApproval?`, `budget?`, `limits?`, `models?`, `dryRun?` |
 | `delete_ai_agent` (confirm) | `admin` | destructive, idempotent | `agent`, `dryRun?` |
 | `set_ai_agents_paused` | `admin` | idempotent | `scope?` (`project`, `organization`, `instance`), `paused` |
+| `list_ai_goals` | `admin` | read-only | `agent`, `goal?`, `report?` |
+| `upsert_ai_goal` | `admin` | idempotent | `agent`, `goal?`, `title?`, `check?`, `fix?`, `dataset?`, `schedule?`, `events?`, `enabled?`, `dryRun?` |
+| `delete_ai_goal` (confirm) | `admin` | destructive, idempotent | `agent`, `goal`, `dryRun?` |
+| `check_ai_goal` | `admin` | write | `agent`, `goal` |
+| `run_ai_goal_fixes` | `admin` + `ai:use` | write | `agent`, `goal`, `report?`, `documents?` |
 | `list_ai_runs` | `content:read` (conversations: `admin`) | read-only | `id?`, `agent?`, `status?`, `trigger?`, `kind?`, `thread?`, `parent?`, `tree?`, `document?`, `active?`, `q?`, `from?`, `to?`, `sort?`, `order?`; conversations: `instance?`, `projectId?`, `user?`, `model?`, `from?`, `to?`, `q?`, `page?`, `pageSize?`, `sort?`, `order?` |
 | `ask_assistant` | `content:read` + `ai:use`, a person's own connection | write, open world | `message`, `conversationId?`, `documentId?`, `dataset?`, `run?`, `attachments?`, `persona?` |
 | `start_ai_run` | `content:read` + `ai:use` | write, [task](connecting.md#tasks) support | `agent`, `task`, `input?`, `dataset?`, `budgetUsd?`, `dryRun?`, `documents?` |
@@ -122,6 +127,12 @@ These tools, `run_agent_action`, the [instruction, agent and run tools](#instruc
   - **`set_ai_agents_paused`** (group `admin.agents`): the kill switch of every custom agent in the project, its organization or the server. The assistant and AI actions are not affected.
   - **`start_ai_run`** (group `ai.runs`): starts a background run and returns at once (status `queued`). With protocol `2025-11-25` it runs as an MCP [task](connecting.md#tasks) when the call has `task`; with `2026-07-28` it answers a task handle when the client declares the Tasks extension. `documents` hands the run up to 50 documents you can read; its task names them ([Delegate documents](../../guides/custom-agents.md#delegate-documents)). Errors: `ai_forbidden`, `ai_agent_exceeds_starter`, `ai_budget_exceeded` (`details.scope: "agent"`), `ai_run_limit`, `ai_agents_paused`, `ai_agent_disabled`, `document_not_found`, `too_many_documents`.
   - **`cancel_ai_run`**, **`revert_ai_run`** (group `ai.runs`): `revert_ai_run` with `dryRun: true` returns the plan per document (`restore`, `delete`, `conflict`, `needs_confirm`, `skipped`); `published: true` also puts published documents back.
+  - **Standing goals** (group `admin.agents`; [Standing goals](../../guides/custom-agents.md#standing-goals)): a goal is a plain statement with a check (`query`, `validation`, `references`, `translations`) that finds the documents missing it. Checks are dry runs: a report, no writes, no model call.
+    - **`list_ai_goals { agent }`**: the goals with their newest report; `goal`: one goal and its newest reports; `goal` and `report`: one report with all its documents, the plan and the estimated cost.
+    - **`upsert_ai_goal`**: without `goal` it creates one (off unless `enabled: true`), with `goal` it changes one; `dryRun: true` checks it. Errors: `invalid_ai_goal` (`details.field`), `invalid_cron`, `invalid_timezone`, `ai_goal_limit`, `self_modification`.
+    - **`delete_ai_goal`**: the goal and its reports.
+    - **`check_ai_goal`**: checks it now with the agent's access and returns the report. `ai_goal_check_rate_limited` within 10 seconds.
+    - **`run_ai_goal_fixes`**: a run of the agent at autonomy suggest, handed the report's documents; every change is a proposal in Tasks. Errors: `ai_goal_not_checked`, `ai_goal_nothing_to_fix`, `ai_goal_fix_started`, `ai_goal_document_not_in_report`, and those of `start_ai_run`.
   - Every tool of agents and runs is on the fixed floor for agents' own runs: an agent never manages agents, nor starts, cancels or reverts runs, without a person.
 - **`upsert_ai_agent`** of a built-in agent (group `admin.agents`): `name` (1 to 60 characters), `description` and `enabled`. Other fields of a built-in agent answer `422 ai_agent_setting_unavailable`.
 - **The switch of one agent**, built-in or custom, is `upsert_ai_agent { agent, enabled }`:

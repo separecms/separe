@@ -509,6 +509,11 @@ curl "$SEPARE/v1/projects/$PROJECT/ai/calls?range=yesterday&tz=Europe/Bratislava
 | POST | `/v1/projects/:pid/ai/agents/:id/update-from-template` | S, T | `admin` | Take the template's current instructions into a copy. |
 | GET | `/v1/projects/:pid/ai/recipes`, `/v1/projects/:pid/ai/recipes/:id` | S, T | `admin` | The workflow recipes, with what the project has already. |
 | POST | `/v1/projects/:pid/ai/recipes/:id/install` | S, T | `admin` (and `automations:write`) | Install a recipe: its agents (off) and its automation (a draft). |
+| GET, POST | `/v1/projects/:pid/ai/agents/:id/goals` | S, T | `admin` | The standing goals of a custom agent (`agents` module). |
+| GET, PUT, DELETE | `/v1/projects/:pid/ai/agents/:id/goals/:goal` | S, T | `admin` | One goal with its newest reports. |
+| POST | `/v1/projects/:pid/ai/agents/:id/goals/:goal/check` | S, T | `admin` | Check a goal now: a report, no writes. |
+| GET | `/v1/projects/:pid/ai/agents/:id/goals/:goal/reports/:report` | S, T | `admin` | One report with all its documents. |
+| POST | `/v1/projects/:pid/ai/agents/:id/goals/:goal/fix` | S, T | `admin` and `ai:use` | Run the fixes of a report as proposals. |
 | GET, PUT | `/v1/instance/ai/agents/pause` | S | instance admin | The server's kill switch. |
 | GET | `/v1/projects/:pid/ai/runs` | S, T | your runs; `admin`: every run | The project's AI runs, newest first. |
 | POST | `/v1/projects/:pid/ai/runs` | S, T | `ai:use` | Start a background run (`agents` module). |
@@ -754,6 +759,50 @@ The `versions` and `restore` routes exist under all three prefixes (`/v1/instanc
   - Every part is checked before anything is written. An agent's own credential is refused (`403 self_modification`). Unknown recipe: `404 ai_recipe_not_found`.
 - Recipes: `research-write-review` (researcher, writer and reviewer agents; an automation with a topic input, three `ai.agent` steps and an editor's approval) and `editor-in-chief` (the same three agents and an agent that delegates to them).
 - Activity: `ai.recipe_installed`, plus the usual `ai.agent_created` and `automation.saved`. MCP: `call_api` with these routes.
+
+**Standing goals** (`agents` module). A goal of a custom agent is a plain statement with a check that finds the documents missing it. Checks are dry runs: a report, no writes, no model call. The fixes run as proposals ([Standing goals](../../guides/custom-agents.md#standing-goals)). Project admins only; `:id` is the agent's id or slug, a built-in agent answers `422 ai_agent_not_runnable`, and an agent's own credential `403 self_modification`.
+
+**A goal:**
+
+```text
+{
+  id, agent: { id, slug, name }, title, check, fix, dataset, schedule, events, enabled, mode: "dry_run",
+  nextCheckAt, lastCheckedAt, pending, createdAt, updatedAt, lastReport
+}
+```
+
+- `check`: `{ kind: "query", filter, types? }`, or `{ kind: "validation" | "references" | "translations", types? }`. `translations` needs types with document-level translation.
+- `schedule`: `{ everyMinutes }` (at least 60) or `{ cron, timezone? }`, or null. `events`: `document.published`, `asset.uploaded`.
+- `enabled` (default `false`): checked on its schedule and events while the agent is on. `pending`: an event marked it for the next check.
+- `lastReport`: the newest report in short, with `sample` (its first 5 documents).
+
+**A report:**
+
+```text
+{
+  id, goalId, trigger: "schedule" | "event" | "manual", status: "ok" | "error", examined, missing, dataset, ms,
+  documents: [{ id, type, title, why? }], truncated, error, plan, estimate, fixRunId, fix, createdAt
+}
+```
+
+- `documents`: the documents that miss the goal, at most 200 (`truncated` when there were more).
+- `plan`: `{ autonomy: "suggest", batch, documents, runs, task, summary, canFix, blocked }`. `blocked` is `{ code, message, hint }` when the fixes cannot run now (the agent off, a kill switch, its budget).
+- `estimate`: the first fix run's estimated cost `{ model, usd, maxUsd, priced, basis, capUsd }`; `usd` is null when the model has no price.
+- `fixRunId` and `fix` (`by`, `at`, `documents`): the run its fixes started, or null.
+
+The routes:
+
+- **GET `/v1/projects/:pid/ai/agents/:id/goals`** → `{ goals, mode: "dry_run", max }`.
+- **POST `/v1/projects/:pid/ai/agents/:id/goals`** (`{ title, check, fix?, dataset?, schedule?, events?, enabled?, dryRun? }`) → `201 { goal, created }`. Unknown fields and bad values answer `400 invalid_ai_goal` with `details.field`; a bad cron `422 invalid_cron`, a bad zone `422 invalid_timezone`. More than 10 goals: `422 ai_goal_limit`.
+- **GET `/v1/projects/:pid/ai/agents/:id/goals/:goal`** → `{ goal, reports }` (the newest 10 reports in short). Unknown: `404 ai_goal_not_found`.
+- **PUT `/v1/projects/:pid/ai/agents/:id/goals/:goal`** (the same fields, each optional, `dryRun?`) → `{ goal, changed }`.
+- **DELETE `/v1/projects/:pid/ai/agents/:id/goals/:goal`** (`?dryRun=true`) → `{ deleted, goal, reports }`. Its reports go with it; runs it started stay.
+- **POST `/v1/projects/:pid/ai/agents/:id/goals/:goal/check`** → `201 { report, goal }`. With the agent's access, also while the goal or the agent is off. A failed check is a report with `status: "error"`. Again within 10 seconds: `429 ai_goal_check_rate_limited`.
+- **GET `/v1/projects/:pid/ai/agents/:id/goals/:goal/reports/:report`** → `{ report, goal }`. Unknown: `404 ai_goal_report_not_found`.
+- **POST `/v1/projects/:pid/ai/agents/:id/goals/:goal/fix`** (`{ report?, documents? }`; default: the newest report, its first run's worth) → `202 { run: { id, status, autonomy: "suggest", documents }, report }`.
+  - A run at autonomy suggest: every change is a proposal in Tasks. The checks of `POST …/ai/runs` hold (`ai:use`, the agent within your access, budget, runs per day, kill switches).
+  - `409 ai_goal_not_checked` (no report yet), `409 ai_goal_nothing_to_fix`, `409 ai_goal_fix_started` (the report's fixes already ran; `details.runId`), `422 ai_goal_document_not_in_report`.
+- Activity: `ai.goal_created`, `ai.goal_updated`, `ai.goal_deleted`, `ai.goal_checked`, `ai.goal_fix_started`. Checks on a schedule or after events record no activity; their reports are on the goal. MCP: `list_ai_goals`, `upsert_ai_goal`, `delete_ai_goal`, `check_ai_goal`, `run_ai_goal_fixes`.
 
 **Kill switches.** Each level stops every custom agent below it: queued and waiting runs end at once (`cancelled`, `ai_agents_paused`), a working run before its next step, and no run starts. The assistant and AI actions are not affected. Body `{ "paused": true | false }`; answer `{ level, id, paused, by, at, stoppedRuns }`.
 

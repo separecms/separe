@@ -27,6 +27,7 @@ import {
 } from '@/lib/ai-agents'
 import { Badge } from '@/components/ui/badge'
 import { EvalsView } from '@/components/ai/evals/EvalsView'
+import { StandingGoals } from './StandingGoals' // TES-773
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -465,6 +466,7 @@ function Editor({ agent, back }: { agent: AgentView | null; back: ReactNode }) {
         )}
       </form>
 
+      {agent && agent.kind === 'custom' && p.can('admin') && <StandingGoals agent={agent} />}
       {agent && p.can('admin') && (
         <section className="space-y-4 border-t pt-6" aria-labelledby="agent-evals-title" data-testid="agent-evals">
           <div className="space-y-1">

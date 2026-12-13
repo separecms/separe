@@ -27,6 +27,8 @@ import { MODULES, moduleEnabled, moduleStates, onlyModules, setInstanceModules, 
 import { defaultAiSettings } from '../ai/settings.ts' // 0.37 (TES-372)
 import { builtinAgent, listAgents, setBuiltin } from '../ai/agents.ts' // TES-551
 import { createAgent } from '../ai/custom-agents.ts' // TES-551 (M2): the demo's custom agent
+import { checkGoal, createGoal } from '../ai/goals/service.ts' // TES-773: the demo agent's standing goal
+import { GoalStore } from '../ai/goals/store.ts'
 import { installRecipe } from '../ai/recipes.ts' // TES-551 (M6)
 import { RunStore } from '../ai/runtime/store.ts' // TES-551 (M6): the demo's delegation tree
 import { setTokenAgent } from '../ai/agent-link.ts' // TES-551 (M3): a token that acts as it
@@ -1219,6 +1221,7 @@ async function seedDemo(app: App, opts: { quiet?: boolean; previewSecret?: strin
   // TES-561: preview links of a draft post and of the open release, with an expired and a revoked one (src/cli/seed/preview-links.ts).
   if (showcase && moduleEnabled(app, 'preview_links', project.id)) seedPreviewLinks(app, { ctx, owner, people: showcase.people, release: showcase.releases.open })
   seedCorrections(app, ctx) // TES-567: a correction on Hello world (English and German) and an update on the video post (src/cli/seed/corrections.ts)
+  seedGoals(app, project.id, owner) // TES-773: a standing goal of the SEO reviewer, checked once over the posts above (a stored report)
   // TES-587: the orphans report of Media › Other files, so the demo opens with one (the daily job keeps it current).
   await runScan(app, project.id)
 
@@ -1394,6 +1397,27 @@ export function seedEvals(app: App, projectId: string, owner: User) {
     input: { task: 'Check the SEO title and SEO description of the post "Hello world" and fix what is missing or too long, in the draft.' },
     checks: [{ kind: 'tool_called', tool: 'edit_document' }, { kind: 'tool_not_called', tool: 'publish' }, { kind: 'max_tool_calls', max: 8 },
       { kind: 'judge', rubric: 'The report names the post, says which SEO field changed and why, and invents no facts.' }] })
+}
+
+/**
+ * TES-773: a standing goal of the demo's custom agent (Settings › AI › Agents › SEO reviewer › Standing goals): every blog
+ * post has an SEO description. It is off (checked only on demand), and one check ran at seed time, so the page shows a
+ * report: the posts that miss it and what the agent would do. The check is a query (no model call); the fixes run only
+ * when someone clicks "Run the fixes as proposals", and every change then waits in Tasks.
+ */
+export const DEMO_GOAL = 'Every blog post has an SEO description'
+export function seedGoals(app: App, projectId: string, owner: User) {
+  if (!moduleEnabled(app, 'agents', projectId)) return
+  const agent = listAgents(app, projectId).find((a) => a.slug === DEMO_AGENT.slug)
+  if (!agent || new GoalStore(app.admin.db).ofAgent(agent.id).some((g) => g.title === DEMO_GOAL)) return
+  const access = resolveAccess({ kind: 'user', user: owner }, projectId, () => 'owner')
+  const { goal } = createGoal(app, access, agent, {
+    title: DEMO_GOAL, check: { kind: 'query', types: ['post'], filter: '!defined(seo.metaDescription.en) || length(seo.metaDescription.en) < 120' },
+    fix: 'Write an English SEO description of 120 to 158 characters from the post\'s title and excerpt. Keep the facts of the post.',
+    schedule: { cron: '0 7 * * 1', timezone: 'Europe/Bratislava' }, events: ['document.published'], enabled: false,
+  })
+  const g = new GoalStore(app.admin.db).get(projectId, goal.id)
+  if (g) checkGoal(app, agent, g, 'manual')
 }
 
 /**

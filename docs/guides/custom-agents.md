@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Custom AI agents and background runs
@@ -27,6 +27,7 @@ Custom agents are part of the `agents` [module](../self-hosting/modules.md#ai-ag
 - [Organization templates](#organization-templates)
 - [Workflow recipes](#workflow-recipes)
 - [Automations and schedules](#automations-and-schedules)
+- [Standing goals](#standing-goals)
 - [Notifications and webhooks](#notifications-and-webhooks)
 - [Agents over MCP](#agents-over-mcp)
 - [Tokens that act as an agent](#tokens-that-act-as-an-agent)
@@ -557,6 +558,101 @@ The automation step **`ai.agent`** starts a run and waits for it ([Automations](
 }
 ```
 
+## Standing goals
+
+A standing goal is something an agent keeps true, such as "Every product has a description". It has a plain title and a **check**: code that finds the documents that miss the goal. Goals are **dry runs**:
+
+- A check writes a **report** and changes nothing. It calls no model and costs nothing.
+- The report lists the documents that miss the goal, what the agent would do and what that would cost.
+- The fixes run only when a person starts them, as a run at autonomy **suggest**. Every change waits in **Tasks** as a proposal.
+
+Goals belong to custom agents. Only project admins see and change them, and an agent never changes its own goals.
+
+### Add a goal
+
+Open **Settings › AI › Agents › <agent>**. Under **Standing goals**, click **New goal**:
+
+- **Goal**: the statement, in plain words.
+- **Finds**: the kind of check, and **Document types** to narrow it.
+- **How to fix it**: optional. It becomes part of the fix run's task.
+- **When it is checked**: a schedule, the events, and **Check it on its own**.
+
+Over HTTP:
+
+```http
+POST /v1/projects/<project>/ai/agents/seo-reviewer/goals
+Content-Type: application/json
+
+{
+  "title": "Every blog post has an SEO description",
+  "check": { "kind": "query", "types": ["post"], "filter": "!defined(seo.metaDescription.en)" },
+  "fix": "Write an English SEO description of 120 to 158 characters from the post's title and excerpt.",
+  "schedule": { "cron": "0 7 * * 1", "timezone": "Europe/Bratislava" },
+  "events": ["document.published"],
+  "enabled": true
+}
+```
+
+`dryRun: true` checks the fields and saves nothing. An agent has at most 10 goals.
+
+### The checks
+
+- **`query`**: a GROQ filter that is true for a document that misses the goal, such as `!defined(description)`.
+- **`validation`**: documents with validation errors. The report names the first error.
+- **`references`**: documents that reference a document or asset that does not exist (weak references are skipped).
+- **`translations`**: translation groups with a translation that is missing or older than its source. It needs document-level translation.
+
+Each check reads the current content (drafts over published) with the **agent's** access: its datasets, its types and its role. A document the agent cannot read is never in a report. `types` narrows any check to some document types.
+
+### When a goal is checked
+
+- **Check now** on the goal, `POST …/goals/<goal>/check` or `check_ai_goal`: at once, also while the goal or the agent is off. At most once every 10 seconds per goal.
+- **A schedule**: `{ "everyMinutes": 60 }` or more, or `{ "cron": "0 7 * * 1", "timezone": "Europe/Bratislava" }`, as in [automations](automations.md).
+- **Events**: `document.published` (a document of the goal's types is published) and `asset.uploaded` (a new asset). The goal is then checked within a minute or two, at most once every 15 minutes. The agent's own writes do not count.
+
+A goal checks itself on its schedule and events only while **Check it on its own** (`enabled`) is on and the agent is on. New goals are off. A [kill switch](#kill-switches) or the project's AI switch also stops the checks. A project keeps the newest 20 reports of each goal, and every report whose fixes ran.
+
+### The report
+
+The goal shows its newest report: how many documents miss it, the first few, and when it was checked. **Full report** opens it:
+
+- **The documents** that miss the goal, with why (the first 200).
+- **What the agent would do** (`plan`): the documents of one run (the agent's writes per run, at most 50), how many runs would cover all of them, and whether the fixes can run now (`canFix`, or `blocked` with the reason: the agent is off, a kill switch, its budget).
+- **The estimated cost** of the first run (`estimate.usd`, at most `estimate.maxUsd`; `null` when the model has no price). The run stops at the agent's cost per run (`capUsd`).
+
+```http
+GET /v1/projects/<project>/ai/agents/seo-reviewer/goals/<goal>/reports/<report>
+```
+
+### Run the fixes as proposals
+
+**Run the fixes as proposals** in the report starts a run of the agent:
+
+- At autonomy **suggest**, whatever the agent's own autonomy: it proposes each change, and a person applies it in **Tasks**. A direct write is refused.
+- Handed the report's documents (the first run's worth), with the goal and **How to fix it** as its task.
+- With the checks of any run: your `ai:use`, the agent within your access, its budget, its runs per day and the kill switches.
+
+```http
+POST /v1/projects/<project>/ai/agents/seo-reviewer/goals/<goal>/fix
+Content-Type: application/json
+
+{ "report": "<report>" }
+```
+
+- `documents` picks documents of the report.
+- The answer (202) names the run: follow it on its run page or with `list_ai_runs { id }`.
+- The fixes of a report run once (`ai_goal_fix_started`). Check the goal again for a new report.
+
+### Goals over MCP
+
+- `list_ai_goals { agent }`: the goals with their newest report; `goal` for one goal, `goal` and `report` for one report.
+- `upsert_ai_goal`: create a goal (no `goal`) or change one; `dryRun` checks it.
+- `delete_ai_goal`: delete a goal and its reports (`confirm: true`).
+- `check_ai_goal`: check a goal now (a report, no writes).
+- `run_ai_goal_fixes`: run the fixes of a report as proposals.
+
+The writes are on the fixed floor: an agent's own run never changes goals ([Autonomy and approvals](#autonomy-and-approvals)).
+
 ## Notifications and webhooks
 
 - **Email**: the person who started a run gets **Agent runs** (`agents.run`) when it waits for an approval, fails, or finishes with changes or proposals. Turn it off in **Account › Notifications**.
@@ -578,6 +674,7 @@ The tools:
 
 - `list_ai_agents`, `upsert_ai_agent` (also its `enabled` switch), `delete_ai_agent`, `set_ai_agents_paused`;
 - `start_ai_run` (`documents` hands it documents), `list_ai_runs` (`id` for one run; `document` and `active` for the runs on a document; `q` searches the id, task and error; `sort: "cost"` puts the dearest first), `cancel_ai_run`, `revert_ai_run`;
+- `list_ai_goals`, `upsert_ai_goal`, `delete_ai_goal`, `check_ai_goal`, `run_ai_goal_fixes` ([standing goals](#standing-goals));
 - `list_tasks`, `decide_task` (people decide `ai_call` and `ai_proposal` tasks in the Studio).
 
 Saved AI actions are MCP prompts too: `prompts/list` lists them as `action_<id>`.

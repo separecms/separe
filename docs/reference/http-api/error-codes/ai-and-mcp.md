@@ -81,7 +81,16 @@ AI actions (`POST /p/:projectId/v1/agent/action/:dataset`, the `run_agent_action
 | 409 | `ai_agent_slug_taken` | The project has an agent with that slug. |
 | 409 | `ai_agent_builtin` | Deleting a built-in agent. Turn it off instead. |
 | 409 | `ai_agent_credential_missing` | The agent's credential is gone (a database restore). Save the agent again. |
-| 422 | `ai_agent_not_runnable` | A background run of a built-in agent. Runs are for custom agents. |
+| 422 | `ai_agent_not_runnable` | A background run or a standing goal of a built-in agent. Runs and goals are for custom agents. |
+| 400 | `invalid_ai_goal` | A standing goal's field is missing, unknown or invalid: an empty title, a filter that does not parse, an unknown type, a schedule under 60 minutes, an unknown event or dataset (`details.field`). |
+| 404 | `ai_goal_not_found` | No standing goal with that id on this agent. |
+| 422 | `ai_goal_limit` | The agent has 10 standing goals, the most an agent has (`details.max`). |
+| 404 | `ai_goal_report_not_found` | No report with that id of this goal. A goal keeps its newest 20 reports and those whose fixes ran. |
+| 429 | `ai_goal_check_rate_limited` | A goal checked on demand again within 10 seconds (`details.retryAfterMs`). |
+| 409 | `ai_goal_not_checked` | Running the fixes of a goal that has no report yet. Check it first. |
+| 409 | `ai_goal_nothing_to_fix` | Running the fixes of a report in which every document met the goal, whose check failed, or whose documents are gone or unreadable to you. |
+| 409 | `ai_goal_fix_started` | The fixes of this report already ran (`details.runId`). Check the goal again for a new report. |
+| 422 | `ai_goal_document_not_in_report` | Running the fixes for a document the report does not list. |
 | 422 | `ai_autonomy_not_allowed` | Autonomy `auto` for an agent whose role cannot publish. |
 | 403 | `ai_floor` | Inside an agent run, a delete no person approved. The run holds such calls in Tasks. |
 | 429 | `ai_run_limit` | A start past the agent's `limits.runsPerDay` (`details.limit: "runs_per_day"`). |

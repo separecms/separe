@@ -281,3 +281,52 @@ export function useRunEvents(pid: string, runIds: string[], onChange: () => void
     return () => { ctrl.abort(); if (timer) clearTimeout(timer) }
   }, [pid, key])
 }
+
+// ------------------------------------------------------------------------------------------------ standing goals
+// TES-773: standing goals of a custom agent, dry run only (server: src/server/routes/ai-goals.ts):
+//   GET|POST /v1/projects/:pid/ai/agents/:id/goals, GET|PUT|DELETE …/goals/:goal, POST …/:goal/check,
+//   GET …/:goal/reports/:report, POST …/:goal/fix { report?, documents? } → a run at autonomy suggest
+export type GoalCheckKind = 'query' | 'validation' | 'references' | 'translations'
+export type GoalCheck = { kind: 'query'; filter: string; types?: string[] } | { kind: 'validation' | 'references' | 'translations'; types?: string[] }
+export type GoalEvent = 'document.published' | 'asset.uploaded'
+export interface GoalSchedule { cron?: string; everyMinutes?: number; timezone?: string }
+export interface GoalReportDocument { id: string; type: string; title: string; why?: string }
+export interface GoalPlan { autonomy: 'suggest'; batch: number; documents: number; runs: number; task: string; summary: string; canFix: boolean; blocked: { code: string; message: string; hint?: string } | null }
+export interface GoalEstimate { model: string | null; usd: number | null; maxUsd: number | null; priced: boolean; basis: string; capUsd: number }
+export interface GoalReportSummary {
+  id: string; trigger: 'schedule' | 'event' | 'manual'; status: 'ok' | 'error'; examined: number; missing: number; sample?: GoalReportDocument[]
+  error: { code: string; message: string; hint?: string } | null; plan: GoalPlan | null; estimate: GoalEstimate | null; fixRunId: string | null; createdAt: string
+}
+export interface GoalReport extends GoalReportSummary { goalId: string; dataset: string; ms: number; documents: GoalReportDocument[]; truncated: boolean; fix: { by: string; at: string; documents: number } | null }
+export interface Goal {
+  id: string; agent: { id: string; slug: string; name: string }; title: string; check: GoalCheck; fix: string; dataset: string | null
+  schedule: GoalSchedule | null; events: GoalEvent[]; enabled: boolean; mode: 'dry_run'; nextCheckAt: string | null; lastCheckedAt: string | null
+  pending: boolean; createdAt: string; updatedAt: string; lastReport: GoalReportSummary | null
+}
+export interface GoalInput { title: string; check: GoalCheck; fix: string; dataset: string | null; schedule: GoalSchedule | null; events: GoalEvent[]; enabled: boolean }
+
+export const goalKeys = {
+  list: (pid: string, agent: string) => ['ai-agents', pid, 'goals', agent] as const,
+  report: (pid: string, agent: string, goal: string, report: string) => ['ai-agents', pid, 'goals', agent, goal, report] as const,
+}
+export const goalsApi = (pid: string, agent: string) => {
+  const b = `${base(pid)}/agents/${enc(agent)}/goals`
+  return {
+    list: () => api<{ goals: Goal[]; mode: 'dry_run'; max: number }>(b),
+    create: (body: GoalInput) => api<{ goal: Goal }>(b, { method: 'POST', body }).then((r) => r.goal),
+    update: (id: string, body: Partial<GoalInput>) => api<{ goal: Goal; changed: string[] }>(`${b}/${enc(id)}`, { method: 'PUT', body }).then((r) => r.goal),
+    remove: (id: string) => api<{ deleted: boolean; reports: number }>(`${b}/${enc(id)}`, { method: 'DELETE' }),
+    check: (id: string) => api<{ report: GoalReport; goal: Goal }>(`${b}/${enc(id)}/check`, { method: 'POST', body: {} }),
+    report: (id: string, report: string) => api<{ report: GoalReport; goal: Goal }>(`${b}/${enc(id)}/reports/${enc(report)}`).then((r) => r.report),
+    fix: (id: string, report: string) => api<{ run: { id: string; status: RunStatus; autonomy: Autonomy; documents: string[] }; report: GoalReport }>(`${b}/${enc(id)}/fix`, { method: 'POST', body: { report } }),
+  }
+}
+export const GOAL_CHECK_LABEL: Record<GoalCheckKind, string> = { query: 'Query', validation: 'Validation errors', references: 'Broken references', translations: 'Translations' }
+export const GOAL_CHECK_HINT: Record<GoalCheckKind, string> = {
+  query: 'A GROQ filter that is true for a document that misses the goal.',
+  validation: 'Documents with validation errors.',
+  references: 'Documents that reference a missing document or asset.',
+  translations: 'Translations that are missing or older than their source.',
+}
+export const GOAL_EVENT_LABEL: Record<GoalEvent, string> = { 'document.published': 'After a document is published', 'asset.uploaded': 'After an asset is uploaded' }
+export const GOAL_TRIGGER_LABEL: Record<GoalReportSummary['trigger'], string> = { schedule: 'On schedule', event: 'After an event', manual: 'On demand' }
