@@ -213,10 +213,10 @@ export const dayOf = (t: number | string) => wallClock(t, TZ).slice(0, 10)
 export const fmtDateTime = (iso: string | number, seconds = true) => dt({ month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}) }).format(new Date(iso))
 /** "14:03:22" in the display zone. */
 export const fmtClock = (iso: string | number) => dt({ hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(iso))
-/** "Nov 13, 2026, 14:03:22.481 CET": a moment in full, in the display zone. */
+/** "Nov 13, 2026, 2:03:22.481 PM CET" / "13 Nov 2026, 14:03:22.481 CET": a moment in full, in the display zone. */
 export function fmtFull(iso: string | number): string {
   const d = new Date(iso)
-  return `${dt({ month: 'short', day: 'numeric', year: 'numeric' }).format(d)}, ${dt({ hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(d)}.${String(d.getUTCMilliseconds()).padStart(3, '0')} ${tzShort(TZ, d)}`
+  return `${dt({ month: 'short', day: 'numeric', year: 'numeric' }).format(d)}, ${dt({ hour: '2-digit', minute: '2-digit', second: '2-digit', fractionalSecondDigits: 3 }).format(d)} ${tzShort(TZ, d)}`
 }
 /** "Nov 2026" for a month key "2026-11". */
 export const fmtMonth = (key: string, long = false) => {
