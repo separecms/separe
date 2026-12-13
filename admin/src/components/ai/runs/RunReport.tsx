@@ -53,7 +53,7 @@ export function RunReportCard({ d, onCancel }: { d: RunDetail; onCancel?: () => 
         <o.icon className={cn('mt-0.5 size-5 shrink-0', o.cls, report.outcome === 'working' && 'animate-spin motion-reduce:animate-none')} aria-hidden />
         <div className="min-w-0 flex-1 space-y-0.5">
           <h2 id="run-report-title" className="text-sm font-semibold">{o.title}</h2>
-          <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]" data-testid="run-report-text">{report.line}</p>
+          <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]" data-testid="run-report-text">{report.outcome === 'nothing' && report.line === 'Nothing changed' ? 'No document changed, and nothing waits for you.' : report.line}</p>
         </div>
         {report.outcome === 'working' && <LiveFacts d={d} onCancel={onCancel} />}
       </div>
