@@ -167,8 +167,11 @@ export function agentClientSetup(id: AgentClientId, origin: string, projectId?: 
       note: 'In ChatGPT, turn on developer mode in the settings of apps and connectors, then create a connector with this URL.', remote: true,
     }
     default: return {
-      parts: [{ kind: 'code', label: 'MCP server URL', code: c.url }, { kind: 'code', label: 'JSON config', code: c.json, lang: 'json' }],
-      note: 'Any client that speaks MCP over HTTP with OAuth works. Most take the URL; some read the JSON.', remote: false,
+      parts: [
+        { kind: 'code', label: 'In a terminal: sets up Claude Code, Cursor, VS Code, Codex and others', code: c.configure, lang: 'bash' },
+        { kind: 'code', label: 'MCP server URL', code: c.url }, { kind: 'code', label: 'JSON config (.mcp.json, .cursor/mcp.json and similar)', code: c.json, lang: 'json' },
+      ],
+      note: `${projectId ? 'Run the command in the website\'s repository. ' : ''}Any client that speaks MCP over HTTP with OAuth works. Most take the URL; some read the JSON. No secret to copy.`, remote: false,
     }
   }
 }

@@ -78,7 +78,7 @@ Clients that support MCP OAuth need only the URL:
 
 Separe supports dynamic client registration and PKCE. The protocol details are in the [HTTP API reference](../reference/http-api/meta-and-mcp.md#oauth-for-mcp-clients).
 
-In the Studio, **Connect an agent** shows these commands. It is one dialog, wherever it opens: in a project (**Settings › API › Connections**, the Getting started checklist, Submissions) it makes that project the default; under **Organization settings › Tokens & connections** it connects your account without one. **Account › Connections** shows the same steps on the page.
+In the Studio, **Connect an agent** shows these commands. It is one dialog, wherever it opens: pick your client (**Claude**, **Cursor**, **Codex**, **ChatGPT** or **Other**) and copy its setup; **Other** has the `npx separe agents mcp` command that sets up any client. In a project (**Settings › API › Connections**, the Getting started checklist, Submissions) it makes that project the default; under **Organization settings › Tokens & connections** and **Account › Connections** it connects your account without one. **Settings › API › Connections** and **Account › Connections** open it from the same card.
 
 ### Manage your connections
 

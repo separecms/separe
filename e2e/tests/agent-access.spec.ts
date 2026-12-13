@@ -17,7 +17,12 @@ test('Account: an overview with links to each section; /account/<section> opens 
   expect(await noHorizontalScroll(page)).toBe(true)
   await page.getByTestId('account-tile-connections').click()
   await expect(page).toHaveURL(/\/admin\/account\/connections$/) // TES-628
-  await expect(page.getByTestId('account-connect')).toContainText('npx separe agents mcp --url')
+  // TES-824: the compact card opens the one Connect an agent dialog, a picker by client.
+  await page.getByTestId('account-connect').getByRole('button', { name: 'Connect an agent' }).click()
+  const connect = page.getByTestId('connect-agent-dialog')
+  await connect.locator('[data-client="other"]').click()
+  await expect(connect.getByTestId('connect-clients')).toContainText('npx separe agents mcp --url')
+  await page.keyboard.press('Escape')
   // Sessions: the active sessions and the sign-in history table.
   if (phone()) {
     // Below lg the account's sections are in the navigation sheet, like Server admin's.
@@ -71,14 +76,14 @@ test('Connect an agent: the account connection (this project as the default); a 
   await page.goto(studio('/settings/api/connections'))
   await page.getByRole('button', { name: 'Connect an agent' }).first().click()
   const dialog = page.getByRole('dialog')
-  const account = dialog.getByTestId('connect-account')
+  // TES-824: one picker by client; Claude first, Other has the command that sets up any client.
+  const account = dialog.getByTestId('connect-clients')
+  await expect(account).toContainText(`claude mcp add --transport http --scope project separe ${seeded.url}/mcp?project=${PID}`)
+  await account.locator('[data-client="other"]').click()
   await expect(account).toContainText(`npx separe agents mcp --url ${seeded.url} --scope project --project ${PID}`)
   await expect(account).not.toContainText('Bearer')
   expect(await noHorizontalScroll(page)).toBe(true)
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'the long commands scroll inside their blocks, not the dialog').toBe(true)
-  // The other clients are tabs of the same steps.
-  await dialog.getByRole('tab', { name: 'Claude Code' }).click()
-  await expect(account).toContainText(`claude mcp add --transport http --scope project separe ${seeded.url}/mcp?project=${PID}`)
   // A robot: the link opens Settings › API › Tokens with the kind "Agent or robot" chosen.
   const robot = dialog.getByTestId('connect-robot')
   await expect(robot).toContainText('CI, builds, servers and shared bots')
@@ -111,8 +116,9 @@ test('Connect an agent is the same dialog outside a project (Organization › To
   await expect(page.getByRole('heading', { name: 'Connections', level: 2 })).toBeVisible()
   await page.getByRole('button', { name: 'Connect an agent' }).click()
   const dialog = page.getByTestId('connect-agent-dialog')
-  await expect(dialog.getByTestId('connect-account')).toContainText(`npx separe agents mcp --url ${seeded.url}`)
-  await expect(dialog.getByTestId('connect-account')).not.toContainText(`--project ${PID}`)
+  await dialog.locator('[data-client="other"]').click()
+  await expect(dialog.getByTestId('connect-clients')).toContainText(`npx separe agents mcp --url ${seeded.url}`)
+  await expect(dialog.getByTestId('connect-clients')).not.toContainText(`--project ${PID}`)
   await expect(dialog.getByTestId('connect-robot').getByRole('link', { name: 'New personal agent token' })).toBeVisible()
   expect(await noHorizontalScroll(page)).toBe(true)
 })

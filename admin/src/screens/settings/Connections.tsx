@@ -1,11 +1,11 @@
 // TES-628: Settings › API › Connections (settings/api/connections): how external MCP clients and agent tokens connect to
 // this project. "Agents" is only Separe's own AI agents (Settings › AI › Agents).
 import { Link } from 'react-router'
-import { BookText, Bot, ExternalLink, Plus } from 'lucide-react'
+import { BookText, ExternalLink } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/app/common'
-import { ConnectAgentDialog, AGENT_PERMISSIONS, NEW_PROJECT_AGENT_TOKEN } from '@/components/agent/ConnectAgentDialog'
+import { ConnectAgentCard, AGENT_PERMISSIONS, NEW_PROJECT_AGENT_TOKEN } from '@/components/agent/ConnectAgentDialog'
 import { SettingRow, SettingsHeader } from './shared'
 import { AiAssistStatus, ConnectedApps, TokenLimits } from '@/components/agent/AgentGovernance' // WS-D
 
@@ -21,20 +21,9 @@ export function ConnectionsSettings() {
   return (
     <div className="space-y-6">
       <SettingsHeader title="Connections" description="Connect Claude Code, Cursor or any MCP client: it reads the schema, writes drafts, validates and uploads assets. People review and publish." />
-      {/* Side by side only when the card itself is wide enough (the settings column is narrow at tablet widths). */}
-      <div className="@container rounded-xl border bg-muted/30 p-5">
-      <div className="flex flex-col gap-4 @xl:flex-row @xl:items-center">
-        <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-background"><Bot className="size-5" /></div>
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="font-medium">Connect an agent</div>
-          <div className="text-sm text-muted-foreground">People connect with their own account (no secret to copy). CI, builds and shared bots get an agent token from the Tokens tab (draft-only: {AGENT_PERMISSIONS.map((x, i) => <span key={x}>{i ? ', ' : ''}<code className="font-mono text-xs">{x}</code></span>)}).</div>
-        </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <ConnectAgentDialog><Button><Plus />Connect an agent</Button></ConnectAgentDialog>
-          {p.can('admin') && <Button variant="outline" asChild><Link to={`${p.to('settings', 'api', 'tokens')}?${NEW_PROJECT_AGENT_TOKEN}`}>New agent token</Link></Button>}
-        </div>
-      </div>
-      </div>
+      <ConnectAgentCard
+        description={<>People connect with their own account (no secret to copy). CI, builds and shared bots get an agent token from the Tokens tab (draft-only: {AGENT_PERMISSIONS.map((x, i) => <span key={x}>{i ? ', ' : ''}<code className="font-mono text-xs">{x}</code></span>)}).</>}
+        actions={p.can('admin') && <Button variant="outline" asChild><Link to={`${p.to('settings', 'api', 'tokens')}?${NEW_PROJECT_AGENT_TOKEN}`}>New agent token</Link></Button>} />
       <div className="divide-y">
         <SettingRow label="MCP server" description="Streamable HTTP. Agents connect with just this URL and sign in with OAuth; ?project=<id> makes a project the default. Robots send a project token (the Tokens tab, kind “Agent or robot”) as a Bearer header.">
           <div className="flex items-center gap-2"><code className="flex h-9 min-w-0 flex-1 items-center truncate rounded-md border bg-muted/40 px-3 font-mono text-sm">{mcpUrl}</code><CopyButton text={mcpUrl} size="icon-sm" label="Copy MCP URL" /></div>

@@ -16,7 +16,7 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { CopyButton } from '@/components/app/common'
-import { ConnectAgentSteps, NEW_PERSONAL_AGENT_TOKEN } from '@/components/agent/ConnectAgentDialog' // TES-446; TES-517 (B13): the shared steps
+import { ConnectAgentClients, NEW_PERSONAL_AGENT_TOKEN } from '@/components/agent/ConnectAgentDialog' // TES-446; TES-517 (B13), TES-824: the one picker by client
 import { StepFooter, useBusy } from './parts'
 import { QuotaOrActionError } from '@/components/organizations/QuotaAlert'
 
@@ -103,7 +103,7 @@ export function AgentCreateCard({ name }: { name: string }) {
       <CardContent>
         <ol className="space-y-5">
           <Step n={1} title="Connect your coding agent">
-            <ConnectAgentSteps className="mt-1" />
+            <ConnectAgentClients className="mt-1" />
             <p className="mt-1.5 text-xs">On the consent screen tick <span className="font-mono">admin</span> so it can create projects.</p>
             <p className="mt-1.5 text-xs">A client without OAuth? <Link to={`${NEW_PERSONAL_AGENT_TOKEN}&role=same`} className="underline underline-offset-2">Create agent token</Link> (Account › Connections) and send it as a Bearer header.</p>
           </Step>

@@ -23,7 +23,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { CodeBlock, EmptyState, ErrorState, SecretOnce } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { PolicyEditor } from '@/components/agent/PolicyEditor'
-import { ConnectAgentSteps } from '@/components/agent/ConnectAgentDialog' // TES-517 (B13)
+import { ConnectAgentCard } from '@/components/agent/ConnectAgentDialog' // TES-517 (B13); TES-824: the compact card
 import { ChoiceOption, PERMISSION_IDS, PermissionBadges, PermissionList, ReachChooser, reachAll, reachInput, reachProjects, reachValid, type Reach } from '@/components/agent/AccessChooser' // TES-758: the consent screen's choosers
 import { Section } from './Shell'
 import { toastError } from '@/lib/toast'
@@ -59,12 +59,11 @@ export function AgentAccessSection() {
   )
 }
 
-/** TES-446: the primary path: one account connection per server (OAuth, no secret to copy). */
+/** TES-446: the primary path: one account connection per server (OAuth, no secret to copy); TES-824: the card and dialog of Settings › API. */
 function ConnectCard() {
   return (
-    <Section title="Connect an agent" description="One connection reaches every project you choose, in all your organizations. Your agent signs in with your account; you choose projects and permissions on the consent screen.">
-      <div data-testid="account-connect"><ConnectAgentSteps /></div>
-    </Section>
+    <ConnectAgentCard testId="account-connect"
+      description="One connection reaches every project you choose, in all your organizations. Your agent signs in with your account; you choose projects and permissions on the consent screen. A client without OAuth gets a personal agent token below." />
   )
 }
 
@@ -121,7 +120,7 @@ function AccessLists({ data, onEdit, onCreate }: { data: AgentAccess; onEdit: (t
     <div className="space-y-6">
       <Section title="Connected apps" description="Agents you connected with OAuth: Claude Code, Cursor, claude.ai and others. Each acts as you, within what you chose when you connected.">
         {!data.grants.length ? (
-          <EmptyState icon={Link2} variant="card" title="No connected apps">Run the command above, or add the MCP URL as a connector. The app appears here after you allow it.</EmptyState>
+          <EmptyState icon={Link2} variant="card" title="No connected apps">Connect an agent above, or add the MCP URL as a connector. The app appears here after you allow it.</EmptyState>
         ) : (
           <ul className="space-y-3" data-testid="connected-apps">
             {data.grants.map((g) => {
