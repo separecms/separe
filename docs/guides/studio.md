@@ -438,33 +438,31 @@ An **organization** groups projects and the people who work on them. Every proje
 Open **Help** with the question mark on the right of the top bar, from the account menu, or at `/admin/help`. It shows this documentation inside the Studio. The server reads it from its own `docs/` folder at request time, so it always matches the version you are running.
 
 - The left column lists Getting started, Guides, Reference and the rest of the docs index, plus the changelog and the releases.
+- The Help home has **Start here**: six pages to begin with (the quick start, the concepts, the Studio, the editor, drafts and publishing, and connecting an agent). Every other page is in the left column.
 - **What's new** on the Help home lists the latest release's highlights, with links to its detailed notes and to the changelog. The [changelog](../../CHANGELOG.md) has a few lines per release; [Releases](../releases/README.md) has the detailed notes of each one, with every migration step.
 - **Search the docs** (or press `/`) searches every page by heading and text, and jumps to the matching section.
+- On a wide window each page lists its sections in a rail on the right. A page's own **On this page** list shows only when the rail does not.
 - Each page shows above it when it was last updated. That is the date of its last content change, which every page carries in its front matter.
 - Pages render tables, highlighted code with a copy button, Mermaid diagrams and callouts.
 - Links between pages stay inside the Studio. Links to source files show the repository path.
 - Inside a project, the Help button opens the guide for the current tool. Schema opens Content modeling, Media opens Media library, Submissions opens Forms and private data, and so on.
-- Inside a project, **Welcome and tour** on the Help home opens the welcome again, takes the tour, or starts both over ([Your first minutes](#your-first-minutes)).
+- Inside a project, **Welcome and tour** on the Help home opens the welcome again, takes the tour, or starts over ([Your first minutes](#your-first-minutes)).
 
 ## Your first minutes
 
 The first time you open a project, the Studio welcomes you. It shows once per person, on any device. Someone invited to a project sees it after accepting the invitation.
 
-**1. Welcome.** What you do in this project and two or three places to start. The Studio picks it from your permissions; it asks nothing:
+The welcome is one step: what you do in this project and two or three places to start. The Studio picks it from your permissions; it asks nothing:
 
 - **Editor**, who writes content: Content, Media and the editing guide.
 - **Developer**, who may change the schema: Schema, Query and Settings › API.
 - **Admin**, who administers the project: Members, the Getting started checklist and Settings.
 
-**2. Connect your agent.** Optional for everyone: **Skip this step** costs nothing.
+Developers and admins also get **Connect your agent**. It opens the Connect an agent dialog with a choice of client: pick Claude, Cursor, Codex, ChatGPT or another MCP client, copy its snippet and run it ([Connect an agent](../getting-started/connect-an-agent.md)). The agent signs in as you, with your role, and writes drafts; people publish.
 
-1. Pick your client: **Claude**, **Cursor**, **Codex**, **ChatGPT** or **Other** (any MCP client).
-2. Copy its snippet, or use the one-click link (Cursor).
-3. Run it. The step waits for your agent's first call and shows **Connected** when it arrives.
+**Get started** or a place to start closes the welcome. **Esc** skips it.
 
-The agent signs in as you, with your role, and writes drafts; people publish. More options (toolsets, tokens for robots) are behind **every way to connect** and in [Connect an agent](../getting-started/connect-an-agent.md).
-
-**3. The tour.** Five stops on the real screen, one sentence each:
+The tour is in Help. **Help › Welcome and tour › Take the tour** shows five stops on the real screen, one sentence each:
 
 1. The project switcher.
 2. **Content**.
@@ -474,9 +472,9 @@ The agent signs in as you, with your role, and writes drafts; people publish. Mo
 
 Use **Next** and **Back** or the arrow keys. **Esc** or **Skip tour** ends it. A stop whose control is not on screen is left out: the Ask button with the AI module off, or the sidebar on a narrow window.
 
-**Skip** closes the welcome at any step. To see it again:
+To see the welcome again:
 
-- **Help › Welcome and tour**: **Show the welcome**, **Take the tour**, or **Start over** (both show again at your next visit, on every device).
+- **Help › Welcome and tour**: **Show the welcome**, **Take the tour**, or **Start over** (the welcome shows again at your next visit, on every device).
 - A project admin: **Settings › Members**, the member's **⋯** menu, **Show the welcome again**.
 
 What you have seen is stored on the server, per person:
@@ -492,7 +490,7 @@ Details: [Accounts › Welcome and tour](../reference/http-api/accounts.md#welco
 
 ## Dashboard
 
-**Dashboard**, at the top of the sidebar, is built from widgets. It follows your role: you see the widgets your permissions and the project's modules and plugins allow ([Dashboards](dashboards.md)). Each one is a card with a link to its full screen. A project admin can arrange it with **Edit dashboard**: sections, widgets, widths and settings, and the View, Query and Text widgets ([Arrange the project dashboard](dashboards.md#arrange-the-project-dashboard)). The built-in dashboard puts what an editor needs first. In order:
+**Dashboard**, at the top of the sidebar, is built from widgets. It follows your role: you see the widgets your permissions and the project's modules and plugins allow ([Dashboards](dashboards.md)). Each one is a card with a link to its full screen. A project admin can arrange it with **Edit dashboard**: sections, widgets, widths and settings, and the Saved view and Text widgets ([Arrange the project dashboard](dashboards.md#arrange-the-project-dashboard)). The built-in dashboard puts what an editor needs first. In order:
 
 1. **Tasks for you**, when something waits for you to decide.
 2. **Recently edited**: the last eight documents with their status. **Open content** opens Content.

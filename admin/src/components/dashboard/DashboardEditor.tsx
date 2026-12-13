@@ -4,6 +4,8 @@
 //   adds widgets from the catalogue (GET …/catalog: the widgets they could place, by category, plugin widgets too),
 //   moves them by drag (the handle; arrow keys after Space on it) or with Move up / Move down (also on phones),
 //   sets a width of the 12-column grid, a heading and the settings (a form from the widget's JSON schema),
+//   (TES-825: a tile is its drag handle and one ⋯ menu: settings, Move up / Move down, width, Remove; View and Query
+//   are one "Saved view" entry whose Show as picks between them),
 //   removes them, and adds, titles, moves and removes sections.
 // The server checks the definition on save (unknown widgets, widths, settings, saved views); its error names the widget,
 // which is marked here. The tiles are placeholders: the widgets themselves load once the dashboard is saved.
@@ -29,10 +31,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ActionError, ErrorState } from '@/components/app/common'
 import { GRID_CLASS, widthClass } from './Sections'
 import { WidgetSettingsForm, missingSettings, type JsonSchema } from './WidgetSettingsForm'
@@ -40,6 +41,32 @@ import { WidgetSettingsForm, missingSettings, type JsonSchema } from './WidgetSe
 const CATEGORY: Record<WidgetCategory, string> = { editorial: 'Content', marketing: 'Marketing', technical: 'Technical' }
 const CATEGORY_ORDER: WidgetCategory[] = ['editorial', 'marketing', 'technical']
 const LIMITS = { sections: 12, widgets: 48, sectionWidgets: 24 } // the server's (src/dashboards/definition.ts)
+
+/**
+ * TES-825: the View widget (a saved view in its own layout) and the Query widget (the same view as a number, a list, a
+ * table or a chart) are one "Saved view" entry here: its "Show as" has "Its own layout" first, which stores the View
+ * widget; any other choice stores the Query widget. The stored definition and the agent paths keep both ids.
+ */
+const SAVED_VIEW = new Set(['view', 'query'])
+const LAYOUT = 'layout'
+const widgetTitle = (def: CatalogWidget) => (SAVED_VIEW.has(def.id) ? 'Saved view' : def.title)
+/** The settings schema the dialog draws: for a saved view, the Query widget's with "Its own layout" added to Show as. */
+function dialogSchema(def: CatalogWidget | undefined, byId: Map<string, CatalogWidget>): JsonSchema | null {
+  const query = byId.get('query')?.settingsSchema as JsonSchema | undefined
+  if (!def || !SAVED_VIEW.has(def.id) || !query?.properties?.display) return (def?.settingsSchema ?? null) as JsonSchema | null
+  const display = query.properties.display
+  return { ...query, properties: { ...query.properties, display: { ...display, enum: [LAYOUT, ...(display.enum ?? [])], default: LAYOUT,
+    description: 'Its own layout: the view as it is set up (table, board, calendar, map…); a number, a list, a table of its columns or a chart grouped by a field' } } }
+}
+/** The settings as the dialog shows them, and what they store: the widget id follows Show as. */
+const toDialog = (item: DefinitionItem) => (item.widget === 'view' ? { ...item.settings, display: LAYOUT }
+  : item.widget === 'query' && item.settings?.view ? { display: 'number', ...item.settings } : { ...item.settings }) // the Query widget's own default
+function fromDialog(item: DefinitionItem, settings: Record<string, unknown>): Pick<DefinitionItem, 'widget' | 'settings'> {
+  if (!SAVED_VIEW.has(item.widget)) return { widget: item.widget, settings }
+  const display = settings.display ?? LAYOUT
+  if (display === LAYOUT) return { widget: 'view', settings: { view: settings.view } }
+  return { widget: 'query', settings }
+}
 
 /** The next free key of a kind (`s3`, `w12`), as the server assigns them. */
 function nextKey(prefix: 's' | 'w', used: Set<string>): string {
@@ -190,7 +217,7 @@ function Editor({ initial, custom, catalog, onDone }: { initial: DashboardDefini
 
       <CatalogDialog open={!!adding} onOpenChange={(v) => !v && setAdding(null)} catalog={catalog} placed={placed} onPick={(w) => adding && add(w, adding)} />
       {editItem && editing && (
-        <SettingsDialog item={editItem} def={byId.get(editItem.widget)} views={viewsQ.data} fresh={!!editing.fresh}
+        <SettingsDialog item={editItem} def={byId.get(editItem.widget)} byId={byId} views={viewsQ.data} fresh={!!editing.fresh}
           onClose={(next) => {
             if (next) update((d) => { const w = d.find((x) => x.key === editing.section)?.widgets.find((x) => x.key === editing.key); if (w) Object.assign(w, next); return d })
             else if (editing.fresh) update((d) => { const sec = d.find((x) => x.key === editing.section); if (sec) sec.widgets = sec.widgets.filter((x) => x.key !== editing.key); return d }) // a new widget whose settings were cancelled
@@ -277,6 +304,7 @@ function summary(item: DefinitionItem, views: DocumentView[] | undefined): strin
   const parts: string[] = []
   if (typeof s.view === 'string') parts.push(views?.find((v) => v.id === s.view)?.name ?? s.view)
   if (typeof s.display === 'string') parts.push(`as ${s.display === 'number' ? 'a number' : `a ${s.display}`}`)
+  else if (item.widget === 'view') parts.push('in its own layout')
   if (Array.isArray(s.links)) parts.push(`${s.links.length} link${s.links.length === 1 ? '' : 's'}`)
   if (typeof s.text === 'string') parts.push(s.text.replace(/[#*_>`[\]()-]/g, '').trim().slice(0, 60))
   if (Array.isArray(s.types) && s.types.length) parts.push(`${s.types.length} type${s.types.length === 1 ? '' : 's'}`)
@@ -288,14 +316,14 @@ function Tile({ item, def, views, error, canUp, canDown, onWidth, onRemove, onMo
   onWidth: (n: number) => void; onRemove: () => void; onMove: (by: -1 | 1) => void; onSettings: () => void
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: item.key })
-  const title = item.title?.trim() || def?.title || item.widget
+  const title = item.title?.trim() || (def ? widgetTitle(def) : item.widget)
   const about = summary(item, views)
-  const hasSettings = !!def?.settingsSchema && Object.keys((def.settingsSchema as JsonSchema).properties ?? {}).length > 0
   const missing = def ? Object.keys(missingSettings(def.settingsSchema as JsonSchema | null, item.settings ?? {})).length > 0 : false
+  // TES-825: the drag handle and one menu (settings, move, width, remove); the tile itself stays quiet.
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} data-edit-key={item.key} data-widget={item.widget} data-width={item.width}
       className={cn('min-w-0 list-none', widthClass(item.width), isDragging && 'relative z-20')}>
-      <div className={cn('flex h-full min-h-28 flex-col gap-2 rounded-lg border bg-card p-3 shadow-xs', isDragging && 'shadow-lg ring-2 ring-primary/40', (error || !def || missing) && 'border-destructive/60')}>
+      <div className={cn('flex h-full min-h-24 flex-col gap-2 rounded-lg border bg-card p-3 shadow-xs', isDragging && 'shadow-lg ring-2 ring-primary/40', (error || !def || missing) && 'border-destructive/60')}>
         <div className="flex items-start gap-1">
           <button type="button" ref={setActivatorNodeRef} {...attributes} {...listeners} aria-label={`Drag ${title}`} data-tile-focus
             className="flex h-8 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded text-muted-foreground/70 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none active:cursor-grabbing">
@@ -304,21 +332,24 @@ function Tile({ item, def, views, error, canUp, canDown, onWidth, onRemove, onMo
           <div className="min-w-0 flex-1 pt-1">
             <p className="truncate text-sm font-medium" title={title} data-testid="dashboard-editor-tile-title">{title}</p>
             <p className="truncate text-xs text-muted-foreground">
-              {!def ? 'This widget is not available any more. Remove it.' : item.title?.trim() ? def.title : `${CATEGORY[def.category]}${def.plugin ? ' · Plugin' : ''}`}
+              {!def ? 'This widget is not available any more. Remove it.' : `${item.title?.trim() ? `${widgetTitle(def)} · ` : ''}${WIDTHS.find((w) => w.width === item.width)?.label ?? `${item.width} columns`}`}
             </p>
           </div>
-          <Button variant="ghost" size="icon-sm" aria-label={`Move ${title} up`} title="Move up" disabled={!canUp} onClick={() => onMove(-1)} data-testid="dashboard-editor-up"><ArrowUp /></Button>
-          <Button variant="ghost" size="icon-sm" aria-label={`Move ${title} down`} title="Move down" disabled={!canDown} onClick={() => onMove(1)} data-testid="dashboard-editor-down"><ArrowDown /></Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Actions of ${title}`} data-testid="dashboard-editor-tile-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {def && <DropdownMenuItem onSelect={onSettings}><Settings2 />Heading and settings…</DropdownMenuItem>}
-              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Width</DropdownMenuLabel>
-              {WIDTHS.map((w) => (
-                <DropdownMenuItem key={w.width} onSelect={() => onWidth(w.width)} aria-checked={item.width === w.width} role="menuitemradio">
-                  <span className="w-8 text-center text-xs tabular-nums text-muted-foreground" aria-hidden>{w.short}</span>{w.label}
-                </DropdownMenuItem>
-              ))}
+              {def && <DropdownMenuItem onSelect={onSettings} data-testid="dashboard-editor-settings"><Settings2 />Heading and settings…</DropdownMenuItem>}
+              <DropdownMenuItem disabled={!canUp} onSelect={() => onMove(-1)} data-testid="dashboard-editor-up"><ArrowUp />Move up</DropdownMenuItem>
+              <DropdownMenuItem disabled={!canDown} onSelect={() => onMove(1)} data-testid="dashboard-editor-down"><ArrowDown />Move down</DropdownMenuItem>
+              {def && <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Width</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={String(item.width)} onValueChange={(v) => onWidth(Number(v))}>
+                  {WIDTHS.map((w) => (
+                    <DropdownMenuRadioItem key={w.width} value={String(w.width)} data-testid={`dashboard-editor-width-${w.width}`}>{w.label}</DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </>}
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onSelect={onRemove} data-testid="dashboard-editor-remove"><Trash2 />Remove</DropdownMenuItem>
             </DropdownMenuContent>
@@ -326,16 +357,6 @@ function Tile({ item, def, views, error, canUp, canDown, onWidth, onRemove, onMo
         </div>
         {about && <p className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{about}</p>}
         {missing && <p className="text-xs text-destructive">Needs its settings.</p>}
-        <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
-          {def && (
-            <Select value={String(item.width)} onValueChange={(v) => onWidth(Number(v))}>
-              <SelectTrigger size="sm" className="h-8 w-auto min-w-0 gap-1 text-xs" aria-label={`Width of ${title}`} data-testid="dashboard-editor-width"><SelectValue /></SelectTrigger>
-              <SelectContent>{WIDTHS.map((w) => <SelectItem key={w.width} value={String(w.width)}>{w.label}</SelectItem>)}</SelectContent>
-            </Select>
-          )}
-          {def && hasSettings && <Button variant="outline" size="sm" className="h-8" onClick={onSettings} data-testid="dashboard-editor-settings"><Settings2 />Settings</Button>}
-          {!def && <Button variant="outline" size="sm" className="h-8" onClick={onRemove}><Trash2 />Remove</Button>}
-        </div>
       </div>
     </li>
   )
@@ -344,7 +365,8 @@ function Tile({ item, def, views, error, canUp, canDown, onWidth, onRemove, onMo
 function CatalogDialog({ open, onOpenChange, catalog, placed, onPick }: { open: boolean; onOpenChange: (v: boolean) => void; catalog: CatalogWidget[]; placed: Set<string>; onPick: (w: CatalogWidget) => void }) {
   const [q, setQ] = useState('')
   const needle = q.trim().toLowerCase()
-  const shown = catalog.filter((w) => !needle || `${w.title} ${w.description} ${w.plugin ?? ''}`.toLowerCase().includes(needle))
+  const merged = catalog.some((w) => w.id === 'query')
+  const shown = catalog.filter((w) => !(merged && w.id === 'view')).filter((w) => !needle || `${widgetTitle(w)} ${w.title} ${w.description} ${w.plugin ?? ''}`.toLowerCase().includes(needle))
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) setQ(''); onOpenChange(v) }}>
       <DialogContent className="flex max-h-[90dvh] flex-col gap-4 sm:max-w-2xl" data-testid="dashboard-catalog">
@@ -372,11 +394,11 @@ function CatalogDialog({ open, onOpenChange, catalog, placed, onPick }: { open: 
                         <button type="button" disabled={taken} onClick={() => { setQ(''); onPick(w) }} data-testid={`dashboard-catalog-${w.id}`}
                           className="flex h-full w-full flex-col items-start gap-1 rounded-lg border p-3 text-left transition-colors hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent">
                           <span className="flex w-full items-center gap-2">
-                            <span className="min-w-0 flex-1 truncate text-sm font-medium">{w.title}</span>
+                            <span className="min-w-0 flex-1 truncate text-sm font-medium">{widgetTitle(w)}</span>
                             {w.plugin && <Badge variant="secondary" className="shrink-0">Plugin</Badge>}
                             {taken && <Badge variant="outline" className="shrink-0">Placed</Badge>}
                           </span>
-                          <span className="line-clamp-2 text-xs text-muted-foreground" title={w.description}>{w.description}</span>
+                          <span className="line-clamp-2 text-xs text-muted-foreground" title={w.description}>{merged && w.id === 'query' ? 'A shared saved view in its own layout, or its documents as a number, a list, a table or a chart.' : w.description}</span>
                         </button>
                       </li>
                     )
@@ -391,33 +413,35 @@ function CatalogDialog({ open, onOpenChange, catalog, placed, onPick }: { open: 
   )
 }
 
-function SettingsDialog({ item, def, views, fresh, onClose }: {
-  item: DefinitionItem; def: CatalogWidget | undefined; views: DocumentView[] | undefined; fresh: boolean
+function SettingsDialog({ item, def, byId, views, fresh, onClose }: {
+  item: DefinitionItem; def: CatalogWidget | undefined; byId: Map<string, CatalogWidget>; views: DocumentView[] | undefined; fresh: boolean
   onClose: (next: Partial<DefinitionItem> | null) => void
 }) {
   const [title, setTitle] = useState(item.title ?? '')
-  const [settings, setSettings] = useState<Record<string, unknown>>(item.settings ?? {})
+  const [settings, setSettings] = useState<Record<string, unknown>>(() => toDialog(item))
   const [tried, setTried] = useState(false)
-  const schema = (def?.settingsSchema ?? null) as JsonSchema | null
+  const schema = dialogSchema(def, byId)
   const errors = tried ? missingSettings(schema, settings) : {}
   const apply = (e: React.FormEvent) => {
     e.preventDefault()
     setTried(true)
     if (Object.keys(missingSettings(schema, settings)).length) return
-    onClose({ title: title.trim() || undefined, settings: Object.keys(settings).length ? settings : undefined })
+    const next = fromDialog(item, settings)
+    // A new saved view takes the width of the widget it became (a view's layout: the whole row).
+    onClose({ title: title.trim() || undefined, widget: next.widget, ...(fresh && next.widget !== item.widget ? { width: byId.get(next.widget)?.width ?? item.width } : {}), settings: next.settings && Object.keys(next.settings).length ? next.settings : undefined })
   }
   return (
     <Dialog open onOpenChange={(v) => !v && onClose(null)}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" data-testid="dashboard-widget-settings">
         <form onSubmit={apply} noValidate className="space-y-5">
           <DialogHeader>
-            <DialogTitle>{def?.title ?? item.widget}</DialogTitle>
-            <DialogDescription>{def?.description}</DialogDescription>
+            <DialogTitle>{def ? widgetTitle(def) : item.widget}</DialogTitle>
+            <DialogDescription>{def && SAVED_VIEW.has(def.id) ? 'A shared saved view of this dataset, read with each viewer\'s permissions.' : def?.description}</DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
             <Label htmlFor="widget-heading">Heading</Label>
             <Input id="widget-heading" value={title} maxLength={80} placeholder={def?.title} onChange={(e) => setTitle(e.target.value)} data-testid="dashboard-widget-heading" />
-            <p className="text-xs text-muted-foreground">Leave empty to use {def?.id === 'view' || def?.id === 'query' ? 'the view\'s name' : `“${def?.title ?? item.widget}”`}.</p>
+            <p className="text-xs text-muted-foreground">Leave empty to use {def && SAVED_VIEW.has(def.id) ? 'the view\'s name' : `“${def?.title ?? item.widget}”`}.</p>
           </div>
           {schema && <WidgetSettingsForm schema={schema} value={settings} onChange={setSettings} views={views} errors={errors} />}
           <DialogFooter>

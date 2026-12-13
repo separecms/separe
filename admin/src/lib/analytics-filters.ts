@@ -83,7 +83,13 @@ export const DIMS: DimDef[] = [
 export const DIM: Record<Dim, DimDef> = Object.fromEntries(DIMS.map((d) => [d.id, d])) as Record<Dim, DimDef>
 export const isDim = (k: string): k is Dim => k in DIM
 /** A value as people read it: "Studio" for source=studio, "Queries" for group=query. */
-export const dimValueLabel = (dim: Dim, value: string) => DIM[dim]?.values?.find((v) => v.value === value)?.label ?? (value === '' ? '(none)' : value)
+/**
+ * TES-820: a request path or route without the project prefix the API carries (`/p/<project>/v1/data/query/production`
+ * → `/v1/data/query/production`, `/p/:pid/:ver/forms/:dataset/:type` → `/v1/forms/:dataset/:type`); the project is shown
+ * apart. The request's own page keeps the full path.
+ */
+export const displayPath = (path: string) => path.replace(/^\/p\/[^/]+(?=\/)/, '').replace(/^\/:ver(?=\/)/, '/v1') || path
+export const dimValueLabel = (dim: Dim, value: string) => DIM[dim]?.values?.find((v) => v.value === value)?.label ?? (value === '' ? '(none)' : dim === 'route' ? displayPath(value) : value)
 
 // ------------------------------------------------------------------------------------------------ filter state
 // TES-779: one shape and one reader of dimension filters for every list (lib/list-view.ts).

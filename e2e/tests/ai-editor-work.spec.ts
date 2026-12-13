@@ -113,11 +113,14 @@ test('save as action: a chat becomes a saved AI action, reviewed in the action e
     const panel = page.getByTestId('assistant-panel')
     await expect(panel).toBeVisible()
     // No conversation yet: nothing to save.
-    await expect(panel.getByTestId('assistant-save-action')).toHaveCount(0)
+    await panel.getByTestId('assistant-more').click()
+    await expect(page.getByTestId('assistant-save-action')).toHaveCount(0)
+    await page.keyboard.press('Escape')
     await panel.getByTestId('assistant-input').fill('Write a short, friendly excerpt for this post.')
     await panel.getByTestId('assistant-input').press('Enter')
     await expect(panel.getByTestId('assistant-messages')).toContainText('Done.')
-    await panel.getByTestId('assistant-save-action').click()
+    await panel.getByTestId('assistant-more').click() // TES-825: in the header's ⋯
+    await page.getByTestId('assistant-save-action').click()
 
     const dialog = page.getByTestId('save-as-action')
     await expect(dialog).toBeVisible()

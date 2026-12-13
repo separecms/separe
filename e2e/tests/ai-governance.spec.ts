@@ -91,7 +91,6 @@ test('AI sub-pages, the Log list and the call page (intercepted), without horizo
 
   // Project Settings › AI: state, roles, the agents and instructions summary and knowledge, no horizontal scroll.
   await page.goto(studio('/settings/ai'))
-  await expect(page.getByTestId('ai-state')).toBeVisible()
   await expect(page.getByTestId('ai-roles').getByTestId('ai-role')).not.toHaveCount(0)
   await expect(page.getByTestId('ai-agents-summary').getByTestId('ai-agent-summary')).toHaveCount(7) // the assistant, AI actions and the demo's custom agents (SEO reviewer and the multi-agent ones)
   await expect(page.getByTestId('ai-knowledge-dataset').first()).toBeVisible()
@@ -277,7 +276,8 @@ test('round trip: Server admin › AI › Projects, Settings › AI, an editor w
 
     // Settings › AI: the state, a role; TES-551 (W-G2): the assistant agent (name and switch) on Settings › AI › Agents.
     await page.goto(studio('/settings/ai'))
-    await expect(page.getByTestId('ai-state')).toHaveAttribute('data-state', 'on')
+    await expect(page.getByTestId('ai-roles')).toBeVisible()
+    await expect(page.getByTestId('ai-state')).toHaveCount(0) // TES-825: on and usable, no callout repeats the switch
     await expect(page.getByTestId('ai-models-editor')).toBeVisible() // an instance admin edits the models here too
     await page.locator('[data-testid="ai-role"][data-role="contributor"]').getByRole('checkbox').click()
     await page.getByTestId('ai-save').click()

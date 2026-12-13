@@ -302,7 +302,7 @@ function QueryPanel({ d, queryPath }: { d: RequestDetail; queryPath: (fp: string
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        {qi.fingerprint && <Button asChild size="sm" variant="outline"><Link to={queryPath(qi.fingerprint)}><Sparkles />Query {qi.fingerprint.slice(0, 8)}… statistics</Link></Button>}
+        {qi.fingerprint && <Button asChild size="sm" variant="outline"><Link to={queryPath(qi.fingerprint)}><Sparkles />Statistics of this query</Link></Button>}
         {play && <Button asChild size="sm" variant="outline"><Link to={play}><ExternalLink />Open in the Query playground</Link></Button>}
       </div>
       {text ? (

@@ -72,7 +72,7 @@ test('featured image: a post\'s mainImage is its featured image, shown above the
   await openDoc(page, 'post', 'hello-world')
   const section = page.getByTestId('featured-image-section')
   await expect(section.getByTestId('featured-image')).toBeVisible()
-  await expect(section).toContainText('Main Image')
+  await expect(section).toContainText('Main image')
   // Not repeated among the fields; it belongs to the Content tab (0.44, TES-422), not to SEO.
   await expect(page.locator('[data-path="mainImage"]')).toHaveCount(1)
   await page.getByRole('tab', { name: 'SEO', exact: true }).first().click()

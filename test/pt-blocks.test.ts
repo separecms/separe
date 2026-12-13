@@ -33,7 +33,7 @@ test('ptInsertItems: one item per custom member in `of` order, then inline objec
   assert.equal(yt.plugin, 'video')
   assert.equal(yt.group, 'media')
   assert.equal(yt.image, '/plugins/video/yt.png')
-  assert.equal(items[0].title, 'Inline Image') // humanized like the Studio's memberTitle
+  assert.equal(items[0].title, 'Inline image') // sentence case like the Studio's memberTitle (TES-820)
   assert.equal(items[0].image, '/thumbs/inline.png') // the member's page-builder preview image
   assert.equal(items[1].description, 'A boxed note')
   assert.ok(!items.some((i) => i.type === 'notInSchema'), 'plugins cannot add members')

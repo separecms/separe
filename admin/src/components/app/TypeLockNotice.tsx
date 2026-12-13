@@ -1,8 +1,9 @@
 // TES-684: the notice of a locked document type, at the top of its documents' editor (and in the type's settings on the
 // Schema screen, `variant="panel"`). Everyone reads why the documents are read-only; project admins get the control:
 // Unlock… (for 1, 8 or 24 hours, or until locked again) on a locked type, Lock now during a temporary unlock, and Lock
-// again when an admin unlocked a type the schema locks. The editor's read-only mode itself comes from
-// `canWriteType` (lib/project.tsx), the same mode as a role that may not write the type.
+// again when an admin unlocked a type the schema locks. Lock on a type nothing locks is LockTypeMenuItem (the type's
+// menu on the Schema screen). The editor's read-only mode itself comes from `canWriteType` (lib/project.tsx), the same
+// mode as a role that may not write the type.
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -26,8 +27,9 @@ export function TypeLockNotice({ type, title, variant = 'bar' }: { type: string;
   // An admin unlocked a type its schema locks (no time limit): the schema's lock is not in effect.
   const overridden = !!lock && !locked && !until && lock.schema
   const name = title ?? type
-  // In the type's settings an admin also gets Lock on a type nothing locks.
-  if (!locked && !until && !overridden && !(variant === 'panel' && admin)) return null
+  // TES-825: only while something is locked or unlocked for a while; Lock on a type nothing locks is in the type's menu
+  // (LockTypeMenuItem).
+  if (!locked && !until && !overridden) return null
 
   const run = async (label: string, fn: () => Promise<unknown>) => {
     setBusy(true)
@@ -46,7 +48,7 @@ export function TypeLockNotice({ type, title, variant = 'bar' }: { type: string;
       ? <><span className="font-medium">Unlocked until {untilText(until)}</span>, then locked again.{lock?.override?.by?.label ? <span className="text-muted-foreground"> Unlocked by {lock.override.by.label}{lock.override.note ? ` (${lock.override.note})` : ''}.</span> : null}</>
       : overridden
         ? <><span className="font-medium">The schema locks this type</span>, but an admin unlocked it{lock?.override?.by?.label ? ` (${lock.override.by.label})` : ''}.</>
-        : <>Documents of {name} can be edited. Lock the type to make them read-only for everyone, admins and agents included.</>
+        : null
   const unlockMenu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -73,9 +75,26 @@ export function TypeLockNotice({ type, title, variant = 'bar' }: { type: string;
         <div className="flex shrink-0 gap-1.5">
           {locked && unlockMenu}
           {(until || overridden) && <Button size="sm" variant="outline" className="h-7 bg-background" disabled={busy} onClick={lockAgain} data-testid="type-lock-again">{busy ? <Loader2 className="animate-spin" /> : <LockKeyhole />}Lock now</Button>}
-          {!locked && !until && !overridden && <Button size="sm" variant="outline" className="h-7 bg-background" disabled={busy} onClick={lockAgain} data-testid="type-lock">{busy ? <Loader2 className="animate-spin" /> : <LockKeyhole />}Lock</Button>}
         </div>
       )}
     </div>
   )
+}
+
+/** TES-825: Lock in a type's menu (the Schema screen) for project admins, on a type nothing locks. */
+export function LockTypeMenuItem({ type, title }: { type: string; title?: string }) {
+  const p = useOptionalProject()
+  const qc = useQueryClient()
+  if (!p || !p.moduleOn('type_locks') || !p.can('admin')) return null
+  const lock = p.typeLock(type) ?? null
+  if (lockedNow(lock) || unlockEndsAt(lock) || lock?.schema) return null
+  const name = title ?? type
+  const onLock = async () => {
+    try {
+      await typeLocksApi(p.pid).set(type, { locked: true })
+      await qc.invalidateQueries({ queryKey: typeLocksKey(p.pid) })
+      toast.success(`${name} is locked`, { description: 'Its documents are read-only for everyone, admins and agents included.' })
+    } catch (e) { toastError(e) }
+  }
+  return <DropdownMenuItem onSelect={() => void onLock()} data-testid="type-lock"><LockKeyhole />Lock the type</DropdownMenuItem>
 }

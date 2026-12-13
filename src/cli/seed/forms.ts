@@ -34,7 +34,7 @@ export const QUOTE_BUDGETS = ['Under €5,000', '€5,000–15,000', '€15,000�
 
 export const DEMO_CONTACT = defineForm({
   name: 'contact', title: 'Contact requests', icon: 'inbox', siteScoped: true,
-  description: 'The "Get in touch" form (personal data). POST /forms/<dataset>/contact.',
+  description: 'The "Get in touch" form: a name, an email, an optional phone and the message (personal data).',
   fields: [
     { name: 'name', type: 'string', title: 'Name', required: true, max: 200 },
     { name: 'email', type: 'email', title: 'Email', required: true },

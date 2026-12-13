@@ -1,4 +1,5 @@
 // Identity (WS-B) wire types and small API helpers: roles, invitations, account, users admin, action labels.
+import { sentenceCase } from './labels'
 import { api } from './api'
 import { saveBlob } from './download'
 import type { Role, TypeScope, User } from './types'
@@ -25,6 +26,9 @@ export const PERMISSION_INFO: { id: string; label: string; desc: string }[] = [
   { id: 'ai:use', label: 'Use AI', desc: 'AI actions, the assistant and AI translation while the project has AI on (roles listed in Settings › AI get it too)' }, // 0.37 (TES-372)
   { id: 'admin', label: 'Admin', desc: 'Settings, datasets, members, tokens, webhooks' },
 ]
+/** TES-820: a permission as people read it (its PERMISSION_INFO label), never the raw `content:write`. */
+export const permissionLabel = (id: string): string => PERMISSION_INFO.find((x) => x.id === id)?.label ?? (id === 'content:create' ? 'Create only' : sentenceCase(id.replace(/:/g, ' ')))
+export const permissionDescription = (id: string): string | undefined => PERMISSION_INFO.find((x) => x.id === id)?.desc
 
 export interface CustomRole {
   id: string; projectId: string | null; name: string; description: string; permissions: string[]

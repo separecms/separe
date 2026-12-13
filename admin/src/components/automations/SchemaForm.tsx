@@ -2,6 +2,7 @@
 // Every field can hold a fixed value, a GROQ expression ({ expr }) or, where the schema marks it with "x-secret", a secret
 // reference ({ secret }). "x-expr-only" fields are always expressions; "x-groq" strings are GROQ text edited with completion.
 import { DateTimeInput } from '@/components/app/DateTimeInput'
+import { sentenceCase } from '@/lib/labels'
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { KeyRound, Plus, SquareFunction, Type, X } from 'lucide-react'
 import { Input } from '@/components/ui/input'
@@ -47,7 +48,6 @@ type Mode = 'value' | 'expr' | 'secret'
 const modeOf = (v: unknown): Mode => (v && typeof v === 'object' && !Array.isArray(v) ? ('expr' in v ? 'expr' : 'secret' in v ? 'secret' : 'value') : 'value')
 const typeOf = (s: JsonSchema) => (Array.isArray(s.type) ? s.type.find((t) => t !== 'null') : s.type)
 const allowsSecret = (s: JsonSchema) => !!s['x-secret'] || s.format === 'secret'
-const humanize = (k: string) => k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_.]/g, ' ').replace(/^./, (c) => c.toUpperCase())
 
 /** All properties of an object schema as fields. */
 export function SchemaFields({ schema, value, onChange, ctx, omit = [] }: {
@@ -89,7 +89,7 @@ export function ValueField({ name, schema, value, onChange, required, ctx }: {
   // x-literal: the engine takes no expression here (types, GROQ text, timeouts), so the mode menu is hidden.
   const literal = !!schema['x-literal'] && !exprOnly
   const mode: Mode = exprOnly ? 'expr' : modeOf(value)
-  const label = schema.title ?? humanize(name)
+  const label = schema.title ?? sentenceCase(name)
   const descId = schema.description || issues.length ? `${id}-desc` : undefined
   const setMode = (m: Mode) => {
     if (m === mode) return

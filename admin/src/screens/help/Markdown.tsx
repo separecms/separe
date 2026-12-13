@@ -31,6 +31,22 @@ function remarkAlerts() {
   return (tree: MdNode) => visit(tree)
 }
 
+/**
+ * TES-825: a page's own table of contents (the paragraph "**On this page**" and the list after it) is marked, so it
+ * hides where the Help page shows its "On this page" rail (from xl up, index.css) instead of listing the headings twice.
+ */
+function remarkPageToc() {
+  return (tree: MdNode) => {
+    const nodes = tree.children ?? []
+    nodes.forEach((n, i) => {
+      const only = n.type === 'paragraph' && n.children?.length === 1 ? n.children[0] : undefined
+      const label = only?.type === 'strong' && only.children?.length === 1 ? only.children[0].value : undefined
+      if (label !== 'On this page' || nodes[i + 1]?.type !== 'list') return
+      for (const m of [n, nodes[i + 1]]) m.data = { ...m.data, hProperties: { ...m.data?.hProperties, 'data-page-toc': '' } }
+    })
+  }
+}
+
 const ALERTS: Record<string, { label: string; icon: typeof Info; cls: string }> = {
   note: { label: 'Note', icon: Info, cls: 'border-sky-500/40 bg-sky-500/5 [&>.alert-title]:text-sky-700 dark:[&>.alert-title]:text-sky-300' },
   tip: { label: 'Tip', icon: Lightbulb, cls: 'border-emerald-500/40 bg-emerald-500/5 [&>.alert-title]:text-emerald-700 dark:[&>.alert-title]:text-emerald-300' },
@@ -148,7 +164,7 @@ export function DocMarkdown({ markdown, path, base }: { markdown: string; path: 
 
   return (
     <div className="docs-prose">
-      <Markdown remarkPlugins={[remarkGfm, remarkAlerts]} rehypePlugins={[rehypeSlug]} components={components}>{markdown}</Markdown>
+      <Markdown remarkPlugins={[remarkGfm, remarkAlerts, remarkPageToc]} rehypePlugins={[rehypeSlug]} components={components}>{markdown}</Markdown>
     </div>
   )
 }

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Webhooks
@@ -206,7 +206,7 @@ Use a wait for deploy hooks and chat notifications. Do not use one for cache rev
 
 ## Events
 
-Events are counted per **published** document:
+Events are counted per **published** document. The Studio names them in words (`release.published` is **Release published**, `submitted` is **Form submitted**); the event name is in the tooltip and in every payload.
 
 | Event | Fires when | Document for filter and projection |
 |---|---|---|

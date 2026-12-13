@@ -10,7 +10,7 @@ import { ArrowLeft, Bot, Copy, File as FileIcon, Image as ImageIcon, KeyRound, L
 import { useProject } from '@/lib/project'
 import { ApiError } from '@/lib/api'
 import { ago, fullDate } from '@/lib/time'
-import { humanize, isObj, namedType } from '@/lib/schema'
+import { sentenceCase, isObj, namedType } from '@/lib/schema'
 
 import { typeIcon } from '@/lib/icons'
 import type { Doc, TypeDef } from '@/lib/types'
@@ -88,7 +88,7 @@ function TrashDetailBody({ it }: { it: TrashDetail }) {
   const doc = (version === 'published' ? it.versions.published : it.versions.draft) ?? it.document
   const asset = it.kind === 'asset'
   const typeDef = asset ? undefined : namedType(p.schema, it.type)
-  const typeTitle = ASSET_LABEL[it.type] ?? typeDef?.title ?? humanize(it.type)
+  const typeTitle = ASSET_LABEL[it.type] ?? typeDef?.title ?? sentenceCase(it.type)
   const Icon = asset ? (it.type === 'separe.imageAsset' ? ImageIcon : FileIcon) : typeIcon(typeDef)
   const restorable = a.canRestore(it)
   const title = it.title || 'Untitled'

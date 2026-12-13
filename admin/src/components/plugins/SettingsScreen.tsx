@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState, ErrorState } from '@/components/app/common'
 import { cn } from '@/lib/utils'
+import { andList } from '@/lib/format'
 import { PluginIconBox } from './PluginOverview'
 import { PluginSettingsForm, type SettingsFormContext } from './SettingsForm'
 import { SettingsPreviewPanel } from './SettingsPreview'
@@ -74,17 +75,21 @@ export function PluginSettingsScreen(props: SettingsScreenProps) {
     return <div className="space-y-6">{header}<EmptyState variant="card" icon={Puzzle} title={`No page “${props.page}”`} action={<Button asChild size="sm" variant="outline"><Link to={props.pageHref()}>Open {plugin.title} settings</Link></Button>}>{plugin.title} has no such settings page.</EmptyState></div>
   }
   const notActive = q.error instanceof ApiError && q.error.code === 'plugin_not_active'
+  // TES-825: when every page is edited in the same tool (Share images: Templates and Brand), one card links there: no
+  // tabs of empty pages.
+  const oneTool = pages.length > 1 && pages.every((x) => x.tool && x.tool.split('#')[0] === current.tool?.split('#')[0])
+  const toolPages = oneTool ? pages : [current]
   return (
     <div className="space-y-6" data-testid="plugin-settings-screen" data-plugin={name} data-scope={scope} data-page={current.id}>
       {header}
-      {pages.length > 1 && <PageTabs pages={pages} current={current.id} hrefFor={props.pageHref} label={`${plugin.title} settings`} />}
-      {current.description && pages.length > 1 && <p className="-mt-2 max-w-3xl text-sm text-muted-foreground" data-testid="settings-page-description">{current.description}</p>}
+      {pages.length > 1 && !oneTool && <PageTabs pages={pages} current={current.id} hrefFor={props.pageHref} label={`${plugin.title} settings`} />}
+      {current.description && pages.length > 1 && !oneTool && <p className="-mt-2 max-w-3xl text-sm text-muted-foreground" data-testid="settings-page-description">{current.description}</p>}
       {props.notice}
       {notActive ? (
         <EmptyState variant="card" icon={PowerOff} title={`${plugin.title} is off`} action={<Button asChild variant="outline" size="sm"><Link to={props.manageHref}>{props.manageLabel}</Link></Button>}>Its settings come back when it is turned on again.</EmptyState>
       ) : q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} />
         : !q.data ? <FormSkeleton />
-        : current.tool ? <ToolPage plugin={plugin} page={current} tool={current.tool} context={props.context} />
+        : current.tool ? <ToolPage plugin={plugin} pages={toolPages} tool={oneTool ? current.tool.split('#')[0] : current.tool} context={props.context} />
         : current.component ? <CustomPage view={q.data} plugin={plugin} component={current.component} />
         : <PluginSettingsForm key={`${current.id}`} view={q.data} context={props.context}
             aside={q.data.page.preview ? (values) => <SettingsPreviewPanel scope={scope} plugin={name} page={current.id} spec={q.data!.page.preview!} values={values} pid={props.pid}
@@ -208,8 +213,8 @@ function PageTabs({ pages, current, hrefFor, label }: { pages: SettingsPageSumma
   )
 }
 
-/** A page edited in one of the plugin's tools (`tool`: "<tool>" or "<tool>#<tab>"): a link there, not a second form. */
-function ToolPage({ plugin, page, tool, context }: { plugin: SettingsPlugin; page: SettingsPageSummary; tool: string; context?: SettingsFormContext }) {
+/** Pages edited in one of the plugin's tools (`tool`: "<tool>" or "<tool>#<tab>"): a link there, not a second form. */
+function ToolPage({ plugin, pages, tool, context }: { plugin: SettingsPlugin; pages: SettingsPageSummary[]; tool: string; context?: SettingsFormContext }) {
   const tools = usePluginTools()
   const ctx = usePluginsContext()
   const [name, tab] = tool.split('#')
@@ -219,7 +224,7 @@ function ToolPage({ plugin, page, tool, context }: { plugin: SettingsPlugin; pag
   const href = context?.to ? `${context.to(...toolPath(plugin.name, name))}${tab ? `#${tab}` : ''}` : null
   return (
     <div data-testid="plugin-settings-tool" data-tool={tool}>
-      <EmptyState variant="card" icon={Icon as LucideIcon} title={`${page.title} is edited in ${t?.title ?? plugin.title}`}
+      <EmptyState variant="card" icon={Icon as LucideIcon} title={`${andList(pages.map((x) => x.title))} ${pages.length > 1 ? 'are' : 'is'} edited in ${t?.title ?? plugin.title}`}
         action={t && href ? <Button asChild size="sm"><Link to={href} data-testid="plugin-settings-open-tool">Open {t.title}<ArrowRight /></Link></Button> : undefined}>
         {t ? 'There you see the result on real pages while you change it. Agents change the same values with update_plugin_settings.' : `${plugin.title}'s Studio module is not loaded in this project, so its tool is not available.`}
       </EmptyState>

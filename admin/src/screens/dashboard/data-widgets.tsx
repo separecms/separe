@@ -5,6 +5,7 @@
 //          (src/dashboards/widgets/project.ts), the same an agent reads with get_widget_data; nobody types a query
 //   Text   a note in Markdown (./TextMarkdown.tsx, loaded with the first Text widget)
 // A widget whose view is gone, or one the person cannot read, says so without telling which.
+import { sentenceCase } from '@/lib/labels'
 import { lazy, Suspense } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -76,7 +77,7 @@ export function QueryWidget({ settings }: Settings) {
   const unit = (n: number) => `${typeDef?.editor?.mode === 'document' ? 'page' : 'document'}${n === 1 ? '' : 's'}`
   const fieldLabel = (name: string) => {
     const f = (typeDef as { fields?: { name: string; title?: string }[] } | undefined)?.fields?.find((x) => x.name === name)
-    return f?.title ?? name.replace(/^_/, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase())
+    return f?.title ?? sentenceCase(name)
   }
   const Icon = DISPLAY_ICON[d?.display ?? (settings?.display as keyof typeof DISPLAY_ICON) ?? 'number'] ?? Hash
   const title = item?.title || d?.view.name || 'Query'

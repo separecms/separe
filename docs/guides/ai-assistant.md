@@ -58,7 +58,7 @@ The chat opens as a window in the bottom corner, on the side where the floating 
 - The ⟲ button lists your conversations: open, rename or delete one.
 - The + button starts a new conversation.
 
-The header names the assistant. Under the name: **Project** or **Server**, the persona, and the title of the conversation.
+The header names the assistant. Under the name: **Project** or **Server**, the persona, and the title of the conversation. Its buttons are the conversations (the clock), **New conversation**, **⋯** and **Close**. The **⋯** menu holds **Expand to a side panel**, **Save as action** and **Minimize**.
 
 ### While it answers
 
@@ -69,7 +69,7 @@ The header names the assistant. Under the name: **Project** or **Server**, the p
 Under each answer:
 
 - The copy button copies the answer as Markdown.
-- A muted line sums up the run: model calls, tools, time, tokens, cost and the model. See [Runs and steps](#runs-and-steps).
+- **Details** opens what the answer took: model calls, tools, time, tokens, cost and the model, and the run's steps. See [Runs and steps](#runs-and-steps).
 
 ### When an answer fails
 
@@ -84,8 +84,8 @@ A failed answer says what went wrong and what to do next:
 
 The chat stays with you while you move around the project.
 
-- **Minimize** (– or <kbd>Esc</kbd>): the panel becomes a floating button at the bottom right. A reply that is still coming keeps streaming, and the button shows a spinner. Click the button to bring the chat back.
-- **Expand** (the arrows button, from 640 px): the window becomes a tall, wide panel under the top bar, for long answers and schema cards. Click it again to go back to the window.
+- **Minimize** (in the header's **⋯**, or <kbd>Esc</kbd>): the panel becomes a floating button at the bottom right. A reply that is still coming keeps streaming, and the button shows a spinner. Click the button to bring the chat back.
+- **Expand to a side panel** (in the header's **⋯**, from 640 px): the window becomes a tall, wide panel under the top bar, for long answers and schema cards. **Back to the chat window** in the same menu goes back.
 - **Close** (×): hides the panel and the floating button. The conversation is kept, and the next open shows it again.
 
 ### Move the floating button
@@ -224,7 +224,7 @@ On OpenRouter, a model without its own PDF reading gets the file through OpenRou
 
 When a chat did something you will want again, save it as a [saved AI action](ai-instructions.md#saved-ai-actions). It then runs from the ✨ menu and the ⌘K palette with one click.
 
-1. In the chat, choose **Save as action** (the wand in the header). It shows once the conversation has a message, in a project, when you may write content.
+1. In the chat, choose **Save as action** in the header's **⋯** menu. It shows once the conversation has a message, in a project, when you may write content.
 2. The project's model drafts the action from the conversation: its name, the document type, what it works on (the whole document or one field), the prompt and the icon.
 3. Check the draft. Change the type, **Action for**, the name, the prompt or the icon.
 4. Choose **Create**.
@@ -496,9 +496,9 @@ A **dry run** of a content or schema change runs without a card: "What would thi
 When the assistant makes such a call, the call is **held**:
 
 1. The step shows **Waiting for your click**, and a card appears under the answer.
-2. The card shows the tool, why it waits ("Changes something in this project", "Deletes data", "Reaches outside Separe", "An admin change", …) and every argument in full. Only arguments the tool marks as sensitive are hidden. A call too large to show (over 20,000 characters of arguments) is not held; the assistant is told to split it.
+2. The card shows what the call does, why it waits ("Changes something in this project", "Deletes data", "Reaches outside Separe", "An admin change", …) and every argument in full. Only arguments the tool marks as sensitive are hidden. A call too large to show (over 20,000 characters of arguments) is not held; the assistant is told to split it.
 3. A red **Run** marks a call that deserves a second look: deleting or publishing, reaching outside Separe, and changes to people, tokens, settings, the schema, AI, automations or the server.
-4. **Run** makes exactly that call once, with your access. The card then says **Ran** with the result, or **Failed** with the error.
+4. **Run** makes exactly that call once, with your access. The card then says **Ran** with the result in words (internal ids such as a run's are left out), or **Failed** with the error.
 5. **Cancel** drops it. It never runs.
 6. After **Run** the assistant goes on by itself: it reads the outcome and answers, once. You do not need to type "go on". After **Cancel** it waits for your next message.
 
@@ -814,7 +814,7 @@ In the panel, each tool step is one line: what it did (**Read documents**), what
 
 - Reads in a row fold into one line, for example **3 reads**. Click it to see them.
 - Click a step to see its input and output as formatted JSON, the longest ones cut with **Show more**. Secrets are masked.
-- The muted line under the answer sums up its run, its cost and the model, for example **3 model calls · 2 tools · 4.2 s · 3.7k tokens · $0.0012 · claude-haiku**. Hover it for the full model name and the tokens in and out; click it for every model call and tool call of the run.
+- **Details** under the answer opens its run: a line with its cost and the model, for example **3 model calls · 2 tools · 4.2 s · 3.7k tokens · $0.0012 · claude-haiku**, the full model name and the tokens in and out, and every model call and tool call of the run.
 - The audit page of a conversation shows the same step cards.
 
 - The `done` event of a turn carries its `runId`.

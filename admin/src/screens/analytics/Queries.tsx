@@ -78,12 +78,14 @@ export function QueriesTab() {
           <HoverCardTrigger asChild>
             <span className="block min-w-0 max-w-[14rem] @2xl:max-w-[28rem] @5xl:max-w-[44rem]">
               <GroqLine text={x.text || x.sample} max={chars} />
+              {/* TES-820: no fingerprint hash here (the query's page shows it); the project, datasets and last run */}
               <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
-                <span className="font-mono">{x.fingerprint.slice(0, 8)}</span>
-                {projectName(x) && <><span aria-hidden>·</span><span className="truncate font-medium text-foreground/80">{projectName(x)}</span></>}
-                {x.datasets.length > 0 && <><span aria-hidden>·</span><span className="truncate">{x.datasets.join(', ')}</span></>}
-                {x.lastSeen && <><span aria-hidden>·</span><TimeAgo date={x.lastSeen} className="truncate" /></>}
-                {x.textMatch === false && <><span aria-hidden>·</span><span className="truncate" title="The search matched the fingerprint or a request that ran this query (path, tag, who, error), not the query text">matched its requests</span></>}
+                {[
+                  projectName(x) && <span key="p" className="truncate font-medium text-foreground/80">{projectName(x)}</span>,
+                  x.datasets.length > 0 && <span key="d" className="truncate">{x.datasets.join(', ')}</span>,
+                  x.lastSeen && <TimeAgo key="t" date={x.lastSeen} className="truncate" />,
+                  x.textMatch === false && <span key="m" className="truncate" title="The search matched the fingerprint or a request that ran this query (path, tag, who, error), not the query text">matched its requests</span>,
+                ].filter(Boolean).flatMap((el, i) => (i ? [<span key={`s${i}`} aria-hidden>·</span>, el] : [el]))}
               </span>
             </span>
           </HoverCardTrigger>

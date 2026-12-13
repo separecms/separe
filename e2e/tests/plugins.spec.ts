@@ -39,7 +39,7 @@ test('plugin cards: per-project switch, a Settings link; a plugin page with its 
   // A first-party plugin's page: its README, what it adds and its permissions, from the catalog.
   await page.goto(studio('/settings/plugins/seo-insights'))
   await expect(page.getByTestId('project-plugin-page').getByTestId('plugin-readme')).toContainText('Search Console')
-  await expect(page.getByTestId('plugin-permissions')).toContainText('content:write')
+  await expect(page.getByTestId('plugin-permissions')).toContainText('Create and change drafts') // TES-825: in words, no raw ids
   await expect(page.getByTestId('plugin-adds')).toContainText('Search performance of the site') // 0.121: seo_insights_site starts with the status (seo_insights_status is gone)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
 })

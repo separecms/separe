@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-09
+updated: 2026-12-13
 ---
 
 # SEO
@@ -402,7 +402,7 @@ These settings are shared by every language:
 - `robots`, `twitterCard` and `jsonLd`;
 - the images themselves (`ogImage`, `twitterImage`).
 
-In the Studio, the `seo` field has a language badge instead of **shared**. Its dots show the languages that have SEO texts.
+In the Studio, the `seo` field has a language badge. Its dots show the languages that have SEO texts.
 
 ### A language without its own text
 

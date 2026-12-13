@@ -4,12 +4,14 @@
 // TES-513: the fields are grouped (Identity, Contact and links), "Who sees this?" is explained once above them
 // and every field's picker names the audience in plain words; one Save with the unsaved state and Discard; the
 // projects where the profile has a project part are listed under the form. Language and time zone are gone.
+// TES-825: one audience for the profile with "Customise per field"; on Account › Profile the account's name and email
+// are in the same card and saved with the same Save (the profile's own display name only when set or asked for).
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { FolderKanban, Globe, Loader2, Lock, Plus, Trash2, Upload, Users } from 'lucide-react'
 import { toast } from 'sonner'
-import { AUDIENCES, BASIC_LABEL, NEVER_PUBLIC, accountProfileKey, audienceText, issuesOf, profilesApi, type AccountProfile, type Audience, type AudienceText, type BasicData, type BasicField, type ProfileIssue, type ProfileLink } from '@/lib/profiles'
+import { AUDIENCES, BASIC_FIELDS, BASIC_LABEL, NEVER_PUBLIC, accountProfileKey, audienceText, issuesOf, profilesApi, type AccountProfile, type Audience, type AudienceText, type BasicData, type BasicField, type ProfileIssue, type ProfileLink } from '@/lib/profiles'
 import { toastError } from '@/lib/toast'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -75,7 +77,7 @@ function WhoSees({ value, onChange, field, name, text, disabled }: { value: Audi
 
 function Row({ label, htmlFor, audience, error, hint, children }: { label: string; htmlFor?: string; audience: ReactNode; error?: ProfileIssue[]; hint?: ReactNode; children: ReactNode }) {
   return (
-    <div className={ROW}>
+    <div className={audience ? ROW : 'min-w-0'}>
       <div className="min-w-0 space-y-2">
         {htmlFor ? <Label htmlFor={htmlFor}>{label}</Label> : <div className="text-sm leading-none font-medium">{label}</div>}
         {children}
@@ -99,28 +101,45 @@ function Group({ title, description, divided, children }: { title: string; descr
 
 type ProjectPart = NonNullable<AccountProfile['projects']>[number]
 
-/** "Who sees this?": the three audiences once, and what the websites of the person's projects show today. */
-function AudienceLegend({ text, self, projects }: { text: Record<Audience, AudienceText>; self: boolean; projects: ProjectPart[] }) {
+/** The fields one audience covers: the profile itself. Pronouns and the phone keep their own (more private) defaults. */
+const CORE: BasicField[] = ['displayName', 'avatar', 'title', 'bio', 'links']
+/** The audience most of the core fields have (the first of the most common, in the order public, members, private). */
+function mainAudience(vis: Record<BasicField, Audience>): Audience {
+  const count = (a: Audience) => CORE.filter((f) => vis[f] === a).length
+  return AUDIENCES.reduce((best, a) => (count(a) > count(best) ? a : best), AUDIENCES[0])
+}
+
+/**
+ * TES-825 "Who sees this?": one audience for the profile, the fields that differ from it in a line, and Customise for a
+ * picker per field. Under it, what the websites of the person's projects show today.
+ */
+function AudienceBlock({ text, self, projects, vis, setVis, customise, onCustomise, disabled }: {
+  text: Record<Audience, AudienceText>; self: boolean; projects: ProjectPart[]
+  vis: Record<BasicField, Audience>; setVis: (v: Record<BasicField, Audience>) => void
+  customise: boolean; onCustomise: () => void; disabled?: boolean
+}) {
   const id = useId()
+  const main = mainAudience(vis)
+  const others = BASIC_FIELDS.filter((f) => vis[f] !== main)
   const publicIn = projects.filter((p) => p.public)
   const [your, You] = self ? ['your', 'Your'] : ['their', 'Their']
   const names = publicIn.slice(0, 3).map((p) => p.name).join(', ') + (publicIn.length > 3 ? ` and ${publicIn.length - 3} more` : '')
+  const choose = (a: Audience) => setVis({ ...vis, ...Object.fromEntries(CORE.map((f) => [f, a])) })
   return (
-    <section aria-labelledby={id} className="rounded-lg border bg-muted/40 p-4" data-testid="audience-legend">
-      <h3 id={id} className="text-sm font-semibold">Who sees this?</h3>
-      <p className="mt-0.5 text-sm text-muted-foreground">{self ? 'You choose' : 'They choose (and you, as an instance admin)'} an audience for every field. An email address is never part of a profile.</p>
-      <dl className="mt-3 grid gap-3 lg:grid-cols-3">
-        {AUDIENCES.map((a) => {
-          const Icon = AUDIENCE_ICON[a]
-          return (
-            <div key={a} className="flex min-w-0 gap-2.5">
-              <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <div className="min-w-0"><dt className="text-sm font-medium">{text[a].label}</dt><dd className="text-xs text-muted-foreground">{text[a].hint}</dd></div>
-            </div>
-          )
-        })}
-      </dl>
-      <p className="mt-3 border-t pt-3 text-xs text-muted-foreground" data-testid="audience-preview" data-public={publicIn.length}>
+    <section aria-labelledby={id} className="space-y-3 rounded-lg border bg-muted/40 p-4" data-testid="audience-legend">
+      <div className="space-y-0.5">
+        <h3 id={id} className="text-sm font-semibold">Who sees this?</h3>
+        <p className="text-sm text-muted-foreground">{self ? 'You choose' : 'They choose (and you, as an instance admin)'} who sees {your} profile. An email address is never part of a profile.</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <AudienceSelect value={main} onChange={choose} field={`${your} profile`} name="profile" text={text} disabled={disabled} className="w-auto min-w-56 bg-background" />
+        <span className="text-xs text-muted-foreground">{text[main].effect}</span>
+        {!customise && <Button type="button" variant="link" size="sm" className="ml-auto h-auto px-0" onClick={onCustomise} disabled={disabled} data-testid="audience-customise">Customise per field</Button>}
+      </div>
+      {!customise && others.length > 0 && (
+        <p className="text-xs text-muted-foreground" data-testid="audience-exceptions">Except {others.map((f, i) => <span key={f}>{i ? ', ' : ''}{BASIC_LABEL[f].toLowerCase()}: <span className="text-foreground">{text[vis[f]].label}</span></span>)}.</p>
+      )}
+      <p className="border-t pt-3 text-xs text-muted-foreground" data-testid="audience-preview" data-public={publicIn.length}>
         {publicIn.length > 0 ? <>{You} profile is public in <span className="font-medium text-foreground">{names}</span>: {publicIn.length === 1 ? 'its' : 'their'} websites may show the fields set to Everyone, for example on {self ? 'your' : 'an'} author page.</>
           : projects.length > 0 ? <>{You} profile is not public in any project yet, so websites show nothing, whatever is chosen here. It is switched on per project, under “In {your} projects”.</>
           : <>No project of {self ? 'yours' : 'theirs'} uses profiles yet, so websites show nothing. The fields set to Everyone are ready for when one does.</>}
@@ -134,14 +153,18 @@ function AudienceLegend({ text, self, projects }: { text: Record<Audience, Audie
  * the name of the account (the display name's placeholder). Loads its own data; `onSaved` runs after a successful save
  * (the caller refreshes what shows the name or picture).
  */
-export function AccountProfileForm({ uid, self = uid === 'me', accountName, onSaved }: { uid: string; self?: boolean; accountName?: string; onSaved?: () => void }) {
+export function AccountProfileForm({ uid, self = uid === 'me', accountName, onSaved, account }: { uid: string; self?: boolean; accountName?: string; onSaved?: () => void
+  /** TES-825 (Account › Profile): the account's name and email in the same card, saved with the same Save. */ account?: AccountSlot }) {
   const q = useQuery({ queryKey: accountProfileKey(uid), queryFn: () => profilesApi.account(uid) })
   if (q.error) return <SectionCard title="Profile"><ErrorState error={q.error} onRetry={() => q.refetch()} /></SectionCard>
   if (!q.data) return <SectionCard title="Profile"><div className="space-y-4" aria-busy="true" aria-label="Loading the profile"><Skeleton className="h-28" /><Skeleton className="h-16" /><Skeleton className="h-9" /><Skeleton className="h-9" /></div></SectionCard>
-  return <Loaded key={q.data.profile._id} uid={uid} self={self} data={q.data} accountName={accountName} onSaved={onSaved} />
+  return <Loaded key={q.data.profile._id} uid={uid} self={self} data={q.data} accountName={accountName} onSaved={onSaved} account={account} />
 }
 
-function Loaded({ uid, self, data, accountName, onSaved }: { uid: string; self: boolean; data: AccountProfile; accountName?: string; onSaved?: () => void }) {
+/** The account's own name and email, given by Account › Profile: shown first, saved before the profile. */
+export interface AccountSlot { node: ReactNode; dirty: boolean; busy: boolean; reset: () => void; save: (quiet?: boolean) => Promise<boolean> }
+
+function Loaded({ uid, self, data, accountName, onSaved, account }: { uid: string; self: boolean; data: AccountProfile; accountName?: string; onSaved?: () => void; account?: AccountSlot }) {
   const qc = useQueryClient()
   const id = useId()
   const edit = data.edit
@@ -156,20 +179,27 @@ function Loaded({ uid, self, data, accountName, onSaved }: { uid: string; self: 
   const file = useRef<HTMLInputElement>(null)
   const text4 = (b: BasicData) => ({ displayName: b.displayName ?? '', title: b.title ?? '', bio: b.bio ?? '', pronouns: b.pronouns ?? '', phone: b.phone ?? '' })
   const saved = useMemo(() => JSON.stringify({ b: text4(edit?.basic ?? {}), l: edit?.basic.links ?? [], v: edit?.visibility }), [edit])
-  const dirty = JSON.stringify({ b: text4(basic), l: links, v: vis }) !== saved
-  const reset = () => { if (!edit) return; setBasic(edit.basic); setLinks(edit.basic.links ?? []); setVis(edit.visibility); setIssues(new Map()) }
+  const profileDirty = JSON.stringify({ b: text4(basic), l: links, v: vis }) !== saved
+  const dirty = profileDirty || !!account?.dirty
+  // TES-825: one audience for the profile; a picker per field only after Customise (open when the fields already differ).
+  const [customise, setCustomise] = useState(() => !!edit && new Set(CORE.map((f) => edit.visibility[f])).size > 1)
+  // With the account's name in the card, the profile's own display name shows only when it is set or asked for.
+  const [otherName, setOtherName] = useState(() => !account || !!edit?.basic.displayName)
+  const reset = () => { account?.reset(); if (!edit) return; setBasic(edit.basic); setLinks(edit.basic.links ?? []); setVis(edit.visibility); setIssues(new Map()) }
   // After a save the server's values come back (trimmed text, a link label from its host): show those.
   // A new picture changes nothing here, so unsaved text survives an upload.
   useEffect(reset, [saved])
 
   const reload = () => { qc.invalidateQueries({ queryKey: accountProfileKey(uid) }); qc.invalidateQueries({ queryKey: ['profiles'] }); onSaved?.() }
   const set = (k: keyof BasicData, v: string) => setBasic((b) => ({ ...b, [k]: v }))
-  const audience = (f: BasicField) => <WhoSees value={vis[f]} onChange={(v) => setVis((x) => ({ ...x, [f]: v }))} field={f} name={f} text={text} disabled={!canEdit} />
+  const audience = (f: BasicField) => customise && <WhoSees value={vis[f]} onChange={(v) => setVis((x) => ({ ...x, [f]: v }))} field={f} name={f} text={text} disabled={!canEdit} />
 
   const save = async (e: FormEvent) => {
     e.preventDefault()
     setBusy(true)
     try {
+      if (account?.dirty && !(await account.save(true))) return
+      if (!profileDirty) { toast.success('Profile saved'); return }
       // Empty strings clear a field; link rows without an address are dropped.
       const patch = { ...text4(basic), links: links.filter((l) => l.url.trim()).map((l) => ({ label: l.label.trim(), url: l.url.trim() })), visibility: vis }
       await profilesApi.updateAccount(uid, patch)
@@ -201,12 +231,11 @@ function Loaded({ uid, self, data, accountName, onSaved }: { uid: string; self: 
     <>
       <form onSubmit={save} data-testid="profile-form" noValidate>
         <SectionCard title="Profile" description={self ? 'What other people see about you, the same in every project.' : 'What this person shares about themselves, the same in every project.'}
-          footer={canEdit && <SaveBar variant="inline" dirty={dirty} saving={busy} onReset={reset} resetLabel="Discard" label="Save profile" saveTestId="profile-save" />}>
+          footer={canEdit && <SaveBar variant="inline" dirty={dirty} saving={busy || !!account?.busy} onReset={reset} resetLabel="Discard" label="Save profile" saveTestId="profile-save" />}>
           <div className="space-y-5">
-            <AudienceLegend text={text} self={self} projects={projects} />
-
             <Group title="Identity" description={`Who ${self ? 'you are' : 'they are'}: on an author page, in bylines and for the team.`}>
-              <div className={ROW}>
+              {account?.node}
+              <div className={customise ? ROW : 'min-w-0'}>
                 <div className="flex min-w-0 flex-wrap items-center gap-4">
                   <UserAvatar name={name} src={edit.avatar?.url} className="size-16" fallbackClassName="text-lg" data-testid="profile-avatar" />
                   <div className="min-w-0 flex-1 space-y-2">
@@ -221,9 +250,13 @@ function Loaded({ uid, self, data, accountName, onSaved }: { uid: string; self: 
                 </div>
                 {audience('avatar')}
               </div>
-              <Row label="Display name" htmlFor={`${id}-name`} audience={audience('displayName')} error={issues.get('displayName')} hint={`The name on ${your} profile. Empty: the account name.`}>
-                <Input id={`${id}-name`} value={basic.displayName ?? ''} onChange={(e) => set('displayName', e.target.value)} placeholder={accountName} maxLength={120} disabled={!canEdit} autoComplete="off" />
-              </Row>
+              {otherName ? (
+                <Row label={account ? 'Name on your profile' : 'Display name'} htmlFor={`${id}-name`} audience={audience('displayName')} error={issues.get('displayName')} hint={`The name on ${your} profile. Empty: the account name.`}>
+                  <Input id={`${id}-name`} value={basic.displayName ?? ''} onChange={(e) => set('displayName', e.target.value)} placeholder={accountName} maxLength={120} disabled={!canEdit} autoComplete="off" />
+                </Row>
+              ) : canEdit && (
+                <Button type="button" variant="link" size="sm" className="h-auto self-start px-0" onClick={() => setOtherName(true)} data-testid="profile-other-name">Use another name on your profile</Button>
+              )}
               <Row label="Role or title" htmlFor={`${id}-title`} audience={audience('title')} error={issues.get('title')}>
                 <Input id={`${id}-title`} value={basic.title ?? ''} onChange={(e) => set('title', e.target.value)} placeholder="Managing editor" maxLength={120} disabled={!canEdit} />
               </Row>
@@ -255,6 +288,7 @@ function Loaded({ uid, self, data, accountName, onSaved }: { uid: string; self: 
                 {canEdit && links.length < MAX_LINKS && <Button type="button" variant="outline" size="sm" onClick={() => setLinks((x) => [...x, { label: '', url: '' }])}><Plus />Add a link</Button>}
               </Row>
             </Group>
+            <AudienceBlock text={text} self={self} projects={projects} vis={vis} setVis={setVis} customise={customise} onCustomise={() => setCustomise(true)} disabled={!canEdit} />
           </div>
         </SectionCard>
       </form>

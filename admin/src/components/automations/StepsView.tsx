@@ -2,6 +2,7 @@
 // if/switch/forEach/parallel; parallel branches are added and removed here too). TES-825: it is no longer a tab of its
 // own; the builder shows it in place of the canvas below 768 px. ↑/↓ move between rows,
 // Alt+↑/↓ reorder within a branch, Enter opens the step, Delete removes it; every row has a menu for the rest.
+import { useProject } from '@/lib/project'
 import { useRef, type KeyboardEvent } from 'react'
 import { AlertCircle, ArrowDown, ArrowUp, Columns3, CopyPlus, CornerDownRight, Eye, EyeOff, MoreHorizontal, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
 import { summarizeTrigger, triggerCron, type Step } from '@/lib/automations'
@@ -59,11 +60,12 @@ function TriggerRow() {
   const Icon = triggerIcon(t.type)
   const issues = b.byNode.get(TRIGGER) ?? []
   const meta = b.triggerTypes.find((x) => x.type === t.type)
+  const schema = useProject().schema // TES-820: type titles in the summary
   return (
     <div className={cn('flex items-center gap-1 rounded-xl border bg-card pr-1', b.selection.node === TRIGGER && 'border-primary ring-1 ring-primary/40')}>
       <button type="button" data-outline-row={TRIGGER} className={rowCls} onClick={() => b.select(TRIGGER)} aria-current={b.selection.node === TRIGGER || undefined}>
         <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Icon className="size-4" /></span>
-        <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">Trigger · {meta?.title ?? t.type}</span><span className="block truncate text-xs text-muted-foreground" title={triggerCron(t)}>{summarizeTrigger(t)}</span></span>
+        <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">Trigger · {meta?.title ?? t.type}</span><span className="block truncate text-xs text-muted-foreground" title={triggerCron(t)}>{summarizeTrigger(t, undefined, schema)}</span></span>
         <IssueBadge issues={issues} />
       </button>
     </div>

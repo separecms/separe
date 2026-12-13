@@ -1,11 +1,11 @@
 // TES-730: a schedule in words. The lists show "Every day at 03:00" and keep the expression in the
 // title; an expression these shapes do not cover is shown as it is.
+import { andList } from './format'
+
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const int = (s: string, min: number, max: number) => (/^\d+$/.test(s) && +s >= min && +s <= max ? +s : null)
 const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`
 const every = (n: number, unit: string) => (n === 1 ? `Every ${unit}` : `Every ${n} ${unit}s`)
-const list = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
-
 /** "0 3 * * *" → "Every day at 03:00"; null when the expression is not one of the common shapes. `zone` follows a time of day ("… at 03:00 UTC"). */
 export function cronWords(expr: string | undefined | null, zone?: string): string | null {
   const words = toWords(expr)
@@ -40,7 +40,7 @@ function toWords(expr: string | undefined | null): string | null {
     if (dow === '0,6' || dow === '6,0' || dow === '6,7') return `Every weekend day ${at}`
     const days = dow.split(',').map((d) => int(d, 0, 7))
     if (days.some((d) => d === null)) return null
-    return `Every ${list(days.map((d) => DAYS[d! % 7]))} ${at}`
+    return `Every ${andList(days.map((d) => DAYS[d! % 7]))} ${at}`
   }
   if (dow === '*') {
     const d = int(dom, 1, 31)

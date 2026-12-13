@@ -173,7 +173,7 @@ A type with a [featured image](../content-modeling/fields.md#featured-image) sho
 - **Groups**: the tab row starts with **All fields**, which shows every field, then one tab per group. A field without a group shows only on **All fields**. A type without groups has one **Editor** tab. Plugin views follow. The JSON and **How to get** are not tabs: they are [Inspect](#inspect), in the document menu.
 - **Localized fields**: they get a locale switcher that shows which translations are complete.
   - It appears only when the type has a localized field somewhere, also inside objects and arrays.
-  - A localized field has a language badge with a dot per language. A field that holds one value for every language says **shared**.
+  - A localized field has a language badge with a dot per language. A field without one holds one value for every language.
   - An object with per-language texts inside, such as the SEO fields, has the language badge too. Its dots show which languages have content. Its shared settings (noindex, sitemap) have no badge.
   - In a document-level translation, the document is in one language: fields have no language badge.
   - Documents with document-level translations get a language badge and a **Translations** menu instead, to open or create each language.

@@ -56,7 +56,7 @@ To write documents of a new locked type (a first import, a seed), deploy the typ
 
 A project admin locks or unlocks any document type without a deploy:
 
-- **Schema › the type**: **Lock**, or **Unlock…** on a locked type. A lock from code says **Locked in the schema**.
+- **Schema › the type**: **Lock the type** in the type's **⋯** menu. A locked type shows a notice with **Unlock…**; a lock from code says **Locked in the schema**.
 - **The notice on a locked type's documents**: **Unlock…** for 1 hour, 8 hours or 24 hours, or until locked again.
 
 A temporary unlock ends by itself: "Unlocked until 15:00, then locked again". **Lock now** ends it early.

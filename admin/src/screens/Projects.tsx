@@ -89,17 +89,24 @@ export function ProjectsSkeleton({ grid }: { grid?: boolean }) {
 // it the same cells stack. Columns: project, health, your role, members, languages, created.
 // TES-518: with `setup` (the organization dashboard) a Setup column follows the project: the Getting started progress of
 // each project, linking to its dashboard, instead of one aggregate figure above the list.
-const ROW_COLS = 'lg:grid lg:grid-cols-[minmax(0,2.4fr)_8.5rem_7.5rem_6rem_minmax(5rem,0.8fr)_7.5rem] lg:items-center lg:gap-x-6'
-const ROW_COLS_SETUP = 'lg:grid lg:grid-cols-[minmax(0,2.2fr)_8rem_8.5rem_7rem_5.5rem_minmax(4rem,0.7fr)_6.5rem] lg:items-center lg:gap-x-5'
+// TES-820: a column nobody's row fills is left out (an editor sees no project's health or members: only its admins do).
+type Cols = { setup: boolean; health: boolean; members: boolean }
+const COL_WIDTHS = { project: 'minmax(0,2.4fr)', setup: '8rem', health: '8.5rem', role: '7.5rem', members: '6rem', languages: 'minmax(5rem,0.8fr)', created: '7.5rem' }
+const rowGrid = (c: Cols) => ({
+  className: 'lg:grid lg:grid-cols-(--project-cols) lg:items-center lg:gap-x-6',
+  style: { '--project-cols': [COL_WIDTHS.project, c.setup && COL_WIDTHS.setup, c.health && COL_WIDTHS.health, COL_WIDTHS.role, c.members && COL_WIDTHS.members, COL_WIDTHS.languages, COL_WIDTHS.created].filter(Boolean).join(' ') } as React.CSSProperties,
+})
 
 /** The projects, one per row. */
 export function ProjectList({ projects, setup }: { projects: ProjectWithStatus[]; /** a Setup column with each project's Getting started progress */ setup?: boolean }) {
+  const cols: Cols = { setup: !!setup && projects.some((p) => !!p.status), health: projects.some((p) => !!p.status?.health || !!p.archivedAt), members: projects.some((p) => p.status?.members !== undefined) }
+  const grid = rowGrid(cols)
   return (
     <div className="overflow-hidden rounded-xl border bg-card shadow-xs" data-testid="project-list">
-      <div className={cn('hidden border-b bg-muted/40 px-5 py-2 text-xs font-medium text-muted-foreground', setup ? ROW_COLS_SETUP : ROW_COLS)} aria-hidden>
-        <span>Project</span>{setup && <span>Setup</span>}<span>Health</span><span>Your role</span><span>Members</span><span>Languages</span><span className="text-right">Created</span>
+      <div className={cn('hidden border-b bg-muted/40 px-5 py-2 text-xs font-medium text-muted-foreground', grid.className)} style={grid.style} aria-hidden>
+        <span>Project</span>{cols.setup && <span>Setup</span>}{cols.health && <span>Health</span>}<span>Your role</span>{cols.members && <span>Members</span>}<span>Languages</span><span className="text-right">Created</span>
       </div>
-      <ul className="divide-y">{projects.map((p) => <ProjectRow key={p.id} p={p} setup={setup} />)}</ul>
+      <ul className="divide-y">{projects.map((p) => <ProjectRow key={p.id} p={p} cols={cols} />)}</ul>
     </div>
   )
 }
@@ -132,7 +139,9 @@ export function FirstProject({ href = '/new' }: { href?: string }) {
 }
 
 // A health issue's detail (a webhook name, a backup error with a path) may be one long word, so it breaks anywhere.
-export function ProjectRow({ p, setup }: { p: ProjectWithStatus; setup?: boolean }) {
+export function ProjectRow({ p, cols }: { p: ProjectWithStatus; cols: Cols }) {
+  const setup = cols.setup
+  const grid = rowGrid(cols)
   const ds = p.settings?.defaultDataset ?? 'production'
   const st = p.status
   const href = (h: string) => (h.startsWith('/') ? h : `/p/${p.id}/${ds}/${h}`)
@@ -140,7 +149,7 @@ export function ProjectRow({ p, setup }: { p: ProjectWithStatus; setup?: boolean
   const locales = (p.settings?.i18n?.languages ?? []).map((l) => l.id.toUpperCase())
   return (
     <li className={cn('relative min-w-0 px-4 py-4 transition-colors focus-within:bg-muted/40 hover:bg-muted/40 sm:px-5', p.archivedAt && 'bg-muted/30')} data-testid={`project-${p.id}`}>
-      <div className={cn('flex min-w-0 flex-col gap-3', setup ? ROW_COLS_SETUP : ROW_COLS)}>
+      <div className={cn('flex min-w-0 flex-col gap-3', grid.className)} style={grid.style}>
         <div className="flex min-w-0 items-start justify-between gap-3">
           <div className="min-w-0">
             {/* The whole row opens the project; the links in it sit above this one. TES-311: a project whose CSP needs its
@@ -154,13 +163,13 @@ export function ProjectRow({ p, setup }: { p: ProjectWithStatus; setup?: boolean
           <span className="lg:hidden"><HealthBadge status={st} archived={!!p.archivedAt} /></span>
         </div>
         {setup && <div className="hidden min-w-0 lg:block"><SetupProgress p={p} /></div>}
-        <div className="hidden lg:flex"><HealthBadge status={st} archived={!!p.archivedAt} /></div>
+        {cols.health && <div className="hidden lg:flex"><HealthBadge status={st} archived={!!p.archivedAt} /></div>}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground lg:contents">
           {setup && st && !p.archivedAt && <span className="lg:hidden"><SetupProgress p={p} /></span>}
           <span>{p.customRole?.name ?? p.role ? <Badge variant="secondary" className="capitalize">{p.customRole?.name ?? p.role}</Badge> : "—"}</span>
-          <span data-testid="project-members">{st?.members !== undefined
+          {cols.members && <span data-testid="project-members">{st?.members !== undefined
             ? <><span className="tabular-nums">{st.members}</span><span className="lg:hidden"> member{st.members === 1 ? '' : 's'}</span></>
-            : <span className="hidden lg:inline" title="Only the project's admins see its members">—</span>}</span>
+            : <span className="hidden lg:inline" title="Only the project's admins see its members">—</span>}</span>}
           <span title="Languages">{locales.join(' · ') || '—'}</span>
           <span className="lg:hidden">Created {ago(p.createdAt)}</span>
         </div>

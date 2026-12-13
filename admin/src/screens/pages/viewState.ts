@@ -108,7 +108,8 @@ export function useViewState(typeDef: TypeDef, opts: ViewStateOptions = {}) {
   /** Why a layout cannot be picked for this type (no entry: it can). */
   const unavailable = useMemo<Partial<Record<ViewLayout, string>>>(() => ({
     ...(groupable.length ? {} : { board: 'No field to group by' }),
-    ...(dates.length ? {} : { timeline: 'No date field' }),
+    // TES-825: a calendar of only the created and updated dates is not offered either (an agent can still make one).
+    ...(dates.length ? {} : { timeline: 'No date field', calendar: 'No date field' }),
     ...(geos.length ? {} : { map: 'No location field' }),
     ...(canSave ? {} : { record: 'You cannot create these' }),
   }), [groupable.length, dates.length, geos.length, canSave])

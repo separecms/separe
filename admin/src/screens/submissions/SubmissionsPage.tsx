@@ -142,10 +142,11 @@ function FormsPane({ forms, onCreate }: { forms: FormSummary[]; onCreate?: () =>
   // 0.16 WS-J: both numbers are labelled ("3 new", then the total), at 375 px they were two bare numbers.
   const item = (to: string, active: boolean, title: string, count: number, unread: number, newLabel: string, indent = false, Icon = InboxIcon, testId?: string) => (
     <Link to={to} aria-current={active ? 'page' : undefined} data-testid={testId}
-      className={cn('flex h-8 items-center gap-2 rounded-md px-2.5 text-sm transition-colors max-md:h-10', indent && 'pl-8 text-[13px]',
+      className={cn('flex min-h-8 items-center gap-2 rounded-md px-2.5 py-1 text-sm transition-colors max-md:min-h-10', indent && 'pl-8 text-[13px]',
         active ? 'bg-accent font-medium text-accent-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')}>
       {!indent && <Icon className="size-4 shrink-0" />}
-      <span className="flex-1 truncate">{title}</span>
+      {/* TES-820: a long form name wraps to a second line instead of losing its end ("Consultation req…"). */}
+      <span className="line-clamp-2 min-w-0 flex-1 [overflow-wrap:anywhere]" title={title}>{title}</span>
       {unread > 0 && <span className="max-w-28 shrink-0 truncate rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground tabular-nums" data-testid="submissions-unread">{unread} {newLabel}</span>}
       <span className="min-w-6 shrink-0 text-right text-xs tabular-nums text-muted-foreground" title={`${count} ${count === 1 ? 'submission' : 'submissions'} in total`}>{count}<span className="sr-only"> in total</span></span>
     </Link>
@@ -570,20 +571,21 @@ function SubmissionDetail({ typeDef, id, summary }: { typeDef: TypeDef; id: stri
   }
   return (
     <div className="flex h-full min-w-0 flex-col">
-      <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5 sm:px-4">
+      {/* TES-820: a container, so in a narrow detail pane the actions drop their labels and the name is not cut short. */}
+      <header className="@container/submission flex min-h-12 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-1.5 sm:px-4">
         <Button variant="ghost" size="icon-sm" asChild className="lg:hidden" aria-label="Back to list"><Link to={p.to('submissions', typeDef.name)}><ArrowLeft /></Link></Button>
-        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{h.title}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" title={h.title}>{h.title}</h2>
         {m.test && <span className="flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs text-muted-foreground" title="Sent with “Send a test submission”, not by a visitor"><FlaskConical className="size-3.5" />Test</span>}
         {/* The submission's actions sit next to its name: export it, open it in the editor; the menu keeps the destructive one. */}
         <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="outline" size="sm" aria-label="Export this submission"><Download /><span className="max-sm:hidden">Export</span></Button></DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild><Button variant="outline" size="sm" aria-label="Export this submission" title="Export this submission"><Download /><span className="hidden @lg/submission:inline">Export</span></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuLabel className="text-xs text-muted-foreground">This submission</DropdownMenuLabel>
             <DropdownMenuItem onSelect={() => exportOne('csv')}>CSV (Excel, Sheets)</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => exportOne('json')}>JSON</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <Button variant="outline" size="sm" asChild><Link to={p.to('content', typeDef.name, id)} aria-label="Open in editor"><ExternalLink /><span className="max-sm:hidden">Open in editor</span></Link></Button>
+        <Button variant="outline" size="sm" asChild><Link to={p.to('content', typeDef.name, id)} aria-label="Open in editor" title="Open in editor"><ExternalLink /><span className="hidden @lg/submission:inline">Open in editor</span></Link></Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-sm" aria-label="More actions"><MoreHorizontal /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">

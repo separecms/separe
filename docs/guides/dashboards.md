@@ -17,7 +17,7 @@ Every dashboard follows your role: you see only the widgets your permissions, mo
 - [Who sees which widget](#who-sees-which-widget)
 - [Arrange the project dashboard](#arrange-the-project-dashboard)
 - [Define the dashboard in code](#define-the-dashboard-in-code)
-- [View, Query and Text](#view-query-and-text)
+- [Saved view and Text](#saved-view-and-text)
 - [Quick links](#quick-links)
 - [The widgets](#the-widgets)
 - [Agents](#agents)
@@ -46,12 +46,14 @@ A project admin chooses **Edit dashboard** in the dashboard's header. Other memb
 In edit mode, each widget is a tile. You can:
 
 - **Add a widget**: **Add widget** under a section opens the catalogue. It lists the widgets you could place, grouped into Content, Marketing and Technical, plugin widgets included. A widget that needs settings, such as a saved view or a text, opens them at once.
+A tile is its drag handle, its heading, its width and one **⋯** menu.
+
 - **Move a widget**:
   - drag its handle;
   - focus the handle, press Space, use the arrow keys, and press Space again;
-  - or choose **Move up** and **Move down** on the tile, which work on phones too. Past the first or last widget of a section, a widget moves into the section before or after.
-- **Set its width**: a quarter, a third, half, two thirds, three quarters or the full row.
-- **Change its heading and settings**: **Settings** opens a form made from the settings the widget takes. A heading left empty shows the widget's own title.
+  - or choose **Move up** and **Move down** in the tile's menu. Past the first or last widget of a section, a widget moves into the section before or after.
+- **Set its width** in the tile's menu: a quarter, a third, half, two thirds, three quarters or the full row.
+- **Change its heading and settings**: **Heading and settings** in the tile's menu opens a form made from the settings the widget takes. A heading left empty shows the widget's own title.
 - **Remove it**: in the tile's menu.
 - **Add, title, move and remove sections**: **Add section** at the bottom; the section's menu moves or removes it.
 
@@ -139,17 +141,19 @@ npx separe schema deploy --takeover
 
 The first deploy to a project whose dashboard nobody arranged needs no `--takeover`. `separe api PUT '/v1/dashboards/project/{project}/owner' --data '{"owner": "code"}'` hands the dashboard back to code without a deploy.
 
-## View, Query and Text
+## Saved view and Text
 
-Three widgets are only on a dashboard a project admin arranged, and each can be placed more than once:
+Two widgets of the catalogue are only on a dashboard a project admin arranged, and each can be placed more than once:
 
-- **View**: a shared saved view in its own layout: table, board, list, gallery, calendar, timeline, map or chart. **Open** opens the full view.
-- **Query**: a shared saved view's documents in one of four forms:
+- **Saved view**: a shared saved view, shown in one of five forms (**Show as**):
+  - **Its own layout**: table, board, list, gallery, calendar, timeline, map or chart. **Open** opens the full view;
   - a number: how many match;
   - a list of their titles;
   - a table of the view's first four columns of text, numbers and dates;
   - a bar chart that counts the documents per value of a field: the chart view's own field or the one you choose.
 - **Text**: a note in Markdown: headings, lists, emphasis, code and links. Raw HTML is not shown, and only web, mailto and Studio links open.
+
+In code and over the API the Saved view widget is two widget ids: `view` (its own layout) and `query` (the other forms, with `display`). The Studio picks the id from **Show as**.
 
 A saved view is the query: the type, filters and sort a person saved in Content ([Lists and views](studio/lists-and-views.md)). Nobody types GROQ into a widget. Personal views cannot be placed, because the dashboard is shared.
 
@@ -194,12 +198,12 @@ The plugins' widgets follow:
 - **Search insights** (the SEO insights plugin): clicks and impressions from Google Search Console, the top queries and pages with opportunities.
 - **AI visibility** (the AI visibility plugin): AI crawler visits and how citation-ready the pages are.
 
-**Quick links**, **View**, **Query** and **Text** are not on the built-in dashboard; a project admin places them ([Quick links](#quick-links), [View, Query and Text](#view-query-and-text)). A dashboard a project admin arranged keeps its own widgets and order.
+**Quick links**, **Saved view** and **Text** are not on the built-in dashboard; a project admin places them ([Quick links](#quick-links), [Saved view and Text](#saved-view-and-text)). A dashboard a project admin arranged keeps its own widgets and order.
 
 The Demo site's dashboard is arranged in three sections:
 
 - **Today**: tasks, recently edited, a team note and submissions, then Getting started and the publish blockers.
-- **Blog**: Query widgets on the posts' saved views as numbers, a chart per category, a list and a table, and the publishing calendar as a View widget.
+- **Blog**: Saved view widgets on the posts' saved views as numbers, a chart per category, a list and a table, and the publishing calendar in its own layout.
 - **Site health**: the technical and plugin widgets.
 
 ### Organization dashboard
@@ -207,7 +211,7 @@ The Demo site's dashboard is arranged in three sections:
 - **Getting started with the server** (the superadmin): site address, email, first project, backups.
 - **Projects**: the projects you can open, with setup progress and health. Without projects it offers the first one. While the server's Getting started asks for it, it only says there are none yet.
 - **Needs your attention**: open tasks you may decide and new form submissions.
-- **Usage**: projects, API requests and storage against the quotas.
+- **Usage** (administrators of the organization): projects, API requests and storage against the quotas.
 - **Recent activity**: events across the projects whose activity you may read.
 
 ### Instance dashboard

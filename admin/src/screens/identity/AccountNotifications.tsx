@@ -1,6 +1,7 @@
 // TES-530: Account › Notifications: the person's email switches, one per kind (GET/PATCH /v1/auth/notifications; agents:
 // call_api /v1/auth/notifications over MCP). Every kind is on until the person turns it off; account and security emails and
 // invitations always go out. The conventions: docs/reference/emails.md.
+// TES-825: one select per kind (Right away, In the daily digest where the kind can wait, Off), in three groups.
 // 0.77: the daily digest. Kinds that can wait (mentions, replies, approvals, Submission assignments) can come as one email a
 // day instead of one each ("Right away" or "Daily digest" per kind), at an hour in the person's time zone.
 import { useMemo, useState } from 'react'
@@ -10,7 +11,6 @@ import { toast } from 'sonner'
 import { api } from '@/lib/api'
 import { browserZone, timeZones } from '@/lib/releases'
 import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -35,6 +35,16 @@ const notificationsApi = {
   update: (patch: Patch) => api<NotificationSettings>('/v1/auth/notifications', { method: 'PATCH', body: patch }),
 }
 const hourLabel = (h: number) => `${String(h).padStart(2, '0')}:00`
+type When = 'now' | 'digest' | 'off'
+/** TES-825: the three groups of the list; a kind of an area not named here falls into Your work. */
+const GROUPS = [
+  { id: 'work', label: 'Your work' },
+  { id: 'conversations', label: 'Mentions and replies' },
+  { id: 'admin', label: 'Administration' },
+] as const
+const CONVERSATIONS = ['comments.', 'content.mention', 'discussions.', 'notes.']
+const ADMIN = ['webhooks.', 'organizations.', 'server.']
+const groupOf = (id: string) => (CONVERSATIONS.some((p) => id.startsWith(p)) ? 'conversations' : ADMIN.some((p) => id.startsWith(p)) ? 'admin' : 'work')
 const ZONE_SOURCE = { person: 'your choice', project: 'the time zone of your projects', instance: 'the server default' }
 
 export function NotificationsSection() {
@@ -75,46 +85,49 @@ function NotificationsForm({ data }: { data: NotificationSettings }) {
     } catch (e) { toastError(e) } finally { setBusy(false) }
   }
   const shownZone = (zone || nextZone || data.digestTimeZone.zone).replace(/_/g, ' ')
+  // TES-825: one select per kind (Right away, In the daily digest, Off), in three groups.
+  const groups = GROUPS.map((g) => ({ ...g, kinds: data.kinds.filter((k) => groupOf(k.id) === g.id) })).filter((g) => g.kinds.length)
+  const whenOf = (k: NotificationKind): When => (email[k.id] === false ? 'off' : k.digestible && digest[k.id] ? 'digest' : 'now')
+  const choose = (k: NotificationKind, v: When) => {
+    setEmail((d) => ({ ...d, [k.id]: v !== 'off' }))
+    if (k.digestible && v !== 'off') setDigest((d) => ({ ...d, [k.id]: v === 'digest' }))
+  }
   return (
     <Section title="Email notifications" description="Choose which emails Separe sends you about your work. Account and security emails and invitations always go out. Every email you can turn off has an unsubscribe link at the bottom."
       footer={<Button size="sm" onClick={save} disabled={!dirty || busy} data-testid="account-notifications-save">{busy && <Loader2 className="animate-spin" />}Save</Button>}>
-      <ul className="divide-y" data-testid="account-notifications">
-        {data.kinds.map((k) => {
-          const on = email[k.id] ?? true
-          return (
-            <li key={k.id} className="flex flex-col gap-2 py-3 first:pt-0" data-kind={k.id}>
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0 space-y-0.5">
-                  <Label htmlFor={`notify-${k.id}`} className="text-sm font-medium">{k.label}</Label>
-                  <p id={`notify-${k.id}-hint`} className="text-sm text-muted-foreground">{k.description}</p>
-                </div>
-                <Switch id={`notify-${k.id}`} aria-describedby={`notify-${k.id}-hint`} checked={on} disabled={busy}
-                  onCheckedChange={(v) => setEmail((d) => ({ ...d, [k.id]: v }))} data-testid={`notify-${k.id}`} className="mt-0.5 shrink-0" />
-              </div>
-              {k.digestible && on && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Label htmlFor={`notify-${k.id}-when`} className="text-xs font-normal text-muted-foreground">Send</Label>
-                  <Select value={digest[k.id] ? 'digest' : 'now'} onValueChange={(v) => setDigest((d) => ({ ...d, [k.id]: v === 'digest' }))} disabled={busy}>
-                    <SelectTrigger id={`notify-${k.id}-when`} size="sm" className="w-[11rem]" aria-label={`When to send ${k.label}`} data-testid={`notify-${k.id}-when`}><SelectValue /></SelectTrigger>
+      <div className="space-y-6" data-testid="account-notifications">
+        {groups.map((g) => (
+          <section key={g.id} aria-labelledby={`notify-group-${g.id}`} data-group={g.id}>
+            <h3 id={`notify-group-${g.id}`} className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{g.label}</h3>
+            <ul className="divide-y">
+              {g.kinds.map((k) => (
+                <li key={k.id} className="flex items-center justify-between gap-4 py-2.5" data-kind={k.id}>
+                  <div className="min-w-0 space-y-0.5">
+                    <Label htmlFor={`notify-${k.id}`} className="text-sm font-medium">{k.label}</Label>
+                    <p id={`notify-${k.id}-hint`} className="text-sm text-muted-foreground">{k.description}</p>
+                  </div>
+                  <Select value={whenOf(k)} onValueChange={(v) => choose(k, v as When)} disabled={busy}>
+                    <SelectTrigger id={`notify-${k.id}`} size="sm" className="w-[11rem] shrink-0" aria-describedby={`notify-${k.id}-hint`} data-testid={`notify-${k.id}`}><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="now">Right away</SelectItem>
-                      <SelectItem value="digest">In the daily digest</SelectItem>
+                      {k.digestible && <SelectItem value="digest">In the daily digest</SelectItem>}
+                      <SelectItem value="off">Off</SelectItem>
                     </SelectContent>
                   </Select>
-                </div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
       <div className="mt-4 space-y-3 rounded-lg border p-4" data-testid="account-digest">
         <div className="space-y-0.5">
           <h3 className="text-sm font-medium">Daily digest</h3>
           <p className="text-sm text-muted-foreground" aria-live="polite">{usesDigest
             ? `Kinds set to "In the daily digest" come as one email a day at ${hourLabel(hour)} (${shownZone}). Approval reminders and alerts always come right away.`
-            : 'Kinds that can wait (mentions, replies, approvals, Submission assignments) can come as one email a day: choose "In the daily digest" for them above.'}</p>
+            : 'Kinds that can wait (mentions, replies, approvals, Submission assignments) can come as one email a day: choose "In the daily digest" for them above, then pick its time.'}</p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
+        {usesDigest && <div className="grid gap-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
           <div className="space-y-1.5">
             <Label htmlFor="digest-hour">Time</Label>
             <Select value={String(hour)} onValueChange={(v) => setHour(Number(v))} disabled={busy}>
@@ -133,7 +146,7 @@ function NotificationsForm({ data }: { data: NotificationSettings }) {
             </Select>
             {!zone && <p className="text-xs text-muted-foreground">Now {data.digestTimeZone.zone.replace(/_/g, ' ')}, {ZONE_SOURCE[data.digestTimeZone.source]}.</p>}
           </div>
-        </div>
+        </div>}
       </div>
     </Section>
   )

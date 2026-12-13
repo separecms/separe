@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-08
+updated: 2026-12-13
 ---
 
 # Notion-style pages: database views
@@ -113,7 +113,7 @@ Each is described below. Their own keys (`date`, `endDate`, `geo`, `chart`) appl
 
 In the Studio:
 
-- **+ Add view** offers every layout. A layout the type has no field for is off, with the reason: a timeline needs a date field, a map a geopoint field, and a form the right to create pages.
+- **+ Add view** offers the layouts the type can use: a board needs a field to group by, a calendar and a timeline a date field, a map a geopoint field, and a form the right to create pages.
 - **View settings** in the document list, or **Layout** in the full-width database, switches the open view to another layout. Switching keeps the filters, the sort and the properties, and picks the new layout's fields: the first date field, the first location field, the first select field to chart.
 - Change those fields under **View settings**, or with the layout's own button in the full-width toolbar (**Date**, **Dates**, **Location**, **Chart**).
 

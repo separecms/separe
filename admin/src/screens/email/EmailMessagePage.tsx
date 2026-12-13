@@ -13,7 +13,7 @@ import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ApiError, describeError } from '@/lib/api'
 import { ago, fullDate } from '@/lib/time'
-import { emailApi, emailKeys, LEVEL_LABEL, providerLabel, SOURCE_LABEL, STATUS_META, type EmailDetail, type EmailMessage } from '@/lib/email'
+import { emailApi, emailKeys, LEVEL_LABEL, providerLabel, SOURCE_LABEL, statusLabel, type EmailDetail, type EmailMessage } from '@/lib/email'
 import { emailTimeline, searchWithout, type TimelineEntry } from '@/lib/detail-pages'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -74,7 +74,7 @@ function Body({ d, back, kindOf, resend, origin, noBody, invalidate }: EmailMess
     setBusy(true)
     try {
       const res = await r.run()
-      toast.success(`${r.label === 'Resend' ? 'Resent' : 'Sent again'}: ${STATUS_META[res.message.status]?.label ?? res.message.status}`)
+      toast.success(`${r.label === 'Resend' ? 'Resent' : 'Sent again'}: ${statusLabel(res.message)}`)
       void qc.invalidateQueries({ queryKey: invalidate })
     } catch (e) { const x = describeError(e); toast.error(x.title, { description: x.description }) } finally { setBusy(false) }
   }
@@ -85,7 +85,7 @@ function Body({ d, back, kindOf, resend, origin, noBody, invalidate }: EmailMess
       <DetailHeader back={back}
         icon={Mail}
         title={m.subject || '(no subject)'}
-        badges={<><EmailStatusBadge status={m.status} className="h-5 text-[11px]" /><Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal">{kind}</Badge></>}
+        badges={<><EmailStatusBadge status={m.status} provider={m.provider} className="h-5 text-[11px]" /><Badge variant="outline" className="h-5 px-1.5 text-[11px] font-normal">{kind}</Badge></>}
         subtitle={<>to {m.to.join(', ')} · <TimeAgo date={m.createdAt} /></>}
         actions={<>
           {from && <Button variant="outline" size="sm" asChild><Link to={from.to}>{from.label}</Link></Button>}
@@ -125,7 +125,7 @@ function Body({ d, back, kindOf, resend, origin, noBody, invalidate }: EmailMess
         </div>
         <div className="min-w-0" data-testid="email-delivery">
           <SectionCard title="Delivery" description={d.events.length ? 'What happened to the message, oldest first.' : 'What happened to the message. Providers report delivered, bounced and complained through the delivery-event webhooks (Settings › Email › Delivery).'}
-            actions={<EmailStatusBadge status={m.status} />}>
+            actions={<EmailStatusBadge status={m.status} provider={m.provider} />}>
             <Timeline entries={timeline} />
           </SectionCard>
         </div>

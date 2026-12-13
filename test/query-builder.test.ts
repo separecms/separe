@@ -56,7 +56,7 @@ test('field catalogue: system fields, slugs, nested objects (two levels), locali
   assert.equal(by('slug.current')?.kind, 'string')
   assert.equal(by('seo.metaTitle')?.localized, true)
   assert.equal(by('seo.metaTitle')?.top, false)
-  assert.equal(by('seo.metaTitle')?.label, 'Seo › Meta Title')
+  assert.equal(by('seo.metaTitle')?.label, 'Seo › Meta title')
   assert.equal(by('seo')?.top, true)
   assert.ok(by('box.inner.deep'), 'two levels deep')
   assert.equal(by('box.inner.deep.tooDeep'), undefined, 'not three')

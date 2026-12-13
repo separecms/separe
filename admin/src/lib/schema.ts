@@ -1,20 +1,20 @@
 // Schema helpers shared by the desk, the editor, the fields and the Schema explorer.
 import type { FieldDef, MemberDef, SchemaDef, TypeDef, Rule } from './types'
 import { isStudioType } from './fieldtypes'
-import { humanize } from './labels'
+import { sentenceCase } from './labels'
 
 export const FIELD_TYPES = ['string', 'text', 'number', 'boolean', 'date', 'datetime', 'url', 'email', 'slug',
   'reference', 'array', 'object', 'image', 'file', 'block', 'color', 'geopoint', 'json'] as const
 export const PRIMITIVE_TYPES = new Set(['string', 'text', 'number', 'boolean', 'date', 'datetime', 'url', 'email', 'color', 'country'])
 
-export { humanize } // TES-472: one copy (lib/labels.ts)
-export const fieldTitle = (f: { title?: string; name?: string; type?: string }) => f.title || humanize(f.name || f.type || '')
+export { sentenceCase } // TES-472, TES-820: one copy (lib/labels.ts)
+export const fieldTitle = (f: { title?: string; name?: string; type?: string }) => f.title || sentenceCase(f.name || f.type || '')
 export const memberTypeName = (m: MemberDef) => m.name || m.type
 /** The word for one document of the type: "page" for Notion-style types, else its title in lower case ("blog post"). */
 export const unitOf = (t: Pick<TypeDef, 'editor' | 'tree' | 'title' | 'name'>) => (t.editor?.mode === 'document' || t.tree ? 'page' : (t.title ?? t.name).toLowerCase())
 /** Built-in members whose name does not read as their title. */
 const MEMBER_TITLES: Record<string, string> = { databaseView: 'Linked view', syncedBlock: 'Synced block' } // TES-522; TES-482 (N4)
-export const memberTitle = (m: MemberDef, schema?: SchemaDef) => m.title || (m.name ? humanize(m.name) : namedType(schema, m.type)?.title || MEMBER_TITLES[m.type] || humanize(m.type))
+export const memberTitle = (m: MemberDef, schema?: SchemaDef) => m.title || (m.name ? sentenceCase(m.name) : namedType(schema, m.type)?.title || MEMBER_TITLES[m.type] || sentenceCase(m.type))
 
 export const isObj = (v: unknown): v is Record<string, any> => typeof v === 'object' && v !== null && !Array.isArray(v)
 export const clone = <T,>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)))
@@ -149,6 +149,8 @@ export function assetUrl(ref: string | undefined, pid: string, ds: string): stri
 export const imageDims = (ref?: string) => { const m = /-(\d+)x(\d+)-([a-z0-9]+)$/.exec(ref ?? ''); return m ? { w: +m[1], h: +m[2], ext: m[3] } : null }
 // Asset URL helpers live in ./asset-urls.ts (import-free, so tests run them under plain Node).
 export { studioAssetUrl, withQuery, urlPath, imageVariant, thumb } from './asset-urls.ts'
+/** TES-820: a document type as people read it: its title, else its name in sentence case (never the raw `blogPost`). */
+export const typeLabel = (schema: SchemaDef | undefined, name: string) => namedType(schema, name)?.title || sentenceCase(name)
 export const baseId = (id: string) => String(id).replace(/^drafts\./, '')
 export const isDraftId = (id: string) => String(id).startsWith('drafts.')
 export type { TypeDef }

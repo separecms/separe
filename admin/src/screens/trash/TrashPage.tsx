@@ -10,7 +10,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Bot, FileStack, Image as ImageIcon, Loader2, MoreHorizontal, RotateCcw, Trash2 } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { ago, fullDate } from '@/lib/time'
-import { humanize, namedType } from '@/lib/schema'
+import { sentenceCase, namedType } from '@/lib/schema'
 import { trashApi, trashKey, type TrashItem } from '@/lib/trash'
 import { Page, PageHeader, EmptyState } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
@@ -84,7 +84,7 @@ function DocumentsTrash({ tabs, header }: { tabs: ReactNode; header: (intro: Rea
   const a = useTrashActions({ onRestored: (id) => toggle(id, false), onPurged: () => setSelected(new Set()) })
   const { busy, isAdmin, canRestore, restore, purge } = a
   const items = list.data?.items
-  const typeLabel = (type: string) => ASSET_LABEL[type] ?? namedType(p.schema, type)?.title ?? humanize(type)
+  const typeLabel = (type: string) => ASSET_LABEL[type] ?? namedType(p.schema, type)?.title ?? sentenceCase(type)
   const keptDays = list.data?.keptDays
   /** The item's page; the list's search, filters and page go along so its back link returns here. */
   const itemHref = (it: TrashItem) => ({ pathname: p.to('trash', it.id), search: params.toString() })

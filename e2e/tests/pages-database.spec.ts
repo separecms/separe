@@ -426,6 +426,7 @@ test('views: columns, sort, every filter kind and group, saved for everyone', as
     await expect(filterMenu).toBeHidden()
 
     // Save: stored for everyone (the defaults become saved views), and kept after a reload.
+    await page.getByTestId('view-actions').click() // TES-825: Save view and Save for me are in the tab's ⋯
     await page.getByTestId('view-save').click()
     await expect(page.getByTestId('view-unsaved')).toHaveCount(0)
     const views = await savedViews(api, 'task')
@@ -453,6 +454,7 @@ test('views: columns, sort, every filter kind and group, saved for everyone', as
     await page.getByRole('menuitem', { name: 'Move right' }).click()
     await expect(columns.nth(0)).toHaveAttribute('aria-label', 'No: 1 page')
     await expect(columns.nth(1)).toHaveAttribute('aria-label', 'Yes: 1 page')
+    await page.getByTestId('view-actions').click() // TES-825: Save view and Save for me are in the tab's ⋯
     await page.getByTestId('view-save').click()
     await expect.poll(async () => (await savedViews(api, 'task')).find((v) => v.id === 'task-board')?.groupBy).toBe('urgent')
     expect((await savedViews(api, 'task')).find((v) => v.id === 'task-board')?.groupOrder).toEqual([false, true, null])
@@ -654,8 +656,10 @@ test('permissions: a viewer and a role without write on the type get read-only c
       await page.getByTestId('view-sort').click()
       await page.getByTestId('view-sort-add').click()
       await page.keyboard.press('Escape')
+      await page.getByTestId('view-actions').click()
       await expect(page.getByTestId('view-save-mine')).toBeVisible()
       await expect(page.getByTestId('view-save')).toHaveCount(0)
+      await page.keyboard.press('Escape')
       // The sidebar has no New page; the server refuses a save anyway.
       const side = await sidebar(page, mobile)
       await expect(side.getByTestId('page-tree-new')).toHaveCount(0)
@@ -696,6 +700,7 @@ test('personal views with OR groups and relative dates, CSV export and import', 
     await expect.poll(async () => (await rowTitles(page)).sort()).toEqual(['Plan party', 'Ship release', 'Write brief'])
 
     // Save for me: a personal view only this viewer sees.
+    await page.getByTestId('view-actions').click() // TES-825: Save view and Save for me are in the tab's ⋯
     await page.getByTestId('view-save-mine').click()
     await expect(page.getByTestId('view-personal')).toBeVisible()
     await expect(page).toHaveURL(/view=my-all-tasks/)
@@ -711,6 +716,7 @@ test('personal views with OR groups and relative dates, CSV export and import', 
     await pick('Filter 3 date: relative or exact', 'Today')
     await page.keyboard.press('Escape')
     await expect.poll(async () => (await rowTitles(page)).sort()).toEqual(['Ship release', 'Write brief'])
+    await page.getByTestId('view-actions').click() // TES-825: Save view and Save for me are in the tab's ⋯
     await page.getByTestId('view-save').click()
     await expect.poll(async () => JSON.stringify((await (await page.request.get(`/v1/views/documents/${mine.id}?scope=project:${PID}&dataset=${DS}`)).json()).view.filter)).toContain('@today')
 

@@ -294,6 +294,7 @@ test('table: Sub-pages show the tree (arrows and keyboard), sort within a level,
     await expect(page.getByTestId('view-total')).toHaveText('1 page')
 
     // Save: the view keeps Sub-pages (nested) after a reload.
+    await page.getByTestId('view-actions').click() // TES-825: Save view and Save for me are in the tab's ⋯
     await page.getByTestId('view-save').click()
     await expect.poll(async () => (await savedViews(api)).find((v) => v.kind === 'table')?.nested).toBe(true)
     await page.reload()
