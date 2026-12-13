@@ -5,7 +5,7 @@
 // PageHeader and EmptyState are also exported from ./common, where they lived before; their old props keep working.
 import { createContext, useContext, type HTMLAttributes, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ArrowLeft, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, SearchX, type LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
@@ -88,6 +88,26 @@ export function EmptyState({ icon: Icon, title, children, action, className, var
       </div>
       {action}
     </div>
+  )
+}
+
+/**
+ * TES-824: the one empty state of a search or filters that leave nothing: "Nothing matches “…”" (a search) or "Nothing
+ * matches these filters", with the button that clears them. `filtered`: filters are on besides the search (the button
+ * then clears everything).
+ */
+export function NoMatches({ query, filtered, onClear, children, size, variant, className }: {
+  query?: string; filtered?: boolean; onClear?: () => void; children?: ReactNode
+  size?: 'default' | 'compact'; variant?: 'plain' | 'card'; className?: string
+}) {
+  const q = query?.trim()
+  const byFilters = filtered || !q
+  return (
+    <EmptyState icon={SearchX} role="status" data-testid="no-matches" size={size} variant={variant} className={className}
+      title={byFilters ? 'Nothing matches these filters' : `Nothing matches “${q}”`}
+      action={onClear && <Button size={size === 'compact' ? 'xs' : 'sm'} variant="outline" onClick={onClear} data-testid="no-matches-clear">{byFilters ? 'Clear filters' : 'Clear search'}</Button>}>
+      {children ?? (byFilters ? 'Try another search or filter.' : 'Try other words.')}
+    </EmptyState>
   )
 }
 

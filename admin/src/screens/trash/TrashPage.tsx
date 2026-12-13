@@ -12,7 +12,7 @@ import { useProject } from '@/lib/project'
 import { ago, fullDate } from '@/lib/time'
 import { humanize, namedType } from '@/lib/schema'
 import { trashApi, trashKey, type TrashItem } from '@/lib/trash'
-import { Page, PageHeader, EmptyState } from '@/components/app/common'
+import { Page, PageHeader, EmptyState, NoMatches } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
 import { ListHeader, useListDisplay, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header' // TES-779
 import type { ListDisplaySpec } from '@/lib/list-view'
@@ -177,7 +177,7 @@ function DocumentsTrash({ tabs, header }: { tabs: ReactNode; header: (intro: Rea
         rowProps={(it) => ({ 'data-testid': 'trash-row', 'data-id': it.id })}
         selection={{ selected, onChange: setSelected, label: (it) => `Select ${it.title || it.id}` }}
         empty={filtered
-          ? <EmptyState icon={Trash2} title="Nothing matches these filters" action={<Button size="sm" variant="outline" onClick={v.clearAll}>Clear filters</Button>} />
+          ? <NoMatches query={v.q} filtered={v.count > (v.q ? 1 : 0)} onClear={v.clearAll} />
           : <EmptyState icon={Trash2} title="The Trash is empty">Deleted documents and media files appear here{keptDays ? ` for ${keptDays} days` : ''}, ready to restore.</EmptyState>} />
     </>
   )

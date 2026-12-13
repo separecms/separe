@@ -11,7 +11,7 @@ import { fmtClock, fmtCount, fmtDateTime, fmtMonth } from '@/lib/analytics-filte
 import { useOptionalProject } from '@/lib/project'
 import { changedFields, fieldLabel } from '@/lib/detail-pages'
 import { Button } from '@/components/ui/button'
-import { EmptyState } from '@/components/app/common'
+import { EmptyState, NoMatches } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
 import { cn } from '@/lib/utils'
 import { ActivityFilterBar } from './FilterBar'
@@ -54,7 +54,7 @@ export function EventsView() {
   const empty = f.archive
     ? <EmptyState icon={Archive} title="No archived events match" variant="card">Nothing in {fmtMonth(f.archive, true)} matches these filters.</EmptyState>
     : filtered
-      ? <EmptyState icon={History} title="Nothing matches these filters" variant="card" action={<Button variant="outline" size="sm" onClick={() => clearAll()}>Clear filters</Button>}>Try a longer period or remove a filter.</EmptyState>
+      ? <NoMatches variant="card" filtered onClear={() => clearAll()}>Try a longer period or remove a filter.</NoMatches>
       : <EmptyState icon={History} title="No activity in this period" variant="card">Changes to content, media, schema, members, tokens and settings, by people, agents and automations, show up here.</EmptyState>
   return (
     <div className="space-y-3" data-testid="activity-events">

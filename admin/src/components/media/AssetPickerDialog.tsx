@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { EmptyState, ErrorState } from '@/components/app/common'
+import { EmptyState, NoMatches, ErrorState } from '@/components/app/common'
 import { EMPTY_FILTERS, ROOT_FOLDER, useInvalidateMedia, useMediaList, type AssetKind, type MediaFilters } from './api'
 import { FolderPickerButton, useFolderIndex } from './folders'
 import { MediaListHeader } from './MediaListHeader'
@@ -144,7 +144,8 @@ export function AssetPickerDialog({ open, onOpenChange, kind, accept, onSelect, 
         <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
           {list.error ? <ErrorState size="compact" error={list.error} onRetry={() => list.refetch()} />
             : list.isLoading ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">{Array.from({ length: 10 }, (_, i) => <Skeleton key={i} className="aspect-square rounded-xl" />)}</div>
-            : assets.length === 0 ? <EmptyState icon={ImageIcon} title={filtered ? 'No matching files' : filters.folder ? 'Nothing in this folder' : 'Nothing here yet'}>{filtered ? 'Try another search or filter.' : filters.folder ? 'Pick another folder, or upload one here.' : 'Upload one to get started.'}</EmptyState>
+            : assets.length === 0 ? (filtered ? <NoMatches query={filters.q} filtered onClear={() => setFilters((f) => ({ ...EMPTY_FILTERS, folder: f.folder }))} />
+              : <EmptyState icon={ImageIcon} title={filters.folder ? 'Nothing in this folder' : 'Nothing here yet'}>{filters.folder ? 'Pick another folder, or upload one here.' : 'Upload one to get started.'}</EmptyState>)
             : (
               <div className={cn('grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5', list.isPlaceholderData && 'opacity-60')}>
                 {assets.map((a) => {

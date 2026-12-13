@@ -2,13 +2,12 @@
 // you (TES-771: AI proposals, held calls and proposed instructions, components/tasks/ReviewInbox). One frame (an intro, Waiting / All,
 // the loading, error and empty states, the list) and one card per request; each queue brings its API and its decisions.
 import type { ReactNode } from 'react'
-import { ChevronDown, SearchX, type LucideIcon } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { ChevronDown, type LucideIcon } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TaskTabHeader, type useTaskTabView } from '@/components/tasks/TaskTabHeader'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { EmptyState, ErrorState } from '@/components/app/common'
+import { EmptyState, NoMatches, ErrorState } from '@/components/app/common'
 import { ToneBadge, type Tone } from '@/components/app/ToneBadge'
 
 /** The states of a held request (`pending` for agent requests, `open` for tasks); `cancelled` reads per queue. */
@@ -66,7 +65,7 @@ export function ApprovalQueue<F extends string>({ intro, filter, waiting, onFilt
       {error ? <ErrorState error={error} onRetry={onRetry} />
         : loading ? <div className="space-y-2" aria-busy="true">{[0, 1].map((i) => <Skeleton key={i} className="h-24 rounded-lg" />)}</div>
         : !count ? (searched
-          ? <EmptyState icon={SearchX} title="Nothing matches the search" action={<Button size="sm" variant="outline" onClick={() => header!.view.clearAll()}>Clear the search</Button>}>Try other words.</EmptyState>
+          ? <NoMatches query={header!.view.q} onClear={() => header!.view.clearAll()} />
           : <EmptyState icon={empty.icon} title={filter === waiting ? empty.waiting : empty.all} variant="card" data-testid={empty.testId}>{empty.text}</EmptyState>
         ) : <ul className="space-y-2">{children}</ul>}
     </div>

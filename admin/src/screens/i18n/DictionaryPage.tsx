@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, BookA, Braces, CheckCheck, Loader2, Plus, Search, SearchX, Sparkles, Trash2 } from 'lucide-react'
+import { AlertTriangle, BookA, Braces, CheckCheck, Loader2, Plus, SearchX, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { ago } from '@/lib/time'
@@ -29,7 +29,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DataTable, type Column } from '@/components/app/data-table'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { CodeBlock, EmptyState, ErrorState, Page, PageHeader } from '@/components/app/common'
+import { CodeBlock, EmptyState, NoMatches, ErrorState, Page, PageHeader } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { BackLink, DetailMissing, DetailSkeleton } from '@/components/app/detail-page'
 import { cn } from '@/lib/utils'
@@ -123,7 +123,7 @@ export function DictionaryPage() {
           <EmptyState icon={Sparkles} title="No new strings" variant="card">
             Strings your website registers in development, or that <code className="text-xs">separe deploy</code> finds in its code, wait here until someone reviews them.
           </EmptyState>
-        ) : !rows.length ? <EmptyState icon={Search} title="Nothing matches" variant="card">Try another search or filter.</EmptyState>
+        ) : !rows.length ? <NoMatches variant="card" query={search} filtered={filter !== 'all'} onClear={() => { setSearch(''); setFilter('all') }} />
         : (
           // TES-468: one table at every width. From a wide table up each language has a column; narrower, the texts
           // are listed under the key.

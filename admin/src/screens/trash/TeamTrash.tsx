@@ -16,7 +16,7 @@ import { namedType, humanize } from '@/lib/schema'
 import { teamTrashApi, trashKey, type TeamKind, type TeamTrashItem } from '@/lib/trash'
 import { commentKeys } from '@/lib/comments'
 import { toastError } from '@/lib/toast'
-import { EmptyState } from '@/components/app/common'
+import { EmptyState, NoMatches } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
 import { confirmDialog } from '@/components/app/confirm'
 import { Button } from '@/components/ui/button'
@@ -140,7 +140,7 @@ export function TeamTrash({ kind, tabs, header }: { kind: TeamKind; tabs: ReactN
         loading={list.isLoading} fetching={list.isFetching} error={list.error} onRetry={() => list.refetch()} itemLabel={WHAT[kind].noun} pageKeys testId="team-trash"
         rowProps={(it) => ({ 'data-testid': 'team-trash-row', 'data-id': it.id, 'data-kind': it.kind })}
         empty={q
-          ? <EmptyState icon={Trash2} title="Nothing matches this search" action={<Button size="sm" variant="outline" onClick={() => v.setQ(null)}>Clear search</Button>} />
+          ? <NoMatches query={q} onClear={() => v.setQ(null)} />
           : <EmptyState icon={Trash2} title="Nothing here">{WHAT[kind].empty}</EmptyState>} />
     </>
   )

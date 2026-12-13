@@ -48,7 +48,7 @@ test('desk list: pages of 50, load more, infinite scroll, server search, sort an
     await page.getByRole('textbox', { name: 'Search documents' }).fill(`${tag} 007`)
     await expect(rows).toHaveCount(1)
     await page.getByRole('textbox', { name: 'Search documents' }).fill(`${tag}zzz`)
-    await expect(page.getByText('No matches')).toBeVisible()
+    await expect(page.getByTestId('no-matches')).toBeVisible()
 
     // Selection: opening a row marks it as current (desktop keeps the list visible next to the editor).
     await page.getByRole('textbox', { name: 'Search documents' }).fill(tag)

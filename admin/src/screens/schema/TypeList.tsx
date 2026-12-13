@@ -5,7 +5,7 @@
 // ↑ ↓ Home End move between rows; ← → fold and open a folder.
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { ChevronRight, Puzzle, SearchX, X } from 'lucide-react'
+import { ChevronRight, Puzzle, X } from 'lucide-react'
 import type { TypeDef } from '@/lib/types'
 import { useProject } from '@/lib/project'
 import { useStoredState } from '@/lib/hooks'
@@ -17,7 +17,7 @@ import { isCollapsed, type TypeTreeGroupNode } from '@/components/structure/type
 import { cn } from '@/lib/utils'
 import { count, filterSections, groupsOf, type TypeSections, type TypeTreeNode } from './model'
 import { schemaTypeIcon } from './icons'
-import { EmptyState } from '@/components/app/common'
+import { NoMatches } from '@/components/app/common'
 import { SearchField } from '@/components/app/SearchField'
 
 function onListKeyDown(e: KeyboardEvent<HTMLElement>) {
@@ -126,7 +126,7 @@ export function TypeList({ sections, byName, selected, hrefOf, onNavigate, class
       </div>
       <nav aria-label="Types" className="min-h-0 flex-1 space-y-5 overflow-y-auto p-3" onKeyDown={onListKeyDown} data-testid="schema-type-list">
         {total === 0 && (
-          <EmptyState icon={SearchX} size="compact" className="py-8" title={`No type matches “${query.trim()}”`} action={<Button size="xs" variant="outline" onClick={() => setQuery('')}>Clear search</Button>} />
+          <NoMatches size="compact" className="py-8" query={query} onClear={() => setQuery('')} />
         )}
         {docCount > 0 && section('Document types', docCount, nodes(shown.content, 0), 'Grouped like Content')}
         {shown.taxonomies.length > 0 && section('Taxonomies', shown.taxonomies.length, shown.taxonomies.map((n) => row(n, 0)), 'Categories, regions and code lists: document types with the taxonomy option')}

@@ -34,7 +34,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { openItemsExport, openItemsImport } from '@/components/items/store' // TT
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PaneCollapseButton } from '@/components/structure/paneControls' // TES-415
-import { EmptyState, ErrorState } from '@/components/app/common'
+import { EmptyState, NoMatches, ErrorState } from '@/components/app/common'
 import { ApiError } from '@/lib/api'
 import { createDocument } from './actions'
 import { invalidateDesk, type DocumentListSpec } from '@/components/structure/api'
@@ -236,7 +236,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
   const filtered = !!debounced.trim() || !!dateFilter || (i18n && langFilter !== 'all') || visFilter !== 'all' || viewFilters > 0
 
   const emptyState = debounced.trim()
-    ? <EmptyState icon={Search} title="No matches">Nothing matches “{debounced.trim()}”.</EmptyState>
+    ? <NoMatches query={debounced} onClear={() => setSearch('')} />
     : dateFilter
       ? <EmptyState icon={CalendarRange} title="Nothing in this date range" action={<Button size="sm" variant="outline" onClick={() => setDateFilter(null)}>Clear date filter</Button>}>Pick a wider range or another date.</EmptyState>
     : i18n && langFilter !== 'all'

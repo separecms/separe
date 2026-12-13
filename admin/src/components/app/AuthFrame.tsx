@@ -5,8 +5,11 @@
 //     (it scrolls as a page when it is taller), and an optional line under the card (Back to sign in).
 //   - AuthCard: the card (its own surface in Classic and Calm, html[data-calm] [data-auth-card] in index.css).
 //   - AuthLayout: a card with an optional state icon, the title, a subtitle and the form: what most of these pages are.
+//   - LinkInvalid (TES-824): the one page of a link that does not work (sign-in, reset, invitation, email and step-up
+//     links): the same title and sentence as the server's preview link page (src/preview-links/page.ts), then the next step.
 // The server's own pages (OAuth errors, the CLI's sign-in answer: sdk/cli/brand-page.ts) draw the same frame in HTML.
 import type { ComponentProps, ReactNode } from 'react'
+import { Link2Off } from 'lucide-react'
 import { BrandMark } from '@/components/app/Brand'
 import { ThemeToggle } from '@/components/app/theme'
 import { cn } from '@/lib/utils'
@@ -61,5 +64,20 @@ export function AuthLayout({ title, subtitle, icon, tone, width, footer, childre
         {children && <div className="mt-6">{children}</div>}
       </AuthCard>
     </AuthFrame>
+  )
+}
+
+/**
+ * TES-824: a link that does not work. `what` names the link ("sign-in link"); `reason` replaces the usual sentence when
+ * the server says more (a revoked invitation); `lifetime` adds how long such a link works; `children` is the next step.
+ */
+export function LinkInvalid({ what, reason, lifetime, footer, children, testId }: {
+  what: string; reason?: ReactNode; lifetime?: string; footer?: ReactNode; children?: ReactNode; testId?: string
+}) {
+  const subtitle = reason ?? <>The {what} is invalid, has expired or was used already.{lifetime ? ` A link works once, for ${lifetime}.` : ''}</>
+  return (
+    <AuthLayout title="This link does not work" icon={<Link2Off />} tone="warning" subtitle={subtitle} footer={footer}>
+      {children && <div className="space-y-4 text-sm" data-testid={testId}>{children}</div>}
+    </AuthLayout>
   )
 }

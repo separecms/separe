@@ -15,7 +15,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent, type DragMoveEvent, type DragStartEvent } from '@dnd-kit/core'
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowDown, ArrowLeft, ArrowRightLeft, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, CornerDownRight, ExternalLink, GripVertical, IndentDecrease, IndentIncrease, Languages, Layers, Loader2, MoreHorizontal, Network, PencilLine, Plus, Search, Trash2, Workflow, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRightLeft, ArrowUp, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, CornerDownRight, ExternalLink, GripVertical, IndentDecrease, IndentIncrease, Languages, Layers, Loader2, MoreHorizontal, Network, PencilLine, Plus, Trash2, Workflow, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { storage } from '@/lib/hooks'
@@ -28,7 +28,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PaneCollapseButton } from '@/components/structure/paneControls' // TES-415
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { EmptyState, ErrorState, Thumb, statusDot } from '@/components/app/common'
+import { EmptyState, NoMatches, ErrorState, Thumb, statusDot } from '@/components/app/common'
 import { cn } from '@/lib/utils'
 import { createDocument } from '@/screens/desk/actions'
 import { optimistic } from '@/lib/optimistic' // TES-787
@@ -416,7 +416,7 @@ export function PageTree({ typeDef, selected, pane, variant, top, actions, back,
             </EmptyState>
           ) : q && visible.length === 0 ? (treeQ.searching || (partial && q !== debounced.trim().toLowerCase())
             ? <div className="flex justify-center p-6" aria-busy="true"><Loader2 className="size-4 animate-spin text-muted-foreground" /><span className="sr-only">Searching…</span></div>
-            : <EmptyState icon={Search} title="No matches">Nothing matches “{search}”.</EmptyState>) : (
+            : <NoMatches query={search} onClear={() => setSearch('')} />) : (
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={() => setDrag(null)}>
               <SortableContext items={dragItems.map((n) => n.id)} strategy={verticalListSortingStrategy}>
                 <div role="tree" aria-label={`${listTitle} pages`} className="p-1.5" data-testid="page-tree-rows">{rows}</div>

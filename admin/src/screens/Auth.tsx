@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, CheckCircle2, Clock, KeyRound, Link2Off, Loader2, Mail, MailCheck, MonitorSmartphone, ShieldCheck, TriangleAlert } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Clock, KeyRound, Loader2, Mail, MailCheck, MonitorSmartphone, ShieldCheck, TriangleAlert } from 'lucide-react'
 import { api, setCsrf, ApiError } from '@/lib/api'
 import { useAuth, type SignInStatus } from '@/lib/auth'
 import { storage } from '@/lib/hooks'
@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { AuthLayout } from '@/components/app/AuthFrame'
+import { AuthLayout, LinkInvalid } from '@/components/app/AuthFrame'
 import { PasswordInput } from '@/components/app/PasswordInput'
 import { FormError } from '@/components/project-setup/parts'
 import { BRAND } from '@/lib/brand'
@@ -287,9 +287,9 @@ export function MagicLinkPage() {
   if (challenge) return <TwoFactorStep challenge={challenge} onDone={async (r) => { await finish(r); go() }} onCancel={() => navigate('/login', { replace: true })} onExpired={(e) => { setChallenge(null); setError(e) }} />
   const code = error instanceof ApiError ? error.code : null
   if (!ticket || code === 'magic_link_invalid' || code === 'module_disabled') return (
-    <AuthLayout title="This link does not work" icon={<Link2Off />} tone="warning" subtitle={code === 'module_disabled' ? 'Sign-in links are off on this server.' : 'The sign-in link is invalid, has expired or was used already. A link works once, for 15 minutes.'} footer={backToLogin}>
-      <div data-testid="magic-link-invalid"><Button asChild size="lg" className="w-full"><Link to={code === 'module_disabled' ? '/login' : '/login?link=1'}>{code === 'module_disabled' ? 'Sign in' : 'Ask for a new link'}</Link></Button></div>
-    </AuthLayout>
+    <LinkInvalid what="sign-in link" lifetime="15 minutes" reason={code === 'module_disabled' ? 'Sign-in links are off on this server.' : undefined} footer={backToLogin} testId="magic-link-invalid">
+      <Button asChild size="lg" className="w-full"><Link to={code === 'module_disabled' ? '/login' : '/login?link=1'}>{code === 'module_disabled' ? 'Sign in' : 'Ask for a new link'}</Link></Button>
+    </LinkInvalid>
   )
   if (code === 'magic_link_other_browser') return (
     <AuthLayout title="Open the link where you asked for it" icon={<MonitorSmartphone />} subtitle="This sign-in link was asked for in another browser or on another device. It signs in only there." footer={backToLogin}>
@@ -361,9 +361,9 @@ export function ResetPassword() {
     </AuthLayout>
   )
   if (!ticket || check.data?.valid === false) return (
-    <AuthLayout title="Link expired" icon={<Link2Off />} tone="warning" subtitle="This reset link is invalid, was already used, or has expired." footer={backToLogin}>
-      <Button asChild size="lg" className="w-full"><Link to="/forgot">Request a new link</Link></Button>
-    </AuthLayout>
+    <LinkInvalid what="password reset link" footer={backToLogin} testId="reset-link-invalid">
+      <Button asChild size="lg" className="w-full"><Link to="/forgot">Ask for a new link</Link></Button>
+    </LinkInvalid>
   )
   return (
     <AuthLayout title="Choose a new password" subtitle="Resetting your password signs out every session." footer={backToLogin}>
@@ -399,17 +399,22 @@ export function AcceptInvite() {
     go(r.projectId)
   })
   if (!ticket || preview.error) return (
-    <AuthLayout title="Invalid invitation" icon={<Link2Off />} tone="warning" subtitle="This invite link is missing its ticket or no longer exists." footer={backToLogin}>
-      <p className="text-sm text-muted-foreground">Ask the person who invited you to send a new invitation.</p>
-    </AuthLayout>
+    <LinkInvalid what="invitation link" reason="The invitation link is incomplete or no longer exists." footer={backToLogin} testId="invite-invalid">
+      <p className="text-muted-foreground">Ask the person who invited you to send a new invitation.</p>
+    </LinkInvalid>
   )
   if (!inv) return <AuthLayout title="Loading invitation…"><div className="space-y-5" aria-busy="true" aria-label="Loading"><Skeleton className="h-5 w-3/4" /><Skeleton className="h-10" /><Skeleton className="h-10" /></div></AuthLayout>
   const where = inv.project ? <span className="font-medium text-foreground">{inv.project.name}</span> : BRAND.name
   const subtitle = <>{inv.invitedBy ? <>{inv.invitedBy} invited you</> : 'You were invited'} to {where} as <span className="font-medium text-foreground">{inv.role}</span>.</>
-  if (inv.status !== 'pending') return (
-    <AuthLayout title={inv.status === 'expired' ? 'Invitation expired' : inv.status === 'accepted' ? 'Invitation already accepted' : 'Invitation revoked'} icon={inv.status === 'accepted' ? <CheckCircle2 /> : <Link2Off />} tone={inv.status === 'accepted' ? 'default' : 'warning'} subtitle={subtitle} footer={backToLogin}>
-      <p className="text-sm text-muted-foreground">{inv.status === 'accepted' ? 'Sign in to open the project.' : 'Ask for a new invitation.'}</p>
+  if (inv.status === 'accepted') return (
+    <AuthLayout title="Invitation already accepted" icon={<CheckCircle2 />} subtitle={subtitle} footer={backToLogin}>
+      <p className="text-sm text-muted-foreground">Sign in to open the project.</p>
     </AuthLayout>
+  )
+  if (inv.status !== 'pending') return (
+    <LinkInvalid what="invitation link" reason={<>{subtitle} The invitation {inv.status === 'expired' ? 'has expired' : 'was revoked'}.</>} footer={backToLogin} testId="invite-invalid">
+      <p className="text-muted-foreground">Ask the person who invited you to send a new invitation.</p>
+    </LinkInvalid>
   )
   if (inv.accountExists) {
     const signedInAs = me?.user.email
@@ -457,7 +462,10 @@ export function ConfirmEmail() {
     p.then((r) => { setState({ ok: r.email }); refresh() }).catch((e) => setState({ error: e }))
   }, [ticket])
   if (!ticket || state.error) return (
-    <AuthLayout title="Link invalid" icon={<Link2Off />} tone="warning" subtitle="This confirmation link is invalid, was already used, or has expired." footer={backToLogin}>{state.error ? <FormError error={state.error} /> : null}</AuthLayout>
+    <LinkInvalid what="email confirmation link" footer={backToLogin} testId="confirm-email-invalid">
+      {state.error ? <FormError error={state.error} /> : null}
+      <p className="text-muted-foreground">Change your email address again in Account › Profile to get a new link.</p>
+    </LinkInvalid>
   )
   if (!state.ok) return <AuthLayout title="Confirming…"><Skeleton className="h-10" aria-busy="true" aria-label="Loading" /></AuthLayout>
   return (

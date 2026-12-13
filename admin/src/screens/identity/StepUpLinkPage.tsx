@@ -4,13 +4,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { CircleCheck, Link2Off, Loader2, MonitorSmartphone, ShieldCheck } from 'lucide-react'
+import { CircleCheck, Loader2, MonitorSmartphone, ShieldCheck } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { takeTicket } from '@/lib/identity'
 import { Button } from '@/components/ui/button'
 import { FormError } from '@/components/project-setup/parts'
-import { AuthLayout } from '@/components/app/AuthFrame' // TES-804: the sign-in family's frame
+import { AuthLayout, LinkInvalid } from '@/components/app/AuthFrame' // TES-804: the sign-in family's frame
 import { stepUpKey } from '@/components/identity/StepUp'
 
 export function StepUpLinkPage() {
@@ -36,9 +36,9 @@ export function StepUpLinkPage() {
     </AuthLayout>
   )
   if (!ticket || code === 'step_up_link_invalid') return (
-    <AuthLayout title="This link does not work" icon={<Link2Off />} tone="warning" subtitle="The confirmation link is invalid, has expired or was used already. A link works once, for 10 minutes." footer={home}>
-      <p className="text-sm text-muted-foreground" data-testid="step-up-invalid">Ask for a new one in the dialog where you started.</p>
-    </AuthLayout>
+    <LinkInvalid what="confirmation link" lifetime="10 minutes" footer={home} testId="step-up-invalid">
+      <p className="text-muted-foreground">Ask for a new one in the dialog where you started.</p>
+    </LinkInvalid>
   )
   if (code === 'step_up_other_session') return (
     <AuthLayout title="Open the link where you asked for it" icon={<MonitorSmartphone />} subtitle="This confirmation link belongs to another browser or session." footer={home}>

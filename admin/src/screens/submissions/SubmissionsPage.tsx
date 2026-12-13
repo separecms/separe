@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { qk } from '@/lib/queries'
 import { toast } from 'sonner'
-import { ArrowLeft, Bot, Download, ExternalLink, FileIcon, FlaskConical, Inbox as InboxIcon, Layers, Loader2, Lock, MoreHorizontal, Paperclip, Plus, Search, Settings2, Trash2, UserRound } from 'lucide-react'
+import { ArrowLeft, Bot, Download, ExternalLink, FileIcon, FlaskConical, Inbox as InboxIcon, Layers, Loader2, Lock, MoreHorizontal, Paperclip, Plus, Settings2, Trash2, UserRound } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { api, studioHeaders } from '@/lib/api'
 import { singleKeyBlocked, useMediaQuery, useShortcut } from '@/lib/hooks'
@@ -22,7 +22,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
-import { EmptyState, ErrorState, Kbd, ScreenTitle } from '@/components/app/common'
+import { EmptyState, NoMatches, ErrorState, Kbd, ScreenTitle } from '@/components/app/common'
 import { RoleOff } from '@/components/app/RoleOff'
 import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
@@ -372,7 +372,7 @@ function SubmissionList({ summary, typeDef, selected }: { summary: FormSummary; 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {q.error ? <ErrorState className="m-3" error={q.error} onRetry={() => q.refetch()} />
           : q.isLoading ? <div className="space-y-1 p-2">{Array.from({ length: 8 }, (_, i) => <div key={i} className="flex items-center gap-3 p-2"><Skeleton className="size-4 rounded" /><div className="flex-1 space-y-1.5"><Skeleton className="h-3.5 w-3/5" /><Skeleton className="h-3 w-2/5" /></div></div>)}</div>
-          : rows.length === 0 ? (v.q || Object.keys(fields).length || period.active ? <EmptyState icon={Search} title="No matches" action={<Button size="sm" variant="outline" onClick={() => { v.clearAll(); period.clear() }}>Clear filters</Button>}>{v.q ? <>Nothing matches “{v.q}”.</> : 'No submission matches these filters.'}</EmptyState>
+          : rows.length === 0 ? (v.q || Object.keys(fields).length || period.active ? <NoMatches query={v.q} filtered={!!Object.keys(fields).length || period.active} onClear={() => { v.clearAll(); period.clear() }} />
             : assignee || due ?<EmptyState icon={InboxIcon} title="Nothing here" action={<Button size="sm" variant="outline" onClick={v.clearAll}>Show every submission</Button>}>{assignee === 'me' ? 'Nothing is assigned to you.' : assignee === 'none' ? 'Every submission has someone on it.' : assignee === 'any' ? 'Nothing is assigned yet.' : 'No follow-up is due.'}</EmptyState>
             : <EmptyState icon={InboxIcon} title={status === 'all' ? 'No submissions yet' : 'Nothing here'} action={status === 'all' ? undefined : <Button size="sm" variant="outline" onClick={() => setStatusView('all')}>Show every status</Button>}>{status === 'all' ? 'New submissions from your website appear here. Open “Form settings” for the endpoint and snippets.' : 'No submissions with this status.'}</EmptyState>)
           : (
@@ -498,7 +498,7 @@ function AllFormsList({ forms, selected }: { forms: FormSummary[]; selected?: st
         {q.error ? <ErrorState className="m-3" error={q.error} onRetry={() => q.refetch()} />
           : q.isLoading ? <div className="space-y-1 p-2">{Array.from({ length: 8 }, (_, i) => <div key={i} className="flex-1 space-y-1.5 p-2"><Skeleton className="h-3.5 w-3/5" /><Skeleton className="h-3 w-2/5" /></div>)}</div>
           : rows.length === 0 ? (filtered && !(mine && !v.q && v.count === 1 && !period.active)
-            ? <EmptyState icon={Search} title="No matches" action={<Button size="sm" variant="outline" onClick={() => { v.clearAll(); period.clear() }}>Clear filters</Button>}>No submission of any form matches these filters.</EmptyState>
+            ? <NoMatches query={v.q} filtered={v.count > (v.q ? 1 : 0) || period.active} onClear={() => { v.clearAll(); period.clear() }} />
             : <EmptyState icon={InboxIcon} title={mine ? 'Nothing is assigned to you' : 'No submissions yet'}>{mine ? 'Submissions someone assigns to you, in any form, appear here.' : 'New submissions from your website’s forms appear here.'}</EmptyState>)
           : (
             <ul role="list" className={cn('p-1.5', q.isPlaceholderData && 'opacity-60 transition-opacity')}>

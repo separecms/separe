@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent, type DragMoveEvent, type DragStartEvent } from '@dnd-kit/core'
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { ArrowLeft, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Code2, CornerDownRight, Download, FileUp, GitMerge, GripVertical, IndentDecrease, IndentIncrease, Layers, Loader2, MoreHorizontal, Pencil, Plus, Search, Tags, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Code2, CornerDownRight, Download, FileUp, GitMerge, GripVertical, IndentDecrease, IndentIncrease, Layers, Loader2, MoreHorizontal, Pencil, Plus, Tags, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { storage } from '@/lib/hooks'
@@ -21,7 +21,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PaneCollapseButton } from '@/components/structure/paneControls' // TES-415
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { EmptyState, ErrorState, statusDot } from '@/components/app/common'
+import { EmptyState, NoMatches, ErrorState, statusDot } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { cn } from '@/lib/utils'
 import { LAZY_ABOVE, downloadExport, indexTree, invalidateTerms, taxonomyApi, termLabel, termsKey, useTermTree, type TermNode, type TermTree } from '@/components/taxonomy/api'
@@ -292,7 +292,7 @@ export function TaxonomyManager({ typeDef, selected, title, backHref }: { typeDe
               action={canWrite && <div className="flex gap-2"><Button size="sm" onClick={() => setAdding({ parent: null, value: '' })}><Plus />Add the first term</Button><Button size="sm" variant="outline" onClick={() => setImportOpen(true)}><FileUp />Import CSV</Button></div>}>
               {typeDef.description ?? (hierarchical ? 'Terms can be nested: drag a term onto another or press Alt+→ to indent it.' : 'A flat list of values, such as countries or statuses. Give terms a code for stable references.')}
             </EmptyState>
-          ) : q && visible.length === 0 ? (treeQ.searching ? <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Searching…</div> : <EmptyState icon={Search} title="No matches">Nothing matches “{search}”.</EmptyState>) : (
+          ) : q && visible.length === 0 ? (treeQ.searching ? <div className="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Searching…</div> : <NoMatches query={search} onClear={() => setSearch('')} />) : (
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={() => setDrag(null)}>
               <SortableContext items={dragItems.map((t) => t.id)} strategy={verticalListSortingStrategy}>
                 <div role="tree" aria-label={`${typeDef.title ?? tax} terms`} className="p-1.5">{rows}</div>

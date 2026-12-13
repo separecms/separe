@@ -5,7 +5,7 @@
 // in a side sheet with a preview. Shown only to people with files:manage (MediaPage decides).
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Check, ChevronDown, Copy, Download, FileQuestion, Files, ListFilter, Loader2, Search, SlidersHorizontal, Trash2, UserSearch, X, Eraser } from 'lucide-react'
+import { Check, ChevronDown, Copy, Download, FileQuestion, Files, ListFilter, Loader2, SlidersHorizontal, Trash2, UserSearch, X, Eraser } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useDebounced } from '@/lib/hooks'
@@ -19,7 +19,7 @@ import { Badge } from '@/components/ui/badge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
-import { EmptyState } from '@/components/app/layout'
+import { EmptyState, NoMatches } from '@/components/app/layout'
 import { DateFilter } from '../MediaToolbar'
 import { KIND_ICONS, KIND_LABELS, checker } from '../shared'
 import type { MediaFilters } from '../api'
@@ -126,7 +126,7 @@ export function OtherFilesView() {
         rowProps={(f) => ({ 'data-file': f.id, 'data-source': f.source })}
         footer={data && data.total > 0 ? <span className="tabular-nums">{formatBytes(data.bytes)} in {data.total.toLocaleString('en')} {data.total === 1 ? 'file' : 'files'}</span> : undefined}
         empty={filtered
-          ? <EmptyState icon={Search} title="No matching files" action={<Button variant="outline" size="sm" onClick={() => setFilters(NO_OTHER_FILTERS)}>Clear filters</Button>}>Try another source, state, person or date.</EmptyState>
+          ? <NoMatches filtered onClear={() => setFilters(NO_OTHER_FILTERS)} />
           : <EmptyState icon={Files} title="No other files yet" variant="card">Comment attachments, form uploads and files of private documents show up here. They are never part of the media library.</EmptyState>}
         columns={columns} />
 

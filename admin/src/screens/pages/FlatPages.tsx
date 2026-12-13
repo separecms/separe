@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { EmptyState, ErrorState } from '@/components/app/common'
+import { EmptyState, NoMatches, ErrorState } from '@/components/app/common'
 import { PrivateIcon, isPrivate } from '@/components/app/Private'
 import { confirmDialog } from '@/components/app/confirm'
 import { invalidateDesk } from '@/components/structure/api'
@@ -157,7 +157,8 @@ export function FlatPages({ typeDef, selected, pane, title, Icon, top, after, ba
         {top}
         {q.error && !q.data ? <ErrorState className="m-3" error={q.error} onRetry={() => q.refetch()} />
           : q.isLoading ? <div className="space-y-1 p-2" aria-busy="true">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-7" />)}</div>
-          : items.length === 0 ? <EmptyState icon={FileText} title={debounced.trim() ? 'No matches' : `No ${title.toLowerCase()} yet`} action={!debounced.trim() && <TypeElsewhere type={type} />}>{debounced.trim() ? `Nothing matches “${debounced}”.` : 'Create the first page with New page.'}</EmptyState>
+          : items.length === 0 ? debounced.trim() ? <NoMatches query={debounced} onClear={() => setSearch('')} />
+          : <EmptyState icon={FileText} title={`No ${title.toLowerCase()} yet`} action={<TypeElsewhere type={type} />}>Create the first page with New page.</EmptyState>
           : (
             <ListView compact items={items} label={`${title} pages`} selected={selected} hrefFor={pane.hrefFor} typeOf={() => typeDef} iconOf={() => FileText} busy={q.isPlaceholderData}
               lead={canWrite && typeDef.editor?.icon ? (r) => <PageIcon typeDef={typeDef} id={r.id} title={r.title} icon={r.icon ?? undefined} canWrite /> : undefined}

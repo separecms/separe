@@ -3,7 +3,7 @@
 // The resolver applies them first, and the routing snapshot carries them to the Next proxy.
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowRight, Download, FileUp, Loader2, MoreHorizontal, Pencil, Plus, Search, Trash2, Waypoints } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Download, FileUp, Loader2, MoreHorizontal, Pencil, Plus, Trash2, Waypoints } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { redirectApi, redirectKeys, type ImportReport, type Redirect, type RedirectInput, type RedirectStatus, type RedirectWarning } from '@/lib/dictionary'
@@ -21,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { DataTable, type Column } from '@/components/app/data-table'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { EmptyState, ErrorState } from '@/components/app/common'
+import { EmptyState, NoMatches, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { SettingsHeader } from '@/screens/settings/shared'
 import { toastError } from '@/lib/toast'
@@ -97,7 +97,7 @@ export function RedirectsSettings() {
             action={canEdit && <Button onClick={() => setEditing('new')}><Plus />Add a redirect</Button>}>
             Add one by hand, import a CSV from your old site, or turn on automatic redirects above.
           </EmptyState>
-        ) : !rows.length ? <EmptyState icon={Search} title="Nothing matches" variant="card">Try another search or filter.</EmptyState>
+        ) : !rows.length ? <NoMatches variant="card" query={search} filtered={filter !== 'all'} onClear={() => { setSearch(''); setFilter('all') }} />
         : (
           // TES-468: one table at every width; narrower than 36rem the status, scope and switch sit under the paths.
           <DataTable label="Redirects" rows={rows} rowKey={(r) => r.id} maxHeight={null} hidePager rowProps={(r) => ({ className: cn(!r.enabled && 'opacity-60'), 'data-redirect': r.id })}

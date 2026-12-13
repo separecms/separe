@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarClock, CalendarX2, Loader2, SearchX, X } from 'lucide-react'
+import { CalendarClock, CalendarX2, Loader2, X } from 'lucide-react'
 import { TaskTabHeader, matchesSearch, useTaskTabView } from './TaskTabHeader'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { EmptyState, ErrorState } from '@/components/app/common'
+import { EmptyState, NoMatches, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
 import { TimeAgo } from '@/components/app/TimeAgo'
@@ -51,7 +51,7 @@ export function FailedSchedules() {
         )} />
       {q.error ? <ErrorState size="compact" error={q.error} onRetry={() => q.refetch()} />
         : q.isLoading ? <div className="space-y-2">{[0, 1].map((i) => <Skeleton key={i} className="h-20 rounded-lg" />)}</div>
-        : !shown.length && view.q ? <EmptyState icon={SearchX} title="Nothing matches the search" action={<Button size="sm" variant="outline" onClick={() => view.clearAll()}>Clear the search</Button>}>Try other words.</EmptyState>
+        : !shown.length && view.q ? <NoMatches query={view.q} onClear={() => view.clearAll()} />
         : !shown.length ? (
           <EmptyState icon={CalendarClock} title="No failed schedules" variant="card">
             When a scheduled publish or unpublish cannot run, for example because the document no longer validates, it waits here for the person who scheduled it.

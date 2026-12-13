@@ -63,7 +63,7 @@ test('private documents: the menu changes visibility, the badge, the list lock a
   await search.fill('Hello world')
   await expect(list.locator('[data-desk-item]').filter({ hasText: 'Hello world' }).first()).toBeVisible()
   await search.fill('Internal roadmap')
-  await expect(page.getByText('No matches')).toBeVisible()
+  await expect(page.getByTestId('no-matches')).toBeVisible()
 
   // Make it public again: the badge goes and the website sees it.
   await openDoc(page, 'post', id)

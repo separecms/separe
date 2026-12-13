@@ -8,7 +8,7 @@
 // stays in Other files and the Storage overview (no folder is highlighted there); a folder picked there opens the library.
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { useSearchParams } from 'react-router'
-import { ChevronDown, Download, FileArchive, FolderInput, FolderOpen, FolderPlus, FolderTree as FolderTreeIcon, Image as ImageIcon, Link2, Loader2, Search, Tag, Trash2, Upload, UploadCloud } from 'lucide-react'
+import { ChevronDown, Download, FileArchive, FolderInput, FolderOpen, FolderPlus, FolderTree as FolderTreeIcon, Image as ImageIcon, Link2, Loader2, Tag, Trash2, Upload, UploadCloud } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { useMediaQuery, useStoredState } from '@/lib/hooks'
@@ -21,7 +21,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { DataTable, type Column } from '@/components/app/data-table'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { EmptyState, ErrorState, PageHeader } from '@/components/app/common'
+import { EmptyState, NoMatches, ErrorState, PageHeader } from '@/components/app/common'
 import { Page } from '@/components/app/layout'
 import { PaneHeader, SidePane } from '@/components/structure/PaneFrame' // TES-701: the Content desk's pane
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -211,7 +211,8 @@ export function MediaPage() {
   const onDragEnter = (e: DragEvent) => { if (!canWrite || other || !hasFiles(e)) return; e.preventDefault(); dragDepth.current++; setDrag(true) }
   const onDragLeave = () => { dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDrag(false) }
   const onDrop = (e: DragEvent) => { if (!canWrite || other || !hasFiles(e)) return; e.preventDefault(); dragDepth.current = 0; setDrag(false); upload(e.dataTransfer.files) }
-  const filtered = !!(filters.q || filters.kind.length || filters.mime.length || filters.tags.length || filters.uploader.length || filters.usage || filters.alt || filters.duplicates || filters.similarTo || filters.date)
+  const narrowed = !!(filters.kind.length || filters.mime.length || filters.tags.length || filters.uploader.length || filters.usage || filters.alt || filters.duplicates || filters.similarTo || filters.date)
+  const filtered = !!filters.q || narrowed
   const clearAll = () => setFilters({ q: '', ...NO_FILTERS })
 
   return (
@@ -283,7 +284,7 @@ export function MediaPage() {
         : list.isLoading ? <LoadingGrid view={view} />
         : assets.length === 0 ? (
           filtered
-            ? <EmptyState icon={Search} title="No matching files" action={<Button variant="outline" size="sm" onClick={clearAll}>Clear filters</Button>}>Try another search, kind or date range.</EmptyState>
+            ? <NoMatches query={filters.q} filtered={narrowed} onClear={clearAll} />
             : folder ? <EmptyState icon={FolderOpen} title={folder === ROOT_FOLDER ? 'Every file is in a folder' : folders.children.get(folder)?.length ? 'No files directly in this folder' : 'This folder is empty'} variant="card" className="py-12"
                 action={canWrite && folder !== ROOT_FOLDER && <Button onClick={() => fileInput.current?.click()}><Upload />Upload here</Button>}>
                 {folder === ROOT_FOLDER ? 'Files you upload outside a folder show here.' : 'Drag files here from another folder, use “Move to…” on a selection, or upload new ones.'}</EmptyState>

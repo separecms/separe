@@ -3,14 +3,13 @@
 // and closed ones. Approve or reject with a comment and the task's form; the waiting run continues.
 import { useEffect, useMemo } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
-import { ListChecks, SearchX } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { ListChecks } from 'lucide-react'
 import { TaskTabHeader, matchesSearch, useTaskTabView } from '@/components/tasks/TaskTabHeader'
 import { useProject } from '@/lib/project'
 import { display } from '@/lib/preview'
 import { useTask, useTasks, type AutomationTask, type TaskFilter, type TaskRecord } from '@/lib/automations'
 import { Skeleton } from '@/components/ui/skeleton'
-import { EmptyState, ErrorState } from '@/components/app/common'
+import { EmptyState, NoMatches, ErrorState } from '@/components/app/common'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DecideDialog, TaskCard, TaskSection, useAutomationTitles, useDecide, useDocRefs } from '@/components/automations/TaskViews'
 import { useProjectMembers } from '@/lib/queries'
@@ -75,7 +74,7 @@ export function AutomationTasks({ view: forced }: { view?: 'mine' | 'all' | 'clo
         {notAvailable ? <EmptyState icon={ListChecks} title="Tasks are not available" variant="card">This server does not have approval tasks yet (Separe 0.10 or later).</EmptyState>
           : list.error ? <ErrorState error={list.error} onRetry={() => list.refetch()} />
           : list.isLoading ? <div className="space-y-2" aria-busy="true">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}</div>
-          : !tasks.length && search.q ? <EmptyState icon={SearchX} title="Nothing matches the search" action={<Button size="sm" variant="outline" onClick={() => search.clearAll()}>Clear the search</Button>}>Try other words.</EmptyState>
+          : !tasks.length && search.q ? <NoMatches query={search.q} onClear={() => search.clearAll()} />
           : !tasks.length ? (
             <EmptyState icon={ListChecks} title={view === 'closed' ? 'No closed tasks yet' : view === 'all' ? 'No open tasks' : 'Nothing waits for you'} variant="card">
               {view === 'closed' ? 'Approved, rejected, expired and cancelled tasks appear here.'

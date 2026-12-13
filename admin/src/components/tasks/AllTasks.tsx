@@ -10,8 +10,7 @@ import { ListChecks } from 'lucide-react'
 import { useProject } from '@/lib/project'
 import { tasksApi, taskKeys, type Task, type TaskKind } from '@/lib/tasks'
 import { ago, fullDate } from '@/lib/time'
-import { Button } from '@/components/ui/button'
-import { EmptyState } from '@/components/app/common'
+import { EmptyState, NoMatches } from '@/components/app/common'
 import { DataTable, useTableState, type Column } from '@/components/app/data-table'
 import { ListHeader, useListDensity, useListDisplay, useListUrlState, type ListSort, type ListViewSpec } from '@/components/app/list-header'
 import type { ListDisplaySpec } from '@/lib/list-view'
@@ -99,7 +98,7 @@ export function AllTasks({ kinds, open }: { kinds: TaskKind[]; open: Task[] | un
         group={display.group ? { id: display.group, key: groupKey[display.group], label: (k) => (display.group === 'kind' ? TASK_KIND_LABEL[k as TaskKind] ?? k : k || (display.group === 'type' ? 'No document' : 'Unknown')) } : undefined}
         loading={list.isLoading} fetching={list.isFetching} error={list.error} onRetry={() => list.refetch()} rowHref={tabHref} rowLabel={(task) => `Open ${task.title}`} itemLabel="tasks"
         empty={filtered
-          ? <EmptyState icon={ListChecks} title="No matching tasks" action={<Button size="sm" variant="outline" onClick={() => v.clearAll()}>Clear filters</Button>}>Try another search or filter.</EmptyState>
+          ? <NoMatches query={v.q} filtered={v.count > (v.q ? 1 : 0)} onClear={() => v.clearAll()} />
           : <EmptyState icon={ListChecks} title="Nothing waits for a person" variant="card">Drafts written by AI agents, held tool calls, automation approvals and failed schedules appear here.</EmptyState>} />
     </div>
   )

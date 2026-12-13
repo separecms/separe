@@ -48,7 +48,7 @@ test('Tasks: agent drafts, requests and automations in one screen', async ({ pag
   await expect(page.getByTestId('tasks-all-list')).toBeVisible()
   await page.getByRole('textbox', { name: 'Search tasks' }).fill('nothing-matches-this')
   await expect(page).toHaveURL(/q=nothing-matches-this/)
-  await expect(page.getByText('No matching tasks')).toBeVisible()
+  await expect(page.getByTestId('no-matches')).toBeVisible()
   await page.getByTestId('add-filter').click()
   await page.getByRole('option', { name: /^Waiting/ }).click()
   await page.getByRole('option', { name: 'A week or longer' }).click()

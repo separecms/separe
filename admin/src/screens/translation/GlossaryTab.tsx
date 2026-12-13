@@ -14,7 +14,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { EmptyState, ErrorState } from '@/components/app/common'
+import { EmptyState, NoMatches, ErrorState } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { toastError } from '@/lib/toast'
 import { SearchField } from '@/components/app/SearchField'
@@ -40,7 +40,7 @@ export function GlossaryTab({ adding = false, onAddingChange }: { adding?: boole
       <SearchField className="w-full" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search terms…" aria-label="Search glossary" inputClassName="h-8" />
       {q.isLoading ? <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12" />)}</div>
         : !entries.length ? (
-          <EmptyState icon={BookA} title={search ? 'Nothing matches' : 'No glossary terms yet'} action={!search && canWrite && <Button size="sm" variant="outline" onClick={() => setEdit('new')}><Plus />Add term</Button>}>
+          search.trim() ? <NoMatches query={search} onClear={() => setSearch('')} /> : <EmptyState icon={BookA} title="No glossary terms yet" action={!search && canWrite && <Button size="sm" variant="outline" onClick={() => setEdit('new')}><Plus />Add term</Button>}>
             {!search && 'Add brand and product names that must stay untranslated, and the preferred translation of key terms. Jobs and imports are checked against them.'}
           </EmptyState>
         ) : (

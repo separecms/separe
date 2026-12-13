@@ -109,7 +109,7 @@ test('Trash screen: search, selection, bulk restore and delete permanently', asy
     const confirm = page.getByRole('alertdialog')
     await expect(confirm).toContainText('cannot be undone')
     await confirm.getByRole('button', { name: 'Delete permanently' }).click()
-    await expect(page.getByText('The Trash is empty').or(page.getByText('Nothing matches these filters'))).toBeVisible()
+    await expect(page.getByText('The Trash is empty').or(page.getByTestId('no-matches'))).toBeVisible()
     expect((await api.get(`/p/${PID}/v1/trash/production/${c}`)).status()).toBe(404)
     expect((await (await api.get(`/p/${PID}/v1/data/history/production/documents/${c}`)).json()).revisions).toEqual([])
 
@@ -163,7 +163,7 @@ test('TES-649: the one Trash holds deleted notes and discussions too, each on it
     // A search that finds nothing says so.
     await page.getByLabel('Search deleted items').fill(`nothing ${uid()}`)
     await expect(page).toHaveURL(/q=nothing/)
-    await expect(page.getByText('Nothing matches this search')).toBeVisible()
+    await expect(page.getByTestId('no-matches')).toBeVisible()
     await expect(page.getByTestId('list-count')).toHaveText('0 items')
   } finally {
     await api.delete(`/p/${PID}/v1/notes/production/${nid}`)

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query'
-import { Bot, Check, CircleAlert, FilePen, Inbox, Loader2, SearchX, UserRound, X } from 'lucide-react'
+import { Bot, Check, CircleAlert, FilePen, Inbox, Loader2, UserRound, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useProject } from '@/lib/project'
 import { agentApi, agentKeys, agentLabel, type ReviewItem } from '@/lib/agent'
@@ -14,7 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { EmptyState, ErrorState, StatusBadge } from '@/components/app/common'
+import { EmptyState, NoMatches, ErrorState, StatusBadge } from '@/components/app/common'
 import { confirmDialog } from '@/components/app/confirm'
 import { cn } from '@/lib/utils'
 import { sentenceCase } from '@/lib/labels'
@@ -74,7 +74,7 @@ export function ReviewQueue({ q }: { q: UseQueryResult<ReviewItem[]> }) {
   if (!shown.length) return (
     <div className="space-y-3">
       {header}
-      <EmptyState icon={SearchX} title="Nothing matches the search" action={<Button size="sm" variant="outline" onClick={() => view.clearAll()}>Clear the search</Button>}>Try other words.</EmptyState>
+      <NoMatches query={view.q} onClear={() => view.clearAll()} />
     </div>
   )
   const all = picked.length === shown.length

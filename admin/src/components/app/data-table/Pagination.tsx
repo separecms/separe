@@ -1,5 +1,6 @@
 // 0.32 (TES-362, TES-364): the pager under a DataTable: first, previous, page numbers, next, last, page size and the
-// "51–100 of 1,234" range. Usable on its own for lists that are not tables (cards, grids).
+// "51–100 of 1,234" range. Usable on its own for lists that are not tables (cards, grids). TES-824: it hides when
+// everything fits on one page and no smaller page size would split it (the list's own count says how many there are).
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -32,6 +33,7 @@ export function Pagination({ page, pageSize, total, pageSizes, onPage, onPageSiz
   busy?: boolean
 }) {
   const pages = total === undefined ? undefined : Math.max(1, Math.ceil(total / pageSize))
+  if (pages === 1 && page === 1 && total! <= Math.min(pageSize, ...(onPageSize && pageSizes ? pageSizes : []))) return null
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1
   const to = total === undefined ? page * pageSize : Math.min(total, page * pageSize)
   const last = pages ?? page + 1
