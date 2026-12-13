@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Notion-style pages: the Studio tour
@@ -88,7 +88,7 @@ How each kind of field is edited:
 - **Long text** (`text`): one line at rest; it grows while you type. **Shift+Enter** starts a new line.
 - **Number**: type in place. Something that is not a number is marked and not saved.
 - **Checkbox** (`boolean`): click the box.
-- **Date, date and time**: the browser's date picker. The small **×** clears it.
+- **Date, date and time**: type the date, or pick it on the calendar. The small **×** clears it.
 - **Select** (`options.list`): the value shows as a coloured pill. Click it to pick another option or **Clear**.
 - **Multi-select** (an array of strings with `options.list`): pills. The picker stays open so you can pick several.
 - **Tags** (an array of strings): type a tag and press **Enter** or a comma. **Backspace** in the empty box removes the last one.

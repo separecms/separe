@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-11
+updated: 2026-12-13
 ---
 
 # Studio: the editor
@@ -122,8 +122,10 @@ A type with a [featured image](../content-modeling/fields.md#featured-image) sho
 
 ### Date fields
 
-- **`date`, `datetime`, `time`**: pickers with **Today** / **Now**. A `datetime` is stored in UTC. A `time` has `seconds` and a minute `step`.
-  - The pickers follow the browser's date format. The dates the Studio writes elsewhere stay in English but follow the browser's order of day and month and its 12- or 24-hour clock, so a moment reads the same way everywhere on a screen.
+- **`date`, `datetime`, `time`**: inputs with **Today** / **Now**. A `datetime` is stored in UTC. A `time` has `seconds` and a minute `step`.
+  - Type a date, or pick it on the calendar (the icon, or the Down arrow key). Typing takes `2026-12-08`, `Dec 8, 2026`, `8 Dec 2026` or the numbers in your browser's order.
+  - Type a time as `14:30`, `2:30 pm` or `1430`. The Up and Down arrow keys move it by 15 minutes, or by the field's `step`.
+  - Every date and time in the Studio uses one format. The words stay in English. The order of day and month and the 12- or 24-hour clock follow your browser, so a moment reads the same way everywhere on a screen.
 
 ### Location fields
 
