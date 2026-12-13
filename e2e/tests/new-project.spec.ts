@@ -21,12 +21,11 @@ test('new project: a name, then the empty project\'s dashboard; the agent card e
   // The agent card (TES-446): the account connection (OAuth, only the URL), a token link for other clients, and a prompt that follows the name.
   const card = page.getByTestId('agent-create')
   await expect(card).toContainText('create_project')
-  await expect(card.getByText(/npx separe agents mcp --url http:\/\/\S+$/)).toBeVisible()
-  await expect(card.getByRole('link', { name: 'Create agent token' })).toHaveAttribute('href', /\/account\/connections\?agent-token=new&role=same$/)
-  await card.getByRole('tab', { name: 'Claude Code' }).click()
+  // TES-824: one picker by client; Claude first, Other has the command that sets up any client.
   await expect(card.getByText(/^claude mcp add --transport http separe http:\/\/.+\/mcp$/)).toBeVisible()
-  await card.getByRole('tab', { name: 'JSON config' }).click()
-  await expect(card.getByText(/"mcpServers"/)).toBeVisible()
+  await expect(card.getByRole('link', { name: 'Create agent token' })).toHaveAttribute('href', /\/account\/connections\?agent-token=new&role=same$/)
+  await card.getByRole('radio', { name: 'Other MCP client' }).click()
+  await expect(card.getByText(/npx separe agents mcp --url http:\/\/\S+/)).toBeVisible()
   await page.getByLabel('Project name').fill(name)
   await expect(card.getByText(`Create a Separe project called "${name}"`)).toBeVisible()
   await noHorizontalScroll(page)
