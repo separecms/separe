@@ -105,6 +105,7 @@ function TimelineItem({ s, meta, title, onFocusStep, defaultOpen, detailed }: { 
             {s.error && (
               <ActionError error={s.error} />
             )}
+            <StepWhy output={s.output} />
             {s.input !== undefined && <Detail label="Input" copy={detailed ? s.input : undefined}><JsonTree value={s.input} openDepth={1} /></Detail>}
             {s.output !== undefined && <Detail label="Output" copy={detailed ? s.output : undefined}><JsonTree value={s.output} openDepth={1} /></Detail>}
             <AiRunLink s={s} />
@@ -115,6 +116,53 @@ function TimelineItem({ s, meta, title, onFocusStep, defaultOpen, detailed }: { 
     </li>
   )
 }
+/** TES-774: an explanation of a condition (if, filter, the trigger filter): each check, its result and the values it read. */
+export interface ConditionExplanation { expr: string; result: boolean; checks: { expr: string; result: unknown; values: { expr: string; value: unknown }[] }[]; truncated?: boolean }
+const isExplanation = (v: unknown): v is ConditionExplanation => !!v && typeof v === 'object' && Array.isArray((v as ConditionExplanation).checks) && typeof (v as ConditionExplanation).expr === 'string'
+const shown = (v: unknown) => (v === undefined ? 'null' : typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v) ?? 'null')
+
+function CheckResult({ result }: { result: unknown }) {
+  if (result === true) return <span className="inline-flex shrink-0 items-center gap-1 text-emerald-700 dark:text-emerald-400"><Check className="size-3.5" aria-hidden />true</span>
+  if (result === false) return <span className="inline-flex shrink-0 items-center gap-1 text-destructive"><X className="size-3.5" aria-hidden />false</span>
+  const error = !!result && typeof result === 'object' && 'error' in result
+  return <span className="inline-flex shrink-0 items-center gap-1 text-muted-foreground" title={error ? String((result as { error: unknown }).error) : 'Not true, so it counts as false'}><MinusCircle className="size-3.5" aria-hidden />{error ? 'error' : shown(result)}</span>
+}
+
+export function ConditionWhy({ explain, title }: { explain: ConditionExplanation; title?: string }) {
+  return (
+    <div className="space-y-1.5" data-testid="condition-why" data-result={String(explain.result)}>
+      <p className="text-xs font-medium text-muted-foreground">{title ?? `Why: the condition was ${explain.result ? 'true' : 'false'}`}</p>
+      <ul className="space-y-1">
+        {explain.checks.map((c, i) => (
+          <li key={i} className="rounded-md border bg-muted/30 px-2 py-1.5 text-xs" data-check={String(c.result)}>
+            <div className="flex items-start gap-2"><code className="min-w-0 flex-1 font-mono [overflow-wrap:anywhere]">{c.expr}</code><CheckResult result={c.result} /></div>
+            {c.values.length > 0 && (
+              <dl className="mt-1 space-y-0.5 border-t pt-1">
+                {c.values.map((v, j) => <div key={j} className="flex min-w-0 gap-1.5 font-mono"><dt className="shrink-0 text-muted-foreground">{v.expr}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">= {shown(v.value)}</dd></div>)}
+              </dl>
+            )}
+          </li>
+        ))}
+      </ul>
+      {explain.truncated && <p className="text-xs text-muted-foreground">Only the first 20 checks are shown.</p>}
+    </div>
+  )
+}
+
+/** The why of a step's output: a condition's checks (if, filter), or the cases a switch value was compared with. */
+function StepWhy({ output }: { output: unknown }) {
+  if (!output || typeof output !== 'object') return null
+  const o = output as { explain?: unknown; case?: unknown; cases?: unknown; value?: unknown }
+  if (isExplanation(o.explain)) return <ConditionWhy explain={o.explain} />
+  if (o.case === null && Array.isArray(o.cases)) return (
+    <p className="text-xs text-muted-foreground" data-testid="switch-why">No case matched, so <span className="font-mono">default</span> ran: the value <code className="font-mono text-foreground">{shown(o.value)}</code> was compared with {o.cases.length ? o.cases.map((c, i) => <span key={i}>{i ? ', ' : ''}<code className="font-mono text-foreground">{shown(String(c))}</code></span>) : 'no cases'}.</p>
+  )
+  return null
+}
+
+/** The trigger filter's explanation on a run that did not start (dry runs). */
+export const runWhy = (run: Run): ConditionExplanation | null => (isExplanation(run.error?.explain) ? run.error.explain : null)
+
 const Detail = ({ label, children, copy }: { label: string; children: ReactNode; copy?: unknown }) => (
   <div className="space-y-1">
     <div className="flex min-h-6 items-center justify-between gap-2 text-xs font-medium text-muted-foreground">{label}{copy !== undefined && <CopyButton text={JSON.stringify(copy, null, 2)} size="xs" variant="ghost" label={`Copy ${label.toLowerCase()}`} />}</div>
@@ -122,7 +170,8 @@ const Detail = ({ label, children, copy }: { label: string; children: ReactNode;
   </div>
 )
 
-/** Cancel an open run; retry an ended one from the start, the failed step or any step. A retry is a new run (onNewRun). */
+/** Cancel an open run; retry an ended one from the start, the failed step or any step. A retry is a new run (onNewRun).
+ *  TES-774: a dry run is tested again instead (the saved draft, with the same document or trigger data). */
 export function RunActions({ pid, run, onNewRun }: { pid: string; run: Run; onNewRun: (id: string) => void }) {
   const qc = useQueryClient()
   const [busy, setBusy] = useState<'cancel' | 'retry' | null>(null)
@@ -131,10 +180,15 @@ export function RunActions({ pid, run, onNewRun }: { pid: string; run: Run; onNe
     try {
       const r = await fn()
       qc.invalidateQueries({ queryKey: autoKeys.all(pid) })
-      if (r.id !== run.id) { toast.success('Run started', { description: `Run ${r.id}` }); onNewRun(r.id) } else toast.success(label === 'cancel' ? 'Run cancelled' : 'Done')
+      if (r.id !== run.id) { toast.success(r.dryRun ? 'Tested again' : 'Run started', { description: `Run ${r.id}` }); onNewRun(r.id) } else toast.success(label === 'cancel' ? 'Run cancelled' : 'Done')
     } catch (e) { toastError(e) } finally { setBusy(null) }
   }
   const failed = run.steps.find((s) => s.status === 'failed')
+  if (run.dryRun) {
+    if (isActive(run.status)) return null
+    const again = () => automationsApi(pid).dryRunSaved(run.automationId, run.trigger.documentId ? { documentId: run.trigger.documentId } : { sample: run.scope ?? undefined })
+    return <Button size="sm" variant="outline" disabled={!!busy} onClick={() => act('retry', again)} title="Dry-run the saved draft again with the same trigger data" data-testid="test-again">{busy === 'retry' ? <Loader2 className="animate-spin" /> : <FlaskConical />}Test again</Button>
+  }
   if (isActive(run.status)) {
     return <Button size="sm" variant="outline" disabled={!!busy} onClick={() => act('cancel', () => automationsApi(pid).cancel(run.id))} data-testid="cancel-run">{busy === 'cancel' ? <Loader2 className="animate-spin" /> : <Ban />}Cancel run</Button>
   }

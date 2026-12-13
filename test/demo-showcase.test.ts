@@ -394,6 +394,19 @@ test('Tasks: an agent\'s draft and an automation\'s open approval; automations e
   for (const id of ['email-editors-on-publish', 'review-before-publishing']) assert.ok(autos.find((a) => a.id === id)?.enabled, id)
 })
 
+test('TES-774: a stored test run of Ask an editor to review, with why its condition matched', () => {
+  const runs = automations(app).runs(ctx, { automationId: 'review-before-publishing', limit: 50 }).runs.filter((r) => r.dryRun)
+  assert.equal(runs.length, 1, 'one test run')
+  const run = automations(app).getRun(ctx, runs[0].id)
+  assert.equal(run.status, 'succeeded', JSON.stringify(run.error))
+  assert.equal(run.trigger.documentId, 'alt-text-checklist')
+  assert.deepEqual(run.steps.map((s) => [s.stepId, s.dryRun]), [['review', 'simulated'], ['approved', 'ran'], ['publish', 'simulated']])
+  const explain = (run.steps[1].output as { explain?: { result: boolean; checks: { values: { value: unknown }[] }[] } }).explain
+  assert.equal(explain?.result, true)
+  assert.equal(explain?.checks[0].values[0].value, 'approved')
+  assert.ok(app.store.load(ctx.ds).get('drafts.alt-text-checklist'), 'the simulated publish left the draft as it was')
+})
+
 test('Approvals outside projects (TES-694): the owner\'s Ops assistant waits to create a project in the Demo organization', () => {
   const oid = app.project(pid).organizationId!
   const owner = app.admin.userByEmail(DEMO_ADMIN.email)!

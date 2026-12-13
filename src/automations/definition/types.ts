@@ -233,7 +233,8 @@ export interface Run {
   /** The $trigger scope (redacted like StepRun.input). */
   scope?: unknown
   steps: StepRun[]
-  error?: { code: string; message: string; stepId?: string } | null
+  /** explain (TES-774): a trigger filter that did not match (dry runs), with the checks and the values they read. */
+  error?: { code: string; message: string; stepId?: string; explain?: unknown } | null
   /** For waits: the step id and until when. */
   waiting?: { stepId: string; until?: string; reason: string; kind?: 'delay' | 'approval' | 'event'; taskId?: string } | null
   /** Chain depth (automation writes triggering automations). */
@@ -279,6 +280,11 @@ export interface DryRunInput {
   documentId?: string
   /** Step ids whose side effects really run during the dry run (explicit opt-in per step). */
   perform?: string[]
+  /** TES-774: $trigger.input for manual, mcp and incoming triggers (also with documentId). */
+  input?: unknown
+  /** TES-774: run the AI steps (ai.action, ai.saved_action, ai.classify, ai.extract) on the configured model instead of
+   *  mocking them; their writes stay simulated. ai.agent stays mocked. */
+  ai?: boolean
 }
 export interface RunInput { input?: unknown; documentId?: string; documentIds?: string[] }
 

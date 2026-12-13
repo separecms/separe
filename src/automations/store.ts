@@ -117,6 +117,8 @@ export interface RunState {
   /** Time spent executing (waits excluded), for the run timeout. */
   activeMs: number
   done?: boolean
+  /** TES-774: a dry run that runs its AI steps on the model (DryRunInput.ai). */
+  ai?: boolean
 }
 
 export interface StepRow {

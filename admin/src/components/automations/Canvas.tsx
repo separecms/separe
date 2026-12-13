@@ -3,24 +3,27 @@
 // branches side by side, with "Add branch" in the node toolbar), `next` edges, and dashed
 // joins where a branch flows back into the main flow. Dragging saves ui.positions; connecting edits `next` and branch
 // lists. This module and the library form their own lazy chunk (the builder loads it only at canvas widths).
+// TES-774: every line is an action target, as in n8n: hover or select it for "Insert a step here" (+) and, where the
+// line is a field of the definition, "Remove the connection" (graph.ts disconnect says what that changes).
 import '@xyflow/react/dist/style.css'
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Background, BaseEdge, Controls, EdgeLabelRenderer, getSmoothStepPath, Handle, MarkerType, MiniMap, NodeToolbar, Panel, Position, ReactFlow, ReactFlowProvider, useReactFlow, useStore,
-  type Connection, type Edge, type EdgeProps, type Node, type NodeChange, type NodeProps, type OnBeforeDelete,
+  Background, BaseEdge, Controls, EdgeLabelRenderer, EdgeToolbar, getSmoothStepPath, Handle, MarkerType, MiniMap, NodeToolbar, Panel, Position, ReactFlow, ReactFlowProvider, useReactFlow, useStore,
+  type Connection, type Edge, type EdgeChange, type EdgeProps, type Node, type NodeChange, type NodeProps, type OnBeforeDelete,
 } from '@xyflow/react'
-import { AlertCircle, Columns3, CopyPlus, Eye, EyeOff, LayoutDashboard, Plus, Trash2, TriangleAlert } from 'lucide-react'
+import { AlertCircle, Columns3, CopyPlus, Eye, EyeOff, LayoutDashboard, Plus, Trash2, TriangleAlert, Unlink } from 'lucide-react'
 import { summarizeTrigger, type Step, type StepStatus, type StepTypeMeta, type ValidationIssue } from '@/lib/automations'
 import { useTheme } from '@/components/app/theme'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useBuilder } from './context'
 import {
-  addBranch, autoLayout, branchesOf, connect, disconnect, duplicateStep, hasBranchList, isContainer, NODE_H, NODE_W, outline, placeholderId, positionsFor, setPosition, successor,
-  toggleDisabled, TRIGGER, type Branch,
+  addBranch, autoLayout, branchesOf, connect, disconnect, duplicateStep, hasBranchList, isContainer, moveStep, NODE_H, NODE_W, outline, placeholderId, placesOf, sequence, positionsFor, setPosition, successor,
+  toggleDisabled, TRIGGER, type Branch, type Where,
 } from './graph'
 import { groupOf, stepIcon, triggerIcon } from './meta'
 import { StepStatusIcon } from './RunViews'
+import { RowMenu } from './StepsView'
 
 type StepData = { step: Step; meta?: StepTypeMeta; issues: ValidationIssue[]; status?: StepStatus; branches: Branch[]; container: boolean; branchList: boolean; canWrite: boolean }
 type TriggerData = { title: string; summary: string; type: string; issues: ValidationIssue[] }
@@ -29,7 +32,9 @@ type StepNode = Node<StepData, 'step'>
 type TriggerNode = Node<TriggerData, 'trigger'>
 type PhNode = Node<PhData, 'ph'>
 type AnyNode = StepNode | TriggerNode | PhNode
-type EdgeData = { kind: 'trigger' | 'next' | 'branch' | 'join' | 'ph'; handle?: string; /** The edge after a container: the nodes of its branches, which it goes around. */ around?: string[] }
+/** What a line offers (TES-774): where "Insert a step here" puts the step, whether it can be removed, and what it means. */
+type EdgeActions = { insert: Where; removable: boolean; from: string; to: string; tip: string; removeTip?: string }
+type EdgeData = { kind: 'trigger' | 'next' | 'branch' | 'join' | 'ph'; handle?: string; /** The edge after a container: the nodes of its branches, which it goes around. */ around?: string[]; actions?: EdgeActions }
 
 export default function Canvas() {
   return <ReactFlowProvider><Flow /></ReactFlowProvider>
@@ -49,6 +54,9 @@ function Flow() {
       ariaLabel: `Trigger: ${summarizeTrigger(b.def.trigger)}`,
       data: { title: tmeta?.title ?? b.def.trigger.type, summary: summarizeTrigger(b.def.trigger), type: b.def.trigger.type, issues: b.byNode.get(TRIGGER) ?? [] } })
     const ids = new Set(b.def.steps.map((s) => s.id))
+    const byId = new Map(b.def.steps.map((s) => [s.id, s]))
+    const name = (id: string) => `"${byId.get(id)?.title || id}"`
+    const places = placesOf(b.def, b.metas)
     const tree = outline(b.def, b.metas)
     // Every node inside a container's branches (nested ones too, and empty-branch placeholders).
     const inside = new Map<string, string[]>()
@@ -63,7 +71,8 @@ function Flow() {
     }
     tree.forEach(collect)
     const first = tree[0]?.id
-    if (first) edges.push(edge(TRIGGER, 'next', first, { kind: 'trigger' }))
+    if (first) edges.push(edge(TRIGGER, 'next', first, { kind: 'trigger', actions: {
+      insert: { start: true }, removable: false, from: 'the trigger', to: name(first), tip: `The trigger starts the flow with ${name(first)}.` } }))
     for (const s of b.def.steps) {
       const meta = b.metas.get(s.type)
       const branches = branchesOf(s, meta)
@@ -73,11 +82,13 @@ function Flow() {
         data: { step: s, meta, issues: b.byNode.get(s.id) ?? [], status: b.testStatus.get(s.id), branches, container, branchList: hasBranchList(s, meta), canWrite: b.canWrite } })
       for (const br of branches) {
         const head = br.ids.find((x) => ids.has(x))
-        if (head) edges.push(edge(s.id, br.key, head, { kind: 'branch', handle: br.key }, br.label))
+        if (head) edges.push(edge(s.id, br.key, head, { kind: 'branch', handle: br.key, actions: {
+          insert: { branch: { parent: s.id, key: br.key }, index: 0 }, removable: false, from: name(s.id), to: name(head),
+          tip: `The ${br.label} branch of ${name(s.id)} starts with ${name(head)}. To change that, drag the branch handle to another step, or move or delete ${name(head)}.` } }, br.label))
         else {
           const ph = placeholderId(s.id, br.key)
           nodes.push({ id: ph, type: 'ph', position: xy(pos[ph]), draggable: false, selectable: false, deletable: false, data: { parent: s.id, key: br.key, label: br.label, canWrite: b.canWrite } })
-          edges.push({ ...edge(s.id, br.key, ph, { kind: 'ph' }, br.label), deletable: false, style: { strokeDasharray: '4 4' } })
+          edges.push({ ...edge(s.id, br.key, ph, { kind: 'ph' }, br.label), deletable: false, ariaLabel: `The ${br.label} branch of ${name(s.id)} is empty`, style: { strokeDasharray: '4 4' } })
         }
       }
       const next = successor(b.def, s.id, b.metas)
@@ -85,8 +96,18 @@ function Flow() {
         // After a container the edge leaves from the bottom and goes around the branches (AfterEdge).
         const around = container ? { around: inside.get(s.id) ?? [] } : {}
         const type = container ? { type: 'after' } : {}
-        if (next.join) edges.push({ ...edge(s.id, 'next', next.id, { kind: 'join', ...around }), ...type, deletable: false, style: { strokeDasharray: '5 5', opacity: 0.6 } })
-        else edges.push({ ...edge(s.id, 'next', next.id, { kind: 'next', handle: 'next', ...around }, next.explicit ? 'next' : undefined), ...type })
+        const from = name(s.id), to = name(next.id)
+        if (next.join) edges.push({ ...edge(s.id, 'next', next.id, { kind: 'join', ...around, actions: {
+          insert: { after: s.id }, removable: false, from, to, tip: `The branch ends after ${from}, and the flow continues with ${to}.` } }), ...type, style: { strokeDasharray: '5 5', opacity: 0.6 } })
+        else {
+          const where = places.get(s.id)?.parent ? 'branch' : 'flow'
+          const removeTip = next.explicit
+            ? `Removes the jump (next): after ${from} the flow continues with the step that follows it.`
+            : `Ends the ${where} after ${from} (next: null). ${to} and the steps after it stay, and are reported as never running until you connect them again.`
+          edges.push({ ...edge(s.id, 'next', next.id, { kind: 'next', handle: 'next', ...around, actions: {
+            insert: { after: s.id, before: next.id }, removable: true, from, to, removeTip,
+            tip: next.explicit ? `${from} jumps to ${to} (next).` : `${to} runs after ${from}.` } }, next.explicit ? 'next' : undefined), ...type })
+        }
       }
     }
     return { nodes, edges }
@@ -125,10 +146,30 @@ function Flow() {
     if (!b.canWrite) return false
     const steps = ns.filter((n) => n.type === 'step')
     if (steps.length) { for (const n of steps) b.removeStep(n.id); return false }
-    const removable = es.filter((e) => e.data?.kind === 'next' || e.data?.kind === 'branch')
-    if (removable.length) b.edit((d) => removable.reduce((acc, e) => disconnect(acc, e.source, e.sourceHandle, e.target, b.metas), d))
+    const removable = es.filter((e) => e.data?.actions?.removable)
+    if (removable.length) { b.edit((d) => removable.reduce((acc, e) => disconnect(acc, e.source, e.sourceHandle, e.target), d)); setSelEdge(null) }
     return false
   }, [b])
+
+  // TES-774: the selected line (click, or Tab and Enter) and the hovered one show their actions.
+  const [selEdge, setSelEdge] = useState<string | null>(null)
+  const [hoverEdge, setHoverEdge] = useState<string | null>(null)
+  const leave = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const edgeUi = useMemo(() => ({
+    active: hoverEdge,
+    hold: (id: string) => { clearTimeout(leave.current); setHoverEdge(id) },
+    release: () => { clearTimeout(leave.current); leave.current = setTimeout(() => setHoverEdge(null), 250) },
+    done: () => { clearTimeout(leave.current); setHoverEdge(null); setSelEdge(null) },
+  }), [hoverEdge])
+  useEffect(() => () => clearTimeout(leave.current), [])
+  const onEdgesChange = useCallback((changes: EdgeChange<Edge<EdgeData>>[]) => {
+    for (const c of changes) if (c.type === 'select') {
+      setSelEdge((cur) => (c.selected ? c.id : cur === c.id ? null : cur))
+      if (c.selected) b.select(null) // a selected step would be deleted with the line
+    }
+  }, [b])
+  useEffect(() => { if (b.selection.node) setSelEdge(null) }, [b.selection.node])
+  const edges = useMemo(() => derived.edges.map((e) => (e.id === selEdge ? { ...e, selected: true } : e)), [derived.edges, selEdge])
 
   const tidy = () => {
     const auto = autoLayout(b.def, b.metas)
@@ -149,21 +190,44 @@ function Flow() {
     if (b.def.steps.length !== count) setCount(b.def.steps.length)
   }, [b.def.steps.length, b.selection.node]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // TES-825: the canvas is the one step editor, so it has the keyboard moves too: Alt+↑/↓ moves the selected step
+  // within its branch (Tab focuses the nodes, Enter opens one, Delete removes it).
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    // Enter on the focused, selected line: insert a step there (the first Enter selects it).
+    const focused = (e.target as Element).closest?.('.react-flow__edge')?.getAttribute('data-id')
+    if (e.key === 'Enter' && focused && focused === selEdge && b.canWrite) {
+      const a = derived.edges.find((x) => x.id === focused)?.data?.actions
+      if (a) { e.preventDefault(); e.stopPropagation(); edgeUi.done(); b.addStep(a.insert) }
+      return
+    }
+    const id = b.selection.node
+    if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !id || id === TRIGGER || !b.canWrite) return
+    e.preventDefault()
+    e.stopPropagation()
+    b.edit((d) => moveStep(d, id, e.key === 'ArrowUp' ? -1 : 1, b.metas))
+  }
+
   return (
-    <div className="size-full" data-testid="canvas">
+    <EdgeUi.Provider value={edgeUi}>
+    <div className="size-full" data-testid="canvas" onKeyDownCapture={onKeyDown}>
       <ReactFlow<AnyNode, Edge<EdgeData>>
-        nodes={nodes} edges={derived.edges} nodeTypes={NODE_TYPES} edgeTypes={EDGE_TYPES} colorMode={resolved} fitView fitViewOptions={{ padding: 0.2, maxZoom: 1.1 }} minZoom={0.2} maxZoom={1.75}
+        nodes={nodes} edges={edges} onEdgesChange={onEdgesChange}
+        onEdgeMouseEnter={(_, e) => { if (e.data?.actions) edgeUi.hold(e.id) }} onEdgeMouseLeave={() => edgeUi.release()} nodeTypes={NODE_TYPES} edgeTypes={EDGE_TYPES} colorMode={resolved} fitView fitViewOptions={{ padding: 0.2, maxZoom: 1.1 }} minZoom={0.2} maxZoom={1.75}
         onNodesChange={onNodesChange} onNodeDragStop={onNodeDragStop} onConnect={onConnect} isValidConnection={isValidConnection} onBeforeDelete={onBeforeDelete}
         onNodeClick={(_, n) => { if (n.type === 'ph') { if (b.canWrite) b.addStep({ branch: { parent: (n.data as PhData).parent, key: (n.data as PhData).key } }) } else b.select(n.id) }}
-        onPaneClick={() => b.select(null)}
+        onPaneClick={() => { b.select(null); setSelEdge(null) }}
         nodesConnectable={b.canWrite} deleteKeyCode={b.canWrite ? ['Delete', 'Backspace'] : null} proOptions={{ hideAttribution: true }}
         defaultEdgeOptions={{ type: 'smoothstep', markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16 } }}
-        ariaLabelConfig={{ 'node.a11yDescription.default': 'Press Enter to select this node and open it in the side panel; the steps view lists the same steps.' }}
+        ariaLabelConfig={{
+          'node.a11yDescription.default': 'Press Enter to open this step in the side panel. Alt and an arrow key moves the selected step up or down; Delete removes it.',
+          'edge.a11yDescription.default': 'Press Enter to select this connection, then Enter again to insert a step here, or Delete to remove it where it can be removed.',
+        }}
       >
         <Background gap={20} size={1} />
         <Controls showInteractive={false} position="bottom-left" />
-        <MiniMap pannable zoomable position="bottom-right" className="hidden! xl:block!" style={{ width: 160, height: 110 }} ariaLabel="Mini map"
-          nodeColor={(n) => (n.type === 'trigger' ? 'var(--brand)' : n.type === 'ph' ? 'transparent' : 'var(--input)')} nodeBorderRadius={6} />{/* TES-335: brand tokens, not indigo */}
+        {/* TES-825: a mini map only when the flow is larger than the screen usually shows */}
+        {b.def.steps.length >= MINIMAP_FROM && <MiniMap pannable zoomable position="bottom-right" className="hidden! xl:block!" style={{ width: 160, height: 110 }} ariaLabel="Mini map"
+          nodeColor={(n) => (n.type === 'trigger' ? 'var(--brand)' : n.type === 'ph' ? 'transparent' : 'var(--input)')} nodeBorderRadius={6} />}{/* TES-335: brand tokens, not indigo */}
         {b.canWrite && (
           <Panel position="top-left" className="flex gap-1.5">
             <Button size="sm" onClick={() => b.addStep(b.selection.node && b.selection.node !== TRIGGER ? { after: b.selection.node } : { end: true })} data-testid="canvas-add-step"><Plus />Add step</Button>
@@ -172,13 +236,17 @@ function Flow() {
         )}
       </ReactFlow>
     </div>
+    </EdgeUi.Provider>
   )
 }
 
+/** TES-825: the mini map shows from this many steps on. */
+const MINIMAP_FROM = 8
 const xy = (p?: [number, number]) => ({ x: p?.[0] ?? 0, y: p?.[1] ?? 0 })
 function edge(source: string, handle: string, target: string, data: EdgeData, label?: string): Edge<EdgeData> {
   return {
-    id: `${source}:${handle}:${target}:${data.kind}`, source, sourceHandle: handle, target, data, label, deletable: data.kind === 'next' || data.kind === 'branch',
+    id: `${source}:${handle}:${target}:${data.kind}`, source, sourceHandle: handle, target, data, label, deletable: !!data.actions?.removable,
+    ...(data.actions ? { type: 'action', ariaLabel: `Connection from ${data.actions.from} to ${data.actions.to}` } : {}),
     labelBgPadding: [4, 2], labelBgBorderRadius: 4, labelStyle: { fontSize: 11, fontFamily: 'var(--font-mono, ui-monospace)' },
   }
 }
@@ -211,10 +279,20 @@ const TriggerNodeView = memo(function TriggerNodeView({ data, selected }: NodePr
   )
 })
 
+/** The step menu of the steps outline, with Move up and Move down off at the ends of the step's sequence. */
+function PlacedRowMenu({ step }: { step: Step }) {
+  const b = useBuilder()
+  const place = placesOf(b.def, b.metas).get(step.id)
+  const seq = place ? sequence(b.def, place, b.metas) : [step.id]
+  return <RowMenu step={step} first={seq[0] === step.id} last={seq[seq.length - 1] === step.id} />
+}
+
 const STATUS_RING: Partial<Record<StepStatus, string>> = { succeeded: 'ring-2 ring-emerald-500/60', failed: 'ring-2 ring-destructive/70', running: 'ring-2 ring-sky-500/70', skipped: 'ring-1 ring-muted-foreground/40' }
 
 const StepNodeView = memo(function StepNodeView({ id, data, selected }: NodeProps<StepNode>) {
   const b = useBuilder()
+  // A hovered line's actions sit where this toolbar would cover them (the line into the selected step).
+  const edgeUi = useContext(EdgeUi)
   const { step, meta, issues, status, branches, container } = data
   const g = groupOf(meta?.group)
   const Icon = stepIcon(step.type, meta?.group)
@@ -222,12 +300,14 @@ const StepNodeView = memo(function StepNodeView({ id, data, selected }: NodeProp
   return (
     <>
       {data.canWrite && (
-        <NodeToolbar isVisible={selected} position={Position.Top} className="flex gap-1 rounded-lg border bg-popover p-1 shadow-md">
+        <NodeToolbar isVisible={selected && !edgeUi.active} position={Position.Top} className="flex gap-1 rounded-lg border bg-popover p-1 shadow-md">
           <Button size="icon-sm" variant="ghost" aria-label="Add step after" title="Add step after" onClick={() => b.addStep({ after: id })}><Plus /></Button>
           {data.branchList && <Button size="icon-sm" variant="ghost" aria-label="Add branch" title="Add a parallel branch" onClick={() => b.edit((d) => addBranch(d, id))} data-testid="canvas-add-branch"><Columns3 /></Button>}
           <Button size="icon-sm" variant="ghost" aria-label="Duplicate" title="Duplicate" onClick={() => { const r = duplicateStep(b.def, id, b.metas); b.edit(() => r.def); b.select(r.id) }}><CopyPlus /></Button>
           <Button size="icon-sm" variant="ghost" aria-label={step.disabled ? 'Enable step' : 'Disable step'} title={step.disabled ? 'Enable' : 'Disable'} onClick={() => b.edit((d) => toggleDisabled(d, id))}>{step.disabled ? <Eye /> : <EyeOff />}</Button>
           <Button size="icon-sm" variant="ghost" className="text-destructive hover:text-destructive" aria-label="Delete step" title="Delete" onClick={() => b.removeStep(id)}><Trash2 /></Button>
+          {/* TES-825: moving up, down and to another branch, which the steps tab used to offer */}
+          <PlacedRowMenu step={step} />
         </NodeToolbar>
       )}
       <div data-canvas-node={id} data-step-type={step.type} data-status={status}
@@ -239,6 +319,8 @@ const StepNodeView = memo(function StepNodeView({ id, data, selected }: NodeProp
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5"><span className="truncate text-sm font-medium" title={step.title || meta?.title || step.type}>{step.title || meta?.title || step.type}</span><Issues issues={issues} /></span>
           <span className="block truncate font-mono text-[11px] text-muted-foreground">{step.id} · {data.branchList ? `${branches.length} branches` : step.type}</span>
+          {/* TES-774: the first problem in words on the node, not only as a count */}
+          {issues[0] && <span className={cn('block truncate text-[11px]', errors ? 'text-destructive' : 'text-amber-700 dark:text-amber-400')} title={issues.map((i) => i.message).join('\n')} data-testid="node-issue">{issues[0].message}</span>}
         </span>
         {status && <StepStatusIcon status={status} />}
         {container ? (
@@ -258,7 +340,7 @@ const StepNodeView = memo(function StepNodeView({ id, data, selected }: NodeProp
 /** The `next` edge of a container: down from its bottom-right handle, around the right side of its branches, then into
  *  the next step from above, so it never crosses the branch steps. Falls back to a plain step path when the next step
  *  is not below the container (moved by hand). */
-const AfterEdge = memo(function AfterEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, markerEnd, style, label, labelStyle }: EdgeProps<Edge<EdgeData>>) {
+const AfterEdge = memo(function AfterEdge({ id, source, target, sourceHandleId, selected, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, markerEnd, style, label, labelStyle }: EdgeProps<Edge<EdgeData>>) {
   const around = data?.around ?? []
   const right = useStore((st) => {
     let max = -Infinity
@@ -272,7 +354,7 @@ const AfterEdge = memo(function AfterEdge({ id, sourceX, sourceY, targetX, targe
   const drop = sourceY + 22, above = targetY - 22
   if (above - drop < 2 * r) {
     const [path, lx, ly] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 8 })
-    return <><BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} />{label && <EdgeLabel x={lx} y={ly} label={label} style={labelStyle} />}</>
+    return <EdgeBody id={id} path={path} x={lx} y={ly} label={label} labelStyle={labelStyle} markerEnd={markerEnd} style={style} data={data} source={source} target={target} handle={sourceHandleId} selected={selected} />
   }
   const x = Math.max(right + 32, sourceX + 2 * r, targetX + 2 * r)
   const path = [
@@ -281,8 +363,50 @@ const AfterEdge = memo(function AfterEdge({ id, sourceX, sourceY, targetX, targe
     `L ${x},${above - r}`, `Q ${x},${above} ${x - r},${above}`,
     `L ${targetX + r},${above}`, `Q ${targetX},${above} ${targetX},${above + r}`, `L ${targetX},${targetY}`,
   ].join(' ')
-  return <><BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} />{label && <EdgeLabel x={x} y={(drop + above) / 2} label={label} style={labelStyle} />}</>
+  return <EdgeBody id={id} path={path} x={x} y={(drop + above) / 2} label={label} labelStyle={labelStyle} markerEnd={markerEnd} style={style} data={data} source={source} target={target} handle={sourceHandleId} selected={selected} />
 })
+
+/** Any other line with actions: the usual step path. */
+const ActionEdge = memo(function ActionEdge({ id, source, target, sourceHandleId, selected, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, markerEnd, style, label, labelStyle }: EdgeProps<Edge<EdgeData>>) {
+  const [path, lx, ly] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition })
+  return <EdgeBody id={id} path={path} x={lx} y={ly} label={label} labelStyle={labelStyle} markerEnd={markerEnd} style={style} data={data} source={source} target={target} handle={sourceHandleId} selected={selected} />
+})
+
+/** The hovered line (with a short grace period to reach its buttons), or null. */
+const EdgeUi = createContext<{ active: string | null; hold: (id: string) => void; release: () => void; done: () => void }>({ active: null, hold: () => {}, release: () => {}, done: () => {} })
+
+/** A line, its label, its explanation (the SVG title: the browser's tooltip on the line) and, while it is hovered or
+ *  selected, its actions at the middle: insert a step here, and remove the connection when it is a field of the definition. */
+function EdgeBody({ id, path, x, y, label, labelStyle, markerEnd, style, data, source, target, handle, selected }: {
+  id: string; path: string; x: number; y: number; label?: React.ReactNode; labelStyle?: React.CSSProperties; markerEnd?: string; style?: React.CSSProperties
+  data?: EdgeData; source: string; target: string; handle?: string | null; selected?: boolean
+}) {
+  const b = useBuilder()
+  const ui = useContext(EdgeUi)
+  const a = data?.actions
+  const active = !!a && b.canWrite && (!!selected || ui.active === id)
+  return (
+    <>
+      {a && <title>{a.removable && a.removeTip ? `${a.tip} Remove: ${a.removeTip}` : a.tip}</title>}
+      <BaseEdge id={id} path={path} markerEnd={markerEnd} style={selected ? { ...style, stroke: 'var(--primary)', strokeWidth: 2 } : style} />
+      {label && !active && <EdgeLabel x={x} y={y} label={label} style={labelStyle} />}
+      {a && (
+        <EdgeToolbar edgeId={id} x={x} y={y} isVisible={active}>
+          <div className="nodrag nopan flex items-center gap-0.5 rounded-md border bg-popover p-0.5 shadow-md" data-edge-actions={id}
+            onMouseEnter={() => ui.hold(id)} onMouseLeave={() => ui.release()}>
+            {label && <span className="px-1 font-mono text-[11px] text-muted-foreground">{label}</span>}
+            <Button size="icon-sm" variant="ghost" aria-label={`Insert a step between ${a.from} and ${a.to}`} title="Insert a step here" data-testid="edge-insert"
+              onClick={() => { ui.done(); b.addStep(a.insert) }}><Plus /></Button>
+            {a.removable && (
+              <Button size="icon-sm" variant="ghost" className="text-destructive hover:text-destructive" aria-label={`Remove the connection from ${a.from} to ${a.to}`} title={a.removeTip} data-testid="edge-remove"
+                onClick={() => { ui.done(); b.edit((d) => disconnect(d, source, handle, target)) }}><Unlink /></Button>
+            )}
+          </div>
+        </EdgeToolbar>
+      )}
+    </>
+  )
+}
 
 function EdgeLabel({ x, y, label, style }: { x: number; y: number; label: React.ReactNode; style?: React.CSSProperties }) {
   return (
@@ -303,4 +427,4 @@ const PhNodeView = memo(function PhNodeView({ data }: NodeProps<PhNode>) {
 })
 
 const NODE_TYPES = { step: StepNodeView, trigger: TriggerNodeView, ph: PhNodeView }
-const EDGE_TYPES = { after: AfterEdge }
+const EDGE_TYPES = { after: AfterEdge, action: ActionEdge }

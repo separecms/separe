@@ -3,7 +3,7 @@
 import { SepareError } from '../../lib/errors.ts'
 import { limits } from '../engine.ts' // 0.17: constants
 import { isObj } from '../../lib/json.ts'
-import { evaluateCondition, evaluateExpr, isExpr, assertNoSecrets } from '../expr.ts'
+import { evaluateCondition, evaluateExpr, isExpr, assertNoSecrets, tryExplain, type ConditionExplanation } from '../expr.ts'
 import { parseDuration, addDuration, durationMs } from '../time.ts'
 import { defineStepRunner, type StepContext } from './index.ts'
 import type { SwitchStep, ForEachStep } from '../definition/types.ts'
@@ -20,10 +20,18 @@ function condition(ctx: StepContext, input: Record<string, unknown>): boolean {
   return input.condition === true
 }
 
+/** TES-774: the condition's checks and the values they read, so a run shows why it matched or not. */
+function explain(ctx: StepContext): { explain?: ConditionExplanation } {
+  const raw = ctx.step.with?.condition
+  const expr = typeof raw === 'string' ? raw : isExpr(raw) ? raw.expr : null
+  const e = expr ? tryExplain(expr, ctx.scope, ctx.expr) : undefined
+  return e ? { explain: e } : {}
+}
+
 defineStepRunner('if', (ctx, input) => {
   const result = condition(ctx, input)
   ctx.branch(result ? 'then' : 'else')
-  return { result, branch: result ? 'then' : 'else' }
+  return { result, branch: result ? 'then' : 'else', ...explain(ctx) }
 })
 
 defineStepRunner('switch', (ctx, input) => {
@@ -31,7 +39,8 @@ defineStepRunner('switch', (ctx, input) => {
   const key = input.value === null || input.value === undefined ? 'null' : typeof input.value === 'object' ? JSON.stringify(input.value) : String(input.value)
   const hit = isObj(s.cases) && Object.hasOwn(s.cases, key) ? key : null
   ctx.branch(hit !== null ? `cases.${hit}` : 'default')
-  return { value: input.value ?? null, case: hit }
+  // TES-774: the keys the value was compared with, so a run shows why the default branch ran.
+  return { value: input.value ?? null, case: hit, ...(hit === null ? { cases: isObj(s.cases) ? Object.keys(s.cases) : [] } : {}) }
 })
 
 defineStepRunner('forEach', (ctx, input) => {
@@ -71,7 +80,7 @@ defineStepRunner('transform', (ctx, input) => {
 defineStepRunner('filter', (ctx, input) => {
   const passed = condition(ctx, input)
   if (!passed) ctx.stopRun('filter')
-  return { passed }
+  return { passed, ...explain(ctx) }
 })
 
 defineStepRunner('delay', (ctx, input) => {

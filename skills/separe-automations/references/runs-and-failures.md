@@ -12,14 +12,14 @@ Editing an existing automation, starting and cancelling runs, explaining failure
 ## Runs
 
 - `list_automation_runs` (`id`, `status: ["failed"]`, `documentId`) and `get_automation_run` show every step's input (secrets redacted), output and error with a hint.
-- `run_automation` starts a real run of an enabled `manual` or `mcp` automation; it really performs the steps. Use it only when the user asks; test with `test_automation`.
+- `run_automation` starts a real run of an enabled `manual` or `mcp` automation; it really performs the steps. Use it only when the user asks; test with `test_automation`, or the same call with `dryRun: true` (the saved draft, without side effects; needs `automations:write`).
 - `cancel_automation_run` stops a queued, running or waiting run and cancels its open approval tasks. Finished steps are not undone.
 - A `waiting` run says what it waits for: `waiting.kind` is `delay` (a time or a retry), `approval` (`waiting.taskId`: see it with `list_tasks`, id `step:<taskId>`) or `event` (a `waitFor` step). Explain it to the user instead of cancelling it.
 
 ## Fix a failed run
 
 1. Find it: `list_automation_runs` with `status: ["failed"]`, or the alert's `lastRunId`.
-2. `get_automation_run`: explain the failing step and its error to the user in plain words.
+2. `get_automation_run`: explain the failing step and its error to the user in plain words. When a branch went the wrong way, the `if` or `filter` step's `output.explain` lists each check of the condition with the values it read ([Why a condition matched](../../../docs/guides/automations/runs-and-security.md#why-a-condition-matched)).
 3. Fix the definition (validate, dry-run, save, enable) or the data.
 4. `retry_automation_run` from the failed step, or from an earlier one with `fromStep`. Retrying from an approval step creates a new task.
 
