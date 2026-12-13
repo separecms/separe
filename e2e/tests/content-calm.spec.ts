@@ -165,12 +165,12 @@ test.describe('Calm', () => {
     await expect(count).toHaveText(/^\d+ documents$/)
     const all = Number((await count.innerText()).split(' ')[0])
 
-    await page.getByTestId('doc-filter').click()
-    await page.getByTestId('doc-filter-language').click()
+    // TES-824: the filter bar's Filter menu and chips, as on every list.
+    await page.getByTestId('add-filter').click()
+    await page.getByRole('option', { name: /^Language/ }).click()
     await page.getByRole('option', { name: /German/ }).click()
-    await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/[?&]language=de\b/)
-    await expect(page.getByTestId('doc-filter-chips')).toContainText('German')
+    await expect(page.getByTestId('content-list-chips')).toContainText('German')
     await expect.poll(async () => Number((await count.innerText()).split(' ')[0])).toBeLessThan(all)
     const filtered = await count.innerText()
 
@@ -188,7 +188,7 @@ test.describe('Calm', () => {
     expect(link).toContain('sort=title%3Aasc')
     await page.goto(link)
     await expect(count).toHaveText(filtered)
-    await expect(page.getByTestId('doc-filter-chips')).toContainText('German')
+    await expect(page.getByTestId('content-list-chips')).toContainText('German')
     await expect(page.getByRole('region', { name: 'Unsaved view' })).toBeVisible()
     await expect(page.getByTestId('list-display')).toHaveAccessibleName('Display (changed)')
   })

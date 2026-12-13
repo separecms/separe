@@ -137,7 +137,7 @@ test('list date filters: Last 7 days and a custom range narrow the list and surv
   await page.getByTestId('doc-filter').click()
   const panel = page.getByTestId('date-filter-panel')
   await expect(panel.getByTestId('date-filter-field')).toContainText('Published date')
-  await panel.getByRole('button', { name: 'Last 7 days' }).click()
+  await panel.getByRole('radio', { name: 'Last 7 days' }).click()
   await expect(list.getByRole('link')).toHaveCount(1)
   await expect(list.getByRole('link', { name: new RegExp(`${tag} recent`) })).toBeVisible()
   await expect(page.getByTestId('date-filter-chip')).toContainText('Published date · Last 7 days')

@@ -50,6 +50,8 @@ export interface FilterDimDef {
   single?: boolean
   /** TES-779: values cannot be left out (no "Is not"). */
   noExclude?: boolean
+  /** TES-824: its own editor instead of the value list (a date's DateChoice); `done` closes the menu. */
+  editor?: (done: () => void) => ReactNode
 }
 /** A number-range dimension: its unit, the presets (`{ value: '500..', label: '≥ 500 ms' }`) and how a value reads. */
 export interface RangeSpec { unit: string; presets: { value: string; label: string }[]; format: (v: string) => string }
@@ -87,18 +89,20 @@ export function FilterChip({ source, def, value, onChange }: { source: DimSource
     if (value.in.length) parts.push(<span key="in"><span className="text-muted-foreground">is </span><span className={cn('font-medium', mono && 'font-mono')}>{list(value.in)}</span></span>)
     if (value.not.length) parts.push(<span key="not">{value.in.length ? <span className="text-muted-foreground">, </span> : null}<span className="text-muted-foreground">is not </span><span className={cn('font-medium line-through decoration-muted-foreground/60', mono && 'font-mono')}>{list(value.not)}</span></span>)
   }
-  const text = def.range ? `${def.label} ${[...value.in.map(label), ...value.not.map((v) => `not ${label(v)}`)].join(', ')}`
+  if (def.editor) parts.splice(0, parts.length, <span key="v" className="font-medium">{value.in.map(label).join(', ')}</span>) // TES-824: its own words ("Published date · Last 7 days")
+  const text = def.range || def.editor ? `${def.label} ${[...value.in.map(label), ...value.not.map((v) => `not ${label(v)}`)].join(', ')}`
     : `${def.label} ${value.in.length ? `is ${value.in.join(', ')}` : ''}${value.in.length && value.not.length ? ', ' : ''}${value.not.length ? `is not ${value.not.join(', ')}` : ''}`
   return (
     <span role="listitem" className="inline-flex h-7 max-w-full min-w-0 items-center rounded-md border bg-secondary text-xs" data-testid={`filter-chip-${def.id}`}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button type="button" className="flex h-full min-w-0 items-center gap-1 rounded-l-md pl-2 pr-1 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" aria-label={`Edit filter: ${text}`}>
-            <span className="shrink-0 text-muted-foreground">{def.label}</span><span className="min-w-0 truncate">{parts}</span>
+            {!def.editor && <span className="shrink-0 text-muted-foreground">{def.label}</span>}<span className="min-w-0 truncate">{parts}</span>
           </button>
         </PopoverTrigger>
         <PopoverContent align="start" collisionPadding={16} className="w-[min(22rem,calc(100vw-2rem))] p-0">
-          {def.range ? <RangeEditor def={def} spec={def.range} value={value} onApply={(v) => { onChange(v); setOpen(false) }} />
+          {def.editor ? <div className="p-3">{def.editor(() => setOpen(false))}</div>
+            : def.range ? <RangeEditor def={def} spec={def.range} value={value} onApply={(v) => { onChange(v); setOpen(false) }} />
             : <DimEditor source={source} def={def} value={value} onApply={(v) => { onChange(v); setOpen(false) }} />}
         </PopoverContent>
       </Popover>
@@ -127,7 +131,12 @@ export function AddFilter({ source, value, onApply, count, shortcut = false, lab
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" collisionPadding={16} className="w-[min(22rem,calc(100vw-2rem))] p-0">
-        {def?.range ? <RangeEditor def={def} spec={def.range} value={value(def.id) ?? { in: [], not: [] }} onBack={() => setDimSel(null)} onApply={(v) => { onApply(def.id, v); setOpen(false) }} />
+        {def?.editor ? (
+          <div className="flex flex-col">
+            <p className="border-b px-3 py-2 text-sm font-medium"><button type="button" className="mr-1 text-muted-foreground hover:text-foreground" onClick={() => setDimSel(null)} aria-label="Back to dimensions">‹</button>{def.label}</p>
+            <div className="p-3">{def.editor(() => setOpen(false))}</div>
+          </div>
+        ) : def?.range ? <RangeEditor def={def} spec={def.range} value={value(def.id) ?? { in: [], not: [] }} onBack={() => setDimSel(null)} onApply={(v) => { onApply(def.id, v); setOpen(false) }} />
           : def ? <DimEditor source={source} def={def} value={value(def.id) ?? { in: [], not: [] }} onBack={() => setDimSel(null)} onApply={(v) => { onApply(def.id, v); setOpen(false) }} /> : (
           <Command>
             <CommandInput placeholder="Filter by…" />

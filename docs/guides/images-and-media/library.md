@@ -39,7 +39,7 @@ The library has the Studio's [list header](../studio/lists-and-views.md#the-list
 - **Search:** file name, title, alt text, description, tags and id.
 - **Filter**, each with its counts:
   - **Kind**: Images, Vectors, PDFs, Documents, Video, Audio, Archives, Other;
-  - **Uploaded**: today, last 7 days, last 30 days, this year. Its chip also has a calendar for a custom range;
+  - **Uploaded**: one choice of **Any time**, **Today**, **Last 7 days**, **Last 30 days**, **This year** or **Custom range…** (a from and a to day), as in the Content lists;
   - **Tag**, **Uploaded by** and **File type** (the exact MIME type);
   - **Usage**: used in documents, or not used anywhere;
   - **Alt text**: images without alt text;

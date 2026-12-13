@@ -1,22 +1,23 @@
 // TES-794: the parts of a Content list that its two widths share: the desk pane (DocumentList.tsx) and the wide list
 // (screens/pages/Database.tsx). The sorts a list offers, the list's view in the URL (Calm) and, in the Calm look, its one
-// toolbar: the shared list header (components/app/list-header) with Search, the list's Filter (ListFilter.tsx: the
-// language, the visibility, a date and the view's filter rows), Display (the sort, then the view's layout and
-// properties), the count, Copy link to this view and ⋯ (How to get, Select, Add view, CSV, Import). Classic keeps each
-// width's own toolbar.
+// toolbar: the shared list header (components/app/list-header) with Search, Filter (TES-824: the filter bar's menu and
+// chips, like every other list: the language, the visibility, a date in the shared DateChoice and the view's filter
+// rows), Display (the sort, then the view's layout and properties), the count, Copy link to this view and ⋯ (How to
+// get, Select, Add view, CSV, Import). Classic keeps each width's own toolbar (ListFilter.tsx).
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import type { TypeDef } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { readContentList, writeContentList, type ContentListUrl, type SortTerm } from '@/lib/content-calm'
-import { ListHeader, type ListViewApi } from '@/components/app/list-header'
+import { ListHeader, type ListDim, type ListViewApi, type DimFilter } from '@/components/app/list-header'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { presetOf, sortPresets, type SortPreset } from '@/screens/pages/model'
 import { ViewSettingsBody, preloadViewToolbar } from '@/screens/pages/ViewToolbarLazy'
 import type { ViewState } from '@/screens/pages/viewState'
-import type { DateFieldOption } from '@/lib/datefilter'
-import { SortSelect } from './ListFilter'
+import { describeDateFilter, formatDateFilter, type DateFieldOption } from '@/lib/datefilter'
+import { SortSelect, useListLocales, type ContentListFilters, type Visibility } from './ListFilter'
+import { DateFilterFields } from './DateFilterMenu'
 
 /** Field names that hold a title (lib/preview.ts TITLE_FIELDS), for the "Title" sort. */
 const TITLE_FIELDS = ['title', 'name', 'label', 'heading', 'siteName', 'headline']
@@ -59,8 +60,8 @@ export interface ContentListToolbarProps {
   compact?: boolean
   /** The search (`q` in the URL); null: none (a record view). */
   search: { value: string; onChange: (q: string | null) => void } | null
-  /** The list's Filter button (ListFilter without its sort). */
-  filter: ReactNode
+  /** The list's filters, as the filter bar's dimensions (null: none, a record view). */
+  filters: ContentListFilters | null
   /** Sort by: the list's sorts, the current one and the list's own order. */
   sort: { value: string; sorts: { id: string; label: string }[]; own: string; onChange: (id: string) => void }
   /** The open view (one type): its layout and properties in Display. */
@@ -77,14 +78,15 @@ export interface ContentListToolbarProps {
 }
 
 /** The Calm look's one toolbar of a Content list, in the pane and wide. */
-export function ContentListToolbar({ compact = false, search, filter, sort, view, count, countShort, menu, clearAll, className }: ContentListToolbarProps) {
-  const api: ListViewApi = { q: search?.value ?? '', dims: {}, setQ: (q) => search?.onChange(q), setDim: () => {}, clearAll }
+export function ContentListToolbar({ compact = false, search, filters, sort, view, count, countShort, menu, clearAll, className }: ContentListToolbarProps) {
+  const { dims, active, setDim, valueLabel } = useContentListDims(filters)
+  const api: ListViewApi = { q: search?.value ?? '', dims: active, setQ: (q) => search?.onChange(q), setDim, clearAll }
   const s = view?.s
   const d = s?.draft
   return (
     <div className={cn('@container/doctools shrink-0 border-b', compact ? 'p-2' : 'px-3 py-2 sm:px-4', className)} data-testid="content-list-toolbar">
       <ListHeader id="content-list" compact={compact} view={api} search={search ? { placeholder: 'Search…', label: 'Search documents' } : null}
-        filter={filter} count={count} countShort={countShort} menu={menu} onDisplayIntent={preloadViewToolbar} displayChanged={sort.value !== sort.own}
+        dims={dims} valueLabel={valueLabel} count={count} countShort={countShort} menu={menu} onDisplayIntent={preloadViewToolbar} displayChanged={sort.value !== sort.own}
         displayStart={<>
           <SortSelect id="content-list-sort" value={sort.value} sorts={sort.sorts} onChange={sort.onChange} />
           {s && d && view && (
@@ -100,4 +102,46 @@ export function ContentListToolbar({ compact = false, search, filter, sort, view
         </>} />
     </div>
   )
+}
+
+/**
+ * TES-824: a Content list's filters as the filter bar's dimensions: Language and Visibility take one value, Date and
+ * the view's Properties have their own editors (the field and the shared DateChoice; the view's filter rows).
+ */
+function useContentListDims(f: ContentListFilters | null) {
+  const locales = useListLocales()
+  const dims: ListDim[] = []
+  const active: Partial<Record<string, DimFilter>> = {}
+  const one = (v: string): DimFilter => ({ in: [v], not: [] })
+  if (f?.language) {
+    dims.push({ id: 'language', label: 'Language', hint: 'Documents in one language', single: true, values: locales.map((l) => ({ value: l.id, label: l.title })) })
+    if (f.language.value !== 'all') active.language = one(f.language.value)
+  }
+  if (f?.visibility) {
+    dims.push({ id: 'visibility', label: 'Visibility', hint: 'Public or private documents', single: true, values: [{ value: 'public', label: 'Public' }, { value: 'private', label: 'Private' }] })
+    if (f.visibility.value !== 'all') active.visibility = one(f.visibility.value)
+  }
+  const date = f?.date
+  if (date) {
+    dims.push({ id: 'date', label: 'Date', hint: 'Published, updated, created or last edited: a preset or a range', single: true,
+      editor: (done) => <DateFilterFields value={date.value} options={date.options} onChange={date.onChange} onDone={done} /> })
+    if (date.value) active.date = one(formatDateFilter(date.value)!)
+  }
+  const props = f?.properties
+  if (props) {
+    dims.push({ id: 'properties', label: 'Properties', hint: 'Filter rows of the open view (Save view keeps them)', editor: () => <div className="w-[min(34rem,calc(100vw-3rem))]" data-testid="doc-filter-properties">{props.render(true)}</div> })
+    if (props.count) active.properties = one(String(props.count))
+  }
+  const setDim = (id: string, v: DimFilter | null) => {
+    const x = v?.in[0]
+    if (id === 'language') f?.language?.onChange(x ?? 'all')
+    else if (id === 'visibility') f?.visibility?.onChange((x ?? 'all') as Visibility)
+    else if (id === 'date' && !v) date?.onChange(null)
+    else if (id === 'properties' && !v) props?.onClear?.()
+  }
+  const valueLabel = (dim: string, v: string) => dim === 'date' && date?.value ? describeDateFilter(date.value, date.options)
+    : dim === 'properties' ? `${v} property filter${v === '1' ? '' : 's'}`
+    : dim === 'language' ? locales.find((l) => l.id === v)?.title ?? v.toUpperCase()
+    : v === 'private' ? 'Private' : v === 'public' ? 'Public' : v
+  return { dims, active, setDim, valueLabel }
 }

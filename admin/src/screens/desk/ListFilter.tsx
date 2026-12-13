@@ -20,11 +20,14 @@ export type Visibility = 'all' | 'public' | 'private'
 const VISIBILITY: { id: Visibility; label: string }[] = [{ id: 'all', label: 'All' }, { id: 'public', label: 'Public' }, { id: 'private', label: 'Private' }]
 
 /** The languages a list can be narrowed to: the current site's, or the project's. */
-function useListLocales() {
+export function useListLocales() {
   const p = useProject()
   const site = p.sites.find((s) => s.id === p.site)
   return siteLocales(p.locales, site)
 }
+
+/** The filters of a Content list (Classic: ListFilter's panel; Calm: the list header's filter bar, content-list.tsx). */
+export type ContentListFilters = Pick<Parameters<typeof ListFilter>[0], 'language' | 'visibility' | 'date' | 'properties'>
 
 export function ListFilter({ sort = '', sorts, onSort = () => {}, defaultSort = '', language, visibility, date, properties, shortcut = false, onClear, compact = false }: {
   sort?: string
@@ -40,7 +43,7 @@ export function ListFilter({ sort = '', sorts, onSort = () => {}, defaultSort = 
   /** Set for lists that can be narrowed by a date. */
   date?: { value: DateFilter | null; options: DateFieldOption[]; onChange: (f: DateFilter | null) => void }
   /** C14: the open view's property filters (the view's filter rows; they belong to the view, Save view keeps them). */
-  properties?: { count: number; render: (open: boolean) => ReactNode }
+  properties?: { count: number; render: (open: boolean) => ReactNode; /** Removes every row (the Calm chip's ×). */ onClear?: () => void }
   /** TES-786: F opens it (the page's main list). */
   shortcut?: boolean
   /** Clears every filter at once (a list that keeps them in the URL writes it once). */

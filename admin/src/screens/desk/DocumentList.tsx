@@ -273,14 +273,13 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
       <DropdownMenuItem onSelect={() => setAccessOpen(true)} data-testid="doc-list-access"><Code2 />How to get this list…</DropdownMenuItem>
     </>
   )
-  // TES-794: the Calm Filter button: without the sort (it is in Display), the filters in the URL, cleared in one write.
-  const filterButton = (
-    <ListFilter shortcut onClear={url.clearFilters} compact
-      language={i18n ? { value: langFilter, onChange: setLangFilter } : undefined}
-      visibility={perDocument ? { value: visFilter, onChange: setVisFilter } : undefined}
-      date={datable ? { value: dateFilter, options: dateOptions, onChange: setDateFilter } : undefined}
-      properties={viewsMode && s.draft ? { count: viewFilters, render: (open) => <FilterRows draft={s.draft!} fields={s.fields} lang={p.defaultLocale} onChange={s.change} open={open} /> } : undefined} />
-  )
+  // The list's filters: Classic's Filter panel, and (TES-824) the Calm list header's filter bar.
+  const listFilters = {
+    language: i18n ? { value: langFilter, onChange: setLangFilter } : undefined,
+    visibility: perDocument ? { value: visFilter, onChange: setVisFilter } : undefined,
+    date: datable ? { value: dateFilter, options: dateOptions, onChange: setDateFilter } : undefined,
+    properties: viewsMode && s.draft ? { count: viewFilters, render: (open: boolean) => <FilterRows draft={s.draft!} fields={s.fields} lang={p.defaultLocale} onChange={s.change} open={open} />, onClear: () => s.change({ filter: [] }) } : undefined,
+  }
 
   return (
     <div ref={rootRef} className="flex h-full flex-col" data-testid="desk-list" data-mode={viewsMode ? 'views' : 'fixed'} data-shown={viewsMode ? shown : 'rows'}>
@@ -321,7 +320,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
       {tabs && <ViewTabs s={s} compact menuAdd after={calm ? undefined : viewSettings} />}
       {calm ? (
         // TES-794: the one toolbar of a Content list (content-list.tsx), as in the wide list.
-        <ContentListToolbar compact search={{ value: url.q, onChange: (q) => url.write({ q }) }} filter={filterButton} menu={listMenu} clearAll={url.clearFilters}
+        <ContentListToolbar compact search={{ value: url.q, onChange: (q) => url.write({ q }) }} filters={listFilters} menu={listMenu} clearAll={url.clearFilters}
           sort={{ value: viewsMode ? viewSort : fixedSort, sorts: sortChoices, own: viewsMode ? viewDefaultSort : fixedOwn, onChange: onSort }}
           view={viewsMode && !s.viewsQ.error && s.draft ? { s, shown: b.shownIds.filter((c) => !(kind === 'board' && c === s.draft?.groupBy)) } : null}
           count={total !== undefined && !isPerSite(typeDef) ? `${total.toLocaleString()} document${total === 1 ? '' : 's'}` : undefined}
@@ -336,11 +335,7 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
           {!search ? <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border px-1 text-[10px] text-muted-foreground">/</span>
             : <Button variant="ghost" size="icon-sm" className="absolute top-1/2 right-0.5 size-7 -translate-y-1/2 text-muted-foreground" aria-label="Clear search" onClick={() => { setSearch(''); searchRef.current?.focus() }}><X /></Button>}
         </div>
-        <ListFilter shortcut sort={viewsMode ? viewSort : fixedSort} sorts={sortChoices} onSort={onSort} defaultSort={viewsMode ? viewDefaultSort : paneOrdering ? 'structure' : 'updated'}
-          language={i18n ? { value: langFilter, onChange: setLangFilter } : undefined}
-          visibility={perDocument ? { value: visFilter, onChange: setVisFilter } : undefined}
-          date={datable ? { value: dateFilter, options: dateOptions, onChange: setDateFilter } : undefined}
-          properties={viewsMode && s.draft ? { count: viewFilters, render: (open) => <FilterRows draft={s.draft!} fields={s.fields} lang={p.defaultLocale} onChange={s.change} open={open} /> } : undefined} />
+        <ListFilter shortcut sort={viewsMode ? viewSort : fixedSort} sorts={sortChoices} onSort={onSort} defaultSort={viewsMode ? viewDefaultSort : paneOrdering ? 'structure' : 'updated'} {...listFilters} />
         {!tabs && viewSettings}
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button variant="outline" size="icon-sm" aria-label="List actions" data-testid="doc-list-menu"><MoreHorizontal /></Button></DropdownMenuTrigger>
@@ -357,9 +352,9 @@ export function DocumentList({ typeDef, selected, pane }: { typeDef: TypeDef; se
         </div>
       )}
       <ListAccessSheet open={accessOpen} onOpenChange={setAccessOpen} typeDef={typeDef} target={{ kind: 'list', title: pane && pane.title !== (typeDef.title ?? typeDef.name) ? pane.title : undefined, filter: pane?.spec.filter ?? null, params: pane?.spec.params }} />
-      <FilterChips language={i18n && langFilter !== 'all' ? { value: langFilter, onClear: () => setLangFilter('all') } : undefined}
+      {!calm && <FilterChips language={i18n && langFilter !== 'all' ? { value: langFilter, onClear: () => setLangFilter('all') } : undefined}
         visibility={perDocument && visFilter !== 'all' ? { value: visFilter, onClear: () => setVisFilter('all') } : undefined}
-        date={datable && dateFilter ? { value: dateFilter, options: dateOptions, onClear: () => setDateFilter(null) } : undefined} />
+        date={datable && dateFilter ? { value: dateFilter, options: dateOptions, onClear: () => setDateFilter(null) } : undefined} />}
       {viewsMode && <Warnings warnings={b.first?.warnings} />}
       {/* One scroll container: a view's layout scrolls itself (ViewBody), the rows of several types scroll here. */}
       <div className={cn('flex min-h-0 flex-1 flex-col', viewsMode ? 'overflow-hidden' : 'overflow-y-auto')}>

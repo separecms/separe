@@ -28,6 +28,8 @@ export interface ListDim {
   exclude?: boolean
   /** Values are code (ids, actions): monospace. */
   mono?: boolean
+  /** TES-824: its own editor in the Filter menu (a date: components/app/filter-bar/DateChoice); `done` closes the menu. */
+  editor?: (done: () => void) => unknown
 }
 
 export interface ListViewSpec {

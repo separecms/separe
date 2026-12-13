@@ -2,13 +2,14 @@
 // counts and pages follow it). Presets use the browser's local calendar: "Today" is local midnight to midnight.
 // No path aliases on purpose (only ./time.ts, which imports nothing): test/document-dates.test.ts runs these functions
 // against a real server.
-import { dateRange as formatRange } from './time.ts'
+import { dateOnly, dateRange as formatRange } from './time.ts'
 
 export type DatePreset = 'today' | '7d' | '30d' | 'year' | 'custom'
 /** `from` / `to` (custom ranges): local calendar days, both inclusive, either may be open. */
 export interface DateFilter { field: string; preset: DatePreset; from?: string; to?: string }
 export interface DateFieldOption { field: string; label: string; kind: 'date' | 'datetime' }
 
+/** TES-824: the one set of date presets: the document lists' date filter and the media library's upload date. */
 export const DATE_PRESETS: { id: Exclude<DatePreset, 'custom'>; label: string }[] = [
   { id: 'today', label: 'Today' }, { id: '7d', label: 'Last 7 days' }, { id: '30d', label: 'Last 30 days' }, { id: 'year', label: 'This year' },
 ]
@@ -93,9 +94,15 @@ export function parseDateFilter(s: string | null | undefined): DateFilter | null
   return { field, preset: 'custom', ...(m[1] ? { from: m[1] } : {}), ...(m[2] ? { to: m[2] } : {}) }
 }
 
+/** A preset or a custom range in words: "Last 7 days", "Jan 1 – 31, 2001", "Jan 1, 2001". */
+export function datePresetLabel(f: { preset: DatePreset; from?: string; to?: string }): string {
+  if (f.preset !== 'custom') return DATE_PRESETS.find((p) => p.id === f.preset)?.label ?? f.preset
+  if (f.from && f.from === f.to) return dateOnly(f.from) || f.from
+  return formatRange(f.from || null, f.to || null) || 'Custom range'
+}
+
 /** Short label of an active filter, e.g. "Published date · Last 7 days" or "Created · 1 Nov – 12 Nov 2026". */
 export function describeDateFilter(f: DateFilter, options: DateFieldOption[]): string {
   const label = options.find((o) => o.field === f.field)?.label ?? f.field
-  if (f.preset !== 'custom') return `${label} · ${DATE_PRESETS.find((p) => p.id === f.preset)?.label ?? f.preset}`
-  return `${label} · ${formatRange(f.from, f.to)}`
+  return `${label} · ${datePresetLabel(f)}`
 }

@@ -27,7 +27,6 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { useStructureCrumbs } from '@/components/structure/paneControls'
 import { StructureCrumb } from '@/screens/editor/EditorBreadcrumb'
 import { ContentListToolbar, useContentListUrl, useSortPresets } from '@/screens/desk/content-list'
-import { FilterChips, ListFilter } from '@/screens/desk/ListFilter'
 import { FilterRows } from './ViewToolbarLazy'
 import { presetOf } from './model'
 import { dateFieldOptions, formatDateFilter, parseDateFilter, type DateFilter } from '@/lib/datefilter'
@@ -181,13 +180,12 @@ export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane, ac
           {calm && view && draft && (
             <>
               <ContentListToolbar search={kind === 'record' ? null : { value: url.q, onChange: (q) => url.write({ q }) }} clearAll={url.clearFilters}
-                filter={kind === 'record' ? null : (
-                  <ListFilter shortcut onClear={url.clearFilters}
-                    language={i18n ? { value: url.language ?? 'all', onChange: (v) => url.write({ language: v }) } : undefined}
-                    visibility={perDocument ? { value: url.visibility ?? 'all', onChange: (v) => url.write({ visibility: v }) } : undefined}
-                    date={dateOptions.length ? { value: dateFilter, options: dateOptions, onChange: setDate } : undefined}
-                    properties={{ count: draft.filter.length, render: (open) => <FilterRows draft={draft} fields={fields} lang={p.defaultLocale} onChange={s.change} open={open} /> }} />
-                )}
+                filters={kind === 'record' ? null : {
+                  language: i18n ? { value: url.language ?? 'all', onChange: (v) => url.write({ language: v }) } : undefined,
+                  visibility: perDocument ? { value: url.visibility ?? 'all', onChange: (v) => url.write({ visibility: v }) } : undefined,
+                  date: dateOptions.length ? { value: dateFilter, options: dateOptions, onChange: setDate } : undefined,
+                  properties: { count: draft.filter.length, render: (open) => <FilterRows draft={draft} fields={fields} lang={p.defaultLocale} onChange={s.change} open={open} />, onClear: () => s.change({ filter: [] }) },
+                }}
                 sort={{ value: viewSort, sorts: sortChoices, own: viewDefaultSort, onChange: onSort }}
                 view={{ s, shown: b.shownIds.filter((c) => !(isBoard && c === draft.groupBy)) }}
                 count={first && kind !== 'record' ? `${first.total.toLocaleString()} ${unit}${first.total === 1 ? '' : 's'}${kind === 'calendar' || kind === 'timeline' ? ' shown' : ''}` : undefined}
@@ -195,9 +193,6 @@ export function Database({ typeDef, title, icon, crumbs, hrefFor, lead, pane, ac
                   {selectable && kind !== 'table' && <><DropdownMenuItem onSelect={() => (sel.selecting ? sel.stop() : sel.start())} data-testid="view-select"><ListChecks />{sel.selecting ? 'Stop selecting' : `Select ${unit}s…`}</DropdownMenuItem><DropdownMenuSeparator /></>}
                   <DropdownMenuItem onSelect={() => setAccessOpen(true)} data-testid="view-access"><Code2 />How to get this view…</DropdownMenuItem>
                 </>} />
-              <FilterChips language={i18n && url.language ? { value: url.language, onClear: () => url.write({ language: null }) } : undefined}
-                visibility={perDocument && url.visibility ? { value: url.visibility, onClear: () => url.write({ visibility: null }) } : undefined}
-                date={dateFilter ? { value: dateFilter, options: dateOptions, onClear: () => setDate(null) } : undefined} />
               {dirty && (
                 <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 border-b px-2 py-1 sm:px-4" role="region" aria-label="Unsaved view">
                   <span className="mr-auto px-1 text-xs text-muted-foreground">Unsaved view</span>

@@ -7,15 +7,17 @@ import { useMemo, type ReactNode } from 'react'
 import { ChartPie, LayoutGrid, List, X } from 'lucide-react'
 import { ListHeader, type ListDim, type ListDisplay, type ListSort, type ListViewApi } from '@/components/app/list-header'
 import type { DimFilter } from '@/lib/list-view'
-import { ASSET_KINDS, DATE_PRESETS, NO_FILTERS, type AssetKind, type DatePreset, type Facets, type MediaFilters, type Sort } from './api'
+import { ASSET_KINDS, NO_FILTERS, type AssetKind, type DatePreset, type Facets, type MediaFilters, type Sort } from './api'
+import { DATE_PRESETS } from '@/lib/datefilter'
 import { DateFilter, type MediaView } from './MediaToolbar'
+import { DateChoice } from '@/components/app/filter-bar/DateChoice'
 
 const KIND_PLURAL: Record<AssetKind, string> = { image: 'Images', vector: 'Vectors', pdf: 'PDFs', document: 'Documents', video: 'Video', audio: 'Audio', archive: 'Archives', other: 'Other' }
 
 /** The header's dimensions; the ids are the URL's (and the API's) keys. */
 const DIMS: ListDim[] = [
   { id: 'kind', label: 'Kind', hint: 'Images, vectors, PDFs, documents, video, audio…', values: ASSET_KINDS.map((k) => ({ value: k, label: KIND_PLURAL[k] })) },
-  { id: 'date', label: 'Uploaded', hint: 'When the file was uploaded (a range in its chip)', single: true, values: DATE_PRESETS.map((d) => ({ value: d.value, label: d.label })) },
+  { id: 'date', label: 'Uploaded', hint: 'When the file was uploaded: a preset or a range', single: true, values: DATE_PRESETS.map((d) => ({ value: d.id, label: d.label })) },
   { id: 'tag', label: 'Tag', hint: 'The tags on the file' },
   { id: 'uploader', label: 'Uploaded by', hint: 'The person or token that uploaded it' },
   { id: 'mime', label: 'File type', hint: 'The MIME type, such as image/png', mono: true },
@@ -51,7 +53,10 @@ export function MediaListHeader({ value, facets, total, onChange, view, onView, 
   dialog?: boolean
   className?: string
 }) {
-  const dims = useMemo(() => (lockedKinds ? DIMS.map((d) => (d.id === 'kind' ? { ...d, values: d.values!.filter((x) => lockedKinds.includes(x.value as AssetKind)) } : d)) : DIMS), [lockedKinds])
+  // TES-824: Uploaded picks one choice in the shared DateChoice (presets and a custom range), in the menu and its chip.
+  const dims = useMemo(() => DIMS.map((d) => (d.id === 'kind' && lockedKinds ? { ...d, values: d.values!.filter((x) => lockedKinds.includes(x.value as AssetKind)) }
+    : d.id === 'date' ? { ...d, editor: (done: () => void) => <DateChoice anyTime label="Upload date" value={null} onChange={(v) => { onChange({ date: v?.preset ?? '', from: v?.from ?? '', to: v?.to ?? '' }); done() }} /> }
+    : d)), [lockedKinds, onChange])
   const api: ListViewApi = useMemo(() => {
     const dims: Partial<Record<string, DimFilter>> = {}
     const list = (xs: string[]) => (xs.length ? { in: xs, not: [] } : undefined)

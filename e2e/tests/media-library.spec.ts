@@ -155,7 +155,7 @@ test('media: upload date filter, kind filter and list view', async ({ page, api 
   // TES-779: the upload date is a filter of the list header; its chip has the presets and the calendar.
   await page.getByTestId('add-filter').click()
   await page.getByRole('option', { name: /^Uploaded(?! by)/ }).click()
-  await page.getByRole('option', { name: 'Last 7 days' }).click()
+  await page.getByRole('radio', { name: 'Last 7 days' }).click()
   await expect(page).toHaveURL(/date=7d/)
   await expect(page.getByTestId('date-filter')).toContainText('Last 7 days')
   await page.getByRole('textbox', { name: 'Search assets' }).fill(name)

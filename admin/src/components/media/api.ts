@@ -6,6 +6,7 @@ import { useProject } from '@/lib/project'
 import type { AssetDoc, SimilarAsset } from '@/lib/types'
 import { ASSET_KINDS, type AssetKind } from '@separecms/media-kinds'
 import { saveResponse } from '@/lib/download'
+import { DATE_PRESETS, type DatePreset } from '@/lib/datefilter'
 
 export type { AssetKind, SimilarAsset }
 export { ASSET_KINDS }
@@ -130,10 +131,8 @@ const SORT_QUERY: Record<Sort, { sort: 'created' | 'name' | 'size'; order: 'asc'
   newest: { sort: 'created', order: 'desc' }, oldest: { sort: 'created', order: 'asc' }, name: { sort: 'name', order: 'asc' }, 'name-desc': { sort: 'name', order: 'desc' },
   size: { sort: 'size', order: 'desc' }, 'size-asc': { sort: 'size', order: 'asc' },
 }
-export const DATE_PRESETS = [
-  { value: 'today', label: 'Today' }, { value: '7d', label: 'Last 7 days' }, { value: '30d', label: 'Last 30 days' }, { value: 'year', label: 'This year' },
-] as const
-export type DatePreset = typeof DATE_PRESETS[number]['value'] | 'custom'
+/** TES-824: the date presets are lib/datefilter.ts's, the document lists' too. */
+export type { DatePreset }
 
 export interface MediaFilters {
   kind: AssetKind[]
@@ -169,7 +168,7 @@ export function filtersFromParams(p: URLSearchParams): MediaFilters {
     usage: p.get('usage') === 'used' || p.get('usage') === 'unused' ? (p.get('usage') as 'used' | 'unused') : '',
     alt: p.get('alt') === 'missing' ? 'missing' : '',
     duplicates: p.get('duplicates') === '1', similarTo: p.get('similarTo') ?? '',
-    date: ([...DATE_PRESETS.map((d) => d.value), 'custom'] as string[]).includes(date) ? (date as DatePreset) : '',
+    date: ([...DATE_PRESETS.map((d) => d.id), 'custom'] as string[]).includes(date) ? (date as DatePreset) : '',
     from: p.get('from') ?? '', to: p.get('to') ?? '', q: p.get('q') ?? '',
     sort: SORTS.some((s) => s.value === sort) ? (sort as Sort) : 'newest',
     folder: p.get('folder') ?? '', subfolders: p.get('sub') !== '0', // 2026-11-23 (owner): a folder shows the files of its subfolders too, unless sub=0

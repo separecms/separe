@@ -80,7 +80,7 @@ Lists load **50 documents at a time** from the server, with the total next to th
 **Filter by date** in **Filter**.
 
 1. Pick a date of the type: its published and updated dates (`options.dates`), **Created** or **Last edited**.
-2. Pick a range: **Today**, **Last 7 days**, **Last 30 days**, **This year** or a **Custom range**. A custom range has a from and a to day, both included. Either may be left open.
+2. Pick one range: **Any time**, **Today**, **Last 7 days**, **Last 30 days**, **This year** or **Custom range…**. A custom range has a from and a to day, both included, and applies with **Apply range**. Either day may be left open. The media library's **Uploaded** filter offers the same choices.
 
 Days follow your browser's time zone. The active filter shows as a chip under the toolbar, with a clear button. It is kept in the URL (`?date=publishedAt:7d`), so it survives a reload and can be shared. Opening a document keeps it. It combines with search and the language filter.
 
@@ -208,7 +208,7 @@ In the [Calm look](../studio.md#appearance-classic-or-calm), Content keeps the s
 **One toolbar**, in the pane and wide, from left to right:
 
 - **Search**: `/` puts the cursor in it.
-- **Filter**: the language, the visibility, a date and the view's property filters. `F` opens it.
+- **Filter**: the same Filter menu and chips as every other list. Pick **Language**, **Visibility**, **Date** (a date of the type, then a range) or **Properties** (the view's property filters). Each active filter is a chip under the toolbar: click it to change it, or its × to remove it. `F` opens the menu.
 - **Display**: the sort, then the open view's layout and properties (what **View settings** holds in Classic).
 - **The count**, such as "21 documents". In the pane it is the number alone, such as "21", and the pane's title has no count.
 - **Copy link to this view** (the link icon).

@@ -183,7 +183,7 @@ export const copyViewLink = (drop: string[] = []) => copy(viewLink(window.locati
 
 export function ListHeader(props: ListHeaderProps) {
   const { id, view, dims, search, sort, density, layout, display, live, refresh, displayExtra, displayStart, onDisplayIntent, filter, leading, actions, count, countShort, menu, selection, chips, linkDrop, shortcuts = true, copyLink = true, compact = false, className } = props
-  const defs: FilterDimDef[] = useMemo(() => props.source?.dims ?? (dims ?? []).map((d) => ({ ...d, noExclude: !d.exclude })), [props.source, dims])
+  const defs: FilterDimDef[] = useMemo(() => props.source?.dims ?? (dims ?? []).map((d) => ({ ...d, noExclude: !d.exclude, editor: d.editor as FilterDimDef['editor'] })), [props.source, dims])
   const facets = props.facets
   const valueLabel = props.valueLabel
   const source: DimSource = useMemo(() => props.source ?? ({
